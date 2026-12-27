@@ -79,6 +79,7 @@ func marks() []mark {
 		{"zqgroup", []string{actions, contents, pulls}},
 		{"zqlog", []string{actions}},
 		{"zqartifact", []string{actions}},
+		{"zqrelease", []string{contents}},
 		{"zqrule", []string{administration}},
 		{"zqpattern", []string{administration}},
 	}
@@ -218,6 +219,7 @@ func newLab(t *testing.T) *lab {
 	l.issues()
 	l.pulls()
 	l.runs()
+	l.releases()
 	l.links()
 	l.notStarted()
 	l.numbers()
@@ -501,6 +503,16 @@ func (l *lab) runs() {
 	}
 }
 
+// releases are one published in each, of the annotated tag that is there, and a draft.
+func (l *lab) releases() {
+	for _, r := range []string{front, vault} {
+		w := word(r)
+		l.act(http.MethodPost, "/repos/"+r+"/releases", fmt.Sprintf(`{"tag_name":"v1","name":%q,"body":%q}`, w("release"), w("release")))
+		l.act(http.MethodPost, "/repos/"+r+"/releases", fmt.Sprintf(`{"tag_name":"v2","name":%q,"draft":true}`, "zqrelease"))
+	}
+	l.value("tag", "v1", "v2")
+}
+
 // notStarted is a pull request in annex whose workflow the twin can't start, which it says
 // beside GitHub's answers (docs/checks.md#a-check-that-is-missing).
 func (l *lab) notStarted() {
@@ -564,6 +576,7 @@ func (l *lab) numbers() {
 		l.note(repo+"/commits", "", "sha", "sha")
 		l.note(repo+"/branches", "", "branch", "name")
 		l.note(repo+"/actions/artifacts", "artifacts", "artifact_id", "id")
+		l.note(repo+"/releases", "", "release_id", "id")
 		l.note(repo+"/actions/workflows", "workflows", "workflow_id", "id")
 		l.note(repo+"/rulesets", "", "ruleset_id", "id")
 		l.note(repo+"/issues?state=all", "", "issue_number", "number")

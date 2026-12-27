@@ -95,6 +95,8 @@ type repoState struct {
 	// check is the repository's check runs and suites (card 140), nil
 	// until the first.
 	check *checkState
+	// releases are its releases (events_release.go), nil until the first.
+	releases *releaseState
 }
 
 type label struct{ name string }
@@ -406,6 +408,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		checkPayloads(),
 		checkSuitePayloads(),
 		issueLinksPayloads(),
+		releasePayloads(),
 	)
 }
 

@@ -4831,6 +4831,35 @@ func (UnimplementedHandler) ReposCreateOrUpdateFileContents(ctx context.Context,
 	return r, ht.ErrNotImplemented
 }
 
+// ReposCreateRelease implements repos/create-release operation.
+//
+// Users with push access to the repository can create a release.
+//
+//	[!NOTE] If the commit identified by `target_commitish` (or, when `target_commitish` is omitted, the
+//	latest commit on the default branch) adds or modifies any file under `.github/workflows/` relative
+//	to the repository's default branch, the authenticating token must be authorized to modify
+//	workflows. Otherwise, this endpoint returns `404 Not Found`; some authentication paths surface
+//	`403 Resource not accessible by integration` instead.
+//
+// OAuth app tokens and personal access tokens (classic) need the `workflow` scope when the resolved
+// target commit modifies workflow files. Fine-grained access tokens and GitHub App installation tokens
+// also need the "Workflows" repository permission (write). The `GITHUB_TOKEN` available to GitHub
+// Actions cannot be authorized for this; for more information, see "[Automatic token authentication]".
+//
+// This endpoint triggers [notifications]. Creating content too quickly using this endpoint may result
+// in secondary rate limiting. For more information, see "[Rate limits for the API]" and
+// "[Best practices for using the REST API].".
+//
+// POST /repos/{owner}/{repo}/releases
+//
+// [Automatic token authentication]: https://docs.github.com/actions/security-guides/automatic-token-authentication#permissions-for-the-github_token
+// [notifications]: https://docs.github.com/github/managing-subscriptions-and-notifications-on-github/about-notifications
+// [Rate limits for the API]: https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits
+// [Best practices for using the REST API]: https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api
+func (UnimplementedHandler) ReposCreateRelease(ctx context.Context, req *ReposCreateReleaseReq, params ReposCreateReleaseParams) (r ReposCreateReleaseRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposCreateRepoRuleset implements repos/create-repo-ruleset operation.
 //
 // Create a ruleset for a repository.
@@ -5003,6 +5032,15 @@ func (UnimplementedHandler) ReposDeleteInvitation(ctx context.Context, params Re
 //
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 func (UnimplementedHandler) ReposDeletePullRequestReviewProtection(ctx context.Context, params ReposDeletePullRequestReviewProtectionParams) (r ReposDeletePullRequestReviewProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposDeleteRelease implements repos/delete-release operation.
+//
+// Users with push access to the repository can delete a release.
+//
+// DELETE /repos/{owner}/{repo}/releases/{release_id}
+func (UnimplementedHandler) ReposDeleteRelease(ctx context.Context, params ReposDeleteReleaseParams) (r ReposDeleteReleaseRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -5378,6 +5416,19 @@ func (UnimplementedHandler) ReposGetHashAlgorithm(ctx context.Context, params Re
 	return r, ht.ErrNotImplemented
 }
 
+// ReposGetLatestRelease implements repos/get-latest-release operation.
+//
+// View the latest published full release for the repository.
+//
+// The latest release is the most recent non-prerelease, non-draft release, sorted by the `created_at`
+// attribute. The `created_at` attribute is the date of the commit used for the release, and not the
+// date when the release was drafted or published.
+//
+// GET /repos/{owner}/{repo}/releases/latest
+func (UnimplementedHandler) ReposGetLatestRelease(ctx context.Context, params ReposGetLatestReleaseParams) (r ReposGetLatestReleaseRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposGetPullRequestReviewProtection implements repos/get-pull-request-review-protection operation.
 //
 // Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -5427,6 +5478,30 @@ func (UnimplementedHandler) ReposGetReadme(ctx context.Context, params ReposGetR
 // [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
 // [Markup library]: https://github.com/github/markup
 func (UnimplementedHandler) ReposGetReadmeInDirectory(ctx context.Context, params ReposGetReadmeInDirectoryParams) (r ReposGetReadmeInDirectoryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetRelease implements repos/get-release operation.
+//
+// Gets a public release with the specified release ID.
+//
+//	[!NOTE] This returns an `upload_url` key corresponding to the endpoint for uploading release
+//	assets. This key is a hypermedia resource. For more information, see
+//	"[Getting started with the REST API].".
+//
+// GET /repos/{owner}/{repo}/releases/{release_id}
+//
+// [Getting started with the REST API]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#hypermedia
+func (UnimplementedHandler) ReposGetRelease(ctx context.Context, params ReposGetReleaseParams) (r ReposGetReleaseRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetReleaseByTag implements repos/get-release-by-tag operation.
+//
+// Get a published release with the specified tag.
+//
+// GET /repos/{owner}/{repo}/releases/tags/{tag}
+func (UnimplementedHandler) ReposGetReleaseByTag(ctx context.Context, params ReposGetReleaseByTagParams) (r ReposGetReleaseByTagRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -5754,6 +5829,21 @@ func (UnimplementedHandler) ReposListIssueTypes(ctx context.Context, params Repo
 //
 // GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls
 func (UnimplementedHandler) ReposListPullRequestsAssociatedWithCommit(ctx context.Context, params ReposListPullRequestsAssociatedWithCommitParams) (r ReposListPullRequestsAssociatedWithCommitRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposListReleases implements repos/list-releases operation.
+//
+// This returns a list of releases, which does not include regular Git tags that have not been
+// associated with a release. To get a list of Git tags, use the [Repository Tags API].
+//
+// Information about published releases are available to everyone. Only users with push access will
+// receive listings for draft releases.
+//
+// GET /repos/{owner}/{repo}/releases
+//
+// [Repository Tags API]: https://docs.github.com/rest/repos/repos#list-repository-tags
+func (UnimplementedHandler) ReposListReleases(ctx context.Context, params ReposListReleasesParams) (r ReposListReleasesRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -6151,6 +6241,28 @@ func (UnimplementedHandler) ReposUpdateInvitation(ctx context.Context, req OptRe
 //
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 func (UnimplementedHandler) ReposUpdatePullRequestReviewProtection(ctx context.Context, req OptReposUpdatePullRequestReviewProtectionReq, params ReposUpdatePullRequestReviewProtectionParams) (r ReposUpdatePullRequestReviewProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposUpdateRelease implements repos/update-release operation.
+//
+// Users with push access to the repository can edit a release.
+//
+//	[!NOTE] If the resolved target commit (the new value of `target_commitish` if you are changing it,
+//	otherwise the existing target) adds or modifies any file under `.github/workflows/` relative to the
+//	repository's default branch, the authenticating token must be authorized to modify workflows.
+//	Otherwise, this endpoint returns `404 Not Found`; some authentication paths surface
+//	`403 Resource not accessible by integration` instead.
+//
+// OAuth app tokens and personal access tokens (classic) need the `workflow` scope when the resolved
+// target commit modifies workflow files. Fine-grained access tokens and GitHub App installation tokens
+// also need the "Workflows" repository permission (write). The `GITHUB_TOKEN` available to GitHub
+// Actions cannot be authorized for this; for more information, see "[Automatic token authentication]".
+//
+// PATCH /repos/{owner}/{repo}/releases/{release_id}
+//
+// [Automatic token authentication]: https://docs.github.com/actions/security-guides/automatic-token-authentication#permissions-for-the-github_token
+func (UnimplementedHandler) ReposUpdateRelease(ctx context.Context, req OptReposUpdateReleaseReq, params ReposUpdateReleaseParams) (r ReposUpdateReleaseRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

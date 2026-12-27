@@ -1436,6 +1436,30 @@ Someone with write unpinning a pinned issue. ([source](../internal/eventlog/prdo
 
 Has `repo`, `number` (a number).
 
+### `release_created`
+
+Someone making a release: published, or a draft with Draft. ([source](../internal/eventlog/prdomain/events_release.go))
+
+Has `repo`, `tag_name`. May have `target_commitish`, `name`, `body`, `draft` (true or false), `prerelease` (true or false), `make_latest` (`"true"` or `"false"` or `"legacy"`).
+
+### `release_edited`
+
+Someone changing a release: each field that is set changes. ([source](../internal/eventlog/prdomain/events_release.go))
+
+Has `repo`, `release` (a number). May have `tag_name`, `target_commitish`, `name`, `body`, `prerelease` (true or false), `make_latest` (`"true"` or `"false"` or `"legacy"`).
+
+### `release_published`
+
+Someone publishing a draft. ([source](../internal/eventlog/prdomain/events_release.go))
+
+Has `repo`, `release` (a number). May have `make_latest` (`"true"` or `"false"` or `"legacy"`).
+
+### `release_deleted`
+
+Someone deleting a release, draft or published. ([source](../internal/eventlog/prdomain/events_release.go))
+
+Has `repo`, `release` (a number).
+
 ## Faults
 
 ### `fault_scripted`
