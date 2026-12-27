@@ -168,6 +168,19 @@ When a merged pull request's head branch is deleted (`head_ref_deleted`, however
 - The branch's own **protection rule**, one whose pattern is its exact name, moves with it ("branch protection rules that explicitly reference the old name"); [wildcards and who may rename](domain-branch-protection.md#causes).
 - Not modelled, as the twin has none: draft releases and GitHub Pages sources, which GitHub's docs say follow too.
 
+### Merged another way
+
+"A pull request can be marked as merged if its head branch commits become reachable from the base branch outside that pull request. This can happen when the same commits are merged through another pull request or pushed directly to the default branch", "even if branch protection rules on that pull request were not satisfied" (GitHub's docs, [indirect merges](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/about-pull-request-merges#indirect-merges), read 2026-12-27). No capture has one.
+
+- **Derived, not a cause.** Whatever moves a branch (a push, a merge of another pull request or of branches, a file or a ref written over an API, a fork's sync, a merge queue's landing) merges each open pull request into it whose head it then has, a draft too, in the same tick: `prdomain/reached.go` and `prproj/apply_reached.go`. The twin asks it of every base, where GitHub's page has "can be".
+- **Not one whose head was in its base already**: a head pushed back to its base has nothing of its own, and stays open, however its base moves then. What GitHub does with such a head isn't documented (P31).
+- **Not by a squash or a rebase of another pull request**, whose commits are new ones. Nor is a pull request into another branch: of a stack merged from its top, the one below is merged and the one into the middle stays open.
+- **When** is the event's time, and **who** is who moved the base, as the push's webhook says it: a queue's bot for a landing (believed, P31).
+- **Which commit** (`merge_commit_sha`, `mergeCommit`, the `MergedEvent`'s) is the first on the base, along first parents, that has the head: the merge commit that brought it, or the head itself where the base was moved forward to it (believed, P31).
+- **It is a merged pull request like any other** from there: its commits, files and counts are those it had, it has `merged` and `closed` on its timeline, its `updatedAt` moves, it can't be reopened or merged, and pushing the base back changes nothing. Its webhook is `closed`, its workflows on `closed` run, and it leaves [a merge queue](merge-queue.md#what-takes-an-entry-out) as already merged.
+- **Its head branch stays**, whatever `delete_branch_on_merge` says (believed, P31). Deleting it by hand [retargets](#retargets) what is based on it.
+- **Reverting it** (`revertPullRequest`) is refused by name, as its merge commit may have brought more than its own changes.
+
 ## Pull requests from forks
 
 Captured 2026-12-02 (`forks`): admin forked `sandbox-a` with `default_branch_only`, pushed a branch to the fork, opened #11 against the source with `head: ghtwin-admin:branch` and `maintainer_can_modify`, pushed again, closed it and deleted the fork.
@@ -500,6 +513,7 @@ The rules that matter most: a sync windows on the PR's `updatedAt`, so a missed 
 | `auto_merge_enabled`, `auto_merge_disabled` | Yes, at once | Believed, as the timeline's other events |
 | `pr_enqueued`, `pr_dequeued`, `merge_group_refused`, `merge_group_timed_out` | No | Believed ([merge queue](merge-queue.md#graphql)) |
 | `merge_group_merged` | Yes, at once, each pull request it lands | Believed, as `pr_merged` |
+| Whatever has its base take in its head ([merged another way](#merged-another-way)) | Yes, at once | Believed, as `pr_merged` |
 | `issue_labeled`, `issue_unlabeled`, `issue_milestoned`, `issue_demilestoned`, `pr_review_requested`, `pr_review_request_removed`, `issue_locked`, `issue_unlocked` | Yes, at once | **Captured**, each on its own |
 | `issue_assigned`, `issue_unassigned` | Yes, at once, **when the assignment leaves one assignee, or the removal none**: a second assignee, and taking one of two off, bump nothing | **Captured** for one assignee added and taken off (`pr-bumps`); the other two on plain issues in `issues-rest` ([issues](domain-issues.md#updatedat)), believed as a rule about the count |
 | A label on the PR **renamed** in the repository | **No** (14 s) | **Captured** |
@@ -796,3 +810,4 @@ Settled by captures, so not listed: P2 (reactions), P16 (changed files), and the
 - P28. What turning off Allow auto-merge or the merge method does to those waiting, and what the enabler losing write does.
 - P29. The reason for a new base by someone without write, which GitHub's docs say disables it. Does taking the rule away, or a new base without one, merge at once?
 - P30. Can an App enable or disable it, with which permissions, and who is then the merger? The schema's `enabler` is a `User`.
+- P31. [Merged another way](#merged-another-way): `merged_by`, `merge_commit_sha` and the `MergedEvent`'s commit and actor after a push of the head itself, of a merge commit with more commits after it, and of another pull request on top; whether `delete_branch_on_merge` deletes its head; the order of the webhooks; and what becomes of an open pull request whose head is pushed back to its base.

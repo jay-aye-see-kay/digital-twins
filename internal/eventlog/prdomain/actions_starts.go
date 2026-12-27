@@ -51,8 +51,8 @@ type NotStarted struct {
 	Why []string
 	// Checks are the names its jobs' checks would have, as far as the file tells.
 	Checks []string
-	// None is that GitHub makes no such run either: it is here to be seen, and no list
-	// lacks it.
+	// None is that no list is refused for it, and it is here to be seen: GitHub makes no such
+	// run either, or it is all that a schedule named while the clock jumped.
 	None bool
 	// place is the sequence the run would have been requested at, which says whether another
 	// of its workflow on the commit is newer.
@@ -85,6 +85,8 @@ type trigger struct {
 	// its inputs, nil for a run that has none.
 	path     string
 	dispatch *workflowplan.Value
+	// byRun is the run whose workflow_run it is.
+	byRun int64
 	// unknown is why the twin can't say whether GitHub starts a run, or can't make it.
 	unknown string
 }
@@ -95,6 +97,20 @@ type runsBefore struct {
 	pulls map[*pull]pullBefore
 	// losing are the pull requests that had the label or the milestone that is deleted.
 	losing []pullIn
+	// issue is the issue the event names, and of its check run and that one's suite whether
+	// they were over, and whether a runner had a job of it.
+	issue                        issueBefore
+	runOver, suiteOver, runBegan bool
+}
+
+// issueBefore is an issue as it was, with the issue, which may be gone.
+type issueBefore struct {
+	of          *issue
+	title, body string
+	milestone   int
+	locked      bool
+	typeID      int64
+	planning    PlanningStatus
 }
 
 type pullIn struct {
@@ -121,6 +137,15 @@ func (d *Domain) beforeRuns(ev eventlog.Event) runsBefore {
 		repo, number := p.Issue()
 		if rs := d.current(repo); rs != nil {
 			named = rs.prs[number]
+			if is := rs.issues[number]; is != nil {
+				was.issue = issueBefore{is, is.title, is.body, is.milestone, is.locked, is.typeID, planningOf(is)}
+			}
+		}
+	}
+	if p, ok := ev.Payload.(CheckRunUpdated); ok {
+		if rs := d.current(p.Repo); rs != nil && rs.checks().runs[p.Run] != nil {
+			run := rs.checks().runs[p.Run]
+			was.runOver, was.suiteOver, was.runBegan = run.status == CheckCompleted, rs.checks().suiteOver(run.suite), rs.checks().began(run.suite)
 		}
 	}
 	if !moves && named == nil && !losesFacet(ev.Payload) {
@@ -182,7 +207,10 @@ func (d *Domain) startRuns(ev eventlog.Event, was runsBefore) {
 	} else {
 		d.starting = nil
 	}
-	triggers := slices.Concat(d.pushTriggers(ev, was), d.pullTriggers(ev, was), d.groupTriggers(was), d.dispatchTriggers(ev), d.otherTriggers(ev, was))
+	if p, ok := ev.Payload.(WorkflowRunsDue); ok {
+		d.release(ev, p)
+	}
+	triggers := slices.Concat(d.pushTriggers(ev, was), d.pullTriggers(ev, was), d.groupTriggers(was), d.dispatchTriggers(ev), d.scheduleTriggers(ev), d.otherTriggers(ev, was))
 	for _, t := range triggers {
 		d.start(ev, t)
 	}
@@ -213,6 +241,10 @@ func (d *Domain) start(ev eventlog.Event, t trigger) {
 		}
 		if wf := t.rs.checks().workflow(at.path); wf != nil && wf.disabled {
 			continue // "A disabled workflow does not respond to its triggers."
+		}
+		if d.holds(t) {
+			d.hold(ev, t, at)
+			continue
 		}
 		d.startFile(ev, t, at)
 	}
@@ -325,7 +357,7 @@ func (d *Domain) startFile(ev eventlog.Event, t trigger, at workflowAt) {
 	}
 	run, err := asSaved(WorkflowRunRequested{
 		Repo: t.rs.fullName, Path: path, Name: name, Event: t.event, SHA: t.sha, Branch: t.branch,
-		Title: cmp.Or(plan.Title, t.title), Concurrency: groupOf(plan.Concurrency), Jobs: planOf(plan),
+		Title: cmp.Or(plan.Title, t.title, name), Concurrency: groupOf(plan.Concurrency), ByRun: t.byRun, Jobs: planOf(plan),
 	})
 	if err == nil {
 		err = run.checkRun(d, eventlog.Event{Seq: seq, At: ev.At, Actor: t.actor, Payload: run})

@@ -407,7 +407,7 @@ func TestActionsWorkflow(t *testing.T) {
 
 // TestActionsViewers: a private repository's are a 404 to who can't see it or whose
 // token lacks repo, and an App needs actions at read everywhere.
-func TestActionsViewers(t *testing.T) { //nolint:funlen // a table of viewers
+func TestActionsViewers(t *testing.T) {
 	t.Parallel()
 	f := newActionsWorld(t)
 	const app = `{"actor":"alice","type":"app_registered","payload":{"slug":%[1]q,"name":%[1]q,"owner":"acme","url":"https://acme.test/","permissions":%[2]s}}
@@ -455,7 +455,7 @@ func TestActionsViewers(t *testing.T) { //nolint:funlen // a table of viewers
 		"/repos/acme/api/actions/runs?status=queued", workflowPath + "/runs", f.runPath("queued") + "/jobs", f.runPath("queued") + "/artifacts"} {
 		for viewer, status := range map[string]int{
 			"": http.StatusOK, "token:erin-token": http.StatusOK, "token:rita-public": http.StatusOK,
-			"token:reader-token": http.StatusOK, "token:checker-token": http.StatusForbidden,
+			"token:reader-token": http.StatusOK, "token:checker-token": http.StatusOK, // which has no actions:read, and needs none
 		} {
 			if r := f.get(viewer, path); r.Status != status {
 				t.Errorf("%s as %q: %d %s", path, viewer, r.Status, r.Raw)

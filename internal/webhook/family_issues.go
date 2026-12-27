@@ -54,8 +54,8 @@ const (
 
 // issues is the issues event: what happens to a plain issue. The same on a pull
 // request is pull_request's.
-func issues() Family {
-	return Family{Event: "issues", Causes: map[eventlog.Type]Rule{
+func issues() Family { //nolint:funlen // a row an event
+	causes := map[eventlog.Type]Rule{
 		prdomain.TypeIssueOpened: after(issueOpened),
 		prdomain.TypeIssueEdited: onIssue(issueEdited),
 		prdomain.TypeIssueClosed: onIssue(issueAction[prdomain.IssueClosed](closed)),
@@ -110,11 +110,15 @@ func issues() Family {
 		orgdomain.TypeIssueTypeDeleted: issuesWithheld(untyped, issueTypeGone, func(p orgdomain.IssueTypeDeleted) prproj.IssueStateFilter {
 			return prproj.IssueStateFilter{TypeID: p.ID}
 		}),
-		prdomain.TypePRMerged: issuesWithheld(closed, issueClosedByPR, func(p prdomain.PRMerged) prproj.IssueStateFilter {
-			return prproj.IssueStateFilter{ClosedByRepo: p.Repo, ClosedBy: p.Number}
-		}),
-		prdomain.TypeMergeGroupMerged: issuesLanded(),
-	}}
+		prdomain.TypePRMerged:         after(issuesMerged),
+		prdomain.TypeMergeGroupMerged: after(issuesMerged),
+	}
+	for _, p := range new(prdomain.Domain).Payloads() {
+		if _, moves := p.(prdomain.BranchMove); moves {
+			causes[p.EventType()] = after(issuesMerged)
+		}
+	}
+	return Family{Event: "issues", Causes: causes}
 }
 
 // issuesAssigned are a removed collaborator's issues in the repository.
@@ -237,21 +241,23 @@ func onIssue[P prdomain.IssueEvent](own func(p P, was, now prproj.IssueState) []
 	})
 }
 
-// issuesLanded withholds what a merge queue's landing closes, as a merge by hand's.
-func issuesLanded() Rule {
-	return before(func(ctx context.Context, t *Tick, p prdomain.MergeGroupMerged) (After, error) {
-		var found []prproj.IssueState
-		for _, n := range p.Numbers {
-			closes, err := t.issuesThat(ctx, prproj.IssueStateFilter{ClosedByRepo: p.Repo, ClosedBy: n})
-			if err != nil {
-				return nil, err
-			}
-			found = append(found, closes...)
+// issuesMerged withholds the closing of each issue that a pull request the event merged says
+// it closes, by a merge of its own, a queue's or another way.
+func issuesMerged(ctx context.Context, t *Tick, _ eventlog.Payload) error {
+	merged, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{MergedBy: t.Event.Seq})
+	if err != nil {
+		return fmt.Errorf("%s: %w", t.event, err)
+	}
+	for _, pr := range merged {
+		closes, err := t.issuesThat(ctx, prproj.IssueStateFilter{ClosedByRepoID: pr.RepoID, ClosedBy: pr.Number})
+		if err != nil {
+			return err
 		}
-		return func(ctx context.Context) error {
-			return t.oweIssues(ctx, found, func(prproj.IssueState) Notice { return Notice{Action: closed, Withheld: issueClosedByPR} })
-		}, nil
-	})
+		if err := t.oweIssues(ctx, closes, func(prproj.IssueState) Notice { return Notice{Action: closed, Withheld: issueClosedByPR} }); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // issuesWithheld withholds the action for every issue that the event does

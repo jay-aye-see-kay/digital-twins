@@ -121,7 +121,10 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 			return err
 		}
 	}
-	return recordIssueEvents(ctx, tx, ev, pre)
+	if err := recordIssueEvents(ctx, tx, ev, pre); err != nil {
+		return err
+	}
+	return mergeReached(ctx, tx, ev)
 }
 
 // Systems implements projection.Module. They run after the event is applied,

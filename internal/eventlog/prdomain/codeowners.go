@@ -327,7 +327,6 @@ func (d *Domain) ownersNow(rs *repoState, pr *pull) ([]CodeOwner, error) {
 // askMovedOwners asks the owners an event brings in by moving a pull request's
 // head, changing its base or opening it again. The event's check has refused what isn't known.
 func (d *Domain) askMovedOwners(ev eventlog.Event) {
-	var repo, branch string
 	switch p := ev.Payload.(type) {
 	case PREdited:
 		if rs := d.state(p.Repo); p.Base != nil {
@@ -338,17 +337,12 @@ func (d *Domain) askMovedOwners(ev eventlog.Event) {
 		rs := d.state(p.Repo)
 		d.askNow(rs, rs.prs[p.Number])
 		return
-	case PRMerged:
-		repo, branch = p.Repo, d.state(p.Repo).prs[p.Number].base
-	case MergeGroupMerged:
-		repo, branch = p.Repo, p.Branch
-	default:
-		var ok bool
-		if repo, branch, ok = MovedBranchOf(p); !ok {
-			return
-		}
 	}
-	for rs, pr := range d.headPulls(repo, branch) {
+	at, branch, ok := d.landedOn(ev.Payload)
+	if !ok {
+		return
+	}
+	for rs, pr := range d.headPulls(at.fullName, branch) {
 		if !pr.headDeleted {
 			d.askNow(rs, pr)
 		}

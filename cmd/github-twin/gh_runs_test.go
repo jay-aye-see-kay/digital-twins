@@ -23,11 +23,8 @@ type ghRun struct {
 
 // runCases: run list, run view and workflow list of acme/api's two workflow runs, on
 // #11's head, against REST (card 305).
-func runCases(g *ghViewer) []ghCase { //nolint:funlen // a table
+func runCases(g *ghViewer) []ghCase {
 	in := func(args ...string) []string { return append(args, "-R", world.RepoAPI) }
-	if g.login == world.AppBot { // it has no actions:read
-		return []ghCase{{args: in("run", "list"), fails: byIntegration}, {args: in("workflow", "list"), fails: byIntegration}}
-	}
 	var rest struct {
 		WorkflowRuns []struct {
 			ID           int64

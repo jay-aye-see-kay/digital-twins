@@ -14,6 +14,7 @@ import (
 // and use its read methods.
 type Domain struct {
 	setupDelay    time.Duration // SetSetupDelay
+	runDelay      time.Duration // SetRunDelay
 	users         map[string]*user
 	orgs          map[string]*org
 	repos         map[string]*repo // by lowercase "owner/name"
@@ -25,6 +26,7 @@ type Domain struct {
 	generated     []func(RepoGenerated, eventlog.Event) // OnGenerated
 	unassign      []func(repo, user string)             // OnUnassigned
 	deleted       []func(repo string)                   // OnRepoDeleted
+	applied       []func(eventlog.Event)                // OnApplied
 	teams         map[string]*team                      // by lowercase "org/slug" (events_team.go)
 	social        social                                // follows, SSH keys and social accounts (card 068)
 	primaries     map[string]string                     // a user's primary email address, folded (card 080)
@@ -255,6 +257,13 @@ const SetupTime = 2 * time.Second
 // consistency domain calls it (repo_setup_delay, docs/consistency.md).
 func (d *Domain) SetSetupDelay(delay time.Duration) { d.setupDelay = delay }
 
+// SetRunDelay sets how long after an event the workflow runs come that it starts, from the next
+// event on. The consistency domain calls it (workflow_run_delay).
+func (d *Domain) SetRunDelay(delay time.Duration) { d.runDelay = delay }
+
+// RunDelay is how long after an event the workflow runs come that it starts.
+func (d *Domain) RunDelay() time.Duration { return d.runDelay }
+
 type installation struct {
 	id          int64  // the sequence of its app_installed
 	org, app    string // as told
@@ -365,8 +374,30 @@ func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
 		d.last = ev.At
 		p.apply(d, ev)
+		for _, f := range d.applied {
+			f(ev)
+		}
 	}
 }
+
+var _ eventlog.Taker = (*Domain)(nil)
+
+// TakesUntil implements eventlog.Taker: a repository's creation is answered once GitHub has
+// set it up (captured, new-repos; SetSetupDelay).
+func (d *Domain) TakesUntil(ev eventlog.Event) time.Time {
+	p, ok := ev.Payload.(RepoCreated)
+	if !ok {
+		return time.Time{}
+	}
+	if r := d.repos[fold(p.Owner+"/"+p.Name)]; r != nil {
+		return r.setUpAt
+	}
+	return time.Time{}
+}
+
+// OnApplied registers f to run once each of the domain's events is applied, for a domain
+// built on this one (prdomain.New) that something of it brings on.
+func (d *Domain) OnApplied(f func(eventlog.Event)) { d.applied = append(d.applied, f) }
 
 // Last is when the domain's last event was.
 func (d *Domain) Last() time.Time { return d.last }

@@ -172,10 +172,10 @@ func TestActionsPrivateNodes(t *testing.T) {
 func TestActionsTypePermissions(t *testing.T) {
 	t.Parallel()
 	for _, node := range []model.Node{&model.Workflow{}, &model.WorkflowRun{}} {
-		if _, denied := deniedType(node, map[string]string{"metadata": "read", "statuses": "read"}); !denied {
+		if !deniedType(node, map[string]string{"metadata": "read", "statuses": "read"}) {
 			t.Errorf("%T is reachable without checks:read", node)
 		}
-		if _, denied := deniedType(node, map[string]string{"checks": "read"}); denied {
+		if deniedType(node, map[string]string{"checks": "read"}) {
 			t.Errorf("%T is denied with checks:read", node)
 		}
 	}

@@ -20,13 +20,13 @@ func checkCases(g *ghViewer) []ghCase {
 	}
 	return []ghCase{
 		// The base world has two statuses and no required checks on #3.
-		withRollupRead(g, ghCase{args: []string{"pr", "checks", "3", "-R", world.RepoAPI}, exitCode: 1, check: func(g *ghViewer, out string) {
+		{args: []string{"pr", "checks", "3", "-R", world.RepoAPI}, exitCode: 1, check: func(g *ghViewer, out string) {
 			wantCheckRows(g, out, map[string]string{"ci/build": "pass", "ci/lint": "fail"})
-		}}, "node"),
+		}},
 		// #11 has Actions jobs with the same names on push and pull_request.
-		withRollupRead(g, ghCase{args: actionsCheckArgs(), check: func(g *ghViewer, out string) {
+		{args: actionsCheckArgs(), check: func(g *ghViewer, out string) {
 			wantActionsChecks(g, out, []string{"push", "pull_request"}, "build", "lint")
-		}}, "node"),
+		}},
 		status,
 	}
 }

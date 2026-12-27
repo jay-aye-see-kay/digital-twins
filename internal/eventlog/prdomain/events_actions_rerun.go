@@ -123,6 +123,7 @@ func (p WorkflowRunRerequested) apply(d *Domain, ev eventlog.Event) {
 		}
 	}
 	s.attempt, s.requested, s.stop, s.waits, s.superseded = s.attempt+1, ev.At, StopNone, false, false
+	s.by = ev.Actor
 	d.running = append(d.running, runningRun{rs, suite})
 	d.runComes(rs, suite, ev.At)
 }

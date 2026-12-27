@@ -59,9 +59,11 @@ func (Module) Schema() []string {
 			-- seconds after its cause an event reaches the events feed (card 265)
 			events_delay INTEGER NOT NULL,
 			-- seconds GitHub takes to finish creating a repository (card 281)
-			repo_setup_delay INTEGER NOT NULL
+			repo_setup_delay INTEGER NOT NULL,
+			-- seconds after its cause a workflow run comes (card 346)
+			workflow_run_delay INTEGER NOT NULL
 		) STRICT`,
-		`INSERT INTO consistency (id, updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, issue_lists_exclude_pulls, anonymous_cache, webhook_delay, events_delay, repo_setup_delay) VALUES (1, 0, 0, 0, 0, 0, 0, 0, 0, 0, ` + strconv.Itoa(def.RepoSetupDelay) + `)`,
+		`INSERT INTO consistency (id, updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, issue_lists_exclude_pulls, anonymous_cache, webhook_delay, events_delay, repo_setup_delay, workflow_run_delay) VALUES (1, 0, 0, 0, 0, 0, 0, 0, 0, 0, ` + strconv.Itoa(def.RepoSetupDelay) + `, 0)`,
 	}
 }
 
@@ -76,8 +78,8 @@ func (Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		return err
 	}
 	s = p.Apply(s)
-	if _, err := tx.ExecContext(ctx, `UPDATE consistency SET updated_at_delay = ?, mergeable_delay = ?, mergeable_push_delay = ?, push_visibility_delay = ?, search_delay = ?, issue_lists_exclude_pulls = ?, anonymous_cache = ?, webhook_delay = ?, events_delay = ?, repo_setup_delay = ? WHERE id = 1`,
-		s.UpdatedAtDelay, s.MergeableDelay, s.MergeablePushDelay, s.PushVisibilityDelay, s.SearchDelay, s.IssueListsExcludePulls, s.AnonymousCache, s.WebhookDelay, s.EventsDelay, s.RepoSetupDelay); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE consistency SET updated_at_delay = ?, mergeable_delay = ?, mergeable_push_delay = ?, push_visibility_delay = ?, search_delay = ?, issue_lists_exclude_pulls = ?, anonymous_cache = ?, webhook_delay = ?, events_delay = ?, repo_setup_delay = ?, workflow_run_delay = ? WHERE id = 1`,
+		s.UpdatedAtDelay, s.MergeableDelay, s.MergeablePushDelay, s.PushVisibilityDelay, s.SearchDelay, s.IssueListsExcludePulls, s.AnonymousCache, s.WebhookDelay, s.EventsDelay, s.RepoSetupDelay, s.WorkflowRunDelay); err != nil {
 		return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
 	return nil
@@ -95,8 +97,8 @@ type rowQuerier interface {
 // Without this module in the projection it fails.
 func Load(ctx context.Context, q rowQuerier) (consistdomain.Settings, error) {
 	var s consistdomain.Settings
-	err := q.QueryRowContext(ctx, `SELECT updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, issue_lists_exclude_pulls, anonymous_cache, webhook_delay, events_delay, repo_setup_delay FROM consistency WHERE id = 1`).
-		Scan(&s.UpdatedAtDelay, &s.MergeableDelay, &s.MergeablePushDelay, &s.PushVisibilityDelay, &s.SearchDelay, &s.IssueListsExcludePulls, &s.AnonymousCache, &s.WebhookDelay, &s.EventsDelay, &s.RepoSetupDelay)
+	err := q.QueryRowContext(ctx, `SELECT updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, issue_lists_exclude_pulls, anonymous_cache, webhook_delay, events_delay, repo_setup_delay, workflow_run_delay FROM consistency WHERE id = 1`).
+		Scan(&s.UpdatedAtDelay, &s.MergeableDelay, &s.MergeablePushDelay, &s.PushVisibilityDelay, &s.SearchDelay, &s.IssueListsExcludePulls, &s.AnonymousCache, &s.WebhookDelay, &s.EventsDelay, &s.RepoSetupDelay, &s.WorkflowRunDelay)
 	if err != nil {
 		return s, fmt.Errorf("%w: consistency settings: %w", projection.ErrDatabase, err)
 	}

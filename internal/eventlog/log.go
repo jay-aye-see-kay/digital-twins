@@ -188,8 +188,26 @@ func (l *Log) Append(d Draft) (Event, error) {
 	}
 	if _, still := ev.Payload.(Unstepped); stamped && !still {
 		l.clock.Advance()
+		l.wait(ev)
 	}
 	return ev, nil
+}
+
+// wait has a clock that steps go on until what an event did is done (Taker). One that
+// doesn't step stays, as it is the harness's to move.
+func (l *Log) wait(ev Event) {
+	for _, d := range l.domains {
+		t, ok := d.(Taker)
+		if !ok {
+			continue
+		}
+		for until := t.TakesUntil(ev); l.clock.Now().Before(until); {
+			now := l.clock.Now()
+			if l.clock.Advance(); !l.clock.Now().After(now) {
+				return
+			}
+		}
+	}
 }
 
 // Judge is what Append would say of a draft at the clock's now, whatever time the draft

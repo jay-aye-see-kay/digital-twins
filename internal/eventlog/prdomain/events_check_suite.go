@@ -128,6 +128,10 @@ type checkSuite struct {
 	group   *Concurrency // what the run waits for its turn in, nil for none
 	created time.Time
 	from    runOrigin // whose branch it is of
+	title   string
+	number  int
+	by      string // who asked for its latest attempt
+	chained int    // how many runs before it each started the next by its workflow_run
 	// Its latest attempt: its number, from 1, when it was asked for, whether it was asked
 	// to stop, and its jobs that exist, by place: until one that isn't run again has been
 	// copied (checkSuite.copying), the last attempt's.

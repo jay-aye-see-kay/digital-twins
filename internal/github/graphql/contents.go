@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 
 	gqlgen "github.com/99designs/gqlgen/graphql"
 
@@ -20,8 +21,7 @@ import (
 // too. Believed, but for the words of REST's documentation: no capture has such a
 // token.
 
-// needContents is what REST's reads of git data ask (optable's git.txt). Alone of
-// the permission sets it isn't asked of a public repository (gate.permitted).
+// needContents is what REST's reads of git data ask (optable's git.txt).
 var needContents = auth.Permissions{{permContents: levelRead}} //nolint:gochecknoglobals // a constant set
 
 // contentsField says a field shows what REST guards by contents. Each is refused
@@ -60,22 +60,37 @@ func contentsShown(coord string) bool {
 	return coord == "PullRequestCommit.commit" || coord == "CheckSuite.commit"
 }
 
+// readPublicly says that what asks for these permissions is read of a public repository
+// without them, as REST's operations that ask the same are (optable's " or public", card
+// 346): an issue, a pull request, a check, a status, a run or git data, and not a team or
+// what administers. TestFieldsAskWhatRESTAsks holds the two against each other.
+func readPublicly(sets auth.Permissions) bool {
+	for _, set := range sets {
+		for name, level := range set {
+			if level != levelRead || !slices.Contains([]string{permContents, permChecks, permStatuses, permIssues, "pull_requests"}, name) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // permitted says an installation token's permissions satisfy the sets, or that
-// they ask for contents and what is read is public. v is the value read, nil for
-// a field that isn't resolved yet.
+// what is read is a public repository's and is shown without them. v is the value read,
+// nil for a field that isn't resolved yet.
 func (g gate) permitted(ctx context.Context, fc *gqlgen.FieldContext, have map[string]string, sets auth.Permissions, v any) (bool, error) {
 	if sets.Permits(have) {
 		return true, nil
 	}
-	if !reflect.DeepEqual(sets, needContents) {
+	if !readPublicly(sets) {
 		return false, nil
 	}
 	return g.ofPublic(ctx, fc, v)
 }
 
-// publicContents says that whatever a token with these permissions lacks for a
-// field's objects is contents, and that each is public or one contentsShown has.
-func (g gate) publicContents(ctx context.Context, fc *gqlgen.FieldContext, have map[string]string, v any) (bool, error) {
+// publicObjects says that whatever a token with these permissions lacks for a
+// field's objects, a public repository shows without, or that each is one contentsShown has.
+func (g gate) publicObjects(ctx context.Context, fc *gqlgen.FieldContext, have map[string]string, v any) (bool, error) {
 	shown := contentsShown(fc.Object + "." + fc.Field.Name)
 	for typeName, obj := range objectsOf(v) {
 		if shown && contentsType(typeName) {
@@ -112,22 +127,24 @@ func (g gate) publicObject(ctx context.Context, v any) (public, ok bool, err err
 	if !ok || g.r == nil || reflect.ValueOf(v).IsNil() {
 		return false, false, nil
 	}
-	id, ok := ids.RepoOfGitNode(n.GetID())
+	id, ok := ids.RepoOfNode(n.GetID())
 	if !ok {
-		kind, repoID, _, err := ids.ParseRepoNode(n.GetID())
-		if err != nil || kind != ids.BranchProtectionRule {
-			return false, false, nil //nolint:nilerr // another object's ID: the one above it may say
-		}
-		id = repoID
+		return false, false, nil // the one above it may say
 	}
-	repo, err := g.r.reader.RepoByID(ctx, viewerOf(ctx), id)
+	public, err = g.r.isPublic(ctx, id)
+	return public, true, err
+}
+
+// isPublic says a repository is one the viewer sees, and public.
+func (r *Resolver) isPublic(ctx context.Context, id int64) (bool, error) {
+	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), id)
 	if errors.Is(err, orgproj.ErrNotFound) {
-		return false, true, nil
+		return false, nil
 	}
 	if err != nil {
-		return false, false, fmt.Errorf("twin: the repository of %s: %w", n.GetID(), err)
+		return false, fmt.Errorf("twin: the repository %d: %w", id, err)
 	}
-	return !repo.Private(), true, nil
+	return !repo.Private(), nil
 }
 
 // objectOf is the object a field resolved to: gqlgen holds a list's item as a

@@ -324,7 +324,7 @@ func recordMergeRequest(ctx context.Context, tx *sql.Tx, ev eventlog.Event, a *p
 // merged.
 func markMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pullID, merger int64, tip string, method gitmodel.MergeMethod) error {
 	if err := execOne(ctx, tx, `UPDATE pulls SET merged_at = ?, merged_by_id = ?, merge_commit_sha = ?, merge_method = ? WHERE id = ?`,
-		ts(ev), merger, tip, string(method), pullID); err != nil {
+		ts(ev), merger, tip, null(string(method)), pullID); err != nil {
 		return err
 	}
 	return execOne(ctx, tx, `UPDATE issues SET state = 'merged', closed_at = ?, closed_by_id = ? WHERE `+pullOfIssue, ts(ev), merger, pullID)

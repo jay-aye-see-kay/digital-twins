@@ -32,6 +32,10 @@ type Domain struct {
 	// yet (actions_starts.go), and over those whose last job it ended.
 	starting []eventlog.Draft
 	over     []runningRun
+	// later are the runs that come later, by the events they are of (actions_held.go).
+	later []heldRuns
+	// onSchedule are the repositories with schedules.
+	onSchedule map[*repoState]bool
 	// workflowsAt are the workflow files of the commits asked about, by commit, and
 	// filesRead each file that was read, by its text.
 	workflowsAt map[string][]workflowAt
@@ -84,6 +88,8 @@ type repoState struct {
 	queue []*pull
 	// notStarted are the workflow runs that the twin couldn't start (actions_starts.go).
 	notStarted []NotStarted
+	// schedules are those of its default branch's workflow files that are on (actions_schedules.go).
+	schedules []*schedule
 	// standing are the dismissals of those to come, in the order they were told.
 	standing []StandingDismissal
 	// check is the repository's check runs and suites (card 140), nil
@@ -242,10 +248,11 @@ type reactionKey struct {
 // repositories have protection rules (orgdomain.KnowRules) and pull requests
 // waiting to be merged (orgdomain.KnowAutoMerges, orgdomain.KnowQueues).
 func New(org *orgdomain.Domain) *Domain {
-	d := (&Domain{org: org, repos: map[string]*repoState{}, workflowsAt: map[string][]workflowAt{}, filesRead: map[string]*readFile{}, offered: map[int64]runningRun{}}).WithBlobs(blob.InlineOnly{})
+	d := (&Domain{org: org, repos: map[string]*repoState{}, workflowsAt: map[string][]workflowAt{}, filesRead: map[string]*readFile{}, onSchedule: map[*repoState]bool{}, offered: map[int64]runningRun{}}).WithBlobs(blob.InlineOnly{})
 	org.OnRepoDeleted(d.repoDeleted)
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
+	org.OnApplied(d.orgApplied)
 	org.KnowRunsNotStarted(d.checkRunsDismissal, d.dismissRuns)
 	org.OnUnassigned(d.unassigned)
 	org.KnowBranches(d.hasBranch)
@@ -428,6 +435,7 @@ func (d *Domain) Apply(ev eventlog.Event) {
 		was := d.beforeRuns(ev)
 		d.trackWrite(ev)
 		p.apply(d, ev)
+		d.mergeReached(ev)
 		d.trackHeads(ev)
 		d.autoMergeEnded(ev)
 		d.trackDeletions(ev)
@@ -435,6 +443,7 @@ func (d *Domain) Apply(ev eventlog.Event) {
 		d.pushSuites(ev)
 		d.runQueues(ev)
 		d.startRuns(ev, was)
+		d.schedulesMoved(ev)
 	}
 }
 

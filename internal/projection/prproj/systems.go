@@ -393,6 +393,11 @@ func eventRepo(ev eventlog.Event) (string, bool) {
 // module's table that only this system writes). Only the event's repository
 // can have changed, so only it is touched.
 func runCounts(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+	if _, _, _, lands := prdomain.LandedOn(ev.Payload); lands {
+		if err := exec(ctx, tx, countReached, ev.Seq); err != nil {
+			return err
+		}
+	}
 	repo, ok := eventRepo(ev)
 	if !ok {
 		return nil

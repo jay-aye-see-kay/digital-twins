@@ -243,3 +243,24 @@ type Waker interface {
 	// of it passes over, as a Follower does.
 	Wake(skip Skip) (at time.Time, d Draft, ok bool)
 }
+
+// Taker is a Domain in which something takes a while that whoever asks for it waits for: a
+// repository's creation, which GitHub answers once it is set up. A step clock then steps
+// until it is done, so that the next write finds it so.
+type Taker interface {
+	// TakesUntil is when what the event did, which has just been applied, is done, the zero
+	// time for at once.
+	TakesUntil(ev Event) time.Time
+}
+
+// Omitter is a Waker that may be asked for more than anyone wants: a schedule that is due
+// every few minutes, and a test that moves the clock a year. What it leaves out is an event
+// like any other, so a log says it, and a load makes the same of it.
+type Omitter interface {
+	Waker
+	// Omit is the event that says what won't be made of what Wake would offer before a
+	// time, if that is too much. It happens before any of the rest, at the last event's
+	// time. As Wake, it is decided by the events applied, and by that time, changes no
+	// state, and isn't called for again once it is applied. What skip says true of it leaves.
+	Omit(before time.Time, skip Skip) (d Draft, ok bool)
+}

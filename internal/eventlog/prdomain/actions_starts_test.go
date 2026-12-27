@@ -331,30 +331,6 @@ func TestRunsNotStarted(t *testing.T) {
 	}
 }
 
-// TestOtherEventsAreListed: an event that the twin starts no runs for yet, and that a
-// workflow is for, is listed by name; one that a job's token causes isn't.
-func TestOtherEventsAreListed(t *testing.T) {
-	t.Parallel()
-	s := startWorld(t, workflowText("[issues, issue_comment, create, delete, pull_request_target, label]"), workflowText("{workflow_run: {workflows: [CI], types: [completed]}}"),
-		workflowText("{pull_request_review: {types: [submitted]}}"))
-	s.api.OpenIssue("alice", "Broken")
-	s.api.Issue(1).By("alice").Comment("Yes")
-	s.api.Issue(1).By("alice").Label("bug")
-	s.want("an issue", "!a.yml issues opened: event-unbuilt", "!a.yml issue_comment created: event-unbuilt", "!a.yml issues labeled: event-unbuilt")
-	s.pull().Label("bug")
-	s.want("a pull request", "!a.yml create: event-unbuilt", "!a.yml pull_request_target opened: event-unbuilt")
-	s.api.PR(2).By("alice").Review(prdomain.Approved, "Fine")
-	s.want("a review", "!c.yml pull_request_review submitted: event-unbuilt")
-	s.api.CreateRef("refs/heads/y", "main").DeleteRef("refs/heads/y")
-	s.want("a branch", "!a.yml create: event-unbuilt", "!a.yml delete: event-unbuilt")
-	sha := s.api.RefSHA("main")
-	run := s.api.Workflow(".github/workflows/told.yml", "CI").Plans("a").Run(sha, "push")
-	s.want("a run told", "told.yml push alice main: Add workflows")
-	run.Job("a").Starts().Succeeds()
-	s.want("which ends", "!b.yml workflow_run completed: event-unbuilt")
-	s.Check(t)
-}
-
 // TestToldRuns: a run the twin started can't be told again, one it couldn't start can, and
 // is then no longer missing.
 func TestToldRuns(t *testing.T) {

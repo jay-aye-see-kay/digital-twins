@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -25,8 +28,9 @@ func TestConsumerSeesANewRepositorySetUp(t *testing.T) {
 		t.Errorf("the creation answers %v, want %v", got, want)
 	}
 	c.shows("fresh", 0, 0, 0, 0)
-	if r := c.f.do(http.MethodPut, fresh+"/contents/a.txt", world.Token(world.Owner), oneFile); r.status < http.StatusBadRequest {
-		t.Errorf("a write before the set-up: %d %s", r.status, r.body)
+	if r := c.f.do(http.MethodPut, fresh+"/contents/a.txt", world.Token(world.Owner), oneFile); r.status != http.StatusNotImplemented ||
+		!strings.Contains(r.body, "/_twin/clock") || !strings.Contains(r.body, "repo_setup_delay") {
+		t.Errorf("a write before the set-up, on a clock that stands still, says how to go on: %d %s", r.status, r.body)
 	}
 	// A change in the meantime is a bump of its own, and doesn't lose the set-up's.
 	c.move(1)
@@ -39,6 +43,42 @@ func TestConsumerSeesANewRepositorySetUp(t *testing.T) {
 	c.move(4)
 	c.shows("fresh", 2, 2, 3, 4)
 	c.ask(http.MethodPut, fresh+"/contents/a.txt", oneFile, http.StatusCreated)
+}
+
+// TestConsumerWritesToANewRepositoryAtOnce: on the default clock, which steps with each
+// write, the creation takes as long as GitHub's, so what a consumer does next is taken: a
+// file, a push with git to one without a commit, and a commit over GraphQL. A longer set-up is
+// waited for too.
+func TestConsumerWritesToANewRepositoryAtOnce(t *testing.T) {
+	t.Parallel()
+	gittest.Require(t)
+	at := time.Date(2026, time.December, 1, 9, 0, 0, 0, time.UTC)
+	clk, err := clock.NewStep(at, clock.DefaultStep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
+	c := setUp{t: t, f: f, at: at}
+	c.create("fresh")
+	c.ask(http.MethodPut, "/repos/acme/fresh/contents/a.txt", oneFile, http.StatusCreated)
+	if now := f.twin.ReadClock().Now; !now.Equal(at.Add(3 * time.Second)) {
+		t.Errorf("the clock is at %v: a creation of 2 s and a write of 1 s", now)
+	}
+	if r := f.do(http.MethodPost, "/_twin/consistency", "", `{"repo_setup_delay":7}`); r.status != http.StatusOK {
+		t.Fatalf("%d %s", r.status, r.body)
+	}
+	c.ask(http.MethodPost, "/orgs/acme/repos", `{"name":"bare"}`, http.StatusCreated)
+	dir := t.TempDir()
+	runGit(t, dir, "init", "--quiet", "-b", "main")
+	runGit(t, dir, "-c", "user.name=Owen", "-c", "user.email=owen@acme.test", "commit", "--quiet", "--allow-empty", "-m", "First")
+	runGit(t, dir, "push", "--quiet", strings.Replace(f.srv.URL, "://", "://x-access-token:"+world.Token(world.Owner)+"@", 1)+"/acme/bare.git", "main")
+	c.create("third")
+	var head struct{ Object struct{ SHA string } }
+	readerDecode(t, f.do(http.MethodGet, "/repos/acme/third/git/ref/heads/main", world.Token(world.Owner), ""), http.StatusOK, &head)
+	r := f.query(world.Token(world.Owner), fmt.Sprintf(`mutation { createCommitOnBranch(input: {branch: {repositoryNameWithOwner: "acme/third", branchName: "main"}, message: {headline: "Add"}, expectedHeadOid: %q, fileChanges: {additions: [{path: "a.txt", contents: "eA=="}]}}) { commit { oid } } }`, head.Object.SHA))
+	if r.status != http.StatusOK || strings.Contains(r.body, `"errors"`) {
+		t.Errorf("%d %s", r.status, r.body)
+	}
 }
 
 // TestHarnessTurnsRepositorySetUpOff: with repo_setup_delay 0 a new repository

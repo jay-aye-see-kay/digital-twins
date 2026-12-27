@@ -31,7 +31,7 @@ type StandingDismissal struct {
 func missingReasons() map[string]bool {
 	out := map[string]bool{
 		"approval-needed": true, "event-unbuilt": true, "event-unclear": true, "run-refused": true, "runs-too-many": true,
-		workflowfile.ErrPattern.Error(): true, errRenameUnclear.Error(): true,
+		workflowfile.ErrPattern.Error(): true, workflowfile.ErrSchedule.Error(): true, "schedules-too-many": true, errRenameUnclear.Error(): true,
 	}
 	for _, r := range workflowfile.Reasons() {
 		out[string(r)] = true

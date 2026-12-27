@@ -77,7 +77,8 @@ type notStartedJSON struct {
 	Why      []string `json:"reasons"`
 	// Checks are the names its jobs' checks would have, those that the file tells.
 	Checks []string `json:"checks,omitempty"`
-	// Lists is false for one that GitHub makes none of either, and that no list lacks.
+	// Lists is false for one that GitHub makes none of either, and for what a schedule named
+	// while the clock jumped.
 	Lists bool `json:"refuses_lists"`
 }
 

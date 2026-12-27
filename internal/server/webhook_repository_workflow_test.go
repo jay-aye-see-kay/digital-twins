@@ -103,6 +103,9 @@ func TestRepositoryEventWebhooks(t *testing.T) { //nolint:funlen // one life, st
 			h.rest(world.Owner, post, freshAPI+"/git/refs", fmt.Sprintf(`{"ref":%q,"sha":%q}`, name, sha))
 		}
 	}
+	// A delivery is of its event's moment, and REST is read once the write is answered, which a
+	// repository's set-up puts later.
+	tell(t, h.f, `{"actor":"twin","type":"consistency_set","payload":{"repo_setup_delay":0}}`)
 	var all []string
 	for _, step := range []struct {
 		name string

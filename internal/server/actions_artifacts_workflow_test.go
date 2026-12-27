@@ -385,7 +385,7 @@ func TestJobReadsAnArtifact(t *testing.T) {
 		permissions     string
 		list, get, drop int
 	}{
-		{`{"contents":"read"}`, http.StatusForbidden, http.StatusForbidden, http.StatusForbidden},
+		{`{"contents":"read"}`, http.StatusOK, http.StatusForbidden, http.StatusForbidden}, // the repository is public, and only the download's page doesn't say so
 		{`{"actions":"read"}`, http.StatusOK, http.StatusOK, http.StatusForbidden},
 		{`{"actions":"write"}`, http.StatusOK, http.StatusOK, http.StatusNoContent},
 	} {

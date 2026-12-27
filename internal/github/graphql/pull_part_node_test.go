@@ -95,6 +95,7 @@ func TestReactionNodes(t *testing.T) {
 func TestPartNodesFollowTheTokensPermissions(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
+	f.makeAPIPrivate() // a public one asks for none of these (TestAppsReadPublicRepositories)
 	_, in := f.readerApp()
 	pull := f.id(`{ repository(owner: "acme", name: "api") { pullRequest(number: 1) { id } } }`, "repository", "pullRequest", "id")
 	r := f.ask(world.Alice, fmt.Sprintf(`mutation { addReaction(input: {subjectId: %q, content: ROCKET}) { reaction { id } } }`, pull))

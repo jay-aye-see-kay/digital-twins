@@ -97,7 +97,7 @@ func (r *Resolver) ruleNode(ctx context.Context, id string) (model.Node, error) 
 	if err != nil {
 		return nil, malformedNode(err, id)
 	}
-	if err := requireInstallationPermissions(ctx, needAdministration); err != nil {
+	if err := r.requirePermissions(ctx, repoID, needAdministration); err != nil {
 		return nil, err
 	}
 	missing := "Could not resolve to a node with the global id of '" + id + "'."
@@ -302,7 +302,7 @@ func (r *Resolver) requiredBy(ctx context.Context, coord string, repo orgproj.Re
 	case pullID != nil && pullNumber != nil:
 		return nil, notImplementedArg(coord + " with both pullRequestId and pullRequestNumber")
 	}
-	if err := requireInstallationPermissions(ctx, needPulls); err != nil {
+	if err := r.requirePermissions(ctx, repo.ID, needPulls); err != nil {
 		return nil, err
 	}
 	p, err := r.requiredByPull(ctx, coord, repo, pullID, pullNumber)

@@ -57,6 +57,7 @@ func issueEventTables() []string {
 		lands_at TEXT
 	) STRICT`,
 		`CREATE INDEX issue_events_by_issue ON issue_events (issue_id, id)`,
+		`CREATE INDEX issue_events_by_seq ON issue_events (seq)`,
 		// When each commit of a pull request first came into it (card 128):
 		// the cause that brought it (seq) and its time, which place a
 		// PullRequestCommit or REST's committed item on the timeline. A

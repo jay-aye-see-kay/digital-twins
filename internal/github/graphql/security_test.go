@@ -94,6 +94,7 @@ func TestATokenReachesItsInstallationsAccountOnly(t *testing.T) {
 func TestPermissionsFollowTheObjectNotTheEntryField(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
+	f.makeAPIPrivate() // a public one asks for none of these (TestAppsReadPublicRepositories)
 	_, in := f.readerApp()
 	team := lookup(f.ask(world.Owner, `{ organization(login: "acme") { team(slug: "security") { id } } }`).Data, "organization", "team", "id")
 	pull := lookup(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 1) { id } } }`).Data, "repository", "pullRequest", "id")

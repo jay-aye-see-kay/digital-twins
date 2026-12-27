@@ -8,16 +8,16 @@
 # (documented, read 2026-12-26). It also says none is needed "if only public
 # resources are requested", as the pages of checks do: the twin asks for it
 # everywhere (docs/actions.md#reading-it).
-actions/get-workflow-run         | repo | - | actions=read
-actions/get-job-for-workflow-run | repo | - | actions=read
-actions/get-workflow             | repo | - | actions=read
+actions/get-workflow-run         | repo | - | actions=read or public
+actions/get-job-for-workflow-run | repo | - | actions=read or public
+actions/get-workflow             | repo | - | actions=read or public
 
 # The lists (card 305). Scopes and permissions as above: each operation's page and
 # description say the same (documented, read 2026-12-26).
-actions/list-workflow-runs-for-repo | repo | - | actions=read
-actions/list-workflow-runs          | repo | - | actions=read
-actions/list-jobs-for-workflow-run  | repo | - | actions=read
-actions/list-repo-workflows         | repo | - | actions=read
+actions/list-workflow-runs-for-repo | repo | - | actions=read or public
+actions/list-workflow-runs          | repo | - | actions=read or public
+actions/list-jobs-for-workflow-run  | repo | - | actions=read or public
+actions/list-repo-workflows         | repo | - | actions=read or public
 
 # Stopping a run (card 308). Scopes, permissions and who may: each operation's page and
 # "Cancelling a workflow run" say so (documented, read 2026-12-27). The jobs that end
@@ -40,19 +40,19 @@ repos/create-dispatch-event      | repo | - | contents=write | allowed | reposit
 # Logs (card 317). Reads: each operation's page asks a classic token for repo "if the
 # repository is private", and an App for Actions at read; its deletion asks for repo, and
 # for Actions at write (documented, read 2026-12-27).
-actions/download-job-logs-for-workflow-run      | repo | - | actions=read
-actions/download-step-logs-for-workflow-run-job | repo | - | actions=read
-actions/download-workflow-run-logs              | repo | - | actions=read
-actions/download-workflow-run-attempt-logs      | repo | - | actions=read
+actions/download-job-logs-for-workflow-run      | repo | - | actions=read or public
+actions/download-step-logs-for-workflow-run-job | repo | - | actions=read or public
+actions/download-workflow-run-logs              | repo | - | actions=read or public
+actions/download-workflow-run-attempt-logs      | repo | - | actions=read or public
 actions/delete-workflow-run-logs                | repo | - | actions=write | allowed | workflow_run_logs_deleted
 
 # Artifacts (card 331). The three reads: each operation's page asks a classic token for
 # repo "with a private repository", and an App for Actions at read. A download asks for
 # repo whatever the repository, and so does a deletion, with Actions at write for an App
 # (documented, read 2026-12-27).
-actions/list-artifacts-for-repo     | repo | - | actions=read
-actions/list-workflow-run-artifacts | repo | - | actions=read
-actions/get-artifact                | repo | - | actions=read
+actions/list-artifacts-for-repo     | repo | - | actions=read or public
+actions/list-workflow-run-artifacts | repo | - | actions=read or public
+actions/get-artifact                | repo | - | actions=read or public
 actions/download-artifact           | repo | - | actions=read
 actions/delete-artifact             | repo | - | actions=write | allowed | workflow_artifact_deleted
 
@@ -62,8 +62,8 @@ actions/delete-artifact             | repo | - | actions=write | allowed | workf
 actions/re-run-workflow                 | repo | - | actions=write | allowed | workflow_run_rerequested
 actions/re-run-workflow-failed-jobs     | repo | - | actions=write | allowed | workflow_run_rerequested
 actions/re-run-job-for-workflow-run     | repo | - | actions=write | allowed | workflow_run_rerequested
-actions/get-workflow-run-attempt            | repo | - | actions=read
-actions/list-jobs-for-workflow-run-attempt  | repo | - | actions=read
+actions/get-workflow-run-attempt            | repo | - | actions=read or public
+actions/list-jobs-for-workflow-run-attempt  | repo | - | actions=read or public
 
 # What a job's token may do by default (card 325). Scopes, permissions and who may: each
 # operation's page says so (documented, read 2026-12-27): repo and "Administration" of a
@@ -76,6 +76,6 @@ actions/set-github-actions-default-workflow-permissions-organization | admin:org
 
 # Concurrency groups (card 332). Scopes and permissions as the reads above: each operation's
 # page and description say so (documented, read 2026-12-27).
-actions/list-concurrency-groups-for-repository   | repo | - | actions=read
-actions/get-concurrency-group-for-repository     | repo | - | actions=read
-actions/list-concurrency-groups-for-workflow-run | repo | - | actions=read
+actions/list-concurrency-groups-for-repository   | repo | - | actions=read or public
+actions/get-concurrency-group-for-repository     | repo | - | actions=read or public
+actions/list-concurrency-groups-for-workflow-run | repo | - | actions=read or public

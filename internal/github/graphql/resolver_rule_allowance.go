@@ -132,7 +132,7 @@ func (r *Resolver) allowanceNode(ctx context.Context, id string) (model.Node, er
 	if err != nil {
 		return nil, malformedNode(err, id)
 	}
-	if err := requireInstallationPermissions(ctx, needAdministration); err != nil {
+	if err := r.requirePermissions(ctx, n.RepoID, needAdministration); err != nil {
 		return nil, err
 	}
 	b, _, ok, err := r.allowanceOf(ctx, id)

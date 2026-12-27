@@ -102,8 +102,11 @@ func (f checkRunFixture) checkVisibility(t *testing.T, cl *client) {
 	if got := restCheckRunsForRef(cl, anon, world.RepoOps+"@main", variant{}); got.outcome != notFound {
 		t.Errorf("private ref as anonymous: %s, want not found", got.outcome)
 	}
-	if got := restCheckRun(cl, viewerNamed(world.AppBot), f.build, variant{}); got.outcome != forbidden {
+	if got := restCheckRun(cl, viewerNamed(world.AppBot), f.ops, variant{}); got.outcome != forbidden {
 		t.Errorf("reader App without checks permission: %s, want forbidden", got.outcome)
+	}
+	if got := restCheckRun(cl, viewerNamed(world.AppBot), f.build, variant{}); got.outcome != answered {
+		t.Errorf("reader App without checks permission, a public repository's: %s, want answered", got.outcome)
 	}
 	if got := restCheckRun(cl, anon, f.ops, variant{}); got.outcome != notFound {
 		t.Errorf("private run as anonymous: %s, want not found", got.outcome)

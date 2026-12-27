@@ -33,31 +33,12 @@ func (s IssueState) Planning() PlanningStatus {
 	return PlanningOf(s.State, s.StateReason, s.Assignees)
 }
 
-// PlanningStatus is a planning status of an issue, one of an organisation's
-// defaults.
-type PlanningStatus struct {
-	ID             int
-	Name, Category string
-}
+// PlanningStatus is an issue's planning status (prdomain.PlanningOf).
+type PlanningStatus = prdomain.PlanningStatus
 
-// PlanningOf is a plain issue's planning status, the organisation's default
-// statuses as the lab's Free-plan organisation has them (captured 2026-12-03,
-// issues-rest and new-repos). Closed, it follows the state reason: Done,
-// Not planned or Duplicate. Open, it is Todo with an assignee and Backlog
-// without: every capture fits that, but which change moves it is believed,
-// not known (GitHub may set Todo on the first assignment and leave it).
+// PlanningOf is prdomain.PlanningOf.
 func PlanningOf(state prdomain.State, reason prdomain.StateReason, assignees int) PlanningStatus {
-	switch {
-	case state != prdomain.Open && reason == prdomain.NotPlanned:
-		return PlanningStatus{6, "Not planned", "not_planned"}
-	case state != prdomain.Open && reason == prdomain.Duplicate:
-		return PlanningStatus{7, "Duplicate", "duplicate"}
-	case state != prdomain.Open:
-		return PlanningStatus{5, "Done", "completed"}
-	case assignees > 0:
-		return PlanningStatus{3, "Todo", "planned"}
-	}
-	return PlanningStatus{2, "Backlog", "backlog"}
+	return prdomain.PlanningOf(state, reason, assignees)
 }
 
 // IssueStateFilter picks plain issues, open or not. Each field set narrows it.
@@ -75,9 +56,9 @@ type IssueStateFilter struct {
 	// Assignee keeps those assigned to the user, by login.
 	Assignee string
 	// ClosedBy keeps the open ones that the body of the pull request of that
-	// number of ClosedByRepo says it closes, once merged into the default branch.
-	ClosedByRepo string
-	ClosedBy     int
+	// number in the repository of ClosedByRepoID says it closes, once merged into the default branch.
+	ClosedByRepoID int64
+	ClosedBy       int
 }
 
 // IssueStates are the plain issues the filter picks, by repository and number.
@@ -116,8 +97,8 @@ func (r *Reader) IssueStates(ctx context.Context, f IssueStateFilter) ([]IssueSt
 		add(`EXISTS (SELECT 1 FROM issue_assignees ia JOIN actors a ON a.id = ia.user_id WHERE ia.issue_id = i.id AND a.login_key = ?)`, key(f.Assignee))
 	}
 	if f.ClosedBy != 0 {
-		add(`i.state = 'open' AND EXISTS (SELECT 1 FROM closing_refs cr JOIN pulls p ON p.id = cr.pull_id JOIN repos pr ON pr.id = p.repo_id
-			WHERE cr.issue_id = i.id AND pr.full_name_key = ? AND p.number = ? AND `+closingLinked+`)`, key(f.ClosedByRepo), f.ClosedBy)
+		add(`i.state = 'open' AND EXISTS (SELECT 1 FROM closing_refs cr JOIN pulls p ON p.id = cr.pull_id
+			WHERE cr.issue_id = i.id AND p.repo_id = ? AND p.number = ? AND `+closingLinked+`)`, f.ClosedByRepoID, f.ClosedBy)
 	}
 	return queryAll(ctx, db, func(rows *sql.Rows) (IssueState, error) {
 		var (

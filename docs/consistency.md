@@ -8,7 +8,7 @@ The twin is consistent by default and inconsistent on request ([AGENTS.md](../AG
 
 ```sh
 curl -X POST localhost:8080/_twin/consistency -d '{"updated_at_delay": 10, "mergeable_delay": 3, "mergeable_push_delay": 1, "push_visibility_delay": 2, "search_delay": 5}'
-curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_delay":3,"mergeable_push_delay":1,"push_visibility_delay":2,"search_delay":5,"issue_lists_exclude_pulls":false,"anonymous_cache":0,"webhook_delay":0,"events_delay":0,"repo_setup_delay":2}
+curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_delay":3,"mergeable_push_delay":1,"push_visibility_delay":2,"search_delay":5,"issue_lists_exclude_pulls":false,"anonymous_cache":0,"webhook_delay":0,"events_delay":0,"repo_setup_delay":2,"workflow_run_delay":0}
 ```
 
 | Setting | Seconds that | Captured on GitHub |
@@ -22,6 +22,7 @@ curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_dela
 | `webhook_delay` | after its cause every webhook delivery is due ([webhooks](webhooks.md#faults-and-disorder)) | Not seen. GitHub's docs say that deliveries may be late |
 | `events_delay` | an event takes to reach the [events feed](events-feed.md#reading-it) | Not seen. GitHub's description says 30 s to 6 h |
 | `repo_setup_delay`, **2 by default** | GitHub takes to finish creating a repository: its `updated_at`, `pushed_at` and initial commit are then, and nothing can be pushed to it before ([below](#repository-set-up)) | 1 to 3 s, over six repositories |
+| `workflow_run_delay` | the runs of workflow files take to come after a push, or whatever else starts them, with their checks: until then there are none ([below](#workflow-runs)) | That there are seconds without a check on a new head: from memory, not captured, nor how many |
 | `issue_lists_exclude_pulls` (a boolean) | leaves pull requests out of REST's four issue lists ([below](#issue-lists-and-pull-requests)) | GitHub never does: its lists always have them (every recording) |
 
 `POST` appends a `consistency_set` event and answers as `POST /_twin/events` does. A field left out keeps its value, `at` schedules the change, and the delays run from 0 to 3600 seconds, `events_delay` to 21600. `GET` answers the settings in force at the clock's now. Only the harness (`twin`) may cause the event, so a seed line works too: `{"actor":"twin","type":"consistency_set","payload":{"updated_at_delay":10}}`. A story sets them with `w.Delays(consistdomain.Settings{...})`, and `repo_setup_delay` with `w.SetupDelay(seconds)`.
@@ -61,7 +62,9 @@ GitHub answers a repository's creation only once it has set it up, so on GitHub 
 | `updated_at`, `pushed_at` | `created_at` + `repo_setup_delay` (captured: 1 to 3 s over six of the lab's repositories, empty ones too) | `created_at`, or a later change's time for `updated_at` |
 | The initial commit | The same (captured: new-repos) | **Its own date, which is to come** |
 | The ten default labels | Five a second after the set-up, five a second later (captured twice: 1 to 3 s after `pushed_at`, new-repos) | The repository's `created_at`, for all ten until the last is made, so they keep their order |
-| A push or a contents write | From the set-up on | Refused by the domain |
+| A push or a contents write | From the set-up on | Refused, with the setting and the way on in the message: a 501 of the contents API and of `createCommitOnBranch`, a declined push |
+
+**A clock that steps waits for it.** On the default clock, and on any that steps with each write, the creation's own write steps until the set-up is over (`eventlog.Taker`), as GitHub's answer comes then. So the next write is taken: with steps of a second and the default 2 s, it is 2 s later, not 1. It has no part in the other rows of this section: they are for a clock that stands still or runs by itself, steps of 0 among them, and for a creation told with a time of its own (`at`).
 
 With 0 all of them have `created_at`, and a push can come in the same second. A copy of a template is made at once whatever the setting; its labels follow as above, from its creation. A fork has neither a set-up nor labels.
 
@@ -69,11 +72,22 @@ It is the one delay that is on by default, because the order it gives (`created_
 
 An organisation's three default issue types are the same, 2 s after it (captured once: issues-rest) whatever the setting.
 
-**The exceptions.** The creation's own answer has the set-up times at once, because GitHub gives it when the set-up is done (captured: every 201 has `pushed_at` and `updated_at` after `created_at`; GraphQL's `createRepository` is believed the same). A read just after it, before the clock moves, has `created_at` for both.
+**The exceptions.** The creation's own answer has the set-up times at once, because GitHub gives it when the set-up is done (captured: every 201 has `pushed_at` and `updated_at` after `created_at`; GraphQL's `createRepository` is believed the same). A read just after it, before the clock moves, has `created_at` for both, and so has the `repository` webhook's `created`, on any clock (twin).
 
 The initial commit's date is part of its SHA, which has to be the one a later read has, so no read-time rule can hold it back: for `repo_setup_delay` seconds the commit reads as made in the future. Hiding the commit instead would make a new `auto_init` repository read as empty until the clock moves. A harness that minds sets 0.
 
 Open: what a read between the creation and the last label shows on GitHub ([to capture](../tasks/backlog/capture-repository-set-up.md)).
+
+## Workflow runs
+
+With 0, the default, [the runs that an event starts](actions.md#what-a-workflow-file-starts) are there with the event. A bot that pushes and then asks "is everything green?" always finds the queued checks, which hides what it does when it finds none. With `workflow_run_delay` at 5 it finds none for 5 seconds: no run, no check, no delivery of either, a rollup that is null, and a required check that is still expected.
+
+- **They are made late, not hidden.** The clock brings an event, `workflow_runs_due` (`of`, the sequence of the event they are for), that they follow, so their `created_at` is that time, and `next_due` in `GET /_twin/status` says when ([`actions_held.go`](../internal/eventlog/prdomain/actions_held.go)).
+- **They are of what was**: the commit, the files, the filters and `github.event` as the event left them, whatever comes in between.
+- **What stops them meanwhile**: the workflow turned off, [the switch](actions.md#the-switch), the repository deleted, or somebody telling of the run.
+- **What can't be started is missing only then**: `GET /_twin/actions` and the header say nothing before.
+- **A dispatch's and a schedule's runs come at once**: the answer to the first can name the run, and the second has a time of its own.
+- It is apart from `push_visibility_delay`, which is how long the pull request shows its old head. For a new head without checks, that one has to be the shorter.
 
 ## Issue lists and pull requests
 

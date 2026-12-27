@@ -27,8 +27,9 @@ const (
 	levelWrite  = "write"
 	permMembers = "members"
 	// permIssues and permPulls are the issue and pull request permissions (card 092).
-	permIssues = "issues"
-	permPulls  = "pull_requests"
+	permIssues   = "issues"
+	permStatuses = "statuses"
+	permPulls    = "pull_requests"
 	// permContents is the permission a repository's git data asks for (card 328).
 	permContents = "contents"
 	// permChecks is the checks permission (cards 142 and 143).
@@ -37,14 +38,14 @@ const (
 
 // The permission sets fields and types need.
 var (
-	needMembers        = auth.Permissions{{permMembers: levelRead}}                        //nolint:gochecknoglobals // a constant set
-	needPulls          = auth.Permissions{{permPulls: levelRead}}                          //nolint:gochecknoglobals // a constant set
-	needIssuesOrPulls  = auth.Permissions{{permIssues: levelRead}, {permPulls: levelRead}} //nolint:gochecknoglobals // a constant set
-	needIssues         = auth.Permissions{{permIssues: levelRead}}                         //nolint:gochecknoglobals // a constant set (card 092)
-	needAdministration = auth.Permissions{{"administration": levelRead}}                   //nolint:gochecknoglobals // a constant set (card 085)
-	needStatuses       = auth.Permissions{{"statuses": levelRead}}                         //nolint:gochecknoglobals // a constant set (card 139)
-	needChecks         = auth.Permissions{{permChecks: levelRead}}                         //nolint:gochecknoglobals // a constant set (card 142)
-	needRollup         = auth.Permissions{{permChecks: levelRead, "statuses": levelRead}}  //nolint:gochecknoglobals // a constant set (card 142)
+	needMembers        = auth.Permissions{{permMembers: levelRead}}                         //nolint:gochecknoglobals // a constant set
+	needPulls          = auth.Permissions{{permPulls: levelRead}}                           //nolint:gochecknoglobals // a constant set
+	needIssuesOrPulls  = auth.Permissions{{permIssues: levelRead}, {permPulls: levelRead}}  //nolint:gochecknoglobals // a constant set
+	needIssues         = auth.Permissions{{permIssues: levelRead}}                          //nolint:gochecknoglobals // a constant set (card 092)
+	needAdministration = auth.Permissions{{"administration": levelRead}}                    //nolint:gochecknoglobals // a constant set (card 085)
+	needStatuses       = auth.Permissions{{permStatuses: levelRead}}                        //nolint:gochecknoglobals // a constant set (card 139)
+	needChecks         = auth.Permissions{{permChecks: levelRead}}                          //nolint:gochecknoglobals // a constant set (card 142)
+	needRollup         = auth.Permissions{{permChecks: levelRead, permStatuses: levelRead}} //nolint:gochecknoglobals // a constant set (card 142)
 )
 
 // fieldPermissions describes ordinary permission gates, where any one set will
@@ -176,6 +177,9 @@ func (g gate) installationGate(ctx context.Context, fc *gqlgen.FieldContext) err
 	coord := fc.Object + "." + fc.Field.Name
 	switch coord {
 	case "Commit.statusCheckRollup", "PullRequest.statusCheckRollup", "Status.combinedContexts":
+		if public, err := g.ofPublic(ctx, fc, nil); public || err != nil {
+			return err
+		}
 		return requireRollupPermissions(ctx, coord)
 	}
 	ok, err := g.permitted(ctx, fc, in.Permissions, fieldPermissions(coord), nil)
@@ -185,11 +189,18 @@ func (g gate) installationGate(ctx context.Context, fc *gqlgen.FieldContext) err
 	return err
 }
 
-func requireInstallationPermissions(ctx context.Context, sets auth.Permissions) error {
-	if g := auth.CredentialFrom(ctx).Installation; g != nil && !sets.Permits(g.Permissions) {
-		return integrationForbidden()
+// requirePermissions refuses what is read of a repository to an installation token whose
+// permissions don't satisfy the sets, but for what a public one shows without
+// (readPublicly). It is asked before a node(id:) is looked for.
+func (r *Resolver) requirePermissions(ctx context.Context, repoID int64, sets auth.Permissions) error {
+	g := auth.CredentialFrom(ctx).Installation
+	if g == nil || sets.Permits(g.Permissions) {
+		return nil
 	}
-	return nil
+	if public, err := r.isPublic(ctx, repoID); err != nil || public && readPublicly(sets) {
+		return err
+	}
+	return integrationForbidden()
 }
 
 // Refuse partial rollups until card 147 can establish what GitHub shows.
@@ -207,8 +218,8 @@ func requireRollupPermissions(ctx context.Context, coord string) error {
 }
 
 // reachable is a resolved value as an installation token may have it: an
-// object whose type needs a permission the token lacks is FORBIDDEN
-// (typePermissions; a list holding one is too), and a private repository it
+// object whose type needs a permission the token lacks is FORBIDDEN, unless a
+// public repository shows it without (typePermissions; a list holding one is too), and a private repository it
 // doesn't reach NOT_FOUND, as one it can't see (the projection's reads
 // already hide one; this is the check on what came back).
 func (g gate) reachable(ctx context.Context, fc *gqlgen.FieldContext, v any) (any, error) {
@@ -216,11 +227,8 @@ func (g gate) reachable(ctx context.Context, fc *gqlgen.FieldContext, v any) (an
 	if in == nil || v == nil {
 		return v, nil
 	}
-	if name, denied := deniedType(v, in.Permissions); denied {
-		if !contentsType(name) {
-			return nil, integrationForbidden()
-		}
-		if ok, err := g.publicContents(ctx, fc, in.Permissions, v); err != nil {
+	if deniedType(v, in.Permissions) {
+		if ok, err := g.publicObjects(ctx, fc, in.Permissions, v); err != nil {
 			return nil, err
 		} else if !ok {
 			return nil, integrationForbidden()
@@ -244,15 +252,15 @@ func (g gate) reachable(ctx context.Context, fc *gqlgen.FieldContext, v any) (an
 	return nil, notFound("Could not resolve to a Repository.")
 }
 
-// deniedType is the GraphQL type of v (an object, or a list's element)
-// whose typePermissions have doesn't satisfy, if there is one.
-func deniedType(v any, have map[string]string) (string, bool) {
+// deniedType says that v (an object, or a list's element) is of a GraphQL type
+// whose typePermissions have doesn't satisfy.
+func deniedType(v any, have map[string]string) bool {
 	for name := range objectsOf(v) {
 		if !typePermissions(name).Permits(have) {
-			return name, true
+			return true
 		}
 	}
-	return "", false
+	return false
 }
 
 // objectsOf are the objects a field resolved to, one or a list's, each with its

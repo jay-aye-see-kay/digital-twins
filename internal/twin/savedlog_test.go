@@ -52,6 +52,7 @@ func savedWorld(t *testing.T, start time.Time, hook string) (seed []byte, sha st
 		w.Wait(orgdomain.SetupTime)
 		repo.Branch("main").Push(story.Commit("Workflows").
 			File(".github/workflows/own.yml", "on: {push: , pull_request: , merge_group: , repository_dispatch: {types: [go]}, workflow_dispatch: {inputs: {n: {type: number, default: 1}}}}\nrun-name: '${{ github.run_id }} ${{ github.run_number }} ${{ inputs.n }} ${{ github.event.client_payload.n }}'\njobs: {own: {runs-on: ubuntu-latest, timeout-minutes: 7, steps: [{run: make}]}}\n").
+			File(".github/workflows/other.yml", "on: {schedule: [{cron: '20 */3 * * *'}], workflow_run: {workflows: [.github/workflows/group.yml]}, issues: , watch: , create: , pull_request_target: {types: [closed]}, pull_request_review: }\nname: Other\nrun-name: '${{ github.event_name }} ${{ github.run_number }} ${{ github.event.workflow_run.id }}'\njobs: {other: {runs-on: x, steps: [{run: make}]}}\n").
 			File(".github/workflows/group.yml", "on: {push: {branches: ['b*']}, pull_request: {types: [closed, synchronize]}}\nconcurrency: {group: shared, cancel-in-progress: \"${{ github.event_name == 'push' }}\"}\njobs: {group: {runs-on: x, concurrency: 'job-${{ github.ref }}', steps: [{run: make}]}}\n"))
 		for i := range pulls {
 			branch := "b" + strconv.Itoa(i)
@@ -76,7 +77,8 @@ func savedWorld(t *testing.T, start time.Time, hook string) (seed []byte, sha st
 	return seed, sha
 }
 
-func imageAt(t *testing.T, now time.Time, seed []byte) *twin.Image {
+// imageAt is the seed's world at a time, with its log as it is by then.
+func imageAt(t *testing.T, now time.Time, seed []byte) (image *twin.Image, saved []byte) {
 	t.Helper()
 	clk, err := clock.NewManual(now)
 	if err != nil {
@@ -86,11 +88,12 @@ func imageAt(t *testing.T, now time.Time, seed []byte) *twin.Image {
 	if err != nil {
 		t.Fatal(err)
 	}
-	image, err := tw.Image()
-	if err := errors.Join(err, tw.Close()); err != nil {
+	var log bytes.Buffer
+	image, err = tw.Image()
+	if err := errors.Join(err, tw.Save(&log), tw.Close()); err != nil {
 		t.Fatal(err)
 	}
-	return image.Reusing()
+	return image.Reusing(), log.Bytes()
 }
 
 // happenings are what may happen in the saved world, and which types of event did.
@@ -117,7 +120,7 @@ func (h *happenings) next(r *rng.Source, recorded []eventlog.Event) (string, eve
 		}
 	}
 	number := 1 + r.IntN(pulls)
-	switch r.IntN(18) {
+	switch r.IntN(20) {
 	case 0:
 		h.tokens++
 		return "alice", orgdomain.TokenIssued{Token: "t" + strconv.Itoa(h.tokens-r.IntN(2)), Login: "alice", Scopes: []string{}}
@@ -158,6 +161,13 @@ func (h *happenings) next(r *rng.Source, recorded []eventlog.Event) (string, eve
 	case 16:
 		h.pushed++
 		return "bob", prdomain.RepositoryDispatched{Repo: "acme/api", Type: []string{"go", "stop"}[r.IntN(2)], ClientPayload: json.RawMessage(`{"n": "<` + strconv.Itoa(h.pushed) + `>"}`)}
+	case 17:
+		return "bob", prdomain.IssueOpened{Repo: "acme/api", Title: "An issue"}
+	case 18:
+		if r.IntN(2) == 0 {
+			return "bob", orgdomain.RepoUnstarred{Repo: "acme/api"}
+		}
+		return "bob", orgdomain.RepoStarred{Repo: "acme/api"}
 	default:
 		if r.IntN(3) > 0 {
 			return eventlog.HarnessActor, aRule(r)
@@ -236,7 +246,7 @@ func TestASavedLogLoads(t *testing.T) {
 	t.Cleanup(app.Close)
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	seed, sha := savedWorld(t, start, app.URL)
-	image := imageAt(t, start.Add(time.Hour), seed) // spares each twin the seed's ticks
+	image, seed := imageAt(t, start.Add(time.Hour), seed) // spares each twin the seed's ticks
 	h := &happenings{sha: sha, made: map[eventlog.Type]bool{}}
 	property := controltest.SavedLogs{
 		Runs: 10, Start: start.Add(time.Hour), Seed: seed,
@@ -270,7 +280,7 @@ func TestASavedLogLoads(t *testing.T) {
 	for _, typ := range []eventlog.Type{
 		prdomain.TypePRMerged, prdomain.TypeMergeGroupMerged, prdomain.TypeMergeGroupTimedOut, prdomain.TypeCheckRunCreated, "webhook_delivery_attempted", prdomain.TypeHeadRefDeleted,
 		runners.TypeScripted, runners.TypeCleared, prdomain.TypeCheckRunUpdated,
-		prdomain.TypeWorkflowDispatched, prdomain.TypeRepositoryDispatched,
+		prdomain.TypeWorkflowDispatched, prdomain.TypeRepositoryDispatched, prdomain.TypeWorkflowScheduleDue,
 	} {
 		if !h.made[typ] {
 			t.Errorf("no run made a %s", typ)

@@ -31,3 +31,6 @@ func (d *Domain) GatesUnder(ev eventlog.Event, layers []Layer) error {
 func (d *Domain) CheckQueueRule(repo string, q MergeQueueRule) error {
 	return d.CheckRulesetModel(repo, Ruleset{Name: "queue", Enforcement: EnforcementActive, Include: []string{"refs/heads/main"}, Rules: RulesetRules{MergeQueue: &q}})
 }
+
+// PayloadUnknown are the members of `github.event` that nobody here knows, for an event.
+func PayloadUnknown(event string) []string { return payloadUnknown(event) }
