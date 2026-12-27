@@ -201,28 +201,6 @@ func restRoots(cols []column) []string {
 	return out
 }
 
-// gqlRoots are the first GraphQL fields the columns read, by name (not alias).
-func gqlRoots(cols []column) []string {
-	var out []string
-	for _, c := range cols {
-		p, ok := strings.CutPrefix(c.gql, "edge.")
-		if c.gql == "" || ok {
-			continue
-		}
-		first, _, _ := strings.Cut(p, ".")
-		// Strip arguments before looking for an alias: both use colons.
-		first, _, _ = strings.Cut(first, "(")
-		if _, after, hasAlias := strings.Cut(first, ":"); hasAlias {
-			first = after
-		}
-		name := strings.TrimSpace(first)
-		if name != "__typename" {
-			out = append(out, name)
-		}
-	}
-	return out
-}
-
 // What a read can come to, in terms both APIs share.
 type outcome string
 

@@ -190,7 +190,7 @@ var teamRepoCols = append(slices.DeleteFunc(append([]column{}, repoCols...), fun
 
 func teamRepos() entity {
 	return entity{
-		name: "team repositories", shard: shardTeams, ops: []string{"teams/list-repos-in-org"}, nodeType: "Repository",
+		name: "team repositories", shard: shardTeams, ops: []string{"teams/list-repos-in-org"}, nodeType: "Repository", gqlCovers: []string{"Team.repositories"},
 		columns: teamRepoCols, restOnly: repoOnlyREST, subjects: teams,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			org, slug, _ := strings.Cut(s, "/")
@@ -204,7 +204,7 @@ func teamRepos() entity {
 
 func childTeams() entity {
 	return entity{
-		name: "child teams", shard: shardTeams, ops: []string{"teams/list-child-in-org"}, nodeType: "Team",
+		name: "child teams", shard: shardTeams, ops: []string{"teams/list-child-in-org"}, nodeType: "Team", gqlCovers: []string{"Team.childTeams"},
 		columns: teamCols, restOnly: teamOnlyREST, subjects: teams,
 		rest: func(c *client, v world.Viewer, s string, _ variant) result {
 			org, slug, _ := strings.Cut(s, "/")

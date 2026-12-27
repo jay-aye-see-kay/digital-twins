@@ -27,6 +27,7 @@ var milestoneCols = []column{
 	{name: "title", rest: "title", gql: "title"},
 	{name: "description", rest: "description", gql: "description"},
 	{name: "state", rest: "state", gql: "state", restMap: upper},
+	{name: "closed", rest: "state", gql: "closed", restMap: isClosed},
 	{name: "creator", rest: "creator.login", gql: "creator.login"},
 	{name: "open_issues", rest: "open_issues", gql: "openIssueCount"},
 	{name: "closed_issues", rest: "closed_issues", gql: "closedIssueCount"},

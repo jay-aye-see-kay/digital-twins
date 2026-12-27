@@ -238,7 +238,7 @@ var timelineOnlyREST = []reasoned{
 	{"user", "a comment's author, compared as the actor"}, {"author_association", "compared by the issue comments entity"},
 	{"updated_at", "a comment's: compared by the issue comments entity"}, {"reactions", "compared by the issue comments entity"},
 	{"pin", "compared by the issue comments entity"}, {"minimized", "compared by the issue comments entity"},
-	{"body_text", "compared by the issue comments entity"}, {"body_html", "compared by the issue comments entity"},
+	{"body_text", "a media type's, which no entity asks for"}, {"body_html", "a media type's, which no entity asks for"},
 }
 
 func timelineEntities() []entity {
@@ -251,7 +251,7 @@ func timelineEntities() []entity {
 		cols[i] = column{name: k, rest: k}
 	}
 	return []entity{{
-		name: "issue timeline", shard: shardIssues, ops: []string{"issues/list-events-for-timeline"}, nodeType: "Issue", gqlCovers: []string{"Issue.timelineItems"},
+		name: "issue timeline", shard: shardIssues, ops: []string{"issues/list-events-for-timeline"}, nodeType: "Issue", gqlCovers: covers("Issue", "timelineItems { edges { node { "+timelineSelection()+" } } }"),
 		columns: cols, subjects: issues, restOnly: timelineOnlyREST,
 		rest: timelineREST, graphql: timelineGraphQL,
 		differences: []difference{completedIsNull},

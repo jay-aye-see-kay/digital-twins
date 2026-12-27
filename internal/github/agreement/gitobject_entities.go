@@ -40,12 +40,13 @@ var treeCols = []column{
 	{name: "entry types", rest: "tree.type", gql: "entries.type"},
 	// REST's mode is git's octal string, GraphQL's its value.
 	{name: "entry modes", rest: "tree.mode", gql: "entries.mode", restMap: octalModes},
+	{name: "entry sizes", rest: "tree", gql: "entries.size", restMap: entrySizes},
 }
 
 var treeOnlyREST = []reasoned{
 	{"url", "an API URL"},
 	{"tree.url", "an API URL"},
-	{"tree.size", "TreeEntry.size is card 113's"},
+	{"tree.size", "compared as entry sizes"},
 	{"truncated", "REST's cap on a recursive listing; GraphQL lists one tree"},
 }
 
@@ -108,6 +109,20 @@ func blobText(v any, present bool) (any, bool) {
 		return nil, present
 	}
 	return string(b), present
+}
+
+// entrySizes are the sizes of the files in a REST tree, 0 for what isn't one, as GraphQL has
+// them.
+func entrySizes(v any, present bool) (any, bool) {
+	entries, ok := v.([]any)
+	if !ok {
+		return v, present
+	}
+	out := make([]any, len(entries))
+	for i, e := range entries {
+		out[i] = num(obj(e)["size"])
+	}
+	return out, present
 }
 
 // octalModes are REST's octal mode strings as numbers, as GraphQL gives them.
