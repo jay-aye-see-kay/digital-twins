@@ -58,7 +58,7 @@ func (r *RepoRef) AnnotatedTag(name, target, message string) *RepoRef {
 // signature is the repository's actor at the cursor, as GitHub names a
 // user in an object it makes for them.
 func (r *RepoRef) signature() prdomain.GitSignature {
-	pd, ok := r.w.replayed("name " + r.actor + " in")
+	pd, ok := r.w.domain("name " + r.actor + " in")
 	if !ok {
 		return prdomain.GitSignature{}
 	}
@@ -72,7 +72,7 @@ func (r *RepoRef) signature() prdomain.GitSignature {
 // object emits an object event and returns the SHA of the object it
 // answers with.
 func (r *RepoRef) object(p prdomain.GitObjectEvent) (string, bool) {
-	pd, ok := r.w.replayed("build a " + string(p.EventType()) + " in")
+	pd, ok := r.w.domain("build a " + string(p.EventType()) + " in")
 	if !ok {
 		return "", false
 	}
@@ -90,7 +90,7 @@ func (r *RepoRef) object(p prdomain.GitObjectEvent) (string, bool) {
 // with the dates given, and returns its SHA ("" once the story has failed).
 // It moves no ref: PointRef does, as git/refs does.
 func (r *RepoRef) Recommit(parent, message string, authored, committed time.Time) string {
-	pd, ok := r.w.replayed("find commit " + parent + " of " + r.name + " in")
+	pd, ok := r.w.domain("find commit " + parent + " of " + r.name + " in")
 	if !ok {
 		return ""
 	}
@@ -129,7 +129,7 @@ func (r *RepoRef) GitDataCommit(branch, from, message string, at time.Time, file
 	if !ok {
 		return r
 	}
-	pd, ok := r.w.replayed("commit to " + branch + " of " + r.name + " in")
+	pd, ok := r.w.domain("commit to " + branch + " of " + r.name + " in")
 	if !ok {
 		return r
 	}

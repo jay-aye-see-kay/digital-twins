@@ -121,14 +121,23 @@ func TestWhoIsRefused(t *testing.T) {
 // TestServedIsRouted: an operation that is served is in the table of routes.
 func TestServedIsRouted(t *testing.T) {
 	t.Parallel()
-	h := New(Config{})
-	for id, path := range map[string]string{"getRoot": "/", "ping": "/-/ping", "whoami": "/-/whoami"} {
+	h := New(nil, "")
+	paths := map[string]string{
+		"getRoot": "/", "ping": "/-/ping", "whoami": "/-/whoami",
+		"getPackument": "/web", "getVersion": "/@acme/web/latest", "getTarball": "/web/-/web-1.0.0.tgz", "getDistTags": "/-/package/@acme%2fweb/dist-tags",
+		"getPackageVisibility": "/-/package/web/visibility", "getPackageCollaborators": "/-/package/web/collaborators",
+		"getUserPackages": "/-/user/alice/package", "getOrgPackages": "/-/org/acme/package",
+	}
+	for id, path := range paths {
 		if m, ok := h.routes.Match(http.MethodGet, path); !ok || m.ID != id || h.serves[id] == nil {
 			t.Errorf("%s is %v", path, m)
 		}
 	}
-	if len(h.serves) != 3 {
+	if len(h.serves) != len(paths) {
 		t.Errorf("%d operations are served", len(h.serves))
+	}
+	if m, ok := h.routes.Match(http.MethodPut, "/@acme%2fweb"); !ok || m.ID != "publish" {
+		t.Errorf("a publish is %v", m)
 	}
 }
 

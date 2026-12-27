@@ -237,6 +237,7 @@
 9 in    actions/workflows
 9 in    actions/workflow-runs
 9 in    actions/workflow-jobs
+9 in    actions/concurrency-groups
 9 in    actions/artifacts
 9 in    op:repos/create-dispatch-event
 9 in    op:actions/*-github-actions-default-workflow-permissions-repository

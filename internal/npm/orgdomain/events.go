@@ -40,7 +40,22 @@ const maxEmail = 254
 type UserCreated struct {
 	Name  string `json:"name"`
 	Email string `json:"email"`
+	// TwoFactor is what they have two-factor authentication for, "" for not having it,
+	// which is how an account begins [D8].
+	TwoFactor TwoFactor `json:"two_factor,omitempty"`
+	// Paid is whether they have a paid plan.
+	Paid bool `json:"paid,omitempty"`
 }
+
+// TwoFactor is a user's mode of two-factor authentication.
+type TwoFactor string
+
+// The modes npm has [D8]. A publish asks for a code in both (docs/npm.md, Q11).
+const (
+	NoTwoFactor   TwoFactor = ""
+	AuthAndWrites TwoFactor = "auth-and-writes"
+	AuthOnly      TwoFactor = "auth-only"
+)
 
 // EventType implements eventlog.Payload.
 func (UserCreated) EventType() eventlog.Type { return TypeUserCreated }
@@ -52,13 +67,18 @@ func (p UserCreated) check(d *Domain, ev eventlog.Event) error {
 	if !emailPattern.MatchString(p.Email) || len(p.Email) > maxEmail {
 		return fmt.Errorf("%w: %q is no email address", eventlog.ErrInvalid, p.Email)
 	}
+	switch p.TwoFactor {
+	case NoTwoFactor, AuthAndWrites, AuthOnly:
+	default:
+		return fmt.Errorf("%w: the two_factor %q is neither auth-and-writes nor auth-only", eventlog.ErrInvalid, p.TwoFactor)
+	}
 	if err := requireSelf(ev, p.Name, "sign up"); err != nil {
 		return err
 	}
 	return d.checkFree(p.Name)
 }
 
-func (p UserCreated) apply(d *Domain, _ eventlog.Event) { d.users[p.Name] = true }
+func (p UserCreated) apply(d *Domain, _ eventlog.Event) { d.users[p.Name] = user{paid: p.Paid} }
 
 // Role is what a member is in an organisation.
 type Role string
@@ -77,6 +97,8 @@ const Developers = "developers"
 // who makes one owns it; one that the harness makes has nobody in it yet.
 type OrgCreated struct {
 	Name string `json:"name"`
+	// Paid is whether it has a paid plan.
+	Paid bool `json:"paid,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -95,7 +117,7 @@ func (p OrgCreated) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p OrgCreated) apply(d *Domain, ev eventlog.Event) {
-	d.orgs[p.Name] = &org{members: map[string]Role{}, teams: map[string]*team{Developers: newTeam()}}
+	d.orgs[p.Name] = &org{paid: p.Paid, members: map[string]Role{}, teams: map[string]*team{Developers: newTeam()}}
 	if ev.Actor != eventlog.HarnessActor {
 		d.orgs[p.Name].set(ev.Actor, Owner)
 	}
@@ -342,7 +364,7 @@ func (p TeamAccessSet) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p TeamAccessSet) apply(d *Domain, _ eventlog.Event) {
-	d.orgs[p.Org].teams[p.Team].access[p.Package] = true
+	d.orgs[p.Org].teams[p.Team].access[p.Package] = p.Permission
 }
 
 // TeamAccessRemoved is a package being taken from a team.
@@ -363,7 +385,7 @@ func (p TeamAccessRemoved) check(d *Domain, ev eventlog.Event) error {
 	if err := d.requireRole(ev, p.Org, Owner, Admin); err != nil {
 		return err
 	}
-	if !t.access[p.Package] {
+	if _, has := t.access[p.Package]; !has {
 		return fmt.Errorf("%w: %s:%s has no access to %q", eventlog.ErrReference, p.Org, p.Team, p.Package)
 	}
 	return nil

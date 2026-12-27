@@ -23,7 +23,7 @@ const Anonymous = "anonymous"
 
 // Domain checks the events of this package. Create one with New.
 type Domain struct {
-	users    map[string]bool
+	users    map[string]user
 	orgs     map[string]*org
 	packages map[string]bool // those published, by their whole name
 	tokens   map[string]*token
@@ -34,28 +34,80 @@ type token struct {
 	revoked bool
 }
 
+type user struct{ paid bool }
+
 type org struct {
+	paid    bool
 	members map[string]Role
 	teams   map[string]*team
 }
 
 type team struct {
 	members map[string]bool
-	access  map[string]bool // the packages it has any access to
+	access  map[string]Permission // by package: ReadOnly or ReadWrite
 }
 
-func newTeam() *team { return &team{members: map[string]bool{}, access: map[string]bool{}} }
+func newTeam() *team { return &team{members: map[string]bool{}, access: map[string]Permission{}} }
 
 var _ eventlog.Domain = (*Domain)(nil)
 
 // New returns a Domain with nobody in it.
 func New() *Domain {
-	return &Domain{users: map[string]bool{}, orgs: map[string]*org{}, packages: map[string]bool{}, tokens: map[string]*token{}}
+	return &Domain{users: map[string]user{}, orgs: map[string]*org{}, packages: map[string]bool{}, tokens: map[string]*token{}}
 }
 
-// PackagePublished says that there is a package, which a team can be given access to. The
-// domain of packages calls it; until there is one (docs/npm.md), no package is there.
-func (d *Domain) PackagePublished(name npmdoc.Name) { d.packages[name.String()] = true }
+// What the domain of packages asks of this one, and tells it.
+
+// PackageMade says that there is a new package. One of an organisation's is its developers'
+// to read and write [D15].
+func (d *Domain) PackageMade(name npmdoc.Name) {
+	d.packages[name.String()] = true
+	if o := d.orgs[name.Scope]; o != nil {
+		o.teams[Developers].access[name.String()] = ReadWrite
+	}
+}
+
+// IsUser is whether somebody has the name.
+func (d *Domain) IsUser(name string) bool {
+	_, ok := d.users[name]
+	return ok
+}
+
+// IsOrg is whether an organisation has the name.
+func (d *Domain) IsOrg(name string) bool { return d.orgs[name] != nil }
+
+// RoleOf is a user's role in an organisation, "" for none.
+func (d *Domain) RoleOf(org, user string) Role {
+	if o := d.orgs[org]; o != nil {
+		return o.members[user]
+	}
+	return ""
+}
+
+// Pays is whether the user or the organisation that has a scope pays npm, which a
+// restricted package takes.
+func (d *Domain) Pays(scope string) bool {
+	if o := d.orgs[scope]; o != nil {
+		return o.paid
+	}
+	return d.users[scope].paid
+}
+
+// ByTeam is the most that a user may do with a package by being in a team of an
+// organisation: ReadWrite, ReadOnly or NoAccess.
+func (d *Domain) ByTeam(org, user, name string) Permission {
+	most := NoAccess
+	o := d.orgs[org]
+	if o == nil {
+		return most
+	}
+	for _, t := range o.teams {
+		if p, ok := t.access[name]; ok && t.members[user] && most != ReadWrite {
+			most = p
+		}
+	}
+	return most
+}
 
 // payload is an event of this domain.
 type payload interface {
@@ -114,7 +166,7 @@ func checkName(what, name string) error {
 
 // checkFree refuses a name that somebody has: users and organisations share the scopes.
 func (d *Domain) checkFree(name string) error {
-	if d.users[name] {
+	if d.IsUser(name) {
 		return fmt.Errorf("%w: user %q", eventlog.ErrExists, name)
 	}
 	if d.orgs[name] != nil {
@@ -124,7 +176,7 @@ func (d *Domain) checkFree(name string) error {
 }
 
 func (d *Domain) requireUser(name string) error {
-	if !d.users[name] {
+	if !d.IsUser(name) {
 		return fmt.Errorf("%w: user %q", eventlog.ErrReference, name)
 	}
 	return nil

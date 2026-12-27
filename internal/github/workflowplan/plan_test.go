@@ -343,10 +343,13 @@ func TestRefusals(t *testing.T) {
 	}{
 		"a group without a name":       {"concurrency: '${{ inputs.a }}'\n" + jobs("a:"), []string{"concurrency.group value-unusable"}},
 		"a group that isn't known":     {"concurrency: {group: '${{ vars.G }}'}\n" + jobs("a:"), []string{"concurrency.group value-unknown"}},
-		"concurrency of a job":         {jobs("a: concurrency: g"), []string{"jobs.a.concurrency unplanned-concurrency"}},
+		"a job's group from an output": {jobs("a:", "b: needs: a, concurrency: 'x-${{ needs.a.outputs.y }}'"), []string{"jobs.b.concurrency.group job-output"}},
+		"a job's group of no name":     {jobs("a: concurrency: '${{ inputs.a }}'"), []string{"jobs.a.concurrency.group value-unusable"}},
+		"max, and cancels":             {jobs("a: concurrency: {group: g, queue: max, cancel-in-progress: \"${{ github.event_name == 'push' }}\"}"), []string{"jobs.a.concurrency.cancel-in-progress value-unusable"}},
+		"a cancel that isn't a flag":   {"concurrency: {group: g, cancel-in-progress: '${{ github.ref }}'}\n" + jobs("a:"), []string{"concurrency.cancel-in-progress value-unusable"}},
 		"an environment":               {jobs("a: environment: prod"), []string{"jobs.a.environment unplanned-environment"}},
 		"a call":                       {jobs("a: uses: ./.github/workflows/b.yml"), []string{"jobs.a.uses unplanned-call"}},
-		"fewer at once":                {jobs("a: strategy: {max-parallel: 1, matrix: {v: [1, 2]}}"), []string{"jobs.a.strategy.max-parallel unplanned-parallel"}},
+		"a group beside a call":        {jobs("a: uses: ./.github/workflows/b.yml, concurrency: g"), []string{"jobs.a.uses unplanned-call"}},
 		"a name with no matrix":        {jobs("a: name: '${{ github.ref }}', strategy: {matrix: {v: [1, 2]}}"), []string{"jobs.a.name name-unclear"}},
 		"a flag that isn't one":        {jobs("a: continue-on-error: '${{ matrix.x }}', strategy: {matrix: {v: [1]}}"), []string{"jobs.a.continue-on-error value-unusable"}},
 		"half a minute":                {jobs("a: timeout-minutes: '${{ matrix.v }}', strategy: {matrix: {v: [0.5]}}"), []string{"jobs.a.timeout-minutes value-unusable"}},
@@ -364,7 +367,7 @@ func TestRefusals(t *testing.T) {
 		"the same, after another":      {jobs("a:", "b: needs: a, if: vars.X == 'y'"), []string{"jobs.b.if value-unknown"}},
 		"a runner's file":              {jobs("a: name: '${{ github.workspace }}'"), []string{"jobs.a.name runner-only"}},
 		"GitHub's comes first":         {jobs("a: if: '${{ x'", "b: if: secrets.A"), []string{"jobs.b.if context-unavailable", "jobs.a.if expression-malformed"}},
-		"all at once":                  {jobs("a: concurrency: g, environment: e", "b: runs-on: '${{ vars.A }}'"), []string{"jobs.a.concurrency unplanned-concurrency", "jobs.a.environment unplanned-environment", "jobs.b.runs-on value-unknown"}},
+		"all at once":                  {jobs("a: concurrency: g, environment: e", "b: runs-on: '${{ vars.A }}'"), []string{"jobs.a.environment unplanned-environment", "jobs.b.runs-on value-unknown"}},
 		"unread where it isn't looked": {jobs("a: concurrency: '${{ secrets.A }}', environment: {name: e, url: '${{ secrets.B }}'}"), []string{"jobs.a.concurrency.group context-unavailable", "jobs.a.environment.url context-unavailable"}},
 		"a called workflow's":          {"on: {workflow_call: {inputs: {a: {type: string, default: '${{ secrets.A }}'}}, outputs: {b: {value: '${{ needs.a.outputs.b }}'}}}}\n" + strings.TrimPrefix(jobs("a:"), "on: push\n"), []string{"on.workflow_call.inputs.a.default context-unavailable", "on.workflow_call.outputs.b.value context-unavailable"}},
 		"what a call is given":         {jobs("a: uses: ./.github/workflows/b.yml, with: {x: '${{ secrets.A }}'}, secrets: {y: '${{ env.B }}'}"), []string{"jobs.a.with.x context-unavailable", "jobs.a.secrets.y context-unavailable"}},
@@ -388,21 +391,52 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
-// TestRunsGroup: the concurrency group of a run is worked out, by the page's examples, and
-// what is to become of others in it isn't looked into.
+// TestGroups: the concurrency group of a run and of a job is worked out, by the page's
+// examples, with whether it cancels what holds it.
 // https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency
-func TestRunsGroup(t *testing.T) {
+func TestGroups(t *testing.T) {
 	c := pushed(t)
 	c.GitHub["head_ref"], c.GitHub["run_id"], c.GitHub["workflow"] = Text(""), Text("42"), Text("CI")
 	for text, want := range map[string]string{
-		"concurrency: prod": "prod", "concurrency: 'ci-${{ github.ref }}'": "ci-refs/heads/main", "run-name: x": "",
-		"concurrency: {group: '${{ github.head_ref || github.run_id }}', cancel-in-progress: true}":                                          "42",
-		"concurrency: {group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: \"${{ !contains(github.ref, 'release/') }}\"}": "CI-refs/heads/main",
+		"concurrency: prod": "prod", "concurrency: 'ci-${{ github.ref }}'": "ci-refs/heads/main", "run-name: x": "none",
+		"concurrency: {group: production-deploy, queue: max}":                                                                                "production-deploy, max",
+		"concurrency: {group: a, queue: single, cancel-in-progress: true}":                                                                   "a, cancels",
+		"concurrency: {group: a, queue: max, cancel-in-progress: \"${{ github.ref == 'x' }}\"}":                                              "a, max",
+		"concurrency: {group: '${{ github.head_ref || github.run_id }}', cancel-in-progress: true}":                                          "42, cancels",
+		"concurrency: {group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: \"${{ !contains(github.ref, 'release/') }}\"}": "CI-refs/heads/main, cancels",
+		"concurrency: {group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: \"${{ !contains(github.ref, 'main') }}\"}":     "CI-refs/heads/main",
 	} {
-		if p := mustPlan(t, text+"\n"+jobs("a:"), c); p.Concurrency != want {
-			t.Errorf("%s: %q, want %q", text, p.Concurrency, want)
+		if got := groupText(mustPlan(t, text+"\n"+jobs("a:"), c).Concurrency); got != want {
+			t.Errorf("%s: %s, want %s", text, got, want)
 		}
 	}
+	p := mustPlan(t, jobs(
+		"a: concurrency: staging",
+		"b: concurrency: {group: 'os-${{ matrix.os }}', cancel-in-progress: '${{ matrix.last }}'}, strategy: {max-parallel: 1, matrix: {include: [{os: x, last: false}, {os: y, last: true}]}}",
+		"c: strategy: {max-parallel: 2, matrix: {os: [x, y]}}",
+		"d: if: false, concurrency: '${{ vars.G }}'",
+	), c)
+	got := make([]string, 0, len(p.Jobs))
+	for _, j := range p.Jobs {
+		got = append(got, fmt.Sprintf("%s: %s, %d", j.Name, groupText(j.Concurrency), j.MaxParallel))
+	}
+	if want := []string{"a: staging, 0", "b (x, false): os-x, 1", "b (y, true): os-y, cancels, 1", "c (x): none, 0", "c (y): none, 0", "d: none, 0"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
+func groupText(c *Concurrency) string {
+	if c == nil {
+		return "none"
+	}
+	out := c.Group
+	if c.CancelInProgress {
+		out += ", cancels"
+	}
+	if c.Queue != "" {
+		out += ", " + c.Queue
+	}
+	return out
 }
 
 // TestSkippedMatrix: a matrix that is certain to be skipped is one job with its raw name,

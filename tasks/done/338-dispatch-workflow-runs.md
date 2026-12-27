@@ -54,7 +54,6 @@ Written from the brief before the work began.
 - **The other triggers (13)**: `trigger.path` is for one file alone, `trigger.dispatch` its inputs. `knownOf` has the `github` members of a ref.
 - **Called workflows**: `workflowplan.Dispatch` is a dispatch's; a called one's `number` is a number.
 - **Environments**: an input of that type is any text until there are some.
-- GraphQL's `isRequired` goes by a check's name alone, for a dispatched run as for an older one.
 - A70 to A75 are new, with a step in [the capture](../backlog/capture-actions.md).
 
 **Least sure of**: the words and the order of the refusals (A70); what an input that was left out is (A71); whether a dispatched run's checks are in the rollup (A74).
@@ -64,3 +63,10 @@ Written from the brief before the work began.
 **Network.** 11 ordinary pages of `docs.github.com`, and gh's public source. No API, account or token.
 
 `mise run verify` exit 0, `mise run contracts` exit 0. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained); no recording changed.
+
+**With 331, 332 and 333 merged in**
+
+- **A dispatched run joins its group as any other**, and nothing had to change for it. A group named by `github.head_ref || github.ref_name` with `cancel-in-progress` has a dispatch end the pull request's own run, whose check is the required one: such a pull request is blocked until something runs for it again.
+- **What a group can't be told** (`vars` in its name, `queue: max` beside a `cancel-in-progress` that comes to true) refuses the dispatch by name, as an environment does.
+- **`isRequired` agrees with the merge gate**: a dispatched run's job isn't required (`prproj.Reader.MeetsRequired`). An older run's still is, by its name, as `gh pr checks` lists it (its contract holds that): the gate reads the newest alone.
+- Milestone 9 has 36 operations. The step of the capture is 16.

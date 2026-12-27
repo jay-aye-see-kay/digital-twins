@@ -21199,6 +21199,1245 @@ func (s *CommitStats) UnmarshalJSON(data []byte) error {
 }
 
 // Encode implements json.Marshaler.
+func (s *ConcurrencyGroup) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ConcurrencyGroup) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("group_name")
+		e.Str(s.GroupName)
+	}
+	{
+		e.FieldStart("group_url")
+		e.Str(s.GroupURL)
+	}
+	{
+		e.FieldStart("total_count")
+		e.Int(s.TotalCount)
+	}
+	{
+		e.FieldStart("group_members")
+		e.ArrStart()
+		for _, elem := range s.GroupMembers {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+}
+
+var jsonFieldsNameOfConcurrencyGroup = [4]string{
+	0: "group_name",
+	1: "group_url",
+	2: "total_count",
+	3: "group_members",
+}
+
+// Decode decodes ConcurrencyGroup from json.
+func (s *ConcurrencyGroup) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConcurrencyGroup to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "group_name":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.GroupName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"group_name\"")
+			}
+		case "group_url":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.GroupURL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"group_url\"")
+			}
+		case "total_count":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Int()
+				s.TotalCount = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"total_count\"")
+			}
+		case "group_members":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				s.GroupMembers = make([]ConcurrencyGroupGroupMembersItem, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem ConcurrencyGroupGroupMembersItem
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.GroupMembers = append(s.GroupMembers, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"group_members\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ConcurrencyGroup")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00001111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfConcurrencyGroup) {
+					name = jsonFieldsNameOfConcurrencyGroup[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConcurrencyGroup) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConcurrencyGroup) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ConcurrencyGroupGroupMembersItem) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ConcurrencyGroupGroupMembersItem) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("run_id")
+		e.Int(s.RunID)
+	}
+	{
+		e.FieldStart("run_name")
+		e.Str(s.RunName)
+	}
+	{
+		e.FieldStart("run_url")
+		s.RunURL.Encode(e)
+	}
+	{
+		e.FieldStart("run_html_url")
+		s.RunHTMLURL.Encode(e)
+	}
+	{
+		if s.JobID.Set {
+			e.FieldStart("job_id")
+			s.JobID.Encode(e)
+		}
+	}
+	{
+		if s.JobName.Set {
+			e.FieldStart("job_name")
+			s.JobName.Encode(e)
+		}
+	}
+	{
+		if s.JobURL.Set {
+			e.FieldStart("job_url")
+			s.JobURL.Encode(e)
+		}
+	}
+	{
+		if s.JobHTMLURL.Set {
+			e.FieldStart("job_html_url")
+			s.JobHTMLURL.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("status")
+		s.Status.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfConcurrencyGroupGroupMembersItem = [9]string{
+	0: "run_id",
+	1: "run_name",
+	2: "run_url",
+	3: "run_html_url",
+	4: "job_id",
+	5: "job_name",
+	6: "job_url",
+	7: "job_html_url",
+	8: "status",
+}
+
+// Decode decodes ConcurrencyGroupGroupMembersItem from json.
+func (s *ConcurrencyGroupGroupMembersItem) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConcurrencyGroupGroupMembersItem to nil")
+	}
+	var requiredBitSet [2]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "run_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int()
+				s.RunID = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"run_id\"")
+			}
+		case "run_name":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.RunName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"run_name\"")
+			}
+		case "run_url":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				if err := s.RunURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"run_url\"")
+			}
+		case "run_html_url":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				if err := s.RunHTMLURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"run_html_url\"")
+			}
+		case "job_id":
+			if err := func() error {
+				s.JobID.Reset()
+				if err := s.JobID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"job_id\"")
+			}
+		case "job_name":
+			if err := func() error {
+				s.JobName.Reset()
+				if err := s.JobName.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"job_name\"")
+			}
+		case "job_url":
+			if err := func() error {
+				s.JobURL.Reset()
+				if err := s.JobURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"job_url\"")
+			}
+		case "job_html_url":
+			if err := func() error {
+				s.JobHTMLURL.Reset()
+				if err := s.JobHTMLURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"job_html_url\"")
+			}
+		case "status":
+			requiredBitSet[1] |= 1 << 0
+			if err := func() error {
+				if err := s.Status.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"status\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ConcurrencyGroupGroupMembersItem")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [2]uint8{
+		0b00001111,
+		0b00000001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfConcurrencyGroupGroupMembersItem) {
+					name = jsonFieldsNameOfConcurrencyGroupGroupMembersItem[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConcurrencyGroupGroupMembersItem) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConcurrencyGroupGroupMembersItem) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConcurrencyGroupGroupMembersItemStatus as json.
+func (s ConcurrencyGroupGroupMembersItemStatus) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes ConcurrencyGroupGroupMembersItemStatus from json.
+func (s *ConcurrencyGroupGroupMembersItemStatus) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConcurrencyGroupGroupMembersItemStatus to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch ConcurrencyGroupGroupMembersItemStatus(v) {
+	case ConcurrencyGroupGroupMembersItemStatusInProgress:
+		*s = ConcurrencyGroupGroupMembersItemStatusInProgress
+	case ConcurrencyGroupGroupMembersItemStatusPending:
+		*s = ConcurrencyGroupGroupMembersItemStatusPending
+	default:
+		*s = ConcurrencyGroupGroupMembersItemStatus(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ConcurrencyGroupGroupMembersItemStatus) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConcurrencyGroupGroupMembersItemStatus) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ConcurrencyGroupList) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ConcurrencyGroupList) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("total_count")
+		e.Int(s.TotalCount)
+	}
+	{
+		e.FieldStart("concurrency_groups")
+		e.ArrStart()
+		for _, elem := range s.ConcurrencyGroups {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+}
+
+var jsonFieldsNameOfConcurrencyGroupList = [2]string{
+	0: "total_count",
+	1: "concurrency_groups",
+}
+
+// Decode decodes ConcurrencyGroupList from json.
+func (s *ConcurrencyGroupList) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConcurrencyGroupList to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "total_count":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int()
+				s.TotalCount = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"total_count\"")
+			}
+		case "concurrency_groups":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				s.ConcurrencyGroups = make([]ConcurrencyGroupListConcurrencyGroupsItem, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem ConcurrencyGroupListConcurrencyGroupsItem
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.ConcurrencyGroups = append(s.ConcurrencyGroups, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"concurrency_groups\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ConcurrencyGroupList")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfConcurrencyGroupList) {
+					name = jsonFieldsNameOfConcurrencyGroupList[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConcurrencyGroupList) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConcurrencyGroupList) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ConcurrencyGroupListConcurrencyGroupsItem) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ConcurrencyGroupListConcurrencyGroupsItem) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("group_name")
+		e.Str(s.GroupName)
+	}
+	{
+		e.FieldStart("group_url")
+		e.Str(s.GroupURL)
+	}
+	{
+		e.FieldStart("last_acquired_at")
+		s.LastAcquiredAt.Encode(e, json.EncodeDateTime)
+	}
+}
+
+var jsonFieldsNameOfConcurrencyGroupListConcurrencyGroupsItem = [3]string{
+	0: "group_name",
+	1: "group_url",
+	2: "last_acquired_at",
+}
+
+// Decode decodes ConcurrencyGroupListConcurrencyGroupsItem from json.
+func (s *ConcurrencyGroupListConcurrencyGroupsItem) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConcurrencyGroupListConcurrencyGroupsItem to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "group_name":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.GroupName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"group_name\"")
+			}
+		case "group_url":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.GroupURL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"group_url\"")
+			}
+		case "last_acquired_at":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				if err := s.LastAcquiredAt.Decode(d, json.DecodeDateTime); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"last_acquired_at\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ConcurrencyGroupListConcurrencyGroupsItem")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfConcurrencyGroupListConcurrencyGroupsItem) {
+					name = jsonFieldsNameOfConcurrencyGroupListConcurrencyGroupsItem[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConcurrencyGroupListConcurrencyGroupsItem) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConcurrencyGroupListConcurrencyGroupsItem) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ConcurrencyGroupRunList) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ConcurrencyGroupRunList) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("total_count")
+		e.Int(s.TotalCount)
+	}
+	{
+		e.FieldStart("concurrency_groups")
+		e.ArrStart()
+		for _, elem := range s.ConcurrencyGroups {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+}
+
+var jsonFieldsNameOfConcurrencyGroupRunList = [2]string{
+	0: "total_count",
+	1: "concurrency_groups",
+}
+
+// Decode decodes ConcurrencyGroupRunList from json.
+func (s *ConcurrencyGroupRunList) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConcurrencyGroupRunList to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "total_count":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int()
+				s.TotalCount = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"total_count\"")
+			}
+		case "concurrency_groups":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				s.ConcurrencyGroups = make([]ConcurrencyGroupRunListConcurrencyGroupsItem, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem ConcurrencyGroupRunListConcurrencyGroupsItem
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.ConcurrencyGroups = append(s.ConcurrencyGroups, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"concurrency_groups\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ConcurrencyGroupRunList")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfConcurrencyGroupRunList) {
+					name = jsonFieldsNameOfConcurrencyGroupRunList[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConcurrencyGroupRunList) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConcurrencyGroupRunList) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItem) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItem) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("group_name")
+		e.Str(s.GroupName)
+	}
+	{
+		e.FieldStart("group_url")
+		e.Str(s.GroupURL)
+	}
+	{
+		e.FieldStart("group_members")
+		e.ArrStart()
+		for _, elem := range s.GroupMembers {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+}
+
+var jsonFieldsNameOfConcurrencyGroupRunListConcurrencyGroupsItem = [3]string{
+	0: "group_name",
+	1: "group_url",
+	2: "group_members",
+}
+
+// Decode decodes ConcurrencyGroupRunListConcurrencyGroupsItem from json.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItem) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConcurrencyGroupRunListConcurrencyGroupsItem to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "group_name":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.GroupName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"group_name\"")
+			}
+		case "group_url":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.GroupURL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"group_url\"")
+			}
+		case "group_members":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				s.GroupMembers = make([]ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.GroupMembers = append(s.GroupMembers, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"group_members\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ConcurrencyGroupRunListConcurrencyGroupsItem")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfConcurrencyGroupRunListConcurrencyGroupsItem) {
+					name = jsonFieldsNameOfConcurrencyGroupRunListConcurrencyGroupsItem[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItem) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItem) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("run_id")
+		e.Int(s.RunID)
+	}
+	{
+		e.FieldStart("run_name")
+		e.Str(s.RunName)
+	}
+	{
+		e.FieldStart("run_url")
+		s.RunURL.Encode(e)
+	}
+	{
+		e.FieldStart("run_html_url")
+		s.RunHTMLURL.Encode(e)
+	}
+	{
+		e.FieldStart("position")
+		e.Int(s.Position)
+	}
+	{
+		e.FieldStart("position_url")
+		e.Str(s.PositionURL)
+	}
+	{
+		if s.JobID.Set {
+			e.FieldStart("job_id")
+			s.JobID.Encode(e)
+		}
+	}
+	{
+		if s.JobName.Set {
+			e.FieldStart("job_name")
+			s.JobName.Encode(e)
+		}
+	}
+	{
+		if s.JobURL.Set {
+			e.FieldStart("job_url")
+			s.JobURL.Encode(e)
+		}
+	}
+	{
+		if s.JobHTMLURL.Set {
+			e.FieldStart("job_html_url")
+			s.JobHTMLURL.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("status")
+		s.Status.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem = [11]string{
+	0:  "run_id",
+	1:  "run_name",
+	2:  "run_url",
+	3:  "run_html_url",
+	4:  "position",
+	5:  "position_url",
+	6:  "job_id",
+	7:  "job_name",
+	8:  "job_url",
+	9:  "job_html_url",
+	10: "status",
+}
+
+// Decode decodes ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem from json.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem to nil")
+	}
+	var requiredBitSet [2]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "run_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int()
+				s.RunID = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"run_id\"")
+			}
+		case "run_name":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.RunName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"run_name\"")
+			}
+		case "run_url":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				if err := s.RunURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"run_url\"")
+			}
+		case "run_html_url":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				if err := s.RunHTMLURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"run_html_url\"")
+			}
+		case "position":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				v, err := d.Int()
+				s.Position = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"position\"")
+			}
+		case "position_url":
+			requiredBitSet[0] |= 1 << 5
+			if err := func() error {
+				v, err := d.Str()
+				s.PositionURL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"position_url\"")
+			}
+		case "job_id":
+			if err := func() error {
+				s.JobID.Reset()
+				if err := s.JobID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"job_id\"")
+			}
+		case "job_name":
+			if err := func() error {
+				s.JobName.Reset()
+				if err := s.JobName.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"job_name\"")
+			}
+		case "job_url":
+			if err := func() error {
+				s.JobURL.Reset()
+				if err := s.JobURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"job_url\"")
+			}
+		case "job_html_url":
+			if err := func() error {
+				s.JobHTMLURL.Reset()
+				if err := s.JobHTMLURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"job_html_url\"")
+			}
+		case "status":
+			requiredBitSet[1] |= 1 << 2
+			if err := func() error {
+				if err := s.Status.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"status\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [2]uint8{
+		0b00111111,
+		0b00000100,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) {
+					name = jsonFieldsNameOfConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus as json.
+func (s ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus from json.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus(v) {
+	case ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatusInProgress:
+		*s = ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatusInProgress
+	case ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatusPending:
+		*s = ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatusPending
+	default:
+		*s = ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
 func (s *ContentFile) Encode(e *jx.Encoder) {
 	e.ObjStart()
 	s.encodeFields(e)

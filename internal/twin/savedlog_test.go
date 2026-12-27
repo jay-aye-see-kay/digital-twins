@@ -45,7 +45,7 @@ func savedWorld(t *testing.T, start time.Time, hook string) (seed []byte, sha st
 		w.Wait(orgdomain.SetupTime)
 		repo.Branch("main").Push(story.Commit("Workflows").
 			File(".github/workflows/own.yml", "on: {push: , pull_request: , merge_group: , repository_dispatch: {types: [go]}, workflow_dispatch: {inputs: {n: {type: number, default: 1}}}}\nrun-name: '${{ github.run_id }} ${{ github.run_number }} ${{ inputs.n }} ${{ github.event.client_payload.n }}'\njobs: {own: {runs-on: ubuntu-latest, timeout-minutes: 7, steps: [{run: make}]}}\n").
-			File(".github/workflows/group.yml", "on: {push: {branches: ['b*']}, pull_request: {types: [closed, synchronize]}}\nconcurrency: '${{ github.ref }}'\njobs: {group: {runs-on: x, steps: [{run: make}]}}\n"))
+			File(".github/workflows/group.yml", "on: {push: {branches: ['b*']}, pull_request: {types: [closed, synchronize]}}\nconcurrency: {group: shared, cancel-in-progress: \"${{ github.event_name == 'push' }}\"}\njobs: {group: {runs-on: x, concurrency: 'job-${{ github.ref }}', steps: [{run: make}]}}\n"))
 		for i := range pulls {
 			branch := "b" + strconv.Itoa(i)
 			repo.Branch(branch).From("main").By("bob").Push(story.Commit("Add").File(branch+".txt", "x\n"))

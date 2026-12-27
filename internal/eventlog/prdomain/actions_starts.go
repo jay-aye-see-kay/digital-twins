@@ -315,14 +315,9 @@ func (d *Domain) startFile(ev eventlog.Event, t trigger, at workflowAt) {
 		none(unplanned[0].Reason.Whose(), texts(unplanned)...)
 		return
 	}
-	if other, busy := d.inGroup(t.rs, plan.Concurrency); busy {
-		none(workflowfile.Twin, fmt.Sprintf("%s: %s is in the group %q and isn't over, and a run can't be told that it waits for its turn, or ends another's",
-			workflowplan.ConcurrencyUnplanned, other, plan.Concurrency))
-		return
-	}
 	run, err := asSaved(WorkflowRunRequested{
 		Repo: t.rs.fullName, Path: path, Name: name, Event: t.event, SHA: t.sha, Branch: t.branch,
-		Title: cmp.Or(plan.Title, t.title), Concurrency: plan.Concurrency, Jobs: planOf(plan),
+		Title: cmp.Or(plan.Title, t.title), Concurrency: groupOf(plan.Concurrency), Jobs: planOf(plan),
 	})
 	if err == nil {
 		err = run.checkRun(d, eventlog.Event{Seq: seq, At: ev.At, Actor: t.actor, Payload: run})
@@ -385,9 +380,17 @@ func planOf(p workflowplan.Plan) Plan {
 		out[i] = PlannedJob{
 			Key: j.Key, Name: j.Name, MatrixName: j.MatrixName, Labels: j.Labels, Needs: j.Needs, When: JobWhen(j.When), If: j.If,
 			ContinueOnError: j.ContinueOnError, FailFast: j.FailFast, TimeoutMinutes: j.TimeoutMinutes, Permissions: j.Permissions,
+			MaxParallel: j.MaxParallel, Concurrency: groupOf(j.Concurrency),
 		}
 	}
 	return out
+}
+
+func groupOf(c *workflowplan.Concurrency) *Concurrency {
+	if c == nil {
+		return nil
+	}
+	return &Concurrency{Group: c.Group, CancelInProgress: c.CancelInProgress, Queue: c.Queue}
 }
 
 func texts[R fmt.Stringer](refusals []R) []string {
@@ -431,25 +434,6 @@ func (*Domain) blocked(ev eventlog.Event, t trigger, path string) {
 	n := t.missing(ev, path, workflowfile.GitHub, fmt.Sprintf("runs-too-many: GitHub starts %d runs in 10 seconds at most, and this one and those after it are blocked", maxRunsStarted))
 	n.None = true
 	t.rs.notStarted = append(t.rs.notStarted, n)
-}
-
-// inGroup is a run of a concurrency group that isn't over, or that is about to start: "The
-// concurrency group name is case insensitive".
-func (d *Domain) inGroup(rs *repoState, group string) (string, bool) {
-	if group == "" {
-		return "", false
-	}
-	for _, r := range d.running {
-		if s := r.rs.check.suite[r.suite]; r.rs == rs && s != nil && fold(s.group) == fold(group) {
-			return fmt.Sprintf("workflow run %d", s.run), true
-		}
-	}
-	for _, s := range d.starting {
-		if p, ok := s.Payload.(WorkflowRunRequested); ok && fold(p.Repo) == fold(rs.fullName) && fold(p.Concurrency) == fold(group) {
-			return "the run of " + p.Path + " that the same event starts", true
-		}
-	}
-	return "", false
 }
 
 // ErrRunStarted is a run told that the twin has started already.

@@ -214,3 +214,88 @@ func TestDispatchesToOtherApps(t *testing.T) {
 		t.Errorf("without contents: read it is owed %q", shown(got))
 	}
 }
+
+// TestDispatchedChecksAreNotRequired: isRequired, which gh pr checks asks, agrees with the
+// merge gate on a job that was dispatched: it isn't required, though it has the name and
+// passed. The pull request's own is, and stays so by its name once a newer run is there,
+// which the gate then reads. A dispatched run that waits for its group is
+// in the answer, `pending`.
+func TestDispatchedChecksAreNotRequired(t *testing.T) { //nolint:funlen // one commit, step by step
+	t.Parallel()
+	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
+	alice, owner := world.Token(world.Alice), world.Token(world.Owner)
+	const api = "/repos/" + world.RepoAPI
+	branch := func(name, from string) {
+		t.Helper()
+		j.call(owner, http.MethodPost, api+"/git/refs", fmt.Sprintf(`{"ref":"refs/heads/%s","sha":%q}`, name, j.head(world.RepoAPI, from)), http.StatusCreated)
+	}
+	branch("ruled", "main")
+	j.call(owner, http.MethodPost, api+"/rulesets", `{"name":"build","enforcement":"active","conditions":{"ref_name":{"include":["refs/heads/ruled"],"exclude":[]}},"rules":[
+		{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,"required_status_checks":[{"context":"build"}]}}]}`, http.StatusCreated)
+	branch("change", "main")
+	text := "name: Lane\non: {pull_request: , workflow_dispatch: }\nconcurrency: {group: 'lane-${{ github.event_name }}'}\njobs: {build: {runs-on: x, steps: [{run: make}]}}\n"
+	j.call(alice, http.MethodPut, api+"/contents/.github/workflows/lane.yml", fmt.Sprintf(`{"message":"Add","branch":"change","content":%q}`, base64.StdEncoding.EncodeToString([]byte(text))), http.StatusCreated)
+	number := j.call(alice, http.MethodPost, api+"/pulls", `{"title":"Change","head":"change","base":"ruled"}`, http.StatusCreated)["number"]
+	want := func(when, state string, want ...string) {
+		t.Helper()
+		var out struct {
+			Data struct {
+				Repository struct {
+					PullRequest struct {
+						MergeStateStatus string
+						Commits          struct {
+							Nodes []struct {
+								Commit struct {
+									StatusCheckRollup struct {
+										Contexts struct {
+											Nodes []struct {
+												Status, Conclusion string
+												IsRequired         bool
+												CheckSuite         struct{ WorkflowRun struct{ Event string } }
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		readerDecode(t, j.f.query(alice, fmt.Sprintf(`{ repository(owner: "acme", name: "api") { pullRequest(number: %.0f) { mergeStateStatus commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 20) { nodes { ... on CheckRun { status conclusion isRequired(pullRequestNumber: %[1]v) checkSuite { workflowRun { event } } } } } } } } } } } }`, number)), http.StatusOK, &out)
+		pull := out.Data.Repository.PullRequest
+		contexts := pull.Commits.Nodes[0].Commit.StatusCheckRollup.Contexts.Nodes
+		got := make([]string, 0, len(contexts))
+		for _, c := range contexts {
+			got = append(got, fmt.Sprintf("%s %s%s %t", c.CheckSuite.WorkflowRun.Event, c.Status, c.Conclusion, c.IsRequired))
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) || pull.MergeStateStatus != state {
+			t.Errorf("%s: %s %q, want %s %q", when, pull.MergeStateStatus, got, state, want)
+		}
+	}
+	jobOf := func(run any) int64 {
+		t.Helper()
+		return int64(child(t, j.call(alice, http.MethodGet, fmt.Sprintf("%s/actions/runs/%.0f/jobs", api, run), "", http.StatusOK), "jobs")["id"].(float64)) //nolint:forcetypeassert // a test's
+	}
+	passes := func(run any) { t.Helper(); j.report(world.RepoAPI, jobOf(run), `"conclusion":"success",`+jobRunner) }
+	own := child(t, j.call(alice, http.MethodGet, api+"/actions/runs?event=pull_request&branch=change", "", http.StatusOK), "workflow_runs")["id"]
+	want("opened", "BLOCKED", "pull_request QUEUED true")
+	asks := func() any {
+		t.Helper()
+		return j.call(alice, http.MethodPost, api+"/actions/workflows/lane.yml/dispatches", `{"ref":"change","return_run_details":true}`, http.StatusOK)["workflow_run_id"]
+	}
+	first, second := asks(), asks()
+	if run := j.call(alice, http.MethodGet, fmt.Sprintf("%s/actions/runs/%.0f", api, second), "", http.StatusOK); run["status"] != "pending" {
+		t.Errorf("the run that waits is %v", run["status"])
+	}
+	want("two dispatched", "BLOCKED", "pull_request QUEUED true", "workflow_dispatch PENDING false", "workflow_dispatch QUEUED false")
+	passes(first)
+	want("one passed", "BLOCKED", "pull_request QUEUED true", "workflow_dispatch COMPLETEDSUCCESS false", "workflow_dispatch QUEUED false")
+	passes(second)
+	passes(own)
+	want("its own passed", "CLEAN", "pull_request COMPLETEDSUCCESS true", "workflow_dispatch COMPLETEDSUCCESS false", "workflow_dispatch COMPLETEDSUCCESS false")
+	tell(t, j.f, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":".github/workflows/lane.yml","name":"Lane","event":"push","sha":%q,"branch":"change","title":"Newer","jobs":[%s]}}`,
+		world.RepoAPI, j.head(world.RepoAPI, "change"), job("build", "")))
+	want("a newer one is there", "BLOCKED", "pull_request COMPLETEDSUCCESS true", "push QUEUED true", "workflow_dispatch COMPLETEDSUCCESS false", "workflow_dispatch COMPLETEDSUCCESS false")
+}

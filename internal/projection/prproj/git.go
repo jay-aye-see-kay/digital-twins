@@ -26,126 +26,6 @@ func actorIDOf(ctx context.Context, tx *sql.Tx, login string) (int64, error) {
 	return one[int64](ctx, tx, `SELECT id FROM actors WHERE login_key = ?`, key(login))
 }
 
-// loadStore reads a repository's commits, branches and other refs into the git model, the
-// same type the domain's index uses, so a push or merge is planned by one
-// implementation.
-func loadStore(ctx context.Context, tx projection.Querier, repoID int64) (*gitmodel.Store, error) {
-	files, modes, err := loadFiles(ctx, tx, repoID)
-	if err != nil {
-		return nil, err
-	}
-	parents, err := loadParents(ctx, tx, repoID)
-	if err != nil {
-		return nil, err
-	}
-	store := gitmodel.NewStore()
-	if err := loadCommits(ctx, tx, repoID, store, files, modes, parents); err != nil {
-		return nil, err
-	}
-	if err := loadObjects(ctx, tx, repoID, store); err != nil {
-		return nil, err
-	}
-	branches, err := queryAll(ctx, tx, func(r *sql.Rows) ([2]string, error) {
-		var x [2]string
-		return x, scanErr(r.Scan(&x[0], &x[1]))
-	}, `SELECT name, tip_sha FROM git_branches WHERE repo_id = ?`, repoID)
-	if err != nil {
-		return nil, err
-	}
-	for _, b := range branches {
-		store.SetBranch(b[0], b[1])
-	}
-	refs, err := queryAll(ctx, tx, func(r *sql.Rows) ([2]string, error) {
-		var x [2]string
-		return x, scanErr(r.Scan(&x[0], &x[1]))
-	}, `SELECT name, sha FROM git_refs WHERE repo_id = ?`, repoID)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range refs {
-		store.SetRef(r[0], r[1])
-	}
-	return store, nil
-}
-
-// loadFiles reads every commit's tree: SHA to path to content, and SHA to
-// path to mode for the paths that aren't regular files.
-func loadFiles(ctx context.Context, tx projection.Querier, repoID int64) (map[string]map[string]string, map[string]map[string]gitmodel.Mode, error) {
-	rows, err := queryAll(ctx, tx, func(r *sql.Rows) ([4]string, error) {
-		var x [4]string
-		return x, scanErr(r.Scan(&x[0], &x[1], &x[2], &x[3]))
-	}, `SELECT f.sha, f.path, b.content, f.mode FROM git_files f JOIN git_blobs b ON b.sha = f.blob_sha WHERE f.repo_id = ?`, repoID)
-	if err != nil {
-		return nil, nil, err
-	}
-	files := map[string]map[string]string{}
-	modes := map[string]map[string]gitmodel.Mode{}
-	for _, f := range rows {
-		if files[f[0]] == nil {
-			files[f[0]] = map[string]string{}
-		}
-		files[f[0]][f[1]] = f[2]
-		if m := gitmodel.Mode(f[3]); m != gitmodel.ModeFile {
-			if modes[f[0]] == nil {
-				modes[f[0]] = map[string]gitmodel.Mode{}
-			}
-			modes[f[0]][f[1]] = m
-		}
-	}
-	return files, modes, nil
-}
-
-// loadParents reads every commit's parents, in order.
-func loadParents(ctx context.Context, tx projection.Querier, repoID int64) (map[string][]string, error) {
-	rows, err := queryAll(ctx, tx, func(r *sql.Rows) ([2]string, error) {
-		var x [2]string
-		return x, scanErr(r.Scan(&x[0], &x[1]))
-	}, `SELECT sha, parent_sha FROM git_parents WHERE repo_id = ? ORDER BY sha, pos`, repoID)
-	if err != nil {
-		return nil, err
-	}
-	parents := map[string][]string{}
-	for _, p := range rows {
-		parents[p[0]] = append(parents[p[0]], p[1])
-	}
-	return parents, nil
-}
-
-type commitRow struct {
-	sha, tree, message string
-	an, ae, ad         string
-	cn, ce, cd         string
-}
-
-func loadCommits(ctx context.Context, tx projection.Querier, repoID int64, store *gitmodel.Store, files map[string]map[string]string, modes map[string]map[string]gitmodel.Mode, parents map[string][]string) error {
-	commits, err := queryAll(ctx, tx, func(r *sql.Rows) (commitRow, error) {
-		var x commitRow
-		return x, scanErr(r.Scan(&x.sha, &x.tree, &x.message, &x.an, &x.ae, &x.ad, &x.cn, &x.ce, &x.cd))
-	}, `SELECT sha, tree_sha, message, author_name, author_email, authored_at, committer_name, committer_email, committed_at
-		FROM git_commits c WHERE repo_id = ?
-		AND NOT EXISTS (SELECT 1 FROM git_objects o WHERE o.repo_id = c.repo_id AND o.sha = c.sha)
-		ORDER BY sha`, repoID)
-	if err != nil {
-		return err
-	}
-	for _, x := range commits {
-		ad, err := time.Parse(gitTime, x.ad)
-		if err != nil {
-			return fmt.Errorf("%w: author date of %s: %w", projection.ErrDatabase, x.sha, err)
-		}
-		cd, err := time.Parse(gitTime, x.cd)
-		if err != nil {
-			return fmt.Errorf("%w: committer date of %s: %w", projection.ErrDatabase, x.sha, err)
-		}
-		store.Add(&gitmodel.Commit{
-			SHA: x.sha, Tree: x.tree, Message: x.message, Parents: parents[x.sha], Files: files[x.sha], Modes: modes[x.sha],
-			Author:    gitmodel.Signature{Identity: gitmodel.Identity{Name: x.an, Email: x.ae}, When: ad},
-			Committer: gitmodel.Signature{Identity: gitmodel.Identity{Name: x.cn, Email: x.ce}, When: cd},
-		})
-	}
-	return nil
-}
-
 // insertCommit records a commit and its tree. A commit already there (the same
 // SHA is the same commit) is left alone.
 func insertCommit(ctx context.Context, tx *sql.Tx, repoID int64, c *gitmodel.Commit) error {
@@ -180,6 +60,9 @@ func insertCommit(ctx context.Context, tx *sql.Tx, repoID int64, c *gitmodel.Com
 	for path, content := range c.Files {
 		blob := gitmodel.BlobSHA(content)
 		if err := exec(ctx, tx, `INSERT OR IGNORE INTO git_blobs (sha, content) VALUES (?, ?)`, blob, content); err != nil {
+			return err
+		}
+		if err := exec(ctx, tx, `INSERT OR IGNORE INTO repo_blobs (repo_id, sha, bytes) VALUES (?, ?, ?)`, repoID, blob, len(content)); err != nil {
 			return err
 		}
 		if err := exec(ctx, tx, `INSERT INTO git_files (repo_id, sha, path, blob_sha, mode) VALUES (?, ?, ?, ?, ?)`, repoID, c.SHA, path, blob, string(c.ModeOf(path))); err != nil {
@@ -481,23 +364,6 @@ func fetchForkHeads(ctx context.Context, tx *sql.Tx, repoID int64, branch string
 func recordPush(ctx context.Context, tx *sql.Tx, repoID int64, ev eventlog.Event) error {
 	if err := orgproj.RecordPush(ctx, tx, repoID, ev.At); err != nil {
 		return fmt.Errorf("record the push: %w", err)
-	}
-	return nil
-}
-
-// loadObjects reads the objects kept as bytes (git_objects) into store, in
-// the order they came: a commit is made from its bytes once its tree and
-// parents are there (loadCommits added the commits built from specs).
-func loadObjects(ctx context.Context, tx projection.Querier, repoID int64, store *gitmodel.Store) error {
-	objs, err := queryAll(ctx, tx, func(r *sql.Rows) (gitmodel.Object, error) {
-		var o gitmodel.Object
-		return o, scanErr(r.Scan(&o.Kind, &o.SHA, &o.Body))
-	}, `SELECT kind, sha, body FROM git_objects WHERE repo_id = ? ORDER BY pos`, repoID)
-	if err != nil {
-		return err
-	}
-	if err := prdomain.PutGitObjects(store, objs); err != nil {
-		return fmt.Errorf("%w: repository %d's objects: %w", projection.ErrDatabase, repoID, err)
 	}
 	return nil
 }

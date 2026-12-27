@@ -2,6 +2,7 @@ package prdomain
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -124,7 +125,7 @@ type checkSuite struct {
 	run     int64
 	name    string // its workflow's then
 	branch  string
-	group   string // the concurrency group it is in, "" for none
+	group   *Concurrency // what the run waits for its turn in, nil for none
 	created time.Time
 	from    runOrigin // whose branch it is of
 	// Its latest attempt: its number, from 1, when it was asked for, whether it was asked
@@ -134,9 +135,26 @@ type checkSuite struct {
 	requested time.Time
 	stop      Stop
 	jobs      map[int]int64
+	// waits is that its concurrency group is taken, or was when it was asked to stop, and
+	// superseded that what came into the group is to end it (actions_concurrency.go).
+	waits, superseded bool
 	// What comes next of it by itself (checkState.runChanged), nil for nothing.
 	next runStep
 	due  runDeadline
+}
+
+// state is the status and the conclusion of the workflow run it is, given its jobs.
+func (s *checkSuite) state(jobs RunJobs) (CheckStatus, CheckConclusion) {
+	return s.plan.State(jobs, s.stop, s.waits)
+}
+
+// stopping is how the workflow run it is stops: one that never had its group's turn runs
+// nothing any more, whatever its jobs' if: says (believed).
+func (s *checkSuite) stopping() Stop {
+	if s.waits && s.stop != StopNone {
+		return StopForced
+	}
+	return s.stop
 }
 
 // addSuite records a new suite of an App for a commit.
@@ -234,7 +252,7 @@ func (r *checkRun) runNow(at time.Time) SuiteRun {
 func (cs *checkState) suiteStatus(id int64, at time.Time) CheckStatus {
 	s := cs.suite[id]
 	if s.isActions() {
-		status, _ := s.plan.State(cs.jobs(s), s.stop)
+		status, _ := s.state(cs.jobs(s))
 		return status
 	}
 	seen := map[string]bool{}
@@ -452,11 +470,22 @@ type CheckSuiteInfo struct {
 	Runs         []int64
 	Rerequested  bool
 	// Plan and Jobs are a workflow run's, as its events left them, Attempt its latest and
-	// Stop whether that was asked to stop.
+	// Stop whether that was asked to stop. Waits is that its concurrency group is taken.
 	Plan    Plan
 	Jobs    RunJobs
 	Attempt int
 	Stop    Stop
+	Waits   bool
+}
+
+// ConcurrencyGroups are those of a repository that something is in, by their names,
+// case-folded, for tests that compare them with the projection's.
+func (d *Domain) ConcurrencyGroups(repo string) map[string][]GroupMember {
+	rs := d.current(repo)
+	if rs == nil || rs.check == nil {
+		return nil
+	}
+	return maps.Clone(rs.check.groups)
 }
 
 // CheckSuites returns what the index says of a repository's check suites,
@@ -470,7 +499,7 @@ func (d *Domain) CheckSuites(repo string) map[int64]CheckSuiteInfo {
 	for id, s := range rs.check.suite {
 		out[id] = CheckSuiteInfo{
 			App: s.app, Workflow: s.workflow, HeadSHA: s.sha, TriggerActor: s.triggerActor, Runs: slices.Clone(s.runs), Rerequested: s.rerequested,
-			Plan: s.plan, Jobs: rs.check.jobs(s), Attempt: s.attempt, Stop: s.stop,
+			Plan: s.plan, Jobs: rs.check.jobs(s), Attempt: s.attempt, Stop: s.stop, Waits: s.waits,
 		}
 	}
 	return out

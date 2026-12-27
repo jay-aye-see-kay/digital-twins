@@ -43,9 +43,12 @@ func WithStep(d time.Duration) Option { return func(c *config) { c.step = d } }
 // World is a story being told. Create one with New. It isn't safe for
 // concurrent use.
 type World struct {
-	factory eventlog.Factory
 	line    *storyline.Line
 	pending creation
+	// numbered is how many issues and pull requests each repository, by its folded
+	// name, was given in the events up to counted (nextNumber).
+	numbered map[string]int
+	counted  int64
 }
 
 // creation is a handle whose creation event is held back until the next step.
@@ -60,7 +63,7 @@ func New(start time.Time, opts ...Option) *World {
 	for _, o := range opts {
 		o(&c)
 	}
-	w := &World{factory: c.factory, line: storyline.New(start, c.factory)}
+	w := &World{line: storyline.New(start, c.factory), numbered: map[string]int{}}
 	w.line.Step(c.step)
 	return w
 }

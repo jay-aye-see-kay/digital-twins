@@ -235,7 +235,7 @@ func outputsSize(outputs map[string]string) int {
 
 // unstarted says the report ends a job that no runner took, which has no outputs.
 func (p CheckRunUpdated) unstarted(run *checkRun) bool {
-	return run.status == CheckQueued && p.Runner == nil
+	return (run.status == CheckQueued || run.status == CheckPending) && p.Runner == nil
 }
 
 // outputsOf are the outputs a job has once the report ends it, nil if it doesn't say. "If an

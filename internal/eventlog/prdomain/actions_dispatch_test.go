@@ -4,12 +4,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -236,6 +239,114 @@ func TestDispatchedRunsMeetNoRequiredCheck(t *testing.T) {
 	ci.Dispatch("refs/heads/x", nil).Job("build").Starts().Fails()
 	if gate := pullGate(t, s.World); gate != "unstable" {
 		t.Errorf("then failed by hand: %q", gate)
+	}
+	s.Check(t)
+}
+
+// groupedText has a group, whose name and more are given, for a push, a pull request and a
+// dispatch.
+func groupedText(concurrency string) string {
+	return "name: CI\non: {push: {branches-ignore: [main]}, pull_request: , workflow_dispatch: }\nconcurrency: {" + concurrency + "}\njobs: {build: {runs-on: x, steps: [{run: a}]}}\n"
+}
+
+// states are the runs of acme/api on a commit, oldest first, as `event status conclusion`.
+func (s *started) states(sha string) string {
+	s.t.Helper()
+	events := map[int64]string{}
+	for _, ev := range s.events() {
+		if p, ok := ev.Payload.(prdomain.WorkflowRunRequested); ok {
+			events[ids.Child(ev.Seq, 1)] = p.Event
+		}
+	}
+	suites := prDomain(s.t, s.World).CheckSuites("acme/api")
+	var out []string
+	for _, id := range slices.Sorted(maps.Keys(events)) {
+		if c := suites[id]; c.HeadSHA == sha {
+			status, conclusion := c.Plan.State(c.Jobs, c.Stop, c.Waits)
+			out = append(out, strings.TrimSpace(events[id]+" "+string(status)+" "+string(conclusion)))
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// TestDispatchesInGroups: a dispatched run beside those of a push and of a pull request, by
+// what its group is named by. `github.ref` is "Branch or tag that received dispatch", a
+// pull request's is refs/pull/N/merge, and `github.head_ref` is only a pull request's. All
+// documented, but that what waits is `pending` from its start, believed (A61).
+// https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency
+func TestDispatchesInGroups(t *testing.T) {
+	t.Parallel()
+	const byRef, byHead, ownRun = "group: '${{ github.workflow }}-${{ github.ref }}'", "group: '${{ github.head_ref || github.ref_name }}'", "group: '${{ github.head_ref || github.run_id }}'"
+	for _, c := range []struct{ name, concurrency, once, twice, gate string }{
+		{"by ref, waiting", byRef, "push queued, pull_request queued, workflow_dispatch pending", "push queued, pull_request queued, workflow_dispatch completed cancelled, workflow_dispatch pending", ""},
+		{"by ref, cancelling", byRef + ", cancel-in-progress: true", "push completed cancelled, pull_request queued, workflow_dispatch queued", "push completed cancelled, pull_request queued, workflow_dispatch completed cancelled, workflow_dispatch queued", ""},
+		{"by ref, all waiting", byRef + ", queue: max", "push queued, pull_request queued, workflow_dispatch pending", "push queued, pull_request queued, workflow_dispatch pending, workflow_dispatch pending", ""},
+		{"only a dispatch cancels", byRef + `, cancel-in-progress: "${{ github.event_name == 'workflow_dispatch' }}"`, "push completed cancelled, pull_request queued, workflow_dispatch queued", "push completed cancelled, pull_request queued, workflow_dispatch completed cancelled, workflow_dispatch queued", ""},
+		{"by the head, cancelling: the pull request's own run too", byHead + ", cancel-in-progress: true", "push completed cancelled, pull_request completed cancelled, workflow_dispatch queued", "push completed cancelled, pull_request completed cancelled, workflow_dispatch completed cancelled, workflow_dispatch queued", "blocked"},
+		{"by the head, else its own", ownRun + ", cancel-in-progress: true", "push queued, pull_request queued, workflow_dispatch queued", "push queued, pull_request queued, workflow_dispatch queued, workflow_dispatch queued", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s := startWorld(t, groupedText(c.concurrency))
+			s.api.RequireChecks("main", false, prdomain.RequiredCheck{Context: "build"})
+			s.pull()
+			sha := s.api.RefSHA("x")
+			asks := dispatch("a.yml", "refs/heads/x")
+			asks.ReturnRunDetails = true // a run that waits is named too
+			for _, want := range []string{c.once, c.twice} {
+				s.Do("bob", asks)
+				if got := s.states(sha); got != want {
+					t.Errorf("got  %s\nwant %s", got, want)
+				}
+			}
+			if c.gate == "" {
+				s.api.Workflow(".github/workflows/a.yml", "CI").Started(sha, "pull_request").Job("build").Starts().Succeeds()
+			} else {
+				s.api.Workflow(".github/workflows/a.yml", "CI").Started(sha, "workflow_dispatch").Job("build").Starts().Succeeds()
+			}
+			if gate := pullGate(t, s.World); (gate == "blocked") != (c.gate == "blocked") {
+				t.Errorf("the gate is %q", gate)
+			}
+			// A push of a newer commit comes into the branch's group after them.
+			s.api.Branch("x").By("bob").Push(story.Commit("Newer").File("y.go", "y"))
+			s.Check(t)
+		})
+	}
+}
+
+// TestPushAfterADispatch: a push cancels the dispatched run that holds the branch's group,
+// and one that waits gives its place up.
+func TestPushAfterADispatch(t *testing.T) {
+	t.Parallel()
+	for more, want := range map[string][2]string{
+		", cancel-in-progress: true": {"workflow_dispatch completed cancelled", "push queued"},
+		"":                           {"workflow_dispatch queued", "push pending"},
+	} {
+		s := startWorld(t, groupedText("group: '${{ github.ref }}'"+more))
+		s.api.Branch("x").From("main").By("bob").Push(story.Commit("Quiet [skip ci]").File("x.go", "x"))
+		old := s.api.RefSHA("x")
+		s.Do("bob", dispatch("a.yml", "refs/heads/x"))
+		s.api.Branch("x").By("bob").Push(story.Commit("Loud").File("y.go", "y"))
+		if got := [2]string{s.states(old), s.states(s.api.RefSHA("x"))}; got != want {
+			t.Errorf("%q: got %q, want %q", more, got, want)
+		}
+		s.Check(t)
+	}
+}
+
+// TestDispatchesOfGroupsUnknown: a group the twin can't work out refuses the dispatch by
+// name, and one it can doesn't, though it is taken.
+func TestDispatchesOfGroupsUnknown(t *testing.T) {
+	t.Parallel()
+	s := startWorld(t, groupedText("group: '${{ vars.LANE }}'"), groupedText(`group: g, queue: max, cancel-in-progress: "${{ github.event_name == 'workflow_dispatch' }}"`), groupedText("group: g"))
+	for file, says := range map[string]string{"a.yml": "value-unknown", "b.yml": "value-unusable"} {
+		if err := refusedIn(t, s.World, "bob", dispatch(file, "refs/heads/main")); !errors.Is(err, prdomain.ErrDispatchUnmodelled) || !strings.Contains(err.Error(), says) {
+			t.Errorf("%s: %v, want %s", file, err, says)
+		}
+	}
+	s.Do("bob", dispatch("c.yml", "refs/heads/main")).Do("bob", dispatch("c.yml", "refs/heads/main"))
+	if got := s.states(s.api.RefSHA("main")); got != "workflow_dispatch queued, workflow_dispatch pending" {
+		t.Errorf("the runs: %s", got)
 	}
 	s.Check(t)
 }

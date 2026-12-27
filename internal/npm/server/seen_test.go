@@ -24,6 +24,9 @@ func TestAnswersAsNpmWasSeenTo(t *testing.T) {
 	f := at(t)
 	var answered []int
 	for _, a := range seen.Read(t, root) {
+		if slices.Contains(ofPackages(), a.Number) {
+			continue // TestPackagesAsNpmWasSeenToHaveThem has the packages
+		}
 		origin := f.url
 		if a.URL.Host == "api.npmjs.org" {
 			origin = f.downloads
@@ -54,7 +57,7 @@ func TestAnswersAsNpmWasSeenTo(t *testing.T) {
 			}
 		}
 	}
-	if want := []int{35, 36, 37, 40, 43, 44, 45, 46, 80, 81}; !slices.Equal(answered, want) {
+	if want := []int{18, 19, 20, 21, 35, 36, 37, 40, 43, 44, 45, 46, 48, 79, 80, 81, 82, 91}; !slices.Equal(answered, want) {
 		t.Errorf("the twin answers %v, want %v", answered, want)
 	}
 }

@@ -237,6 +237,7 @@ func TestMergeQueueAgrees(t *testing.T) { //nolint:funlen // one story, step by 
 		t.Fatal(err)
 	}
 	tw := newTwin(t)
+	defer tw.besideEverywhere("queue")()
 	moved := tw.movesQueues()
 	tw.replay(events, func(i int, ev eventlog.Event) {
 		moved(ev)
@@ -494,6 +495,7 @@ func TestMergeQueueLands(t *testing.T) { //nolint:funlen,gocognit // a table, ea
 				since time.Time
 				from  string
 			)
+			defer tw.besideEverywhere(c.name)()
 			moved := tw.movesQueues()
 			tw.replay(events, func(i int, ev eventlog.Event) {
 				moved(ev)

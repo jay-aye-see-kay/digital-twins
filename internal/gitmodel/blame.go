@@ -29,7 +29,7 @@ type blameLine struct {
 // date first, as git's queue takes them. It is nil if the commit or the
 // file isn't there.
 func (s *Store) Blame(head, path string) []BlameRange {
-	c, ok := s.commits[head]
+	c, ok := s.Commit(head)
 	if !ok {
 		return nil
 	}
@@ -63,7 +63,7 @@ func (s *Store) Blame(head, path string) []BlameRange {
 // passBlame passes the lines a commit is suspected of to its parents, and
 // names the parents that took any.
 func (s *Store) passBlame(sha string, lines []blameLine) []string {
-	c := s.commits[sha]
+	c := s.at(sha)
 	byPath := map[string][]int{}
 	var paths []string
 	for i, l := range lines {
@@ -129,7 +129,7 @@ type origin struct{ sha, path, content string }
 func (s *Store) origins(c *Commit, path string) []origin {
 	var out []origin
 	for _, p := range c.Parents {
-		pc, ok := s.commits[p]
+		pc, ok := s.Commit(p)
 		if !ok {
 			continue
 		}

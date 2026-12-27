@@ -73,7 +73,8 @@ func gateTables() []string {
 // (whose merge moves its base), and a review thread published, resolved,
 // unresolved or deleted (a pending review's count for nothing until it is
 // submitted). The gate is worked out again for the open pull requests of the
-// repository and those whose head is in it.
+// repository and those whose head is in it, or those of them that gatePullsOf
+// says it can have changed.
 func gateScope(ev eventlog.Event) (string, bool) {
 	switch p := ev.Payload.(type) {
 	case prdomain.StatusPosted:
@@ -157,11 +158,15 @@ func runChecksGate(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		head, beforeHead, beforeBase sql.NullString
 	}
 	now := ts(ev)
+	in, err := gatePullsOf(ctx, tx, ev, repoID)
+	if err != nil {
+		return err
+	}
 	pulls, err := queryAll(ctx, tx, func(r *sql.Rows) (openPull, error) {
 		var x openPull
 		return x, scanErr(r.Scan(&x.id, &x.repoID, &x.base, &x.head, &x.beforeHead, &x.beforeBase))
-	}, `SELECT id, repo_id, base_branch, head_sha, CASE WHEN before_visible_at > ? THEN before_head_sha END, before_base_branch FROM pulls
-		WHERE `+pullIsOpen+` AND (repo_id = ? OR head_repo_id = ?) ORDER BY id`, now, repoID, repoID)
+	}, `SELECT id, repo_id, base_branch, head_sha, CASE WHEN before_visible_at > ?1 THEN before_head_sha END, before_base_branch FROM pulls
+		WHERE `+pullIsOpen+` AND `+in.where+` ORDER BY id`, append([]any{now}, in.args...)...)
 	if err != nil {
 		return err
 	}

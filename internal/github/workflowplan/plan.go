@@ -9,7 +9,6 @@ package workflowplan
 
 import (
 	"cmp"
-	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -21,10 +20,16 @@ import (
 type Plan struct {
 	Title string // the `run-name`; empty if it has none, or only spaces
 	Jobs  []Job  // in the file's order, those of a matrix in its own
-	// Concurrency is the group that the run waits for its turn in, empty for none. What it
-	// does to one that is there already isn't worked out: whoever starts the run has to
-	// know that there is none.
-	Concurrency string
+	// Concurrency is the group that the run waits for its turn in, nil for none.
+	Concurrency *Concurrency
+}
+
+// Concurrency is a `concurrency`, worked out. Its fields are those of a run's request
+// (prdomain.Concurrency).
+type Concurrency struct {
+	Group            string `json:"group"`
+	CancelInProgress bool   `json:"cancel_in_progress,omitempty"`
+	Queue            string `json:"queue,omitempty"` // "max", or empty
 }
 
 // Job is a job of a run. Its fields are those of a run's request (prdomain.PlannedJob).
@@ -41,6 +46,9 @@ type Job struct {
 	// FailFast is set to false for a matrix that goes on when one of its jobs fails.
 	FailFast       *bool `json:"fail_fast,omitempty"`
 	TimeoutMinutes int   `json:"timeout_minutes,omitempty"` // 0 if it doesn't say
+	// MaxParallel is how many of its matrix's jobs run at once, 0 for all of them.
+	MaxParallel int          `json:"max_parallel,omitempty"`
+	Concurrency *Concurrency `json:"concurrency,omitempty"`
 	// Permissions are its token's, by the App permissions' names: the job's, else the
 	// workflow's, nil if neither says.
 	Permissions map[string]string `json:"permissions,omitzero"`
@@ -82,6 +90,7 @@ func Names(w workflowfile.Workflow, c Context) []string {
 			strategy.MaxParallel = workflowfile.Count{}
 			j.Strategy = &strategy
 		}
+		j.Concurrency = nil
 		w.Jobs = slices.Clone(w.Jobs)
 		w.Jobs[i] = j
 	}
@@ -128,11 +137,8 @@ func (p *planner) plan(w workflowfile.Workflow) Plan {
 	if strings.TrimSpace(title) != "" {
 		out.Title = title
 	}
-	if w.Concurrency != nil {
-		var ok bool
-		if out.Concurrency, ok = p.text("concurrency.group", w.Concurrency.Group, p.evaluator(Map())); ok && strings.TrimSpace(out.Concurrency) == "" {
-			p.refuse("concurrency.group", Refusal{Reason: ValueUnusable, Detail: "it comes to an empty name"})
-		}
+	if !p.names {
+		out.Concurrency, _ = p.concurrency("concurrency", w.Concurrency, p.evaluator(Map()))
 	}
 	p.permissions = w.Permissions
 	// Those that a job needs come first, as it asks what became of them.
@@ -169,6 +175,32 @@ func (p *planner) text(at, text string, e *evaluator) (out string, ok bool) {
 	}
 	return out, ok
 }
+
+// concurrency works out a group, nil for none.
+func (p *planner) concurrency(at string, c *workflowfile.Concurrency, e *evaluator) (*Concurrency, bool) {
+	if c == nil {
+		return nil, true
+	}
+	group, ok := p.text(at+".group", c.Group, e)
+	cancel, okCancel := p.flag(at+".cancel-in-progress", c.CancelInProgress, e)
+	out := &Concurrency{Group: group, CancelInProgress: cancel}
+	switch {
+	case !ok || !okCancel:
+		return nil, false
+	case strings.TrimSpace(group) == "":
+		p.refuse(at+".group", Refusal{Reason: ValueUnusable, Detail: "it comes to an empty name"})
+		return nil, false
+	case c.Queue != queueMax:
+		return out, true
+	case cancel: // written out it is refused as it is read
+		p.refuse(at+".cancel-in-progress", Refusal{Reason: ValueUnusable, Detail: "it comes to true, which GitHub doesn't allow with queue: max"})
+		return nil, false
+	}
+	out.Queue = queueMax
+	return out, true
+}
+
+const queueMax = "max"
 
 // job plans a job: one for each of its matrix's combinations. One that is certain to be
 // skipped is planned for what is shown of it.
@@ -224,9 +256,6 @@ func (p *planner) plannable(at string, j workflowfile.Job) bool {
 	if j.Call != nil {
 		p.refuse(at+".uses", Refusal{Reason: CallUnplanned, Detail: "the jobs of a workflow that a job calls aren't planned"})
 	}
-	if j.Concurrency != nil {
-		p.refuse(at+".concurrency", Refusal{Reason: ConcurrencyUnplanned, Detail: "a job can't be told that it waits for its turn"})
-	}
 	if j.Environment != nil {
 		p.refuse(at+".environment", Refusal{Reason: EnvironmentUnplanned, Detail: "environments aren't modelled, nor what they hold a job for"})
 	}
@@ -270,8 +299,7 @@ func (p *planner) several(at string, j workflowfile.Job, base Job, e *evaluator)
 	case parallel == 0:
 		parallel = total
 	case parallel < total && base.When != WhenNever:
-		p.refuse(at+".max-parallel", Refusal{Reason: MaxParallelUnplanned, Detail: fmt.Sprintf("%d jobs, of which %d at most run at once: a run can't be told that", total, parallel)})
-		return nil
+		base.MaxParallel = parallel
 	}
 	if j.Name != "" && strings.Contains(j.Name, "${{") && !textReadsMatrix(j.Name) {
 		p.refuse("jobs."+j.ID+".name", Refusal{Reason: NameUnclear, Detail: "a matrix's name with an expression that reads neither `matrix` nor `strategy`: whether its values are added isn't known"})
@@ -317,7 +345,9 @@ func (p *planner) one(at string, j workflowfile.Job, job Job, e *evaluator, valu
 	var okFlag, okTimeout bool
 	job.ContinueOnError, okFlag = p.flag(at+".continue-on-error", j.ContinueOnError, e)
 	job.TimeoutMinutes, okTimeout = p.count(at+".timeout-minutes", j.Timeout, e)
-	return job, ok && okLabels && okFlag && okTimeout
+	group, okGroup := p.concurrency(at+".concurrency", j.Concurrency, e)
+	job.Concurrency = group
+	return job, ok && okLabels && okFlag && okTimeout && okGroup
 }
 
 // maxName is how long the name that GitHub gives a matrix's job may be (believed, A40).
