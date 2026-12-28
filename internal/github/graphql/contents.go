@@ -62,12 +62,12 @@ func contentsShown(coord string) bool {
 
 // readPublicly says that what asks for these permissions is read of a public repository
 // without them, as REST's operations that ask the same are (optable's " or public", card
-// 346): an issue, a pull request, a check, a status, a run or git data, and not a team or
+// 346): an issue, a pull request, a check, a status, a run, a deployment or git data, and not a team or
 // what administers. TestFieldsAskWhatRESTAsks holds the two against each other.
 func readPublicly(sets auth.Permissions) bool {
 	for _, set := range sets {
 		for name, level := range set {
-			if level != levelRead || !slices.Contains([]string{permContents, permChecks, permStatuses, permIssues, permPulls, permQueues}, name) {
+			if level != levelRead || !slices.Contains([]string{permContents, permChecks, permStatuses, permIssues, permPulls, permQueues, permDeployments}, name) {
 				return false
 			}
 		}

@@ -138,3 +138,5 @@ release released
 release prereleased
 release edited
 release deleted
+deployment created
+deployment_status created

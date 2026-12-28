@@ -765,6 +765,18 @@ type ReposCreateCommitSignatureProtectionRes interface {
 	reposCreateCommitSignatureProtectionRes()
 }
 
+type ReposCreateDeploymentBranchPolicyRes interface {
+	reposCreateDeploymentBranchPolicyRes()
+}
+
+type ReposCreateDeploymentRes interface {
+	reposCreateDeploymentRes()
+}
+
+type ReposCreateDeploymentStatusRes interface {
+	reposCreateDeploymentStatusRes()
+}
+
 type ReposCreateDispatchEventRes interface {
 	reposCreateDispatchEventRes()
 }
@@ -779,6 +791,10 @@ type ReposCreateForkRes interface {
 
 type ReposCreateInOrgRes interface {
 	reposCreateInOrgRes()
+}
+
+type ReposCreateOrUpdateEnvironmentRes interface {
+	reposCreateOrUpdateEnvironmentRes()
 }
 
 type ReposCreateOrUpdateFileContentsRes interface {
@@ -811,6 +827,10 @@ type ReposDeleteBranchProtectionRes interface {
 
 type ReposDeleteCommitSignatureProtectionRes interface {
 	reposDeleteCommitSignatureProtectionRes()
+}
+
+type ReposDeleteDeploymentRes interface {
+	reposDeleteDeploymentRes()
 }
 
 type ReposDeleteFileRes interface {
@@ -883,6 +903,14 @@ type ReposGetCommitSignatureProtectionRes interface {
 
 type ReposGetContentRes interface {
 	reposGetContentRes()
+}
+
+type ReposGetDeploymentRes interface {
+	reposGetDeploymentRes()
+}
+
+type ReposGetDeploymentStatusRes interface {
+	reposGetDeploymentStatusRes()
 }
 
 type ReposGetHashAlgorithmRes interface {
@@ -975,6 +1003,10 @@ type ReposListCommitsRes interface {
 
 type ReposListContributorsRes interface {
 	reposListContributorsRes()
+}
+
+type ReposListDeploymentStatusesRes interface {
+	reposListDeploymentStatusesRes()
 }
 
 type ReposListForAuthenticatedUserRes interface {
