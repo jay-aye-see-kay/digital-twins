@@ -116,6 +116,55 @@ An environment is a repository's, and has a name, a wait timer, reviewers, and a
 - **Refused by name**, as GitHub's 422s aren't recorded: a reviewer who can't read the repository, more than six, the same policy twice or neither, a wait out of range, a name pattern the environment has already (GitHub's 303), `prevent_self_review` with no reviewer, a team among the reviewers that the viewer can't see, and a write by someone who sees a public repository and doesn't administer it.
 - **Not served**: `can_admins_bypass`, custom protection rules (an App's), and environment secrets and variables.
 
+## A job's environment: the design
+
+**Not built.** A workflow file whose job has `environment:` [isn't started](actions.md#why-a-file-isnt-planned) (`unplanned-environment`). This is how it is to be built, on [Actions' model](actions.md#the-model) and the environments above; its rules are **I**, inferred, but where a source is named. The cards are [in the backlog](../tasks/backlog/job-environment-cards.md).
+
+```mermaid
+flowchart LR
+    N["a job's needs are over,<br/>and it isn't skipped"] --> B{"may its ref deploy<br/>to the environment?"}
+    B -- no --> F["the job fails,<br/>on no runner"]
+    B -- yes --> P{"reviewers,<br/>or a wait timer?"}
+    P -- no --> Q["queued"]
+    P -- yes --> W["waiting: a deployment,<br/>its status waiting"]
+    W -->|"approved, and the timer over"| Q
+    W -->|"rejected"| F
+    Q --> R["a runner: in_progress,<br/>then its outcome"]
+```
+
+**Causes.** One new event, and one new member of the plan:
+
+| Event | Actor | What it says |
+| --- | --- | --- |
+| `workflow_run_requested`, a job's `environment` (`name`, `url`) | Who triggered it | The job deploys there. The name is the file's, worked out (it may be an expression) |
+| `deployments_reviewed` (`run`, `environments`, `state`: `approved` or `rejected`, `comment`) | A reviewer of each environment named | REST's `actions/review-pending-deployments-for-run`, GraphQL's `approveDeployments` and `rejectDeployments` |
+| `check_run_created`, `check_run_updated` with `status: waiting` or `queued`, or a failure | `github-actions[bot]`, made by the twin | The job waits, is let go, or is refused |
+| `deployment_created`, `deployment_status_created` | `github-actions[bot]`, made by the twin | The job's deployment, and a status as the job's state changes |
+
+**Derived state**, in `actions_plan.go` beside the rest, so that the domain and the projection ask one function:
+
+- **As a job would be queued** (`queueing`), its environment is looked at first. An environment that isn't there is made, as [a deployment makes one](#environments) (P: "Running a workflow that references an environment that does not exist will create an environment with the referenced name").
+- **The ref.** With `protected_branches` the run's branch must have a protection rule; with `custom_branch_policies` its ref must match a name pattern of its kind, "matched against the `GITHUB_REF` of the workflow run", with `File.fnmatch` as branch protection's patterns are (P). A job whose ref may not deploy is completed as it is made, `failure`, on no runner, with nothing deployed. Its annotation's words aren't known, so the job has none (DP18).
+- **Waiting.** With reviewers or a wait timer the job is made `waiting`, a status a check run of Actions already has. The run then reads `waiting` where it would read `queued` or `pending` and nothing runs (D has the status; its place among the others is I). `workflow_job` `waiting` is sent ([Actions' table](actions.md#webhooks) says "never" until then).
+- **The deployment** is made with the job, when it is queued or waits: its `ref` the run's branch, its `sha` the run's commit, `task` `deploy`, no description, the payload `{}`, production if the environment is named `production`. P: "When a workflow job that references an environment runs, it creates a deployment object … As the workflow progresses, it also creates deployment status objects with … the `environment_url` property set to the URL for environment (if specified in the workflow), and the `state` property set to the status of the job". So a status follows each change of the job: `waiting`, `queued`, `in_progress`, then `success`, or `failure` for any other end. `environment.deployment: false` makes none (the file's attribute, already read). Its creator is DP17.
+- **Being let go.** A waiting job is queued once every protection has passed: one approval ("Only one of the required reviewers needs to approve the job for it to proceed", D), and the timer, which counts from when the job began to wait ("after the job is initially triggered", D). The timer is a [deadline](event-log.md#a-deadline) of the log, as a job's time limit is, so a harness moves the clock to it. A rejection completes the job, `failure` (P: "If a job is rejected, the workflow will fail").
+- **Who may review**: a reviewer of the environment, a user or a member of a team, who can read the repository; not who triggered the run where `prevent_self_review` is on (P); an administrator's bypass isn't modelled, nor `can_admins_bypass`. One review names several environments, each of which must wait in that run.
+- **What ends a wait otherwise**: a cancelled run cancels the job, as a queued one's; an environment deleted fails it (P: "Any jobs currently waiting because of protection rules from the deleted environment will automatically fail"); and GitHub fails one that nobody approves in 30 days (M: read up before it is built).
+- **A re-run** makes a new job, which waits anew and gets a deployment of its own.
+- **Concurrency.** A job that is `pending` for its group isn't waiting yet: the environment is looked at when its turn comes (I).
+
+**Reading it.**
+
+|  | REST | GraphQL |
+| --- | --- | --- |
+| What waits | `actions/get-pending-deployments-for-run`: per environment, its wait timer and when that began, its reviewers, and `current_user_can_approve` | `WorkflowRun.pendingDeploymentRequests`, `CheckRun.pendingDeploymentRequest` |
+| The reviews | `actions/get-reviews-for-run` | `WorkflowRun.deploymentReviews` |
+| A job's deployment | `deployment` of a check run, which REST's check run has and the twin leaves out today | `CheckRun.deployment` |
+
+**Webhooks**: `deployment_review` (`requested` as a job begins to wait for reviewers, `approved`, `rejected`), and `deployment` and `deployment_status` with their `workflow` and `workflow_run`, which are null for an API's. `deployment_protection_rule` is a custom rule's, an App's, and stays unbuilt.
+
+**Refused by name until then, and after**: custom protection rules; an environment's secrets and variables (a job's `secrets` and `vars` aren't the twin's to hold); `actions/review-custom-gates-for-run`.
+
 ## Reading it
 
 |  | REST | GraphQL |
@@ -148,7 +197,7 @@ Both need Deployments at read (P). The payload has the deployment as REST's `GET
 
 ## Later
 
-- **A job with `environment:`**: its deployment and statuses, reviewers and `waiting`, wait timers, name patterns that refuse it. With [Actions](actions.md#later); the design is the next card's.
+- **A job with `environment:`**: [designed above](#a-jobs-environment-the-design), not built.
 - **Custom protection rules**, an App's (`deployments/protection-rules`), **environment secrets and variables**, and `can_admins_bypass`.
 - **Environments over GraphQL**: [a backlog idea](../tasks/backlog/environments-graphql.md).
 - **On a pull request**: `DeployedEvent` and `DeploymentEnvironmentChangedEvent` in its timeline, and `CheckRun.deployment`.
@@ -176,12 +225,14 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-d
 | DP14 | What becomes of an environment's name patterns when its policy is no longer `custom_branch_policies`? | They go |
 | DP15 | What answers a protection the plan doesn't have, and has a private repository on Free environments at all? | Refused by name |
 | DP16 | The node ID prefixes of an environment, a protection rule and a name pattern; and is a rule's ID kept when the environment is said anew? | `EN_`, `GA_`, `GBP_`; no |
+| DP17 | Who is the creator of a job's deployment and of its statuses: who triggered the run, or `github-actions[bot]`? And which statuses does a job without protections get: `queued` too, or `in_progress` first? | To be settled before it is built |
+| DP18 | What a job says, and whether it is `failure`, when its ref may not deploy; and what a rejection leaves as the deployment's last status | To be settled before it is built |
 
 ## Sources
 
 - **D**, for environments: `repos/create-or-update-environment`, the schema `environment` and its example, and the five operations of `deployments/branch-policies`.
 - **D**: `repos/create-deployment`, `repos/delete-deployment`, `repos/create-deployment-status` and the schemas `deployment` and `deployment-status` of the pinned REST description; `Deployment`, `DeploymentStatus`, `DeploymentState` and the three mutations' inputs of the pinned GraphQL schema.
-- **P**, read 2026-12-28: [deployments](https://docs.github.com/en/rest/deployments/deployments) ("Inactive deployments", each operation's "fine-grained access tokens"), [deployment statuses](https://docs.github.com/en/rest/deployments/statuses), [environments](https://docs.github.com/en/rest/deployments/environments), [deployment branch policies](https://docs.github.com/en/rest/deployments/branch-policies), [deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) (the plans), [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) (names), [webhook events and payloads](https://docs.github.com/en/webhooks/webhook-events-and-payloads#deployment), [GitHub event types](https://docs.github.com/en/rest/using-the-rest-api/github-event-types).
+- **P**, read 2026-12-28: [deployments](https://docs.github.com/en/rest/deployments/deployments) ("Inactive deployments", each operation's "fine-grained access tokens"), [deployment statuses](https://docs.github.com/en/rest/deployments/statuses), [environments](https://docs.github.com/en/rest/deployments/environments), [deployment branch policies](https://docs.github.com/en/rest/deployments/branch-policies), [deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) (the plans), [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) (names, a job's deployment), [reviewing deployments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments), [webhook events and payloads](https://docs.github.com/en/webhooks/webhook-events-and-payloads#deployment), [GitHub event types](https://docs.github.com/en/rest/using-the-rest-api/github-event-types).
 - **R**, found by GitHub's issue search on 2026-12-28:
   - The 409's body in full: [drevops/vortex#1903](https://github.com/drevops/vortex/issues/1903) (seven contexts, one `pending`), [Princeton-CDH/cdh-ansible#25](https://github.com/Princeton-CDH/cdh-ansible/issues/25).
   - A running job of the same commit refuses a deployment: [joyntshops/foundry-demo#39](https://github.com/joyntshops/foundry-demo/pull/39), [developerz-ai/wurk#647](https://github.com/developerz-ai/wurk/pull/647), [mitodl/ol-concourse#149](https://github.com/mitodl/ol-concourse/pull/149), [tejus3131/orbit#45](https://github.com/tejus3131/orbit/pull/45), which also has the merge's 409 coming first, for a SHA.
