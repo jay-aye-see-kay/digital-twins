@@ -26,6 +26,7 @@ import (
 	"github.com/vektah/gqlparser/v2/lexer"
 	"github.com/vektah/gqlparser/v2/validator/rules"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
@@ -59,13 +60,35 @@ const typeNotImplemented = "NOT_IMPLEMENTED"
 // viewer with auth.ViewerFrom, the projection through reader, and a
 // mutation appends through writer (mutation.go). The handler must run
 // inside twin.Exclusive, like every read.
-func New(authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer) (http.Handler, error) {
-	return newAPI(authn, meters, reader, pulls, writer, mutationWrites)
+func New(authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, opts ...Option) (http.Handler, error) {
+	return newAPI(authn, meters, reader, pulls, writer, mutationWrites, opts...)
+}
+
+// Option configures New.
+type Option func(*options)
+
+type options struct{ apiURL string }
+
+// WithAPIURL roots the addresses that lead back to the twin (a release
+// asset's downloadUrl) at origin instead of the one each request reached, as
+// REST's are (internal/github/urls).
+func WithAPIURL(origin string) Option { return func(o *options) { o.apiURL = origin } }
+
+type originKey struct{}
+
+// apiOrigin is where the request's answer roots an address of the twin's own.
+func apiOrigin(ctx context.Context) string {
+	s, _ := ctx.Value(originKey{}).(string)
+	return s
 }
 
 // newAPI is New with how each mutation treats an App. Only New and this
 // package's tests call it, so the binary always serves mutationWrites.
-func newAPI(authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, writes map[string]mutationWrite) (http.Handler, error) {
+func newAPI(authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, writes map[string]mutationWrite, opts ...Option) (http.Handler, error) {
+	var cfg options
+	for _, o := range opts {
+		o(&cfg)
+	}
 	implemented, err := implementedFields()
 	if err != nil {
 		return nil, err
@@ -81,6 +104,7 @@ func newAPI(authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Re
 		}
 		// The request's reads are memoised for its length (prproj.Memo).
 		ctx := withReached(prproj.WithMemo(auth.WithCredential(r.Context(), cred)))
+		ctx = context.WithValue(ctx, originKey{}, origin.URL(r, cfg.apiURL))
 		setScopeHeaders(w.Header(), cred)
 		if meters != nil {
 			m, err := meters.For(ctx, r, cred)

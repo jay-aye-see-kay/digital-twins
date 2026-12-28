@@ -33,6 +33,8 @@ var needContents = auth.Permissions{{permContents: levelRead}} //nolint:gocheckn
 func contentsField(coord string) bool {
 	switch coord {
 	case "Repository.object", "Repository.ref", "Repository.refs", "Repository.submodules",
+		// Card 360: a repository's releases, as REST's repos/list-releases.
+		"Repository.release", "Repository.releases", "Repository.latestRelease",
 		"Ref.target", "Ref.compare", "BranchProtectionRule.matchingRefs",
 		// Of a commit REST shows without contents (contentsShown), what it doesn't.
 		"Commit.tree", "Commit.parents", "Commit.history", "Commit.blame", "Commit.file", "Commit.submodules",
@@ -47,7 +49,9 @@ func contentsField(coord string) bool {
 func contentsType(typeName string) bool {
 	switch typeName {
 	case "Commit", "CommitConnection", "CommitEdge", "CommitHistoryConnection", "Blob", "Tree", "TreeEntry", "Tag",
-		"Blame", "BlameRange", "Comparison", "ComparisonCommitConnection", "Submodule", "SubmoduleConnection", "SubmoduleEdge":
+		"Blame", "BlameRange", "Comparison", "ComparisonCommitConnection", "Submodule", "SubmoduleConnection", "SubmoduleEdge",
+		// Card 360: a release and its assets, contents=read as REST's.
+		"Release", "ReleaseConnection", "ReleaseEdge", "ReleaseAsset", "ReleaseAssetConnection", "ReleaseAssetEdge":
 		return true
 	}
 	return false

@@ -132,6 +132,10 @@ models:
       mergeQueue: { resolver: true }
       # Card 370: its deployments.
       deployments: { resolver: true }
+      # Card 360: its releases.
+      release: { resolver: true }
+      releases: { resolver: true }
+      latestRelease: { resolver: true }
       # Card 375: its environments.
       environment: { resolver: true }
       environments: { resolver: true }
@@ -564,6 +568,18 @@ models:
         overrideTags: 'json:"-"'
     fields:
       reviewers: { resolver: true }
+  # Card 360: a release, whose author, repository, tag, commit and assets are
+  # read when asked for, and an asset's uploader.
+  Release:
+    fields:
+      author: { resolver: true }
+      repository: { resolver: true }
+      tag: { resolver: true }
+      tagCommit: { resolver: true }
+      releaseAssets: { resolver: true }
+  ReleaseAsset:
+    fields:
+      uploadedBy: { resolver: true }
   # Card 370: a deployment, whose commit, ref, repository and statuses are read when asked for.
   Deployment:
     fields:

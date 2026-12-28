@@ -4,7 +4,7 @@
 # status  Type.field  [# reason]
 # Mutations are listed apart, as Mutation.name.
 
-## Milestone 1: Organisations and users (fields 489 in, 51 out, 254 later; mutations 19 in, 47 out, 0 later)
+## Milestone 1: Organisations and users (fields 489 in, 51 out, 251 later; mutations 19 in, 47 out, 0 later)
 
 ### ActorConnection
 in     ActorConnection.edges
@@ -633,7 +633,6 @@ in     Repository.issueCreationPolicy
 later  Repository.issueFields  # returns IssueFieldsConnection, which no milestone models
 later  Repository.issueTemplates  # returns IssueTemplate, which no milestone models
 later  Repository.languages  # returns LanguageConnection: reference data and linguist's classification
-later  Repository.latestRelease  # returns Release, which no milestone models
 later  Repository.licenseInfo  # returns License: reference data and linguist's classification
 in     Repository.lockReason
 in     Repository.mentionableUsers
@@ -662,8 +661,6 @@ in     Repository.pullRequestCreationPolicy
 in     Repository.pushedAt
 in     Repository.rebaseMergeAllowed
 later  Repository.recentProjects  # returns ProjectV2Connection, which no milestone models
-later  Repository.release  # returns Release, which no milestone models
-later  Repository.releases  # returns ReleaseConnection, which no milestone models
 later  Repository.repositoryCopilotCodeReviewSettings  # returns RepositoryCopilotCodeReviewSettings, which no milestone models
 later  Repository.repositoryCustomPropertyValue  # returns RepositoryCustomPropertyValue, which no milestone models
 later  Repository.repositoryCustomPropertyValues  # returns RepositoryCustomPropertyValueConnection, which no milestone models
@@ -3884,6 +3881,72 @@ in     WorkflowRunFile.url
 in     WorkflowRunFile.viewerCanPushRepository
 in     WorkflowRunFile.viewerCanReadRepository
 
-## Milestone 10: Releases (fields 0 in, 0 out, 0 later; mutations 0 in, 0 out, 0 later)
+## Milestone 10: Releases (fields 52 in, 0 out, 0 later; mutations 0 in, 0 out, 0 later)
+
+### Release
+in     Release.author
+in     Release.createdAt
+in     Release.databaseId
+in     Release.description
+in     Release.descriptionHTML
+in     Release.id
+in     Release.immutable
+in     Release.isDraft
+in     Release.isLatest
+in     Release.isPrerelease
+in     Release.mentions
+in     Release.name
+in     Release.publishedAt
+in     Release.reactionGroups
+in     Release.reactions
+in     Release.releaseAssets
+in     Release.repository
+in     Release.resourcePath
+in     Release.shortDescriptionHTML
+in     Release.tag
+in     Release.tagCommit
+in     Release.tagName
+in     Release.updatedAt
+in     Release.url
+in     Release.viewerCanReact
+
+### ReleaseAsset
+in     ReleaseAsset.contentType
+in     ReleaseAsset.createdAt
+in     ReleaseAsset.digest
+in     ReleaseAsset.downloadCount
+in     ReleaseAsset.downloadUrl
+in     ReleaseAsset.id
+in     ReleaseAsset.name
+in     ReleaseAsset.release
+in     ReleaseAsset.size
+in     ReleaseAsset.updatedAt
+in     ReleaseAsset.uploadedBy
+in     ReleaseAsset.url
+
+### ReleaseAssetConnection
+in     ReleaseAssetConnection.edges
+in     ReleaseAssetConnection.nodes
+in     ReleaseAssetConnection.pageInfo
+in     ReleaseAssetConnection.totalCount
+
+### ReleaseAssetEdge
+in     ReleaseAssetEdge.cursor
+in     ReleaseAssetEdge.node
+
+### ReleaseConnection
+in     ReleaseConnection.edges
+in     ReleaseConnection.nodes
+in     ReleaseConnection.pageInfo
+in     ReleaseConnection.totalCount
+
+### ReleaseEdge
+in     ReleaseEdge.cursor
+in     ReleaseEdge.node
+
+### Repository
+in     Repository.latestRelease
+in     Repository.release
+in     Repository.releases
 
 ## In no milestone yet (mutations 125 later, fields of types no rule names are not listed)

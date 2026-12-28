@@ -1,6 +1,6 @@
 # GitHub releases domain
 
-> What the twin models of a repository's releases (milestone 10): the release and its tag, drafts, prereleases and the latest release, its assets and their downloads, the causes as events and who may cause them, what REST serves and refuses, and the open questions. It builds on the [git domain](domain-git.md), whose refs a release's tag is one of.
+> What the twin models of a repository's releases (milestone 10): the release and its tag, drafts, prereleases and the latest release, its assets and their downloads, the causes as events and who may cause them, what REST and GraphQL serve and refuse, and the open questions. It builds on the [git domain](domain-git.md), whose refs a release's tag is one of.
 
 ## How to read this
 
@@ -47,7 +47,7 @@ A **release** is a title and notes for a tag of a repository. It is a **draft**,
 | `upload_url` | Its assets' address in the twin, with GitHub's template `{?name,label}` | D; [where uploads go](#urls) is the twin's |
 | `assets` | [Its assets](#assets), all of them, in the order they were uploaded | D; the order, believed |
 
-`immutable`, `body_html`, `body_text`, `mentions_count`, `discussion_url` and `reactions` aren't modelled, and are left out.
+`immutable` is `false` of every release: a release is immutable only where the repository's setting is on, and the twin has no way to turn it on ([its operations are refused](#refused)). `body_html`, `body_text`, `mentions_count`, `discussion_url` and `reactions` aren't modelled, and are left out.
 
 **The commit a release is of** (`prdomain.ReleaseCommit`) is the one its tag names, an annotated tag followed to its commit, once the repository has the tag. Until then it is the one its `target_commitish` names: a branch's tip or a commit's full SHA (D: "Can be any branch or commit SHA"). A draft is placed again whenever it is edited; a published release stays on the commit it was published at, whatever becomes of its tag afterwards (twin).
 
@@ -243,6 +243,28 @@ Thirteen operations, in both API versions, whose bodies don't differ ([service_r
 
 **The scopes header** is `repo` on every operation (believed, RL3), and none on a 404.
 
+## GraphQL
+
+From the same rows ([resolver_release.go](../internal/github/graphql/resolver_release.go)). GraphQL has no mutation for a release (D). The [agreement suite](api-agreement.md) holds each field to REST's.
+
+| Field | Is | How sure |
+| --- | --- | --- |
+| `Repository.release(tagName:)` | The published release of the tag, or else, for a viewer who can push, a draft with that `tag_name`. Null for none | C: gh finds a draft so, "by its pending tag name, since REST doesn't have this ability". REST's by-tag never finds a draft |
+| `Repository.latestRelease` | [The latest](#the-latest-release), or null | D: "if one exists" |
+| `Repository.releases` | Drafts for who can push. By `CREATED_AT` or `NAME` as `orderBy` says; with none, by `createdAt`, the oldest first | believed: the schema gives no default, and `releases(last: 1)` is how the newest is usually asked for (RL22) |
+| `Release`: `id`, `databaseId`, `tagName`, `name`, `description` (REST's `body`), `isDraft`, `isPrerelease`, `immutable`, `createdAt`, `publishedAt`, `updatedAt`, `url` (REST's `html_url`), `resourcePath`, `author`, `repository` | As REST's | D for the fields; that `createdAt` is REST's `created_at`, believed |
+| `Release.isLatest` | Whether it is the repository's latest | D |
+| `Release.tag`, `Release.tagCommit` | Its tag as a `Ref`, and the commit it is of; both null for a draft | D: "The Git tag the release points to"; a draft's, believed |
+| `Release.releaseAssets(name:)` | Its assets in the order they were uploaded, or the one of the name | D |
+| `ReleaseAsset`: `id`, `name`, `contentType`, `size`, `digest`, `downloadCount`, `downloadUrl` (REST's `browser_download_url`), `createdAt`, `updatedAt`, `uploadedBy`, `release` | As REST's | D |
+| `node(id:)` | A release (`RE_`) and an asset (`RA_`) | O for the prefixes |
+
+- **An installation's token** needs `contents` at read, and nothing for a public repository's, as REST's reads.
+- **A bot's release** has no `author` to give, nor its asset an `uploadedBy`: those are a `User`, which a bot isn't. Each is refused by name (RL22).
+- **Not served**: `descriptionHTML`, `shortDescriptionHTML`, `mentions`, `reactions`, `reactionGroups`, `viewerCanReact`, and `ReleaseAsset.url`, which may be the API's address or the download's.
+
+`gh release create`, `upload`, `download`, `view`, `list`, `edit`, `delete-asset` and `delete` run against the twin as they are (`TestConsumerReleasesWithGh`): gh lists and finds drafts over GraphQL, and does the rest over REST.
+
 ## Refused
 
 Each answers 501 "not implemented", naming itself, and changes nothing.
@@ -267,6 +289,8 @@ Each answers 501 "not implemented", naming itself, and changes nothing.
 | An upload of more than 32 MiB over the API; the 1001st asset of a release; one of 2 GiB or more | The twin's own limit on a request, and GitHub's limits, whose answers aren't known |
 | An asset's `state` set to anything but `uploaded` | What that does isn't said |
 | An asset's address on github.com, asked with a credential, for a private repository's or a draft's | GitHub's answer isn't known (RL18) |
+| The settings of immutable releases (`repos/*immutable-releases`, `orgs/*immutable-releases*`) | Not built: so no release is immutable |
+| `Release.author` and `ReleaseAsset.uploadedBy` of a bot | A `User`, which a bot isn't (RL22) |
 | A tag with a `/` in `releases/tags/{tag}` | The route takes one path segment; GitHub's may take more (RL13) |
 
 ## Open questions
@@ -294,6 +318,7 @@ Each answers 501 "not implemented", naming itself, and changes nothing.
 | RL19 | An asset's `updated_at`, the order of a release's assets, `label` set to `""`, whether uploading to a published release tells a webhook | Its last rename; by ID; `null`; none | Each |
 | RL20 | `changes` of an edit that gives a first name or body, or changes `prerelease` or `target_commitish` alone; the order of a publishing's deliveries; a `ReleaseEvent`'s actions | Withheld; `edited` with empty `changes`; as [above](#webhooks); `published` | A webhook on everything, and the feed, through steps 1, 2 and 4 |
 | RL21 | Generated notes: the line ends, the previous tag when none is named (prereleases, drafts, a tag with no release), which pull requests and in which order, whether a bot is a new contributor and whether an excluded pull request makes one, the layout under categories, a pull request no category takes, a bad configuration file, the ref the file is read at | As [generated notes](#generated-notes) says | `generate-notes` in a repository with merged pull requests, labels, a bot's pull request and a `release.yml`, each way |
+| RL22 | GraphQL: the order of `releases` with no `orderBy`; `author` and `uploadedBy` of a bot; `ReleaseAsset.url`; whether `release(tagName:)` finds a draft for who can't push; `tag` and `tagCommit` of a draft whose tag is there | Oldest first; refused; not served; no; null | The same repository, asked over GraphQL as each viewer |
 
 The capture is [a backlog card](../tasks/backlog/capture-releases.md).
 

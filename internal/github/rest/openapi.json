@@ -42709,6 +42709,11 @@
             "example": false,
             "type": "boolean"
           },
+          "immutable": {
+            "description": "Whether or not the release is immutable.",
+            "example": false,
+            "type": "boolean"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"

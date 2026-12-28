@@ -139,8 +139,8 @@ func (e *env) releaseAsset(ctx context.Context, x releaseAssetRow) (ReleaseAsset
 
 // ReleaseAssets lists the assets of a release that the viewer can see, a
 // draft's only to a viewer who can push, in the order they were uploaded
-// (believed: by ID).
-func (r *Reader) ReleaseAssets(ctx context.Context, v Viewer, repoID, release int64, page projection.PageArgs) (projection.Paged[ReleaseAsset], error) {
+// (believed: by ID): all of them, or the one of a name.
+func (r *Reader) ReleaseAssets(ctx context.Context, v Viewer, repoID, release int64, name *string, page projection.PageArgs) (projection.Paged[ReleaseAsset], error) {
 	none := projection.Paged[ReleaseAsset]{}
 	if _, err := r.Release(ctx, v, repoID, release); err != nil {
 		return none, err
@@ -149,10 +149,14 @@ func (r *Reader) ReleaseAssets(ctx context.Context, v Viewer, repoID, release in
 	if err != nil {
 		return none, err
 	}
-	rows, err := projection.Paginate(ctx, e.db, projection.Spec[releaseAssetRow]{
+	spec := projection.Spec[releaseAssetRow]{
 		Select: releaseAssetColumns, From: `FROM release_assets a`, Where: []string{`a.release_id = ?`}, Args: []any{release},
 		ID: `a.id`, Page: page, Scan: scanReleaseAssetRow,
-	})
+	}
+	if name != nil {
+		spec.Where, spec.Args = append(spec.Where, `a.name = ?`), append(spec.Args, *name)
+	}
+	rows, err := projection.Paginate(ctx, e.db, spec)
 	if err != nil {
 		return none, fmt.Errorf("list release assets: %w", err)
 	}
