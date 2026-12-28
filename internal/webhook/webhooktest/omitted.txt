@@ -602,13 +602,11 @@ webhook-commit-comment-created.*.user.name not sent for an account inside anothe
 webhook-commit-comment-created.*.user.email not sent for an account inside another object, as over REST
 webhook-commit-comment-created.*.user.deleted REST doesn't serve it: no capture has shown it
 webhook-release-*.enterprise the twin has no enterprises
-webhooks_release*.immutable immutable releases aren't modelled (docs/domain-releases.md)
 webhooks_release*.discussion_url discussions aren't modelled
 webhooks_release*.reactions reactions to a release aren't modelled
 webhooks_release*.author.deleted REST doesn't serve it: no capture has shown it
 webhooks_release*.author.name not sent for an account inside another object, as over REST
 webhooks_release*.author.email not sent for an account inside another object, as over REST
-webhook-release-prereleased.release.immutable immutable releases aren't modelled (docs/domain-releases.md)
 webhook-release-prereleased.release.discussion_url discussions aren't modelled
 webhook-release-prereleased.release.reactions reactions to a release aren't modelled
 webhook-release-prereleased.release.author.deleted REST doesn't serve it: no capture has shown it

@@ -63084,7 +63084,9 @@ type Release struct {
 	// True to create a draft (unpublished) release, false to create a published one.
 	Draft bool `json:"draft"`
 	// Whether to identify the release as a prerelease or a full release.
-	Prerelease  bool           `json:"prerelease"`
+	Prerelease bool `json:"prerelease"`
+	// Whether or not the release is immutable.
+	Immutable   OptBool        `json:"immutable"`
 	CreatedAt   time.Time      `json:"created_at"`
 	PublishedAt NilDateTime    `json:"published_at"`
 	UpdatedAt   OptNilDateTime `json:"updated_at"`
@@ -63160,6 +63162,11 @@ func (s *Release) GetDraft() bool {
 // GetPrerelease returns the value of Prerelease.
 func (s *Release) GetPrerelease() bool {
 	return s.Prerelease
+}
+
+// GetImmutable returns the value of Immutable.
+func (s *Release) GetImmutable() OptBool {
+	return s.Immutable
 }
 
 // GetCreatedAt returns the value of CreatedAt.
@@ -63255,6 +63262,11 @@ func (s *Release) SetDraft(val bool) {
 // SetPrerelease sets the value of Prerelease.
 func (s *Release) SetPrerelease(val bool) {
 	s.Prerelease = val
+}
+
+// SetImmutable sets the value of Immutable.
+func (s *Release) SetImmutable(val OptBool) {
+	s.Immutable = val
 }
 
 // SetCreatedAt sets the value of CreatedAt.
