@@ -4,7 +4,7 @@
 # status  Type.field  [# reason]
 # Mutations are listed apart, as Mutation.name.
 
-## Milestone 1: Organisations and users (fields 489 in, 51 out, 257 later; mutations 19 in, 47 out, 0 later)
+## Milestone 1: Organisations and users (fields 489 in, 51 out, 256 later; mutations 19 in, 47 out, 0 later)
 
 ### ActorConnection
 in     ActorConnection.edges
@@ -595,7 +595,6 @@ in     Repository.databaseId
 in     Repository.deleteBranchOnMerge
 later  Repository.dependencyGraphManifests  # returns DependencyGraphManifestConnection, which no milestone models
 later  Repository.deployKeys  # returns DeployKeyConnection, which no milestone models
-later  Repository.deployments  # returns DeploymentConnection, which no milestone models
 in     Repository.description
 in     Repository.descriptionHTML
 later  Repository.discussion  # returns Discussion, which no milestone models
@@ -1941,7 +1940,7 @@ in     UserContentEditConnection.totalCount
 in     UserContentEditEdge.cursor
 in     UserContentEditEdge.node
 
-## Milestone 3: Git database (fields 233 in, 2 out, 2 later; mutations 6 in, 0 out, 0 later)
+## Milestone 3: Git database (fields 233 in, 2 out, 1 later; mutations 6 in, 0 out, 0 later)
 
 ### Blame
 in     Blame.ranges
@@ -1981,7 +1980,6 @@ in     Commit.committedDate
 in     Commit.committedViaWeb
 in     Commit.committer
 in     Commit.deletions
-later  Commit.deployments  # returns DeploymentConnection, which no milestone models
 in     Commit.file
 in     Commit.history
 in     Commit.id
@@ -3028,7 +3026,7 @@ in     UpdatePullRequestReviewPayload.pullRequestReview
 ### User
 in     User.pullRequests
 
-## Milestone 5: Checks and statuses (fields 171 in, 1 out, 3 later; mutations 5 in, 0 out, 0 later)
+## Milestone 5: Checks and statuses (fields 171 in, 1 out, 2 later; mutations 5 in, 0 out, 0 later)
 
 ### BranchProtectionRule
 in     BranchProtectionRule.databaseId
@@ -3089,7 +3087,6 @@ in     CheckRun.checkSuite
 in     CheckRun.completedAt
 in     CheckRun.conclusion
 in     CheckRun.databaseId
-later  CheckRun.deployment  # returns Deployment, which no milestone models
 in     CheckRun.detailsUrl
 in     CheckRun.externalId
 in     CheckRun.id
@@ -3718,7 +3715,85 @@ later  Repository.packages  # returns PackageConnection: GitHub's GraphQL packag
 ### User
 later  User.packages  # returns PackageConnection: GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
 
-## Milestone 9: Actions (fields 17 in, 0 out, 2 later; mutations 0 in, 0 out, 0 later)
+## Milestone 9: Actions (fields 66 in, 0 out, 2 later; mutations 3 in, 0 out, 0 later)
+
+### CheckRun
+in     CheckRun.deployment
+
+### Commit
+in     Commit.deployments
+
+### CreateDeploymentPayload
+in     CreateDeploymentPayload.autoMerged
+in     CreateDeploymentPayload.clientMutationId
+in     CreateDeploymentPayload.deployment
+
+### CreateDeploymentStatusPayload
+in     CreateDeploymentStatusPayload.clientMutationId
+in     CreateDeploymentStatusPayload.deploymentStatus
+
+### DeleteDeploymentPayload
+in     DeleteDeploymentPayload.clientMutationId
+
+### Deployment
+in     Deployment.commit
+in     Deployment.commitOid
+in     Deployment.createdAt
+in     Deployment.creator
+in     Deployment.databaseId
+in     Deployment.description
+in     Deployment.environment
+in     Deployment.id
+in     Deployment.latestEnvironment
+in     Deployment.latestStatus
+in     Deployment.originalEnvironment
+in     Deployment.payload
+in     Deployment.ref
+in     Deployment.repository
+in     Deployment.state
+in     Deployment.statuses
+in     Deployment.task
+in     Deployment.updatedAt
+
+### DeploymentConnection
+in     DeploymentConnection.edges
+in     DeploymentConnection.nodes
+in     DeploymentConnection.pageInfo
+in     DeploymentConnection.totalCount
+
+### DeploymentEdge
+in     DeploymentEdge.cursor
+in     DeploymentEdge.node
+
+### DeploymentStatus
+in     DeploymentStatus.createdAt
+in     DeploymentStatus.creator
+in     DeploymentStatus.deployment
+in     DeploymentStatus.description
+in     DeploymentStatus.environment
+in     DeploymentStatus.environmentUrl
+in     DeploymentStatus.id
+in     DeploymentStatus.logUrl
+in     DeploymentStatus.state
+in     DeploymentStatus.updatedAt
+
+### DeploymentStatusConnection
+in     DeploymentStatusConnection.edges
+in     DeploymentStatusConnection.nodes
+in     DeploymentStatusConnection.pageInfo
+in     DeploymentStatusConnection.totalCount
+
+### DeploymentStatusEdge
+in     DeploymentStatusEdge.cursor
+in     DeploymentStatusEdge.node
+
+### Mutation
+in     Mutation.createDeployment
+in     Mutation.createDeploymentStatus
+in     Mutation.deleteDeployment
+
+### Repository
+in     Repository.deployments
 
 ### Workflow
 in     Workflow.runs
@@ -3751,4 +3826,4 @@ in     WorkflowRunFile.viewerCanReadRepository
 
 ## Milestone 10: Releases (fields 0 in, 0 out, 0 later; mutations 0 in, 0 out, 0 later)
 
-## In no milestone yet (mutations 131 later, fields of types no rule names are not listed)
+## In no milestone yet (mutations 128 later, fields of types no rule names are not listed)

@@ -133,3 +133,11 @@ workflow_run completed
 workflow_dispatch
 repository_dispatch sample.collected
 commit_comment created
+release created
+release published
+release released
+release prereleased
+release edited
+release deleted
+deployment created
+deployment_status created

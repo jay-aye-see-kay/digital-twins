@@ -12402,6 +12402,518 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/deployments": {
+      "get": {
+        "summary": "List deployments",
+        "description": "Simple filtering of deployments is available via query parameters:",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/list-deployments",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/deployments#list-deployments"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "name": "sha",
+            "description": "The SHA recorded at creation time.",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ref",
+            "description": "The name of the ref. This can be a branch, tag, or SHA.",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task",
+            "description": "The name of the task for the deployment (e.g., `deploy` or `deploy:migrations`).",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "environment",
+            "description": "The name of the environment that was deployed to (e.g., `staging` or `production`).",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/deployment"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "deployments"
+        }
+      },
+      "post": {
+        "summary": "Create a deployment",
+        "description": "Deployments offer a few configurable parameters with certain defaults.\n\nThe `ref` parameter can be any named branch, tag, or SHA. At GitHub we often deploy branches and verify them\nbefore we merge a pull request.\n\nThe `environment` parameter allows deployments to be issued to different runtime environments. Teams often have\nmultiple environments for verifying their applications, such as `production`, `staging`, and `qa`. This parameter\nmakes it easier to track which environments have requested deployments. The default environment is `production`.\n\nThe `auto_merge` parameter is used to ensure that the requested ref is not behind the repository's default branch. If\nthe ref _is_ behind the default branch for the repository, we will attempt to merge it for you. If the merge succeeds,\nthe API will return a successful merge commit. If merge conflicts prevent the merge from succeeding, the API will\nreturn a failure response.\n\nBy default, [commit statuses](https://docs.github.com/rest/commits/statuses) for every submitted context must be in a `success`\nstate. The `required_contexts` parameter allows you to specify a subset of contexts that must be `success`, or to\nspecify contexts that have not yet been submitted. You are not required to use commit statuses to deploy. If you do\nnot require any contexts or create any commit statuses, the deployment will always succeed.\n\nThe `payload` parameter is available for any extra information that a deployment system might need. It is a JSON text\nfield that will be passed on when a deployment event is dispatched.\n\nThe `task` parameter is used by the deployment system to allow different execution paths. In the web world this might\nbe `deploy:migrations` to run schema changes on the system. In the compiled world this could be a flag to compile an\napplication with debugging enabled.\n\nMerged branch response:\n\nYou will see this response when GitHub automatically merges the base branch into the topic branch instead of creating\na deployment. This auto-merge happens when:\n*   Auto-merge option is enabled in the repository\n*   Topic branch does not include the latest changes on the base branch, which is `master` in the response example\n*   There are no merge conflicts\n\nIf there are no new commits in the base branch, a new request to create a deployment should give a successful\nresponse.\n\nMerge conflict response:\n\nThis error happens when the `auto_merge` option is enabled and when the default branch (in this case `master`), can't\nbe merged into the branch that's being deployed (in this case `topic-branch`), due to merge conflicts.\n\nFailed commit status checks:\n\nThis error happens when the `required_contexts` parameter indicates that one or more contexts need to have a `success`\nstatus for the commit to be deployed, but one or more of the required contexts do not have a state of `success`.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` or `repo_deployment` scope to use this endpoint.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/create-deployment",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/deployments#create-a-deployment"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "description": "The ref to deploy. This can be a branch, tag, or SHA."
+                  },
+                  "task": {
+                    "type": "string",
+                    "description": "Specifies a task to execute (e.g., `deploy` or `deploy:migrations`)."
+                  },
+                  "auto_merge": {
+                    "type": "boolean",
+                    "description": "Attempts to automatically merge the default branch into the requested ref, if it's behind the default branch."
+                  },
+                  "required_contexts": {
+                    "type": "array",
+                    "description": "The [status](https://docs.github.com/rest/commits/statuses) contexts to verify against commit status checks. If you omit this parameter, GitHub verifies all unique contexts before creating a deployment. To bypass checking entirely, pass an empty array. Defaults to all unique contexts.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "payload": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": true
+                      },
+                      {
+                        "type": "string",
+                        "description": "JSON payload with extra information about the deployment."
+                      }
+                    ]
+                  },
+                  "environment": {
+                    "type": "string",
+                    "description": "Name for the target deployment environment (e.g., `production`, `staging`, `qa`)."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Short description of the deployment.",
+                    "nullable": true
+                  },
+                  "transient_environment": {
+                    "type": "boolean",
+                    "description": "Specifies if the given environment is specific to the deployment and will no longer exist at some point in the future. Default: `false`"
+                  },
+                  "production_environment": {
+                    "type": "boolean",
+                    "description": "Specifies if the given environment is one that end-users directly interact with. Default: `true` when `environment` is `production` and `false` otherwise."
+                  }
+                },
+                "required": [
+                  "ref"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deployment"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Merged branch response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict when there is a merge conflict or the commit's status checks failed"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "deployments"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/deployments/{deployment_id}": {
+      "get": {
+        "summary": "Get a deployment",
+        "description": "",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-deployment",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/deployments#get-a-deployment"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/deployment-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deployment"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "deployments"
+        }
+      },
+      "delete": {
+        "summary": "Delete a deployment",
+        "description": "If the repository only has one deployment, you can delete the deployment regardless of its status. If the repository has more than one deployment, you can only delete inactive deployments. This ensures that repositories with multiple deployments will always have an active deployment.\n\nTo set a deployment as inactive, you must:\n\n*   Create a new deployment that is active so that the system has a record of the current state, then delete the previously active deployment.\n*   Mark the active deployment as inactive by adding any non-successful deployment status.\n\nFor more information, see \"[Create a deployment](https://docs.github.com/rest/deployments/deployments/#create-a-deployment)\" and \"[Create a deployment status](https://docs.github.com/rest/deployments/statuses#create-a-deployment-status).\"\n\nOAuth app tokens and personal access tokens (classic) need the `repo` or `repo_deployment` scope to use this endpoint.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/delete-deployment",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/deployments#delete-a-deployment"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/deployment-id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed_simple"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "deployments"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/deployments/{deployment_id}/statuses": {
+      "get": {
+        "summary": "List deployment statuses",
+        "description": "Users with pull access can view deployment statuses for a deployment:",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/list-deployment-statuses",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/statuses#list-deployment-statuses"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/deployment-id"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/deployment-status"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "statuses"
+        }
+      },
+      "post": {
+        "summary": "Create a deployment status",
+        "description": "Users with `push` access can create deployment statuses for a given deployment.\n\nOAuth app tokens and personal access tokens (classic) need the `repo_deployment` scope to use this endpoint.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/create-deployment-status",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/statuses#create-a-deployment-status"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/deployment-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "description": "The state of the status. When you set a transient deployment to `inactive`, the deployment will be shown as `destroyed` in GitHub.",
+                    "enum": [
+                      "error",
+                      "failure",
+                      "inactive",
+                      "in_progress",
+                      "queued",
+                      "pending",
+                      "success"
+                    ]
+                  },
+                  "target_url": {
+                    "type": "string",
+                    "description": "The target URL to associate with this status. This URL should contain output to keep the user updated while the task is running or serve as historical information for what happened in the deployment.\n\n> [!NOTE]\n> It's recommended to use the `log_url` parameter, which replaces `target_url`."
+                  },
+                  "log_url": {
+                    "type": "string",
+                    "description": "The full URL of the deployment's output. This parameter replaces `target_url`. We will continue to accept `target_url` to support legacy uses, but we recommend replacing `target_url` with `log_url`. Setting `log_url` will automatically set `target_url` to the same value. Default: `\"\"`"
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "A short description of the status. The maximum description length is 140 characters."
+                  },
+                  "environment": {
+                    "type": "string",
+                    "description": "Name for the target deployment environment, which can be changed when setting a deploy status. For example, `production`, `staging`, or `qa`. If not defined, the environment of the previous status on the deployment will be used, if it exists. Otherwise, the environment of the deployment will be used."
+                  },
+                  "environment_url": {
+                    "type": "string",
+                    "description": "Sets the URL for accessing your environment. Default: `\"\"`"
+                  },
+                  "auto_inactive": {
+                    "type": "boolean",
+                    "description": "Adds a new `inactive` status to all prior non-transient, non-production environment deployments with the same repository and `environment` name as the created status's deployment. An `inactive` status is only added to deployments that had a `success` state. Default: `true`"
+                  }
+                },
+                "required": [
+                  "state"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deployment-status"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "example": "https://api.github.com/repos/octocat/example/deployments/42/statuses/1",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "statuses"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/deployments/{deployment_id}/statuses/{status_id}": {
+      "get": {
+        "summary": "Get a deployment status",
+        "description": "Users with pull access can view a deployment status for a deployment:",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-deployment-status",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/statuses#get-a-deployment-status"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/deployment-id"
+          },
+          {
+            "name": "status_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deployment-status"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "statuses"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/dispatches": {
       "post": {
         "summary": "Create a repository dispatch event",
@@ -12446,6 +12958,475 @@
           "enabledForGitHubApps": true,
           "category": "repos",
           "subcategory": "repos"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/environments": {
+      "get": {
+        "summary": "List environments",
+        "description": "Lists the environments for a repository.\n\nAnyone with read access to the repository can use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with a private repository.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-all-environments",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/environments#list-environments"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "environments"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/environments/{environment_name}": {
+      "get": {
+        "summary": "Get an environment",
+        "description": "> [!NOTE]\n> To get information about name patterns that branches must match in order to deploy to this environment, see \"[Get a deployment branch policy](/rest/deployments/branch-policies#get-a-deployment-branch-policy).\"\n\nAnyone with read access to the repository can use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with a private repository.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-environment",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/environments#get-an-environment"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/environment-name"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "environments"
+        }
+      },
+      "put": {
+        "summary": "Create or update an environment",
+        "description": "Create or update an environment with protection rules, such as required reviewers. For more information about environment protection rules, see \"[Environments](/actions/reference/environments#environment-protection-rules).\"\n\n> [!NOTE]\n> To create or update name patterns that branches must match in order to deploy to this environment, see \"[Deployment branch policies](/rest/deployments/branch-policies).\"\n\n> [!NOTE]\n> To create or update secrets for an environment, see \"[GitHub Actions secrets](/rest/actions/secrets).\"\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/create-or-update-environment",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/environments#create-or-update-an-environment"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/environment-name"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "wait_timer": {
+                    "$ref": "#/components/schemas/wait-timer"
+                  },
+                  "prevent_self_review": {
+                    "$ref": "#/components/schemas/prevent-self-review"
+                  },
+                  "reviewers": {
+                    "type": "array",
+                    "nullable": true,
+                    "description": "The people or teams that may review jobs that reference the environment. You can list up to six users or teams as reviewers. The reviewers must have at least read access to the repository. Only one of the required reviewers needs to approve the job for it to proceed.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "$ref": "#/components/schemas/deployment-reviewer-type"
+                        },
+                        "id": {
+                          "type": "integer",
+                          "description": "The id of the user or team who can review the deployment",
+                          "example": 4532992
+                        }
+                      }
+                    }
+                  },
+                  "deployment_branch_policy": {
+                    "$ref": "#/components/schemas/deployment-branch-policy-settings"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error when the environment name is invalid or when `protected_branches` and `custom_branch_policies` in `deployment_branch_policy` are set to the same value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/basic-error"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "environments"
+        }
+      },
+      "delete": {
+        "summary": "Delete an environment",
+        "description": "OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/delete-an-environment",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/environments#delete-an-environment"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/environment-name"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default response"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "environments"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies": {
+      "get": {
+        "summary": "List deployment branch policies",
+        "description": "Lists the deployment branch policies for an environment.\n\nAnyone with read access to the repository can use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with a private repository.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/list-deployment-branch-policies",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/branch-policies#list-deployment-branch-policies"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/environment-name"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total_count": {
+                      "description": "The number of deployment branch policies for the environment.",
+                      "type": "integer",
+                      "example": 2
+                    },
+                    "branch_policies": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/deployment-branch-policy"
+                      }
+                    }
+                  },
+                  "required": [
+                    "total_count",
+                    "branch_policies"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "branch-policies"
+        }
+      },
+      "post": {
+        "summary": "Create a deployment branch policy",
+        "description": "Creates a deployment branch or tag policy for an environment.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/create-deployment-branch-policy",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/branch-policies#create-a-deployment-branch-policy"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/environment-name"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/deployment-branch-policy-name-pattern-with-type"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deployment-branch-policy"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found or `deployment_branch_policy.custom_branch_policies` property for the environment is set to false"
+          },
+          "303": {
+            "description": "Response if the same branch name pattern already exists"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "branch-policies"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}": {
+      "get": {
+        "summary": "Get a deployment branch policy",
+        "description": "Gets a deployment branch or tag policy for an environment.\n\nAnyone with read access to the repository can use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with a private repository.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/get-deployment-branch-policy",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/branch-policies#get-a-deployment-branch-policy"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/environment-name"
+          },
+          {
+            "$ref": "#/components/parameters/branch-policy-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deployment-branch-policy"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "branch-policies"
+        }
+      },
+      "put": {
+        "summary": "Update a deployment branch policy",
+        "description": "Updates a deployment branch or tag policy for an environment.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/update-deployment-branch-policy",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/branch-policies#update-a-deployment-branch-policy"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/environment-name"
+          },
+          {
+            "$ref": "#/components/parameters/branch-policy-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/deployment-branch-policy-name-pattern"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deployment-branch-policy"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "branch-policies"
+        }
+      },
+      "delete": {
+        "summary": "Delete a deployment branch policy",
+        "description": "Deletes a deployment branch or tag policy for an environment.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.",
+        "tags": [
+          "repos"
+        ],
+        "operationId": "repos/delete-deployment-branch-policy",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/deployments/branch-policies#delete-a-deployment-branch-policy"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/environment-name"
+          },
+          {
+            "$ref": "#/components/parameters/branch-policy-id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "deployments",
+          "subcategory": "branch-policies"
         }
       }
     },
@@ -28157,6 +29138,15 @@
         },
         "x-multi-segment": true
       },
+      "branch-policy-id": {
+        "name": "branch_policy_id",
+        "in": "path",
+        "required": true,
+        "description": "The unique identifier of the branch policy.",
+        "schema": {
+          "type": "integer"
+        }
+      },
       "check-name": {
         "name": "check_name",
         "description": "Returns check runs with the specified `name`.",
@@ -28247,10 +29237,28 @@
           "type": "integer"
         }
       },
+      "deployment-id": {
+        "name": "deployment_id",
+        "description": "deployment_id parameter",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        }
+      },
       "direction": {
         "name": "direction",
         "description": "The direction to sort the results by.",
         "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "environment-name": {
+        "name": "environment_name",
+        "in": "path",
+        "required": true,
+        "description": "The name of the environment. The name must be URL encoded. For example, any slashes in the name must be replaced with `%2F`.",
         "schema": {
           "type": "string"
         }
@@ -31692,6 +32700,302 @@
         "required": [
           "contributions",
           "type"
+        ]
+      },
+      "deployment": {
+        "title": "Deployment",
+        "description": "A request for a specific ref(branch,sha,tag) to be deployed",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "https://api.github.com/repos/octocat/example/deployments/1"
+          },
+          "id": {
+            "description": "Unique identifier of the deployment",
+            "type": "integer",
+            "format": "int64",
+            "example": 42
+          },
+          "node_id": {
+            "type": "string",
+            "example": "MDEwOkRlcGxveW1lbnQx"
+          },
+          "sha": {
+            "type": "string",
+            "example": "a84d88e7554fc1fa21bcbc4efae3c782a70d2b9d"
+          },
+          "ref": {
+            "description": "The ref to deploy. This can be a branch, tag, or sha.",
+            "example": "topic-branch",
+            "type": "string"
+          },
+          "task": {
+            "description": "Parameter to specify a task to execute",
+            "example": "deploy",
+            "type": "string"
+          },
+          "payload": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "original_environment": {
+            "type": "string",
+            "example": "staging"
+          },
+          "environment": {
+            "description": "Name for the target deployment environment.",
+            "example": "production",
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "example": "Deploy request from hubot",
+            "nullable": true
+          },
+          "creator": {
+            "$ref": "#/components/schemas/nullable-simple-user"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2012-07-20T01:19:13Z"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2012-07-20T01:19:13Z"
+          },
+          "statuses_url": {
+            "type": "string",
+            "example": "https://api.github.com/repos/octocat/example/deployments/1/statuses"
+          },
+          "repository_url": {
+            "type": "string",
+            "example": "https://api.github.com/repos/octocat/example"
+          },
+          "transient_environment": {
+            "description": "Specifies if the given environment is will no longer exist at some point in the future. Default: false.",
+            "example": true,
+            "type": "boolean"
+          },
+          "production_environment": {
+            "description": "Specifies if the given environment is one that end-users directly interact with. Default: false.",
+            "example": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "node_id",
+          "sha",
+          "ref",
+          "task",
+          "environment",
+          "creator",
+          "payload",
+          "description",
+          "statuses_url",
+          "repository_url",
+          "url",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "deployment-branch-policy": {
+        "title": "Deployment branch policy",
+        "description": "Details of a deployment branch or tag policy.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "The unique identifier of the branch or tag policy.",
+            "type": "integer",
+            "example": 361471
+          },
+          "node_id": {
+            "type": "string",
+            "example": "MDE2OkdhdGVCcmFuY2hQb2xpY3kzNjE0NzE="
+          },
+          "name": {
+            "description": "The name pattern that branches or tags must match in order to deploy to the environment.",
+            "type": "string",
+            "example": "release/*"
+          },
+          "type": {
+            "description": "Whether this rule targets a branch or tag.",
+            "type": "string",
+            "example": "branch",
+            "enum": [
+              "branch",
+              "tag"
+            ]
+          }
+        }
+      },
+      "deployment-branch-policy-name-pattern": {
+        "title": "Deployment branch policy name pattern",
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "The name pattern that branches must match in order to deploy to the environment.\n\nWildcard characters will not match `/`. For example, to match branches that begin with `release/` and contain an additional single slash, use `release/*/*`.\nFor more information about pattern matching syntax, see the [Ruby File.fnmatch documentation](https://ruby-doc.org/core-2.5.1/File.html#method-c-fnmatch).",
+            "type": "string",
+            "example": "release/*"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "deployment-branch-policy-name-pattern-with-type": {
+        "title": "Deployment branch and tag policy name pattern",
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "The name pattern that branches or tags must match in order to deploy to the environment.\n\nWildcard characters will not match `/`. For example, to match branches that begin with `release/` and contain an additional single slash, use `release/*/*`.\nFor more information about pattern matching syntax, see the [Ruby File.fnmatch documentation](https://ruby-doc.org/core-2.5.1/File.html#method-c-fnmatch).",
+            "type": "string",
+            "example": "release/*"
+          },
+          "type": {
+            "description": "Whether this rule targets a branch or tag",
+            "type": "string",
+            "example": "branch",
+            "enum": [
+              "branch",
+              "tag"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "deployment-branch-policy-settings": {
+        "type": "object",
+        "description": "The type of deployment branch policy for this environment. To allow all branches to deploy, set to `null`.",
+        "properties": {
+          "protected_branches": {
+            "type": "boolean",
+            "description": "Whether only branches with branch protection rules can deploy to this environment. If `protected_branches` is `true`, `custom_branch_policies` must be `false`; if `protected_branches` is `false`, `custom_branch_policies` must be `true`."
+          },
+          "custom_branch_policies": {
+            "type": "boolean",
+            "description": "Whether only branches that match the specified name patterns can deploy to this environment.  If `custom_branch_policies` is `true`, `protected_branches` must be `false`; if `custom_branch_policies` is `false`, `protected_branches` must be `true`."
+          }
+        },
+        "nullable": true,
+        "required": [
+          "protected_branches",
+          "custom_branch_policies"
+        ]
+      },
+      "deployment-reviewer-type": {
+        "type": "string",
+        "description": "The type of reviewer.",
+        "enum": [
+          "User",
+          "Team"
+        ],
+        "example": "User"
+      },
+      "deployment-status": {
+        "title": "Deployment Status",
+        "description": "The status of a deployment.",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "https://api.github.com/repos/octocat/example/deployments/42/statuses/1"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          },
+          "node_id": {
+            "type": "string",
+            "example": "MDE2OkRlcGxveW1lbnRTdGF0dXMx"
+          },
+          "state": {
+            "description": "The state of the status.",
+            "enum": [
+              "error",
+              "failure",
+              "inactive",
+              "pending",
+              "success",
+              "queued",
+              "in_progress"
+            ],
+            "example": "success",
+            "type": "string"
+          },
+          "creator": {
+            "$ref": "#/components/schemas/nullable-simple-user"
+          },
+          "description": {
+            "description": "A short description of the status.",
+            "type": "string",
+            "maxLength": 140,
+            "example": "Deployment finished successfully."
+          },
+          "environment": {
+            "description": "The environment of the deployment that the status is for.",
+            "type": "string",
+            "example": "production"
+          },
+          "target_url": {
+            "description": "Closing down notice: the URL to associate with this status.",
+            "type": "string",
+            "example": "https://example.com/deployment/42/output"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2012-07-20T01:19:13Z"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2012-07-20T01:19:13Z"
+          },
+          "deployment_url": {
+            "type": "string",
+            "example": "https://api.github.com/repos/octocat/example/deployments/42"
+          },
+          "repository_url": {
+            "type": "string",
+            "example": "https://api.github.com/repos/octocat/example"
+          },
+          "environment_url": {
+            "description": "The URL for accessing your environment.",
+            "type": "string",
+            "example": "https://staging.example.com/"
+          },
+          "log_url": {
+            "description": "The URL to associate with this status.",
+            "type": "string",
+            "example": "https://example.com/deployment/42/output"
+          }
+        },
+        "required": [
+          "id",
+          "node_id",
+          "state",
+          "creator",
+          "description",
+          "deployment_url",
+          "target_url",
+          "repository_url",
+          "url",
+          "created_at",
+          "updated_at"
         ]
       },
       "diff-entry": {
@@ -37150,6 +38454,11 @@
           "updated_at"
         ]
       },
+      "prevent-self-review": {
+        "type": "boolean",
+        "example": false,
+        "description": "Whether or not a user who created the job is prevented from approving their own job."
+      },
       "private-user": {
         "title": "Private User",
         "description": "Private User",
@@ -42070,6 +43379,11 @@
           "signature",
           "verified_at"
         ]
+      },
+      "wait-timer": {
+        "type": "integer",
+        "example": 30,
+        "description": "The amount of time to delay a job after the job is initially triggered. The time (in minutes) must be an integer between 0 and 43,200 (30 days)."
       },
       "webhook-config": {
         "title": "Webhook Configuration",

@@ -105,6 +105,12 @@ func (Unimplemented) Comparison() exec.ComparisonResolver { return Unimplemented
 // UnimplementedComparison answers "not implemented" for every field of Comparison.
 type UnimplementedComparison struct{}
 
+// Deployment returns exec.DeploymentResolver implementation.
+func (Unimplemented) Deployment() exec.DeploymentResolver { return UnimplementedDeployment{} }
+
+// UnimplementedDeployment answers "not implemented" for every field of Deployment.
+type UnimplementedDeployment struct{}
+
 // GitActor returns exec.GitActorResolver implementation.
 func (Unimplemented) GitActor() exec.GitActorResolver { return UnimplementedGitActor{} }
 
@@ -611,6 +617,10 @@ func (UnimplementedCommit) Deletions(ctx context.Context, obj *model.Commit) (in
 	var zero int
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedCommit) Deployments(ctx context.Context, obj *model.Commit, after *string, before *string, environments []string, first *int, last *int, orderBy *model.DeploymentOrder) (*model.DeploymentConnection, error) {
+	var zero *model.DeploymentConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedCommit) File(ctx context.Context, obj *model.Commit, path string) (*model.TreeEntry, error) {
 	var zero *model.TreeEntry
 	return zero, notImplemented(ctx)
@@ -677,6 +687,22 @@ func (UnimplementedCommitComment) ViewerDidAuthor(ctx context.Context, obj *mode
 }
 func (UnimplementedComparison) Commits(ctx context.Context, obj *model.Comparison, after *string, before *string, first *int, last *int) (*model.ComparisonCommitConnection, error) {
 	var zero *model.ComparisonCommitConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedDeployment) Commit(ctx context.Context, obj *model.Deployment) (*model.Commit, error) {
+	var zero *model.Commit
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedDeployment) Ref(ctx context.Context, obj *model.Deployment) (*model.Ref, error) {
+	var zero *model.Ref
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedDeployment) Repository(ctx context.Context, obj *model.Deployment) (*model.Repository, error) {
+	var zero *model.Repository
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedDeployment) Statuses(ctx context.Context, obj *model.Deployment, after *string, before *string, first *int, last *int) (*model.DeploymentStatusConnection, error) {
+	var zero *model.DeploymentStatusConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedGitActor) AvatarURL(ctx context.Context, obj *model.GitActor, size *int) (string, error) {
@@ -2809,6 +2835,10 @@ func (UnimplementedRepository) CommitComments(ctx context.Context, obj *model.Re
 }
 func (UnimplementedRepository) ContactLinks(ctx context.Context, obj *model.Repository) ([]*model.RepositoryContactLink, error) {
 	var zero []*model.RepositoryContactLink
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepository) Deployments(ctx context.Context, obj *model.Repository, after *string, before *string, environments []string, first *int, last *int, orderBy *model.DeploymentOrder) (*model.DeploymentConnection, error) {
+	var zero *model.DeploymentConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedRepository) DescriptionHTML(ctx context.Context, obj *model.Repository) (string, error) {

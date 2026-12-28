@@ -330,7 +330,10 @@ func (d *Domain) Follow(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft
 			return next, true
 		}
 	}
-	return d.followQueues(last, skip)
+	if next, ok := d.followQueues(last, skip); ok {
+		return next, true
+	}
+	return d.followDeployments(last, skip)
 }
 
 // awaited is what auto-merge does once nothing holds the pull request.

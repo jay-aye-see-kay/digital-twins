@@ -818,7 +818,7 @@ in     write  packages/delete-package-version-for-user  DELETE /users/{username}
 in     read   packages/get-package-version-for-user  GET /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}
 in     write  packages/restore-package-version-for-user  POST /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}/restore
 
-## Milestone 9: Actions (36 in, 2 out, 5 later)
+## Milestone 9: Actions (52 in, 2 out, 10 later)
 
 ### actions/artifacts
 in     read   actions/list-artifacts-for-repo  GET /repos/{owner}/{repo}/actions/artifacts
@@ -874,6 +874,37 @@ in     write  actions/create-workflow-dispatch  POST /repos/{owner}/{repo}/actio
 in     write  actions/enable-workflow  PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/enable
 out    read   actions/get-workflow-usage  GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/timing  # billable time: GitHub is closing it down (docs/actions.md#size)
 
+### deployments/branch-policies
+in     read   repos/list-deployment-branch-policies  GET /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies
+in     write  repos/create-deployment-branch-policy  POST /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies
+in     write  repos/delete-deployment-branch-policy  DELETE /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}
+in     read   repos/get-deployment-branch-policy  GET /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}
+in     write  repos/update-deployment-branch-policy  PUT /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}
+
+### deployments/deployments
+in     read   repos/list-deployments  GET /repos/{owner}/{repo}/deployments
+in     write  repos/create-deployment  POST /repos/{owner}/{repo}/deployments
+in     write  repos/delete-deployment  DELETE /repos/{owner}/{repo}/deployments/{deployment_id}
+in     read   repos/get-deployment  GET /repos/{owner}/{repo}/deployments/{deployment_id}
+
+### deployments/environments
+in     read   repos/get-all-environments  GET /repos/{owner}/{repo}/environments
+in     write  repos/delete-an-environment  DELETE /repos/{owner}/{repo}/environments/{environment_name}
+in     read   repos/get-environment  GET /repos/{owner}/{repo}/environments/{environment_name}
+in     write  repos/create-or-update-environment  PUT /repos/{owner}/{repo}/environments/{environment_name}
+
+### deployments/protection-rules
+later  read   repos/get-all-deployment-protection-rules  GET /repos/{owner}/{repo}/environments/{environment_name}/deployment_protection_rules  # custom protection rules, an App's, which wait for a job's environment (docs/domain-deployments.md#later)
+later  write  repos/create-deployment-protection-rule  POST /repos/{owner}/{repo}/environments/{environment_name}/deployment_protection_rules  # custom protection rules, an App's, which wait for a job's environment (docs/domain-deployments.md#later)
+later  read   repos/list-custom-deployment-rule-integrations  GET /repos/{owner}/{repo}/environments/{environment_name}/deployment_protection_rules/apps  # custom protection rules, an App's, which wait for a job's environment (docs/domain-deployments.md#later)
+later  write  repos/disable-deployment-protection-rule  DELETE /repos/{owner}/{repo}/environments/{environment_name}/deployment_protection_rules/{protection_rule_id}  # custom protection rules, an App's, which wait for a job's environment (docs/domain-deployments.md#later)
+later  read   repos/get-custom-deployment-protection-rule  GET /repos/{owner}/{repo}/environments/{environment_name}/deployment_protection_rules/{protection_rule_id}  # custom protection rules, an App's, which wait for a job's environment (docs/domain-deployments.md#later)
+
+### deployments/statuses
+in     read   repos/list-deployment-statuses  GET /repos/{owner}/{repo}/deployments/{deployment_id}/statuses
+in     write  repos/create-deployment-status  POST /repos/{owner}/{repo}/deployments/{deployment_id}/statuses
+in     read   repos/get-deployment-status  GET /repos/{owner}/{repo}/deployments/{deployment_id}/statuses/{status_id}
+
 ### repos/repos
 in     write  repos/create-dispatch-event  POST /repos/{owner}/{repo}/dispatches
 
@@ -896,7 +927,7 @@ in     write  repos/delete-release  DELETE /repos/{owner}/{repo}/releases/{relea
 in     read   repos/get-release  GET /repos/{owner}/{repo}/releases/{release_id}
 in     write  repos/update-release  PATCH /repos/{owner}/{repo}/releases/{release_id}
 
-## In no milestone yet (620 operations, later), by category
+## In no milestone yet (599 operations, later), by category
 
 actions                166
 agent-automations      12
@@ -916,7 +947,6 @@ credentials            1
 dependabot             27
 dependency-graph       5
 deploy-keys            4
-deployments            21
 emojis                 1
 gists                  20
 gitignore              2

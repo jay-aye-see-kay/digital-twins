@@ -42,6 +42,7 @@ type ResolverRoot interface {
 	Commit() CommitResolver
 	CommitComment() CommitCommentResolver
 	Comparison() ComparisonResolver
+	Deployment() DeploymentResolver
 	GitActor() GitActorResolver
 	Issue() IssueResolver
 	IssueComment() IssueCommentResolver
@@ -10020,7 +10021,7 @@ type CommitResolver interface {
 	Comments(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.CommitCommentConnection, error)
 
 	Deletions(ctx context.Context, obj *model.Commit) (int, error)
-
+	Deployments(ctx context.Context, obj *model.Commit, after *string, before *string, environments []string, first *int, last *int, orderBy *model.DeploymentOrder) (*model.DeploymentConnection, error)
 	File(ctx context.Context, obj *model.Commit, path string) (*model.TreeEntry, error)
 	History(ctx context.Context, obj *model.Commit, after *string, author *model.CommitAuthor, before *string, first *int, last *int, path *string, since *string, until *string) (*model.CommitHistoryConnection, error)
 
@@ -10049,6 +10050,14 @@ type CommitCommentResolver interface {
 }
 type ComparisonResolver interface {
 	Commits(ctx context.Context, obj *model.Comparison, after *string, before *string, first *int, last *int) (*model.ComparisonCommitConnection, error)
+}
+type DeploymentResolver interface {
+	Commit(ctx context.Context, obj *model.Deployment) (*model.Commit, error)
+
+	Ref(ctx context.Context, obj *model.Deployment) (*model.Ref, error)
+	Repository(ctx context.Context, obj *model.Deployment) (*model.Repository, error)
+
+	Statuses(ctx context.Context, obj *model.Deployment, after *string, before *string, first *int, last *int) (*model.DeploymentStatusConnection, error)
 }
 type GitActorResolver interface {
 	AvatarURL(ctx context.Context, obj *model.GitActor, size *int) (string, error)
@@ -10701,6 +10710,8 @@ type RepositoryResolver interface {
 	Collaborators(ctx context.Context, obj *model.Repository, affiliation *model.CollaboratorAffiliation, after *string, before *string, first *int, last *int, login *string, query *string) (*model.RepositoryCollaboratorConnection, error)
 	CommitComments(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int) (*model.CommitCommentConnection, error)
 	ContactLinks(ctx context.Context, obj *model.Repository) ([]*model.RepositoryContactLink, error)
+
+	Deployments(ctx context.Context, obj *model.Repository, after *string, before *string, environments []string, first *int, last *int, orderBy *model.DeploymentOrder) (*model.DeploymentConnection, error)
 
 	DescriptionHTML(ctx context.Context, obj *model.Repository) (string, error)
 
@@ -183018,7 +183029,8 @@ func (ec *executionContext) _Commit_deployments(ctx context.Context, field graph
 			return ec.fieldContext_Commit_deployments(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Deployments, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Commit().Deployments(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["environments"].([]string), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.DeploymentOrder))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.DeploymentConnection) graphql.Marshaler {
@@ -183032,8 +183044,8 @@ func (ec *executionContext) fieldContext_Commit_deployments(ctx context.Context,
 	fc = &graphql.FieldContext{
 		Object:     "Commit",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_DeploymentConnection(ctx, field)
 		},
@@ -196236,7 +196248,7 @@ func (ec *executionContext) _Deployment_commit(ctx context.Context, field graphq
 			return ec.fieldContext_Deployment_commit(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Commit, nil
+			return ec.Resolvers.Deployment().Commit(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Commit) graphql.Marshaler {
@@ -196250,8 +196262,8 @@ func (ec *executionContext) fieldContext_Deployment_commit(_ context.Context, fi
 	fc = &graphql.FieldContext{
 		Object:     "Deployment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Commit(ctx, field)
 		},
@@ -196539,7 +196551,7 @@ func (ec *executionContext) _Deployment_ref(ctx context.Context, field graphql.C
 			return ec.fieldContext_Deployment_ref(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Ref, nil
+			return ec.Resolvers.Deployment().Ref(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Ref) graphql.Marshaler {
@@ -196553,8 +196565,8 @@ func (ec *executionContext) fieldContext_Deployment_ref(_ context.Context, field
 	fc = &graphql.FieldContext{
 		Object:     "Deployment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Ref(ctx, field)
 		},
@@ -196571,7 +196583,7 @@ func (ec *executionContext) _Deployment_repository(ctx context.Context, field gr
 			return ec.fieldContext_Deployment_repository(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Repository, nil
+			return ec.Resolvers.Deployment().Repository(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Repository) graphql.Marshaler {
@@ -196585,8 +196597,8 @@ func (ec *executionContext) fieldContext_Deployment_repository(_ context.Context
 	fc = &graphql.FieldContext{
 		Object:     "Deployment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Repository(ctx, field)
 		},
@@ -196626,7 +196638,8 @@ func (ec *executionContext) _Deployment_statuses(ctx context.Context, field grap
 			return ec.fieldContext_Deployment_statuses(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Statuses, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Deployment().Statuses(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.DeploymentStatusConnection) graphql.Marshaler {
@@ -196640,8 +196653,8 @@ func (ec *executionContext) fieldContext_Deployment_statuses(ctx context.Context
 	fc = &graphql.FieldContext{
 		Object:     "Deployment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_DeploymentStatusConnection(ctx, field)
 		},
@@ -317213,7 +317226,8 @@ func (ec *executionContext) _Repository_deployments(ctx context.Context, field g
 			return ec.fieldContext_Repository_deployments(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Deployments, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().Deployments(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["environments"].([]string), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.DeploymentOrder))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.DeploymentConnection) graphql.Marshaler {
@@ -317227,8 +317241,8 @@ func (ec *executionContext) fieldContext_Repository_deployments(ctx context.Cont
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_DeploymentConnection(ctx, field)
 		},
@@ -413367,10 +413381,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 					return ec._Commit_deletions(ctx, field, obj)
 				})
 		case "deployments":
-			out.Values[i] = ec._Commit_deployments(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_deployments(ctx, field, obj)
+				})
 		case "file":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,
@@ -419413,94 +419428,98 @@ func (ec *executionContext) _Deployment(ctx context.Context, sel ast.SelectionSe
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("Deployment")
 		case "commit":
-			out.Values[i] = ec._Deployment_commit(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Deployment_commit(ctx, field, obj)
+				})
 		case "commitOid":
 			out.Values[i] = ec._Deployment_commitOid(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._Deployment_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "creator":
 			out.Values[i] = ec._Deployment_creator(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "databaseId":
 			out.Values[i] = ec._Deployment_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "description":
 			out.Values[i] = ec._Deployment_description(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "environment":
 			out.Values[i] = ec._Deployment_environment(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._Deployment_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "latestEnvironment":
 			out.Values[i] = ec._Deployment_latestEnvironment(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "latestStatus":
 			out.Values[i] = ec._Deployment_latestStatus(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "originalEnvironment":
 			out.Values[i] = ec._Deployment_originalEnvironment(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "payload":
 			out.Values[i] = ec._Deployment_payload(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "ref":
-			out.Values[i] = ec._Deployment_ref(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Deployment_ref(ctx, field, obj)
+				})
 		case "repository":
-			out.Values[i] = ec._Deployment_repository(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Deployment_repository(ctx, field, obj)
+				})
 		case "state":
 			out.Values[i] = ec._Deployment_state(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "statuses":
-			out.Values[i] = ec._Deployment_statuses(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Deployment_statuses(ctx, field, obj)
+				})
 		case "task":
 			out.Values[i] = ec._Deployment_task(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "updatedAt":
 			out.Values[i] = ec._Deployment_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -455232,10 +455251,11 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "deployments":
-			out.Values[i] = ec._Repository_deployments(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_deployments(ctx, field, obj)
+				})
 		case "description":
 			out.Values[i] = ec._Repository_description(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {

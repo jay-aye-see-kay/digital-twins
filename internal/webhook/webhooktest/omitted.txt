@@ -601,3 +601,32 @@ webhook-commit-comment-created.enterprise the twin has no enterprises
 webhook-commit-comment-created.*.user.name not sent for an account inside another object, as over REST
 webhook-commit-comment-created.*.user.email not sent for an account inside another object, as over REST
 webhook-commit-comment-created.*.user.deleted REST doesn't serve it: no capture has shown it
+webhook-release-*.enterprise the twin has no enterprises
+webhooks_release*.immutable immutable releases aren't modelled (docs/domain-releases.md)
+webhooks_release*.discussion_url discussions aren't modelled
+webhooks_release*.reactions reactions to a release aren't modelled
+webhooks_release*.author.deleted REST doesn't serve it: no capture has shown it
+webhooks_release*.author.name not sent for an account inside another object, as over REST
+webhooks_release*.author.email not sent for an account inside another object, as over REST
+webhook-release-prereleased.release.immutable immutable releases aren't modelled (docs/domain-releases.md)
+webhook-release-prereleased.release.discussion_url discussions aren't modelled
+webhook-release-prereleased.release.reactions reactions to a release aren't modelled
+webhook-release-prereleased.release.author.deleted REST doesn't serve it: no capture has shown it
+webhook-release-prereleased.release.author.name not sent for an account inside another object, as over REST
+webhook-release-prereleased.release.author.email not sent for an account inside another object, as over REST
+?webhook-release-edited.changes.name only what the edit changed
+?webhook-release-edited.changes.body only what the edit changed
+?webhook-release-edited.changes.tag_name only what the edit changed
+?webhook-release-edited.changes.make_latest only for an edit that says whether the release is the latest
+webhook-deployment-*.enterprise the twin has no enterprises
+webhook-deployment-*.deployment.performed_via_github_app REST's deployment doesn't serve it (docs/domain-deployments.md)
+webhook-deployment-*.deployment.creator.name not sent for an account inside another object, as over REST
+webhook-deployment-*.deployment.creator.email not sent for an account inside another object, as over REST
+webhook-deployment-*.deployment.creator.deleted REST doesn't serve it: no capture has shown it
+webhook-deployment-status-created.deployment_status.performed_via_github_app REST's deployment status doesn't serve it (docs/domain-deployments.md)
+webhook-deployment-status-created.deployment_status.creator.name not sent for an account inside another object, as over REST
+webhook-deployment-status-created.deployment_status.creator.email not sent for an account inside another object, as over REST
+webhook-deployment-status-created.deployment_status.creator.deleted REST doesn't serve it: no capture has shown it
+webhook-deployment-status-created.check_run the job that deploys, for a deployment of a workflow's: an API's has none, and the schema doesn't require it
+?webhook-deployment-status-created.deployment_status.environment_url left out for a status made without one: the schema takes a URI alone, which REST's "" isn't (docs/domain-deployments.md, DP8)
+?webhook-deployment-status-created.deployment_status.log_url left out for a status made without one, as environment_url

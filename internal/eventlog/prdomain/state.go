@@ -48,6 +48,9 @@ type Domain struct {
 	runners *runners.Domain[JobOutcome]
 	offered map[int64]runningRun
 	last    time.Time
+	// inactivating are the deployments that a successful status of a later one
+	// makes inactive, in the order they were made (events_deployment.go).
+	inactivating []inactivation
 }
 
 // repoState is what the domain knows of one repository. It is created the
@@ -100,6 +103,10 @@ type repoState struct {
 	// check is the repository's check runs and suites (card 140), nil
 	// until the first.
 	check *checkState
+	// deployments are its deployments, oldest first (card 370).
+	deployments []*deployment
+	// environments are its environments, in the order they were made (card 371).
+	environments []*environment
 	// releases are its releases (events_release.go), nil until the first.
 	releases *releaseState
 }
@@ -414,6 +421,8 @@ func (*Domain) Payloads() []eventlog.Payload {
 		checkPayloads(),
 		checkSuitePayloads(),
 		issueLinksPayloads(),
+		deploymentPayloads(),
+		environmentPayloads(),
 		releasePayloads(),
 		releaseAssetPayloads(),
 	)

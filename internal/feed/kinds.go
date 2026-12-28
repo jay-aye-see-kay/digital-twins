@@ -21,6 +21,7 @@ const (
 	IssueComment  = "IssueCommentEvent"
 	CommitComment = "CommitCommentEvent"
 	PullRequest   = "PullRequestEvent"
+	Release       = "ReleaseEvent"
 )
 
 // kind is a webhook event that the feed has too, under its own type.
@@ -44,6 +45,9 @@ func kinds() map[string]kind {
 		"issue_comment":  {IssueComment, []string{"created"}},
 		"commit_comment": {CommitComment, []string{"created"}},
 		"pull_request":   {PullRequest, changes},
+		// "The action that was performed. Can be published" (GitHub's page on
+		// the event types, from memory: docs/events-feed.md).
+		"release": {Release, []string{"published"}},
 	}
 }
 

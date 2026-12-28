@@ -250,6 +250,13 @@
 9 later op:actions/*-pending-deployments-for-run | environments and deployments, a design of their own (docs/actions.md#later)
 9 later op:actions/review-custom-gates-for-run | environments and deployments, a design of their own (docs/actions.md#later)
 9 later op:actions/approve-workflow-run   | approving a fork's run, with the setting that asks for it (docs/actions.md#later)
+# Deployments and environments (card 370, docs/domain-deployments.md): a domain of
+# its own that Actions uses, and so in its milestone.
+9 in    deployments/deployments
+9 in    deployments/statuses
+9 in    deployments/environments
+9 in    deployments/branch-policies
+9 later deployments/protection-rules | custom protection rules, an App's, which wait for a job's environment (docs/domain-deployments.md#later)
 
 # --------------------------------------------------------------- milestone 10
 # Releases (cards 357 and 358, docs/domain-releases.md): a repository's releases

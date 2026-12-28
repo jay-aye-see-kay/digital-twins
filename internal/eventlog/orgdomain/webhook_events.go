@@ -41,7 +41,7 @@ type WebhookEvent struct {
 // Organizations a repository's, unless marked AppsOnly, and no App's if marked OwnOnly
 // (documented: the descriptions' supported-webhook-types).
 func WebhookEvents() []WebhookEvent {
-	const actions, checks, pulls, issues, contents, metadata, members = "actions", "checks", "pull_requests", "issues", "contents", "metadata", "members"
+	const actions, checks, pulls, issues, contents, metadata, members, deployments = "actions", "checks", "pull_requests", "issues", "contents", "metadata", "members", "deployments"
 	return []WebhookEvent{
 		{Name: "branch_protection_rule", Permission: "administration"},
 		{Name: "check_run", Permission: checks, Automatic: true},
@@ -49,6 +49,8 @@ func WebhookEvents() []WebhookEvent {
 		{Name: "commit_comment", Permission: contents},
 		{Name: "create", Permission: contents},
 		{Name: "delete", Permission: contents},
+		{Name: "deployment", Permission: deployments},
+		{Name: "deployment_status", Permission: deployments},
 		{Name: "fork", Permission: contents},
 		{Name: "installation", Unsubscribable: true},
 		{Name: "installation_repositories", Unsubscribable: true},
@@ -71,6 +73,7 @@ func WebhookEvents() []WebhookEvent {
 		{Name: "pull_request_review_thread", Permission: pulls},
 		{Name: "push", Permission: contents},
 		{Name: "registry_package", Permission: "packages"},
+		{Name: "release", Permission: contents},
 		{Name: "repository", Permission: metadata},
 		{Name: "repository_dispatch", Permission: contents, AppsOnly: true},
 		{Name: "repository_ruleset", Permission: "administration"},

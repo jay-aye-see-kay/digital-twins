@@ -288,6 +288,9 @@ var anyResponses = []string{ //nolint:gochecknoglobals // a constant list
 	// The rules of a branch, and a ruleset's versions (card 229), whose state is
 	// a ruleset too.
 	"repos/get-branch-rules", "repos/get-repo-ruleset-history", "repos/get-repo-ruleset-version",
+	// An environment (card 371), whose protection rules are an anyOf of three
+	// objects that share their required members.
+	"repos/get-all-environments", "repos/get-environment", "repos/create-or-update-environment",
 }
 
 // asyncMergeResponses are the operations among anyResponses whose 4xx bodies

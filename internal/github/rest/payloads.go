@@ -76,6 +76,10 @@ func payloadBuilders() map[string]payloadBuilder {
 		"push": pushPayload,
 		// status: the status, with its commit and the branches that have it.
 		"status": commitStatusPayload,
+		// deployment: the deployment as its own GET has it.
+		eventDeployment: deploymentPayload,
+		// deployment_status: likewise, with the status.
+		"deployment_status": deploymentPayload,
 		// branch_protection_rule: the rule in a shape of its own, and what an edit changed.
 		"branch_protection_rule": branchProtectionRulePayload,
 		// registry_package: a published version in its package, in a shape of the webhook's own.
@@ -104,6 +108,8 @@ func payloadBuilders() map[string]payloadBuilder {
 		"create": refPayload,
 		// delete: likewise.
 		"delete": refPayload,
+		// release: the release as its own GET has it, and what an edit changed.
+		"release": releasePayload,
 		// star: when it was made.
 		"star": starPayload,
 		// watch: nothing beside the envelope.

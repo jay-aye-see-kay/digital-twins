@@ -43,6 +43,8 @@ func emptyIsAbsent() []string {
 		"prdomain.ChecksRule.Required",
 		"prdomain.CommitCreated.Parents",
 		"prdomain.CommitsPushed.Objects",
+		"prdomain.DeploymentCreated.Payload",
+		"prdomain.EnvironmentConfigured.Reviewers",
 		"prdomain.IssueOpened.Assignees",
 		"prdomain.IssueOpened.Labels",
 		"prdomain.JobArtifact.Files",

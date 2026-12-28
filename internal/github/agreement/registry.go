@@ -24,6 +24,7 @@ func allEntities() []entity {
 		statusEntities(),
 		commitCommentEntities(),
 		checkRunEntities(),
+		deploymentEntities(),
 		checkSuiteEntities(),
 		checkRollupEntities(),
 		actionsEntities(),

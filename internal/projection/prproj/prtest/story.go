@@ -107,6 +107,7 @@ func Story(step time.Duration) *story.World { //nolint:funlen // one story, step
 	tellRefs(w)
 	tellRenames(w)
 	tellStatuses(api, scratch)
+	tellDeployments(api)
 	TellRulesets(api)
 	tellCheckSuites(tellCheckRuns(acme, api, scratch), api)
 	tellWorkflowRuns(api, scratch)
@@ -190,6 +191,24 @@ func tellStatuses(api, scratch *story.RepoRef) {
 	scratch.Status(scratch.RefSHA("try"), "ci").By("bob").Failure()
 	// A wildcard rule beside main's own, and gone again.
 	api.By("alice").Protect("*", Reviewing(2)).Protect("main", Checking("lint")).Unprotect("*")
+}
+
+// tellDeployments (card 370) deploys api's main to staging twice, the second
+// success making the first inactive, and once to a review environment of its
+// own, which is taken down and deleted.
+func tellDeployments(api *story.RepoRef) {
+	api.Deploy("main", "staging").By("bob").Description("first").Payload(`{"release":1}`).Create().Status(prdomain.DeploymentSuccess)
+	log, page := "https://deploy.test/2", "https://staging.acme.test"
+	api.Deploy("main", "staging").By("alice").Create().
+		StatusWith(prdomain.DeploymentStatusCreated{State: prdomain.DeploymentInProgress, LogURL: &log}).
+		StatusWith(prdomain.DeploymentStatusCreated{State: prdomain.DeploymentSuccess, EnvironmentURL: &page})
+	api.Deploy(api.RefSHA("main"), "review-1").By("bob").Transient().Create().Status(prdomain.DeploymentInactive).Delete()
+	// The environments the deployments made: staging is given reviewers, a wait and name
+	// patterns, one renamed and one removed, and the review environment is deleted.
+	staging := api.Environment("Staging").By("alice").Reviewers("bob").PreventSelfReview().WaitTimer(5).Policy(prdomain.BranchPolicyCustom).Configure()
+	staging.RenamePattern(staging.Pattern("release/*", prdomain.PolicyBranch), "releases/*")
+	staging.DeletePattern(staging.Pattern("v*", prdomain.PolicyTag))
+	api.Environment("review-1").By("alice").Delete()
 }
 
 // tellCheckRuns (card 140) installs the ci App, with checks write, and has it
