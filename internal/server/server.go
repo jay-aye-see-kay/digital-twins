@@ -78,6 +78,9 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
 	c := &ownControl{twin: t, runners: rules}
+	if blobs != nil {
+		c.artifacts = &artifacts
+	}
 	in := &injector{twin: t, authn: authn, meters: meters, clock: t.Clock()}
 
 	requests := new(int64) // counted under the twin's lock

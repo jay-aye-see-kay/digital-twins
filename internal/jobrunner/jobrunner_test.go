@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -37,8 +38,8 @@ func TestEnvironmentFiles(t *testing.T) {
 
 func TestWorkflowCommands(t *testing.T) {
 	t.Parallel()
-	got := commands("::group::Build it\nplain ::error::not at the start\n::endgroup::\n::error file=a.go,line=3::It broke\n::warning::Careful\n::add-mask::x\n::debug::d\n")
-	want := "##[group]Build it\nplain ::error::not at the start\n##[endgroup]\n##[error]It broke\n##[warning]Careful\n::add-mask::x\n##[debug]d\n"
+	got := commands("::group::Build it\nplain ::error::not at the start\n::endgroup::\n::error file=a.go,line=3::It broke\n::warning::Careful\n::add-mask::x\n::debug::d\nend\n")
+	want := "##[group]Build it\nplain ::error::not at the start\n##[endgroup]\n##[error]It broke\n##[warning]Careful\n::add-mask::x\nend\n"
 	if got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
@@ -90,6 +91,54 @@ func TestReadJob(t *testing.T) {
 	for _, bad := range []string{"jobs: {one: {steps: [{run: [a]}]}}", "jobs: {one: {env: [a]}}", "{", "jobs: {}"} {
 		if _, _, err := readJob(bad, "one"); !errors.Is(err, ErrFile) {
 			t.Errorf("%q is read (%v)", bad, err)
+		}
+	}
+}
+
+func TestArtifactPaths(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		pattern, path string
+		want          bool
+	}{
+		{"*.log", "build.log", true}, {"*.log", "a/build.log", false}, {"**/*.md", "NOTES.md", true}, {"**/*.md", "a/b/NOTES.md", true},
+		{"a/**/x", "a/x", true}, {"a/**/x", "a/b/c/x", true}, {"a/**/x", "b/x", false}, {"dist", "dist/bin/tool", true}, {"d?st/*", "dist/tool", true},
+		{"[ab]/x", "b/x", true}, {"[ab]/x", "c/x", false}, {"**", "anything/at/all", true},
+	} {
+		if got := matches(strings.Split(c.pattern, "/"), strings.Split(c.path, "/")); got != c.want {
+			t.Errorf("%s matches %s: %v", c.pattern, c.path, got)
+		}
+	}
+	for want, roots := range map[string][]string{"/w/dist": {"/w/dist"}, "/w": {"/w/dist/bin", "/w/logs", "/w/dist"}, "/": {"/a", "/b/c"}} {
+		if got := commonRoot(roots); got != want {
+			t.Errorf("the root of %q is %q, want %q", roots, got, want)
+		}
+	}
+	dir := t.TempDir()
+	for _, file := range []string{"a/one.txt", "a/.hidden/two.txt", "a/b/three.md", ".top"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, file)), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		line   string
+		hidden bool
+		root   string
+		want   []string
+	}{
+		{"a", false, "a", []string{"a/b/three.md", "a/one.txt"}}, {"a", true, "a", []string{"a/.hidden/two.txt", "a/b/three.md", "a/one.txt"}},
+		{"a/one.txt", false, "a", []string{"a/one.txt"}}, {"a/**/*.md", false, "a", []string{"a/b/three.md"}}, {"*", true, "", []string{".top", "a/.hidden/two.txt", "a/b/three.md", "a/one.txt"}}, {"*.md", false, "", nil},
+		{"nothing", false, "", nil}, {"nothing/*", false, "nothing", nil},
+	} {
+		root, files, err := search(filepath.Join(dir, c.line), c.hidden)
+		for i := range files {
+			files[i], _ = filepath.Rel(dir, files[i])
+		}
+		if rel, _ := filepath.Rel(dir, root); err != nil || rel != filepath.Join(".", c.root) || !slices.Equal(files, c.want) {
+			t.Errorf("%s (hidden %v): under %q, %q (%v), want under %q, %q", c.line, c.hidden, rel, files, err, c.root, c.want)
 		}
 	}
 }

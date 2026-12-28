@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/opencontainers/go-digest"
@@ -196,4 +197,13 @@ func (e *env) runsOfArtifacts(ctx context.Context, list []Artifact) error {
 		list[i].Run = *runs[list[i].suite]
 	}
 	return nil
+}
+
+// ArtifactsOfRunOf are the artifacts of the workflow run that a job is of, in any attempt,
+// the newest first, without their run. It asks nobody who is reading: it is for the job's
+// own runner (docs/actions.md#artifacts), which GitHub gives them in a protocol of its own.
+func (r *Reader) ArtifactsOfRunOf(ctx context.Context, job int64) ([]Artifact, error) {
+	list, err := r.artifactsWhere(ctx, `a.suite_id = (SELECT c.suite_id FROM check_runs c WHERE c.id = ? AND c.job IS NOT NULL)`, job)
+	slices.Reverse(list)
+	return list, err
 }

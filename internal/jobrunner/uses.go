@@ -3,6 +3,7 @@ package jobrunner
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -18,11 +19,19 @@ import (
 // A `uses:` step (docs/actions-runner.md#uses): the runner's own checkout for
 // actions/checkout, and a refusal by name for every other action.
 
-func (j *running) use(ctx context.Context, s *ranStep, step fileStep, scope workflowplan.Scope, environ []string) error {
-	action, version, _ := strings.Cut(string(step.Uses), "@")
+// used is what a step that uses an action has as it runs.
+type used struct {
+	scope   workflowplan.Scope
+	env     pairs
+	environ []string
+	files   map[string]string
+	outputs *workflowplan.Value
+}
+
+func (j *running) use(ctx context.Context, s *ranStep, step fileStep, u used) error {
 	with := map[string]string{}
 	for _, p := range step.With {
-		value, why := scope.Text(p.value)
+		value, why := u.scope.Text(p.value)
 		if why != nil {
 			return fmt.Errorf("%w: the input `%s`: %s", ErrStep, p.name, why[0])
 		}
@@ -36,15 +45,25 @@ func (j *running) use(ctx context.Context, s *ranStep, step fileStep, scope work
 		}
 	}
 	fmt.Fprintln(&s.log, "##[endgroup]")
-	if strings.EqualFold(action, "actions/checkout") {
-		fmt.Fprintf(&s.log, "The runner's own checkout, in place of %s (docs/actions-runner.md#uses)\n", step.Uses)
-		return j.checkout(ctx, s, with, scope, environ)
+	a, err := j.fetch(ctx, string(step.Uses))
+	if errors.Is(err, errNoAction) { // the runner's own, where the twin hasn't the action
+		const own = "The runner's own %s, in place of %s (docs/actions-runner.md#uses)\n"
+		switch name, _, _ := strings.Cut(strings.ToLower(string(step.Uses)), "@"); name {
+		case "actions/checkout":
+			fmt.Fprintf(&s.log, own, "checkout", step.Uses)
+			return j.checkout(ctx, s, with, u.scope, u.environ)
+		case "actions/upload-artifact":
+			fmt.Fprintf(&s.log, own, "upload", step.Uses)
+			return j.upload(ctx, s, with, u)
+		case "actions/download-artifact":
+			fmt.Fprintf(&s.log, own, "download", step.Uses)
+			return j.download(ctx, s, with, u)
+		}
 	}
-	what := "the action `" + string(step.Uses) + "`"
-	if version == "" && !strings.HasPrefix(action, "./") {
-		what = "`uses: " + string(step.Uses) + "`"
+	if err != nil {
+		return err
 	}
-	return fmt.Errorf("%w: %s. It runs scripts, and its own checkout for actions/checkout: do with `run:` what the action does, such as `gh release create`", ErrStep, what)
+	return j.act(ctx, s, step, a, with, u)
 }
 
 var fullSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
