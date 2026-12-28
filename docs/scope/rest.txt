@@ -813,7 +813,7 @@ in     write  packages/delete-package-version-for-user  DELETE /users/{username}
 in     read   packages/get-package-version-for-user  GET /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}
 in     write  packages/restore-package-version-for-user  POST /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}/restore
 
-## Milestone 9: Actions (52 in, 2 out, 10 later)
+## Milestone 9: Actions (90 in, 2 out, 20 later)
 
 ### actions/artifacts
 in     read   actions/list-artifacts-for-repo  GET /repos/{owner}/{repo}/actions/artifacts
@@ -828,10 +828,62 @@ in     read   actions/get-concurrency-group-for-repository  GET /repos/{owner}/{
 in     read   actions/list-concurrency-groups-for-workflow-run  GET /repos/{owner}/{repo}/actions/runs/{run_id}/concurrency_groups
 
 ### actions/permissions
+in     read   actions/get-github-actions-permissions-organization  GET /orgs/{org}/actions/permissions
+in     write  actions/set-github-actions-permissions-organization  PUT /orgs/{org}/actions/permissions
+in     read   actions/list-selected-repositories-enabled-github-actions-organization  GET /orgs/{org}/actions/permissions/repositories
+in     write  actions/set-selected-repositories-enabled-github-actions-organization  PUT /orgs/{org}/actions/permissions/repositories
+in     write  actions/disable-selected-repository-github-actions-organization  DELETE /orgs/{org}/actions/permissions/repositories/{repository_id}
+in     write  actions/enable-selected-repository-github-actions-organization  PUT /orgs/{org}/actions/permissions/repositories/{repository_id}
 in     read   actions/get-github-actions-default-workflow-permissions-organization  GET /orgs/{org}/actions/permissions/workflow
 in     write  actions/set-github-actions-default-workflow-permissions-organization  PUT /orgs/{org}/actions/permissions/workflow
+in     read   actions/get-github-actions-permissions-repository  GET /repos/{owner}/{repo}/actions/permissions
+in     write  actions/set-github-actions-permissions-repository  PUT /repos/{owner}/{repo}/actions/permissions
 in     read   actions/get-github-actions-default-workflow-permissions-repository  GET /repos/{owner}/{repo}/actions/permissions/workflow
 in     write  actions/set-github-actions-default-workflow-permissions-repository  PUT /repos/{owner}/{repo}/actions/permissions/workflow
+
+### actions/secrets
+in     read   actions/list-org-secrets  GET /orgs/{org}/actions/secrets
+in     read   actions/get-org-public-key  GET /orgs/{org}/actions/secrets/public-key
+in     write  actions/delete-org-secret  DELETE /orgs/{org}/actions/secrets/{secret_name}
+in     read   actions/get-org-secret  GET /orgs/{org}/actions/secrets/{secret_name}
+in     write  actions/create-or-update-org-secret  PUT /orgs/{org}/actions/secrets/{secret_name}
+in     read   actions/list-selected-repos-for-org-secret  GET /orgs/{org}/actions/secrets/{secret_name}/repositories
+in     write  actions/set-selected-repos-for-org-secret  PUT /orgs/{org}/actions/secrets/{secret_name}/repositories
+in     write  actions/remove-selected-repo-from-org-secret  DELETE /orgs/{org}/actions/secrets/{secret_name}/repositories/{repository_id}
+in     write  actions/add-selected-repo-to-org-secret  PUT /orgs/{org}/actions/secrets/{secret_name}/repositories/{repository_id}
+in     read   actions/list-repo-organization-secrets  GET /repos/{owner}/{repo}/actions/organization-secrets
+in     read   actions/list-repo-secrets  GET /repos/{owner}/{repo}/actions/secrets
+in     read   actions/get-repo-public-key  GET /repos/{owner}/{repo}/actions/secrets/public-key
+in     write  actions/delete-repo-secret  DELETE /repos/{owner}/{repo}/actions/secrets/{secret_name}
+in     read   actions/get-repo-secret  GET /repos/{owner}/{repo}/actions/secrets/{secret_name}
+in     write  actions/create-or-update-repo-secret  PUT /repos/{owner}/{repo}/actions/secrets/{secret_name}
+later  read   actions/list-environment-secrets  GET /repos/{owner}/{repo}/environments/{environment_name}/secrets  # an environment's secrets, once environments are built (docs/actions-config.md#secrets)
+later  read   actions/get-environment-public-key  GET /repos/{owner}/{repo}/environments/{environment_name}/secrets/public-key  # an environment's secrets, once environments are built (docs/actions-config.md#secrets)
+later  write  actions/delete-environment-secret  DELETE /repos/{owner}/{repo}/environments/{environment_name}/secrets/{secret_name}  # an environment's secrets, once environments are built (docs/actions-config.md#secrets)
+later  read   actions/get-environment-secret  GET /repos/{owner}/{repo}/environments/{environment_name}/secrets/{secret_name}  # an environment's secrets, once environments are built (docs/actions-config.md#secrets)
+later  write  actions/create-or-update-environment-secret  PUT /repos/{owner}/{repo}/environments/{environment_name}/secrets/{secret_name}  # an environment's secrets, once environments are built (docs/actions-config.md#secrets)
+
+### actions/variables
+in     read   actions/list-org-variables  GET /orgs/{org}/actions/variables
+in     write  actions/create-org-variable  POST /orgs/{org}/actions/variables
+in     write  actions/delete-org-variable  DELETE /orgs/{org}/actions/variables/{name}
+in     read   actions/get-org-variable  GET /orgs/{org}/actions/variables/{name}
+in     write  actions/update-org-variable  PATCH /orgs/{org}/actions/variables/{name}
+in     read   actions/list-selected-repos-for-org-variable  GET /orgs/{org}/actions/variables/{name}/repositories
+in     write  actions/set-selected-repos-for-org-variable  PUT /orgs/{org}/actions/variables/{name}/repositories
+in     write  actions/remove-selected-repo-from-org-variable  DELETE /orgs/{org}/actions/variables/{name}/repositories/{repository_id}
+in     write  actions/add-selected-repo-to-org-variable  PUT /orgs/{org}/actions/variables/{name}/repositories/{repository_id}
+in     read   actions/list-repo-organization-variables  GET /repos/{owner}/{repo}/actions/organization-variables
+in     read   actions/list-repo-variables  GET /repos/{owner}/{repo}/actions/variables
+in     write  actions/create-repo-variable  POST /repos/{owner}/{repo}/actions/variables
+in     write  actions/delete-repo-variable  DELETE /repos/{owner}/{repo}/actions/variables/{name}
+in     read   actions/get-repo-variable  GET /repos/{owner}/{repo}/actions/variables/{name}
+in     write  actions/update-repo-variable  PATCH /repos/{owner}/{repo}/actions/variables/{name}
+later  read   actions/list-environment-variables  GET /repos/{owner}/{repo}/environments/{environment_name}/variables  # an environment's variables, once environments are built (docs/actions-config.md#variables)
+later  write  actions/create-environment-variable  POST /repos/{owner}/{repo}/environments/{environment_name}/variables  # an environment's variables, once environments are built (docs/actions-config.md#variables)
+later  write  actions/delete-environment-variable  DELETE /repos/{owner}/{repo}/environments/{environment_name}/variables/{name}  # an environment's variables, once environments are built (docs/actions-config.md#variables)
+later  read   actions/get-environment-variable  GET /repos/{owner}/{repo}/environments/{environment_name}/variables/{name}  # an environment's variables, once environments are built (docs/actions-config.md#variables)
+later  write  actions/update-environment-variable  PATCH /repos/{owner}/{repo}/environments/{environment_name}/variables/{name}  # an environment's variables, once environments are built (docs/actions-config.md#variables)
 
 ### actions/workflow-jobs
 in     read   actions/get-job-for-workflow-run  GET /repos/{owner}/{repo}/actions/jobs/{job_id}
@@ -922,9 +974,9 @@ in     write  repos/delete-release  DELETE /repos/{owner}/{repo}/releases/{relea
 in     read   repos/get-release  GET /repos/{owner}/{repo}/releases/{release_id}
 in     write  repos/update-release  PATCH /repos/{owner}/{repo}/releases/{release_id}
 
-## In no milestone yet (602 operations, later), by category
+## In no milestone yet (554 operations, later), by category
 
-actions                166
+actions                118
 agent-automations      12
 agent-tasks            5
 agents                 30

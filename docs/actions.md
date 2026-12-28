@@ -811,7 +811,7 @@ The nodes come from `go-faster/yaml`, as for [Buildkite's steps](buildkite.md#ya
 **What is known** is the caller's to say: `github` by property, with the event's payload, `inputs`, and `vars`. **Two kinds of nothing are kept apart**:
 
 - A property that isn't there is null, an empty text where one belongs (P). So are `inputs` of a run that wasn't dispatched, `matrix` in a job without one, `needs.x` of a job that isn't a direct need, and `github.token` and `github.job` outside of steps (P for each).
-- A value the twin doesn't know, such as any of `vars` until there are variables, isn't null. If the outcome depends on it the file is refused by name, and else it isn't: `github.event_name == 'push' && vars.X` is false for a pull request.
+- A value the twin doesn't know, such as `github.triggering_actor`, isn't null. If the outcome depends on it the file is refused by name, and else it isn't: `github.event_name == 'push' && github.triggering_actor` is false for a pull request.
 
 ### Expressions
 
@@ -1008,7 +1008,7 @@ For [the expressions](#planning-a-run-from-a-file) of a file that starts by itse
 
 - **`github`**: `actor`, `actor_id`, `event`, `event_name`, `ref`, `ref_name`, `ref_type`, `repository`, `repository_id`, `repository_owner`, `repository_owner_id`, `repositoryUrl`, `run_id`, `run_number`, `server_url`, `workflow`, `workflow_ref`; `head_ref` and `base_ref`, empty but for a pull request; `sha` and `workflow_sha`, but for an open pull request's, whose test merge the domain doesn't keep; `ref_protected` of a pushed branch. **Not `run_attempt` and `triggering_actor`**: a re-run has the first attempt's plan, where they would be another's.
 - **`github.event`** has the webhook's members (D). Of a push: `ref`, `before`, `after`, `created`, `deleted`, `forced`, `head_commit`, `pusher`, and `commits` for a branch that was there, up to 250. Of a pull request: `action`, `number`, `pull_request` with its title, body, state, `draft`, `merged`, `user`, labels, assignees, milestone, `head` and `base`, and the `label`, `assignee`, `milestone` or reviewer of the activity. Of a merge group: `merge_group`. Of each: `repository`, `organization`, `sender`. The page says that the payload "is empty for merged pull requests and pull requests that come from forked repositories", against its own example of a job for merged ones: the example is followed. A member that the event doesn't have is null, so `github.event.pull_request.number || github.ref` works for a push.
-- **`inputs`** is empty, unless the run was [dispatched](#inputs), and **`vars`** isn't known.
+- **`inputs`** is empty, unless the run was [dispatched](#inputs), and **`vars`** has the [configuration variables](actions-config.md#the-vars-context) as they are then.
 
 ### A run that isn't started
 
@@ -1191,7 +1191,7 @@ By name, before anything is recorded, as elsewhere.
 
 - **Environments and deployments**: [a domain of its own](domain-deployments.md), with deployments and environments built. What a job's `environment:` does (reviews, wait timers, `waiting` jobs) is [designed there](domain-deployments.md#a-jobs-environment-the-design), and not built.
 - **Approving a run** (`action_required`), of a fork's pull request or of what a job's token did, with the setting that asks for it.
-- **Settings**, but for [a token's defaults](#job-tokens): whether Actions is on, for how long [artifacts](#artifacts) and logs are kept, secrets, variables, runners, caches, OIDC. Each is stored and read back; only the first two would change a rule above.
+- **Settings**, but for [a token's defaults](#job-tokens) and what [Actions configuration](actions-config.md) has built: whether Actions is on, for how long [artifacts](#artifacts) and logs are kept, secrets, runners, caches, OIDC. Each is stored and read back; only the first two would change a rule above.
 
 ## Open questions
 

@@ -26,6 +26,26 @@ var checkRESTUnmatched = []reasoned{
 	// card 325
 	{"actions/get-github-actions-default-workflow-permissions-repository", "GraphQL has none of Actions' settings; TestWorkflowPermissions in internal/github/rest, and what a job's token then has in TestJobTokenPermissions in internal/server"},
 	{"actions/get-github-actions-default-workflow-permissions-organization", "as actions/get-github-actions-default-workflow-permissions-repository"},
+	// card 379
+	{"actions/list-repo-variables", "GraphQL has none of Actions' variables; TestRepoVariables and TestOrgVariables in internal/github/rest, and TestVariablesReadBack here"},
+	{"actions/get-repo-variable", "as actions/list-repo-variables"},
+	{"actions/list-repo-organization-variables", "as actions/list-repo-variables"},
+	{"actions/list-org-variables", "as actions/list-repo-variables"},
+	{"actions/get-org-variable", "as actions/list-repo-variables"},
+	{"actions/list-selected-repos-for-org-variable", "as actions/list-repo-variables"},
+	// card 381
+	{"actions/list-repo-secrets", "GraphQL has none of Actions' secrets; TestRepoSecrets and TestOrgSecrets in internal/github/rest, and TestSecretsReadBack here"},
+	{"actions/get-repo-secret", "as actions/list-repo-secrets"},
+	{"actions/get-repo-public-key", "as actions/list-repo-secrets"},
+	{"actions/list-repo-organization-secrets", "as actions/list-repo-secrets"},
+	{"actions/list-org-secrets", "as actions/list-repo-secrets"},
+	{"actions/get-org-secret", "as actions/list-repo-secrets"},
+	{"actions/get-org-public-key", "as actions/list-repo-secrets"},
+	{"actions/list-selected-repos-for-org-secret", "as actions/list-repo-secrets"},
+	// card 382
+	{"actions/get-github-actions-permissions-repository", "GraphQL has none of Actions' settings; TestActionsEnabled in internal/github/rest, TestActionsOffStartsNoRun in internal/eventlog/prdomain, and TestActionsEnabledReadBack here"},
+	{"actions/get-github-actions-permissions-organization", "as actions/get-github-actions-permissions-repository"},
+	{"actions/list-selected-repositories-enabled-github-actions-organization", "as actions/get-github-actions-permissions-repository"},
 }
 
 // environmentRESTUnmatched are card 371's lines of restUnmatched.

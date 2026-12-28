@@ -65,6 +65,9 @@ type Random interface {
 	IntN(n int) int
 	// Token is the string of a new installation token, which none has or had.
 	Token(ctx context.Context) (string, error)
+	// Seed is 32 bytes for a name, of the twin's seed and the name alone: the same
+	// whenever it is asked, so it is no draw.
+	Seed(name string) [32]byte
 }
 
 // Writer is the one append function as a write operation reaches it

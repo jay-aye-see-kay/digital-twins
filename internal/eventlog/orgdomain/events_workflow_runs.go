@@ -118,6 +118,8 @@ func (d *Domain) StartsRuns(fullName string) bool {
 	switch {
 	case r == nil:
 		return false
+	case r.actionsOff || !d.actionsAllowed(r):
+		return false // GitHub makes none where Actions is off (docs/actions-config.md#whether-actions-is-on)
 	case r.startsRuns != nil:
 		return *r.startsRuns
 	}
