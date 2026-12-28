@@ -852,7 +852,7 @@ GitHub asks an `if` when the job's needs are over; without a status function it 
 2. **An expression**, of what is left: status functions, and `needs.x.result` and `needs.x.outputs.y`. `always() && contains(needs.*.result, 'failure') && github.ref == 'refs/heads/main'` leaves `always() && contains(needs.*.result, 'failure')`.
 3. **A refusal**, if it depends on something the twin doesn't know.
 
-**A job that is certain to be skipped** has its result already. So what needs it is skipped too, or asked with `skipped` and no outputs. Such a job isn't refused for what a run can't be told of a job that runs, an environment or a workflow it calls, as none of it happens. A matrix that is certain to be skipped isn't expanded, and may come from an output.
+**A job that is certain to be skipped** has its result already. So what needs it is skipped too, or asked with `skipped` and no outputs. Such a job isn't refused for what a run can't be told of a job that runs, a group of runners or a workflow it calls, as none of it happens. A matrix that is certain to be skipped isn't expanded, and may come from an output.
 
 A job without needs is asked at once, and has a word always: one that a cancelled run would let go on is `always`.
 
@@ -906,7 +906,7 @@ Whose a reason is [means the same](#why-a-file-isnt-read) as for the reader's.
 | `match-unclear`, `exclude-unknown`, `matrix-empty` | twin | [Above](#a-matrix-from-a-file); an `exclude` of a name that is no variable; a matrix, or a variable of one, with nothing in it |
 | `name-unclear` | twin | [Above](#a-matrix-from-a-file) |
 | `too-much` | twin | An expression over 21,000 characters or nested over 50 deep, a text over 1 MiB, or a file that would take too long |
-| `unplanned-environment`, `unplanned-group`, `unplanned-call` | twin | What a run's request has no words for yet, in a job that may run: `environment`, a group of runners, a workflow it calls |
+| `unplanned-group`, `unplanned-call` | twin | What a run's request has no words for yet, in a job that may run: a group of runners, a workflow it calls |
 
 Two jobs of one name are planned, and [refused](#refusals) when the run is requested. `permissions` go into the plan of each job that may run, [for its token](#job-tokens).
 
@@ -991,7 +991,7 @@ Built, for a run (`concurrency` at the top of its file) and for a job (`jobs.<jo
 
 **`max-parallel`** is how many jobs of a matrix are let at once (P). The others are there from the start, `pending`, and the plan's next is queued as one ends (twin for the order; believed for the status, A63).
 
-**Not built**: a group of either level in a workflow that a job calls, with [the call itself](#why-a-file-isnt-planned). An `environment` is no group, and is refused as before.
+**Not built**: a group of either level in a workflow that a job calls, with [the call itself](#why-a-file-isnt-planned). An `environment` is no group: [what it does](domain-deployments.md#a-jobs-environment) is its own.
 
 #### Concurrency over REST
 
@@ -1026,7 +1026,7 @@ For [the expressions](#planning-a-run-from-a-file) of a file that starts by itse
 
 ```sh
 curl localhost:8080/_twin/actions/dismiss -d '{"repo": "acme/api", "path": ".github/workflows/deploy.yml", "standing": true}'
-curl localhost:8080/_twin/actions/dismiss -d '{"repo": "acme/api", "reason": "unplanned-environment", "standing": true}'
+curl localhost:8080/_twin/actions/dismiss -d '{"repo": "acme/api", "reason": "unplanned-group", "standing": true}'
 ```
 
 | Reason | Whose | When |
@@ -1172,7 +1172,8 @@ By name, before anything is recorded, as elsewhere.
 | A job's token approving, merging what changes a workflow, making a check run on another commit, or changing a job's | A capture (A53 to A55) |
 | A run told that [the twin has started](#the-switch) | (twin) |
 | [A dispatch](#what-a-dispatch-is-refused) of a workflow whose file is gone, of a fork's, with a value nobody knows the fate of, or of a run that can't be made | A31, A33, A71; their cards |
-| `environment`, reusable workflows, a group of runners, a matrix from another job's output | later |
+| Reusable workflows, a group of runners, a matrix from another job's output | later |
+| A job whose `environment` has a protection | [not built](domain-deployments.md#a-jobs-environment): the run isn't started |
 | [Outputs nobody told](#outputs-of-a-job) that an `if` reads, or an `if` that fails on what a report says | (twin); A44 |
 | Outputs over 1 MB of a job, or 50 MB of a run | A capture (A46) |
 | A second report of a finished job; a report for an attempt that isn't the latest | (twin) |
@@ -1192,7 +1193,7 @@ By name, before anything is recorded, as elsewhere.
 
 ## Later
 
-- **Environments and deployments**: [a domain of its own](domain-deployments.md), with deployments and environments built. What a job's `environment:` does (reviews, wait timers, `waiting` jobs) is [designed there](domain-deployments.md#a-jobs-environment-the-design), and not built.
+- **Environments and deployments**: [a domain of its own](domain-deployments.md), with deployments and environments built. A job's `environment:` [makes its deployment](domain-deployments.md#a-jobs-environment); one that has a protection (reviews, wait timers, `waiting` jobs) is designed there, and not built.
 - **Approving a run** (`action_required`), of a fork's pull request or of what a job's token did, with the setting that asks for it.
 - **Settings**, but for [a token's defaults](#job-tokens) and what [Actions configuration](actions-config.md) has built: whether Actions is on, for how long [artifacts](#artifacts) and logs are kept, secrets, runners, caches, OIDC. Each is stored and read back; only the first two would change a rule above.
 

@@ -144,7 +144,10 @@ type checkSuite struct {
 	waits, superseded bool
 	// What comes next of it by itself (checkState.runChanged), nil for nothing.
 	next runStep
-	due  runDeadline
+	// nextBy is who next is by, where it isn't GitHub Actions' bot: a job's deployment and
+	// its statuses are by who asked for the attempt.
+	nextBy string
+	due    runDeadline
 	// hand is what the twin knew of the run as it started it, nil for one that somebody told.
 	hand *runHand
 }

@@ -178,7 +178,7 @@ func TestSchedulesAreCapped(t *testing.T) {
 func TestSchedulesRefused(t *testing.T) {
 	t.Parallel()
 	s := startSchedules(t, workflowText("{schedule: [{cron: '0 12 * * *'}]}"), workflowText("{schedule: [{cron: '0 13 * * *', timezone: Mars/Olympus}]}"),
-		strings.Replace(workflowText("{schedule: [{cron: '0 14 * * *'}]}"), "runs-on: ubuntu-latest", "runs-on: ubuntu-latest, environment: production", 1))
+		strings.Replace(workflowText("{schedule: [{cron: '0 14 * * *'}]}"), "runs-on: ubuntu-latest", "runs-on: {group: g}", 1))
 	due := prdomain.WorkflowScheduleDue{Repo: "acme/api", Path: ".github/workflows/a.yml", Cron: "0 12 * * *"}
 	other := due
 	other.Cron = "0 13 * * *"

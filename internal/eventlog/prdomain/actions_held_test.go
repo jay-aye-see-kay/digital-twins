@@ -20,7 +20,7 @@ const (
 	onPush = "on: push\nrun-name: push of ${{ github.event.head_commit.message }}\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n"
 	onPull = "on: {pull_request: {paths: ['*.go']}}\nrun-name: ${{ github.event.action }} ${{ github.event.pull_request.title }} ${{ github.run_number }}\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n"
 	onHand = "on: workflow_dispatch\nrun-name: by hand\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n"
-	onLost = "on: push\njobs: {a: {runs-on: x, environment: prod, steps: [{run: a}]}}\n"
+	onLost = "on: push\njobs: {a: {runs-on: {group: g}, steps: [{run: a}]}}\n"
 )
 
 func startHeld(t *testing.T, seconds int, files ...string) *started {
@@ -44,10 +44,10 @@ func TestRunsAreHeld(t *testing.T) {
 	s.want("a dispatch doesn't wait", "c.yml workflow_dispatch alice main: by hand")
 	s.Wait(6 * time.Second)
 	s.User("tick")
-	s.want("ten seconds on, as things were", "a.yml push bob x: push of On x", "b.yml pull_request bob x: opened About x 1", "!d.yml push: unplanned-environment")
+	s.want("ten seconds on, as things were", "a.yml push bob x: push of On x", "b.yml pull_request bob x: opened About x 1", "!d.yml push: unplanned-group")
 	s.Wait(10 * time.Second)
 	s.User("tock")
-	s.want("the second push's", "a.yml push alice main: push of Later", "!d.yml push: unplanned-environment")
+	s.want("the second push's", "a.yml push alice main: push of Later", "!d.yml push: unplanned-group")
 	s.Check(t)
 }
 

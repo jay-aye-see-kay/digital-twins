@@ -627,6 +627,12 @@ webhook-deployment-status-created.deployment_status.performed_via_github_app RES
 webhook-deployment-status-created.deployment_status.creator.name not sent for an account inside another object, as over REST
 webhook-deployment-status-created.deployment_status.creator.email not sent for an account inside another object, as over REST
 webhook-deployment-status-created.deployment_status.creator.deleted REST doesn't serve it: no capture has shown it
-webhook-deployment-status-created.check_run the job that deploys, for a deployment of a workflow's: an API's has none, and the schema doesn't require it
+?webhook-deployment-status-created.check_run the job that deploys, of a workflow's deployment alone: an API's has none, and the schema doesn't require it
 ?webhook-deployment-status-created.deployment_status.environment_url left out for a status made without one: the schema takes a URI alone, which REST's "" isn't (docs/domain-deployments.md, DP8)
 ?webhook-deployment-status-created.deployment_status.log_url left out for a status made without one, as environment_url
+webhook-deployment-*.workflow_run.actor.name not sent for an account inside another object, as over REST
+webhook-deployment-*.workflow_run.actor.email not sent for an account inside another object, as over REST
+webhook-deployment-*.workflow_run.actor.deleted REST doesn't serve it: no capture has shown it
+webhook-deployment-*.workflow_run.triggering_actor.name not sent for an account inside another object, as over REST
+webhook-deployment-*.workflow_run.triggering_actor.email not sent for an account inside another object, as over REST
+webhook-deployment-*.workflow_run.triggering_actor.deleted REST doesn't serve it: no capture has shown it

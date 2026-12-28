@@ -272,6 +272,8 @@ type JobRef struct {
 	log  *string
 	// artifacts are what it leaves as it ends.
 	artifacts []prdomain.JobArtifact
+	// environmentURL is what its environment's url came to, told as it ends.
+	environmentURL *string
 	// last is the steps as last reported, whose start times later reports
 	// keep.
 	last []prdomain.CheckStep
@@ -287,6 +289,13 @@ func (j *JobRef) Steps(names ...string) *JobRef {
 		return j
 	}
 	j.steps = names
+	return j
+}
+
+// EnvironmentURL is what the url of the job's environment came to, where the file's is an
+// expression, told as it ends.
+func (j *JobRef) EnvironmentURL(u string) *JobRef {
+	j.environmentURL = &u
 	return j
 }
 
@@ -378,7 +387,7 @@ func (j *JobRef) report(status prdomain.CheckStatus, conclusion prdomain.CheckCo
 		Repo: j.run.wf.repo.name, Run: id, Status: status, Conclusion: conclusion, Steps: j.stepsAt(status, conclusion, last),
 	}
 	if conclusion != "" {
-		up.Outputs, up.Artifacts = j.outputs, j.artifacts
+		up.Outputs, up.Artifacts, up.EnvironmentURL = j.outputs, j.artifacts, j.environmentURL
 	}
 	if !j.started {
 		up.Runner = &prdomain.JobRunner{ID: 1, Name: runnerGroup + " 1", GroupName: runnerGroup}

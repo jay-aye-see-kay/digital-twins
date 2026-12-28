@@ -1466,7 +1466,7 @@ Has `repo`, `head_sha`, `name`. May have `status` (`"queued"` or `"in_progress"`
 
 The App that made a check run changing it. ([source](../internal/eventlog/prdomain/events_check.go))
 
-Has `repo`, `run` (a number). May have `name`, `status` (`"queued"` or `"in_progress"` or `"completed"` or `"waiting"` or `"requested"` or `"pending"`), `conclusion` (`"action_required"` or `"cancelled"` or `"failure"` or `"neutral"` or `"success"` or `"skipped"` or `"stale"` or `"timed_out"` or `"startup_failure"`), `started_at` (a time), `completed_at` (a time), `details_url`, `external_id`, `output` ([CheckOutput](#checkoutput)), `actions` (a list of [CheckAction](#checkaction)), `steps` (a list of [CheckStep](#checkstep)), `runner` ([JobRunner](#jobrunner)), `log` (a text, or for a large one the `digest` and `size` of a blob put at `/_twin/blobs`), `outputs` (an object of texts), `concurrency`, `artifacts` (a list of [JobArtifact](#jobartifact)).
+Has `repo`, `run` (a number). May have `name`, `status` (`"queued"` or `"in_progress"` or `"completed"` or `"waiting"` or `"requested"` or `"pending"`), `conclusion` (`"action_required"` or `"cancelled"` or `"failure"` or `"neutral"` or `"success"` or `"skipped"` or `"stale"` or `"timed_out"` or `"startup_failure"`), `started_at` (a time), `completed_at` (a time), `details_url`, `external_id`, `output` ([CheckOutput](#checkoutput)), `actions` (a list of [CheckAction](#checkaction)), `steps` (a list of [CheckStep](#checkstep)), `runner` ([JobRunner](#jobrunner)), `log` (a text, or for a large one the `digest` and `size` of a blob put at `/_twin/blobs`), `outputs` (an object of texts), `concurrency`, `artifacts` (a list of [JobArtifact](#jobartifact)), `environment_url`.
 
 ```json
 {"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":290,"status":"in_progress","steps":[{"name":"Set up job","number":1,"status":"in_progress","started_at":"2025-06-03T10:31:15Z"},{"name":"Run actions/checkout@v4","number":2,"status":"queued"},{"name":"Run go test ./...","number":3,"status":"queued"},{"name":"Complete job","number":4,"status":"queued"}],"runner":{"id":1,"name":"GitHub Actions 1","group_id":0,"group_name":"GitHub Actions"}}}
@@ -1548,7 +1548,7 @@ Has `repo`, `number` (a number).
 
 Someone asking for a commit to be deployed to an environment. ([source](../internal/eventlog/prdomain/events_deployment.go))
 
-Has `repo`, `ref`, `sha`, `task`, `environment`. May have `description`, `payload` (any JSON), `transient_environment` (true or false), `production_environment` (true or false), `required_contexts` (a list), `auto_merge` (true or false).
+Has `repo`, `ref`, `sha`, `task`, `environment`. May have `description`, `payload` (any JSON), `transient_environment` (true or false), `production_environment` (true or false), `required_contexts` (a list), `auto_merge` (true or false), `job` (a number).
 
 ### `deployment_status_created`
 
@@ -1918,7 +1918,7 @@ May have `name`, `email`, `date` (a time).
 
 A job of a workflow run, as the run's request plans it.
 
-Has `key`, `name`. May have `matrix_name`, `matrix_labels` (a list), `matrix` (an object of texts), `labels` (a list), `needs` (a list), `when` (`"success"` or `"always"` or `"failure"` or `"not_cancelled"` or `"never"`), `if`, `continue_on_error` (true or false), `fail_fast` (true or false), `timeout_minutes` (a number), `max_parallel` (a number), `concurrency` ([Concurrency](#concurrency)), `permissions` (an object of texts).
+Has `key`, `name`. May have `matrix_name`, `matrix_labels` (a list), `matrix` (an object of texts), `labels` (a list), `needs` (a list), `when` (`"success"` or `"always"` or `"failure"` or `"not_cancelled"` or `"never"`), `if`, `continue_on_error` (true or false), `fail_fast` (true or false), `timeout_minutes` (a number), `max_parallel` (a number), `concurrency` ([Concurrency](#concurrency)), `permissions` (an object of texts), `environment` ([JobEnvironment](#jobenvironment)).
 
 ### ProtectionRule
 
@@ -2015,6 +2015,12 @@ May have `strict` (true or false), `required` (a list of [RequiredCheck](#requir
 One header of a response.
 
 Has `name`, `value`.
+
+### JobEnvironment
+
+A planned job's `environment`.
+
+Has `name`. May have `url`, `url_expr`, `no_deployment` (true or false).
 
 ### MergeQueueRule
 

@@ -48,11 +48,11 @@ func TestStandingDismissal(t *testing.T) { //nolint:funlen // one repository, st
 		}
 	}
 	const (
-		environment = `,"reason":"unplanned-environment"`
+		environment = `,"reason":"unplanned-group"`
 		both        = `,"path":".github/workflows/both.yml"`
 		on, off     = `,"standing":true`, `,"standing":false`
 	)
-	put(".github/workflows/deploy.yml", "on: push\njobs: {ship: {runs-on: x, environment: prod, steps: [{run: a}]}, more: {runs-on: x, environment: prod, steps: [{run: a}]}}\n")
+	put(".github/workflows/deploy.yml", "on: push\njobs: {ship: {runs-on: {group: g}, steps: [{run: a}]}, more: {runs-on: {group: g}, steps: [{run: a}]}}\n")
 	lists(j, "a deployment", http.StatusNotImplemented)
 	standing(j, "")
 
@@ -72,7 +72,7 @@ func TestStandingDismissal(t *testing.T) { //nolint:funlen // one repository, st
 	push()
 	lists(j, "and pushed", http.StatusOK)
 
-	put(".github/workflows/both.yml", "on: push\njobs: {ship: {runs-on: '${{ github.triggering_actor }}', steps: [{run: a}]}, more: {runs-on: x, environment: prod, steps: [{run: a}]}}\n")
+	put(".github/workflows/both.yml", "on: push\njobs: {ship: {runs-on: '${{ github.triggering_actor }}', steps: [{run: a}]}, more: {runs-on: {group: g}, steps: [{run: a}]}}\n")
 	if r := j.f.do(http.MethodGet, api+"/actions/runs", alice, ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "both.yml") {
 		t.Errorf("a run with another reason too: %d %s", r.status, r.body)
 	}
@@ -88,7 +88,7 @@ func TestStandingDismissal(t *testing.T) { //nolint:funlen // one repository, st
 			Standing []standingDismissalJSON `json:"standing_dismissals"`
 		}
 		readerDecode(t, f.f.do(http.MethodGet, "/_twin/actions", "", ""), http.StatusOK, &is)
-		if len(is.Standing) != 2 || is.Standing[0].Reason != "unplanned-environment" || is.Standing[0].Dismissed != 4 || is.Standing[1].Path != ".github/workflows/both.yml" || is.Standing[1].Dismissed != 2 || is.Standing[1].Seq >= told {
+		if len(is.Standing) != 2 || is.Standing[0].Reason != "unplanned-group" || is.Standing[0].Dismissed != 4 || is.Standing[1].Path != ".github/workflows/both.yml" || is.Standing[1].Dismissed != 2 || is.Standing[1].Seq >= told {
 			t.Errorf("standing: %+v", is.Standing)
 		}
 	}

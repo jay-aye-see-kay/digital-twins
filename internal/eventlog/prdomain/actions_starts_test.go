@@ -313,7 +313,7 @@ func TestRunsNotStarted(t *testing.T) {
 		"the twin's, for push":         {workflowText("push") + "nope: 1\n", []string{"!a.yml push: attribute-unknown"}},
 		"the twin's, for another":      {workflowText("issues") + "nope: 1\n", nil},
 		"an `on` nobody can read":      {workflowText("nonsense"), []string{"!a.yml push: event-unknown"}},
-		"an environment":               {"on: push\njobs: {a: {runs-on: x, environment: prod, steps: [{run: a}]}}\n", []string{"!a.yml push: unplanned-environment"}},
+		"an environment":               {"on: push\njobs: {a: {runs-on: {group: g}, steps: [{run: a}]}}\n", []string{"!a.yml push: unplanned-group"}},
 		"an unknown value":             {"on: push\nrun-name: '${{ github.triggering_actor }}'\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n", []string{"!a.yml push: value-unknown"}},
 		"two jobs of one name":         {"on: push\njobs: {a: {name: x, runs-on: x, steps: [{run: a}]}, b: {name: x, runs-on: x, steps: [{run: a}]}}\n", []string{"!a.yml push: run-refused"}},
 		"a pattern nobody can read":    {workflowText("{push: {branches: ['+main']}}"), []string{"!a.yml push: pattern-unclear"}},
@@ -575,7 +575,7 @@ func pullGate(t *testing.T, w *story.World) string {
 // TestMissingInTheGate: which of a commit's reports count beside a run that is missing.
 func TestMissingInTheGate(t *testing.T) {
 	t.Parallel()
-	s := startWorld(t, "on: push\njobs: {build: {runs-on: x, environment: e, steps: [{run: a}]}}\n")
+	s := startWorld(t, "on: push\njobs: {build: {runs-on: {group: g}, steps: [{run: a}]}}\n")
 	s.api.RequireChecks("main", false, prdomain.RequiredCheck{Context: "build"})
 	s.api.Branch("x").From("main").By("bob").Push(story.Commit("On x").File("x.go", "x"))
 	s.api.OpenPR("bob", "About x").Head("x")

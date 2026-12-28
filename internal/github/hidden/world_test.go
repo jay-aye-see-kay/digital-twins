@@ -535,7 +535,7 @@ func (l *lab) releases() {
 // beside GitHub's answers (docs/checks.md#a-check-that-is-missing).
 func (l *lab) notStarted() {
 	l.commit(annex, "deploy", ".github/workflows/zqworkflow.yml",
-		"name: zqworkflow\non: pull_request\njobs:\n  zqjob:\n    runs-on: ubuntu-latest\n    environment: production\n    steps:\n      - run: echo\n", "zqcommit")
+		"name: zqworkflow\non: pull_request\njobs:\n  zqjob:\n    runs-on: {group: g}\n    steps:\n      - run: echo\n", "zqcommit")
 	l.act(http.MethodPost, "/repos/"+annex+"/pulls", `{"title":"zqpulltitle","body":"zqpullbody Closes acme/front#1","head":"deploy","base":"main"}`)
 	if r := l.send(http.MethodGet, "/_twin/actions", "", ""); !strings.Contains(r.body, "zqworkflow") {
 		l.t.Fatalf("it is started: %s", r.body)

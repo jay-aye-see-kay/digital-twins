@@ -2,6 +2,8 @@
 
 Needs test org: all of it.
 
+**First, as the twin is built on a guess here**: a workflow whose job names an environment with no protection, on a repository of ours. Read `GET …/deployments/{id}/statuses` while the job is queued, while it runs, and after it ends; then push again and read the first deployment's statuses once the second has ended. It tells apart the two readings of [DP17](../../docs/domain-deployments.md#a-jobs-environment): a history of which only the latest is shown (what the twin does: the statuses keep their IDs), or one status that is rewritten (the ID and `created_at` stay). Also: a job that is cancelled, one that times out, and what `environment_url` each status has when the file's `url` is an expression.
+
 Nothing of [deployments](../../docs/domain-deployments.md) is captured. A capture script, on a sandbox repository with a commit status and an Actions job to gate on, settles its open questions in this order:
 
 1. **Bodies**: `POST /deployments` with nothing but `ref`, with everything, with a string payload and `description: null`; a status with nothing but `state`, and with `log_url`, `target_url` and `environment_url` each alone (DP12, and whether `target_url` alone sets `log_url`). The four reads, `X-Accepted-OAuth-Scopes` on each, and the same as a reader, anonymously and with `repo_deployment` alone (DP10).

@@ -142,7 +142,7 @@ type deployed struct {
 }
 
 // active is the environment's newest deployment over GraphQL, checked against REST's list.
-func (d deployTool) active(environment string) deployed {
+func (d deployTool) active(environment string) deployed { //nolint:unparam // both workflows deploy to staging
 	d.t.Helper()
 	var data struct {
 		Repository struct {
@@ -174,7 +174,10 @@ func (d deployTool) active(environment string) deployed {
 	n := data.Repository.Deployments.Nodes[0]
 	var list []map[string]any
 	readerDecode(d.t, d.f.do(http.MethodGet, "/repos/acme/api/deployments?per_page=1&environment="+environment, world.Token(world.Dana), ""), http.StatusOK, &list)
-	if len(list) != 1 || list[0]["id"] != n.DatabaseID || list[0]["description"] != n.Description {
+	if len(list) == 0 {
+		d.t.Fatalf("REST has no deployment to %s", environment)
+	}
+	if description, _ := list[0]["description"].(string); len(list) != 1 || list[0]["id"] != n.DatabaseID || description != n.Description {
 		d.t.Errorf("REST's newest deployment to %s is %v, and GraphQL's %+v", environment, list, n)
 	}
 	return deployed{ID: n.DatabaseID, State: n.State, Status: n.LatestStatus.State, URL: n.LatestStatus.EnvironmentURL, Description: n.Description, Payload: n.Payload}
