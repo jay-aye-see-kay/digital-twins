@@ -8,4 +8,7 @@ var releaseRESTUnmatched = []reasoned{
 	{"repos/get-release", "as repos/list-releases; TestCreateRelease in internal/github/rest reads one each way"},
 	{"repos/get-latest-release", "as repos/get-release"},
 	{"repos/get-release-by-tag", "as repos/get-release"},
+	// card 358
+	{"repos/list-release-assets", "GraphQL's ReleaseAsset isn't served yet (docs/domain-releases.md); TestReleaseAssetWritesReadBack compares the rows with each asset read by itself, and TestConsumerPublishesAndDownloadsAssets in internal/server"},
+	{"repos/get-release-asset", "as repos/list-release-assets"},
 }

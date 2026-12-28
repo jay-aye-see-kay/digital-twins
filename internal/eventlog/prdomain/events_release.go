@@ -137,6 +137,8 @@ type release struct {
 type releaseState struct {
 	all    map[int64]*release
 	latest int64
+	// assets are every release's, by ID (events_release_asset.go).
+	assets map[int64]*releaseAsset
 }
 
 func (rs *repoState) rel() *releaseState {
@@ -450,6 +452,11 @@ func (p ReleaseDeleted) check(d *Domain, ev eventlog.Event) error {
 func (p ReleaseDeleted) apply(d *Domain, _ eventlog.Event) {
 	s := d.state(p.Repo).rel()
 	delete(s.all, p.Release)
+	for id, a := range s.assets {
+		if a.release == p.Release {
+			delete(s.assets, id)
+		}
+	}
 	s.settle(0)
 }
 

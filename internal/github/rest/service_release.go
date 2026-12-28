@@ -39,15 +39,11 @@ const (
 //   - tarball_url and zipball_url are the archives of its tag, null for a
 //     draft (the description lets them be; believed).
 //   - upload_url is where its assets go, in the twin, with GitHub's template.
-func (x *exchange) releaseObj(repo string, r prproj.Release) *obj {
+func (x *exchange) releaseObj(repo string, r prproj.Release, assets []*obj) *obj {
 	api := x.repoAPI(repo)
 	self := api + "/releases/" + strconv.FormatInt(r.ID, 10)
-	page := r.TagName
 	var tarball, zipball *string
-	if r.Draft {
-		sum := sha256.Sum256([]byte("release " + strconv.FormatInt(r.ID, 10)))
-		page = "untagged-" + hex.EncodeToString(sum[:10])
-	} else {
+	if !r.Draft {
 		t, z := api+"/tarball/"+r.TagName, api+"/zipball/"+r.TagName
 		tarball, zipball = &t, &z
 	}
@@ -59,18 +55,29 @@ func (x *exchange) releaseObj(repo string, r prproj.Release) *obj {
 	return newObj().
 		set("url", self).set("assets_url", self+"/assets").
 		set("upload_url", self+"/assets{?name,label}").
-		set("html_url", webURL+repo+"/releases/tag/"+page).
+		set("html_url", webURL+repo+"/releases/tag/"+releasePage(r)).
 		set("id", r.ID).set("author", x.simpleUser(r.Author.Actor)).set("node_id", r.NodeID()).
 		set("tag_name", r.TagName).set("target_commitish", r.TargetCommitish).set("name", r.Name).
 		set("draft", r.Draft).set("prerelease", r.Prerelease).
 		set("created_at", timestamp(r.CreatedAt)).set("updated_at", timestamp(r.UpdatedAt)).set("published_at", published).
-		set("assets", []*obj{}).
+		set("assets", assets).
 		set("tarball_url", tarball).set("zipball_url", zipball).set("body", r.Body)
 }
 
-func (x *exchange) release(repo string, r prproj.Release) (*oas.Release, error) {
+// untaggedName is what stands for a draft's tag in its addresses.
+func untaggedName(id int64) string {
+	sum := sha256.Sum256([]byte("release " + strconv.FormatInt(id, 10)))
+	return "untagged-" + hex.EncodeToString(sum[:10])
+}
+
+// release is a release's body, with its assets.
+func (s *service) release(ctx context.Context, x *exchange, v auth.Viewer, repo string, r prproj.Release) (*oas.Release, error) {
+	assets, err := s.assetsOf(ctx, x, v, repo, r)
+	if err != nil {
+		return nil, err
+	}
 	var out oas.Release
-	if err := decodeInto(x.releaseObj(repo, r), &out); err != nil {
+	if err := decodeInto(x.releaseObj(repo, r, assets), &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -105,7 +112,11 @@ func (s *service) ReposListReleases(ctx context.Context, params oas.ReposListRel
 	}
 	objs := make([]*obj, len(list.Items))
 	for i, rel := range list.Items {
-		objs[i] = x.releaseObj(r.FullName(), rel)
+		assets, err := s.assetsOf(ctx, x, v, r.FullName(), rel)
+		if err != nil {
+			return nil, err
+		}
+		objs[i] = x.releaseObj(r.FullName(), rel, assets)
 	}
 	items, err := decodeAll[oas.Release](objs)
 	if err != nil {
@@ -127,7 +138,7 @@ func (s *service) ReposGetRelease(ctx context.Context, params oas.ReposGetReleas
 	if err != nil {
 		return nil, releaseRead(x, err)
 	}
-	return x.release(r.FullName(), rel)
+	return s.release(ctx, x, v, r.FullName(), rel)
 }
 
 // ReposGetLatestRelease is GET /repos/{owner}/{repo}/releases/latest: "the
@@ -142,7 +153,7 @@ func (s *service) ReposGetLatestRelease(ctx context.Context, params oas.ReposGet
 	if err != nil {
 		return nil, releaseRead(x, err)
 	}
-	return x.release(r.FullName(), rel)
+	return s.release(ctx, x, v, r.FullName(), rel)
 }
 
 // ReposGetReleaseByTag is GET /repos/{owner}/{repo}/releases/tags/{tag}: "a
@@ -158,7 +169,7 @@ func (s *service) ReposGetReleaseByTag(ctx context.Context, params oas.ReposGetR
 	if err != nil {
 		return nil, releaseRead(x, err)
 	}
-	return x.release(r.FullName(), rel)
+	return s.release(ctx, x, v, r.FullName(), rel)
 }
 
 // releaseWriteRepo is the repository of a release write, as its writer sees
@@ -292,7 +303,7 @@ func (s *service) ReposCreateRelease(ctx context.Context, req *oas.ReposCreateRe
 	if err != nil {
 		return nil, fmt.Errorf("release %d after making it: %w", ev.Seq, err)
 	}
-	out, err := x.release(r.FullName(), rel)
+	out, err := s.release(ctx, x, v, r.FullName(), rel)
 	if err != nil {
 		return nil, err
 	}
@@ -341,7 +352,7 @@ func (s *service) ReposUpdateRelease(ctx context.Context, req oas.OptReposUpdate
 	if rel, err = s.pulls.Release(ctx, v, r.ID, rel.ID); err != nil {
 		return nil, fmt.Errorf("release %d after its update: %w", rel.ID, err)
 	}
-	return x.release(r.FullName(), rel)
+	return s.release(ctx, x, v, r.FullName(), rel)
 }
 
 // releaseUpdate is the events an update's body asks for of a release as it

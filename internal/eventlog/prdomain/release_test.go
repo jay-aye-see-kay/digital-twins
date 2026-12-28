@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -139,5 +140,78 @@ func TestLatestRelease(t *testing.T) {
 	}
 	if got := prdomain.LatestRelease(2, all[1:3]); got != 0 {
 		t.Errorf("of a prerelease and a draft: %d, want none", got)
+	}
+}
+
+// What an asset of a release can be, and who may write one (card 358).
+func TestReleaseAssets(t *testing.T) { //nolint:funlen // a table of what is refused, then one story
+	t.Parallel()
+	file := blob.NewRef([]byte("a"))
+	tell := func() (*story.World, *story.ReleaseRef, *story.AssetRef) {
+		w := releaseWorld()
+		rel := w.Repo("acme/api").By("bob").Release("v1").Publish()
+		return w, rel, rel.Asset("notes.txt", "text/plain", "notes\n")
+	}
+	upload := func(name string) prdomain.ReleaseAssetUploaded {
+		return prdomain.ReleaseAssetUploaded{Repo: "acme/api", Name: name, ContentType: "text/plain", File: file}
+	}
+	for _, c := range []struct {
+		name  string
+		actor string
+		p     func(rel, asset int64) eventlog.Payload
+		err   error
+	}{
+		{"another", "bob", func(rel, _ int64) eventlog.Payload { p := upload("more.txt"); p.Release = rel; return p }, nil},
+		{"by an App with contents", "packer[bot]", func(rel, _ int64) eventlog.Payload { p := upload("more.txt"); p.Release = rel; return p }, nil},
+		{"by a reader", "carol", func(rel, _ int64) eventlog.Payload { p := upload("more.txt"); p.Release = rel; return p }, eventlog.ErrNotAllowed},
+		{"the name again", "bob", func(rel, _ int64) eventlog.Payload { p := upload("notes.txt"); p.Release = rel; return p }, prdomain.ErrReleaseAssetTaken},
+		{"a name GitHub renames", "bob", func(rel, _ int64) eventlog.Payload { p := upload("my notes.txt"); p.Release = rel; return p }, prdomain.ErrReleaseUnmodelled},
+		{"a name that ends in a period", "bob", func(rel, _ int64) eventlog.Payload { p := upload("notes."); p.Release = rel; return p }, prdomain.ErrReleaseUnmodelled},
+		{"no name", "bob", func(rel, _ int64) eventlog.Payload { p := upload(""); p.Release = rel; return p }, prdomain.ErrReleaseAsset},
+		{"no type", "bob", func(rel, _ int64) eventlog.Payload {
+			p := upload("more.txt")
+			p.Release, p.ContentType = rel, ""
+			return p
+		}, prdomain.ErrReleaseAsset},
+		{"no bytes", "bob", func(rel, _ int64) eventlog.Payload {
+			p := upload("more.txt")
+			p.Release, p.File = rel, blob.NewRef(nil)
+			return p
+		}, prdomain.ErrReleaseUnmodelled},
+		{"bytes that aren't there", "bob", func(rel, _ int64) eventlog.Payload {
+			p := upload("more.txt")
+			p.Release, p.File = rel, blob.Ref{Digest: blob.NewRef(make([]byte, blob.InlineMax+1)).Digest, Size: blob.InlineMax + 1}
+			return p
+		}, eventlog.ErrReference},
+		{"of no release", "bob", func(int64, int64) eventlog.Payload { return upload("more.txt") }, eventlog.ErrReference},
+		{"a rename", "bob", func(_, a int64) eventlog.Payload {
+			return prdomain.ReleaseAssetEdited{Repo: "acme/api", Asset: a, Name: new("NOTES.txt")}
+		}, nil},
+		{"an edit of nothing", "bob", func(_, a int64) eventlog.Payload { return prdomain.ReleaseAssetEdited{Repo: "acme/api", Asset: a} }, eventlog.ErrInvalid},
+		{"a download told by somebody", "bob", func(_, a int64) eventlog.Payload {
+			return prdomain.ReleaseAssetDownloaded{Repo: "acme/api", Asset: a}
+		}, eventlog.ErrNotAllowed},
+		{"a download of none", orgdomain.HarnessActor, func(int64, int64) eventlog.Payload {
+			return prdomain.ReleaseAssetDownloaded{Repo: "acme/api", Asset: 1}
+		}, eventlog.ErrReference},
+		{"a deletion by a reader", "carol", func(_, a int64) eventlog.Payload {
+			return prdomain.ReleaseAssetDeleted{Repo: "acme/api", Asset: a}
+		}, eventlog.ErrNotAllowed},
+	} {
+		w, rel, asset := tell()
+		w.Do(c.actor, c.p(rel.ID(), asset.ID()))
+		if err := w.Err(); !errors.Is(err, c.err) {
+			t.Errorf("%s: %v, want %v", c.name, err, c.err)
+		}
+	}
+	// Deleted, its name is free; and an asset goes with its release.
+	w, rel, asset := tell()
+	asset.Delete().Asset("notes.txt", "text/plain", "again\n").Downloaded()
+	gone := rel.Asset("gone.txt", "text/plain", "gone\n")
+	rel.Delete()
+	w.Check(t)
+	w.Do(orgdomain.HarnessActor, prdomain.ReleaseAssetDownloaded{Repo: "acme/api", Asset: gone.ID()})
+	if err := w.Err(); !errors.Is(err, eventlog.ErrReference) {
+		t.Errorf("an asset of a deleted release: %v", err)
 	}
 }

@@ -20,3 +20,14 @@ repos/get-release-by-tag  | repo | - | contents=read or public
 repos/create-release      | repo | - | contents=write; contents=write, workflows=write | allowed | release_created
 repos/update-release      | repo | - | contents=write; contents=write, workflows=write | allowed | release_edited, release_published
 repos/delete-release      | repo | - | contents=write | allowed | release_deleted
+
+# A release's assets (card 358). Scopes and permissions as the releases' own,
+# from GitHub's "REST API endpoints for release assets", read 2026-12-27. The
+# upload is on uploads.github.com in GitHub's description, and on the API's
+# origin here; its page has no part on tokens, so contents at write is
+# believed, as the other writes'.
+repos/list-release-assets  | repo | - | contents=read or public
+repos/get-release-asset    | repo | - | contents=read or public
+repos/upload-release-asset | repo | - | contents=write | allowed | release_asset_uploaded
+repos/update-release-asset | repo | - | contents=write | allowed | release_asset_edited
+repos/delete-release-asset | repo | - | contents=write | allowed | release_asset_deleted

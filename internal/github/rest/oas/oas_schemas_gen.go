@@ -8373,6 +8373,7 @@ func (*BasicError) reposDeleteAdminBranchProtectionRes()            {}
 func (*BasicError) reposDeleteBranchProtectionRes()                 {}
 func (*BasicError) reposDeleteCommitSignatureProtectionRes()        {}
 func (*BasicError) reposDeletePullRequestReviewProtectionRes()      {}
+func (*BasicError) reposDeleteReleaseAssetRes()                     {}
 func (*BasicError) reposDeleteReleaseRes()                          {}
 func (*BasicError) reposDeleteWebhookRes()                          {}
 func (*BasicError) reposGetAccessRestrictionsRes()                  {}
@@ -8386,6 +8387,7 @@ func (*BasicError) reposGetCommitSignatureProtectionRes()           {}
 func (*BasicError) reposGetLatestReleaseRes()                       {}
 func (*BasicError) reposGetReadmeInDirectoryRes()                   {}
 func (*BasicError) reposGetReadmeRes()                              {}
+func (*BasicError) reposGetReleaseAssetRes()                        {}
 func (*BasicError) reposGetReleaseByTagRes()                        {}
 func (*BasicError) reposGetStatusChecksProtectionRes()              {}
 func (*BasicError) reposGetTeamsWithAccessToProtectedBranchRes()    {}
@@ -14313,7 +14315,8 @@ func (s *FileCommitContentLinks) SetHTML(val OptString) {
 // Ref: #/components/responses/found
 type Found struct{}
 
-func (*Found) reposGetContentRes() {}
+func (*Found) reposGetContentRes()      {}
+func (*Found) reposGetReleaseAssetRes() {}
 
 // Full Repository.
 // Ref: #/components/schemas/full-repository
@@ -45979,6 +45982,52 @@ func (o OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) Or(d 
 	return d
 }
 
+// NewOptReposUpdateReleaseAssetReq returns new OptReposUpdateReleaseAssetReq with value set to v.
+func NewOptReposUpdateReleaseAssetReq(v ReposUpdateReleaseAssetReq) OptReposUpdateReleaseAssetReq {
+	return OptReposUpdateReleaseAssetReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdateReleaseAssetReq is optional ReposUpdateReleaseAssetReq.
+type OptReposUpdateReleaseAssetReq struct {
+	Value ReposUpdateReleaseAssetReq
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdateReleaseAssetReq was set.
+func (o OptReposUpdateReleaseAssetReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposUpdateReleaseAssetReq) Reset() {
+	var v ReposUpdateReleaseAssetReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdateReleaseAssetReq) SetTo(v ReposUpdateReleaseAssetReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdateReleaseAssetReq) Get() (v ReposUpdateReleaseAssetReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdateReleaseAssetReq) Or(d ReposUpdateReleaseAssetReq) ReposUpdateReleaseAssetReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptReposUpdateReleaseReq returns new OptReposUpdateReleaseReq with value set to v.
 func NewOptReposUpdateReleaseReq(v ReposUpdateReleaseReq) OptReposUpdateReleaseReq {
 	return OptReposUpdateReleaseReq{
@@ -60049,6 +60098,9 @@ func (s *ReleaseAsset) SetUploader(val NilNullableSimpleUser) {
 	s.Uploader = val
 }
 
+func (*ReleaseAsset) reposGetReleaseAssetRes()    {}
+func (*ReleaseAsset) reposUploadReleaseAssetRes() {}
+
 // State of the release asset.
 type ReleaseAssetState string
 
@@ -63322,6 +63374,11 @@ type ReposDeletePullRequestReviewProtectionNoContent struct{}
 
 func (*ReposDeletePullRequestReviewProtectionNoContent) reposDeletePullRequestReviewProtectionRes() {}
 
+// ReposDeleteReleaseAssetNoContent is response for ReposDeleteReleaseAsset operation.
+type ReposDeleteReleaseAssetNoContent struct{}
+
+func (*ReposDeleteReleaseAssetNoContent) reposDeleteReleaseAssetRes() {}
+
 // ReposDeleteReleaseNoContent is response for ReposDeleteRelease operation.
 type ReposDeleteReleaseNoContent struct{}
 
@@ -63977,6 +64034,32 @@ func (s *ReposListPullRequestsAssociatedWithCommitOKHeaders) SetResponse(val []P
 }
 
 func (*ReposListPullRequestsAssociatedWithCommitOKHeaders) reposListPullRequestsAssociatedWithCommitRes() {
+}
+
+// ReposListReleaseAssetsOKHeaders wraps []ReleaseAsset with response headers.
+type ReposListReleaseAssetsOKHeaders struct {
+	Link     OptString
+	Response []ReleaseAsset
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListReleaseAssetsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListReleaseAssetsOKHeaders) GetResponse() []ReleaseAsset {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListReleaseAssetsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListReleaseAssetsOKHeaders) SetResponse(val []ReleaseAsset) {
+	s.Response = val
 }
 
 // ReposListReleasesOKHeaders wraps []Release with response headers.
@@ -64973,6 +65056,44 @@ func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) SetTeam
 // SetApps sets the value of Apps.
 func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) SetApps(val []string) {
 	s.Apps = val
+}
+
+type ReposUpdateReleaseAssetReq struct {
+	// The file name of the asset.
+	Name OptString `json:"name"`
+	// An alternate short description of the asset. Used in place of the filename.
+	Label OptString `json:"label"`
+	State OptString `json:"state"`
+}
+
+// GetName returns the value of Name.
+func (s *ReposUpdateReleaseAssetReq) GetName() OptString {
+	return s.Name
+}
+
+// GetLabel returns the value of Label.
+func (s *ReposUpdateReleaseAssetReq) GetLabel() OptString {
+	return s.Label
+}
+
+// GetState returns the value of State.
+func (s *ReposUpdateReleaseAssetReq) GetState() OptString {
+	return s.State
+}
+
+// SetName sets the value of Name.
+func (s *ReposUpdateReleaseAssetReq) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetLabel sets the value of Label.
+func (s *ReposUpdateReleaseAssetReq) SetLabel(val OptString) {
+	s.Label = val
+}
+
+// SetState sets the value of State.
+func (s *ReposUpdateReleaseAssetReq) SetState(val OptString) {
+	s.State = val
 }
 
 type ReposUpdateReleaseReq struct {
@@ -66433,6 +66554,26 @@ func (s *ReposUpdateWebhookReq) SetRemoveEvents(val []string) {
 func (s *ReposUpdateWebhookReq) SetActive(val OptBool) {
 	s.Active = val
 }
+
+// The raw file data.
+type ReposUploadReleaseAssetReq struct {
+	Data io.Reader
+}
+
+// Read reads data from the Data reader.
+//
+// Kept to satisfy the io.Reader interface.
+func (s ReposUploadReleaseAssetReq) Read(p []byte) (n int, err error) {
+	if s.Data == nil {
+		return 0, io.EOF
+	}
+	return s.Data.Read(p)
+}
+
+// ReposUploadReleaseAssetUnprocessableEntity is response for ReposUploadReleaseAsset operation.
+type ReposUploadReleaseAssetUnprocessableEntity struct{}
+
+func (*ReposUploadReleaseAssetUnprocessableEntity) reposUploadReleaseAssetRes() {}
 
 // A repository on GitHub.
 // Ref: #/components/schemas/repository

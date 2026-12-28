@@ -412,6 +412,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		checkSuitePayloads(),
 		issueLinksPayloads(),
 		releasePayloads(),
+		releaseAssetPayloads(),
 	)
 }
 
@@ -420,6 +421,9 @@ func (d *Domain) Check(ev eventlog.Event) error {
 	p, ok := ev.Payload.(payload)
 	if !ok {
 		return fmt.Errorf("%w: %T is not a pull request event", eventlog.ErrInvalid, ev.Payload)
+	}
+	if dl, ok := p.(ReleaseAssetDownloaded); ok {
+		return dl.check(d, ev) // the one event that nobody is known to have caused
 	}
 	if ev.Actor == orgdomain.HarnessActor {
 		// Every event here is something an account does, GitHub's own included

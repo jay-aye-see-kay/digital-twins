@@ -578,4 +578,13 @@ func tellReleases(api *story.RepoRef) {
 	next := api.Release("v1.1.0").By("bob").Draft().Publish()
 	next.Edit(prdomain.ReleaseEdited{Prerelease: new(true)})
 	next.Edit(prdomain.ReleaseEdited{Prerelease: new(false), MakeLatest: prdomain.LatestTrue}).Delete()
+	tellReleaseAssets(rc)
+}
+
+// tellReleaseAssets (card 358) gives a release two assets, one renamed and downloaded,
+// the other deleted.
+func tellReleaseAssets(rel *story.ReleaseRef) {
+	notes := rel.Asset("notes.txt", "text/plain", "What is new.\n")
+	rel.Asset("checksums.txt", "text/plain", "0000  notes.txt\n").Delete()
+	notes.Edit(prdomain.ReleaseAssetEdited{Name: new("NOTES.txt"), Label: new("Notes")}).Downloaded()
 }

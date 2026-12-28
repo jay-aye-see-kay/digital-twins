@@ -1,6 +1,8 @@
 package story
 
 import (
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
@@ -101,4 +103,52 @@ func (s *ReleaseRef) Delete() *RepoRef {
 	s.repo.w.settle()
 	s.repo.w.emit(s.actor, prdomain.ReleaseDeleted{Repo: s.repo.name, Release: s.id})
 	return s.repo
+}
+
+// AssetRef is an asset of a release (card 358):
+// rel.Asset("notes.txt", "text/plain", "What is new.\n"), uploaded by the
+// release's actor.
+type AssetRef struct {
+	release *ReleaseRef
+	id      int64
+}
+
+// Asset uploads a file to the release, with its name, its content type and
+// its text. One of more than blob.InlineMax bytes has to be in the story's
+// blob store first.
+func (s *ReleaseRef) Asset(name, contentType, text string) *AssetRef {
+	s.repo.w.settle()
+	ev := s.repo.w.emitEvent(s.actor, prdomain.ReleaseAssetUploaded{
+		Repo: s.repo.name, Release: s.id, Name: name, ContentType: contentType, File: blob.NewRef([]byte(text)),
+	})
+	return &AssetRef{release: s, id: ev.Seq}
+}
+
+// ID is the asset's database ID.
+func (a *AssetRef) ID() int64 { return a.id }
+
+// Edit renames or labels it: each field of the edit that is set.
+func (a *AssetRef) Edit(e prdomain.ReleaseAssetEdited) *AssetRef {
+	w := a.release.repo.w
+	w.settle()
+	e.Repo, e.Asset = a.release.repo.name, a.id
+	w.emit(a.release.actor, e)
+	return a
+}
+
+// Downloaded counts one download of it, which the twin tells as it sends
+// the asset.
+func (a *AssetRef) Downloaded() *AssetRef {
+	w := a.release.repo.w
+	w.settle()
+	w.emit(orgdomain.HarnessActor, prdomain.ReleaseAssetDownloaded{Repo: a.release.repo.name, Asset: a.id})
+	return a
+}
+
+// Delete deletes it.
+func (a *AssetRef) Delete() *ReleaseRef {
+	w := a.release.repo.w
+	w.settle()
+	w.emit(a.release.actor, prdomain.ReleaseAssetDeleted{Repo: a.release.repo.name, Asset: a.id})
+	return a.release
 }

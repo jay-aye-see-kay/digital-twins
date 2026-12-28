@@ -4141,6 +4141,12 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/releases/{release_id}
 	ReposDeleteRelease(ctx context.Context, params ReposDeleteReleaseParams) (ReposDeleteReleaseRes, error)
+	// ReposDeleteReleaseAsset implements repos/delete-release-asset operation.
+	//
+	// Delete a release asset.
+	//
+	// DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}
+	ReposDeleteReleaseAsset(ctx context.Context, params ReposDeleteReleaseAssetParams) (ReposDeleteReleaseAssetRes, error)
 	// ReposDeleteRepoRuleset implements repos/delete-repo-ruleset operation.
 	//
 	// Delete a ruleset for a repository.
@@ -4516,6 +4522,20 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/releases/{release_id}
 	ReposGetRelease(ctx context.Context, params ReposGetReleaseParams) (ReposGetReleaseRes, error)
+	// ReposGetReleaseAsset implements repos/get-release-asset operation.
+	//
+	// To download the asset's binary content:
+	//
+	//  - If within a browser, fetch the location specified in the `browser_download_url` key provided in
+	//    the response.
+	//  - Alternatively, set the `Accept` header of the request to [application/octet-stream]. The API will
+	//    either redirect the client to the location, or stream it directly if possible. API clients should
+	//    handle both a `200` or `302` response.
+	//
+	// [application/octet-stream]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+	//
+	// GET /repos/{owner}/{repo}/releases/assets/{asset_id}
+	ReposGetReleaseAsset(ctx context.Context, params ReposGetReleaseAssetParams) (ReposGetReleaseAssetRes, error)
 	// ReposGetReleaseByTag implements repos/get-release-by-tag operation.
 	//
 	// Get a published release with the specified tag.
@@ -4777,6 +4797,12 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls
 	ReposListPullRequestsAssociatedWithCommit(ctx context.Context, params ReposListPullRequestsAssociatedWithCommitParams) (ReposListPullRequestsAssociatedWithCommitRes, error)
+	// ReposListReleaseAssets implements repos/list-release-assets operation.
+	//
+	// List release assets.
+	//
+	// GET /repos/{owner}/{repo}/releases/{release_id}/assets
+	ReposListReleaseAssets(ctx context.Context, params ReposListReleaseAssetsParams) (*ReposListReleaseAssetsOKHeaders, error)
 	// ReposListReleases implements repos/list-releases operation.
 	//
 	// This returns a list of releases, which does not include regular Git tags that have not been
@@ -5125,6 +5151,12 @@ type Handler interface {
 	//
 	// PATCH /repos/{owner}/{repo}/releases/{release_id}
 	ReposUpdateRelease(ctx context.Context, req OptReposUpdateReleaseReq, params ReposUpdateReleaseParams) (ReposUpdateReleaseRes, error)
+	// ReposUpdateReleaseAsset implements repos/update-release-asset operation.
+	//
+	// Users with push access to the repository can edit a release asset.
+	//
+	// PATCH /repos/{owner}/{repo}/releases/assets/{asset_id}
+	ReposUpdateReleaseAsset(ctx context.Context, req OptReposUpdateReleaseAssetReq, params ReposUpdateReleaseAssetParams) (*ReleaseAsset, error)
 	// ReposUpdateRepoRuleset implements repos/update-repo-ruleset operation.
 	//
 	// Update a ruleset for a repository.
@@ -5167,6 +5199,47 @@ type Handler interface {
 	//
 	// PATCH /repos/{owner}/{repo}/hooks/{hook_id}/config
 	ReposUpdateWebhookConfigForRepo(ctx context.Context, req OptReposUpdateWebhookConfigForRepoReq, params ReposUpdateWebhookConfigForRepoParams) (*WebhookConfig, error)
+	// ReposUploadReleaseAsset implements repos/upload-release-asset operation.
+	//
+	// This endpoint makes use of a [Hypermedia relation] to determine which URL to access. The endpoint
+	// you call to upload release assets is specific to your release. Use the `upload_url` returned in the
+	// response of the [Create a release endpoint] to upload a release asset.
+	//
+	// You need to use an HTTP client which supports [SNI] to make calls to this endpoint.
+	//
+	// Most libraries will set the required `Content-Length` header automatically. Use the required
+	// `Content-Type` header to provide the media type of the asset. For a list of media types, see
+	// [Media Types]. For example:
+	//
+	// `application/zip`
+	//
+	// GitHub expects the asset data in its raw binary form, rather than JSON. You will send the raw binary
+	// content of the asset as the request body. Everything else about the endpoint is the same as the rest
+	// of the API. For example, you'll still need to pass your authentication to be able to upload an
+	// asset.
+	//
+	// When an upstream failure occurs, you will receive a `502 Bad Gateway` status. This may leave an
+	// empty asset with a state of `starter`. It can be safely deleted.
+	//
+	// Notes:
+	//
+	//  - GitHub renames asset filenames that have special characters, non-alphanumeric characters, and
+	//    leading or trailing periods. The "[List release assets]" endpoint lists the renamed filenames.
+	//    For more information and help, contact [GitHub Support].
+	//  - To find the `release_id` query the [GET /repos/{owner}/{repo}/releases/latest endpoint].
+	//  - If you upload an asset with the same filename as another uploaded asset, you'll receive an error
+	//    and must delete the old file before you can re-upload the new asset.
+	//
+	// [Hypermedia relation]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#hypermedia
+	// [Create a release endpoint]: https://docs.github.com/rest/releases/releases#create-a-release
+	// [SNI]: http://en.wikipedia.org/wiki/Server_Name_Indication
+	// [Media Types]: https://www.iana.org/assignments/media-types/media-types.xhtml
+	// [List release assets]: https://docs.github.com/rest/releases/assets#list-release-assets
+	// [GitHub Support]: https://support.github.com/contact?tags=dotcom-rest-api
+	// [GET /repos/{owner}/{repo}/releases/latest endpoint]: https://docs.github.com/rest/releases/releases#get-the-latest-release
+	//
+	// POST /repos/{owner}/{repo}/releases/{release_id}/assets
+	ReposUploadReleaseAsset(ctx context.Context, req ReposUploadReleaseAssetReq, params ReposUploadReleaseAssetParams) (ReposUploadReleaseAssetRes, error)
 	// SearchCommits implements search/commits operation.
 	//
 	// Find commits via various criteria on the default branch (usually `main`). This method returns up to

@@ -80,6 +80,7 @@ func marks() []mark {
 		{"zqlog", []string{actions}},
 		{"zqartifact", []string{actions}},
 		{"zqrelease", []string{contents}},
+		{"zqasset", []string{contents}},
 		{"zqrule", []string{administration}},
 		{"zqpattern", []string{administration}},
 	}
@@ -507,8 +508,13 @@ func (l *lab) runs() {
 func (l *lab) releases() {
 	for _, r := range []string{front, vault} {
 		w := word(r)
-		l.act(http.MethodPost, "/repos/"+r+"/releases", fmt.Sprintf(`{"tag_name":"v1","name":%q,"body":%q}`, w("release"), w("release")))
-		l.act(http.MethodPost, "/repos/"+r+"/releases", fmt.Sprintf(`{"tag_name":"v2","name":%q,"draft":true}`, "zqrelease"))
+		made := l.act(http.MethodPost, "/repos/"+r+"/releases", fmt.Sprintf(`{"tag_name":"v1","name":%q,"body":%q}`, w("release"), w("release")))
+		draft := l.act(http.MethodPost, "/repos/"+r+"/releases", fmt.Sprintf(`{"tag_name":"v2","name":%q,"draft":true}`, "zqrelease"))
+		// Each has an asset: "a", by a name that says whose it is.
+		for _, a := range [][2]string{{at(made, "id"), w("asset")}, {at(draft, "id"), "zqasset-draft"}} {
+			l.tell("owen", "release_asset_uploaded", fmt.Sprintf(`{"repo":%q,"release":%s,"name":%q,"label":%[3]q,"content_type":"text/plain","file":{"digest":"sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb","size":1,"data":"YQ=="}}`,
+				r, a[0], a[1]))
+		}
 	}
 	l.value("tag", "v1", "v2")
 }
@@ -576,7 +582,9 @@ func (l *lab) numbers() {
 		l.note(repo+"/commits", "", "sha", "sha")
 		l.note(repo+"/branches", "", "branch", "name")
 		l.note(repo+"/actions/artifacts", "artifacts", "artifact_id", "id")
-		l.note(repo+"/releases", "", "release_id", "id")
+		for _, rel := range l.note(repo+"/releases", "", "release_id", "id") {
+			l.note(repo+"/releases/"+at(rel, "id")+"/assets", "", "asset_id", "id")
+		}
 		l.note(repo+"/actions/workflows", "workflows", "workflow_id", "id")
 		l.note(repo+"/rulesets", "", "ruleset_id", "id")
 		l.note(repo+"/issues?state=all", "", "issue_number", "number")

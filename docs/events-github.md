@@ -1460,6 +1460,30 @@ Someone deleting a release, draft or published. ([source](../internal/eventlog/p
 
 Has `repo`, `release` (a number).
 
+### `release_asset_uploaded`
+
+Someone uploading a file to a release. ([source](../internal/eventlog/prdomain/events_release_asset.go))
+
+Has `repo`, `release` (a number), `name`, `content_type`, `file` ([Ref](#ref)). May have `label`.
+
+### `release_asset_edited`
+
+Someone renaming an asset, or changing its label: each that is set changes, and an empty label takes it away. ([source](../internal/eventlog/prdomain/events_release_asset.go))
+
+Has `repo`, `asset` (a number). May have `name`, `label`.
+
+### `release_asset_deleted`
+
+Someone deleting an asset. ([source](../internal/eventlog/prdomain/events_release_asset.go))
+
+Has `repo`, `asset` (a number).
+
+### `release_asset_downloaded`
+
+One download of an asset: the twin sent its bytes to somebody who followed a link to them, which counts (download_count). ([source](../internal/eventlog/prdomain/events_release_asset.go))
+
+Has `repo`, `asset` (a number).
+
 ## Faults
 
 ### `fault_scripted`

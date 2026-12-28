@@ -1,8 +1,13 @@
 package agreement
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -49,4 +54,67 @@ func TestReleaseWritesReadBackAcrossAPIs(t *testing.T) {
 	if r := w.cl.get(w.owen, releases+"/latest"); r.status != http.StatusNotFound {
 		t.Errorf("the latest of none: %d", r.status)
 	}
+}
+
+// TestReleaseAssetWritesReadBack (card 358): an asset uploaded, renamed and deleted over
+// REST reads the same in the release's body, in its list of assets and by itself.
+// GraphQL has no asset yet.
+func TestReleaseAssetWritesReadBack(t *testing.T) {
+	t.Parallel()
+	w := newRefWriter(t)
+	releases := "/repos/" + refRepo + "/releases"
+	rel := w.cl.send(http.MethodPost, releases, w.owen.Token, "", `{"tag_name":"w-assets"}`)
+	if rel.status != http.StatusCreated {
+		t.Fatalf("a release: %d %s", rel.status, rel.raw)
+	}
+	one := fmt.Sprintf("%s/%.0f", releases, num(obj(rel.body)["id"]))
+	// An upload has a type of its own, which the suite's client doesn't send.
+	upload := one + "/assets?name=notes.txt&label=Notes"
+	noteWrite(http.MethodPost, upload, "")
+	req := httptest.NewRequestWithContext(context.WithoutCancel(t.Context()), http.MethodPost, origin+upload, strings.NewReader("What is new.\n"))
+	req.Header.Set("Authorization", "Bearer "+w.owen.Token)
+	req.Header.Set("Content-Type", "text/plain")
+	rec := httptest.NewRecorder()
+	w.cl.h.ServeHTTP(rec, req)
+	uploaded := decoded(rec.Code, rec.Result().Header, rec.Body.Bytes())
+	if uploaded.status != http.StatusCreated {
+		t.Fatalf("an upload: %d %s", uploaded.status, uploaded.raw)
+	}
+	asset := fmt.Sprintf("%s/assets/%.0f", releases, num(obj(uploaded.body)["id"]))
+	same := func(step string, want int) {
+		t.Helper()
+		listed := list(w.cl.get(w.owen, one+"/assets").body)
+		inBody := list(obj(w.cl.get(w.owen, one).body)["assets"])
+		if len(listed) != want || len(inBody) != want {
+			t.Fatalf("%s: %d listed and %d in the release, want %d", step, len(listed), len(inBody), want)
+		}
+		if want == 0 {
+			return
+		}
+		alone := w.cl.get(w.owen, asset).raw
+		for where, o := range map[string]any{"the list": listed[0], "the release": inBody[0]} {
+			if got, err := json.Marshal(o); err != nil || !jsonEqual(t, string(got), alone) {
+				t.Errorf("%s: the asset in %s is %s, and by itself %s", step, where, got, alone)
+			}
+		}
+	}
+	same("uploaded", 1)
+	if r := w.cl.send(http.MethodPatch, asset, w.owen.Token, "", `{"name":"NOTES.txt","label":""}`); r.status != http.StatusOK || obj(r.body)["label"] != nil {
+		t.Fatalf("a rename: %d %s", r.status, r.raw)
+	}
+	same("renamed", 1)
+	if r := w.cl.send(http.MethodDelete, asset, w.owen.Token, "", ""); r.status != http.StatusNoContent {
+		t.Fatalf("a deletion: %d %s", r.status, r.raw)
+	}
+	same("deleted", 0)
+}
+
+// jsonEqual says two JSON texts are of the same value.
+func jsonEqual(t *testing.T, a, b string) bool {
+	t.Helper()
+	var x, y any
+	if json.Unmarshal([]byte(a), &x) != nil || json.Unmarshal([]byte(b), &y) != nil {
+		return false
+	}
+	return reflect.DeepEqual(x, y)
 }

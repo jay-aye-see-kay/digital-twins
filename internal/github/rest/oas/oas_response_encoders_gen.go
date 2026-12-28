@@ -12188,6 +12188,30 @@ func encodeReposDeleteReleaseResponse(response ReposDeleteReleaseRes, w http.Res
 	}
 }
 
+func encodeReposDeleteReleaseAssetResponse(response ReposDeleteReleaseAssetRes, w http.ResponseWriter) error {
+	switch response := response.(type) {
+	case *ReposDeleteReleaseAssetNoContent:
+		w.WriteHeader(204)
+
+		return nil
+
+	case *BasicError:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(404)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
+}
+
 func encodeReposDeleteRepoRulesetResponse(response ReposDeleteRepoRulesetRes, w http.ResponseWriter) error {
 	switch response := response.(type) {
 	case *ReposDeleteRepoRulesetNoContent:
@@ -13070,6 +13094,42 @@ func encodeReposGetReleaseResponse(response ReposGetReleaseRes, w http.ResponseW
 
 	case *ReposGetReleaseUnauthorized:
 		w.WriteHeader(401)
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
+}
+
+func encodeReposGetReleaseAssetResponse(response ReposGetReleaseAssetRes, w http.ResponseWriter) error {
+	switch response := response.(type) {
+	case *ReleaseAsset:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *Found:
+		w.WriteHeader(302)
+
+		return nil
+
+	case *BasicError:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(404)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
 
 		return nil
 
@@ -14312,6 +14372,43 @@ func encodeReposListPullRequestsAssociatedWithCommitResponse(response ReposListP
 	}
 }
 
+func encodeReposListReleaseAssetsResponse(response *ReposListReleaseAssetsOKHeaders, w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Access-Control-Expose-Headers", "Link")
+	// Encoding response headers.
+	{
+		h := uri.NewHeaderEncoder(w.Header())
+		// Encode "Link" header.
+		{
+			cfg := uri.HeaderParameterEncodingConfig{
+				Name:    "Link",
+				Explode: false,
+			}
+			if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+				if val, ok := response.Link.Get(); ok {
+					return e.EncodeValue(conv.StringToString(val))
+				}
+				return nil
+			}); err != nil {
+				return errors.Wrap(err, "encode Link header")
+			}
+		}
+	}
+	w.WriteHeader(200)
+
+	e := new(jx.Encoder)
+	e.ArrStart()
+	for _, elem := range response.Response {
+		elem.Encode(e)
+	}
+	e.ArrEnd()
+	if _, err := e.WriteTo(w); err != nil {
+		return errors.Wrap(err, "write")
+	}
+
+	return nil
+}
+
 func encodeReposListReleasesResponse(response ReposListReleasesRes, w http.ResponseWriter) error {
 	switch response := response.(type) {
 	case *ReposListReleasesOKHeaders:
@@ -15381,6 +15478,19 @@ func encodeReposUpdateReleaseResponse(response ReposUpdateReleaseRes, w http.Res
 	}
 }
 
+func encodeReposUpdateReleaseAssetResponse(response *ReleaseAsset, w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+
+	e := new(jx.Encoder)
+	response.Encode(e)
+	if _, err := e.WriteTo(w); err != nil {
+		return errors.Wrap(err, "write")
+	}
+
+	return nil
+}
+
 func encodeReposUpdateRepoRulesetResponse(response ReposUpdateRepoRulesetRes, w http.ResponseWriter) error {
 	switch response := response.(type) {
 	case *ReposUpdateRepoRulesetOKApplicationJSON:
@@ -15533,6 +15643,30 @@ func encodeReposUpdateWebhookConfigForRepoResponse(response *WebhookConfig, w ht
 	}
 
 	return nil
+}
+
+func encodeReposUploadReleaseAssetResponse(response ReposUploadReleaseAssetRes, w http.ResponseWriter) error {
+	switch response := response.(type) {
+	case *ReleaseAsset:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(201)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *ReposUploadReleaseAssetUnprocessableEntity:
+		w.WriteHeader(422)
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
 }
 
 func encodeSearchCommitsResponse(response SearchCommitsRes, w http.ResponseWriter) error {

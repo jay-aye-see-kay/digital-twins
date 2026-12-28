@@ -316,11 +316,19 @@ func TestActionsBuilder(t *testing.T) {
 }
 
 // The harness is no account: every event of this domain shows who did it, so none
-// takes the harness as its actor, whatever else is wrong with it.
+// takes the harness as its actor, whatever else is wrong with it. But one: a
+// download of a release's asset, which nobody is known to have made, and which
+// only the harness tells.
 func TestHarnessIsNoActor(t *testing.T) {
 	t.Parallel()
 	d := prdomain.New(orgdomain.New())
 	for _, p := range d.Payloads() {
+		if _, download := p.(prdomain.ReleaseAssetDownloaded); download {
+			if err := d.Check(eventlog.Event{Seq: 1, At: t0(), Actor: "alice", Payload: p}); !errors.Is(err, eventlog.ErrNotAllowed) {
+				t.Errorf("%s by somebody: %v", p.EventType(), err)
+			}
+			continue
+		}
 		if err := d.Check(eventlog.Event{Seq: 1, At: t0(), Actor: orgdomain.HarnessActor, Payload: p}); !errors.Is(err, eventlog.ErrNotAllowed) || !strings.Contains(err.Error(), "harness") {
 			t.Errorf("%s by the harness: %v", p.EventType(), err)
 		}

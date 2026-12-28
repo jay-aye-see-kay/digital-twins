@@ -251,9 +251,10 @@
 9 later op:actions/approve-workflow-run   | approving a fork's run, with the setting that asks for it (docs/actions.md#later)
 
 # --------------------------------------------------------------- milestone 10
-# Releases (card 357, docs/domain-releases.md): a repository's releases. Their
-# assets come with their own card, and the settings of immutable releases are
-# milestone 1's operations, left for this domain.
+# Releases (cards 357 and 358, docs/domain-releases.md): a repository's releases
+# and their assets. The settings of immutable releases are milestone 1's
+# operations, left for this domain.
 
 10 in    releases/releases
+10 in    releases/assets
 10 later op:repos/generate-release-notes | the generated text follows a template that GitHub's pages show by example and never give in full (docs/domain-releases.md#refused)

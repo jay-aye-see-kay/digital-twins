@@ -821,6 +821,10 @@ type ReposDeletePullRequestReviewProtectionRes interface {
 	reposDeletePullRequestReviewProtectionRes()
 }
 
+type ReposDeleteReleaseAssetRes interface {
+	reposDeleteReleaseAssetRes()
+}
+
 type ReposDeleteReleaseRes interface {
 	reposDeleteReleaseRes()
 }
@@ -895,6 +899,10 @@ type ReposGetReadmeInDirectoryRes interface {
 
 type ReposGetReadmeRes interface {
 	reposGetReadmeRes()
+}
+
+type ReposGetReleaseAssetRes interface {
+	reposGetReleaseAssetRes()
 }
 
 type ReposGetReleaseByTagRes interface {
@@ -1095,6 +1103,10 @@ type ReposUpdateStatusCheckProtectionRes interface {
 
 type ReposUpdateWebhookRes interface {
 	reposUpdateWebhookRes()
+}
+
+type ReposUploadReleaseAssetRes interface {
+	reposUploadReleaseAssetRes()
 }
 
 type SearchCommitsRes interface {
