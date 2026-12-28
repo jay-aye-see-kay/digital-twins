@@ -1,8 +1,8 @@
 Agreement mutation scores, written by mise run mutants (scripts/mutants, docs/mutation.md). Don't edit by hand.
 
-The exhaustive matrix is 719952 cells. Requests after a change, by tier (the base world, 119230, runs whole in every tier):
-  exhaustive 1828671, verify 528828, check at seed 1 89633
-After a change check compares verify's cells but the 191689 of 227222 whose read traces held, of which the canary compares 5984 at seed 1.
+The exhaustive matrix is 741720 cells. Requests after a change, by tier (the base world, 122570, runs whole in every tier):
+  exhaustive 1886499, verify 555466, check at seed 1 93590
+After a change check compares verify's cells but the 200090 of 236882 whose read traces held, of which the canary compares 6238 at seed 1.
 
 ran: the packages that a mutant ran on, all of them or the one shard that settles its scores: a cell fails there that every tier compares, at every seed. The failing cells and the notes are of what ran.
 
