@@ -194,6 +194,8 @@ func wantRelease(t *testing.T, ledger, token string) {
 	t.Helper()
 	var release struct {
 		TagName string `json:"tag_name"`
+		Name    string
+		Body    string
 		Draft   bool
 		Author  struct{ Login string }
 		Assets  []struct {
@@ -208,6 +210,11 @@ func wantRelease(t *testing.T, ledger, token string) {
 		names = append(names, a.Name)
 	}
 	slices.Sort(names) // gh uploads them together
+	// The title is the one given, and the notes are generated: a first release's, of a
+	// repository whose merged pull requests, if any, are named before the link.
+	if release.Name != "Hello v1.2.0" || !strings.HasSuffix(release.Body, "**Full Changelog**: https://github.com/"+world.RepoLedger+"/commits/v1.2.0") {
+		t.Errorf("the release is called %q, with the notes\n%s", release.Name, release.Body)
+	}
 	if release.TagName != "v1.2.0" || release.Draft || release.Author.Login != "github-actions[bot]" || !slices.Equal(names, []string{"hello-v1.2.0.tar.gz", "hello.sh"}) {
 		t.Errorf("the release is %+v", release)
 	}

@@ -39,7 +39,7 @@ It serves `git clone` too, at GitHub's paths, with a token as the password ([doc
 
 ### With a runner: a release by a tag
 
-The twin plays GitHub's half of Actions. [`github-runner`](docs/actions-runner.md#the-runner) plays the other: started once beside a twin on a wall clock, it takes each queued job, really runs its steps on this machine with the job's own `GITHUB_TOKEN`, and reports them. [`examples/release`](examples/release/release.yml) is a workflow to try it with: a pushed tag is checked out, built, and released with what was built, by `gh release create`. In one terminal the twin, and in a second the runner:
+The twin plays GitHub's half of Actions. [`github-runner`](docs/actions-runner.md#the-runner) plays the other: started once beside a twin on a wall clock, it takes each queued job, really runs its steps on this machine with the job's own `GITHUB_TOKEN`, and reports them. [`examples/release`](examples/release/release.yml) is a workflow to try it with: a pushed tag is checked out, built, and released with what was built and with generated notes, by `gh release create --generate-notes`. In one terminal the twin, and in a second the runner:
 
     go run ./cmd/github-twin -clock wall -blob-dir /tmp/github-twin-blobs -seed-file internal/world/base.jsonl
     go run ./cmd/github-runner -twin http://localhost:8080 -labels ubuntu-latest
@@ -53,10 +53,10 @@ In a third, alice gives her repository the workflow and pushes a tag. Nothing el
     git tag v1.2.0 && git push -q origin main v1.2.0
     SEQ=$(curl -s localhost:8080/_twin/webhooks/wait -d '{"until":{"type":"release_published","after":0},"timeout":60}' | jq .event.seq)
     curl -s localhost:8080/_twin/webhooks/wait -d '{"until":{"type":"check_run_updated","after":'$SEQ'},"timeout":60}' | jq -c .event.payload.conclusion
-    curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/repos/acme/ops/releases/tags/v1.2.0 | jq '{tag_name, author: .author.login, assets: [.assets[].name]}'
+    curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/repos/acme/ops/releases/tags/v1.2.0 | jq '{tag_name, author: .author.login, assets: [.assets[].name], body}'
     curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/repos/acme/ops/actions/runs | jq -c '.workflow_runs[] | {name, event, head_branch, conclusion}'
 
-The release is `github-actions[bot]`'s, with the two files of the build, and the run has succeeded. [What the runner runs, and what it refuses by name](docs/actions-runner.md), is short of GitHub's own: actions are run from the twin's repositories, and `actions/checkout` and the two for artifacts have stand-ins.
+The release is `github-actions[bot]`'s, with the two files of the build and [the notes GitHub would write](docs/domain-releases.md#generated-notes), which name the pull request that `acme/ops` has merged, and the run has succeeded. [What the runner runs, and what it refuses by name](docs/actions-runner.md), is short of GitHub's own: actions are run from the twin's repositories, and `actions/checkout` and the two for artifacts have stand-ins.
 
 **A world of your own**, for this twin and the other two, is a file of events, or what you did over the API and saved: [how to make one](docs/your-own-world.md).
 

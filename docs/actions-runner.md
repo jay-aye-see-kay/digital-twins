@@ -134,7 +134,7 @@ Everything it does is as [a harness that plays a runner](actions.md#where-other-
 
 [`examples/release`](../examples/release/release.yml) is a workflow that releases by a tag: a checkout, a build, and `gh release create` with the two files that were built, by the job's own token with `contents: write`. The [README](../README.md#with-a-runner-a-release-by-a-tag) has the commands to try it, which a test runs as they are written (`TestREADMERelease`), and `TestTagPushReleases` is the same as a developer has it, step by step: the real `github-twin` on a wall clock, `github-runner` a process of its own, real `git` and `gh`, and an App that hears of the push, the run, its job and the release. Nobody tells the twin of a run, a job, a step or a release.
 
-- **The notes are given** (`--notes`), and not generated: `generate_release_notes` is [refused by name](domain-releases.md) until it is built, and the example takes `--generate-notes` then.
+- **The notes are generated** (`--generate-notes`): gh sends `generate_release_notes` with the draft it makes, and the twin writes [what GitHub would](domain-releases.md#generated-notes), here a first release's: the pull requests that the repository has merged, who wrote them, and the link to its commits. The title is given.
 - **With the REST calls** in place of gh, a token that may not, and what a release then starts, is `TestReleasesAndWorkflows`: [`on: release`](actions.md#releases).
 
 ### What it asks of the twin
