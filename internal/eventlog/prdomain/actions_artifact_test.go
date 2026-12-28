@@ -56,8 +56,10 @@ func TestArtifactsTold(t *testing.T) { //nolint:funlen // one table
 		"an empty zip":          {ends(zipped(string(prdomain.Archive(nil)))), nil, ""},
 		"for a day":             {ends(kept(1)), nil, ""},
 		"for 90 days":           {ends(kept(90)), nil, ""},
-		"for 91 days":           {ends(kept(91)), eventlog.ErrInvalid, "from 1 to 90"},
-		"for less than none":    {ends(kept(-1)), eventlog.ErrInvalid, "from 1 to 90"},
+		// More than the repository keeps is cut to that, as the action does with a warning.
+		"for 91 days":           {ends(kept(91)), nil, ""},
+		"for 401 days":          {ends(kept(401)), eventlog.ErrInvalid, "from 1 to 400"},
+		"for less than none":    {ends(kept(-1)), eventlog.ErrInvalid, "from 1 to 400"},
 		"before it starts":      {[]prdomain.CheckRunUpdated{{Artifacts: ends(left("a", "a"))[0].Artifacts}}, eventlog.ErrInvalid, "no runner has started it"},
 		"after it ends":         {append(ends(), prdomain.CheckRunUpdated{Artifacts: ends(left("a", "a"))[0].Artifacts}), eventlog.ErrInvalid, "has finished"},
 		"two of a name":         {ends(left("a", "a"), left("a", "b")), eventlog.ErrInvalid, `has one called "a"`},

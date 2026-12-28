@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // The artifacts of workflow runs (card 331, docs/actions.md#artifacts). The bytes are the
@@ -50,11 +51,24 @@ func actionsArtifactsFeature() feature {
 
 // reportArtifacts records the artifacts in a report on a job.
 func reportArtifacts(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckRunUpdated) error {
+	if len(p.Artifacts) == 0 {
+		return nil
+	}
+	// The days are the repository's as the artifact is uploaded: a later change of the
+	// setting is for later artifacts (believed, V16).
+	var repo int64
+	if err := tx.QueryRowContext(ctx, `SELECT s.repo_id FROM check_runs c JOIN check_suites s ON s.id = c.suite_id WHERE c.id = ?`, p.Run).Scan(&repo); err != nil {
+		return fmt.Errorf("the repository of job %d: %w", p.Run, err)
+	}
+	settings, err := orgproj.ActionsSettingsOf(ctx, tx, repo)
+	if err != nil {
+		return err //nolint:wrapcheck // it names the repository
+	}
 	for i, a := range p.Artifacts {
 		ref := a.Ref()
 		if err := execOne(ctx, tx, `INSERT INTO workflow_artifacts (id, suite_id, repo_id, name, digest, size, created_at, expires_at)
 			SELECT ?, s.id, s.repo_id, ?, ?, ?, ?, ? FROM check_runs c JOIN check_suites s ON s.id = c.suite_id WHERE c.id = ?`,
-			ids.Child(ev.Seq, i+1), a.Name, ref.Digest.String(), ref.Size, ts(ev), projection.FormatTime(ev.At.Add(a.Kept())), p.Run); err != nil {
+			ids.Child(ev.Seq, i+1), a.Name, ref.Digest.String(), ref.Size, ts(ev), projection.FormatTime(ev.At.Add(a.Kept(settings.RetentionDays))), p.Run); err != nil {
 			return err
 		}
 	}

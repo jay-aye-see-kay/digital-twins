@@ -80,6 +80,8 @@ actions_secret_repository_removed         | safe | no gate | no size | no rules 
 actions_permissions_set                   | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 actions_repository_enabled                | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 actions_repository_disabled               | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+# Card 383: for how long artifacts and logs are kept, and whose fork pull requests wait.
+actions_settings_changed                  | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 token_issued                              | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 token_revoked                             | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 user_two_factor_set                       | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it

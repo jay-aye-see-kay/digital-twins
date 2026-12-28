@@ -93,6 +93,42 @@ func (s ActionsDefaultWorkflowPermissions) Validate() error {
 	}
 }
 
+func (s *ActionsForkPrContributorApproval) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if err := s.ApprovalPolicy.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "approval_policy",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s ActionsForkPrContributorApprovalApprovalPolicy) Validate() error {
+	switch s {
+	case "first_time_contributors_new_to_github":
+		return nil
+	case "first_time_contributors":
+		return nil
+	case "all_external_contributors":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
 func (s *ActionsGetDefaultWorkflowPermissions) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
