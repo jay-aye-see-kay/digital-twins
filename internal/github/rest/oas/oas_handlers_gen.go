@@ -31269,6 +31269,114 @@ func (s *Server) handleReposDownloadZipballArchiveRequest(args [3]string, argsEs
 	}
 }
 
+// handleReposGenerateReleaseNotesRequest handles repos/generate-release-notes operation.
+//
+// Generate a name and body describing a [release]. The body content will be markdown formatted and
+// contain information like the changes since last release and users who contributed. The generated
+// release notes are not saved anywhere. They are intended to be generated and used when creating a new
+// release.
+//
+// POST /repos/{owner}/{repo}/releases/generate-notes
+//
+// [release]: https://docs.github.com/rest/releases/releases#get-a-release
+func (s *Server) handleReposGenerateReleaseNotesRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGenerateReleaseNotesOperation,
+			ID:   "repos/generate-release-notes",
+		}
+	)
+	params, err := decodeReposGenerateReleaseNotesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposGenerateReleaseNotesRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposGenerateReleaseNotesRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGenerateReleaseNotesOperation,
+			OperationSummary: "Generate release notes content for a release",
+			OperationID:      "repos/generate-release-notes",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ReposGenerateReleaseNotesReq
+			Params   = ReposGenerateReleaseNotesParams
+			Response = ReposGenerateReleaseNotesRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGenerateReleaseNotesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGenerateReleaseNotes(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGenerateReleaseNotes(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGenerateReleaseNotesResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposGetRequest handles repos/get operation.
 //
 // The `parent` and `source` objects are present when the repository is a fork. `parent` is the

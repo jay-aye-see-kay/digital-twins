@@ -83,14 +83,12 @@ func TestCreateRelease(t *testing.T) { //nolint:funlen // one release, read each
 		{"somebody who can't see it", world.Erin, "/repos/acme/ops/releases", `{"tag_name":"v2"}`, http.StatusNotFound, "Not Found"},
 		{"a reader of a public repository", dana, relPath, `{"tag_name":"v2"}`, http.StatusNotImplemented, ""},
 		{"the read-only App", world.AppBot, relPath, `{"tag_name":"v2"}`, http.StatusForbidden, "Resource not accessible by integration"},
-		{"generated notes", alice, relPath, `{"tag_name":"v2","generate_release_notes":true}`, http.StatusNotImplemented, ""},
 		{"a discussion", alice, relPath, `{"tag_name":"v2","discussion_category_name":"Announcements"}`, http.StatusNotImplemented, ""},
 		{"legacy", alice, relPath, `{"tag_name":"v2","make_latest":"legacy"}`, http.StatusNotImplemented, ""},
 		{"a prerelease as the latest", alice, relPath, `{"tag_name":"v2","prerelease":true,"make_latest":"true"}`, http.StatusNotImplemented, ""},
 		{"no tag name", alice, relPath, `{"tag_name":""}`, http.StatusNotImplemented, ""},
 		{"a name git won't take", alice, relPath, `{"tag_name":"a..b"}`, http.StatusNotImplemented, ""},
 		{"a draft of a released tag", alice, relPath, `{"tag_name":"v1.0.0","draft":true}`, http.StatusNotImplemented, ""},
-		{"generating notes", alice, relPath + "/generate-notes", `{"tag_name":"v2"}`, http.StatusNotImplemented, ""},
 	} {
 		var got reply
 		twintest.WantNothingAppended(t, f.tw, func() { got = f.send(http.MethodPost, c.login, c.path, c.body) })

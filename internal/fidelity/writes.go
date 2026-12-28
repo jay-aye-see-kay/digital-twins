@@ -28,6 +28,14 @@ var RefusingWrites = map[string]string{ //nolint:gochecknoglobals // a constant 
 	"Mutation.unarchivePullRequest": "refuses below triage (documented); no pull request is ever archived",
 }
 
+// ComputingWrites are implemented operations that aren't a GET and append
+// nothing because there is nothing to append: they compute an answer. Their
+// rows in the operations table say "none" for their events (optable.NoEvents),
+// and the lab has no act of theirs to leave out. Each says why.
+var ComputingWrites = map[string]string{ //nolint:gochecknoglobals // a constant table
+	"repos/generate-release-notes": "the notes \"are not saved anywhere\" (docs/domain-releases.md#generated-notes)",
+}
+
 // RefusedWrites are the recorded writes that an implemented operation refuses
 // by name for something in the request the twin doesn't model yet, by scenario
 // and step, with why. Any other "not implemented" from an implemented write
@@ -150,6 +158,12 @@ func CheckWriteEffects(root string, effects map[string][]eventlog.Type) error {
 		if _, ok := RefusingWrites[op]; ok {
 			if len(effects[op]) != 0 {
 				errs = append(errs, fmt.Errorf("%w: %s lists events but is a refusing write", ErrWriteEffects, op))
+			}
+			continue
+		}
+		if _, ok := ComputingWrites[op]; ok {
+			if len(effects[op]) != 0 {
+				errs = append(errs, fmt.Errorf("%w: %s lists events but only computes its answer", ErrWriteEffects, op))
 			}
 			continue
 		}

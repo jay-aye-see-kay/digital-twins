@@ -8376,6 +8376,7 @@ func (*BasicError) reposDeletePullRequestReviewProtectionRes()      {}
 func (*BasicError) reposDeleteReleaseAssetRes()                     {}
 func (*BasicError) reposDeleteReleaseRes()                          {}
 func (*BasicError) reposDeleteWebhookRes()                          {}
+func (*BasicError) reposGenerateReleaseNotesRes()                   {}
 func (*BasicError) reposGetAccessRestrictionsRes()                  {}
 func (*BasicError) reposGetAllStatusCheckContextsRes()              {}
 func (*BasicError) reposGetAllTopicsRes()                           {}
@@ -60171,6 +60172,37 @@ func (s *ReleaseHeaders) SetResponse(val Release) {
 
 func (*ReleaseHeaders) reposCreateReleaseRes() {}
 
+// Generated name and body describing a release.
+// Ref: #/components/schemas/release-notes-content
+type ReleaseNotesContent struct {
+	// The generated name of the release.
+	Name string `json:"name"`
+	// The generated body describing the contents of the release supporting markdown formatting.
+	Body string `json:"body"`
+}
+
+// GetName returns the value of Name.
+func (s *ReleaseNotesContent) GetName() string {
+	return s.Name
+}
+
+// GetBody returns the value of Body.
+func (s *ReleaseNotesContent) GetBody() string {
+	return s.Body
+}
+
+// SetName sets the value of Name.
+func (s *ReleaseNotesContent) SetName(val string) {
+	s.Name = val
+}
+
+// SetBody sets the value of Body.
+func (s *ReleaseNotesContent) SetBody(val string) {
+	s.Body = val
+}
+
+func (*ReleaseNotesContent) reposGenerateReleaseNotesRes() {}
+
 // Repo Search Result Item.
 // Ref: #/components/schemas/repo-search-result-item
 type RepoSearchResultItem struct {
@@ -63434,6 +63466,62 @@ func (s *ReposDownloadZipballArchiveFound) GetLocation() OptString {
 // SetLocation sets the value of Location.
 func (s *ReposDownloadZipballArchiveFound) SetLocation(val OptString) {
 	s.Location = val
+}
+
+type ReposGenerateReleaseNotesReq struct {
+	// The tag name for the release. This can be an existing tag or a new one.
+	TagName string `json:"tag_name"`
+	// Specifies the commitish value that will be the target for the release's tag. Required if the
+	// supplied tag_name does not reference an existing tag. Ignored if the tag_name already exists.
+	TargetCommitish OptString `json:"target_commitish"`
+	// The name of the previous tag to use as the starting point for the release notes. Use to manually
+	// specify the range for the set of changes considered as part this release.
+	PreviousTagName OptString `json:"previous_tag_name"`
+	// Specifies a path to a file in the repository containing configuration settings used for generating
+	// the release notes. If unspecified, the configuration file located in the repository at
+	// '.github/release.yml' or '.github/release.yaml' will be used. If that is not present, the default
+	// configuration will be used.
+	ConfigurationFilePath OptString `json:"configuration_file_path"`
+}
+
+// GetTagName returns the value of TagName.
+func (s *ReposGenerateReleaseNotesReq) GetTagName() string {
+	return s.TagName
+}
+
+// GetTargetCommitish returns the value of TargetCommitish.
+func (s *ReposGenerateReleaseNotesReq) GetTargetCommitish() OptString {
+	return s.TargetCommitish
+}
+
+// GetPreviousTagName returns the value of PreviousTagName.
+func (s *ReposGenerateReleaseNotesReq) GetPreviousTagName() OptString {
+	return s.PreviousTagName
+}
+
+// GetConfigurationFilePath returns the value of ConfigurationFilePath.
+func (s *ReposGenerateReleaseNotesReq) GetConfigurationFilePath() OptString {
+	return s.ConfigurationFilePath
+}
+
+// SetTagName sets the value of TagName.
+func (s *ReposGenerateReleaseNotesReq) SetTagName(val string) {
+	s.TagName = val
+}
+
+// SetTargetCommitish sets the value of TargetCommitish.
+func (s *ReposGenerateReleaseNotesReq) SetTargetCommitish(val OptString) {
+	s.TargetCommitish = val
+}
+
+// SetPreviousTagName sets the value of PreviousTagName.
+func (s *ReposGenerateReleaseNotesReq) SetPreviousTagName(val OptString) {
+	s.PreviousTagName = val
+}
+
+// SetConfigurationFilePath sets the value of ConfigurationFilePath.
+func (s *ReposGenerateReleaseNotesReq) SetConfigurationFilePath(val OptString) {
+	s.ConfigurationFilePath = val
 }
 
 type ReposGetAccessRestrictionsOKApplicationJSON jx.Raw

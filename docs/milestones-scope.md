@@ -32,7 +32,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 7 Webhooks | 35 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
 | 9 Actions | 36 | 2 | 5 | 17 | 0 | 2 | 0 | 0 | 0 |
-| 10 Releases | 12 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 10 Releases | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | In no milestone yet | 0 | 0 | 623 | 0 | 0 | 0 | 0 | 0 | 131 |
 
 - A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 623 operations in no milestone are the rest of Actions, Copilot, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
@@ -223,8 +223,7 @@ The model is [releases](domain-releases.md).
 
 | Group | Status | Why |
 | --- | --- | --- |
-| `releases/releases`: the list, a release by ID, by tag and as the latest, and making, updating and deleting one (7 of 8 operations) | in | the domain |
-| `repos/generate-release-notes` | later | its text follows a template that GitHub shows by example and never gives in full |
+| `releases/releases` (8): the list, a release by ID, by tag and as the latest, making, updating and deleting one, and [its generated notes](domain-releases.md#generated-notes) | in | the domain |
 | `releases/assets` (5): the upload, the list, one asset, its update and its deletion | in | [a release's files](domain-releases.md#assets), and their downloads |
 | the reactions to a release, the settings of immutable releases | in no milestone yet, or [milestone 1's](#milestone-1-organisations-and-users) `later` | cards after these |
 

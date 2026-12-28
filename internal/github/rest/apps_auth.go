@@ -175,7 +175,7 @@ func mergeWrite(op string) bool {
 // as a mergeWrite.
 func releaseWrite(op string) bool {
 	switch op {
-	case opCreateRelease, opUpdateRelease, opDeleteRelease:
+	case opCreateRelease, opUpdateRelease, opDeleteRelease, opUploadReleaseAsset, opUpdateReleaseAsset, opDeleteReleaseAsset, opGenerateReleaseNotes:
 		return true
 	}
 	return false

@@ -305,6 +305,7 @@ const (
 	ReposDeleteWebhookOperation                                              OperationName = "ReposDeleteWebhook"
 	ReposDownloadTarballArchiveOperation                                     OperationName = "ReposDownloadTarballArchive"
 	ReposDownloadZipballArchiveOperation                                     OperationName = "ReposDownloadZipballArchive"
+	ReposGenerateReleaseNotesOperation                                       OperationName = "ReposGenerateReleaseNotes"
 	ReposGetOperation                                                        OperationName = "ReposGet"
 	ReposGetAccessRestrictionsOperation                                      OperationName = "ReposGetAccessRestrictions"
 	ReposGetAdminBranchProtectionOperation                                   OperationName = "ReposGetAdminBranchProtection"

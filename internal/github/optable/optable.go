@@ -57,7 +57,8 @@
 // Events are the types of event the write's handler may append. They are how
 // the replay and the lab share the work (docs/fidelity.md#writes): the replay
 // sends every recorded write, and the lab leaves out an act when all its events
-// are claimed by operations sent in the recording. Shared review submissions
+// are claimed by operations sent in the recording. A POST that appends nothing
+// says "none" there, and is then compared, or listed as unmatched, as a read is. Shared review submissions
 // additionally require the act's source operation to claim them (see
 // fidelity/lab/review_sources.go). A write that only ever refuses has no row
 // (fidelity.RefusingWrites).
@@ -230,6 +231,10 @@ func (t Table) CheckEvents(domains []eventlog.Domain) error {
 	return errors.Join(errs...)
 }
 
+// NoEvents is the events cell of a REST write that appends nothing: a POST
+// that only computes its answer (repos/generate-release-notes).
+const NoEvents = "none"
+
 func (r Row) bad(format string, args ...any) error {
 	return fmt.Errorf("%w: %s: %s: %s", ErrTable, r.at, r.ID, fmt.Sprintf(format, args...))
 }
@@ -358,6 +363,9 @@ func setPermissions(r *Row, cell string) error {
 }
 
 func setEvents(r *Row, cell string) error {
+	if cell == NoEvents && r.App != "" {
+		return nil
+	}
 	for typ := range strings.SplitSeq(cell, ",") {
 		t := eventlog.Type(strings.TrimSpace(typ))
 		if t == "" || slices.Contains(r.Events, t) {

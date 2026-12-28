@@ -257,4 +257,3 @@
 
 10 in    releases/releases
 10 in    releases/assets
-10 later op:repos/generate-release-notes | the generated text follows a template that GitHub's pages show by example and never give in full (docs/domain-releases.md#refused)

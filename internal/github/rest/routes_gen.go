@@ -1018,7 +1018,7 @@ var operations = []operation{
 	{method: "GET", path: "/repos/{owner}/{repo}/releases/assets/{asset_id}", id: "repos/get-release-asset", docs: "https://docs.github.com/rest/releases/assets#get-a-release-asset", generated: true},
 	{method: "PATCH", path: "/repos/{owner}/{repo}/releases/assets/{asset_id}", id: "repos/update-release-asset", docs: "https://docs.github.com/rest/releases/assets#update-a-release-asset", generated: true},
 	{method: "DELETE", path: "/repos/{owner}/{repo}/releases/assets/{asset_id}", id: "repos/delete-release-asset", docs: "https://docs.github.com/rest/releases/assets#delete-a-release-asset", generated: true},
-	{method: "POST", path: "/repos/{owner}/{repo}/releases/generate-notes", id: "repos/generate-release-notes", docs: "https://docs.github.com/rest/releases/releases#generate-release-notes-content-for-a-release", generated: false},
+	{method: "POST", path: "/repos/{owner}/{repo}/releases/generate-notes", id: "repos/generate-release-notes", docs: "https://docs.github.com/rest/releases/releases#generate-release-notes-content-for-a-release", generated: true},
 	{method: "GET", path: "/repos/{owner}/{repo}/releases/latest", id: "repos/get-latest-release", docs: "https://docs.github.com/rest/releases/releases#get-the-latest-release", generated: true},
 	{method: "GET", path: "/repos/{owner}/{repo}/releases/tags/{tag}", id: "repos/get-release-by-tag", docs: "https://docs.github.com/rest/releases/releases#get-a-release-by-tag-name", generated: true},
 	{method: "GET", path: "/repos/{owner}/{repo}/releases/{release_id}", id: "repos/get-release", docs: "https://docs.github.com/rest/releases/releases#get-a-release", generated: true},

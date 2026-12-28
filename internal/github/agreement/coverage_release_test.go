@@ -11,4 +11,6 @@ var releaseRESTUnmatched = []reasoned{
 	// card 358
 	{"repos/list-release-assets", "GraphQL's ReleaseAsset isn't served yet (docs/domain-releases.md); TestReleaseAssetWritesReadBack compares the rows with each asset read by itself, and TestConsumerPublishesAndDownloadsAssets in internal/server"},
 	{"repos/get-release-asset", "as repos/list-release-assets"},
+	// card 361
+	{"repos/generate-release-notes", "GraphQL writes no notes; TestGenerateReleaseNotes in internal/github/rest, and internal/github/releasenotes for the text"},
 }
