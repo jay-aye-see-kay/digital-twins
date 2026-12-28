@@ -255,9 +255,7 @@
 9 in    op:actions/*-selected-repository-github-actions-organization
 9 out   op:actions/get-workflow-usage     | billable time: GitHub is closing it down (docs/actions.md#size)
 9 out   op:actions/get-workflow-run-usage | billable time: GitHub is closing it down (docs/actions.md#size)
-9 later op:actions/get-reviews-for-run    | environments and deployments, a design of their own (docs/actions.md#later)
-9 later op:actions/*-pending-deployments-for-run | environments and deployments, a design of their own (docs/actions.md#later)
-9 later op:actions/review-custom-gates-for-run | environments and deployments, a design of their own (docs/actions.md#later)
+9 later op:actions/review-custom-gates-for-run | custom protection rules, an App's (docs/domain-deployments.md#later)
 9 later op:actions/approve-workflow-run   | approving a fork's run, with the setting that asks for it (docs/actions.md#later)
 # Deployments and environments (card 370, docs/domain-deployments.md): a domain of
 # its own that Actions uses, and so in its milestone.

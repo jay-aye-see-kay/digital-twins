@@ -209,6 +209,11 @@ func tellDeployments(api *story.RepoRef) {
 	staging.RenamePattern(staging.Pattern("release/*", prdomain.PolicyBranch), "releases/*")
 	staging.DeletePattern(staging.Pattern("v*", prdomain.PolicyTag))
 	api.Environment("review-1").By("alice").Delete()
+	// A job deploys to an environment of its own: it waits for bob, and then runs.
+	api.Environment("live").By("alice").Reviewers("bob").Configure()
+	ship := prdomain.PlannedJob{Key: "ship", Name: "ship", Labels: []string{"ubuntu-latest"}, Environment: &prdomain.JobEnvironment{Name: "live", URL: "https://live.acme.test"}}
+	run := api.Workflow(".github/workflows/ship.yml", "Ship").By("alice").PlansJobs(ship).On("main").Run(api.RefSHA("main"), "workflow_dispatch")
+	run.Review("bob", prdomain.ReviewApproved, "Go", "live").Job("ship").Starts().Succeeds()
 }
 
 // tellCheckRuns (card 140) installs the ci App, with checks write, and has it

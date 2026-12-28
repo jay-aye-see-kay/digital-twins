@@ -423,6 +423,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		issueLinksPayloads(),
 		deploymentPayloads(),
 		environmentPayloads(),
+		actionsEnvironmentPayloads(),
 		releasePayloads(),
 		releaseAssetPayloads(),
 	)

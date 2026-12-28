@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -52,7 +53,52 @@ func environmentTables() []string {
 		name TEXT NOT NULL,
 		target TEXT NOT NULL CHECK (target IN ('branch', 'tag'))
 	) STRICT`,
+		`CREATE TABLE deployment_reviews (
+		-- id is the sequence of the deployments_reviewed
+		id INTEGER PRIMARY KEY,
+		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
+		-- run_id is the workflow run's, as workflow_runs has it
+		run_id INTEGER NOT NULL,
+		state TEXT NOT NULL CHECK (state IN ('approved', 'rejected')),
+		comment TEXT NOT NULL,
+		user_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
+		created_at TEXT NOT NULL
+	) STRICT`,
+		`CREATE INDEX deployment_reviews_by_run ON deployment_reviews (run_id, id)`,
+		`CREATE TABLE deployment_review_environments (
+		review_id INTEGER NOT NULL REFERENCES deployment_reviews (id) ON DELETE CASCADE,
+		position INTEGER NOT NULL,
+		environment_id INTEGER NOT NULL REFERENCES environments (id) ON DELETE CASCADE,
+		PRIMARY KEY (review_id, position)
+	) STRICT`,
 	}
+}
+
+// applyDeploymentsReviewed records a review of the jobs that wait for environments. What
+// it does to the jobs their own events say.
+func applyDeploymentsReviewed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.DeploymentsReviewed) error {
+	repo, err := repoIDOf(ctx, tx, p.Repo)
+	if err != nil {
+		return err
+	}
+	user, err := actorIDOf(ctx, tx, ev.Actor)
+	if err != nil {
+		return err
+	}
+	if err := execOne(ctx, tx, `INSERT INTO deployment_reviews (id, repo_id, run_id, state, comment, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		ev.Seq, repo, p.Run, p.State, p.Comment, user, ts(ev)); err != nil {
+		return err
+	}
+	for i, name := range p.Environments {
+		id, err := environmentIDOf(ctx, tx, p.Repo, name)
+		if err != nil {
+			return err
+		}
+		if err := execOne(ctx, tx, `INSERT INTO deployment_review_environments (review_id, position, environment_id) VALUES (?, ?, ?)`, ev.Seq, i, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // environmentIDOf is the ID of a repository's environment by name, ignoring
@@ -151,6 +197,7 @@ func environmentFeature() feature {
 			prdomain.TypeDeploymentBranchPolicyCreated: handle(applyBranchPolicyCreated),
 			prdomain.TypeDeploymentBranchPolicyUpdated: handle(applyBranchPolicyUpdated),
 			prdomain.TypeDeploymentBranchPolicyDeleted: handle(applyBranchPolicyDeleted),
+			prdomain.TypeDeploymentsReviewed:           handle(applyDeploymentsReviewed),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypeEnvironmentConfigured:         moves,
@@ -158,6 +205,7 @@ func environmentFeature() feature {
 			prdomain.TypeDeploymentBranchPolicyCreated: moves,
 			prdomain.TypeDeploymentBranchPolicyUpdated: moves,
 			prdomain.TypeDeploymentBranchPolicyDeleted: moves,
+			prdomain.TypeDeploymentsReviewed:           moves,
 		},
 	}
 }
@@ -359,4 +407,136 @@ func (r *Reader) EnvironmentReviewerAccount(ctx context.Context, v Viewer, id in
 		return orgproj.Account{}, err
 	}
 	return e.account(ctx, id)
+}
+
+// PendingDeployment is an environment that jobs of a workflow run wait for.
+type PendingDeployment struct {
+	Environment Environment
+	// Since is when the first of them began to wait, which its wait timer counts from.
+	Since time.Time
+	// Jobs are the check runs of the jobs that wait for it.
+	Jobs []int64
+}
+
+// PendingDeployments are the environments that jobs of a workflow run's latest attempt
+// wait for, in the order of the plan. ErrNotFound for a run the repository hasn't got.
+func (r *Reader) PendingDeployments(ctx context.Context, v Viewer, repoID, runID int64) ([]PendingDeployment, error) {
+	if _, err := r.WorkflowRunSuite(ctx, v, repoID, runID); err != nil {
+		return nil, err
+	}
+	e, err := r.checkEnv(ctx, v, repoID)
+	if err != nil {
+		return nil, err
+	}
+	type waiting struct {
+		job         int64
+		environment string
+		since       string
+	}
+	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (waiting, error) {
+		var w waiting
+		return w, scanErr(rows.Scan(&w.job, &w.environment, &w.since))
+	}, `SELECT c.id, o.environment, c.waiting_since FROM check_runs c
+		JOIN workflow_runs wr ON wr.suite_id = c.suite_id
+		JOIN workflow_plan_jobs o ON o.suite_id = c.suite_id AND o.pos = c.job
+		WHERE wr.run_id = ? AND c.status = 'waiting' AND c.attempt = wr.run_attempt ORDER BY o.pos`, runID)
+	if err != nil {
+		return nil, err
+	}
+	var out []PendingDeployment
+	for _, w := range rows {
+		env, err := r.Environment(ctx, v, repoID, w.environment)
+		if err != nil {
+			return nil, err
+		}
+		since, err := parseTime(w.since, "job waiting_since", w.job)
+		if err != nil {
+			return nil, err
+		}
+		if i := slices.IndexFunc(out, func(p PendingDeployment) bool { return p.Environment.ID == env.ID }); i >= 0 {
+			out[i].Jobs = append(out[i].Jobs, w.job)
+			continue
+		}
+		out = append(out, PendingDeployment{Environment: env, Since: since, Jobs: []int64{w.job}})
+	}
+	return out, nil
+}
+
+// DeploymentReview is a review of the jobs of a workflow run that waited for
+// environments: REST's environment approval.
+type DeploymentReview struct {
+	ID           int64
+	State        string
+	Comment      string
+	User         orgproj.Account
+	Environments []Environment
+}
+
+// DeploymentReviews are a workflow run's reviews, oldest first (believed). ErrNotFound
+// for a run the repository hasn't got. An environment that was deleted since isn't among
+// a review's.
+func (r *Reader) DeploymentReviews(ctx context.Context, v Viewer, repoID, runID int64) ([]DeploymentReview, error) {
+	if _, err := r.WorkflowRunSuite(ctx, v, repoID, runID); err != nil {
+		return nil, err
+	}
+	e, err := r.checkEnv(ctx, v, repoID)
+	if err != nil {
+		return nil, err
+	}
+	type row struct {
+		d    DeploymentReview
+		user int64
+	}
+	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
+		var x row
+		return x, scanErr(rows.Scan(&x.d.ID, &x.d.State, &x.d.Comment, &x.user))
+	}, `SELECT id, state, comment, user_id FROM deployment_reviews WHERE repo_id = ? AND run_id = ? ORDER BY id`, repoID, runID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]DeploymentReview, len(rows))
+	for i, x := range rows {
+		d := x.d
+		if d.User, err = e.account(ctx, x.user); err != nil {
+			return nil, err
+		}
+		envs, err := queryAll(ctx, e.db, func(rows *sql.Rows) (environmentRow, error) { return scanEnvironmentRow(rows.Scan) },
+			`SELECT `+environmentColumns+` FROM deployment_review_environments x JOIN environments en ON en.id = x.environment_id WHERE x.review_id = ? ORDER BY x.position`, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range envs {
+			env, err := e.environment(ctx, row)
+			if err != nil {
+				return nil, err
+			}
+			d.Environments = append(d.Environments, env)
+		}
+		out[i] = d
+	}
+	return out, nil
+}
+
+// DeploymentsOfJobs are the deployments of the jobs, by their check runs, oldest first.
+func (r *Reader) DeploymentsOfJobs(ctx context.Context, v Viewer, repoID int64, jobs []int64) ([]Deployment, error) {
+	e, err := r.checkEnv(ctx, v, repoID)
+	if err != nil {
+		return nil, err
+	}
+	var out []Deployment
+	for _, job := range jobs {
+		rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (deploymentRow, error) { return scanDeploymentRow(rows.Scan) },
+			`SELECT `+deploymentColumns+` FROM deployments d WHERE d.repo_id = ? AND d.job_id = ?`, repoID, job)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			d, err := e.deployment(ctx, row)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, d)
+		}
+	}
+	return out, nil
 }

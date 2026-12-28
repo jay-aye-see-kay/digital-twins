@@ -442,6 +442,17 @@ type Handler interface {
 	//
 	// GET /orgs/{org}/actions/variables/{name}
 	ActionsGetOrgVariable(ctx context.Context, params ActionsGetOrgVariableParams) (*OrganizationActionsVariable, error)
+	// ActionsGetPendingDeploymentsForRun implements actions/get-pending-deployments-for-run operation.
+	//
+	// Get all deployment environments for a workflow run that are waiting for protection rules to pass.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+	// scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/pending_deployments
+	ActionsGetPendingDeploymentsForRun(ctx context.Context, params ActionsGetPendingDeploymentsForRunParams) (jx.Raw, error)
 	// ActionsGetRepoPublicKey implements actions/get-repo-public-key operation.
 	//
 	// Gets your public key, which you need to encrypt secrets. You need to encrypt a secret before you can
@@ -474,6 +485,15 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/variables/{name}
 	ActionsGetRepoVariable(ctx context.Context, params ActionsGetRepoVariableParams) (*ActionsVariable, error)
+	// ActionsGetReviewsForRun implements actions/get-reviews-for-run operation.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/approvals
+	ActionsGetReviewsForRun(ctx context.Context, params ActionsGetReviewsForRunParams) ([]EnvironmentApprovals, error)
 	// ActionsGetWorkflow implements actions/get-workflow operation.
 	//
 	// Gets a specific workflow. You can replace `workflow_id` with the workflow file name. For example,
@@ -796,6 +816,17 @@ type Handler interface {
 	//
 	// DELETE /orgs/{org}/actions/variables/{name}/repositories/{repository_id}
 	ActionsRemoveSelectedRepoFromOrgVariable(ctx context.Context, params ActionsRemoveSelectedRepoFromOrgVariableParams) (ActionsRemoveSelectedRepoFromOrgVariableRes, error)
+	// ActionsReviewPendingDeploymentsForRun implements actions/review-pending-deployments-for-run operation.
+	//
+	// Approve or reject pending deployments that are waiting on approval by a required reviewer.
+	//
+	// Required reviewers with read access to the repository contents and deployments can use this
+	// endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// POST /repos/{owner}/{repo}/actions/runs/{run_id}/pending_deployments
+	ActionsReviewPendingDeploymentsForRun(ctx context.Context, req *ActionsReviewPendingDeploymentsForRunReq, params ActionsReviewPendingDeploymentsForRunParams) ([]Deployment, error)
 	// ActionsSetGithubActionsDefaultWorkflowPermissionsOrganization implements actions/set-github-actions-default-workflow-permissions-organization operation.
 	//
 	// Sets the default workflow permissions granted to the `GITHUB_TOKEN` when running workflows in an

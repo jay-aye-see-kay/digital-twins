@@ -417,7 +417,7 @@ func (p Plan) Unexpanded(made RunJobs, place int) bool {
 // on a public repository: in progress with 26 jobs running and none queued, it read
 // queued 66 seconds later, too soon for those 26 to have ended (A22).
 func (p Plan) State(made RunJobs, stop Stop, waits bool) (CheckStatus, CheckConclusion) {
-	var queued, running, ended bool
+	var queued, running, ended, waiting bool
 	pending := waits
 	over := true
 	pj := p.with(made, stop)
@@ -428,6 +428,7 @@ func (p Plan) State(made RunJobs, stop Stop, waits bool) (CheckStatus, CheckConc
 		if run, ok := made[i+1]; ok {
 			queued = queued || run.Status == CheckQueued
 			pending = pending || run.Status == CheckPending
+			waiting = waiting || run.Status == CheckWaiting
 			running = running || run.Status == CheckInProgress
 			ended = ended || !run.Copied && run.Status == CheckCompleted && results[i] != jobSkipped
 		}
@@ -440,6 +441,8 @@ func (p Plan) State(made RunJobs, stop Stop, waits bool) (CheckStatus, CheckConc
 		return CheckQueued, ""
 	case running:
 		return CheckInProgress, ""
+	case waiting: // believed: the description has the status, and not its place among the others
+		return CheckWaiting, ""
 	case pending:
 		return CheckPending, ""
 	case ended:

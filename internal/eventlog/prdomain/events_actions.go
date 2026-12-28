@@ -45,6 +45,10 @@ const (
 	TypeWorkflowEnabled  eventlog.Type = "workflow_enabled"
 )
 
+func actionsEnvironmentPayloads() []eventlog.Payload {
+	return []eventlog.Payload{DeploymentsReviewed{}}
+}
+
 func actionsPayloads() []eventlog.Payload {
 	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}, WorkflowArtifactDeleted{}, JobTokenIssued{}, WorkflowDispatched{}, RepositoryDispatched{}, WorkflowScheduleDue{}, WorkflowSchedulesLeftOut{}, WorkflowRunsDue{}}
 }
@@ -276,7 +280,7 @@ func (p WorkflowRunRequested) checkRun(d *Domain, ev eventlog.Event) error {
 	if err := p.Jobs.check(); err != nil {
 		return err
 	}
-	return p.Jobs.checkEnvironments(a.rs)
+	return p.Jobs.checkEnvironments(a.rs, p.Event)
 }
 
 // triggerAccess is where somebody may trigger a run: whoever can see the repository, and
@@ -597,10 +601,10 @@ func (p CheckRunUpdated) checkJobReport(cs *checkState, run *checkRun, repo stri
 	switch {
 	case twins && p.Conclusion == "": // a pending job's turn has come
 		return nil
-	case !twins && (p.Status == CheckPending || p.Concurrency != ""):
-		return fmt.Errorf("%w: GitHub Actions says itself when a job is pending and in which concurrency group", eventlog.ErrInvalid)
-	case !twins && run.status == CheckPending:
-		return fmt.Errorf("%w: job %d is pending, and no runner gets it before its turn", eventlog.ErrInvalid, p.Run)
+	case !twins && (p.Status == CheckPending || p.Status == CheckWaiting || p.Concurrency != ""):
+		return fmt.Errorf("%w: GitHub Actions says itself when a job is pending or waiting, and in which concurrency group", eventlog.ErrInvalid)
+	case !twins && (run.status == CheckPending || run.status == CheckWaiting):
+		return fmt.Errorf("%w: job %d is %s, and no runner gets it before its turn", eventlog.ErrInvalid, p.Run, run.status)
 	}
 	if err := p.checkReported(run); err != nil {
 		return err

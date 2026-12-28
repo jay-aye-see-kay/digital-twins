@@ -350,7 +350,7 @@ Built: `workflow_run` and `workflow_job`, for an App with Actions: read, and for
 | `workflow_job` | `queued` | The twin queues a job, which is once its needs are done | D, "was created" |
 |  | `in_progress` | The report that gives it its runner. A report of more steps sends nothing | D, "started processing on a runner"; nothing for steps, as there is no action for it (I) |
 |  | `completed` | It has an outcome, `skipped` too | P, "regardless of whether the job was successful"; D has `skipped` among the conclusions |
-|  | `waiting` | Never: it waits for an environment's approval, which isn't modelled |  |
+|  | `waiting` | As a job is made, or its turn comes, and it [waits for its environment](domain-deployments.md#with-a-protection) | D |
 
 - **A `pending` job sends no `workflow_job`**, and `queued` once its turn has come: no action has that status, nor has the `queued` payload's schema (D for the schema; believed, A61). Its `check_run` `created` is sent as it is made. So a runner that takes what is `queued` never takes one too soon. A run that waits is `requested` with the status `pending`, which that payload may have (D). One cancelled before its turn sends `completed`, its jobs too.
 
@@ -1173,7 +1173,7 @@ By name, before anything is recorded, as elsewhere.
 | A run told that [the twin has started](#the-switch) | (twin) |
 | [A dispatch](#what-a-dispatch-is-refused) of a workflow whose file is gone, of a fork's, with a value nobody knows the fate of, or of a run that can't be made | A31, A33, A71; their cards |
 | Reusable workflows, a group of runners, a matrix from another job's output | later |
-| A job whose `environment` has a protection | [not built](domain-deployments.md#a-jobs-environment): the run isn't started |
+| A pull request's run with a job whose `environment` has a policy of refs | [not built](domain-deployments.md#with-a-protection): the run isn't started |
 | [Outputs nobody told](#outputs-of-a-job) that an `if` reads, or an `if` that fails on what a report says | (twin); A44 |
 | Outputs over 1 MB of a job, or 50 MB of a run | A capture (A46) |
 | A second report of a finished job; a report for an attempt that isn't the latest | (twin) |
@@ -1193,7 +1193,7 @@ By name, before anything is recorded, as elsewhere.
 
 ## Later
 
-- **Environments and deployments**: [a domain of its own](domain-deployments.md), with deployments and environments built. A job's `environment:` [makes its deployment](domain-deployments.md#a-jobs-environment); one that has a protection (reviews, wait timers, `waiting` jobs) is designed there, and not built.
+- **Environments and deployments**: [a domain of its own](domain-deployments.md), with deployments and environments built. A job's `environment:` [makes its deployment](domain-deployments.md#a-jobs-environment), and [waits for its reviewers and its timer](domain-deployments.md#with-a-protection).
 - **Approving a run** (`action_required`), of a fork's pull request or of what a job's token did, with the setting that asks for it.
 - **Settings**, but for [a token's defaults](#job-tokens) and what [Actions configuration](actions-config.md) has built: whether Actions is on, for how long [artifacts](#artifacts) and logs are kept, secrets, runners, caches, OIDC. Each is stored and read back; only the first two would change a rule above.
 

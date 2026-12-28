@@ -189,7 +189,7 @@ func (cs *checkState) queueing(s *checkSuite, place int) (CheckStatus, string) {
 	case name != "" && len(cs.groups[fold(name)]) > 0:
 		return CheckPending, name
 	}
-	return CheckQueued, name
+	return cs.gated(s, place), name
 }
 
 // hasSlot says that fewer of a matrix's jobs than may run at once have been let. One that waits
@@ -220,7 +220,12 @@ func (cs *checkState) letting(id int64, s *checkSuite) runStep {
 		}
 		if run.entered {
 			if cs.holds(id, job, j.Concurrency.name()) {
-				return func(repo string) eventlog.Payload { return CheckRunUpdated{Repo: repo, Run: job, Status: CheckQueued} }
+				return func(repo string) eventlog.Payload {
+					if !cs.mayDeploy(s, i+1) {
+						return CheckRunUpdated{Repo: repo, Run: job, Conclusion: ConclusionFailure}
+					}
+					return CheckRunUpdated{Repo: repo, Run: job, Status: cs.gated(s, i+1)}
+				}
 			}
 			continue
 		}
@@ -229,6 +234,9 @@ func (cs *checkState) letting(id int64, s *checkSuite) runStep {
 		}
 		return func(repo string) eventlog.Payload {
 			status, group := cs.queueing(s, i+1)
+			if status != CheckPending && !cs.mayDeploy(s, i+1) {
+				return CheckRunUpdated{Repo: repo, Run: job, Conclusion: ConclusionFailure}
+			}
 			return CheckRunUpdated{Repo: repo, Run: job, Status: status, Concurrency: group}
 		}
 	}

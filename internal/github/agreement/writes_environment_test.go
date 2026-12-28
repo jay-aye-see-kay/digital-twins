@@ -107,3 +107,46 @@ func TestEnvironmentWritesReadBack(t *testing.T) { //nolint:funlen // the life o
 		agrees(i+1, -1)
 	}
 }
+
+// TestDeploymentReviewsReadBack (card 393): a job that waits for its environment's
+// reviewer is approved over REST, in each REST version, and what waits and the reviews
+// there were read back as the review left them, to every viewer alike. GraphQL has
+// neither yet.
+func TestDeploymentReviewsReadBack(t *testing.T) {
+	t.Parallel()
+	w := newRefWriter(t)
+	w.en.prepareRESTVersions()
+	repo := "/repos/" + world.RepoAPI
+	owner := obj(w.cl.get(w.owen, "/users/owen").body)
+	if r := w.cl.send(http.MethodPut, repo+"/environments/gate", w.owen.Token, "", fmt.Sprintf(`{"reviewers":[{"type":"User","id":%.0f}]}`, num(owner["id"]))); r.status != http.StatusOK {
+		t.Fatalf("the environment: %d %s", r.status, r.raw)
+	}
+	env := num(obj(w.cl.get(w.owen, repo+"/environments/gate").body)["id"])
+	main := str(obj(obj(w.cl.get(w.owen, repo+"/git/ref/heads/main").body)["object"])["sha"])
+	for i, version := range []string{"2022-11-28", "2026-03-10"} {
+		w.en.appendEvents(fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":".github/workflows/gate%d.yml","name":"Gate","event":"workflow_dispatch","sha":%q,"branch":"main","title":"Gate","jobs":[{"key":"ship","name":"ship","labels":["x"],"environment":{"name":"gate"}}]}}`, world.RepoAPI, i, main))
+		runs := list(obj(w.cl.get(w.owen, fmt.Sprintf("%s/actions/workflows/gate%d.yml/runs", repo, i)).body)["workflow_runs"])
+		if len(runs) != 1 || obj(runs[0])["status"] != "waiting" {
+			t.Fatalf("the run that waits: %v", runs)
+		}
+		run := fmt.Sprintf("%s/actions/runs/%.0f", repo, num(obj(runs[0])["id"]))
+		same := func(path string, want int) {
+			t.Helper()
+			for _, login := range []string{"owen", "alice", "dana", "erin", ""} {
+				if got := list(w.cl.get(viewerNamed(login), run+path).body); len(got) != want {
+					t.Errorf("%s as %q: %v, want %d", path, login, got, want)
+				}
+			}
+		}
+		same("/pending_deployments", 1)
+		same("/approvals", 0)
+		if r := w.cl.send(http.MethodPost, run+"/pending_deployments", w.owen.Token, version, fmt.Sprintf(`{"environment_ids":[%.0f],"state":"approved","comment":"go"}`, env)); r.status != http.StatusOK || len(list(r.body)) != 1 {
+			t.Fatalf("the review: %d %s", r.status, r.raw)
+		}
+		same("/pending_deployments", 0)
+		same("/approvals", 1)
+		if got := obj(w.cl.get(w.owen, run).body)["status"]; got != "queued" {
+			t.Errorf("the run once approved: %v", got)
+		}
+	}
+}

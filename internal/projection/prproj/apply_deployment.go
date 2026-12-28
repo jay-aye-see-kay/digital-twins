@@ -52,7 +52,7 @@ func deploymentTables() []string {
 		-- id is the sequence of the deployment_status_created
 		id INTEGER PRIMARY KEY,
 		deployment_id INTEGER NOT NULL REFERENCES deployments (id) ON DELETE CASCADE,
-		state TEXT NOT NULL CHECK (state IN ('error', 'failure', 'inactive', 'in_progress', 'queued', 'pending', 'success')),
+		state TEXT NOT NULL CHECK (state IN ('error', 'failure', 'inactive', 'in_progress', 'queued', 'pending', 'success', 'waiting')), -- waiting is a job's alone
 		description TEXT,
 		-- environment is the deployment's from this status on
 		environment TEXT NOT NULL,
@@ -240,7 +240,7 @@ func DeploymentState(d Deployment) string {
 		if d.Lapsed {
 			return "ABANDONED"
 		}
-	case prdomain.DeploymentError, prdomain.DeploymentFailure, prdomain.DeploymentInProgress, prdomain.DeploymentQueued:
+	case prdomain.DeploymentError, prdomain.DeploymentFailure, prdomain.DeploymentInProgress, prdomain.DeploymentQueued, prdomain.DeploymentWaiting:
 	}
 	return strings.ToUpper(string(state))
 }

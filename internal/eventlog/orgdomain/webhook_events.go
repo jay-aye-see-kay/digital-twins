@@ -50,6 +50,7 @@ func WebhookEvents() []WebhookEvent {
 		{Name: "create", Permission: contents},
 		{Name: "delete", Permission: contents},
 		{Name: "deployment", Permission: deployments},
+		{Name: "deployment_review", Permission: deployments},
 		{Name: "deployment_status", Permission: deployments},
 		{Name: "fork", Permission: contents},
 		{Name: "installation", Unsubscribable: true},

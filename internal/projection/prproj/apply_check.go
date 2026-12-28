@@ -68,7 +68,9 @@ func checkTables() []string { //nolint:funlen // tables
 		-- reads them, and what they decide the domain does
 		outputs TEXT,
 		-- as the events left it; completed exactly when it has a conclusion
-		status TEXT NOT NULL CHECK (status IN ('queued', 'in_progress', 'completed', 'pending')), -- pending is a job's alone
+		status TEXT NOT NULL CHECK (status IN ('queued', 'in_progress', 'completed', 'pending', 'waiting')), -- pending and waiting are a job's alone
+		-- waiting_since is when a job began to wait for its environment, NULL once it doesn't
+		waiting_since TEXT,
 		conclusion TEXT CHECK (conclusion IN ('action_required', 'cancelled', 'failure', 'neutral', 'success', 'skipped', 'timed_out')),
 		started_at TEXT,
 		completed_at TEXT,
@@ -170,8 +172,9 @@ func applyCheckRunCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 		}
 	}
 	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, unexpanded, status, conclusion,
-		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at, maker)
-		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?3 AND ?7 IS NOT NULL), ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, (SELECT job FROM check_runs WHERE id = ?20))`,
+		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at, maker, waiting_since)
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?3 AND ?7 IS NOT NULL), ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, (SELECT job FROM check_runs WHERE id = ?20),
+			CASE WHEN ?9 = 'waiting' THEN ?18 END)`,
 		ev.Seq, repo, suite, app, p.HeadSHA, p.Name, job, b2i(unexpanded), string(status), null(string(conclusion)),
 		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev), stale, ev.Job); err != nil {
 		return err
@@ -234,6 +237,16 @@ func annotate(ctx context.Context, tx *sql.Tx, seq, run int64, out *prdomain.Che
 	return execOne(ctx, tx, `UPDATE check_runs SET annotations_count = ? WHERE id = ?`, n+len(out.Annotations), run)
 }
 
+// waitingSince sets when a job began to wait for its environment, as an update says it
+// waits, and clears it as one says it no longer does.
+func waitingSince(set map[string]any, was string, p prdomain.CheckRunUpdated, ev eventlog.Event) {
+	if p.Status == prdomain.CheckWaiting {
+		set["waiting_since"] = ts(ev)
+	} else if was == string(prdomain.CheckWaiting) && (p.Status != "" || p.Conclusion != "") {
+		set["waiting_since"] = nil
+	}
+}
+
 // applyCheckRunUpdated changes the fields an update gives. A conclusion
 // completes the run; completed_at, when not given, is the time it completed
 // (believed), kept if it had already.
@@ -250,6 +263,7 @@ func applyCheckRunUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 	if p.Status != "" {
 		set["status"] = string(p.Status)
 	}
+	waitingSince(set, status, p, ev)
 	if p.Conclusion != "" {
 		set["status"], set["conclusion"] = string(prdomain.CheckCompleted), string(p.Conclusion)
 		if status != string(prdomain.CheckCompleted) {

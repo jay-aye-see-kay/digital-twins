@@ -208,7 +208,7 @@ func TestActionsJobReport(t *testing.T) { //nolint:funlen // one table
 		{"skipped", nil, up{Conclusion: prdomain.ConclusionSkipped}, eventlog.ErrInvalid},
 		{"neutral", []up{start}, up{Conclusion: prdomain.ConclusionNeutral}, prdomain.ErrCheckUnmodelled},
 		{"action required", []up{start}, up{Conclusion: prdomain.ConclusionActionRequired}, prdomain.ErrCheckUnmodelled},
-		{"waiting", nil, up{Status: prdomain.CheckWaiting}, prdomain.ErrCheckUnmodelled},
+		{"waiting", nil, up{Status: prdomain.CheckWaiting}, eventlog.ErrInvalid},
 		{"steps out of order", []up{start}, up{Steps: step(func(s *prdomain.CheckStep) { s.Number = 2 })}, eventlog.ErrInvalid},
 		{"a step completed with no conclusion", []up{start}, up{Steps: step(func(s *prdomain.CheckStep) { s.Conclusion = "" })}, eventlog.ErrInvalid},
 		{"a step completed before it started", []up{start}, up{Steps: step(func(s *prdomain.CheckStep) { s.StartedAt, s.CompletedAt = &later, &at })}, eventlog.ErrInvalid},

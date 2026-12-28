@@ -610,6 +610,21 @@ func encodeActionsGetOrgVariableResponse(response *OrganizationActionsVariable, 
 	return nil
 }
 
+func encodeActionsGetPendingDeploymentsForRunResponse(response jx.Raw, w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+
+	e := new(jx.Encoder)
+	if len(response) != 0 {
+		e.Raw(response)
+	}
+	if _, err := e.WriteTo(w); err != nil {
+		return errors.Wrap(err, "write")
+	}
+
+	return nil
+}
+
 func encodeActionsGetRepoPublicKeyResponse(response *ActionsPublicKey, w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(200)
@@ -642,6 +657,23 @@ func encodeActionsGetRepoVariableResponse(response *ActionsVariable, w http.Resp
 
 	e := new(jx.Encoder)
 	response.Encode(e)
+	if _, err := e.WriteTo(w); err != nil {
+		return errors.Wrap(err, "write")
+	}
+
+	return nil
+}
+
+func encodeActionsGetReviewsForRunResponse(response []EnvironmentApprovals, w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+
+	e := new(jx.Encoder)
+	e.ArrStart()
+	for _, elem := range response {
+		elem.Encode(e)
+	}
+	e.ArrEnd()
 	if _, err := e.WriteTo(w); err != nil {
 		return errors.Wrap(err, "write")
 	}
@@ -1399,6 +1431,23 @@ func encodeActionsRemoveSelectedRepoFromOrgVariableResponse(response ActionsRemo
 	default:
 		return errors.Errorf("unexpected response type: %T", response)
 	}
+}
+
+func encodeActionsReviewPendingDeploymentsForRunResponse(response []Deployment, w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+
+	e := new(jx.Encoder)
+	e.ArrStart()
+	for _, elem := range response {
+		elem.Encode(e)
+	}
+	e.ArrEnd()
+	if _, err := e.WriteTo(w); err != nil {
+		return errors.Wrap(err, "write")
+	}
+
+	return nil
 }
 
 func encodeActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationResponse(response *ActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationNoContent, w http.ResponseWriter) error {

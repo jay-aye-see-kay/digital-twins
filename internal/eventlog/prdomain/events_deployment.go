@@ -59,6 +59,9 @@ const (
 	DeploymentQueued     DeploymentStatusState = "queued"
 	DeploymentPending    DeploymentStatusState = "pending"
 	DeploymentSuccess    DeploymentStatusState = "success"
+	// DeploymentWaiting is of a job's deployment while the job waits for its environment:
+	// the twin's to say, and nobody else's (REST's enum hasn't got it).
+	DeploymentWaiting DeploymentStatusState = "waiting"
 )
 
 // Deployment refusals, each beside the eventlog sentinel that classifies it.
@@ -365,6 +368,10 @@ func (p DeploymentCreated) apply(d *Domain, ev eventlog.Event) {
 func (p DeploymentStatusCreated) check(d *Domain, ev eventlog.Event) error {
 	switch p.State {
 	case DeploymentError, DeploymentFailure, DeploymentInactive, DeploymentInProgress, DeploymentQueued, DeploymentPending, DeploymentSuccess:
+	case DeploymentWaiting:
+		if !d.isOwnStatus(p, ev) {
+			return fmt.Errorf("%w: %w %q is GitHub Actions' to say, of a job that waits", eventlog.ErrInvalid, errDeploymentState, p.State)
+		}
 	default:
 		return fmt.Errorf("%w: %w %q", eventlog.ErrInvalid, errDeploymentState, p.State)
 	}
@@ -493,7 +500,7 @@ func (rs *repoState) deletable(dep *deployment) error {
 			return unmodelledDeployment("deleting an active deployment that is the only one of its environment and not of its repository")
 		}
 		return fmt.Errorf("%w: %w: deployment %d", eventlog.ErrInvalid, ErrDeploymentActive, dep.id)
-	case DeploymentError, DeploymentFailure, DeploymentInactive, DeploymentInProgress, DeploymentQueued, DeploymentPending:
+	case DeploymentError, DeploymentFailure, DeploymentInactive, DeploymentInProgress, DeploymentQueued, DeploymentPending, DeploymentWaiting:
 	}
 	return nil
 }
