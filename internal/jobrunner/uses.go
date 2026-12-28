@@ -46,11 +46,21 @@ func (j *running) use(ctx context.Context, s *ranStep, step fileStep, u used) er
 	}
 	fmt.Fprintln(&s.log, "##[endgroup]")
 	a, err := j.fetch(ctx, string(step.Uses))
-	switch {
-	case errors.Is(err, errNoAction) && strings.EqualFold(strings.Split(string(step.Uses), "@")[0], "actions/checkout"):
-		fmt.Fprintf(&s.log, "The runner's own checkout, in place of %s (docs/actions-runner.md#uses)\n", step.Uses)
-		return j.checkout(ctx, s, with, u.scope, u.environ)
-	case err != nil:
+	if errors.Is(err, errNoAction) { // the runner's own, where the twin hasn't the action
+		const own = "The runner's own %s, in place of %s (docs/actions-runner.md#uses)\n"
+		switch name, _, _ := strings.Cut(strings.ToLower(string(step.Uses)), "@"); name {
+		case "actions/checkout":
+			fmt.Fprintf(&s.log, own, "checkout", step.Uses)
+			return j.checkout(ctx, s, with, u.scope, u.environ)
+		case "actions/upload-artifact":
+			fmt.Fprintf(&s.log, own, "upload", step.Uses)
+			return j.upload(ctx, s, with, u)
+		case "actions/download-artifact":
+			fmt.Fprintf(&s.log, own, "download", step.Uses)
+			return j.download(ctx, s, with, u)
+		}
+	}
+	if err != nil {
 		return err
 	}
 	return j.act(ctx, s, step, a, with, u)

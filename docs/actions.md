@@ -540,7 +540,7 @@ Built: the five operations, over REST in both versions ([`service_actions_artifa
 | `POST /_twin/actions/artifacts?job=292&name=junit`, its body the zip, up to 32 MB | Any files, while the job runs. It answers with the artifact's `id` and `digest`, and appends a report with nothing else in it |
 | `"zip": {"digest", "size"}` in the report, in place of `files`, of a zip put in [the blob store](packages.md#the-blob-store) | Any size. One of 64 KiB or less has its bytes in the event, as `data` in base64 |
 
-With `retention_days` in each. A story has [`.Artifacts(…)`](base-world.md#the-story-builder). Several reports of one job add up, and the one that ends it may have some: so a harness that reports once gives everything in that call. A job that no runner has, or that is over, leaves none.
+With `retention_days` in each. A story has [`.Artifacts(…)`](base-world.md#the-story-builder). **A job's runner is told what its run's jobs left** (twin) by `GET /_twin/actions/artifacts?job=292`: `{"artifacts": […]}`, the newest first, each with `id`, `name`, `size_in_bytes`, `digest`, `expired` and, with a blob store, `archive_download_url`, a link as [a download's](#artifacts) that needs no credential. GitHub tells a runner so in its own protocol, whatever the job's token may read; [the runner beside the twin](actions-runner.md#artifacts-between-jobs) downloads by it. Several reports of one job add up, and the one that ends it may have some: so a harness that reports once gives everything in that call. A job that no runner has, or that is over, leaves none.
 
 | Rule | How sure |
 | --- | --- |
