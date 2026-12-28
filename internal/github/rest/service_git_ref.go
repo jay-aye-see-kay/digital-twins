@@ -314,7 +314,9 @@ func (s *service) GitDeleteRef(ctx context.Context, params oas.GitDeleteRefParam
 		return nil, fmt.Errorf("ref delete: %w", err)
 	}
 	err = s.command(x, v, p, refusals{
-		cases:      append(x.protectedChange(http.StatusUnprocessableEntity, ""), x.refUnmodelled()),
+		cases: append(x.protectedChange(http.StatusUnprocessableEntity, ""), x.refUnmodelled(),
+			// The tag of a published release (docs/domain-releases.md).
+			refusalCase{err: prdomain.ErrReleaseUnmodelled, detail: func(err error) error { return x.notImplemented(prdomain.ReleaseCase(err)) }}),
 		notAllowed: x.notFound,
 		reference:  missing,
 	})

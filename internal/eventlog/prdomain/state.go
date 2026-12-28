@@ -98,6 +98,8 @@ type repoState struct {
 	// check is the repository's check runs and suites (card 140), nil
 	// until the first.
 	check *checkState
+	// releases are its releases (events_release.go), nil until the first.
+	releases *releaseState
 }
 
 type label struct{ name string }
@@ -409,6 +411,8 @@ func (*Domain) Payloads() []eventlog.Payload {
 		checkPayloads(),
 		checkSuitePayloads(),
 		issueLinksPayloads(),
+		releasePayloads(),
+		releaseAssetPayloads(),
 	)
 }
 
@@ -417,6 +421,9 @@ func (d *Domain) Check(ev eventlog.Event) error {
 	p, ok := ev.Payload.(payload)
 	if !ok {
 		return fmt.Errorf("%w: %T is not a pull request event", eventlog.ErrInvalid, ev.Payload)
+	}
+	if dl, ok := p.(ReleaseAssetDownloaded); ok {
+		return dl.check(d, ev) // the one event that nobody is known to have caused
 	}
 	if ev.Actor == orgdomain.HarnessActor {
 		// Every event here is something an account does, GitHub's own included

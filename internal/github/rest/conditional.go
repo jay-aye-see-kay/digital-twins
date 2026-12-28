@@ -99,6 +99,25 @@ func (c *captured) created(r *http.Request, x *exchange) {
 	}
 }
 
+// found sets the headers of a 302 that an operation asked for, and says whether
+// it did.
+func found(h http.Header, x *exchange) bool {
+	switch {
+	case !x.expires.IsZero():
+		// An archive's redirect: HTML, public, expiring as it is sent
+		// (captured: git-rest 290 and 291).
+		h.Set("Content-Type", "text/html;charset=utf-8")
+		h.Set("Cache-Control", "public, must-revalidate, max-age=0")
+		h.Set("Expires", x.expires.UTC().Format(http.TimeFormat))
+	case x.location != "":
+		// A release asset's redirect to its bytes (service_release_asset.go).
+		h.Set("Location", x.location)
+	default:
+		return false
+	}
+	return true
+}
+
 func (c *captured) finish(r *http.Request, x *exchange, m *budget.Meter) bool {
 	h := c.header
 	if x.pollInterval > 0 {
@@ -126,12 +145,7 @@ func (c *captured) finish(r *http.Request, x *exchange, m *budget.Meter) bool {
 		h.Set("Location", x.location)
 		return false
 	}
-	if c.status == http.StatusFound && !x.expires.IsZero() {
-		// An archive's redirect: HTML, public, expiring as it is sent
-		// (captured: git-rest 290 and 291).
-		h.Set("Content-Type", "text/html;charset=utf-8")
-		h.Set("Cache-Control", "public, must-revalidate, max-age=0")
-		h.Set("Expires", x.expires.UTC().Format(http.TimeFormat))
+	if c.status == http.StatusFound && found(h, x) {
 		return false
 	}
 	if searchOp(x.op.id) {

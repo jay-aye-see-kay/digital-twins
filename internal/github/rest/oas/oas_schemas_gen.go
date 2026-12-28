@@ -8368,10 +8368,13 @@ func (*BasicError) reposAddCollaboratorRes()                        {}
 func (*BasicError) reposCreateCommitSignatureProtectionRes()        {}
 func (*BasicError) reposCreateDispatchEventRes()                    {}
 func (*BasicError) reposCreateInOrgRes()                            {}
+func (*BasicError) reposCreateReleaseRes()                          {}
 func (*BasicError) reposDeleteAdminBranchProtectionRes()            {}
 func (*BasicError) reposDeleteBranchProtectionRes()                 {}
 func (*BasicError) reposDeleteCommitSignatureProtectionRes()        {}
 func (*BasicError) reposDeletePullRequestReviewProtectionRes()      {}
+func (*BasicError) reposDeleteReleaseAssetRes()                     {}
+func (*BasicError) reposDeleteReleaseRes()                          {}
 func (*BasicError) reposDeleteWebhookRes()                          {}
 func (*BasicError) reposGetAccessRestrictionsRes()                  {}
 func (*BasicError) reposGetAllStatusCheckContextsRes()              {}
@@ -8381,8 +8384,11 @@ func (*BasicError) reposGetBranchProtectionRes()                    {}
 func (*BasicError) reposGetCollaboratorPermissionLevelRes()         {}
 func (*BasicError) reposGetCombinedStatusForRefRes()                {}
 func (*BasicError) reposGetCommitSignatureProtectionRes()           {}
+func (*BasicError) reposGetLatestReleaseRes()                       {}
 func (*BasicError) reposGetReadmeInDirectoryRes()                   {}
 func (*BasicError) reposGetReadmeRes()                              {}
+func (*BasicError) reposGetReleaseAssetRes()                        {}
+func (*BasicError) reposGetReleaseByTagRes()                        {}
 func (*BasicError) reposGetStatusChecksProtectionRes()              {}
 func (*BasicError) reposGetTeamsWithAccessToProtectedBranchRes()    {}
 func (*BasicError) reposGetUsersWithAccessToProtectedBranchRes()    {}
@@ -8395,6 +8401,7 @@ func (*BasicError) reposListCommitStatusesForRefRes()               {}
 func (*BasicError) reposListForksRes()                              {}
 func (*BasicError) reposListIssueTypesRes()                         {}
 func (*BasicError) reposListPullRequestsAssociatedWithCommitRes()   {}
+func (*BasicError) reposListReleasesRes()                           {}
 func (*BasicError) reposListTeamsRes()                              {}
 func (*BasicError) reposListWebhookDeliveriesRes()                  {}
 func (*BasicError) reposListWebhooksRes()                           {}
@@ -8406,6 +8413,7 @@ func (*BasicError) reposRemoveStatusCheckContextsRes()              {}
 func (*BasicError) reposReplaceAllTopicsRes()                       {}
 func (*BasicError) reposSetStatusCheckContextsRes()                 {}
 func (*BasicError) reposTestPushWebhookRes()                        {}
+func (*BasicError) reposUpdateReleaseRes()                          {}
 func (*BasicError) reposUpdateStatusCheckProtectionRes()            {}
 func (*BasicError) reposUpdateWebhookRes()                          {}
 func (*BasicError) teamsCreateRes()                                 {}
@@ -14307,7 +14315,8 @@ func (s *FileCommitContentLinks) SetHTML(val OptString) {
 // Ref: #/components/responses/found
 type Found struct{}
 
-func (*Found) reposGetContentRes() {}
+func (*Found) reposGetContentRes()      {}
+func (*Found) reposGetReleaseAssetRes() {}
 
 // Full Repository.
 // Ref: #/components/schemas/full-repository
@@ -45415,6 +45424,52 @@ func (o OptReposCreateOrUpdateFileContentsReqCommitter) Or(d ReposCreateOrUpdate
 	return d
 }
 
+// NewOptReposCreateReleaseReqMakeLatest returns new OptReposCreateReleaseReqMakeLatest with value set to v.
+func NewOptReposCreateReleaseReqMakeLatest(v ReposCreateReleaseReqMakeLatest) OptReposCreateReleaseReqMakeLatest {
+	return OptReposCreateReleaseReqMakeLatest{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposCreateReleaseReqMakeLatest is optional ReposCreateReleaseReqMakeLatest.
+type OptReposCreateReleaseReqMakeLatest struct {
+	Value ReposCreateReleaseReqMakeLatest
+	Set   bool
+}
+
+// IsSet returns true if OptReposCreateReleaseReqMakeLatest was set.
+func (o OptReposCreateReleaseReqMakeLatest) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposCreateReleaseReqMakeLatest) Reset() {
+	var v ReposCreateReleaseReqMakeLatest
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposCreateReleaseReqMakeLatest) SetTo(v ReposCreateReleaseReqMakeLatest) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposCreateReleaseReqMakeLatest) Get() (v ReposCreateReleaseReqMakeLatest, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposCreateReleaseReqMakeLatest) Or(d ReposCreateReleaseReqMakeLatest) ReposCreateReleaseReqMakeLatest {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptReposCreateUsingTemplateReqCustomProperties returns new OptReposCreateUsingTemplateReqCustomProperties with value set to v.
 func NewOptReposCreateUsingTemplateReqCustomProperties(v ReposCreateUsingTemplateReqCustomProperties) OptReposCreateUsingTemplateReqCustomProperties {
 	return OptReposCreateUsingTemplateReqCustomProperties{
@@ -45921,6 +45976,144 @@ func (o OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) Get()
 
 // Or returns value if set, or given parameter if does not.
 func (o OptReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) Or(d ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposUpdateReleaseAssetReq returns new OptReposUpdateReleaseAssetReq with value set to v.
+func NewOptReposUpdateReleaseAssetReq(v ReposUpdateReleaseAssetReq) OptReposUpdateReleaseAssetReq {
+	return OptReposUpdateReleaseAssetReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdateReleaseAssetReq is optional ReposUpdateReleaseAssetReq.
+type OptReposUpdateReleaseAssetReq struct {
+	Value ReposUpdateReleaseAssetReq
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdateReleaseAssetReq was set.
+func (o OptReposUpdateReleaseAssetReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposUpdateReleaseAssetReq) Reset() {
+	var v ReposUpdateReleaseAssetReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdateReleaseAssetReq) SetTo(v ReposUpdateReleaseAssetReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdateReleaseAssetReq) Get() (v ReposUpdateReleaseAssetReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdateReleaseAssetReq) Or(d ReposUpdateReleaseAssetReq) ReposUpdateReleaseAssetReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposUpdateReleaseReq returns new OptReposUpdateReleaseReq with value set to v.
+func NewOptReposUpdateReleaseReq(v ReposUpdateReleaseReq) OptReposUpdateReleaseReq {
+	return OptReposUpdateReleaseReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdateReleaseReq is optional ReposUpdateReleaseReq.
+type OptReposUpdateReleaseReq struct {
+	Value ReposUpdateReleaseReq
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdateReleaseReq was set.
+func (o OptReposUpdateReleaseReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposUpdateReleaseReq) Reset() {
+	var v ReposUpdateReleaseReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdateReleaseReq) SetTo(v ReposUpdateReleaseReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdateReleaseReq) Get() (v ReposUpdateReleaseReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdateReleaseReq) Or(d ReposUpdateReleaseReq) ReposUpdateReleaseReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposUpdateReleaseReqMakeLatest returns new OptReposUpdateReleaseReqMakeLatest with value set to v.
+func NewOptReposUpdateReleaseReqMakeLatest(v ReposUpdateReleaseReqMakeLatest) OptReposUpdateReleaseReqMakeLatest {
+	return OptReposUpdateReleaseReqMakeLatest{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdateReleaseReqMakeLatest is optional ReposUpdateReleaseReqMakeLatest.
+type OptReposUpdateReleaseReqMakeLatest struct {
+	Value ReposUpdateReleaseReqMakeLatest
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdateReleaseReqMakeLatest was set.
+func (o OptReposUpdateReleaseReqMakeLatest) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposUpdateReleaseReqMakeLatest) Reset() {
+	var v ReposUpdateReleaseReqMakeLatest
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdateReleaseReqMakeLatest) SetTo(v ReposUpdateReleaseReqMakeLatest) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdateReleaseReqMakeLatest) Get() (v ReposUpdateReleaseReqMakeLatest, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdateReleaseReqMakeLatest) Or(d ReposUpdateReleaseReqMakeLatest) ReposUpdateReleaseReqMakeLatest {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -59521,6 +59714,463 @@ func (s *ReferencedWorkflow) SetRef(val OptString) {
 	s.Ref = val
 }
 
+// A release.
+// Ref: #/components/schemas/release
+type Release struct {
+	URL        string    `json:"url"`
+	HTMLURL    string    `json:"html_url"`
+	AssetsURL  string    `json:"assets_url"`
+	UploadURL  string    `json:"upload_url"`
+	TarballURL NilString `json:"tarball_url"`
+	ZipballURL NilString `json:"zipball_url"`
+	ID         int       `json:"id"`
+	NodeID     string    `json:"node_id"`
+	// The name of the tag.
+	TagName string `json:"tag_name"`
+	// Specifies the commitish value that determines where the Git tag is created from.
+	TargetCommitish string       `json:"target_commitish"`
+	Name            NilString    `json:"name"`
+	Body            OptNilString `json:"body"`
+	// True to create a draft (unpublished) release, false to create a published one.
+	Draft bool `json:"draft"`
+	// Whether to identify the release as a prerelease or a full release.
+	Prerelease  bool           `json:"prerelease"`
+	CreatedAt   time.Time      `json:"created_at"`
+	PublishedAt NilDateTime    `json:"published_at"`
+	UpdatedAt   OptNilDateTime `json:"updated_at"`
+	Author      SimpleUser     `json:"author"`
+	Assets      []ReleaseAsset `json:"assets"`
+}
+
+// GetURL returns the value of URL.
+func (s *Release) GetURL() string {
+	return s.URL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *Release) GetHTMLURL() string {
+	return s.HTMLURL
+}
+
+// GetAssetsURL returns the value of AssetsURL.
+func (s *Release) GetAssetsURL() string {
+	return s.AssetsURL
+}
+
+// GetUploadURL returns the value of UploadURL.
+func (s *Release) GetUploadURL() string {
+	return s.UploadURL
+}
+
+// GetTarballURL returns the value of TarballURL.
+func (s *Release) GetTarballURL() NilString {
+	return s.TarballURL
+}
+
+// GetZipballURL returns the value of ZipballURL.
+func (s *Release) GetZipballURL() NilString {
+	return s.ZipballURL
+}
+
+// GetID returns the value of ID.
+func (s *Release) GetID() int {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *Release) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetTagName returns the value of TagName.
+func (s *Release) GetTagName() string {
+	return s.TagName
+}
+
+// GetTargetCommitish returns the value of TargetCommitish.
+func (s *Release) GetTargetCommitish() string {
+	return s.TargetCommitish
+}
+
+// GetName returns the value of Name.
+func (s *Release) GetName() NilString {
+	return s.Name
+}
+
+// GetBody returns the value of Body.
+func (s *Release) GetBody() OptNilString {
+	return s.Body
+}
+
+// GetDraft returns the value of Draft.
+func (s *Release) GetDraft() bool {
+	return s.Draft
+}
+
+// GetPrerelease returns the value of Prerelease.
+func (s *Release) GetPrerelease() bool {
+	return s.Prerelease
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Release) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetPublishedAt returns the value of PublishedAt.
+func (s *Release) GetPublishedAt() NilDateTime {
+	return s.PublishedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *Release) GetUpdatedAt() OptNilDateTime {
+	return s.UpdatedAt
+}
+
+// GetAuthor returns the value of Author.
+func (s *Release) GetAuthor() SimpleUser {
+	return s.Author
+}
+
+// GetAssets returns the value of Assets.
+func (s *Release) GetAssets() []ReleaseAsset {
+	return s.Assets
+}
+
+// SetURL sets the value of URL.
+func (s *Release) SetURL(val string) {
+	s.URL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *Release) SetHTMLURL(val string) {
+	s.HTMLURL = val
+}
+
+// SetAssetsURL sets the value of AssetsURL.
+func (s *Release) SetAssetsURL(val string) {
+	s.AssetsURL = val
+}
+
+// SetUploadURL sets the value of UploadURL.
+func (s *Release) SetUploadURL(val string) {
+	s.UploadURL = val
+}
+
+// SetTarballURL sets the value of TarballURL.
+func (s *Release) SetTarballURL(val NilString) {
+	s.TarballURL = val
+}
+
+// SetZipballURL sets the value of ZipballURL.
+func (s *Release) SetZipballURL(val NilString) {
+	s.ZipballURL = val
+}
+
+// SetID sets the value of ID.
+func (s *Release) SetID(val int) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *Release) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetTagName sets the value of TagName.
+func (s *Release) SetTagName(val string) {
+	s.TagName = val
+}
+
+// SetTargetCommitish sets the value of TargetCommitish.
+func (s *Release) SetTargetCommitish(val string) {
+	s.TargetCommitish = val
+}
+
+// SetName sets the value of Name.
+func (s *Release) SetName(val NilString) {
+	s.Name = val
+}
+
+// SetBody sets the value of Body.
+func (s *Release) SetBody(val OptNilString) {
+	s.Body = val
+}
+
+// SetDraft sets the value of Draft.
+func (s *Release) SetDraft(val bool) {
+	s.Draft = val
+}
+
+// SetPrerelease sets the value of Prerelease.
+func (s *Release) SetPrerelease(val bool) {
+	s.Prerelease = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Release) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetPublishedAt sets the value of PublishedAt.
+func (s *Release) SetPublishedAt(val NilDateTime) {
+	s.PublishedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *Release) SetUpdatedAt(val OptNilDateTime) {
+	s.UpdatedAt = val
+}
+
+// SetAuthor sets the value of Author.
+func (s *Release) SetAuthor(val SimpleUser) {
+	s.Author = val
+}
+
+// SetAssets sets the value of Assets.
+func (s *Release) SetAssets(val []ReleaseAsset) {
+	s.Assets = val
+}
+
+func (*Release) reposGetLatestReleaseRes() {}
+func (*Release) reposGetReleaseByTagRes()  {}
+func (*Release) reposGetReleaseRes()       {}
+func (*Release) reposUpdateReleaseRes()    {}
+
+// Data related to a release.
+// Ref: #/components/schemas/release-asset
+type ReleaseAsset struct {
+	URL                string `json:"url"`
+	BrowserDownloadURL string `json:"browser_download_url"`
+	ID                 int    `json:"id"`
+	NodeID             string `json:"node_id"`
+	// The file name of the asset.
+	Name  string    `json:"name"`
+	Label NilString `json:"label"`
+	// State of the release asset.
+	State         ReleaseAssetState     `json:"state"`
+	ContentType   string                `json:"content_type"`
+	Size          int                   `json:"size"`
+	Digest        NilString             `json:"digest"`
+	DownloadCount int                   `json:"download_count"`
+	CreatedAt     time.Time             `json:"created_at"`
+	UpdatedAt     time.Time             `json:"updated_at"`
+	Uploader      NilNullableSimpleUser `json:"uploader"`
+}
+
+// GetURL returns the value of URL.
+func (s *ReleaseAsset) GetURL() string {
+	return s.URL
+}
+
+// GetBrowserDownloadURL returns the value of BrowserDownloadURL.
+func (s *ReleaseAsset) GetBrowserDownloadURL() string {
+	return s.BrowserDownloadURL
+}
+
+// GetID returns the value of ID.
+func (s *ReleaseAsset) GetID() int {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *ReleaseAsset) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetName returns the value of Name.
+func (s *ReleaseAsset) GetName() string {
+	return s.Name
+}
+
+// GetLabel returns the value of Label.
+func (s *ReleaseAsset) GetLabel() NilString {
+	return s.Label
+}
+
+// GetState returns the value of State.
+func (s *ReleaseAsset) GetState() ReleaseAssetState {
+	return s.State
+}
+
+// GetContentType returns the value of ContentType.
+func (s *ReleaseAsset) GetContentType() string {
+	return s.ContentType
+}
+
+// GetSize returns the value of Size.
+func (s *ReleaseAsset) GetSize() int {
+	return s.Size
+}
+
+// GetDigest returns the value of Digest.
+func (s *ReleaseAsset) GetDigest() NilString {
+	return s.Digest
+}
+
+// GetDownloadCount returns the value of DownloadCount.
+func (s *ReleaseAsset) GetDownloadCount() int {
+	return s.DownloadCount
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *ReleaseAsset) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *ReleaseAsset) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUploader returns the value of Uploader.
+func (s *ReleaseAsset) GetUploader() NilNullableSimpleUser {
+	return s.Uploader
+}
+
+// SetURL sets the value of URL.
+func (s *ReleaseAsset) SetURL(val string) {
+	s.URL = val
+}
+
+// SetBrowserDownloadURL sets the value of BrowserDownloadURL.
+func (s *ReleaseAsset) SetBrowserDownloadURL(val string) {
+	s.BrowserDownloadURL = val
+}
+
+// SetID sets the value of ID.
+func (s *ReleaseAsset) SetID(val int) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *ReleaseAsset) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetName sets the value of Name.
+func (s *ReleaseAsset) SetName(val string) {
+	s.Name = val
+}
+
+// SetLabel sets the value of Label.
+func (s *ReleaseAsset) SetLabel(val NilString) {
+	s.Label = val
+}
+
+// SetState sets the value of State.
+func (s *ReleaseAsset) SetState(val ReleaseAssetState) {
+	s.State = val
+}
+
+// SetContentType sets the value of ContentType.
+func (s *ReleaseAsset) SetContentType(val string) {
+	s.ContentType = val
+}
+
+// SetSize sets the value of Size.
+func (s *ReleaseAsset) SetSize(val int) {
+	s.Size = val
+}
+
+// SetDigest sets the value of Digest.
+func (s *ReleaseAsset) SetDigest(val NilString) {
+	s.Digest = val
+}
+
+// SetDownloadCount sets the value of DownloadCount.
+func (s *ReleaseAsset) SetDownloadCount(val int) {
+	s.DownloadCount = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *ReleaseAsset) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *ReleaseAsset) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUploader sets the value of Uploader.
+func (s *ReleaseAsset) SetUploader(val NilNullableSimpleUser) {
+	s.Uploader = val
+}
+
+func (*ReleaseAsset) reposGetReleaseAssetRes()    {}
+func (*ReleaseAsset) reposUploadReleaseAssetRes() {}
+
+// State of the release asset.
+type ReleaseAssetState string
+
+const (
+	ReleaseAssetStateUploaded ReleaseAssetState = "uploaded"
+	ReleaseAssetStateOpen     ReleaseAssetState = "open"
+)
+
+// AllValues returns all ReleaseAssetState values.
+func (ReleaseAssetState) AllValues() []ReleaseAssetState {
+	return []ReleaseAssetState{
+		ReleaseAssetStateUploaded,
+		ReleaseAssetStateOpen,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ReleaseAssetState) MarshalText() ([]byte, error) {
+	switch s {
+	case ReleaseAssetStateUploaded:
+		return []byte(s), nil
+	case ReleaseAssetStateOpen:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ReleaseAssetState) UnmarshalText(data []byte) error {
+	switch ReleaseAssetState(data) {
+	case ReleaseAssetStateUploaded:
+		*s = ReleaseAssetStateUploaded
+		return nil
+	case ReleaseAssetStateOpen:
+		*s = ReleaseAssetStateOpen
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// ReleaseHeaders wraps Release with response headers.
+type ReleaseHeaders struct {
+	Location OptString
+	Response Release
+}
+
+// GetLocation returns the value of Location.
+func (s *ReleaseHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *ReleaseHeaders) GetResponse() Release {
+	return s.Response
+}
+
+// SetLocation sets the value of Location.
+func (s *ReleaseHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReleaseHeaders) SetResponse(val Release) {
+	s.Response = val
+}
+
+func (*ReleaseHeaders) reposCreateReleaseRes() {}
+
 // Repo Search Result Item.
 // Ref: #/components/schemas/repo-search-result-item
 type RepoSearchResultItem struct {
@@ -62120,6 +62770,179 @@ func (s *ReposCreateOrUpdateFileContentsReqCommitter) SetDate(val OptString) {
 	s.Date = val
 }
 
+type ReposCreateReleaseReq struct {
+	// The name of the tag.
+	TagName string `json:"tag_name"`
+	// Specifies the commitish value that determines where the Git tag is created from. Can be any branch
+	// or commit SHA. Unused if the Git tag already exists. Default: the repository's default branch.
+	TargetCommitish OptString `json:"target_commitish"`
+	// The name of the release.
+	Name OptString `json:"name"`
+	// Text describing the contents of the tag.
+	Body OptString `json:"body"`
+	// `true` to create a draft (unpublished) release, `false` to create a published one.
+	Draft OptBool `json:"draft"`
+	// `true` to identify the release as a prerelease. `false` to identify the release as a full release.
+	Prerelease OptBool `json:"prerelease"`
+	// If specified, a discussion of the specified category is created and linked to the release. The value
+	// must be a category that already exists in the repository. For more information, see
+	// "[Managing categories for discussions in your repository].".
+	//
+	// [Managing categories for discussions in your repository]: https://docs.github.com/discussions/managing-discussions-for-your-community/managing-categories-for-discussions-in-your-repository
+	DiscussionCategoryName OptString `json:"discussion_category_name"`
+	// Whether to automatically generate the name and body for this release. If `name` is specified, the
+	// specified name will be used; otherwise, a name will be automatically generated. If `body` is
+	// specified, the body will be pre-pended to the automatically generated notes.
+	GenerateReleaseNotes OptBool `json:"generate_release_notes"`
+	// Specifies whether this release should be set as the latest release for the repository. Drafts and
+	// prereleases cannot be set as latest. Defaults to `true` for newly published releases. `legacy`
+	// specifies that the latest release should be determined based on the release creation date and higher
+	// semantic version.
+	MakeLatest OptReposCreateReleaseReqMakeLatest `json:"make_latest"`
+}
+
+// GetTagName returns the value of TagName.
+func (s *ReposCreateReleaseReq) GetTagName() string {
+	return s.TagName
+}
+
+// GetTargetCommitish returns the value of TargetCommitish.
+func (s *ReposCreateReleaseReq) GetTargetCommitish() OptString {
+	return s.TargetCommitish
+}
+
+// GetName returns the value of Name.
+func (s *ReposCreateReleaseReq) GetName() OptString {
+	return s.Name
+}
+
+// GetBody returns the value of Body.
+func (s *ReposCreateReleaseReq) GetBody() OptString {
+	return s.Body
+}
+
+// GetDraft returns the value of Draft.
+func (s *ReposCreateReleaseReq) GetDraft() OptBool {
+	return s.Draft
+}
+
+// GetPrerelease returns the value of Prerelease.
+func (s *ReposCreateReleaseReq) GetPrerelease() OptBool {
+	return s.Prerelease
+}
+
+// GetDiscussionCategoryName returns the value of DiscussionCategoryName.
+func (s *ReposCreateReleaseReq) GetDiscussionCategoryName() OptString {
+	return s.DiscussionCategoryName
+}
+
+// GetGenerateReleaseNotes returns the value of GenerateReleaseNotes.
+func (s *ReposCreateReleaseReq) GetGenerateReleaseNotes() OptBool {
+	return s.GenerateReleaseNotes
+}
+
+// GetMakeLatest returns the value of MakeLatest.
+func (s *ReposCreateReleaseReq) GetMakeLatest() OptReposCreateReleaseReqMakeLatest {
+	return s.MakeLatest
+}
+
+// SetTagName sets the value of TagName.
+func (s *ReposCreateReleaseReq) SetTagName(val string) {
+	s.TagName = val
+}
+
+// SetTargetCommitish sets the value of TargetCommitish.
+func (s *ReposCreateReleaseReq) SetTargetCommitish(val OptString) {
+	s.TargetCommitish = val
+}
+
+// SetName sets the value of Name.
+func (s *ReposCreateReleaseReq) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetBody sets the value of Body.
+func (s *ReposCreateReleaseReq) SetBody(val OptString) {
+	s.Body = val
+}
+
+// SetDraft sets the value of Draft.
+func (s *ReposCreateReleaseReq) SetDraft(val OptBool) {
+	s.Draft = val
+}
+
+// SetPrerelease sets the value of Prerelease.
+func (s *ReposCreateReleaseReq) SetPrerelease(val OptBool) {
+	s.Prerelease = val
+}
+
+// SetDiscussionCategoryName sets the value of DiscussionCategoryName.
+func (s *ReposCreateReleaseReq) SetDiscussionCategoryName(val OptString) {
+	s.DiscussionCategoryName = val
+}
+
+// SetGenerateReleaseNotes sets the value of GenerateReleaseNotes.
+func (s *ReposCreateReleaseReq) SetGenerateReleaseNotes(val OptBool) {
+	s.GenerateReleaseNotes = val
+}
+
+// SetMakeLatest sets the value of MakeLatest.
+func (s *ReposCreateReleaseReq) SetMakeLatest(val OptReposCreateReleaseReqMakeLatest) {
+	s.MakeLatest = val
+}
+
+// Specifies whether this release should be set as the latest release for the repository. Drafts and
+// prereleases cannot be set as latest. Defaults to `true` for newly published releases. `legacy`
+// specifies that the latest release should be determined based on the release creation date and higher
+// semantic version.
+type ReposCreateReleaseReqMakeLatest string
+
+const (
+	ReposCreateReleaseReqMakeLatestTrue   ReposCreateReleaseReqMakeLatest = "true"
+	ReposCreateReleaseReqMakeLatestFalse  ReposCreateReleaseReqMakeLatest = "false"
+	ReposCreateReleaseReqMakeLatestLegacy ReposCreateReleaseReqMakeLatest = "legacy"
+)
+
+// AllValues returns all ReposCreateReleaseReqMakeLatest values.
+func (ReposCreateReleaseReqMakeLatest) AllValues() []ReposCreateReleaseReqMakeLatest {
+	return []ReposCreateReleaseReqMakeLatest{
+		ReposCreateReleaseReqMakeLatestTrue,
+		ReposCreateReleaseReqMakeLatestFalse,
+		ReposCreateReleaseReqMakeLatestLegacy,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ReposCreateReleaseReqMakeLatest) MarshalText() ([]byte, error) {
+	switch s {
+	case ReposCreateReleaseReqMakeLatestTrue:
+		return []byte(s), nil
+	case ReposCreateReleaseReqMakeLatestFalse:
+		return []byte(s), nil
+	case ReposCreateReleaseReqMakeLatestLegacy:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ReposCreateReleaseReqMakeLatest) UnmarshalText(data []byte) error {
+	switch ReposCreateReleaseReqMakeLatest(data) {
+	case ReposCreateReleaseReqMakeLatestTrue:
+		*s = ReposCreateReleaseReqMakeLatestTrue
+		return nil
+	case ReposCreateReleaseReqMakeLatestFalse:
+		*s = ReposCreateReleaseReqMakeLatestFalse
+		return nil
+	case ReposCreateReleaseReqMakeLatestLegacy:
+		*s = ReposCreateReleaseReqMakeLatestLegacy
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 type ReposCreateRepoRulesetCreatedApplicationJSON jx.Raw
 
 func (*ReposCreateRepoRulesetCreatedApplicationJSON) reposCreateRepoRulesetRes() {}
@@ -62551,6 +63374,16 @@ type ReposDeletePullRequestReviewProtectionNoContent struct{}
 
 func (*ReposDeletePullRequestReviewProtectionNoContent) reposDeletePullRequestReviewProtectionRes() {}
 
+// ReposDeleteReleaseAssetNoContent is response for ReposDeleteReleaseAsset operation.
+type ReposDeleteReleaseAssetNoContent struct{}
+
+func (*ReposDeleteReleaseAssetNoContent) reposDeleteReleaseAssetRes() {}
+
+// ReposDeleteReleaseNoContent is response for ReposDeleteRelease operation.
+type ReposDeleteReleaseNoContent struct{}
+
+func (*ReposDeleteReleaseNoContent) reposDeleteReleaseRes() {}
+
 type ReposDeleteRepoRulesetInternalServerError BasicError
 
 func (*ReposDeleteRepoRulesetInternalServerError) reposDeleteRepoRulesetRes() {}
@@ -62739,6 +63572,11 @@ func (*ReposGetMovedPermanently) reposGetRes() {}
 type ReposGetNotFound BasicError
 
 func (*ReposGetNotFound) reposGetRes() {}
+
+// ReposGetReleaseUnauthorized is response for ReposGetRelease operation.
+type ReposGetReleaseUnauthorized struct{}
+
+func (*ReposGetReleaseUnauthorized) reposGetReleaseRes() {}
 
 type ReposGetRepoRulesetHistoryInternalServerError BasicError
 
@@ -63197,6 +64035,60 @@ func (s *ReposListPullRequestsAssociatedWithCommitOKHeaders) SetResponse(val []P
 
 func (*ReposListPullRequestsAssociatedWithCommitOKHeaders) reposListPullRequestsAssociatedWithCommitRes() {
 }
+
+// ReposListReleaseAssetsOKHeaders wraps []ReleaseAsset with response headers.
+type ReposListReleaseAssetsOKHeaders struct {
+	Link     OptString
+	Response []ReleaseAsset
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListReleaseAssetsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListReleaseAssetsOKHeaders) GetResponse() []ReleaseAsset {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListReleaseAssetsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListReleaseAssetsOKHeaders) SetResponse(val []ReleaseAsset) {
+	s.Response = val
+}
+
+// ReposListReleasesOKHeaders wraps []Release with response headers.
+type ReposListReleasesOKHeaders struct {
+	Link     OptString
+	Response []Release
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListReleasesOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListReleasesOKHeaders) GetResponse() []Release {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListReleasesOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListReleasesOKHeaders) SetResponse(val []Release) {
+	s.Response = val
+}
+
+func (*ReposListReleasesOKHeaders) reposListReleasesRes() {}
 
 // ReposListTagsOKHeaders wraps []Tag with response headers.
 type ReposListTagsOKHeaders struct {
@@ -64164,6 +65056,204 @@ func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) SetTeam
 // SetApps sets the value of Apps.
 func (s *ReposUpdatePullRequestReviewProtectionReqDismissalRestrictions) SetApps(val []string) {
 	s.Apps = val
+}
+
+type ReposUpdateReleaseAssetReq struct {
+	// The file name of the asset.
+	Name OptString `json:"name"`
+	// An alternate short description of the asset. Used in place of the filename.
+	Label OptString `json:"label"`
+	State OptString `json:"state"`
+}
+
+// GetName returns the value of Name.
+func (s *ReposUpdateReleaseAssetReq) GetName() OptString {
+	return s.Name
+}
+
+// GetLabel returns the value of Label.
+func (s *ReposUpdateReleaseAssetReq) GetLabel() OptString {
+	return s.Label
+}
+
+// GetState returns the value of State.
+func (s *ReposUpdateReleaseAssetReq) GetState() OptString {
+	return s.State
+}
+
+// SetName sets the value of Name.
+func (s *ReposUpdateReleaseAssetReq) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetLabel sets the value of Label.
+func (s *ReposUpdateReleaseAssetReq) SetLabel(val OptString) {
+	s.Label = val
+}
+
+// SetState sets the value of State.
+func (s *ReposUpdateReleaseAssetReq) SetState(val OptString) {
+	s.State = val
+}
+
+type ReposUpdateReleaseReq struct {
+	// The name of the tag.
+	TagName OptString `json:"tag_name"`
+	// Specifies the commitish value that determines where the Git tag is created from. Can be any branch
+	// or commit SHA. Unused if the Git tag already exists. Default: the repository's default branch.
+	TargetCommitish OptString `json:"target_commitish"`
+	// The name of the release.
+	Name OptString `json:"name"`
+	// Text describing the contents of the tag.
+	Body OptString `json:"body"`
+	// `true` makes the release a draft, and `false` publishes the release.
+	Draft OptBool `json:"draft"`
+	// `true` to identify the release as a prerelease, `false` to identify the release as a full release.
+	Prerelease OptBool `json:"prerelease"`
+	// Specifies whether this release should be set as the latest release for the repository. Drafts and
+	// prereleases cannot be set as latest. Defaults to `true` for newly published releases. `legacy`
+	// specifies that the latest release should be determined based on the release creation date and higher
+	// semantic version.
+	MakeLatest OptReposUpdateReleaseReqMakeLatest `json:"make_latest"`
+	// If specified, a discussion of the specified category is created and linked to the release. The value
+	// must be a category that already exists in the repository. If there is already a discussion linked to
+	// the release, this parameter is ignored. For more information, see
+	// "[Managing categories for discussions in your repository].".
+	//
+	// [Managing categories for discussions in your repository]: https://docs.github.com/discussions/managing-discussions-for-your-community/managing-categories-for-discussions-in-your-repository
+	DiscussionCategoryName OptString `json:"discussion_category_name"`
+}
+
+// GetTagName returns the value of TagName.
+func (s *ReposUpdateReleaseReq) GetTagName() OptString {
+	return s.TagName
+}
+
+// GetTargetCommitish returns the value of TargetCommitish.
+func (s *ReposUpdateReleaseReq) GetTargetCommitish() OptString {
+	return s.TargetCommitish
+}
+
+// GetName returns the value of Name.
+func (s *ReposUpdateReleaseReq) GetName() OptString {
+	return s.Name
+}
+
+// GetBody returns the value of Body.
+func (s *ReposUpdateReleaseReq) GetBody() OptString {
+	return s.Body
+}
+
+// GetDraft returns the value of Draft.
+func (s *ReposUpdateReleaseReq) GetDraft() OptBool {
+	return s.Draft
+}
+
+// GetPrerelease returns the value of Prerelease.
+func (s *ReposUpdateReleaseReq) GetPrerelease() OptBool {
+	return s.Prerelease
+}
+
+// GetMakeLatest returns the value of MakeLatest.
+func (s *ReposUpdateReleaseReq) GetMakeLatest() OptReposUpdateReleaseReqMakeLatest {
+	return s.MakeLatest
+}
+
+// GetDiscussionCategoryName returns the value of DiscussionCategoryName.
+func (s *ReposUpdateReleaseReq) GetDiscussionCategoryName() OptString {
+	return s.DiscussionCategoryName
+}
+
+// SetTagName sets the value of TagName.
+func (s *ReposUpdateReleaseReq) SetTagName(val OptString) {
+	s.TagName = val
+}
+
+// SetTargetCommitish sets the value of TargetCommitish.
+func (s *ReposUpdateReleaseReq) SetTargetCommitish(val OptString) {
+	s.TargetCommitish = val
+}
+
+// SetName sets the value of Name.
+func (s *ReposUpdateReleaseReq) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetBody sets the value of Body.
+func (s *ReposUpdateReleaseReq) SetBody(val OptString) {
+	s.Body = val
+}
+
+// SetDraft sets the value of Draft.
+func (s *ReposUpdateReleaseReq) SetDraft(val OptBool) {
+	s.Draft = val
+}
+
+// SetPrerelease sets the value of Prerelease.
+func (s *ReposUpdateReleaseReq) SetPrerelease(val OptBool) {
+	s.Prerelease = val
+}
+
+// SetMakeLatest sets the value of MakeLatest.
+func (s *ReposUpdateReleaseReq) SetMakeLatest(val OptReposUpdateReleaseReqMakeLatest) {
+	s.MakeLatest = val
+}
+
+// SetDiscussionCategoryName sets the value of DiscussionCategoryName.
+func (s *ReposUpdateReleaseReq) SetDiscussionCategoryName(val OptString) {
+	s.DiscussionCategoryName = val
+}
+
+// Specifies whether this release should be set as the latest release for the repository. Drafts and
+// prereleases cannot be set as latest. Defaults to `true` for newly published releases. `legacy`
+// specifies that the latest release should be determined based on the release creation date and higher
+// semantic version.
+type ReposUpdateReleaseReqMakeLatest string
+
+const (
+	ReposUpdateReleaseReqMakeLatestTrue   ReposUpdateReleaseReqMakeLatest = "true"
+	ReposUpdateReleaseReqMakeLatestFalse  ReposUpdateReleaseReqMakeLatest = "false"
+	ReposUpdateReleaseReqMakeLatestLegacy ReposUpdateReleaseReqMakeLatest = "legacy"
+)
+
+// AllValues returns all ReposUpdateReleaseReqMakeLatest values.
+func (ReposUpdateReleaseReqMakeLatest) AllValues() []ReposUpdateReleaseReqMakeLatest {
+	return []ReposUpdateReleaseReqMakeLatest{
+		ReposUpdateReleaseReqMakeLatestTrue,
+		ReposUpdateReleaseReqMakeLatestFalse,
+		ReposUpdateReleaseReqMakeLatestLegacy,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ReposUpdateReleaseReqMakeLatest) MarshalText() ([]byte, error) {
+	switch s {
+	case ReposUpdateReleaseReqMakeLatestTrue:
+		return []byte(s), nil
+	case ReposUpdateReleaseReqMakeLatestFalse:
+		return []byte(s), nil
+	case ReposUpdateReleaseReqMakeLatestLegacy:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ReposUpdateReleaseReqMakeLatest) UnmarshalText(data []byte) error {
+	switch ReposUpdateReleaseReqMakeLatest(data) {
+	case ReposUpdateReleaseReqMakeLatestTrue:
+		*s = ReposUpdateReleaseReqMakeLatestTrue
+		return nil
+	case ReposUpdateReleaseReqMakeLatestFalse:
+		*s = ReposUpdateReleaseReqMakeLatestFalse
+		return nil
+	case ReposUpdateReleaseReqMakeLatestLegacy:
+		*s = ReposUpdateReleaseReqMakeLatestLegacy
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 type ReposUpdateRepoRulesetInternalServerError BasicError
@@ -65464,6 +66554,26 @@ func (s *ReposUpdateWebhookReq) SetRemoveEvents(val []string) {
 func (s *ReposUpdateWebhookReq) SetActive(val OptBool) {
 	s.Active = val
 }
+
+// The raw file data.
+type ReposUploadReleaseAssetReq struct {
+	Data io.Reader
+}
+
+// Read reads data from the Data reader.
+//
+// Kept to satisfy the io.Reader interface.
+func (s ReposUploadReleaseAssetReq) Read(p []byte) (n int, err error) {
+	if s.Data == nil {
+		return 0, io.EOF
+	}
+	return s.Data.Read(p)
+}
+
+// ReposUploadReleaseAssetUnprocessableEntity is response for ReposUploadReleaseAsset operation.
+type ReposUploadReleaseAssetUnprocessableEntity struct{}
+
+func (*ReposUploadReleaseAssetUnprocessableEntity) reposUploadReleaseAssetRes() {}
 
 // A repository on GitHub.
 // Ref: #/components/schemas/repository
@@ -73620,6 +74730,7 @@ func (*ValidationError) reposCreateForAuthenticatedUserRes()                    
 func (*ValidationError) reposCreateForkRes()                                    {}
 func (*ValidationError) reposCreateInOrgRes()                                   {}
 func (*ValidationError) reposCreateOrUpdateFileContentsRes()                    {}
+func (*ValidationError) reposCreateReleaseRes()                                 {}
 func (*ValidationError) reposCreateRepoRulesetRes()                             {}
 func (*ValidationError) reposCreateWebhookRes()                                 {}
 func (*ValidationError) reposDeleteFileRes()                                    {}
