@@ -104,6 +104,7 @@ func TestREADMERelease(t *testing.T) {
 	printed := doDocument(t, s, t.TempDir())
 	for _, want := range []string{
 		`"success"`, `"tag_name": "v1.2.0"`, `"author": "github-actions[bot]"`, `"hello-v1.2.0.tar.gz"`, `"hello.sh"`,
+		`"body": "## What's Changed\n* Add the deploy runbook by @bob in https://github.com/acme/ops/pull/1\n\n## New Contributors\n* @bob made their first contribution in https://github.com/acme/ops/pull/1\n\n**Full Changelog**: https://github.com/acme/ops/commits/v1.2.0"`,
 		`{"name":"Release","event":"push","head_branch":"v1.2.0","conclusion":"success"}`,
 	} {
 		if !strings.Contains(printed, want) {

@@ -19,4 +19,4 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Hello $GITHUB_REF_NAME" --notes "Built from $GITHUB_SHA by run $GITHUB_RUN_NUMBER."
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Hello $GITHUB_REF_NAME" --generate-notes
