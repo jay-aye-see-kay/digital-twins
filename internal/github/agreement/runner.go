@@ -49,6 +49,9 @@ type cast struct {
 	// environments are "owner/name#environment", each that was configured or
 	// that a deployment named (card 375), with one missing.
 	environments []string
+	// releases are "owner/name#id", each release made (card 360), with one
+	// missing, and releaseAssets "owner/name#release/asset".
+	releases, releaseAssets []string
 }
 
 // missingCheckID is outside the IDs assigned by the agreement fixtures, a
@@ -80,7 +83,8 @@ func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 		workflows:   []string{missingCheckRun, checkRunInMissingRepo},
 		rulesets:    []string{world.RepoAPI + "#" + missingCheckID},
 		deployments: []string{missingCheckRun, checkRunInMissingRepo}, deploymentStatuses: []string{missingCheckRun + "/" + missingCheckID},
-		environments: []string{world.RepoAPI + "#nowhere", missingRepo + "#nowhere"}}
+		environments: []string{world.RepoAPI + "#nowhere", missingRepo + "#nowhere"},
+		releases:     []string{missingCheckRun, checkRunInMissingRepo}, releaseAssets: []string{missingCheckRun + "/" + missingCheckID}}
 	named := map[string]bool{}     // the workflow files that have run
 	numbers := map[string]int{}    // the last number of each repository: plain issues and pull requests share it
 	milestones := map[string]int{} // the last milestone number of each repository
@@ -103,6 +107,8 @@ func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 				Path  string `json:"path"` // a workflow's
 				// Deployment is the deployment a status is of.
 				Deployment int64 `json:"deployment"`
+				// Release is the release an asset is of.
+				Release int64 `json:"release"`
 				// Environment is a deployment's, or a status's that renames it.
 				Environment string `json:"environment"`
 			} `json:"payload"`
@@ -130,6 +136,10 @@ func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 		case "milestone_created":
 			milestones[ev.Payload.Repo]++
 			c.milestones = append(c.milestones, fmt.Sprintf("%s#%d", ev.Payload.Repo, milestones[ev.Payload.Repo]))
+		case "release_created":
+			c.releases = append(c.releases, fmt.Sprintf("%s#%d", ev.Payload.Repo, ev.Seq))
+		case "release_asset_uploaded":
+			c.releaseAssets = append(c.releaseAssets, fmt.Sprintf("%s#%d/%d", ev.Payload.Repo, ev.Payload.Release, ev.Seq))
 		case "deployment_created":
 			c.deployments = append(c.deployments, fmt.Sprintf("%s#%d", ev.Payload.Repo, ev.Seq))
 			c.environment(ev.Payload.Repo, ev.Payload.Environment)

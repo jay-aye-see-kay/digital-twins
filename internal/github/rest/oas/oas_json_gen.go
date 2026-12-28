@@ -98367,6 +98367,12 @@ func (s *Release) encodeFields(e *jx.Encoder) {
 		e.Bool(s.Prerelease)
 	}
 	{
+		if s.Immutable.Set {
+			e.FieldStart("immutable")
+			s.Immutable.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("created_at")
 		json.EncodeDateTime(e, s.CreatedAt)
 	}
@@ -98394,7 +98400,7 @@ func (s *Release) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfRelease = [19]string{
+var jsonFieldsNameOfRelease = [20]string{
 	0:  "url",
 	1:  "html_url",
 	2:  "assets_url",
@@ -98409,11 +98415,12 @@ var jsonFieldsNameOfRelease = [19]string{
 	11: "body",
 	12: "draft",
 	13: "prerelease",
-	14: "created_at",
-	15: "published_at",
-	16: "updated_at",
-	17: "author",
-	18: "assets",
+	14: "immutable",
+	15: "created_at",
+	16: "published_at",
+	17: "updated_at",
+	18: "author",
+	19: "assets",
 }
 
 // Decode decodes Release from json.
@@ -98585,8 +98592,18 @@ func (s *Release) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"prerelease\"")
 			}
+		case "immutable":
+			if err := func() error {
+				s.Immutable.Reset()
+				if err := s.Immutable.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"immutable\"")
+			}
 		case "created_at":
-			requiredBitSet[1] |= 1 << 6
+			requiredBitSet[1] |= 1 << 7
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.CreatedAt = v
@@ -98598,7 +98615,7 @@ func (s *Release) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"created_at\"")
 			}
 		case "published_at":
-			requiredBitSet[1] |= 1 << 7
+			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
 				if err := s.PublishedAt.Decode(d, json.DecodeDateTime); err != nil {
 					return err
@@ -98618,7 +98635,7 @@ func (s *Release) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"updated_at\"")
 			}
 		case "author":
-			requiredBitSet[2] |= 1 << 1
+			requiredBitSet[2] |= 1 << 2
 			if err := func() error {
 				if err := s.Author.Decode(d); err != nil {
 					return err
@@ -98628,7 +98645,7 @@ func (s *Release) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"author\"")
 			}
 		case "assets":
-			requiredBitSet[2] |= 1 << 2
+			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
 				s.Assets = make([]ReleaseAsset, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -98656,8 +98673,8 @@ func (s *Release) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [3]uint8{
 		0b11111111,
-		0b11110111,
-		0b00000110,
+		0b10110111,
+		0b00001101,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

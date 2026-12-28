@@ -23,7 +23,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 
 | Milestone | REST in | REST out | REST later | GraphQL fields in | out | later | Mutations in | out | later |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Organisations and users | 139 | 70 | 92 | 489 | 51 | 254 | 19 | 47 | 0 |
+| 1 Organisations and users | 139 | 70 | 92 | 489 | 51 | 251 | 19 | 47 | 0 |
 | 2 Issues | 65 | 3 | 15 | 563 | 6 | 17 | 38 | 0 | 0 |
 | 3 Git database | 44 | 0 | 0 | 233 | 2 | 1 | 6 | 0 | 0 |
 | 4 Pull requests | 34 | 0 | 9 | 479 | 7 | 56 | 30 | 0 | 0 |
@@ -32,7 +32,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 7 Webhooks | 35 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
 | 9 Actions | 90 | 2 | 20 | 103 | 0 | 2 | 6 | 0 | 0 |
-| 10 Releases | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 10 Releases | 13 | 0 | 0 | 52 | 0 | 0 | 0 | 0 | 0 |
 | In no milestone yet | 0 | 0 | 551 | 0 | 0 | 0 | 0 | 0 | 125 |
 
 - A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 551 operations in no milestone are the rest of Actions, Copilot, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
@@ -232,6 +232,8 @@ The model is [releases](domain-releases.md).
 | `releases/releases` (8): the list, a release by ID, by tag and as the latest, making, updating and deleting one, and [its generated notes](domain-releases.md#generated-notes) | in | the domain |
 | `releases/assets` (5): the upload, the list, one asset, its update and its deletion | in | [a release's files](domain-releases.md#assets), and their downloads |
 | the reactions to a release, the settings of immutable releases | in no milestone yet, or [milestone 1's](#milestone-1-organisations-and-users) `later` | cards after these |
+
+GraphQL: `Release` and `ReleaseAsset` with their connections, and `Repository.release`, `releases` and `latestRelease`. It has no mutation for a release. `Release`'s HTML, mentions and reactions, and `ReleaseAsset.url`, aren't served.
 
 ## Who each operation is recorded as
 

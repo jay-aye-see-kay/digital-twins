@@ -2,9 +2,12 @@ package prproj
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -230,6 +233,18 @@ type Release struct {
 	UpdatedAt   time.Time
 }
 
+// PageName is the last part of the release's page on github.com, and of its
+// assets' download addresses: its tag, or for a draft, which has none yet,
+// "untagged-" and twenty hex digits (believed: remembered of GitHub's drafts;
+// the digits are the twin's own, of the release's ID).
+func (r Release) PageName() string {
+	if !r.Draft {
+		return r.TagName
+	}
+	sum := sha256.Sum256([]byte("release " + strconv.FormatInt(r.ID, 10)))
+	return "untagged-" + hex.EncodeToString(sum[:10])
+}
+
 // NodeID is the release's node ID (ids.Release).
 func (r Release) NodeID() string { return ids.NodeInRepo(ids.Release, r.RepoID, r.ID) }
 
@@ -338,7 +353,7 @@ func (r *Reader) releaseWhere(ctx context.Context, v Viewer, repoID int64, cond 
 		return Release{}, err
 	}
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (releaseRow, error) { return scanReleaseRow(rows.Scan) },
-		`SELECT `+releaseColumns+` FROM releases r WHERE r.repo_id = ? AND `+cond+` ORDER BY r.id LIMIT 1`, append([]any{repoID}, args...)...)
+		`SELECT `+releaseColumns+` FROM releases r WHERE r.repo_id = ? AND `+cond+` ORDER BY r.draft, r.id LIMIT 1`, append([]any{repoID}, args...)...)
 	if err != nil {
 		return Release{}, err
 	}
@@ -358,6 +373,19 @@ func (r *Reader) Release(ctx context.Context, v Viewer, repoID, id int64) (Relea
 // by anyone.
 func (r *Reader) ReleaseByTag(ctx context.Context, v Viewer, repoID int64, tag string) (Release, error) {
 	return r.releaseWhere(ctx, v, repoID, `NOT r.draft AND r.tag_name = ?`, tag)
+}
+
+// ReleaseNamed is the repository's release of a tag as GraphQL's
+// Repository.release finds it: the published one, or else a draft that has
+// the name for its tag, for a viewer who can push (gh finds a draft so).
+func (r *Reader) ReleaseNamed(ctx context.Context, v Viewer, repoID int64, tag string) (Release, error) {
+	return r.releaseWhere(ctx, v, repoID, `r.tag_name = ? AND (NOT r.draft OR ?)`, tag, r.seesDrafts(ctx, v, repoID))
+}
+
+// seesDrafts is whether the viewer sees the repository's drafts.
+func (r *Reader) seesDrafts(ctx context.Context, v Viewer, repoID int64) bool {
+	_, drafts, err := r.releaseEnv(ctx, v, repoID)
+	return err == nil && drafts
 }
 
 // LatestRelease is the repository's latest release, or ErrNotFound for a

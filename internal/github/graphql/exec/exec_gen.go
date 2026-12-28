@@ -67,6 +67,8 @@ type ResolverRoot interface {
 	ReactionGroup() ReactionGroupResolver
 	Ref() RefResolver
 	RefUpdateRule() RefUpdateRuleResolver
+	Release() ReleaseResolver
+	ReleaseAsset() ReleaseAssetResolver
 	RemovedFromMergeQueueEvent() RemovedFromMergeQueueEventResolver
 	Repository() RepositoryResolver
 	RepositoryInvitation() RepositoryInvitationResolver
@@ -10705,6 +10707,18 @@ type RefUpdateRuleResolver interface {
 	ViewerAllowedToDismissReviews(ctx context.Context, obj *model.RefUpdateRule) (bool, error)
 	ViewerCanPush(ctx context.Context, obj *model.RefUpdateRule) (bool, error)
 }
+type ReleaseResolver interface {
+	Author(ctx context.Context, obj *model.Release) (*model.User, error)
+
+	ReleaseAssets(ctx context.Context, obj *model.Release, after *string, before *string, first *int, last *int, name *string) (*model.ReleaseAssetConnection, error)
+	Repository(ctx context.Context, obj *model.Release) (*model.Repository, error)
+
+	Tag(ctx context.Context, obj *model.Release) (*model.Ref, error)
+	TagCommit(ctx context.Context, obj *model.Release) (*model.Commit, error)
+}
+type ReleaseAssetResolver interface {
+	UploadedBy(ctx context.Context, obj *model.ReleaseAsset) (*model.User, error)
+}
 type RemovedFromMergeQueueEventResolver interface {
 	Enqueuer(ctx context.Context, obj *model.RemovedFromMergeQueueEvent) (*model.User, error)
 
@@ -10747,6 +10761,8 @@ type RepositoryResolver interface {
 	Label(ctx context.Context, obj *model.Repository, name string) (*model.Label, error)
 	Labels(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, orderBy *model.LabelOrder, query *string) (*model.LabelConnection, error)
 
+	LatestRelease(ctx context.Context, obj *model.Repository) (*model.Release, error)
+
 	MentionableUsers(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, query *string) (*model.UserConnection, error)
 
 	MergeQueue(ctx context.Context, obj *model.Repository, branch *string) (*model.MergeQueue, error)
@@ -10767,6 +10783,8 @@ type RepositoryResolver interface {
 
 	Ref(ctx context.Context, obj *model.Repository, qualifiedName string) (*model.Ref, error)
 	Refs(ctx context.Context, obj *model.Repository, after *string, before *string, direction *model.OrderDirection, first *int, last *int, orderBy *model.RefOrder, query *string, refPrefix string) (*model.RefConnection, error)
+	Release(ctx context.Context, obj *model.Repository, tagName string) (*model.Release, error)
+	Releases(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, orderBy *model.ReleaseOrder) (*model.ReleaseConnection, error)
 
 	RepositoryTopics(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int) (*model.RepositoryTopicConnection, error)
 
@@ -302214,7 +302232,7 @@ func (ec *executionContext) _Release_author(ctx context.Context, field graphql.C
 			return ec.fieldContext_Release_author(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Author, nil
+			return ec.Resolvers.Release().Author(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.User) graphql.Marshaler {
@@ -302228,8 +302246,8 @@ func (ec *executionContext) fieldContext_Release_author(_ context.Context, field
 	fc = &graphql.FieldContext{
 		Object:     "Release",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_User(ctx, field)
 		},
@@ -302617,7 +302635,8 @@ func (ec *executionContext) _Release_releaseAssets(ctx context.Context, field gr
 			return ec.fieldContext_Release_releaseAssets(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ReleaseAssets, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Release().ReleaseAssets(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["name"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.ReleaseAssetConnection) graphql.Marshaler {
@@ -302631,8 +302650,8 @@ func (ec *executionContext) fieldContext_Release_releaseAssets(ctx context.Conte
 	fc = &graphql.FieldContext{
 		Object:     "Release",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ReleaseAssetConnection(ctx, field)
 		},
@@ -302660,7 +302679,7 @@ func (ec *executionContext) _Release_repository(ctx context.Context, field graph
 			return ec.fieldContext_Release_repository(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Repository, nil
+			return ec.Resolvers.Release().Repository(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Repository) graphql.Marshaler {
@@ -302674,8 +302693,8 @@ func (ec *executionContext) fieldContext_Release_repository(_ context.Context, f
 	fc = &graphql.FieldContext{
 		Object:     "Release",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Repository(ctx, field)
 		},
@@ -302758,7 +302777,7 @@ func (ec *executionContext) _Release_tag(ctx context.Context, field graphql.Coll
 			return ec.fieldContext_Release_tag(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Tag, nil
+			return ec.Resolvers.Release().Tag(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Ref) graphql.Marshaler {
@@ -302772,8 +302791,8 @@ func (ec *executionContext) fieldContext_Release_tag(_ context.Context, field gr
 	fc = &graphql.FieldContext{
 		Object:     "Release",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Ref(ctx, field)
 		},
@@ -302790,7 +302809,7 @@ func (ec *executionContext) _Release_tagCommit(ctx context.Context, field graphq
 			return ec.fieldContext_Release_tagCommit(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.TagCommit, nil
+			return ec.Resolvers.Release().TagCommit(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Commit) graphql.Marshaler {
@@ -302804,8 +302823,8 @@ func (ec *executionContext) fieldContext_Release_tagCommit(_ context.Context, fi
 	fc = &graphql.FieldContext{
 		Object:     "Release",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Commit(ctx, field)
 		},
@@ -303153,7 +303172,7 @@ func (ec *executionContext) _ReleaseAsset_uploadedBy(ctx context.Context, field 
 			return ec.fieldContext_ReleaseAsset_uploadedBy(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.UploadedBy, nil
+			return ec.Resolvers.ReleaseAsset().UploadedBy(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.User) graphql.Marshaler {
@@ -303167,8 +303186,8 @@ func (ec *executionContext) fieldContext_ReleaseAsset_uploadedBy(_ context.Conte
 	fc = &graphql.FieldContext{
 		Object:     "ReleaseAsset",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_User(ctx, field)
 		},
@@ -318722,7 +318741,7 @@ func (ec *executionContext) _Repository_latestRelease(ctx context.Context, field
 			return ec.fieldContext_Repository_latestRelease(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.LatestRelease, nil
+			return ec.Resolvers.Repository().LatestRelease(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Release) graphql.Marshaler {
@@ -318736,8 +318755,8 @@ func (ec *executionContext) fieldContext_Repository_latestRelease(_ context.Cont
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Release(ctx, field)
 		},
@@ -320147,7 +320166,8 @@ func (ec *executionContext) _Repository_release(ctx context.Context, field graph
 			return ec.fieldContext_Repository_release(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Release, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().Release(ctx, obj, fc.Args["tagName"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Release) graphql.Marshaler {
@@ -320161,8 +320181,8 @@ func (ec *executionContext) fieldContext_Repository_release(ctx context.Context,
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Release(ctx, field)
 		},
@@ -320190,7 +320210,8 @@ func (ec *executionContext) _Repository_releases(ctx context.Context, field grap
 			return ec.fieldContext_Repository_releases(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Releases, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().Releases(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.ReleaseOrder))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.ReleaseConnection) graphql.Marshaler {
@@ -320204,8 +320225,8 @@ func (ec *executionContext) fieldContext_Repository_releases(ctx context.Context
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ReleaseConnection(ctx, field)
 		},
@@ -450866,129 +450887,134 @@ func (ec *executionContext) _Release(ctx context.Context, sel ast.SelectionSet, 
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("Release")
 		case "author":
-			out.Values[i] = ec._Release_author(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Release_author(ctx, field, obj)
+				})
 		case "createdAt":
 			out.Values[i] = ec._Release_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "databaseId":
 			out.Values[i] = ec._Release_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "description":
 			out.Values[i] = ec._Release_description(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "descriptionHTML":
 			out.Values[i] = ec._Release_descriptionHTML(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._Release_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "immutable":
 			out.Values[i] = ec._Release_immutable(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isDraft":
 			out.Values[i] = ec._Release_isDraft(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isLatest":
 			out.Values[i] = ec._Release_isLatest(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isPrerelease":
 			out.Values[i] = ec._Release_isPrerelease(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "mentions":
 			out.Values[i] = ec._Release_mentions(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "name":
 			out.Values[i] = ec._Release_name(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "publishedAt":
 			out.Values[i] = ec._Release_publishedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "reactionGroups":
 			out.Values[i] = ec._Release_reactionGroups(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "reactions":
 			out.Values[i] = ec._Release_reactions(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "releaseAssets":
-			out.Values[i] = ec._Release_releaseAssets(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Release_releaseAssets(ctx, field, obj)
+				})
 		case "repository":
-			out.Values[i] = ec._Release_repository(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Release_repository(ctx, field, obj)
+				})
 		case "resourcePath":
 			out.Values[i] = ec._Release_resourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "shortDescriptionHTML":
 			out.Values[i] = ec._Release_shortDescriptionHTML(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "tag":
-			out.Values[i] = ec._Release_tag(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Release_tag(ctx, field, obj)
+				})
 		case "tagCommit":
-			out.Values[i] = ec._Release_tagCommit(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Release_tagCommit(ctx, field, obj)
+				})
 		case "tagName":
 			out.Values[i] = ec._Release_tagName(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "updatedAt":
 			out.Values[i] = ec._Release_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "url":
 			out.Values[i] = ec._Release_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanReact":
 			out.Values[i] = ec._Release_viewerCanReact(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -451021,62 +451047,63 @@ func (ec *executionContext) _ReleaseAsset(ctx context.Context, sel ast.Selection
 		case "contentType":
 			out.Values[i] = ec._ReleaseAsset_contentType(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._ReleaseAsset_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "digest":
 			out.Values[i] = ec._ReleaseAsset_digest(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "downloadCount":
 			out.Values[i] = ec._ReleaseAsset_downloadCount(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "downloadUrl":
 			out.Values[i] = ec._ReleaseAsset_downloadUrl(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._ReleaseAsset_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "name":
 			out.Values[i] = ec._ReleaseAsset_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "release":
 			out.Values[i] = ec._ReleaseAsset_release(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "size":
 			out.Values[i] = ec._ReleaseAsset_size(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "updatedAt":
 			out.Values[i] = ec._ReleaseAsset_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "uploadedBy":
-			out.Values[i] = ec._ReleaseAsset_uploadedBy(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ReleaseAsset_uploadedBy(ctx, field, obj)
+				})
 		case "url":
 			out.Values[i] = ec._ReleaseAsset_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -455526,10 +455553,11 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "latestRelease":
-			out.Values[i] = ec._Repository_latestRelease(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_latestRelease(ctx, field, obj)
+				})
 		case "licenseInfo":
 			out.Values[i] = ec._Repository_licenseInfo(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -455743,15 +455771,17 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 					return ec._Repository_refs(ctx, field, obj)
 				})
 		case "release":
-			out.Values[i] = ec._Repository_release(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_release(ctx, field, obj)
+				})
 		case "releases":
-			out.Values[i] = ec._Repository_releases(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_releases(ctx, field, obj)
+				})
 		case "repositoryCopilotCodeReviewSettings":
 			out.Values[i] = ec._Repository_repositoryCopilotCodeReviewSettings(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {

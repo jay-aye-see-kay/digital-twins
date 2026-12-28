@@ -271,6 +271,18 @@ func (Unimplemented) RefUpdateRule() exec.RefUpdateRuleResolver { return Unimple
 // UnimplementedRefUpdateRule answers "not implemented" for every field of RefUpdateRule.
 type UnimplementedRefUpdateRule struct{}
 
+// Release returns exec.ReleaseResolver implementation.
+func (Unimplemented) Release() exec.ReleaseResolver { return UnimplementedRelease{} }
+
+// UnimplementedRelease answers "not implemented" for every field of Release.
+type UnimplementedRelease struct{}
+
+// ReleaseAsset returns exec.ReleaseAssetResolver implementation.
+func (Unimplemented) ReleaseAsset() exec.ReleaseAssetResolver { return UnimplementedReleaseAsset{} }
+
+// UnimplementedReleaseAsset answers "not implemented" for every field of ReleaseAsset.
+type UnimplementedReleaseAsset struct{}
+
 // RemovedFromMergeQueueEvent returns exec.RemovedFromMergeQueueEventResolver implementation.
 func (Unimplemented) RemovedFromMergeQueueEvent() exec.RemovedFromMergeQueueEventResolver {
 	return UnimplementedRemovedFromMergeQueueEvent{}
@@ -2831,6 +2843,30 @@ func (UnimplementedRefUpdateRule) ViewerCanPush(ctx context.Context, obj *model.
 	var zero bool
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedRelease) Author(ctx context.Context, obj *model.Release) (*model.User, error) {
+	var zero *model.User
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRelease) ReleaseAssets(ctx context.Context, obj *model.Release, after *string, before *string, first *int, last *int, name *string) (*model.ReleaseAssetConnection, error) {
+	var zero *model.ReleaseAssetConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRelease) Repository(ctx context.Context, obj *model.Release) (*model.Repository, error) {
+	var zero *model.Repository
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRelease) Tag(ctx context.Context, obj *model.Release) (*model.Ref, error) {
+	var zero *model.Ref
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRelease) TagCommit(ctx context.Context, obj *model.Release) (*model.Commit, error) {
+	var zero *model.Commit
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedReleaseAsset) UploadedBy(ctx context.Context, obj *model.ReleaseAsset) (*model.User, error) {
+	var zero *model.User
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedRemovedFromMergeQueueEvent) Enqueuer(ctx context.Context, obj *model.RemovedFromMergeQueueEvent) (*model.User, error) {
 	var zero *model.User
 	return zero, notImplemented(ctx)
@@ -2927,6 +2963,10 @@ func (UnimplementedRepository) Labels(ctx context.Context, obj *model.Repository
 	var zero *model.LabelConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedRepository) LatestRelease(ctx context.Context, obj *model.Repository) (*model.Release, error) {
+	var zero *model.Release
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedRepository) MentionableUsers(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, query *string) (*model.UserConnection, error) {
 	var zero *model.UserConnection
 	return zero, notImplemented(ctx)
@@ -2973,6 +3013,14 @@ func (UnimplementedRepository) Ref(ctx context.Context, obj *model.Repository, q
 }
 func (UnimplementedRepository) Refs(ctx context.Context, obj *model.Repository, after *string, before *string, direction *model.OrderDirection, first *int, last *int, orderBy *model.RefOrder, query *string, refPrefix string) (*model.RefConnection, error) {
 	var zero *model.RefConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepository) Release(ctx context.Context, obj *model.Repository, tagName string) (*model.Release, error) {
+	var zero *model.Release
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepository) Releases(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, orderBy *model.ReleaseOrder) (*model.ReleaseConnection, error) {
+	var zero *model.ReleaseConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedRepository) RepositoryTopics(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int) (*model.RepositoryTopicConnection, error) {
