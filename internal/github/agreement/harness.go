@@ -106,6 +106,7 @@ func newEnvFor(t, owner *testing.T, changes ...func(*twin.Config)) *env {
 		en.checks = tellCheckRuns(t, en)
 		tellRequiredStatuses(en)
 		tellRulesets(en)
+		tellDeployments(en)
 	}
 	return en
 }

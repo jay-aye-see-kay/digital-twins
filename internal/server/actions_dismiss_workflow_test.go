@@ -72,7 +72,7 @@ func TestStandingDismissal(t *testing.T) { //nolint:funlen // one repository, st
 	push()
 	lists(j, "and pushed", http.StatusOK)
 
-	put(".github/workflows/both.yml", "on: push\njobs: {ship: {runs-on: '${{ vars.X }}', steps: [{run: a}]}, more: {runs-on: x, environment: prod, steps: [{run: a}]}}\n")
+	put(".github/workflows/both.yml", "on: push\njobs: {ship: {runs-on: '${{ github.triggering_actor }}', steps: [{run: a}]}, more: {runs-on: x, environment: prod, steps: [{run: a}]}}\n")
 	if r := j.f.do(http.MethodGet, api+"/actions/runs", alice, ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "both.yml") {
 		t.Errorf("a run with another reason too: %d %s", r.status, r.body)
 	}

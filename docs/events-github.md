@@ -438,6 +438,84 @@ An administrator of a repository, or an owner of an organisation, choosing them.
 
 May have `repo`, `org`, `default_workflow_permissions`, `can_approve_pull_request_reviews` (true or false).
 
+### `actions_variable_created`
+
+Somebody who can write to a repository, or an owner of an organisation, making a variable. ([source](../internal/eventlog/orgdomain/events_actions_variable.go))
+
+Has `name`, `value`. May have `repo`, `org`, `visibility`, `selected_repositories` (a list).
+
+### `actions_variable_updated`
+
+Changes a variable: what isn't set stays. ([source](../internal/eventlog/orgdomain/events_actions_variable.go))
+
+Has `name`. May have `repo`, `org`, `new_name`, `value`, `visibility`, `selected_repositories` (a list).
+
+### `actions_variable_deleted`
+
+Deletes a variable. ([source](../internal/eventlog/orgdomain/events_actions_variable.go))
+
+Has `name`. May have `repo`, `org`.
+
+### `actions_variable_repository_added`
+
+An owner selecting one more repository for an organisation's variable whose visibility is "selected". ([source](../internal/eventlog/orgdomain/events_actions_variable.go))
+
+Has `org`, `name`, `repo`.
+
+### `actions_variable_repository_removed`
+
+The reverse. ([source](../internal/eventlog/orgdomain/events_actions_variable.go))
+
+Has `org`, `name`, `repo`.
+
+### `actions_secret_set`
+
+Somebody who can write to a repository, or an owner of an organisation, making a secret or giving one that is there a new value: GitHub has one operation for both. ([source](../internal/eventlog/orgdomain/events_actions_secret.go))
+
+Has `name`. May have `repo`, `org`, `value`, `sealed` (true or false), `visibility`, `selected_repositories` (a list).
+
+### `actions_secret_deleted`
+
+Deletes a secret. ([source](../internal/eventlog/orgdomain/events_actions_secret.go))
+
+Has `name`. May have `repo`, `org`.
+
+### `actions_secret_repositories_set`
+
+An owner choosing the repositories of an organisation's secret whose visibility is "selected", all at once. ([source](../internal/eventlog/orgdomain/events_actions_secret.go))
+
+Has `org`, `name`, `repositories` (a list).
+
+### `actions_secret_repository_added`
+
+An owner selecting one more repository for an organisation's secret whose visibility is "selected". ([source](../internal/eventlog/orgdomain/events_actions_secret.go))
+
+Has `org`, `name`, `repo`.
+
+### `actions_secret_repository_removed`
+
+The reverse. ([source](../internal/eventlog/orgdomain/events_actions_secret.go))
+
+Has `org`, `name`, `repo`.
+
+### `actions_permissions_set`
+
+An administrator of a repository turning Actions on or off there, or an owner of an organisation choosing which of its repositories may have it on. ([source](../internal/eventlog/orgdomain/events_actions_permissions.go))
+
+May have `repo`, `org`, `enabled` (true or false), `enabled_repositories`, `selected_repositories` (a list).
+
+### `actions_repository_enabled`
+
+An owner selecting one more repository of an organisation whose policy is "selected", and ActionsRepositoryDisabled the reverse. ([source](../internal/eventlog/orgdomain/events_actions_permissions.go))
+
+Has `org`, `repo`.
+
+### `actions_repository_disabled`
+
+Takes a repository out of those an organisation selected. ([source](../internal/eventlog/orgdomain/events_actions_permissions.go))
+
+Has `org`, `repo`.
+
 ### `team_created`
 
 An organisation member creating a team: an owner, or any member while members_can_create_teams is on. ([source](../internal/eventlog/orgdomain/events_team.go))
@@ -1436,6 +1514,54 @@ Someone with write unpinning a pinned issue. ([source](../internal/eventlog/prdo
 
 Has `repo`, `number` (a number).
 
+### `deployment_created`
+
+Someone asking for a commit to be deployed to an environment. ([source](../internal/eventlog/prdomain/events_deployment.go))
+
+Has `repo`, `ref`, `sha`, `task`, `environment`. May have `description`, `payload` (any JSON), `transient_environment` (true or false), `production_environment` (true or false), `required_contexts` (a list), `auto_merge` (true or false).
+
+### `deployment_status_created`
+
+A deployment system saying how a deployment goes. ([source](../internal/eventlog/prdomain/events_deployment.go))
+
+Has `repo`, `deployment` (a number), `state` (`"error"` or `"failure"` or `"inactive"` or `"in_progress"` or `"queued"` or `"pending"` or `"success"`). May have `description`, `environment`, `environment_url`, `log_url`, `target_url`, `auto_inactive` (true or false).
+
+### `deployment_deleted`
+
+Someone deleting a deployment, with its statuses. ([source](../internal/eventlog/prdomain/events_deployment.go))
+
+Has `repo`, `deployment` (a number).
+
+### `environment_configured`
+
+An administrator making an environment, or saying anew what protects one: all of it, so what the event leaves out the environment no longer has. ([source](../internal/eventlog/prdomain/events_environment.go))
+
+Has `repo`, `name`. May have `wait_timer` (a number), `prevent_self_review` (true or false), `reviewers` (a list of [EnvironmentReviewer](#environmentreviewer)), `deployment_branch_policy` (`"protected_branches"` or `"custom_branch_policies"`).
+
+### `environment_deleted`
+
+An administrator deleting an environment, with its protections and name patterns. ([source](../internal/eventlog/prdomain/events_environment.go))
+
+Has `repo`, `name`.
+
+### `deployment_branch_policy_created`
+
+A name pattern added to an environment whose policy is custom_branch_policies. ([source](../internal/eventlog/prdomain/events_environment.go))
+
+Has `repo`, `environment`, `name`, `type` (`"branch"` or `"tag"`).
+
+### `deployment_branch_policy_updated`
+
+A name pattern, by its ID, given another pattern. ([source](../internal/eventlog/prdomain/events_environment.go))
+
+Has `repo`, `environment`, `policy` (a number), `name`.
+
+### `deployment_branch_policy_deleted`
+
+A name pattern, by its ID, removed. ([source](../internal/eventlog/prdomain/events_environment.go))
+
+Has `repo`, `environment`, `policy` (a number).
+
 ### `release_created`
 
 Someone making a release: published, or a draft with Draft. ([source](../internal/eventlog/prdomain/events_release.go))
@@ -1685,6 +1811,12 @@ Has `name`, `number` (a number), `status` (`"queued"` or `"in_progress"` or `"co
 A file's `concurrency`, of a run or of a job, worked out.
 
 Has `group`. May have `cancel_in_progress` (true or false), `queue`.
+
+### EnvironmentReviewer
+
+A user, by login, or a team of the repository's organisation, by slug, who may approve a job that deploys to an environment.
+
+May have `user`, `team`.
 
 ### FieldError
 

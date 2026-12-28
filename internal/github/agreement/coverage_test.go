@@ -32,6 +32,7 @@ var restUnmatched = slices.Concat(
 	pullRESTUnmatched,
 	checkRESTUnmatched,
 	packageRESTUnmatched,
+	environmentRESTUnmatched,
 	releaseRESTUnmatched,
 )
 
@@ -43,6 +44,7 @@ var gqlUnmatched = slices.Concat(
 	gitGQLUnmatched,
 	pullGQLUnmatched,
 	checkGQLUnmatched,
+	deploymentGQLUnmatched,
 	commentGQLUnmatched,
 	gitObjectGQLUnmatched,
 	otherGQLUnmatched,

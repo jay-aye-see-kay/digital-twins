@@ -391,7 +391,312 @@ func (*Accepted) appsRedeliverWebhookDeliveryRes()  {}
 func (*Accepted) orgsRedeliverWebhookDeliveryRes()  {}
 func (*Accepted) reposRedeliverWebhookDeliveryRes() {}
 
+// ActionsAddSelectedRepoToOrgSecretConflict is response for ActionsAddSelectedRepoToOrgSecret operation.
+type ActionsAddSelectedRepoToOrgSecretConflict struct{}
+
+func (*ActionsAddSelectedRepoToOrgSecretConflict) actionsAddSelectedRepoToOrgSecretRes() {}
+
+// ActionsAddSelectedRepoToOrgSecretNoContent is response for ActionsAddSelectedRepoToOrgSecret operation.
+type ActionsAddSelectedRepoToOrgSecretNoContent struct{}
+
+func (*ActionsAddSelectedRepoToOrgSecretNoContent) actionsAddSelectedRepoToOrgSecretRes() {}
+
+// ActionsAddSelectedRepoToOrgVariableConflict is response for ActionsAddSelectedRepoToOrgVariable operation.
+type ActionsAddSelectedRepoToOrgVariableConflict struct{}
+
+func (*ActionsAddSelectedRepoToOrgVariableConflict) actionsAddSelectedRepoToOrgVariableRes() {}
+
+// ActionsAddSelectedRepoToOrgVariableNoContent is response for ActionsAddSelectedRepoToOrgVariable operation.
+type ActionsAddSelectedRepoToOrgVariableNoContent struct{}
+
+func (*ActionsAddSelectedRepoToOrgVariableNoContent) actionsAddSelectedRepoToOrgVariableRes() {}
+
 type ActionsCanApprovePullRequestReviews bool
+
+// ActionsCreateOrUpdateOrgSecretNoContent is response for ActionsCreateOrUpdateOrgSecret operation.
+type ActionsCreateOrUpdateOrgSecretNoContent struct{}
+
+func (*ActionsCreateOrUpdateOrgSecretNoContent) actionsCreateOrUpdateOrgSecretRes() {}
+
+type ActionsCreateOrUpdateOrgSecretReq struct {
+	// Value for your secret, encrypted with [LibSodium] using the public key retrieved from the
+	// [Get an organization public key] endpoint.
+	//
+	// [LibSodium]: https://libsodium.gitbook.io/doc/bindings_for_other_languages
+	// [Get an organization public key]: https://docs.github.com/rest/actions/secrets#get-an-organization-public-key
+	EncryptedValue string `json:"encrypted_value"`
+	// ID of the key you used to encrypt the secret.
+	KeyID string `json:"key_id"`
+	// Which type of organization repositories have access to the organization secret. `selected` means
+	// only the repositories specified by `selected_repository_ids` can access the secret.
+	Visibility ActionsCreateOrUpdateOrgSecretReqVisibility `json:"visibility"`
+	// An array of repository ids that can access the organization secret. You can only provide a list of
+	// repository ids when the `visibility` is set to `selected`. You can manage the list of selected
+	// repositories using the [List selected repositories for an organization secret],
+	// [Set selected repositories for an organization secret], and
+	// [Remove selected repository from an organization secret] endpoints.
+	//
+	// [List selected repositories for an organization secret]: https://docs.github.com/rest/actions/secrets#list-selected-repositories-for-an-organization-secret
+	// [Set selected repositories for an organization secret]: https://docs.github.com/rest/actions/secrets#set-selected-repositories-for-an-organization-secret
+	// [Remove selected repository from an organization secret]: https://docs.github.com/rest/actions/secrets#remove-selected-repository-from-an-organization-secret
+	SelectedRepositoryIds []int `json:"selected_repository_ids"`
+}
+
+// GetEncryptedValue returns the value of EncryptedValue.
+func (s *ActionsCreateOrUpdateOrgSecretReq) GetEncryptedValue() string {
+	return s.EncryptedValue
+}
+
+// GetKeyID returns the value of KeyID.
+func (s *ActionsCreateOrUpdateOrgSecretReq) GetKeyID() string {
+	return s.KeyID
+}
+
+// GetVisibility returns the value of Visibility.
+func (s *ActionsCreateOrUpdateOrgSecretReq) GetVisibility() ActionsCreateOrUpdateOrgSecretReqVisibility {
+	return s.Visibility
+}
+
+// GetSelectedRepositoryIds returns the value of SelectedRepositoryIds.
+func (s *ActionsCreateOrUpdateOrgSecretReq) GetSelectedRepositoryIds() []int {
+	return s.SelectedRepositoryIds
+}
+
+// SetEncryptedValue sets the value of EncryptedValue.
+func (s *ActionsCreateOrUpdateOrgSecretReq) SetEncryptedValue(val string) {
+	s.EncryptedValue = val
+}
+
+// SetKeyID sets the value of KeyID.
+func (s *ActionsCreateOrUpdateOrgSecretReq) SetKeyID(val string) {
+	s.KeyID = val
+}
+
+// SetVisibility sets the value of Visibility.
+func (s *ActionsCreateOrUpdateOrgSecretReq) SetVisibility(val ActionsCreateOrUpdateOrgSecretReqVisibility) {
+	s.Visibility = val
+}
+
+// SetSelectedRepositoryIds sets the value of SelectedRepositoryIds.
+func (s *ActionsCreateOrUpdateOrgSecretReq) SetSelectedRepositoryIds(val []int) {
+	s.SelectedRepositoryIds = val
+}
+
+// Which type of organization repositories have access to the organization secret. `selected` means
+// only the repositories specified by `selected_repository_ids` can access the secret.
+type ActionsCreateOrUpdateOrgSecretReqVisibility string
+
+const (
+	ActionsCreateOrUpdateOrgSecretReqVisibilityAll      ActionsCreateOrUpdateOrgSecretReqVisibility = "all"
+	ActionsCreateOrUpdateOrgSecretReqVisibilityPrivate  ActionsCreateOrUpdateOrgSecretReqVisibility = "private"
+	ActionsCreateOrUpdateOrgSecretReqVisibilitySelected ActionsCreateOrUpdateOrgSecretReqVisibility = "selected"
+)
+
+// AllValues returns all ActionsCreateOrUpdateOrgSecretReqVisibility values.
+func (ActionsCreateOrUpdateOrgSecretReqVisibility) AllValues() []ActionsCreateOrUpdateOrgSecretReqVisibility {
+	return []ActionsCreateOrUpdateOrgSecretReqVisibility{
+		ActionsCreateOrUpdateOrgSecretReqVisibilityAll,
+		ActionsCreateOrUpdateOrgSecretReqVisibilityPrivate,
+		ActionsCreateOrUpdateOrgSecretReqVisibilitySelected,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ActionsCreateOrUpdateOrgSecretReqVisibility) MarshalText() ([]byte, error) {
+	switch s {
+	case ActionsCreateOrUpdateOrgSecretReqVisibilityAll:
+		return []byte(s), nil
+	case ActionsCreateOrUpdateOrgSecretReqVisibilityPrivate:
+		return []byte(s), nil
+	case ActionsCreateOrUpdateOrgSecretReqVisibilitySelected:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ActionsCreateOrUpdateOrgSecretReqVisibility) UnmarshalText(data []byte) error {
+	switch ActionsCreateOrUpdateOrgSecretReqVisibility(data) {
+	case ActionsCreateOrUpdateOrgSecretReqVisibilityAll:
+		*s = ActionsCreateOrUpdateOrgSecretReqVisibilityAll
+		return nil
+	case ActionsCreateOrUpdateOrgSecretReqVisibilityPrivate:
+		*s = ActionsCreateOrUpdateOrgSecretReqVisibilityPrivate
+		return nil
+	case ActionsCreateOrUpdateOrgSecretReqVisibilitySelected:
+		*s = ActionsCreateOrUpdateOrgSecretReqVisibilitySelected
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// ActionsCreateOrUpdateRepoSecretNoContent is response for ActionsCreateOrUpdateRepoSecret operation.
+type ActionsCreateOrUpdateRepoSecretNoContent struct{}
+
+func (*ActionsCreateOrUpdateRepoSecretNoContent) actionsCreateOrUpdateRepoSecretRes() {}
+
+type ActionsCreateOrUpdateRepoSecretReq struct {
+	// Value for your secret, encrypted with [LibSodium] using the public key retrieved from the
+	// [Get a repository public key] endpoint.
+	//
+	// [LibSodium]: https://libsodium.gitbook.io/doc/bindings_for_other_languages
+	// [Get a repository public key]: https://docs.github.com/rest/actions/secrets#get-a-repository-public-key
+	EncryptedValue string `json:"encrypted_value"`
+	// ID of the key you used to encrypt the secret.
+	KeyID string `json:"key_id"`
+}
+
+// GetEncryptedValue returns the value of EncryptedValue.
+func (s *ActionsCreateOrUpdateRepoSecretReq) GetEncryptedValue() string {
+	return s.EncryptedValue
+}
+
+// GetKeyID returns the value of KeyID.
+func (s *ActionsCreateOrUpdateRepoSecretReq) GetKeyID() string {
+	return s.KeyID
+}
+
+// SetEncryptedValue sets the value of EncryptedValue.
+func (s *ActionsCreateOrUpdateRepoSecretReq) SetEncryptedValue(val string) {
+	s.EncryptedValue = val
+}
+
+// SetKeyID sets the value of KeyID.
+func (s *ActionsCreateOrUpdateRepoSecretReq) SetKeyID(val string) {
+	s.KeyID = val
+}
+
+type ActionsCreateOrgVariableReq struct {
+	// The name of the variable.
+	Name string `json:"name"`
+	// The value of the variable.
+	Value string `json:"value"`
+	// The type of repositories in the organization that can access the variable. `selected` means only the
+	// repositories specified by `selected_repository_ids` can access the variable.
+	Visibility ActionsCreateOrgVariableReqVisibility `json:"visibility"`
+	// An array of repository ids that can access the organization variable. You can only provide a list of
+	// repository ids when the `visibility` is set to `selected`.
+	SelectedRepositoryIds []int `json:"selected_repository_ids"`
+}
+
+// GetName returns the value of Name.
+func (s *ActionsCreateOrgVariableReq) GetName() string {
+	return s.Name
+}
+
+// GetValue returns the value of Value.
+func (s *ActionsCreateOrgVariableReq) GetValue() string {
+	return s.Value
+}
+
+// GetVisibility returns the value of Visibility.
+func (s *ActionsCreateOrgVariableReq) GetVisibility() ActionsCreateOrgVariableReqVisibility {
+	return s.Visibility
+}
+
+// GetSelectedRepositoryIds returns the value of SelectedRepositoryIds.
+func (s *ActionsCreateOrgVariableReq) GetSelectedRepositoryIds() []int {
+	return s.SelectedRepositoryIds
+}
+
+// SetName sets the value of Name.
+func (s *ActionsCreateOrgVariableReq) SetName(val string) {
+	s.Name = val
+}
+
+// SetValue sets the value of Value.
+func (s *ActionsCreateOrgVariableReq) SetValue(val string) {
+	s.Value = val
+}
+
+// SetVisibility sets the value of Visibility.
+func (s *ActionsCreateOrgVariableReq) SetVisibility(val ActionsCreateOrgVariableReqVisibility) {
+	s.Visibility = val
+}
+
+// SetSelectedRepositoryIds sets the value of SelectedRepositoryIds.
+func (s *ActionsCreateOrgVariableReq) SetSelectedRepositoryIds(val []int) {
+	s.SelectedRepositoryIds = val
+}
+
+// The type of repositories in the organization that can access the variable. `selected` means only the
+// repositories specified by `selected_repository_ids` can access the variable.
+type ActionsCreateOrgVariableReqVisibility string
+
+const (
+	ActionsCreateOrgVariableReqVisibilityAll      ActionsCreateOrgVariableReqVisibility = "all"
+	ActionsCreateOrgVariableReqVisibilityPrivate  ActionsCreateOrgVariableReqVisibility = "private"
+	ActionsCreateOrgVariableReqVisibilitySelected ActionsCreateOrgVariableReqVisibility = "selected"
+)
+
+// AllValues returns all ActionsCreateOrgVariableReqVisibility values.
+func (ActionsCreateOrgVariableReqVisibility) AllValues() []ActionsCreateOrgVariableReqVisibility {
+	return []ActionsCreateOrgVariableReqVisibility{
+		ActionsCreateOrgVariableReqVisibilityAll,
+		ActionsCreateOrgVariableReqVisibilityPrivate,
+		ActionsCreateOrgVariableReqVisibilitySelected,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ActionsCreateOrgVariableReqVisibility) MarshalText() ([]byte, error) {
+	switch s {
+	case ActionsCreateOrgVariableReqVisibilityAll:
+		return []byte(s), nil
+	case ActionsCreateOrgVariableReqVisibilityPrivate:
+		return []byte(s), nil
+	case ActionsCreateOrgVariableReqVisibilitySelected:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ActionsCreateOrgVariableReqVisibility) UnmarshalText(data []byte) error {
+	switch ActionsCreateOrgVariableReqVisibility(data) {
+	case ActionsCreateOrgVariableReqVisibilityAll:
+		*s = ActionsCreateOrgVariableReqVisibilityAll
+		return nil
+	case ActionsCreateOrgVariableReqVisibilityPrivate:
+		*s = ActionsCreateOrgVariableReqVisibilityPrivate
+		return nil
+	case ActionsCreateOrgVariableReqVisibilitySelected:
+		*s = ActionsCreateOrgVariableReqVisibilitySelected
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type ActionsCreateRepoVariableReq struct {
+	// The name of the variable.
+	Name string `json:"name"`
+	// The value of the variable.
+	Value string `json:"value"`
+}
+
+// GetName returns the value of Name.
+func (s *ActionsCreateRepoVariableReq) GetName() string {
+	return s.Name
+}
+
+// GetValue returns the value of Value.
+func (s *ActionsCreateRepoVariableReq) GetValue() string {
+	return s.Value
+}
+
+// SetName sets the value of Name.
+func (s *ActionsCreateRepoVariableReq) SetName(val string) {
+	s.Name = val
+}
+
+// SetValue sets the value of Value.
+func (s *ActionsCreateRepoVariableReq) SetValue(val string) {
+	s.Value = val
+}
 
 // ActionsCreateWorkflowDispatchNoContent is response for ActionsCreateWorkflowDispatch operation.
 type ActionsCreateWorkflowDispatchNoContent struct{}
@@ -444,6 +749,18 @@ func (s *ActionsDefaultWorkflowPermissions) UnmarshalText(data []byte) error {
 // ActionsDeleteArtifactNoContent is response for ActionsDeleteArtifact operation.
 type ActionsDeleteArtifactNoContent struct{}
 
+// ActionsDeleteOrgSecretNoContent is response for ActionsDeleteOrgSecret operation.
+type ActionsDeleteOrgSecretNoContent struct{}
+
+// ActionsDeleteOrgVariableNoContent is response for ActionsDeleteOrgVariable operation.
+type ActionsDeleteOrgVariableNoContent struct{}
+
+// ActionsDeleteRepoSecretNoContent is response for ActionsDeleteRepoSecret operation.
+type ActionsDeleteRepoSecretNoContent struct{}
+
+// ActionsDeleteRepoVariableNoContent is response for ActionsDeleteRepoVariable operation.
+type ActionsDeleteRepoVariableNoContent struct{}
+
 type ActionsDeleteWorkflowRunLogsForbidden BasicError
 
 func (*ActionsDeleteWorkflowRunLogsForbidden) actionsDeleteWorkflowRunLogsRes() {}
@@ -459,6 +776,9 @@ func (*ActionsDeleteWorkflowRunLogsNoContent) actionsDeleteWorkflowRunLogsRes() 
 
 // ActionsDeleteWorkflowRunNoContent is response for ActionsDeleteWorkflowRun operation.
 type ActionsDeleteWorkflowRunNoContent struct{}
+
+// ActionsDisableSelectedRepositoryGithubActionsOrganizationNoContent is response for ActionsDisableSelectedRepositoryGithubActionsOrganization operation.
+type ActionsDisableSelectedRepositoryGithubActionsOrganizationNoContent struct{}
 
 // ActionsDisableWorkflowNoContent is response for ActionsDisableWorkflow operation.
 type ActionsDisableWorkflowNoContent struct{}
@@ -540,8 +860,13 @@ func (s *ActionsDownloadWorkflowRunLogsFound) SetLocation(val OptString) {
 	s.Location = val
 }
 
+// ActionsEnableSelectedRepositoryGithubActionsOrganizationNoContent is response for ActionsEnableSelectedRepositoryGithubActionsOrganization operation.
+type ActionsEnableSelectedRepositoryGithubActionsOrganizationNoContent struct{}
+
 // ActionsEnableWorkflowNoContent is response for ActionsEnableWorkflow operation.
 type ActionsEnableWorkflowNoContent struct{}
+
+type ActionsEnabled bool
 
 // Ref: #/components/schemas/actions-get-default-workflow-permissions
 type ActionsGetDefaultWorkflowPermissions struct {
@@ -724,6 +1049,312 @@ func (s *ActionsListJobsForWorkflowRunOKHeaders) SetResponse(val ActionsListJobs
 	s.Response = val
 }
 
+type ActionsListOrgSecretsOK struct {
+	TotalCount int                         `json:"total_count"`
+	Secrets    []OrganizationActionsSecret `json:"secrets"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListOrgSecretsOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetSecrets returns the value of Secrets.
+func (s *ActionsListOrgSecretsOK) GetSecrets() []OrganizationActionsSecret {
+	return s.Secrets
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListOrgSecretsOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetSecrets sets the value of Secrets.
+func (s *ActionsListOrgSecretsOK) SetSecrets(val []OrganizationActionsSecret) {
+	s.Secrets = val
+}
+
+// ActionsListOrgSecretsOKHeaders wraps ActionsListOrgSecretsOK with response headers.
+type ActionsListOrgSecretsOKHeaders struct {
+	Link     OptString
+	Response ActionsListOrgSecretsOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListOrgSecretsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListOrgSecretsOKHeaders) GetResponse() ActionsListOrgSecretsOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListOrgSecretsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListOrgSecretsOKHeaders) SetResponse(val ActionsListOrgSecretsOK) {
+	s.Response = val
+}
+
+type ActionsListOrgVariablesOK struct {
+	TotalCount int                           `json:"total_count"`
+	Variables  []OrganizationActionsVariable `json:"variables"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListOrgVariablesOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetVariables returns the value of Variables.
+func (s *ActionsListOrgVariablesOK) GetVariables() []OrganizationActionsVariable {
+	return s.Variables
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListOrgVariablesOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetVariables sets the value of Variables.
+func (s *ActionsListOrgVariablesOK) SetVariables(val []OrganizationActionsVariable) {
+	s.Variables = val
+}
+
+// ActionsListOrgVariablesOKHeaders wraps ActionsListOrgVariablesOK with response headers.
+type ActionsListOrgVariablesOKHeaders struct {
+	Link     OptString
+	Response ActionsListOrgVariablesOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListOrgVariablesOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListOrgVariablesOKHeaders) GetResponse() ActionsListOrgVariablesOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListOrgVariablesOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListOrgVariablesOKHeaders) SetResponse(val ActionsListOrgVariablesOK) {
+	s.Response = val
+}
+
+type ActionsListRepoOrganizationSecretsOK struct {
+	TotalCount int             `json:"total_count"`
+	Secrets    []ActionsSecret `json:"secrets"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListRepoOrganizationSecretsOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetSecrets returns the value of Secrets.
+func (s *ActionsListRepoOrganizationSecretsOK) GetSecrets() []ActionsSecret {
+	return s.Secrets
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListRepoOrganizationSecretsOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetSecrets sets the value of Secrets.
+func (s *ActionsListRepoOrganizationSecretsOK) SetSecrets(val []ActionsSecret) {
+	s.Secrets = val
+}
+
+// ActionsListRepoOrganizationSecretsOKHeaders wraps ActionsListRepoOrganizationSecretsOK with response headers.
+type ActionsListRepoOrganizationSecretsOKHeaders struct {
+	Link     OptString
+	Response ActionsListRepoOrganizationSecretsOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListRepoOrganizationSecretsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListRepoOrganizationSecretsOKHeaders) GetResponse() ActionsListRepoOrganizationSecretsOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListRepoOrganizationSecretsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListRepoOrganizationSecretsOKHeaders) SetResponse(val ActionsListRepoOrganizationSecretsOK) {
+	s.Response = val
+}
+
+type ActionsListRepoOrganizationVariablesOK struct {
+	TotalCount int               `json:"total_count"`
+	Variables  []ActionsVariable `json:"variables"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListRepoOrganizationVariablesOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetVariables returns the value of Variables.
+func (s *ActionsListRepoOrganizationVariablesOK) GetVariables() []ActionsVariable {
+	return s.Variables
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListRepoOrganizationVariablesOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetVariables sets the value of Variables.
+func (s *ActionsListRepoOrganizationVariablesOK) SetVariables(val []ActionsVariable) {
+	s.Variables = val
+}
+
+// ActionsListRepoOrganizationVariablesOKHeaders wraps ActionsListRepoOrganizationVariablesOK with response headers.
+type ActionsListRepoOrganizationVariablesOKHeaders struct {
+	Link     OptString
+	Response ActionsListRepoOrganizationVariablesOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListRepoOrganizationVariablesOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListRepoOrganizationVariablesOKHeaders) GetResponse() ActionsListRepoOrganizationVariablesOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListRepoOrganizationVariablesOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListRepoOrganizationVariablesOKHeaders) SetResponse(val ActionsListRepoOrganizationVariablesOK) {
+	s.Response = val
+}
+
+type ActionsListRepoSecretsOK struct {
+	TotalCount int             `json:"total_count"`
+	Secrets    []ActionsSecret `json:"secrets"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListRepoSecretsOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetSecrets returns the value of Secrets.
+func (s *ActionsListRepoSecretsOK) GetSecrets() []ActionsSecret {
+	return s.Secrets
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListRepoSecretsOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetSecrets sets the value of Secrets.
+func (s *ActionsListRepoSecretsOK) SetSecrets(val []ActionsSecret) {
+	s.Secrets = val
+}
+
+// ActionsListRepoSecretsOKHeaders wraps ActionsListRepoSecretsOK with response headers.
+type ActionsListRepoSecretsOKHeaders struct {
+	Link     OptString
+	Response ActionsListRepoSecretsOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListRepoSecretsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListRepoSecretsOKHeaders) GetResponse() ActionsListRepoSecretsOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListRepoSecretsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListRepoSecretsOKHeaders) SetResponse(val ActionsListRepoSecretsOK) {
+	s.Response = val
+}
+
+type ActionsListRepoVariablesOK struct {
+	TotalCount int               `json:"total_count"`
+	Variables  []ActionsVariable `json:"variables"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListRepoVariablesOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetVariables returns the value of Variables.
+func (s *ActionsListRepoVariablesOK) GetVariables() []ActionsVariable {
+	return s.Variables
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListRepoVariablesOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetVariables sets the value of Variables.
+func (s *ActionsListRepoVariablesOK) SetVariables(val []ActionsVariable) {
+	s.Variables = val
+}
+
+// ActionsListRepoVariablesOKHeaders wraps ActionsListRepoVariablesOK with response headers.
+type ActionsListRepoVariablesOKHeaders struct {
+	Link     OptString
+	Response ActionsListRepoVariablesOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListRepoVariablesOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListRepoVariablesOKHeaders) GetResponse() ActionsListRepoVariablesOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListRepoVariablesOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListRepoVariablesOKHeaders) SetResponse(val ActionsListRepoVariablesOK) {
+	s.Response = val
+}
+
 type ActionsListRepoWorkflowsOK struct {
 	TotalCount int        `json:"total_count"`
 	Workflows  []Workflow `json:"workflows"`
@@ -773,6 +1404,88 @@ func (s *ActionsListRepoWorkflowsOKHeaders) SetLink(val OptString) {
 // SetResponse sets the value of Response.
 func (s *ActionsListRepoWorkflowsOKHeaders) SetResponse(val ActionsListRepoWorkflowsOK) {
 	s.Response = val
+}
+
+type ActionsListSelectedReposForOrgSecretOK struct {
+	TotalCount   int                 `json:"total_count"`
+	Repositories []MinimalRepository `json:"repositories"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListSelectedReposForOrgSecretOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetRepositories returns the value of Repositories.
+func (s *ActionsListSelectedReposForOrgSecretOK) GetRepositories() []MinimalRepository {
+	return s.Repositories
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListSelectedReposForOrgSecretOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetRepositories sets the value of Repositories.
+func (s *ActionsListSelectedReposForOrgSecretOK) SetRepositories(val []MinimalRepository) {
+	s.Repositories = val
+}
+
+// ActionsListSelectedReposForOrgVariableConflict is response for ActionsListSelectedReposForOrgVariable operation.
+type ActionsListSelectedReposForOrgVariableConflict struct{}
+
+func (*ActionsListSelectedReposForOrgVariableConflict) actionsListSelectedReposForOrgVariableRes() {}
+
+type ActionsListSelectedReposForOrgVariableOK struct {
+	TotalCount   int                 `json:"total_count"`
+	Repositories []MinimalRepository `json:"repositories"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListSelectedReposForOrgVariableOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetRepositories returns the value of Repositories.
+func (s *ActionsListSelectedReposForOrgVariableOK) GetRepositories() []MinimalRepository {
+	return s.Repositories
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListSelectedReposForOrgVariableOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetRepositories sets the value of Repositories.
+func (s *ActionsListSelectedReposForOrgVariableOK) SetRepositories(val []MinimalRepository) {
+	s.Repositories = val
+}
+
+func (*ActionsListSelectedReposForOrgVariableOK) actionsListSelectedReposForOrgVariableRes() {}
+
+type ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK struct {
+	TotalCount   float64      `json:"total_count"`
+	Repositories []Repository `json:"repositories"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK) GetTotalCount() float64 {
+	return s.TotalCount
+}
+
+// GetRepositories returns the value of Repositories.
+func (s *ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK) GetRepositories() []Repository {
+	return s.Repositories
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK) SetTotalCount(val float64) {
+	s.TotalCount = val
+}
+
+// SetRepositories sets the value of Repositories.
+func (s *ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK) SetRepositories(val []Repository) {
+	s.Repositories = val
 }
 
 type ActionsListWorkflowRunArtifactsOK struct {
@@ -930,6 +1643,85 @@ func (s *ActionsListWorkflowRunsOKHeaders) SetResponse(val ActionsListWorkflowRu
 	s.Response = val
 }
 
+// Ref: #/components/schemas/actions-organization-permissions
+type ActionsOrganizationPermissions struct {
+	EnabledRepositories EnabledRepositories `json:"enabled_repositories"`
+	// The API URL to use to get or set the selected repositories that are allowed to run GitHub Actions,
+	// when `enabled_repositories` is set to `selected`.
+	SelectedRepositoriesURL OptString             `json:"selected_repositories_url"`
+	AllowedActions          OptAllowedActions     `json:"allowed_actions"`
+	ShaPinningRequired      OptShaPinningRequired `json:"sha_pinning_required"`
+}
+
+// GetEnabledRepositories returns the value of EnabledRepositories.
+func (s *ActionsOrganizationPermissions) GetEnabledRepositories() EnabledRepositories {
+	return s.EnabledRepositories
+}
+
+// GetSelectedRepositoriesURL returns the value of SelectedRepositoriesURL.
+func (s *ActionsOrganizationPermissions) GetSelectedRepositoriesURL() OptString {
+	return s.SelectedRepositoriesURL
+}
+
+// GetAllowedActions returns the value of AllowedActions.
+func (s *ActionsOrganizationPermissions) GetAllowedActions() OptAllowedActions {
+	return s.AllowedActions
+}
+
+// GetShaPinningRequired returns the value of ShaPinningRequired.
+func (s *ActionsOrganizationPermissions) GetShaPinningRequired() OptShaPinningRequired {
+	return s.ShaPinningRequired
+}
+
+// SetEnabledRepositories sets the value of EnabledRepositories.
+func (s *ActionsOrganizationPermissions) SetEnabledRepositories(val EnabledRepositories) {
+	s.EnabledRepositories = val
+}
+
+// SetSelectedRepositoriesURL sets the value of SelectedRepositoriesURL.
+func (s *ActionsOrganizationPermissions) SetSelectedRepositoriesURL(val OptString) {
+	s.SelectedRepositoriesURL = val
+}
+
+// SetAllowedActions sets the value of AllowedActions.
+func (s *ActionsOrganizationPermissions) SetAllowedActions(val OptAllowedActions) {
+	s.AllowedActions = val
+}
+
+// SetShaPinningRequired sets the value of ShaPinningRequired.
+func (s *ActionsOrganizationPermissions) SetShaPinningRequired(val OptShaPinningRequired) {
+	s.ShaPinningRequired = val
+}
+
+// The public key used for setting Actions Secrets.
+// Ref: #/components/schemas/actions-public-key
+type ActionsPublicKey struct {
+	// The identifier for the key.
+	KeyID string `json:"key_id"`
+	// The Base64 encoded public key.
+	Key string `json:"key"`
+}
+
+// GetKeyID returns the value of KeyID.
+func (s *ActionsPublicKey) GetKeyID() string {
+	return s.KeyID
+}
+
+// GetKey returns the value of Key.
+func (s *ActionsPublicKey) GetKey() string {
+	return s.Key
+}
+
+// SetKeyID sets the value of KeyID.
+func (s *ActionsPublicKey) SetKeyID(val string) {
+	s.KeyID = val
+}
+
+// SetKey sets the value of Key.
+func (s *ActionsPublicKey) SetKey(val string) {
+	s.Key = val
+}
+
 type ActionsReRunJobForWorkflowRunReq struct {
 	// Whether to enable debug logging for the re-run.
 	EnableDebugLogging OptBool `json:"enable_debug_logging"`
@@ -987,6 +1779,104 @@ func (s *ActionsReRunWorkflowReq) SetEnableDebugLogging(val OptBool) {
 	s.EnableDebugLogging = val
 }
 
+// ActionsRemoveSelectedRepoFromOrgSecretConflict is response for ActionsRemoveSelectedRepoFromOrgSecret operation.
+type ActionsRemoveSelectedRepoFromOrgSecretConflict struct{}
+
+func (*ActionsRemoveSelectedRepoFromOrgSecretConflict) actionsRemoveSelectedRepoFromOrgSecretRes() {}
+
+// ActionsRemoveSelectedRepoFromOrgSecretNoContent is response for ActionsRemoveSelectedRepoFromOrgSecret operation.
+type ActionsRemoveSelectedRepoFromOrgSecretNoContent struct{}
+
+func (*ActionsRemoveSelectedRepoFromOrgSecretNoContent) actionsRemoveSelectedRepoFromOrgSecretRes() {}
+
+// ActionsRemoveSelectedRepoFromOrgVariableConflict is response for ActionsRemoveSelectedRepoFromOrgVariable operation.
+type ActionsRemoveSelectedRepoFromOrgVariableConflict struct{}
+
+func (*ActionsRemoveSelectedRepoFromOrgVariableConflict) actionsRemoveSelectedRepoFromOrgVariableRes() {
+}
+
+// ActionsRemoveSelectedRepoFromOrgVariableNoContent is response for ActionsRemoveSelectedRepoFromOrgVariable operation.
+type ActionsRemoveSelectedRepoFromOrgVariableNoContent struct{}
+
+func (*ActionsRemoveSelectedRepoFromOrgVariableNoContent) actionsRemoveSelectedRepoFromOrgVariableRes() {
+}
+
+// Ref: #/components/schemas/actions-repository-permissions
+type ActionsRepositoryPermissions struct {
+	Enabled            ActionsEnabled        `json:"enabled"`
+	AllowedActions     OptAllowedActions     `json:"allowed_actions"`
+	ShaPinningRequired OptShaPinningRequired `json:"sha_pinning_required"`
+}
+
+// GetEnabled returns the value of Enabled.
+func (s *ActionsRepositoryPermissions) GetEnabled() ActionsEnabled {
+	return s.Enabled
+}
+
+// GetAllowedActions returns the value of AllowedActions.
+func (s *ActionsRepositoryPermissions) GetAllowedActions() OptAllowedActions {
+	return s.AllowedActions
+}
+
+// GetShaPinningRequired returns the value of ShaPinningRequired.
+func (s *ActionsRepositoryPermissions) GetShaPinningRequired() OptShaPinningRequired {
+	return s.ShaPinningRequired
+}
+
+// SetEnabled sets the value of Enabled.
+func (s *ActionsRepositoryPermissions) SetEnabled(val ActionsEnabled) {
+	s.Enabled = val
+}
+
+// SetAllowedActions sets the value of AllowedActions.
+func (s *ActionsRepositoryPermissions) SetAllowedActions(val OptAllowedActions) {
+	s.AllowedActions = val
+}
+
+// SetShaPinningRequired sets the value of ShaPinningRequired.
+func (s *ActionsRepositoryPermissions) SetShaPinningRequired(val OptShaPinningRequired) {
+	s.ShaPinningRequired = val
+}
+
+// Set secrets for GitHub Actions.
+// Ref: #/components/schemas/actions-secret
+type ActionsSecret struct {
+	// The name of the secret.
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// GetName returns the value of Name.
+func (s *ActionsSecret) GetName() string {
+	return s.Name
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *ActionsSecret) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *ActionsSecret) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// SetName sets the value of Name.
+func (s *ActionsSecret) SetName(val string) {
+	s.Name = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *ActionsSecret) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *ActionsSecret) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
 // Ref: #/components/schemas/actions-set-default-workflow-permissions
 type ActionsSetDefaultWorkflowPermissions struct {
 	DefaultWorkflowPermissions   OptActionsDefaultWorkflowPermissions   `json:"default_workflow_permissions"`
@@ -1026,6 +1916,340 @@ func (*ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryConflict) acti
 type ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryNoContent struct{}
 
 func (*ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryNoContent) actionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes() {
+}
+
+// ActionsSetGithubActionsPermissionsOrganizationNoContent is response for ActionsSetGithubActionsPermissionsOrganization operation.
+type ActionsSetGithubActionsPermissionsOrganizationNoContent struct{}
+
+type ActionsSetGithubActionsPermissionsOrganizationReq struct {
+	EnabledRepositories EnabledRepositories   `json:"enabled_repositories"`
+	AllowedActions      OptAllowedActions     `json:"allowed_actions"`
+	ShaPinningRequired  OptShaPinningRequired `json:"sha_pinning_required"`
+}
+
+// GetEnabledRepositories returns the value of EnabledRepositories.
+func (s *ActionsSetGithubActionsPermissionsOrganizationReq) GetEnabledRepositories() EnabledRepositories {
+	return s.EnabledRepositories
+}
+
+// GetAllowedActions returns the value of AllowedActions.
+func (s *ActionsSetGithubActionsPermissionsOrganizationReq) GetAllowedActions() OptAllowedActions {
+	return s.AllowedActions
+}
+
+// GetShaPinningRequired returns the value of ShaPinningRequired.
+func (s *ActionsSetGithubActionsPermissionsOrganizationReq) GetShaPinningRequired() OptShaPinningRequired {
+	return s.ShaPinningRequired
+}
+
+// SetEnabledRepositories sets the value of EnabledRepositories.
+func (s *ActionsSetGithubActionsPermissionsOrganizationReq) SetEnabledRepositories(val EnabledRepositories) {
+	s.EnabledRepositories = val
+}
+
+// SetAllowedActions sets the value of AllowedActions.
+func (s *ActionsSetGithubActionsPermissionsOrganizationReq) SetAllowedActions(val OptAllowedActions) {
+	s.AllowedActions = val
+}
+
+// SetShaPinningRequired sets the value of ShaPinningRequired.
+func (s *ActionsSetGithubActionsPermissionsOrganizationReq) SetShaPinningRequired(val OptShaPinningRequired) {
+	s.ShaPinningRequired = val
+}
+
+// ActionsSetGithubActionsPermissionsRepositoryNoContent is response for ActionsSetGithubActionsPermissionsRepository operation.
+type ActionsSetGithubActionsPermissionsRepositoryNoContent struct{}
+
+type ActionsSetGithubActionsPermissionsRepositoryReq struct {
+	Enabled            ActionsEnabled        `json:"enabled"`
+	AllowedActions     OptAllowedActions     `json:"allowed_actions"`
+	ShaPinningRequired OptShaPinningRequired `json:"sha_pinning_required"`
+}
+
+// GetEnabled returns the value of Enabled.
+func (s *ActionsSetGithubActionsPermissionsRepositoryReq) GetEnabled() ActionsEnabled {
+	return s.Enabled
+}
+
+// GetAllowedActions returns the value of AllowedActions.
+func (s *ActionsSetGithubActionsPermissionsRepositoryReq) GetAllowedActions() OptAllowedActions {
+	return s.AllowedActions
+}
+
+// GetShaPinningRequired returns the value of ShaPinningRequired.
+func (s *ActionsSetGithubActionsPermissionsRepositoryReq) GetShaPinningRequired() OptShaPinningRequired {
+	return s.ShaPinningRequired
+}
+
+// SetEnabled sets the value of Enabled.
+func (s *ActionsSetGithubActionsPermissionsRepositoryReq) SetEnabled(val ActionsEnabled) {
+	s.Enabled = val
+}
+
+// SetAllowedActions sets the value of AllowedActions.
+func (s *ActionsSetGithubActionsPermissionsRepositoryReq) SetAllowedActions(val OptAllowedActions) {
+	s.AllowedActions = val
+}
+
+// SetShaPinningRequired sets the value of ShaPinningRequired.
+func (s *ActionsSetGithubActionsPermissionsRepositoryReq) SetShaPinningRequired(val OptShaPinningRequired) {
+	s.ShaPinningRequired = val
+}
+
+// ActionsSetSelectedReposForOrgSecretNoContent is response for ActionsSetSelectedReposForOrgSecret operation.
+type ActionsSetSelectedReposForOrgSecretNoContent struct{}
+
+type ActionsSetSelectedReposForOrgSecretReq struct {
+	// An array of repository ids that can access the organization secret. You can only provide a list of
+	// repository ids when the `visibility` is set to `selected`. You can add and remove individual
+	// repositories using the [Add selected repository to an organization secret] and
+	// [Remove selected repository from an organization secret] endpoints.
+	//
+	// [Add selected repository to an organization secret]: https://docs.github.com/rest/actions/secrets#add-selected-repository-to-an-organization-secret
+	// [Remove selected repository from an organization secret]: https://docs.github.com/rest/actions/secrets#remove-selected-repository-from-an-organization-secret
+	SelectedRepositoryIds []int `json:"selected_repository_ids"`
+}
+
+// GetSelectedRepositoryIds returns the value of SelectedRepositoryIds.
+func (s *ActionsSetSelectedReposForOrgSecretReq) GetSelectedRepositoryIds() []int {
+	return s.SelectedRepositoryIds
+}
+
+// SetSelectedRepositoryIds sets the value of SelectedRepositoryIds.
+func (s *ActionsSetSelectedReposForOrgSecretReq) SetSelectedRepositoryIds(val []int) {
+	s.SelectedRepositoryIds = val
+}
+
+// ActionsSetSelectedReposForOrgVariableConflict is response for ActionsSetSelectedReposForOrgVariable operation.
+type ActionsSetSelectedReposForOrgVariableConflict struct{}
+
+func (*ActionsSetSelectedReposForOrgVariableConflict) actionsSetSelectedReposForOrgVariableRes() {}
+
+// ActionsSetSelectedReposForOrgVariableNoContent is response for ActionsSetSelectedReposForOrgVariable operation.
+type ActionsSetSelectedReposForOrgVariableNoContent struct{}
+
+func (*ActionsSetSelectedReposForOrgVariableNoContent) actionsSetSelectedReposForOrgVariableRes() {}
+
+type ActionsSetSelectedReposForOrgVariableReq struct {
+	// The IDs of the repositories that can access the organization variable.
+	SelectedRepositoryIds []int `json:"selected_repository_ids"`
+}
+
+// GetSelectedRepositoryIds returns the value of SelectedRepositoryIds.
+func (s *ActionsSetSelectedReposForOrgVariableReq) GetSelectedRepositoryIds() []int {
+	return s.SelectedRepositoryIds
+}
+
+// SetSelectedRepositoryIds sets the value of SelectedRepositoryIds.
+func (s *ActionsSetSelectedReposForOrgVariableReq) SetSelectedRepositoryIds(val []int) {
+	s.SelectedRepositoryIds = val
+}
+
+// ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationNoContent is response for ActionsSetSelectedRepositoriesEnabledGithubActionsOrganization operation.
+type ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationNoContent struct{}
+
+type ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationReq struct {
+	// List of repository IDs to enable for GitHub Actions.
+	SelectedRepositoryIds []int `json:"selected_repository_ids"`
+}
+
+// GetSelectedRepositoryIds returns the value of SelectedRepositoryIds.
+func (s *ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationReq) GetSelectedRepositoryIds() []int {
+	return s.SelectedRepositoryIds
+}
+
+// SetSelectedRepositoryIds sets the value of SelectedRepositoryIds.
+func (s *ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationReq) SetSelectedRepositoryIds(val []int) {
+	s.SelectedRepositoryIds = val
+}
+
+// ActionsUpdateOrgVariableNoContent is response for ActionsUpdateOrgVariable operation.
+type ActionsUpdateOrgVariableNoContent struct{}
+
+type ActionsUpdateOrgVariableReq struct {
+	// The name of the variable.
+	Name OptString `json:"name"`
+	// The value of the variable.
+	Value OptString `json:"value"`
+	// The type of repositories in the organization that can access the variable. `selected` means only the
+	// repositories specified by `selected_repository_ids` can access the variable.
+	Visibility OptActionsUpdateOrgVariableReqVisibility `json:"visibility"`
+	// An array of repository ids that can access the organization variable. You can only provide a list of
+	// repository ids when the `visibility` is set to `selected`.
+	SelectedRepositoryIds []int `json:"selected_repository_ids"`
+}
+
+// GetName returns the value of Name.
+func (s *ActionsUpdateOrgVariableReq) GetName() OptString {
+	return s.Name
+}
+
+// GetValue returns the value of Value.
+func (s *ActionsUpdateOrgVariableReq) GetValue() OptString {
+	return s.Value
+}
+
+// GetVisibility returns the value of Visibility.
+func (s *ActionsUpdateOrgVariableReq) GetVisibility() OptActionsUpdateOrgVariableReqVisibility {
+	return s.Visibility
+}
+
+// GetSelectedRepositoryIds returns the value of SelectedRepositoryIds.
+func (s *ActionsUpdateOrgVariableReq) GetSelectedRepositoryIds() []int {
+	return s.SelectedRepositoryIds
+}
+
+// SetName sets the value of Name.
+func (s *ActionsUpdateOrgVariableReq) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetValue sets the value of Value.
+func (s *ActionsUpdateOrgVariableReq) SetValue(val OptString) {
+	s.Value = val
+}
+
+// SetVisibility sets the value of Visibility.
+func (s *ActionsUpdateOrgVariableReq) SetVisibility(val OptActionsUpdateOrgVariableReqVisibility) {
+	s.Visibility = val
+}
+
+// SetSelectedRepositoryIds sets the value of SelectedRepositoryIds.
+func (s *ActionsUpdateOrgVariableReq) SetSelectedRepositoryIds(val []int) {
+	s.SelectedRepositoryIds = val
+}
+
+// The type of repositories in the organization that can access the variable. `selected` means only the
+// repositories specified by `selected_repository_ids` can access the variable.
+type ActionsUpdateOrgVariableReqVisibility string
+
+const (
+	ActionsUpdateOrgVariableReqVisibilityAll      ActionsUpdateOrgVariableReqVisibility = "all"
+	ActionsUpdateOrgVariableReqVisibilityPrivate  ActionsUpdateOrgVariableReqVisibility = "private"
+	ActionsUpdateOrgVariableReqVisibilitySelected ActionsUpdateOrgVariableReqVisibility = "selected"
+)
+
+// AllValues returns all ActionsUpdateOrgVariableReqVisibility values.
+func (ActionsUpdateOrgVariableReqVisibility) AllValues() []ActionsUpdateOrgVariableReqVisibility {
+	return []ActionsUpdateOrgVariableReqVisibility{
+		ActionsUpdateOrgVariableReqVisibilityAll,
+		ActionsUpdateOrgVariableReqVisibilityPrivate,
+		ActionsUpdateOrgVariableReqVisibilitySelected,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ActionsUpdateOrgVariableReqVisibility) MarshalText() ([]byte, error) {
+	switch s {
+	case ActionsUpdateOrgVariableReqVisibilityAll:
+		return []byte(s), nil
+	case ActionsUpdateOrgVariableReqVisibilityPrivate:
+		return []byte(s), nil
+	case ActionsUpdateOrgVariableReqVisibilitySelected:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ActionsUpdateOrgVariableReqVisibility) UnmarshalText(data []byte) error {
+	switch ActionsUpdateOrgVariableReqVisibility(data) {
+	case ActionsUpdateOrgVariableReqVisibilityAll:
+		*s = ActionsUpdateOrgVariableReqVisibilityAll
+		return nil
+	case ActionsUpdateOrgVariableReqVisibilityPrivate:
+		*s = ActionsUpdateOrgVariableReqVisibilityPrivate
+		return nil
+	case ActionsUpdateOrgVariableReqVisibilitySelected:
+		*s = ActionsUpdateOrgVariableReqVisibilitySelected
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// ActionsUpdateRepoVariableNoContent is response for ActionsUpdateRepoVariable operation.
+type ActionsUpdateRepoVariableNoContent struct{}
+
+type ActionsUpdateRepoVariableReq struct {
+	// The name of the variable.
+	Name OptString `json:"name"`
+	// The value of the variable.
+	Value OptString `json:"value"`
+}
+
+// GetName returns the value of Name.
+func (s *ActionsUpdateRepoVariableReq) GetName() OptString {
+	return s.Name
+}
+
+// GetValue returns the value of Value.
+func (s *ActionsUpdateRepoVariableReq) GetValue() OptString {
+	return s.Value
+}
+
+// SetName sets the value of Name.
+func (s *ActionsUpdateRepoVariableReq) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetValue sets the value of Value.
+func (s *ActionsUpdateRepoVariableReq) SetValue(val OptString) {
+	s.Value = val
+}
+
+// Ref: #/components/schemas/actions-variable
+type ActionsVariable struct {
+	// The name of the variable.
+	Name string `json:"name"`
+	// The value of the variable.
+	Value string `json:"value"`
+	// The date and time at which the variable was created, in ISO 8601 format':' YYYY-MM-DDTHH:MM:SSZ.
+	CreatedAt time.Time `json:"created_at"`
+	// The date and time at which the variable was last updated, in ISO 8601 format':'
+	// YYYY-MM-DDTHH:MM:SSZ.
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// GetName returns the value of Name.
+func (s *ActionsVariable) GetName() string {
+	return s.Name
+}
+
+// GetValue returns the value of Value.
+func (s *ActionsVariable) GetValue() string {
+	return s.Value
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *ActionsVariable) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *ActionsVariable) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// SetName sets the value of Name.
+func (s *ActionsVariable) SetName(val string) {
+	s.Name = val
+}
+
+// SetValue sets the value of Value.
+func (s *ActionsVariable) SetValue(val string) {
+	s.Value = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *ActionsVariable) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *ActionsVariable) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
 }
 
 type ActivityCheckRepoIsStarredByAuthenticatedUserForbidden BasicError
@@ -1349,6 +2573,56 @@ func (*ActivityUnstarRepoForAuthenticatedUserNotFound) activityUnstarRepoForAuth
 type ActivityUnstarRepoForAuthenticatedUserUnauthorized BasicError
 
 func (*ActivityUnstarRepoForAuthenticatedUserUnauthorized) activityUnstarRepoForAuthenticatedUserRes() {
+}
+
+// The permissions policy that controls the actions and reusable workflows that are allowed to run.
+// Ref: #/components/schemas/allowed-actions
+type AllowedActions string
+
+const (
+	AllowedActionsAll       AllowedActions = "all"
+	AllowedActionsLocalOnly AllowedActions = "local_only"
+	AllowedActionsSelected  AllowedActions = "selected"
+)
+
+// AllValues returns all AllowedActions values.
+func (AllowedActions) AllValues() []AllowedActions {
+	return []AllowedActions{
+		AllowedActionsAll,
+		AllowedActionsLocalOnly,
+		AllowedActionsSelected,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AllowedActions) MarshalText() ([]byte, error) {
+	switch s {
+	case AllowedActionsAll:
+		return []byte(s), nil
+	case AllowedActionsLocalOnly:
+		return []byte(s), nil
+	case AllowedActionsSelected:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AllowedActions) UnmarshalText(data []byte) error {
+	switch AllowedActions(data) {
+	case AllowedActionsAll:
+		*s = AllowedActionsAll
+		return nil
+	case AllowedActionsLocalOnly:
+		*s = AllowedActionsLocalOnly
+		return nil
+	case AllowedActionsSelected:
+		*s = AllowedActionsSelected
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // The permissions granted to the fine-grained access token.
@@ -8368,10 +9642,12 @@ func (*BasicError) reposAddCollaboratorRes()                        {}
 func (*BasicError) reposCreateCommitSignatureProtectionRes()        {}
 func (*BasicError) reposCreateDispatchEventRes()                    {}
 func (*BasicError) reposCreateInOrgRes()                            {}
+func (*BasicError) reposCreateOrUpdateEnvironmentRes()              {}
 func (*BasicError) reposCreateReleaseRes()                          {}
 func (*BasicError) reposDeleteAdminBranchProtectionRes()            {}
 func (*BasicError) reposDeleteBranchProtectionRes()                 {}
 func (*BasicError) reposDeleteCommitSignatureProtectionRes()        {}
+func (*BasicError) reposDeleteDeploymentRes()                       {}
 func (*BasicError) reposDeletePullRequestReviewProtectionRes()      {}
 func (*BasicError) reposDeleteReleaseAssetRes()                     {}
 func (*BasicError) reposDeleteReleaseRes()                          {}
@@ -8385,6 +9661,8 @@ func (*BasicError) reposGetBranchProtectionRes()                    {}
 func (*BasicError) reposGetCollaboratorPermissionLevelRes()         {}
 func (*BasicError) reposGetCombinedStatusForRefRes()                {}
 func (*BasicError) reposGetCommitSignatureProtectionRes()           {}
+func (*BasicError) reposGetDeploymentRes()                          {}
+func (*BasicError) reposGetDeploymentStatusRes()                    {}
 func (*BasicError) reposGetLatestReleaseRes()                       {}
 func (*BasicError) reposGetReadmeInDirectoryRes()                   {}
 func (*BasicError) reposGetReadmeRes()                              {}
@@ -8399,6 +9677,7 @@ func (*BasicError) reposListBranchesForHeadCommitRes()              {}
 func (*BasicError) reposListBranchesRes()                           {}
 func (*BasicError) reposListCollaboratorsRes()                      {}
 func (*BasicError) reposListCommitStatusesForRefRes()               {}
+func (*BasicError) reposListDeploymentStatusesRes()                 {}
 func (*BasicError) reposListForksRes()                              {}
 func (*BasicError) reposListIssueTypesRes()                         {}
 func (*BasicError) reposListPullRequestsAssociatedWithCommitRes()   {}
@@ -13565,6 +14844,829 @@ func (s *Contributor) SetUserViewType(val OptString) {
 	s.UserViewType = val
 }
 
+// A request for a specific ref(branch,sha,tag) to be deployed.
+// Ref: #/components/schemas/deployment
+type Deployment struct {
+	URL string `json:"url"`
+	// Unique identifier of the deployment.
+	ID     int64  `json:"id"`
+	NodeID string `json:"node_id"`
+	Sha    string `json:"sha"`
+	// The ref to deploy. This can be a branch, tag, or sha.
+	Ref string `json:"ref"`
+	// Parameter to specify a task to execute.
+	Task                string            `json:"task"`
+	Payload             DeploymentPayload `json:"payload"`
+	OriginalEnvironment OptString         `json:"original_environment"`
+	// Name for the target deployment environment.
+	Environment   string                `json:"environment"`
+	Description   NilString             `json:"description"`
+	Creator       NilNullableSimpleUser `json:"creator"`
+	CreatedAt     time.Time             `json:"created_at"`
+	UpdatedAt     time.Time             `json:"updated_at"`
+	StatusesURL   string                `json:"statuses_url"`
+	RepositoryURL string                `json:"repository_url"`
+	// Specifies if the given environment is will no longer exist at some point in the future. Default:
+	// false.
+	TransientEnvironment OptBool `json:"transient_environment"`
+	// Specifies if the given environment is one that end-users directly interact with. Default: false.
+	ProductionEnvironment OptBool `json:"production_environment"`
+}
+
+// GetURL returns the value of URL.
+func (s *Deployment) GetURL() string {
+	return s.URL
+}
+
+// GetID returns the value of ID.
+func (s *Deployment) GetID() int64 {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *Deployment) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetSha returns the value of Sha.
+func (s *Deployment) GetSha() string {
+	return s.Sha
+}
+
+// GetRef returns the value of Ref.
+func (s *Deployment) GetRef() string {
+	return s.Ref
+}
+
+// GetTask returns the value of Task.
+func (s *Deployment) GetTask() string {
+	return s.Task
+}
+
+// GetPayload returns the value of Payload.
+func (s *Deployment) GetPayload() DeploymentPayload {
+	return s.Payload
+}
+
+// GetOriginalEnvironment returns the value of OriginalEnvironment.
+func (s *Deployment) GetOriginalEnvironment() OptString {
+	return s.OriginalEnvironment
+}
+
+// GetEnvironment returns the value of Environment.
+func (s *Deployment) GetEnvironment() string {
+	return s.Environment
+}
+
+// GetDescription returns the value of Description.
+func (s *Deployment) GetDescription() NilString {
+	return s.Description
+}
+
+// GetCreator returns the value of Creator.
+func (s *Deployment) GetCreator() NilNullableSimpleUser {
+	return s.Creator
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Deployment) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *Deployment) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetStatusesURL returns the value of StatusesURL.
+func (s *Deployment) GetStatusesURL() string {
+	return s.StatusesURL
+}
+
+// GetRepositoryURL returns the value of RepositoryURL.
+func (s *Deployment) GetRepositoryURL() string {
+	return s.RepositoryURL
+}
+
+// GetTransientEnvironment returns the value of TransientEnvironment.
+func (s *Deployment) GetTransientEnvironment() OptBool {
+	return s.TransientEnvironment
+}
+
+// GetProductionEnvironment returns the value of ProductionEnvironment.
+func (s *Deployment) GetProductionEnvironment() OptBool {
+	return s.ProductionEnvironment
+}
+
+// SetURL sets the value of URL.
+func (s *Deployment) SetURL(val string) {
+	s.URL = val
+}
+
+// SetID sets the value of ID.
+func (s *Deployment) SetID(val int64) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *Deployment) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetSha sets the value of Sha.
+func (s *Deployment) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetRef sets the value of Ref.
+func (s *Deployment) SetRef(val string) {
+	s.Ref = val
+}
+
+// SetTask sets the value of Task.
+func (s *Deployment) SetTask(val string) {
+	s.Task = val
+}
+
+// SetPayload sets the value of Payload.
+func (s *Deployment) SetPayload(val DeploymentPayload) {
+	s.Payload = val
+}
+
+// SetOriginalEnvironment sets the value of OriginalEnvironment.
+func (s *Deployment) SetOriginalEnvironment(val OptString) {
+	s.OriginalEnvironment = val
+}
+
+// SetEnvironment sets the value of Environment.
+func (s *Deployment) SetEnvironment(val string) {
+	s.Environment = val
+}
+
+// SetDescription sets the value of Description.
+func (s *Deployment) SetDescription(val NilString) {
+	s.Description = val
+}
+
+// SetCreator sets the value of Creator.
+func (s *Deployment) SetCreator(val NilNullableSimpleUser) {
+	s.Creator = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Deployment) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *Deployment) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetStatusesURL sets the value of StatusesURL.
+func (s *Deployment) SetStatusesURL(val string) {
+	s.StatusesURL = val
+}
+
+// SetRepositoryURL sets the value of RepositoryURL.
+func (s *Deployment) SetRepositoryURL(val string) {
+	s.RepositoryURL = val
+}
+
+// SetTransientEnvironment sets the value of TransientEnvironment.
+func (s *Deployment) SetTransientEnvironment(val OptBool) {
+	s.TransientEnvironment = val
+}
+
+// SetProductionEnvironment sets the value of ProductionEnvironment.
+func (s *Deployment) SetProductionEnvironment(val OptBool) {
+	s.ProductionEnvironment = val
+}
+
+func (*Deployment) reposCreateDeploymentRes() {}
+func (*Deployment) reposGetDeploymentRes()    {}
+
+// Details of a deployment branch or tag policy.
+// Ref: #/components/schemas/deployment-branch-policy
+type DeploymentBranchPolicy struct {
+	// The unique identifier of the branch or tag policy.
+	ID     OptInt    `json:"id"`
+	NodeID OptString `json:"node_id"`
+	// The name pattern that branches or tags must match in order to deploy to the environment.
+	Name OptString `json:"name"`
+	// Whether this rule targets a branch or tag.
+	Type OptDeploymentBranchPolicyType `json:"type"`
+}
+
+// GetID returns the value of ID.
+func (s *DeploymentBranchPolicy) GetID() OptInt {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *DeploymentBranchPolicy) GetNodeID() OptString {
+	return s.NodeID
+}
+
+// GetName returns the value of Name.
+func (s *DeploymentBranchPolicy) GetName() OptString {
+	return s.Name
+}
+
+// GetType returns the value of Type.
+func (s *DeploymentBranchPolicy) GetType() OptDeploymentBranchPolicyType {
+	return s.Type
+}
+
+// SetID sets the value of ID.
+func (s *DeploymentBranchPolicy) SetID(val OptInt) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *DeploymentBranchPolicy) SetNodeID(val OptString) {
+	s.NodeID = val
+}
+
+// SetName sets the value of Name.
+func (s *DeploymentBranchPolicy) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetType sets the value of Type.
+func (s *DeploymentBranchPolicy) SetType(val OptDeploymentBranchPolicyType) {
+	s.Type = val
+}
+
+func (*DeploymentBranchPolicy) reposCreateDeploymentBranchPolicyRes() {}
+
+// Ref: #/components/schemas/deployment-branch-policy-name-pattern
+type DeploymentBranchPolicyNamePattern struct {
+	// The name pattern that branches must match in order to deploy to the environment.
+	//
+	// Wildcard characters will not match `/`. For example, to match branches that begin with `release/`
+	// and contain an additional single slash, use `release/*/*`. For more information about pattern
+	// matching syntax, see the [Ruby File.fnmatch documentation].
+	//
+	// [Ruby File.fnmatch documentation]: https://ruby-doc.org/core-2.5.1/File.html#method-c-fnmatch
+	Name string `json:"name"`
+}
+
+// GetName returns the value of Name.
+func (s *DeploymentBranchPolicyNamePattern) GetName() string {
+	return s.Name
+}
+
+// SetName sets the value of Name.
+func (s *DeploymentBranchPolicyNamePattern) SetName(val string) {
+	s.Name = val
+}
+
+// Ref: #/components/schemas/deployment-branch-policy-name-pattern-with-type
+type DeploymentBranchPolicyNamePatternWithType struct {
+	// The name pattern that branches or tags must match in order to deploy to the environment.
+	//
+	// Wildcard characters will not match `/`. For example, to match branches that begin with `release/`
+	// and contain an additional single slash, use `release/*/*`. For more information about pattern
+	// matching syntax, see the [Ruby File.fnmatch documentation].
+	//
+	// [Ruby File.fnmatch documentation]: https://ruby-doc.org/core-2.5.1/File.html#method-c-fnmatch
+	Name string `json:"name"`
+	// Whether this rule targets a branch or tag.
+	Type OptDeploymentBranchPolicyNamePatternWithTypeType `json:"type"`
+}
+
+// GetName returns the value of Name.
+func (s *DeploymentBranchPolicyNamePatternWithType) GetName() string {
+	return s.Name
+}
+
+// GetType returns the value of Type.
+func (s *DeploymentBranchPolicyNamePatternWithType) GetType() OptDeploymentBranchPolicyNamePatternWithTypeType {
+	return s.Type
+}
+
+// SetName sets the value of Name.
+func (s *DeploymentBranchPolicyNamePatternWithType) SetName(val string) {
+	s.Name = val
+}
+
+// SetType sets the value of Type.
+func (s *DeploymentBranchPolicyNamePatternWithType) SetType(val OptDeploymentBranchPolicyNamePatternWithTypeType) {
+	s.Type = val
+}
+
+// Whether this rule targets a branch or tag.
+type DeploymentBranchPolicyNamePatternWithTypeType string
+
+const (
+	DeploymentBranchPolicyNamePatternWithTypeTypeBranch DeploymentBranchPolicyNamePatternWithTypeType = "branch"
+	DeploymentBranchPolicyNamePatternWithTypeTypeTag    DeploymentBranchPolicyNamePatternWithTypeType = "tag"
+)
+
+// AllValues returns all DeploymentBranchPolicyNamePatternWithTypeType values.
+func (DeploymentBranchPolicyNamePatternWithTypeType) AllValues() []DeploymentBranchPolicyNamePatternWithTypeType {
+	return []DeploymentBranchPolicyNamePatternWithTypeType{
+		DeploymentBranchPolicyNamePatternWithTypeTypeBranch,
+		DeploymentBranchPolicyNamePatternWithTypeTypeTag,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s DeploymentBranchPolicyNamePatternWithTypeType) MarshalText() ([]byte, error) {
+	switch s {
+	case DeploymentBranchPolicyNamePatternWithTypeTypeBranch:
+		return []byte(s), nil
+	case DeploymentBranchPolicyNamePatternWithTypeTypeTag:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *DeploymentBranchPolicyNamePatternWithTypeType) UnmarshalText(data []byte) error {
+	switch DeploymentBranchPolicyNamePatternWithTypeType(data) {
+	case DeploymentBranchPolicyNamePatternWithTypeTypeBranch:
+		*s = DeploymentBranchPolicyNamePatternWithTypeTypeBranch
+		return nil
+	case DeploymentBranchPolicyNamePatternWithTypeTypeTag:
+		*s = DeploymentBranchPolicyNamePatternWithTypeTypeTag
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// The type of deployment branch policy for this environment. To allow all branches to deploy, set to
+// `null`.
+// Ref: #/components/schemas/deployment-branch-policy-settings
+type DeploymentBranchPolicySettings struct {
+	// Whether only branches with branch protection rules can deploy to this environment. If
+	// `protected_branches` is `true`, `custom_branch_policies` must be `false`; if `protected_branches` is
+	// `false`, `custom_branch_policies` must be `true`.
+	ProtectedBranches bool `json:"protected_branches"`
+	// Whether only branches that match the specified name patterns can deploy to this environment. If
+	// `custom_branch_policies` is `true`, `protected_branches` must be `false`; if
+	// `custom_branch_policies` is `false`, `protected_branches` must be `true`.
+	CustomBranchPolicies bool `json:"custom_branch_policies"`
+}
+
+// GetProtectedBranches returns the value of ProtectedBranches.
+func (s *DeploymentBranchPolicySettings) GetProtectedBranches() bool {
+	return s.ProtectedBranches
+}
+
+// GetCustomBranchPolicies returns the value of CustomBranchPolicies.
+func (s *DeploymentBranchPolicySettings) GetCustomBranchPolicies() bool {
+	return s.CustomBranchPolicies
+}
+
+// SetProtectedBranches sets the value of ProtectedBranches.
+func (s *DeploymentBranchPolicySettings) SetProtectedBranches(val bool) {
+	s.ProtectedBranches = val
+}
+
+// SetCustomBranchPolicies sets the value of CustomBranchPolicies.
+func (s *DeploymentBranchPolicySettings) SetCustomBranchPolicies(val bool) {
+	s.CustomBranchPolicies = val
+}
+
+// Whether this rule targets a branch or tag.
+type DeploymentBranchPolicyType string
+
+const (
+	DeploymentBranchPolicyTypeBranch DeploymentBranchPolicyType = "branch"
+	DeploymentBranchPolicyTypeTag    DeploymentBranchPolicyType = "tag"
+)
+
+// AllValues returns all DeploymentBranchPolicyType values.
+func (DeploymentBranchPolicyType) AllValues() []DeploymentBranchPolicyType {
+	return []DeploymentBranchPolicyType{
+		DeploymentBranchPolicyTypeBranch,
+		DeploymentBranchPolicyTypeTag,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s DeploymentBranchPolicyType) MarshalText() ([]byte, error) {
+	switch s {
+	case DeploymentBranchPolicyTypeBranch:
+		return []byte(s), nil
+	case DeploymentBranchPolicyTypeTag:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *DeploymentBranchPolicyType) UnmarshalText(data []byte) error {
+	switch DeploymentBranchPolicyType(data) {
+	case DeploymentBranchPolicyTypeBranch:
+		*s = DeploymentBranchPolicyTypeBranch
+		return nil
+	case DeploymentBranchPolicyTypeTag:
+		*s = DeploymentBranchPolicyTypeTag
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// DeploymentPayload represents sum type.
+type DeploymentPayload struct {
+	// Type selects the active sum variant, switch on this field.
+	Type               DeploymentPayloadType
+	DeploymentPayload0 DeploymentPayload0
+	String             string
+}
+
+// DeploymentPayloadType is oneOf type of DeploymentPayload.
+type DeploymentPayloadType string
+
+// Possible values for DeploymentPayloadType.
+const (
+	DeploymentPayload0DeploymentPayload DeploymentPayloadType = "DeploymentPayload0"
+	StringDeploymentPayload             DeploymentPayloadType = "string"
+)
+
+// IsDeploymentPayload0 reports whether DeploymentPayload is DeploymentPayload0.
+func (s DeploymentPayload) IsDeploymentPayload0() bool {
+	return s.Type == DeploymentPayload0DeploymentPayload
+}
+
+// IsString reports whether DeploymentPayload is string.
+func (s DeploymentPayload) IsString() bool { return s.Type == StringDeploymentPayload }
+
+// SetDeploymentPayload0 sets DeploymentPayload to DeploymentPayload0.
+func (s *DeploymentPayload) SetDeploymentPayload0(v DeploymentPayload0) {
+	s.Type = DeploymentPayload0DeploymentPayload
+	s.DeploymentPayload0 = v
+}
+
+// GetDeploymentPayload0 returns DeploymentPayload0 and true boolean if DeploymentPayload is DeploymentPayload0.
+func (s DeploymentPayload) GetDeploymentPayload0() (v DeploymentPayload0, ok bool) {
+	if !s.IsDeploymentPayload0() {
+		return v, false
+	}
+	return s.DeploymentPayload0, true
+}
+
+// NewDeploymentPayload0DeploymentPayload returns new DeploymentPayload from DeploymentPayload0.
+func NewDeploymentPayload0DeploymentPayload(v DeploymentPayload0) DeploymentPayload {
+	var s DeploymentPayload
+	s.SetDeploymentPayload0(v)
+	return s
+}
+
+// SetString sets DeploymentPayload to string.
+func (s *DeploymentPayload) SetString(v string) {
+	s.Type = StringDeploymentPayload
+	s.String = v
+}
+
+// GetString returns string and true boolean if DeploymentPayload is string.
+func (s DeploymentPayload) GetString() (v string, ok bool) {
+	if !s.IsString() {
+		return v, false
+	}
+	return s.String, true
+}
+
+// NewStringDeploymentPayload returns new DeploymentPayload from string.
+func NewStringDeploymentPayload(v string) DeploymentPayload {
+	var s DeploymentPayload
+	s.SetString(v)
+	return s
+}
+
+type DeploymentPayload0 map[string]jx.Raw
+
+func (s *DeploymentPayload0) init() DeploymentPayload0 {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+// The type of reviewer.
+// Ref: #/components/schemas/deployment-reviewer-type
+type DeploymentReviewerType string
+
+const (
+	DeploymentReviewerTypeUser DeploymentReviewerType = "User"
+	DeploymentReviewerTypeTeam DeploymentReviewerType = "Team"
+)
+
+// AllValues returns all DeploymentReviewerType values.
+func (DeploymentReviewerType) AllValues() []DeploymentReviewerType {
+	return []DeploymentReviewerType{
+		DeploymentReviewerTypeUser,
+		DeploymentReviewerTypeTeam,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s DeploymentReviewerType) MarshalText() ([]byte, error) {
+	switch s {
+	case DeploymentReviewerTypeUser:
+		return []byte(s), nil
+	case DeploymentReviewerTypeTeam:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *DeploymentReviewerType) UnmarshalText(data []byte) error {
+	switch DeploymentReviewerType(data) {
+	case DeploymentReviewerTypeUser:
+		*s = DeploymentReviewerTypeUser
+		return nil
+	case DeploymentReviewerTypeTeam:
+		*s = DeploymentReviewerTypeTeam
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// The status of a deployment.
+// Ref: #/components/schemas/deployment-status
+type DeploymentStatus struct {
+	URL    string `json:"url"`
+	ID     int64  `json:"id"`
+	NodeID string `json:"node_id"`
+	// The state of the status.
+	State   DeploymentStatusState `json:"state"`
+	Creator NilNullableSimpleUser `json:"creator"`
+	// A short description of the status.
+	Description string `json:"description"`
+	// The environment of the deployment that the status is for.
+	Environment OptString `json:"environment"`
+	// Closing down notice: the URL to associate with this status.
+	TargetURL     string    `json:"target_url"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+	DeploymentURL string    `json:"deployment_url"`
+	RepositoryURL string    `json:"repository_url"`
+	// The URL for accessing your environment.
+	EnvironmentURL OptString `json:"environment_url"`
+	// The URL to associate with this status.
+	LogURL OptString `json:"log_url"`
+}
+
+// GetURL returns the value of URL.
+func (s *DeploymentStatus) GetURL() string {
+	return s.URL
+}
+
+// GetID returns the value of ID.
+func (s *DeploymentStatus) GetID() int64 {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *DeploymentStatus) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetState returns the value of State.
+func (s *DeploymentStatus) GetState() DeploymentStatusState {
+	return s.State
+}
+
+// GetCreator returns the value of Creator.
+func (s *DeploymentStatus) GetCreator() NilNullableSimpleUser {
+	return s.Creator
+}
+
+// GetDescription returns the value of Description.
+func (s *DeploymentStatus) GetDescription() string {
+	return s.Description
+}
+
+// GetEnvironment returns the value of Environment.
+func (s *DeploymentStatus) GetEnvironment() OptString {
+	return s.Environment
+}
+
+// GetTargetURL returns the value of TargetURL.
+func (s *DeploymentStatus) GetTargetURL() string {
+	return s.TargetURL
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *DeploymentStatus) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *DeploymentStatus) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetDeploymentURL returns the value of DeploymentURL.
+func (s *DeploymentStatus) GetDeploymentURL() string {
+	return s.DeploymentURL
+}
+
+// GetRepositoryURL returns the value of RepositoryURL.
+func (s *DeploymentStatus) GetRepositoryURL() string {
+	return s.RepositoryURL
+}
+
+// GetEnvironmentURL returns the value of EnvironmentURL.
+func (s *DeploymentStatus) GetEnvironmentURL() OptString {
+	return s.EnvironmentURL
+}
+
+// GetLogURL returns the value of LogURL.
+func (s *DeploymentStatus) GetLogURL() OptString {
+	return s.LogURL
+}
+
+// SetURL sets the value of URL.
+func (s *DeploymentStatus) SetURL(val string) {
+	s.URL = val
+}
+
+// SetID sets the value of ID.
+func (s *DeploymentStatus) SetID(val int64) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *DeploymentStatus) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetState sets the value of State.
+func (s *DeploymentStatus) SetState(val DeploymentStatusState) {
+	s.State = val
+}
+
+// SetCreator sets the value of Creator.
+func (s *DeploymentStatus) SetCreator(val NilNullableSimpleUser) {
+	s.Creator = val
+}
+
+// SetDescription sets the value of Description.
+func (s *DeploymentStatus) SetDescription(val string) {
+	s.Description = val
+}
+
+// SetEnvironment sets the value of Environment.
+func (s *DeploymentStatus) SetEnvironment(val OptString) {
+	s.Environment = val
+}
+
+// SetTargetURL sets the value of TargetURL.
+func (s *DeploymentStatus) SetTargetURL(val string) {
+	s.TargetURL = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *DeploymentStatus) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *DeploymentStatus) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetDeploymentURL sets the value of DeploymentURL.
+func (s *DeploymentStatus) SetDeploymentURL(val string) {
+	s.DeploymentURL = val
+}
+
+// SetRepositoryURL sets the value of RepositoryURL.
+func (s *DeploymentStatus) SetRepositoryURL(val string) {
+	s.RepositoryURL = val
+}
+
+// SetEnvironmentURL sets the value of EnvironmentURL.
+func (s *DeploymentStatus) SetEnvironmentURL(val OptString) {
+	s.EnvironmentURL = val
+}
+
+// SetLogURL sets the value of LogURL.
+func (s *DeploymentStatus) SetLogURL(val OptString) {
+	s.LogURL = val
+}
+
+func (*DeploymentStatus) reposGetDeploymentStatusRes() {}
+
+// DeploymentStatusHeaders wraps DeploymentStatus with response headers.
+type DeploymentStatusHeaders struct {
+	Location OptString
+	Response DeploymentStatus
+}
+
+// GetLocation returns the value of Location.
+func (s *DeploymentStatusHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *DeploymentStatusHeaders) GetResponse() DeploymentStatus {
+	return s.Response
+}
+
+// SetLocation sets the value of Location.
+func (s *DeploymentStatusHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *DeploymentStatusHeaders) SetResponse(val DeploymentStatus) {
+	s.Response = val
+}
+
+func (*DeploymentStatusHeaders) reposCreateDeploymentStatusRes() {}
+
+// The state of the status.
+type DeploymentStatusState string
+
+const (
+	DeploymentStatusStateError      DeploymentStatusState = "error"
+	DeploymentStatusStateFailure    DeploymentStatusState = "failure"
+	DeploymentStatusStateInactive   DeploymentStatusState = "inactive"
+	DeploymentStatusStatePending    DeploymentStatusState = "pending"
+	DeploymentStatusStateSuccess    DeploymentStatusState = "success"
+	DeploymentStatusStateQueued     DeploymentStatusState = "queued"
+	DeploymentStatusStateInProgress DeploymentStatusState = "in_progress"
+)
+
+// AllValues returns all DeploymentStatusState values.
+func (DeploymentStatusState) AllValues() []DeploymentStatusState {
+	return []DeploymentStatusState{
+		DeploymentStatusStateError,
+		DeploymentStatusStateFailure,
+		DeploymentStatusStateInactive,
+		DeploymentStatusStatePending,
+		DeploymentStatusStateSuccess,
+		DeploymentStatusStateQueued,
+		DeploymentStatusStateInProgress,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s DeploymentStatusState) MarshalText() ([]byte, error) {
+	switch s {
+	case DeploymentStatusStateError:
+		return []byte(s), nil
+	case DeploymentStatusStateFailure:
+		return []byte(s), nil
+	case DeploymentStatusStateInactive:
+		return []byte(s), nil
+	case DeploymentStatusStatePending:
+		return []byte(s), nil
+	case DeploymentStatusStateSuccess:
+		return []byte(s), nil
+	case DeploymentStatusStateQueued:
+		return []byte(s), nil
+	case DeploymentStatusStateInProgress:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *DeploymentStatusState) UnmarshalText(data []byte) error {
+	switch DeploymentStatusState(data) {
+	case DeploymentStatusStateError:
+		*s = DeploymentStatusStateError
+		return nil
+	case DeploymentStatusStateFailure:
+		*s = DeploymentStatusStateFailure
+		return nil
+	case DeploymentStatusStateInactive:
+		*s = DeploymentStatusStateInactive
+		return nil
+	case DeploymentStatusStatePending:
+		*s = DeploymentStatusStatePending
+		return nil
+	case DeploymentStatusStateSuccess:
+		*s = DeploymentStatusStateSuccess
+		return nil
+	case DeploymentStatusStateQueued:
+		*s = DeploymentStatusStateQueued
+		return nil
+	case DeploymentStatusStateInProgress:
+		*s = DeploymentStatusStateInProgress
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // Diff Entry.
 // Ref: #/components/schemas/diff-entry
 type DiffEntry struct {
@@ -13820,10 +15922,63 @@ func (s *Email) SetVisibility(val NilString) {
 // Ref: #/components/schemas/empty-object
 type EmptyObject struct{}
 
-func (*EmptyObject) actionsCancelWorkflowRunRes()      {}
-func (*EmptyObject) actionsForceCancelWorkflowRunRes() {}
-func (*EmptyObject) actionsReRunJobForWorkflowRunRes() {}
-func (*EmptyObject) checksRerequestRunRes()            {}
+func (*EmptyObject) actionsCancelWorkflowRunRes()        {}
+func (*EmptyObject) actionsCreateOrUpdateOrgSecretRes()  {}
+func (*EmptyObject) actionsCreateOrUpdateRepoSecretRes() {}
+func (*EmptyObject) actionsForceCancelWorkflowRunRes()   {}
+func (*EmptyObject) actionsReRunJobForWorkflowRunRes()   {}
+func (*EmptyObject) checksRerequestRunRes()              {}
+
+// The policy that controls the repositories in the organization that are allowed to run GitHub
+// Actions.
+// Ref: #/components/schemas/enabled-repositories
+type EnabledRepositories string
+
+const (
+	EnabledRepositoriesAll      EnabledRepositories = "all"
+	EnabledRepositoriesNone     EnabledRepositories = "none"
+	EnabledRepositoriesSelected EnabledRepositories = "selected"
+)
+
+// AllValues returns all EnabledRepositories values.
+func (EnabledRepositories) AllValues() []EnabledRepositories {
+	return []EnabledRepositories{
+		EnabledRepositoriesAll,
+		EnabledRepositoriesNone,
+		EnabledRepositoriesSelected,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s EnabledRepositories) MarshalText() ([]byte, error) {
+	switch s {
+	case EnabledRepositoriesAll:
+		return []byte(s), nil
+	case EnabledRepositoriesNone:
+		return []byte(s), nil
+	case EnabledRepositoriesSelected:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *EnabledRepositories) UnmarshalText(data []byte) error {
+	switch EnabledRepositories(data) {
+	case EnabledRepositoriesAll:
+		*s = EnabledRepositoriesAll
+		return nil
+	case EnabledRepositoriesNone:
+		*s = EnabledRepositoriesNone
+		return nil
+	case EnabledRepositoriesSelected:
+		*s = EnabledRepositoriesSelected
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
 
 // Ref: #/components/responses/enterprise_team_unsupported
 type EnterpriseTeamUnsupported struct{}
@@ -32423,6 +34578,52 @@ func (o OptActionsSetDefaultWorkflowPermissions) Or(d ActionsSetDefaultWorkflowP
 	return d
 }
 
+// NewOptActionsUpdateOrgVariableReqVisibility returns new OptActionsUpdateOrgVariableReqVisibility with value set to v.
+func NewOptActionsUpdateOrgVariableReqVisibility(v ActionsUpdateOrgVariableReqVisibility) OptActionsUpdateOrgVariableReqVisibility {
+	return OptActionsUpdateOrgVariableReqVisibility{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptActionsUpdateOrgVariableReqVisibility is optional ActionsUpdateOrgVariableReqVisibility.
+type OptActionsUpdateOrgVariableReqVisibility struct {
+	Value ActionsUpdateOrgVariableReqVisibility
+	Set   bool
+}
+
+// IsSet returns true if OptActionsUpdateOrgVariableReqVisibility was set.
+func (o OptActionsUpdateOrgVariableReqVisibility) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptActionsUpdateOrgVariableReqVisibility) Reset() {
+	var v ActionsUpdateOrgVariableReqVisibility
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptActionsUpdateOrgVariableReqVisibility) SetTo(v ActionsUpdateOrgVariableReqVisibility) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptActionsUpdateOrgVariableReqVisibility) Get() (v ActionsUpdateOrgVariableReqVisibility, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptActionsUpdateOrgVariableReqVisibility) Or(d ActionsUpdateOrgVariableReqVisibility) ActionsUpdateOrgVariableReqVisibility {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptActivitySetRepoSubscriptionReq returns new OptActivitySetRepoSubscriptionReq with value set to v.
 func NewOptActivitySetRepoSubscriptionReq(v ActivitySetRepoSubscriptionReq) OptActivitySetRepoSubscriptionReq {
 	return OptActivitySetRepoSubscriptionReq{
@@ -32463,6 +34664,52 @@ func (o OptActivitySetRepoSubscriptionReq) Get() (v ActivitySetRepoSubscriptionR
 
 // Or returns value if set, or given parameter if does not.
 func (o OptActivitySetRepoSubscriptionReq) Or(d ActivitySetRepoSubscriptionReq) ActivitySetRepoSubscriptionReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptAllowedActions returns new OptAllowedActions with value set to v.
+func NewOptAllowedActions(v AllowedActions) OptAllowedActions {
+	return OptAllowedActions{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptAllowedActions is optional AllowedActions.
+type OptAllowedActions struct {
+	Value AllowedActions
+	Set   bool
+}
+
+// IsSet returns true if OptAllowedActions was set.
+func (o OptAllowedActions) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptAllowedActions) Reset() {
+	var v AllowedActions
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptAllowedActions) SetTo(v AllowedActions) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptAllowedActions) Get() (v AllowedActions, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptAllowedActions) Or(d AllowedActions) AllowedActions {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -37627,6 +39874,144 @@ func (o OptDateTime) Or(d time.Time) time.Time {
 	return d
 }
 
+// NewOptDeploymentBranchPolicyNamePatternWithTypeType returns new OptDeploymentBranchPolicyNamePatternWithTypeType with value set to v.
+func NewOptDeploymentBranchPolicyNamePatternWithTypeType(v DeploymentBranchPolicyNamePatternWithTypeType) OptDeploymentBranchPolicyNamePatternWithTypeType {
+	return OptDeploymentBranchPolicyNamePatternWithTypeType{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptDeploymentBranchPolicyNamePatternWithTypeType is optional DeploymentBranchPolicyNamePatternWithTypeType.
+type OptDeploymentBranchPolicyNamePatternWithTypeType struct {
+	Value DeploymentBranchPolicyNamePatternWithTypeType
+	Set   bool
+}
+
+// IsSet returns true if OptDeploymentBranchPolicyNamePatternWithTypeType was set.
+func (o OptDeploymentBranchPolicyNamePatternWithTypeType) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptDeploymentBranchPolicyNamePatternWithTypeType) Reset() {
+	var v DeploymentBranchPolicyNamePatternWithTypeType
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptDeploymentBranchPolicyNamePatternWithTypeType) SetTo(v DeploymentBranchPolicyNamePatternWithTypeType) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptDeploymentBranchPolicyNamePatternWithTypeType) Get() (v DeploymentBranchPolicyNamePatternWithTypeType, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptDeploymentBranchPolicyNamePatternWithTypeType) Or(d DeploymentBranchPolicyNamePatternWithTypeType) DeploymentBranchPolicyNamePatternWithTypeType {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptDeploymentBranchPolicyType returns new OptDeploymentBranchPolicyType with value set to v.
+func NewOptDeploymentBranchPolicyType(v DeploymentBranchPolicyType) OptDeploymentBranchPolicyType {
+	return OptDeploymentBranchPolicyType{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptDeploymentBranchPolicyType is optional DeploymentBranchPolicyType.
+type OptDeploymentBranchPolicyType struct {
+	Value DeploymentBranchPolicyType
+	Set   bool
+}
+
+// IsSet returns true if OptDeploymentBranchPolicyType was set.
+func (o OptDeploymentBranchPolicyType) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptDeploymentBranchPolicyType) Reset() {
+	var v DeploymentBranchPolicyType
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptDeploymentBranchPolicyType) SetTo(v DeploymentBranchPolicyType) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptDeploymentBranchPolicyType) Get() (v DeploymentBranchPolicyType, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptDeploymentBranchPolicyType) Or(d DeploymentBranchPolicyType) DeploymentBranchPolicyType {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptDeploymentReviewerType returns new OptDeploymentReviewerType with value set to v.
+func NewOptDeploymentReviewerType(v DeploymentReviewerType) OptDeploymentReviewerType {
+	return OptDeploymentReviewerType{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptDeploymentReviewerType is optional DeploymentReviewerType.
+type OptDeploymentReviewerType struct {
+	Value DeploymentReviewerType
+	Set   bool
+}
+
+// IsSet returns true if OptDeploymentReviewerType was set.
+func (o OptDeploymentReviewerType) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptDeploymentReviewerType) Reset() {
+	var v DeploymentReviewerType
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptDeploymentReviewerType) SetTo(v DeploymentReviewerType) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptDeploymentReviewerType) Get() (v DeploymentReviewerType, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptDeploymentReviewerType) Or(d DeploymentReviewerType) DeploymentReviewerType {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptFileCommitCommitAuthor returns new OptFileCommitCommitAuthor with value set to v.
 func NewOptFileCommitCommitAuthor(v FileCommitCommitAuthor) OptFileCommitCommitAuthor {
 	return OptFileCommitCommitAuthor{
@@ -40519,6 +42904,74 @@ func (o OptNilDateTime) Or(d time.Time) time.Time {
 	return d
 }
 
+// NewOptNilDeploymentBranchPolicySettings returns new OptNilDeploymentBranchPolicySettings with value set to v.
+func NewOptNilDeploymentBranchPolicySettings(v DeploymentBranchPolicySettings) OptNilDeploymentBranchPolicySettings {
+	return OptNilDeploymentBranchPolicySettings{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilDeploymentBranchPolicySettings is optional nullable DeploymentBranchPolicySettings.
+type OptNilDeploymentBranchPolicySettings struct {
+	Value DeploymentBranchPolicySettings
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilDeploymentBranchPolicySettings was set.
+func (o OptNilDeploymentBranchPolicySettings) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilDeploymentBranchPolicySettings) Reset() {
+	var v DeploymentBranchPolicySettings
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilDeploymentBranchPolicySettings) SetTo(v DeploymentBranchPolicySettings) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilDeploymentBranchPolicySettings) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilDeploymentBranchPolicySettings) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v DeploymentBranchPolicySettings
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilDeploymentBranchPolicySettings) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilDeploymentBranchPolicySettings) Get() (v DeploymentBranchPolicySettings, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilDeploymentBranchPolicySettings) Or(d DeploymentBranchPolicySettings) DeploymentBranchPolicySettings {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptNilInt returns new OptNilInt with value set to v.
 func NewOptNilInt(v int) OptNilInt {
 	return OptNilInt{
@@ -42695,6 +45148,142 @@ func (o OptNilReposCreateForkReq) Or(d ReposCreateForkReq) ReposCreateForkReq {
 	return d
 }
 
+// NewOptNilReposCreateOrUpdateEnvironmentReq returns new OptNilReposCreateOrUpdateEnvironmentReq with value set to v.
+func NewOptNilReposCreateOrUpdateEnvironmentReq(v ReposCreateOrUpdateEnvironmentReq) OptNilReposCreateOrUpdateEnvironmentReq {
+	return OptNilReposCreateOrUpdateEnvironmentReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilReposCreateOrUpdateEnvironmentReq is optional nullable ReposCreateOrUpdateEnvironmentReq.
+type OptNilReposCreateOrUpdateEnvironmentReq struct {
+	Value ReposCreateOrUpdateEnvironmentReq
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilReposCreateOrUpdateEnvironmentReq was set.
+func (o OptNilReposCreateOrUpdateEnvironmentReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilReposCreateOrUpdateEnvironmentReq) Reset() {
+	var v ReposCreateOrUpdateEnvironmentReq
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilReposCreateOrUpdateEnvironmentReq) SetTo(v ReposCreateOrUpdateEnvironmentReq) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilReposCreateOrUpdateEnvironmentReq) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilReposCreateOrUpdateEnvironmentReq) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v ReposCreateOrUpdateEnvironmentReq
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilReposCreateOrUpdateEnvironmentReq) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilReposCreateOrUpdateEnvironmentReq) Get() (v ReposCreateOrUpdateEnvironmentReq, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilReposCreateOrUpdateEnvironmentReq) Or(d ReposCreateOrUpdateEnvironmentReq) ReposCreateOrUpdateEnvironmentReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray returns new OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray with value set to v.
+func NewOptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray(v []ReposCreateOrUpdateEnvironmentReqReviewersItem) OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray {
+	return OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray is optional nullable []ReposCreateOrUpdateEnvironmentReqReviewersItem.
+type OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray struct {
+	Value []ReposCreateOrUpdateEnvironmentReqReviewersItem
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray was set.
+func (o OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) Reset() {
+	var v []ReposCreateOrUpdateEnvironmentReqReviewersItem
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) SetTo(v []ReposCreateOrUpdateEnvironmentReqReviewersItem) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v []ReposCreateOrUpdateEnvironmentReqReviewersItem
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) Get() (v []ReposCreateOrUpdateEnvironmentReqReviewersItem, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) Or(d []ReposCreateOrUpdateEnvironmentReqReviewersItem) []ReposCreateOrUpdateEnvironmentReqReviewersItem {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptNilReposCreateWebhookReq returns new OptNilReposCreateWebhookReq with value set to v.
 func NewOptNilReposCreateWebhookReq(v ReposCreateWebhookReq) OptNilReposCreateWebhookReq {
 	return OptNilReposCreateWebhookReq{
@@ -43861,6 +46450,52 @@ func (o OptPackageVersionMetadataContainer) Or(d PackageVersionMetadataContainer
 	return d
 }
 
+// NewOptPreventSelfReview returns new OptPreventSelfReview with value set to v.
+func NewOptPreventSelfReview(v PreventSelfReview) OptPreventSelfReview {
+	return OptPreventSelfReview{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPreventSelfReview is optional PreventSelfReview.
+type OptPreventSelfReview struct {
+	Value PreventSelfReview
+	Set   bool
+}
+
+// IsSet returns true if OptPreventSelfReview was set.
+func (o OptPreventSelfReview) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPreventSelfReview) Reset() {
+	var v PreventSelfReview
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPreventSelfReview) SetTo(v PreventSelfReview) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPreventSelfReview) Get() (v PreventSelfReview, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPreventSelfReview) Or(d PreventSelfReview) PreventSelfReview {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptPrivateUserPlan returns new OptPrivateUserPlan with value set to v.
 func NewOptPrivateUserPlan(v PrivateUserPlan) OptPrivateUserPlan {
 	return OptPrivateUserPlan{
@@ -44867,6 +47502,52 @@ func (o OptReposAddCollaboratorReq) Get() (v ReposAddCollaboratorReq, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptReposAddCollaboratorReq) Or(d ReposAddCollaboratorReq) ReposAddCollaboratorReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposCreateDeploymentReqPayload returns new OptReposCreateDeploymentReqPayload with value set to v.
+func NewOptReposCreateDeploymentReqPayload(v ReposCreateDeploymentReqPayload) OptReposCreateDeploymentReqPayload {
+	return OptReposCreateDeploymentReqPayload{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposCreateDeploymentReqPayload is optional ReposCreateDeploymentReqPayload.
+type OptReposCreateDeploymentReqPayload struct {
+	Value ReposCreateDeploymentReqPayload
+	Set   bool
+}
+
+// IsSet returns true if OptReposCreateDeploymentReqPayload was set.
+func (o OptReposCreateDeploymentReqPayload) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposCreateDeploymentReqPayload) Reset() {
+	var v ReposCreateDeploymentReqPayload
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposCreateDeploymentReqPayload) SetTo(v ReposCreateDeploymentReqPayload) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposCreateDeploymentReqPayload) Get() (v ReposCreateDeploymentReqPayload, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposCreateDeploymentReqPayload) Or(d ReposCreateDeploymentReqPayload) ReposCreateDeploymentReqPayload {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -47601,6 +50282,52 @@ func (o OptSecurityAndAnalysisSecretScanningValidityChecksStatus) Or(d SecurityA
 	return d
 }
 
+// NewOptShaPinningRequired returns new OptShaPinningRequired with value set to v.
+func NewOptShaPinningRequired(v ShaPinningRequired) OptShaPinningRequired {
+	return OptShaPinningRequired{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptShaPinningRequired is optional ShaPinningRequired.
+type OptShaPinningRequired struct {
+	Value ShaPinningRequired
+	Set   bool
+}
+
+// IsSet returns true if OptShaPinningRequired was set.
+func (o OptShaPinningRequired) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptShaPinningRequired) Reset() {
+	var v ShaPinningRequired
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptShaPinningRequired) SetTo(v ShaPinningRequired) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptShaPinningRequired) Get() (v ShaPinningRequired, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptShaPinningRequired) Or(d ShaPinningRequired) ShaPinningRequired {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptSimpleUser returns new OptSimpleUser with value set to v.
 func NewOptSimpleUser(v SimpleUser) OptSimpleUser {
 	return OptSimpleUser{
@@ -48567,6 +51294,52 @@ func (o OptVerification) Or(d Verification) Verification {
 	return d
 }
 
+// NewOptWaitTimer returns new OptWaitTimer with value set to v.
+func NewOptWaitTimer(v WaitTimer) OptWaitTimer {
+	return OptWaitTimer{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptWaitTimer is optional WaitTimer.
+type OptWaitTimer struct {
+	Value WaitTimer
+	Set   bool
+}
+
+// IsSet returns true if OptWaitTimer was set.
+func (o OptWaitTimer) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptWaitTimer) Reset() {
+	var v WaitTimer
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptWaitTimer) SetTo(v WaitTimer) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptWaitTimer) Get() (v WaitTimer, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptWaitTimer) Or(d WaitTimer) WaitTimer {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptWebhookConfig returns new OptWebhookConfig with value set to v.
 func NewOptWebhookConfig(v WebhookConfig) OptWebhookConfig {
 	return OptWebhookConfig{
@@ -49190,6 +51963,243 @@ func (s *OrgMembershipState) UnmarshalText(data []byte) error {
 		return nil
 	case OrgMembershipStatePending:
 		*s = OrgMembershipStatePending
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Secrets for GitHub Actions for an organization.
+// Ref: #/components/schemas/organization-actions-secret
+type OrganizationActionsSecret struct {
+	// The name of the secret.
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	// Visibility of a secret.
+	Visibility              OrganizationActionsSecretVisibility `json:"visibility"`
+	SelectedRepositoriesURL OptString                           `json:"selected_repositories_url"`
+}
+
+// GetName returns the value of Name.
+func (s *OrganizationActionsSecret) GetName() string {
+	return s.Name
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *OrganizationActionsSecret) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *OrganizationActionsSecret) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetVisibility returns the value of Visibility.
+func (s *OrganizationActionsSecret) GetVisibility() OrganizationActionsSecretVisibility {
+	return s.Visibility
+}
+
+// GetSelectedRepositoriesURL returns the value of SelectedRepositoriesURL.
+func (s *OrganizationActionsSecret) GetSelectedRepositoriesURL() OptString {
+	return s.SelectedRepositoriesURL
+}
+
+// SetName sets the value of Name.
+func (s *OrganizationActionsSecret) SetName(val string) {
+	s.Name = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *OrganizationActionsSecret) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *OrganizationActionsSecret) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetVisibility sets the value of Visibility.
+func (s *OrganizationActionsSecret) SetVisibility(val OrganizationActionsSecretVisibility) {
+	s.Visibility = val
+}
+
+// SetSelectedRepositoriesURL sets the value of SelectedRepositoriesURL.
+func (s *OrganizationActionsSecret) SetSelectedRepositoriesURL(val OptString) {
+	s.SelectedRepositoriesURL = val
+}
+
+// Visibility of a secret.
+type OrganizationActionsSecretVisibility string
+
+const (
+	OrganizationActionsSecretVisibilityAll      OrganizationActionsSecretVisibility = "all"
+	OrganizationActionsSecretVisibilityPrivate  OrganizationActionsSecretVisibility = "private"
+	OrganizationActionsSecretVisibilitySelected OrganizationActionsSecretVisibility = "selected"
+)
+
+// AllValues returns all OrganizationActionsSecretVisibility values.
+func (OrganizationActionsSecretVisibility) AllValues() []OrganizationActionsSecretVisibility {
+	return []OrganizationActionsSecretVisibility{
+		OrganizationActionsSecretVisibilityAll,
+		OrganizationActionsSecretVisibilityPrivate,
+		OrganizationActionsSecretVisibilitySelected,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s OrganizationActionsSecretVisibility) MarshalText() ([]byte, error) {
+	switch s {
+	case OrganizationActionsSecretVisibilityAll:
+		return []byte(s), nil
+	case OrganizationActionsSecretVisibilityPrivate:
+		return []byte(s), nil
+	case OrganizationActionsSecretVisibilitySelected:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *OrganizationActionsSecretVisibility) UnmarshalText(data []byte) error {
+	switch OrganizationActionsSecretVisibility(data) {
+	case OrganizationActionsSecretVisibilityAll:
+		*s = OrganizationActionsSecretVisibilityAll
+		return nil
+	case OrganizationActionsSecretVisibilityPrivate:
+		*s = OrganizationActionsSecretVisibilityPrivate
+		return nil
+	case OrganizationActionsSecretVisibilitySelected:
+		*s = OrganizationActionsSecretVisibilitySelected
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Organization variable for GitHub Actions.
+// Ref: #/components/schemas/organization-actions-variable
+type OrganizationActionsVariable struct {
+	// The name of the variable.
+	Name string `json:"name"`
+	// The value of the variable.
+	Value string `json:"value"`
+	// The date and time at which the variable was created, in ISO 8601 format':' YYYY-MM-DDTHH:MM:SSZ.
+	CreatedAt time.Time `json:"created_at"`
+	// The date and time at which the variable was last updated, in ISO 8601 format':'
+	// YYYY-MM-DDTHH:MM:SSZ.
+	UpdatedAt time.Time `json:"updated_at"`
+	// Visibility of a variable.
+	Visibility              OrganizationActionsVariableVisibility `json:"visibility"`
+	SelectedRepositoriesURL OptString                             `json:"selected_repositories_url"`
+}
+
+// GetName returns the value of Name.
+func (s *OrganizationActionsVariable) GetName() string {
+	return s.Name
+}
+
+// GetValue returns the value of Value.
+func (s *OrganizationActionsVariable) GetValue() string {
+	return s.Value
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *OrganizationActionsVariable) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *OrganizationActionsVariable) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetVisibility returns the value of Visibility.
+func (s *OrganizationActionsVariable) GetVisibility() OrganizationActionsVariableVisibility {
+	return s.Visibility
+}
+
+// GetSelectedRepositoriesURL returns the value of SelectedRepositoriesURL.
+func (s *OrganizationActionsVariable) GetSelectedRepositoriesURL() OptString {
+	return s.SelectedRepositoriesURL
+}
+
+// SetName sets the value of Name.
+func (s *OrganizationActionsVariable) SetName(val string) {
+	s.Name = val
+}
+
+// SetValue sets the value of Value.
+func (s *OrganizationActionsVariable) SetValue(val string) {
+	s.Value = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *OrganizationActionsVariable) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *OrganizationActionsVariable) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetVisibility sets the value of Visibility.
+func (s *OrganizationActionsVariable) SetVisibility(val OrganizationActionsVariableVisibility) {
+	s.Visibility = val
+}
+
+// SetSelectedRepositoriesURL sets the value of SelectedRepositoriesURL.
+func (s *OrganizationActionsVariable) SetSelectedRepositoriesURL(val OptString) {
+	s.SelectedRepositoriesURL = val
+}
+
+// Visibility of a variable.
+type OrganizationActionsVariableVisibility string
+
+const (
+	OrganizationActionsVariableVisibilityAll      OrganizationActionsVariableVisibility = "all"
+	OrganizationActionsVariableVisibilityPrivate  OrganizationActionsVariableVisibility = "private"
+	OrganizationActionsVariableVisibilitySelected OrganizationActionsVariableVisibility = "selected"
+)
+
+// AllValues returns all OrganizationActionsVariableVisibility values.
+func (OrganizationActionsVariableVisibility) AllValues() []OrganizationActionsVariableVisibility {
+	return []OrganizationActionsVariableVisibility{
+		OrganizationActionsVariableVisibilityAll,
+		OrganizationActionsVariableVisibilityPrivate,
+		OrganizationActionsVariableVisibilitySelected,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s OrganizationActionsVariableVisibility) MarshalText() ([]byte, error) {
+	switch s {
+	case OrganizationActionsVariableVisibilityAll:
+		return []byte(s), nil
+	case OrganizationActionsVariableVisibilityPrivate:
+		return []byte(s), nil
+	case OrganizationActionsVariableVisibilitySelected:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *OrganizationActionsVariableVisibility) UnmarshalText(data []byte) error {
+	switch OrganizationActionsVariableVisibility(data) {
+	case OrganizationActionsVariableVisibilityAll:
+		*s = OrganizationActionsVariableVisibilityAll
+		return nil
+	case OrganizationActionsVariableVisibilityPrivate:
+		*s = OrganizationActionsVariableVisibilityPrivate
+		return nil
+	case OrganizationActionsVariableVisibilitySelected:
+		*s = OrganizationActionsVariableVisibilitySelected
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
@@ -53157,6 +56167,8 @@ func (*PackagesRestorePackageVersionForUserNotFound) packagesRestorePackageVersi
 type PackagesRestorePackageVersionForUserUnauthorized BasicError
 
 func (*PackagesRestorePackageVersionForUserUnauthorized) packagesRestorePackageVersionForUserRes() {}
+
+type PreventSelfReview bool
 
 // Private User.
 // Ref: #/components/schemas/private-user
@@ -61457,6 +64469,411 @@ func (s *ReposCreateCommitStatusReqState) UnmarshalText(data []byte) error {
 	}
 }
 
+type ReposCreateDeploymentAccepted struct {
+	Message OptString `json:"message"`
+}
+
+// GetMessage returns the value of Message.
+func (s *ReposCreateDeploymentAccepted) GetMessage() OptString {
+	return s.Message
+}
+
+// SetMessage sets the value of Message.
+func (s *ReposCreateDeploymentAccepted) SetMessage(val OptString) {
+	s.Message = val
+}
+
+func (*ReposCreateDeploymentAccepted) reposCreateDeploymentRes() {}
+
+// ReposCreateDeploymentBranchPolicyNotFound is response for ReposCreateDeploymentBranchPolicy operation.
+type ReposCreateDeploymentBranchPolicyNotFound struct{}
+
+func (*ReposCreateDeploymentBranchPolicyNotFound) reposCreateDeploymentBranchPolicyRes() {}
+
+// ReposCreateDeploymentBranchPolicySeeOther is response for ReposCreateDeploymentBranchPolicy operation.
+type ReposCreateDeploymentBranchPolicySeeOther struct{}
+
+func (*ReposCreateDeploymentBranchPolicySeeOther) reposCreateDeploymentBranchPolicyRes() {}
+
+// ReposCreateDeploymentConflict is response for ReposCreateDeployment operation.
+type ReposCreateDeploymentConflict struct{}
+
+func (*ReposCreateDeploymentConflict) reposCreateDeploymentRes() {}
+
+type ReposCreateDeploymentReq struct {
+	// The ref to deploy. This can be a branch, tag, or SHA.
+	Ref string `json:"ref"`
+	// Specifies a task to execute (e.g., `deploy` or `deploy:migrations`).
+	Task OptString `json:"task"`
+	// Attempts to automatically merge the default branch into the requested ref, if it's behind the
+	// default branch.
+	AutoMerge OptBool `json:"auto_merge"`
+	// The [status] contexts to verify against commit status checks. If you omit this parameter, GitHub
+	// verifies all unique contexts before creating a deployment. To bypass checking entirely, pass an
+	// empty array. Defaults to all unique contexts.
+	//
+	// [status]: https://docs.github.com/rest/commits/statuses
+	RequiredContexts []string                           `json:"required_contexts"`
+	Payload          OptReposCreateDeploymentReqPayload `json:"payload"`
+	// Name for the target deployment environment (e.g., `production`, `staging`, `qa`).
+	Environment OptString `json:"environment"`
+	// Short description of the deployment.
+	Description OptNilString `json:"description"`
+	// Specifies if the given environment is specific to the deployment and will no longer exist at some
+	// point in the future. Default: `false`.
+	TransientEnvironment OptBool `json:"transient_environment"`
+	// Specifies if the given environment is one that end-users directly interact with. Default: `true`
+	// when `environment` is `production` and `false` otherwise.
+	ProductionEnvironment OptBool `json:"production_environment"`
+}
+
+// GetRef returns the value of Ref.
+func (s *ReposCreateDeploymentReq) GetRef() string {
+	return s.Ref
+}
+
+// GetTask returns the value of Task.
+func (s *ReposCreateDeploymentReq) GetTask() OptString {
+	return s.Task
+}
+
+// GetAutoMerge returns the value of AutoMerge.
+func (s *ReposCreateDeploymentReq) GetAutoMerge() OptBool {
+	return s.AutoMerge
+}
+
+// GetRequiredContexts returns the value of RequiredContexts.
+func (s *ReposCreateDeploymentReq) GetRequiredContexts() []string {
+	return s.RequiredContexts
+}
+
+// GetPayload returns the value of Payload.
+func (s *ReposCreateDeploymentReq) GetPayload() OptReposCreateDeploymentReqPayload {
+	return s.Payload
+}
+
+// GetEnvironment returns the value of Environment.
+func (s *ReposCreateDeploymentReq) GetEnvironment() OptString {
+	return s.Environment
+}
+
+// GetDescription returns the value of Description.
+func (s *ReposCreateDeploymentReq) GetDescription() OptNilString {
+	return s.Description
+}
+
+// GetTransientEnvironment returns the value of TransientEnvironment.
+func (s *ReposCreateDeploymentReq) GetTransientEnvironment() OptBool {
+	return s.TransientEnvironment
+}
+
+// GetProductionEnvironment returns the value of ProductionEnvironment.
+func (s *ReposCreateDeploymentReq) GetProductionEnvironment() OptBool {
+	return s.ProductionEnvironment
+}
+
+// SetRef sets the value of Ref.
+func (s *ReposCreateDeploymentReq) SetRef(val string) {
+	s.Ref = val
+}
+
+// SetTask sets the value of Task.
+func (s *ReposCreateDeploymentReq) SetTask(val OptString) {
+	s.Task = val
+}
+
+// SetAutoMerge sets the value of AutoMerge.
+func (s *ReposCreateDeploymentReq) SetAutoMerge(val OptBool) {
+	s.AutoMerge = val
+}
+
+// SetRequiredContexts sets the value of RequiredContexts.
+func (s *ReposCreateDeploymentReq) SetRequiredContexts(val []string) {
+	s.RequiredContexts = val
+}
+
+// SetPayload sets the value of Payload.
+func (s *ReposCreateDeploymentReq) SetPayload(val OptReposCreateDeploymentReqPayload) {
+	s.Payload = val
+}
+
+// SetEnvironment sets the value of Environment.
+func (s *ReposCreateDeploymentReq) SetEnvironment(val OptString) {
+	s.Environment = val
+}
+
+// SetDescription sets the value of Description.
+func (s *ReposCreateDeploymentReq) SetDescription(val OptNilString) {
+	s.Description = val
+}
+
+// SetTransientEnvironment sets the value of TransientEnvironment.
+func (s *ReposCreateDeploymentReq) SetTransientEnvironment(val OptBool) {
+	s.TransientEnvironment = val
+}
+
+// SetProductionEnvironment sets the value of ProductionEnvironment.
+func (s *ReposCreateDeploymentReq) SetProductionEnvironment(val OptBool) {
+	s.ProductionEnvironment = val
+}
+
+// ReposCreateDeploymentReqPayload represents sum type.
+type ReposCreateDeploymentReqPayload struct {
+	// Type selects the active sum variant, switch on this field.
+	Type                             ReposCreateDeploymentReqPayloadType
+	ReposCreateDeploymentReqPayload0 ReposCreateDeploymentReqPayload0
+	String                           string
+}
+
+// ReposCreateDeploymentReqPayloadType is oneOf type of ReposCreateDeploymentReqPayload.
+type ReposCreateDeploymentReqPayloadType string
+
+// Possible values for ReposCreateDeploymentReqPayloadType.
+const (
+	ReposCreateDeploymentReqPayload0ReposCreateDeploymentReqPayload ReposCreateDeploymentReqPayloadType = "ReposCreateDeploymentReqPayload0"
+	StringReposCreateDeploymentReqPayload                           ReposCreateDeploymentReqPayloadType = "string"
+)
+
+// IsReposCreateDeploymentReqPayload0 reports whether ReposCreateDeploymentReqPayload is ReposCreateDeploymentReqPayload0.
+func (s ReposCreateDeploymentReqPayload) IsReposCreateDeploymentReqPayload0() bool {
+	return s.Type == ReposCreateDeploymentReqPayload0ReposCreateDeploymentReqPayload
+}
+
+// IsString reports whether ReposCreateDeploymentReqPayload is string.
+func (s ReposCreateDeploymentReqPayload) IsString() bool {
+	return s.Type == StringReposCreateDeploymentReqPayload
+}
+
+// SetReposCreateDeploymentReqPayload0 sets ReposCreateDeploymentReqPayload to ReposCreateDeploymentReqPayload0.
+func (s *ReposCreateDeploymentReqPayload) SetReposCreateDeploymentReqPayload0(v ReposCreateDeploymentReqPayload0) {
+	s.Type = ReposCreateDeploymentReqPayload0ReposCreateDeploymentReqPayload
+	s.ReposCreateDeploymentReqPayload0 = v
+}
+
+// GetReposCreateDeploymentReqPayload0 returns ReposCreateDeploymentReqPayload0 and true boolean if ReposCreateDeploymentReqPayload is ReposCreateDeploymentReqPayload0.
+func (s ReposCreateDeploymentReqPayload) GetReposCreateDeploymentReqPayload0() (v ReposCreateDeploymentReqPayload0, ok bool) {
+	if !s.IsReposCreateDeploymentReqPayload0() {
+		return v, false
+	}
+	return s.ReposCreateDeploymentReqPayload0, true
+}
+
+// NewReposCreateDeploymentReqPayload0ReposCreateDeploymentReqPayload returns new ReposCreateDeploymentReqPayload from ReposCreateDeploymentReqPayload0.
+func NewReposCreateDeploymentReqPayload0ReposCreateDeploymentReqPayload(v ReposCreateDeploymentReqPayload0) ReposCreateDeploymentReqPayload {
+	var s ReposCreateDeploymentReqPayload
+	s.SetReposCreateDeploymentReqPayload0(v)
+	return s
+}
+
+// SetString sets ReposCreateDeploymentReqPayload to string.
+func (s *ReposCreateDeploymentReqPayload) SetString(v string) {
+	s.Type = StringReposCreateDeploymentReqPayload
+	s.String = v
+}
+
+// GetString returns string and true boolean if ReposCreateDeploymentReqPayload is string.
+func (s ReposCreateDeploymentReqPayload) GetString() (v string, ok bool) {
+	if !s.IsString() {
+		return v, false
+	}
+	return s.String, true
+}
+
+// NewStringReposCreateDeploymentReqPayload returns new ReposCreateDeploymentReqPayload from string.
+func NewStringReposCreateDeploymentReqPayload(v string) ReposCreateDeploymentReqPayload {
+	var s ReposCreateDeploymentReqPayload
+	s.SetString(v)
+	return s
+}
+
+type ReposCreateDeploymentReqPayload0 map[string]jx.Raw
+
+func (s *ReposCreateDeploymentReqPayload0) init() ReposCreateDeploymentReqPayload0 {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type ReposCreateDeploymentStatusReq struct {
+	// The state of the status. When you set a transient deployment to `inactive`, the deployment will be
+	// shown as `destroyed` in GitHub.
+	State ReposCreateDeploymentStatusReqState `json:"state"`
+	// The target URL to associate with this status. This URL should contain output to keep the user
+	// updated while the task is running or serve as historical information for what happened in the
+	// deployment.
+	//
+	// 	[!NOTE] It's recommended to use the `log_url` parameter, which replaces `target_url`.
+	TargetURL OptString `json:"target_url"`
+	// The full URL of the deployment's output. This parameter replaces `target_url`. We will continue to
+	// accept `target_url` to support legacy uses, but we recommend replacing `target_url` with `log_url`.
+	// Setting `log_url` will automatically set `target_url` to the same value. Default: `""`.
+	LogURL OptString `json:"log_url"`
+	// A short description of the status. The maximum description length is 140 characters.
+	Description OptString `json:"description"`
+	// Name for the target deployment environment, which can be changed when setting a deploy status. For
+	// example, `production`, `staging`, or `qa`. If not defined, the environment of the previous status on
+	// the deployment will be used, if it exists. Otherwise, the environment of the deployment will be
+	// used.
+	Environment OptString `json:"environment"`
+	// Sets the URL for accessing your environment. Default: `""`.
+	EnvironmentURL OptString `json:"environment_url"`
+	// Adds a new `inactive` status to all prior non-transient, non-production environment deployments with
+	// the same repository and `environment` name as the created status's deployment. An `inactive` status
+	// is only added to deployments that had a `success` state. Default: `true`.
+	AutoInactive OptBool `json:"auto_inactive"`
+}
+
+// GetState returns the value of State.
+func (s *ReposCreateDeploymentStatusReq) GetState() ReposCreateDeploymentStatusReqState {
+	return s.State
+}
+
+// GetTargetURL returns the value of TargetURL.
+func (s *ReposCreateDeploymentStatusReq) GetTargetURL() OptString {
+	return s.TargetURL
+}
+
+// GetLogURL returns the value of LogURL.
+func (s *ReposCreateDeploymentStatusReq) GetLogURL() OptString {
+	return s.LogURL
+}
+
+// GetDescription returns the value of Description.
+func (s *ReposCreateDeploymentStatusReq) GetDescription() OptString {
+	return s.Description
+}
+
+// GetEnvironment returns the value of Environment.
+func (s *ReposCreateDeploymentStatusReq) GetEnvironment() OptString {
+	return s.Environment
+}
+
+// GetEnvironmentURL returns the value of EnvironmentURL.
+func (s *ReposCreateDeploymentStatusReq) GetEnvironmentURL() OptString {
+	return s.EnvironmentURL
+}
+
+// GetAutoInactive returns the value of AutoInactive.
+func (s *ReposCreateDeploymentStatusReq) GetAutoInactive() OptBool {
+	return s.AutoInactive
+}
+
+// SetState sets the value of State.
+func (s *ReposCreateDeploymentStatusReq) SetState(val ReposCreateDeploymentStatusReqState) {
+	s.State = val
+}
+
+// SetTargetURL sets the value of TargetURL.
+func (s *ReposCreateDeploymentStatusReq) SetTargetURL(val OptString) {
+	s.TargetURL = val
+}
+
+// SetLogURL sets the value of LogURL.
+func (s *ReposCreateDeploymentStatusReq) SetLogURL(val OptString) {
+	s.LogURL = val
+}
+
+// SetDescription sets the value of Description.
+func (s *ReposCreateDeploymentStatusReq) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetEnvironment sets the value of Environment.
+func (s *ReposCreateDeploymentStatusReq) SetEnvironment(val OptString) {
+	s.Environment = val
+}
+
+// SetEnvironmentURL sets the value of EnvironmentURL.
+func (s *ReposCreateDeploymentStatusReq) SetEnvironmentURL(val OptString) {
+	s.EnvironmentURL = val
+}
+
+// SetAutoInactive sets the value of AutoInactive.
+func (s *ReposCreateDeploymentStatusReq) SetAutoInactive(val OptBool) {
+	s.AutoInactive = val
+}
+
+// The state of the status. When you set a transient deployment to `inactive`, the deployment will be
+// shown as `destroyed` in GitHub.
+type ReposCreateDeploymentStatusReqState string
+
+const (
+	ReposCreateDeploymentStatusReqStateError      ReposCreateDeploymentStatusReqState = "error"
+	ReposCreateDeploymentStatusReqStateFailure    ReposCreateDeploymentStatusReqState = "failure"
+	ReposCreateDeploymentStatusReqStateInactive   ReposCreateDeploymentStatusReqState = "inactive"
+	ReposCreateDeploymentStatusReqStateInProgress ReposCreateDeploymentStatusReqState = "in_progress"
+	ReposCreateDeploymentStatusReqStateQueued     ReposCreateDeploymentStatusReqState = "queued"
+	ReposCreateDeploymentStatusReqStatePending    ReposCreateDeploymentStatusReqState = "pending"
+	ReposCreateDeploymentStatusReqStateSuccess    ReposCreateDeploymentStatusReqState = "success"
+)
+
+// AllValues returns all ReposCreateDeploymentStatusReqState values.
+func (ReposCreateDeploymentStatusReqState) AllValues() []ReposCreateDeploymentStatusReqState {
+	return []ReposCreateDeploymentStatusReqState{
+		ReposCreateDeploymentStatusReqStateError,
+		ReposCreateDeploymentStatusReqStateFailure,
+		ReposCreateDeploymentStatusReqStateInactive,
+		ReposCreateDeploymentStatusReqStateInProgress,
+		ReposCreateDeploymentStatusReqStateQueued,
+		ReposCreateDeploymentStatusReqStatePending,
+		ReposCreateDeploymentStatusReqStateSuccess,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ReposCreateDeploymentStatusReqState) MarshalText() ([]byte, error) {
+	switch s {
+	case ReposCreateDeploymentStatusReqStateError:
+		return []byte(s), nil
+	case ReposCreateDeploymentStatusReqStateFailure:
+		return []byte(s), nil
+	case ReposCreateDeploymentStatusReqStateInactive:
+		return []byte(s), nil
+	case ReposCreateDeploymentStatusReqStateInProgress:
+		return []byte(s), nil
+	case ReposCreateDeploymentStatusReqStateQueued:
+		return []byte(s), nil
+	case ReposCreateDeploymentStatusReqStatePending:
+		return []byte(s), nil
+	case ReposCreateDeploymentStatusReqStateSuccess:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ReposCreateDeploymentStatusReqState) UnmarshalText(data []byte) error {
+	switch ReposCreateDeploymentStatusReqState(data) {
+	case ReposCreateDeploymentStatusReqStateError:
+		*s = ReposCreateDeploymentStatusReqStateError
+		return nil
+	case ReposCreateDeploymentStatusReqStateFailure:
+		*s = ReposCreateDeploymentStatusReqStateFailure
+		return nil
+	case ReposCreateDeploymentStatusReqStateInactive:
+		*s = ReposCreateDeploymentStatusReqStateInactive
+		return nil
+	case ReposCreateDeploymentStatusReqStateInProgress:
+		*s = ReposCreateDeploymentStatusReqStateInProgress
+		return nil
+	case ReposCreateDeploymentStatusReqStateQueued:
+		*s = ReposCreateDeploymentStatusReqStateQueued
+		return nil
+	case ReposCreateDeploymentStatusReqStatePending:
+		*s = ReposCreateDeploymentStatusReqStatePending
+		return nil
+	case ReposCreateDeploymentStatusReqStateSuccess:
+		*s = ReposCreateDeploymentStatusReqStateSuccess
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // ReposCreateDispatchEventNoContent is response for ReposCreateDispatchEvent operation.
 type ReposCreateDispatchEventNoContent struct{}
 
@@ -62629,6 +66046,86 @@ func (s *ReposCreateInOrgReqVisibility) UnmarshalText(data []byte) error {
 	}
 }
 
+type ReposCreateOrUpdateEnvironmentOKApplicationJSON jx.Raw
+
+func (*ReposCreateOrUpdateEnvironmentOKApplicationJSON) reposCreateOrUpdateEnvironmentRes() {}
+
+type ReposCreateOrUpdateEnvironmentReq struct {
+	WaitTimer         OptWaitTimer         `json:"wait_timer"`
+	PreventSelfReview OptPreventSelfReview `json:"prevent_self_review"`
+	// The people or teams that may review jobs that reference the environment. You can list up to six
+	// users or teams as reviewers. The reviewers must have at least read access to the repository. Only
+	// one of the required reviewers needs to approve the job for it to proceed.
+	Reviewers              OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray `json:"reviewers"`
+	DeploymentBranchPolicy OptNilDeploymentBranchPolicySettings                      `json:"deployment_branch_policy"`
+}
+
+// GetWaitTimer returns the value of WaitTimer.
+func (s *ReposCreateOrUpdateEnvironmentReq) GetWaitTimer() OptWaitTimer {
+	return s.WaitTimer
+}
+
+// GetPreventSelfReview returns the value of PreventSelfReview.
+func (s *ReposCreateOrUpdateEnvironmentReq) GetPreventSelfReview() OptPreventSelfReview {
+	return s.PreventSelfReview
+}
+
+// GetReviewers returns the value of Reviewers.
+func (s *ReposCreateOrUpdateEnvironmentReq) GetReviewers() OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray {
+	return s.Reviewers
+}
+
+// GetDeploymentBranchPolicy returns the value of DeploymentBranchPolicy.
+func (s *ReposCreateOrUpdateEnvironmentReq) GetDeploymentBranchPolicy() OptNilDeploymentBranchPolicySettings {
+	return s.DeploymentBranchPolicy
+}
+
+// SetWaitTimer sets the value of WaitTimer.
+func (s *ReposCreateOrUpdateEnvironmentReq) SetWaitTimer(val OptWaitTimer) {
+	s.WaitTimer = val
+}
+
+// SetPreventSelfReview sets the value of PreventSelfReview.
+func (s *ReposCreateOrUpdateEnvironmentReq) SetPreventSelfReview(val OptPreventSelfReview) {
+	s.PreventSelfReview = val
+}
+
+// SetReviewers sets the value of Reviewers.
+func (s *ReposCreateOrUpdateEnvironmentReq) SetReviewers(val OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) {
+	s.Reviewers = val
+}
+
+// SetDeploymentBranchPolicy sets the value of DeploymentBranchPolicy.
+func (s *ReposCreateOrUpdateEnvironmentReq) SetDeploymentBranchPolicy(val OptNilDeploymentBranchPolicySettings) {
+	s.DeploymentBranchPolicy = val
+}
+
+type ReposCreateOrUpdateEnvironmentReqReviewersItem struct {
+	Type OptDeploymentReviewerType `json:"type"`
+	// The id of the user or team who can review the deployment.
+	ID OptInt `json:"id"`
+}
+
+// GetType returns the value of Type.
+func (s *ReposCreateOrUpdateEnvironmentReqReviewersItem) GetType() OptDeploymentReviewerType {
+	return s.Type
+}
+
+// GetID returns the value of ID.
+func (s *ReposCreateOrUpdateEnvironmentReqReviewersItem) GetID() OptInt {
+	return s.ID
+}
+
+// SetType sets the value of Type.
+func (s *ReposCreateOrUpdateEnvironmentReqReviewersItem) SetType(val OptDeploymentReviewerType) {
+	s.Type = val
+}
+
+// SetID sets the value of ID.
+func (s *ReposCreateOrUpdateEnvironmentReqReviewersItem) SetID(val OptInt) {
+	s.ID = val
+}
+
 type ReposCreateOrUpdateFileContentsConflict BasicError
 
 func (*ReposCreateOrUpdateFileContentsConflict) reposCreateOrUpdateFileContentsRes() {}
@@ -63221,6 +66718,9 @@ type ReposDeleteAdminBranchProtectionNoContent struct{}
 
 func (*ReposDeleteAdminBranchProtectionNoContent) reposDeleteAdminBranchProtectionRes() {}
 
+// ReposDeleteAnEnvironmentNoContent is response for ReposDeleteAnEnvironment operation.
+type ReposDeleteAnEnvironmentNoContent struct{}
+
 // ReposDeleteBranchProtectionNoContent is response for ReposDeleteBranchProtection operation.
 type ReposDeleteBranchProtectionNoContent struct{}
 
@@ -63234,6 +66734,14 @@ func (*ReposDeleteCommitSignatureProtectionNoContent) reposDeleteCommitSignature
 type ReposDeleteConflict BasicError
 
 func (*ReposDeleteConflict) reposDeleteRes() {}
+
+// ReposDeleteDeploymentBranchPolicyNoContent is response for ReposDeleteDeploymentBranchPolicy operation.
+type ReposDeleteDeploymentBranchPolicyNoContent struct{}
+
+// ReposDeleteDeploymentNoContent is response for ReposDeleteDeployment operation.
+type ReposDeleteDeploymentNoContent struct{}
+
+func (*ReposDeleteDeploymentNoContent) reposDeleteDeploymentRes() {}
 
 type ReposDeleteFileConflict BasicError
 
@@ -63904,6 +67412,86 @@ func (s *ReposListContributorsOKHeaders) SetResponse(val []Contributor) {
 }
 
 func (*ReposListContributorsOKHeaders) reposListContributorsRes() {}
+
+type ReposListDeploymentBranchPoliciesOK struct {
+	// The number of deployment branch policies for the environment.
+	TotalCount     int                      `json:"total_count"`
+	BranchPolicies []DeploymentBranchPolicy `json:"branch_policies"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ReposListDeploymentBranchPoliciesOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetBranchPolicies returns the value of BranchPolicies.
+func (s *ReposListDeploymentBranchPoliciesOK) GetBranchPolicies() []DeploymentBranchPolicy {
+	return s.BranchPolicies
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ReposListDeploymentBranchPoliciesOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetBranchPolicies sets the value of BranchPolicies.
+func (s *ReposListDeploymentBranchPoliciesOK) SetBranchPolicies(val []DeploymentBranchPolicy) {
+	s.BranchPolicies = val
+}
+
+// ReposListDeploymentStatusesOKHeaders wraps []DeploymentStatus with response headers.
+type ReposListDeploymentStatusesOKHeaders struct {
+	Link     OptString
+	Response []DeploymentStatus
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListDeploymentStatusesOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListDeploymentStatusesOKHeaders) GetResponse() []DeploymentStatus {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListDeploymentStatusesOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListDeploymentStatusesOKHeaders) SetResponse(val []DeploymentStatus) {
+	s.Response = val
+}
+
+func (*ReposListDeploymentStatusesOKHeaders) reposListDeploymentStatusesRes() {}
+
+// ReposListDeploymentsOKHeaders wraps []Deployment with response headers.
+type ReposListDeploymentsOKHeaders struct {
+	Link     OptString
+	Response []Deployment
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListDeploymentsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListDeploymentsOKHeaders) GetResponse() []Deployment {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListDeploymentsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListDeploymentsOKHeaders) SetResponse(val []Deployment) {
+	s.Response = val
+}
 
 type ReposListForAuthenticatedUserForbidden BasicError
 
@@ -69758,6 +73346,8 @@ func (*ServiceUnavailable) searchIssuesAndPullRequestsRes() {}
 func (*ServiceUnavailable) searchReposRes()                 {}
 func (*ServiceUnavailable) searchUsersRes()                 {}
 
+type ShaPinningRequired bool
+
 // Short Blob.
 // Ref: #/components/schemas/short-blob
 type ShortBlob struct {
@@ -74813,6 +78403,8 @@ func (*ValidationError) reposAddStatusCheckContextsRes()                        
 func (*ValidationError) reposAddTeamAccessRestrictionsRes()                     {}
 func (*ValidationError) reposAddUserAccessRestrictionsRes()                     {}
 func (*ValidationError) reposCompareCommitsRes()                                {}
+func (*ValidationError) reposCreateDeploymentRes()                              {}
+func (*ValidationError) reposCreateDeploymentStatusRes()                        {}
 func (*ValidationError) reposCreateDispatchEventRes()                           {}
 func (*ValidationError) reposCreateForAuthenticatedUserRes()                    {}
 func (*ValidationError) reposCreateForkRes()                                    {}
@@ -75105,6 +78697,7 @@ func (*ValidationErrorSimple) pullsDeletePendingReviewRes()              {}
 func (*ValidationErrorSimple) pullsDismissReviewRes()                    {}
 func (*ValidationErrorSimple) pullsSubmitReviewRes()                     {}
 func (*ValidationErrorSimple) pullsUpdateReviewRes()                     {}
+func (*ValidationErrorSimple) reposDeleteDeploymentRes()                 {}
 func (*ValidationErrorSimple) reposReplaceAllTopicsRes()                 {}
 func (*ValidationErrorSimple) reposUpdateBranchProtectionRes()           {}
 
@@ -75166,6 +78759,8 @@ func (s *Verification) SetSignature(val NilString) {
 func (s *Verification) SetVerifiedAt(val NilString) {
 	s.VerifiedAt = val
 }
+
+type WaitTimer int
 
 // Configuration object of the webhook.
 // Ref: #/components/schemas/webhook-config

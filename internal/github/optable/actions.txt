@@ -79,3 +79,59 @@ actions/set-github-actions-default-workflow-permissions-organization | admin:org
 actions/list-concurrency-groups-for-repository   | repo | - | actions=read or public
 actions/get-concurrency-group-for-repository     | repo | - | actions=read or public
 actions/list-concurrency-groups-for-workflow-run | repo | - | actions=read or public
+
+# Configuration variables (card 379, docs/actions-config.md#variables). Scopes: each
+# operation's page (documented, read 2026-12-28): "need the repo scope" for a
+# repository's, "need the admin:org scope" for an organisation's, and none is captured.
+# Permissions: "Permissions required for GitHub Apps", "Variables" of a repository and of an
+# organisation (documented, read 2026-12-28). The names an installation has them by are
+# remembered, from App manifests: the description's app-permissions has secrets and
+# organization_secrets and neither of these (V6).
+actions/list-repo-variables              | repo | - | actions_variables=read
+actions/get-repo-variable                | repo | - | actions_variables=read
+actions/create-repo-variable             | repo | - | actions_variables=write | allowed | actions_variable_created
+actions/update-repo-variable             | repo | - | actions_variables=write | allowed | actions_variable_updated
+actions/delete-repo-variable             | repo | - | actions_variables=write | allowed | actions_variable_deleted
+actions/list-repo-organization-variables | repo | - | actions_variables=read
+actions/list-org-variables                    | admin:org | - | organization_actions_variables=read
+actions/get-org-variable                      | admin:org | - | organization_actions_variables=read
+actions/create-org-variable                   | admin:org | - | organization_actions_variables=write | allowed | actions_variable_created
+actions/update-org-variable                   | admin:org | - | organization_actions_variables=write | allowed | actions_variable_updated
+actions/delete-org-variable                   | admin:org | - | organization_actions_variables=write | allowed | actions_variable_deleted
+actions/list-selected-repos-for-org-variable  | admin:org | - | organization_actions_variables=read
+actions/set-selected-repos-for-org-variable   | admin:org | - | organization_actions_variables=write | allowed | actions_variable_updated
+actions/add-selected-repo-to-org-variable     | admin:org | - | organization_actions_variables=write | allowed | actions_variable_repository_added
+actions/remove-selected-repo-from-org-variable | admin:org | - | organization_actions_variables=write | allowed | actions_variable_repository_removed
+
+# Secrets (card 381, docs/actions-config.md#secrets). Scopes and permissions as the
+# variables' above, from the secrets' pages (documented, read 2026-12-28): "Secrets" of a
+# repository and of an organisation, which the description's app-permissions has as
+# secrets and organization_secrets. A repository's public key is for "anyone with read
+# access to the repository", and takes repo only "if the repository is private".
+actions/get-repo-public-key            | repo | - | secrets=read
+actions/list-repo-secrets              | repo | - | secrets=read
+actions/get-repo-secret                | repo | - | secrets=read
+actions/create-or-update-repo-secret   | repo | - | secrets=write | allowed | actions_secret_set
+actions/delete-repo-secret             | repo | - | secrets=write | allowed | actions_secret_deleted
+actions/list-repo-organization-secrets | repo | - | secrets=read
+actions/get-org-public-key                   | admin:org | - | organization_secrets=read
+actions/list-org-secrets                     | admin:org | - | organization_secrets=read
+actions/get-org-secret                       | admin:org | - | organization_secrets=read
+actions/create-or-update-org-secret          | admin:org | - | organization_secrets=write | allowed | actions_secret_set
+actions/delete-org-secret                    | admin:org | - | organization_secrets=write | allowed | actions_secret_deleted
+actions/list-selected-repos-for-org-secret   | admin:org | - | organization_secrets=read
+actions/set-selected-repos-for-org-secret    | admin:org | - | organization_secrets=write | allowed | actions_secret_repositories_set
+actions/add-selected-repo-to-org-secret      | admin:org | - | organization_secrets=write | allowed | actions_secret_repository_added
+actions/remove-selected-repo-from-org-secret | admin:org | - | organization_secrets=write | allowed | actions_secret_repository_removed
+
+# Whether Actions is on (card 382, docs/actions-config.md#whether-actions-is-on). Scopes
+# and permissions: each operation's page, and "Permissions required for GitHub Apps",
+# "Administration" of a repository and of an organisation (documented, read 2026-12-28).
+actions/get-github-actions-permissions-repository   | repo      | - | administration=read
+actions/set-github-actions-permissions-repository   | repo      | - | administration=write              | allowed | actions_permissions_set
+actions/get-github-actions-permissions-organization | admin:org | - | organization_administration=read
+actions/set-github-actions-permissions-organization | admin:org | - | organization_administration=write | allowed | actions_permissions_set
+actions/list-selected-repositories-enabled-github-actions-organization   | admin:org | - | organization_administration=read
+actions/set-selected-repositories-enabled-github-actions-organization    | admin:org | - | organization_administration=write | allowed | actions_permissions_set
+actions/enable-selected-repository-github-actions-organization           | admin:org | - | organization_administration=write | allowed | actions_repository_enabled
+actions/disable-selected-repository-github-actions-organization          | admin:org | - | organization_administration=write | allowed | actions_repository_disabled

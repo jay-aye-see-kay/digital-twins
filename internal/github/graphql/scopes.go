@@ -44,6 +44,9 @@ var followScopes = []orgdomain.Scope{"user:follow"} //nolint:gochecknoglobals //
 
 var repoScopes = []orgdomain.Scope{"public_repo", scopeRepo} //nolint:gochecknoglobals // a constant list
 
+// deploymentScopes are what the deployment mutations take (card 370).
+var deploymentScopes = []orgdomain.Scope{"repo_deployment", scopeRepo} //nolint:gochecknoglobals // a constant list
+
 // issueTypeScopes are what the issue type mutations take (card 090).
 var issueTypeScopes = []orgdomain.Scope{scopeAdminOrg, scopeUser} //nolint:gochecknoglobals // a constant list
 
@@ -141,6 +144,11 @@ func fieldScopes() map[string][]orgdomain.Scope {
 		// alone, and an App has no scopes.
 		"Mutation.rerequestCheckSuite":         repoScopes,
 		"Mutation.updateCheckSuitePreferences": repoScopes,
+		// Card 370: the deployment mutations, as REST's deployment writes,
+		// whose descriptions name repo or repo_deployment (believed).
+		"Mutation.createDeployment":       deploymentScopes,
+		"Mutation.createDeploymentStatus": deploymentScopes,
+		"Mutation.deleteDeployment":       deploymentScopes,
 		// Card 177: a repository's rules, as its other settings (believed:
 		// REST's protection writes send an empty X-Accepted-OAuth-Scopes).
 		"Mutation.createBranchProtectionRule": repoScopes,

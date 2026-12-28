@@ -85,6 +85,12 @@ type org struct {
 	webhooks ownWebhooks
 	// workflows is what its workflows' token may do (events_workflow_permissions.go).
 	workflows WorkflowPermissions
+	// variables and secrets are those of GitHub Actions (actions_values.go).
+	variables, secrets actionsValues
+	// actionsRepos is which repositories may have Actions on, "" for all, and
+	// actionsSelected those of "selected", by ID (events_actions_permissions.go).
+	actionsRepos    string
+	actionsSelected map[int64]bool
 
 	Settings
 }
@@ -215,6 +221,10 @@ type repo struct {
 	startsRuns    *bool       // what the harness said of it (WorkflowRunsSet), nil for nothing
 	// workflows is what its workflows' token may do, nil until somebody sets it.
 	workflows *WorkflowPermissions
+	// variables and secrets are those of GitHub Actions (actions_values.go).
+	variables, secrets actionsValues
+	// actionsOff is that somebody turned Actions off here (events_actions_permissions.go).
+	actionsOff bool
 }
 
 type app struct {
@@ -320,6 +330,9 @@ func (*Domain) Payloads() []eventlog.Payload {
 		orgWebhookPayloads(),
 		tokenPayloads(),
 		workflowPermissionsPayloads(),
+		actionsVariablePayloads(),
+		actionsSecretPayloads(),
+		actionsPermissionsPayloads(),
 		teamPayloads(),
 		blockPayloads(),
 		socialPayloads(),

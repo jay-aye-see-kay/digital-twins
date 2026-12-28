@@ -88,6 +88,8 @@ func features() []feature {
 		closingFeature(),
 		onBehalfFeature(),
 		latestPushFeature(),
+		deploymentFeature(),
+		environmentFeature(),
 		releaseFeature(),
 		releaseAssetFeature(),
 	}

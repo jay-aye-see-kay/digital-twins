@@ -26,6 +26,40 @@ var checkRESTUnmatched = []reasoned{
 	// card 325
 	{"actions/get-github-actions-default-workflow-permissions-repository", "GraphQL has none of Actions' settings; TestWorkflowPermissions in internal/github/rest, and what a job's token then has in TestJobTokenPermissions in internal/server"},
 	{"actions/get-github-actions-default-workflow-permissions-organization", "as actions/get-github-actions-default-workflow-permissions-repository"},
+	// card 379
+	{"actions/list-repo-variables", "GraphQL has none of Actions' variables; TestRepoVariables and TestOrgVariables in internal/github/rest, and TestVariablesReadBack here"},
+	{"actions/get-repo-variable", "as actions/list-repo-variables"},
+	{"actions/list-repo-organization-variables", "as actions/list-repo-variables"},
+	{"actions/list-org-variables", "as actions/list-repo-variables"},
+	{"actions/get-org-variable", "as actions/list-repo-variables"},
+	{"actions/list-selected-repos-for-org-variable", "as actions/list-repo-variables"},
+	// card 381
+	{"actions/list-repo-secrets", "GraphQL has none of Actions' secrets; TestRepoSecrets and TestOrgSecrets in internal/github/rest, and TestSecretsReadBack here"},
+	{"actions/get-repo-secret", "as actions/list-repo-secrets"},
+	{"actions/get-repo-public-key", "as actions/list-repo-secrets"},
+	{"actions/list-repo-organization-secrets", "as actions/list-repo-secrets"},
+	{"actions/list-org-secrets", "as actions/list-repo-secrets"},
+	{"actions/get-org-secret", "as actions/list-repo-secrets"},
+	{"actions/get-org-public-key", "as actions/list-repo-secrets"},
+	{"actions/list-selected-repos-for-org-secret", "as actions/list-repo-secrets"},
+	// card 382
+	{"actions/get-github-actions-permissions-repository", "GraphQL has none of Actions' settings; TestActionsEnabled in internal/github/rest, TestActionsOffStartsNoRun in internal/eventlog/prdomain, and TestActionsEnabledReadBack here"},
+	{"actions/get-github-actions-permissions-organization", "as actions/get-github-actions-permissions-repository"},
+	{"actions/list-selected-repositories-enabled-github-actions-organization", "as actions/get-github-actions-permissions-repository"},
+}
+
+// environmentRESTUnmatched are card 371's lines of restUnmatched.
+var environmentRESTUnmatched = []reasoned{
+	{"repos/get-all-environments", "GraphQL's Environment isn't served yet (tasks/backlog/environments-graphql.md); TestEnvironments in internal/github/rest, and TestEnvironmentWritesReadBack compares the list with each read by itself"},
+	{"repos/get-environment", "as repos/get-all-environments"},
+	{"repos/list-deployment-branch-policies", "GraphQL has no name patterns of an environment; TestEnvironments in internal/github/rest, and TestEnvironmentWritesReadBack compares the list with each read by itself"},
+	{"repos/get-deployment-branch-policy", "as repos/list-deployment-branch-policies"},
+}
+
+// deploymentGQLUnmatched are card 370's lines of gqlUnmatched.
+var deploymentGQLUnmatched = []reasoned{
+	{"Deployment.state", "REST's deployment has no state: it is derived from the latest status, whether the environment is transient, and the time; TestDeployments in internal/github/graphql"},
+	{"Deployment.latestStatus", "REST's deployment doesn't hold its statuses; the deployment statuses entity compares them all, and TestDeployments in internal/github/graphql the latest"},
 }
 
 // checkGQLUnmatched are the check and status domain's lines of gqlUnmatched
