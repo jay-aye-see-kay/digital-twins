@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -116,4 +118,48 @@ func (r *Resolver) commitCommentNode(ctx context.Context, n int64) (model.Node, 
 		return nil, 0, fmt.Errorf("commit comment: %w", err)
 	}
 	return commitCommentModel(c), c.RepoID, nil
+}
+
+// commitCommentSubject is the comment as what reactions hang off (card 355): on no
+// issue, so the readers find them by the comment alone.
+func commitCommentSubject(c prproj.CommitComment, m model.Reactable) reactSubject {
+	return reactSubject{0, prdomain.OnCommitComment, c.ID, m}
+}
+
+// Reactions are the reactions to the comment, as an issue comment's are.
+func (cc commitCommentResolver) Reactions(ctx context.Context, obj *model.CommitComment, after, before *string, content *model.ReactionContent, first, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error) {
+	c, err := cc.comment(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	return cc.r.reactions(ctx, commitCommentSubject(c, obj), after, before, content, first, last, orderBy)
+}
+
+// ReactionGroups are the eight groups of the comment's reactions.
+func (cc commitCommentResolver) ReactionGroups(ctx context.Context, obj *model.CommitComment) ([]*model.ReactionGroup, error) {
+	c, err := cc.comment(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	return cc.r.reactionGroups(ctx, commitCommentSubject(c, obj))
+}
+
+// ViewerCanReact is whether addReaction would take the viewer's reaction:
+// anyone signed in, outside an archived repository (believed, as an issue
+// comment's; a commit comment has no lock). An App's is the mutation's own
+// answer, which is that it isn't modelled.
+func (cc commitCommentResolver) ViewerCanReact(ctx context.Context, obj *model.CommitComment) (bool, error) {
+	c, err := cc.comment(ctx, obj)
+	if err != nil {
+		return false, err
+	}
+	v := viewerOf(ctx)
+	repo, err := cc.r.reader.RepoByID(ctx, v, c.RepoID)
+	if err != nil {
+		return false, fail(err, "Could not resolve to a Repository.")
+	}
+	if isBot(v) {
+		return cc.r.appCanReact(ctx, obj.ID, repo, prdomain.OnCommitComment, false, false)
+	}
+	return cc.r.unlessBlocked(ctx, v != "" && !repo.Archived, repo, blocks.Comment(c.Author))
 }

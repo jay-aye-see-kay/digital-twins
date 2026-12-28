@@ -191,3 +191,5 @@ job_token_issued                          | safe | no gate | no size | no rules 
 commit_comment_posted                     | safe | no gate | no size | no rules | family
 commit_comment_edited                     | safe | no gate | no size | no rules | silent: GitHub's commit_comment has no action but created
 commit_comment_deleted                    | safe | no gate | no size | no rules | silent: GitHub's commit_comment has no action but created
+commit_comment_reaction_added             | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+commit_comment_reaction_removed           | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it

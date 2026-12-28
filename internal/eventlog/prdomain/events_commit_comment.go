@@ -14,15 +14,35 @@ const (
 	TypeCommitCommentPosted  eventlog.Type = "commit_comment_posted"
 	TypeCommitCommentEdited  eventlog.Type = "commit_comment_edited"
 	TypeCommitCommentDeleted eventlog.Type = "commit_comment_deleted"
+	// TypeCommitCommentReactionAdded and TypeCommitCommentReactionRemoved are a
+	// reaction to a commit comment, made and taken back (card 355).
+	TypeCommitCommentReactionAdded   eventlog.Type = "commit_comment_reaction_added"
+	TypeCommitCommentReactionRemoved eventlog.Type = "commit_comment_reaction_removed"
 )
 
+// OnCommitComment is a reaction's subject that is a commit comment: what the
+// projection and the APIs call it. The reaction events of an issue don't take
+// it (Subject.valid): a commit comment is on no issue, and has its own two.
+const OnCommitComment Subject = "commit_comment"
+
 func commitCommentPayloads() []eventlog.Payload {
-	return []eventlog.Payload{CommitCommentPosted{}, CommitCommentEdited{}, CommitCommentDeleted{}}
+	return []eventlog.Payload{
+		CommitCommentPosted{}, CommitCommentEdited{}, CommitCommentDeleted{},
+		CommitCommentReactionAdded{}, CommitCommentReactionRemoved{},
+	}
 }
 
-// commitComment is what the domain keeps of a commit comment: who wrote it.
+// commitComment is what the domain keeps of a commit comment: who wrote it,
+// and who reacted to it with what.
 type commitComment struct {
-	author string
+	author    string
+	reactions map[commitReaction]bool
+}
+
+// commitReaction is one actor's reaction with one emoji.
+type commitReaction struct {
+	actor   string
+	content Content
 }
 
 // CommitCommentPosted is someone who can read a repository commenting on one
@@ -60,7 +80,7 @@ func (p CommitCommentPosted) apply(d *Domain, ev eventlog.Event) {
 	if rs.commitComments == nil {
 		rs.commitComments = map[int64]*commitComment{}
 	}
-	rs.commitComments[ev.Seq] = &commitComment{author: ev.Actor}
+	rs.commitComments[ev.Seq] = &commitComment{author: ev.Actor, reactions: map[commitReaction]bool{}}
 }
 
 // commitCommentAccess is repoAccess for an event on a commit comment that is
@@ -120,4 +140,76 @@ func (p CommitCommentDeleted) check(d *Domain, ev eventlog.Event) error {
 
 func (p CommitCommentDeleted) apply(d *Domain, _ eventlog.Event) {
 	delete(d.state(p.Repo).commitComments, p.Comment)
+}
+
+// CommitCommentReactionAdded is someone who reads the repository adding an
+// emoji to a commit comment (card 355; believed, as a reaction to an issue
+// comment): one per actor and content, and the reaction's database ID is the
+// event's sequence. A comment's reactions go with it.
+type CommitCommentReactionAdded struct {
+	Repo    string  `json:"repo"`
+	Comment int64   `json:"comment"`
+	Content Content `json:"content"`
+}
+
+// EventType implements eventlog.Payload.
+func (CommitCommentReactionAdded) EventType() eventlog.Type { return TypeCommitCommentReactionAdded }
+
+// commitCommentReacted is whether the actor has the reaction to the comment a
+// reaction event names already.
+func (d *Domain) commitCommentReacted(ev eventlog.Event, repo string, id int64, content Content) (bool, error) {
+	a, err := d.repoAccess(ev, repo, orgdomain.Read)
+	if err != nil {
+		return false, err
+	}
+	if !content.valid() {
+		return false, fmt.Errorf("%w: reaction %q (want +1, -1, laugh, hooray, confused, heart, rocket or eyes)", eventlog.ErrInvalid, content)
+	}
+	c := a.rs.commitComments[id]
+	if c == nil {
+		return false, fmt.Errorf("%w: commit comment %d in %s", eventlog.ErrReference, id, repo)
+	}
+	return c.reactions[commitReaction{fold(ev.Actor), content}], nil
+}
+
+func (p CommitCommentReactionAdded) check(d *Domain, ev eventlog.Event) error {
+	has, err := d.commitCommentReacted(ev, p.Repo, p.Comment, p.Content)
+	if err != nil {
+		return err
+	}
+	if has {
+		return fmt.Errorf("%w: %q already reacted %s", eventlog.ErrExists, ev.Actor, p.Content)
+	}
+	return nil
+}
+
+func (p CommitCommentReactionAdded) apply(d *Domain, ev eventlog.Event) {
+	d.state(p.Repo).commitComments[p.Comment].reactions[commitReaction{fold(ev.Actor), p.Content}] = true
+}
+
+// CommitCommentReactionRemoved is an actor taking back their own reaction.
+type CommitCommentReactionRemoved struct {
+	Repo    string  `json:"repo"`
+	Comment int64   `json:"comment"`
+	Content Content `json:"content"`
+}
+
+// EventType implements eventlog.Payload.
+func (CommitCommentReactionRemoved) EventType() eventlog.Type {
+	return TypeCommitCommentReactionRemoved
+}
+
+func (p CommitCommentReactionRemoved) check(d *Domain, ev eventlog.Event) error {
+	has, err := d.commitCommentReacted(ev, p.Repo, p.Comment, p.Content)
+	if err != nil {
+		return err
+	}
+	if !has {
+		return fmt.Errorf("%w: %q has no %s reaction there", eventlog.ErrReference, ev.Actor, p.Content)
+	}
+	return nil
+}
+
+func (p CommitCommentReactionRemoved) apply(d *Domain, ev eventlog.Event) {
+	delete(d.state(p.Repo).commitComments[p.Comment].reactions, commitReaction{fold(ev.Actor), p.Content})
 }

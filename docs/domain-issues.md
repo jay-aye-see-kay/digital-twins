@@ -220,7 +220,7 @@ Driven over HTTP as a client does, against the pinned specs and GitHub's docs (c
 
 | Rule | How sure |
 | --- | --- |
-| The eight contents, a reaction's five fields, the rollup's ten keys on an issue, an issue comment, a review comment, a search result and a timeline's comment; none on a pull's own REST body or a review's | D (the pinned description's `reaction`, `reaction-rollup` and who has one); the values C (`issues-rest` 185 to 205) |
+| The eight contents, a reaction's five fields, the rollup's ten keys on an issue, an issue comment, a review comment, a [commit comment](domain-git.md#commit-comments), a search result and a timeline's comment; none on a pull's own REST body or a review's | D (the pinned description's `reaction`, `reaction-rollup` and who has one); the values C (`issues-rest` 185 to 205) |
 | 201 for a new one, 200 with the first for the same again; a content outside the eight 422 in the schema check's words; anonymous 401 | C (185, 186, 189) |
 | Anyone who reads the issue reacts; taking back another's is 403, a gone one 404 | C (187, 197, 199). An admin taking back another's: B, refused as anyone |
 | `content` filters a list, and one outside the eight is ignored; pages by `Link`, 100 at most | observed (`reactionList`); the paging as every list's |

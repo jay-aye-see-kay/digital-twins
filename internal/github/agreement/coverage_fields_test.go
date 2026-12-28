@@ -41,6 +41,7 @@ var commentGQLUnmatched = []reasoned{
 	{"CommitComment.includesCreatedEdit", noHistory},
 	{"CommitComment.createdViaEmail", noHistory},
 	{"CommitComment.editor", noHistory},
+	{"CommitComment.viewerCanReact", "GraphQL only: what addReaction would do for the viewer (card 355), REST has no such flag; tested by TestCommitCommentReactions in internal/github/graphql"},
 	{"CommitComment.viewerDidAuthor", "GraphQL only: whether the viewer wrote it, from the author REST's user field shows; tested by TestCommitComments in internal/github/graphql"},
 	{"IssueComment.publishedAt", noHistory},
 	{"IssueComment.lastEditedAt", noHistory},

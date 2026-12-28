@@ -17,3 +17,5 @@ Over REST, both versions, with status, headers (`Location`, `Link`, `X-Accepted-
 Over GraphQL: `Repository.commitComments`, `Commit.comments` and `User.commitComments` with their cursors; every field of `CommitComment`, `isMinimized` and `viewerCan*` for each person; `node(id:)`; `minimizeComment` on one; a pull request's timeline with a `PullRequestCommitCommentThread` once a commit of it is commented on.
 
 With a repository webhook and the App's subscribed to `commit_comment`, and `GET /repos/{o}/{r}/events` read after each write: the delivery for a create, that an edit and a deletion send none, and the feed's `CommitCommentEvent` (has its payload an `action`?).
+
+Reactions to one (card [355](../done/355-commit-comment-reactions.md)): `POST .../comments/{id}/reactions` twice, with a bad content, by a reader; the list with `content`; `DELETE` of one's own and of another's, by the owner too; the rollup on the comment and its `updated_at` after; `addReaction` and `removeReaction` with the comment's node ID, and the reaction's node ID (what number says "on a commit comment"); `viewerCanReact`; the App with Contents at write.

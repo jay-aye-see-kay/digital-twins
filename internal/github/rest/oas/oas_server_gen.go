@@ -3575,6 +3575,15 @@ type Handler interface {
 	//
 	// GET /rate_limit
 	RateLimitGet(ctx context.Context) (RateLimitGetRes, error)
+	// ReactionsCreateForCommitComment implements reactions/create-for-commit-comment operation.
+	//
+	// Create a reaction to a [commit comment]. A response with an HTTP `200` status means that you already
+	// added the reaction type to this commit comment.
+	//
+	// [commit comment]: https://docs.github.com/rest/commits/comments#get-a-commit-comment
+	//
+	// POST /repos/{owner}/{repo}/comments/{comment_id}/reactions
+	ReactionsCreateForCommitComment(ctx context.Context, req *ReactionsCreateForCommitCommentReq, params ReactionsCreateForCommitCommentParams) (ReactionsCreateForCommitCommentRes, error)
 	// ReactionsCreateForIssue implements reactions/create-for-issue operation.
 	//
 	// Create a reaction to an [issue]. A response with an HTTP `200` status means that you already added
@@ -3602,6 +3611,17 @@ type Handler interface {
 	//
 	// POST /repos/{owner}/{repo}/pulls/comments/{comment_id}/reactions
 	ReactionsCreateForPullRequestReviewComment(ctx context.Context, req *ReactionsCreateForPullRequestReviewCommentReq, params ReactionsCreateForPullRequestReviewCommentParams) (ReactionsCreateForPullRequestReviewCommentRes, error)
+	// ReactionsDeleteForCommitComment implements reactions/delete-for-commit-comment operation.
+	//
+	// 	[!NOTE] You can also specify a repository by `repository_id` using the route
+	// 	`DELETE /repositories/:repository_id/comments/:comment_id/reactions/:reaction_id`.
+	//
+	// Delete a reaction to a [commit comment].
+	//
+	// [commit comment]: https://docs.github.com/rest/commits/comments#get-a-commit-comment
+	//
+	// DELETE /repos/{owner}/{repo}/comments/{comment_id}/reactions/{reaction_id}
+	ReactionsDeleteForCommitComment(ctx context.Context, params ReactionsDeleteForCommitCommentParams) error
 	// ReactionsDeleteForIssue implements reactions/delete-for-issue operation.
 	//
 	// 	[!NOTE] You can also specify a repository by `repository_id` using the route
@@ -3635,6 +3655,14 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/pulls/comments/{comment_id}/reactions/{reaction_id}
 	ReactionsDeleteForPullRequestComment(ctx context.Context, params ReactionsDeleteForPullRequestCommentParams) error
+	// ReactionsListForCommitComment implements reactions/list-for-commit-comment operation.
+	//
+	// List the reactions to a [commit comment].
+	//
+	// [commit comment]: https://docs.github.com/rest/commits/comments#get-a-commit-comment
+	//
+	// GET /repos/{owner}/{repo}/comments/{comment_id}/reactions
+	ReactionsListForCommitComment(ctx context.Context, params ReactionsListForCommitCommentParams) (ReactionsListForCommitCommentRes, error)
 	// ReactionsListForIssue implements reactions/list-for-issue operation.
 	//
 	// List the reactions to an [issue].

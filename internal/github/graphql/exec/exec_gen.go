@@ -10039,7 +10039,11 @@ type CommitResolver interface {
 type CommitCommentResolver interface {
 	Commit(ctx context.Context, obj *model.CommitComment) (*model.Commit, error)
 
+	ReactionGroups(ctx context.Context, obj *model.CommitComment) ([]*model.ReactionGroup, error)
+	Reactions(ctx context.Context, obj *model.CommitComment, after *string, before *string, content *model.ReactionContent, first *int, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error)
 	Repository(ctx context.Context, obj *model.CommitComment) (*model.Repository, error)
+
+	ViewerCanReact(ctx context.Context, obj *model.CommitComment) (bool, error)
 
 	ViewerDidAuthor(ctx context.Context, obj *model.CommitComment) (bool, error)
 }
@@ -184326,7 +184330,7 @@ func (ec *executionContext) _CommitComment_reactionGroups(ctx context.Context, f
 			return ec.fieldContext_CommitComment_reactionGroups(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ReactionGroups, nil
+			return ec.Resolvers.CommitComment().ReactionGroups(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*model.ReactionGroup) graphql.Marshaler {
@@ -184340,8 +184344,8 @@ func (ec *executionContext) fieldContext_CommitComment_reactionGroups(_ context.
 	fc = &graphql.FieldContext{
 		Object:     "CommitComment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ReactionGroup(ctx, field)
 		},
@@ -184358,7 +184362,8 @@ func (ec *executionContext) _CommitComment_reactions(ctx context.Context, field 
 			return ec.fieldContext_CommitComment_reactions(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Reactions, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.CommitComment().Reactions(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["content"].(*model.ReactionContent), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.ReactionOrder))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.ReactionConnection) graphql.Marshaler {
@@ -184372,8 +184377,8 @@ func (ec *executionContext) fieldContext_CommitComment_reactions(ctx context.Con
 	fc = &graphql.FieldContext{
 		Object:     "CommitComment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ReactionConnection(ctx, field)
 		},
@@ -184591,7 +184596,7 @@ func (ec *executionContext) _CommitComment_viewerCanReact(ctx context.Context, f
 			return ec.fieldContext_CommitComment_viewerCanReact(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanReact, nil
+			return ec.Resolvers.CommitComment().ViewerCanReact(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -184602,7 +184607,7 @@ func (ec *executionContext) _CommitComment_viewerCanReact(ctx context.Context, f
 	)
 }
 func (ec *executionContext) fieldContext_CommitComment_viewerCanReact(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("CommitComment", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("CommitComment", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _CommitComment_viewerCanUnminimize(ctx context.Context, field graphql.CollectedField, obj *model.CommitComment) (ret graphql.Marshaler) {
@@ -413674,15 +413679,17 @@ func (ec *executionContext) _CommitComment(ctx context.Context, sel ast.Selectio
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "reactionGroups":
-			out.Values[i] = ec._CommitComment_reactionGroups(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CommitComment_reactionGroups(ctx, field, obj)
+				})
 		case "reactions":
-			out.Values[i] = ec._CommitComment_reactions(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CommitComment_reactions(ctx, field, obj)
+				})
 		case "repository":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -413720,10 +413727,11 @@ func (ec *executionContext) _CommitComment(ctx context.Context, sel ast.Selectio
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanReact":
-			out.Values[i] = ec._CommitComment_viewerCanReact(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CommitComment_viewerCanReact(ctx, field, obj)
+				})
 		case "viewerCanUnminimize":
 			out.Values[i] = ec._CommitComment_viewerCanUnminimize(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

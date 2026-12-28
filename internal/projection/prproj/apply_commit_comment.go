@@ -32,6 +32,16 @@ func commitCommentTables() []string {
 		editor_id INTEGER REFERENCES actors (id) ON DELETE NO ACTION
 	) STRICT`,
 		`CREATE INDEX commit_comments_by_commit ON commit_comments (repo_id, sha, id)`,
+		// Card 355: the reactions to one, which go with it.
+		`CREATE TABLE commit_comment_reactions (
+		-- id is the sequence of the commit_comment_reaction_added
+		id INTEGER PRIMARY KEY,
+		comment_id INTEGER NOT NULL REFERENCES commit_comments (id) ON DELETE CASCADE,
+		user_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
+		content TEXT NOT NULL,
+		created_at TEXT NOT NULL,
+		UNIQUE (comment_id, user_id, content)
+	) STRICT`,
 	}
 }
 
@@ -44,6 +54,21 @@ func commitCommentFeature() feature {
 			prdomain.TypeCommitCommentPosted:  handle(applyCommitCommentPosted),
 			prdomain.TypeCommitCommentEdited:  handle(applyCommitCommentEdited),
 			prdomain.TypeCommitCommentDeleted: handle(applyCommitCommentDeleted),
+			prdomain.TypeCommitCommentReactionAdded: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CommitCommentReactionAdded) error {
+				user, err := actorIDOf(ctx, tx, ev.Actor)
+				if err != nil {
+					return err
+				}
+				return execOne(ctx, tx, `INSERT INTO commit_comment_reactions (id, comment_id, user_id, content, created_at) VALUES (?, ?, ?, ?, ?)`,
+					ev.Seq, p.Comment, user, string(p.Content), ts(ev))
+			}),
+			prdomain.TypeCommitCommentReactionRemoved: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CommitCommentReactionRemoved) error {
+				user, err := actorIDOf(ctx, tx, ev.Actor)
+				if err != nil {
+					return err
+				}
+				return execOne(ctx, tx, `DELETE FROM commit_comment_reactions WHERE comment_id = ? AND user_id = ? AND content = ?`, p.Comment, user, string(p.Content))
+			}),
 		},
 		Bumps: commitCommentBumpRules(),
 	}
@@ -58,6 +83,9 @@ func commitCommentBumpRules() map[eventlog.Type]rule {
 		prdomain.TypeCommitCommentPosted:  none(projection.Believed, why),
 		prdomain.TypeCommitCommentEdited:  none(projection.Believed, why),
 		prdomain.TypeCommitCommentDeleted: none(projection.Believed, why),
+		// A reaction moves nothing, on any subject (captured for an issue's; believed here).
+		prdomain.TypeCommitCommentReactionAdded:   none(projection.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own"),
+		prdomain.TypeCommitCommentReactionRemoved: none(projection.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own"),
 	}
 }
 
@@ -197,4 +225,87 @@ func (e *env) commitComments(ctx context.Context, repoID int64, conds []string, 
 		}
 		return c, nil
 	})
+}
+
+// reacted is where the reactions to one thing are kept, for the readers that
+// list, count and find them (Reactions, ReactionGroups, ViewerReacted): an
+// issue's, or with prdomain.OnCommitComment a commit comment's (card 355).
+type reacted struct {
+	// ref is the issue the thing is on; for a commit comment, which is on
+	// none, only its repository.
+	ref   IssueRef
+	table string
+	cols  []string
+	args  []any
+}
+
+// where are the conditions that select the thing's reactions, each column
+// with the prefix.
+func (on reacted) where(prefix string) []string {
+	out := make([]string, len(on.cols))
+	for i, c := range on.cols {
+		out[i] = prefix + c + ` = ?`
+	}
+	return out
+}
+
+// reactedTo finds the thing as the viewer sees it: ErrNotFound for an issue,
+// or a commit comment's repository, that they can't read.
+func (e *env) reactedTo(ctx context.Context, issueID int64, subject prdomain.Subject, subjectID int64) (reacted, error) {
+	if subject != prdomain.OnCommitComment {
+		ref, err := e.requireIssue(ctx, issueID)
+		return reacted{ref: ref, table: `reactions`, cols: []string{`issue_id`, `subject`, `subject_id`}, args: []any{issueID, string(subject), subjectID}}, err
+	}
+	ref, err := e.commitCommentRepo(ctx, subjectID)
+	return reacted{ref: ref, table: `commit_comment_reactions`, cols: []string{`comment_id`}, args: []any{subjectID}}, err
+}
+
+// commitCommentRepo is the repository of a commit comment, as an IssueRef
+// that names no issue: ErrNotFound if the comment isn't there or the viewer
+// can't read its repository.
+func (e *env) commitCommentRepo(ctx context.Context, id int64) (IssueRef, error) {
+	repos, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
+		var n int64
+		return n, scanErr(rows.Scan(&n))
+	}, `SELECT repo_id FROM commit_comments WHERE id = ?`, id)
+	if err != nil {
+		return IssueRef{}, err
+	}
+	if len(repos) == 0 {
+		return IssueRef{}, fmt.Errorf("%w: commit comment %d", ErrNotFound, id)
+	}
+	repo, err := e.repo(ctx, repos[0])
+	if err != nil {
+		return IssueRef{}, err
+	}
+	return IssueRef{RepoID: repo.ID, Repo: repo.FullName()}, nil
+}
+
+// commitCommentReaction is ReactionByID for a reaction to a commit comment.
+func (e *env) commitCommentReaction(ctx context.Context, id int64) (Reaction, error) {
+	type row struct {
+		comment, user    int64
+		content, created string
+	}
+	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
+		var x row
+		return x, scanErr(rows.Scan(&x.comment, &x.user, &x.content, &x.created))
+	}, `SELECT comment_id, user_id, content, created_at FROM commit_comment_reactions WHERE id = ?`, id)
+	if err != nil {
+		return Reaction{}, err
+	}
+	if len(rows) == 0 {
+		return Reaction{}, fmt.Errorf("%w: reaction %d", ErrNotFound, id)
+	}
+	x := rows[0]
+	ref, err := e.commitCommentRepo(ctx, x.comment)
+	if err != nil {
+		return Reaction{}, err
+	}
+	rc := Reaction{IssueRef: ref, ID: id, Subject: prdomain.OnCommitComment, SubjectID: x.comment, Content: prdomain.Content(x.content)}
+	if rc.User, err = e.account(ctx, x.user); err != nil {
+		return Reaction{}, err
+	}
+	rc.CreatedAt, err = parseTime(x.created, "created_at", id)
+	return rc, err
 }

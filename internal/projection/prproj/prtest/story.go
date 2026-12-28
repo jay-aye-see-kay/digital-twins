@@ -182,7 +182,9 @@ func tellStatuses(api, scratch *story.RepoRef) {
 	api.Status(tip, "CI/Build").By("alice").Description("ok").TargetURL("https://ci.test/1").Success()
 	api.Status(tip, "lint").By("bob").Error()
 	// Card 354: commit comments, one edited and one deleted.
-	api.CommitComment(tip).By("alice").Says("Why a retry here?").Edits("Why a retry here, and not a timeout?")
+	asked := api.CommitComment(tip).By("alice").Says("Why a retry here?").Edits("Why a retry here, and not a timeout?")
+	// Card 355: reactions to it, one taken back.
+	asked.By("bob").Reacts(prdomain.Eyes).Reacts(prdomain.ThumbsUp).Unreacts(prdomain.Eyes)
 	api.CommitComment(tip).By("bob").Says("Wrong commit.").Deletes()
 	scratch.Status(scratch.RefSHA("try"), "ci").By("bob").Failure()
 	// A wildcard rule beside main's own, and gone again.

@@ -177,8 +177,8 @@ reactions/delete-for-issue-comment         | ""   | -    | issues=write         
 Mutation.addAssigneesToAssignable          | issue_assigned
 Mutation.removeAssigneesFromAssignable     | issue_unassigned
 Mutation.replaceActorsForAssignable        | issue_assigned, issue_unassigned
-Mutation.addReaction                       | reaction_added
-Mutation.removeReaction                    | reaction_removed
+Mutation.addReaction                       | reaction_added, commit_comment_reaction_added
+Mutation.removeReaction                    | reaction_removed, commit_comment_reaction_removed
 
 # Sub-issues, dependencies and pins (card 097): an issue's sub-issues and
 # parent, and the issues it is blocked by and blocks (GitHub's REST has no pin

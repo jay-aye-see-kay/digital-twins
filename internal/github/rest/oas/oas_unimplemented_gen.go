@@ -4361,6 +4361,18 @@ func (UnimplementedHandler) RateLimitGet(ctx context.Context) (r RateLimitGetRes
 	return r, ht.ErrNotImplemented
 }
 
+// ReactionsCreateForCommitComment implements reactions/create-for-commit-comment operation.
+//
+// Create a reaction to a [commit comment]. A response with an HTTP `200` status means that you already
+// added the reaction type to this commit comment.
+//
+// POST /repos/{owner}/{repo}/comments/{comment_id}/reactions
+//
+// [commit comment]: https://docs.github.com/rest/commits/comments#get-a-commit-comment
+func (UnimplementedHandler) ReactionsCreateForCommitComment(ctx context.Context, req *ReactionsCreateForCommitCommentReq, params ReactionsCreateForCommitCommentParams) (r ReactionsCreateForCommitCommentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReactionsCreateForIssue implements reactions/create-for-issue operation.
 //
 // Create a reaction to an [issue]. A response with an HTTP `200` status means that you already added
@@ -4395,6 +4407,20 @@ func (UnimplementedHandler) ReactionsCreateForIssueComment(ctx context.Context, 
 // [pull request review comment]: https://docs.github.com/rest/pulls/comments#get-a-review-comment-for-a-pull-request
 func (UnimplementedHandler) ReactionsCreateForPullRequestReviewComment(ctx context.Context, req *ReactionsCreateForPullRequestReviewCommentReq, params ReactionsCreateForPullRequestReviewCommentParams) (r ReactionsCreateForPullRequestReviewCommentRes, _ error) {
 	return r, ht.ErrNotImplemented
+}
+
+// ReactionsDeleteForCommitComment implements reactions/delete-for-commit-comment operation.
+//
+//	[!NOTE] You can also specify a repository by `repository_id` using the route
+//	`DELETE /repositories/:repository_id/comments/:comment_id/reactions/:reaction_id`.
+//
+// Delete a reaction to a [commit comment].
+//
+// DELETE /repos/{owner}/{repo}/comments/{comment_id}/reactions/{reaction_id}
+//
+// [commit comment]: https://docs.github.com/rest/commits/comments#get-a-commit-comment
+func (UnimplementedHandler) ReactionsDeleteForCommitComment(ctx context.Context, params ReactionsDeleteForCommitCommentParams) error {
+	return ht.ErrNotImplemented
 }
 
 // ReactionsDeleteForIssue implements reactions/delete-for-issue operation.
@@ -4437,6 +4463,17 @@ func (UnimplementedHandler) ReactionsDeleteForIssueComment(ctx context.Context, 
 // [pull request review comment]: https://docs.github.com/rest/pulls/comments#get-a-review-comment-for-a-pull-request
 func (UnimplementedHandler) ReactionsDeleteForPullRequestComment(ctx context.Context, params ReactionsDeleteForPullRequestCommentParams) error {
 	return ht.ErrNotImplemented
+}
+
+// ReactionsListForCommitComment implements reactions/list-for-commit-comment operation.
+//
+// List the reactions to a [commit comment].
+//
+// GET /repos/{owner}/{repo}/comments/{comment_id}/reactions
+//
+// [commit comment]: https://docs.github.com/rest/commits/comments#get-a-commit-comment
+func (UnimplementedHandler) ReactionsListForCommitComment(ctx context.Context, params ReactionsListForCommitCommentParams) (r ReactionsListForCommitCommentRes, _ error) {
+	return r, ht.ErrNotImplemented
 }
 
 // ReactionsListForIssue implements reactions/list-for-issue operation.

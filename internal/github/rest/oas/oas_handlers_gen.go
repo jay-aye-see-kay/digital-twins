@@ -26609,6 +26609,116 @@ func (s *Server) handleRateLimitGetRequest(args [0]string, argsEscaped bool, w h
 	}
 }
 
+// handleReactionsCreateForCommitCommentRequest handles reactions/create-for-commit-comment operation.
+//
+// Create a reaction to a [commit comment]. A response with an HTTP `200` status means that you already
+// added the reaction type to this commit comment.
+//
+// POST /repos/{owner}/{repo}/comments/{comment_id}/reactions
+//
+// [commit comment]: https://docs.github.com/rest/commits/comments#get-a-commit-comment
+func (s *Server) handleReactionsCreateForCommitCommentRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReactionsCreateForCommitCommentOperation,
+			ID:   "reactions/create-for-commit-comment",
+		}
+	)
+	params, err := decodeReactionsCreateForCommitCommentParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReactionsCreateForCommitCommentRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReactionsCreateForCommitCommentRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReactionsCreateForCommitCommentOperation,
+			OperationSummary: "Create reaction for a commit comment",
+			OperationID:      "reactions/create-for-commit-comment",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "comment_id",
+					In:   "path",
+				}: params.CommentID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ReactionsCreateForCommitCommentReq
+			Params   = ReactionsCreateForCommitCommentParams
+			Response = ReactionsCreateForCommitCommentRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReactionsCreateForCommitCommentParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReactionsCreateForCommitComment(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReactionsCreateForCommitComment(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReactionsCreateForCommitCommentResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReactionsCreateForIssueRequest handles reactions/create-for-issue operation.
 //
 // Create a reaction to an [issue]. A response with an HTTP `200` status means that you already added
@@ -26939,6 +27049,107 @@ func (s *Server) handleReactionsCreateForPullRequestReviewCommentRequest(args [3
 	}
 }
 
+// handleReactionsDeleteForCommitCommentRequest handles reactions/delete-for-commit-comment operation.
+//
+//	[!NOTE] You can also specify a repository by `repository_id` using the route
+//	`DELETE /repositories/:repository_id/comments/:comment_id/reactions/:reaction_id`.
+//
+// Delete a reaction to a [commit comment].
+//
+// DELETE /repos/{owner}/{repo}/comments/{comment_id}/reactions/{reaction_id}
+//
+// [commit comment]: https://docs.github.com/rest/commits/comments#get-a-commit-comment
+func (s *Server) handleReactionsDeleteForCommitCommentRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReactionsDeleteForCommitCommentOperation,
+			ID:   "reactions/delete-for-commit-comment",
+		}
+	)
+	params, err := decodeReactionsDeleteForCommitCommentParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ReactionsDeleteForCommitCommentNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReactionsDeleteForCommitCommentOperation,
+			OperationSummary: "Delete a commit comment reaction",
+			OperationID:      "reactions/delete-for-commit-comment",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "comment_id",
+					In:   "path",
+				}: params.CommentID,
+				{
+					Name: "reaction_id",
+					In:   "path",
+				}: params.ReactionID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReactionsDeleteForCommitCommentParams
+			Response = *ReactionsDeleteForCommitCommentNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReactionsDeleteForCommitCommentParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ReactionsDeleteForCommitComment(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ReactionsDeleteForCommitComment(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReactionsDeleteForCommitCommentResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReactionsDeleteForIssueRequest handles reactions/delete-for-issue operation.
 //
 //	[!NOTE] You can also specify a repository by `repository_id` using the route
@@ -27234,6 +27445,112 @@ func (s *Server) handleReactionsDeleteForPullRequestCommentRequest(args [4]strin
 	}
 
 	if err := encodeReactionsDeleteForPullRequestCommentResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReactionsListForCommitCommentRequest handles reactions/list-for-commit-comment operation.
+//
+// List the reactions to a [commit comment].
+//
+// GET /repos/{owner}/{repo}/comments/{comment_id}/reactions
+//
+// [commit comment]: https://docs.github.com/rest/commits/comments#get-a-commit-comment
+func (s *Server) handleReactionsListForCommitCommentRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReactionsListForCommitCommentOperation,
+			ID:   "reactions/list-for-commit-comment",
+		}
+	)
+	params, err := decodeReactionsListForCommitCommentParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReactionsListForCommitCommentRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReactionsListForCommitCommentOperation,
+			OperationSummary: "List reactions for a commit comment",
+			OperationID:      "reactions/list-for-commit-comment",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "comment_id",
+					In:   "path",
+				}: params.CommentID,
+				{
+					Name: "content",
+					In:   "query",
+				}: params.Content,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReactionsListForCommitCommentParams
+			Response = ReactionsListForCommitCommentRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReactionsListForCommitCommentParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReactionsListForCommitComment(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReactionsListForCommitComment(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReactionsListForCommitCommentResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

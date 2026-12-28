@@ -128,6 +128,20 @@ func commitCommentStep() step {
 		events: `{"actor":"owen","type":"commit_comment_posted","payload":{"repo":"acme/api","sha":"` + apiMainSHA + `","body":"Does this change the default timeout?"}}
 {"actor":"alice","type":"commit_comment_posted","payload":{"repo":"acme/api","sha":"` + apiMainSHA + `","body":"It doesn't."}}
 {"actor":"alice","type":"commit_comment_posted","payload":{"repo":"acme/ops","sha":"` + opsMainSHA + `","body":"Rolled out on Tuesday."}}`,
+		// Card 355: and reacted to. The comments' IDs are their events' sequences, which a
+		// step's text can't know, so these events are made once those are read.
+		late: func(en *env) string {
+			var out []string
+			for i, c := range list(en.client(en.t, "", 100).get(viewerNamed("alice"), "/repos/acme/api/comments").body) {
+				id := num(obj(c)["id"])
+				out = append(out, fmt.Sprintf(`{"actor":"alice","type":"commit_comment_reaction_added","payload":{"repo":"acme/api","comment":%.0f,"content":"eyes"}}`, id))
+				if i == 0 {
+					out = append(out, fmt.Sprintf(`{"actor":"owen","type":"commit_comment_reaction_added","payload":{"repo":"acme/api","comment":%.0f,"content":"+1"}}`, id),
+						fmt.Sprintf(`{"actor":"owen","type":"commit_comment_reaction_added","payload":{"repo":"acme/api","comment":%.0f,"content":"eyes"}}`, id))
+				}
+			}
+			return strings.Join(out, "\n")
+		},
 		then: func(en *env) {
 			for repo, want := range map[string]int{"acme/api": 2, "acme/ops": 1} {
 				if got := len(list(en.client(en.t, "", 100).get(viewerNamed("alice"), "/repos/"+repo+"/comments").body)); got != want {

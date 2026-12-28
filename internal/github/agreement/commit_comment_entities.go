@@ -1,6 +1,7 @@
 package agreement
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -10,7 +11,7 @@ import (
 // Repository.commitComments and Commit.comments, comment by comment in
 // order, by ID both ways.
 
-var commitCommentCols = []column{
+var commitCommentCols = append([]column{
 	{name: "id", rest: "id", gql: "databaseId"},
 	{name: "node_id", rest: "node_id", gql: "id"},
 	{name: "body", rest: "body", gql: "body"},
@@ -24,12 +25,12 @@ var commitCommentCols = []column{
 	{name: "repo", rest: "url", gql: "repository.nameWithOwner", restMap: repoOfURL},
 	{name: "path", rest: "path", gql: "path"},
 	{name: "position", rest: "position", gql: "position"},
-}
+}, rollupCols...)
 
 var commitCommentOnlyREST = []reasoned{
 	{"url", "the API URL"},
 	{"line", "REST alone has it: null, as the twin has no comment on a line"},
-	{"reactions", "a rollup of zeros: nothing reacts to a commit comment yet (card 355)"},
+	{"reactions", "compared as counts"},
 }
 
 func commitCommentEntities() []entity {
@@ -63,6 +64,35 @@ func commitCommentEntities() []entity {
 			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
 				repo, rev, _ := strings.Cut(s, "@")
 				return gqlManyIn(c, v, connection{root: gqlRepoRoot(repo), field: "comments"}, `object(expression: "refs/heads/`+rev+`") { ... on Commit`, commitCommentCols)
+			},
+		},
+		{
+			// It names no operation as its own: the base world has no commit comment, so
+			// there it asks for none by ID (gitRESTUnmatched has the two, with this reason).
+			name: "commit comments by ID", shard: shardComments, nodeType: "CommitComment",
+			columns: commitCommentCols, restOnly: commitCommentOnlyREST, subjects: repos,
+			rest: func(c *client, v world.Viewer, s string, _ variant) result {
+				return restEach(c, v, "/repos/"+s+"/comments", func(it map[string]any) string {
+					return fmt.Sprintf("/repos/%s/comments/%.0f", s, num(it["id"]))
+				}, false, commitCommentCols)
+			},
+			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
+				return gqlMany(c, v, connection{root: gqlRepoRoot(s), field: "commitComments"}, commitCommentCols)
+			},
+		},
+		{
+			// Card 355.
+			name: "commit comment reactions", shard: shardComments, nodeType: "Reaction",
+			gqlCovers: []string{"CommitComment.reactions"},
+			columns:   reactionCols, subjects: repos,
+			restOnly: []reasoned{{"url", "the API URL"}},
+			rest: func(c *client, v world.Viewer, s string, _ variant) result {
+				return restEach(c, v, "/repos/"+s+"/comments", func(it map[string]any) string {
+					return fmt.Sprintf("/repos/%s/comments/%.0f/reactions", s, num(it["id"]))
+				}, true, reactionCols)
+			},
+			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
+				return gqlFacts(c, v, gqlRepoRoot(s), "", []string{"commitComments", "reactions"}, reactionCols)
 			},
 		},
 	}

@@ -655,8 +655,20 @@ func (UnimplementedCommitComment) Commit(ctx context.Context, obj *model.CommitC
 	var zero *model.Commit
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedCommitComment) ReactionGroups(ctx context.Context, obj *model.CommitComment) ([]*model.ReactionGroup, error) {
+	var zero []*model.ReactionGroup
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommitComment) Reactions(ctx context.Context, obj *model.CommitComment, after *string, before *string, content *model.ReactionContent, first *int, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error) {
+	var zero *model.ReactionConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedCommitComment) Repository(ctx context.Context, obj *model.CommitComment) (*model.Repository, error) {
 	var zero *model.Repository
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommitComment) ViewerCanReact(ctx context.Context, obj *model.CommitComment) (bool, error) {
+	var zero bool
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedCommitComment) ViewerDidAuthor(ctx context.Context, obj *model.CommitComment) (bool, error) {

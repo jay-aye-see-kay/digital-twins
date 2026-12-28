@@ -332,7 +332,7 @@ var (
 
 func bumpCases() []bumpCase {
 	// Use the original PR head before later push cases create automatic suites.
-	return slices.Concat(checkBumpCases(), actionsBumpCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases(), queueBumpCases())
+	return slices.Concat(checkBumpCases(), commitCommentBumpCases(), actionsBumpCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases(), queueBumpCases())
 }
 
 // pullCases are what is done to a pull request itself, and pushes.
@@ -586,14 +586,10 @@ func commentCases() []bumpCase {
 	return slices.Concat(commentHeadCases(), commentStateCases(), commentTailCases())
 }
 
-func checkBumpCases() []bumpCase {
-	suiteSubject := func(b *bumpRun) string { return fmt.Sprintf("suite acme/api#%d", b.ids["check suite"]) }
-	suiteOnly := func(b *bumpRun) []string { return []string{suiteSubject(b)} }
+// commitCommentBumpCases are a commit comment's and its reactions' (cards 354 and 355): the
+// commit's, and no pull request's.
+func commitCommentBumpCases() []bumpCase {
 	return []bumpCase{
-		// A check or status belongs to the commit, not the PR (believed, C9).
-		{name: "a status on the head", typ: "status_posted", event: func(b *bumpRun) string {
-			return fmt.Sprintf(`{"actor":"alice","type":"status_posted","payload":{"repo":"acme/api","sha":%q,"state":"success","context":"ci/bump"}}`, pullHead(b))
-		}, want: nothing},
 		// A commit comment is the commit's too (card 354; believed).
 		{name: "a comment on the head's commit", typ: "commit_comment_posted", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"erin","type":"commit_comment_posted","payload":{"repo":"acme/api","sha":%q,"body":"On the head"}}`, pullHead(b))
@@ -602,8 +598,25 @@ func checkBumpCases() []bumpCase {
 			b.ids["commit comment"] = b.find("/repos/acme/api/comments?per_page=100", func(x map[string]any) bool { return x["body"] == "On the head" })
 			return fmt.Sprintf(`{"actor":"erin","type":"commit_comment_edited","payload":{"repo":"acme/api","comment":%d,"body":"On the head, again"}}`, b.ids["commit comment"])
 		}, want: nothing},
+		{name: "a commit comment reacted to", typ: "commit_comment_reaction_added", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"dana","type":"commit_comment_reaction_added","payload":{"repo":"acme/api","comment":%d,"content":"eyes"}}`, b.ids["commit comment"])
+		}, want: nothing},
+		{name: "the reaction taken back", typ: "commit_comment_reaction_removed", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"dana","type":"commit_comment_reaction_removed","payload":{"repo":"acme/api","comment":%d,"content":"eyes"}}`, b.ids["commit comment"])
+		}, want: nothing},
 		{name: "a commit comment deleted", typ: "commit_comment_deleted", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"erin","type":"commit_comment_deleted","payload":{"repo":"acme/api","comment":%d}}`, b.ids["commit comment"])
+		}, want: nothing},
+	}
+}
+
+func checkBumpCases() []bumpCase {
+	suiteSubject := func(b *bumpRun) string { return fmt.Sprintf("suite acme/api#%d", b.ids["check suite"]) }
+	suiteOnly := func(b *bumpRun) []string { return []string{suiteSubject(b)} }
+	return []bumpCase{
+		// A check or status belongs to the commit, not the PR (believed, C9).
+		{name: "a status on the head", typ: "status_posted", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"alice","type":"status_posted","payload":{"repo":"acme/api","sha":%q,"state":"success","context":"ci/bump"}}`, pullHead(b))
 		}, want: nothing},
 		{name: "a suite on the head", typ: "check_suite_created", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_suite_created","payload":{"repo":"acme/api","head_sha":%q}}`, pullHead(b))

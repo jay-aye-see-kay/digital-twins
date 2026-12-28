@@ -39,6 +39,7 @@ const (
 	opReactionsCreateForIssue        = "reactions/create-for-issue"
 	opReactionsCreateForIssueComment = "reactions/create-for-issue-comment"
 	opReactionsCreateForReviewCmt    = "reactions/create-for-pull-request-review-comment"
+	opReactionsCreateForCommitCmt    = "reactions/create-for-commit-comment"
 	opReactionsDeleteForIssue        = "reactions/delete-for-issue"
 	opReactionsDeleteForIssueComment = "reactions/delete-for-issue-comment"
 	opReactionsDeleteForReviewCmt    = "reactions/delete-for-pull-request-comment"
@@ -51,7 +52,7 @@ var reactionContents = []string{"+1", "-1", "laugh", "confused", "heart", "hoora
 // reactionCreateOp says whether an operation is a reaction's create, whose 200
 // (the reaction exists) is cached as its 201 is.
 func reactionCreateOp(id string) bool {
-	return id == opReactionsCreateForIssue || id == opReactionsCreateForIssueComment || id == opReactionsCreateForReviewCmt
+	return id == opReactionsCreateForIssue || id == opReactionsCreateForIssueComment || id == opReactionsCreateForReviewCmt || id == opReactionsCreateForCommitCmt
 }
 
 // reactionBodyRule is GitHub's answer to a reaction create's body where the

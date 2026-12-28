@@ -8362,6 +8362,7 @@ func (*BasicError) pullsRerequestReviewersRes()                     {}
 func (*BasicError) pullsUpdateBranchRes()                           {}
 func (*BasicError) pullsUpdateRes()                                 {}
 func (*BasicError) rateLimitGetRes()                                {}
+func (*BasicError) reactionsListForCommitCommentRes()               {}
 func (*BasicError) reactionsListForIssueCommentRes()                {}
 func (*BasicError) reactionsListForPullRequestReviewCommentRes()    {}
 func (*BasicError) reposAddCollaboratorRes()                        {}
@@ -59240,6 +59241,117 @@ func (s *ReactionRollup) SetRocket(val int) {
 	s.Rocket = val
 }
 
+type ReactionsCreateForCommitCommentCreated Reaction
+
+func (*ReactionsCreateForCommitCommentCreated) reactionsCreateForCommitCommentRes() {}
+
+type ReactionsCreateForCommitCommentOK Reaction
+
+func (*ReactionsCreateForCommitCommentOK) reactionsCreateForCommitCommentRes() {}
+
+type ReactionsCreateForCommitCommentReq struct {
+	// The [reaction type] to add to the commit comment.
+	//
+	// [reaction type]: https://docs.github.com/rest/reactions/reactions#about-reactions
+	Content ReactionsCreateForCommitCommentReqContent `json:"content"`
+}
+
+// GetContent returns the value of Content.
+func (s *ReactionsCreateForCommitCommentReq) GetContent() ReactionsCreateForCommitCommentReqContent {
+	return s.Content
+}
+
+// SetContent sets the value of Content.
+func (s *ReactionsCreateForCommitCommentReq) SetContent(val ReactionsCreateForCommitCommentReqContent) {
+	s.Content = val
+}
+
+// The [reaction type] to add to the commit comment.
+//
+// [reaction type]: https://docs.github.com/rest/reactions/reactions#about-reactions
+type ReactionsCreateForCommitCommentReqContent string
+
+const (
+	ReactionsCreateForCommitCommentReqContentPlus1    ReactionsCreateForCommitCommentReqContent = "+1"
+	ReactionsCreateForCommitCommentReqContentMinus1   ReactionsCreateForCommitCommentReqContent = "-1"
+	ReactionsCreateForCommitCommentReqContentLaugh    ReactionsCreateForCommitCommentReqContent = "laugh"
+	ReactionsCreateForCommitCommentReqContentConfused ReactionsCreateForCommitCommentReqContent = "confused"
+	ReactionsCreateForCommitCommentReqContentHeart    ReactionsCreateForCommitCommentReqContent = "heart"
+	ReactionsCreateForCommitCommentReqContentHooray   ReactionsCreateForCommitCommentReqContent = "hooray"
+	ReactionsCreateForCommitCommentReqContentRocket   ReactionsCreateForCommitCommentReqContent = "rocket"
+	ReactionsCreateForCommitCommentReqContentEyes     ReactionsCreateForCommitCommentReqContent = "eyes"
+)
+
+// AllValues returns all ReactionsCreateForCommitCommentReqContent values.
+func (ReactionsCreateForCommitCommentReqContent) AllValues() []ReactionsCreateForCommitCommentReqContent {
+	return []ReactionsCreateForCommitCommentReqContent{
+		ReactionsCreateForCommitCommentReqContentPlus1,
+		ReactionsCreateForCommitCommentReqContentMinus1,
+		ReactionsCreateForCommitCommentReqContentLaugh,
+		ReactionsCreateForCommitCommentReqContentConfused,
+		ReactionsCreateForCommitCommentReqContentHeart,
+		ReactionsCreateForCommitCommentReqContentHooray,
+		ReactionsCreateForCommitCommentReqContentRocket,
+		ReactionsCreateForCommitCommentReqContentEyes,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ReactionsCreateForCommitCommentReqContent) MarshalText() ([]byte, error) {
+	switch s {
+	case ReactionsCreateForCommitCommentReqContentPlus1:
+		return []byte(s), nil
+	case ReactionsCreateForCommitCommentReqContentMinus1:
+		return []byte(s), nil
+	case ReactionsCreateForCommitCommentReqContentLaugh:
+		return []byte(s), nil
+	case ReactionsCreateForCommitCommentReqContentConfused:
+		return []byte(s), nil
+	case ReactionsCreateForCommitCommentReqContentHeart:
+		return []byte(s), nil
+	case ReactionsCreateForCommitCommentReqContentHooray:
+		return []byte(s), nil
+	case ReactionsCreateForCommitCommentReqContentRocket:
+		return []byte(s), nil
+	case ReactionsCreateForCommitCommentReqContentEyes:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ReactionsCreateForCommitCommentReqContent) UnmarshalText(data []byte) error {
+	switch ReactionsCreateForCommitCommentReqContent(data) {
+	case ReactionsCreateForCommitCommentReqContentPlus1:
+		*s = ReactionsCreateForCommitCommentReqContentPlus1
+		return nil
+	case ReactionsCreateForCommitCommentReqContentMinus1:
+		*s = ReactionsCreateForCommitCommentReqContentMinus1
+		return nil
+	case ReactionsCreateForCommitCommentReqContentLaugh:
+		*s = ReactionsCreateForCommitCommentReqContentLaugh
+		return nil
+	case ReactionsCreateForCommitCommentReqContentConfused:
+		*s = ReactionsCreateForCommitCommentReqContentConfused
+		return nil
+	case ReactionsCreateForCommitCommentReqContentHeart:
+		*s = ReactionsCreateForCommitCommentReqContentHeart
+		return nil
+	case ReactionsCreateForCommitCommentReqContentHooray:
+		*s = ReactionsCreateForCommitCommentReqContentHooray
+		return nil
+	case ReactionsCreateForCommitCommentReqContentRocket:
+		*s = ReactionsCreateForCommitCommentReqContentRocket
+		return nil
+	case ReactionsCreateForCommitCommentReqContentEyes:
+		*s = ReactionsCreateForCommitCommentReqContentEyes
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 type ReactionsCreateForIssueCommentCreated Reaction
 
 func (*ReactionsCreateForIssueCommentCreated) reactionsCreateForIssueCommentRes() {}
@@ -59575,6 +59687,9 @@ func (s *ReactionsCreateForPullRequestReviewCommentReqContent) UnmarshalText(dat
 	}
 }
 
+// ReactionsDeleteForCommitCommentNoContent is response for ReactionsDeleteForCommitComment operation.
+type ReactionsDeleteForCommitCommentNoContent struct{}
+
 // ReactionsDeleteForIssueCommentNoContent is response for ReactionsDeleteForIssueComment operation.
 type ReactionsDeleteForIssueCommentNoContent struct{}
 
@@ -59583,6 +59698,34 @@ type ReactionsDeleteForIssueNoContent struct{}
 
 // ReactionsDeleteForPullRequestCommentNoContent is response for ReactionsDeleteForPullRequestComment operation.
 type ReactionsDeleteForPullRequestCommentNoContent struct{}
+
+// ReactionsListForCommitCommentOKHeaders wraps []Reaction with response headers.
+type ReactionsListForCommitCommentOKHeaders struct {
+	Link     OptString
+	Response []Reaction
+}
+
+// GetLink returns the value of Link.
+func (s *ReactionsListForCommitCommentOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReactionsListForCommitCommentOKHeaders) GetResponse() []Reaction {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReactionsListForCommitCommentOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReactionsListForCommitCommentOKHeaders) SetResponse(val []Reaction) {
+	s.Response = val
+}
+
+func (*ReactionsListForCommitCommentOKHeaders) reactionsListForCommitCommentRes() {}
 
 // ReactionsListForIssueCommentOKHeaders wraps []Reaction with response headers.
 type ReactionsListForIssueCommentOKHeaders struct {
@@ -73923,6 +74066,7 @@ func (*ValidationError) pullsMergeRes()                                         
 func (*ValidationError) pullsRemoveRequestedReviewersRes()                      {}
 func (*ValidationError) pullsUpdateBranchRes()                                  {}
 func (*ValidationError) pullsUpdateRes()                                        {}
+func (*ValidationError) reactionsCreateForCommitCommentRes()                    {}
 func (*ValidationError) reactionsCreateForIssueCommentRes()                     {}
 func (*ValidationError) reactionsCreateForIssueRes()                            {}
 func (*ValidationError) reactionsCreateForPullRequestReviewCommentRes()         {}

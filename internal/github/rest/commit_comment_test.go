@@ -55,7 +55,8 @@ func TestCommitCommentReads(t *testing.T) {
 			t.Errorf("%s is %v, want %v", k, c[k], v)
 		}
 	}
-	if !strings.HasPrefix(str(t, c, "node_id"), "CC_") || c["created_at"] == c["updated_at"] || sub(t, c, "reactions")["total_count"] != float64(0) {
+	if !strings.HasPrefix(str(t, c, "node_id"), "CC_") || c["created_at"] == c["updated_at"] || sub(t, c, "reactions")["total_count"] != float64(0) ||
+		sub(t, c, "reactions")["url"] != want["url"].(string)+"/reactions" { //nolint:forcetypeassert // a test's own value
 		t.Errorf("erin's comment, edited: %v", c)
 	}
 	if got := f.get(world.Erin, fmt.Sprintf("/repos/acme/api/comments/%d", id)).object(t); got["body"] != c["body"] {
@@ -173,4 +174,72 @@ func deleteCommitComments(t *testing.T, f *fixture, one string, id int64) {
 	if left := f.get("", comments).list(t); len(left) != 1 || sub(t, left[0], "user")["login"] != "alice" {
 		t.Errorf("left: %v", left)
 	}
+}
+
+// TestCommitCommentReactions (card 355): a commit comment takes reactions as
+// an issue comment does. Anyone who reads the repository reacts, 201, and the
+// same again is 200 with the first; the rollup and the list have it, the
+// comment's updated_at doesn't move; its user takes it back, 204, and nobody
+// else, 403. Believed: an issue comment's answers, which are captured.
+func TestCommitCommentReactions(t *testing.T) {
+	f := withCommitComments(t)
+	c := f.get("", "/repos/acme/api/comments").list(t)[0]
+	one := fmt.Sprintf("/repos/acme/api/comments/%d", num(t, c, "id"))
+	reactions := one + "/reactions"
+	var r reply
+	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Dana, reactions, `{"content":"heart"}`) },
+		twintest.Want{Actor: world.Dana, Payload: prdomain.CommitCommentReactionAdded{Repo: world.RepoAPI, Comment: int64(num(t, c, "id")), Content: prdomain.Heart}})
+	wantStatus(t, r, http.StatusCreated, "")
+	first := r.object(t)
+	if first["content"] != "heart" || sub(t, first, "user")["login"] != "dana" || !strings.HasPrefix(str(t, first, "node_id"), "REA_") {
+		t.Errorf("created %s", r.Raw)
+	}
+	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Dana, reactions, `{"content":"heart"}`) })
+	wantStatus(t, r, http.StatusOK, "")
+	if r.object(t)["id"] != first["id"] {
+		t.Errorf("the same again: %s", r.Raw)
+	}
+	wantStatus(t, f.send(http.MethodPost, world.Erin, reactions, `{"content":"heart"}`), http.StatusCreated, "")
+	wantStatus(t, f.send(http.MethodPost, world.Erin, reactions, `{"content":"-1"}`), http.StatusCreated, "")
+	after := f.get("", one).object(t)
+	if roll := sub(t, after, "reactions"); roll["total_count"] != float64(3) || roll["heart"] != float64(2) || roll["-1"] != float64(1) || roll["+1"] != float64(0) || after["updated_at"] != c["updated_at"] {
+		t.Errorf("the comment after: %v", after)
+	}
+	if got := f.get("", reactions).list(t); len(got) != 3 || sub(t, got[0], "user")["login"] != "dana" {
+		t.Errorf("the list: %v", got)
+	}
+	page := f.get("", reactions+"?content=heart&per_page=1")
+	if got := page.list(t); len(got) != 1 || !strings.Contains(page.Header.Get("Link"), `rel="next"`) {
+		t.Errorf("hearts, a page of one: %s, Link %q", page.Raw, page.Header.Get("Link"))
+	}
+	// Refusals append nothing.
+	del := fmt.Sprintf("%s/%d", reactions, num(t, first, "id"))
+	other := f.get(world.Bob, "/repos/acme/ops/comments").list(t)[0]
+	for _, c := range []struct {
+		method, who, path, body string
+		status                  int
+		message                 string
+	}{
+		{http.MethodPost, "", reactions, `{"content":"+1"}`, http.StatusUnauthorized, "Requires authentication"},
+		{http.MethodPost, world.Dana, reactions, `{"content":"bogus"}`, http.StatusUnprocessableEntity, "Invalid request.\n\nbogus is not a member of"},
+		{http.MethodPost, world.Dana, "/repos/acme/api/comments/999999/reactions", `{"content":"+1"}`, http.StatusNotFound, "Not Found"},
+		{http.MethodPost, world.Erin, fmt.Sprintf("/repos/acme/ops/comments/%d/reactions", num(t, other, "id")), `{"content":"+1"}`, http.StatusNotFound, "Not Found"},
+		{http.MethodPost, world.AppBot, reactions, `{"content":"+1"}`, http.StatusForbidden, "Resource not accessible by integration"},
+		{http.MethodDelete, world.Erin, del, "", http.StatusForbidden, "Must have admin rights to Repository."},
+		{http.MethodDelete, world.Owner, del, "", http.StatusForbidden, "Must have admin rights to Repository."},
+		{http.MethodDelete, world.Dana, fmt.Sprintf("/repos/acme/api/comments/%d/reactions/%d", num(t, f.get("", "/repos/acme/api/comments").list(t)[1], "id"), num(t, first, "id")), "", http.StatusNotFound, "Not Found"},
+		{http.MethodDelete, world.Dana, reactions + "/999999", "", http.StatusNotFound, "Not Found"},
+	} {
+		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, c.who, c.path, c.body) })
+		if r.Status != c.status || !strings.HasPrefix(str(t, r.object(t), "message"), c.message) {
+			t.Errorf("%s %s as %q with %s: %d %s, want %d %s", c.method, c.path, c.who, c.body, r.Status, r.Raw, c.status, c.message)
+		}
+	}
+	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Dana, del, "") },
+		twintest.Want{Actor: world.Dana, Payload: prdomain.CommitCommentReactionRemoved{Repo: world.RepoAPI, Comment: int64(num(t, c, "id")), Content: prdomain.Heart}})
+	wantStatus(t, r, http.StatusNoContent, "")
+	wantStatus(t, f.send(http.MethodDelete, world.Dana, del, ""), http.StatusNotFound, "Not Found")
+	// A deleted comment's reactions go with it.
+	wantStatus(t, f.send(http.MethodDelete, world.Owner, one, ""), http.StatusNoContent, "")
+	wantStatus(t, f.get("", reactions), http.StatusNotFound, "Not Found")
 }

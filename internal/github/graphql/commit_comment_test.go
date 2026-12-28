@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -80,4 +81,62 @@ func TestCommitComments(t *testing.T) {
 	// What isn't served says so.
 	f.ask(world.Erin, fmt.Sprintf(`{ node(id: %q) { ... on CommitComment { isMinimized } } }`, firstID(mine.Data))).
 		wantError(t, typeNotImplemented, `["node","isMinimized"]`, "not implemented: CommitComment.isMinimized")
+}
+
+// TestCommitCommentReactions (card 355): addReaction and removeReaction take
+// a commit comment, whose reactions, groups and viewerCanReact read as an
+// issue comment's; an App's token is refused, by its permission or by name.
+// Believed.
+func TestCommitCommentReactions(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	commitCommentsSeed(t, f)
+	id := firstID(f.ask(world.Erin, `{ repository(owner: "acme", name: "api") { commitComments(first: 1) { nodes { id } } } }`).Data)
+	add := func(who, content string) reply {
+		return f.ask(who, fmt.Sprintf(`mutation { addReaction(input: {subjectId: %q, content: %s}) { reaction { content user { login } reactable { __typename ... on CommitComment { body } } }
+			subject { __typename ... on CommitComment { reactions { totalCount viewerHasReacted } } } reactionGroups { content viewerHasReacted reactors(first: 2) { totalCount nodes { ... on User { login } } } } } }`, id, content))
+	}
+	r := add(world.Dana, "ROCKET")
+	if r.Errors != nil {
+		t.Fatalf("%s", r.Raw)
+	}
+	got := obj(obj(r.Data)["addReaction"])
+	groups := arr(got["reactionGroups"])
+	if jsonString(t, got["reaction"]) != `{"content":"ROCKET","reactable":{"__typename":"CommitComment","body":"Does this change the default timeout for retries?"},"user":{"login":"dana"}}` ||
+		jsonString(t, got["subject"]) != `{"__typename":"CommitComment","reactions":{"totalCount":1,"viewerHasReacted":true}}` ||
+		len(groups) != 8 || jsonString(t, groups[6]) != `{"content":"ROCKET","reactors":{"nodes":[{"login":"dana"}],"totalCount":1},"viewerHasReacted":true}` {
+		t.Errorf("the payload: %s", r.Raw)
+	}
+	twintest.WantNothingAppended(t, f.tw, func() {
+		if again := add(world.Dana, "ROCKET"); again.Errors != nil {
+			t.Errorf("the same again: %s", again.Raw)
+		}
+	})
+	add(world.Erin, "EYES")
+	f.ask(world.Bob, fmt.Sprintf(`{ node(id: %q) { ... on CommitComment { viewerCanReact reactions(first: 5, content: EYES) { totalCount viewerHasReacted nodes { content user { login } } } } } }`, id)).
+		want(t, `{"node":{"viewerCanReact":true,"reactions":{"totalCount":1,"viewerHasReacted":false,"nodes":[{"content":"EYES","user":{"login":"erin"}}]}}}`)
+	// The reaction's own node leads back to the comment.
+	rea := firstID(f.ask(world.Bob, fmt.Sprintf(`{ node(id: %q) { ... on CommitComment { reactions(first: 1) { nodes { id } } } } }`, id)).Data)
+	f.ask(world.Bob, fmt.Sprintf(`{ node(id: %q) { ... on Reaction { content reactable { ... on CommitComment { id } } } } }`, rea)).
+		want(t, fmt.Sprintf(`{"node":{"content":"ROCKET","reactable":{"id":%q}}}`, id))
+	// Taken back by its user; one the viewer hasn't is FORBIDDEN, as on an issue.
+	remove := func(who, content string) reply {
+		return f.ask(who, fmt.Sprintf(`mutation { removeReaction(input: {subjectId: %q, content: %s}) { subject { ... on CommitComment { reactions { totalCount } } } } }`, id, content))
+	}
+	twintest.WantNothingAppended(t, f.tw, func() {
+		remove(world.Bob, "ROCKET").wantError(t, typeForbidden, `["removeReaction"]`, "bob does not have the correct permissions to execute `RemoveReaction`")
+		// The base world's App reads, and has neither Issues nor Contents at write.
+		f.ask(world.AppBot, fmt.Sprintf(`mutation { addReaction(input: {subjectId: %q, content: EYES}) { clientMutationId } }`, id)).
+			wantError(t, typeForbidden, `["addReaction"]`, "Resource not accessible by integration")
+		f.ask(world.AppBot, fmt.Sprintf(`{ node(id: %q) { ... on CommitComment { viewerCanReact } } }`, id)).want(t, `{"node":{"viewerCanReact":false}}`)
+	})
+	remove(world.Dana, "ROCKET").wantData(t, `{"removeReaction":{"subject":{"reactions":{"totalCount":1}}}}`)
+	// An archived repository takes none.
+	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`)
+	f.ask(world.Bob, fmt.Sprintf(`{ node(id: %q) { ... on CommitComment { viewerCanReact } } }`, id)).want(t, `{"node":{"viewerCanReact":false}}`)
+	twintest.WantNothingAppended(t, f.tw, func() {
+		if r := add(world.Bob, "HEART"); len(r.Errors) != 1 {
+			t.Errorf("in an archived repository: %s", r.Raw)
+		}
+	})
 }

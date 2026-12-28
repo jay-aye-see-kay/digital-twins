@@ -701,6 +701,10 @@ type RateLimitGetRes interface {
 	rateLimitGetRes()
 }
 
+type ReactionsCreateForCommitCommentRes interface {
+	reactionsCreateForCommitCommentRes()
+}
+
 type ReactionsCreateForIssueCommentRes interface {
 	reactionsCreateForIssueCommentRes()
 }
@@ -711,6 +715,10 @@ type ReactionsCreateForIssueRes interface {
 
 type ReactionsCreateForPullRequestReviewCommentRes interface {
 	reactionsCreateForPullRequestReviewCommentRes()
+}
+
+type ReactionsListForCommitCommentRes interface {
+	reactionsListForCommitCommentRes()
 }
 
 type ReactionsListForIssueCommentRes interface {

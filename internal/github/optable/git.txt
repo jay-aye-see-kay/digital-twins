@@ -108,3 +108,15 @@ repos/get-commit-comment            | "" | - | metadata=read or public
 repos/create-commit-comment         | "" | - | contents=read  | unmodelled | commit_comment_posted
 repos/update-commit-comment         | "" | - | contents=write | unmodelled | commit_comment_edited
 repos/delete-commit-comment         | "" | - | contents=write | unmodelled | commit_comment_deleted
+
+# Reactions to a commit comment (card 355, docs/domain-git.md#commit-comments)
+# Scopes: believed, as the commit comments' above: no recording has one.
+# Permissions: documented (each operation's page and "Permissions required for
+# GitHub Apps", read 2026-12-28): the list takes Metadata, and nothing "if only
+# public resources are requested"; making and deleting one take Contents at write.
+# App: GitHub allows each; a bot's reaction to a commit comment isn't modelled.
+# Events: the reaction made and taken back. The mutations that append them are
+# in issues.txt, where they have their rows.
+reactions/list-for-commit-comment   | "" | - | metadata=read or public
+reactions/create-for-commit-comment | "" | - | contents=write | unmodelled | commit_comment_reaction_added
+reactions/delete-for-commit-comment | "" | - | contents=write | unmodelled | commit_comment_reaction_removed

@@ -66,6 +66,38 @@ func TestCommitComments(t *testing.T) {
 	}
 }
 
+// TestCommitCommentReactions (card 355): who reads the repository reacts to a
+// commit comment, with one of the eight, and takes back only what they made.
+func TestCommitCommentReactions(t *testing.T) {
+	t.Parallel()
+	const repo = "acme/api"
+	for _, c := range []struct {
+		name, actor string
+		then        func(sha string, id int64) eventlog.Payload
+		err         error
+	}{
+		{"a reader reacts to it", "bob", func(_ string, id int64) eventlog.Payload {
+			return prdomain.CommitCommentReactionAdded{Repo: repo, Comment: id, Content: prdomain.Eyes}
+		}, nil},
+		{"with no such emoji", "bob", func(_ string, id int64) eventlog.Payload {
+			return prdomain.CommitCommentReactionAdded{Repo: repo, Comment: id, Content: "bogus"}
+		}, eventlog.ErrInvalid},
+		{"to a comment that isn't there", "bob", func(_ string, id int64) eventlog.Payload {
+			return prdomain.CommitCommentReactionAdded{Repo: repo, Comment: id + 100, Content: prdomain.Eyes}
+		}, eventlog.ErrReference},
+		{"a reaction nobody made is taken back", "bob", func(_ string, id int64) eventlog.Payload {
+			return prdomain.CommitCommentReactionRemoved{Repo: repo, Comment: id, Content: prdomain.Eyes}
+		}, eventlog.ErrReference},
+	} {
+		w, sha := statusWorld()
+		id := w.Repo(repo).CommitComment(sha).By("carol").Says("Why?").ID()
+		w.Do(c.actor, c.then(sha, id))
+		if err := w.Err(); !errors.Is(err, c.err) {
+			t.Errorf("%s: %v, want %v", c.name, err, c.err)
+		}
+	}
+}
+
 // TestCommitCommentsOnce: anyone who reads a public repository comments, and
 // a deleted comment is gone for a second deletion.
 func TestCommitCommentsOnce(t *testing.T) {
@@ -76,6 +108,13 @@ func TestCommitCommentsOnce(t *testing.T) {
 	w.Do("dora", prdomain.CommitCommentPosted{Repo: repo, SHA: sha, Body: "x"})
 	if err := w.Err(); err != nil {
 		t.Errorf("an outsider on a public repository: %v", err)
+	}
+	w, sha = statusWorld()
+	// One reaction of an emoji each, taken back by who made it, and gone with the comment.
+	twice := w.Repo(repo).CommitComment(sha).By("carol").Says("Why?").By("bob").Reacts(prdomain.Eyes).Unreacts(prdomain.Eyes).Reacts(prdomain.Eyes)
+	w.Do("bob", prdomain.CommitCommentReactionAdded{Repo: repo, Comment: twice.ID(), Content: prdomain.Eyes})
+	if err := w.Err(); !errors.Is(err, eventlog.ErrExists) {
+		t.Errorf("the same reaction twice: %v", err)
 	}
 	w, sha = statusWorld()
 	c := w.Repo(repo).CommitComment(sha).By("carol").Says("Why?").Deletes()

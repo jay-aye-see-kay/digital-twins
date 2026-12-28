@@ -511,7 +511,7 @@ out    self   users/create-issue-type-for-authenticated-user  POST /user/issue-t
 out    self   users/delete-issue-type-for-authenticated-user  DELETE /user/issue-types/{issue_type_id}  # as the create
 out    self   users/update-issue-type-for-authenticated-user  PUT /user/issue-types/{issue_type_id}  # as the create
 
-## Milestone 3: Git database (41 in, 0 out, 0 later)
+## Milestone 3: Git database (44 in, 0 out, 0 later)
 
 ### branches/branches
 in     read   repos/list-branches  GET /repos/{owner}/{repo}/branches
@@ -556,6 +556,11 @@ in     read   git/get-tag  GET /repos/{owner}/{repo}/git/tags/{tag_sha}
 ### git/trees
 in     write  git/create-tree  POST /repos/{owner}/{repo}/git/trees
 in     read   git/get-tree  GET /repos/{owner}/{repo}/git/trees/{tree_sha}
+
+### reactions/reactions
+in     read   reactions/list-for-commit-comment  GET /repos/{owner}/{repo}/comments/{comment_id}/reactions
+in     write  reactions/create-for-commit-comment  POST /repos/{owner}/{repo}/comments/{comment_id}/reactions
+in     write  reactions/delete-for-commit-comment  DELETE /repos/{owner}/{repo}/comments/{comment_id}/reactions/{reaction_id}
 
 ### repos/contents
 in     write  repos/delete-file  DELETE /repos/{owner}/{repo}/contents/{path}
@@ -872,7 +877,7 @@ out    read   actions/get-workflow-usage  GET /repos/{owner}/{repo}/actions/work
 ### repos/repos
 in     write  repos/create-dispatch-event  POST /repos/{owner}/{repo}/dispatches
 
-## In no milestone yet (636 operations, later), by category
+## In no milestone yet (633 operations, later), by category
 
 actions                166
 agent-automations      12
@@ -904,7 +909,7 @@ migrations             22
 pages                  12
 private-registries     6
 projects               26
-reactions              6
+reactions              3
 releases               13
 secret-scanning        17
 security-advisories    14

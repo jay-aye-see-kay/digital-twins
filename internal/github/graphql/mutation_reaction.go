@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
@@ -99,12 +100,17 @@ func (r *Resolver) appMayReact(ctx context.Context, field, id string, repo orgpr
 		return err
 	}
 	needs := issuesWrite
-	if kind == prdomain.OnReview || kind == prdomain.OnReviewComment {
+	switch kind { //nolint:exhaustive // the rest take issues
+	case prdomain.OnReview, prdomain.OnReviewComment:
 		needs = pullsWrite
+	case prdomain.OnCommitComment:
+		needs = contentsWrite // documented for REST's operation (card 355)
 	}
 	switch {
 	case !needs.Permits(g.Permissions):
 		return integrationForbidden()
+	case kind == prdomain.OnCommitComment:
+		return notImplementedArg("Mutation." + field + " on a commit comment by an App's installation token")
 	case plain:
 		return notImplementedArg("Mutation." + field + " on a plain issue by an App's installation token")
 	}
@@ -144,11 +150,16 @@ func (r *Resolver) mayReact(ctx context.Context, mutation, id string, t reactTar
 	if err != nil {
 		return fmt.Errorf("twin: the reaction's repository: %w", err)
 	}
-	is, err := r.pulls.IssueByID(ctx, v, t.issueID)
-	if err != nil {
-		return fmt.Errorf("twin: the reaction's conversation: %w", err)
+	// A commit comment is on no issue, and nothing locks it.
+	plain, locked := false, false
+	if t.kind != prdomain.OnCommitComment {
+		is, err := r.pulls.IssueByID(ctx, v, t.issueID)
+		if err != nil {
+			return fmt.Errorf("twin: the reaction's conversation: %w", err)
+		}
+		plain, locked = is.Pull == nil, is.Locked
 	}
-	if err := r.appMayReact(ctx, lowerFirst(mutation), id, repo, t.kind, is.Pull == nil, is.Locked); err != nil {
+	if err := r.appMayReact(ctx, lowerFirst(mutation), id, repo, t.kind, plain, locked); err != nil {
 		return err
 	}
 	if repo.Archived {
@@ -157,7 +168,7 @@ func (r *Resolver) mayReact(ctx context.Context, mutation, id string, t reactTar
 	if err := r.notBlocked(ctx, lowerFirst(mutation), repo, author); err != nil {
 		return err
 	}
-	if is.Locked {
+	if locked {
 		return notImplementedArg("Mutation." + lowerFirst(mutation) + ": GitHub's answer to a reaction made or taken back in a locked conversation (its docs: reactions are disabled there for all users)")
 	}
 	return nil
@@ -185,9 +196,11 @@ func (m mutationResolver) AddReaction(ctx context.Context, input model.AddReacti
 		return nil, err
 	}
 	if !had {
-		ev, err := m.r.commandEvent(ctx, "Mutation.addReaction",
-			prdomain.ReactionAdded{Repo: t.repo, Number: t.number, Subject: t.kind, ID: t.id, Content: content},
-			reactionRefusals(ctx, mutation, input.SubjectID))
+		var added eventlog.Payload = prdomain.ReactionAdded{Repo: t.repo, Number: t.number, Subject: t.kind, ID: t.id, Content: content}
+		if t.kind == prdomain.OnCommitComment {
+			added = prdomain.CommitCommentReactionAdded{Repo: t.repo, Comment: t.id, Content: content}
+		}
+		ev, err := m.r.commandEvent(ctx, "Mutation.addReaction", added, reactionRefusals(ctx, mutation, input.SubjectID))
 		if err != nil {
 			return nil, err
 		}
@@ -227,9 +240,11 @@ func (m mutationResolver) RemoveReaction(ctx context.Context, input model.Remove
 	if err := m.r.mayReact(ctx, mutation, input.SubjectID, t, blocks.Blocker{}); err != nil {
 		return nil, err
 	}
-	err = m.r.command(ctx, "Mutation.removeReaction",
-		prdomain.ReactionRemoved{Repo: t.repo, Number: t.number, Subject: t.kind, ID: t.id, Content: content},
-		reactionRefusals(ctx, mutation, input.SubjectID))
+	var removed eventlog.Payload = prdomain.ReactionRemoved{Repo: t.repo, Number: t.number, Subject: t.kind, ID: t.id, Content: content}
+	if t.kind == prdomain.OnCommitComment {
+		removed = prdomain.CommitCommentReactionRemoved{Repo: t.repo, Comment: t.id, Content: content}
+	}
+	err = m.r.command(ctx, "Mutation.removeReaction", removed, reactionRefusals(ctx, mutation, input.SubjectID))
 	if err != nil {
 		return nil, err
 	}

@@ -604,6 +604,10 @@ models:
   # Card 354: commit comments.
   CommitComment:
     fields:
+      # Card 355: its reactions.
+      reactions: { resolver: true }
+      reactionGroups: { resolver: true }
+      viewerCanReact: { resolver: true }
       commit: { resolver: true }
       repository: { resolver: true }
       viewerDidAuthor: { resolver: true }

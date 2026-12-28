@@ -2466,3 +2466,8 @@ CommitComment.repository
 CommitComment.url
 CommitComment.resourcePath
 CommitComment.viewerDidAuthor
+
+# Reactions to a commit comment (card 355).
+CommitComment.reactions
+CommitComment.reactionGroups
+CommitComment.viewerCanReact

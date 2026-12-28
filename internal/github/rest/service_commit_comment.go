@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -25,9 +27,12 @@ import (
 // commitComment is a commit comment as REST shows it. path, position and line
 // are null: the twin has no comment on a file or a line. Its html_url is the
 // commit's page at the comment (the description's example).
-func (s *service) commitComment(_ context.Context, x *exchange, _ auth.Viewer, c prproj.CommitComment) (*obj, error) { //nolint:unparam // its reactions are a read once something reacts to one (card 355)
+func (s *service) commitComment(ctx context.Context, x *exchange, v auth.Viewer, c prproj.CommitComment) (*obj, error) {
 	api := fmt.Sprintf("%s/comments/%d", x.repoAPI(c.Repo), c.ID)
-	reactions := commitCommentReactions(api)
+	reactions, err := s.reactions(ctx, v, 0, prdomain.OnCommitComment, c.ID, api)
+	if err != nil {
+		return nil, err
+	}
 	return newObj().
 		set("html_url", fmt.Sprintf("%s%s/commit/%s#commitcomment-%d", webURL, c.Repo, c.SHA, c.ID)).
 		set("url", api).set("id", c.ID).set("node_id", c.NodeID()).set("body", c.Body).
@@ -152,7 +157,7 @@ func (s *service) ReposGetCommitComment(ctx context.Context, params oas.ReposGet
 // writes), and a blocked user's by name.
 func (s *service) commitCommentWritable(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo) error {
 	if r.Archived {
-		return x.fail(403, msgArchived)
+		return x.fail(http.StatusForbidden, msgArchived)
 	}
 	return s.notBlocked(ctx, x, v, r)
 }
@@ -256,12 +261,98 @@ func (s *service) ReposDeleteCommitComment(ctx context.Context, params oas.Repos
 	return &oas.ReposDeleteCommitCommentNoContent{}, nil
 }
 
-// commitCommentReactions is a commit comment's reaction rollup. Nothing reacts
-// to one yet (card 355), so every count is zero.
-func commitCommentReactions(api string) *obj {
-	o := newObj().set("url", api+"/reactions").set("total_count", 0)
-	for _, c := range prproj.ReactionContents() {
-		o.set(string(c), 0)
+// Reactions to a commit comment (card 355): listed, made and taken back as an
+// issue comment's are (service_reaction_write.go), which is captured for
+// those and believed here.
+
+// ReactionsListForCommitComment is GET /repos/{owner}/{repo}/comments/{comment_id}/reactions.
+func (s *service) ReactionsListForCommitComment(ctx context.Context, params oas.ReactionsListForCommitCommentParams) (oas.ReactionsListForCommitCommentRes, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	c, _, err := s.commitCommentIn(ctx, x, v, params.Owner, params.Repo, params.CommentID)
+	if err != nil {
+		return nil, err
 	}
-	return o
+	items, link, err := s.reactionList(ctx, x, v, 0, prdomain.OnCommitComment, c.ID,
+		reactionsParams{params.Content.Value, params.PerPage.Value, params.Page.Value},
+		fmt.Sprintf("/repositories/%d/comments/%d/reactions", c.RepoID, c.ID))
+	if err != nil {
+		return nil, err
+	}
+	return &oas.ReactionsListForCommitCommentOKHeaders{Link: link, Response: items}, nil
+}
+
+// commitCommentForReaction is the comment a reaction write names, after the
+// write gate and the repository's checks; a user whom the comment's author
+// blocked is refused by name too.
+func (s *service) commitCommentForReaction(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prproj.CommitComment, error) {
+	if err := s.writeGate(x, v); err != nil {
+		return prproj.CommitComment{}, err
+	}
+	c, r, err := s.commitCommentIn(ctx, x, v, owner, repo, id)
+	if err != nil {
+		return prproj.CommitComment{}, err
+	}
+	if r.Archived {
+		return prproj.CommitComment{}, x.fail(http.StatusForbidden, msgArchived)
+	}
+	return c, s.notBlocked(ctx, x, v, r, blocks.Comment(c.Author))
+}
+
+// ReactionsCreateForCommitComment is POST /repos/{owner}/{repo}/comments/{comment_id}/reactions:
+// anyone signed in who reads the repository. 201 with the reaction, or 200
+// with the one the viewer has already (documented: "A response with an HTTP
+// 200 status means that you already added the reaction type to this commit
+// comment").
+func (s *service) ReactionsCreateForCommitComment(ctx context.Context, req *oas.ReactionsCreateForCommitCommentReq, params oas.ReactionsCreateForCommitCommentParams) (oas.ReactionsCreateForCommitCommentRes, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	c, err := s.commitCommentForReaction(ctx, x, v, params.Owner, params.Repo, params.CommentID)
+	if err != nil {
+		return nil, err
+	}
+	content := prdomain.Content(req.Content)
+	have, err := s.pulls.Reactions(ctx, v, 0, prdomain.OnCommitComment, c.ID, prproj.ReactionQuery{Content: content, Page: childPage()})
+	if err != nil {
+		return nil, fmt.Errorf("reactions: %w", err)
+	}
+	for _, rc := range have.Items {
+		if strings.EqualFold(rc.User.Login, string(v)) {
+			out, err := x.reactionRead(rc)
+			return (*oas.ReactionsCreateForCommitCommentOK)(&out), err
+		}
+	}
+	ev, err := s.commandEvent(x, v, prdomain.CommitCommentReactionAdded{Repo: c.Repo, Comment: c.ID, Content: content},
+		refusals{notAllowed: x.notFound, reference: x.notFound, invalid: x.unrecorded("a reaction it refuses")})
+	if err != nil {
+		return nil, err
+	}
+	rc, err := s.pulls.ReactionByID(ctx, v, ev.Seq)
+	if err != nil {
+		return nil, fmt.Errorf("the written reaction: %w", err)
+	}
+	out, err := x.reactionRead(rc)
+	return (*oas.ReactionsCreateForCommitCommentCreated)(&out), err
+}
+
+// ReactionsDeleteForCommitComment is DELETE
+// /repos/{owner}/{repo}/comments/{comment_id}/reactions/{reaction_id}: by the
+// reaction's own user, 204; another's is 403 and one that is gone, or is on
+// something else, 404 (believed: an issue's answers, which are captured).
+func (s *service) ReactionsDeleteForCommitComment(ctx context.Context, params oas.ReactionsDeleteForCommitCommentParams) error {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	c, err := s.commitCommentForReaction(ctx, x, v, params.Owner, params.Repo, params.CommentID)
+	if err != nil {
+		return err
+	}
+	rc, err := s.pulls.ReactionByID(ctx, v, int64(params.ReactionID))
+	if errors.Is(err, prproj.ErrNotFound) || (err == nil && (rc.Subject != prdomain.OnCommitComment || rc.SubjectID != c.ID)) {
+		return x.notFound()
+	}
+	if err != nil {
+		return fmt.Errorf("reaction: %w", err)
+	}
+	if !strings.EqualFold(rc.User.Login, string(v)) {
+		return x.needRepoAdmin()
+	}
+	return s.command(x, v, prdomain.CommitCommentReactionRemoved{Repo: c.Repo, Comment: c.ID, Content: rc.Content},
+		refusals{notAllowed: x.needRepoAdmin, reference: x.notFound})
 }

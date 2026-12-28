@@ -774,6 +774,7 @@ func (is *issue) hasSubject(s Subject, id int64) bool {
 		return pr != nil && pr.reviews[id] != nil && !pr.reviews[id].pending
 	case OnReviewComment:
 		return pr != nil && pr.reviewCmts[id] != nil && !pr.pendingComment(id)
+	case OnCommitComment: // on no issue: its reactions are events of their own
 	}
 	return false
 }

@@ -76,6 +76,7 @@ const (
 // ReactionSubject is the first element of a reaction's node ID: what the
 // reaction is on. Observed 2026-11-29: 1 on a pull request, 2 on an issue
 // comment, 4 on a review comment. believed: 3 on a review (never seen).
+// (twin): 5 on a commit comment.
 type ReactionSubject int
 
 // Reaction subjects.
@@ -84,6 +85,9 @@ const (
 	OnIssueComment  ReactionSubject = 2
 	OnReview        ReactionSubject = 3
 	OnReviewComment ReactionSubject = 4
+	// OnCommitComment is the twin's own (card 355): no reaction to a commit
+	// comment was ever read, and a node ID is opaque to who holds it.
+	OnCommitComment ReactionSubject = 5
 )
 
 // ChildrenPerSequence is how many entities one event can create of a kind
