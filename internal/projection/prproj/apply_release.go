@@ -382,3 +382,23 @@ func (r *Reader) ReleaseAnywhere(ctx context.Context, v Viewer, id int64) (Relea
 	}
 	return r.Release(ctx, v, repoID, id)
 }
+
+// ReleaseState is the release with the ID as it is, draft or not, whoever
+// asks: what an event did to it, for whoever tells of the event.
+func (r *Reader) ReleaseState(ctx context.Context, id int64) (Release, error) {
+	e, err := r.env(ctx, "")
+	if err != nil {
+		return Release{}, err
+	}
+	var repoID int64
+	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (releaseRow, error) {
+		return scanReleaseRow(func(dest ...any) error { return rows.Scan(append(dest, &repoID)...) })
+	}, `SELECT `+releaseColumns+`, r.repo_id FROM releases r WHERE r.id = ?`, id)
+	if err != nil {
+		return Release{}, err
+	}
+	if len(rows) == 0 {
+		return Release{}, fmt.Errorf("%w: release %d", ErrNotFound, id)
+	}
+	return e.release(ctx, repoID, rows[0])
+}

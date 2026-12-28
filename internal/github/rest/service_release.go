@@ -52,16 +52,16 @@ func (x *exchange) releaseObj(repo string, r prproj.Release, assets []*obj) *obj
 		at := timestamp(*r.PublishedAt)
 		published = &at
 	}
+	// In the description's order, which a webhook's payload and the feed keep.
 	return newObj().
-		set("url", self).set("assets_url", self+"/assets").
-		set("upload_url", self+"/assets{?name,label}").
-		set("html_url", webURL+repo+"/releases/tag/"+releasePage(r)).
-		set("id", r.ID).set("author", x.simpleUser(r.Author.Actor)).set("node_id", r.NodeID()).
-		set("tag_name", r.TagName).set("target_commitish", r.TargetCommitish).set("name", r.Name).
+		set("url", self).set("html_url", webURL+repo+"/releases/tag/"+releasePage(r)).
+		set("assets_url", self+"/assets").set("upload_url", self+"/assets{?name,label}").
+		set("tarball_url", tarball).set("zipball_url", zipball).
+		set("id", r.ID).set("node_id", r.NodeID()).
+		set("tag_name", r.TagName).set("target_commitish", r.TargetCommitish).set("name", r.Name).set("body", r.Body).
 		set("draft", r.Draft).set("prerelease", r.Prerelease).
-		set("created_at", timestamp(r.CreatedAt)).set("updated_at", timestamp(r.UpdatedAt)).set("published_at", published).
-		set("assets", assets).
-		set("tarball_url", tarball).set("zipball_url", zipball).set("body", r.Body)
+		set("created_at", timestamp(r.CreatedAt)).set("published_at", published).set("updated_at", timestamp(r.UpdatedAt)).
+		set("author", x.simpleUser(r.Author.Actor)).set("assets", assets)
 }
 
 // untaggedName is what stands for a draft's tag in its addresses.
