@@ -127,6 +127,7 @@ func MovedBranchOf(p any) (repo, branch string, ok bool) {
 func MovesRefs(p eventlog.Payload) bool {
 	switch p.(type) {
 	case BranchMove, RefCreated, RefDeleted, HeadRefDeleted, BranchRenamed, CommitReverted, PRMerged, MergeGroupMerged,
+		ReleaseCreated, ReleasePublished, // a published release makes its tag
 		orgdomain.RepoCreated, orgdomain.RepoForked, orgdomain.RepoGenerated:
 		return true
 	}
@@ -354,6 +355,9 @@ func (p RefDeleted) check(d *Domain, ev eventlog.Event) error {
 			return err
 		}
 		return d.unmodelledBranch(a, b)
+	}
+	if err := a.rs.releasedTag(p.Ref); err != nil {
+		return err
 	}
 	return d.checkTag(ev, a, d.git(a.rs), p.Ref, old, "")
 }

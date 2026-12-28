@@ -90,6 +90,8 @@ func features() []feature {
 		latestPushFeature(),
 		deploymentFeature(),
 		environmentFeature(),
+		releaseFeature(),
+		releaseAssetFeature(),
 	}
 }
 

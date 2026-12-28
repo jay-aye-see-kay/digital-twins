@@ -5,6 +5,8 @@
 //	/_twin/    the control plane (internal/engine/control, and control.go for GitHub's own)
 //	/_logs/    the links that REST gives to jobs' logs (logs.go)
 //	/_artifacts/  and those to artifacts (artifacts.go)
+//	/_release-assets/  and those to releases' assets (release_assets.go)
+//	/o/r/releases/download/  github.com's addresses of those assets
 //	/o/r.git/  git's smart HTTP endpoints (internal/github/gitserve), at github.com's paths
 //	/          everything else is REST (internal/github/rest)
 //
@@ -32,6 +34,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/releaseasset"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
@@ -64,10 +67,10 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 		return nil, fmt.Errorf("graphql: %w", err)
 	}
 	options := []rest.Option{rest.WithDeliveries(t.Deliveries()), rest.WithPackages(t.Packages()), rest.WithFeed(t.Feed())}
-	links, artifacts := joblog.NewLinks(t.Rand()), artifact.NewLinks(t.Rand())
+	links, artifacts, assets := joblog.NewLinks(t.Rand()), artifact.NewLinks(t.Rand()), releaseasset.NewLinks(t.Rand())
 	blobs, err := t.Blobs()
 	if err == nil {
-		options = append(options, rest.WithLogs(links), rest.WithArtifacts(artifacts))
+		options = append(options, rest.WithLogs(links), rest.WithArtifacts(artifacts), rest.WithReleaseAssets(assets, blobs))
 	}
 	api, err := rest.New(t.Clock(), t.Draws(), authn, meters, t.Reader(), t.Pulls(), t.Writer(), cfg.apiURL, options...)
 	if err != nil {
@@ -78,6 +81,9 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
 	c := &ownControl{twin: t, runners: rules}
+	if blobs != nil {
+		c.artifacts = &artifacts
+	}
 	in := &injector{twin: t, authn: authn, meters: meters, clock: t.Clock()}
 
 	requests := new(int64) // counted under the twin's lock
@@ -90,7 +96,13 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 		files := &artifactDownloads{twin: t, links: artifacts, store: blobs}
 		mux.Handle(artifact.Path, &linkServer{twin: t, in: in, requests: requests, what: "an artifact", answer: files.answer})
 	}
-	mux.Handle("/", gitOr(cfg.gitDir, gitserve.New(t, t.Writer(), authn, t.Pulls(), cfg.gitDir), exclusive(t, api, false, requests, in, newSharedCache(t))))
+	everything := gitOr(cfg.gitDir, gitserve.New(t, t.Writer(), authn, t.Pulls(), cfg.gitDir), exclusive(t, api, false, requests, in, newSharedCache(t)))
+	if blobs != nil {
+		files := &assetDownloads{twin: t, links: assets, store: blobs}
+		mux.Handle(releaseasset.Path, &linkServer{twin: t, in: in, requests: requests, what: "a release's asset", answer: files.answer})
+		everything = assetPagesOr(&linkServer{twin: t, in: in, requests: requests, what: "a release's asset", answer: files.page}, everything)
+	}
+	mux.Handle("/", everything)
 	return control.ReadBody(dated.Handler(t, mux)), nil
 }
 

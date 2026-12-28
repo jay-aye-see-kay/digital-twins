@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/releaseasset"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
@@ -40,6 +41,10 @@ type service struct {
 	logs *joblog.Links
 	// artifacts sign the links to artifacts, nil without WithArtifacts.
 	artifacts *artifact.Links
+	// assetLinks sign the links to releases' assets, and assetStore takes
+	// their uploads: nil without WithReleaseAssets.
+	assetLinks *releaseasset.Links
+	assetStore AssetStore
 	// table says how each write treats an App: the operations table, but for
 	// this package's tests of a write that isn't open to Apps yet.
 	table optable.Table

@@ -29870,6 +29870,129 @@ func (s *Server) handleReposCreateOrUpdateFileContentsRequest(args [3]string, ar
 	}
 }
 
+// handleReposCreateReleaseRequest handles repos/create-release operation.
+//
+// Users with push access to the repository can create a release.
+//
+//	[!NOTE] If the commit identified by `target_commitish` (or, when `target_commitish` is omitted, the
+//	latest commit on the default branch) adds or modifies any file under `.github/workflows/` relative
+//	to the repository's default branch, the authenticating token must be authorized to modify
+//	workflows. Otherwise, this endpoint returns `404 Not Found`; some authentication paths surface
+//	`403 Resource not accessible by integration` instead.
+//
+// OAuth app tokens and personal access tokens (classic) need the `workflow` scope when the resolved
+// target commit modifies workflow files. Fine-grained access tokens and GitHub App installation tokens
+// also need the "Workflows" repository permission (write). The `GITHUB_TOKEN` available to GitHub
+// Actions cannot be authorized for this; for more information, see "[Automatic token authentication]".
+//
+// This endpoint triggers [notifications]. Creating content too quickly using this endpoint may result
+// in secondary rate limiting. For more information, see "[Rate limits for the API]" and
+// "[Best practices for using the REST API].".
+//
+// POST /repos/{owner}/{repo}/releases
+//
+// [Automatic token authentication]: https://docs.github.com/actions/security-guides/automatic-token-authentication#permissions-for-the-github_token
+// [notifications]: https://docs.github.com/github/managing-subscriptions-and-notifications-on-github/about-notifications
+// [Rate limits for the API]: https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits
+// [Best practices for using the REST API]: https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api
+func (s *Server) handleReposCreateReleaseRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposCreateReleaseOperation,
+			ID:   "repos/create-release",
+		}
+	)
+	params, err := decodeReposCreateReleaseParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposCreateReleaseRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposCreateReleaseRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposCreateReleaseOperation,
+			OperationSummary: "Create a release",
+			OperationID:      "repos/create-release",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ReposCreateReleaseReq
+			Params   = ReposCreateReleaseParams
+			Response = ReposCreateReleaseRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposCreateReleaseParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposCreateRelease(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposCreateRelease(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposCreateReleaseResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposCreateRepoRulesetRequest handles repos/create-repo-ruleset operation.
 //
 // Create a ruleset for a repository.
@@ -31367,6 +31490,190 @@ func (s *Server) handleReposDeletePullRequestReviewProtectionRequest(args [3]str
 	}
 
 	if err := encodeReposDeletePullRequestReviewProtectionResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposDeleteReleaseRequest handles repos/delete-release operation.
+//
+// Users with push access to the repository can delete a release.
+//
+// DELETE /repos/{owner}/{repo}/releases/{release_id}
+func (s *Server) handleReposDeleteReleaseRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposDeleteReleaseOperation,
+			ID:   "repos/delete-release",
+		}
+	)
+	params, err := decodeReposDeleteReleaseParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposDeleteReleaseRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposDeleteReleaseOperation,
+			OperationSummary: "Delete a release",
+			OperationID:      "repos/delete-release",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "release_id",
+					In:   "path",
+				}: params.ReleaseID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposDeleteReleaseParams
+			Response = ReposDeleteReleaseRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposDeleteReleaseParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposDeleteRelease(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposDeleteRelease(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposDeleteReleaseResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposDeleteReleaseAssetRequest handles repos/delete-release-asset operation.
+//
+// Delete a release asset.
+//
+// DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}
+func (s *Server) handleReposDeleteReleaseAssetRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposDeleteReleaseAssetOperation,
+			ID:   "repos/delete-release-asset",
+		}
+	)
+	params, err := decodeReposDeleteReleaseAssetParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposDeleteReleaseAssetRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposDeleteReleaseAssetOperation,
+			OperationSummary: "Delete a release asset",
+			OperationID:      "repos/delete-release-asset",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "asset_id",
+					In:   "path",
+				}: params.AssetID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposDeleteReleaseAssetParams
+			Response = ReposDeleteReleaseAssetRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposDeleteReleaseAssetParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposDeleteReleaseAsset(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposDeleteReleaseAsset(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposDeleteReleaseAssetResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -33838,6 +34145,98 @@ func (s *Server) handleReposGetHashAlgorithmRequest(args [2]string, argsEscaped 
 	}
 }
 
+// handleReposGetLatestReleaseRequest handles repos/get-latest-release operation.
+//
+// View the latest published full release for the repository.
+//
+// The latest release is the most recent non-prerelease, non-draft release, sorted by the `created_at`
+// attribute. The `created_at` attribute is the date of the commit used for the release, and not the
+// date when the release was drafted or published.
+//
+// GET /repos/{owner}/{repo}/releases/latest
+func (s *Server) handleReposGetLatestReleaseRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetLatestReleaseOperation,
+			ID:   "repos/get-latest-release",
+		}
+	)
+	params, err := decodeReposGetLatestReleaseParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetLatestReleaseRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetLatestReleaseOperation,
+			OperationSummary: "Get the latest release",
+			OperationID:      "repos/get-latest-release",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetLatestReleaseParams
+			Response = ReposGetLatestReleaseRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetLatestReleaseParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetLatestRelease(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetLatestRelease(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetLatestReleaseResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposGetPullRequestReviewProtectionRequest handles repos/get-pull-request-review-protection operation.
 //
 // Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -34135,6 +34534,296 @@ func (s *Server) handleReposGetReadmeInDirectoryRequest(args [3]string, argsEsca
 	}
 
 	if err := encodeReposGetReadmeInDirectoryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetReleaseRequest handles repos/get-release operation.
+//
+// Gets a public release with the specified release ID.
+//
+//	[!NOTE] This returns an `upload_url` key corresponding to the endpoint for uploading release
+//	assets. This key is a hypermedia resource. For more information, see
+//	"[Getting started with the REST API].".
+//
+// GET /repos/{owner}/{repo}/releases/{release_id}
+//
+// [Getting started with the REST API]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#hypermedia
+func (s *Server) handleReposGetReleaseRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetReleaseOperation,
+			ID:   "repos/get-release",
+		}
+	)
+	params, err := decodeReposGetReleaseParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetReleaseRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetReleaseOperation,
+			OperationSummary: "Get a release",
+			OperationID:      "repos/get-release",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "release_id",
+					In:   "path",
+				}: params.ReleaseID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetReleaseParams
+			Response = ReposGetReleaseRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetReleaseParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetRelease(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetRelease(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetReleaseResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetReleaseAssetRequest handles repos/get-release-asset operation.
+//
+// To download the asset's binary content:
+//
+//   - If within a browser, fetch the location specified in the `browser_download_url` key provided in
+//     the response.
+//   - Alternatively, set the `Accept` header of the request to [application/octet-stream]. The API will
+//     either redirect the client to the location, or stream it directly if possible. API clients should
+//     handle both a `200` or `302` response.
+//
+// GET /repos/{owner}/{repo}/releases/assets/{asset_id}
+//
+// [application/octet-stream]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+func (s *Server) handleReposGetReleaseAssetRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetReleaseAssetOperation,
+			ID:   "repos/get-release-asset",
+		}
+	)
+	params, err := decodeReposGetReleaseAssetParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetReleaseAssetRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetReleaseAssetOperation,
+			OperationSummary: "Get a release asset",
+			OperationID:      "repos/get-release-asset",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "asset_id",
+					In:   "path",
+				}: params.AssetID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetReleaseAssetParams
+			Response = ReposGetReleaseAssetRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetReleaseAssetParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetReleaseAsset(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetReleaseAsset(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetReleaseAssetResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetReleaseByTagRequest handles repos/get-release-by-tag operation.
+//
+// Get a published release with the specified tag.
+//
+// GET /repos/{owner}/{repo}/releases/tags/{tag}
+func (s *Server) handleReposGetReleaseByTagRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetReleaseByTagOperation,
+			ID:   "repos/get-release-by-tag",
+		}
+	)
+	params, err := decodeReposGetReleaseByTagParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetReleaseByTagRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetReleaseByTagOperation,
+			OperationSummary: "Get a release by tag name",
+			OperationID:      "repos/get-release-by-tag",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "tag",
+					In:   "path",
+				}: params.Tag,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetReleaseByTagParams
+			Response = ReposGetReleaseByTagRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetReleaseByTagParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetReleaseByTag(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetReleaseByTag(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetReleaseByTagResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -36927,6 +37616,208 @@ func (s *Server) handleReposListPullRequestsAssociatedWithCommitRequest(args [3]
 	}
 
 	if err := encodeReposListPullRequestsAssociatedWithCommitResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposListReleaseAssetsRequest handles repos/list-release-assets operation.
+//
+// List release assets.
+//
+// GET /repos/{owner}/{repo}/releases/{release_id}/assets
+func (s *Server) handleReposListReleaseAssetsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposListReleaseAssetsOperation,
+			ID:   "repos/list-release-assets",
+		}
+	)
+	params, err := decodeReposListReleaseAssetsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ReposListReleaseAssetsOKHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposListReleaseAssetsOperation,
+			OperationSummary: "List release assets",
+			OperationID:      "repos/list-release-assets",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "release_id",
+					In:   "path",
+				}: params.ReleaseID,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposListReleaseAssetsParams
+			Response = *ReposListReleaseAssetsOKHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposListReleaseAssetsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposListReleaseAssets(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposListReleaseAssets(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposListReleaseAssetsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposListReleasesRequest handles repos/list-releases operation.
+//
+// This returns a list of releases, which does not include regular Git tags that have not been
+// associated with a release. To get a list of Git tags, use the [Repository Tags API].
+//
+// Information about published releases are available to everyone. Only users with push access will
+// receive listings for draft releases.
+//
+// GET /repos/{owner}/{repo}/releases
+//
+// [Repository Tags API]: https://docs.github.com/rest/repos/repos#list-repository-tags
+func (s *Server) handleReposListReleasesRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposListReleasesOperation,
+			ID:   "repos/list-releases",
+		}
+	)
+	params, err := decodeReposListReleasesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposListReleasesRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposListReleasesOperation,
+			OperationSummary: "List releases",
+			OperationID:      "repos/list-releases",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposListReleasesParams
+			Response = ReposListReleasesRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposListReleasesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposListReleases(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposListReleases(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposListReleasesResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -39855,6 +40746,233 @@ func (s *Server) handleReposUpdatePullRequestReviewProtectionRequest(args [3]str
 	}
 }
 
+// handleReposUpdateReleaseRequest handles repos/update-release operation.
+//
+// Users with push access to the repository can edit a release.
+//
+//	[!NOTE] If the resolved target commit (the new value of `target_commitish` if you are changing it,
+//	otherwise the existing target) adds or modifies any file under `.github/workflows/` relative to the
+//	repository's default branch, the authenticating token must be authorized to modify workflows.
+//	Otherwise, this endpoint returns `404 Not Found`; some authentication paths surface
+//	`403 Resource not accessible by integration` instead.
+//
+// OAuth app tokens and personal access tokens (classic) need the `workflow` scope when the resolved
+// target commit modifies workflow files. Fine-grained access tokens and GitHub App installation tokens
+// also need the "Workflows" repository permission (write). The `GITHUB_TOKEN` available to GitHub
+// Actions cannot be authorized for this; for more information, see "[Automatic token authentication]".
+//
+// PATCH /repos/{owner}/{repo}/releases/{release_id}
+//
+// [Automatic token authentication]: https://docs.github.com/actions/security-guides/automatic-token-authentication#permissions-for-the-github_token
+func (s *Server) handleReposUpdateReleaseRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposUpdateReleaseOperation,
+			ID:   "repos/update-release",
+		}
+	)
+	params, err := decodeReposUpdateReleaseParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposUpdateReleaseRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposUpdateReleaseRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposUpdateReleaseOperation,
+			OperationSummary: "Update a release",
+			OperationID:      "repos/update-release",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "release_id",
+					In:   "path",
+				}: params.ReleaseID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = OptReposUpdateReleaseReq
+			Params   = ReposUpdateReleaseParams
+			Response = ReposUpdateReleaseRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposUpdateReleaseParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposUpdateRelease(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposUpdateRelease(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposUpdateReleaseResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposUpdateReleaseAssetRequest handles repos/update-release-asset operation.
+//
+// Users with push access to the repository can edit a release asset.
+//
+// PATCH /repos/{owner}/{repo}/releases/assets/{asset_id}
+func (s *Server) handleReposUpdateReleaseAssetRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposUpdateReleaseAssetOperation,
+			ID:   "repos/update-release-asset",
+		}
+	)
+	params, err := decodeReposUpdateReleaseAssetParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposUpdateReleaseAssetRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *ReleaseAsset
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposUpdateReleaseAssetOperation,
+			OperationSummary: "Update a release asset",
+			OperationID:      "repos/update-release-asset",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "asset_id",
+					In:   "path",
+				}: params.AssetID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = OptReposUpdateReleaseAssetReq
+			Params   = ReposUpdateReleaseAssetParams
+			Response = *ReleaseAsset
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposUpdateReleaseAssetParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposUpdateReleaseAsset(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposUpdateReleaseAsset(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposUpdateReleaseAssetResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposUpdateRepoRulesetRequest handles repos/update-repo-ruleset operation.
 //
 // Update a ruleset for a repository.
@@ -40293,6 +41411,156 @@ func (s *Server) handleReposUpdateWebhookConfigForRepoRequest(args [3]string, ar
 	}
 
 	if err := encodeReposUpdateWebhookConfigForRepoResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposUploadReleaseAssetRequest handles repos/upload-release-asset operation.
+//
+// This endpoint makes use of a [Hypermedia relation] to determine which URL to access. The endpoint
+// you call to upload release assets is specific to your release. Use the `upload_url` returned in the
+// response of the [Create a release endpoint] to upload a release asset.
+//
+// You need to use an HTTP client which supports [SNI] to make calls to this endpoint.
+//
+// Most libraries will set the required `Content-Length` header automatically. Use the required
+// `Content-Type` header to provide the media type of the asset. For a list of media types, see
+// [Media Types]. For example:
+//
+// `application/zip`
+//
+// GitHub expects the asset data in its raw binary form, rather than JSON. You will send the raw binary
+// content of the asset as the request body. Everything else about the endpoint is the same as the rest
+// of the API. For example, you'll still need to pass your authentication to be able to upload an
+// asset.
+//
+// When an upstream failure occurs, you will receive a `502 Bad Gateway` status. This may leave an
+// empty asset with a state of `starter`. It can be safely deleted.
+//
+// Notes:
+//
+//   - GitHub renames asset filenames that have special characters, non-alphanumeric characters, and
+//     leading or trailing periods. The "[List release assets]" endpoint lists the renamed filenames.
+//     For more information and help, contact [GitHub Support].
+//   - To find the `release_id` query the [GET /repos/{owner}/{repo}/releases/latest endpoint].
+//   - If you upload an asset with the same filename as another uploaded asset, you'll receive an error
+//     and must delete the old file before you can re-upload the new asset.
+//
+// POST /repos/{owner}/{repo}/releases/{release_id}/assets
+//
+// [Hypermedia relation]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#hypermedia
+// [Create a release endpoint]: https://docs.github.com/rest/releases/releases#create-a-release
+// [SNI]: http://en.wikipedia.org/wiki/Server_Name_Indication
+// [Media Types]: https://www.iana.org/assignments/media-types/media-types.xhtml
+// [List release assets]: https://docs.github.com/rest/releases/assets#list-release-assets
+// [GitHub Support]: https://support.github.com/contact?tags=dotcom-rest-api
+// [GET /repos/{owner}/{repo}/releases/latest endpoint]: https://docs.github.com/rest/releases/releases#get-the-latest-release
+func (s *Server) handleReposUploadReleaseAssetRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposUploadReleaseAssetOperation,
+			ID:   "repos/upload-release-asset",
+		}
+	)
+	params, err := decodeReposUploadReleaseAssetParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposUploadReleaseAssetRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposUploadReleaseAssetRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposUploadReleaseAssetOperation,
+			OperationSummary: "Upload a release asset",
+			OperationID:      "repos/upload-release-asset",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "release_id",
+					In:   "path",
+				}: params.ReleaseID,
+				{
+					Name: "name",
+					In:   "query",
+				}: params.Name,
+				{
+					Name: "label",
+					In:   "query",
+				}: params.Label,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = ReposUploadReleaseAssetReq
+			Params   = ReposUploadReleaseAssetParams
+			Response = ReposUploadReleaseAssetRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposUploadReleaseAssetParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposUploadReleaseAsset(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposUploadReleaseAsset(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposUploadReleaseAssetResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

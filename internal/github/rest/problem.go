@@ -80,6 +80,11 @@ type exchange struct {
 	mediaType string   // the Accept's media ranges, a text representation's Content-Type
 	bodies    []string // the body params the request asked for (media.go)
 	text      *textBody
+	// octet says a release asset was asked for as its bytes (Accept:
+	// application/octet-stream), and uploadType is the Content-Type an asset
+	// was uploaded with (service_release_asset.go).
+	octet      bool
+	uploadType string
 	// meter is the caller's budgets, which GET /rate_limit reports.
 	meter *budget.Meter
 	// location is a 201's or a 301's Location, set by a write whose generated response

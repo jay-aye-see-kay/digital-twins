@@ -1484,6 +1484,54 @@ A name pattern, by its ID, removed. ([source](../internal/eventlog/prdomain/even
 
 Has `repo`, `environment`, `policy` (a number).
 
+### `release_created`
+
+Someone making a release: published, or a draft with Draft. ([source](../internal/eventlog/prdomain/events_release.go))
+
+Has `repo`, `tag_name`. May have `target_commitish`, `name`, `body`, `draft` (true or false), `prerelease` (true or false), `make_latest` (`"true"` or `"false"` or `"legacy"`).
+
+### `release_edited`
+
+Someone changing a release: each field that is set changes. ([source](../internal/eventlog/prdomain/events_release.go))
+
+Has `repo`, `release` (a number). May have `tag_name`, `target_commitish`, `name`, `body`, `prerelease` (true or false), `make_latest` (`"true"` or `"false"` or `"legacy"`).
+
+### `release_published`
+
+Someone publishing a draft. ([source](../internal/eventlog/prdomain/events_release.go))
+
+Has `repo`, `release` (a number). May have `make_latest` (`"true"` or `"false"` or `"legacy"`).
+
+### `release_deleted`
+
+Someone deleting a release, draft or published. ([source](../internal/eventlog/prdomain/events_release.go))
+
+Has `repo`, `release` (a number).
+
+### `release_asset_uploaded`
+
+Someone uploading a file to a release. ([source](../internal/eventlog/prdomain/events_release_asset.go))
+
+Has `repo`, `release` (a number), `name`, `content_type`, `file` ([Ref](#ref)). May have `label`.
+
+### `release_asset_edited`
+
+Someone renaming an asset, or changing its label: each that is set changes, and an empty label takes it away. ([source](../internal/eventlog/prdomain/events_release_asset.go))
+
+Has `repo`, `asset` (a number). May have `name`, `label`.
+
+### `release_asset_deleted`
+
+Someone deleting an asset. ([source](../internal/eventlog/prdomain/events_release_asset.go))
+
+Has `repo`, `asset` (a number).
+
+### `release_asset_downloaded`
+
+One download of an asset: the twin sent its bytes to somebody who followed a link to them, which counts (download_count). ([source](../internal/eventlog/prdomain/events_release_asset.go))
+
+Has `repo`, `asset` (a number).
+
 ## Faults
 
 ### `fault_scripted`

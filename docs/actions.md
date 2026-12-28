@@ -540,7 +540,7 @@ Built: the five operations, over REST in both versions ([`service_actions_artifa
 | `POST /_twin/actions/artifacts?job=292&name=junit`, its body the zip, up to 32 MB | Any files, while the job runs. It answers with the artifact's `id` and `digest`, and appends a report with nothing else in it |
 | `"zip": {"digest", "size"}` in the report, in place of `files`, of a zip put in [the blob store](packages.md#the-blob-store) | Any size. One of 64 KiB or less has its bytes in the event, as `data` in base64 |
 
-With `retention_days` in each. A story has [`.Artifacts(…)`](base-world.md#the-story-builder). Several reports of one job add up, and the one that ends it may have some: so a harness that reports once gives everything in that call. A job that no runner has, or that is over, leaves none.
+With `retention_days` in each. A story has [`.Artifacts(…)`](base-world.md#the-story-builder). **A job's runner is told what its run's jobs left** (twin) by `GET /_twin/actions/artifacts?job=292`: `{"artifacts": […]}`, the newest first, each with `id`, `name`, `size_in_bytes`, `digest`, `expired` and, with a blob store, `archive_download_url`, a link as [a download's](#artifacts) that needs no credential. GitHub tells a runner so in its own protocol, whatever the job's token may read; [the runner beside the twin](actions-runner.md#artifacts-between-jobs) downloads by it. Several reports of one job add up, and the one that ends it may have some: so a harness that reports once gives everything in that call. A job that no runner has, or that is over, leaves none.
 
 | Rule | How sure |
 | --- | --- |
@@ -636,6 +636,7 @@ Built ([`actions_handoff.go`](../internal/eventlog/prdomain/actions_handoff.go),
   "key": "release",
   "name": "release",
   "status": "queued",
+  "stopping": false,
   "repository": "acme/api",
   "labels": ["ubuntu-latest"],
   "timeout_minutes": 360,
@@ -673,6 +674,7 @@ Built ([`actions_handoff.go`](../internal/eventlog/prdomain/actions_handoff.go),
 - **A matrix's values are texts** (twin): the plan keeps them as GitHub writes them, so `matrix.node` of `[18, 20]` is `'20'`. An expression converts it back where it compares it with a number (P).
 - **`strategy` in a job without a matrix** isn't known, as [the planner](#planning-a-run-from-a-file) has it.
 - **The workflow file** is the text of the commit that the run was planned from, with that commit: the test merge's for a pull request. GitHub sends a runner the steps; here a runner reads those of `jobs.<key>` itself, as the twin [doesn't look into them](#what-becomes-of-each-attribute).
+- **`stopping`** says that the job's runner was asked to stop it, by [a cancel](#cancelling) or a failure in its matrix, while the job is still its runner's to end.
 - **It is a read**: no event, at any time of the job's life, and of its run's latest attempt only.
 - **A run that somebody told** with its plan has no contexts, as the file and the trigger were theirs: a 422, by name. So has a job of an attempt that isn't the latest.
 - **A saved log** hands the same: the twin works the contexts out again as it loads.

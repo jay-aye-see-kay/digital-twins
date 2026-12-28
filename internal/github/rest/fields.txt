@@ -367,3 +367,8 @@ deployment: url id node_id sha ref task payload original_environment environment
 deployment-status: url id node_id state creator description environment target_url created_at updated_at deployment_url repository_url environment_url log_url
 # Environments' name patterns (card 371). An environment itself is written past the encoder.
 deployment-branch-policy: id node_id name type
+
+# Releases (card 357, docs/domain-releases.md). immutable, body_html, body_text,
+# mentions_count, discussion_url and reactions aren't modelled.
+release: url html_url assets_url upload_url tarball_url zipball_url id node_id tag_name target_commitish name body draft prerelease created_at published_at updated_at author assets
+release-asset: url browser_download_url id node_id name label state content_type size digest download_count created_at updated_at uploader

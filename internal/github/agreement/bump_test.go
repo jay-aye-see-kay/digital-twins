@@ -332,7 +332,7 @@ var (
 
 func bumpCases() []bumpCase {
 	// Use the original PR head before later push cases create automatic suites.
-	return slices.Concat(checkBumpCases(), deploymentBumpCases(), actionsBumpCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases(), queueBumpCases())
+	return slices.Concat(checkBumpCases(), deploymentBumpCases(), actionsBumpCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases(), queueBumpCases(), releaseBumpCases())
 }
 
 // pullCases are what is done to a pull request itself, and pushes.
@@ -1122,4 +1122,39 @@ func firstFile(b *bumpRun) string {
 	}
 	name, _ := files[0]["filename"].(string)
 	return name
+}
+
+// releaseBumpCases are a release's (card 357): it is no pull request's, and the tag it
+// makes is no branch (believed: docs/domain-releases.md).
+func releaseBumpCases() []bumpCase {
+	latest := func(b *bumpRun) float64 {
+		return num(obj(list(b.cl.get(b.owner, "/repos/acme/api/releases").body)[0])["id"])
+	}
+	asset := func(b *bumpRun) float64 {
+		return num(obj(list(obj(list(b.cl.get(b.owner, "/repos/acme/api/releases").body)[0])["assets"])[0])["id"])
+	}
+	return []bumpCase{
+		{name: "a release drafted", typ: "release_created", event: fixed(`{"actor":"alice","type":"release_created","payload":{"repo":"acme/api","tag_name":"bump-release","draft":true}}`), want: nothing},
+		{name: "and edited", typ: "release_edited", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"alice","type":"release_edited","payload":{"repo":"acme/api","release":%.0f,"name":"Bump"}}`, latest(b))
+		}, want: nothing},
+		{name: "and published", typ: "release_published", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"alice","type":"release_published","payload":{"repo":"acme/api","release":%.0f}}`, latest(b))
+		}, want: nothing},
+		{name: "an asset uploaded", typ: "release_asset_uploaded", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"alice","type":"release_asset_uploaded","payload":{"repo":"acme/api","release":%.0f,"name":"bump.txt","content_type":"text/plain","file":{"digest":"sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb","size":1,"data":"YQ=="}}}`, latest(b))
+		}, want: nothing},
+		{name: "and renamed", typ: "release_asset_edited", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"alice","type":"release_asset_edited","payload":{"repo":"acme/api","asset":%.0f,"name":"bumped.txt"}}`, asset(b))
+		}, want: nothing},
+		{name: "and downloaded", typ: "release_asset_downloaded", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"twin","type":"release_asset_downloaded","payload":{"repo":"acme/api","asset":%.0f}}`, asset(b))
+		}, want: nothing},
+		{name: "and deleted again", typ: "release_asset_deleted", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"alice","type":"release_asset_deleted","payload":{"repo":"acme/api","asset":%.0f}}`, asset(b))
+		}, want: nothing},
+		{name: "and deleted", typ: "release_deleted", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"alice","type":"release_deleted","payload":{"repo":"acme/api","release":%.0f}}`, latest(b))
+		}, want: nothing},
+	}
 }
