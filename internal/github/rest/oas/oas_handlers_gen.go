@@ -29,6 +29,210 @@ func (c *codeRecorder) Unwrap() http.ResponseWriter {
 
 func recordError(string, error) {}
 
+// handleActionsAddSelectedRepoToOrgSecretRequest handles actions/add-selected-repo-to-org-secret operation.
+//
+// Adds a repository to an organization secret when the `visibility` for repository access is set to
+// `selected`. For more information about setting the visibility, see
+// [Create orupdate an organization secret].
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+// scope to use this endpoint.
+//
+// PUT /orgs/{org}/actions/secrets/{secret_name}/repositories/{repository_id}
+//
+// [Create orupdate an organization secret]: https://docs.github.com/rest/actions/secrets#create-or-update-an-organization-secret
+func (s *Server) handleActionsAddSelectedRepoToOrgSecretRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsAddSelectedRepoToOrgSecretOperation,
+			ID:   "actions/add-selected-repo-to-org-secret",
+		}
+	)
+	params, err := decodeActionsAddSelectedRepoToOrgSecretParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ActionsAddSelectedRepoToOrgSecretRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsAddSelectedRepoToOrgSecretOperation,
+			OperationSummary: "Add selected repository to an organization secret",
+			OperationID:      "actions/add-selected-repo-to-org-secret",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "secret_name",
+					In:   "path",
+				}: params.SecretName,
+				{
+					Name: "repository_id",
+					In:   "path",
+				}: params.RepositoryID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsAddSelectedRepoToOrgSecretParams
+			Response = ActionsAddSelectedRepoToOrgSecretRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsAddSelectedRepoToOrgSecretParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsAddSelectedRepoToOrgSecret(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsAddSelectedRepoToOrgSecret(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsAddSelectedRepoToOrgSecretResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsAddSelectedRepoToOrgVariableRequest handles actions/add-selected-repo-to-org-variable operation.
+//
+// Adds a repository to an organization variable that is available to selected repositories.
+// Organization variables that are available to selected repositories have their `visibility` field set
+// to `selected`.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+// scope to use this endpoint.
+//
+// PUT /orgs/{org}/actions/variables/{name}/repositories/{repository_id}
+func (s *Server) handleActionsAddSelectedRepoToOrgVariableRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsAddSelectedRepoToOrgVariableOperation,
+			ID:   "actions/add-selected-repo-to-org-variable",
+		}
+	)
+	params, err := decodeActionsAddSelectedRepoToOrgVariableParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ActionsAddSelectedRepoToOrgVariableRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsAddSelectedRepoToOrgVariableOperation,
+			OperationSummary: "Add selected repository to an organization variable",
+			OperationID:      "actions/add-selected-repo-to-org-variable",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "name",
+					In:   "path",
+				}: params.Name,
+				{
+					Name: "repository_id",
+					In:   "path",
+				}: params.RepositoryID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsAddSelectedRepoToOrgVariableParams
+			Response = ActionsAddSelectedRepoToOrgVariableRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsAddSelectedRepoToOrgVariableParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsAddSelectedRepoToOrgVariable(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsAddSelectedRepoToOrgVariable(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsAddSelectedRepoToOrgVariableResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsCancelWorkflowRunRequest handles actions/cancel-workflow-run operation.
 //
 // Cancels a workflow run using its `id`.
@@ -115,6 +319,450 @@ func (s *Server) handleActionsCancelWorkflowRunRequest(args [3]string, argsEscap
 	}
 
 	if err := encodeActionsCancelWorkflowRunResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsCreateOrUpdateOrgSecretRequest handles actions/create-or-update-org-secret operation.
+//
+// Creates or updates an organization secret with an encrypted value. Encrypt your secret using
+// [LibSodium]. For more information, see "[Encrypting secrets for the REST API]."
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+// to use this endpoint.
+//
+// PUT /orgs/{org}/actions/secrets/{secret_name}
+//
+// [LibSodium]: https://libsodium.gitbook.io/doc/bindings_for_other_languages
+// [Encrypting secrets for the REST API]: https://docs.github.com/rest/guides/encrypting-secrets-for-the-rest-api
+func (s *Server) handleActionsCreateOrUpdateOrgSecretRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsCreateOrUpdateOrgSecretOperation,
+			ID:   "actions/create-or-update-org-secret",
+		}
+	)
+	params, err := decodeActionsCreateOrUpdateOrgSecretParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsCreateOrUpdateOrgSecretRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ActionsCreateOrUpdateOrgSecretRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsCreateOrUpdateOrgSecretOperation,
+			OperationSummary: "Create or update an organization secret",
+			OperationID:      "actions/create-or-update-org-secret",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "secret_name",
+					In:   "path",
+				}: params.SecretName,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsCreateOrUpdateOrgSecretReq
+			Params   = ActionsCreateOrUpdateOrgSecretParams
+			Response = ActionsCreateOrUpdateOrgSecretRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsCreateOrUpdateOrgSecretParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsCreateOrUpdateOrgSecret(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsCreateOrUpdateOrgSecret(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsCreateOrUpdateOrgSecretResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsCreateOrUpdateRepoSecretRequest handles actions/create-or-update-repo-secret operation.
+//
+// Creates or updates a repository secret with an encrypted value. Encrypt your secret using
+// [LibSodium]. For more information, see "[Encrypting secrets for the REST API]."
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/actions/secrets/{secret_name}
+//
+// [LibSodium]: https://libsodium.gitbook.io/doc/bindings_for_other_languages
+// [Encrypting secrets for the REST API]: https://docs.github.com/rest/guides/encrypting-secrets-for-the-rest-api
+func (s *Server) handleActionsCreateOrUpdateRepoSecretRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsCreateOrUpdateRepoSecretOperation,
+			ID:   "actions/create-or-update-repo-secret",
+		}
+	)
+	params, err := decodeActionsCreateOrUpdateRepoSecretParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsCreateOrUpdateRepoSecretRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ActionsCreateOrUpdateRepoSecretRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsCreateOrUpdateRepoSecretOperation,
+			OperationSummary: "Create or update a repository secret",
+			OperationID:      "actions/create-or-update-repo-secret",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "secret_name",
+					In:   "path",
+				}: params.SecretName,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsCreateOrUpdateRepoSecretReq
+			Params   = ActionsCreateOrUpdateRepoSecretParams
+			Response = ActionsCreateOrUpdateRepoSecretRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsCreateOrUpdateRepoSecretParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsCreateOrUpdateRepoSecret(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsCreateOrUpdateRepoSecret(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsCreateOrUpdateRepoSecretResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsCreateOrgVariableRequest handles actions/create-org-variable operation.
+//
+// Creates an organization variable that you can reference in a GitHub Actions workflow.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// variables.
+//
+// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+// to use this endpoint.
+//
+// POST /orgs/{org}/actions/variables
+func (s *Server) handleActionsCreateOrgVariableRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsCreateOrgVariableOperation,
+			ID:   "actions/create-org-variable",
+		}
+	)
+	params, err := decodeActionsCreateOrgVariableParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsCreateOrgVariableRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *EmptyObject
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsCreateOrgVariableOperation,
+			OperationSummary: "Create an organization variable",
+			OperationID:      "actions/create-org-variable",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsCreateOrgVariableReq
+			Params   = ActionsCreateOrgVariableParams
+			Response = *EmptyObject
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsCreateOrgVariableParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsCreateOrgVariable(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsCreateOrgVariable(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsCreateOrgVariableResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsCreateRepoVariableRequest handles actions/create-repo-variable operation.
+//
+// Creates a repository variable that you can reference in a GitHub Actions workflow.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// variables.
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// POST /repos/{owner}/{repo}/actions/variables
+func (s *Server) handleActionsCreateRepoVariableRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsCreateRepoVariableOperation,
+			ID:   "actions/create-repo-variable",
+		}
+	)
+	params, err := decodeActionsCreateRepoVariableParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsCreateRepoVariableRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *EmptyObject
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsCreateRepoVariableOperation,
+			OperationSummary: "Create a repository variable",
+			OperationID:      "actions/create-repo-variable",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsCreateRepoVariableReq
+			Params   = ActionsCreateRepoVariableParams
+			Response = *EmptyObject
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsCreateRepoVariableParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsCreateRepoVariable(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsCreateRepoVariable(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsCreateRepoVariableResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -333,6 +981,390 @@ func (s *Server) handleActionsDeleteArtifactRequest(args [3]string, argsEscaped 
 	}
 }
 
+// handleActionsDeleteOrgSecretRequest handles actions/delete-org-secret operation.
+//
+// Deletes a secret in an organization using the secret name.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+// to use this endpoint.
+//
+// DELETE /orgs/{org}/actions/secrets/{secret_name}
+func (s *Server) handleActionsDeleteOrgSecretRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsDeleteOrgSecretOperation,
+			ID:   "actions/delete-org-secret",
+		}
+	)
+	params, err := decodeActionsDeleteOrgSecretParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsDeleteOrgSecretNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsDeleteOrgSecretOperation,
+			OperationSummary: "Delete an organization secret",
+			OperationID:      "actions/delete-org-secret",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "secret_name",
+					In:   "path",
+				}: params.SecretName,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsDeleteOrgSecretParams
+			Response = *ActionsDeleteOrgSecretNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsDeleteOrgSecretParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsDeleteOrgSecret(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsDeleteOrgSecret(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsDeleteOrgSecretResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsDeleteOrgVariableRequest handles actions/delete-org-variable operation.
+//
+// Deletes an organization variable using the variable name.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// variables.
+//
+// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+// to use this endpoint.
+//
+// DELETE /orgs/{org}/actions/variables/{name}
+func (s *Server) handleActionsDeleteOrgVariableRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsDeleteOrgVariableOperation,
+			ID:   "actions/delete-org-variable",
+		}
+	)
+	params, err := decodeActionsDeleteOrgVariableParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsDeleteOrgVariableNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsDeleteOrgVariableOperation,
+			OperationSummary: "Delete an organization variable",
+			OperationID:      "actions/delete-org-variable",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "name",
+					In:   "path",
+				}: params.Name,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsDeleteOrgVariableParams
+			Response = *ActionsDeleteOrgVariableNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsDeleteOrgVariableParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsDeleteOrgVariable(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsDeleteOrgVariable(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsDeleteOrgVariableResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsDeleteRepoSecretRequest handles actions/delete-repo-secret operation.
+//
+// Deletes a secret in a repository using the secret name.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// DELETE /repos/{owner}/{repo}/actions/secrets/{secret_name}
+func (s *Server) handleActionsDeleteRepoSecretRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsDeleteRepoSecretOperation,
+			ID:   "actions/delete-repo-secret",
+		}
+	)
+	params, err := decodeActionsDeleteRepoSecretParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsDeleteRepoSecretNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsDeleteRepoSecretOperation,
+			OperationSummary: "Delete a repository secret",
+			OperationID:      "actions/delete-repo-secret",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "secret_name",
+					In:   "path",
+				}: params.SecretName,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsDeleteRepoSecretParams
+			Response = *ActionsDeleteRepoSecretNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsDeleteRepoSecretParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsDeleteRepoSecret(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsDeleteRepoSecret(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsDeleteRepoSecretResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsDeleteRepoVariableRequest handles actions/delete-repo-variable operation.
+//
+// Deletes a repository variable using the variable name.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// variables.
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// DELETE /repos/{owner}/{repo}/actions/variables/{name}
+func (s *Server) handleActionsDeleteRepoVariableRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsDeleteRepoVariableOperation,
+			ID:   "actions/delete-repo-variable",
+		}
+	)
+	params, err := decodeActionsDeleteRepoVariableParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsDeleteRepoVariableNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsDeleteRepoVariableOperation,
+			OperationSummary: "Delete a repository variable",
+			OperationID:      "actions/delete-repo-variable",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "name",
+					In:   "path",
+				}: params.Name,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsDeleteRepoVariableParams
+			Response = *ActionsDeleteRepoVariableNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsDeleteRepoVariableParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsDeleteRepoVariable(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsDeleteRepoVariable(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsDeleteRepoVariableResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsDeleteWorkflowRunRequest handles actions/delete-workflow-run operation.
 //
 // Deletes a specific workflow run.
@@ -516,6 +1548,101 @@ func (s *Server) handleActionsDeleteWorkflowRunLogsRequest(args [3]string, argsE
 	}
 
 	if err := encodeActionsDeleteWorkflowRunLogsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsDisableSelectedRepositoryGithubActionsOrganizationRequest handles actions/disable-selected-repository-github-actions-organization operation.
+//
+// Removes a repository from the list of selected repositories that are enabled for GitHub Actions in
+// an organization. To use this endpoint, the organization permission policy for `enabled_repositories`
+// must be configured to `selected`. For more information, see
+// "[Set GitHub Actions permissions for an organization]."
+//
+// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+//
+// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+//
+// DELETE /orgs/{org}/actions/permissions/repositories/{repository_id}
+func (s *Server) handleActionsDisableSelectedRepositoryGithubActionsOrganizationRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsDisableSelectedRepositoryGithubActionsOrganizationOperation,
+			ID:   "actions/disable-selected-repository-github-actions-organization",
+		}
+	)
+	params, err := decodeActionsDisableSelectedRepositoryGithubActionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsDisableSelectedRepositoryGithubActionsOrganizationNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsDisableSelectedRepositoryGithubActionsOrganizationOperation,
+			OperationSummary: "Disable a selected repository for GitHub Actions in an organization",
+			OperationID:      "actions/disable-selected-repository-github-actions-organization",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "repository_id",
+					In:   "path",
+				}: params.RepositoryID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsDisableSelectedRepositoryGithubActionsOrganizationParams
+			Response = *ActionsDisableSelectedRepositoryGithubActionsOrganizationNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsDisableSelectedRepositoryGithubActionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsDisableSelectedRepositoryGithubActionsOrganization(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsDisableSelectedRepositoryGithubActionsOrganization(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsDisableSelectedRepositoryGithubActionsOrganizationResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -1126,6 +2253,101 @@ func (s *Server) handleActionsDownloadWorkflowRunLogsRequest(args [3]string, arg
 	}
 }
 
+// handleActionsEnableSelectedRepositoryGithubActionsOrganizationRequest handles actions/enable-selected-repository-github-actions-organization operation.
+//
+// Adds a repository to the list of selected repositories that are enabled for GitHub Actions in an
+// organization. To use this endpoint, the organization permission policy for `enabled_repositories`
+// must be must be configured to `selected`. For more information, see
+// "[Set GitHub Actions permissions for an organization]."
+//
+// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+//
+// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+//
+// PUT /orgs/{org}/actions/permissions/repositories/{repository_id}
+func (s *Server) handleActionsEnableSelectedRepositoryGithubActionsOrganizationRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsEnableSelectedRepositoryGithubActionsOrganizationOperation,
+			ID:   "actions/enable-selected-repository-github-actions-organization",
+		}
+	)
+	params, err := decodeActionsEnableSelectedRepositoryGithubActionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsEnableSelectedRepositoryGithubActionsOrganizationNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsEnableSelectedRepositoryGithubActionsOrganizationOperation,
+			OperationSummary: "Enable a selected repository for GitHub Actions in an organization",
+			OperationID:      "actions/enable-selected-repository-github-actions-organization",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "repository_id",
+					In:   "path",
+				}: params.RepositoryID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsEnableSelectedRepositoryGithubActionsOrganizationParams
+			Response = *ActionsEnableSelectedRepositoryGithubActionsOrganizationNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsEnableSelectedRepositoryGithubActionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsEnableSelectedRepositoryGithubActionsOrganization(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsEnableSelectedRepositoryGithubActionsOrganization(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsEnableSelectedRepositoryGithubActionsOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsEnableWorkflowRequest handles actions/enable-workflow operation.
 //
 // Enables a workflow and sets the `state` of the workflow to `active`. You can replace `workflow_id`
@@ -1715,6 +2937,184 @@ func (s *Server) handleActionsGetGithubActionsDefaultWorkflowPermissionsReposito
 	}
 }
 
+// handleActionsGetGithubActionsPermissionsOrganizationRequest handles actions/get-github-actions-permissions-organization operation.
+//
+// Gets the GitHub Actions permissions policy for repositories and allowed actions and reusable
+// workflows in an organization.
+//
+// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+//
+// GET /orgs/{org}/actions/permissions
+func (s *Server) handleActionsGetGithubActionsPermissionsOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetGithubActionsPermissionsOrganizationOperation,
+			ID:   "actions/get-github-actions-permissions-organization",
+		}
+	)
+	params, err := decodeActionsGetGithubActionsPermissionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsOrganizationPermissions
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetGithubActionsPermissionsOrganizationOperation,
+			OperationSummary: "Get GitHub Actions permissions for an organization",
+			OperationID:      "actions/get-github-actions-permissions-organization",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetGithubActionsPermissionsOrganizationParams
+			Response = *ActionsOrganizationPermissions
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetGithubActionsPermissionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetGithubActionsPermissionsOrganization(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetGithubActionsPermissionsOrganization(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetGithubActionsPermissionsOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsGetGithubActionsPermissionsRepositoryRequest handles actions/get-github-actions-permissions-repository operation.
+//
+// Gets the GitHub Actions permissions policy for a repository, including whether GitHub Actions is
+// enabled and the actions and reusable workflows allowed to run in the repository.
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/permissions
+func (s *Server) handleActionsGetGithubActionsPermissionsRepositoryRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetGithubActionsPermissionsRepositoryOperation,
+			ID:   "actions/get-github-actions-permissions-repository",
+		}
+	)
+	params, err := decodeActionsGetGithubActionsPermissionsRepositoryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsRepositoryPermissions
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetGithubActionsPermissionsRepositoryOperation,
+			OperationSummary: "Get GitHub Actions permissions for a repository",
+			OperationID:      "actions/get-github-actions-permissions-repository",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetGithubActionsPermissionsRepositoryParams
+			Response = *ActionsRepositoryPermissions
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetGithubActionsPermissionsRepositoryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetGithubActionsPermissionsRepository(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetGithubActionsPermissionsRepository(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetGithubActionsPermissionsRepositoryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsGetJobForWorkflowRunRequest handles actions/get-job-for-workflow-run operation.
 //
 // Gets a specific job in a workflow run.
@@ -1804,6 +3204,574 @@ func (s *Server) handleActionsGetJobForWorkflowRunRequest(args [3]string, argsEs
 	}
 
 	if err := encodeActionsGetJobForWorkflowRunResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsGetOrgPublicKeyRequest handles actions/get-org-public-key operation.
+//
+// Gets your public key, which you need to encrypt secrets. You need to encrypt a secret before you can
+// create or update secrets.
+//
+// The authenticated user must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+// to use this endpoint.
+//
+// GET /orgs/{org}/actions/secrets/public-key
+func (s *Server) handleActionsGetOrgPublicKeyRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetOrgPublicKeyOperation,
+			ID:   "actions/get-org-public-key",
+		}
+	)
+	params, err := decodeActionsGetOrgPublicKeyParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsPublicKey
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetOrgPublicKeyOperation,
+			OperationSummary: "Get an organization public key",
+			OperationID:      "actions/get-org-public-key",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetOrgPublicKeyParams
+			Response = *ActionsPublicKey
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetOrgPublicKeyParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetOrgPublicKey(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetOrgPublicKey(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetOrgPublicKeyResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsGetOrgSecretRequest handles actions/get-org-secret operation.
+//
+// Gets a single organization secret without revealing its encrypted value.
+//
+// The authenticated user must have collaborator access to a repository to create, update, or read
+// secrets
+//
+// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+// to use this endpoint.
+//
+// GET /orgs/{org}/actions/secrets/{secret_name}
+func (s *Server) handleActionsGetOrgSecretRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetOrgSecretOperation,
+			ID:   "actions/get-org-secret",
+		}
+	)
+	params, err := decodeActionsGetOrgSecretParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *OrganizationActionsSecret
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetOrgSecretOperation,
+			OperationSummary: "Get an organization secret",
+			OperationID:      "actions/get-org-secret",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "secret_name",
+					In:   "path",
+				}: params.SecretName,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetOrgSecretParams
+			Response = *OrganizationActionsSecret
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetOrgSecretParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetOrgSecret(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetOrgSecret(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetOrgSecretResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsGetOrgVariableRequest handles actions/get-org-variable operation.
+//
+// Gets a specific variable in an organization.
+//
+// The authenticated user must have collaborator access to a repository to create, update, or read
+// variables.
+//
+// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+// to use this endpoint.
+//
+// GET /orgs/{org}/actions/variables/{name}
+func (s *Server) handleActionsGetOrgVariableRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetOrgVariableOperation,
+			ID:   "actions/get-org-variable",
+		}
+	)
+	params, err := decodeActionsGetOrgVariableParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *OrganizationActionsVariable
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetOrgVariableOperation,
+			OperationSummary: "Get an organization variable",
+			OperationID:      "actions/get-org-variable",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "name",
+					In:   "path",
+				}: params.Name,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetOrgVariableParams
+			Response = *OrganizationActionsVariable
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetOrgVariableParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetOrgVariable(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetOrgVariable(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetOrgVariableResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsGetRepoPublicKeyRequest handles actions/get-repo-public-key operation.
+//
+// Gets your public key, which you need to encrypt secrets. You need to encrypt a secret before you can
+// create or update secrets.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+// scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/secrets/public-key
+func (s *Server) handleActionsGetRepoPublicKeyRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetRepoPublicKeyOperation,
+			ID:   "actions/get-repo-public-key",
+		}
+	)
+	params, err := decodeActionsGetRepoPublicKeyParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsPublicKey
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetRepoPublicKeyOperation,
+			OperationSummary: "Get a repository public key",
+			OperationID:      "actions/get-repo-public-key",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetRepoPublicKeyParams
+			Response = *ActionsPublicKey
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetRepoPublicKeyParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetRepoPublicKey(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetRepoPublicKey(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetRepoPublicKeyResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsGetRepoSecretRequest handles actions/get-repo-secret operation.
+//
+// Gets a single repository secret without revealing its encrypted value.
+//
+// The authenticated user must have collaborator access to the repository to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/secrets/{secret_name}
+func (s *Server) handleActionsGetRepoSecretRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetRepoSecretOperation,
+			ID:   "actions/get-repo-secret",
+		}
+	)
+	params, err := decodeActionsGetRepoSecretParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsSecret
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetRepoSecretOperation,
+			OperationSummary: "Get a repository secret",
+			OperationID:      "actions/get-repo-secret",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "secret_name",
+					In:   "path",
+				}: params.SecretName,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetRepoSecretParams
+			Response = *ActionsSecret
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetRepoSecretParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetRepoSecret(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetRepoSecret(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetRepoSecretResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsGetRepoVariableRequest handles actions/get-repo-variable operation.
+//
+// Gets a specific variable in a repository.
+//
+// The authenticated user must have collaborator access to the repository to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/variables/{name}
+func (s *Server) handleActionsGetRepoVariableRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetRepoVariableOperation,
+			ID:   "actions/get-repo-variable",
+		}
+	)
+	params, err := decodeActionsGetRepoVariableParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsVariable
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetRepoVariableOperation,
+			OperationSummary: "Get a repository variable",
+			OperationID:      "actions/get-repo-variable",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "name",
+					In:   "path",
+				}: params.Name,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetRepoVariableParams
+			Response = *ActionsVariable
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetRepoVariableParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetRepoVariable(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetRepoVariable(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetRepoVariableResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -2664,6 +4632,606 @@ func (s *Server) handleActionsListJobsForWorkflowRunAttemptRequest(args [4]strin
 	}
 }
 
+// handleActionsListOrgSecretsRequest handles actions/list-org-secrets operation.
+//
+// Lists all secrets available in an organization without revealing their encrypted values.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint. If the repository is private, the `repo` scope is also required.
+//
+// GET /orgs/{org}/actions/secrets
+func (s *Server) handleActionsListOrgSecretsRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListOrgSecretsOperation,
+			ID:   "actions/list-org-secrets",
+		}
+	)
+	params, err := decodeActionsListOrgSecretsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsListOrgSecretsOKHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListOrgSecretsOperation,
+			OperationSummary: "List organization secrets",
+			OperationID:      "actions/list-org-secrets",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListOrgSecretsParams
+			Response = *ActionsListOrgSecretsOKHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListOrgSecretsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListOrgSecrets(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListOrgSecrets(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListOrgSecretsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsListOrgVariablesRequest handles actions/list-org-variables operation.
+//
+// Lists all organization variables.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// variables.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint. If the repository is private, the `repo` scope is also required.
+//
+// GET /orgs/{org}/actions/variables
+func (s *Server) handleActionsListOrgVariablesRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListOrgVariablesOperation,
+			ID:   "actions/list-org-variables",
+		}
+	)
+	params, err := decodeActionsListOrgVariablesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsListOrgVariablesOKHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListOrgVariablesOperation,
+			OperationSummary: "List organization variables",
+			OperationID:      "actions/list-org-variables",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListOrgVariablesParams
+			Response = *ActionsListOrgVariablesOKHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListOrgVariablesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListOrgVariables(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListOrgVariables(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListOrgVariablesResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsListRepoOrganizationSecretsRequest handles actions/list-repo-organization-secrets operation.
+//
+// Lists all organization secrets shared with a repository without revealing their encrypted values.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/organization-secrets
+func (s *Server) handleActionsListRepoOrganizationSecretsRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListRepoOrganizationSecretsOperation,
+			ID:   "actions/list-repo-organization-secrets",
+		}
+	)
+	params, err := decodeActionsListRepoOrganizationSecretsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsListRepoOrganizationSecretsOKHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListRepoOrganizationSecretsOperation,
+			OperationSummary: "List repository organization secrets",
+			OperationID:      "actions/list-repo-organization-secrets",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListRepoOrganizationSecretsParams
+			Response = *ActionsListRepoOrganizationSecretsOKHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListRepoOrganizationSecretsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListRepoOrganizationSecrets(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListRepoOrganizationSecrets(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListRepoOrganizationSecretsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsListRepoOrganizationVariablesRequest handles actions/list-repo-organization-variables operation.
+//
+// Lists all organization variables shared with a repository.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// variables.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/organization-variables
+func (s *Server) handleActionsListRepoOrganizationVariablesRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListRepoOrganizationVariablesOperation,
+			ID:   "actions/list-repo-organization-variables",
+		}
+	)
+	params, err := decodeActionsListRepoOrganizationVariablesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsListRepoOrganizationVariablesOKHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListRepoOrganizationVariablesOperation,
+			OperationSummary: "List repository organization variables",
+			OperationID:      "actions/list-repo-organization-variables",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListRepoOrganizationVariablesParams
+			Response = *ActionsListRepoOrganizationVariablesOKHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListRepoOrganizationVariablesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListRepoOrganizationVariables(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListRepoOrganizationVariables(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListRepoOrganizationVariablesResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsListRepoSecretsRequest handles actions/list-repo-secrets operation.
+//
+// Lists all secrets available in a repository without revealing their encrypted values.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/secrets
+func (s *Server) handleActionsListRepoSecretsRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListRepoSecretsOperation,
+			ID:   "actions/list-repo-secrets",
+		}
+	)
+	params, err := decodeActionsListRepoSecretsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsListRepoSecretsOKHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListRepoSecretsOperation,
+			OperationSummary: "List repository secrets",
+			OperationID:      "actions/list-repo-secrets",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListRepoSecretsParams
+			Response = *ActionsListRepoSecretsOKHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListRepoSecretsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListRepoSecrets(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListRepoSecrets(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListRepoSecretsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsListRepoVariablesRequest handles actions/list-repo-variables operation.
+//
+// Lists all repository variables.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// variables.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/variables
+func (s *Server) handleActionsListRepoVariablesRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListRepoVariablesOperation,
+			ID:   "actions/list-repo-variables",
+		}
+	)
+	params, err := decodeActionsListRepoVariablesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsListRepoVariablesOKHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListRepoVariablesOperation,
+			OperationSummary: "List repository variables",
+			OperationID:      "actions/list-repo-variables",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListRepoVariablesParams
+			Response = *ActionsListRepoVariablesOKHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListRepoVariablesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListRepoVariables(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListRepoVariables(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListRepoVariablesResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsListRepoWorkflowsRequest handles actions/list-repo-workflows operation.
 //
 // Lists the workflows in a repository.
@@ -2757,6 +5325,311 @@ func (s *Server) handleActionsListRepoWorkflowsRequest(args [2]string, argsEscap
 	}
 
 	if err := encodeActionsListRepoWorkflowsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsListSelectedReposForOrgSecretRequest handles actions/list-selected-repos-for-org-secret operation.
+//
+// Lists all repositories that have been selected when the `visibility` for repository access to a
+// secret is set to `selected`.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint. If the repository is private, the `repo` scope is also required.
+//
+// GET /orgs/{org}/actions/secrets/{secret_name}/repositories
+func (s *Server) handleActionsListSelectedReposForOrgSecretRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListSelectedReposForOrgSecretOperation,
+			ID:   "actions/list-selected-repos-for-org-secret",
+		}
+	)
+	params, err := decodeActionsListSelectedReposForOrgSecretParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsListSelectedReposForOrgSecretOK
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListSelectedReposForOrgSecretOperation,
+			OperationSummary: "List selected repositories for an organization secret",
+			OperationID:      "actions/list-selected-repos-for-org-secret",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "secret_name",
+					In:   "path",
+				}: params.SecretName,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListSelectedReposForOrgSecretParams
+			Response = *ActionsListSelectedReposForOrgSecretOK
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListSelectedReposForOrgSecretParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListSelectedReposForOrgSecret(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListSelectedReposForOrgSecret(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListSelectedReposForOrgSecretResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsListSelectedReposForOrgVariableRequest handles actions/list-selected-repos-for-org-variable operation.
+//
+// Lists all repositories that can access an organization variable that is available to selected
+// repositories.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// variables.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint. If the repository is private, the `repo` scope is also required.
+//
+// GET /orgs/{org}/actions/variables/{name}/repositories
+func (s *Server) handleActionsListSelectedReposForOrgVariableRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListSelectedReposForOrgVariableOperation,
+			ID:   "actions/list-selected-repos-for-org-variable",
+		}
+	)
+	params, err := decodeActionsListSelectedReposForOrgVariableParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ActionsListSelectedReposForOrgVariableRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListSelectedReposForOrgVariableOperation,
+			OperationSummary: "List selected repositories for an organization variable",
+			OperationID:      "actions/list-selected-repos-for-org-variable",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "name",
+					In:   "path",
+				}: params.Name,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListSelectedReposForOrgVariableParams
+			Response = ActionsListSelectedReposForOrgVariableRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListSelectedReposForOrgVariableParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListSelectedReposForOrgVariable(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListSelectedReposForOrgVariable(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListSelectedReposForOrgVariableResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsListSelectedRepositoriesEnabledGithubActionsOrganizationRequest handles actions/list-selected-repositories-enabled-github-actions-organization operation.
+//
+// Lists the selected repositories that are enabled for GitHub Actions in an organization. To use this
+// endpoint, the organization permission policy for `enabled_repositories` must be configured to
+// `selected`. For more information, see "[Set GitHub Actions permissions for an organization]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint.
+//
+// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+//
+// GET /orgs/{org}/actions/permissions/repositories
+func (s *Server) handleActionsListSelectedRepositoriesEnabledGithubActionsOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOperation,
+			ID:   "actions/list-selected-repositories-enabled-github-actions-organization",
+		}
+	)
+	params, err := decodeActionsListSelectedRepositoriesEnabledGithubActionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOperation,
+			OperationSummary: "List selected repositories enabled for GitHub Actions in an organization",
+			OperationID:      "actions/list-selected-repositories-enabled-github-actions-organization",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationParams
+			Response = *ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListSelectedRepositoriesEnabledGithubActionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListSelectedRepositoriesEnabledGithubActionsOrganization(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListSelectedRepositoriesEnabledGithubActionsOrganization(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListSelectedRepositoriesEnabledGithubActionsOrganizationResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -3489,6 +6362,207 @@ func (s *Server) handleActionsReRunWorkflowFailedJobsRequest(args [3]string, arg
 	}
 }
 
+// handleActionsRemoveSelectedRepoFromOrgSecretRequest handles actions/remove-selected-repo-from-org-secret operation.
+//
+// Removes a repository from an organization secret when the `visibility` for repository access is set
+// to `selected`. The visibility is set when you [Createor update an organization secret].
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint. If the repository is private, the `repo` scope is also required.
+//
+// DELETE /orgs/{org}/actions/secrets/{secret_name}/repositories/{repository_id}
+//
+// [Createor update an organization secret]: https://docs.github.com/rest/actions/secrets#create-or-update-an-organization-secret
+func (s *Server) handleActionsRemoveSelectedRepoFromOrgSecretRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsRemoveSelectedRepoFromOrgSecretOperation,
+			ID:   "actions/remove-selected-repo-from-org-secret",
+		}
+	)
+	params, err := decodeActionsRemoveSelectedRepoFromOrgSecretParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ActionsRemoveSelectedRepoFromOrgSecretRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsRemoveSelectedRepoFromOrgSecretOperation,
+			OperationSummary: "Remove selected repository from an organization secret",
+			OperationID:      "actions/remove-selected-repo-from-org-secret",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "secret_name",
+					In:   "path",
+				}: params.SecretName,
+				{
+					Name: "repository_id",
+					In:   "path",
+				}: params.RepositoryID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsRemoveSelectedRepoFromOrgSecretParams
+			Response = ActionsRemoveSelectedRepoFromOrgSecretRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsRemoveSelectedRepoFromOrgSecretParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsRemoveSelectedRepoFromOrgSecret(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsRemoveSelectedRepoFromOrgSecret(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsRemoveSelectedRepoFromOrgSecretResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsRemoveSelectedRepoFromOrgVariableRequest handles actions/remove-selected-repo-from-org-variable operation.
+//
+// Removes a repository from an organization variable that is available to selected repositories.
+// Organization variables that are available to selected repositories have their `visibility` field set
+// to `selected`.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// variables.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint. If the repository is private, the `repo` scope is also required.
+//
+// DELETE /orgs/{org}/actions/variables/{name}/repositories/{repository_id}
+func (s *Server) handleActionsRemoveSelectedRepoFromOrgVariableRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsRemoveSelectedRepoFromOrgVariableOperation,
+			ID:   "actions/remove-selected-repo-from-org-variable",
+		}
+	)
+	params, err := decodeActionsRemoveSelectedRepoFromOrgVariableParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ActionsRemoveSelectedRepoFromOrgVariableRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsRemoveSelectedRepoFromOrgVariableOperation,
+			OperationSummary: "Remove selected repository from an organization variable",
+			OperationID:      "actions/remove-selected-repo-from-org-variable",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "name",
+					In:   "path",
+				}: params.Name,
+				{
+					Name: "repository_id",
+					In:   "path",
+				}: params.RepositoryID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsRemoveSelectedRepoFromOrgVariableParams
+			Response = ActionsRemoveSelectedRepoFromOrgVariableRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsRemoveSelectedRepoFromOrgVariableParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsRemoveSelectedRepoFromOrgVariable(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsRemoveSelectedRepoFromOrgVariable(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsRemoveSelectedRepoFromOrgVariableResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationRequest handles actions/set-github-actions-default-workflow-permissions-organization operation.
 //
 // Sets the default workflow permissions granted to the `GITHUB_TOKEN` when running workflows in an
@@ -3696,6 +6770,766 @@ func (s *Server) handleActionsSetGithubActionsDefaultWorkflowPermissionsReposito
 	}
 
 	if err := encodeActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsSetGithubActionsPermissionsOrganizationRequest handles actions/set-github-actions-permissions-organization operation.
+//
+// Sets the GitHub Actions permissions policy for repositories and allowed actions and reusable
+// workflows in an organization.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint.
+//
+// PUT /orgs/{org}/actions/permissions
+func (s *Server) handleActionsSetGithubActionsPermissionsOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsSetGithubActionsPermissionsOrganizationOperation,
+			ID:   "actions/set-github-actions-permissions-organization",
+		}
+	)
+	params, err := decodeActionsSetGithubActionsPermissionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsSetGithubActionsPermissionsOrganizationRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *ActionsSetGithubActionsPermissionsOrganizationNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsSetGithubActionsPermissionsOrganizationOperation,
+			OperationSummary: "Set GitHub Actions permissions for an organization",
+			OperationID:      "actions/set-github-actions-permissions-organization",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsSetGithubActionsPermissionsOrganizationReq
+			Params   = ActionsSetGithubActionsPermissionsOrganizationParams
+			Response = *ActionsSetGithubActionsPermissionsOrganizationNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsSetGithubActionsPermissionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsSetGithubActionsPermissionsOrganization(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsSetGithubActionsPermissionsOrganization(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsSetGithubActionsPermissionsOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsSetGithubActionsPermissionsRepositoryRequest handles actions/set-github-actions-permissions-repository operation.
+//
+// Sets the GitHub Actions permissions policy for enabling GitHub Actions and allowed actions and
+// reusable workflows in the repository.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/actions/permissions
+func (s *Server) handleActionsSetGithubActionsPermissionsRepositoryRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsSetGithubActionsPermissionsRepositoryOperation,
+			ID:   "actions/set-github-actions-permissions-repository",
+		}
+	)
+	params, err := decodeActionsSetGithubActionsPermissionsRepositoryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsSetGithubActionsPermissionsRepositoryRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *ActionsSetGithubActionsPermissionsRepositoryNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsSetGithubActionsPermissionsRepositoryOperation,
+			OperationSummary: "Set GitHub Actions permissions for a repository",
+			OperationID:      "actions/set-github-actions-permissions-repository",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsSetGithubActionsPermissionsRepositoryReq
+			Params   = ActionsSetGithubActionsPermissionsRepositoryParams
+			Response = *ActionsSetGithubActionsPermissionsRepositoryNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsSetGithubActionsPermissionsRepositoryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsSetGithubActionsPermissionsRepository(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsSetGithubActionsPermissionsRepository(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsSetGithubActionsPermissionsRepositoryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsSetSelectedReposForOrgSecretRequest handles actions/set-selected-repos-for-org-secret operation.
+//
+// Replaces all repositories for an organization secret when the `visibility` for repository access is
+// set to `selected`. The visibility is set when you [Createor update an organization secret].
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint. If the repository is private, the `repo` scope is also required.
+//
+// PUT /orgs/{org}/actions/secrets/{secret_name}/repositories
+//
+// [Createor update an organization secret]: https://docs.github.com/rest/actions/secrets#create-or-update-an-organization-secret
+func (s *Server) handleActionsSetSelectedReposForOrgSecretRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsSetSelectedReposForOrgSecretOperation,
+			ID:   "actions/set-selected-repos-for-org-secret",
+		}
+	)
+	params, err := decodeActionsSetSelectedReposForOrgSecretParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsSetSelectedReposForOrgSecretRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *ActionsSetSelectedReposForOrgSecretNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsSetSelectedReposForOrgSecretOperation,
+			OperationSummary: "Set selected repositories for an organization secret",
+			OperationID:      "actions/set-selected-repos-for-org-secret",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "secret_name",
+					In:   "path",
+				}: params.SecretName,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsSetSelectedReposForOrgSecretReq
+			Params   = ActionsSetSelectedReposForOrgSecretParams
+			Response = *ActionsSetSelectedReposForOrgSecretNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsSetSelectedReposForOrgSecretParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsSetSelectedReposForOrgSecret(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsSetSelectedReposForOrgSecret(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsSetSelectedReposForOrgSecretResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsSetSelectedReposForOrgVariableRequest handles actions/set-selected-repos-for-org-variable operation.
+//
+// Replaces all repositories for an organization variable that is available to selected repositories.
+// Organization variables that are available to selected repositories have their `visibility` field set
+// to `selected`.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// variables.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint. If the repository is private, the `repo` scope is also required.
+//
+// PUT /orgs/{org}/actions/variables/{name}/repositories
+func (s *Server) handleActionsSetSelectedReposForOrgVariableRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsSetSelectedReposForOrgVariableOperation,
+			ID:   "actions/set-selected-repos-for-org-variable",
+		}
+	)
+	params, err := decodeActionsSetSelectedReposForOrgVariableParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsSetSelectedReposForOrgVariableRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ActionsSetSelectedReposForOrgVariableRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsSetSelectedReposForOrgVariableOperation,
+			OperationSummary: "Set selected repositories for an organization variable",
+			OperationID:      "actions/set-selected-repos-for-org-variable",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "name",
+					In:   "path",
+				}: params.Name,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsSetSelectedReposForOrgVariableReq
+			Params   = ActionsSetSelectedReposForOrgVariableParams
+			Response = ActionsSetSelectedReposForOrgVariableRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsSetSelectedReposForOrgVariableParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsSetSelectedReposForOrgVariable(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsSetSelectedReposForOrgVariable(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsSetSelectedReposForOrgVariableResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationRequest handles actions/set-selected-repositories-enabled-github-actions-organization operation.
+//
+// Replaces the list of selected repositories that are enabled for GitHub Actions in an organization.
+// To use this endpoint, the organization permission policy for `enabled_repositories` must be
+// configured to `selected`. For more information, see
+// "[Set GitHub Actions permissions for an organization]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint.
+//
+// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+//
+// PUT /orgs/{org}/actions/permissions/repositories
+func (s *Server) handleActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationOperation,
+			ID:   "actions/set-selected-repositories-enabled-github-actions-organization",
+		}
+	)
+	params, err := decodeActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationOperation,
+			OperationSummary: "Set selected repositories enabled for GitHub Actions in an organization",
+			OperationID:      "actions/set-selected-repositories-enabled-github-actions-organization",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationReq
+			Params   = ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationParams
+			Response = *ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsSetSelectedRepositoriesEnabledGithubActionsOrganization(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsSetSelectedRepositoriesEnabledGithubActionsOrganization(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsUpdateOrgVariableRequest handles actions/update-org-variable operation.
+//
+// Updates an organization variable that you can reference in a GitHub Actions workflow.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// variables.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint. If the repository is private, the `repo` scope is also required.
+//
+// PATCH /orgs/{org}/actions/variables/{name}
+func (s *Server) handleActionsUpdateOrgVariableRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsUpdateOrgVariableOperation,
+			ID:   "actions/update-org-variable",
+		}
+	)
+	params, err := decodeActionsUpdateOrgVariableParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsUpdateOrgVariableRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *ActionsUpdateOrgVariableNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsUpdateOrgVariableOperation,
+			OperationSummary: "Update an organization variable",
+			OperationID:      "actions/update-org-variable",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "name",
+					In:   "path",
+				}: params.Name,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsUpdateOrgVariableReq
+			Params   = ActionsUpdateOrgVariableParams
+			Response = *ActionsUpdateOrgVariableNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsUpdateOrgVariableParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsUpdateOrgVariable(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsUpdateOrgVariable(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsUpdateOrgVariableResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsUpdateRepoVariableRequest handles actions/update-repo-variable operation.
+//
+// Updates a repository variable that you can reference in a GitHub Actions workflow.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// variables.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PATCH /repos/{owner}/{repo}/actions/variables/{name}
+func (s *Server) handleActionsUpdateRepoVariableRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsUpdateRepoVariableOperation,
+			ID:   "actions/update-repo-variable",
+		}
+	)
+	params, err := decodeActionsUpdateRepoVariableParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsUpdateRepoVariableRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *ActionsUpdateRepoVariableNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsUpdateRepoVariableOperation,
+			OperationSummary: "Update a repository variable",
+			OperationID:      "actions/update-repo-variable",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "name",
+					In:   "path",
+				}: params.Name,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsUpdateRepoVariableReq
+			Params   = ActionsUpdateRepoVariableParams
+			Response = *ActionsUpdateRepoVariableNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsUpdateRepoVariableParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsUpdateRepoVariable(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsUpdateRepoVariable(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsUpdateRepoVariableResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

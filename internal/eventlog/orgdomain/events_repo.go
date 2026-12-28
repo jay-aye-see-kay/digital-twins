@@ -444,6 +444,7 @@ func (p RepoDeleted) apply(d *Domain, _ eventlog.Event) {
 	}
 	r := d.repos[fold(p.Repo)]
 	delete(d.repos, fold(p.Repo))
+	d.forgetSelected(r)
 	if r.ownerIsOrg {
 		for k, inst := range d.installations {
 			if strings.HasPrefix(k, fold(r.owner)+"/") {

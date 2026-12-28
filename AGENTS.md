@@ -172,6 +172,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [domain-deployments](docs/domain-deployments.md): deployments and their statuses, what a deployment verifies, inactive deployments
 - [domain-releases](docs/domain-releases.md): releases, their tags, drafts, the latest
 - [actions](docs/actions.md): workflow runs, jobs and workflow files: what is built, and the design of the rest
+- [actions-config](docs/actions-config.md): Actions' configuration over REST: variables, the `vars` context, secrets, whether Actions is on
 - [actions-runner](docs/actions-runner.md): who runs a job's steps: the decision, and the runner beside the twin
 - [buildkite](docs/buildkite.md): a second twin, of Buildkite: what is built, and the design of the rest
 - [npm](docs/npm.md): a third twin, of npm's own registry: what is built, and the design of the rest

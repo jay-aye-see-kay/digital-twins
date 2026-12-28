@@ -336,16 +336,36 @@ func theOrganisations() *story.World {
 	do("hooked[bot]", orgdomain.AppWebhookConfigured{App: "hooked", Secret: new("s3cret")})
 	do("alice", orgdomain.AppWebhookChanged{App: "hooked", Active: new(false), Events: events})
 	do("alice", orgdomain.WorkflowPermissionsSet{Repo: repo, Approve: new(false)})
+	actionsConfiguration(do, repo)
 	do(orgdomain.HarnessActor, orgdomain.WorkflowRunsSet{Repo: repo})
 	// A run that nobody could start, as nothing says what its check is called.
 	w.Do(orgdomain.HarnessActor, orgdomain.WorkflowRunsSet{Repo: repo, Start: true})
 	w.Wait(orgdomain.SetupTime)
-	w.Repo(repo).By("alice").Branch("main").Push(story.Commit("CI").File(".github/workflows/ci.yml", "on: push\njobs: {odd: {name: \"${{ vars.X }}\", runs-on: x, steps: [{run: make}]}}\n"))
+	w.Repo(repo).By("alice").Branch("main").Push(story.Commit("CI").File(".github/workflows/ci.yml", "on: push\njobs: {odd: {name: \"${{ github.triggering_actor }}\", runs-on: x, steps: [{run: make}]}}\n"))
 	w.Do(orgdomain.HarnessActor, orgdomain.WorkflowRunsDismissed{Repo: repo})
 	return w
 }
 
 // gitsPushes has git bring files with a branch it makes, and with one that it moves.
+// actionsConfiguration is the configuration of Actions (docs/actions-config.md), which
+// none of the narrow systems reads.
+func actionsConfiguration(do func(string, eventlog.Payload), repo string) {
+	do("alice", orgdomain.ActionsVariableCreated{Org: "acme", Name: "TIER", Value: "1", Visibility: orgdomain.ActionsVisibilitySelected})
+	do("alice", orgdomain.ActionsVariableRepositoryAdded{Org: "acme", Name: "TIER", Repo: repo})
+	do("alice", orgdomain.ActionsVariableRepositoryRemoved{Org: "acme", Name: "TIER", Repo: repo})
+	do("alice", orgdomain.ActionsVariableUpdated{Org: "acme", Name: "TIER", Value: new("2")})
+	do("alice", orgdomain.ActionsVariableDeleted{Org: "acme", Name: "TIER"})
+	do("alice", orgdomain.ActionsSecretSet{Org: "acme", Name: "NPM_TOKEN", Value: "npm_1", Visibility: orgdomain.ActionsVisibilitySelected})
+	do("alice", orgdomain.ActionsSecretRepositoryAdded{Org: "acme", Name: "NPM_TOKEN", Repo: repo})
+	do("alice", orgdomain.ActionsSecretRepositoryRemoved{Org: "acme", Name: "NPM_TOKEN", Repo: repo})
+	do("alice", orgdomain.ActionsSecretRepositoriesSet{Org: "acme", Name: "NPM_TOKEN", Repositories: []string{repo}})
+	do("alice", orgdomain.ActionsSecretDeleted{Org: "acme", Name: "NPM_TOKEN"})
+	do("alice", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: orgdomain.ActionsReposSelected})
+	do("alice", orgdomain.ActionsRepositoryEnabled{Org: "acme", Repo: repo})
+	do("alice", orgdomain.ActionsRepositoryDisabled{Org: "acme", Repo: repo})
+	do("alice", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: orgdomain.ActionsReposAll})
+}
+
 func gitsPushes() *story.World {
 	w, api, _ := askedWorld(prdomain.ProtectionRule{})
 	by := gitmodel.Signature{Name: "Bob", Email: "bob@example.com", When: w.Now()}

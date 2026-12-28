@@ -10,6 +10,38 @@ import (
 
 // Handler handles operations described by OpenAPI v3 specification.
 type Handler interface {
+	// ActionsAddSelectedRepoToOrgSecret implements actions/add-selected-repo-to-org-secret operation.
+	//
+	// Adds a repository to an organization secret when the `visibility` for repository access is set to
+	// `selected`. For more information about setting the visibility, see
+	// [Create orupdate an organization secret].
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// secrets.
+	//
+	// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+	// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+	// scope to use this endpoint.
+	//
+	// [Create orupdate an organization secret]: https://docs.github.com/rest/actions/secrets#create-or-update-an-organization-secret
+	//
+	// PUT /orgs/{org}/actions/secrets/{secret_name}/repositories/{repository_id}
+	ActionsAddSelectedRepoToOrgSecret(ctx context.Context, params ActionsAddSelectedRepoToOrgSecretParams) (ActionsAddSelectedRepoToOrgSecretRes, error)
+	// ActionsAddSelectedRepoToOrgVariable implements actions/add-selected-repo-to-org-variable operation.
+	//
+	// Adds a repository to an organization variable that is available to selected repositories.
+	// Organization variables that are available to selected repositories have their `visibility` field set
+	// to `selected`.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// secrets.
+	//
+	// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+	// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+	// scope to use this endpoint.
+	//
+	// PUT /orgs/{org}/actions/variables/{name}/repositories/{repository_id}
+	ActionsAddSelectedRepoToOrgVariable(ctx context.Context, params ActionsAddSelectedRepoToOrgVariableParams) (ActionsAddSelectedRepoToOrgVariableRes, error)
 	// ActionsCancelWorkflowRun implements actions/cancel-workflow-run operation.
 	//
 	// Cancels a workflow run using its `id`.
@@ -18,6 +50,62 @@ type Handler interface {
 	//
 	// POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel
 	ActionsCancelWorkflowRun(ctx context.Context, params ActionsCancelWorkflowRunParams) (ActionsCancelWorkflowRunRes, error)
+	// ActionsCreateOrUpdateOrgSecret implements actions/create-or-update-org-secret operation.
+	//
+	// Creates or updates an organization secret with an encrypted value. Encrypt your secret using
+	// [LibSodium]. For more information, see "[Encrypting secrets for the REST API]."
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// secrets.
+	//
+	// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+	// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+	// to use this endpoint.
+	//
+	// [LibSodium]: https://libsodium.gitbook.io/doc/bindings_for_other_languages
+	// [Encrypting secrets for the REST API]: https://docs.github.com/rest/guides/encrypting-secrets-for-the-rest-api
+	//
+	// PUT /orgs/{org}/actions/secrets/{secret_name}
+	ActionsCreateOrUpdateOrgSecret(ctx context.Context, req *ActionsCreateOrUpdateOrgSecretReq, params ActionsCreateOrUpdateOrgSecretParams) (ActionsCreateOrUpdateOrgSecretRes, error)
+	// ActionsCreateOrUpdateRepoSecret implements actions/create-or-update-repo-secret operation.
+	//
+	// Creates or updates a repository secret with an encrypted value. Encrypt your secret using
+	// [LibSodium]. For more information, see "[Encrypting secrets for the REST API]."
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// secrets.
+	//
+	// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// [LibSodium]: https://libsodium.gitbook.io/doc/bindings_for_other_languages
+	// [Encrypting secrets for the REST API]: https://docs.github.com/rest/guides/encrypting-secrets-for-the-rest-api
+	//
+	// PUT /repos/{owner}/{repo}/actions/secrets/{secret_name}
+	ActionsCreateOrUpdateRepoSecret(ctx context.Context, req *ActionsCreateOrUpdateRepoSecretReq, params ActionsCreateOrUpdateRepoSecretParams) (ActionsCreateOrUpdateRepoSecretRes, error)
+	// ActionsCreateOrgVariable implements actions/create-org-variable operation.
+	//
+	// Creates an organization variable that you can reference in a GitHub Actions workflow.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// variables.
+	//
+	// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+	// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+	// to use this endpoint.
+	//
+	// POST /orgs/{org}/actions/variables
+	ActionsCreateOrgVariable(ctx context.Context, req *ActionsCreateOrgVariableReq, params ActionsCreateOrgVariableParams) error
+	// ActionsCreateRepoVariable implements actions/create-repo-variable operation.
+	//
+	// Creates a repository variable that you can reference in a GitHub Actions workflow.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// variables.
+	//
+	// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// POST /repos/{owner}/{repo}/actions/variables
+	ActionsCreateRepoVariable(ctx context.Context, req *ActionsCreateRepoVariableReq, params ActionsCreateRepoVariableParams) error
 	// ActionsCreateWorkflowDispatch implements actions/create-workflow-dispatch operation.
 	//
 	// You can use this endpoint to manually trigger a GitHub Actions workflow run. You can replace
@@ -41,6 +129,54 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id}
 	ActionsDeleteArtifact(ctx context.Context, params ActionsDeleteArtifactParams) error
+	// ActionsDeleteOrgSecret implements actions/delete-org-secret operation.
+	//
+	// Deletes a secret in an organization using the secret name.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// secrets.
+	//
+	// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+	// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+	// to use this endpoint.
+	//
+	// DELETE /orgs/{org}/actions/secrets/{secret_name}
+	ActionsDeleteOrgSecret(ctx context.Context, params ActionsDeleteOrgSecretParams) error
+	// ActionsDeleteOrgVariable implements actions/delete-org-variable operation.
+	//
+	// Deletes an organization variable using the variable name.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// variables.
+	//
+	// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+	// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+	// to use this endpoint.
+	//
+	// DELETE /orgs/{org}/actions/variables/{name}
+	ActionsDeleteOrgVariable(ctx context.Context, params ActionsDeleteOrgVariableParams) error
+	// ActionsDeleteRepoSecret implements actions/delete-repo-secret operation.
+	//
+	// Deletes a secret in a repository using the secret name.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// secrets.
+	//
+	// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// DELETE /repos/{owner}/{repo}/actions/secrets/{secret_name}
+	ActionsDeleteRepoSecret(ctx context.Context, params ActionsDeleteRepoSecretParams) error
+	// ActionsDeleteRepoVariable implements actions/delete-repo-variable operation.
+	//
+	// Deletes a repository variable using the variable name.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// variables.
+	//
+	// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// DELETE /repos/{owner}/{repo}/actions/variables/{name}
+	ActionsDeleteRepoVariable(ctx context.Context, params ActionsDeleteRepoVariableParams) error
 	// ActionsDeleteWorkflowRun implements actions/delete-workflow-run operation.
 	//
 	// Deletes a specific workflow run.
@@ -60,6 +196,19 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/actions/runs/{run_id}/logs
 	ActionsDeleteWorkflowRunLogs(ctx context.Context, params ActionsDeleteWorkflowRunLogsParams) (ActionsDeleteWorkflowRunLogsRes, error)
+	// ActionsDisableSelectedRepositoryGithubActionsOrganization implements actions/disable-selected-repository-github-actions-organization operation.
+	//
+	// Removes a repository from the list of selected repositories that are enabled for GitHub Actions in
+	// an organization. To use this endpoint, the organization permission policy for `enabled_repositories`
+	// must be configured to `selected`. For more information, see
+	// "[Set GitHub Actions permissions for an organization]."
+	//
+	// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+	//
+	// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+	//
+	// DELETE /orgs/{org}/actions/permissions/repositories/{repository_id}
+	ActionsDisableSelectedRepositoryGithubActionsOrganization(ctx context.Context, params ActionsDisableSelectedRepositoryGithubActionsOrganizationParams) error
 	// ActionsDisableWorkflow implements actions/disable-workflow operation.
 	//
 	// Disables a workflow and sets the `state` of the workflow to `disabled_manually`. You can replace
@@ -134,6 +283,19 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/logs
 	ActionsDownloadWorkflowRunLogs(ctx context.Context, params ActionsDownloadWorkflowRunLogsParams) (*ActionsDownloadWorkflowRunLogsFound, error)
+	// ActionsEnableSelectedRepositoryGithubActionsOrganization implements actions/enable-selected-repository-github-actions-organization operation.
+	//
+	// Adds a repository to the list of selected repositories that are enabled for GitHub Actions in an
+	// organization. To use this endpoint, the organization permission policy for `enabled_repositories`
+	// must be must be configured to `selected`. For more information, see
+	// "[Set GitHub Actions permissions for an organization]."
+	//
+	// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+	//
+	// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+	//
+	// PUT /orgs/{org}/actions/permissions/repositories/{repository_id}
+	ActionsEnableSelectedRepositoryGithubActionsOrganization(ctx context.Context, params ActionsEnableSelectedRepositoryGithubActionsOrganizationParams) error
 	// ActionsEnableWorkflow implements actions/enable-workflow operation.
 	//
 	// Enables a workflow and sets the `state` of the workflow to `active`. You can replace `workflow_id`
@@ -211,6 +373,24 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/permissions/workflow
 	ActionsGetGithubActionsDefaultWorkflowPermissionsRepository(ctx context.Context, params ActionsGetGithubActionsDefaultWorkflowPermissionsRepositoryParams) (*ActionsGetDefaultWorkflowPermissions, error)
+	// ActionsGetGithubActionsPermissionsOrganization implements actions/get-github-actions-permissions-organization operation.
+	//
+	// Gets the GitHub Actions permissions policy for repositories and allowed actions and reusable
+	// workflows in an organization.
+	//
+	// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+	//
+	// GET /orgs/{org}/actions/permissions
+	ActionsGetGithubActionsPermissionsOrganization(ctx context.Context, params ActionsGetGithubActionsPermissionsOrganizationParams) (*ActionsOrganizationPermissions, error)
+	// ActionsGetGithubActionsPermissionsRepository implements actions/get-github-actions-permissions-repository operation.
+	//
+	// Gets the GitHub Actions permissions policy for a repository, including whether GitHub Actions is
+	// enabled and the actions and reusable workflows allowed to run in the repository.
+	//
+	// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/permissions
+	ActionsGetGithubActionsPermissionsRepository(ctx context.Context, params ActionsGetGithubActionsPermissionsRepositoryParams) (*ActionsRepositoryPermissions, error)
 	// ActionsGetJobForWorkflowRun implements actions/get-job-for-workflow-run operation.
 	//
 	// Gets a specific job in a workflow run.
@@ -222,6 +402,78 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/jobs/{job_id}
 	ActionsGetJobForWorkflowRun(ctx context.Context, params ActionsGetJobForWorkflowRunParams) (*Job, error)
+	// ActionsGetOrgPublicKey implements actions/get-org-public-key operation.
+	//
+	// Gets your public key, which you need to encrypt secrets. You need to encrypt a secret before you can
+	// create or update secrets.
+	//
+	// The authenticated user must have collaborator access to a repository to create, update, or read
+	// secrets.
+	//
+	// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+	// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+	// to use this endpoint.
+	//
+	// GET /orgs/{org}/actions/secrets/public-key
+	ActionsGetOrgPublicKey(ctx context.Context, params ActionsGetOrgPublicKeyParams) (*ActionsPublicKey, error)
+	// ActionsGetOrgSecret implements actions/get-org-secret operation.
+	//
+	// Gets a single organization secret without revealing its encrypted value.
+	//
+	// The authenticated user must have collaborator access to a repository to create, update, or read
+	// secrets
+	//
+	// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+	// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+	// to use this endpoint.
+	//
+	// GET /orgs/{org}/actions/secrets/{secret_name}
+	ActionsGetOrgSecret(ctx context.Context, params ActionsGetOrgSecretParams) (*OrganizationActionsSecret, error)
+	// ActionsGetOrgVariable implements actions/get-org-variable operation.
+	//
+	// Gets a specific variable in an organization.
+	//
+	// The authenticated user must have collaborator access to a repository to create, update, or read
+	// variables.
+	//
+	// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+	// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+	// to use this endpoint.
+	//
+	// GET /orgs/{org}/actions/variables/{name}
+	ActionsGetOrgVariable(ctx context.Context, params ActionsGetOrgVariableParams) (*OrganizationActionsVariable, error)
+	// ActionsGetRepoPublicKey implements actions/get-repo-public-key operation.
+	//
+	// Gets your public key, which you need to encrypt secrets. You need to encrypt a secret before you can
+	// create or update secrets.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+	// scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/secrets/public-key
+	ActionsGetRepoPublicKey(ctx context.Context, params ActionsGetRepoPublicKeyParams) (*ActionsPublicKey, error)
+	// ActionsGetRepoSecret implements actions/get-repo-secret operation.
+	//
+	// Gets a single repository secret without revealing its encrypted value.
+	//
+	// The authenticated user must have collaborator access to the repository to use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/secrets/{secret_name}
+	ActionsGetRepoSecret(ctx context.Context, params ActionsGetRepoSecretParams) (*ActionsSecret, error)
+	// ActionsGetRepoVariable implements actions/get-repo-variable operation.
+	//
+	// Gets a specific variable in a repository.
+	//
+	// The authenticated user must have collaborator access to the repository to use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/variables/{name}
+	ActionsGetRepoVariable(ctx context.Context, params ActionsGetRepoVariableParams) (*ActionsVariable, error)
 	// ActionsGetWorkflow implements actions/get-workflow operation.
 	//
 	// Gets a specific workflow. You can replace `workflow_id` with the workflow file name. For example,
@@ -326,6 +578,74 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs
 	ActionsListJobsForWorkflowRunAttempt(ctx context.Context, params ActionsListJobsForWorkflowRunAttemptParams) (ActionsListJobsForWorkflowRunAttemptRes, error)
+	// ActionsListOrgSecrets implements actions/list-org-secrets operation.
+	//
+	// Lists all secrets available in an organization without revealing their encrypted values.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// secrets.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+	// endpoint. If the repository is private, the `repo` scope is also required.
+	//
+	// GET /orgs/{org}/actions/secrets
+	ActionsListOrgSecrets(ctx context.Context, params ActionsListOrgSecretsParams) (*ActionsListOrgSecretsOKHeaders, error)
+	// ActionsListOrgVariables implements actions/list-org-variables operation.
+	//
+	// Lists all organization variables.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// variables.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+	// endpoint. If the repository is private, the `repo` scope is also required.
+	//
+	// GET /orgs/{org}/actions/variables
+	ActionsListOrgVariables(ctx context.Context, params ActionsListOrgVariablesParams) (*ActionsListOrgVariablesOKHeaders, error)
+	// ActionsListRepoOrganizationSecrets implements actions/list-repo-organization-secrets operation.
+	//
+	// Lists all organization secrets shared with a repository without revealing their encrypted values.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// secrets.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/organization-secrets
+	ActionsListRepoOrganizationSecrets(ctx context.Context, params ActionsListRepoOrganizationSecretsParams) (*ActionsListRepoOrganizationSecretsOKHeaders, error)
+	// ActionsListRepoOrganizationVariables implements actions/list-repo-organization-variables operation.
+	//
+	// Lists all organization variables shared with a repository.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// variables.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/organization-variables
+	ActionsListRepoOrganizationVariables(ctx context.Context, params ActionsListRepoOrganizationVariablesParams) (*ActionsListRepoOrganizationVariablesOKHeaders, error)
+	// ActionsListRepoSecrets implements actions/list-repo-secrets operation.
+	//
+	// Lists all secrets available in a repository without revealing their encrypted values.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// secrets.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/secrets
+	ActionsListRepoSecrets(ctx context.Context, params ActionsListRepoSecretsParams) (*ActionsListRepoSecretsOKHeaders, error)
+	// ActionsListRepoVariables implements actions/list-repo-variables operation.
+	//
+	// Lists all repository variables.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// variables.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/variables
+	ActionsListRepoVariables(ctx context.Context, params ActionsListRepoVariablesParams) (*ActionsListRepoVariablesOKHeaders, error)
 	// ActionsListRepoWorkflows implements actions/list-repo-workflows operation.
 	//
 	// Lists the workflows in a repository.
@@ -337,6 +657,45 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/workflows
 	ActionsListRepoWorkflows(ctx context.Context, params ActionsListRepoWorkflowsParams) (*ActionsListRepoWorkflowsOKHeaders, error)
+	// ActionsListSelectedReposForOrgSecret implements actions/list-selected-repos-for-org-secret operation.
+	//
+	// Lists all repositories that have been selected when the `visibility` for repository access to a
+	// secret is set to `selected`.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// secrets.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+	// endpoint. If the repository is private, the `repo` scope is also required.
+	//
+	// GET /orgs/{org}/actions/secrets/{secret_name}/repositories
+	ActionsListSelectedReposForOrgSecret(ctx context.Context, params ActionsListSelectedReposForOrgSecretParams) (*ActionsListSelectedReposForOrgSecretOK, error)
+	// ActionsListSelectedReposForOrgVariable implements actions/list-selected-repos-for-org-variable operation.
+	//
+	// Lists all repositories that can access an organization variable that is available to selected
+	// repositories.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// variables.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+	// endpoint. If the repository is private, the `repo` scope is also required.
+	//
+	// GET /orgs/{org}/actions/variables/{name}/repositories
+	ActionsListSelectedReposForOrgVariable(ctx context.Context, params ActionsListSelectedReposForOrgVariableParams) (ActionsListSelectedReposForOrgVariableRes, error)
+	// ActionsListSelectedRepositoriesEnabledGithubActionsOrganization implements actions/list-selected-repositories-enabled-github-actions-organization operation.
+	//
+	// Lists the selected repositories that are enabled for GitHub Actions in an organization. To use this
+	// endpoint, the organization permission policy for `enabled_repositories` must be configured to
+	// `selected`. For more information, see "[Set GitHub Actions permissions for an organization]."
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+	// endpoint.
+	//
+	// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+	//
+	// GET /orgs/{org}/actions/permissions/repositories
+	ActionsListSelectedRepositoriesEnabledGithubActionsOrganization(ctx context.Context, params ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationParams) (*ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK, error)
 	// ActionsListWorkflowRunArtifacts implements actions/list-workflow-run-artifacts operation.
 	//
 	// Lists artifacts for a workflow run.
@@ -408,6 +767,35 @@ type Handler interface {
 	//
 	// POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs
 	ActionsReRunWorkflowFailedJobs(ctx context.Context, req OptNilActionsReRunWorkflowFailedJobsReq, params ActionsReRunWorkflowFailedJobsParams) error
+	// ActionsRemoveSelectedRepoFromOrgSecret implements actions/remove-selected-repo-from-org-secret operation.
+	//
+	// Removes a repository from an organization secret when the `visibility` for repository access is set
+	// to `selected`. The visibility is set when you [Createor update an organization secret].
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// secrets.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+	// endpoint. If the repository is private, the `repo` scope is also required.
+	//
+	// [Createor update an organization secret]: https://docs.github.com/rest/actions/secrets#create-or-update-an-organization-secret
+	//
+	// DELETE /orgs/{org}/actions/secrets/{secret_name}/repositories/{repository_id}
+	ActionsRemoveSelectedRepoFromOrgSecret(ctx context.Context, params ActionsRemoveSelectedRepoFromOrgSecretParams) (ActionsRemoveSelectedRepoFromOrgSecretRes, error)
+	// ActionsRemoveSelectedRepoFromOrgVariable implements actions/remove-selected-repo-from-org-variable operation.
+	//
+	// Removes a repository from an organization variable that is available to selected repositories.
+	// Organization variables that are available to selected repositories have their `visibility` field set
+	// to `selected`.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// variables.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+	// endpoint. If the repository is private, the `repo` scope is also required.
+	//
+	// DELETE /orgs/{org}/actions/variables/{name}/repositories/{repository_id}
+	ActionsRemoveSelectedRepoFromOrgVariable(ctx context.Context, params ActionsRemoveSelectedRepoFromOrgVariableParams) (ActionsRemoveSelectedRepoFromOrgVariableRes, error)
 	// ActionsSetGithubActionsDefaultWorkflowPermissionsOrganization implements actions/set-github-actions-default-workflow-permissions-organization operation.
 	//
 	// Sets the default workflow permissions granted to the `GITHUB_TOKEN` when running workflows in an
@@ -433,6 +821,91 @@ type Handler interface {
 	//
 	// PUT /repos/{owner}/{repo}/actions/permissions/workflow
 	ActionsSetGithubActionsDefaultWorkflowPermissionsRepository(ctx context.Context, req *ActionsSetDefaultWorkflowPermissions, params ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryParams) (ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes, error)
+	// ActionsSetGithubActionsPermissionsOrganization implements actions/set-github-actions-permissions-organization operation.
+	//
+	// Sets the GitHub Actions permissions policy for repositories and allowed actions and reusable
+	// workflows in an organization.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+	// endpoint.
+	//
+	// PUT /orgs/{org}/actions/permissions
+	ActionsSetGithubActionsPermissionsOrganization(ctx context.Context, req *ActionsSetGithubActionsPermissionsOrganizationReq, params ActionsSetGithubActionsPermissionsOrganizationParams) error
+	// ActionsSetGithubActionsPermissionsRepository implements actions/set-github-actions-permissions-repository operation.
+	//
+	// Sets the GitHub Actions permissions policy for enabling GitHub Actions and allowed actions and
+	// reusable workflows in the repository.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// PUT /repos/{owner}/{repo}/actions/permissions
+	ActionsSetGithubActionsPermissionsRepository(ctx context.Context, req *ActionsSetGithubActionsPermissionsRepositoryReq, params ActionsSetGithubActionsPermissionsRepositoryParams) error
+	// ActionsSetSelectedReposForOrgSecret implements actions/set-selected-repos-for-org-secret operation.
+	//
+	// Replaces all repositories for an organization secret when the `visibility` for repository access is
+	// set to `selected`. The visibility is set when you [Createor update an organization secret].
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// secrets.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+	// endpoint. If the repository is private, the `repo` scope is also required.
+	//
+	// [Createor update an organization secret]: https://docs.github.com/rest/actions/secrets#create-or-update-an-organization-secret
+	//
+	// PUT /orgs/{org}/actions/secrets/{secret_name}/repositories
+	ActionsSetSelectedReposForOrgSecret(ctx context.Context, req *ActionsSetSelectedReposForOrgSecretReq, params ActionsSetSelectedReposForOrgSecretParams) error
+	// ActionsSetSelectedReposForOrgVariable implements actions/set-selected-repos-for-org-variable operation.
+	//
+	// Replaces all repositories for an organization variable that is available to selected repositories.
+	// Organization variables that are available to selected repositories have their `visibility` field set
+	// to `selected`.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// variables.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+	// endpoint. If the repository is private, the `repo` scope is also required.
+	//
+	// PUT /orgs/{org}/actions/variables/{name}/repositories
+	ActionsSetSelectedReposForOrgVariable(ctx context.Context, req *ActionsSetSelectedReposForOrgVariableReq, params ActionsSetSelectedReposForOrgVariableParams) (ActionsSetSelectedReposForOrgVariableRes, error)
+	// ActionsSetSelectedRepositoriesEnabledGithubActionsOrganization implements actions/set-selected-repositories-enabled-github-actions-organization operation.
+	//
+	// Replaces the list of selected repositories that are enabled for GitHub Actions in an organization.
+	// To use this endpoint, the organization permission policy for `enabled_repositories` must be
+	// configured to `selected`. For more information, see
+	// "[Set GitHub Actions permissions for an organization]."
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+	// endpoint.
+	//
+	// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+	//
+	// PUT /orgs/{org}/actions/permissions/repositories
+	ActionsSetSelectedRepositoriesEnabledGithubActionsOrganization(ctx context.Context, req *ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationReq, params ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationParams) error
+	// ActionsUpdateOrgVariable implements actions/update-org-variable operation.
+	//
+	// Updates an organization variable that you can reference in a GitHub Actions workflow.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// variables.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+	// endpoint. If the repository is private, the `repo` scope is also required.
+	//
+	// PATCH /orgs/{org}/actions/variables/{name}
+	ActionsUpdateOrgVariable(ctx context.Context, req *ActionsUpdateOrgVariableReq, params ActionsUpdateOrgVariableParams) error
+	// ActionsUpdateRepoVariable implements actions/update-repo-variable operation.
+	//
+	// Updates a repository variable that you can reference in a GitHub Actions workflow.
+	//
+	// Authenticated users must have collaborator access to a repository to create, update, or read
+	// variables.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// PATCH /repos/{owner}/{repo}/actions/variables/{name}
+	ActionsUpdateRepoVariable(ctx context.Context, req *ActionsUpdateRepoVariableReq, params ActionsUpdateRepoVariableParams) error
 	// ActivityCheckRepoIsStarredByAuthenticatedUser implements activity/check-repo-is-starred-by-authenticated-user operation.
 	//
 	// Whether the authenticated user has starred the repository.

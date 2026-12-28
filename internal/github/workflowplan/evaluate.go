@@ -249,7 +249,7 @@ func (e *evaluator) star(n *node) result {
 			for _, f := range v.object.fields {
 				items = append(items, f.Value.at(left))
 			}
-			if v.object.rest != nil {
+			if v.object.rest != nil && !v.object.rest.known() { // one that is known is of no property that is there
 				items = append(items, v.object.rest.at(left))
 			}
 		case "", kindLater:
