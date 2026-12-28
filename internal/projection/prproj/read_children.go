@@ -1633,6 +1633,8 @@ func (rc Reaction) NodeID() string {
 		on = ids.OnReviewComment
 	case prdomain.OnCommitComment:
 		on = ids.OnCommitComment
+	case prdomain.OnRelease:
+		on = ids.OnRelease
 	}
 	subject := rc.SubjectID
 	if rc.Subject == prdomain.OnIssue {

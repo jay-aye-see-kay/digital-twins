@@ -960,7 +960,12 @@ in     read   repos/get-deployment-status  GET /repos/{owner}/{repo}/deployments
 ### repos/repos
 in     write  repos/create-dispatch-event  POST /repos/{owner}/{repo}/dispatches
 
-## Milestone 10: Releases (13 in, 0 out, 0 later)
+## Milestone 10: Releases (16 in, 0 out, 0 later)
+
+### reactions/reactions
+in     read   reactions/list-for-release  GET /repos/{owner}/{repo}/releases/{release_id}/reactions
+in     write  reactions/create-for-release  POST /repos/{owner}/{repo}/releases/{release_id}/reactions
+in     write  reactions/delete-for-release  DELETE /repos/{owner}/{repo}/releases/{release_id}/reactions/{reaction_id}
 
 ### releases/assets
 in     write  repos/delete-release-asset  DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}
@@ -979,7 +984,7 @@ in     write  repos/delete-release  DELETE /repos/{owner}/{repo}/releases/{relea
 in     read   repos/get-release  GET /repos/{owner}/{repo}/releases/{release_id}
 in     write  repos/update-release  PATCH /repos/{owner}/{repo}/releases/{release_id}
 
-## In no milestone yet (551 operations, later), by category
+## In no milestone yet (548 operations, later), by category
 
 actions                118
 agent-automations      12
@@ -1010,6 +1015,5 @@ migrations             22
 pages                  12
 private-registries     6
 projects               26
-reactions              3
 secret-scanning        17
 security-advisories    14

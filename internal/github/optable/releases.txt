@@ -35,3 +35,13 @@ repos/delete-release-asset | repo | - | contents=write | allowed | release_asset
 # Generated notes (card 361): a POST that appends nothing. Its page asks a
 # token for contents at write.
 repos/generate-release-notes | repo | - | contents=write | allowed | none
+# Reactions to a release (card 356, docs/domain-releases.md#reactions)
+# Scopes: believed, as an issue's reactions' (captured: ""): no recording has one.
+# Permissions: documented (each operation's page, read 2026-12-28): "The
+# fine-grained token does not require any permissions", for the list, the
+# create and the delete alike.
+# App: GitHub allows each; a bot's reaction to a release isn't modelled.
+# Events: the reaction made and taken back.
+reactions/list-for-release   | "" | - | permissionless
+reactions/create-for-release | "" | - | permissionless | unmodelled | release_reaction_added
+reactions/delete-for-release | "" | - | permissionless | unmodelled | release_reaction_removed

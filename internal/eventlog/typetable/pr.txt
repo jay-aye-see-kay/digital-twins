@@ -218,3 +218,7 @@ release_asset_uploaded                    | safe | no gate | no size | no rules 
 release_asset_edited                      | safe | no gate | no size | no rules | silent: no webhook event is an asset's
 release_asset_deleted                     | safe | no gate | no size | no rules | silent: no webhook event is an asset's
 release_asset_downloaded                  | safe | no gate | no size | no rules | silent: a download is no webhook event
+
+# Reactions to a release (card 356).
+release_reaction_added                    | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+release_reaction_removed                  | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it

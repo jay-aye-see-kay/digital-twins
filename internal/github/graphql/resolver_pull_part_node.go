@@ -119,6 +119,8 @@ func reactedTo(rc prproj.Reaction) (ids.Kind, int64) {
 		return ids.ReviewComment, rc.SubjectID
 	case prdomain.OnCommitComment:
 		return ids.CommitComment, rc.SubjectID
+	case prdomain.OnRelease: // no node of a release is served: errNoLookup
+		return ids.Release, rc.SubjectID
 	case prdomain.OnIssue:
 	}
 	if rc.PullID != 0 {

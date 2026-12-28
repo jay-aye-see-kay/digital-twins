@@ -70,8 +70,12 @@ func (s *service) release(ctx context.Context, x *exchange, v auth.Viewer, repo 
 	if err != nil {
 		return nil, err
 	}
+	o, err := s.withReleaseReactions(ctx, x, v, x.releaseObj(repo, r, assets), repo, r)
+	if err != nil {
+		return nil, err
+	}
 	var out oas.Release
-	if err := decodeInto(x.releaseObj(repo, r, assets), &out); err != nil {
+	if err := decodeInto(o, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -110,7 +114,9 @@ func (s *service) ReposListReleases(ctx context.Context, params oas.ReposListRel
 		if err != nil {
 			return nil, err
 		}
-		objs[i] = x.releaseObj(r.FullName(), rel, assets)
+		if objs[i], err = s.withReleaseReactions(ctx, x, v, x.releaseObj(r.FullName(), rel, assets), r.FullName(), rel); err != nil {
+			return nil, err
+		}
 	}
 	items, err := decodeAll[oas.Release](objs)
 	if err != nil {

@@ -98093,6 +98093,224 @@ func (s *ReactionsCreateForPullRequestReviewCommentReqContent) UnmarshalJSON(dat
 	return s.Decode(d)
 }
 
+// Encode encodes ReactionsCreateForReleaseCreated as json.
+func (s *ReactionsCreateForReleaseCreated) Encode(e *jx.Encoder) {
+	unwrapped := (*Reaction)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ReactionsCreateForReleaseCreated from json.
+func (s *ReactionsCreateForReleaseCreated) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReactionsCreateForReleaseCreated to nil")
+	}
+	var unwrapped Reaction
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ReactionsCreateForReleaseCreated(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReactionsCreateForReleaseCreated) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReactionsCreateForReleaseCreated) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ReactionsCreateForReleaseOK as json.
+func (s *ReactionsCreateForReleaseOK) Encode(e *jx.Encoder) {
+	unwrapped := (*Reaction)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ReactionsCreateForReleaseOK from json.
+func (s *ReactionsCreateForReleaseOK) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReactionsCreateForReleaseOK to nil")
+	}
+	var unwrapped Reaction
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ReactionsCreateForReleaseOK(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReactionsCreateForReleaseOK) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReactionsCreateForReleaseOK) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ReactionsCreateForReleaseReq) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ReactionsCreateForReleaseReq) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("content")
+		s.Content.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfReactionsCreateForReleaseReq = [1]string{
+	0: "content",
+}
+
+// Decode decodes ReactionsCreateForReleaseReq from json.
+func (s *ReactionsCreateForReleaseReq) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReactionsCreateForReleaseReq to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "content":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				if err := s.Content.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"content\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ReactionsCreateForReleaseReq")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfReactionsCreateForReleaseReq) {
+					name = jsonFieldsNameOfReactionsCreateForReleaseReq[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReactionsCreateForReleaseReq) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReactionsCreateForReleaseReq) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ReactionsCreateForReleaseReqContent as json.
+func (s ReactionsCreateForReleaseReqContent) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes ReactionsCreateForReleaseReqContent from json.
+func (s *ReactionsCreateForReleaseReqContent) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReactionsCreateForReleaseReqContent to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch ReactionsCreateForReleaseReqContent(v) {
+	case ReactionsCreateForReleaseReqContentPlus1:
+		*s = ReactionsCreateForReleaseReqContentPlus1
+	case ReactionsCreateForReleaseReqContentLaugh:
+		*s = ReactionsCreateForReleaseReqContentLaugh
+	case ReactionsCreateForReleaseReqContentHeart:
+		*s = ReactionsCreateForReleaseReqContentHeart
+	case ReactionsCreateForReleaseReqContentHooray:
+		*s = ReactionsCreateForReleaseReqContentHooray
+	case ReactionsCreateForReleaseReqContentRocket:
+		*s = ReactionsCreateForReleaseReqContentRocket
+	case ReactionsCreateForReleaseReqContentEyes:
+		*s = ReactionsCreateForReleaseReqContentEyes
+	default:
+		*s = ReactionsCreateForReleaseReqContent(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ReactionsCreateForReleaseReqContent) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReactionsCreateForReleaseReqContent) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes ReactionsListForIssueGone as json.
 func (s *ReactionsListForIssueGone) Encode(e *jx.Encoder) {
 	unwrapped := (*BasicError)(s)
@@ -98398,9 +98616,15 @@ func (s *Release) encodeFields(e *jx.Encoder) {
 		}
 		e.ArrEnd()
 	}
+	{
+		if s.Reactions.Set {
+			e.FieldStart("reactions")
+			s.Reactions.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfRelease = [20]string{
+var jsonFieldsNameOfRelease = [21]string{
 	0:  "url",
 	1:  "html_url",
 	2:  "assets_url",
@@ -98421,6 +98645,7 @@ var jsonFieldsNameOfRelease = [20]string{
 	17: "updated_at",
 	18: "author",
 	19: "assets",
+	20: "reactions",
 }
 
 // Decode decodes Release from json.
@@ -98661,6 +98886,16 @@ func (s *Release) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"assets\"")
+			}
+		case "reactions":
+			if err := func() error {
+				s.Reactions.Reset()
+				if err := s.Reactions.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reactions\"")
 			}
 		default:
 			return d.Skip()

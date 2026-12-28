@@ -4996,6 +4996,18 @@ func (UnimplementedHandler) ReactionsCreateForPullRequestReviewComment(ctx conte
 	return r, ht.ErrNotImplemented
 }
 
+// ReactionsCreateForRelease implements reactions/create-for-release operation.
+//
+// Create a reaction to a [release]. A response with a `Status: 200 OK` means that you already added
+// the reaction type to this release.
+//
+// POST /repos/{owner}/{repo}/releases/{release_id}/reactions
+//
+// [release]: https://docs.github.com/rest/releases/releases#get-a-release
+func (UnimplementedHandler) ReactionsCreateForRelease(ctx context.Context, req *ReactionsCreateForReleaseReq, params ReactionsCreateForReleaseParams) (r ReactionsCreateForReleaseRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReactionsDeleteForCommitComment implements reactions/delete-for-commit-comment operation.
 //
 //	[!NOTE] You can also specify a repository by `repository_id` using the route
@@ -5052,6 +5064,20 @@ func (UnimplementedHandler) ReactionsDeleteForPullRequestComment(ctx context.Con
 	return ht.ErrNotImplemented
 }
 
+// ReactionsDeleteForRelease implements reactions/delete-for-release operation.
+//
+//	[!NOTE] You can also specify a repository by `repository_id` using the route
+//	`DELETE /repositories/:repository_id/releases/:release_id/reactions/:reaction_id`.
+//
+// Delete a reaction to a [release].
+//
+// DELETE /repos/{owner}/{repo}/releases/{release_id}/reactions/{reaction_id}
+//
+// [release]: https://docs.github.com/rest/releases/releases#get-a-release
+func (UnimplementedHandler) ReactionsDeleteForRelease(ctx context.Context, params ReactionsDeleteForReleaseParams) error {
+	return ht.ErrNotImplemented
+}
+
 // ReactionsListForCommitComment implements reactions/list-for-commit-comment operation.
 //
 // List the reactions to a [commit comment].
@@ -5093,6 +5119,17 @@ func (UnimplementedHandler) ReactionsListForIssueComment(ctx context.Context, pa
 //
 // [pull request review comment]: https://docs.github.com/rest/pulls/comments#get-a-review-comment-for-a-pull-request
 func (UnimplementedHandler) ReactionsListForPullRequestReviewComment(ctx context.Context, params ReactionsListForPullRequestReviewCommentParams) (r ReactionsListForPullRequestReviewCommentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReactionsListForRelease implements reactions/list-for-release operation.
+//
+// List the reactions to a [release].
+//
+// GET /repos/{owner}/{repo}/releases/{release_id}/reactions
+//
+// [release]: https://docs.github.com/rest/releases/releases#get-a-release
+func (UnimplementedHandler) ReactionsListForRelease(ctx context.Context, params ReactionsListForReleaseParams) (r ReactionsListForReleaseRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

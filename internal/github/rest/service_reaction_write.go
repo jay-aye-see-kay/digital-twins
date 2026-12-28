@@ -52,7 +52,7 @@ var reactionContents = []string{"+1", "-1", "laugh", "confused", "heart", "hoora
 // reactionCreateOp says whether an operation is a reaction's create, whose 200
 // (the reaction exists) is cached as its 201 is.
 func reactionCreateOp(id string) bool {
-	return id == opReactionsCreateForIssue || id == opReactionsCreateForIssueComment || id == opReactionsCreateForReviewCmt || id == opReactionsCreateForCommitCmt
+	return id == opReactionsCreateForIssue || id == opReactionsCreateForIssueComment || id == opReactionsCreateForReviewCmt || id == opReactionsCreateForCommitCmt || id == opReactionsCreateForRelease
 }
 
 // reactionBodyRule is GitHub's answer to a reaction create's body where the
@@ -71,12 +71,18 @@ func reactionBodyRule(x *exchange, r *http.Request) bool {
 		return false // the decoder's own answer (badBody)
 	}
 	var content string
-	if json.Unmarshal(fields["content"], &content) != nil || slices.Contains(reactionContents, content) {
+	// A release takes six of the eight (card 356): the same words about its
+	// own list are believed.
+	allowed := reactionContents
+	if x.op.id == opReactionsCreateForRelease {
+		allowed = releaseContents()
+	}
+	if json.Unmarshal(fields["content"], &content) != nil || slices.Contains(allowed, content) {
 		return false
 	}
 	x.problem = &problem{
 		status: http.StatusUnprocessableEntity, docs: x.op.docs,
-		message: invalidRequest + content + " is not a member of " + rubyInspect(reactionContents) + ".",
+		message: invalidRequest + content + " is not a member of " + rubyInspect(allowed) + ".",
 	}
 	return true
 }

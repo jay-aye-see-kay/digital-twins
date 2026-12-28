@@ -4084,6 +4084,15 @@ type Handler interface {
 	//
 	// POST /repos/{owner}/{repo}/pulls/comments/{comment_id}/reactions
 	ReactionsCreateForPullRequestReviewComment(ctx context.Context, req *ReactionsCreateForPullRequestReviewCommentReq, params ReactionsCreateForPullRequestReviewCommentParams) (ReactionsCreateForPullRequestReviewCommentRes, error)
+	// ReactionsCreateForRelease implements reactions/create-for-release operation.
+	//
+	// Create a reaction to a [release]. A response with a `Status: 200 OK` means that you already added
+	// the reaction type to this release.
+	//
+	// [release]: https://docs.github.com/rest/releases/releases#get-a-release
+	//
+	// POST /repos/{owner}/{repo}/releases/{release_id}/reactions
+	ReactionsCreateForRelease(ctx context.Context, req *ReactionsCreateForReleaseReq, params ReactionsCreateForReleaseParams) (ReactionsCreateForReleaseRes, error)
 	// ReactionsDeleteForCommitComment implements reactions/delete-for-commit-comment operation.
 	//
 	// 	[!NOTE] You can also specify a repository by `repository_id` using the route
@@ -4128,6 +4137,17 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/pulls/comments/{comment_id}/reactions/{reaction_id}
 	ReactionsDeleteForPullRequestComment(ctx context.Context, params ReactionsDeleteForPullRequestCommentParams) error
+	// ReactionsDeleteForRelease implements reactions/delete-for-release operation.
+	//
+	// 	[!NOTE] You can also specify a repository by `repository_id` using the route
+	// 	`DELETE /repositories/:repository_id/releases/:release_id/reactions/:reaction_id`.
+	//
+	// Delete a reaction to a [release].
+	//
+	// [release]: https://docs.github.com/rest/releases/releases#get-a-release
+	//
+	// DELETE /repos/{owner}/{repo}/releases/{release_id}/reactions/{reaction_id}
+	ReactionsDeleteForRelease(ctx context.Context, params ReactionsDeleteForReleaseParams) error
 	// ReactionsListForCommitComment implements reactions/list-for-commit-comment operation.
 	//
 	// List the reactions to a [commit comment].
@@ -4160,6 +4180,14 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/pulls/comments/{comment_id}/reactions
 	ReactionsListForPullRequestReviewComment(ctx context.Context, params ReactionsListForPullRequestReviewCommentParams) (ReactionsListForPullRequestReviewCommentRes, error)
+	// ReactionsListForRelease implements reactions/list-for-release operation.
+	//
+	// List the reactions to a [release].
+	//
+	// [release]: https://docs.github.com/rest/releases/releases#get-a-release
+	//
+	// GET /repos/{owner}/{repo}/releases/{release_id}/reactions
+	ReactionsListForRelease(ctx context.Context, params ReactionsListForReleaseParams) (ReactionsListForReleaseRes, error)
 	// ReposAcceptInvitationForAuthenticatedUser implements repos/accept-invitation-for-authenticated-user operation.
 	//
 	// Accept a repository invitation.

@@ -109,6 +109,9 @@ type repoState struct {
 	environments []*environment
 	// releases are its releases (events_release.go), nil until the first.
 	releases *releaseState
+	// releaseReactions are who reacted to each release with what, by the
+	// release's ID (card 356, events_release_reaction.go).
+	releaseReactions map[int64]map[commitReaction]bool
 }
 
 type label struct{ name string }
@@ -425,6 +428,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		environmentPayloads(),
 		releasePayloads(),
 		releaseAssetPayloads(),
+		releaseReactionPayloads(),
 	)
 }
 
