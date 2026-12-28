@@ -83,7 +83,11 @@ jobs:
         run: echo "after ${{ job.status }}"
       - run: echo skipped
       - if: ${{ !cancelled() }}
-        run: echo "${{ secrets.NPM_TOKEN }}"
+        env:
+          KEY: ${{ secrets.DEPLOY_KEY }}
+        run: test "$KEY" = open-sesame && test "${{ vars.REGION }}/${{ vars.NONE }}/${{ secrets.NONE }}" = "eu-west//" && echo "the key is $KEY"
+      - if: ${{ !cancelled() }}
+        run: echo "${{ secrets.SEALED }}"
   elsewhere:
     runs-on: [self-hosted, windows]
     steps:
@@ -94,8 +98,8 @@ jobs:
 // pushed tag's run and really runs their steps on this machine: a checkout with git and the
 // job's token, scripts with GitHub's variables and environment files, a step that may fail,
 // conditions, and outputs that the next job reads. What it doesn't run is refused by name,
-// in the job's log, and fails the job: an action other than actions/checkout, a secret that
-// isn't there. A job for labels that it hasn't stays queued. What a runner does with a step
+// in the job's log, and fails the job: an action that the twin hasn't got, a secret that
+// nobody can read. The repository's variables and secrets are the job's, a secret hidden in its log. A job for labels that it hasn't stays queued. What a runner does with a step
 // is documented; the words of its log are remembered. Offline, no recording.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idsteps
 func TestRunnerRunsTheSteps(t *testing.T) { //nolint:funlen,gocognit // one run, step by step
@@ -126,6 +130,10 @@ func TestRunnerRunsTheSteps(t *testing.T) { //nolint:funlen,gocognit // one run,
 	}
 	git("add", "--all")
 	git("-c", "user.name=Alice", "-c", "user.email=alice@example.com", "commit", "--quiet", "--message", "Build by tag")
+	// A variable and two secrets of the repository, one of them that nobody can read.
+	tell(t, f, `{"actor":"alice","type":"actions_variable_created","payload":{"repo":"acme/ops","name":"REGION","value":"eu-west"}}
+{"actor":"alice","type":"actions_secret_set","payload":{"repo":"acme/ops","name":"DEPLOY_KEY","value":"open-sesame"}}
+{"actor":"alice","type":"actions_secret_set","payload":{"repo":"acme/ops","name":"SEALED","sealed":true}}`)
 	git("tag", "v1.0.0")
 	git("push", "--quiet", "origin", "main", "v1.0.0")
 
@@ -171,7 +179,8 @@ func TestRunnerRunsTheSteps(t *testing.T) { //nolint:funlen,gocognit // one run,
 			},
 			"verify": {
 				"Set up job: success", `Run test "${{ needs.build.outputs.file }}" = "ops-v1.0.0.tgz" && test "$NOTES" = "$(printf 'one\ntwo')": success`, "Run softprops/action-gh-release@v2: failure",
-				"Run echo \"after ${{ job.status }}\": success", "Run echo skipped: skipped", `Run echo "${{ secrets.NPM_TOKEN }}": failure`, "Complete job: success",
+				"Run echo \"after ${{ job.status }}\": success", "Run echo skipped: skipped", `Run test "$KEY" = open-sesame && test "${{ vars.REGION }}/${{ vars.NONE }}/${{ secrets.NONE }}" = "eu-west//" && echo "the key is $KEY": success`,
+				`Run echo "${{ secrets.SEALED }}": failure`, "Complete job: success",
 			},
 			"elsewhere": nil,
 		}[j.Name]
@@ -199,7 +208,8 @@ func TestRunnerRunsTheSteps(t *testing.T) { //nolint:funlen,gocognit // one run,
 		},
 		"verify": {
 			"##[error]not implemented by this runner: the twin has no such action `softprops/action-gh-release@v2`. A runner of GitHub's fetches an action from GitHub", "after failure",
-			"##[error]not implemented by this runner: an expression of the script: value-unknown: the twin doesn't know `secrets.NPM_TOKEN`",
+			"the key is ***", "  KEY: ***",
+			"##[error]not implemented by this runner: an expression of the script: value-unknown: the twin doesn't know `secrets.SEALED`",
 		},
 	} {
 		for _, line := range lines {
@@ -207,6 +217,9 @@ func TestRunnerRunsTheSteps(t *testing.T) { //nolint:funlen,gocognit // one run,
 				t.Errorf("the log of %s lacks %q:\n%s", job, line, logs[job])
 			}
 		}
+	}
+	if strings.Contains(logs["verify"], "open-sesame") {
+		t.Errorf("the log of verify has a secret:\n%s", logs["verify"])
 	}
 	if strings.Contains(logs["build"], "ghs_") || strings.Contains(logs["build"], "never") || strings.Contains(logs["build"], "hunter2\n") {
 		t.Errorf("the log of build has its token, or a step that was skipped:\n%s", logs["build"])

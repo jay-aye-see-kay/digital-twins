@@ -38,7 +38,7 @@ type jobHandOffJSON struct {
 		SHA  string `json:"sha"`
 		Text string `json:"text"`
 	} `json:"workflow"`
-	// Contexts are `github`, `inputs`, `needs`, `matrix` and `strategy`, as far as the twin
+	// Contexts are `github`, `inputs`, `vars`, `secrets`, `needs`, `matrix` and `strategy`, as far as the twin
 	// knows them, and Unknown the places in them of what it doesn't (workflowplan.Told).
 	Contexts json.RawMessage `json:"contexts"`
 	Unknown  []string        `json:"unknown"`
@@ -102,9 +102,19 @@ func jobContexts(h prdomain.JobHandOff) workflowplan.Value {
 			field("job-total", workflowplan.Number(float64(h.Total))), field("max-parallel", workflowplan.Number(float64(maxParallel))),
 		)
 	}
+	secrets := make([]workflowplan.Field, 0, len(h.Secrets))
+	for _, s := range h.Secrets {
+		value := workflowplan.Text(s.Value)
+		if s.Sealed {
+			value = workflowplan.Value{} // nobody can read it: a runner refuses it by name
+		}
+		secrets = append(secrets, field(s.Name, value))
+	}
 	return workflowplan.Map(
 		field("github", workflowplan.Map(github...)),
 		field("inputs", h.Inputs),
+		field("vars", h.Vars),
+		field("secrets", workflowplan.Map(secrets...)),
 		field("needs", workflowplan.Map(needs...)),
 		field("matrix", matrixOf(h.Planned.Matrix)),
 		field("strategy", strategy),

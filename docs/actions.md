@@ -655,6 +655,8 @@ Built ([`actions_handoff.go`](../internal/eventlog/prdomain/actions_handoff.go),
       "event": { "ref": "refs/tags/v1.2.0" }
     },
     "inputs": {},
+    "vars": { "REGION": "eu-west" },
+    "secrets": { "DEPLOY_KEY": "hunter2" },
     "needs": { "build": { "result": "success", "outputs": { "file": "api.tgz" } } },
     "matrix": null
   },
@@ -670,6 +672,7 @@ Built ([`actions_handoff.go`](../internal/eventlog/prdomain/actions_handoff.go),
 
 - **The contexts are those the twin [planned the run with](#what-the-twin-knows-of-a-run)**, kept as it started the run, so a runner and the plan can't disagree. Beside them, what only a job has: `github.job`, its ID in the file (P), `github.run_attempt` and `github.triggering_actor`, who asked for this attempt (P), `needs` with each result and the outputs that were told, `matrix`, and `strategy` as the planner has it.
 - **What the twin doesn't know is named, and is never null**: `unknown` has a JSON pointer from `contexts` for each such place, and one that ends in `/*` for every property of a map that isn't in the JSON. A runner that reads one of them in an expression has to refuse it by name. A property that isn't known is left out of the JSON, so `github.event`, which a runner writes to the file at `GITHUB_EVENT_PATH`, lacks members that GitHub's has: the gap is [the payload's](#other-events).
+- **`vars` and `secrets`** are [the repository's, and its organisation's that it may read](actions-config.md#what-a-job-has): `vars` as the run was planned with them, `secrets` as they are when the job is handed, without `GITHUB_TOKEN`, and none for a fork's pull request (P). A secret that nobody can read is among `unknown`, as `/secrets/NAME`, and never empty. One that isn't set isn't there, and reads as an empty text (P).
 - **`github.token`** is among them: it is [asked for apart](#job-tokens). So are `api_url` and `graphql_url`, and `server_url` is GitHub's own, `https://github.com`, as the plan had it: a runner that is to reach the twin puts in the address it knows the twin by.
 - **A matrix's values are texts** (twin): the plan keeps them as GitHub writes them, so `matrix.node` of `[18, 20]` is `'20'`. An expression converts it back where it compares it with a number (P).
 - **`strategy` in a job without a matrix** isn't known, as [the planner](#planning-a-run-from-a-file) has it.

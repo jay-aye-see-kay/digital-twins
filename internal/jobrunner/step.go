@@ -132,7 +132,12 @@ func (j *running) flag(text scalar, env pairs) (bool, []workflowplan.Refusal) {
 
 // attempt runs a step and gives its outcome: success, failure or skipped.
 func (j *running) attempt(ctx context.Context, s *ranStep, step fileStep, outputs *workflowplan.Value, named bool) string {
-	// The job may have been ended meanwhile, by a forced cancel or by the clock.
+	// The job may have been asked to stop meanwhile, or ended, by a forced cancel or by the
+	// clock: the twin is asked as each step starts, so that a step never starts on what was
+	// heard too late.
+	if h, ok, _, err := j.r.twin().job(ctx, j.h.Job); err == nil {
+		j.halt.say(ok && h.Stopping, !ok || h.Status == completed)
+	}
 	if _, gone := j.halt.state(); gone {
 		j.stopped = true
 		return cancelled
