@@ -14,11 +14,11 @@ import (
 )
 
 // What can be reacted to over GraphQL (card 096, docs/domain-issues.md#assignees-and-reactions):
-// an issue, a pull request, an issue comment, a review and a review comment,
-// found by node ID for the two reaction mutations and for the people behind
+// an issue, a pull request, an issue comment, a review, a review comment and
+// (card 355) a commit comment, found by node ID for the two reaction mutations and for the people behind
 // a reaction group. The reads that hang off each (reactions, reactionGroups)
 // are the pull request domain's (resolver_pr.go); Issue's are here.
-// Discussions, releases, commit comments and the rest of AddReactionInput's
+// Discussions, releases and the rest of AddReactionInput's
 // subjects aren't modelled: their IDs are NOT_FOUND, as any node the twin
 // doesn't resolve.
 
@@ -78,16 +78,36 @@ func (r *Resolver) reactTargetOfNode(ctx context.Context, id string) (reactTarge
 		}
 		return reactTarget{reactSubject{rv.IssueID(), prdomain.OnReview, rv.ID, m}, rv.Repo, rv.Number, repoID, blocks.Review(rv)}, nil
 	case ids.ReviewComment:
-		c, err := r.pulls.ReviewCommentByID(ctx, v, n)
-		if err == nil && c.RepoID != repoID {
-			err = prproj.ErrNotFound
-		}
-		if err != nil {
-			return reactTarget{}, fail(err, missing)
-		}
-		return reactTarget{reactSubject{c.IssueID(), prdomain.OnReviewComment, c.ID, reviewCommentModel(c)}, c.Repo, c.Number, repoID, blocks.Comment(c.Author)}, nil
+		return r.reviewCommentTarget(ctx, repoID, n, missing)
+	case ids.CommitComment: // card 355
+		return r.commitCommentTarget(ctx, repoID, n, missing)
 	}
 	return reactTarget{}, nodeMissing(id)
+}
+
+// reviewCommentTarget is reactTargetOfNode's review comment.
+func (r *Resolver) reviewCommentTarget(ctx context.Context, repoID, n int64, missing string) (reactTarget, error) {
+	c, err := r.pulls.ReviewCommentByID(ctx, viewerOf(ctx), n)
+	if err == nil && c.RepoID != repoID {
+		err = prproj.ErrNotFound
+	}
+	if err != nil {
+		return reactTarget{}, fail(err, missing)
+	}
+	return reactTarget{reactSubject{c.IssueID(), prdomain.OnReviewComment, c.ID, reviewCommentModel(c)}, c.Repo, c.Number, repoID, blocks.Comment(c.Author)}, nil
+}
+
+// commitCommentTarget is reactTargetOfNode's commit comment, which is on no
+// issue.
+func (r *Resolver) commitCommentTarget(ctx context.Context, repoID, n int64, missing string) (reactTarget, error) {
+	c, err := r.pulls.CommitCommentByID(ctx, viewerOf(ctx), n)
+	if err == nil && c.RepoID != repoID {
+		err = prproj.ErrNotFound
+	}
+	if err != nil {
+		return reactTarget{}, fail(err, missing)
+	}
+	return reactTarget{commitCommentSubject(c, commitCommentModel(c)), c.Repo, 0, repoID, blocks.Comment(c.Author)}, nil
 }
 
 // ReactionGroup implements exec.ResolverRoot.

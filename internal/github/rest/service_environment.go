@@ -167,7 +167,7 @@ func (s *service) ReposGetAllEnvironments(ctx context.Context, params oas.ReposG
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.pulls.Environments(ctx, v, r.ID, pg.args())
+	all, err := s.pulls.Environments(ctx, v, r.ID, nil, false, pg.args())
 	if err != nil {
 		return nil, fmt.Errorf("environments: %w", err)
 	}
@@ -179,7 +179,13 @@ func (s *service) ReposGetAllEnvironments(ctx context.Context, params oas.ReposG
 		}
 		objs = append(objs, o)
 	}
-	return nil, x.writeObj(newObj().set("total_count", all.Total).set("environments", objs), nil)
+	// The description declares no Link header here; GitHub's lists that take
+	// per_page and page send one (believed).
+	err = x.writeObj(newObj().set("total_count", all.Total).set("environments", objs), nil)
+	if x.text != nil {
+		x.text.link = x.link(fmt.Sprintf("/repositories/%d/environments", r.ID), pg, all.Total)
+	}
+	return nil, err
 }
 
 // ReposGetEnvironment is GET /repos/{owner}/{repo}/environments/{name}.

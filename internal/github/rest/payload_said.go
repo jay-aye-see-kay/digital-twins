@@ -134,3 +134,19 @@ func issueCommentPayload(ctx context.Context, s *service, x *exchange, p webhook
 	}
 	return saidChanges(newObj(), p, about).set("issue", issue).set("comment", comment), nil
 }
+
+func commitCommentPayload(ctx context.Context, s *service, x *exchange, p webhook.Payload) (*obj, error) {
+	about, err := aboutSaid(p)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.pulls.CommitCommentByID(ctx, x.viewer, about.ID)
+	if err != nil {
+		return nil, fmt.Errorf("payload commit comment: %w", err)
+	}
+	comment, err := s.commitComment(ctx, x, x.viewer, c)
+	if err != nil {
+		return nil, err
+	}
+	return newObj().set("comment", comment), nil
+}

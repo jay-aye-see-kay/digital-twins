@@ -57,7 +57,7 @@ func (s Standing) Comment() bool {
 // React is the rule for a reaction: anyone signed in, unless the repository
 // is archived or the conversation is locked, for whoever it is (documented:
 // "Reactions and votes in a locked conversation are disabled for all users",
-// GitHub's "Locking conversations", read 2026-12-27; no capture). The causes
+// GitHub's "Locking conversations", read 2026-12-28; no capture). The causes
 // don't check the lock: what GitHub answers isn't known, so the APIs refuse
 // the write by name before it is appended (card 352).
 func (s Standing) React() bool { return s.writable() && !s.Locked }

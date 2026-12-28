@@ -140,12 +140,24 @@ func cannotUpdate(ok bool, k pullStanding) []model.CommentCannotUpdateReason {
 	return []model.CommentCannotUpdateReason{model.CommentCannotUpdateReasonInsufficientAccess}
 }
 
+// reactGate is gate for a reaction, which an App's token makes (card 353).
+func (k pullStanding) reactGate(ctx context.Context) error {
+	if isBot(k.v) {
+		return nil
+	}
+	return k.gate(ctx)
+}
+
 // canReact is whether the viewer may react to something on the pull
-// request: anyone signed in who can read it, outside an archived
-// repository and a locked conversation (prdomain.Standing.React:
-// documented, card 352).
-func (k pullStanding) canReact(ctx context.Context) (bool, error) {
-	if err := k.gate(ctx); err != nil {
+// request, the node id of kind: anyone signed in who can read it, outside an
+// archived repository and a locked conversation (prdomain.Standing.React:
+// documented, card 352), and an App's token as addReaction would answer it
+// (appCanReact).
+func (r *Resolver) canReact(ctx context.Context, k pullStanding, id string, kind prdomain.Subject) (bool, error) {
+	if isBot(k.v) {
+		return r.appCanReact(ctx, id, k.p.Repository, kind, false, k.Locked)
+	}
+	if err := k.reactGate(ctx); err != nil {
 		return false, err
 	}
 	return k.React(), nil
@@ -273,7 +285,7 @@ func (pr pullRequestResolver) ViewerCanReact(ctx context.Context, obj *model.Pul
 	if err != nil {
 		return false, err
 	}
-	return k.canReact(ctx)
+	return pr.r.canReact(ctx, k, obj.ID, prdomain.OnIssue)
 }
 
 // ViewerCanSubscribe is whether updateSubscription may change the viewer's
@@ -597,9 +609,9 @@ func (rr reviewResolver) ViewerCanReact(ctx context.Context, obj *model.PullRequ
 		return false, err
 	}
 	if rv.State == prproj.ReviewPending {
-		return false, k.gate(ctx)
+		return false, k.reactGate(ctx)
 	}
-	can, err := k.canReact(ctx)
+	can, err := rr.r.canReact(ctx, k, obj.ID, prdomain.OnReview)
 	if err != nil {
 		return false, err
 	}
@@ -777,9 +789,9 @@ func (cr reviewCommentResolver) ViewerCanReact(ctx context.Context, obj *model.P
 		return false, err
 	}
 	if c.PublishedAt == nil {
-		return false, k.gate(ctx)
+		return false, k.reactGate(ctx)
 	}
-	can, err := k.canReact(ctx)
+	can, err := cr.r.canReact(ctx, k, obj.ID, prdomain.OnReviewComment)
 	if err != nil {
 		return false, err
 	}

@@ -45,6 +45,7 @@ var gqlUnmatched = slices.Concat(
 	pullGQLUnmatched,
 	checkGQLUnmatched,
 	deploymentGQLUnmatched,
+	environmentGQLUnmatched,
 	commentGQLUnmatched,
 	gitObjectGQLUnmatched,
 	otherGQLUnmatched,

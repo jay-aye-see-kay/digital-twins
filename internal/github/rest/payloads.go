@@ -58,6 +58,8 @@ func payloadBuilders() map[string]payloadBuilder {
 		"pull_request_review_thread": pullRequestReviewThreadPayload,
 		// issue_comment: the comment, and its issue as the issue's GET has it.
 		"issue_comment": issueCommentPayload,
+		// commit_comment: the comment as its own GET has it.
+		"commit_comment": commitCommentPayload,
 		// check_run: the run as its own GET has it, with its suite.
 		"check_run": checkRunPayload,
 		// check_suite: the suite, without the repository it is beside.

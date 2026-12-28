@@ -12,15 +12,16 @@ import (
 // GitHub's event types that the feed has. The others are named, with why, in
 // docs/events-feed.md#what-isnt-in-it.
 const (
-	Push         = "PushEvent"
-	Create       = "CreateEvent"
-	Delete       = "DeleteEvent"
-	Watch        = "WatchEvent"
-	Public       = "PublicEvent"
-	Issues       = "IssuesEvent"
-	IssueComment = "IssueCommentEvent"
-	PullRequest  = "PullRequestEvent"
-	Release      = "ReleaseEvent"
+	Push          = "PushEvent"
+	Create        = "CreateEvent"
+	Delete        = "DeleteEvent"
+	Watch         = "WatchEvent"
+	Public        = "PublicEvent"
+	Issues        = "IssuesEvent"
+	IssueComment  = "IssueCommentEvent"
+	CommitComment = "CommitCommentEvent"
+	PullRequest   = "PullRequestEvent"
+	Release       = "ReleaseEvent"
 )
 
 // kind is a webhook event that the feed has too, under its own type.
@@ -35,14 +36,15 @@ type kind struct {
 func kinds() map[string]kind {
 	changes := []string{"opened", "closed", "reopened"}
 	return map[string]kind{
-		"push":          {Push, []string{""}},
-		"create":        {Create, []string{""}},
-		"delete":        {Delete, []string{""}},
-		"watch":         {Watch, []string{"started"}},
-		"public":        {Public, []string{""}},
-		"issues":        {Issues, changes},
-		"issue_comment": {IssueComment, []string{"created"}},
-		"pull_request":  {PullRequest, changes},
+		"push":           {Push, []string{""}},
+		"create":         {Create, []string{""}},
+		"delete":         {Delete, []string{""}},
+		"watch":          {Watch, []string{"started"}},
+		"public":         {Public, []string{""}},
+		"issues":         {Issues, changes},
+		"issue_comment":  {IssueComment, []string{"created"}},
+		"commit_comment": {CommitComment, []string{"created"}},
+		"pull_request":   {PullRequest, changes},
 		// "The action that was performed. Can be published" (GitHub's page on
 		// the event types, from memory: docs/events-feed.md).
 		"release": {Release, []string{"published"}},

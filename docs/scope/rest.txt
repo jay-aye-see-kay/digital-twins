@@ -511,7 +511,7 @@ out    self   users/create-issue-type-for-authenticated-user  POST /user/issue-t
 out    self   users/delete-issue-type-for-authenticated-user  DELETE /user/issue-types/{issue_type_id}  # as the create
 out    self   users/update-issue-type-for-authenticated-user  PUT /user/issue-types/{issue_type_id}  # as the create
 
-## Milestone 3: Git database (35 in, 0 out, 6 later)
+## Milestone 3: Git database (44 in, 0 out, 0 later)
 
 ### branches/branches
 in     read   repos/list-branches  GET /repos/{owner}/{repo}/branches
@@ -521,12 +521,12 @@ in     write  repos/merge-upstream  POST /repos/{owner}/{repo}/merge-upstream
 in     write  repos/merge  POST /repos/{owner}/{repo}/merges
 
 ### commits/comments
-later  read   repos/list-commit-comments-for-repo  GET /repos/{owner}/{repo}/comments  # commit comments
-later  write  repos/delete-commit-comment  DELETE /repos/{owner}/{repo}/comments/{comment_id}  # commit comments
-later  read   repos/get-commit-comment  GET /repos/{owner}/{repo}/comments/{comment_id}  # commit comments
-later  write  repos/update-commit-comment  PATCH /repos/{owner}/{repo}/comments/{comment_id}  # commit comments
-later  read   repos/list-comments-for-commit  GET /repos/{owner}/{repo}/commits/{commit_sha}/comments  # commit comments
-later  write  repos/create-commit-comment  POST /repos/{owner}/{repo}/commits/{commit_sha}/comments  # commit comments
+in     read   repos/list-commit-comments-for-repo  GET /repos/{owner}/{repo}/comments
+in     write  repos/delete-commit-comment  DELETE /repos/{owner}/{repo}/comments/{comment_id}
+in     read   repos/get-commit-comment  GET /repos/{owner}/{repo}/comments/{comment_id}
+in     write  repos/update-commit-comment  PATCH /repos/{owner}/{repo}/comments/{comment_id}
+in     read   repos/list-comments-for-commit  GET /repos/{owner}/{repo}/commits/{commit_sha}/comments
+in     write  repos/create-commit-comment  POST /repos/{owner}/{repo}/commits/{commit_sha}/comments
 
 ### commits/commits
 in     read   repos/list-commits  GET /repos/{owner}/{repo}/commits
@@ -556,6 +556,11 @@ in     read   git/get-tag  GET /repos/{owner}/{repo}/git/tags/{tag_sha}
 ### git/trees
 in     write  git/create-tree  POST /repos/{owner}/{repo}/git/trees
 in     read   git/get-tree  GET /repos/{owner}/{repo}/git/trees/{tree_sha}
+
+### reactions/reactions
+in     read   reactions/list-for-commit-comment  GET /repos/{owner}/{repo}/comments/{comment_id}/reactions
+in     write  reactions/create-for-commit-comment  POST /repos/{owner}/{repo}/comments/{comment_id}/reactions
+in     write  reactions/delete-for-commit-comment  DELETE /repos/{owner}/{repo}/comments/{comment_id}/reactions/{reaction_id}
 
 ### repos/contents
 in     write  repos/delete-file  DELETE /repos/{owner}/{repo}/contents/{path}
@@ -974,7 +979,7 @@ in     write  repos/delete-release  DELETE /repos/{owner}/{repo}/releases/{relea
 in     read   repos/get-release  GET /repos/{owner}/{repo}/releases/{release_id}
 in     write  repos/update-release  PATCH /repos/{owner}/{repo}/releases/{release_id}
 
-## In no milestone yet (554 operations, later), by category
+## In no milestone yet (551 operations, later), by category
 
 actions                118
 agent-automations      12
@@ -1005,6 +1010,6 @@ migrations             22
 pages                  12
 private-registries     6
 projects               26
-reactions              6
+reactions              3
 secret-scanning        17
 security-advisories    14

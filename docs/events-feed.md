@@ -25,6 +25,7 @@ A twin made in Go without `twin.Config.Feed` (`rest.NewFeedItems()`) has no feed
 | `PullRequestEvent` | `opened`, `closed` without a merge, `reopened` | `action`, `number`, `pull_request` (the description's `pull-request-minimal`: ID, number, URL, head and base) |
 | `IssuesEvent` | `opened`, `closed`, `reopened` | `action`, `issue` |
 | `IssueCommentEvent` | `created`, on an issue or a pull request | `action`, `issue`, `comment` |
+| `CommitCommentEvent` | a [commit comment](domain-git.md#commit-comments) is made | `action`: `created`, and `comment` |
 | `WatchEvent` | a repository is starred | `action`: `started` |
 | `ReleaseEvent` | a release is `published`, at once or from a draft, a prerelease too | `action`, `release` as REST has it. `short_description_html` and `is_short_description_html_truncated` are left out |
 | `PublicEvent` | a private repository is made public | empty |
@@ -49,7 +50,7 @@ A twin made in Go without `twin.Config.Feed` (`rest.NewFeedItems()`) has no feed
 
 By name, as nothing here says it when a consumer asks: a type below is simply missing from the list.
 
-- **Types not built** (E1): `PullRequestReviewEvent`, `PullRequestReviewCommentEvent`, `CommitCommentEvent`, `ForkEvent`, `MemberEvent`, and `GollumEvent` and `DiscussionEvent`, whose causes the twin doesn't have.
+- **Types not built** (E1): `PullRequestReviewEvent`, `PullRequestReviewCommentEvent`, `ForkEvent`, `MemberEvent`, and `GollumEvent` and `DiscussionEvent`, whose causes the twin doesn't have.
 - **Actions not built** (E1): `edited`, `assigned`, `unassigned`, `labeled`, `unlabeled`, and a comment's `edited` and `deleted`.
 - **A pull request merged** (E4): only the push to its base is there.
 - **What the documents leave open about refs**: a repository made, with its first branches (E2); a tag that moves (E3); a branch renamed, tags and branches past the webhooks' caps on `updateRefs`, an annotated tag that moves, and a merge queue's branches (as [webhooks](webhooks.md#open-questions): W54, W55, W58, W110 to W112).

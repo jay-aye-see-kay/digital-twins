@@ -9,12 +9,45 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
+// TestEnvironmentMutationsReadBackAcrossAPIs (card 375): an environment made,
+// changed and deleted over GraphQL reads back the same through both APIs, as
+// the environment entities compare it.
+func TestEnvironmentMutationsReadBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newRefWriter(t)
+	entities := map[string]entity{}
+	for _, e := range environmentEntities() {
+		entities[e.name] = e
+	}
+	agrees := func() {
+		t.Helper()
+		entityAgrees(w.t, w.en, entities["environments"], world.RepoAPI, w.viewers...)
+		entityAgrees(w.t, w.en, entities["environment"], world.RepoAPI+"#qa", w.viewers...)
+	}
+	gql := func(query string) map[string]any {
+		t.Helper()
+		r := w.cl.graphql(w.owen, query)
+		if out := gqlOutcome(t, r); out != answered {
+			t.Fatalf("%s: %s", query, r.raw)
+		}
+		return r.data
+	}
+	agrees()
+	repo := str(obj(gql(`{ ` + gqlRepoRoot(world.RepoAPI) + ` { id } }`)["repository"])["id"])
+	made := gql(fmt.Sprintf(`mutation { createEnvironment(input: {repositoryId: %q, name: "qa"}) { environment { id } } }`, repo))
+	id := str(obj(obj(made["createEnvironment"])["environment"])["id"])
+	agrees()
+	gql(fmt.Sprintf(`mutation { updateEnvironment(input: {environmentId: %q, waitTimer: 10}) { environment { id } } }`, id))
+	agrees()
+	gql(fmt.Sprintf(`mutation { deleteEnvironment(input: {id: %q}) { clientMutationId } }`, id))
+	agrees()
+}
+
 // TestEnvironmentWritesReadBack (card 371): an environment made, said anew
 // and deleted over REST, and its name patterns added, renamed and removed,
 // each read back as the list has it and by itself, in each REST version, as
-// every kind of viewer who can see the repository. GraphQL's Environment
-// isn't served yet, so there is no other API to hold it against
-// (tasks/backlog/environments-graphql.md).
+// every kind of viewer who can see the repository. The environment entities
+// hold the reads against GraphQL; a name pattern GraphQL hasn't got.
 func TestEnvironmentWritesReadBack(t *testing.T) { //nolint:funlen // the life of an environment, in each version
 	t.Parallel()
 	w := newRefWriter(t)

@@ -2435,6 +2435,42 @@ RemovedFromMergeQueueEvent.mergeQueue
 RemovedFromMergeQueueEvent.pullRequest
 RemovedFromMergeQueueEvent.reason
 Repository.mergeQueue
+
+# Commit comments (card 354, docs/domain-git.md#commit-comments): a repository's
+# and a commit's, and the comment. path and position are null: the twin has no
+# comment on a file or a line.
+Repository.commitComments
+Commit.comments
+CommitCommentConnection.edges
+CommitCommentConnection.nodes
+CommitCommentConnection.pageInfo
+CommitCommentConnection.totalCount
+CommitCommentEdge.cursor
+CommitCommentEdge.node
+CommitComment.id
+CommitComment.databaseId
+CommitComment.author
+CommitComment.authorAssociation
+CommitComment.body
+CommitComment.commit
+CommitComment.createdAt
+CommitComment.updatedAt
+CommitComment.publishedAt
+CommitComment.lastEditedAt
+CommitComment.editor
+CommitComment.includesCreatedEdit
+CommitComment.createdViaEmail
+CommitComment.path
+CommitComment.position
+CommitComment.repository
+CommitComment.url
+CommitComment.resourcePath
+CommitComment.viewerDidAuthor
+
+# Reactions to a commit comment (card 355).
+CommitComment.reactions
+CommitComment.reactionGroups
+CommitComment.viewerCanReact
 # Card 370: deployments and their statuses (docs/domain-deployments.md), as
 # REST's repos/*-deployment* operations read and write them. Believed: no
 # capture has a deployment. CheckRun.deployment and the timeline's
@@ -2490,3 +2526,45 @@ CreateDeploymentPayload.deployment
 CreateDeploymentStatusPayload.clientMutationId
 CreateDeploymentStatusPayload.deploymentStatus
 DeleteDeploymentPayload.clientMutationId
+# Card 375: environments (docs/domain-deployments.md#environments), as REST's
+# repos/get-environment has them. Pinning isn't modelled (isPinned,
+# pinnedPosition, Repository.pinnedEnvironments, pinEnvironment,
+# reorderEnvironment), and what a rule's timeout is, but for a wait timer's,
+# isn't known.
+Repository.environment
+Repository.environments
+Environment.databaseId
+Environment.id
+Environment.latestCompletedDeployment
+Environment.name
+Environment.protectionRules
+EnvironmentConnection.edges
+EnvironmentConnection.nodes
+EnvironmentConnection.pageInfo
+EnvironmentConnection.totalCount
+EnvironmentEdge.cursor
+EnvironmentEdge.node
+DeploymentProtectionRule.databaseId
+DeploymentProtectionRule.preventSelfReview
+DeploymentProtectionRule.reviewers
+DeploymentProtectionRule.type
+DeploymentProtectionRuleConnection.edges
+DeploymentProtectionRuleConnection.nodes
+DeploymentProtectionRuleConnection.pageInfo
+DeploymentProtectionRuleConnection.totalCount
+DeploymentProtectionRuleEdge.cursor
+DeploymentProtectionRuleEdge.node
+DeploymentReviewerConnection.edges
+DeploymentReviewerConnection.nodes
+DeploymentReviewerConnection.pageInfo
+DeploymentReviewerConnection.totalCount
+DeploymentReviewerEdge.cursor
+DeploymentReviewerEdge.node
+Mutation.createEnvironment
+Mutation.updateEnvironment
+Mutation.deleteEnvironment
+CreateEnvironmentPayload.clientMutationId
+CreateEnvironmentPayload.environment
+UpdateEnvironmentPayload.clientMutationId
+UpdateEnvironmentPayload.environment
+DeleteEnvironmentPayload.clientMutationId

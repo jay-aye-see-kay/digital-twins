@@ -120,7 +120,7 @@ func (j *running) progress(ctx context.Context) {
 		case i == len(j.ran)-1:
 			step.Status, step.Conclusion = "in_progress", ""
 		case s.conclusion != skipped:
-			step.Log = j.r.twin().logOf(ctx, j.mask(s.log.String()))
+			step.Log = j.logOf(ctx, s)
 		}
 		r.Steps = append(r.Steps, step)
 	}

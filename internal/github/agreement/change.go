@@ -112,13 +112,52 @@ func underChangeSteps() []step {
 {"actor":"frank","type":"social_account_removed","payload":{"login":"frank","urls":["https://bsky.app/profile/frank.bsky.social"]}}
 {"actor":"zed","type":"social_account_added","payload":{"login":"zed","urls":["https://www.youtube.com/@zed"]}}`, nil},
 	}
-	steps := make([]step, 0, len(changes))
+	steps := make([]step, 0, len(changes)+1)
 	for _, c := range changes {
 		// Each change lands on its own second, so updated_at moves.
 		steps = append(steps, step{name: c.name, events: c.events, advance: time.Hour, then: c.then})
 	}
-	return steps
+	return append(steps, commitCommentStep())
 }
+
+// commitCommentStep (card 354) has people comment on the commits that the base world's
+// acme/api and acme/ops begin with, by then both private.
+func commitCommentStep() step {
+	return step{
+		name: "commits are commented on", advance: time.Hour,
+		events: `{"actor":"owen","type":"commit_comment_posted","payload":{"repo":"acme/api","sha":"` + apiMainSHA + `","body":"Does this change the default timeout?"}}
+{"actor":"alice","type":"commit_comment_posted","payload":{"repo":"acme/api","sha":"` + apiMainSHA + `","body":"It doesn't."}}
+{"actor":"alice","type":"commit_comment_posted","payload":{"repo":"acme/ops","sha":"` + opsMainSHA + `","body":"Rolled out on Tuesday."}}`,
+		// Card 355: and reacted to. The comments' IDs are their events' sequences, which a
+		// step's text can't know, so these events are made once those are read.
+		late: func(en *env) string {
+			var out []string
+			for i, c := range list(en.client(en.t, "", 100).get(viewerNamed("alice"), "/repos/acme/api/comments").body) {
+				id := num(obj(c)["id"])
+				out = append(out, fmt.Sprintf(`{"actor":"alice","type":"commit_comment_reaction_added","payload":{"repo":"acme/api","comment":%.0f,"content":"eyes"}}`, id))
+				if i == 0 {
+					out = append(out, fmt.Sprintf(`{"actor":"owen","type":"commit_comment_reaction_added","payload":{"repo":"acme/api","comment":%.0f,"content":"+1"}}`, id),
+						fmt.Sprintf(`{"actor":"owen","type":"commit_comment_reaction_added","payload":{"repo":"acme/api","comment":%.0f,"content":"eyes"}}`, id))
+				}
+			}
+			return strings.Join(out, "\n")
+		},
+		then: func(en *env) {
+			for repo, want := range map[string]int{"acme/api": 2, "acme/ops": 1} {
+				if got := len(list(en.client(en.t, "", 100).get(viewerNamed("alice"), "/repos/"+repo+"/comments").body)); got != want {
+					en.t.Errorf("%s has %d commit comments, want %d", repo, got, want)
+				}
+			}
+		},
+	}
+}
+
+// The tips of main in the base world's acme/api and acme/ops, which are the same in every
+// run: a step's events are text, and can't read them.
+const (
+	apiMainSHA = "712d8d3f13faa4dc7587b77d59cc8f58e501e5ae"
+	opsMainSHA = "87bb88ad659d5eba6a9e2134eb96a89e51ea517f"
+)
 
 // sameClockSteps are TestAgreementAtTheSameClockTime's steps. At "a second
 // before" nothing becomes visible: every response is byte-identical to the

@@ -40,8 +40,11 @@ type ResolverRoot interface {
 	CheckRun() CheckRunResolver
 	CheckSuite() CheckSuiteResolver
 	Commit() CommitResolver
+	CommitComment() CommitCommentResolver
 	Comparison() ComparisonResolver
 	Deployment() DeploymentResolver
+	DeploymentProtectionRule() DeploymentProtectionRuleResolver
+	Environment() EnvironmentResolver
 	GitActor() GitActorResolver
 	Issue() IssueResolver
 	IssueComment() IssueCommentResolver
@@ -10017,6 +10020,7 @@ type CommitResolver interface {
 
 	ChangedFilesIfAvailable(ctx context.Context, obj *model.Commit) (*int, error)
 	CheckSuites(ctx context.Context, obj *model.Commit, after *string, before *string, filterBy *model.CheckSuiteFilter, first *int, last *int) (*model.CheckSuiteConnection, error)
+	Comments(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.CommitCommentConnection, error)
 
 	Deletions(ctx context.Context, obj *model.Commit) (int, error)
 	Deployments(ctx context.Context, obj *model.Commit, after *string, before *string, environments []string, first *int, last *int, orderBy *model.DeploymentOrder) (*model.DeploymentConnection, error)
@@ -10035,6 +10039,17 @@ type CommitResolver interface {
 
 	Tree(ctx context.Context, obj *model.Commit) (*model.Tree, error)
 }
+type CommitCommentResolver interface {
+	Commit(ctx context.Context, obj *model.CommitComment) (*model.Commit, error)
+
+	ReactionGroups(ctx context.Context, obj *model.CommitComment) ([]*model.ReactionGroup, error)
+	Reactions(ctx context.Context, obj *model.CommitComment, after *string, before *string, content *model.ReactionContent, first *int, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error)
+	Repository(ctx context.Context, obj *model.CommitComment) (*model.Repository, error)
+
+	ViewerCanReact(ctx context.Context, obj *model.CommitComment) (bool, error)
+
+	ViewerDidAuthor(ctx context.Context, obj *model.CommitComment) (bool, error)
+}
 type ComparisonResolver interface {
 	Commits(ctx context.Context, obj *model.Comparison, after *string, before *string, first *int, last *int) (*model.ComparisonCommitConnection, error)
 }
@@ -10045,6 +10060,14 @@ type DeploymentResolver interface {
 	Repository(ctx context.Context, obj *model.Deployment) (*model.Repository, error)
 
 	Statuses(ctx context.Context, obj *model.Deployment, after *string, before *string, first *int, last *int) (*model.DeploymentStatusConnection, error)
+}
+type DeploymentProtectionRuleResolver interface {
+	Reviewers(ctx context.Context, obj *model.DeploymentProtectionRule, after *string, before *string, first *int, last *int) (*model.DeploymentReviewerConnection, error)
+}
+type EnvironmentResolver interface {
+	LatestCompletedDeployment(ctx context.Context, obj *model.Environment) (*model.Deployment, error)
+
+	ProtectionRules(ctx context.Context, obj *model.Environment, after *string, before *string, first *int, last *int) (*model.DeploymentProtectionRuleConnection, error)
 }
 type GitActorResolver interface {
 	AvatarURL(ctx context.Context, obj *model.GitActor, size *int) (string, error)
@@ -10695,13 +10718,15 @@ type RepositoryResolver interface {
 	BranchProtectionRules(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int) (*model.BranchProtectionRuleConnection, error)
 
 	Collaborators(ctx context.Context, obj *model.Repository, affiliation *model.CollaboratorAffiliation, after *string, before *string, first *int, last *int, login *string, query *string) (*model.RepositoryCollaboratorConnection, error)
-
+	CommitComments(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int) (*model.CommitCommentConnection, error)
 	ContactLinks(ctx context.Context, obj *model.Repository) ([]*model.RepositoryContactLink, error)
 
 	Deployments(ctx context.Context, obj *model.Repository, after *string, before *string, environments []string, first *int, last *int, orderBy *model.DeploymentOrder) (*model.DeploymentConnection, error)
 
 	DescriptionHTML(ctx context.Context, obj *model.Repository) (string, error)
 
+	Environment(ctx context.Context, obj *model.Repository, name string) (*model.Environment, error)
+	Environments(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, names []string, orderBy *model.Environments, pinnedEnvironmentFilter *model.EnvironmentPinnedFilterField) (*model.EnvironmentConnection, error)
 	ForkCount(ctx context.Context, obj *model.Repository) (int, error)
 
 	Forks(ctx context.Context, obj *model.Repository, affiliations []*model.RepositoryAffiliation, after *string, before *string, first *int, hasIssuesEnabled *bool, isLocked *bool, last *int, orderBy *model.RepositoryOrder, ownerAffiliations []*model.RepositoryAffiliation, privacy *model.RepositoryPrivacy, visibility *model.RepositoryVisibility) (*model.RepositoryConnection, error)
@@ -182825,7 +182850,8 @@ func (ec *executionContext) _Commit_comments(ctx context.Context, field graphql.
 			return ec.fieldContext_Commit_comments(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Comments, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Commit().Comments(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.CommitCommentConnection) graphql.Marshaler {
@@ -182839,8 +182865,8 @@ func (ec *executionContext) fieldContext_Commit_comments(ctx context.Context, fi
 	fc = &graphql.FieldContext{
 		Object:     "Commit",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_CommitCommentConnection(ctx, field)
 		},
@@ -184011,7 +184037,7 @@ func (ec *executionContext) _CommitComment_commit(ctx context.Context, field gra
 			return ec.fieldContext_CommitComment_commit(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Commit, nil
+			return ec.Resolvers.CommitComment().Commit(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Commit) graphql.Marshaler {
@@ -184025,8 +184051,8 @@ func (ec *executionContext) fieldContext_CommitComment_commit(_ context.Context,
 	fc = &graphql.FieldContext{
 		Object:     "CommitComment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Commit(ctx, field)
 		},
@@ -184328,7 +184354,7 @@ func (ec *executionContext) _CommitComment_reactionGroups(ctx context.Context, f
 			return ec.fieldContext_CommitComment_reactionGroups(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ReactionGroups, nil
+			return ec.Resolvers.CommitComment().ReactionGroups(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*model.ReactionGroup) graphql.Marshaler {
@@ -184342,8 +184368,8 @@ func (ec *executionContext) fieldContext_CommitComment_reactionGroups(_ context.
 	fc = &graphql.FieldContext{
 		Object:     "CommitComment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ReactionGroup(ctx, field)
 		},
@@ -184360,7 +184386,8 @@ func (ec *executionContext) _CommitComment_reactions(ctx context.Context, field 
 			return ec.fieldContext_CommitComment_reactions(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Reactions, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.CommitComment().Reactions(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["content"].(*model.ReactionContent), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.ReactionOrder))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.ReactionConnection) graphql.Marshaler {
@@ -184374,8 +184401,8 @@ func (ec *executionContext) fieldContext_CommitComment_reactions(ctx context.Con
 	fc = &graphql.FieldContext{
 		Object:     "CommitComment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ReactionConnection(ctx, field)
 		},
@@ -184403,7 +184430,7 @@ func (ec *executionContext) _CommitComment_repository(ctx context.Context, field
 			return ec.fieldContext_CommitComment_repository(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Repository, nil
+			return ec.Resolvers.CommitComment().Repository(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Repository) graphql.Marshaler {
@@ -184417,8 +184444,8 @@ func (ec *executionContext) fieldContext_CommitComment_repository(_ context.Cont
 	fc = &graphql.FieldContext{
 		Object:     "CommitComment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Repository(ctx, field)
 		},
@@ -184593,7 +184620,7 @@ func (ec *executionContext) _CommitComment_viewerCanReact(ctx context.Context, f
 			return ec.fieldContext_CommitComment_viewerCanReact(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanReact, nil
+			return ec.Resolvers.CommitComment().ViewerCanReact(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -184604,7 +184631,7 @@ func (ec *executionContext) _CommitComment_viewerCanReact(ctx context.Context, f
 	)
 }
 func (ec *executionContext) fieldContext_CommitComment_viewerCanReact(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("CommitComment", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("CommitComment", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _CommitComment_viewerCanUnminimize(ctx context.Context, field graphql.CollectedField, obj *model.CommitComment) (ret graphql.Marshaler) {
@@ -184685,7 +184712,7 @@ func (ec *executionContext) _CommitComment_viewerDidAuthor(ctx context.Context, 
 			return ec.fieldContext_CommitComment_viewerDidAuthor(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerDidAuthor, nil
+			return ec.Resolvers.CommitComment().ViewerDidAuthor(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -184696,7 +184723,7 @@ func (ec *executionContext) _CommitComment_viewerDidAuthor(ctx context.Context, 
 	)
 }
 func (ec *executionContext) fieldContext_CommitComment_viewerDidAuthor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("CommitComment", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("CommitComment", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _CommitCommentConnection_edges(ctx context.Context, field graphql.CollectedField, obj *model.CommitCommentConnection) (ret graphql.Marshaler) {
@@ -197075,7 +197102,8 @@ func (ec *executionContext) _DeploymentProtectionRule_reviewers(ctx context.Cont
 			return ec.fieldContext_DeploymentProtectionRule_reviewers(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Reviewers, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.DeploymentProtectionRule().Reviewers(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.DeploymentReviewerConnection) graphql.Marshaler {
@@ -197089,8 +197117,8 @@ func (ec *executionContext) fieldContext_DeploymentProtectionRule_reviewers(ctx 
 	fc = &graphql.FieldContext{
 		Object:     "DeploymentProtectionRule",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_DeploymentReviewerConnection(ctx, field)
 		},
@@ -211641,7 +211669,7 @@ func (ec *executionContext) _Environment_latestCompletedDeployment(ctx context.C
 			return ec.fieldContext_Environment_latestCompletedDeployment(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.LatestCompletedDeployment, nil
+			return ec.Resolvers.Environment().LatestCompletedDeployment(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Deployment) graphql.Marshaler {
@@ -211655,8 +211683,8 @@ func (ec *executionContext) fieldContext_Environment_latestCompletedDeployment(_
 	fc = &graphql.FieldContext{
 		Object:     "Environment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Deployment(ctx, field)
 		},
@@ -211719,7 +211747,8 @@ func (ec *executionContext) _Environment_protectionRules(ctx context.Context, fi
 			return ec.fieldContext_Environment_protectionRules(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ProtectionRules, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Environment().ProtectionRules(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.DeploymentProtectionRuleConnection) graphql.Marshaler {
@@ -211733,8 +211762,8 @@ func (ec *executionContext) fieldContext_Environment_protectionRules(ctx context
 	fc = &graphql.FieldContext{
 		Object:     "Environment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_DeploymentProtectionRuleConnection(ctx, field)
 		},
@@ -316916,7 +316945,8 @@ func (ec *executionContext) _Repository_commitComments(ctx context.Context, fiel
 			return ec.fieldContext_Repository_commitComments(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.CommitComments, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().CommitComments(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.CommitCommentConnection) graphql.Marshaler {
@@ -316930,8 +316960,8 @@ func (ec *executionContext) fieldContext_Repository_commitComments(ctx context.C
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_CommitCommentConnection(ctx, field)
 		},
@@ -317495,7 +317525,8 @@ func (ec *executionContext) _Repository_environment(ctx context.Context, field g
 			return ec.fieldContext_Repository_environment(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Environment, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().Environment(ctx, obj, fc.Args["name"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Environment) graphql.Marshaler {
@@ -317509,8 +317540,8 @@ func (ec *executionContext) fieldContext_Repository_environment(ctx context.Cont
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Environment(ctx, field)
 		},
@@ -317538,7 +317569,8 @@ func (ec *executionContext) _Repository_environments(ctx context.Context, field 
 			return ec.fieldContext_Repository_environments(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Environments, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().Environments(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["names"].([]string), fc.Args["orderBy"].(*model.Environments), fc.Args["pinnedEnvironmentFilter"].(*model.EnvironmentPinnedFilterField))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.EnvironmentConnection) graphql.Marshaler {
@@ -317552,8 +317584,8 @@ func (ec *executionContext) fieldContext_Repository_environments(ctx context.Con
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_EnvironmentConnection(ctx, field)
 		},
@@ -413328,10 +413360,11 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 					return ec._Commit_checkSuites(ctx, field, obj)
 				})
 		case "comments":
-			out.Values[i] = ec._Commit_comments(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Commit_comments(ctx, field, obj)
+				})
 		case "commitResourcePath":
 			out.Values[i] = ec._Commit_commitResourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -413588,163 +413621,169 @@ func (ec *executionContext) _CommitComment(ctx context.Context, sel ast.Selectio
 		case "author":
 			out.Values[i] = ec._CommitComment_author(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "authorAssociation":
 			out.Values[i] = ec._CommitComment_authorAssociation(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "body":
 			out.Values[i] = ec._CommitComment_body(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "bodyHTML":
 			out.Values[i] = ec._CommitComment_bodyHTML(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "bodyText":
 			out.Values[i] = ec._CommitComment_bodyText(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "commit":
-			out.Values[i] = ec._CommitComment_commit(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CommitComment_commit(ctx, field, obj)
+				})
 		case "createdAt":
 			out.Values[i] = ec._CommitComment_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdViaEmail":
 			out.Values[i] = ec._CommitComment_createdViaEmail(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "databaseId":
 			out.Values[i] = ec._CommitComment_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "editor":
 			out.Values[i] = ec._CommitComment_editor(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._CommitComment_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "includesCreatedEdit":
 			out.Values[i] = ec._CommitComment_includesCreatedEdit(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isMinimized":
 			out.Values[i] = ec._CommitComment_isMinimized(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "lastEditedAt":
 			out.Values[i] = ec._CommitComment_lastEditedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "minimizedReason":
 			out.Values[i] = ec._CommitComment_minimizedReason(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "path":
 			out.Values[i] = ec._CommitComment_path(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "position":
 			out.Values[i] = ec._CommitComment_position(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "publishedAt":
 			out.Values[i] = ec._CommitComment_publishedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "reactionGroups":
-			out.Values[i] = ec._CommitComment_reactionGroups(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CommitComment_reactionGroups(ctx, field, obj)
+				})
 		case "reactions":
-			out.Values[i] = ec._CommitComment_reactions(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CommitComment_reactions(ctx, field, obj)
+				})
 		case "repository":
-			out.Values[i] = ec._CommitComment_repository(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CommitComment_repository(ctx, field, obj)
+				})
 		case "resourcePath":
 			out.Values[i] = ec._CommitComment_resourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "updatedAt":
 			out.Values[i] = ec._CommitComment_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "url":
 			out.Values[i] = ec._CommitComment_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "userContentEdits":
 			out.Values[i] = ec._CommitComment_userContentEdits(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanDelete":
 			out.Values[i] = ec._CommitComment_viewerCanDelete(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanMinimize":
 			out.Values[i] = ec._CommitComment_viewerCanMinimize(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanReact":
-			out.Values[i] = ec._CommitComment_viewerCanReact(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CommitComment_viewerCanReact(ctx, field, obj)
+				})
 		case "viewerCanUnminimize":
 			out.Values[i] = ec._CommitComment_viewerCanUnminimize(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanUpdate":
 			out.Values[i] = ec._CommitComment_viewerCanUpdate(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCannotUpdateReasons":
 			out.Values[i] = ec._CommitComment_viewerCannotUpdateReasons(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerDidAuthor":
-			out.Values[i] = ec._CommitComment_viewerDidAuthor(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._CommitComment_viewerDidAuthor(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -419668,27 +419707,28 @@ func (ec *executionContext) _DeploymentProtectionRule(ctx context.Context, sel a
 		case "databaseId":
 			out.Values[i] = ec._DeploymentProtectionRule_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "preventSelfReview":
 			out.Values[i] = ec._DeploymentProtectionRule_preventSelfReview(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "reviewers":
-			out.Values[i] = ec._DeploymentProtectionRule_reviewers(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._DeploymentProtectionRule_reviewers(ctx, field, obj)
+				})
 		case "timeout":
 			out.Values[i] = ec._DeploymentProtectionRule_timeout(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "type":
 			out.Values[i] = ec._DeploymentProtectionRule_type(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -424699,38 +424739,40 @@ func (ec *executionContext) _Environment(ctx context.Context, sel ast.SelectionS
 		case "databaseId":
 			out.Values[i] = ec._Environment_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._Environment_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isPinned":
 			out.Values[i] = ec._Environment_isPinned(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "latestCompletedDeployment":
-			out.Values[i] = ec._Environment_latestCompletedDeployment(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Environment_latestCompletedDeployment(ctx, field, obj)
+				})
 		case "name":
 			out.Values[i] = ec._Environment_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pinnedPosition":
 			out.Values[i] = ec._Environment_pinnedPosition(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "protectionRules":
-			out.Values[i] = ec._Environment_protectionRules(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Environment_protectionRules(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -455181,10 +455223,11 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 					return ec._Repository_collaborators(ctx, field, obj)
 				})
 		case "commitComments":
-			out.Values[i] = ec._Repository_commitComments(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_commitComments(ctx, field, obj)
+				})
 		case "contactLinks":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,
@@ -455269,15 +455312,17 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "environment":
-			out.Values[i] = ec._Repository_environment(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_environment(ctx, field, obj)
+				})
 		case "environments":
-			out.Values[i] = ec._Repository_environments(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_environments(ctx, field, obj)
+				})
 		case "forkCount":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,

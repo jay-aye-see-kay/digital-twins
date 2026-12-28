@@ -73,6 +73,7 @@ func features() []feature {
 		subscriptionFeature(),
 		fileViewFeature(),
 		statusFeature(),
+		commitCommentFeature(),
 		checkFeature(),
 		checkSuiteFeature(),
 		ruleFeature(),

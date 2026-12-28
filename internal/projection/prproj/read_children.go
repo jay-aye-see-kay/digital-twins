@@ -1631,6 +1631,8 @@ func (rc Reaction) NodeID() string {
 		on = ids.OnReview
 	case prdomain.OnReviewComment:
 		on = ids.OnReviewComment
+	case prdomain.OnCommitComment:
+		on = ids.OnCommitComment
 	}
 	subject := rc.SubjectID
 	if rc.Subject == prdomain.OnIssue {
@@ -1658,11 +1660,12 @@ func (r *Reader) Reactions(ctx context.Context, v Viewer, issueID int64, subject
 	if err != nil {
 		return projection.Paged[Reaction]{}, err
 	}
-	ref, err := e.requireIssue(ctx, issueID)
+	on, err := e.reactedTo(ctx, issueID, subject, subjectID)
 	if err != nil {
 		return projection.Paged[Reaction]{}, err
 	}
-	conds, args := []string{`x.issue_id = ?`, `x.subject = ?`, `x.subject_id = ?`}, []any{issueID, string(subject), subjectID}
+	ref := on.ref
+	conds, args := on.where("x."), on.args
 	if q.Content != "" {
 		conds, args = append(conds, `x.content = ?`), append(args, string(q.Content))
 	}
@@ -1672,7 +1675,7 @@ func (r *Reader) Reactions(ctx context.Context, v Viewer, issueID int64, subject
 		created string
 	}
 	paged, err := projection.Paginate(ctx, e.db, projection.Spec[row]{
-		Select: `x.id, x.user_id, x.content, x.created_at`, From: `FROM reactions x`, Where: conds, Args: args,
+		Select: `x.id, x.user_id, x.content, x.created_at`, From: `FROM ` + on.table + ` x`, Where: conds, Args: args,
 		ID: `x.id`, Descending: q.Descending, Page: q.Page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			x := row{rc: Reaction{IssueRef: ref, Subject: subject, SubjectID: subjectID}}
@@ -1724,7 +1727,8 @@ func (r *Reader) ReactionGroups(ctx context.Context, v Viewer, issueID int64, su
 	if err != nil {
 		return nil, err
 	}
-	if _, err := e.requireIssue(ctx, issueID); err != nil {
+	on, err := e.reactedTo(ctx, issueID, subject, subjectID)
+	if err != nil {
 		return nil, err
 	}
 	type row struct {
@@ -1737,8 +1741,8 @@ func (r *Reader) ReactionGroups(ctx context.Context, v Viewer, issueID int64, su
 		var x row
 		return x, scanErr(rows.Scan(&x.content, &x.n, &x.first, &x.viewer))
 	}, `SELECT content, COUNT(*), MIN(created_at), COALESCE(MAX(user_id = (SELECT id FROM actors WHERE login_key = ?)), 0)
-		FROM reactions WHERE issue_id = ? AND subject = ? AND subject_id = ? GROUP BY content`,
-		key(string(v)), issueID, string(subject), subjectID)
+		FROM `+on.table+` WHERE `+strings.Join(on.where(""), " AND ")+` GROUP BY content`,
+		append([]any{key(string(v))}, on.args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -1770,14 +1774,15 @@ func (r *Reader) ViewerReacted(ctx context.Context, v Viewer, issueID int64, sub
 	if err != nil {
 		return false, err
 	}
-	if _, err := e.requireIssue(ctx, issueID); err != nil {
+	on, err := e.reactedTo(ctx, issueID, subject, subjectID)
+	if err != nil {
 		return false, err
 	}
 	got, err := queryAll(ctx, e.db, func(rows *sql.Rows) (bool, error) {
 		var b bool
 		return b, scanErr(rows.Scan(&b))
-	}, `SELECT EXISTS (SELECT 1 FROM reactions WHERE issue_id = ? AND subject = ? AND subject_id = ?
-		AND user_id = (SELECT id FROM actors WHERE login_key = ?))`, issueID, string(subject), subjectID, key(string(v)))
+	}, `SELECT EXISTS (SELECT 1 FROM `+on.table+` WHERE `+strings.Join(on.where(""), " AND ")+`
+		AND user_id = (SELECT id FROM actors WHERE login_key = ?))`, append(slices.Clone(on.args), key(string(v)))...)
 	if err != nil {
 		return false, err
 	}
@@ -1805,7 +1810,7 @@ func (r *Reader) ReactionByID(ctx context.Context, v Viewer, id int64) (Reaction
 		return Reaction{}, err
 	}
 	if len(rows) == 0 {
-		return Reaction{}, fmt.Errorf("%w: reaction %d", ErrNotFound, id)
+		return e.commitCommentReaction(ctx, id)
 	}
 	x := rows[0]
 	ref, err := e.requireIssue(ctx, x.issue)

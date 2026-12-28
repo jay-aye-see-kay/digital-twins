@@ -34,6 +34,16 @@ type ranStep struct {
 	name       string
 	conclusion string
 	log        strings.Builder
+	// told is its log as a report has it, once it was told whole: a blob is put once.
+	told any
+}
+
+// logOf is a finished step's log as a report has it.
+func (j *running) logOf(ctx context.Context, s *ranStep) any {
+	if s.told == nil {
+		s.told = j.r.twin().logOf(ctx, j.mask(s.log.String()))
+	}
+	return s.told
 }
 
 // running is a job that the runner has.
@@ -67,6 +77,8 @@ type running struct {
 	// that were fetched, by what a step uses.
 	posts   []post
 	actions map[string]string
+	// secrets are the names of the secrets that the twin handed.
+	secrets []string
 }
 
 // frame is a list of steps that run one after the other, with what they know of each other:
@@ -112,7 +124,7 @@ func (r *Runner) runJob(ctx context.Context, id int64) (took bool, err error) {
 	for i, s := range j.ran {
 		step := reportedStep{Name: s.name, Number: i + 1, Status: completed, Conclusion: s.conclusion}
 		if s.conclusion != skipped {
-			step.Log = t.logOf(ctx, j.mask(s.log.String()))
+			step.Log = j.logOf(ctx, s)
 		}
 		end.Steps = append(end.Steps, step)
 	}
@@ -222,6 +234,9 @@ func (j *running) setUp(ctx context.Context, s *ranStep) (err error) {
 	if err := json.Unmarshal(j.contexts["github"], &j.github); err != nil {
 		return fmt.Errorf("%w: the `github` context: %w", ErrTwin, err)
 	}
+	if err := j.takeSecrets(); err != nil {
+		return err
+	}
 	// What a runner knows, and the twin's addresses where GitHub has its own.
 	event := filepath.Join(j.temp, "event.json")
 	if err := os.WriteFile(event, j.github["event"], 0o600); err != nil {
@@ -266,7 +281,7 @@ func (j *running) scope(env pairs) workflowplan.Scope {
 	whole, _ := json.Marshal(all) //nolint:errchkjson // the same
 	told, _ := workflowplan.Retold(string(whole), unknown)
 	contexts := map[string]workflowplan.Value{}
-	for _, name := range []string{"github", "inputs", "needs", "matrix", "strategy"} {
+	for _, name := range []string{"github", "inputs", "vars", "needs", "matrix", "strategy"} {
 		contexts[name] = told.Property(name)
 	}
 	if j.at.inputs != nil {
@@ -291,8 +306,15 @@ func (j *running) scope(env pairs) workflowplan.Scope {
 		field("name", text(j.r.Name)), field("os", text(runnerOS())), field("arch", text(runnerArch())),
 		field("temp", text(j.temp)), field("tool_cache", text(filepath.Join(j.dir, "_tool"))), field("environment", text("self-hosted")),
 	)
-	// The one secret there is: the twin has no others, and one that isn't known is refused.
-	contexts["secrets"] = workflowplan.Part(field("GITHUB_TOKEN", text(j.token.Token)))
+	// The repository's secrets, as the twin hands them, and the job's own token. One that
+	// isn't there is empty, as GitHub has it, and one that nobody can read is refused.
+	secrets := []workflowplan.Field{field("GITHUB_TOKEN", text(j.token.Token))}
+	for _, name := range j.secrets {
+		if !strings.EqualFold(name, "GITHUB_TOKEN") {
+			secrets = append(secrets, field(name, told.Property("secrets").Property(name)))
+		}
+	}
+	contexts["secrets"] = workflowplan.Map(secrets...)
 	return workflowplan.Scope{Contexts: contexts, Status: map[string]bool{"success": !j.at.failed && !asked, "failure": j.at.failed, "cancelled": asked}}
 }
 
@@ -405,4 +427,28 @@ func (j *running) pointAtTwin(set func(name, value string)) {
 	set("GIT_CONFIG_GLOBAL", filepath.Join(j.temp, "gitconfig"))
 	set("GIT_CONFIG_NOSYSTEM", "1")
 	set("GIT_TERMINAL_PROMPT", "0")
+}
+
+// takeSecrets notes the secrets that the twin handed: their names, those that nobody can
+// read too, and their values, which a log hides.
+func (j *running) takeSecrets() error {
+	var values map[string]string
+	if raw, ok := j.contexts["secrets"]; ok {
+		if err := json.Unmarshal(raw, &values); err != nil {
+			return fmt.Errorf("%w: the `secrets` context: %w", ErrTwin, err)
+		}
+	}
+	for name, value := range values {
+		j.secrets = append(j.secrets, name)
+		if value != "" {
+			j.masks = append(j.masks, value)
+		}
+	}
+	for _, place := range j.unknown {
+		if name, ok := strings.CutPrefix(place, "/secrets/"); ok {
+			j.secrets = append(j.secrets, strings.NewReplacer("~1", "/", "~0", "~").Replace(name))
+		}
+	}
+	slices.Sort(j.secrets)
+	return nil
 }

@@ -125,6 +125,11 @@ StatusCheckRollup*                       | repos/get-combined-status-for-ref    
 Commit.deployments                       | repos/list-deployments                  |
 Repository.deployments                   | repos/list-deployments                  |
 DeploymentStatus*                        | repos/list-deployment-statuses          |
+# Environments (card 375)
+Repository.environment*                  | repos/get-environment                   |
+Environment*                             | repos/get-environment                   |
+DeploymentProtectionRule*                | repos/get-environment                   |
+DeploymentReviewer*                      | repos/get-environment                   |
 Deployment*                              | repos/list-deployments                  |
 Workflow                                 | actions/get-workflow                    | GraphQL shows Actions through checks: checks=read (card 146)
 WorkflowRunFile                          | actions/get-workflow-run                | The same
@@ -188,3 +193,13 @@ SearchResultItem*                        | search/issues-and-pull-requests      
 Query.*                                  | -                                       | What it finds asks
 RateLimit.*                              | rate-limit/get                          |
 PageInfo.*                               | -                                       | Of a list, which has asked
+
+# Commit comments (card 354): Metadata, which every token has. The commit a comment is on
+# is a Commit, which asks for what a commit does.
+CommitComment.commit                     | repos/get-commit                        |
+CommitComment*                           | repos/get-commit-comment                |
+
+# Reactions (card 355): a commit comment's are read with Metadata, which every token has,
+# so a reaction, its groups and who reacted are reached without a permission; an issue's
+# and a pull request's ask what their subject does.
+React*                                   | reactions/list-for-commit-comment       |

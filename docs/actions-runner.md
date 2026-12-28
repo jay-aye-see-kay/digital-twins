@@ -130,6 +130,13 @@ github-runner -twin http://127.0.0.1:8080 -labels ubuntu-latest
 
 Everything it does is as [a harness that plays a runner](actions.md#where-other-things-meet-it) would: it is in the log as reports of `github-actions[bot]`, so a saved log replays without it. A [rule](runners.md) that matches a job takes it first, and [the clock](actions.md#what-the-clock-does) ends a job that takes too long, here too.
 
+### A worked example
+
+[`examples/release`](../examples/release/release.yml) is a workflow that releases by a tag: a checkout, a build, and `gh release create` with the two files that were built, by the job's own token with `contents: write`. The [README](../README.md#with-a-runner-a-release-by-a-tag) has the commands to try it, which a test runs as they are written (`TestREADMERelease`), and `TestTagPushReleases` is the same as a developer has it, step by step: the real `github-twin` on a wall clock, `github-runner` a process of its own, real `git` and `gh`, and an App that hears of the push, the run, its job and the release. Nobody tells the twin of a run, a job, a step or a release.
+
+- **The notes are given** (`--notes`), and not generated: `generate_release_notes` is [refused by name](domain-releases.md) until it is built, and the example takes `--generate-notes` then.
+- **With the REST calls** in place of gh, a token that may not, and what a release then starts, is `TestReleasesAndWorkflows`: [`on: release`](actions.md#releases).
+
 ### What it asks of the twin
 
 ```mermaid
@@ -160,11 +167,11 @@ By the pages (P), but where marked.
 | **`working-directory`, `defaults.run`** | The step's, the job's, then the workflow's; from the workspace |
 | **`env`** | The workflow's, the job's, what `GITHUB_ENV` got, the step's, each with its expressions |
 | **`timeout-minutes`** of a step | It is stopped, and failed, by the machine's own time |
-| **The contexts** in a step's expressions | Those [the twin hands](actions.md#handing-a-job-to-a-runner), `github.token`, `env`, `steps` (`outcome`, `conclusion`, `outputs`), `job.status`, `runner` (`name`, `os`, `arch`, `temp`, `tool_cache`, `environment`: `self-hosted`), and `secrets.GITHUB_TOKEN` |
+| **The contexts** in a step's expressions | Those [the twin hands](actions.md#handing-a-job-to-a-runner), `vars` and `secrets` among them, `github.token`, `env`, `steps` (`outcome`, `conclusion`, `outputs`), `job.status`, `runner` (`name`, `os`, `arch`, `temp`, `tool_cache`, `environment`: `self-hosted`), and `secrets.GITHUB_TOKEN`. A variable or a secret that isn't set is an empty text (P) |
 | **The default variables** | `CI`, `GITHUB_ACTIONS`, `GITHUB_ACTION` (`__run`, `__run_2` for scripts without an `id`), each `GITHUB_…` of a property of `github` that is known, `GITHUB_WORKSPACE`, `GITHUB_EVENT_PATH`, and `RUNNER_NAME`, `_OS`, `_ARCH`, `_TEMP`, `_TOOL_CACHE` and `_ENVIRONMENT` |
 | **The environment files** | `GITHUB_OUTPUT`, `GITHUB_ENV` and `GITHUB_PATH`, with `name=value` and `name<<delimiter`. `GITHUB_STATE` and `GITHUB_STEP_SUMMARY` are there to be written, and nothing reads them |
 | **`jobs.<id>.outputs`** | Worked out as the job ends well, and reported, for [the jobs that need it](actions.md#outputs-of-a-job) |
-| **The log** | Each step's own: the script and its `shell` and `env` in a group, what it wrote, and `##[error]Process completed with exit code N.` (remembered). `::group::`, `::endgroup::`, `::error::`, `::warning::` and `::notice::` become `##[…]`, and a `::debug::` is left out, as without `ACTIONS_STEP_DEBUG`. The token is `***` |
+| **The log** | Each step's own: the script and its `shell` and `env` in a group, what it wrote, and `##[error]Process completed with exit code N.` (remembered). `::group::`, `::endgroup::`, `::error::`, `::warning::` and `::notice::` become `##[…]`, and a `::debug::` is left out, as without `ACTIONS_STEP_DEBUG`. The token is `***`, and so are the job's secrets and what a step names with `::add-mask::`, from then on |
 
 - **`GITHUB_TOKEN` isn't in a step's environment** unless the workflow puts it there, as on GitHub: `env: GH_TOKEN: ${{ github.token }}`.
 - **A step knows the twin as `github.localhost`** (twin), where GitHub is `github.com`: `GITHUB_SERVER_URL` and `github.server_url` are `http://github.localhost`, `GITHUB_API_URL` is `http://api.github.localhost`, and the checkout's remote is `http://github.localhost/acme/api`. A step's `HTTP_PROXY` and `http_proxy` are the twin, which answers for both names, and `NO_PROXY` is empty. So `curl "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases"`, git and gh reach the twin as they reach GitHub, by a name. A tool that ignores the proxy variables finds nothing at that name, and fails.
@@ -207,6 +214,8 @@ A run is cancelled, or a job of its matrix fails, while the runner has a job ([`
 | The job | `cancelled`, with no outputs |
 | After 5 minutes, or a forced cancel | [The twin ends the job](actions.md#cancelling). The runner stops what runs, and its report isn't taken |
 
+**The twin is asked as each step starts** whether the job was asked to stop, beside what the runner hears meanwhile: so a step never starts as if nothing had happened, though the word of it was still on its way.
+
 **The steps are told as each starts** (twin): those before it with their logs, and it `in_progress`, so a job that runs reads with its steps, and each has a time of its own on a clock that steps.
 
 ### What it doesn't do
@@ -218,7 +227,7 @@ Each is refused by name: the step fails, and `##[error]not implemented by this r
 | An action whose repository the twin hasn't got, but `actions/checkout`; one that runs by an image, or has `pre`; `docker://…` | [Above](#uses) |
 | An input of `actions/checkout` beyond `repository`, `ref`, `token`, `path`, `fetch-depth`, `fetch-tags`, `persist-credentials`, `clean`, `show-progress`, `set-safe-directory`: `submodules`, `lfs`, `sparse-checkout`, `filter`, `ssh-key` | Its stand-in does the one thing |
 | A checkout of a pull request's run | `github.sha` is its test merge, which [the twin doesn't know](actions.md#what-the-twin-knows-of-a-run) |
-| An expression that reads what isn't known: `vars`, a secret but `GITHUB_TOKEN`, `github.event.compare` | The twin has no variables or secrets yet, and its payloads [lack some members](actions.md#other-events) |
+| An expression that reads what isn't known: a secret that [nobody can read](actions-config.md#what-a-job-has), `github.event.compare` | The twin kept no value for it, and its payloads [lack some members](actions.md#other-events) |
 | `hashFiles()` | Not built |
 | A job with `container` or `services`; a step with `background`, `wait`, `wait-all`, `cancel` or `parallel` | It runs steps on its own machine, one after the other |
 | `pwsh`, `powershell`, `cmd` | Not built |
@@ -227,7 +236,7 @@ Each is refused by name: the step fails, and `##[error]not implemented by this r
 
 - **The machine.** `ubuntu-latest` is whatever it runs on, with the tools that are there, as a self-hosted runner's is.
 - **A variable that isn't known is unset**, and a member of the event's file that the twin doesn't know is missing: a script reads nothing where GitHub has a value. `GITHUB_REF_PROTECTED` of a tag and `GITHUB_RETENTION_DAYS` are such.
-- **Masking** is of the token alone. `::add-mask::`, the other workflow commands and `::set-output` are written to the log as they are.
+- **The other workflow commands**, `::stop-commands::`, the old `::set-output` and an annotation's file and line, are written to the log as they are.
 - **The node** is the machine's, and not the version that the action names.
 
 ## For the owner

@@ -89,6 +89,7 @@ func (d *Domain) otherTriggers(ev eventlog.Event, was runsBefore) []trigger {
 		out = append(out, d.otherTrigger(d.state(p.To), otherActivity{event: eventIssues, activity: doneOpened, unknown: unknownMoved}, ev.Actor)...)
 	}
 	out = append(out, d.reviewTriggers(ev)...)
+	out = append(out, d.releaseTriggers(ev, was)...)
 	out = append(out, d.refTriggers(ev, was)...)
 	return append(out, d.targetTriggers(ev, was)...)
 }

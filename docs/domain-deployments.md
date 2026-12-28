@@ -96,7 +96,7 @@ REST has no state of a deployment.
 
 ## Environments
 
-An environment is a repository's, and has a name, a wait timer, reviewers, and a policy for which refs may deploy to it. Over REST alone so far: [GraphQL's](../tasks/backlog/environments-graphql.md) is a backlog idea, and nothing reads the protections yet, as [a job's `environment:`](#later) isn't built.
+An environment is a repository's, and has a name, a wait timer, reviewers, and a policy for which refs may deploy to it. Nothing reads the protections yet, as [a job's `environment:`](#later) isn't built.
 
 | Event | Actor | What it says |
 | --- | --- | --- |
@@ -116,6 +116,7 @@ An environment is a repository's, and has a name, a wait timer, reviewers, and a
 - **Who reads**: "Anyone with read access to the repository" (D); an App needs Actions at read, but for a public repository (P). **Who writes**: Administration at write (P), a repository's administrator.
 - **Plans** (P, "Deployments and environments"), for a private repository of an organisation: required reviewers and wait timers on Enterprise alone; deployment branches on Team and Enterprise. A public repository has them all. Refused by name: what a plan doesn't have (GitHub's answer isn't known), any environment of a private repository on Free, a user's private repository, and an organisation whose plan was never told (DP15).
 - **Refused by name**, as GitHub's 422s aren't recorded: a reviewer who can't read the repository, more than six, the same policy twice or neither, a wait out of range, a name pattern the environment has already (GitHub's 303), `prevent_self_review` with no reviewer, a team among the reviewers that the viewer can't see, and a write by someone who sees a public repository and doesn't administer it.
+- **Over GraphQL**: `Repository.environment(name:)` and `environments(names:, orderBy:)`, by name as REST's list; `Environment` (`id`, `databaseId`, `name`, `protectionRules`, and `latestCompletedDeployment`, "the latest completed deployment with status success, failure, or error", D); a rule's `databaseId`, `type`, `reviewers`, and `preventSelfReview`, which is null but on the reviewers' rule (believed); `node(id:)`. `createEnvironment` makes one with no protection, or answers the one there is ("The new or existing environment", D); `updateEnvironment` changes what it names of the wait timer, the reviewers and self-review and keeps the rest, the branch policy too, which GraphQL can't set; `deleteEnvironment`. Refused by name: pinning (`isPinned`, `pinnedPosition`, `pinnedEnvironments`, `pinEnvironment`, `reorderEnvironment`, a `pinnedEnvironmentFilter`), a rule's `timeout`, which only a wait timer's is known of, and what the domain refuses.
 - **Not served**: `can_admins_bypass`, which GitHub sends and the pinned description hasn't (O), custom protection rules (an App's), and environment secrets and variables.
 
 ## A job's environment: the design
@@ -210,7 +211,6 @@ Both need Deployments at read (P). The payload has the deployment as REST's `GET
 
 - **A job with `environment:`**: [designed above](#a-jobs-environment-the-design), not built.
 - **Custom protection rules**, an App's (`deployments/protection-rules`), **environment secrets and variables**, and `can_admins_bypass`.
-- **Environments over GraphQL**: [a backlog idea](../tasks/backlog/environments-graphql.md).
 - **On a pull request**: `DeployedEvent` and `DeploymentEnvironmentChangedEvent` in its timeline, and `CheckRun.deployment`.
 - **Required deployments** of a branch's rule or a ruleset.
 

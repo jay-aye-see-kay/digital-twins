@@ -41,3 +41,7 @@ repos/get-deployment-branch-policy      | repo | - | actions=read or public
 repos/create-deployment-branch-policy   | repo | - | administration=write | allowed | deployment_branch_policy_created
 repos/update-deployment-branch-policy   | repo | - | administration=write | allowed | deployment_branch_policy_updated
 repos/delete-deployment-branch-policy   | repo | - | administration=write | allowed | deployment_branch_policy_deleted
+# Card 375: the same events over GraphQL.
+Mutation.createEnvironment | environment_configured
+Mutation.updateEnvironment | environment_configured
+Mutation.deleteEnvironment | environment_deleted

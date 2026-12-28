@@ -91,3 +91,32 @@ search/commits              | ""                | - | permissionless
 # Scopes: believed, not captured: repo, as the contents read of the file sends.
 # Permissions: GitHub's App permissions page, contents.
 repos/codeowners-errors | repo | - | contents=read or public
+
+# Commit comments (card 354, docs/domain-git.md#commit-comments): a comment on a
+# commit, listed for a repository and for a commit, read, made, edited and deleted
+# Scopes: believed, as the commit reads above and an issue comment's writes: no
+# recording has a commit comment, nor a 404 of one.
+# Permissions: documented (each operation's page and "Permissions required for
+# GitHub Apps", read 2026-12-28): the reads take Metadata, and nothing "if only
+# public resources are requested"; making one takes Contents at read, and
+# editing and deleting one Contents at write.
+# App: GitHub allows each; a bot's commit comment isn't modelled.
+# Events: the comment made, its body, and its removal.
+repos/list-commit-comments-for-repo | "" | - | metadata=read or public
+repos/list-comments-for-commit      | "" | - | metadata=read or public
+repos/get-commit-comment            | "" | - | metadata=read or public
+repos/create-commit-comment         | "" | - | contents=read  | unmodelled | commit_comment_posted
+repos/update-commit-comment         | "" | - | contents=write | unmodelled | commit_comment_edited
+repos/delete-commit-comment         | "" | - | contents=write | unmodelled | commit_comment_deleted
+
+# Reactions to a commit comment (card 355, docs/domain-git.md#commit-comments)
+# Scopes: believed, as the commit comments' above: no recording has one.
+# Permissions: documented (each operation's page and "Permissions required for
+# GitHub Apps", read 2026-12-28): the list takes Metadata, and nothing "if only
+# public resources are requested"; making and deleting one take Contents at write.
+# App: GitHub allows each; a bot's reaction to a commit comment isn't modelled.
+# Events: the reaction made and taken back. The mutations that append them are
+# in issues.txt, where they have their rows.
+reactions/list-for-commit-comment   | "" | - | metadata=read or public
+reactions/create-for-commit-comment | "" | - | contents=write | unmodelled | commit_comment_reaction_added
+reactions/delete-for-commit-comment | "" | - | contents=write | unmodelled | commit_comment_reaction_removed

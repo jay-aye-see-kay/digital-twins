@@ -25,8 +25,8 @@ reactions/list-for-pull-request-review-comment | ""   | -    | pull_requests=rea
 # Events: Pulled forward from milestone 4: the lab's review comment reaction
 # shares its event type with the others, so a replay that claimed the type
 # without these would lose its act (and shift every sequence number after it).
-reactions/create-for-pull-request-review-comment | "" | - | pull_requests=write | unmodelled | reaction_added
-reactions/delete-for-pull-request-comment        | "" | - | pull_requests=write | unmodelled | reaction_removed
+reactions/create-for-pull-request-review-comment | "" | - | pull_requests=write | allowed    | reaction_added
+reactions/delete-for-pull-request-comment        | "" | - | pull_requests=write | allowed    | reaction_removed
 
 # Pull request writes (milestone 4): a pull request's title and body edited,
 # and the pull request closed and reopened (docs/rest-pull-requests.md#writes)
