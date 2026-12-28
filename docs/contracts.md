@@ -18,6 +18,8 @@ The [reviewer App](webhooks.md#a-worked-example) is another, registered the same
 
 The [merge queue](merge-queue.md#a-worked-example) has one, registered the same way (`TestAppsRunAMergeQueue/...`): a CI and a merge bot, two Apps that take five pull requests through it.
 
+[The runner beside the twin](actions-runner.md#the-runner) has its own, each a pushed tag whose jobs `github-runner` really runs (`TestJobIsHandedToARunner`, `TestRunnerRunsTheSteps`, `TestRunnerUsesActions`, `TestRunnerStopsACancelledJob`, `TestRunnerPassesArtifacts`): they start processes, on the machine the tests run on, and are skipped where it lacks `bash`, `curl`, `jq`, `tar` or `node`. A release by a tag is three more: [the worked example](actions-runner.md#a-worked-example) with the real commands and `gh` (`cmd/github-twin:TestTagPushReleases`, `TestREADMERelease`), and a job that releases over REST with what a release then starts (`TestReleasesAndWorkflows`).
+
 ## Adding an example
 
 Add an offline test with meaningful assertions, then one line to `cmd/contracts/contracts.txt`, at the end of its group (a comment heads each group, and the report is in the order of the rows):
