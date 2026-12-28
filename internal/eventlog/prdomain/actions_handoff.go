@@ -52,7 +52,10 @@ type JobHandOff struct {
 	Number, Attempt int
 	Job             int64
 	Status          CheckStatus
-	Planned         PlannedJob
+	// Stopping says that its runner was asked to stop it, by a cancel or by a failure in its
+	// matrix: it goes on with the steps that run even so, for five minutes at most.
+	Stopping bool
+	Planned  PlannedJob
 	// Path, File and From are the workflow file, its text, and the commit it was read from.
 	Path, File, From string
 	// GitHub is the `github` context by property, and Inputs `inputs`.
@@ -87,7 +90,7 @@ func (d *Domain) HandOff(repo string, job int64) (JobHandOff, error) {
 	}
 	planned := s.plan[run.job-1]
 	out := JobHandOff{
-		Repo: rs.fullName, Run: s.run, Number: s.number, Attempt: s.attempt, Job: job, Status: run.status, Planned: planned,
+		Repo: rs.fullName, Run: s.run, Number: s.number, Attempt: s.attempt, Job: job, Status: run.status, Stopping: !run.stopping.IsZero(), Planned: planned,
 		Path: s.workflow, File: s.hand.file, From: s.hand.from, GitHub: map[string]workflowplan.Value{}, Inputs: s.hand.context.Inputs,
 	}
 	maps.Copy(out.GitHub, s.hand.context.GitHub)

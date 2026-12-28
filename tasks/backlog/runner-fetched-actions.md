@@ -1,8 +1,10 @@
-# Actions fetched from the twin
+# What is left of actions fetched from the twin
 
-`github-runner` refuses every `uses:` but `actions/checkout`, for which it has [its own checkout](../../docs/actions-runner.md#uses). GitHub's runner fetches an action from the server: `owner/repo[/path]@ref` as a tarball of that repository (`GET /repos/{owner}/{repo}/tarball/{ref}`, documented), `./path` from the workspace.
+`github-runner` [runs composite and JavaScript actions](../../docs/actions-runner.md#uses) that the twin has (card 368). Left:
 
-- `./path` and a repository of the twin's: read `action.yml`, and run `composite` (its `run:` steps with `inputs`, `outputs` and `github.action_path`) as a job's steps are run.
-- `node20` and `node24` with `node` on the machine: `INPUT_*`, `main`, `pre` and `post`, `GITHUB_STATE`. Then a world with a mirror of `softprops/action-gh-release` or of `actions/checkout` runs the real one, and the stand-in for checkout is only for a world without.
-- A story or a script that mirrors an action into a twin (`git clone --mirror`, `git push`), as a world's setup.
+- `runs.pre` and `pre-if`: before a job's first step, for actions of a repository alone.
+- A story, or a script, that mirrors a real action into a world (`actions/checkout`, `softprops/action-gh-release`): a public repository of its name with its `action.yml` and `dist`, and its tags. A dry run of the first worked. A test can't fetch one, so it would be a world to make by hand, or with the network.
+- The node that an action names (`node20`, `node24`), where the machine has several.
+- `$/path`, the action's own repository at the running commit (documented; not on GitHub Enterprise Server).
+- The twin's answer for the tarball of a ref that isn't there is a 501 by name: a capture would let the runner tell "no such ref" from "no such repository".
 - `docker` actions stay refused by name.
