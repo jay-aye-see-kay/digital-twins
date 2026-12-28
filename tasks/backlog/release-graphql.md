@@ -1,0 +1,10 @@
+# Releases over GraphQL (card 360, not started in the tree)
+
+The releases domain ([doc](../../docs/domain-releases.md)) is REST only. What is left, in order:
+
+1. **GraphQL**: `Repository.release(tagName:)`, `releases`, `latestRelease`, `Release`, `ReleaseAsset`, `node(id:)` for `RE_` and `RA_`. A draft of the resolver is beside this card, [release-graphql-resolver.go.txt](release-graphql-resolver.go.txt): unbuilt, never compiled. It needs `prproj.Release.PageName` (move REST's `untaggedName` there), `Reader.ReleaseNamed` (the published release of a tag, else a draft of that `tag_name` for who can push: gh's `fetchDraftRelease` asks so), a `name` filter on `Reader.ReleaseAssets`, an `apiOrigin(ctx)` for `downloadUrl` (GraphQL has no origin yet: a variadic option on `graphql.New`), `resolver: true` in `gqlgen.yml`, the lines in `fields.txt`, `apps.go` (contents at read, public without) and `graphql.rules` (`type 10 in Release ReleaseAsset`). Card 370's commit (`f32305ad`, deployments) is the pattern, agreement entities and `tellDeployments` included.
+2. **`immutable`**: gh asks `Release.immutable` (a `Boolean!`) in `gh release list`, so the list is null without it. No release can be immutable while the settings are refused, so `false` is true to the twin: serve it over both APIs and say so in the doc, or build the settings (`repos/*immutable-releases`, `orgs/*immutable-releases*`).
+3. **gh contracts**, once 1 and 2 are in: `gh release create` (with assets and `--generate-notes`), `upload`, `download`, `view`, `list`, `delete`, in `cmd/github-twin` as `gh_artifacts_test.go` does.
+4. Take `zqrelease` and `zqasset` out of the words GraphQL "has nothing of" in `internal/github/hidden/graphql_test.go`, and the release lines out of `coverage_release_test.go` as entities compare them.
+
+Open: `ReleaseAsset.url` (API or download address?), a bot as `Release.author` (a `User`), the default order of `releases` (taken to be oldest first, as `releases(last: 1)` is the usual way to ask for the newest).
