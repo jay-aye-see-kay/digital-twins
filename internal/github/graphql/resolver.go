@@ -321,6 +321,10 @@ func (r *Resolver) prefixedNode(ctx context.Context, id string) (found model.Nod
 		found, err = r.deploymentNode(ctx, ids.Kind(kind), id)
 		return found, true, err
 	}
+	if strings.HasPrefix(id, string(ids.Environment)+"_") { // card 375
+		found, err = r.environmentNode(ctx, id)
+		return found, true, err
+	}
 	if found, ok, err := r.checkNode(ctx, id); ok { // card 142
 		return found, true, err
 	}

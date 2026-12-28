@@ -149,6 +149,11 @@ func fieldScopes() map[string][]orgdomain.Scope {
 		"Mutation.createDeployment":       deploymentScopes,
 		"Mutation.createDeploymentStatus": deploymentScopes,
 		"Mutation.deleteDeployment":       deploymentScopes,
+		// Card 375: the environment mutations, repo as REST's environment
+		// writes (believed).
+		"Mutation.createEnvironment": {scopeRepo},
+		"Mutation.updateEnvironment": {scopeRepo},
+		"Mutation.deleteEnvironment": {scopeRepo},
 		// Card 177: a repository's rules, as its other settings (believed:
 		// REST's protection writes send an empty X-Accepted-OAuth-Scopes).
 		"Mutation.createBranchProtectionRule": repoScopes,

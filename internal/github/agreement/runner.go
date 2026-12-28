@@ -46,6 +46,9 @@ type cast struct {
 	// deployments are "owner/name#id", each deployment made (card 370), with
 	// one missing, and deploymentStatuses "owner/name#deployment/status".
 	deployments, deploymentStatuses []string
+	// environments are "owner/name#environment", each that was configured or
+	// that a deployment named (card 375), with one missing.
+	environments []string
 }
 
 // missingCheckID is outside the IDs assigned by the agreement fixtures, a
@@ -60,6 +63,14 @@ const (
 // a real repository, and one in a repository that doesn't exist.
 var missingPulls = []string{world.RepoAPI + "#999", "acme/missing#1"}
 
+// environment notes an environment that an event names, once whatever its case.
+func (c *cast) environment(repo, name string) {
+	s := repo + "#" + strings.ToLower(name)
+	if name != "" && !slices.Contains(c.environments, s) {
+		c.environments = append(c.environments, s)
+	}
+}
+
 func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 	e.t.Helper()
 	c := cast{users: []string{missingUser}, orgs: []string{missingOrg}, repos: []string{missingRepo},
@@ -68,7 +79,8 @@ func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 		workflowRuns: []string{missingCheckRun, checkRunInMissingRepo}, jobs: []string{missingCheckRun, checkRunInMissingRepo},
 		workflows:   []string{missingCheckRun, checkRunInMissingRepo},
 		rulesets:    []string{world.RepoAPI + "#" + missingCheckID},
-		deployments: []string{missingCheckRun, checkRunInMissingRepo}, deploymentStatuses: []string{missingCheckRun + "/" + missingCheckID}}
+		deployments: []string{missingCheckRun, checkRunInMissingRepo}, deploymentStatuses: []string{missingCheckRun + "/" + missingCheckID},
+		environments: []string{world.RepoAPI + "#nowhere", missingRepo + "#nowhere"}}
 	named := map[string]bool{}     // the workflow files that have run
 	numbers := map[string]int{}    // the last number of each repository: plain issues and pull requests share it
 	milestones := map[string]int{} // the last milestone number of each repository
@@ -91,6 +103,8 @@ func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 				Path  string `json:"path"` // a workflow's
 				// Deployment is the deployment a status is of.
 				Deployment int64 `json:"deployment"`
+				// Environment is a deployment's, or a status's that renames it.
+				Environment string `json:"environment"`
 			} `json:"payload"`
 		}
 		if err := json.Unmarshal([]byte(line), &ev); err != nil {
@@ -118,8 +132,12 @@ func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 			c.milestones = append(c.milestones, fmt.Sprintf("%s#%d", ev.Payload.Repo, milestones[ev.Payload.Repo]))
 		case "deployment_created":
 			c.deployments = append(c.deployments, fmt.Sprintf("%s#%d", ev.Payload.Repo, ev.Seq))
+			c.environment(ev.Payload.Repo, ev.Payload.Environment)
 		case "deployment_status_created":
 			c.deploymentStatuses = append(c.deploymentStatuses, fmt.Sprintf("%s#%d/%d", ev.Payload.Repo, ev.Payload.Deployment, ev.Seq))
+			c.environment(ev.Payload.Repo, ev.Payload.Environment)
+		case "environment_configured":
+			c.environment(ev.Payload.Repo, ev.Payload.Name)
 		case "check_run_created":
 			c.checkRuns = append(c.checkRuns, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Database(ev.Seq)))
 			if orgdomain.IsActions(ev.Actor) {

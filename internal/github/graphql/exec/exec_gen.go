@@ -43,6 +43,8 @@ type ResolverRoot interface {
 	CommitComment() CommitCommentResolver
 	Comparison() ComparisonResolver
 	Deployment() DeploymentResolver
+	DeploymentProtectionRule() DeploymentProtectionRuleResolver
+	Environment() EnvironmentResolver
 	GitActor() GitActorResolver
 	Issue() IssueResolver
 	IssueComment() IssueCommentResolver
@@ -10059,6 +10061,14 @@ type DeploymentResolver interface {
 
 	Statuses(ctx context.Context, obj *model.Deployment, after *string, before *string, first *int, last *int) (*model.DeploymentStatusConnection, error)
 }
+type DeploymentProtectionRuleResolver interface {
+	Reviewers(ctx context.Context, obj *model.DeploymentProtectionRule, after *string, before *string, first *int, last *int) (*model.DeploymentReviewerConnection, error)
+}
+type EnvironmentResolver interface {
+	LatestCompletedDeployment(ctx context.Context, obj *model.Environment) (*model.Deployment, error)
+
+	ProtectionRules(ctx context.Context, obj *model.Environment, after *string, before *string, first *int, last *int) (*model.DeploymentProtectionRuleConnection, error)
+}
 type GitActorResolver interface {
 	AvatarURL(ctx context.Context, obj *model.GitActor, size *int) (string, error)
 }
@@ -10715,6 +10725,8 @@ type RepositoryResolver interface {
 
 	DescriptionHTML(ctx context.Context, obj *model.Repository) (string, error)
 
+	Environment(ctx context.Context, obj *model.Repository, name string) (*model.Environment, error)
+	Environments(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, names []string, orderBy *model.Environments, pinnedEnvironmentFilter *model.EnvironmentPinnedFilterField) (*model.EnvironmentConnection, error)
 	ForkCount(ctx context.Context, obj *model.Repository) (int, error)
 
 	Forks(ctx context.Context, obj *model.Repository, affiliations []*model.RepositoryAffiliation, after *string, before *string, first *int, hasIssuesEnabled *bool, isLocked *bool, last *int, orderBy *model.RepositoryOrder, ownerAffiliations []*model.RepositoryAffiliation, privacy *model.RepositoryPrivacy, visibility *model.RepositoryVisibility) (*model.RepositoryConnection, error)
@@ -197090,7 +197102,8 @@ func (ec *executionContext) _DeploymentProtectionRule_reviewers(ctx context.Cont
 			return ec.fieldContext_DeploymentProtectionRule_reviewers(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Reviewers, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.DeploymentProtectionRule().Reviewers(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.DeploymentReviewerConnection) graphql.Marshaler {
@@ -197104,8 +197117,8 @@ func (ec *executionContext) fieldContext_DeploymentProtectionRule_reviewers(ctx 
 	fc = &graphql.FieldContext{
 		Object:     "DeploymentProtectionRule",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_DeploymentReviewerConnection(ctx, field)
 		},
@@ -211656,7 +211669,7 @@ func (ec *executionContext) _Environment_latestCompletedDeployment(ctx context.C
 			return ec.fieldContext_Environment_latestCompletedDeployment(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.LatestCompletedDeployment, nil
+			return ec.Resolvers.Environment().LatestCompletedDeployment(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Deployment) graphql.Marshaler {
@@ -211670,8 +211683,8 @@ func (ec *executionContext) fieldContext_Environment_latestCompletedDeployment(_
 	fc = &graphql.FieldContext{
 		Object:     "Environment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Deployment(ctx, field)
 		},
@@ -211734,7 +211747,8 @@ func (ec *executionContext) _Environment_protectionRules(ctx context.Context, fi
 			return ec.fieldContext_Environment_protectionRules(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ProtectionRules, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Environment().ProtectionRules(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.DeploymentProtectionRuleConnection) graphql.Marshaler {
@@ -211748,8 +211762,8 @@ func (ec *executionContext) fieldContext_Environment_protectionRules(ctx context
 	fc = &graphql.FieldContext{
 		Object:     "Environment",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_DeploymentProtectionRuleConnection(ctx, field)
 		},
@@ -317511,7 +317525,8 @@ func (ec *executionContext) _Repository_environment(ctx context.Context, field g
 			return ec.fieldContext_Repository_environment(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Environment, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().Environment(ctx, obj, fc.Args["name"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Environment) graphql.Marshaler {
@@ -317525,8 +317540,8 @@ func (ec *executionContext) fieldContext_Repository_environment(ctx context.Cont
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Environment(ctx, field)
 		},
@@ -317554,7 +317569,8 @@ func (ec *executionContext) _Repository_environments(ctx context.Context, field 
 			return ec.fieldContext_Repository_environments(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Environments, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().Environments(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["names"].([]string), fc.Args["orderBy"].(*model.Environments), fc.Args["pinnedEnvironmentFilter"].(*model.EnvironmentPinnedFilterField))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.EnvironmentConnection) graphql.Marshaler {
@@ -317568,8 +317584,8 @@ func (ec *executionContext) fieldContext_Repository_environments(ctx context.Con
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_EnvironmentConnection(ctx, field)
 		},
@@ -419691,27 +419707,28 @@ func (ec *executionContext) _DeploymentProtectionRule(ctx context.Context, sel a
 		case "databaseId":
 			out.Values[i] = ec._DeploymentProtectionRule_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "preventSelfReview":
 			out.Values[i] = ec._DeploymentProtectionRule_preventSelfReview(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "reviewers":
-			out.Values[i] = ec._DeploymentProtectionRule_reviewers(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._DeploymentProtectionRule_reviewers(ctx, field, obj)
+				})
 		case "timeout":
 			out.Values[i] = ec._DeploymentProtectionRule_timeout(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "type":
 			out.Values[i] = ec._DeploymentProtectionRule_type(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -424722,38 +424739,40 @@ func (ec *executionContext) _Environment(ctx context.Context, sel ast.SelectionS
 		case "databaseId":
 			out.Values[i] = ec._Environment_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._Environment_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isPinned":
 			out.Values[i] = ec._Environment_isPinned(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "latestCompletedDeployment":
-			out.Values[i] = ec._Environment_latestCompletedDeployment(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Environment_latestCompletedDeployment(ctx, field, obj)
+				})
 		case "name":
 			out.Values[i] = ec._Environment_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pinnedPosition":
 			out.Values[i] = ec._Environment_pinnedPosition(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "protectionRules":
-			out.Values[i] = ec._Environment_protectionRules(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Environment_protectionRules(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -455293,15 +455312,17 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "environment":
-			out.Values[i] = ec._Repository_environment(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_environment(ctx, field, obj)
+				})
 		case "environments":
-			out.Values[i] = ec._Repository_environments(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_environments(ctx, field, obj)
+				})
 		case "forkCount":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,

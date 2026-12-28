@@ -38,6 +38,8 @@ const (
 	permChecks = "checks"
 	// permDeployments is what reads and writes deployments (card 370).
 	permDeployments = "deployments"
+	// permActions is what reads an environment (card 375).
+	permActions = "actions"
 )
 
 // The permission sets fields and types need.
@@ -51,6 +53,7 @@ var (
 	needChecks         = auth.Permissions{{permChecks: levelRead}}                                                    //nolint:gochecknoglobals // a constant set (card 142)
 	needQueue          = auth.Permissions{{permQueues: levelRead}, {permPulls: levelRead}, {permContents: levelRead}} //nolint:gochecknoglobals // a constant set (card 349)
 	needDeployments    = auth.Permissions{{permDeployments: levelRead}}                                               //nolint:gochecknoglobals // a constant set (card 370)
+	needEnvironments   = auth.Permissions{{permActions: levelRead}}                                                   //nolint:gochecknoglobals // a constant set (card 375)
 	needRollup         = auth.Permissions{{permChecks: levelRead, permStatuses: levelRead}}                           //nolint:gochecknoglobals // a constant set (card 142)
 )
 
@@ -90,6 +93,9 @@ func fieldPermissions(coord string) auth.Permissions {
 	// repos/list-deployments.
 	case "Repository.deployments", "Commit.deployments":
 		return needDeployments
+	// Card 375: a repository's environments, as REST's repos/get-all-environments.
+	case "Repository.environment", "Repository.environments":
+		return needEnvironments
 	// Card 142: a commit's suites, as REST's checks/list-suites-for-ref.
 	case "Commit.checkSuites":
 		return needChecks
@@ -134,6 +140,10 @@ func typePermissions(typeName string) auth.Permissions {
 		return needRollup
 	// Card 370: a deployment, its statuses and their connections
 	// deployments=read, as REST's deployment reads.
+	// Card 375: an environment, its rules and who they list actions=read, as
+	// REST's repos/get-environment.
+	case strings.HasPrefix(typeName, "Environment"), strings.HasPrefix(typeName, "DeploymentProtectionRule"), strings.HasPrefix(typeName, "DeploymentReviewer"):
+		return needEnvironments
 	case strings.HasPrefix(typeName, "Deployment"):
 		return needDeployments
 	// Card 144: a branch's rule administration=read, as REST's

@@ -67,7 +67,7 @@ func contentsShown(coord string) bool {
 func readPublicly(sets auth.Permissions) bool {
 	for _, set := range sets {
 		for name, level := range set {
-			if level != levelRead || !slices.Contains([]string{permContents, permChecks, permStatuses, permIssues, permPulls, permQueues, permDeployments}, name) {
+			if level != levelRead || !slices.Contains([]string{permContents, permChecks, permStatuses, permIssues, permPulls, permQueues, permDeployments, permActions}, name) {
 				return false
 			}
 		}

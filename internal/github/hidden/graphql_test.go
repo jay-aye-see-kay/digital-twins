@@ -123,6 +123,7 @@ func (c *crawler) arguments(coord string) ([]string, bool) {
 		"Repository.refs":            with("first: 12, refPrefix", quoted("refs/heads/", "refs/tags/")),
 		"Repository.mergeQueue":      with("branch", quoted("openqueue", "zqqueue")),
 		"Repository.ruleset":         with("databaseId", c.values["ruleset_id"]),
+		"Repository.environment":     with("name", quoted(c.values["environment_name"]...)),
 		"Repository.issueType":       with("name", quoted("Bug")),
 		"Repository.suggestedActors": {"first: 20, capabilities: [CAN_BE_ASSIGNED]"},
 		"Ref.compare":                with("headRef", quoted("topic", "closes")),

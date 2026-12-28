@@ -602,8 +602,6 @@ later  Repository.discussionCategories  # returns DiscussionCategoryConnection, 
 later  Repository.discussionCategory  # returns DiscussionCategory, which no milestone models
 later  Repository.discussions  # returns DiscussionConnection, which no milestone models
 in     Repository.diskUsage
-later  Repository.environment  # returns Environment, which no milestone models
-later  Repository.environments  # returns EnvironmentConnection, which no milestone models
 in     Repository.forkCount
 in     Repository.forkingAllowed
 in     Repository.forks
@@ -3715,7 +3713,7 @@ later  Repository.packages  # returns PackageConnection: GitHub's GraphQL packag
 ### User
 later  User.packages  # returns PackageConnection: GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
 
-## Milestone 9: Actions (fields 66 in, 0 out, 2 later; mutations 3 in, 0 out, 0 later)
+## Milestone 9: Actions (fields 103 in, 0 out, 2 later; mutations 6 in, 0 out, 0 later)
 
 ### CheckRun
 in     CheckRun.deployment
@@ -3732,8 +3730,15 @@ in     CreateDeploymentPayload.deployment
 in     CreateDeploymentStatusPayload.clientMutationId
 in     CreateDeploymentStatusPayload.deploymentStatus
 
+### CreateEnvironmentPayload
+in     CreateEnvironmentPayload.clientMutationId
+in     CreateEnvironmentPayload.environment
+
 ### DeleteDeploymentPayload
 in     DeleteDeploymentPayload.clientMutationId
+
+### DeleteEnvironmentPayload
+in     DeleteEnvironmentPayload.clientMutationId
 
 ### Deployment
 in     Deployment.commit
@@ -3765,6 +3770,33 @@ in     DeploymentConnection.totalCount
 in     DeploymentEdge.cursor
 in     DeploymentEdge.node
 
+### DeploymentProtectionRule
+in     DeploymentProtectionRule.databaseId
+in     DeploymentProtectionRule.preventSelfReview
+in     DeploymentProtectionRule.reviewers
+in     DeploymentProtectionRule.timeout
+in     DeploymentProtectionRule.type
+
+### DeploymentProtectionRuleConnection
+in     DeploymentProtectionRuleConnection.edges
+in     DeploymentProtectionRuleConnection.nodes
+in     DeploymentProtectionRuleConnection.pageInfo
+in     DeploymentProtectionRuleConnection.totalCount
+
+### DeploymentProtectionRuleEdge
+in     DeploymentProtectionRuleEdge.cursor
+in     DeploymentProtectionRuleEdge.node
+
+### DeploymentReviewerConnection
+in     DeploymentReviewerConnection.edges
+in     DeploymentReviewerConnection.nodes
+in     DeploymentReviewerConnection.pageInfo
+in     DeploymentReviewerConnection.totalCount
+
+### DeploymentReviewerEdge
+in     DeploymentReviewerEdge.cursor
+in     DeploymentReviewerEdge.node
+
 ### DeploymentStatus
 in     DeploymentStatus.createdAt
 in     DeploymentStatus.creator
@@ -3787,13 +3819,41 @@ in     DeploymentStatusConnection.totalCount
 in     DeploymentStatusEdge.cursor
 in     DeploymentStatusEdge.node
 
+### Environment
+in     Environment.databaseId
+in     Environment.id
+in     Environment.isPinned
+in     Environment.latestCompletedDeployment
+in     Environment.name
+in     Environment.pinnedPosition
+in     Environment.protectionRules
+
+### EnvironmentConnection
+in     EnvironmentConnection.edges
+in     EnvironmentConnection.nodes
+in     EnvironmentConnection.pageInfo
+in     EnvironmentConnection.totalCount
+
+### EnvironmentEdge
+in     EnvironmentEdge.cursor
+in     EnvironmentEdge.node
+
 ### Mutation
 in     Mutation.createDeployment
 in     Mutation.createDeploymentStatus
+in     Mutation.createEnvironment
 in     Mutation.deleteDeployment
+in     Mutation.deleteEnvironment
+in     Mutation.updateEnvironment
 
 ### Repository
 in     Repository.deployments
+in     Repository.environment
+in     Repository.environments
+
+### UpdateEnvironmentPayload
+in     UpdateEnvironmentPayload.clientMutationId
+in     UpdateEnvironmentPayload.environment
 
 ### Workflow
 in     Workflow.runs
@@ -3826,4 +3886,4 @@ in     WorkflowRunFile.viewerCanReadRepository
 
 ## Milestone 10: Releases (fields 0 in, 0 out, 0 later; mutations 0 in, 0 out, 0 later)
 
-## In no milestone yet (mutations 128 later, fields of types no rule names are not listed)
+## In no milestone yet (mutations 125 later, fields of types no rule names are not listed)
