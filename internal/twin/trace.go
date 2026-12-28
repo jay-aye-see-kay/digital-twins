@@ -26,6 +26,7 @@ package twin
 
 import (
 	"context"
+	"encoding/binary"
 	"fmt"
 	"strconv"
 	"time"
@@ -164,6 +165,19 @@ func (d Draws) IntN(n int) int {
 		tr.Incomplete("the response is a random draw")
 	}
 	return d.t.draws.IntN(n)
+}
+
+// Seed is 32 bytes for a name, of the twin's seed and the name alone, and not from the
+// stream: the same whenever it is asked, so a request that reads it can be verified. The
+// key that a repository's secrets are sealed for is made of it
+// (docs/actions-config.md#secrets).
+func (d Draws) Seed(name string) [32]byte {
+	from := d.t.draws.Fork("seed " + name)
+	var out [32]byte
+	for i := 0; i < len(out); i += 8 {
+		binary.BigEndian.PutUint64(out[i:], from.Uint64())
+	}
+	return out
 }
 
 // Token draws the string of an installation token that no token has or had. It is drawn for

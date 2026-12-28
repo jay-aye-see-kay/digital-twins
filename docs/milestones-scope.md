@@ -31,11 +31,11 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 6 Branch protection | 42 | 0 | 11 | 209 | 3 | 10 | 8 | 0 | 0 |
 | 7 Webhooks | 35 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
-| 9 Actions | 52 | 2 | 10 | 66 | 0 | 2 | 3 | 0 | 0 |
+| 9 Actions | 90 | 2 | 20 | 66 | 0 | 2 | 3 | 0 | 0 |
 | 10 Releases | 12 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
-| In no milestone yet | 0 | 0 | 599 | 0 | 0 | 0 | 0 | 0 | 128 |
+| In no milestone yet | 0 | 0 | 551 | 0 | 0 | 0 | 0 | 0 | 128 |
 
-- A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 599 operations in no milestone are the rest of Actions, Copilot, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
+- A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 551 operations in no milestone are the rest of Actions, Copilot, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
 - GraphQL fields are those of object types a rule names, plus every mutation. A field's milestone is the later of its type's and its return type's: `Repository.issues` is milestone 2's though `Repository` is milestone 1's, so each milestone's list is what its captures read and its implementation resolves. A field of an `in` type that returns a type no milestone models is `later`; a deprecated one is `out`. Fields of `out` types (Enterprise, audit entries, sponsors) are not listed one by one. Interfaces and unions are covered through the object types that implement them.
 - Milestone 1 is large because its `in` list holds everything an organisation or a user is: the repository as a container (`repos/repos`, 33 operations, and all its fields), teams, collaborators and invitations, stars and watches, App installations, social accounts and keys.
 
@@ -211,8 +211,13 @@ The model is [GitHub Actions](actions.md), whose cards are [listed](../tasks/bac
 | approvals, pending deployments, custom gates, approving a fork's run (5) | later | environments are [a design of their own](actions.md#later) |
 | `actions/artifacts` (5) | in | [what a run's jobs leave](actions.md#artifacts), such as test reports |
 | the default workflow permissions, of a repository and an organisation (4) | in | what [a job's token](actions.md#job-tokens) may do where the workflow doesn't say |
+| whether Actions is on, of a repository and by its organisation's policy (8) | in | [no workflow runs where it is off](actions-config.md#whether-actions-is-on) |
 | `repos/create-dispatch-event` | in | [an event of the caller's own](actions.md#dispatches), which starts workflows |
 | concurrency groups (3) | in | [who waits for whom](actions.md#concurrency-over-rest) |
+| `actions/variables`, a repository's and an organisation's (15 of 20) | in | [configuration variables](actions-config.md#variables) |
+| `actions/secrets`, a repository's and an organisation's (15 of 20) | in | [secrets](actions-config.md#secrets), sealed for a key of the twin's |
+| an environment's variables and secrets (10) | later | once environments are built |
+| the other settings, the retention of artifacts and logs among them, runners, caches, OIDC, policies | in no milestone yet | slices after the first, or [last](actions.md#decisions-to-make) |
 | `deployments/deployments`, `deployments/statuses`, `deployments/environments`, `deployments/branch-policies` (16) | in | [deployments and environments](domain-deployments.md), a domain of its own that Actions uses: here until it has a milestone |
 | `deployments/protection-rules` (5) | later | custom protection rules, an App's |
 

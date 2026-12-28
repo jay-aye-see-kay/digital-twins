@@ -325,7 +325,7 @@ func (d *Domain) startFile(ev eventlog.Event, t trigger, at workflowAt) {
 	seq, path, w := ev.Seq+int64(len(d.starting))+1, at.path, at.workflow
 	name := cmp.Or(w.Name, path)
 	known := func() workflowplan.Context {
-		return workflowplan.Context{GitHub: t.context(path, name, ids.Child(seq, 2), d.nextNumber(t.rs, path)), Inputs: t.inputs()}
+		return workflowplan.Context{GitHub: t.context(path, name, ids.Child(seq, 2), d.nextNumber(t.rs, path)), Inputs: t.inputs(), Vars: d.vars(t.rs)}
 	}
 	none := func(whose workflowfile.Party, why ...string) {
 		n := t.missing(ev, path, whose, why...)
@@ -539,4 +539,16 @@ func (d *Domain) StartedRun(repo, path, event, sha string) (run int64, ok bool) 
 		}
 	}
 	return run, ok
+}
+
+// vars is the `vars` context of a repository's runs: its configuration variables and its
+// organisation's that it may read, as they are when the run is started
+// (docs/actions-config.md#the-vars-context).
+func (d *Domain) vars(rs *repoState) workflowplan.Value {
+	have := d.org.ActionsVariables(rs.fullName)
+	fields := make([]workflowplan.Field, len(have))
+	for i, v := range have {
+		fields[i] = workflowplan.Field{Name: v.Name, Value: workflowplan.Text(v.Value)}
+	}
+	return workflowplan.Vars(fields...)
 }

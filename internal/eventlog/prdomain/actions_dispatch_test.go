@@ -338,7 +338,7 @@ func TestPushAfterADispatch(t *testing.T) {
 // name, and one it can doesn't, though it is taken.
 func TestDispatchesOfGroupsUnknown(t *testing.T) {
 	t.Parallel()
-	s := startWorld(t, groupedText("group: '${{ vars.LANE }}'"), groupedText(`group: g, queue: max, cancel-in-progress: "${{ github.event_name == 'workflow_dispatch' }}"`), groupedText("group: g"))
+	s := startWorld(t, groupedText("group: '${{ github.triggering_actor }}'"), groupedText(`group: g, queue: max, cancel-in-progress: "${{ github.event_name == 'workflow_dispatch' }}"`), groupedText("group: g"))
 	for file, says := range map[string]string{"a.yml": "value-unknown", "b.yml": "value-unusable"} {
 		if err := refusedIn(t, s.World, "bob", dispatch(file, "refs/heads/main")); !errors.Is(err, prdomain.ErrDispatchUnmodelled) || !strings.Contains(err.Error(), says) {
 			t.Errorf("%s: %v, want %s", file, err, says)

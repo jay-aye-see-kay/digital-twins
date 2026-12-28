@@ -253,7 +253,7 @@ func (l *lab) people() {
 	l.tell("owen", "team_member_added", `{"org":"acme","team":"crew","member":"bob","role":"member"}`)
 	l.value("team_slug", "crew")
 	// Of what no App here may read, one is enough.
-	for _, name := range []string{"role_id", "hook_id", "delivery_id", "invitation_id", "uuid", "version_id", "key_id", "ssh_signing_key_id"} {
+	for _, name := range []string{"role_id", "hook_id", "delivery_id", "invitation_id", "uuid", "version_id", "key_id", "ssh_signing_key_id", "secret_name"} {
 		l.value(name, "1")
 	}
 	// The one that tells of checks.

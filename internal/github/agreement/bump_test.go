@@ -332,7 +332,7 @@ var (
 
 func bumpCases() []bumpCase {
 	// Use the original PR head before later push cases create automatic suites.
-	return slices.Concat(checkBumpCases(), commitCommentBumpCases(), deploymentBumpCases(), actionsBumpCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases(), queueBumpCases(), releaseBumpCases())
+	return slices.Concat(checkBumpCases(), commitCommentBumpCases(), deploymentBumpCases(), actionsBumpCases(), actionsConfigCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases(), queueBumpCases(), releaseBumpCases())
 }
 
 // pullCases are what is done to a pull request itself, and pushes.
@@ -903,6 +903,27 @@ func repoCases() []bumpCase {
 }
 
 // orgCases are the organisation domain's events.
+// actionsConfigCases are the configuration of Actions (docs/actions-config.md): nothing of
+// it shows in a read of the organisation or the repository (believed).
+func actionsConfigCases() []bumpCase {
+	return []bumpCase{
+		{name: "a variable of Actions", typ: "actions_variable_created", event: fixed(`{"actor":"owen","type":"actions_variable_created","payload":{"org":"acme","name":"TIER","value":"1","visibility":"selected"}}`), want: nothing},
+		{name: "for a repository", typ: "actions_variable_repository_added", event: fixed(`{"actor":"owen","type":"actions_variable_repository_added","payload":{"org":"acme","name":"TIER","repo":"acme/api"}}`), want: nothing},
+		{name: "and no more", typ: "actions_variable_repository_removed", event: fixed(`{"actor":"owen","type":"actions_variable_repository_removed","payload":{"org":"acme","name":"TIER","repo":"acme/api"}}`), want: nothing},
+		{name: "changed", typ: "actions_variable_updated", event: fixed(`{"actor":"owen","type":"actions_variable_updated","payload":{"org":"acme","name":"TIER","value":"2"}}`), want: nothing},
+		{name: "and deleted", typ: "actions_variable_deleted", event: fixed(`{"actor":"owen","type":"actions_variable_deleted","payload":{"org":"acme","name":"TIER"}}`), want: nothing},
+		{name: "a secret of Actions", typ: "actions_secret_set", event: fixed(`{"actor":"owen","type":"actions_secret_set","payload":{"org":"acme","name":"NPM_TOKEN","value":"npm_1","visibility":"selected"}}`), want: nothing},
+		{name: "for a repository", typ: "actions_secret_repository_added", event: fixed(`{"actor":"owen","type":"actions_secret_repository_added","payload":{"org":"acme","name":"NPM_TOKEN","repo":"acme/api"}}`), want: nothing},
+		{name: "and no more", typ: "actions_secret_repository_removed", event: fixed(`{"actor":"owen","type":"actions_secret_repository_removed","payload":{"org":"acme","name":"NPM_TOKEN","repo":"acme/api"}}`), want: nothing},
+		{name: "for another", typ: "actions_secret_repositories_set", event: fixed(`{"actor":"owen","type":"actions_secret_repositories_set","payload":{"org":"acme","name":"NPM_TOKEN","repositories":["acme/api"]}}`), want: nothing},
+		{name: "and deleted", typ: "actions_secret_deleted", event: fixed(`{"actor":"owen","type":"actions_secret_deleted","payload":{"org":"acme","name":"NPM_TOKEN"}}`), want: nothing},
+		{name: "Actions for selected repositories", typ: "actions_permissions_set", event: fixed(`{"actor":"owen","type":"actions_permissions_set","payload":{"org":"acme","enabled_repositories":"selected"}}`), want: nothing},
+		{name: "for one", typ: "actions_repository_enabled", event: fixed(`{"actor":"owen","type":"actions_repository_enabled","payload":{"org":"acme","repo":"acme/api"}}`), want: nothing},
+		{name: "and not for it", typ: "actions_repository_disabled", event: fixed(`{"actor":"owen","type":"actions_repository_disabled","payload":{"org":"acme","repo":"acme/api"}}`), want: nothing},
+		{name: "and for all again", typ: "actions_permissions_set", event: fixed(`{"actor":"owen","type":"actions_permissions_set","payload":{"org":"acme","enabled_repositories":"all"}}`), want: nothing},
+	}
+}
+
 func orgCases() []bumpCase {
 	return slices.Concat([]bumpCase{
 		// The organisation domain (believed, docs/domain.md).

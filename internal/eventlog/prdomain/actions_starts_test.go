@@ -314,7 +314,7 @@ func TestRunsNotStarted(t *testing.T) {
 		"the twin's, for another":      {workflowText("issues") + "nope: 1\n", nil},
 		"an `on` nobody can read":      {workflowText("nonsense"), []string{"!a.yml push: event-unknown"}},
 		"an environment":               {"on: push\njobs: {a: {runs-on: x, environment: prod, steps: [{run: a}]}}\n", []string{"!a.yml push: unplanned-environment"}},
-		"a variable":                   {"on: push\nrun-name: '${{ vars.X }}'\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n", []string{"!a.yml push: value-unknown"}},
+		"an unknown value":             {"on: push\nrun-name: '${{ github.triggering_actor }}'\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n", []string{"!a.yml push: value-unknown"}},
 		"two jobs of one name":         {"on: push\njobs: {a: {name: x, runs-on: x, steps: [{run: a}]}, b: {name: x, runs-on: x, steps: [{run: a}]}}\n", []string{"!a.yml push: run-refused"}},
 		"a pattern nobody can read":    {workflowText("{push: {branches: ['+main']}}"), []string{"!a.yml push: pattern-unclear"}},
 		"an event of its own":          {workflowText("[workflow_dispatch, schedule: ]"), []string{"!a.yml push: value-shape"}},
@@ -508,8 +508,8 @@ on: pull_request
 concurrency: {group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true}
 jobs:
   build: {runs-on: x, steps: [{run: a}]}
-  test: {name: "test ${{ matrix.v }}", needs: build, strategy: {matrix: {v: [1, 2]}}, runs-on: "${{ vars.X || matrix.v }}", environment: prod, steps: [{run: a}]}
-  odd: {name: "${{ vars.X }}", runs-on: x, steps: [{run: a}]}
+  test: {name: "test ${{ matrix.v }}", needs: build, strategy: {matrix: {v: [1, 2]}}, runs-on: "${{ github.triggering_actor || matrix.v }}", environment: prod, steps: [{run: a}]}
+  odd: {name: "${{ github.triggering_actor }}", runs-on: x, steps: [{run: a}]}
   never: {if: false, runs-on: x, steps: [{run: a}]}
   call: {uses: ./.github/workflows/b.yml}
 `
