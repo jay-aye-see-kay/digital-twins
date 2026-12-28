@@ -288,7 +288,7 @@ func TestArtifactControl(t *testing.T) {
 		{build + "&name=a&name=b", small, http.StatusBadRequest, `"name"`},
 		{build + "&name=a&days=3", small, http.StatusBadRequest, `"days"`},
 		{build + "&name=a&retention_days=0", small, http.StatusBadRequest, `"retention_days"`},
-		{build + "&name=a&retention_days=91", small, http.StatusUnprocessableEntity, "from 1 to 90"},
+		{build + "&name=a&retention_days=401", small, http.StatusUnprocessableEntity, "from 1 to 400"},
 		{build, small, http.StatusUnprocessableEntity, "is no name"},
 		{build + "&name=a", "<xml/>", http.StatusUnprocessableEntity, "isn't one"},
 		{build + "&name=a", strings.Repeat("a", blob.InlineMax+1), http.StatusUnprocessableEntity, "isn't one"},

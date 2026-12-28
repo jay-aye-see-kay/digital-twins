@@ -368,6 +368,10 @@ organization-actions-variable: name value created_at updated_at visibility selec
 actions-repository-permissions: enabled allowed_actions sha_pinning_required
 actions-organization-permissions: enabled_repositories selected_repositories_url allowed_actions sha_pinning_required
 
+# Retention and fork approvals (card 383, docs/actions-config.md#retention).
+actions-artifact-and-log-retention-response: days maximum_allowed_days
+actions-fork-pr-contributor-approval: approval_policy
+
 # Secrets (card 381, docs/actions-config.md#secrets): never a value. A public key's id,
 # url, title and created_at are in no example of these operations, and aren't served.
 actions-public-key: key_id key
@@ -388,7 +392,7 @@ deployment-branch-policy: id node_id name type
 # when made.
 commit-comment: html_url url id node_id body path position line commit_id user created_at updated_at author_association reactions
 # Releases (card 357, docs/domain-releases.md). body_html, body_text,
-# mentions_count, discussion_url and reactions aren't modelled.
-release: url html_url assets_url upload_url tarball_url zipball_url id node_id tag_name target_commitish name body draft prerelease immutable created_at published_at updated_at author assets
+# mentions_count and discussion_url aren't modelled.
+release: url html_url assets_url upload_url tarball_url zipball_url id node_id tag_name target_commitish name body draft prerelease immutable created_at published_at updated_at author assets reactions
 release-asset: url browser_download_url id node_id name label state content_type size digest download_count created_at updated_at uploader
 release-notes-content: name body

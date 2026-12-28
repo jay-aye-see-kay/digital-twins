@@ -51,6 +51,10 @@ func actionsValueSteps() []step {
 		{"alice", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: orgdomain.ActionsReposNone}},
 		{"alice", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: orgdomain.ActionsReposSelected}},
 		{"alice", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: orgdomain.ActionsReposAll}},
+		{"alice", orgdomain.ActionsSettingsChanged{Repo: "acme/api", RetentionDays: new(200)}},
+		{"alice", orgdomain.ActionsSettingsChanged{Org: "acme", RetentionDays: new(60), ForkApproval: new(orgdomain.ApproveAllExternal)}},
+		{"alice", orgdomain.ActionsSettingsChanged{Repo: "acme/api", ForkApproval: new(orgdomain.ApproveFirstTime)}},
+		{"alice", orgdomain.ActionsSettingsChanged{Repo: "acme/web", RetentionDays: new(7)}},
 	}
 }
 
@@ -58,12 +62,12 @@ func actionsValueSteps() []step {
 // the same by the domain's index and by the projection, after every event of the story:
 // the visibilities, the Free plan, a repository's own before its organisation's, and
 // repositories that come and go.
-func TestActionsValuesAgreeWithOrgdomain(t *testing.T) { //nolint:gocognit // three things of each repository after each event
+func TestActionsValuesAgreeWithOrgdomain(t *testing.T) { //nolint:gocognit,funlen // four things of each repository after each event
 	t.Parallel()
 	ctx := context.Background()
 	w := newWorld(t, time.Second)
 	rd := orgproj.NewReader(w.proj)
-	seen, off := 0, 0
+	seen, off, chosen := 0, 0, 0
 	for i, s := range slices.Concat(baseSteps(), story()) {
 		w.do(s.actor, s.p)
 		repos, err := projection.QueryAll(ctx, w.db(ctx), str, `SELECT o.login || '/' || r.name FROM repos r JOIN actors o ON o.id = r.owner_id`)
@@ -106,7 +110,21 @@ func TestActionsValuesAgreeWithOrgdomain(t *testing.T) { //nolint:gocognit // th
 			if !on.Enabled {
 				off++
 			}
+			settings, err := rd.ActionsSettings(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			days, most := w.org.Retention(repo)
+			if settings.RetentionDays != days || settings.MaxRetentionDays != most || settings.ForkApproval != w.org.ForkApproval(repo) {
+				t.Fatalf("step %d (%T): the settings of %s are %+v by the projection, %d of %d days and %s by the domain", i+1, s.p, repo, settings, days, most, w.org.ForkApproval(repo))
+			}
+			if days != orgdomain.DefaultRetentionDays {
+				chosen++
+			}
 		}
+	}
+	if chosen < 8 {
+		t.Errorf("a repository kept other than 90 days %d times in the story: too few to tell the two apart", chosen)
 	}
 	if off < 8 {
 		t.Errorf("Actions was off %d times in the story: too few to tell the two apart", off)

@@ -5,6 +5,8 @@ package agreement
 var releaseRESTUnmatched = []reasoned{
 	// card 361
 	{"repos/generate-release-notes", "GraphQL writes no notes; TestGenerateReleaseNotes in internal/github/rest, and internal/github/releasenotes for the text"},
+	// card 356
+	{"reactions/list-for-release", "GraphQL's Release.reactions isn't served (docs/domain-releases.md#reactions); TestReleaseReactionWritesReadBack compares the list with the rollup in each read of the release, and TestReleaseReactions in internal/github/rest"},
 }
 
 // releaseGQLUnmatched are card 360's lines of gqlUnmatched.

@@ -516,6 +516,12 @@ Takes a repository out of those an organisation selected. ([source](../internal/
 
 Has `org`, `repo`.
 
+### `actions_settings_changed`
+
+An administrator of a repository, or an owner of an organisation, choosing one of them or both. ([source](../internal/eventlog/orgdomain/events_actions_settings.go))
+
+May have `repo`, `org`, `retention_days` (a number), `fork_approval`.
+
 ### `team_created`
 
 An organisation member creating a team: an owner, or any member while members_can_create_teams is on. ([source](../internal/eventlog/orgdomain/events_team.go))
@@ -1346,7 +1352,7 @@ Has `repo`, `number` (a number), `comment` (a number).
 
 Someone who can see the repository adding an emoji to an issue or a pull request (subject issue), an issue comment, or a pull request's review or review comment. ([source](../internal/eventlog/prdomain/events_comment.go))
 
-Has `repo`, `number` (a number), `subject` (`"commit_comment"` or `"issue"` or `"issue_comment"` or `"review"` or `"review_comment"`), `content` (`"+1"` or `"-1"` or `"laugh"` or `"hooray"` or `"confused"` or `"heart"` or `"rocket"` or `"eyes"`). May have `id` (a number).
+Has `repo`, `number` (a number), `subject` (`"commit_comment"` or `"release"` or `"issue"` or `"issue_comment"` or `"review"` or `"review_comment"`), `content` (`"+1"` or `"-1"` or `"laugh"` or `"hooray"` or `"confused"` or `"heart"` or `"rocket"` or `"eyes"`). May have `id` (a number).
 
 ```json
 {"actor":"alice","type":"reaction_added","payload":{"repo":"acme/api","number":7,"subject":"issue","content":"+1"}}
@@ -1356,7 +1362,7 @@ Has `repo`, `number` (a number), `subject` (`"commit_comment"` or `"issue"` or `
 
 An actor taking back their own reaction. ([source](../internal/eventlog/prdomain/events_comment.go))
 
-Has `repo`, `number` (a number), `subject` (`"commit_comment"` or `"issue"` or `"issue_comment"` or `"review"` or `"review_comment"`), `content` (`"+1"` or `"-1"` or `"laugh"` or `"hooray"` or `"confused"` or `"heart"` or `"rocket"` or `"eyes"`). May have `id` (a number).
+Has `repo`, `number` (a number), `subject` (`"commit_comment"` or `"release"` or `"issue"` or `"issue_comment"` or `"review"` or `"review_comment"`), `content` (`"+1"` or `"-1"` or `"laugh"` or `"hooray"` or `"confused"` or `"heart"` or `"rocket"` or `"eyes"`). May have `id` (a number).
 
 ### `issue_comment_pinned`
 
@@ -1639,6 +1645,18 @@ Has `repo`, `asset` (a number).
 One download of an asset: the twin sent its bytes to somebody who followed a link to them, which counts (download_count). ([source](../internal/eventlog/prdomain/events_release_asset.go))
 
 Has `repo`, `asset` (a number).
+
+### `release_reaction_added`
+
+Someone who reads the repository adding an emoji to a published release: one per actor and content, and the reaction's database ID is the event's sequence. ([source](../internal/eventlog/prdomain/events_release_reaction.go))
+
+Has `repo`, `release` (a number), `content` (`"+1"` or `"-1"` or `"laugh"` or `"hooray"` or `"confused"` or `"heart"` or `"rocket"` or `"eyes"`).
+
+### `release_reaction_removed`
+
+An actor taking back their own reaction. ([source](../internal/eventlog/prdomain/events_release_reaction.go))
+
+Has `repo`, `release` (a number), `content` (`"+1"` or `"-1"` or `"laugh"` or `"hooray"` or `"confused"` or `"heart"` or `"rocket"` or `"eyes"`).
 
 ## Faults
 

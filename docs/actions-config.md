@@ -1,6 +1,6 @@
 # Actions configuration
 
-> What a backend, `gh` and Terraform read and write of GitHub Actions' configuration on the GitHub twin: configuration variables, the `vars` context that workflows read them by, secrets, sealed for a key of the twin's, and whether Actions is on. Nothing of it is captured: each rule says what it rests on.
+> What a backend, `gh` and Terraform read and write of GitHub Actions' configuration on the GitHub twin: configuration variables, the `vars` context that workflows read them by, secrets, sealed for a key of the twin's, whether Actions is on, for how long artifacts and logs are kept, and whose fork pull requests wait for approval. Nothing of it is captured: each rule says what it rests on.
 
 It is beside [GitHub Actions](actions.md), which has runs, jobs and workflow files, and uses its labels: **D** for GitHub's pinned descriptions, **P** for a page of its documentation, read on the day [the sources](#sources) give, **believed** for what is inferred, **remembered** for words from memory, and **(twin)** for the twin's own choice ([how sure a rule is](labels.md)). An open question is **V*n***, [at the end](#open-questions). GraphQL has none of this (D).
 
@@ -121,6 +121,32 @@ Built: a repository's switch and its organisation's policy, eight operations ove
 
 Not built for the same reason, and answered "not implemented" as any operation without a row: the selected actions (`…/permissions/selected-actions`, four operations), the access of other repositories' workflows (`…/permissions/access`, two), a private repository's fork settings (`…/fork-pr-workflows-private-repos`, four) and where self-hosted runners may be used (six).
 
+## Retention
+
+Built: `GET` and `PUT` of `…/actions/permissions/artifact-and-log-retention`, of a repository and of an organisation, in both versions ([`service_actions_settings.go`](../internal/github/rest/service_actions_settings.go), [`events_actions_settings.go`](../internal/eventlog/orgdomain/events_actions_settings.go)).
+
+| Rule | How sure |
+| --- | --- |
+| Artifacts and logs are kept for 90 days until somebody chooses | P |
+| A public repository may choose from 1 to 90 days, a private one from 1 to 400; else 422 | P for the limits, D for the status; the words believed |
+| An organisation may choose from 1 to 400. Its days are what its repositories keep until they choose, and the most they may: `maximum_allowed_days` | Believed (V16): D has the field, and no page the rule |
+| A repository asking for more than its organisation keeps is refused by name | The answer isn't said (V16) |
+| **An [artifact](actions.md#artifacts) is kept for the days of its repository as it is uploaded**, or for its own `retention-days` if those are fewer; a later change is for later artifacts | P ("cannot exceed the retention limit set by the repository"); that more is cut and not refused, and that a change isn't for what is there, believed (V16) |
+| **A [log](actions.md#logs) is gone, 410, after the days that its repository keeps now** | P for the days; that a change reaches the logs that are there is the twin's (V16) |
+| Checks, runs and statuses are kept as before | P announces the setting for them "starting October 1, 2026": not built |
+
+## Fork pull requests that wait for approval
+
+Built: `GET` and `PUT` of `…/actions/permissions/fork-pr-contributor-approval`, of a repository and of an organisation. It decides which runs the twin lists as [`approval-needed`](actions.md#a-run-that-isnt-started) in place of starting them: approving one isn't built.
+
+| `approval_policy` | Whose pull request from a fork waits | How sure |
+| --- | --- | --- |
+| `first_time_contributors`, until somebody chooses | Who "has never had a commit or pull request merged" there, [as before](actions.md#which-activities) | P ("By default, all first-time contributors require approval") |
+| `all_external_contributors` | Who is no member of the organisation and can't write to the repository | P ("all users that are not a member or owner of this repository"); that who can write isn't external, believed |
+| `first_time_contributors_new_to_github` | Refused by name | No page says how new that is |
+
+A repository's own policy holds over its organisation's (P, "Modifying this setting overrides the configuration set at the organization or enterprise level"). The author and whoever triggers the event are both asked (P). `pull_request_target` "will always run, regardless of approval settings" (P).
+
 ## What a job has
 
 For whoever [hands a job to a runner](actions.md#handing-a-job-to-a-runner), the domain says what a repository's workflows have, its organisation's under its own, by name: `orgdomain.Domain.ActionsVariables` and `ActionsSecrets`, and the projection the same (`orgproj.Reader.ActionsFor`), held together by a test after every event of a story.
@@ -155,6 +181,7 @@ Until one is settled, the last column holds. [The capture](../tasks/backlog/capt
 | V13 | Does an organisation's `PUT` with `selected` and no `selected_repository_ids` keep the repositories, or select none? | It keeps them |
 | V14 | What does `GET …/secrets/{name}/repositories` answer for one that isn't `selected`? | 409 |
 | V15 | With Actions off: what is answered to a dispatch, to turning it on in a repository that its organisation's policy has off, and to the selected repositories of a policy that isn't `selected`? Does a run that goes on go on, and are the selected repositories kept under another policy? | By name, three times; yes; yes |
+| V16 | Retention: are an organisation's days the most its repositories may keep, and their default? What is answered to more? Does a change reach artifacts and logs that are there? Is an artifact's `retention-days` over the limit cut, or refused? | Yes, yes; by name; logs yes, artifacts no; cut |
 
 ## Sources
 

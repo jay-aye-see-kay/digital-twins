@@ -81,6 +81,8 @@ func (r *Resolver) reactTargetOfNode(ctx context.Context, id string) (reactTarge
 		return r.reviewCommentTarget(ctx, repoID, n, missing)
 	case ids.CommitComment: // card 355
 		return r.commitCommentTarget(ctx, repoID, n, missing)
+	case ids.Release: // card 356: REST reacts to one
+		return reactTarget{}, notImplementedArg("a reaction to a release over GraphQL: the twin serves releases over REST alone")
 	}
 	return reactTarget{}, nodeMissing(id)
 }

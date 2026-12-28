@@ -253,6 +253,8 @@
 9 in    op:actions/*-github-actions-permissions-organization
 9 in    op:actions/*-selected-repositories-enabled-github-actions-organization
 9 in    op:actions/*-selected-repository-github-actions-organization
+9 in    op:actions/*-artifact-and-log-retention-settings-*
+9 in    op:actions/*-fork-pr-contributor-approval-permissions-*
 9 out   op:actions/get-workflow-usage     | billable time: GitHub is closing it down (docs/actions.md#size)
 9 out   op:actions/get-workflow-run-usage | billable time: GitHub is closing it down (docs/actions.md#size)
 9 later op:actions/get-reviews-for-run    | environments and deployments, a design of their own (docs/actions.md#later)
@@ -274,3 +276,4 @@
 
 10 in    releases/releases
 10 in    releases/assets
+10 in    op:reactions/*-for-release

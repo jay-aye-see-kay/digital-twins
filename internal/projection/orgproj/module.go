@@ -61,6 +61,7 @@ func features() []feature {
 		workflowPermissionsFeature(),
 		actionsValuesFeature(),
 		actionsPermissionsFeature(),
+		actionsSettingsFeature(),
 		teamFeature(),
 		membershipFeature(),
 		blockFeature(),

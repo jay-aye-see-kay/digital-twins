@@ -1324,6 +1324,179 @@
         }
       }
     },
+    "/orgs/{org}/actions/permissions/artifact-and-log-retention": {
+      "get": {
+        "summary": "Get artifact and log retention settings for an organization",
+        "description": "Gets retention settings for checks, workflow runs, commit statuses, artifacts, and logs for an organization.\n\nChecks include check suites, check runs, and check annotations. These settings also apply to checks and commit statuses created by third-party integrations, and are not limited to data created by GitHub Actions.\n\nOAuth app tokens and personal access tokens (classic) need the `admin:org` scope or the \"Actions policies\" fine-grained permission to use this endpoint.",
+        "operationId": "actions/get-artifact-and-log-retention-settings-organization",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#get-artifact-and-log-retention-settings-for-an-organization"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/actions-artifact-and-log-retention-response"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "permissions"
+        }
+      },
+      "put": {
+        "summary": "Set artifact and log retention settings for an organization",
+        "description": "Sets retention settings for checks, workflow runs, commit statuses, artifacts, and logs for an organization.\n\nChecks include check suites, check runs, and check annotations. These settings also apply to checks and commit statuses created by third-party integrations, and are not limited to data created by GitHub Actions.\n\nOAuth app tokens and personal access tokens (classic) need the `admin:org` scope or the \"Actions policies\" fine-grained permission to use this endpoint.",
+        "operationId": "actions/set-artifact-and-log-retention-settings-organization",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#set-artifact-and-log-retention-settings-for-an-organization"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/actions-artifact-and-log-retention"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "permissions"
+        }
+      }
+    },
+    "/orgs/{org}/actions/permissions/fork-pr-contributor-approval": {
+      "get": {
+        "summary": "Get fork PR contributor approval permissions for an organization",
+        "description": "Gets the fork PR contributor approval policy for an organization.\n\nOAuth app tokens and personal access tokens (classic) need the `admin:org` scope or the \"Actions policies\" fine-grained permission to use this endpoint.",
+        "operationId": "actions/get-fork-pr-contributor-approval-permissions-organization",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#get-fork-pr-contributor-approval-permissions-for-an-organization"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/actions-fork-pr-contributor-approval"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "permissions"
+        }
+      },
+      "put": {
+        "summary": "Set fork PR contributor approval permissions for an organization",
+        "description": "Sets the fork PR contributor approval policy for an organization.\n\nOAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.",
+        "operationId": "actions/set-fork-pr-contributor-approval-permissions-organization",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#set-fork-pr-contributor-approval-permissions-for-an-organization"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/actions-fork-pr-contributor-approval"
+              }
+            }
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "permissions"
+        }
+      }
+    },
     "/orgs/{org}/actions/permissions/repositories": {
       "get": {
         "summary": "List selected repositories enabled for GitHub Actions in an organization",
@@ -7510,6 +7683,182 @@
         "x-github": {
           "enabledForGitHubApps": true,
           "githubCloudOnly": false,
+          "category": "actions",
+          "subcategory": "permissions"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/actions/permissions/artifact-and-log-retention": {
+      "get": {
+        "summary": "Get artifact and log retention settings for a repository",
+        "description": "Gets retention settings for checks, workflow runs, commit statuses, artifacts, and logs for a repository.\n\nChecks include check suites, check runs, and check annotations. These settings also apply to checks and commit statuses created by third-party integrations, and are not limited to data created by GitHub Actions.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.",
+        "operationId": "actions/get-artifact-and-log-retention-settings-repository",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#get-artifact-and-log-retention-settings-for-a-repository"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/actions-artifact-and-log-retention-response"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "permissions"
+        }
+      },
+      "put": {
+        "summary": "Set artifact and log retention settings for a repository",
+        "description": "Sets retention settings for checks, workflow runs, commit statuses, artifacts, and logs for a repository.\n\nChecks include check suites, check runs, and check annotations. These settings also apply to checks and commit statuses created by third-party integrations, and are not limited to data created by GitHub Actions.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.",
+        "operationId": "actions/set-artifact-and-log-retention-settings-repository",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#set-artifact-and-log-retention-settings-for-a-repository"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Empty response for successful settings update"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/actions-artifact-and-log-retention"
+              }
+            }
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "permissions"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/actions/permissions/fork-pr-contributor-approval": {
+      "get": {
+        "summary": "Get fork PR contributor approval permissions for a repository",
+        "description": "Gets the fork PR contributor approval policy for a repository.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.",
+        "operationId": "actions/get-fork-pr-contributor-approval-permissions-repository",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#get-fork-pr-contributor-approval-permissions-for-a-repository"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/actions-fork-pr-contributor-approval"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "permissions"
+        }
+      },
+      "put": {
+        "summary": "Set fork PR contributor approval permissions for a repository",
+        "description": "Sets the fork PR contributor approval policy for a repository.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.",
+        "operationId": "actions/set-fork-pr-contributor-approval-permissions-repository",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#set-fork-pr-contributor-approval-permissions-for-a-repository"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/actions-fork-pr-contributor-approval"
+              }
+            }
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
           "category": "actions",
           "subcategory": "permissions"
         }
@@ -24931,6 +25280,194 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/releases/{release_id}/reactions": {
+      "get": {
+        "summary": "List reactions for a release",
+        "description": "List the reactions to a [release](https://docs.github.com/rest/releases/releases#get-a-release).",
+        "tags": [
+          "reactions"
+        ],
+        "operationId": "reactions/list-for-release",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/reactions/reactions#list-reactions-for-a-release"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/release-id"
+          },
+          {
+            "name": "content",
+            "description": "Returns a single [reaction type](https://docs.github.com/rest/reactions/reactions#about-reactions). Omit this parameter to list all reactions to a release.",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/reaction"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "reactions",
+          "subcategory": "reactions"
+        }
+      },
+      "post": {
+        "summary": "Create reaction for a release",
+        "description": "Create a reaction to a [release](https://docs.github.com/rest/releases/releases#get-a-release). A response with a `Status: 200 OK` means that you already added the reaction type to this release.",
+        "tags": [
+          "reactions"
+        ],
+        "operationId": "reactions/create-for-release",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/reactions/reactions#create-reaction-for-a-release"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/release-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "description": "The [reaction type](https://docs.github.com/rest/reactions/reactions#about-reactions) to add to the release.",
+                    "enum": [
+                      "+1",
+                      "laugh",
+                      "heart",
+                      "hooray",
+                      "rocket",
+                      "eyes"
+                    ]
+                  }
+                },
+                "required": [
+                  "content"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reaction exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/reaction"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Reaction created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/reaction"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "reactions",
+          "subcategory": "reactions"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/releases/{release_id}/reactions/{reaction_id}": {
+      "delete": {
+        "summary": "Delete a release reaction",
+        "description": "> [!NOTE]\n> You can also specify a repository by `repository_id` using the route `DELETE /repositories/:repository_id/releases/:release_id/reactions/:reaction_id`.\n\nDelete a reaction to a [release](https://docs.github.com/rest/releases/releases#get-a-release).",
+        "tags": [
+          "reactions"
+        ],
+        "operationId": "reactions/delete-for-release",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/reactions/reactions#delete-a-release-reaction"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/release-id"
+          },
+          {
+            "$ref": "#/components/parameters/reaction-id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "reactions",
+          "subcategory": "reactions"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/rules/branches/{branch}": {
       "get": {
         "summary": "Get rules for a branch",
@@ -31951,6 +32488,35 @@
       }
     },
     "schemas": {
+      "actions-artifact-and-log-retention": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "description": "The number of days to retain checks, workflow runs, commit statuses, artifacts, and logs"
+          }
+        },
+        "required": [
+          "days"
+        ]
+      },
+      "actions-artifact-and-log-retention-response": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "description": "The number of days checks, workflow runs, commit statuses, artifacts, and logs are retained"
+          },
+          "maximum_allowed_days": {
+            "type": "integer",
+            "description": "The maximum number of days that can be configured"
+          }
+        },
+        "required": [
+          "days",
+          "maximum_allowed_days"
+        ]
+      },
       "actions-can-approve-pull-request-reviews": {
         "type": "boolean",
         "description": "Whether GitHub Actions can approve pull requests. Enabling this can be a security risk."
@@ -31966,6 +32532,23 @@
       "actions-enabled": {
         "type": "boolean",
         "description": "Whether GitHub Actions is enabled on the repository."
+      },
+      "actions-fork-pr-contributor-approval": {
+        "type": "object",
+        "properties": {
+          "approval_policy": {
+            "type": "string",
+            "enum": [
+              "first_time_contributors_new_to_github",
+              "first_time_contributors",
+              "all_external_contributors"
+            ],
+            "description": "The policy that controls when fork PR workflows require approval from a maintainer."
+          }
+        },
+        "required": [
+          "approval_policy"
+        ]
       },
       "actions-get-default-workflow-permissions": {
         "type": "object",
@@ -42736,6 +43319,9 @@
             "items": {
               "$ref": "#/components/schemas/release-asset"
             }
+          },
+          "reactions": {
+            "$ref": "#/components/schemas/reaction-rollup"
           }
         },
         "required": [
