@@ -1,6 +1,6 @@
 # Actions configuration
 
-> What a backend, `gh` and Terraform read and write of GitHub Actions' configuration on the GitHub twin: configuration variables so far. Nothing of it is captured: each rule says what it rests on.
+> What a backend, `gh` and Terraform read and write of GitHub Actions' configuration on the GitHub twin: configuration variables so far, and the `vars` context that workflows read them by. Nothing of it is captured: each rule says what it rests on.
 
 It is beside [GitHub Actions](actions.md), which has runs, jobs and workflow files, and uses its labels: **D** for GitHub's pinned descriptions, **P** for a page of its documentation, read on the day [the sources](#sources) give, **believed** for what is inferred, **remembered** for words from memory, and **(twin)** for the twin's own choice ([how sure a rule is](labels.md)). An open question is **V*n***, [at the end](#open-questions). GraphQL has none of this (D).
 
@@ -50,6 +50,23 @@ Built: the 15 operations of a repository's and an organisation's configuration v
 
 **In a seed**, `actions_variable_created` with `repo` or `org`, `name`, `value`, and for an organisation `visibility` and `selected_repositories` by `owner/name`; `actions_variable_updated` (`new_name`, `value`, `visibility`, `selected_repositories`), `actions_variable_deleted`, `actions_variable_repository_added` and `_removed`: [the catalogue](events-github.md).
 
+### The `vars` context
+
+A run that [the twin starts](actions.md#what-the-twin-knows-of-a-run) is planned with it, so `if: vars.DEPLOY == 'true'`, a `run-name` and a `runs-on` that read a variable come out as on GitHub ([`actions_starts.go`](../internal/eventlog/prdomain/actions_starts.go), `vars`).
+
+| Rule | How sure |
+| --- | --- |
+| It has the repository's variables, and its organisation's that it may read, under those | P, [above](#variables) |
+| One that isn't set is an empty text, and not null: `toJSON(vars.NONE)` is `""` | P ("the return value of a context referencing the variable will be an empty string") |
+| A name is read in any case | P |
+| Every value is a text | Believed: a variable has no type |
+| `toJSON(vars)` and `vars.*` have the variables that are set, by name | Believed (V9) |
+| They are as they are when the run is started: a later change is for later runs, and a [re-run](actions.md#re-running) has the first attempt's | Believed (V9). P says of a re-run only that it uses "the same `GITHUB_SHA` and `GITHUB_REF`" |
+| A fork's pull request reads them as any other | P: variables aren't secrets, and no page withholds them |
+| An environment's are "only available on the runner after the job starts executing", so the plan never has them | P |
+
+A run that [somebody tells](actions.md#causes) with its plan has no use for them: its plan says what its jobs are.
+
 ## Open questions
 
 Until one is settled, the last column holds. [The capture](../tasks/backlog/capture-actions-config.md) has a step for each.
@@ -64,6 +81,7 @@ Until one is settled, the last column holds. [The capture](../tasks/backlog/capt
 | V6 | The names of the two permissions in an installation's `permissions`, which the pinned description's `app-permissions` lacks | `actions_variables`, `organization_actions_variables` |
 | V7 | What is answered to `selected_repository_ids` with `all` or `private`, to a repository of another owner, and what a change of visibility does to the selected ones | By name; forgotten |
 | V8 | What do a reader of a repository, a member who isn't an owner and nobody get: 403, 404 or 401, and in which words? | As the table |
+| V9 | In what order does `toJSON(vars)` have the variables, and does a re-run, or a job that starts after a variable was changed, read the new value? | By name; neither does |
 
 ## Sources
 
