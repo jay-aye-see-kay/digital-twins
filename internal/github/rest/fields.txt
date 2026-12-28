@@ -362,6 +362,11 @@ actions-get-default-workflow-permissions: default_workflow_permissions can_appro
 # Artifacts (card 331, docs/actions.md#artifacts).
 artifact: id node_id name size_in_bytes url archive_download_url expired created_at expires_at updated_at digest workflow_run
 artifact.workflow_run: id repository_id head_repository_id head_branch head_sha
+# Deployments and their statuses (card 370). performed_via_github_app is not served.
+deployment: url id node_id sha ref task payload original_environment environment description creator created_at updated_at statuses_url repository_url transient_environment production_environment
+deployment-status: url id node_id state creator description environment target_url created_at updated_at deployment_url repository_url environment_url log_url
+# Environments' name patterns (card 371). An environment itself is written past the encoder.
+deployment-branch-policy: id node_id name type
 
 # Releases (card 357, docs/domain-releases.md). immutable, body_html, body_text,
 # mentions_count, discussion_url and reactions aren't modelled.

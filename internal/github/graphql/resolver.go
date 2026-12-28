@@ -317,6 +317,10 @@ func (r *Resolver) prefixedNode(ctx context.Context, id string) (found model.Nod
 	if found, ok, err := r.invitationNode(ctx, id); ok { // card 085
 		return found, true, err
 	}
+	if kind, _, _ := strings.Cut(id, "_"); kind == string(ids.Deployment) || kind == string(ids.DeploymentStatus) { // card 370
+		found, err = r.deploymentNode(ctx, ids.Kind(kind), id)
+		return found, true, err
+	}
 	if found, ok, err := r.checkNode(ctx, id); ok { // card 142
 		return found, true, err
 	}

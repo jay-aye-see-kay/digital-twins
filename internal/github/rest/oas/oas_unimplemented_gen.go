@@ -4747,6 +4747,94 @@ func (UnimplementedHandler) ReposCreateCommitStatus(ctx context.Context, req *Re
 	return r, ht.ErrNotImplemented
 }
 
+// ReposCreateDeployment implements repos/create-deployment operation.
+//
+// Deployments offer a few configurable parameters with certain defaults.
+//
+// The `ref` parameter can be any named branch, tag, or SHA. At GitHub we often deploy branches and
+// verify them before we merge a pull request.
+//
+// The `environment` parameter allows deployments to be issued to different runtime environments. Teams
+// often have multiple environments for verifying their applications, such as `production`, `staging`,
+// and `qa`. This parameter makes it easier to track which environments have requested deployments. The
+// default environment is `production`.
+//
+// The `auto_merge` parameter is used to ensure that the requested ref is not behind the repository's
+// default branch. If the ref is behind the default branch for the repository, we will attempt to merge
+// it for you. If the merge succeeds, the API will return a successful merge commit. If merge conflicts
+// prevent the merge from succeeding, the API will return a failure response.
+//
+// By default, [commit statuses] for every submitted context must be in a `success` state. The
+// `required_contexts` parameter allows you to specify a subset of contexts that must be `success`, or
+// to specify contexts that have not yet been submitted. You are not required to use commit statuses to
+// deploy. If you do not require any contexts or create any commit statuses, the deployment will always
+// succeed.
+//
+// The `payload` parameter is available for any extra information that a deployment system might need.
+// It is a JSON text field that will be passed on when a deployment event is dispatched.
+//
+// The `task` parameter is used by the deployment system to allow different execution paths. In the web
+// world this might be `deploy:migrations` to run schema changes on the system. In the compiled world
+// this could be a flag to compile an application with debugging enabled.
+//
+// Merged branch response:
+//
+// You will see this response when GitHub automatically merges the base branch into the topic branch
+// instead of creating a deployment. This auto-merge happens when:
+//
+//   - Auto-merge option is enabled in the repository
+//   - Topic branch does not include the latest changes on the base branch, which is `master` in the
+//     response example
+//   - There are no merge conflicts
+//
+// If there are no new commits in the base branch, a new request to create a deployment should give a
+// successful response.
+//
+// Merge conflict response:
+//
+// This error happens when the `auto_merge` option is enabled and when the default branch (in this case
+// `master`), can't be merged into the branch that's being deployed (in this case `topic-branch`), due
+// to merge conflicts.
+//
+// Failed commit status checks:
+//
+// This error happens when the `required_contexts` parameter indicates that one or more contexts need
+// to have a `success` status for the commit to be deployed, but one or more of the required contexts
+// do not have a state of `success`.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` or `repo_deployment` scope to
+// use this endpoint.
+//
+// POST /repos/{owner}/{repo}/deployments
+//
+// [commit statuses]: https://docs.github.com/rest/commits/statuses
+func (UnimplementedHandler) ReposCreateDeployment(ctx context.Context, req *ReposCreateDeploymentReq, params ReposCreateDeploymentParams) (r ReposCreateDeploymentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposCreateDeploymentBranchPolicy implements repos/create-deployment-branch-policy operation.
+//
+// Creates a deployment branch or tag policy for an environment.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// POST /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies
+func (UnimplementedHandler) ReposCreateDeploymentBranchPolicy(ctx context.Context, req *DeploymentBranchPolicyNamePatternWithType, params ReposCreateDeploymentBranchPolicyParams) (r ReposCreateDeploymentBranchPolicyRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposCreateDeploymentStatus implements repos/create-deployment-status operation.
+//
+// Users with `push` access can create deployment statuses for a given deployment.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo_deployment` scope to use this
+// endpoint.
+//
+// POST /repos/{owner}/{repo}/deployments/{deployment_id}/statuses
+func (UnimplementedHandler) ReposCreateDeploymentStatus(ctx context.Context, req *ReposCreateDeploymentStatusReq, params ReposCreateDeploymentStatusParams) (r ReposCreateDeploymentStatusRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposCreateDispatchEvent implements repos/create-dispatch-event operation.
 //
 // You can use this endpoint to trigger a webhook event called `repository_dispatch` when you want
@@ -4811,6 +4899,27 @@ func (UnimplementedHandler) ReposCreateFork(ctx context.Context, req OptNilRepos
 //
 // POST /orgs/{org}/repos
 func (UnimplementedHandler) ReposCreateInOrg(ctx context.Context, req *ReposCreateInOrgReq, params ReposCreateInOrgParams) (r ReposCreateInOrgRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposCreateOrUpdateEnvironment implements repos/create-or-update-environment operation.
+//
+// Create or update an environment with protection rules, such as required reviewers. For more
+// information about environment protection rules, see "[Environments]."
+//
+//	[!NOTE] To create or update name patterns that branches must match in order to deploy to this
+//	environment, see "[Deployment branch policies]."
+//
+//	[!NOTE] To create or update secrets for an environment, see "[GitHub Actions secrets]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// [Environments]: /actions/reference/environments#environment-protection-rules
+// [Deployment branch policies]: /rest/deployments/branch-policies
+// [GitHub Actions secrets]: /rest/actions/secrets
+//
+// PUT /repos/{owner}/{repo}/environments/{environment_name}
+func (UnimplementedHandler) ReposCreateOrUpdateEnvironment(ctx context.Context, req OptNilReposCreateOrUpdateEnvironmentReq, params ReposCreateOrUpdateEnvironmentParams) (r ReposCreateOrUpdateEnvironmentRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -4955,6 +5064,15 @@ func (UnimplementedHandler) ReposDeleteAdminBranchProtection(ctx context.Context
 	return r, ht.ErrNotImplemented
 }
 
+// ReposDeleteAnEnvironment implements repos/delete-an-environment operation.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// DELETE /repos/{owner}/{repo}/environments/{environment_name}
+func (UnimplementedHandler) ReposDeleteAnEnvironment(ctx context.Context, params ReposDeleteAnEnvironmentParams) error {
+	return ht.ErrNotImplemented
+}
+
 // ReposDeleteBranchProtection implements repos/delete-branch-protection operation.
 //
 // Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -4985,6 +5103,42 @@ func (UnimplementedHandler) ReposDeleteBranchProtection(ctx context.Context, par
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 func (UnimplementedHandler) ReposDeleteCommitSignatureProtection(ctx context.Context, params ReposDeleteCommitSignatureProtectionParams) (r ReposDeleteCommitSignatureProtectionRes, _ error) {
 	return r, ht.ErrNotImplemented
+}
+
+// ReposDeleteDeployment implements repos/delete-deployment operation.
+//
+// If the repository only has one deployment, you can delete the deployment regardless of its status.
+// If the repository has more than one deployment, you can only delete inactive deployments. This
+// ensures that repositories with multiple deployments will always have an active deployment.
+//
+// To set a deployment as inactive, you must:
+//
+//   - Create a new deployment that is active so that the system has a record of the current state, then
+//     delete the previously active deployment.
+//   - Mark the active deployment as inactive by adding any non-successful deployment status.
+//
+// For more information, see "[Create a deployment]" and "[Create a deployment status]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` or `repo_deployment` scope to
+// use this endpoint.
+//
+// DELETE /repos/{owner}/{repo}/deployments/{deployment_id}
+//
+// [Create a deployment]: https://docs.github.com/rest/deployments/deployments/#create-a-deployment
+// [Create a deployment status]: https://docs.github.com/rest/deployments/statuses#create-a-deployment-status
+func (UnimplementedHandler) ReposDeleteDeployment(ctx context.Context, params ReposDeleteDeploymentParams) (r ReposDeleteDeploymentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposDeleteDeploymentBranchPolicy implements repos/delete-deployment-branch-policy operation.
+//
+// Deletes a deployment branch or tag policy for an environment.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// DELETE /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}
+func (UnimplementedHandler) ReposDeleteDeploymentBranchPolicy(ctx context.Context, params ReposDeleteDeploymentBranchPolicyParams) error {
+	return ht.ErrNotImplemented
 }
 
 // ReposDeleteFile implements repos/delete-file operation.
@@ -5157,6 +5311,20 @@ func (UnimplementedHandler) ReposGetAccessRestrictions(ctx context.Context, para
 //
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 func (UnimplementedHandler) ReposGetAdminBranchProtection(ctx context.Context, params ReposGetAdminBranchProtectionParams) (r *ProtectedBranchAdminEnforced, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetAllEnvironments implements repos/get-all-environments operation.
+//
+// Lists the environments for a repository.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/environments
+func (UnimplementedHandler) ReposGetAllEnvironments(ctx context.Context, params ReposGetAllEnvironmentsParams) (r jx.Raw, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -5413,6 +5581,55 @@ func (UnimplementedHandler) ReposGetCommitSignatureProtection(ctx context.Contex
 // [recursively get the tree]: https://docs.github.com/rest/git/trees#get-a-tree
 // [Git Trees API]: https://docs.github.com/rest/git/trees#get-a-tree
 func (UnimplementedHandler) ReposGetContent(ctx context.Context, params ReposGetContentParams) (r ReposGetContentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetDeployment implements repos/get-deployment operation.
+//
+// Get a deployment.
+//
+// GET /repos/{owner}/{repo}/deployments/{deployment_id}
+func (UnimplementedHandler) ReposGetDeployment(ctx context.Context, params ReposGetDeploymentParams) (r ReposGetDeploymentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetDeploymentBranchPolicy implements repos/get-deployment-branch-policy operation.
+//
+// Gets a deployment branch or tag policy for an environment.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}
+func (UnimplementedHandler) ReposGetDeploymentBranchPolicy(ctx context.Context, params ReposGetDeploymentBranchPolicyParams) (r *DeploymentBranchPolicy, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetDeploymentStatus implements repos/get-deployment-status operation.
+//
+// Users with pull access can view a deployment status for a deployment:.
+//
+// GET /repos/{owner}/{repo}/deployments/{deployment_id}/statuses/{status_id}
+func (UnimplementedHandler) ReposGetDeploymentStatus(ctx context.Context, params ReposGetDeploymentStatusParams) (r ReposGetDeploymentStatusRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetEnvironment implements repos/get-environment operation.
+//
+//	[!NOTE] To get information about name patterns that branches must match in order to deploy to this
+//	environment, see "[Get a deployment branch policy]."
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// [Get a deployment branch policy]: /rest/deployments/branch-policies#get-a-deployment-branch-policy
+//
+// GET /repos/{owner}/{repo}/environments/{environment_name}
+func (UnimplementedHandler) ReposGetEnvironment(ctx context.Context, params ReposGetEnvironmentParams) (r jx.Raw, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -5764,6 +5981,38 @@ func (UnimplementedHandler) ReposListCommits(ctx context.Context, params ReposLi
 //
 // GET /repos/{owner}/{repo}/contributors
 func (UnimplementedHandler) ReposListContributors(ctx context.Context, params ReposListContributorsParams) (r ReposListContributorsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposListDeploymentBranchPolicies implements repos/list-deployment-branch-policies operation.
+//
+// Lists the deployment branch policies for an environment.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies
+func (UnimplementedHandler) ReposListDeploymentBranchPolicies(ctx context.Context, params ReposListDeploymentBranchPoliciesParams) (r *ReposListDeploymentBranchPoliciesOK, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposListDeploymentStatuses implements repos/list-deployment-statuses operation.
+//
+// Users with pull access can view deployment statuses for a deployment:.
+//
+// GET /repos/{owner}/{repo}/deployments/{deployment_id}/statuses
+func (UnimplementedHandler) ReposListDeploymentStatuses(ctx context.Context, params ReposListDeploymentStatusesParams) (r ReposListDeploymentStatusesRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposListDeployments implements repos/list-deployments operation.
+//
+// Simple filtering of deployments is available via query parameters:.
+//
+// GET /repos/{owner}/{repo}/deployments
+func (UnimplementedHandler) ReposListDeployments(ctx context.Context, params ReposListDeploymentsParams) (r *ReposListDeploymentsOKHeaders, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -6248,6 +6497,17 @@ func (UnimplementedHandler) ReposUpdate(ctx context.Context, req OptReposUpdateR
 //
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 func (UnimplementedHandler) ReposUpdateBranchProtection(ctx context.Context, req *ReposUpdateBranchProtectionReq, params ReposUpdateBranchProtectionParams) (r ReposUpdateBranchProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposUpdateDeploymentBranchPolicy implements repos/update-deployment-branch-policy operation.
+//
+// Updates a deployment branch or tag policy for an environment.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}
+func (UnimplementedHandler) ReposUpdateDeploymentBranchPolicy(ctx context.Context, req *DeploymentBranchPolicyNamePattern, params ReposUpdateDeploymentBranchPolicyParams) (r *DeploymentBranchPolicy, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

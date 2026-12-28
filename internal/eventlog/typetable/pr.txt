@@ -185,14 +185,26 @@ workflow_run_logs_deleted                 | safe | no gate | no size | no rules 
 workflow_artifact_deleted                 | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 # Card 325: a job's token is a credential, which nobody is told of.
 job_token_issued                          | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+# Card 370: a deployment and its statuses are rows of their own, which no repository or
+# account body reads, and no rule of a branch asks for (required deployments aren't modelled).
+deployment_created                        | safe | no gate | no size | no rules | family
+deployment_status_created                 | safe | no gate | no size | no rules | family
+deployment_deleted                        | safe | no gate | no size | no rules | silent: GitHub documents no webhook for a deployment's deletion
+# Card 371: an environment and its name patterns are rows of their own. No rule of a branch
+# reads them, and GitHub documents no webhook for an environment's settings.
+environment_configured                    | safe | no gate | no size | no rules | silent: GitHub documents no webhook for an environment's settings
+environment_deleted                       | safe | no gate | no size | no rules | silent: GitHub documents no webhook for an environment's settings
+deployment_branch_policy_created          | safe | no gate | no size | no rules | silent: GitHub documents no webhook for an environment's settings
+deployment_branch_policy_updated          | safe | no gate | no size | no rules | silent: GitHub documents no webhook for an environment's settings
+deployment_branch_policy_deleted          | safe | no gate | no size | no rules | silent: GitHub documents no webhook for an environment's settings
 
 # Releases (card 357, docs/domain-releases.md). One that is published makes its
 # tag, which is no branch: no rule or layer is a tag's but a ruleset's, which the
 # domain asks itself, and the tag brings no commit the repository hadn't.
 release_created                           | safe | no gate | no size | no rules | family
 release_published                         | safe | no gate | no size | no rules | family
-release_edited                            | safe | no gate | no size | no rules | silent: the release webhook event isn't served yet
-release_deleted                           | safe | no gate | no size | no rules | silent: the release webhook event isn't served yet
+release_edited                            | safe | no gate | no size | no rules | family
+release_deleted                           | safe | no gate | no size | no rules | family
 # A release's assets (card 358). No webhook event tells of an asset alone:
 # GitHub's list has none for one.
 release_asset_uploaded                    | safe | no gate | no size | no rules | silent: no webhook event is an asset's
