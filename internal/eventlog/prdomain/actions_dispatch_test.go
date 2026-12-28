@@ -99,7 +99,7 @@ func TestDispatchesStartRuns(t *testing.T) {
 // it, and what only the twin can't: each before anything is recorded.
 func TestDispatchesRefused(t *testing.T) {
 	t.Parallel()
-	s := startWorld(t, deployText, workflowText("push"), "on: workflow_dispatch\n", "on: workflow_dispatch\njobs: {a: {runs-on: x, environment: e, steps: [{run: a}]}}\n",
+	s := startWorld(t, deployText, workflowText("push"), "on: workflow_dispatch\n", "on: workflow_dispatch\njobs: {a: {runs-on: {group: g}, steps: [{run: a}]}}\n",
 		"on: workflow_dispatch\nnope: 1\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n", "on: workflow_dispatch\njobs: {a: {runs-on: x, if: secrets.x, steps: [{run: a}]}}\n",
 		workflowText("workflow_dispatch"), "on: push\nnope: 1\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n")
 	s.api.Branch("old").From("main").Push(story.Commit("Remove").Delete(".github/workflows/g.yml"))
@@ -129,7 +129,7 @@ func TestDispatchesRefused(t *testing.T) {
 		{"too long", "bob", dispatch("a.yml", main, "tag="+strings.Repeat("é", 65535-9)), prdomain.ErrDispatchRefused, "inputs are too large."},
 		{"a file GitHub refuses", "bob", dispatch("c.yml", main), prdomain.ErrDispatchRefused, "failed to parse workflow: jobs"},
 		{"and by an expression", "bob", dispatch("f.yml", main), prdomain.ErrDispatchRefused, "failed to parse workflow: jobs.a.if: context-unavailable"},
-		{"a run the twin can't make", "bob", dispatch("d.yml", main), prdomain.ErrDispatchUnmodelled, "unplanned-environment"},
+		{"a run the twin can't make", "bob", dispatch("d.yml", main), prdomain.ErrDispatchUnmodelled, "unplanned-group"},
 		{"a file the twin can't read", "bob", dispatch("e.yml", main), prdomain.ErrDispatchUnmodelled, "attribute-unknown"},
 		{"an event by a reader", "carol", prdomain.RepositoryDispatched{Repo: "acme/api", Type: "x"}, eventlog.ErrNotAllowed, ""},
 		{"no type", "bob", prdomain.RepositoryDispatched{Repo: "acme/api"}, prdomain.ErrDispatchRefused, "At least 1 characters are required; only 0 were supplied."},
@@ -193,7 +193,7 @@ func TestRepositoryDispatches(t *testing.T) {
 		return "name: R\n" + `run-name: "${{ github.event.action }} ${{ github.event.client_payload.passed }} ${{ github.event.client_payload.deep.message }} ${{ github.event.branch }} ${{ github.ref }}"` +
 			"\non: {repository_dispatch: " + types + "}\njobs: {a: {runs-on: x, if: '!github.event.client_payload.passed', " + more + "steps: [{run: a}]}}\n"
 	}
-	s := startWorld(t, text("", ""), text("{types: [test_result, other]}", ""), text("{types: [quiet]}", ""), workflowText("repository_dispatch"), text("{types: other}", "environment: e, "), workflowText("push"))
+	s := startWorld(t, text("", ""), text("{types: [test_result, other]}", ""), text("{types: [quiet]}", ""), workflowText("repository_dispatch"), strings.Replace(text("{types: other}", ""), "runs-on: x", "runs-on: {group: g}", 1), workflowText("push"))
 	send := func(kind, payload string) {
 		p := prdomain.RepositoryDispatched{Repo: "acme/api", Type: kind}
 		if payload != "" {
@@ -206,7 +206,7 @@ func TestRepositoryDispatches(t *testing.T) {
 	s.want("by its type", "a.yml"+ran, "b.yml"+ran, "d.yml repository_dispatch bob main: test_result")
 	send("other", "")
 	s.want("without a payload, and one that can't be started", "a.yml repository_dispatch bob main: other   main refs/heads/main", "b.yml repository_dispatch bob main: other   main refs/heads/main",
-		"d.yml repository_dispatch bob main: other", "!e.yml repository_dispatch other: unplanned-environment")
+		"d.yml repository_dispatch bob main: other", "!e.yml repository_dispatch other: unplanned-group")
 	s.api.Branch("next").From("main").Push(story.Commit("Only here").File(".github/workflows/n.yml", workflowText("repository_dispatch")))
 	s.mark()
 	send("Quiet", "")

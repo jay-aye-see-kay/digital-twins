@@ -93,6 +93,8 @@ type PlannedJob struct {
 	// that isn't there is none, so {} is a token that may do nothing, and left out they are
 	// the repository's defaults (orgdomain.JobPermissions).
 	Permissions map[string]string `json:"permissions,omitzero"`
+	// Environment is what the job deploys to, nil for none (actions_environment.go).
+	Environment *JobEnvironment `json:"environment,omitempty"`
 }
 
 func (j PlannedJob) failsFast() bool { return j.FailFast == nil || *j.FailFast }
@@ -591,6 +593,9 @@ func (j PlannedJob) checkAlone() error {
 	}
 	if err := orgdomain.CheckJobPermissions(j.Permissions); err != nil {
 		return fmt.Errorf("job %q: %w", j.Name, err)
+	}
+	if err := j.Environment.check(j.Name); err != nil {
+		return err
 	}
 	return j.Concurrency.check(fmt.Sprintf("job %q", j.Name))
 }

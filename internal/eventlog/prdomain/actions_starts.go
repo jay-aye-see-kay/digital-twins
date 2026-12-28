@@ -431,6 +431,9 @@ func planOf(p workflowplan.Plan) Plan {
 			ContinueOnError: j.ContinueOnError, FailFast: j.FailFast, TimeoutMinutes: j.TimeoutMinutes, Permissions: j.Permissions,
 			MaxParallel: j.MaxParallel, Concurrency: groupOf(j.Concurrency),
 		}
+		if e := j.Environment; e != nil {
+			out[i].Environment = &JobEnvironment{Name: e.Name, URL: e.URL, URLExpr: e.URLExpr, NoDeployment: e.NoDeployment}
+		}
 	}
 	return out
 }

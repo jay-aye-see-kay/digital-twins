@@ -1,6 +1,7 @@
 package prdomain
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -272,7 +273,10 @@ func (p WorkflowRunRequested) checkRun(d *Domain, ev eventlog.Event) error {
 	if err := p.Concurrency.check("the run"); err != nil {
 		return err
 	}
-	return p.Jobs.check()
+	if err := p.Jobs.check(); err != nil {
+		return err
+	}
+	return p.Jobs.checkEnvironments(a.rs)
 }
 
 // triggerAccess is where somebody may trigger a run: whoever can see the repository, and
@@ -525,7 +529,7 @@ func (d *Domain) followRuns(last eventlog.Event, skip eventlog.Skip) (eventlog.D
 		if s.next == nil || !d.reportable(r.rs) {
 			continue // nothing to do, or not now
 		}
-		next := eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: s.next(r.rs.fullName)}
+		next := eventlog.Draft{Actor: cmp.Or(s.nextBy, orgdomain.ActionsBot), Payload: s.next(r.rs.fullName)}
 		if !skip(last.At, next) {
 			return next, true
 		}
@@ -600,6 +604,9 @@ func (p CheckRunUpdated) checkJobReport(cs *checkState, run *checkRun, repo stri
 	}
 	if err := p.checkReported(run); err != nil {
 		return err
+	}
+	if env := cs.suite[run.suite].plan[run.job-1].Environment; p.EnvironmentURL != nil && (twins || env == nil || env.URLExpr == "") {
+		return fmt.Errorf("%w: job %d has no environment whose url its runner works out", eventlog.ErrInvalid, p.Run)
 	}
 	if err := p.checkOutputs(cs, run); err != nil || p.Conclusion == "" {
 		return err

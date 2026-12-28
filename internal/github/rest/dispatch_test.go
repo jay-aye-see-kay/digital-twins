@@ -121,7 +121,7 @@ func TestWorkflowDispatchRefused(t *testing.T) {
 	f.puts("main", "push.yml", "on: push\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n")
 	f.puts("main", "off.yml", "on: workflow_dispatch\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n")
 	f.puts("main", "gone.yml", "on: workflow_dispatch\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n")
-	f.puts("main", "env.yml", "on: workflow_dispatch\njobs: {a: {runs-on: x, environment: prod, steps: [{run: a}]}}\n")
+	f.puts("main", "env.yml", "on: workflow_dispatch\njobs: {a: {runs-on: {group: g}, steps: [{run: a}]}}\n")
 	f.append(`{"actor":"alice","type":"workflow_disabled","payload":{"repo":"acme/api","path":".github/workflows/off.yml"}}`)
 	f.append(`{"actor":"alice","type":"repo_created","payload":{"owner":"acme","name":"old","visibility":"public","auto_init":true}}`)
 	if _, _, err := f.tw.AdvanceClock(orgdomain.SetupTime); err != nil {
