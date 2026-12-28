@@ -89,7 +89,7 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 	request(t, http.MethodPost, api+"/_twin/events", "", strings.Join([]string{
 		`{"actor":"owen","type":"app_permissions_changed","payload":{"app":"reviewer","permissions":` + permissions + `}}`,
 		`{"actor":"owen","type":"app_installation_changed","payload":{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":["ledger"],"permissions":` + permissions + `}}`,
-		`{"actor":"owen","type":"app_webhook_changed","payload":{"app":"reviewer","events":["create","push","workflow_job","workflow_run"]}}`,
+		`{"actor":"owen","type":"app_webhook_changed","payload":{"app":"reviewer","events":["create","push","release","workflow_job","workflow_run"]}}`,
 	}, "\n"), http.StatusOK, nil)
 	stopRunner := startRunner(t, api)
 
@@ -175,13 +175,13 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 	app.mu.Lock()
 	heard := slices.Clone(app.heard)
 	app.mu.Unlock()
-	// The release's own webhook isn't served yet: the card that serves it adds it here.
-	for _, want := range []string{"push", "create", "workflow_run requested", "workflow_job queued", "workflow_job in_progress", "workflow_job completed", "workflow_run completed"} {
+	// gh saves a draft, uploads the files and publishes it: created, then published and released.
+	for _, want := range []string{"push", "create", "workflow_run requested", "workflow_job queued", "workflow_job in_progress", "release created", "release published", "release released", "workflow_job completed", "workflow_run completed"} {
 		if !slices.Contains(heard, want) {
 			t.Errorf("the App didn't hear %q, of %q", want, heard)
 		}
 	}
-	if said := stopRunner(); strings.Contains(said, "level=ERROR") || !strings.Contains(said, "conclusion=success") {
+	if said := stopRunner(); strings.Contains(said, "level=ERROR") || !strings.Contains(said, "name=Release outcome=success") { // it may be stopped before it says that the job ended
 		t.Errorf("the runner logged\n%s", said)
 	}
 	if err := stopTwin(); err != nil {
