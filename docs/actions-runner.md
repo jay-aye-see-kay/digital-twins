@@ -130,6 +130,13 @@ github-runner -twin http://127.0.0.1:8080 -labels ubuntu-latest
 
 Everything it does is as [a harness that plays a runner](actions.md#where-other-things-meet-it) would: it is in the log as reports of `github-actions[bot]`, so a saved log replays without it. A [rule](runners.md) that matches a job takes it first, and [the clock](actions.md#what-the-clock-does) ends a job that takes too long, here too.
 
+### A worked example
+
+[`examples/release`](../examples/release/release.yml) is a workflow that releases by a tag: a checkout, a build, and `gh release create` with the two files that were built, by the job's own token with `contents: write`. The [README](../README.md#with-a-runner-a-release-by-a-tag) has the commands to try it, which a test runs as they are written (`TestREADMERelease`), and `TestTagPushReleases` is the same as a developer has it, step by step: the real `github-twin` on a wall clock, `github-runner` a process of its own, real `git` and `gh`, and an App that hears of the push, the run and its job. Nobody tells the twin of a run, a job, a step or a release.
+
+- **The notes are given** (`--notes`), and not generated: `generate_release_notes` is [refused by name](domain-releases.md) until it is built, and the example takes `--generate-notes` then.
+- **With the REST calls** in place of gh, a token that may not, and what a release then starts, is `TestReleasesAndWorkflows`: [`on: release`](actions.md#releases).
+
 ### What it asks of the twin
 
 ```mermaid
@@ -164,7 +171,7 @@ By the pages (P), but where marked.
 | **The default variables** | `CI`, `GITHUB_ACTIONS`, `GITHUB_ACTION` (`__run`, `__run_2` for scripts without an `id`), each `GITHUB_…` of a property of `github` that is known, `GITHUB_WORKSPACE`, `GITHUB_EVENT_PATH`, and `RUNNER_NAME`, `_OS`, `_ARCH`, `_TEMP`, `_TOOL_CACHE` and `_ENVIRONMENT` |
 | **The environment files** | `GITHUB_OUTPUT`, `GITHUB_ENV` and `GITHUB_PATH`, with `name=value` and `name<<delimiter`. `GITHUB_STATE` and `GITHUB_STEP_SUMMARY` are there to be written, and nothing reads them |
 | **`jobs.<id>.outputs`** | Worked out as the job ends well, and reported, for [the jobs that need it](actions.md#outputs-of-a-job) |
-| **The log** | Each step's own: the script and its `shell` and `env` in a group, what it wrote, and `##[error]Process completed with exit code N.` (remembered). `::group::`, `::endgroup::`, `::error::`, `::warning::` and `::notice::` become `##[…]`, and a `::debug::` is left out, as without `ACTIONS_STEP_DEBUG`. The token is `***` |
+| **The log** | Each step's own: the script and its `shell` and `env` in a group, what it wrote, and `##[error]Process completed with exit code N.` (remembered). `::group::`, `::endgroup::`, `::error::`, `::warning::` and `::notice::` become `##[…]`, and a `::debug::` is left out, as without `ACTIONS_STEP_DEBUG`. The token is `***`, and so is what a step names with `::add-mask::`, from then on |
 
 - **`GITHUB_TOKEN` isn't in a step's environment** unless the workflow puts it there, as on GitHub: `env: GH_TOKEN: ${{ github.token }}`.
 - **A step knows the twin as `github.localhost`** (twin), where GitHub is `github.com`: `GITHUB_SERVER_URL` and `github.server_url` are `http://github.localhost`, `GITHUB_API_URL` is `http://api.github.localhost`, and the checkout's remote is `http://github.localhost/acme/api`. A step's `HTTP_PROXY` and `http_proxy` are the twin, which answers for both names, and `NO_PROXY` is empty. So `curl "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases"`, git and gh reach the twin as they reach GitHub, by a name. A tool that ignores the proxy variables finds nothing at that name, and fails.
@@ -227,7 +234,7 @@ Each is refused by name: the step fails, and `##[error]not implemented by this r
 
 - **The machine.** `ubuntu-latest` is whatever it runs on, with the tools that are there, as a self-hosted runner's is.
 - **A variable that isn't known is unset**, and a member of the event's file that the twin doesn't know is missing: a script reads nothing where GitHub has a value. `GITHUB_REF_PROTECTED` of a tag and `GITHUB_RETENTION_DAYS` are such.
-- **Masking** is of the token alone. `::add-mask::`, the other workflow commands and `::set-output` are written to the log as they are.
+- **The other workflow commands**, `::stop-commands::`, the old `::set-output` and an annotation's file and line, are written to the log as they are.
 - **The node** is the machine's, and not the version that the action names.
 
 ## For the owner

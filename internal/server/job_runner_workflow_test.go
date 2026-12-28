@@ -63,6 +63,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           test "$(a-tool)" = tool
+          echo "::add-mask::hunter2" && echo "the password is hunter2"
           test "$GH_TOKEN" = "${{ github.token }}" && echo "the token is $GH_TOKEN"
           test "$(curl -s -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY" | jq -r .full_name)" = acme/ops
       - if: failure()
@@ -194,7 +195,7 @@ func TestRunnerRunsTheSteps(t *testing.T) { //nolint:funlen,gocognit // one run,
 		"build": {
 			"##[group]GITHUB_TOKEN Permissions", "contents: read", "The runner's own checkout, in place of actions/checkout@v4 (docs/actions-runner.md#uses)", "[command]git init --quiet .",
 			"##[group]Run test \"$(git rev-parse HEAD)\" = \"$GITHUB_SHA\"", "shell: bash -e {0}", "  VERSION: v1.0.0", "##[group]Packed", "ops-v1.0.0.tgz", "##[endgroup]",
-			"##[error]Process completed with exit code 3.", "shell: bash --noprofile --norc -eo pipefail {0}", "the token is ***", "  GH_TOKEN: ***",
+			"##[error]Process completed with exit code 3.", "shell: bash --noprofile --norc -eo pipefail {0}", "the token is ***", "the password is ***", "  GH_TOKEN: ***",
 		},
 		"verify": {
 			"##[error]not implemented by this runner: the twin has no such action `softprops/action-gh-release@v2`. A runner of GitHub's fetches an action from GitHub", "after failure",
@@ -207,7 +208,7 @@ func TestRunnerRunsTheSteps(t *testing.T) { //nolint:funlen,gocognit // one run,
 			}
 		}
 	}
-	if strings.Contains(logs["build"], "ghs_") || strings.Contains(logs["build"], "never") {
+	if strings.Contains(logs["build"], "ghs_") || strings.Contains(logs["build"], "never") || strings.Contains(logs["build"], "hunter2\n") {
 		t.Errorf("the log of build has its token, or a step that was skipped:\n%s", logs["build"])
 	}
 	if again, err := runner.RunWaiting(t.Context()); err != nil || again != 0 {

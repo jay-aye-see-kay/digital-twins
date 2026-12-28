@@ -316,6 +316,9 @@ func (j *running) execute(ctx context.Context, s *ranStep, dir string, environ [
 	cmd.Dir, cmd.Env = dir, environ
 	cmd.Cancel, cmd.WaitDelay = func() error { return interrupt(cmd.Process) }, interruptFor+terminateFor
 	out, err := cmd.CombinedOutput()
+	for _, m := range addMask.FindAllStringSubmatch(string(out), -1) {
+		j.masks = append(j.masks, m[1])
+	}
 	s.log.WriteString(commands(string(out)))
 	if len(out) > 0 && out[len(out)-1] != '\n' {
 		s.log.WriteByte('\n')
@@ -339,11 +342,13 @@ var errExit = errors.New("Process completed with exit code") //nolint:staticchec
 var (
 	command = regexp.MustCompile(`(?m)^::(group|endgroup|error|warning|notice)(?: [^:\n]*)?::(.*)$`)
 	debug   = regexp.MustCompile(`(?m)^::debug(?: [^:\n]*)?::.*\n?`)
+	addMask = regexp.MustCompile(`(?m)^::add-mask::(.+)$`)
 )
 
 // commands writes a step's workflow commands as a log has them: `::group::Build` as
 // `##[group]Build`, and so for endgroup, error, warning and notice. A `::debug::` isn't
-// there: "you must create a secret named ACTIONS_STEP_DEBUG" to see one (documented).
+// there: "you must create a secret named ACTIONS_STEP_DEBUG" to see one (documented). What
+// `::add-mask::` names is hidden in the job's logs from then on, its own line too.
 func commands(out string) string {
 	return command.ReplaceAllString(debug.ReplaceAllString(out, ""), "##[$1]$2")
 }
