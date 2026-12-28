@@ -137,6 +137,7 @@ func actionsTables() []string { //nolint:funlen // tables
 		permissions TEXT, -- of its token, a JSON object: NULL for the repository's defaults
 		max_parallel INTEGER NOT NULL,
 		concurrency TEXT, -- its group (prdomain.Concurrency), a JSON object, or NULL
+		environment TEXT NOT NULL, -- the name of the environment it deploys to, or ''
 		PRIMARY KEY (suite_id, pos),
 		UNIQUE (suite_id, name)
 	) STRICT, WITHOUT ROWID`,
@@ -248,9 +249,13 @@ func planJob(ctx context.Context, tx *sql.Tx, suite int64, pos int, j prdomain.P
 	if err != nil {
 		return err
 	}
-	return exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, matrix_labels, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions, max_parallel, concurrency)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, suite, pos, j.Key, j.Name, j.MatrixName, string(raw), string(labels), string(needs), string(j.When), j.If, b2i(j.ContinueOnError),
-		j.FailFast, j.TimeoutMinutes, permissions, j.MaxParallel, group)
+	environment := ""
+	if j.Environment != nil {
+		environment = j.Environment.Name
+	}
+	return exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, matrix_labels, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions, max_parallel, concurrency, environment)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, suite, pos, j.Key, j.Name, j.MatrixName, string(raw), string(labels), string(needs), string(j.When), j.If, b2i(j.ContinueOnError),
+		j.FailFast, j.TimeoutMinutes, permissions, j.MaxParallel, group, environment)
 }
 
 // applyWorkflowRunCancelRequested marks a run as asked to stop. Its jobs end by events of

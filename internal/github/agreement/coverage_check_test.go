@@ -55,6 +55,8 @@ var checkRESTUnmatched = []reasoned{
 
 // environmentRESTUnmatched are card 371's lines of restUnmatched.
 var environmentRESTUnmatched = []reasoned{
+	{"actions/get-pending-deployments-for-run", "GraphQL's WorkflowRun.pendingDeploymentRequests isn't served yet (tasks/backlog/job-environment-cards.md); TestConsumerApprovesADeployment in internal/server, and TestDeploymentReviewsReadBack"},
+	{"actions/get-reviews-for-run", "GraphQL's WorkflowRun.deploymentReviews isn't served yet; as actions/get-pending-deployments-for-run"},
 	{"repos/list-deployment-branch-policies", "GraphQL has no name patterns of an environment; TestEnvironments in internal/github/rest, and TestEnvironmentWritesReadBack compares the list with each read by itself"},
 	{"repos/get-deployment-branch-policy", "as repos/list-deployment-branch-policies"},
 }

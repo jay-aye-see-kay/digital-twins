@@ -14,6 +14,7 @@ type AboutJob struct{ ID int64 }
 // Actions of workflow_job and workflow_run.
 const (
 	queued     = "queued"
+	waiting    = "waiting"
 	inProgress = "in_progress"
 )
 
@@ -47,6 +48,8 @@ func workflowJob() Family {
 				action = completed
 			case p.Status == prdomain.CheckPending:
 				return nil
+			case p.Status == prdomain.CheckWaiting:
+				action = waiting // "A job in a workflow run was created and is waiting for approvals"
 			}
 			return t.oweJob(ctx, t.Event.Seq, p.CheckSuite, action, "")
 		}),
@@ -62,8 +65,11 @@ func workflowJob() Family {
 
 // oweReport owes what a report on a job tells, which was as it says before.
 func (t *Tick) oweReport(ctx context.Context, job prproj.CheckRunState, p prdomain.CheckRunUpdated) error {
-	if job.Status == prdomain.CheckPending && p.Status == prdomain.CheckQueued {
+	if (job.Status == prdomain.CheckPending || job.Status == prdomain.CheckWaiting) && p.Status == prdomain.CheckQueued {
 		return t.oweJob(ctx, p.Run, job.SuiteID, queued, "")
+	}
+	if p.Status == prdomain.CheckWaiting { // a pending job whose turn has come, and which now waits for its environment
+		return t.oweJob(ctx, p.Run, job.SuiteID, waiting, "")
 	}
 	if starts(p) {
 		withheld := ""

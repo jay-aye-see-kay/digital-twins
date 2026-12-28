@@ -1967,6 +1967,87 @@ func (s *ActionsRepositoryPermissions) SetShaPinningRequired(val OptShaPinningRe
 	s.ShaPinningRequired = val
 }
 
+type ActionsReviewPendingDeploymentsForRunReq struct {
+	// The list of environment ids to approve or reject.
+	EnvironmentIds []int `json:"environment_ids"`
+	// Whether to approve or reject deployment to the specified environments.
+	State ActionsReviewPendingDeploymentsForRunReqState `json:"state"`
+	// A comment to accompany the deployment review.
+	Comment string `json:"comment"`
+}
+
+// GetEnvironmentIds returns the value of EnvironmentIds.
+func (s *ActionsReviewPendingDeploymentsForRunReq) GetEnvironmentIds() []int {
+	return s.EnvironmentIds
+}
+
+// GetState returns the value of State.
+func (s *ActionsReviewPendingDeploymentsForRunReq) GetState() ActionsReviewPendingDeploymentsForRunReqState {
+	return s.State
+}
+
+// GetComment returns the value of Comment.
+func (s *ActionsReviewPendingDeploymentsForRunReq) GetComment() string {
+	return s.Comment
+}
+
+// SetEnvironmentIds sets the value of EnvironmentIds.
+func (s *ActionsReviewPendingDeploymentsForRunReq) SetEnvironmentIds(val []int) {
+	s.EnvironmentIds = val
+}
+
+// SetState sets the value of State.
+func (s *ActionsReviewPendingDeploymentsForRunReq) SetState(val ActionsReviewPendingDeploymentsForRunReqState) {
+	s.State = val
+}
+
+// SetComment sets the value of Comment.
+func (s *ActionsReviewPendingDeploymentsForRunReq) SetComment(val string) {
+	s.Comment = val
+}
+
+// Whether to approve or reject deployment to the specified environments.
+type ActionsReviewPendingDeploymentsForRunReqState string
+
+const (
+	ActionsReviewPendingDeploymentsForRunReqStateApproved ActionsReviewPendingDeploymentsForRunReqState = "approved"
+	ActionsReviewPendingDeploymentsForRunReqStateRejected ActionsReviewPendingDeploymentsForRunReqState = "rejected"
+)
+
+// AllValues returns all ActionsReviewPendingDeploymentsForRunReqState values.
+func (ActionsReviewPendingDeploymentsForRunReqState) AllValues() []ActionsReviewPendingDeploymentsForRunReqState {
+	return []ActionsReviewPendingDeploymentsForRunReqState{
+		ActionsReviewPendingDeploymentsForRunReqStateApproved,
+		ActionsReviewPendingDeploymentsForRunReqStateRejected,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ActionsReviewPendingDeploymentsForRunReqState) MarshalText() ([]byte, error) {
+	switch s {
+	case ActionsReviewPendingDeploymentsForRunReqStateApproved:
+		return []byte(s), nil
+	case ActionsReviewPendingDeploymentsForRunReqStateRejected:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ActionsReviewPendingDeploymentsForRunReqState) UnmarshalText(data []byte) error {
+	switch ActionsReviewPendingDeploymentsForRunReqState(data) {
+	case ActionsReviewPendingDeploymentsForRunReqStateApproved:
+		*s = ActionsReviewPendingDeploymentsForRunReqStateApproved
+		return nil
+	case ActionsReviewPendingDeploymentsForRunReqStateRejected:
+		*s = ActionsReviewPendingDeploymentsForRunReqStateRejected
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // Set secrets for GitHub Actions.
 // Ref: #/components/schemas/actions-secret
 type ActionsSecret struct {
@@ -16355,6 +16436,191 @@ type EnterpriseTeamUnsupported struct{}
 
 func (*EnterpriseTeamUnsupported) teamsDeleteInOrgRes()                 {}
 func (*EnterpriseTeamUnsupported) teamsListPendingInvitationsInOrgRes() {}
+
+// An entry in the reviews log for environment deployments.
+// Ref: #/components/schemas/environment-approvals
+type EnvironmentApprovals struct {
+	// The list of environments that were approved or rejected.
+	Environments []EnvironmentApprovalsEnvironmentsItem `json:"environments"`
+	// Whether deployment to the environment(s) was approved or rejected or pending (with comments).
+	State EnvironmentApprovalsState `json:"state"`
+	User  SimpleUser                `json:"user"`
+	// The comment submitted with the deployment review.
+	Comment string `json:"comment"`
+}
+
+// GetEnvironments returns the value of Environments.
+func (s *EnvironmentApprovals) GetEnvironments() []EnvironmentApprovalsEnvironmentsItem {
+	return s.Environments
+}
+
+// GetState returns the value of State.
+func (s *EnvironmentApprovals) GetState() EnvironmentApprovalsState {
+	return s.State
+}
+
+// GetUser returns the value of User.
+func (s *EnvironmentApprovals) GetUser() SimpleUser {
+	return s.User
+}
+
+// GetComment returns the value of Comment.
+func (s *EnvironmentApprovals) GetComment() string {
+	return s.Comment
+}
+
+// SetEnvironments sets the value of Environments.
+func (s *EnvironmentApprovals) SetEnvironments(val []EnvironmentApprovalsEnvironmentsItem) {
+	s.Environments = val
+}
+
+// SetState sets the value of State.
+func (s *EnvironmentApprovals) SetState(val EnvironmentApprovalsState) {
+	s.State = val
+}
+
+// SetUser sets the value of User.
+func (s *EnvironmentApprovals) SetUser(val SimpleUser) {
+	s.User = val
+}
+
+// SetComment sets the value of Comment.
+func (s *EnvironmentApprovals) SetComment(val string) {
+	s.Comment = val
+}
+
+type EnvironmentApprovalsEnvironmentsItem struct {
+	// The id of the environment.
+	ID     OptInt    `json:"id"`
+	NodeID OptString `json:"node_id"`
+	// The name of the environment.
+	Name    OptString `json:"name"`
+	URL     OptString `json:"url"`
+	HTMLURL OptString `json:"html_url"`
+	// The time that the environment was created, in ISO 8601 format.
+	CreatedAt OptDateTime `json:"created_at"`
+	// The time that the environment was last updated, in ISO 8601 format.
+	UpdatedAt OptDateTime `json:"updated_at"`
+}
+
+// GetID returns the value of ID.
+func (s *EnvironmentApprovalsEnvironmentsItem) GetID() OptInt {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *EnvironmentApprovalsEnvironmentsItem) GetNodeID() OptString {
+	return s.NodeID
+}
+
+// GetName returns the value of Name.
+func (s *EnvironmentApprovalsEnvironmentsItem) GetName() OptString {
+	return s.Name
+}
+
+// GetURL returns the value of URL.
+func (s *EnvironmentApprovalsEnvironmentsItem) GetURL() OptString {
+	return s.URL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *EnvironmentApprovalsEnvironmentsItem) GetHTMLURL() OptString {
+	return s.HTMLURL
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *EnvironmentApprovalsEnvironmentsItem) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *EnvironmentApprovalsEnvironmentsItem) GetUpdatedAt() OptDateTime {
+	return s.UpdatedAt
+}
+
+// SetID sets the value of ID.
+func (s *EnvironmentApprovalsEnvironmentsItem) SetID(val OptInt) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *EnvironmentApprovalsEnvironmentsItem) SetNodeID(val OptString) {
+	s.NodeID = val
+}
+
+// SetName sets the value of Name.
+func (s *EnvironmentApprovalsEnvironmentsItem) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetURL sets the value of URL.
+func (s *EnvironmentApprovalsEnvironmentsItem) SetURL(val OptString) {
+	s.URL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *EnvironmentApprovalsEnvironmentsItem) SetHTMLURL(val OptString) {
+	s.HTMLURL = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *EnvironmentApprovalsEnvironmentsItem) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *EnvironmentApprovalsEnvironmentsItem) SetUpdatedAt(val OptDateTime) {
+	s.UpdatedAt = val
+}
+
+// Whether deployment to the environment(s) was approved or rejected or pending (with comments).
+type EnvironmentApprovalsState string
+
+const (
+	EnvironmentApprovalsStateApproved EnvironmentApprovalsState = "approved"
+	EnvironmentApprovalsStateRejected EnvironmentApprovalsState = "rejected"
+	EnvironmentApprovalsStatePending  EnvironmentApprovalsState = "pending"
+)
+
+// AllValues returns all EnvironmentApprovalsState values.
+func (EnvironmentApprovalsState) AllValues() []EnvironmentApprovalsState {
+	return []EnvironmentApprovalsState{
+		EnvironmentApprovalsStateApproved,
+		EnvironmentApprovalsStateRejected,
+		EnvironmentApprovalsStatePending,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s EnvironmentApprovalsState) MarshalText() ([]byte, error) {
+	switch s {
+	case EnvironmentApprovalsStateApproved:
+		return []byte(s), nil
+	case EnvironmentApprovalsStateRejected:
+		return []byte(s), nil
+	case EnvironmentApprovalsStatePending:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *EnvironmentApprovalsState) UnmarshalText(data []byte) error {
+	switch EnvironmentApprovalsState(data) {
+	case EnvironmentApprovalsStateApproved:
+		*s = EnvironmentApprovalsStateApproved
+		return nil
+	case EnvironmentApprovalsStateRejected:
+		*s = EnvironmentApprovalsStateRejected
+		return nil
+	case EnvironmentApprovalsStatePending:
+		*s = EnvironmentApprovalsStatePending
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
 
 // File Commit.
 // Ref: #/components/schemas/file-commit

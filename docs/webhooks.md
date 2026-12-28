@@ -419,6 +419,7 @@ An installation event goes to its App whatever that subscribed to.
 | `status` (built) | (no action) | `status_posted`, whoever posted it and whatever the state |
 | `deployment` (built) | `created` | `deployment_created`. A [deletion](domain-deployments.md#webhooks) has no event |
 | `deployment_status` (built) | `created` | `deployment_status_created`, whatever the state, and the `inactive` ones [a success brings on](domain-deployments.md#inactive-deployments) |
+| `deployment_review` (withheld) | `approved`, `rejected` | `deployments_reviewed`. Withheld by name: [what two of its members are isn't known](domain-deployments.md#with-a-protection). `requested` isn't sent |
 | `push` (built) | (no action) | One per branch and tag that the event moved, made or deleted, whatever the event: the repository's refs are compared before and after. `prdomain.MovesRefs` says which types can, and a test holds it to what happens |
 |  | (no action) | A repository made from a template: its default branch [S1]. Its other branches, a fork, and a repository made with a first commit are [W55](#open-questions) |
 |  | (no action) | Refs a git push had together (`together` on [its events](git.md#pushes)): over three tags, none for its tags; over 5000 branches, none at all [S1]. Over a cap by GraphQL's `updateRefs` is [W58](#open-questions) |

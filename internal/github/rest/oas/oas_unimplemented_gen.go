@@ -607,6 +607,20 @@ func (UnimplementedHandler) ActionsGetOrgVariable(ctx context.Context, params Ac
 	return r, ht.ErrNotImplemented
 }
 
+// ActionsGetPendingDeploymentsForRun implements actions/get-pending-deployments-for-run operation.
+//
+// Get all deployment environments for a workflow run that are waiting for protection rules to pass.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+// scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/runs/{run_id}/pending_deployments
+func (UnimplementedHandler) ActionsGetPendingDeploymentsForRun(ctx context.Context, params ActionsGetPendingDeploymentsForRunParams) (r jx.Raw, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ActionsGetRepoPublicKey implements actions/get-repo-public-key operation.
 //
 // Gets your public key, which you need to encrypt secrets. You need to encrypt a secret before you can
@@ -645,6 +659,18 @@ func (UnimplementedHandler) ActionsGetRepoSecret(ctx context.Context, params Act
 //
 // GET /repos/{owner}/{repo}/actions/variables/{name}
 func (UnimplementedHandler) ActionsGetRepoVariable(ctx context.Context, params ActionsGetRepoVariableParams) (r *ActionsVariable, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsGetReviewsForRun implements actions/get-reviews-for-run operation.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/actions/runs/{run_id}/approvals
+func (UnimplementedHandler) ActionsGetReviewsForRun(ctx context.Context, params ActionsGetReviewsForRunParams) (r []EnvironmentApprovals, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -1045,6 +1071,20 @@ func (UnimplementedHandler) ActionsRemoveSelectedRepoFromOrgSecret(ctx context.C
 //
 // DELETE /orgs/{org}/actions/variables/{name}/repositories/{repository_id}
 func (UnimplementedHandler) ActionsRemoveSelectedRepoFromOrgVariable(ctx context.Context, params ActionsRemoveSelectedRepoFromOrgVariableParams) (r ActionsRemoveSelectedRepoFromOrgVariableRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsReviewPendingDeploymentsForRun implements actions/review-pending-deployments-for-run operation.
+//
+// Approve or reject pending deployments that are waiting on approval by a required reviewer.
+//
+// Required reviewers with read access to the repository contents and deployments can use this
+// endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// POST /repos/{owner}/{repo}/actions/runs/{run_id}/pending_deployments
+func (UnimplementedHandler) ActionsReviewPendingDeploymentsForRun(ctx context.Context, req *ActionsReviewPendingDeploymentsForRunReq, params ActionsReviewPendingDeploymentsForRunParams) (r []Deployment, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

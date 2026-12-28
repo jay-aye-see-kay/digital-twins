@@ -636,6 +636,16 @@ func deploymentBumpCases() []bumpCase {
 		{name: "the name pattern removed", typ: "deployment_branch_policy_deleted", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"owen","type":"deployment_branch_policy_deleted","payload":{"repo":"acme/api","environment":"bump","policy":%d}}`, b.ids["name pattern"])
 		}, want: nothing},
+		// A job that waits for the environment's reviewer, and is let go: neither moves the pull request whose head it is of.
+		{name: "a job's deployment reviewed", typ: "deployments_reviewed", event: func(b *bumpRun) string {
+			b.en.appendEvents(`{"actor":"owen","type":"environment_configured","payload":{"repo":"acme/api","name":"bump","reviewers":[{"user":"alice"}]}}`)
+			b.en.appendEvents(fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","path":".github/workflows/bump.yml","name":"Bump","event":"workflow_dispatch","sha":%q,"branch":"rework-config","title":"Bump","jobs":[{"key":"ship","name":"ship","labels":["x"],"environment":{"name":"bump"}}]}}`, pullHead(b)))
+			runs := list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/workflows/bump.yml/runs").body)["workflow_runs"])
+			if len(runs) != 1 {
+				b.t.Fatalf("the run that waits: %v", runs)
+			}
+			return fmt.Sprintf(`{"actor":"alice","type":"deployments_reviewed","payload":{"repo":"acme/api","run":%.0f,"environments":["bump"],"state":"rejected"}}`, num(obj(runs[0])["id"]))
+		}, want: nothing},
 		{name: "the environment deleted", typ: "environment_deleted",
 			event: fixed(`{"actor":"owen","type":"environment_deleted","payload":{"repo":"acme/api","name":"bump"}}`), want: nothing},
 	}

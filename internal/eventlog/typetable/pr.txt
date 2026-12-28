@@ -218,6 +218,9 @@ release_asset_uploaded                    | safe | no gate | no size | no rules 
 release_asset_edited                      | safe | no gate | no size | no rules | silent: no webhook event is an asset's
 release_asset_deleted                     | safe | no gate | no size | no rules | silent: no webhook event is an asset's
 release_asset_downloaded                  | safe | no gate | no size | no rules | silent: a download is no webhook event
+# Card 393: a review of the jobs that wait for an environment lets them go or fails them,
+# which their check run events say; the review itself is a row of its own.
+deployments_reviewed                      | safe | no gate | no size | no rules | family
 
 # Reactions to a release (card 356).
 release_reaction_added                    | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it

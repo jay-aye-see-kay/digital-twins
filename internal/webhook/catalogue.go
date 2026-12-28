@@ -63,6 +63,7 @@ func families() []Family {
 		status(),
 		deployment(),
 		deploymentStatus(),
+		deploymentReview(),
 		branchProtectionRule(),
 		registryPackage(),
 		ownPackage(),

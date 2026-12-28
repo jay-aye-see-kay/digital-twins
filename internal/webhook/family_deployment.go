@@ -35,3 +35,22 @@ func deploymentStatus() Family {
 		}),
 	}}
 }
+
+// reviewUntold is why a deployment_review isn't sent: its schema asks for `since`, and
+// for the job's `workflow_job_run`, which no page explains.
+const reviewUntold = "what a deployment_review's `since` and `workflow_job_run` are isn't documented (docs/domain-deployments.md, DP19)"
+
+// deploymentReview is the deployment_review event: a review of the jobs that wait for an
+// environment, which lets them go or fails them. It is withheld, by name: the jobs' own
+// events and their deployments' statuses say what came of it. `requested`, as a job begins
+// to wait for reviewers, is withheld with the job's own event (workflowJob).
+func deploymentReview() Family {
+	return Family{Event: "deployment_review", Causes: map[eventlog.Type]Rule{
+		prdomain.TypeDeploymentsReviewed: func(_ context.Context, t *Tick) (After, error) {
+			p, _ := t.Event.Payload.(prdomain.DeploymentsReviewed)
+			return func(ctx context.Context) error {
+				return t.oweIn(ctx, p.Repo, Notice{Action: p.State, Withheld: reviewUntold})
+			}, nil
+		},
+	}}
+}

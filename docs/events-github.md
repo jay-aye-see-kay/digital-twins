@@ -1560,7 +1560,7 @@ Has `repo`, `ref`, `sha`, `task`, `environment`. May have `description`, `payloa
 
 A deployment system saying how a deployment goes. ([source](../internal/eventlog/prdomain/events_deployment.go))
 
-Has `repo`, `deployment` (a number), `state` (`"error"` or `"failure"` or `"inactive"` or `"in_progress"` or `"queued"` or `"pending"` or `"success"`). May have `description`, `environment`, `environment_url`, `log_url`, `target_url`, `auto_inactive` (true or false).
+Has `repo`, `deployment` (a number), `state` (`"error"` or `"failure"` or `"inactive"` or `"in_progress"` or `"queued"` or `"pending"` or `"success"` or `"waiting"`). May have `description`, `environment`, `environment_url`, `log_url`, `target_url`, `auto_inactive` (true or false).
 
 ### `deployment_deleted`
 
@@ -1597,6 +1597,12 @@ Has `repo`, `environment`, `policy` (a number), `name`.
 A name pattern, by its ID, removed. ([source](../internal/eventlog/prdomain/events_environment.go))
 
 Has `repo`, `environment`, `policy` (a number).
+
+### `deployments_reviewed`
+
+A reviewer approving or rejecting, with a comment, the jobs of a workflow run that wait for the environments named (REST's actions/review-pending-deployments-for-run). ([source](../internal/eventlog/prdomain/actions_environment.go))
+
+Has `repo`, `run` (a number), `environments` (a list), `state`. May have `comment`.
 
 ### `release_created`
 

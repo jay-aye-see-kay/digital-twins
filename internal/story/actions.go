@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -191,6 +192,21 @@ func (r *WorkflowRunRef) ForceCancel(by string) *WorkflowRunRef { return r.stop(
 
 func (r *WorkflowRunRef) stop(by string, force bool) *WorkflowRunRef {
 	r.wf.repo.w.emit(by, prdomain.WorkflowRunCancelRequested{Repo: r.wf.repo.name, Run: r.ID(), Force: force})
+	return r
+}
+
+// Review has a reviewer approve or reject the jobs of the run that wait for the environments
+// named (prdomain.DeploymentsReviewed).
+func (r *WorkflowRunRef) Review(by, state, comment string, environments ...string) *WorkflowRunRef {
+	w := r.wf.repo.w
+	w.settle()
+	w.emit(by, prdomain.DeploymentsReviewed{Repo: r.wf.repo.name, Run: r.ID(), Environments: environments, State: state, Comment: comment})
+	return r
+}
+
+// After lets time pass before what the story tells next of the run, for a wait timer.
+func (r *WorkflowRunRef) After(d time.Duration) *WorkflowRunRef {
+	r.wf.repo.w.Wait(d)
 	return r
 }
 

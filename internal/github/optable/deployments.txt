@@ -45,3 +45,12 @@ repos/delete-deployment-branch-policy   | repo | - | administration=write | allo
 Mutation.createEnvironment | environment_configured
 Mutation.updateEnvironment | environment_configured
 Mutation.deleteEnvironment | environment_deleted
+
+# A workflow run's jobs that wait for their environments (card 393)
+# Scopes: believed: the descriptions say repo, of the reads "if the repository is private".
+# Permissions: documented, each operation's "fine-grained access tokens" part, read
+# 2026-12-28: "Actions" (read) for the reads, which a public repository's needs none of,
+# and "Deployments" (write) for a review.
+actions/get-pending-deployments-for-run    | repo | - | actions=read or public
+actions/get-reviews-for-run                | repo | - | actions=read or public
+actions/review-pending-deployments-for-run | repo | - | deployments=write | allowed | deployments_reviewed

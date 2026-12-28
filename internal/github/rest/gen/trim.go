@@ -291,6 +291,8 @@ var anyResponses = []string{ //nolint:gochecknoglobals // a constant list
 	// An environment (card 371), whose protection rules are an anyOf of three
 	// objects that share their required members.
 	"repos/get-all-environments", "repos/get-environment", "repos/create-or-update-environment",
+	// A run's pending deployments (card 393), whose reviewers are an anyOf of a user and a team.
+	"actions/get-pending-deployments-for-run",
 }
 
 // asyncMergeResponses are the operations among anyResponses whose 4xx bodies

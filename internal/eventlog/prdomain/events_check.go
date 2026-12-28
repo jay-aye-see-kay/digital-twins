@@ -317,6 +317,11 @@ type checkRun struct {
 	// made, and deployed the state of the last status the twin gave it (actions_environment.go).
 	deployment int64
 	deployed   DeploymentStatusState
+	// gate is what a job that waits for its environment waits for, nil for any other.
+	gate *jobGate
+	// gated says its deployment was made for an environment that had a protection: it has
+	// a status as the job waits and is let go, and all of them are shown.
+	gated bool
 	// environmentURL is what its runner said its environment's url came to, "" for nothing.
 	environmentURL string
 }
@@ -332,6 +337,8 @@ type nameKey struct {
 
 // checkState is a repository's check runs and suites, made on first use.
 type checkState struct {
+	// of is the repository they are of, whose environments hold its jobs.
+	of     *repoState
 	runs   map[int64]*checkRun
 	suites map[suiteKey]int64
 	names  map[nameKey]int
@@ -358,6 +365,7 @@ type checkState struct {
 func (rs *repoState) checks() *checkState {
 	if rs.check == nil {
 		rs.check = &checkState{
+			of:   rs,
 			runs: map[int64]*checkRun{}, suites: map[suiteKey]int64{}, names: map[nameKey]int{},
 			suite: map[int64]*checkSuite{}, prefs: map[int64]bool{}, workflowRuns: map[int64]int64{}, started: map[runKey]int64{}, groups: map[string][]GroupMember{}, artifacts: map[int64]artifact{}, taken: map[artifact]bool{},
 		}
@@ -403,10 +411,10 @@ func checkStatusGiven(s CheckStatus, actions bool) error {
 	case "", CheckQueued, CheckInProgress, CheckCompleted:
 		return nil
 	case CheckWaiting, CheckRequested, CheckPending:
-		// Actions' own: a job waiting for an environment's approval, which isn't
-		// modelled, or its turn, which the twin alone says (actions_concurrency.go).
-		if s == CheckPending && actions {
-			return nil
+		// Actions' own: a job waiting for its environment (actions_environment.go) or for
+		// its turn (actions_concurrency.go), which the twin alone says.
+		if (s == CheckPending || s == CheckWaiting) && actions {
+			return nil // which checkJobReport holds to the twin's own
 		}
 		return unmodelled("status %q is GitHub Actions' own", s)
 	default:
@@ -591,6 +599,9 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	if maker := cs.runs[ev.Job]; maker != nil {
 		run.maker = maker.job
 	}
+	if status == CheckWaiting {
+		run.gate = &jobGate{since: ev.At}
+	}
 	cs.runs[ev.Seq] = run
 	cs.names[nameKey{suite, p.Name}]++
 	s := cs.suite[suite]
@@ -688,8 +699,10 @@ func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
 		if p.isTwins(cs.suite[run.suite], d.state(p.Repo).fullName, ev.At) {
 			run.outputs = map[string]string{}
 		}
-	case p.Status == CheckQueued && run.status == CheckPending:
-		run.queued = ev.At
+	case p.Status == CheckQueued && (run.status == CheckPending || run.status == CheckWaiting):
+		run.queued, run.gate = ev.At, nil
+	case p.Status == CheckWaiting:
+		run.gate = &jobGate{since: ev.At}
 	}
 	if p.Conclusion != "" {
 		run.status, run.conclusion = CheckCompleted, p.Conclusion

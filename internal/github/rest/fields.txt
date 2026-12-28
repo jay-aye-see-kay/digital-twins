@@ -396,3 +396,7 @@ commit-comment: html_url url id node_id body path position line commit_id user c
 release: url html_url assets_url upload_url tarball_url zipball_url id node_id tag_name target_commitish name body draft prerelease immutable created_at published_at updated_at author assets reactions
 release-asset: url browser_download_url id node_id name label state content_type size digest download_count created_at updated_at uploader
 release-notes-content: name body
+# A workflow run's pending deployments and reviews (card 393). A reviewer is a user or a team,
+# which the encoder can't tell apart: the pending deployments are written past it.
+environment-approvals: environments state user comment
+environment-approvals.environments: id node_id name url html_url created_at updated_at

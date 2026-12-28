@@ -96,6 +96,19 @@ func (cs *checkState) runChanged(id int64, at time.Time) (over bool) {
 	return false
 }
 
+// stops are the places of the run's jobs that are to end: what its stop ends, and a job
+// that another superseded.
+func (cs *checkState) stops(s *checkSuite, jobs RunJobs, stop Stop) []int {
+	stops := s.plan.Stops(jobs, stop)
+	for i := range s.plan {
+		run := cs.runs[s.jobs[i+1]]
+		if run != nil && run.superseded && run.status != CheckCompleted && !slices.Contains(stops, i+1) {
+			stops = append(stops, i+1)
+		}
+	}
+	return stops
+}
+
 // runSteps is runChanged for the run's own jobs.
 func (cs *checkState) runSteps(id int64, at time.Time) (over bool) {
 	s := cs.suite[id]
@@ -120,21 +133,18 @@ func (cs *checkState) runSteps(id int64, at time.Time) (over bool) {
 		s.next = func(repo string) eventlog.Payload { return WorkflowRunCancelRequested{Repo: repo, Run: s.run} }
 	}
 	stop := s.stopping()
-	stops := s.plan.Stops(jobs, stop)
-	for i := range s.plan {
-		run := cs.runs[s.jobs[i+1]]
-		if run != nil && run.superseded && run.status != CheckCompleted && !slices.Contains(stops, i+1) {
-			stops = append(stops, i+1)
-		}
-	}
-	for _, place := range stops {
+	for _, place := range cs.stops(s, jobs, stop) {
 		run := cs.runs[s.jobs[place]]
 		if run.stopping.IsZero() {
 			run.stopping = at
 		}
-		if s.next == nil && (run.status == CheckQueued || run.status == CheckPending || stop == StopForced) {
+		if s.next == nil && (run.status == CheckQueued || run.status == CheckPending || run.status == CheckWaiting || stop == StopForced) {
 			s.next = end(place)
 		}
+	}
+	var timer runDeadline
+	if s.next == nil {
+		s.next, timer = cs.passing(s, at)
 	}
 	if s.next == nil {
 		s.next = cs.letting(id, s)
@@ -145,6 +155,9 @@ func (cs *checkState) runSteps(id int64, at time.Time) (over bool) {
 	s.due = runDeadline{s.requested.Add(WorkflowRunTimeout), func(repo string) eventlog.Payload {
 		return WorkflowRunCancelRequested{Repo: repo, Run: s.run, Force: true}
 	}}
+	if timer.step != nil && timer.at.Before(s.due.at) {
+		s.due = timer
+	}
 	for i := range s.plan {
 		run := cs.runs[s.jobs[i+1]]
 		if run == nil || run.status == CheckCompleted {
@@ -172,6 +185,10 @@ func (cs *checkState) making(id int64, place int, conclusion CheckConclusion, wh
 		run := run
 		if run.Repo = repo; conclusion == "" { // asked as it is made: another job may have come into its group
 			run.Status, run.Concurrency = cs.queueing(s, place)
+			if run.Status != CheckPending && !cs.mayDeploy(s, place) {
+				// Its ref may not deploy to its environment: it fails as it is made, in no group.
+				run.Status, run.Conclusion, run.Concurrency = CheckCompleted, ConclusionFailure, ""
+			}
 		}
 		return run
 	}
@@ -196,7 +213,7 @@ func (s *checkSuite) copying(id, of int64, job *checkRun) runStep {
 // waiting" is in the run's 35 days).
 func (r *checkRun) ends(j PlannedJob) (at time.Time, ok bool) {
 	switch r.status { //nolint:exhaustive // it isn't over, and has no other
-	case CheckPending:
+	case CheckPending, CheckWaiting: // a wait's own time is its environment's (checkState.passing)
 		return time.Time{}, false
 	case CheckQueued:
 		return r.queued.Add(SelfHostedQueueTimeout), !j.hosted()

@@ -31,7 +31,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 6 Branch protection | 42 | 0 | 11 | 209 | 3 | 10 | 8 | 0 | 0 |
 | 7 Webhooks | 35 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
-| 9 Actions | 98 | 2 | 20 | 103 | 0 | 2 | 6 | 0 | 0 |
+| 9 Actions | 101 | 2 | 17 | 103 | 0 | 2 | 6 | 0 | 0 |
 | 10 Releases | 16 | 0 | 0 | 52 | 0 | 0 | 0 | 0 | 0 |
 | In no milestone yet | 0 | 0 | 540 | 0 | 0 | 0 | 0 | 0 | 125 |
 
