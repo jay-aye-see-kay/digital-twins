@@ -100,7 +100,7 @@ What the reduction took out isn't compared: the people, titles, messages, reposi
 
 ## Deployments and environments
 
-Looked at by hand on 2026-12-28, for [deployments](domain-deployments.md#open-questions): fifteen anonymous `GET`s of `cli/cli`, `github/docs`, `vercel/next.js`, `withastro/docs` and `actions/runner-images`. **No file was kept**, so this is weaker than the rest of the page: what was seen, and of what.
+Looked at by hand on 2026-12-28, for [deployments](domain-deployments.md#open-questions), twice: some thirty anonymous `GET`s of `cli/cli`, `github/docs`, `vercel/next.js`, `withastro/docs` and `actions/runner-images`. **No file was kept**, so this is weaker than the rest of the page: what was seen, and of what.
 
 | Seen | Of | Answers |
 | --- | --- | --- |
@@ -112,8 +112,8 @@ Looked at by hand on 2026-12-28, for [deployments](domain-deployments.md#open-qu
 | A job's deployment is made in the second its job is: `task` `deploy`, `description` null, `payload` `{}`, `ref` the branch's name, `transient_environment` and `production_environment` false, to an environment named `production` too | `cli/cli`, `github/docs` | [The design](domain-deployments.md#a-jobs-environment-the-design) |
 | Its `creator` is who triggered the run, a person or an App's bot, and its `performed_via_github_app` GitHub Actions; its statuses have the same creator and no App | `cli/cli`, `vercel/next.js` | DP17 |
 | Its statuses: `waiting`, then `queued` and `in_progress` as the job is let go and starts, then `success` or `failure`. One that waited 41 minutes for a review has `waiting` twice, in one second | `cli/cli` | DP17 |
-| A job that seems to wait for nothing has `waiting` and `queued` in the same second | `vercel/next.js` | DP17: whether its environment has a protection wasn't seen |
-| One deployment has `failure` alone, 19 seconds after it was made | `github/docs` | DP18, perhaps: why wasn't seen |
+| A job whose environment has a branch policy and nothing else has `waiting` and `queued` in one second, then `in_progress` and its end | `vercel/next.js` (`bot-autonomous`) | DP17 |
+| A job whose environment has **no protection** has one status and no more: `failure` 19 seconds after the deployment was made (three), `error` six hours after (one), and for one that a later deployment to its environment followed, `inactive` alone, dated when the later one ended, with the older job's page as its `log_url` and the older run's actor as its creator (four). None has `waiting`, `queued`, `in_progress` or a `success` beside it | `github/docs` (`preview-env-…`), `cli/cli` (`staging`) | DP17: either such a deployment has one status that is replaced, or a success and what led to it are removed as it is made inactive. Not told apart |
 | Each status has `description` `""`, `environment_url` `""`, and `log_url` and `target_url` the job's page, `https://github.com/{owner}/{repo}/actions/runs/{run}/job/{job}` | all three | The design |
 | `GET …/runs/{id}/approvals` after the run: `user`, `state`, `comment`, and `environments`, each with `id`, `node_id`, `name`, `url`, `html_url`, `created_at`, `updated_at`. The user was an App's bot | `cli/cli` | An App may review |
 | `GET …/runs/{id}/pending_deployments` of a run that waits for nothing is `[]` | `cli/cli` |  |
