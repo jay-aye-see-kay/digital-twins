@@ -31,6 +31,8 @@ var gitRESTUnmatched = []reasoned{
 	{"repos/get-users-with-access-to-protected-branch", "a part of repos/get-access-restrictions; the same test compares the two"},
 	{"repos/get-teams-with-access-to-protected-branch", "a part of repos/get-access-restrictions; the same test compares the two"},
 	{"repos/get-apps-with-access-to-protected-branch", "a part of repos/get-access-restrictions; the same test compares the two"},
+	// card 354
+	{"repos/get-commit-comment", "one commit comment by its ID, the object the two lists that the commit comment entities compare are made of; tested by TestCommitCommentReads in internal/github/rest"},
 	// card 229
 	{"repos/get-repo-ruleset-history", "GraphQL has no history of a ruleset; tested by TestRulesetHistory in internal/github/rest"},
 	{"repos/get-repo-ruleset-version", "GraphQL has no history of a ruleset; tested by TestRulesetHistory in internal/github/rest"},

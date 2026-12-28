@@ -362,3 +362,8 @@ actions-get-default-workflow-permissions: default_workflow_permissions can_appro
 # Artifacts (card 331, docs/actions.md#artifacts).
 artifact: id node_id name size_in_bytes url archive_download_url expired created_at expires_at updated_at digest workflow_run
 artifact.workflow_run: id repository_id head_repository_id head_branch head_sha
+
+# Commit comments (card 354): every property of the schema. path, position and
+# line are null: a comment on a file or a line isn't modelled, and is refused
+# when made.
+commit-comment: html_url url id node_id body path position line commit_id user created_at updated_at author_association reactions

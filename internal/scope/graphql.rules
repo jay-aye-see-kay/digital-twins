@@ -63,6 +63,7 @@ mutation 2 in createIssueType updateIssueType deleteIssueType updateIssueIssueTy
 # The git database.
 type 3 in GitObject Commit CommitHistoryConnection Tree TreeEntry Blob Tag Ref GitActor GitSignature GpgSignature SmimeSignature SshSignature UnknownSignature
 type 3 in Comparison ComparisonCommitConnection Blame BlameRange Submodule
+type 3 in CommitComment
 mutation 3 in createRef updateRef updateRefs deleteRef createCommitOnBranch mergeBranch
 
 # ---------------------------------------------------------------- milestone 4
@@ -71,7 +72,7 @@ type 4 in PullRequest* ReviewRequest* RequestedReviewer SuggestedReviewer* PullR
 type 4 in ReviewDismissedEvent ReadyForReviewEvent ConvertToDraftEvent ConvertedFromDraftEvent MergedEvent
 type 4 in BaseRef*Event HeadRef*Event AutoMergeRequest AutoMerge*Event AutoRebaseEnabledEvent AutoSquashEnabledEvent AutomaticBaseChange*Event
 type 1 later *Contribution* | the contributions graph (after the pull request rules, which match some of its types)
-type 4 later PullRequestTemplate PullRequestCreationCapConfig PullRequestCommitCommentThread | templates and commit comments
+type 4 later PullRequestTemplate PullRequestCreationCapConfig PullRequestCommitCommentThread | templates, and the threads of commit comments on a pull request
 type 4 later PullRequestStack* | preview; availability on Free unverified
 mutation 4 in createPullRequest updatePullRequest closePullRequest reopenPullRequest mergePullRequest markPullRequestReadyForReview convertPullRequestToDraft
 mutation 4 in updatePullRequestBranch requestReviews requestReviewsByLogin rerequestReviews enablePullRequestAutoMerge disablePullRequestAutoMerge revertPullRequest

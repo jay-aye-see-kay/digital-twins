@@ -594,6 +594,17 @@ func checkBumpCases() []bumpCase {
 		{name: "a status on the head", typ: "status_posted", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"alice","type":"status_posted","payload":{"repo":"acme/api","sha":%q,"state":"success","context":"ci/bump"}}`, pullHead(b))
 		}, want: nothing},
+		// A commit comment is the commit's too (card 354; believed).
+		{name: "a comment on the head's commit", typ: "commit_comment_posted", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"erin","type":"commit_comment_posted","payload":{"repo":"acme/api","sha":%q,"body":"On the head"}}`, pullHead(b))
+		}, want: nothing},
+		{name: "a commit comment edited", typ: "commit_comment_edited", event: func(b *bumpRun) string {
+			b.ids["commit comment"] = b.find("/repos/acme/api/comments?per_page=100", func(x map[string]any) bool { return x["body"] == "On the head" })
+			return fmt.Sprintf(`{"actor":"erin","type":"commit_comment_edited","payload":{"repo":"acme/api","comment":%d,"body":"On the head, again"}}`, b.ids["commit comment"])
+		}, want: nothing},
+		{name: "a commit comment deleted", typ: "commit_comment_deleted", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"erin","type":"commit_comment_deleted","payload":{"repo":"acme/api","comment":%d}}`, b.ids["commit comment"])
+		}, want: nothing},
 		{name: "a suite on the head", typ: "check_suite_created", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_suite_created","payload":{"repo":"acme/api","head_sha":%q}}`, pullHead(b))
 		}, want: nothing},

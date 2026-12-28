@@ -1344,6 +1344,24 @@ Has `repo`, `sha`, `state` (`"error"` or `"failure"` or `"pending"` or `"success
 {"actor":"bob","type":"status_posted","payload":{"repo":"acme/api","sha":"2b7455166e47b9e7cd4ee9dc66bc075cbc166357","state":"failure","context":"ci/lint","description":"2 problems","target_url":"https://ci.acme.test/lint/41"}}
 ```
 
+### `commit_comment_posted`
+
+Someone who can read a repository commenting on one of its commits, as a whole: the comment's database ID is the event's sequence. ([source](../internal/eventlog/prdomain/events_commit_comment.go))
+
+Has `repo`, `sha`, `body`.
+
+### `commit_comment_edited`
+
+The comment's author, or an admin, giving it a new body. ([source](../internal/eventlog/prdomain/events_commit_comment.go))
+
+Has `repo`, `comment` (a number), `body`.
+
+### `commit_comment_deleted`
+
+The comment's author, or someone with write, removing it. ([source](../internal/eventlog/prdomain/events_commit_comment.go))
+
+Has `repo`, `comment` (a number).
+
 ### `check_run_created`
 
 An App creating a check run on a commit of a repository. ([source](../internal/eventlog/prdomain/events_check.go))

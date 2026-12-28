@@ -223,6 +223,41 @@ These answer "not implemented", each with what would bring it:
 | `Commit.tarballUrl`, `zipballUrl`, and `commitUrl` and `commitResourcePath` of a `Blob`, `Tree` or `Tag` | The URLs' forms aren't known | A `git-graphql` recording |
 | `Comparison.id` | The node ID's form isn't known | A `git-graphql` recording |
 
+## Commit comments
+
+A comment on a commit of a repository, as a whole: made, edited and deleted over REST, read over REST and GraphQL, announced by the `commit_comment` webhook and in the events feed. **All of it is believed**: no capture has a commit comment. The sources are GitHub's pinned description (**D**, `specs/github`), its docs pages read on 2026-12-28 (**P**: [commit comments](https://docs.github.com/en/rest/commits/comments), [permissions required for GitHub Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps)), and a neighbouring rule of the twin's (**N**).
+
+**Causes** (`prdomain/events_commit_comment.go`): `commit_comment_posted{repo, sha, body}`, whose sequence is the comment's database ID, `commit_comment_edited{repo, comment, body}` and `commit_comment_deleted{repo, comment}`. The projection has `commit_comments` (`apply_commit_comment.go`), which go with their repository.
+
+| Rule | How sure |
+| --- | --- |
+| The comment: `id`, `node_id`, `body`, `commit_id`, `user`, `author_association`, `created_at`, `updated_at`, `url`, `html_url` (`…/commit/{sha}#commitcomment-{id}`), and a reaction rollup | D: the `commit-comment` schema and its example. The node ID's `CC_` is remembered, its shape an issue comment's (N) |
+| Lists come by ascending ID, a repository's and a commit's, in pages with `Link` | D: "Comments are ordered by ascending ID" |
+| Anyone signed in who reads the repository comments | N: the docs name no role. An organisation's setting that turns commit comments off isn't modelled |
+| Its author or an admin edits it, its author or someone with write deletes it | N: an [issue comment's](domain-issues.md#issue-comments) rules |
+| An edit moves the comment's `updated_at`, and nothing else's; no pull request or repository is bumped | N |
+| `author_association` is [computed on read](domain-pull-requests.md#authorassociation), as every comment's | N |
+| An App reads with Metadata, and without it what is public; it makes one with Contents at read, and edits and deletes with Contents at write | P. The twin doesn't model a bot's commit comment: its writes are "not implemented" |
+| `commit_comment` has one action, `created`, for an App with Contents at read, and its `comment` is REST's; an edit and a deletion send nothing | D: the description's webhooks |
+| The feed has a `CommitCommentEvent` with `action: created` and the comment | D: the `commit-comment-event` schema |
+| 201 with `Location`, the comment's API URL; 200 for an edit; 204 for a deletion; 404 for a comment that isn't there, or is another repository's | D for the statuses; N for the other repository's |
+
+**Refused by name**, as nothing says what GitHub does:
+
+| Case | Why |
+| --- | --- |
+| A comment on a file or a line (`path`, `position`, `line` in the body) | What GitHub derives of `line` from `position`, and which it refuses, isn't known. So every comment's `path`, `position` and `line` are null |
+| A commit named by a ref or an abbreviated SHA, and one that isn't there | Whether GitHub resolves the one, and what it answers the other, in a list and in a create |
+| A blank body | The 422's words |
+| Editing somebody else's comment without admin, deleting it without write | The status and the words |
+| A blocked user's comment | As [every blocked write](domain.md#blocks) |
+| An App's installation token making, editing or deleting one | A bot's commit comment isn't modelled |
+| The body as text or HTML (`application/vnd.github-commitcomment.html+json` and the others) | The twin's Markdown rendering covers [one plain line](domain-issues.md#issue-comments), and these media types aren't wired |
+
+**GraphQL** has no mutation that makes, edits or deletes a commit comment: those are REST's. It serves `Repository.commitComments`, `Commit.comments`, `node(id:)` and of `CommitComment` its `id`, `databaseId`, `author`, `authorAssociation`, `body`, `commit`, `repository`, `createdAt`, `updatedAt`, `publishedAt`, `lastEditedAt`, `editor`, `includesCreatedEdit`, `createdViaEmail`, `path` and `position` (null), `url`, `resourcePath` and `viewerDidAuthor`. Not implemented: `bodyHTML`, `bodyText`, `isMinimized` and the rest of minimizing, `userContentEdits`, `viewerCanDelete`, `viewerCanUpdate`, `viewerCannotUpdateReasons`, `User.commitComments`, `CommitCommentThread` and a pull request's `PullRequestCommitCommentThread`.
+
+The [agreement suite](api-agreement.md) compares the two lists with the two connections, for every viewer, in the base world (erin's edited comment and alice's on `acme/api`'s `main`, bob's on the private `acme/ops`, and one deleted) and after each REST write.
+
 ## Pushes
 
 A `git push` is events ([pushes](git.md#pushes)): `commits_pushed{repo, branch, sha, force, objects}` moves a branch to a commit the push brings, and `ref_created` and `ref_updated` take `objects` too. `objects` are the pushed objects verbatim (`{type, data}`, `data` base64), so nothing about a pushed commit is rebuilt from a spec and its SHA is the client's. The domain checks every object as git would (a commit's hash, its tree and parents present, a tree's and a tag's form) on a copy of the store (`Store.Clone`, `Store.PutObjects`) before it takes the ref update, with the same rules as any ref write: the ref names a commit, a branch moves by fast-forward unless forced, and an empty repository's first push makes the default branch. The projection stores the objects as `git_objects` and each commit as `git_commits`, so a clone writes them back byte for byte. A push from a spec (`changes`) and a push of objects (`sha`) are one event type with two forms, and the systems after either are the same. Refs written together, by a push or by GraphQL's `updateRefs` (`api: true`), say so in `together`.

@@ -75,6 +75,8 @@ type repoState struct {
 	// pins are the pinned issues, in the order they were pinned (card 097).
 	pins  []*issue
 	store *gitmodel.Store // built on first use
+	// commitComments are the repository's commit comments, by ID (card 354).
+	commitComments map[int64]*commitComment
 	// statuses counts the commit statuses of each commit and case-folded
 	// context (statusKey), for the limit (card 139).
 	statuses map[string]int
@@ -406,6 +408,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		pendingPayloads(),
 		viewedPayloads(),
 		statusPayloads(),
+		commitCommentPayloads(),
 		checkPayloads(),
 		checkSuitePayloads(),
 		issueLinksPayloads(),

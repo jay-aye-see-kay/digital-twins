@@ -511,7 +511,7 @@ out    self   users/create-issue-type-for-authenticated-user  POST /user/issue-t
 out    self   users/delete-issue-type-for-authenticated-user  DELETE /user/issue-types/{issue_type_id}  # as the create
 out    self   users/update-issue-type-for-authenticated-user  PUT /user/issue-types/{issue_type_id}  # as the create
 
-## Milestone 3: Git database (35 in, 0 out, 6 later)
+## Milestone 3: Git database (41 in, 0 out, 0 later)
 
 ### branches/branches
 in     read   repos/list-branches  GET /repos/{owner}/{repo}/branches
@@ -521,12 +521,12 @@ in     write  repos/merge-upstream  POST /repos/{owner}/{repo}/merge-upstream
 in     write  repos/merge  POST /repos/{owner}/{repo}/merges
 
 ### commits/comments
-later  read   repos/list-commit-comments-for-repo  GET /repos/{owner}/{repo}/comments  # commit comments
-later  write  repos/delete-commit-comment  DELETE /repos/{owner}/{repo}/comments/{comment_id}  # commit comments
-later  read   repos/get-commit-comment  GET /repos/{owner}/{repo}/comments/{comment_id}  # commit comments
-later  write  repos/update-commit-comment  PATCH /repos/{owner}/{repo}/comments/{comment_id}  # commit comments
-later  read   repos/list-comments-for-commit  GET /repos/{owner}/{repo}/commits/{commit_sha}/comments  # commit comments
-later  write  repos/create-commit-comment  POST /repos/{owner}/{repo}/commits/{commit_sha}/comments  # commit comments
+in     read   repos/list-commit-comments-for-repo  GET /repos/{owner}/{repo}/comments
+in     write  repos/delete-commit-comment  DELETE /repos/{owner}/{repo}/comments/{comment_id}
+in     read   repos/get-commit-comment  GET /repos/{owner}/{repo}/comments/{comment_id}
+in     write  repos/update-commit-comment  PATCH /repos/{owner}/{repo}/comments/{comment_id}
+in     read   repos/list-comments-for-commit  GET /repos/{owner}/{repo}/commits/{commit_sha}/comments
+in     write  repos/create-commit-comment  POST /repos/{owner}/{repo}/commits/{commit_sha}/comments
 
 ### commits/commits
 in     read   repos/list-commits  GET /repos/{owner}/{repo}/commits

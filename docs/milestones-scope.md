@@ -23,9 +23,9 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 
 | Milestone | REST in | REST out | REST later | GraphQL fields in | out | later | Mutations in | out | later |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Organisations and users | 139 | 70 | 92 | 489 | 51 | 259 | 19 | 47 | 0 |
+| 1 Organisations and users | 139 | 70 | 92 | 489 | 51 | 257 | 19 | 47 | 0 |
 | 2 Issues | 65 | 3 | 15 | 563 | 6 | 17 | 38 | 0 | 0 |
-| 3 Git database | 35 | 0 | 6 | 192 | 2 | 3 | 6 | 0 | 0 |
+| 3 Git database | 41 | 0 | 0 | 233 | 2 | 2 | 6 | 0 | 0 |
 | 4 Pull requests | 34 | 0 | 9 | 479 | 7 | 56 | 30 | 0 | 0 |
 | 5 Checks and statuses | 15 | 0 | 0 | 171 | 1 | 3 | 5 | 0 | 0 |
 | 6 Branch protection | 42 | 0 | 11 | 209 | 3 | 10 | 8 | 0 | 0 |
@@ -99,7 +99,7 @@ GraphQL: `Issue`, `IssueComment`, `Label`, `Milestone`, `IssueType`, `Reaction`,
 | `commits/commits` pull requests for a commit | milestone 4 |  |
 | `branches/branch-protection` | later | its own milestone: the rules that gate merges. Milestone 4's merge-gate scenarios set protection through the lab story |
 | `commits/statuses` | milestone 5 |  |
-| `commits/comments` | later | commit comments |
+| `commits/comments` | in | [commit comments](domain-git.md#commit-comments): built offline, and believed until [captured](../tasks/backlog/capture-commit-comments.md) |
 
 GraphQL: `GitObject` (through `Repository.object`), `Commit`, `Tree`, `TreeEntry`, `Blob`, `Tag`, `Ref`, `GitActor`, the signature types, `Comparison`, `Blame`, and the mutations `createRef`, `updateRef`, `updateRefs`, `deleteRef`, `createCommitOnBranch` and `mergeBranch`.
 

@@ -183,3 +183,8 @@ SearchResultItem*                        | search/issues-and-pull-requests      
 Query.*                                  | -                                       | What it finds asks
 RateLimit.*                              | rate-limit/get                          |
 PageInfo.*                               | -                                       | Of a list, which has asked
+
+# Commit comments (card 354): Metadata, which every token has. The commit a comment is on
+# is a Commit, which asks for what a commit does.
+CommitComment.commit                     | repos/get-commit                        |
+CommitComment*                           | repos/get-commit-comment                |

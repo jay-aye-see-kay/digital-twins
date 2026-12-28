@@ -22,6 +22,7 @@ func allEntities() []entity {
 		gitObjectEntities(),
 		commitEntities(),
 		statusEntities(),
+		commitCommentEntities(),
 		checkRunEntities(),
 		checkSuiteEntities(),
 		checkRollupEntities(),

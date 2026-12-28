@@ -46,6 +46,7 @@ func WebhookEvents() []WebhookEvent {
 		{Name: "branch_protection_rule", Permission: "administration"},
 		{Name: "check_run", Permission: checks, Automatic: true},
 		{Name: "check_suite", Permission: checks, Automatic: true},
+		{Name: "commit_comment", Permission: contents},
 		{Name: "create", Permission: contents},
 		{Name: "delete", Permission: contents},
 		{Name: "fork", Permission: contents},

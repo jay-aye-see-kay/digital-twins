@@ -35,6 +35,13 @@ var commentGQLUnmatched = []reasoned{
 	{"Issue.isReadByViewer", "GraphQL only: null, as the twin has no notifications; tested by TestIssueViewerFields" + inGraphQL},
 	{"Issue.viewer*", noFlag + "; tested by TestIssueViewerCan, TestIssueViewerFields and TestIssueViewerSubscription" + inGraphQL},
 
+	// Card 354: a commit comment's.
+	{"CommitComment.publishedAt", noHistory},
+	{"CommitComment.lastEditedAt", noHistory},
+	{"CommitComment.includesCreatedEdit", noHistory},
+	{"CommitComment.createdViaEmail", noHistory},
+	{"CommitComment.editor", noHistory},
+	{"CommitComment.viewerDidAuthor", "GraphQL only: whether the viewer wrote it, from the author REST's user field shows; tested by TestCommitComments in internal/github/graphql"},
 	{"IssueComment.publishedAt", noHistory},
 	{"IssueComment.lastEditedAt", noHistory},
 	{"IssueComment.includesCreatedEdit", noHistory},

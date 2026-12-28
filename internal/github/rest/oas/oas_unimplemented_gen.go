@@ -4718,6 +4718,39 @@ func (UnimplementedHandler) ReposCompareCommits(ctx context.Context, params Repo
 	return r, ht.ErrNotImplemented
 }
 
+// ReposCreateCommitComment implements repos/create-commit-comment operation.
+//
+// Create a comment for a commit using its `:commit_sha`.
+//
+// Access to commit comments can be controlled by organization owners. For more information, see
+// "[Managing commit comments for your organization]".
+//
+// This endpoint triggers [notifications]. Creating content too quickly using this endpoint may result
+// in secondary rate limiting. For more information, see "[Rate limits for the API]" and
+// "[Best practices for using the REST API]."
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github-commitcomment.raw+json`: Returns the raw markdown body. Response will
+//     include `body`. This is the default if you do not pass any specific media type.
+//   - `application/vnd.github-commitcomment.text+json`: Returns a text only representation of the
+//     markdown body. Response will include `body_text`.
+//   - `application/vnd.github-commitcomment.html+json`: Returns HTML rendered from the body's markdown.
+//     Response will include `body_html`.
+//   - `application/vnd.github-commitcomment.full+json`: Returns raw, text, and HTML representations.
+//     Response will include `body`, `body_text`, and `body_html`.
+//
+// POST /repos/{owner}/{repo}/commits/{commit_sha}/comments
+//
+// [Managing commit comments for your organization]: https://docs.github.com/organizations/managing-organization-settings/managing-commit-comments-for-your-organization
+// [notifications]: https://docs.github.com/github/managing-subscriptions-and-notifications-on-github/about-notifications
+// [Rate limits for the API]: https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits
+// [Best practices for using the REST API]: https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+func (UnimplementedHandler) ReposCreateCommitComment(ctx context.Context, req *ReposCreateCommitCommentReq, params ReposCreateCommitCommentParams) (r ReposCreateCommitCommentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposCreateCommitSignatureProtection implements repos/create-commit-signature-protection operation.
 //
 // Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -4937,6 +4970,15 @@ func (UnimplementedHandler) ReposDeleteAdminBranchProtection(ctx context.Context
 //
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 func (UnimplementedHandler) ReposDeleteBranchProtection(ctx context.Context, params ReposDeleteBranchProtectionParams) (r ReposDeleteBranchProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposDeleteCommitComment implements repos/delete-commit-comment operation.
+//
+// Delete a commit comment.
+//
+// DELETE /repos/{owner}/{repo}/comments/{comment_id}
+func (UnimplementedHandler) ReposDeleteCommitComment(ctx context.Context, params ReposDeleteCommitCommentParams) (r ReposDeleteCommitCommentRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -5284,6 +5326,28 @@ func (UnimplementedHandler) ReposGetCommit(ctx context.Context, params ReposGetC
 	return r, ht.ErrNotImplemented
 }
 
+// ReposGetCommitComment implements repos/get-commit-comment operation.
+//
+// Gets a specified commit comment.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github-commitcomment.raw+json`: Returns the raw markdown body. Response will
+//     include `body`. This is the default if you do not pass any specific media type.
+//   - `application/vnd.github-commitcomment.text+json`: Returns a text only representation of the
+//     markdown body. Response will include `body_text`.
+//   - `application/vnd.github-commitcomment.html+json`: Returns HTML rendered from the body's markdown.
+//     Response will include `body_html`.
+//   - `application/vnd.github-commitcomment.full+json`: Returns raw, text, and HTML representations.
+//     Response will include `body`, `body_text`, and `body_html`.
+//
+// GET /repos/{owner}/{repo}/comments/{comment_id}
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+func (UnimplementedHandler) ReposGetCommitComment(ctx context.Context, params ReposGetCommitCommentParams) (r ReposGetCommitCommentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposGetCommitSignatureProtection implements repos/get-commit-signature-protection operation.
 //
 // Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -5596,6 +5660,50 @@ func (UnimplementedHandler) ReposListBranchesForHeadCommit(ctx context.Context, 
 //
 // GET /repos/{owner}/{repo}/collaborators
 func (UnimplementedHandler) ReposListCollaborators(ctx context.Context, params ReposListCollaboratorsParams) (r ReposListCollaboratorsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposListCommentsForCommit implements repos/list-comments-for-commit operation.
+//
+// Lists the comments for a specified commit.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github-commitcomment.raw+json`: Returns the raw markdown body. Response will
+//     include `body`. This is the default if you do not pass any specific media type.
+//   - `application/vnd.github-commitcomment.text+json`: Returns a text only representation of the
+//     markdown body. Response will include `body_text`.
+//   - `application/vnd.github-commitcomment.html+json`: Returns HTML rendered from the body's markdown.
+//     Response will include `body_html`.
+//   - `application/vnd.github-commitcomment.full+json`: Returns raw, text, and HTML representations.
+//     Response will include `body`, `body_text`, and `body_html`.
+//
+// GET /repos/{owner}/{repo}/commits/{commit_sha}/comments
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+func (UnimplementedHandler) ReposListCommentsForCommit(ctx context.Context, params ReposListCommentsForCommitParams) (r *ReposListCommentsForCommitOKHeaders, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposListCommitCommentsForRepo implements repos/list-commit-comments-for-repo operation.
+//
+// Lists the commit comments for a specified repository. Comments are ordered by ascending ID.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github-commitcomment.raw+json`: Returns the raw markdown body. Response will
+//     include `body`. This is the default if you do not pass any specific media type.
+//   - `application/vnd.github-commitcomment.text+json`: Returns a text only representation of the
+//     markdown body. Response will include `body_text`.
+//   - `application/vnd.github-commitcomment.html+json`: Returns HTML rendered from the body's markdown.
+//     Response will include `body_html`.
+//   - `application/vnd.github-commitcomment.full+json`: Returns raw, text, and HTML representations.
+//     Response will include `body`, `body_text`, and `body_html`.
+//
+// GET /repos/{owner}/{repo}/comments
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+func (UnimplementedHandler) ReposListCommitCommentsForRepo(ctx context.Context, params ReposListCommitCommentsForRepoParams) (r *ReposListCommitCommentsForRepoOKHeaders, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -6123,6 +6231,28 @@ func (UnimplementedHandler) ReposUpdate(ctx context.Context, req OptReposUpdateR
 //
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 func (UnimplementedHandler) ReposUpdateBranchProtection(ctx context.Context, req *ReposUpdateBranchProtectionReq, params ReposUpdateBranchProtectionParams) (r ReposUpdateBranchProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposUpdateCommitComment implements repos/update-commit-comment operation.
+//
+// Updates the contents of a specified commit comment.
+//
+// This endpoint supports the following custom media types. For more information, see "[Media types]."
+//
+//   - `application/vnd.github-commitcomment.raw+json`: Returns the raw markdown body. Response will
+//     include `body`. This is the default if you do not pass any specific media type.
+//   - `application/vnd.github-commitcomment.text+json`: Returns a text only representation of the
+//     markdown body. Response will include `body_text`.
+//   - `application/vnd.github-commitcomment.html+json`: Returns HTML rendered from the body's markdown.
+//     Response will include `body_html`.
+//   - `application/vnd.github-commitcomment.full+json`: Returns raw, text, and HTML representations.
+//     Response will include `body`, `body_text`, and `body_html`.
+//
+// PATCH /repos/{owner}/{repo}/comments/{comment_id}
+//
+// [Media types]: https://docs.github.com/rest/using-the-rest-api/getting-started-with-the-rest-api#media-types
+func (UnimplementedHandler) ReposUpdateCommitComment(ctx context.Context, req *ReposUpdateCommitCommentReq, params ReposUpdateCommitCommentParams) (r ReposUpdateCommitCommentRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

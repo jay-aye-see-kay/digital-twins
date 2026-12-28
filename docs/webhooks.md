@@ -287,6 +287,7 @@ An App whose hook is active, with an installation that reaches the repository, h
 | `pull_request`, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread` | Pull requests: read |  |
 | `merge_group` | Merge queues: read (`merge_queues`) | An App's alone [S7]: no own webhook can subscribe |
 | `issue_comment` | **Issues**: read, also for a comment on a pull request | [W8](#open-questions) |
+| `commit_comment` | **Contents**: read |  |
 | `issues` | Issues: read | A plain issue's alone |
 | `sub_issues`, `issue_dependencies` | Issues: read | Each end of a link is told to its own issue's repository. An installation that can't read the other issue is [W182](#open-questions) |
 | `label` | Metadata: read | The repository's labels; one put on an issue is `issues` |
@@ -391,6 +392,7 @@ An installation event goes to its App whatever that subscribed to.
 |  | `edited` (`changes`), `deleted` | Its own event. The same text again is [W31](#open-questions). A review that a deletion empties goes without a word: GitHub has no action for it |
 | `pull_request_review_thread` (built) | `resolved`, `unresolved` | Its own event |
 | `issue_comment` (built) | `created`, `edited` (`changes`), `deleted` | Its own event, on issues and pull requests. The same text again is [W31](#open-questions) |
+| `commit_comment` (built) | `created` | A [commit comment](domain-git.md#commit-comments) made. GitHub's event has no other action, so an edit and a deletion send nothing |
 | `issues` (built) | `opened`, `reopened`, `closed`, `deleted`, `locked`, `unlocked`, `pinned`, `unpinned` | The [`issue_*` event](domain-issues.md#causes) on a plain issue. On a pull request, a facet's is `pull_request`'s alone: GitHub's docs give each event its own actions of the same names. What an issue is opened with is [W80](#open-questions) |
 |  | `edited` (`changes`) | An `issue_edited`: of what really changed. A first body is [W21](#open-questions) |
 |  | `labeled`, `unlabeled`, `assigned`, `unassigned` | One per label or assignee. A label deleted from the repository is [W25](#open-questions), an assignee removed as its collaborator, or blocked, [W205](#open-questions) |

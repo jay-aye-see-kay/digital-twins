@@ -165,7 +165,7 @@
 3 in    op:repos/create-using-template
 3 in    op:search/commits
 3 later op:repos/list-pull-requests-associated-with-commit | milestone 4
-3 later commits/comments                | commit comments
+3 in    commits/comments
 
 # ---------------------------------------------------------------- milestone 4
 # Pull requests, to 100%: pulls, review comments, reviews, review requests,

@@ -597,3 +597,7 @@ webhook-workflow-run-*.workflow_run.head_commit.author.date REST's run has only 
 webhook-workflow-run-*.workflow_run.head_commit.author.username REST's run has only the author's name and email, as its schema does
 webhook-workflow-run-*.workflow_run.head_commit.committer.date REST's run has only the committer's name and email, as its schema does; timestamp is beside them
 webhook-workflow-run-*.workflow_run.head_commit.committer.username REST's run has only the committer's name and email, as its schema does
+webhook-commit-comment-created.enterprise the twin has no enterprises
+webhook-commit-comment-created.*.user.name not sent for an account inside another object, as over REST
+webhook-commit-comment-created.*.user.email not sent for an account inside another object, as over REST
+webhook-commit-comment-created.*.user.deleted REST doesn't serve it: no capture has shown it

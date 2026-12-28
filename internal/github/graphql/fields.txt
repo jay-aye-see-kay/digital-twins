@@ -2435,3 +2435,34 @@ RemovedFromMergeQueueEvent.mergeQueue
 RemovedFromMergeQueueEvent.pullRequest
 RemovedFromMergeQueueEvent.reason
 Repository.mergeQueue
+
+# Commit comments (card 354, docs/domain-git.md#commit-comments): a repository's
+# and a commit's, and the comment. path and position are null: the twin has no
+# comment on a file or a line.
+Repository.commitComments
+Commit.comments
+CommitCommentConnection.edges
+CommitCommentConnection.nodes
+CommitCommentConnection.pageInfo
+CommitCommentConnection.totalCount
+CommitCommentEdge.cursor
+CommitCommentEdge.node
+CommitComment.id
+CommitComment.databaseId
+CommitComment.author
+CommitComment.authorAssociation
+CommitComment.body
+CommitComment.commit
+CommitComment.createdAt
+CommitComment.updatedAt
+CommitComment.publishedAt
+CommitComment.lastEditedAt
+CommitComment.editor
+CommitComment.includesCreatedEdit
+CommitComment.createdViaEmail
+CommitComment.path
+CommitComment.position
+CommitComment.repository
+CommitComment.url
+CommitComment.resourcePath
+CommitComment.viewerDidAuthor

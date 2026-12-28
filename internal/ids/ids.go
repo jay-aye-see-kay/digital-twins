@@ -64,6 +64,10 @@ const (
 	Reaction          Kind = "REA"
 	PullRequestCommit Kind = "PURC"
 	Commit            Kind = "C"
+	// CommitComment is remembered (card 354): GitHub's commit comments read
+	// CC_..., and no capture has one; its shape is believed an issue
+	// comment's, [0, repositoryID, ID].
+	CommitComment Kind = "CC"
 	// PinnedIssue is believed (card 097): no capture read a pinned issue's
 	// node ID.
 	PinnedIssue Kind = "PI"

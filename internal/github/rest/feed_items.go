@@ -145,6 +145,8 @@ func (s *service) feedPayload(ctx context.Context, x *exchange, e feed.Entry) (*
 		return feedAction(ctx, s, x, p, issuesPayload)
 	case feed.IssueComment:
 		return feedAction(ctx, s, x, p, issueCommentPayload)
+	case feed.CommitComment:
+		return feedAction(ctx, s, x, p, commitCommentPayload)
 	case feed.PullRequest:
 		return s.feedPull(ctx, x, e)
 	}

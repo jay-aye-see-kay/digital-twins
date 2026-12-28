@@ -185,3 +185,9 @@ workflow_run_logs_deleted                 | safe | no gate | no size | no rules 
 workflow_artifact_deleted                 | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 # Card 325: a job's token is a credential, which nobody is told of.
 job_token_issued                          | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+
+# Commit comments (card 354): on a commit, so no pull request's gate, size or rules
+# read them. GitHub's commit_comment event has the one action, created.
+commit_comment_posted                     | safe | no gate | no size | no rules | family
+commit_comment_edited                     | safe | no gate | no size | no rules | silent: GitHub's commit_comment has no action but created
+commit_comment_deleted                    | safe | no gate | no size | no rules | silent: GitHub's commit_comment has no action but created
