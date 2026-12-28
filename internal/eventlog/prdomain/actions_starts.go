@@ -101,6 +101,8 @@ type runsBefore struct {
 	// they were over, and whether a runner had a job of it.
 	issue                        issueBefore
 	runOver, suiteOver, runBegan bool
+	// release is the release the event names, as it was.
+	release *release
 }
 
 // issueBefore is an issue as it was, with the issue, which may be gone.
@@ -130,7 +132,7 @@ type pullBefore struct {
 
 // beforeRuns remembers what an event may change that starts runs.
 func (d *Domain) beforeRuns(ev eventlog.Event) runsBefore {
-	was := runsBefore{refs: map[*repoState]map[string]string{}, pulls: map[*pull]pullBefore{}}
+	was := runsBefore{refs: map[*repoState]map[string]string{}, pulls: map[*pull]pullBefore{}, release: d.releaseBefore(ev.Payload)}
 	moves := MovesQueues(ev.Payload)
 	var named *pull
 	if p, ok := ev.Payload.(IssueEvent); ok {

@@ -120,6 +120,7 @@ func payloadUnknown(event string) []string {
 		eventRule:                    {payloadChanges},
 		eventCheckRun:                {"requested_action"},
 		eventCreate:                  {"description", "pusher_type"},
+		eventRelease:                 {payloadChanges},
 		eventDelete:                  {"pusher_type"},
 		eventStatus:                  {"avatar_url", "branches", "commit", "created_at", "id", "name", "updated_at"},
 	}[event]...)

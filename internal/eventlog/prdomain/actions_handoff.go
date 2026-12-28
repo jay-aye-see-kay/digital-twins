@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowplan"
 )
 
@@ -58,9 +59,15 @@ type JobHandOff struct {
 	Planned  PlannedJob
 	// Path, File and From are the workflow file, its text, and the commit it was read from.
 	Path, File, From string
-	// GitHub is the `github` context by property, and Inputs `inputs`.
+	// GitHub is the `github` context by property, Inputs `inputs`, and Vars `vars` as the run
+	// was planned with them.
 	GitHub map[string]workflowplan.Value
 	Inputs workflowplan.Value
+	Vars   workflowplan.Value
+	// Secrets are those the job has, but for GITHUB_TOKEN: none for a fork's pull request
+	// ("secrets are not passed to the runner when a workflow is triggered from a forked
+	// repository", documented). One that is sealed has a value nobody can read.
+	Secrets []orgdomain.ActionsValue
 	// Needs are the jobs it needs, with their results and the outputs that were told.
 	Needs []workflowplan.Needed
 	// Index and Total are its place among the jobs of its matrix, from 0, and how many they
@@ -91,7 +98,10 @@ func (d *Domain) HandOff(repo string, job int64) (JobHandOff, error) {
 	planned := s.plan[run.job-1]
 	out := JobHandOff{
 		Repo: rs.fullName, Run: s.run, Number: s.number, Attempt: s.attempt, Job: job, Status: run.status, Stopping: !run.stopping.IsZero(), Planned: planned,
-		Path: s.workflow, File: s.hand.file, From: s.hand.from, GitHub: map[string]workflowplan.Value{}, Inputs: s.hand.context.Inputs,
+		Path: s.workflow, File: s.hand.file, From: s.hand.from, GitHub: map[string]workflowplan.Value{}, Inputs: s.hand.context.Inputs, Vars: s.hand.context.Vars,
+	}
+	if s.from != fromFork {
+		out.Secrets = d.org.ActionsSecrets(rs.fullName)
 	}
 	maps.Copy(out.GitHub, s.hand.context.GitHub)
 	// What a plan can't have, as a re-run has the first attempt's, and a step has.

@@ -5,10 +5,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/doccmds"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/testinput"
 )
 
 // doDocument runs the commands of a document as they are written there, but for the port,
@@ -45,7 +48,7 @@ func doDocument(t *testing.T, s doccmds.Step, dir string) string {
 func TestREADME(t *testing.T) {
 	t.Parallel()
 	steps := doccmds.Read(t, "../../README.md", "## Running the GitHub twin", "github-twin", "docker ")
-	if len(steps) != 1 {
+	if len(steps) != 2 { // the second is TestREADMERelease's
 		t.Fatalf("the README starts %d twins", len(steps))
 	}
 	dir := t.TempDir()
@@ -60,6 +63,52 @@ func TestREADME(t *testing.T) {
 	}
 	if out, err := exec.CommandContext(t.Context(), "git", "-C", dir+"/api", "log", "-1", "--format=%an").Output(); err != nil || len(out) == 0 { //nolint:gosec // G204: a directory of the test's
 		t.Errorf("the clone: %s, %v", out, err)
+	}
+}
+
+// TestREADMERelease runs the README's commands for a release by a tag: the twin, the
+// runner beside it, and what alice does. They are as written, but for the port, the folder
+// of the blobs, and that the runner, which the reader starts in a terminal of its own, is
+// built first and stopped at the end.
+func TestREADMERelease(t *testing.T) {
+	t.Parallel()
+	gittest.Require(t)
+	ghTools(t)
+	testinput.Files(t, "../../examples/release")
+	steps := doccmds.Read(t, "../../README.md", "## Running the GitHub twin", "github-twin", "docker ")
+	if len(steps) != 2 {
+		t.Fatalf("the README starts %d twins", len(steps))
+	}
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const start, runner = "go run ./cmd/github-runner ", "github.com/jay-aye-see-kay/digital-twins/cmd/github-runner"
+	s := steps[1]
+	flags, rest, found := strings.Cut(strings.TrimPrefix(s.Script, start), "\n")
+	if !found || !strings.HasPrefix(s.Script, start) {
+		t.Fatalf("the runner isn't started first:\n%s", s.Script)
+	}
+	binary := filepath.Join(t.TempDir(), "github-runner")
+	testinput.Built(t, runner)
+	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, runner).CombinedOutput(); err != nil { //nolint:gosec // G204: this repository's own command
+		t.Fatalf("%v: %s", err, out)
+	}
+	blobs := slices.Index(s.Args, "-blob-dir")
+	if blobs < 0 {
+		t.Fatalf("the twin has no blob store: %q", s.Args)
+	}
+	s.Args[blobs+1] = t.TempDir()
+	s.Script = binary + " -work " + t.TempDir() + " " + flags + " 2>runner.log &\nRUNNER=$!\n" +
+		strings.ReplaceAll(rest, "$PWD/examples/release", root+"/examples/release") + "kill $RUNNER\n"
+	printed := doDocument(t, s, t.TempDir())
+	for _, want := range []string{
+		`"success"`, `"tag_name": "v1.2.0"`, `"author": "github-actions[bot]"`, `"hello-v1.2.0.tar.gz"`, `"hello.sh"`,
+		`{"name":"Release","event":"push","head_branch":"v1.2.0","conclusion":"success"}`,
+	} {
+		if !strings.Contains(printed, want) {
+			t.Errorf("no %s in\n%s", want, printed)
+		}
 	}
 }
 

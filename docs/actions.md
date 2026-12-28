@@ -68,7 +68,7 @@ Each was accepted as recommended on 2026-12-26.
 - _Rejected_: **never reading files**: dispatching over the API could then never work, as its answer names the run it started. **Off by default**: the commonest behaviour of Actions would be an option nobody finds.
 - _Cost_: a pushed workflow that nobody reports on stays queued, as on GitHub with no runner, so its commit reads pending.
 
-**5. A runner uses GitHub's own ways to find work, and `/_twin/events` to report.** It learns of a job from `workflow_job` `queued` or the jobs API. The twin has no runner protocol and bundles no runner. One that really executes, such as `act`, would be a separate program.
+**5. A runner uses GitHub's own ways to find work, and `/_twin/events` to report.** It learns of a job from `workflow_job` `queued` or the jobs API. The twin has no runner protocol and bundles no runner. One that really executes, such as `act`, would be a separate program. There is one now, [`github-runner`](actions-runner.md#the-runner).
 
 - _Why_: GitHub's own runner protocol isn't in the specs (D: only registration and lists of runners are), so a clone of it would be a guess.
 - _Rejected_: linking or bundling a runner, which ties the binary to Docker. A `/_twin/actions` endpoint for claiming jobs: nothing it says isn't in GitHub's API.
@@ -655,6 +655,8 @@ Built ([`actions_handoff.go`](../internal/eventlog/prdomain/actions_handoff.go),
       "event": { "ref": "refs/tags/v1.2.0" }
     },
     "inputs": {},
+    "vars": { "REGION": "eu-west" },
+    "secrets": { "DEPLOY_KEY": "hunter2" },
     "needs": { "build": { "result": "success", "outputs": { "file": "api.tgz" } } },
     "matrix": null
   },
@@ -670,6 +672,7 @@ Built ([`actions_handoff.go`](../internal/eventlog/prdomain/actions_handoff.go),
 
 - **The contexts are those the twin [planned the run with](#what-the-twin-knows-of-a-run)**, kept as it started the run, so a runner and the plan can't disagree. Beside them, what only a job has: `github.job`, its ID in the file (P), `github.run_attempt` and `github.triggering_actor`, who asked for this attempt (P), `needs` with each result and the outputs that were told, `matrix`, and `strategy` as the planner has it.
 - **What the twin doesn't know is named, and is never null**: `unknown` has a JSON pointer from `contexts` for each such place, and one that ends in `/*` for every property of a map that isn't in the JSON. A runner that reads one of them in an expression has to refuse it by name. A property that isn't known is left out of the JSON, so `github.event`, which a runner writes to the file at `GITHUB_EVENT_PATH`, lacks members that GitHub's has: the gap is [the payload's](#other-events).
+- **`vars` and `secrets`** are [the repository's, and its organisation's that it may read](actions-config.md#what-a-job-has): `vars` as the run was planned with them, `secrets` as they are when the job is handed, without `GITHUB_TOKEN`, and none for a fork's pull request (P). A secret that nobody can read is among `unknown`, as `/secrets/NAME`, and never empty. One that isn't set isn't there, and reads as an empty text (P).
 - **`github.token`** is among them: it is [asked for apart](#job-tokens). So are `api_url` and `graphql_url`, and `server_url` is GitHub's own, `https://github.com`, as the plan had it: a runner that is to reach the twin puts in the address it knows the twin by.
 - **A matrix's values are texts** (twin): the plan keeps them as GitHub writes them, so `matrix.node` of `[18, 20]` is `'20'`. An expression converts it back where it compares it with a number (P).
 - **`strategy` in a job without a matrix** isn't known, as [the planner](#planning-a-run-from-a-file) has it.
@@ -1127,6 +1130,7 @@ Every event of the page's that the twin has starts its runs ([`actions_triggers_
 | `issues`, `issue_comment` | The default branch's last | The same commit | The issue's or pull request's |
 | `label`, `milestone`, `status`, `check_run`, `check_suite`, `branch_protection_rule`, `watch`, `fork`, `public`, `delete`, `schedule`, `workflow_run` | The default branch's last | The same commit | The workflow's name |
 | `create` | The branch's or tag's that was made | The same commit | The workflow's name |
+| `release` | "Last commit in the tagged release"; its tag, and `github.ref` is `refs/tags/<tag_name>` | The same commit (believed, by [the rule for every event](#what-a-workflow-file-starts)) | The release's tag (believed, A79) |
 | `pull_request_target` | The head's; its branch (O). `github.sha` is the default branch's last | The default branch | The pull request's |
 | `pull_request_review`, `pull_request_review_comment` | The head's; its branch (O) | The test merge | The pull request's |
 
@@ -1137,10 +1141,11 @@ Every event of the page's that the twin has starts its runs ([`actions_triggers_
 - **A review** of a fork's pull request waits for [an approval](#a-run-that-isnt-started) as `pull_request` does (P). Each comment of a review is a `created` of its own (believed). With a conflict there is no test merge, and what runs isn't known: `event-unclear`.
 - **`check_run` and `check_suite`** are another App's, on a commit that no workflow run is of (P: they don't start "if the check suite's head SHA is associated with GitHub Actions"; that this means a run on the commit is believed). A repository with CI on `push` has such a run on every commit, so there they start nothing.
 - **`create` and `delete`** are one for each branch and tag, with `push`'s [limits](#filters) (P for tags). A renamed branch is `event-unclear` (W110), and a new repository's first branches and a merge queue's aren't seen.
+- <a id="releases"></a>**`release`** is for [a release](domain-releases.md) that is published, and never for a draft: "Workflows are not triggered for the `created`, `edited`, or `deleted` activity types for draft releases" (P) ([`actions_triggers_release.go`](../internal/eventlog/prdomain/actions_triggers_release.go)). One made published is `created`, `published`, and `released` or, as a pre-release, `prereleased` (P, by the webhook's words for each: `created` is "a release or pre-release … published without previously being saved as a draft"). A draft that is published is `published` and `released`, and as a pre-release `published` alone: "The `prereleased` type will not trigger for pre-releases published from draft releases" (P). An edit is `edited`, and `released` too for "a pre-release [that] was changed to a release" (P); whether a release changed into a pre-release is `prereleased` isn't said, so that run is `event-unclear` (A78). A deletion is `deleted`, for the tag, which stays. Each activity is a run of its own (believed). **A release that a job makes with its own token starts none** (P, [as all it does](#job-tokens)), which is what keeps a workflow that releases from running the one that announces. `github.event.release` has its `id`, `tag_name`, `draft` and `prerelease`, and the rest isn't known. The activities are those of [the release's webhook](domain-releases.md#webhooks), which is told of a draft too, and sends `edited` alone for a release that becomes a pre-release.
 - **`workflow_run`** is `requested` (not of [a re-run](#re-running), P), `in_progress` as a runner takes the first job, and `completed`, whatever the conclusion (P). `workflows` are names, and `branches` the other run's (P). Its actor is who asked for the other run's attempt (believed). **Three in a row** at most (P, "You can't use `workflow_run` to chain together more than three levels of workflows"): `by_run` in `workflow_run_requested` says which run began it, and one told without it counts as the first.
 - **What `github.event` has** is in [`actions_payloads.go`](../internal/eventlog/prdomain/actions_payloads.go), part of the webhook's payload. A member that isn't there is unknown, and [a file that hangs on it](#what-the-twin-knows-of-a-run) isn't started, by name: `author_association`, `changes` but for a status', and the IDs of issues, say. That every member of [the schemas](webhooks.md#payloads) is one or the other is a test's (`TestPayloadsAreWhole`).
 
-**Listed by name** as `event-unbuilt`: `registry_package`, whose commit isn't known. **Not seen, so neither started nor listed**, as the twin doesn't have the event itself: `deployment`, `deployment_status`, `discussion`, `discussion_comment`, `gollum`, `image_version`, `page_build` and `release`; an issue's `field_added` and `field_removed`; what an assignee loses with [their access](webhooks.md#open-questions) (W205); a pull request whose head branch is deleted, which GitHub closes (W24).
+**Listed by name** as `event-unbuilt`: `registry_package`, whose commit isn't known. **Not seen, so neither started nor listed**, as the twin doesn't have the event itself: `deployment`, `deployment_status`, `discussion`, `discussion_comment`, `gollum`, `image_version` and `page_build`; an issue's `field_added` and `field_removed`; what an assignee loses with [their access](webhooks.md#open-questions) (W205); a pull request whose head branch is deleted, which GitHub closes (W24).
 
 #### Schedules
 
@@ -1268,6 +1273,8 @@ By name, before anything is recorded, as elsewhere.
 | A75 | What does a reader's `repository_dispatch` answer? | D: 204, 404 and 422 | Capture. 404 |
 | A76 | What is the title of a run without a `run-name` for an event that is no push, pull request or dispatch? What is `github.event` of a schedule, but for `schedule`? Who is the actor of a run for `workflow_run`? | P: "event-specific information" | Capture. [As above](#other-events); the rest of a schedule's isn't known |
 | A77 | Does `check_run` start a workflow on a commit whose only workflow run was deleted, or is of another event? | P: "if the check suite's head SHA is associated with GitHub Actions" | Capture. By whether the commit has a run |
+| A78 | Is a release that is edited into a pre-release `prereleased`? Are the activities of one event one run each, or one run? | P: `prereleased` is "a release was created and identified as a pre-release", and `released` has "a pre-release was changed to a release" | Capture: a workflow on every type of `release`, a release made, edited both ways, published from a draft and deleted. `event-unclear`; one each |
+| A79 | What is the title of a run for `release` without a `run-name`? | Remembered: the release's name | Capture, with A78. Its tag |
 
 **A repository in the test org, with alpha's `workflow` scope, settles most of what is open.** No admin is needed but for webhooks, which take someone who can make one: A5 to A7, A12 and A23 to A25.
 

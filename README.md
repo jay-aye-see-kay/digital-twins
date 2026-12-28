@@ -37,6 +37,27 @@ It serves `git clone` too, at GitHub's paths, with a token as the password ([doc
 
     git clone http://x-access-token:fake-token-alice@localhost:8080/acme/api.git
 
+### With a runner: a release by a tag
+
+The twin plays GitHub's half of Actions. [`github-runner`](docs/actions-runner.md#the-runner) plays the other: started once beside a twin on a wall clock, it takes each queued job, really runs its steps on this machine with the job's own `GITHUB_TOKEN`, and reports them. [`examples/release`](examples/release/release.yml) is a workflow to try it with: a pushed tag is checked out, built, and released with what was built, by `gh release create`. In one terminal the twin, and in a second the runner:
+
+    go run ./cmd/github-twin -clock wall -blob-dir /tmp/github-twin-blobs -seed-file internal/world/base.jsonl
+    go run ./cmd/github-runner -twin http://localhost:8080 -labels ubuntu-latest
+
+In a third, alice gives her repository the workflow and pushes a tag. Nothing else is done by hand:
+
+    EXAMPLE=$PWD/examples/release && DIR=$(mktemp -d)
+    git clone -q http://x-access-token:fake-token-alice@localhost:8080/acme/ops.git "$DIR" && cd "$DIR"
+    mkdir -p .github/workflows && cp "$EXAMPLE/release.yml" .github/workflows/ && cp "$EXAMPLE/hello.sh" .
+    git add -A && git -c user.name=Alice -c user.email=alice@example.com commit -q -m 'Release by a tag'
+    git tag v1.2.0 && git push -q origin main v1.2.0
+    SEQ=$(curl -s localhost:8080/_twin/webhooks/wait -d '{"until":{"type":"release_published","after":0},"timeout":60}' | jq .event.seq)
+    curl -s localhost:8080/_twin/webhooks/wait -d '{"until":{"type":"check_run_updated","after":'$SEQ'},"timeout":60}' | jq -c .event.payload.conclusion
+    curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/repos/acme/ops/releases/tags/v1.2.0 | jq '{tag_name, author: .author.login, assets: [.assets[].name]}'
+    curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/repos/acme/ops/actions/runs | jq -c '.workflow_runs[] | {name, event, head_branch, conclusion}'
+
+The release is `github-actions[bot]`'s, with the two files of the build, and the run has succeeded. [What the runner runs, and what it refuses by name](docs/actions-runner.md), is short of GitHub's own: actions are run from the twin's repositories, and `actions/checkout` and the two for artifacts have stand-ins.
+
 **A world of your own**, for this twin and the other two, is a file of events, or what you did over the API and saved: [how to make one](docs/your-own-world.md).
 
 Flags (each also an environment variable) choose the listen address, the seed file, the clock (`step`, `manual` or `wall`), its start and step, the random seed, and where the served repositories are written. `github-twin -h` lists them, and [docs/server.md](docs/server.md) explains them and the control plane. Point a consumer at it by setting its API base URL (Octokit's `baseUrl`, for example).
@@ -177,6 +198,7 @@ Run `mise run fidelity` in the dev shell to replay real GitHub recordings offlin
 | Path | What |
 | --- | --- |
 | `cmd/github-twin/` | The binary: flags, seed file, graceful shutdown |
+| `cmd/github-runner/`, `internal/jobrunner/` | A runner beside GitHub's twin, which really runs the steps of its jobs |
 | `cmd/buildkite-twin/`, `internal/buildkite/` | The Buildkite twin on the same engine: its binary, and its domains, API and example world |
 | `cmd/npm-twin/`, `internal/npm/` | The npm twin on the same engine: its binary, and its domains, two APIs and example world |
 | `internal/server/` | HTTP routing, the lock around API requests, `/_twin` |
@@ -187,7 +209,7 @@ Run `mise run fidelity` in the dev shell to replay real GitHub recordings offlin
 | `internal/gitmodel/` | The git the pull request domain needs: commits with real SHAs, merge bases, diffs, merges |
 | `internal/gitrepo/` | Writes a repository's commits and refs into a real bare repository for git to serve |
 | `internal/story/`, `internal/world/` | The story builder, and the base world it tells |
-| `examples/` | Consumers to copy: a GitHub App that reviews, a backend and a report for Buildkite, a CI job and a dashboard for npm |
+| `examples/` | Consumers to copy: a GitHub App that reviews, a workflow that releases by a tag, a backend and a report for Buildkite, a CI job and a dashboard for npm |
 | `docs/` | Design notes; `initial-brief.md` |
 | `tasks/` | Task cards; see [tasks/README.md](tasks/README.md) |
 
