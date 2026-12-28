@@ -221,3 +221,42 @@ func TestJobWaitsForItsEnvironment(t *testing.T) { //nolint:funlen // three runs
 	sha = s.api.RefSHA("release/1")[:7]
 	is("one that may", "build: queued; job: in_progress; job: success; ship: queued", "bob: deploys release/1 at "+sha+" to production; bob: waiting; bob: queued")
 }
+
+// TestEnvironmentOfProtectedBranches: an environment that takes protected branches takes
+// any branch while the repository protects none, and then only one that a rule covers;
+// and a job that waits for an environment fails when the environment is deleted.
+func TestEnvironmentOfProtectedBranches(t *testing.T) {
+	t.Parallel()
+	s := startWorld(t, gatedText)
+	s.api.Environment("production").By("alice").Policy(prdomain.BranchPolicyProtected).Configure()
+	run := func(branch, message string) {
+		s.api.Branch(branch).By("bob").Push(story.Commit(message).File(message+".go", "x"))
+		r := s.api.Workflow(".github/workflows/a.yml", "Ship").On(branch).Started(s.api.RefSHA(branch), "push")
+		r.Job("build").Starts().Succeeds()
+	}
+	is := func(what, jobs string) {
+		t.Helper()
+		if got := strings.Join(s.jobs(), "; "); got != jobs {
+			t.Errorf("%s: jobs %q, want %q", what, got, jobs)
+		}
+		s.Check(t)
+		s.mark()
+	}
+	s.api.Branch("side").From("main").By("bob").Push(story.Commit("side").File("side.go", "x"))
+	s.mark()
+	run("side", "one")
+	is("no branch is protected", "build: queued; job: in_progress; job: success; ship: queued")
+	s.api.By("alice").Protect("main", prdomain.ProtectionRule{})
+	s.mark()
+	run("side", "two")
+	is("a branch no rule covers", "build: queued; job: in_progress; job: success; ship: failure")
+	run("main", "three")
+	is("one a rule covers", "build: queued; job: in_progress; job: success; ship: queued")
+
+	s.api.Environment("production").By("alice").Reviewers("alice").Configure()
+	s.mark()
+	run("main", "four")
+	is("with a reviewer", "build: queued; job: in_progress; job: success; ship: waiting")
+	s.api.Environment("production").By("alice").Delete()
+	is("its environment deleted", "job: failure")
+}

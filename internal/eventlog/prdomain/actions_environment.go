@@ -381,3 +381,29 @@ func (d *Domain) deployed(rs *repoState, job, deployment int64, state Deployment
 	run.deployment, run.deployed = deployment, state
 	d.runChanged(rs, run.suite, at)
 }
+
+// environmentChanged works out anew what comes next of the repository's runs that have a
+// job waiting for an environment, as one was configured or deleted: the job fails with
+// its environment (documented), and goes on once what it waited for is no longer asked
+// (believed).
+func (d *Domain) environmentChanged(rs *repoState, at time.Time) {
+	for _, r := range slices.Clone(d.running) {
+		if r.rs != rs {
+			continue
+		}
+		s := rs.check.suite[r.suite]
+		if rs.check.waits(s) {
+			d.runChanged(rs, r.suite, at)
+		}
+	}
+}
+
+// waits says a job of the run waits for its environment.
+func (cs *checkState) waits(s *checkSuite) bool {
+	for i := range s.plan {
+		if run := cs.runs[s.jobs[i+1]]; run != nil && run.status == CheckWaiting {
+			return true
+		}
+	}
+	return false
+}
