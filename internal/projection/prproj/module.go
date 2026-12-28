@@ -93,6 +93,7 @@ func features() []feature {
 		environmentFeature(),
 		releaseFeature(),
 		releaseAssetFeature(),
+		releaseReactionFeature(),
 	}
 }
 

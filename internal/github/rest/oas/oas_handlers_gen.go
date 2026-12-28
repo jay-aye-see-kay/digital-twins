@@ -30883,6 +30883,116 @@ func (s *Server) handleReactionsCreateForPullRequestReviewCommentRequest(args [3
 	}
 }
 
+// handleReactionsCreateForReleaseRequest handles reactions/create-for-release operation.
+//
+// Create a reaction to a [release]. A response with a `Status: 200 OK` means that you already added
+// the reaction type to this release.
+//
+// POST /repos/{owner}/{repo}/releases/{release_id}/reactions
+//
+// [release]: https://docs.github.com/rest/releases/releases#get-a-release
+func (s *Server) handleReactionsCreateForReleaseRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReactionsCreateForReleaseOperation,
+			ID:   "reactions/create-for-release",
+		}
+	)
+	params, err := decodeReactionsCreateForReleaseParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReactionsCreateForReleaseRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReactionsCreateForReleaseRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReactionsCreateForReleaseOperation,
+			OperationSummary: "Create reaction for a release",
+			OperationID:      "reactions/create-for-release",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "release_id",
+					In:   "path",
+				}: params.ReleaseID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ReactionsCreateForReleaseReq
+			Params   = ReactionsCreateForReleaseParams
+			Response = ReactionsCreateForReleaseRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReactionsCreateForReleaseParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReactionsCreateForRelease(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReactionsCreateForRelease(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReactionsCreateForReleaseResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReactionsDeleteForCommitCommentRequest handles reactions/delete-for-commit-comment operation.
 //
 //	[!NOTE] You can also specify a repository by `repository_id` using the route
@@ -31279,6 +31389,107 @@ func (s *Server) handleReactionsDeleteForPullRequestCommentRequest(args [4]strin
 	}
 
 	if err := encodeReactionsDeleteForPullRequestCommentResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReactionsDeleteForReleaseRequest handles reactions/delete-for-release operation.
+//
+//	[!NOTE] You can also specify a repository by `repository_id` using the route
+//	`DELETE /repositories/:repository_id/releases/:release_id/reactions/:reaction_id`.
+//
+// Delete a reaction to a [release].
+//
+// DELETE /repos/{owner}/{repo}/releases/{release_id}/reactions/{reaction_id}
+//
+// [release]: https://docs.github.com/rest/releases/releases#get-a-release
+func (s *Server) handleReactionsDeleteForReleaseRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReactionsDeleteForReleaseOperation,
+			ID:   "reactions/delete-for-release",
+		}
+	)
+	params, err := decodeReactionsDeleteForReleaseParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ReactionsDeleteForReleaseNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReactionsDeleteForReleaseOperation,
+			OperationSummary: "Delete a release reaction",
+			OperationID:      "reactions/delete-for-release",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "release_id",
+					In:   "path",
+				}: params.ReleaseID,
+				{
+					Name: "reaction_id",
+					In:   "path",
+				}: params.ReactionID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReactionsDeleteForReleaseParams
+			Response = *ReactionsDeleteForReleaseNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReactionsDeleteForReleaseParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ReactionsDeleteForRelease(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ReactionsDeleteForRelease(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReactionsDeleteForReleaseResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -31703,6 +31914,112 @@ func (s *Server) handleReactionsListForPullRequestReviewCommentRequest(args [3]s
 	}
 
 	if err := encodeReactionsListForPullRequestReviewCommentResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReactionsListForReleaseRequest handles reactions/list-for-release operation.
+//
+// List the reactions to a [release].
+//
+// GET /repos/{owner}/{repo}/releases/{release_id}/reactions
+//
+// [release]: https://docs.github.com/rest/releases/releases#get-a-release
+func (s *Server) handleReactionsListForReleaseRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReactionsListForReleaseOperation,
+			ID:   "reactions/list-for-release",
+		}
+	)
+	params, err := decodeReactionsListForReleaseParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReactionsListForReleaseRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReactionsListForReleaseOperation,
+			OperationSummary: "List reactions for a release",
+			OperationID:      "reactions/list-for-release",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "release_id",
+					In:   "path",
+				}: params.ReleaseID,
+				{
+					Name: "content",
+					In:   "query",
+				}: params.Content,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReactionsListForReleaseParams
+			Response = ReactionsListForReleaseRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReactionsListForReleaseParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReactionsListForRelease(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReactionsListForRelease(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReactionsListForReleaseResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

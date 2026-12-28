@@ -47,7 +47,7 @@ A **release** is a title and notes for a tag of a repository. It is a **draft**,
 | `upload_url` | Its assets' address in the twin, with GitHub's template `{?name,label}` | D; [where uploads go](#urls) is the twin's |
 | `assets` | [Its assets](#assets), all of them, in the order they were uploaded | D; the order, believed |
 
-`immutable` is `false` of every release: a release is immutable only where the repository's setting is on, and the twin has no way to turn it on ([its operations are refused](#refused)). `body_html`, `body_text`, `mentions_count`, `discussion_url` and `reactions` aren't modelled, and are left out.
+`immutable` is `false` of every release: a release is immutable only where the repository's setting is on, and the twin has no way to turn it on ([its operations are refused](#refused)). `body_html`, `body_text`, `mentions_count` and `discussion_url` aren't modelled, and are left out. `reactions` is there once somebody [reacted](#reactions).
 
 **The commit a release is of** (`prdomain.ReleaseCommit`) is the one its tag names, an annotated tag followed to its commit, once the repository has the tag. Until then it is the one its `target_commitish` names: a branch's tip or a commit's full SHA (D: "Can be any branch or commit SHA"). A draft is placed again whenever it is edited; a published release stays on the commit it was published at, whatever becomes of its tag afterwards (twin).
 
@@ -113,6 +113,22 @@ sequenceDiagram
 - **The link** needs no credential, lasts five minutes of the twin's clock (believed: remembered of GitHub's, which are on another host), takes a `Range`, and sends the bytes as `application/octet-stream` to be saved under the asset's name, whatever type it was uploaded as (believed). Altered or too late it is a 403, and a 404 once the asset is deleted. The twin isn't held while the bytes are sent, and a [fault rule](faults.md) can name `/_release-assets/**`.
 - **A download is counted** when a link's bytes are sent, a part of them too, and not by a redirect alone or a `HEAD` (believed, RL17). It is an event, `release_asset_downloaded`, that moves no clock: so a log replays to the same counts.
 - **The archives of the tag** are [the contents' own](domain-git.md), which `tarball_url` and `zipball_url` lead to.
+
+## Reactions
+
+A published release takes reactions, over REST ([card 356](../tasks/done/356-release-reactions.md)). The rules are an [issue's](domain-issues.md#assignees-and-reactions), which are captured there and **believed** here, with what is a release's own:
+
+| Rule | How sure |
+| --- | --- |
+| **Six emoji**, not eight: `+1`, `laugh`, `heart`, `hooray`, `rocket`, `eyes`. `-1` and `confused` are a 422, in the schema check's words about that list | D: the enums of `reactions/create-for-release` and of the list's `content`. The 422's words are an issue's (captured), about a release's list (believed) |
+| Anyone signed in who reads the repository reacts: 201, and the same again 200 with the first | D: "A response with a `Status: 200 OK` means that you already added the reaction type to this release"; who may, believed |
+| The release's body has `reactions` **only once somebody reacted**, and then all ten keys, `-1` and `confused` at zero | observed 2026-12-28: `cli/cli`'s and `jqlang/jq`'s public releases have it where `total_count` is above zero, and no such key otherwise. Whether it stays once the last reaction is taken back isn't known: in the twin it goes |
+| Its user takes a reaction back, 204; another's is 403, a gone one 404 | believed, as an issue's |
+| A reaction moves no `updated_at`, sends no webhook and is in no feed | believed, as on every subject; D: no webhook is described for one |
+| The list is by ID, in pages; a `content` outside the six lists all | believed, as an issue's |
+| An App's token "does not require any permissions" to list, react or take back | P, each operation's page. Its reaction isn't modelled: "not implemented" |
+
+The causes are `release_reaction_added{repo, release, content}` and `release_reaction_removed`, kept in `release_reactions`, which go with their release; the readers of every reaction read them (`reactedTo`). **Refused by name**: a draft's reactions, listed or made (nothing says whether a draft has any). **Not built**: reactions over GraphQL: `Release.reactions`, `reactionGroups` and `viewerCanReact` aren't served, and `addReaction` with a release's node ID is "not implemented"; `reactions` in the `release` webhook's payload (RL-R1: does `edited` carry the rollup?).
 
 ## Causes
 

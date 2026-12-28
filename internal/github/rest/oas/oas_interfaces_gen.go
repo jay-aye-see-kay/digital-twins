@@ -749,6 +749,10 @@ type ReactionsCreateForPullRequestReviewCommentRes interface {
 	reactionsCreateForPullRequestReviewCommentRes()
 }
 
+type ReactionsCreateForReleaseRes interface {
+	reactionsCreateForReleaseRes()
+}
+
 type ReactionsListForCommitCommentRes interface {
 	reactionsListForCommitCommentRes()
 }
@@ -763,6 +767,10 @@ type ReactionsListForIssueRes interface {
 
 type ReactionsListForPullRequestReviewCommentRes interface {
 	reactionsListForPullRequestReviewCommentRes()
+}
+
+type ReactionsListForReleaseRes interface {
+	reactionsListForReleaseRes()
 }
 
 type ReposAcceptInvitationForAuthenticatedUserRes interface {

@@ -332,7 +332,7 @@ var (
 
 func bumpCases() []bumpCase {
 	// Use the original PR head before later push cases create automatic suites.
-	return slices.Concat(checkBumpCases(), commitCommentBumpCases(), deploymentBumpCases(), actionsBumpCases(), actionsConfigCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases(), queueBumpCases(), releaseBumpCases())
+	return slices.Concat(checkBumpCases(), commitCommentBumpCases(), deploymentBumpCases(), actionsBumpCases(), actionsConfigCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases(), queueBumpCases(), releaseBumpCases(), releaseReactionBumpCases())
 }
 
 // pullCases are what is done to a pull request itself, and pushes.

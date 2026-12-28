@@ -14210,6 +14210,64 @@ func (s ReactionsCreateForPullRequestReviewCommentReqContent) Validate() error {
 	}
 }
 
+func (s *ReactionsCreateForReleaseCreated) Validate() error {
+	alias := (*Reaction)(s)
+	if err := alias.Validate(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *ReactionsCreateForReleaseOK) Validate() error {
+	alias := (*Reaction)(s)
+	if err := alias.Validate(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *ReactionsCreateForReleaseReq) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if err := s.Content.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "content",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s ReactionsCreateForReleaseReqContent) Validate() error {
+	switch s {
+	case "+1":
+		return nil
+	case "laugh":
+		return nil
+	case "heart":
+		return nil
+	case "hooray":
+		return nil
+	case "rocket":
+		return nil
+	case "eyes":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
 func (s *ReactionsListForCommitCommentOKHeaders) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
@@ -14331,6 +14389,46 @@ func (s *ReactionsListForIssueOKHeaders) Validate() error {
 }
 
 func (s *ReactionsListForPullRequestReviewCommentOKHeaders) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if s.Response == nil {
+			return errors.New("nil is invalid value")
+		}
+		var failures []validate.FieldError
+		for i, elem := range s.Response {
+			if err := func() error {
+				if err := elem.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				failures = append(failures, validate.FieldError{
+					Name:  fmt.Sprintf("[%d]", i),
+					Error: err,
+				})
+			}
+		}
+		if len(failures) > 0 {
+			return &validate.Error{Fields: failures}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "Response",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s *ReactionsListForReleaseOKHeaders) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
 	}

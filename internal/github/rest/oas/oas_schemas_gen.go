@@ -9639,6 +9639,7 @@ func (*BasicError) rateLimitGetRes()                                {}
 func (*BasicError) reactionsListForCommitCommentRes()               {}
 func (*BasicError) reactionsListForIssueCommentRes()                {}
 func (*BasicError) reactionsListForPullRequestReviewCommentRes()    {}
+func (*BasicError) reactionsListForReleaseRes()                     {}
 func (*BasicError) reposAddCollaboratorRes()                        {}
 func (*BasicError) reposCreateCommitCommentRes()                    {}
 func (*BasicError) reposCreateCommitSignatureProtectionRes()        {}
@@ -62893,6 +62894,103 @@ func (s *ReactionsCreateForPullRequestReviewCommentReqContent) UnmarshalText(dat
 	}
 }
 
+type ReactionsCreateForReleaseCreated Reaction
+
+func (*ReactionsCreateForReleaseCreated) reactionsCreateForReleaseRes() {}
+
+type ReactionsCreateForReleaseOK Reaction
+
+func (*ReactionsCreateForReleaseOK) reactionsCreateForReleaseRes() {}
+
+type ReactionsCreateForReleaseReq struct {
+	// The [reaction type] to add to the release.
+	//
+	// [reaction type]: https://docs.github.com/rest/reactions/reactions#about-reactions
+	Content ReactionsCreateForReleaseReqContent `json:"content"`
+}
+
+// GetContent returns the value of Content.
+func (s *ReactionsCreateForReleaseReq) GetContent() ReactionsCreateForReleaseReqContent {
+	return s.Content
+}
+
+// SetContent sets the value of Content.
+func (s *ReactionsCreateForReleaseReq) SetContent(val ReactionsCreateForReleaseReqContent) {
+	s.Content = val
+}
+
+// The [reaction type] to add to the release.
+//
+// [reaction type]: https://docs.github.com/rest/reactions/reactions#about-reactions
+type ReactionsCreateForReleaseReqContent string
+
+const (
+	ReactionsCreateForReleaseReqContentPlus1  ReactionsCreateForReleaseReqContent = "+1"
+	ReactionsCreateForReleaseReqContentLaugh  ReactionsCreateForReleaseReqContent = "laugh"
+	ReactionsCreateForReleaseReqContentHeart  ReactionsCreateForReleaseReqContent = "heart"
+	ReactionsCreateForReleaseReqContentHooray ReactionsCreateForReleaseReqContent = "hooray"
+	ReactionsCreateForReleaseReqContentRocket ReactionsCreateForReleaseReqContent = "rocket"
+	ReactionsCreateForReleaseReqContentEyes   ReactionsCreateForReleaseReqContent = "eyes"
+)
+
+// AllValues returns all ReactionsCreateForReleaseReqContent values.
+func (ReactionsCreateForReleaseReqContent) AllValues() []ReactionsCreateForReleaseReqContent {
+	return []ReactionsCreateForReleaseReqContent{
+		ReactionsCreateForReleaseReqContentPlus1,
+		ReactionsCreateForReleaseReqContentLaugh,
+		ReactionsCreateForReleaseReqContentHeart,
+		ReactionsCreateForReleaseReqContentHooray,
+		ReactionsCreateForReleaseReqContentRocket,
+		ReactionsCreateForReleaseReqContentEyes,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ReactionsCreateForReleaseReqContent) MarshalText() ([]byte, error) {
+	switch s {
+	case ReactionsCreateForReleaseReqContentPlus1:
+		return []byte(s), nil
+	case ReactionsCreateForReleaseReqContentLaugh:
+		return []byte(s), nil
+	case ReactionsCreateForReleaseReqContentHeart:
+		return []byte(s), nil
+	case ReactionsCreateForReleaseReqContentHooray:
+		return []byte(s), nil
+	case ReactionsCreateForReleaseReqContentRocket:
+		return []byte(s), nil
+	case ReactionsCreateForReleaseReqContentEyes:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ReactionsCreateForReleaseReqContent) UnmarshalText(data []byte) error {
+	switch ReactionsCreateForReleaseReqContent(data) {
+	case ReactionsCreateForReleaseReqContentPlus1:
+		*s = ReactionsCreateForReleaseReqContentPlus1
+		return nil
+	case ReactionsCreateForReleaseReqContentLaugh:
+		*s = ReactionsCreateForReleaseReqContentLaugh
+		return nil
+	case ReactionsCreateForReleaseReqContentHeart:
+		*s = ReactionsCreateForReleaseReqContentHeart
+		return nil
+	case ReactionsCreateForReleaseReqContentHooray:
+		*s = ReactionsCreateForReleaseReqContentHooray
+		return nil
+	case ReactionsCreateForReleaseReqContentRocket:
+		*s = ReactionsCreateForReleaseReqContentRocket
+		return nil
+	case ReactionsCreateForReleaseReqContentEyes:
+		*s = ReactionsCreateForReleaseReqContentEyes
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // ReactionsDeleteForCommitCommentNoContent is response for ReactionsDeleteForCommitComment operation.
 type ReactionsDeleteForCommitCommentNoContent struct{}
 
@@ -62904,6 +63002,9 @@ type ReactionsDeleteForIssueNoContent struct{}
 
 // ReactionsDeleteForPullRequestCommentNoContent is response for ReactionsDeleteForPullRequestComment operation.
 type ReactionsDeleteForPullRequestCommentNoContent struct{}
+
+// ReactionsDeleteForReleaseNoContent is response for ReactionsDeleteForRelease operation.
+type ReactionsDeleteForReleaseNoContent struct{}
 
 // ReactionsListForCommitCommentOKHeaders wraps []Reaction with response headers.
 type ReactionsListForCommitCommentOKHeaders struct {
@@ -63026,6 +63127,34 @@ func (s *ReactionsListForPullRequestReviewCommentOKHeaders) SetResponse(val []Re
 func (*ReactionsListForPullRequestReviewCommentOKHeaders) reactionsListForPullRequestReviewCommentRes() {
 }
 
+// ReactionsListForReleaseOKHeaders wraps []Reaction with response headers.
+type ReactionsListForReleaseOKHeaders struct {
+	Link     OptString
+	Response []Reaction
+}
+
+// GetLink returns the value of Link.
+func (s *ReactionsListForReleaseOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReactionsListForReleaseOKHeaders) GetResponse() []Reaction {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReactionsListForReleaseOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReactionsListForReleaseOKHeaders) SetResponse(val []Reaction) {
+	s.Response = val
+}
+
+func (*ReactionsListForReleaseOKHeaders) reactionsListForReleaseRes() {}
+
 // A workflow referenced/reused by the initial caller workflow.
 // Ref: #/components/schemas/referenced-workflow
 type ReferencedWorkflow struct {
@@ -63086,12 +63215,13 @@ type Release struct {
 	// Whether to identify the release as a prerelease or a full release.
 	Prerelease bool `json:"prerelease"`
 	// Whether or not the release is immutable.
-	Immutable   OptBool        `json:"immutable"`
-	CreatedAt   time.Time      `json:"created_at"`
-	PublishedAt NilDateTime    `json:"published_at"`
-	UpdatedAt   OptNilDateTime `json:"updated_at"`
-	Author      SimpleUser     `json:"author"`
-	Assets      []ReleaseAsset `json:"assets"`
+	Immutable   OptBool           `json:"immutable"`
+	CreatedAt   time.Time         `json:"created_at"`
+	PublishedAt NilDateTime       `json:"published_at"`
+	UpdatedAt   OptNilDateTime    `json:"updated_at"`
+	Author      SimpleUser        `json:"author"`
+	Assets      []ReleaseAsset    `json:"assets"`
+	Reactions   OptReactionRollup `json:"reactions"`
 }
 
 // GetURL returns the value of URL.
@@ -63194,6 +63324,11 @@ func (s *Release) GetAssets() []ReleaseAsset {
 	return s.Assets
 }
 
+// GetReactions returns the value of Reactions.
+func (s *Release) GetReactions() OptReactionRollup {
+	return s.Reactions
+}
+
 // SetURL sets the value of URL.
 func (s *Release) SetURL(val string) {
 	s.URL = val
@@ -63292,6 +63427,11 @@ func (s *Release) SetAuthor(val SimpleUser) {
 // SetAssets sets the value of Assets.
 func (s *Release) SetAssets(val []ReleaseAsset) {
 	s.Assets = val
+}
+
+// SetReactions sets the value of Reactions.
+func (s *Release) SetReactions(val OptReactionRollup) {
+	s.Reactions = val
 }
 
 func (*Release) reposGetLatestReleaseRes() {}
@@ -78870,6 +79010,7 @@ func (*ValidationError) reactionsCreateForCommitCommentRes()                    
 func (*ValidationError) reactionsCreateForIssueCommentRes()                     {}
 func (*ValidationError) reactionsCreateForIssueRes()                            {}
 func (*ValidationError) reactionsCreateForPullRequestReviewCommentRes()         {}
+func (*ValidationError) reactionsCreateForReleaseRes()                          {}
 func (*ValidationError) reposAddAppAccessRestrictionsRes()                      {}
 func (*ValidationError) reposAddCollaboratorRes()                               {}
 func (*ValidationError) reposAddStatusCheckContextsRes()                        {}

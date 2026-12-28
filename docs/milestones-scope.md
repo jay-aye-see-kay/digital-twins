@@ -32,10 +32,10 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 7 Webhooks | 35 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
 | 9 Actions | 90 | 2 | 20 | 103 | 0 | 2 | 6 | 0 | 0 |
-| 10 Releases | 13 | 0 | 0 | 52 | 0 | 0 | 0 | 0 | 0 |
-| In no milestone yet | 0 | 0 | 551 | 0 | 0 | 0 | 0 | 0 | 125 |
+| 10 Releases | 16 | 0 | 0 | 52 | 0 | 0 | 0 | 0 | 0 |
+| In no milestone yet | 0 | 0 | 548 | 0 | 0 | 0 | 0 | 0 | 125 |
 
-- A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 551 operations in no milestone are the rest of Actions, Copilot, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
+- A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 548 operations in no milestone are the rest of Actions, Copilot, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
 - GraphQL fields are those of object types a rule names, plus every mutation. A field's milestone is the later of its type's and its return type's: `Repository.issues` is milestone 2's though `Repository` is milestone 1's, so each milestone's list is what its captures read and its implementation resolves. A field of an `in` type that returns a type no milestone models is `later`; a deprecated one is `out`. Fields of `out` types (Enterprise, audit entries, sponsors) are not listed one by one. Interfaces and unions are covered through the object types that implement them.
 - Milestone 1 is large because its `in` list holds everything an organisation or a user is: the repository as a container (`repos/repos`, 33 operations, and all its fields), teams, collaborators and invitations, stars and watches, App installations, social accounts and keys.
 
@@ -231,7 +231,8 @@ The model is [releases](domain-releases.md).
 | --- | --- | --- |
 | `releases/releases` (8): the list, a release by ID, by tag and as the latest, making, updating and deleting one, and [its generated notes](domain-releases.md#generated-notes) | in | the domain |
 | `releases/assets` (5): the upload, the list, one asset, its update and its deletion | in | [a release's files](domain-releases.md#assets), and their downloads |
-| the reactions to a release, the settings of immutable releases | in no milestone yet, or [milestone 1's](#milestone-1-organisations-and-users) `later` | cards after these |
+| the reactions to a release (list, create, delete) | in | [six emoji](domain-releases.md#reactions) |
+| the settings of immutable releases | [milestone 1's](#milestone-1-organisations-and-users) `later` | cards after these |
 
 GraphQL: `Release` and `ReleaseAsset` with their connections, and `Repository.release`, `releases` and `latestRelease`. It has no mutation for a release. `Release`'s HTML, mentions and reactions, and `ReleaseAsset.url`, aren't served.
 
