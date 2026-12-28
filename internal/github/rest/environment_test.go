@@ -47,7 +47,7 @@ func TestEnvironments(t *testing.T) { //nolint:funlen // the life of a few envir
 	f := newBase(t)
 	tellDeployments(t, f)
 	const api = "/repos/acme/api/environments"
-	if got, want := environmentsOf(t, f, dana, world.RepoAPI), "staging[] production[] review-11[]"; got != want {
+	if got, want := environmentsOf(t, f, dana, world.RepoAPI), "production[] review-11[] staging[]"; got != want {
 		t.Fatalf("environments %q, want %q", got, want)
 	}
 	made := f.get(dana, api+"/STAGING").object(t)
@@ -115,7 +115,7 @@ func TestEnvironments(t *testing.T) { //nolint:funlen // the life of a few envir
 	wantStatus(t, f.send(http.MethodPost, world.Owner, policies, `{"name":"main"}`), http.StatusNotFound, "Not Found")
 	wantStatus(t, f.send(http.MethodPut, world.Owner, api+"/QA", ""), http.StatusOK, "")
 	wantStatus(t, f.send(http.MethodPut, world.Owner, api+"/prod%2Feu", `{"deployment_branch_policy":{"protected_branches":true,"custom_branch_policies":false}}`), http.StatusOK, "")
-	if got, want := environmentsOf(t, f, "", world.RepoAPI), "staging[] production[] review-11[] QA[] prod/eu[branch_policy]"; got != want {
+	if got, want := environmentsOf(t, f, "", world.RepoAPI), "prod/eu[branch_policy] production[] QA[] review-11[] staging[]"; got != want {
 		t.Errorf("environments %q, want %q", got, want)
 	}
 	wantStatus(t, f.send(http.MethodDelete, world.Owner, api+"/qa", ""), http.StatusNoContent, "")

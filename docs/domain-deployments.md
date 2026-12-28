@@ -9,6 +9,7 @@
 - **D**: GitHub's pinned specs in `specs/github/`, the REST description and the GraphQL schema with its descriptions.
 - **P**: a page of GitHub's documentation, read 2026-12-28 ([sources](#sources)).
 - **R**: reported, what people quote of GitHub's answers in public issues and pull requests ([sources](#sources)). It supports a rule and never proves it.
+- **O**: observed, on [public repositories](public-ci.md#deployments-and-environments), by hand on 2026-12-28. The same.
 - **(twin)**: the twin's own choice.
 
 What nothing settles is an open question, **DP*n***, [listed at the end](#open-questions): the twin refuses it by name, or does what its row says. The scope, operation by operation, is with [milestone 9](milestones-scope.md#milestone-9-actions), until the domain has a milestone of its own.
@@ -38,13 +39,13 @@ An **environment** is where deployments go, by name, and what protects it: [belo
 | the same, `state: inactive` | Who posted the success, made by the twin | [An earlier deployment made inactive](#inactive-deployments) |
 | `deployment_deleted` (`deployment`) | A user with write, or an App with `deployments: write` | Gone, with its statuses |
 
-- **IDs** are the event's sequence, for a deployment and for a status. Node IDs are `DE_` and `DES_` with `[0, repository, id]` (DP9).
+- **IDs** are the event's sequence, for a deployment and for a status. Node IDs are `DE_` (O) and `DES_` with `[0, repository, id]` (DP9).
 - **`ref` is what the request named, and `sha` the commit that was then** (D: "The SHA recorded at creation time"). A branch that moves on leaves the deployment where it was.
 - **Who may write**: "Users with push access can create deployment statuses" (D), taken for the three writes; an App needs Deployments at write, whatever its role (P). A reader who writes is 404 on a private repository, and on a public one refused by name (DP10), as [a status's](checks.md) is.
 - **Defaults** (D, the create bodies): task `deploy`, environment `production`, description `""`, `transient_environment` false, `production_environment` "true when environment is production and false otherwise", `auto_merge` true, `auto_inactive` true. An explicit `description: null` is null.
 - **A status's `environment`** renames the deployment's from then on: "If not defined, the environment of the previous status on the deployment will be used, if it exists. Otherwise, the environment of the deployment will be used" (D). `original_environment` stays.
 - **`log_url` is also `target_url`** ("Setting log_url will automatically set target_url to the same value", D), and a `target_url` given alone is the log URL too (believed).
-- **A status moves its deployment's `updated_at`** (believed). It moves nothing else: a deployment is a commit's, and bumps no pull request, issue or repository (believed, as a status).
+- **A status moves its deployment's `updated_at`** (O). It moves nothing else: a deployment is a commit's, and bumps no pull request, issue or repository (believed, as a status).
 - **A description over 140 characters**, an empty task or environment, a ref named with `refs/`, `heads/` or `tags/` before it, and an abbreviated SHA are refused by name: what GitHub answers isn't known.
 
 ### Required contexts
@@ -110,11 +111,12 @@ An environment is a repository's, and has a name, a wait timer, reviewers, and a
 - **The wait timer** is 0 to 43,200 minutes (D). **The policy** is every ref (`null`), `protected_branches` or `custom_branch_policies`, never both (D).
 - **Name patterns** are of branches unless told `tag` (D). Adding one to an environment whose policy isn't `custom_branch_policies` is 404 (D). They go with that policy when it changes (twin, DP14).
 - **Deleting an environment** "will delete all secrets and protection rules associated with the environment" (P). Its deployments stay (believed), and a later deployment to the name makes a new one.
-- **`protection_rules`** lists a `wait_timer`, the `required_reviewers` and a `branch_policy`, in that order, each only if the environment has it (believed, from D's example). A rule's ID is new each time the environment is said anew (twin).
+- **`protection_rules`** lists a `wait_timer`, the `required_reviewers` and a `branch_policy`, in that order, each only if the environment has it (believed, from D's example; O for one with none, and for the keys of a `required_reviewers`). A rule's ID is new each time the environment is said anew (twin). **The list** is by name (O).
+- **Node IDs**: `EN_` and a rule's `GA_` (O), a name pattern's `GBP_` (DP16).
 - **Who reads**: "Anyone with read access to the repository" (D); an App needs Actions at read, but for a public repository (P). **Who writes**: Administration at write (P), a repository's administrator.
 - **Plans** (P, "Deployments and environments"), for a private repository of an organisation: required reviewers and wait timers on Enterprise alone; deployment branches on Team and Enterprise. A public repository has them all. Refused by name: what a plan doesn't have (GitHub's answer isn't known), any environment of a private repository on Free, a user's private repository, and an organisation whose plan was never told (DP15).
 - **Refused by name**, as GitHub's 422s aren't recorded: a reviewer who can't read the repository, more than six, the same policy twice or neither, a wait out of range, a name pattern the environment has already (GitHub's 303), `prevent_self_review` with no reviewer, a team among the reviewers that the viewer can't see, and a write by someone who sees a public repository and doesn't administer it.
-- **Not served**: `can_admins_bypass`, custom protection rules (an App's), and environment secrets and variables.
+- **Not served**: `can_admins_bypass`, which GitHub sends and the pinned description hasn't (O), custom protection rules (an App's), and environment secrets and variables.
 
 ## A job's environment: the design
 
@@ -139,16 +141,16 @@ flowchart LR
 | `workflow_run_requested`, a job's `environment` (`name`, `url`) | Who triggered it | The job deploys there. The name is the file's, worked out (it may be an expression) |
 | `deployments_reviewed` (`run`, `environments`, `state`: `approved` or `rejected`, `comment`) | A reviewer of each environment named | REST's `actions/review-pending-deployments-for-run`, GraphQL's `approveDeployments` and `rejectDeployments` |
 | `check_run_created`, `check_run_updated` with `status: waiting` or `queued`, or a failure | `github-actions[bot]`, made by the twin | The job waits, is let go, or is refused |
-| `deployment_created`, `deployment_status_created` | `github-actions[bot]`, made by the twin | The job's deployment, and a status as the job's state changes |
+| `deployment_created`, `deployment_status_created` (`state` also `waiting`) | Who triggered the run, made by the twin | The job's deployment, and a status as the job's state changes |
 
 **Derived state**, in `actions_plan.go` beside the rest, so that the domain and the projection ask one function:
 
 - **As a job would be queued** (`queueing`), its environment is looked at first. An environment that isn't there is made, as [a deployment makes one](#environments) (P: "Running a workflow that references an environment that does not exist will create an environment with the referenced name").
 - **The ref.** With `protected_branches` the run's branch must have a protection rule; with `custom_branch_policies` its ref must match a name pattern of its kind, "matched against the `GITHUB_REF` of the workflow run", with `File.fnmatch` as branch protection's patterns are (P). A job whose ref may not deploy is completed as it is made, `failure`, on no runner, with nothing deployed. Its annotation's words aren't known, so the job has none (DP18).
 - **Waiting.** With reviewers or a wait timer the job is made `waiting`, a status a check run of Actions already has. The run then reads `waiting` where it would read `queued` or `pending` and nothing runs (D has the status; its place among the others is I). `workflow_job` `waiting` is sent ([Actions' table](actions.md#webhooks) says "never" until then).
-- **The deployment** is made with the job, when it is queued or waits: its `ref` the run's branch, its `sha` the run's commit, `task` `deploy`, no description, the payload `{}`, production if the environment is named `production`. P: "When a workflow job that references an environment runs, it creates a deployment object … As the workflow progresses, it also creates deployment status objects with … the `environment_url` property set to the URL for environment (if specified in the workflow), and the `state` property set to the status of the job". So a status follows each change of the job: `waiting`, `queued`, `in_progress`, then `success`, or `failure` for any other end. `environment.deployment: false` makes none (the file's attribute, already read). Its creator is DP17.
+- **The deployment** is made with the job, when it is queued or waits: its `ref` the run's branch, its `sha` the run's commit, `task` `deploy`, no description, the payload `{}`, never production, though the environment is named `production` (O). P: "When a workflow job that references an environment runs, it creates a deployment object … As the workflow progresses, it also creates deployment status objects with … the `environment_url` property set to the URL for environment (if specified in the workflow), and the `state` property set to the status of the job". So a status follows each change of the job: `waiting`, `queued`, `in_progress`, then `success`, or `failure` (O; any other end believed `failure`), each with the job's page as its `log_url` and the description `""` (O). The deployment and its statuses are by who triggered the run, the deployment `performed_via_github_app` GitHub Actions (O), so the events are theirs, made by the twin as a run's request is. `environment.deployment: false` makes none (the file's attribute, already read).
 - **Being let go.** A waiting job is queued once every protection has passed: one approval ("Only one of the required reviewers needs to approve the job for it to proceed", D), and the timer, which counts from when the job began to wait ("after the job is initially triggered", D). The timer is a [deadline](event-log.md#a-deadline) of the log, as a job's time limit is, so a harness moves the clock to it. A rejection completes the job, `failure` (P: "If a job is rejected, the workflow will fail").
-- **Who may review**: a reviewer of the environment, a user or a member of a team, who can read the repository; not who triggered the run where `prevent_self_review` is on (P); an administrator's bypass isn't modelled, nor `can_admins_bypass`. One review names several environments, each of which must wait in that run.
+- **Who may review**: a reviewer of the environment, a user, a member of a team or an App's bot (O), who can read the repository; not who triggered the run where `prevent_self_review` is on (P); an administrator's bypass isn't modelled, nor `can_admins_bypass`. One review names several environments, each of which must wait in that run.
 - **What ends a wait otherwise**: a cancelled run cancels the job, as a queued one's; an environment deleted fails it (P: "Any jobs currently waiting because of protection rules from the deleted environment will automatically fail"); and GitHub fails one that nobody approves in 30 days (M: read up before it is built).
 - **A re-run** makes a new job, which waits anew and gets a deployment of its own.
 - **Concurrency.** A job that is `pending` for its group isn't waiting yet: the environment is looked at when its turn comes (I).
@@ -169,10 +171,10 @@ flowchart LR
 
 |  | REST | GraphQL |
 | --- | --- | --- |
-| A repository's deployments | `repos/list-deployments`, newest first (believed), by `sha`, `ref`, `task`, `environment`, each matched whole | `Repository.deployments(environments:, orderBy:)`, oldest first unless asked (D) |
+| A repository's deployments | `repos/list-deployments`, newest first (O), by `sha`, `ref`, `task`, `environment`, each matched whole | `Repository.deployments(environments:, orderBy:)`, oldest first unless asked (D) |
 | A commit's | the same, `?sha=` | `Commit.deployments` |
 | One | `repos/get-deployment` | `node(id:)` |
-| Its statuses | `repos/list-deployment-statuses`, newest first (believed), `repos/get-deployment-status` | `Deployment.statuses`, oldest first (believed: it takes no order), `latestStatus`, `node(id:)` |
+| Its statuses | `repos/list-deployment-statuses`, newest first (O), `repos/get-deployment-status` | `Deployment.statuses`, oldest first (believed: it takes no order), `latestStatus`, `node(id:)` |
 
 - **`payload`** is the request's: an object, or a string as it was sent (believed). A deployment made without one has `{}` (D, the example). GraphQL's is JSON text, and a string payload's is the string.
 - **`Deployment.ref`** is the branch or tag the deployment was made by, "if the deployment was created by ref" (D): null for one made by a SHA, and for a ref since deleted (believed). REST's `ref` is always what the request named.
@@ -217,15 +219,15 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-d
 | DP6 | When does `Deployment.state` read `SUCCESS` and not `ACTIVE`? And is `ABANDONED` counted from the last status? | `ACTIVE`; yes |
 | DP7 | Is the `inactive` status that a success brings on announced as `deployment_status`, and whose is it? | Announced; who posted the success |
 | DP8 | Does a `deployment_status` payload have `""` or nothing for a URL the status hasn't got? | Nothing |
-| DP9 | The node ID prefixes of a deployment and a status | `DE_`, `DES_` |
+| DP9 | The node ID prefix of a status (a deployment's is `DE_`, O) | `DES_` |
 | DP10 | What answers a reader who writes a deployment on a public repository, a description over 140 characters, an empty task or environment, a ref with its prefix and an abbreviated SHA? | Refused by name |
 | DP11 | Which states of a check run does a deployment read as failed, and with what word in the 409? | Every conclusion but success, skipped and neutral is `failure` |
 | DP12 | Is a deployment's description `""` or null when the request names none? | `""`, the body's default |
 | DP13 | Does `PUT` of an environment keep what its body leaves out? | No: it says the environment anew |
 | DP14 | What becomes of an environment's name patterns when its policy is no longer `custom_branch_policies`? | They go |
 | DP15 | What answers a protection the plan doesn't have, and has a private repository on Free environments at all? | Refused by name |
-| DP16 | The node ID prefixes of an environment, a protection rule and a name pattern; and is a rule's ID kept when the environment is said anew? | `EN_`, `GA_`, `GBP_`; no |
-| DP17 | Who is the creator of a job's deployment and of its statuses: who triggered the run, or `github-actions[bot]`? And which statuses does a job without protections get: `queued` too, or `in_progress` first? | To be settled before it is built |
+| DP16 | The node ID prefix of a name pattern (an environment's is `EN_` and a rule's `GA_`, O); and is a rule's ID kept when the environment is said anew? | `GBP_`; no |
+| DP17 | Does a job whose environment has no protection get a `waiting` status too? (Its deployment and statuses are by who triggered the run, and it gets `waiting`, `queued`, `in_progress` and its end: O) | To be settled before it is built |
 | DP18 | What a job says, and whether it is `failure`, when its ref may not deploy; and what a rejection leaves as the deployment's last status | To be settled before it is built |
 
 ## Sources

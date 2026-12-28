@@ -93,8 +93,11 @@ func (s *service) environment(ctx context.Context, x *exchange, v auth.Viewer, r
 
 // environmentObj is an environment as REST shows it: its protection rules
 // in the description's order, a wait timer, the reviewers and the branch
-// policy, each only if the environment has it (believed, from the example),
-// and deployment_branch_policy null where any ref may deploy.
+// policy, each only if the environment has it (believed, from the example;
+// observed for one with none and one with reviewers, whose keys are in this
+// order), and deployment_branch_policy null where any ref may deploy
+// (observed). GitHub's can_admins_bypass, which the pinned description
+// hasn't, isn't served.
 func (s *service) environmentObj(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, e prproj.Environment) (*obj, error) {
 	rule := func(n int, kind string) *obj {
 		id := e.RuleID(n)
@@ -113,8 +116,7 @@ func (s *service) environmentObj(ctx context.Context, x *exchange, v auth.Viewer
 			}
 			reviewers = append(reviewers, o)
 		}
-		rules = append(rules, newObj().set("id", e.RuleID(prproj.RuleReviewers)).set("node_id", ids.NodeInRepo(ids.DeploymentGate, r.ID, e.RuleID(prproj.RuleReviewers))).
-			set("prevent_self_review", e.PreventSelfReview).set("type", "required_reviewers").set("reviewers", reviewers))
+		rules = append(rules, rule(prproj.RuleReviewers, "required_reviewers").set("prevent_self_review", e.PreventSelfReview).set("reviewers", reviewers))
 	}
 	var policy any
 	if e.Policy != prdomain.BranchPolicyAll {
@@ -154,8 +156,7 @@ func (s *service) environmentReviewer(ctx context.Context, x *exchange, v auth.V
 }
 
 // ReposGetAllEnvironments is GET /repos/{owner}/{repo}/environments: the
-// repository's environments in the order they were made (believed), with
-// their count.
+// repository's environments by name (observed), with their count.
 func (s *service) ReposGetAllEnvironments(ctx context.Context, params oas.ReposGetAllEnvironmentsParams) (jx.Raw, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	pg, err := x.paginate(params.PerPage.Value, params.Page.Value)

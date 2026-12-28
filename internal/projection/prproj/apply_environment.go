@@ -242,8 +242,9 @@ func (e *env) environment(ctx context.Context, x environmentRow) (Environment, e
 	return out, err
 }
 
-// Environments lists a repository's environments in the order they were
-// made (believed), ties by ID.
+// Environments lists a repository's environments by name (observed on a
+// public repository, docs/public-ci.md#deployments-and-environments; that
+// case doesn't count is believed).
 func (r *Reader) Environments(ctx context.Context, v Viewer, repoID int64, page projection.PageArgs) (projection.Paged[Environment], error) {
 	none := projection.Paged[Environment]{}
 	e, err := r.checkEnv(ctx, v, repoID)
@@ -252,7 +253,7 @@ func (r *Reader) Environments(ctx context.Context, v Viewer, repoID int64, page 
 	}
 	rows, err := projection.Paginate(ctx, e.db, projection.Spec[environmentRow]{
 		Select: environmentColumns, From: `FROM environments en`, Where: []string{`en.repo_id = ?`}, Args: []any{repoID},
-		Key: `en.created_at`, ID: `en.id`, CheckKey: isTimestamp, Page: page, Scan: scanEnvironmentRow,
+		Key: `en.name_key`, ID: `en.id`, Page: page, Scan: scanEnvironmentRow,
 	})
 	if err != nil {
 		return none, fmt.Errorf("list environments: %w", err)

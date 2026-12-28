@@ -98,6 +98,26 @@ What the reduction took out isn't compared: the people, titles, messages, reposi
 | `buildkite/docs`, which has `schema.graphql`, is under the MIT licence | 061 | K8 |
 | `bk` has five GraphQL operations in files of their own: a user by email, jobs by queue and by agent, a webhook made, a user invited. It has a GraphQL client too, and its commands' code wasn't read | 063 | K6 |
 
+## Deployments and environments
+
+Looked at by hand on 2026-12-28, for [deployments](domain-deployments.md#open-questions): fifteen anonymous `GET`s of `cli/cli`, `github/docs`, `vercel/next.js`, `withastro/docs` and `actions/runner-images`. **No file was kept**, so this is weaker than the rest of the page: what was seen, and of what.
+
+| Seen | Of | Answers |
+| --- | --- | --- |
+| A repository's deployments come newest first, a deployment's statuses too, and a deployment's `updated_at` is its newest status's `created_at` | all five | The lists' order, believed until then |
+| A deployment's node ID begins `DE_`, an environment's `EN_`, a protection rule's `GA_` | `cli/cli` | DP9, DP16, but for a status's and a name pattern's |
+| `GET …/environments` lists them by name, not by when they were made | `cli/cli`: six, made from 2021 to 2026 | The order |
+| An environment's keys: `id`, `node_id`, `name`, `url`, `html_url`, `created_at`, `updated_at`, `can_admins_bypass`, `protection_rules`, `deployment_branch_policy`. One with no protection has `[]` and `null` | the same | `can_admins_bypass` isn't in the pinned description |
+| A `required_reviewers` rule's keys: `id`, `node_id`, `type`, `prevent_self_review`, `reviewers`, each reviewer a `type` and a `reviewer` | the same | The order, which the description's example has otherwise |
+| A job's deployment is made in the second its job is: `task` `deploy`, `description` null, `payload` `{}`, `ref` the branch's name, `transient_environment` and `production_environment` false, to an environment named `production` too | `cli/cli`, `github/docs` | [The design](domain-deployments.md#a-jobs-environment-the-design) |
+| Its `creator` is who triggered the run, a person or an App's bot, and its `performed_via_github_app` GitHub Actions; its statuses have the same creator and no App | `cli/cli`, `vercel/next.js` | DP17 |
+| Its statuses: `waiting`, then `queued` and `in_progress` as the job is let go and starts, then `success` or `failure`. One that waited 41 minutes for a review has `waiting` twice, in one second | `cli/cli` | DP17 |
+| A job that seems to wait for nothing has `waiting` and `queued` in the same second | `vercel/next.js` | DP17: whether its environment has a protection wasn't seen |
+| One deployment has `failure` alone, 19 seconds after it was made | `github/docs` | DP18, perhaps: why wasn't seen |
+| Each status has `description` `""`, `environment_url` `""`, and `log_url` and `target_url` the job's page, `https://github.com/{owner}/{repo}/actions/runs/{run}/job/{job}` | all three | The design |
+| `GET …/runs/{id}/approvals` after the run: `user`, `state`, `comment`, and `environments`, each with `id`, `node_id`, `name`, `url`, `html_url`, `created_at`, `updated_at`. The user was an App's bot | `cli/cli` | An App may review |
+| `GET …/runs/{id}/pending_deployments` of a run that waits for nothing is `[]` | `cli/cli` |  |
+
 ## What is left
 
 The 56th request was refused by the rate limit (066), so none followed. Something else behind the same address had used some of the hour's allowance.
