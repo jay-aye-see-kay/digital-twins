@@ -3,11 +3,11 @@ package prproj
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
-	"strconv"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"

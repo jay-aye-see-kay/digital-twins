@@ -9,7 +9,7 @@ import (
 // TestReleases: releases told to acme/api and read over GraphQL (card 360):
 // one by its tag, a draft only for who can push, the latest, the list in
 // each order, a release's assets, and each by its node ID.
-func TestReleases(t *testing.T) { //nolint:funlen // one repository's releases, read part by part
+func TestReleases(t *testing.T) { //nolint:funlen,gocognit // one repository's releases, read part by part
 	t.Parallel()
 	f := newBase(t)
 	f.append(`{"actor":"alice","type":"release_created","payload":{"repo":"acme/api","tag_name":"v1.0.0","name":"One","body":"The first."}}
@@ -58,8 +58,9 @@ func TestReleases(t *testing.T) { //nolint:funlen // one repository's releases, 
 	tags := func(login, args string) string {
 		t.Helper()
 		conn := obj(ask(login, `releases(`+args+`) { totalCount nodes { tagName } }`)["releases"])
-		var out []string
-		for _, n := range arr(conn["nodes"]) {
+		nodes := arr(conn["nodes"])
+		out := make([]string, 0, len(nodes))
+		for _, n := range nodes {
 			out = append(out, str(obj(n)["tagName"]))
 		}
 		return fmt.Sprintf("%v of %v", strings.Join(out, " "), conn["totalCount"])

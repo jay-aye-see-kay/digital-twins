@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -133,7 +134,10 @@ func gqlReleaseField(c *client, v world.Viewer, repo, field string) result {
 	return out
 }
 
-func releaseEntities() []entity {
+func releaseEntities() []entity { return slices.Concat(releaseReadEntities(), releaseAssetEntities()) }
+
+// releaseReadEntities compare a release by its ID, in the list, as the latest and by its tag.
+func releaseReadEntities() []entity {
 	return []entity{
 		{
 			name: "release", shard: shardChecks, ops: []string{"repos/get-release"},
@@ -179,6 +183,12 @@ func releaseEntities() []entity {
 				return gqlReleaseField(c, v, repo, fmt.Sprintf("release(tagName: %q)", tag))
 			},
 		},
+	}
+}
+
+// releaseAssetEntities compare a release's assets, and each by its ID.
+func releaseAssetEntities() []entity {
+	return []entity{
 		{
 			name: "release assets", shard: shardChecks, ops: []string{"repos/list-release-assets"},
 			nodeType: "ReleaseAsset", columns: assetCols, restOnly: assetOnlyREST,

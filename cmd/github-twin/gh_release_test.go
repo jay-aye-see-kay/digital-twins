@@ -57,7 +57,7 @@ func TestConsumerReleasesWithGh(t *testing.T) { //nolint:funlen // one release's
 		equal(g, "gh release view", strings.TrimSpace(out), "v1.0.0 | One | false | alice | **Full Changelog**: https://github.com/"+repo+"/commits/v1.0.0 | NOTES.txt,hello.sh")
 	}}.verify(g)
 	run("v1.1.0", "release", "view", "v1.1.0", "--json", "tagName,isDraft") // a draft, by the tag it will have
-	run("v1.0.0", "release", "view")                                         // the latest
+	run("v1.0.0", "release", "view")                                        // the latest
 
 	ghCase{args: []string{"release", "upload", "v1.0.0", file("hello.sh", "echo again\n"), "-R", repo}, fails: "asset under the same name already exists"}.verify(g)
 	run("", "release", "upload", "v1.0.0", file("hello.sh", "echo again\n"), file("sums.txt", "0\n"), "--clobber")
