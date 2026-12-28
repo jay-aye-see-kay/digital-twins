@@ -62,7 +62,7 @@ func writesScopedByHand() []scopeException {
 		}},
 		{"the header names repo alone (believed), and the twin takes public_repo too on a public repository, and asks for workflow where the release's commit changes a workflow file (documented)", []string{
 			opCreateRelease, opUpdateRelease, opDeleteRelease,
-			opUploadReleaseAsset, "repos/update-release-asset", "repos/delete-release-asset",
+			opUploadReleaseAsset, opUpdateReleaseAsset, opDeleteReleaseAsset, opGenerateReleaseNotes,
 		}},
 		{"the header is the rule, but it is checked beside admin, with admin's 403, and still asked on a private repository, whose header names nothing (captured)", []string{
 			"repos/delete",

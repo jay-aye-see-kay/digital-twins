@@ -266,7 +266,8 @@ func (s *service) releaseRefusals(x *exchange, r orgproj.Repo) refusals {
 // ReposCreateRelease is POST /repos/{owner}/{repo}/releases: 201 with the
 // release and its Location. A published one makes its tag at
 // target_commitish when the repository hasn't got it. generate_release_notes
-// and discussion_category_name aren't implemented.
+// writes its name and body (service_release_notes.go);
+// discussion_category_name isn't implemented.
 func (s *service) ReposCreateRelease(ctx context.Context, req *oas.ReposCreateReleaseReq, params oas.ReposCreateReleaseParams) (oas.ReposCreateReleaseRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	r, err := s.releaseWriteRepo(ctx, x, v, params.Owner, params.Repo)
@@ -275,9 +276,6 @@ func (s *service) ReposCreateRelease(ctx context.Context, req *oas.ReposCreateRe
 	}
 	if req.DiscussionCategoryName.Set {
 		return nil, x.notImplemented("a release with a discussion (discussion_category_name)")
-	}
-	if req.GenerateReleaseNotes.Value {
-		return nil, x.notImplemented("a release with generated notes (generate_release_notes)")
 	}
 	p := prdomain.ReleaseCreated{
 		Repo: r.FullName(), TagName: req.TagName, TargetCommitish: req.TargetCommitish.Value,
@@ -294,6 +292,22 @@ func (s *service) ReposCreateRelease(ctx context.Context, req *oas.ReposCreateRe
 	}
 	if err := s.releaseWorkflows(ctx, x, v, r, p.TargetCommitish); err != nil {
 		return nil, err
+	}
+	if req.GenerateReleaseNotes.Value {
+		// "If `name` is specified, the specified name will be used; otherwise, a
+		// name will be automatically generated. If `body` is specified, the body
+		// will be pre-pended to the automatically generated notes."
+		notes, err := s.releaseNotes(ctx, x, v, r, notesAsked{tag: p.TagName, target: p.TargetCommitish})
+		if err != nil {
+			return nil, err
+		}
+		if p.Name == nil {
+			p.Name = &notes.name
+		}
+		if p.Body != nil {
+			notes.body = *p.Body + "\n" + notes.body
+		}
+		p.Body = &notes.body
 	}
 	ev, err := s.commandEvent(x, v, p, s.releaseRefusals(x, r))
 	if err != nil {

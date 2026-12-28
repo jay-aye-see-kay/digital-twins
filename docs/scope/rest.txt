@@ -960,7 +960,7 @@ in     read   repos/get-deployment-status  GET /repos/{owner}/{repo}/deployments
 ### repos/repos
 in     write  repos/create-dispatch-event  POST /repos/{owner}/{repo}/dispatches
 
-## Milestone 10: Releases (12 in, 0 out, 1 later)
+## Milestone 10: Releases (13 in, 0 out, 0 later)
 
 ### releases/assets
 in     write  repos/delete-release-asset  DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}
@@ -972,7 +972,7 @@ in     write  repos/upload-release-asset  POST /repos/{owner}/{repo}/releases/{r
 ### releases/releases
 in     read   repos/list-releases  GET /repos/{owner}/{repo}/releases
 in     write  repos/create-release  POST /repos/{owner}/{repo}/releases
-later  write  repos/generate-release-notes  POST /repos/{owner}/{repo}/releases/generate-notes  # the generated text follows a template that GitHub's pages show by example and never give in full (docs/domain-releases.md#refused)
+in     write  repos/generate-release-notes  POST /repos/{owner}/{repo}/releases/generate-notes
 in     read   repos/get-latest-release  GET /repos/{owner}/{repo}/releases/latest
 in     read   repos/get-release-by-tag  GET /repos/{owner}/{repo}/releases/tags/{tag}
 in     write  repos/delete-release  DELETE /repos/{owner}/{repo}/releases/{release_id}

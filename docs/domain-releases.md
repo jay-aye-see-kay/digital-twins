@@ -9,6 +9,7 @@
 - **D**: GitHub's pinned descriptions in `specs/github/`, the operations' own words included.
 - **P**: a page of GitHub's documentation, read on 2026-12-27 ([sources](#sources)).
 - **C**: the source of GitHub's own CLI, `gh`, which shows what a client sends and expects. It supports a rule and never proves it.
+- **O**: observed, by anyone, on the releases of public repositories ([sources](#sources)). It supports a rule too, and is no recording.
 - **believed**: inferred, or remembered of GitHub, with nothing read that says so.
 - **(twin)**: the twin's own choice.
 
@@ -32,13 +33,13 @@ A **release** is a title and notes for a tag of a repository. It is a **draft**,
 | Field | What it is | How sure |
 | --- | --- | --- |
 | `id` | The sequence of its `release_created` | [as every ID](event-log.md#identifiers) |
-| `node_id` | `RE_` and `[0, repository, id]` | believed (RL1) |
+| `node_id` | `RE_` and `[0, repository, id]` | O: `RE_kwDODKw3uc4c8DEt` is a release of `cli/cli`, and an asset's is `RA_kwDO…` (RL1) |
 | `tag_name` | As given. A tag of the repository once the release is published | D |
 | `target_commitish` | As given, or the default branch's name as it was when none was given. It is kept when the tag was there and it wasn't used | D: "Unused if the Git tag already exists. Default: the repository's default branch"; that the default is stored by name, believed |
 | `name`, `body` | As given, `null` when not | D (both nullable) |
 | `draft`, `prerelease` | As given, `false` when not | D |
 | `author` | Who made it, a draft's too once somebody else publishes it | believed |
-| `created_at` | The committer date of the commit it is of | D: "The `created_at` attribute is the date of the commit used for the release, and not the date when the release was drafted or published" |
+| `created_at` | The committer date of the commit it is of | O: before `published_at` on every release seen, by minutes to days. D: "The `created_at` attribute is the date of the commit used for the release, and not the date when the release was drafted or published" |
 | `published_at` | When it was published, `null` for a draft | D, P: "A tag date may be different than a release date" |
 | `updated_at` | When it was last written: made, edited or published | believed (RL4) |
 | `html_url` | `https://github.com/{owner}/{repo}/releases/tag/{tag_name}`; a draft's ends in `untagged-` and twenty hex digits | believed: remembered of GitHub. The digits are the twin's, of the ID |
@@ -75,7 +76,7 @@ An **asset** is a file of a release: a binary, a checksum list. Who can push upl
 
 | Field | What it is | How sure |
 | --- | --- | --- |
-| `id`, `node_id` | The sequence of its upload; `RA_` and `[0, repository, id]` | believed (RL1) |
+| `id`, `node_id` | The sequence of its upload; `RA_` and `[0, repository, id]` | O, as a release's (RL1) |
 | `name` | The upload's `name` parameter. One a release has once: "you'll receive an error and must delete the old file" | D |
 | `label` | The upload's `label`, `null` for none or an empty one | D (nullable); C: gh sends `label=` with every upload |
 | `content_type` | The upload's `Content-Type` header, as sent | D: "Use the required `Content-Type` header to provide the media type of the asset" |
@@ -139,6 +140,46 @@ What the domain refuses, a seed's event as an API's:
 
 A story tells them with `w.Repo("acme/api").Release("v1.0.0").By("alice").Name("One").Publish()`, or `.Draft()` and later `.Publish()`, `.Edit(...)` and `.Delete()`, and an asset with `.Asset("notes.txt", "text/plain", "…")` ([your own world](your-own-world.md)).
 
+## Generated notes
+
+`repos/generate-release-notes` answers a `name` and a `body` and saves nothing (D: "are not saved anywhere"); `generate_release_notes` in a create puts them in the release, a `name` that was given in place of the generated one, a `body` that was given before the generated one and a line end (D: "pre-pended"; the line end, C: gh joins its own so). In code: [`internal/github/releasenotes`](../internal/github/releasenotes/releasenotes.go) writes the text, [service_release_notes.go](../internal/github/rest/service_release_notes.go) finds what goes in it.
+
+```markdown
+## What's Changed
+
+- Add a health check endpoint by @alice in https://github.com/acme/api/pull/1
+- Bump a dependency by @dependabot in https://github.com/acme/api/pull/5
+
+## New Contributors
+
+- @alice made their first contribution in https://github.com/acme/api/pull/1
+
+**Full Changelog**: https://github.com/acme/api/compare/v1.0.0...v1.1.0
+```
+
+| Rule | How sure |
+| --- | --- |
+| The notes are "a list of merged pull requests, a list of contributors to the release, and a link to a full changelog" | P |
+| **The layout** above: the headings, a line a pull request with its title, `@` its author and its page, a blank line between the parts | O: the notes of `actions/checkout` and `actions/setup-node`, whose releases keep them as generated. The API's line ends are taken to be `\n`: those seen were saved from the web form, with `\r\n` |
+| **The name** is the tag's | O: `v7.0.1` is both, of each release seen that kept it |
+| A bot is named without its `[bot]` | O: `by @dependabot` |
+| **The pull requests** are those merged into the repository whose merge commit the release's commit has in its history and the previous tag's hasn't, in the order they were merged | believed. O supports the order: rising numbers |
+| **The previous tag** is `previous_tag_name`, or else the tag of the published release with the latest `created_at` among those whose commit this release's has in its history | D for the parameter. The choice without it is believed: the form calls it "Previous tag: auto" and says no more (RL21) |
+| **With none before it**, every merged pull request in its history, and `**Full Changelog**: …/commits/{tag}` | believed: remembered of first releases |
+| **New Contributors** are the authors whose first merged pull request in the repository is among these, each with that one. A bot is none | O for the line; that a bot isn't counted, believed (RL21) |
+| With no pull request there is only the last line | believed |
+| `target_commitish` is the default branch when it isn't given and the tag isn't there | D says it is "required" then. C: gh sends none with `--generate-notes --notes-start-tag`, so GitHub must take that |
+
+**The configuration** (P, every option of the page): `.github/release.yml`, or `.github/release.yaml`, or the file that `configuration_file_path` names, read on the default branch (believed: the page has it made there).
+
+- `changelog.exclude.labels` and `.authors` leave a pull request out of the notes, the new contributors too (the last, believed).
+- `changelog.categories` each have a `title` and `labels`, and may `exclude` labels and authors. A pull request is under the first category that takes it, and `*` takes any: "a catch-all for pull requests that didn't match any of the previous categories". One that no category takes isn't listed (P: "`labels: '*'` is required to display a catchall category"). A category with nothing in it isn't shown (believed).
+- Each is a `### title` under `## What's Changed`, with no blank line between (believed: remembered; RL21).
+- Labels and logins are matched whatever their case, a bot with or without `[bot]` (believed).
+- A file with an option the page doesn't have, or a category without its title or labels, is refused by name: what GitHub makes of it isn't said.
+
+**Who.** Whoever can push, a token with `contents` at write (P), as a release's writes.
+
 ## Webhooks
 
 The `release` event ([family_release.go](../internal/webhook/family_release.go)), for an App with `contents` at read, a repository's own webhook and its organisation's. Each payload has the release as `repos/get-release` has it, with its assets, a draft's too; `immutable`, `discussion_url` and `reactions` are left out, as over REST. The sender is who wrote.
@@ -172,7 +213,7 @@ An edit that gives a release its first `name` or `body` is `withheld`: `from` is
 
 ## REST
 
-Twelve operations, in both API versions, whose bodies don't differ ([service_release.go](../internal/github/rest/service_release.go), [service_release_asset.go](../internal/github/rest/service_release_asset.go)):
+Thirteen operations, in both API versions, whose bodies don't differ ([service_release.go](../internal/github/rest/service_release.go), [service_release_asset.go](../internal/github/rest/service_release_asset.go)):
 
 | Operation | Answer |
 | --- | --- |
@@ -181,6 +222,7 @@ Twelve operations, in both API versions, whose bodies don't differ ([service_rel
 | `repos/create-release` | 201 with `Location`, the release's own URL (D) |
 | `repos/update-release` | 200. What the body restates as it is changes nothing and appends nothing. `"draft": false` on a draft publishes it, after the other changes: an edit, then the publishing |
 | `repos/delete-release` | 204 (D) |
+| `repos/generate-release-notes` | 200 with [the notes](#generated-notes) |
 | `repos/upload-release-asset` | `POST {upload_url}?name=…&label=…`, the file as the body and its type as `Content-Type`: 201 with the asset (D) |
 | `repos/list-release-assets` | 200, paged with `Link`, in the order they were uploaded (believed) |
 | `repos/get-release-asset` | 200, or the 302 of [a download](#downloads) |
@@ -207,7 +249,7 @@ Each answers 501 "not implemented", naming itself, and changes nothing.
 
 | What | Why |
 | --- | --- |
-| `repos/generate-release-notes`, and `generate_release_notes` in a create | The text follows a template that the page on generated notes shows by example and never gives in full, with a configuration file's categories. No invented text |
+| Generated notes by a configuration file the twin can't read as the page has it; a `previous_tag_name` that is no tag of a commit; a `configuration_file_path` that names no file; notes without a `tag_name`; the previous tag, found by the twin, in a repository with more than 100 releases | The answers aren't said (RL21) |
 | `discussion_category_name` | Discussions aren't modelled |
 | `"draft": true` for a published release | D has it ("`true` makes the release a draft") and the `unpublished` webhook; what the release then reads as, and what becomes of its tag, isn't said (RL5) |
 | Deleting the tag of a published release, by the API or by `git push` | What the release becomes isn't said (RL6) |
@@ -251,6 +293,7 @@ Each answers 501 "not implemented", naming itself, and changes nothing.
 | RL18 | An asset's address on github.com for a private repository and for a draft, with a token and without; the link's host, lifetime, `Content-Type` and `Content-Disposition`; whether the API ever streams (a 200) | 404 as nobody, refused with a credential; five minutes, `application/octet-stream`, an attachment; never | Follow each without redirects |
 | RL19 | An asset's `updated_at`, the order of a release's assets, `label` set to `""`, whether uploading to a published release tells a webhook | Its last rename; by ID; `null`; none | Each |
 | RL20 | `changes` of an edit that gives a first name or body, or changes `prerelease` or `target_commitish` alone; the order of a publishing's deliveries; a `ReleaseEvent`'s actions | Withheld; `edited` with empty `changes`; as [above](#webhooks); `published` | A webhook on everything, and the feed, through steps 1, 2 and 4 |
+| RL21 | Generated notes: the line ends, the previous tag when none is named (prereleases, drafts, a tag with no release), which pull requests and in which order, whether a bot is a new contributor and whether an excluded pull request makes one, the layout under categories, a pull request no category takes, a bad configuration file, the ref the file is read at | As [generated notes](#generated-notes) says | `generate-notes` in a repository with merged pull requests, labels, a bot's pull request and a `release.yml`, each way |
 
 The capture is [a backlog card](../tasks/backlog/capture-releases.md).
 
@@ -267,5 +310,7 @@ GitHub's pages, read 2026-12-27:
 - [Events that trigger workflows: release](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release)
 
 - [REST API endpoints for release assets](https://docs.github.com/en/rest/releases/assets)
+
+Observed on 2026-12-27, through GitHub's public API with no credential: the releases of `cli/cli`, `actions/checkout`, `actions/setup-node` and `softprops/action-gh-release` (their node IDs, `created_at` beside `published_at`, the generated notes that the middle two keep).
 
 `gh`'s source, `pkg/cmd/release` of `cli/cli` at its trunk on the same day: `create/create.go`, `create/http.go`, `shared/fetch.go`, `shared/upload.go`, `download/download.go`, `delete/delete.go`.

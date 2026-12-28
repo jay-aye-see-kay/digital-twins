@@ -909,6 +909,10 @@ type ReposDeleteWebhookRes interface {
 	reposDeleteWebhookRes()
 }
 
+type ReposGenerateReleaseNotesRes interface {
+	reposGenerateReleaseNotesRes()
+}
+
 type ReposGetAccessRestrictionsRes interface {
 	reposGetAccessRestrictionsRes()
 }

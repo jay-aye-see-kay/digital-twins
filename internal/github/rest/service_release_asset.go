@@ -27,6 +27,8 @@ import (
 const (
 	opGetReleaseAsset    = "repos/get-release-asset"
 	opUploadReleaseAsset = "repos/upload-release-asset"
+	opUpdateReleaseAsset = "repos/update-release-asset"
+	opDeleteReleaseAsset = "repos/delete-release-asset"
 	mediaOctetStream     = "application/octet-stream"
 	resourceReleaseAsset = "ReleaseAsset"
 	// assetState is the state of every asset here: an upload is whole or

@@ -31,3 +31,7 @@ repos/get-release-asset    | repo | - | contents=read or public
 repos/upload-release-asset | repo | - | contents=write | allowed | release_asset_uploaded
 repos/update-release-asset | repo | - | contents=write | allowed | release_asset_edited
 repos/delete-release-asset | repo | - | contents=write | allowed | release_asset_deleted
+
+# Generated notes (card 361): a POST that appends nothing. Its page asks a
+# token for contents at write.
+repos/generate-release-notes | repo | - | contents=write | allowed | none
