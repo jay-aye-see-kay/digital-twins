@@ -52,7 +52,7 @@ A **release** is a title and notes for a tag of a repository. It is a **draft**,
 
 ### The tag
 
-**Publishing makes the tag** when the repository hasn't got it: a lightweight tag, `refs/tags/{tag_name}`, at the target (D: "the commitish value that determines where the Git tag is created from"; that it is lightweight, believed). It is a ref like any other from then on: a clone has it, the [git REST API](domain-git.md#refs) and GraphQL read it, and it is made **as a push of that tag by whoever published**, so it is announced by the [`push` and `create` webhooks](webhooks.md) and starts the workflows that a pushed tag starts ([Actions](actions.md#what-a-workflow-file-starts)). A [ruleset](rulesets.md#tags) that keeps the publisher from making the tag refuses the release.
+**Publishing makes the tag** when the repository hasn't got it: a lightweight tag, `refs/tags/{tag_name}`, at the target (D: "the commitish value that determines where the Git tag is created from"; that it is lightweight, believed). It is a ref like any other from then on: a clone has it, the [git REST API](domain-git.md#refs) and GraphQL read it, and it is made **as a push of that tag by whoever published**, so it is announced by the [`push` and `create` webhooks](#webhooks) and starts the workflows that a pushed tag starts ([Actions](actions.md#what-a-workflow-file-starts)). A [ruleset](rulesets.md#tags) that keeps the publisher from making the tag refuses the release.
 
 - **A tag that is there is used as it is**, and nothing is made.
 - **A draft has no tag**, so the same `tag_name` can be pushed as a tag while the draft waits, and publishing then uses that tag.
@@ -91,7 +91,7 @@ An **asset** is a file of a release: a binary, a checksum list. Who can push upl
 
 **Names.** GitHub "renames asset filenames that have special characters, non-alphanumeric characters, and leading or trailing periods" (D), to what it doesn't say. A name of letters, digits, `.`, `_` and `-` that neither starts nor ends with a period is kept; any other is refused by name (RL16).
 
-**Deleting a release deletes its assets** (believed). No webhook event is an asset's (P: the list has none).
+**Deleting a release deletes its assets** (believed). No webhook event is an asset's (P: the list has none; whether an upload makes a release `edited` is RL19).
 
 ### Downloads
 
@@ -138,6 +138,25 @@ What the domain refuses, a seed's event as an API's:
 | `ErrReleaseTag`, `ErrReleaseLatest`, `ErrRefConflict`, `ErrReleaseAsset`, `ErrReleaseUnmodelled`, a ruleset | [below](#refused) | 501, by name |
 
 A story tells them with `w.Repo("acme/api").Release("v1.0.0").By("alice").Name("One").Publish()`, or `.Draft()` and later `.Publish()`, `.Edit(...)` and `.Delete()`, and an asset with `.Asset("notes.txt", "text/plain", "…")` ([your own world](your-own-world.md)).
+
+## Webhooks
+
+The `release` event ([family_release.go](../internal/webhook/family_release.go)), for an App with `contents` at read, a repository's own webhook and its organisation's. Each payload has the release as `repos/get-release` has it, with its assets, a draft's too; `immutable`, `discussion_url` and `reactions` are left out, as over REST. The sender is who wrote.
+
+| What happens | Deliveries, in this order | How sure |
+| --- | --- | --- |
+| A release is made published | `push` and `create` of its tag if it made one, then `created`, `published`, `released` | P: `created` is "A draft was saved, or a release or pre-release was published without previously being saved as a draft", `published` "A release, pre-release, or draft of a release was published", `released` "A release was published, or a pre-release was changed to a release". The order, and the tag's first, believed |
+| A prerelease is made published | The same, with `prereleased` in place of `released` | P: "A release was created and identified as a pre-release" |
+| A draft is made | `created` | P |
+| A draft is published | The tag's, then `published`, and `released` unless it is a prerelease | P: "The `prereleased` type will not trigger for pre-releases published from draft releases, but the `published` type will trigger" (of workflows; believed of webhooks) |
+| A release is edited, a draft too | `edited`, with `changes`: `name`, `body` and `tag_name` each with its old value as `from`, of what changed, and `make_latest` with `to` for an edit that said so | D for the shape; that an edit of `prerelease` or `target_commitish` alone is `edited` with nothing in `changes`, believed |
+| A prerelease is made a release | `edited`, then `released` | P |
+| A release is deleted | `deleted`, with the release as it was | P |
+| A published release is made a draft | `unpublished` on GitHub. Never here: [refused](#refused) | P |
+
+An edit that gives a release its first `name` or `body` is `withheld`: `from` is a string, and what it says of none isn't documented (RL20). **The [events feed](events-feed.md)** has a `ReleaseEvent` for each `published` (believed: from memory of GitHub's page on event types, which gives that action alone).
+
+**Actions.** A workflow on `push` with `tags` is started by the tag that a release makes. One `on: release` is [the Actions domain's](actions.md#other-events) to start, from these same events.
 
 ## Who sees what
 
@@ -231,6 +250,7 @@ Each answers 501 "not implemented", naming itself, and changes nothing.
 | RL17 | What counts as a download: the API's redirect, the address's, the bytes; a `HEAD`, a `Range`; and when the count shows | The bytes sent, at once | Download each way, reading the asset between |
 | RL18 | An asset's address on github.com for a private repository and for a draft, with a token and without; the link's host, lifetime, `Content-Type` and `Content-Disposition`; whether the API ever streams (a 200) | 404 as nobody, refused with a credential; five minutes, `application/octet-stream`, an attachment; never | Follow each without redirects |
 | RL19 | An asset's `updated_at`, the order of a release's assets, `label` set to `""`, whether uploading to a published release tells a webhook | Its last rename; by ID; `null`; none | Each |
+| RL20 | `changes` of an edit that gives a first name or body, or changes `prerelease` or `target_commitish` alone; the order of a publishing's deliveries; a `ReleaseEvent`'s actions | Withheld; `edited` with empty `changes`; as [above](#webhooks); `published` | A webhook on everything, and the feed, through steps 1, 2 and 4 |
 
 The capture is [a backlog card](../tasks/backlog/capture-releases.md).
 
@@ -244,6 +264,7 @@ GitHub's pages, read 2026-12-27:
 - [Automatically generated release notes](https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes)
 - [Linking to releases](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
 - [Webhook events and payloads: release](https://docs.github.com/en/webhooks/webhook-events-and-payloads#release)
+- [Events that trigger workflows: release](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release)
 
 - [REST API endpoints for release assets](https://docs.github.com/en/rest/releases/assets)
 
