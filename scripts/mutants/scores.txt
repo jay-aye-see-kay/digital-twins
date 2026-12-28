@@ -1,8 +1,8 @@
 Agreement mutation scores, written by mise run mutants (scripts/mutants, docs/mutation.md). Don't edit by hand.
 
-The exhaustive matrix is 634518 cells. Requests after a change, by tier (the base world, 113094, runs whole in every tier):
-  exhaustive 1611510, verify 449342, check at seed 1 81209
-After a change check compares verify's cells but the 161828 of 194736 whose read traces held, of which the canary compares 5034 at seed 1.
+The exhaustive matrix is 719952 cells. Requests after a change, by tier (the base world, 119230, runs whole in every tier):
+  exhaustive 1828671, verify 528828, check at seed 1 89633
+After a change check compares verify's cells but the 191689 of 227222 whose read traces held, of which the canary compares 5984 at seed 1.
 
 ran: the packages that a mutant ran on, all of them or the one shard that settles its scores: a cell fails there that every tier compares, at every seed. The failing cells and the notes are of what ran.
 
@@ -10,25 +10,25 @@ Killed of 30 realistic: exhaustive 27, verify 27, check at seed 1 27, check over
 Killed of 3 adversarial: exhaustive 3, verify 2, check at seed 1 2, check over 200 seeds 2.0 expected
 
 mutant                            class        exhaustive  verify  check s=1  check 200 seeds  ran      failing cells
-rest-archived-false               rest         K           K       K          100.0%           teams    UnderChange:10 UnderChange:11; 3 viewer kinds
-rest-archived-readers             rest         K           K       K          100.0%           teams    UnderChange:10 UnderChange:11; app installation, member with maintain
-rest-fork-false                   rest         K           K       K          100.0%           org      UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11; member with a public membership
+rest-archived-false               rest         K           K       K          100.0%           teams    UnderChange:10 UnderChange:11 UnderChange:12; 3 viewer kinds
+rest-archived-readers             rest         K           K       K          100.0%           teams    UnderChange:10 UnderChange:11 UnderChange:12; app installation, member with maintain
+rest-fork-false                   rest         K           K       K          100.0%           org      UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; member with a public membership
 rest-link-last                    rest         K           K       K          100.0%           teams    base world
 rest-merge-methods-admin          rest         K           K       K          100.0%           org      base world
 rest-needs-push-readers           rest         -           -       -            0.0%           all      none
-rest-org-location                 rest         K           K       K          100.0%           org      UnderChange:07 UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11; 12 viewer kinds
+rest-org-location                 rest         K           K       K          100.0%           org      UnderChange:07 UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; 12 viewer kinds
 rest-page-offset                  rest         K           K       K          100.0%           teams    base world
 rest-permissions-maintain         rest         K           K       K          100.0%           stars    base world
-rest-pr-maintainer                rest         K           K       K          100.0%           pull     UnderChange:09 UnderChange:10 UnderChange:11; member with a public membership
+rest-pr-maintainer                rest         K           K       K          100.0%           pull     UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; member with a public membership
 rest-pr-updated                   rest         K           K       K          100.0%           pull     base world
 rest-private-readers              rest         K           K       K          100.0%           teams    base world
 rest-review-association           rest         K           K       K          100.0%           reviews  base world
-gql-archived-false                graphql      K           K       K          100.0%           teams    UnderChange:10 UnderChange:11; 3 viewer kinds
-gql-archived-readers              graphql      K           K       K          100.0%           teams    UnderChange:10 UnderChange:11; app installation
+gql-archived-false                graphql      K           K       K          100.0%           teams    UnderChange:10 UnderChange:11 UnderChange:12; 3 viewer kinds
+gql-archived-readers              graphql      K           K       K          100.0%           teams    UnderChange:10 UnderChange:11 UnderChange:12; app installation
 gql-association                   graphql      K           K       K          100.0%           pull     base world
 gql-can-administer-write          graphql      K           K       K          100.0%           teams    base world
-gql-cross-repo-private            graphql      K           K       K          100.0%           pull     UnderChange:09 UnderChange:10 UnderChange:11; member with a public membership
-gql-fork-false                    graphql      K           K       K          100.0%           org      UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11; member with a public membership
+gql-cross-repo-private            graphql      K           K       K          100.0%           pull     UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; member with a public membership
+gql-fork-false                    graphql      K           K       K          100.0%           org      UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; member with a public membership
 gql-org-updated                   graphql      K           K       K          100.0%           org      base world
 gql-pageinfo-stop                 graphql      K           K       K          100.0%           teams    base world
 gql-permission-write-read         graphql      K           K       K          100.0%           teams    base world
@@ -40,9 +40,9 @@ proj-viewer-repos-pending         proj-rest    K           K       K          10
 proj-fork-count-public            proj-shared  -           -       -            0.0%           all      none
 proj-shared-private-fork          proj-shared  -           -       -            0.0%           all      none
 proj-tiebreak-asc                 proj-shared  K           K       K          100.0%           org      base world
-adv-gql-location-members          adversarial  K           K       K          100.0%           org      UnderChange:07 UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11; 6 viewer kinds
-adv-rest-location-members         adversarial  K           K       K          100.0%           org      UnderChange:07 UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11; 6 viewer kinds
-adv-rest-private-filter-archived  adversarial  K           -       -            0.0%           all      UnderChange:10 UnderChange:11; 4 viewer kinds
+adv-gql-location-members          adversarial  K           K       K          100.0%           org      UnderChange:07 UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; 6 viewer kinds
+adv-rest-location-members         adversarial  K           K       K          100.0%           org      UnderChange:07 UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; 6 viewer kinds
+adv-rest-private-filter-archived  adversarial  K           -       -            0.0%           all      UnderChange:10 UnderChange:11 UnderChange:12; 4 viewer kinds
 
 Notes:
   rest-merge-methods-admin: a permission threshold one level too high: fields hidden from writers.
