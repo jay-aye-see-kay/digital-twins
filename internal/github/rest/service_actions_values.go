@@ -109,6 +109,44 @@ func actionsPage[T any](x *exchange, all []T, perPage, page oas.OptString, def, 
 	return all[min(args.Offset, len(all)):min(args.Offset+args.Size, len(all))], optLink(x.link(path, p, len(all))), nil
 }
 
+// actionsList is a page of variables or secrets as their answers have them, each made
+// by shown, with the links of the whole list.
+func actionsList[T any, P interface {
+	*T
+	coder
+}](x *exchange, all []orgproj.ActionsEntry, perPage, pageNo oas.OptString, def, most int64, path string, shown func(orgproj.ActionsEntry) *obj) ([]T, oas.OptString, error) {
+	page, link, err := actionsPage(x, all, perPage, pageNo, def, most, path)
+	if err != nil {
+		return nil, link, err
+	}
+	objs := make([]*obj, len(page))
+	for i, e := range page {
+		objs[i] = shown(e)
+	}
+	list, err := decodeAll[T, P](objs)
+	return list, link, err
+}
+
+// orgActionsList is a page of an organisation's variables or secrets for an owner, with
+// how many there are and the links of the whole list.
+func orgActionsList[T any, P interface {
+	*T
+	coder
+}](ctx context.Context, s *service, org string, kind orgproj.ActionsKind, perPage, pageNo oas.OptString, def, most int64, shown func(*exchange, orgproj.Org, orgproj.ActionsEntry) *obj) ([]T, int, oas.OptString, error) {
+	x := exchangeFrom(ctx)
+	o, err := s.actionsOrg(ctx, x, org)
+	if err != nil {
+		return nil, 0, oas.OptString{}, err
+	}
+	all, err := s.reader.OrgActionsValues(ctx, kind, o.ID)
+	if err != nil {
+		return nil, 0, oas.OptString{}, fmt.Errorf("%ss: %w", kind, err)
+	}
+	list, link, err := actionsList[T, P](x, all, perPage, pageNo, def, most, fmt.Sprintf("/organizations/%d/actions/%ss", o.ID, kind),
+		func(e orgproj.ActionsEntry) *obj { return shown(x, o, e) })
+	return list, len(all), link, err
+}
+
 // actionsValueOf answers a read of one that isn't there: the 404.
 func actionsValueOf(x *exchange, e orgproj.ActionsEntry, err error) (orgproj.ActionsEntry, error) {
 	if errors.Is(err, orgproj.ErrNotFound) {

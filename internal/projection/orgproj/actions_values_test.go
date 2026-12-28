@@ -11,7 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
-// actionsValueSteps are story's variables of Actions (card 379): a repository's, and an
+// actionsValueSteps are story's variables and secrets of Actions (cards 379 and 381): a repository's, and an
 // organisation's of each visibility, selected for one repository and then another, renamed,
 // and deleted.
 func actionsValueSteps() []step {
@@ -31,10 +31,21 @@ func actionsValueSteps() []step {
 		{"alice", orgdomain.ActionsVariableUpdated{Repo: "acme/api", Name: "REGION", Value: new("us")}},
 		{"alice", orgdomain.ActionsVariableDeleted{Repo: "acme/api", Name: "REGION"}},
 		{"alice", orgdomain.ActionsVariableDeleted{Org: "acme", Name: "everywhere"}},
+		{"alice", orgdomain.ActionsSecretSet{Repo: "acme/api", Name: "deploy_key", Value: "hunter2"}},
+		{"alice", orgdomain.ActionsSecretSet{Repo: "acme/api", Name: "DEPLOY_KEY", Sealed: true}},
+		{"alice", orgdomain.ActionsSecretSet{Org: "acme", Name: "NPM_TOKEN", Value: "npm_1", Visibility: orgdomain.ActionsVisibilitySelected, SelectedRepositories: []string{"acme/api"}}},
+		{"alice", orgdomain.ActionsSecretRepositoryAdded{Org: "acme", Name: "npm_token", Repo: "acme/web"}},
+		{"alice", orgdomain.ActionsSecretRepositoryRemoved{Org: "acme", Name: "NPM_TOKEN", Repo: "acme/api"}},
+		{"alice", orgdomain.ActionsSecretRepositoriesSet{Org: "acme", Name: "NPM_TOKEN", Repositories: []string{"acme/api", "acme/web"}}},
+		{"alice", orgdomain.ActionsSecretSet{Org: "acme", Name: "NPM_TOKEN", Value: "npm_2", Visibility: orgdomain.ActionsVisibilitySelected}},
+		{"alice", orgdomain.ActionsSecretSet{Org: "acme", Name: "DEPLOY_KEY", Value: "the organisation's", Visibility: orgdomain.ActionsVisibilityAll}},
+		{"alice", orgdomain.ActionsSecretSet{Org: "acme", Name: "NPM_TOKEN", Value: "npm_3", Visibility: orgdomain.ActionsVisibilityPrivate}},
+		{"alice", orgdomain.ActionsSecretDeleted{Repo: "acme/api", Name: "deploy_key"}},
+		{"alice", orgdomain.ActionsSecretDeleted{Org: "acme", Name: "NPM_TOKEN"}},
 	}
 }
 
-// TestActionsValuesAgreeWithOrgdomain: what a repository's workflows have of variables is
+// TestActionsValuesAgreeWithOrgdomain: what a repository's workflows have of variables and of secrets is
 // the same by the domain's index and by the projection, after every event of the story:
 // the visibilities, the Free plan, a repository's own before its organisation's, and
 // repositories that come and go.
@@ -66,9 +77,19 @@ func TestActionsValuesAgreeWithOrgdomain(t *testing.T) {
 				t.Fatalf("step %d (%T): %s has %v by the projection, %v by the domain", i+1, s.p, repo, got, want)
 			}
 			seen += len(got)
+			secrets, err := rd.ActionsFor(ctx, orgproj.ActionsSecrets, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := w.org.ActionsSecrets(repo); !slices.EqualFunc(secrets, want, func(g orgproj.ActionsEntry, w orgdomain.ActionsValue) bool {
+				return g.Name == w.Name && g.Value == w.Value && g.Sealed == w.Sealed
+			}) {
+				t.Fatalf("step %d (%T): %s has the secrets %v by the projection, %v by the domain", i+1, s.p, repo, secrets, want)
+			}
+			seen += len(secrets)
 		}
 	}
-	if seen < 20 {
+	if seen < 40 {
 		t.Errorf("the story gave its repositories %d variables in all: too few to tell the two apart", seen)
 	}
 }

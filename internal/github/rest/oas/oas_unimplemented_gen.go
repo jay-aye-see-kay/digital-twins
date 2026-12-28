@@ -14,6 +14,26 @@ type UnimplementedHandler struct{}
 
 var _ Handler = UnimplementedHandler{}
 
+// ActionsAddSelectedRepoToOrgSecret implements actions/add-selected-repo-to-org-secret operation.
+//
+// Adds a repository to an organization secret when the `visibility` for repository access is set to
+// `selected`. For more information about setting the visibility, see
+// [Create orupdate an organization secret].
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+// scope to use this endpoint.
+//
+// PUT /orgs/{org}/actions/secrets/{secret_name}/repositories/{repository_id}
+//
+// [Create orupdate an organization secret]: https://docs.github.com/rest/actions/secrets#create-or-update-an-organization-secret
+func (UnimplementedHandler) ActionsAddSelectedRepoToOrgSecret(ctx context.Context, params ActionsAddSelectedRepoToOrgSecretParams) (r ActionsAddSelectedRepoToOrgSecretRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ActionsAddSelectedRepoToOrgVariable implements actions/add-selected-repo-to-org-variable operation.
 //
 // Adds a repository to an organization variable that is available to selected repositories.
@@ -40,6 +60,44 @@ func (UnimplementedHandler) ActionsAddSelectedRepoToOrgVariable(ctx context.Cont
 //
 // POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel
 func (UnimplementedHandler) ActionsCancelWorkflowRun(ctx context.Context, params ActionsCancelWorkflowRunParams) (r ActionsCancelWorkflowRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsCreateOrUpdateOrgSecret implements actions/create-or-update-org-secret operation.
+//
+// Creates or updates an organization secret with an encrypted value. Encrypt your secret using
+// [LibSodium]. For more information, see "[Encrypting secrets for the REST API]."
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+// to use this endpoint.
+//
+// PUT /orgs/{org}/actions/secrets/{secret_name}
+//
+// [LibSodium]: https://libsodium.gitbook.io/doc/bindings_for_other_languages
+// [Encrypting secrets for the REST API]: https://docs.github.com/rest/guides/encrypting-secrets-for-the-rest-api
+func (UnimplementedHandler) ActionsCreateOrUpdateOrgSecret(ctx context.Context, req *ActionsCreateOrUpdateOrgSecretReq, params ActionsCreateOrUpdateOrgSecretParams) (r ActionsCreateOrUpdateOrgSecretRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsCreateOrUpdateRepoSecret implements actions/create-or-update-repo-secret operation.
+//
+// Creates or updates a repository secret with an encrypted value. Encrypt your secret using
+// [LibSodium]. For more information, see "[Encrypting secrets for the REST API]."
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/actions/secrets/{secret_name}
+//
+// [LibSodium]: https://libsodium.gitbook.io/doc/bindings_for_other_languages
+// [Encrypting secrets for the REST API]: https://docs.github.com/rest/guides/encrypting-secrets-for-the-rest-api
+func (UnimplementedHandler) ActionsCreateOrUpdateRepoSecret(ctx context.Context, req *ActionsCreateOrUpdateRepoSecretReq, params ActionsCreateOrUpdateRepoSecretParams) (r ActionsCreateOrUpdateRepoSecretRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -102,6 +160,22 @@ func (UnimplementedHandler) ActionsDeleteArtifact(ctx context.Context, params Ac
 	return ht.ErrNotImplemented
 }
 
+// ActionsDeleteOrgSecret implements actions/delete-org-secret operation.
+//
+// Deletes a secret in an organization using the secret name.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+// to use this endpoint.
+//
+// DELETE /orgs/{org}/actions/secrets/{secret_name}
+func (UnimplementedHandler) ActionsDeleteOrgSecret(ctx context.Context, params ActionsDeleteOrgSecretParams) error {
+	return ht.ErrNotImplemented
+}
+
 // ActionsDeleteOrgVariable implements actions/delete-org-variable operation.
 //
 // Deletes an organization variable using the variable name.
@@ -115,6 +189,20 @@ func (UnimplementedHandler) ActionsDeleteArtifact(ctx context.Context, params Ac
 //
 // DELETE /orgs/{org}/actions/variables/{name}
 func (UnimplementedHandler) ActionsDeleteOrgVariable(ctx context.Context, params ActionsDeleteOrgVariableParams) error {
+	return ht.ErrNotImplemented
+}
+
+// ActionsDeleteRepoSecret implements actions/delete-repo-secret operation.
+//
+// Deletes a secret in a repository using the secret name.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// DELETE /repos/{owner}/{repo}/actions/secrets/{secret_name}
+func (UnimplementedHandler) ActionsDeleteRepoSecret(ctx context.Context, params ActionsDeleteRepoSecretParams) error {
 	return ht.ErrNotImplemented
 }
 
@@ -358,6 +446,39 @@ func (UnimplementedHandler) ActionsGetJobForWorkflowRun(ctx context.Context, par
 	return r, ht.ErrNotImplemented
 }
 
+// ActionsGetOrgPublicKey implements actions/get-org-public-key operation.
+//
+// Gets your public key, which you need to encrypt secrets. You need to encrypt a secret before you can
+// create or update secrets.
+//
+// The authenticated user must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+// to use this endpoint.
+//
+// GET /orgs/{org}/actions/secrets/public-key
+func (UnimplementedHandler) ActionsGetOrgPublicKey(ctx context.Context, params ActionsGetOrgPublicKeyParams) (r *ActionsPublicKey, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsGetOrgSecret implements actions/get-org-secret operation.
+//
+// Gets a single organization secret without revealing its encrypted value.
+//
+// The authenticated user must have collaborator access to a repository to create, update, or read
+// secrets
+//
+// OAuth tokens and personal access tokens (classic) need the`admin:org` scope to use this endpoint. If
+// the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope
+// to use this endpoint.
+//
+// GET /orgs/{org}/actions/secrets/{secret_name}
+func (UnimplementedHandler) ActionsGetOrgSecret(ctx context.Context, params ActionsGetOrgSecretParams) (r *OrganizationActionsSecret, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ActionsGetOrgVariable implements actions/get-org-variable operation.
 //
 // Gets a specific variable in an organization.
@@ -371,6 +492,34 @@ func (UnimplementedHandler) ActionsGetJobForWorkflowRun(ctx context.Context, par
 //
 // GET /orgs/{org}/actions/variables/{name}
 func (UnimplementedHandler) ActionsGetOrgVariable(ctx context.Context, params ActionsGetOrgVariableParams) (r *OrganizationActionsVariable, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsGetRepoPublicKey implements actions/get-repo-public-key operation.
+//
+// Gets your public key, which you need to encrypt secrets. You need to encrypt a secret before you can
+// create or update secrets.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+// scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/secrets/public-key
+func (UnimplementedHandler) ActionsGetRepoPublicKey(ctx context.Context, params ActionsGetRepoPublicKeyParams) (r *ActionsPublicKey, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsGetRepoSecret implements actions/get-repo-secret operation.
+//
+// Gets a single repository secret without revealing its encrypted value.
+//
+// The authenticated user must have collaborator access to the repository to use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/secrets/{secret_name}
+func (UnimplementedHandler) ActionsGetRepoSecret(ctx context.Context, params ActionsGetRepoSecretParams) (r *ActionsSecret, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -515,6 +664,21 @@ func (UnimplementedHandler) ActionsListJobsForWorkflowRunAttempt(ctx context.Con
 	return r, ht.ErrNotImplemented
 }
 
+// ActionsListOrgSecrets implements actions/list-org-secrets operation.
+//
+// Lists all secrets available in an organization without revealing their encrypted values.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint. If the repository is private, the `repo` scope is also required.
+//
+// GET /orgs/{org}/actions/secrets
+func (UnimplementedHandler) ActionsListOrgSecrets(ctx context.Context, params ActionsListOrgSecretsParams) (r *ActionsListOrgSecretsOKHeaders, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ActionsListOrgVariables implements actions/list-org-variables operation.
 //
 // Lists all organization variables.
@@ -530,6 +694,20 @@ func (UnimplementedHandler) ActionsListOrgVariables(ctx context.Context, params 
 	return r, ht.ErrNotImplemented
 }
 
+// ActionsListRepoOrganizationSecrets implements actions/list-repo-organization-secrets operation.
+//
+// Lists all organization secrets shared with a repository without revealing their encrypted values.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/organization-secrets
+func (UnimplementedHandler) ActionsListRepoOrganizationSecrets(ctx context.Context, params ActionsListRepoOrganizationSecretsParams) (r *ActionsListRepoOrganizationSecretsOKHeaders, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ActionsListRepoOrganizationVariables implements actions/list-repo-organization-variables operation.
 //
 // Lists all organization variables shared with a repository.
@@ -541,6 +719,20 @@ func (UnimplementedHandler) ActionsListOrgVariables(ctx context.Context, params 
 //
 // GET /repos/{owner}/{repo}/actions/organization-variables
 func (UnimplementedHandler) ActionsListRepoOrganizationVariables(ctx context.Context, params ActionsListRepoOrganizationVariablesParams) (r *ActionsListRepoOrganizationVariablesOKHeaders, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsListRepoSecrets implements actions/list-repo-secrets operation.
+//
+// Lists all secrets available in a repository without revealing their encrypted values.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/secrets
+func (UnimplementedHandler) ActionsListRepoSecrets(ctx context.Context, params ActionsListRepoSecretsParams) (r *ActionsListRepoSecretsOKHeaders, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -569,6 +761,22 @@ func (UnimplementedHandler) ActionsListRepoVariables(ctx context.Context, params
 //
 // GET /repos/{owner}/{repo}/actions/workflows
 func (UnimplementedHandler) ActionsListRepoWorkflows(ctx context.Context, params ActionsListRepoWorkflowsParams) (r *ActionsListRepoWorkflowsOKHeaders, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsListSelectedReposForOrgSecret implements actions/list-selected-repos-for-org-secret operation.
+//
+// Lists all repositories that have been selected when the `visibility` for repository access to a
+// secret is set to `selected`.
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint. If the repository is private, the `repo` scope is also required.
+//
+// GET /orgs/{org}/actions/secrets/{secret_name}/repositories
+func (UnimplementedHandler) ActionsListSelectedReposForOrgSecret(ctx context.Context, params ActionsListSelectedReposForOrgSecretParams) (r *ActionsListSelectedReposForOrgSecretOK, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -677,6 +885,24 @@ func (UnimplementedHandler) ActionsReRunWorkflowFailedJobs(ctx context.Context, 
 	return ht.ErrNotImplemented
 }
 
+// ActionsRemoveSelectedRepoFromOrgSecret implements actions/remove-selected-repo-from-org-secret operation.
+//
+// Removes a repository from an organization secret when the `visibility` for repository access is set
+// to `selected`. The visibility is set when you [Createor update an organization secret].
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint. If the repository is private, the `repo` scope is also required.
+//
+// DELETE /orgs/{org}/actions/secrets/{secret_name}/repositories/{repository_id}
+//
+// [Createor update an organization secret]: https://docs.github.com/rest/actions/secrets#create-or-update-an-organization-secret
+func (UnimplementedHandler) ActionsRemoveSelectedRepoFromOrgSecret(ctx context.Context, params ActionsRemoveSelectedRepoFromOrgSecretParams) (r ActionsRemoveSelectedRepoFromOrgSecretRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ActionsRemoveSelectedRepoFromOrgVariable implements actions/remove-selected-repo-from-org-variable operation.
 //
 // Removes a repository from an organization variable that is available to selected repositories.
@@ -723,6 +949,24 @@ func (UnimplementedHandler) ActionsSetGithubActionsDefaultWorkflowPermissionsOrg
 // [Setting the permissions of the GITHUB_TOKEN for your repository]: https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#setting-the-permissions-of-the-github_token-for-your-repository
 func (UnimplementedHandler) ActionsSetGithubActionsDefaultWorkflowPermissionsRepository(ctx context.Context, req *ActionsSetDefaultWorkflowPermissions, params ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryParams) (r ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes, _ error) {
 	return r, ht.ErrNotImplemented
+}
+
+// ActionsSetSelectedReposForOrgSecret implements actions/set-selected-repos-for-org-secret operation.
+//
+// Replaces all repositories for an organization secret when the `visibility` for repository access is
+// set to `selected`. The visibility is set when you [Createor update an organization secret].
+//
+// Authenticated users must have collaborator access to a repository to create, update, or read
+// secrets.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint. If the repository is private, the `repo` scope is also required.
+//
+// PUT /orgs/{org}/actions/secrets/{secret_name}/repositories
+//
+// [Createor update an organization secret]: https://docs.github.com/rest/actions/secrets#create-or-update-an-organization-secret
+func (UnimplementedHandler) ActionsSetSelectedReposForOrgSecret(ctx context.Context, req *ActionsSetSelectedReposForOrgSecretReq, params ActionsSetSelectedReposForOrgSecretParams) error {
+	return ht.ErrNotImplemented
 }
 
 // ActionsSetSelectedReposForOrgVariable implements actions/set-selected-repos-for-org-variable operation.

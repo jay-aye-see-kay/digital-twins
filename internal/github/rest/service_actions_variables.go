@@ -77,16 +77,7 @@ func (s *service) ActionsListRepoVariables(ctx context.Context, p oas.ActionsLis
 }
 
 func repoVariables(x *exchange, all []orgproj.ActionsEntry, perPage, pageNo oas.OptString, path string) ([]oas.ActionsVariable, oas.OptString, error) {
-	page, link, err := actionsPage(x, all, perPage, pageNo, actionsPerPage, actionsMaxPerPage, path)
-	if err != nil {
-		return nil, link, err
-	}
-	objs := make([]*obj, len(page))
-	for i, e := range page {
-		objs[i] = variableObj(e)
-	}
-	list, err := decodeAll[oas.ActionsVariable](objs)
-	return list, link, err
+	return actionsList[oas.ActionsVariable](x, all, perPage, pageNo, actionsPerPage, actionsMaxPerPage, path, variableObj)
 }
 
 // ActionsListRepoOrganizationVariables is GET
@@ -195,28 +186,11 @@ func (s *service) ActionsDeleteRepoVariable(ctx context.Context, p oas.ActionsDe
 
 // ActionsListOrgVariables is GET /orgs/{org}/actions/variables.
 func (s *service) ActionsListOrgVariables(ctx context.Context, p oas.ActionsListOrgVariablesParams) (*oas.ActionsListOrgVariablesOKHeaders, error) {
-	x := exchangeFrom(ctx)
-	o, err := s.actionsOrg(ctx, x, p.Org)
+	list, total, link, err := orgActionsList[oas.OrganizationActionsVariable](ctx, s, p.Org, orgproj.ActionsVariables, p.PerPage, p.Page, actionsPerPage, actionsMaxPerPage, (*exchange).orgVariableObj)
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.OrgActionsValues(ctx, orgproj.ActionsVariables, o.ID)
-	if err != nil {
-		return nil, fmt.Errorf("variables: %w", err)
-	}
-	page, link, err := actionsPage(x, all, p.PerPage, p.Page, actionsPerPage, actionsMaxPerPage, fmt.Sprintf("/organizations/%d/actions/variables", o.ID))
-	if err != nil {
-		return nil, err
-	}
-	objs := make([]*obj, len(page))
-	for i, e := range page {
-		objs[i] = x.orgVariableObj(o, e)
-	}
-	list, err := decodeAll[oas.OrganizationActionsVariable](objs)
-	if err != nil {
-		return nil, err
-	}
-	return &oas.ActionsListOrgVariablesOKHeaders{Link: link, Response: oas.ActionsListOrgVariablesOK{TotalCount: len(all), Variables: list}}, nil
+	return &oas.ActionsListOrgVariablesOKHeaders{Link: link, Response: oas.ActionsListOrgVariablesOK{TotalCount: total, Variables: list}}, nil
 }
 
 func (s *service) orgVariable(ctx context.Context, x *exchange, o orgproj.Org, name string) (orgproj.ActionsEntry, error) {

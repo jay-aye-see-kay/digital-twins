@@ -1,6 +1,6 @@
 # Actions configuration
 
-> What a backend, `gh` and Terraform read and write of GitHub Actions' configuration on the GitHub twin: configuration variables so far, and the `vars` context that workflows read them by. Nothing of it is captured: each rule says what it rests on.
+> What a backend, `gh` and Terraform read and write of GitHub Actions' configuration on the GitHub twin: configuration variables, the `vars` context that workflows read them by, and secrets, sealed for a key of the twin's. Nothing of it is captured: each rule says what it rests on.
 
 It is beside [GitHub Actions](actions.md), which has runs, jobs and workflow files, and uses its labels: **D** for GitHub's pinned descriptions, **P** for a page of its documentation, read on the day [the sources](#sources) give, **believed** for what is inferred, **remembered** for words from memory, and **(twin)** for the twin's own choice ([how sure a rule is](labels.md)). An open question is **V*n***, [at the end](#open-questions). GraphQL has none of this (D).
 
@@ -67,6 +67,45 @@ A run that [the twin starts](actions.md#what-the-twin-knows-of-a-run) is planned
 
 A run that [somebody tells](actions.md#causes) with its plan has no use for them: its plan says what its jobs are.
 
+## Secrets
+
+Built: the 15 operations of a repository's and an organisation's secrets, over REST in both versions ([`service_actions_secrets.go`](../internal/github/rest/service_actions_secrets.go), [`events_actions_secret.go`](../internal/eventlog/orgdomain/events_actions_secret.go), [`sealedbox`](../internal/github/sealedbox/sealedbox.go)). An environment's wait for environments. Dependabot's, Codespaces' and agents' secrets are other categories, and not built.
+
+They are [variables](#variables) in their names, their upper case, the 48 KB, the visibilities, the Free plan, precedence, who may and what each is answered, with `secrets` and `organization_secrets` for an App (D) and `Secret names …` in the words. What differs:
+
+| Rule | How sure |
+| --- | --- |
+| **No answer has a value**: a secret is its name, `created_at` and `updated_at`, and an organisation's its visibility | D |
+| A repository has at most 100 secrets, an organisation 1,000 | P. Past them: refused by name (V1) |
+| `PUT` makes one, 201 `{}`, or gives one that is there a new value, 204 | D. `created_at` stays and `updated_at` moves (believed) |
+| The value is sent sealed: libsodium's sealed box for the public key that `…/secrets/public-key` gives, in base64, with that key's `key_id` | P ("Encrypting secrets for the REST API"), D |
+| **The key is a real Curve25519 key**, one for each repository and each organisation, of the twin's seed and its ID: the same for as long as the twin has its seed. `key_id` is a number as a text, made of the key | (twin). GitHub's keys and when they change aren't documented |
+| A repository's key is for "anyone with read access to the repository", with `repo` if it is private; an organisation's for an owner | P; nobody gets a 401 (believed) |
+| A `key_id` that isn't the key's is a 422 | Believed; the words are the twin's (V11) |
+| `encrypted_value` that isn't base64 is a 422 | D, its pattern; the words believed |
+| **What doesn't open with the key is taken all the same**, and is a secret that nobody can read | Believed (V10): "encrypted before reaching GitHub", which "is then able to decrypt it so that it can be injected into the workflow runtime" (P) says when it is opened, and not that it is checked |
+| A secret that is empty is refused by name | (twin): gh refuses to send one (V12) |
+| An organisation's `PUT` with `selected` and no `selected_repository_ids` keeps the repositories that it has | Believed (V13) |
+| The lists are by name, 30 to a page and 100 at most | D for the page; the order P for what a workflow reads ("sorted alphabetically by secret name"), believed for the list |
+| Listing the selected repositories of one that isn't `selected` is a 409, as setting them and adding or removing one are | D for the three; D has no 409 for the list, which a variable's has (believed, V14) |
+
+**The twin opens what it is sent, at once**, and keeps the value, where GitHub keeps it sealed until a job reads it (twin). That is for [a runner](#what-a-job-has), and nothing else reads it. So an event has the value, as a seed's author writes it: `{"actor":"alice","type":"actions_secret_set","payload":{"repo":"acme/api","name":"DEPLOY_KEY","value":"hunter2"}}`, or `"sealed": true` in its place for one that didn't open. The log is a fixture and its secrets are made up, [as its tokens are](server.md#tokens): **a secret of a real service doesn't belong in a twin**. A saved log has the same secrets under another seed, where the key is another.
+
+**In a seed**, beside `actions_secret_set` (with `visibility` and `selected_repositories` for an organisation's): `actions_secret_deleted`, `actions_secret_repositories_set`, `actions_secret_repository_added` and `_removed`.
+
+## What a job has
+
+For whoever [hands a job to a runner](actions.md#handing-a-job-to-a-runner), the domain says what a repository's workflows have, its organisation's under its own, by name: `orgdomain.Domain.ActionsVariables` and `ActionsSecrets`, and the projection the same (`orgproj.Reader.ActionsFor`), held together by a test after every event of a story.
+
+| Rule | How sure |
+| --- | --- |
+| A secret that isn't set is an empty text | P ("the return value of an expression referencing the secret … will be an empty string") |
+| A run for a fork's pull request has no secrets but `GITHUB_TOKEN`; it has the variables | P ("secrets are not passed to the runner when a workflow is triggered from a forked repository"). Whose run it is is the hand-off's to ask |
+| A secret that nobody can read is told as such (`Sealed`), never as an empty text | (twin): what a job reads of one on GitHub isn't known (V10) |
+| Of an organisation's secrets, a workflow has the first 100 by name | P. Not built: the twin gives all |
+| Variables of over 256 KB together are cut off by name | P. Not built: the twin gives all |
+| Hiding a secret in a log as `***` is the runner's work | [As a token's](actions.md#job-tokens) |
+
 ## Open questions
 
 Until one is settled, the last column holds. [The capture](../tasks/backlog/capture-actions-config.md) has a step for each.
@@ -82,9 +121,15 @@ Until one is settled, the last column holds. [The capture](../tasks/backlog/capt
 | V7 | What is answered to `selected_repository_ids` with `all` or `private`, to a repository of another owner, and what a change of visibility does to the selected ones | By name; forgotten |
 | V8 | What do a reader of a repository, a member who isn't an owner and nobody get: 403, 404 or 401, and in which words? | As the table |
 | V9 | In what order does `toJSON(vars)` have the variables, and does a re-run, or a job that starts after a variable was changed, read the new value? | By name; neither does |
+| V10 | Is a secret checked as it is sent: what is answered to base64 that isn't a sealed box for the key, and what does a job read of it? | Taken; nobody can read it |
+| V11 | What is answered to a `key_id` that isn't the key's? When does a key change? | 422, in the twin's words; never |
+| V12 | Is an empty secret taken? | Refused by name |
+| V13 | Does an organisation's `PUT` with `selected` and no `selected_repository_ids` keep the repositories, or select none? | It keeps them |
+| V14 | What does `GET …/secrets/{name}/repositories` answer for one that isn't `selected`? | 409 |
 
 ## Sources
 
-- **D**: `specs/github/`, both REST versions: the operations of `actions/variables`, their parameters and schemas.
+- **D**: `specs/github/`, both REST versions: the operations of `actions/variables` and `actions/secrets`, their parameters and schemas, and `app-permissions`.
 - **P**, read 2026-12-28, under `docs.github.com/en`: `actions/reference/workflows-and-actions/variables` (naming conventions, precedence, limits), `actions/how-tos/write-workflows/choose-what-workflows-do/use-variables` (who may, the Free plan, an unset variable), `rest/actions/variables` (each operation's scopes), `rest/authentication/permissions-required-for-github-apps` ("Variables").
+- **P**, read 2026-12-28, for secrets: `actions/reference/security/secrets` (names, limits, precedence), `actions/concepts/security/secrets` (sealed boxes, and when GitHub opens one), `actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets` (forks, a secret that isn't set), `rest/actions/secrets` (each operation), `rest/guides/encrypting-secrets-for-the-rest-api`.
 - gh's source: `pkg/cmd/variable/set/http.go` of `cli/cli` at `v2.106.0`, from memory of it: a 409 on `POST` is followed by a `PATCH`.

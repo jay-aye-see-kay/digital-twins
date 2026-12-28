@@ -1,10 +1,13 @@
 package agreement
 
 import (
+	"bytes"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/sealedbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -244,6 +247,68 @@ func TestVariablesReadBack(t *testing.T) {
 		send(http.MethodDelete, org+"/"+name, "", http.StatusNoContent)
 		if n := num(obj(w.cl.get(owner, org).body)["total_count"]); n != 0 {
 			t.Errorf("%s: %v variables of the organisation after the deletion", version, n)
+		}
+	}
+}
+
+// TestSecretsReadBack (card 381): the secrets of a repository and of an organisation,
+// sealed for the key that the API gives, each write followed by the read that shows it, in
+// each REST version. GraphQL has none of it.
+func TestSecretsReadBack(t *testing.T) { //nolint:funlen // every write of a secret, and the read after it
+	t.Parallel()
+	w := newActionsWriter(t)
+	w.en.appendEvents(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-secrets","login":"owen","scopes":["admin:org","repo"]}}`)
+	owner := world.Viewer{Kind: "an owner with admin:org", Login: world.Owner, Token: "owen-secrets"}
+	repoID := num(obj(w.cl.get(owner, "/repos/"+world.RepoAPI).body)["id"])
+	sealed := func(under, value, more string) string {
+		t.Helper()
+		got := obj(w.cl.get(owner, under+"/public-key").body)
+		key, err := sealedbox.ForPublic(fmt.Sprint(got["key"]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		box, err := key.Seal([]byte(value), bytes.NewReader(make([]byte, 32)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf(`{"encrypted_value":%q,"key_id":%q%s}`, base64.StdEncoding.EncodeToString(box), fmt.Sprint(got["key_id"]), more)
+	}
+	for i, version := range []string{"2022-11-28", "2026-03-10"} {
+		name := fmt.Sprintf("TOKEN_%d", i)
+		send := func(method, path, body string, status int) {
+			t.Helper()
+			if r := w.cl.send(method, path, owner.Token, version, body); r.status != status {
+				t.Fatalf("%s %s: %d %s", method, path, r.status, r.raw)
+			}
+		}
+		count := func(path string) float64 { return num(obj(w.cl.get(owner, path).body)["total_count"]) }
+		repo, org := "/repos/"+world.RepoAPI+"/actions/secrets", "/orgs/"+world.Org+"/actions/secrets"
+		send(http.MethodPut, repo+"/"+name, sealed(repo, "one", ""), http.StatusCreated)
+		send(http.MethodPut, repo+"/"+name, sealed(repo, "two", ""), http.StatusNoContent)
+		if got := obj(w.cl.get(owner, repo+"/"+name).body); got["name"] != name || got["value"] != nil || count(repo) != 1 {
+			t.Errorf("%s: the repository's secret reads %v", version, got)
+		}
+		send(http.MethodDelete, repo+"/"+name, "", http.StatusNoContent)
+		if n := count(repo); n != 0 {
+			t.Errorf("%s: %v secrets after the deletion", version, n)
+		}
+		send(http.MethodPut, org+"/"+name, sealed(org, "one", `,"visibility":"selected"`), http.StatusCreated)
+		send(http.MethodPut, fmt.Sprintf("%s/%s/repositories/%.0f", org, name, repoID), "", http.StatusNoContent)
+		shared := "/repos/" + world.RepoAPI + "/actions/organization-secrets"
+		if count(org+"/"+name+"/repositories") != 1 || count(shared) != 1 {
+			t.Errorf("%s: %v repositories selected, and the repository reads %v", version, count(org+"/"+name+"/repositories"), count(shared))
+		}
+		send(http.MethodDelete, fmt.Sprintf("%s/%s/repositories/%.0f", org, name, repoID), "", http.StatusNoContent)
+		if count(org+"/"+name+"/repositories") != 0 || count(shared) != 0 {
+			t.Errorf("%s: %v repositories selected after the removal, and the repository reads %v", version, count(org+"/"+name+"/repositories"), count(shared))
+		}
+		send(http.MethodPut, org+"/"+name+"/repositories", fmt.Sprintf(`{"selected_repository_ids":[%.0f]}`, repoID), http.StatusNoContent)
+		if n := count(org + "/" + name + "/repositories"); n != 1 {
+			t.Errorf("%s: %v repositories selected after the set", version, n)
+		}
+		send(http.MethodDelete, org+"/"+name, "", http.StatusNoContent)
+		if n := count(org); n != 0 {
+			t.Errorf("%s: %v secrets of the organisation after the deletion", version, n)
 		}
 	}
 }

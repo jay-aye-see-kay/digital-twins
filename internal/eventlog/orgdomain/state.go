@@ -325,6 +325,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		tokenPayloads(),
 		workflowPermissionsPayloads(),
 		actionsVariablePayloads(),
+		actionsSecretPayloads(),
 		teamPayloads(),
 		blockPayloads(),
 		socialPayloads(),

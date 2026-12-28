@@ -355,6 +355,11 @@ func actionsConfiguration(do func(string, eventlog.Payload), repo string) {
 	do("alice", orgdomain.ActionsVariableRepositoryRemoved{Org: "acme", Name: "TIER", Repo: repo})
 	do("alice", orgdomain.ActionsVariableUpdated{Org: "acme", Name: "TIER", Value: new("2")})
 	do("alice", orgdomain.ActionsVariableDeleted{Org: "acme", Name: "TIER"})
+	do("alice", orgdomain.ActionsSecretSet{Org: "acme", Name: "NPM_TOKEN", Value: "npm_1", Visibility: orgdomain.ActionsVisibilitySelected})
+	do("alice", orgdomain.ActionsSecretRepositoryAdded{Org: "acme", Name: "NPM_TOKEN", Repo: repo})
+	do("alice", orgdomain.ActionsSecretRepositoryRemoved{Org: "acme", Name: "NPM_TOKEN", Repo: repo})
+	do("alice", orgdomain.ActionsSecretRepositoriesSet{Org: "acme", Name: "NPM_TOKEN", Repositories: []string{repo}})
+	do("alice", orgdomain.ActionsSecretDeleted{Org: "acme", Name: "NPM_TOKEN"})
 }
 
 func gitsPushes() *story.World {

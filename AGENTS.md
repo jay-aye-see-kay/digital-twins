@@ -170,7 +170,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [domain-git](docs/domain-git.md): objects, refs, commits, contents
 - [domain-checks](docs/domain-checks.md): statuses, check runs, suites, rollup
 - [actions](docs/actions.md): workflow runs, jobs and workflow files: what is built, and the design of the rest
-- [actions-config](docs/actions-config.md): Actions' configuration over REST: variables
+- [actions-config](docs/actions-config.md): Actions' configuration over REST: variables, the `vars` context, secrets
 - [actions-runner](docs/actions-runner.md): who runs a job's steps: the decision, and the runner beside the twin
 - [buildkite](docs/buildkite.md): a second twin, of Buildkite: what is built, and the design of the rest
 - [npm](docs/npm.md): a third twin, of npm's own registry: what is built, and the design of the rest

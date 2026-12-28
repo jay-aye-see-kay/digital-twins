@@ -391,6 +391,16 @@ func (*Accepted) appsRedeliverWebhookDeliveryRes()  {}
 func (*Accepted) orgsRedeliverWebhookDeliveryRes()  {}
 func (*Accepted) reposRedeliverWebhookDeliveryRes() {}
 
+// ActionsAddSelectedRepoToOrgSecretConflict is response for ActionsAddSelectedRepoToOrgSecret operation.
+type ActionsAddSelectedRepoToOrgSecretConflict struct{}
+
+func (*ActionsAddSelectedRepoToOrgSecretConflict) actionsAddSelectedRepoToOrgSecretRes() {}
+
+// ActionsAddSelectedRepoToOrgSecretNoContent is response for ActionsAddSelectedRepoToOrgSecret operation.
+type ActionsAddSelectedRepoToOrgSecretNoContent struct{}
+
+func (*ActionsAddSelectedRepoToOrgSecretNoContent) actionsAddSelectedRepoToOrgSecretRes() {}
+
 // ActionsAddSelectedRepoToOrgVariableConflict is response for ActionsAddSelectedRepoToOrgVariable operation.
 type ActionsAddSelectedRepoToOrgVariableConflict struct{}
 
@@ -402,6 +412,161 @@ type ActionsAddSelectedRepoToOrgVariableNoContent struct{}
 func (*ActionsAddSelectedRepoToOrgVariableNoContent) actionsAddSelectedRepoToOrgVariableRes() {}
 
 type ActionsCanApprovePullRequestReviews bool
+
+// ActionsCreateOrUpdateOrgSecretNoContent is response for ActionsCreateOrUpdateOrgSecret operation.
+type ActionsCreateOrUpdateOrgSecretNoContent struct{}
+
+func (*ActionsCreateOrUpdateOrgSecretNoContent) actionsCreateOrUpdateOrgSecretRes() {}
+
+type ActionsCreateOrUpdateOrgSecretReq struct {
+	// Value for your secret, encrypted with [LibSodium] using the public key retrieved from the
+	// [Get an organization public key] endpoint.
+	//
+	// [LibSodium]: https://libsodium.gitbook.io/doc/bindings_for_other_languages
+	// [Get an organization public key]: https://docs.github.com/rest/actions/secrets#get-an-organization-public-key
+	EncryptedValue string `json:"encrypted_value"`
+	// ID of the key you used to encrypt the secret.
+	KeyID string `json:"key_id"`
+	// Which type of organization repositories have access to the organization secret. `selected` means
+	// only the repositories specified by `selected_repository_ids` can access the secret.
+	Visibility ActionsCreateOrUpdateOrgSecretReqVisibility `json:"visibility"`
+	// An array of repository ids that can access the organization secret. You can only provide a list of
+	// repository ids when the `visibility` is set to `selected`. You can manage the list of selected
+	// repositories using the [List selected repositories for an organization secret],
+	// [Set selected repositories for an organization secret], and
+	// [Remove selected repository from an organization secret] endpoints.
+	//
+	// [List selected repositories for an organization secret]: https://docs.github.com/rest/actions/secrets#list-selected-repositories-for-an-organization-secret
+	// [Set selected repositories for an organization secret]: https://docs.github.com/rest/actions/secrets#set-selected-repositories-for-an-organization-secret
+	// [Remove selected repository from an organization secret]: https://docs.github.com/rest/actions/secrets#remove-selected-repository-from-an-organization-secret
+	SelectedRepositoryIds []int `json:"selected_repository_ids"`
+}
+
+// GetEncryptedValue returns the value of EncryptedValue.
+func (s *ActionsCreateOrUpdateOrgSecretReq) GetEncryptedValue() string {
+	return s.EncryptedValue
+}
+
+// GetKeyID returns the value of KeyID.
+func (s *ActionsCreateOrUpdateOrgSecretReq) GetKeyID() string {
+	return s.KeyID
+}
+
+// GetVisibility returns the value of Visibility.
+func (s *ActionsCreateOrUpdateOrgSecretReq) GetVisibility() ActionsCreateOrUpdateOrgSecretReqVisibility {
+	return s.Visibility
+}
+
+// GetSelectedRepositoryIds returns the value of SelectedRepositoryIds.
+func (s *ActionsCreateOrUpdateOrgSecretReq) GetSelectedRepositoryIds() []int {
+	return s.SelectedRepositoryIds
+}
+
+// SetEncryptedValue sets the value of EncryptedValue.
+func (s *ActionsCreateOrUpdateOrgSecretReq) SetEncryptedValue(val string) {
+	s.EncryptedValue = val
+}
+
+// SetKeyID sets the value of KeyID.
+func (s *ActionsCreateOrUpdateOrgSecretReq) SetKeyID(val string) {
+	s.KeyID = val
+}
+
+// SetVisibility sets the value of Visibility.
+func (s *ActionsCreateOrUpdateOrgSecretReq) SetVisibility(val ActionsCreateOrUpdateOrgSecretReqVisibility) {
+	s.Visibility = val
+}
+
+// SetSelectedRepositoryIds sets the value of SelectedRepositoryIds.
+func (s *ActionsCreateOrUpdateOrgSecretReq) SetSelectedRepositoryIds(val []int) {
+	s.SelectedRepositoryIds = val
+}
+
+// Which type of organization repositories have access to the organization secret. `selected` means
+// only the repositories specified by `selected_repository_ids` can access the secret.
+type ActionsCreateOrUpdateOrgSecretReqVisibility string
+
+const (
+	ActionsCreateOrUpdateOrgSecretReqVisibilityAll      ActionsCreateOrUpdateOrgSecretReqVisibility = "all"
+	ActionsCreateOrUpdateOrgSecretReqVisibilityPrivate  ActionsCreateOrUpdateOrgSecretReqVisibility = "private"
+	ActionsCreateOrUpdateOrgSecretReqVisibilitySelected ActionsCreateOrUpdateOrgSecretReqVisibility = "selected"
+)
+
+// AllValues returns all ActionsCreateOrUpdateOrgSecretReqVisibility values.
+func (ActionsCreateOrUpdateOrgSecretReqVisibility) AllValues() []ActionsCreateOrUpdateOrgSecretReqVisibility {
+	return []ActionsCreateOrUpdateOrgSecretReqVisibility{
+		ActionsCreateOrUpdateOrgSecretReqVisibilityAll,
+		ActionsCreateOrUpdateOrgSecretReqVisibilityPrivate,
+		ActionsCreateOrUpdateOrgSecretReqVisibilitySelected,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ActionsCreateOrUpdateOrgSecretReqVisibility) MarshalText() ([]byte, error) {
+	switch s {
+	case ActionsCreateOrUpdateOrgSecretReqVisibilityAll:
+		return []byte(s), nil
+	case ActionsCreateOrUpdateOrgSecretReqVisibilityPrivate:
+		return []byte(s), nil
+	case ActionsCreateOrUpdateOrgSecretReqVisibilitySelected:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ActionsCreateOrUpdateOrgSecretReqVisibility) UnmarshalText(data []byte) error {
+	switch ActionsCreateOrUpdateOrgSecretReqVisibility(data) {
+	case ActionsCreateOrUpdateOrgSecretReqVisibilityAll:
+		*s = ActionsCreateOrUpdateOrgSecretReqVisibilityAll
+		return nil
+	case ActionsCreateOrUpdateOrgSecretReqVisibilityPrivate:
+		*s = ActionsCreateOrUpdateOrgSecretReqVisibilityPrivate
+		return nil
+	case ActionsCreateOrUpdateOrgSecretReqVisibilitySelected:
+		*s = ActionsCreateOrUpdateOrgSecretReqVisibilitySelected
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// ActionsCreateOrUpdateRepoSecretNoContent is response for ActionsCreateOrUpdateRepoSecret operation.
+type ActionsCreateOrUpdateRepoSecretNoContent struct{}
+
+func (*ActionsCreateOrUpdateRepoSecretNoContent) actionsCreateOrUpdateRepoSecretRes() {}
+
+type ActionsCreateOrUpdateRepoSecretReq struct {
+	// Value for your secret, encrypted with [LibSodium] using the public key retrieved from the
+	// [Get a repository public key] endpoint.
+	//
+	// [LibSodium]: https://libsodium.gitbook.io/doc/bindings_for_other_languages
+	// [Get a repository public key]: https://docs.github.com/rest/actions/secrets#get-a-repository-public-key
+	EncryptedValue string `json:"encrypted_value"`
+	// ID of the key you used to encrypt the secret.
+	KeyID string `json:"key_id"`
+}
+
+// GetEncryptedValue returns the value of EncryptedValue.
+func (s *ActionsCreateOrUpdateRepoSecretReq) GetEncryptedValue() string {
+	return s.EncryptedValue
+}
+
+// GetKeyID returns the value of KeyID.
+func (s *ActionsCreateOrUpdateRepoSecretReq) GetKeyID() string {
+	return s.KeyID
+}
+
+// SetEncryptedValue sets the value of EncryptedValue.
+func (s *ActionsCreateOrUpdateRepoSecretReq) SetEncryptedValue(val string) {
+	s.EncryptedValue = val
+}
+
+// SetKeyID sets the value of KeyID.
+func (s *ActionsCreateOrUpdateRepoSecretReq) SetKeyID(val string) {
+	s.KeyID = val
+}
 
 type ActionsCreateOrgVariableReq struct {
 	// The name of the variable.
@@ -584,8 +749,14 @@ func (s *ActionsDefaultWorkflowPermissions) UnmarshalText(data []byte) error {
 // ActionsDeleteArtifactNoContent is response for ActionsDeleteArtifact operation.
 type ActionsDeleteArtifactNoContent struct{}
 
+// ActionsDeleteOrgSecretNoContent is response for ActionsDeleteOrgSecret operation.
+type ActionsDeleteOrgSecretNoContent struct{}
+
 // ActionsDeleteOrgVariableNoContent is response for ActionsDeleteOrgVariable operation.
 type ActionsDeleteOrgVariableNoContent struct{}
+
+// ActionsDeleteRepoSecretNoContent is response for ActionsDeleteRepoSecret operation.
+type ActionsDeleteRepoSecretNoContent struct{}
 
 // ActionsDeleteRepoVariableNoContent is response for ActionsDeleteRepoVariable operation.
 type ActionsDeleteRepoVariableNoContent struct{}
@@ -870,6 +1041,57 @@ func (s *ActionsListJobsForWorkflowRunOKHeaders) SetResponse(val ActionsListJobs
 	s.Response = val
 }
 
+type ActionsListOrgSecretsOK struct {
+	TotalCount int                         `json:"total_count"`
+	Secrets    []OrganizationActionsSecret `json:"secrets"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListOrgSecretsOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetSecrets returns the value of Secrets.
+func (s *ActionsListOrgSecretsOK) GetSecrets() []OrganizationActionsSecret {
+	return s.Secrets
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListOrgSecretsOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetSecrets sets the value of Secrets.
+func (s *ActionsListOrgSecretsOK) SetSecrets(val []OrganizationActionsSecret) {
+	s.Secrets = val
+}
+
+// ActionsListOrgSecretsOKHeaders wraps ActionsListOrgSecretsOK with response headers.
+type ActionsListOrgSecretsOKHeaders struct {
+	Link     OptString
+	Response ActionsListOrgSecretsOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListOrgSecretsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListOrgSecretsOKHeaders) GetResponse() ActionsListOrgSecretsOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListOrgSecretsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListOrgSecretsOKHeaders) SetResponse(val ActionsListOrgSecretsOK) {
+	s.Response = val
+}
+
 type ActionsListOrgVariablesOK struct {
 	TotalCount int                           `json:"total_count"`
 	Variables  []OrganizationActionsVariable `json:"variables"`
@@ -921,6 +1143,57 @@ func (s *ActionsListOrgVariablesOKHeaders) SetResponse(val ActionsListOrgVariabl
 	s.Response = val
 }
 
+type ActionsListRepoOrganizationSecretsOK struct {
+	TotalCount int             `json:"total_count"`
+	Secrets    []ActionsSecret `json:"secrets"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListRepoOrganizationSecretsOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetSecrets returns the value of Secrets.
+func (s *ActionsListRepoOrganizationSecretsOK) GetSecrets() []ActionsSecret {
+	return s.Secrets
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListRepoOrganizationSecretsOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetSecrets sets the value of Secrets.
+func (s *ActionsListRepoOrganizationSecretsOK) SetSecrets(val []ActionsSecret) {
+	s.Secrets = val
+}
+
+// ActionsListRepoOrganizationSecretsOKHeaders wraps ActionsListRepoOrganizationSecretsOK with response headers.
+type ActionsListRepoOrganizationSecretsOKHeaders struct {
+	Link     OptString
+	Response ActionsListRepoOrganizationSecretsOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListRepoOrganizationSecretsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListRepoOrganizationSecretsOKHeaders) GetResponse() ActionsListRepoOrganizationSecretsOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListRepoOrganizationSecretsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListRepoOrganizationSecretsOKHeaders) SetResponse(val ActionsListRepoOrganizationSecretsOK) {
+	s.Response = val
+}
+
 type ActionsListRepoOrganizationVariablesOK struct {
 	TotalCount int               `json:"total_count"`
 	Variables  []ActionsVariable `json:"variables"`
@@ -969,6 +1242,57 @@ func (s *ActionsListRepoOrganizationVariablesOKHeaders) SetLink(val OptString) {
 
 // SetResponse sets the value of Response.
 func (s *ActionsListRepoOrganizationVariablesOKHeaders) SetResponse(val ActionsListRepoOrganizationVariablesOK) {
+	s.Response = val
+}
+
+type ActionsListRepoSecretsOK struct {
+	TotalCount int             `json:"total_count"`
+	Secrets    []ActionsSecret `json:"secrets"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListRepoSecretsOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetSecrets returns the value of Secrets.
+func (s *ActionsListRepoSecretsOK) GetSecrets() []ActionsSecret {
+	return s.Secrets
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListRepoSecretsOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetSecrets sets the value of Secrets.
+func (s *ActionsListRepoSecretsOK) SetSecrets(val []ActionsSecret) {
+	s.Secrets = val
+}
+
+// ActionsListRepoSecretsOKHeaders wraps ActionsListRepoSecretsOK with response headers.
+type ActionsListRepoSecretsOKHeaders struct {
+	Link     OptString
+	Response ActionsListRepoSecretsOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListRepoSecretsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListRepoSecretsOKHeaders) GetResponse() ActionsListRepoSecretsOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListRepoSecretsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListRepoSecretsOKHeaders) SetResponse(val ActionsListRepoSecretsOK) {
 	s.Response = val
 }
 
@@ -1072,6 +1396,31 @@ func (s *ActionsListRepoWorkflowsOKHeaders) SetLink(val OptString) {
 // SetResponse sets the value of Response.
 func (s *ActionsListRepoWorkflowsOKHeaders) SetResponse(val ActionsListRepoWorkflowsOK) {
 	s.Response = val
+}
+
+type ActionsListSelectedReposForOrgSecretOK struct {
+	TotalCount   int                 `json:"total_count"`
+	Repositories []MinimalRepository `json:"repositories"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListSelectedReposForOrgSecretOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetRepositories returns the value of Repositories.
+func (s *ActionsListSelectedReposForOrgSecretOK) GetRepositories() []MinimalRepository {
+	return s.Repositories
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListSelectedReposForOrgSecretOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetRepositories sets the value of Repositories.
+func (s *ActionsListSelectedReposForOrgSecretOK) SetRepositories(val []MinimalRepository) {
+	s.Repositories = val
 }
 
 // ActionsListSelectedReposForOrgVariableConflict is response for ActionsListSelectedReposForOrgVariable operation.
@@ -1261,6 +1610,35 @@ func (s *ActionsListWorkflowRunsOKHeaders) SetResponse(val ActionsListWorkflowRu
 	s.Response = val
 }
 
+// The public key used for setting Actions Secrets.
+// Ref: #/components/schemas/actions-public-key
+type ActionsPublicKey struct {
+	// The identifier for the key.
+	KeyID string `json:"key_id"`
+	// The Base64 encoded public key.
+	Key string `json:"key"`
+}
+
+// GetKeyID returns the value of KeyID.
+func (s *ActionsPublicKey) GetKeyID() string {
+	return s.KeyID
+}
+
+// GetKey returns the value of Key.
+func (s *ActionsPublicKey) GetKey() string {
+	return s.Key
+}
+
+// SetKeyID sets the value of KeyID.
+func (s *ActionsPublicKey) SetKeyID(val string) {
+	s.KeyID = val
+}
+
+// SetKey sets the value of Key.
+func (s *ActionsPublicKey) SetKey(val string) {
+	s.Key = val
+}
+
 type ActionsReRunJobForWorkflowRunReq struct {
 	// Whether to enable debug logging for the re-run.
 	EnableDebugLogging OptBool `json:"enable_debug_logging"`
@@ -1318,6 +1696,16 @@ func (s *ActionsReRunWorkflowReq) SetEnableDebugLogging(val OptBool) {
 	s.EnableDebugLogging = val
 }
 
+// ActionsRemoveSelectedRepoFromOrgSecretConflict is response for ActionsRemoveSelectedRepoFromOrgSecret operation.
+type ActionsRemoveSelectedRepoFromOrgSecretConflict struct{}
+
+func (*ActionsRemoveSelectedRepoFromOrgSecretConflict) actionsRemoveSelectedRepoFromOrgSecretRes() {}
+
+// ActionsRemoveSelectedRepoFromOrgSecretNoContent is response for ActionsRemoveSelectedRepoFromOrgSecret operation.
+type ActionsRemoveSelectedRepoFromOrgSecretNoContent struct{}
+
+func (*ActionsRemoveSelectedRepoFromOrgSecretNoContent) actionsRemoveSelectedRepoFromOrgSecretRes() {}
+
 // ActionsRemoveSelectedRepoFromOrgVariableConflict is response for ActionsRemoveSelectedRepoFromOrgVariable operation.
 type ActionsRemoveSelectedRepoFromOrgVariableConflict struct{}
 
@@ -1328,6 +1716,45 @@ func (*ActionsRemoveSelectedRepoFromOrgVariableConflict) actionsRemoveSelectedRe
 type ActionsRemoveSelectedRepoFromOrgVariableNoContent struct{}
 
 func (*ActionsRemoveSelectedRepoFromOrgVariableNoContent) actionsRemoveSelectedRepoFromOrgVariableRes() {
+}
+
+// Set secrets for GitHub Actions.
+// Ref: #/components/schemas/actions-secret
+type ActionsSecret struct {
+	// The name of the secret.
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// GetName returns the value of Name.
+func (s *ActionsSecret) GetName() string {
+	return s.Name
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *ActionsSecret) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *ActionsSecret) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// SetName sets the value of Name.
+func (s *ActionsSecret) SetName(val string) {
+	s.Name = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *ActionsSecret) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *ActionsSecret) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
 }
 
 // Ref: #/components/schemas/actions-set-default-workflow-permissions
@@ -1369,6 +1796,30 @@ func (*ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryConflict) acti
 type ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryNoContent struct{}
 
 func (*ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryNoContent) actionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes() {
+}
+
+// ActionsSetSelectedReposForOrgSecretNoContent is response for ActionsSetSelectedReposForOrgSecret operation.
+type ActionsSetSelectedReposForOrgSecretNoContent struct{}
+
+type ActionsSetSelectedReposForOrgSecretReq struct {
+	// An array of repository ids that can access the organization secret. You can only provide a list of
+	// repository ids when the `visibility` is set to `selected`. You can add and remove individual
+	// repositories using the [Add selected repository to an organization secret] and
+	// [Remove selected repository from an organization secret] endpoints.
+	//
+	// [Add selected repository to an organization secret]: https://docs.github.com/rest/actions/secrets#add-selected-repository-to-an-organization-secret
+	// [Remove selected repository from an organization secret]: https://docs.github.com/rest/actions/secrets#remove-selected-repository-from-an-organization-secret
+	SelectedRepositoryIds []int `json:"selected_repository_ids"`
+}
+
+// GetSelectedRepositoryIds returns the value of SelectedRepositoryIds.
+func (s *ActionsSetSelectedReposForOrgSecretReq) GetSelectedRepositoryIds() []int {
+	return s.SelectedRepositoryIds
+}
+
+// SetSelectedRepositoryIds sets the value of SelectedRepositoryIds.
+func (s *ActionsSetSelectedReposForOrgSecretReq) SetSelectedRepositoryIds(val []int) {
+	s.SelectedRepositoryIds = val
 }
 
 // ActionsSetSelectedReposForOrgVariableConflict is response for ActionsSetSelectedReposForOrgVariable operation.
@@ -14368,10 +14819,12 @@ func (s *Email) SetVisibility(val NilString) {
 // Ref: #/components/schemas/empty-object
 type EmptyObject struct{}
 
-func (*EmptyObject) actionsCancelWorkflowRunRes()      {}
-func (*EmptyObject) actionsForceCancelWorkflowRunRes() {}
-func (*EmptyObject) actionsReRunJobForWorkflowRunRes() {}
-func (*EmptyObject) checksRerequestRunRes()            {}
+func (*EmptyObject) actionsCancelWorkflowRunRes()        {}
+func (*EmptyObject) actionsCreateOrUpdateOrgSecretRes()  {}
+func (*EmptyObject) actionsCreateOrUpdateRepoSecretRes() {}
+func (*EmptyObject) actionsForceCancelWorkflowRunRes()   {}
+func (*EmptyObject) actionsReRunJobForWorkflowRunRes()   {}
+func (*EmptyObject) checksRerequestRunRes()              {}
 
 // Ref: #/components/responses/enterprise_team_unsupported
 type EnterpriseTeamUnsupported struct{}
@@ -49599,6 +50052,117 @@ func (s *OrgMembershipState) UnmarshalText(data []byte) error {
 		return nil
 	case OrgMembershipStatePending:
 		*s = OrgMembershipStatePending
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Secrets for GitHub Actions for an organization.
+// Ref: #/components/schemas/organization-actions-secret
+type OrganizationActionsSecret struct {
+	// The name of the secret.
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	// Visibility of a secret.
+	Visibility              OrganizationActionsSecretVisibility `json:"visibility"`
+	SelectedRepositoriesURL OptString                           `json:"selected_repositories_url"`
+}
+
+// GetName returns the value of Name.
+func (s *OrganizationActionsSecret) GetName() string {
+	return s.Name
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *OrganizationActionsSecret) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *OrganizationActionsSecret) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetVisibility returns the value of Visibility.
+func (s *OrganizationActionsSecret) GetVisibility() OrganizationActionsSecretVisibility {
+	return s.Visibility
+}
+
+// GetSelectedRepositoriesURL returns the value of SelectedRepositoriesURL.
+func (s *OrganizationActionsSecret) GetSelectedRepositoriesURL() OptString {
+	return s.SelectedRepositoriesURL
+}
+
+// SetName sets the value of Name.
+func (s *OrganizationActionsSecret) SetName(val string) {
+	s.Name = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *OrganizationActionsSecret) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *OrganizationActionsSecret) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetVisibility sets the value of Visibility.
+func (s *OrganizationActionsSecret) SetVisibility(val OrganizationActionsSecretVisibility) {
+	s.Visibility = val
+}
+
+// SetSelectedRepositoriesURL sets the value of SelectedRepositoriesURL.
+func (s *OrganizationActionsSecret) SetSelectedRepositoriesURL(val OptString) {
+	s.SelectedRepositoriesURL = val
+}
+
+// Visibility of a secret.
+type OrganizationActionsSecretVisibility string
+
+const (
+	OrganizationActionsSecretVisibilityAll      OrganizationActionsSecretVisibility = "all"
+	OrganizationActionsSecretVisibilityPrivate  OrganizationActionsSecretVisibility = "private"
+	OrganizationActionsSecretVisibilitySelected OrganizationActionsSecretVisibility = "selected"
+)
+
+// AllValues returns all OrganizationActionsSecretVisibility values.
+func (OrganizationActionsSecretVisibility) AllValues() []OrganizationActionsSecretVisibility {
+	return []OrganizationActionsSecretVisibility{
+		OrganizationActionsSecretVisibilityAll,
+		OrganizationActionsSecretVisibilityPrivate,
+		OrganizationActionsSecretVisibilitySelected,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s OrganizationActionsSecretVisibility) MarshalText() ([]byte, error) {
+	switch s {
+	case OrganizationActionsSecretVisibilityAll:
+		return []byte(s), nil
+	case OrganizationActionsSecretVisibilityPrivate:
+		return []byte(s), nil
+	case OrganizationActionsSecretVisibilitySelected:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *OrganizationActionsSecretVisibility) UnmarshalText(data []byte) error {
+	switch OrganizationActionsSecretVisibility(data) {
+	case OrganizationActionsSecretVisibilityAll:
+		*s = OrganizationActionsSecretVisibilityAll
+		return nil
+	case OrganizationActionsSecretVisibilityPrivate:
+		*s = OrganizationActionsSecretVisibilityPrivate
+		return nil
+	case OrganizationActionsSecretVisibilitySelected:
+		*s = OrganizationActionsSecretVisibilitySelected
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)

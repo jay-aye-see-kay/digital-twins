@@ -468,6 +468,36 @@ The reverse. ([source](../internal/eventlog/orgdomain/events_actions_variable.go
 
 Has `org`, `name`, `repo`.
 
+### `actions_secret_set`
+
+Somebody who can write to a repository, or an owner of an organisation, making a secret or giving one that is there a new value: GitHub has one operation for both. ([source](../internal/eventlog/orgdomain/events_actions_secret.go))
+
+Has `name`. May have `repo`, `org`, `value`, `sealed` (true or false), `visibility`, `selected_repositories` (a list).
+
+### `actions_secret_deleted`
+
+Deletes a secret. ([source](../internal/eventlog/orgdomain/events_actions_secret.go))
+
+Has `name`. May have `repo`, `org`.
+
+### `actions_secret_repositories_set`
+
+An owner choosing the repositories of an organisation's secret whose visibility is "selected", all at once. ([source](../internal/eventlog/orgdomain/events_actions_secret.go))
+
+Has `org`, `name`, `repositories` (a list).
+
+### `actions_secret_repository_added`
+
+An owner selecting one more repository for an organisation's secret whose visibility is "selected". ([source](../internal/eventlog/orgdomain/events_actions_secret.go))
+
+Has `org`, `name`, `repo`.
+
+### `actions_secret_repository_removed`
+
+The reverse. ([source](../internal/eventlog/orgdomain/events_actions_secret.go))
+
+Has `org`, `name`, `repo`.
+
 ### `team_created`
 
 An organisation member creating a team: an owner, or any member while members_can_create_teams is on. ([source](../internal/eventlog/orgdomain/events_team.go))

@@ -70,6 +70,12 @@ actions_variable_updated                  | safe | no gate | no size | no rules 
 actions_variable_deleted                  | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 actions_variable_repository_added         | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 actions_variable_repository_removed       | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+# Card 381: secrets of Actions, a repository's and an organisation's.
+actions_secret_set                        | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_secret_deleted                    | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_secret_repositories_set           | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_secret_repository_added           | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_secret_repository_removed         | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 token_issued                              | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 token_revoked                             | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 user_two_factor_set                       | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it

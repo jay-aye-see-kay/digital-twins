@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -54,28 +55,52 @@ func actionsValuesFeature() feature {
 			PRIMARY KEY (value_id, repo_id)
 		) STRICT, WITHOUT ROWID`,
 		},
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeActionsVariableCreated: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsVariableCreated) error {
-				return insertActionsValue(ctx, tx, ev, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name, p.Value, false, p.Visibility, p.SelectedRepositories)
-			}),
-			orgdomain.TypeActionsVariableUpdated: handle(applyActionsVariableUpdated),
-			orgdomain.TypeActionsVariableDeleted: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.ActionsVariableDeleted) error {
-				return deleteActionsValue(ctx, tx, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name)
-			}),
-			orgdomain.TypeActionsVariableRepositoryAdded: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryAdded) error {
-				return selectForActionsValue(ctx, tx, ev, ActionsVariables, p.Org, p.Name, p.Repo, true)
-			}),
-			orgdomain.TypeActionsVariableRepositoryRemoved: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryRemoved) error {
-				return selectForActionsValue(ctx, tx, ev, ActionsVariables, p.Org, p.Name, p.Repo, false)
-			}),
-		},
-		Bumps: map[eventlog.Type]rule{
-			orgdomain.TypeActionsVariableCreated:           none(actionsNoBump),
-			orgdomain.TypeActionsVariableUpdated:           none(actionsNoBump),
-			orgdomain.TypeActionsVariableDeleted:           none(actionsNoBump),
-			orgdomain.TypeActionsVariableRepositoryAdded:   none(actionsNoBump),
-			orgdomain.TypeActionsVariableRepositoryRemoved: none(actionsNoBump),
-		},
+		Handlers: actionsValueHandlers(),
+		Bumps:    actionsValueBumps(),
+	}
+}
+
+func actionsValueHandlers() map[eventlog.Type]handler {
+	return map[eventlog.Type]handler{
+		orgdomain.TypeActionsVariableCreated: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsVariableCreated) error {
+			return insertActionsValue(ctx, tx, ev, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name, p.Value, false, p.Visibility, p.SelectedRepositories)
+		}),
+		orgdomain.TypeActionsVariableUpdated: handle(applyActionsVariableUpdated),
+		orgdomain.TypeActionsVariableDeleted: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.ActionsVariableDeleted) error {
+			return deleteActionsValue(ctx, tx, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name)
+		}),
+		orgdomain.TypeActionsVariableRepositoryAdded: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryAdded) error {
+			return selectForActionsValue(ctx, tx, ev, ActionsVariables, p.Org, p.Name, p.Repo, true)
+		}),
+		orgdomain.TypeActionsVariableRepositoryRemoved: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryRemoved) error {
+			return selectForActionsValue(ctx, tx, ev, ActionsVariables, p.Org, p.Name, p.Repo, false)
+		}),
+		orgdomain.TypeActionsSecretSet: handle(applyActionsSecretSet),
+		orgdomain.TypeActionsSecretDeleted: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.ActionsSecretDeleted) error {
+			return deleteActionsValue(ctx, tx, ActionsSecrets, actionsOf{p.Repo, p.Org}, p.Name)
+		}),
+		orgdomain.TypeActionsSecretRepositoriesSet: handle(applyActionsSecretRepositoriesSet),
+		orgdomain.TypeActionsSecretRepositoryAdded: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryAdded) error {
+			return selectForActionsValue(ctx, tx, ev, ActionsSecrets, p.Org, p.Name, p.Repo, true)
+		}),
+		orgdomain.TypeActionsSecretRepositoryRemoved: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryRemoved) error {
+			return selectForActionsValue(ctx, tx, ev, ActionsSecrets, p.Org, p.Name, p.Repo, false)
+		}),
+	}
+}
+
+func actionsValueBumps() map[eventlog.Type]rule {
+	return map[eventlog.Type]rule{
+		orgdomain.TypeActionsSecretSet:                 none(actionsNoBump),
+		orgdomain.TypeActionsSecretDeleted:             none(actionsNoBump),
+		orgdomain.TypeActionsSecretRepositoriesSet:     none(actionsNoBump),
+		orgdomain.TypeActionsSecretRepositoryAdded:     none(actionsNoBump),
+		orgdomain.TypeActionsSecretRepositoryRemoved:   none(actionsNoBump),
+		orgdomain.TypeActionsVariableCreated:           none(actionsNoBump),
+		orgdomain.TypeActionsVariableUpdated:           none(actionsNoBump),
+		orgdomain.TypeActionsVariableDeleted:           none(actionsNoBump),
+		orgdomain.TypeActionsVariableRepositoryAdded:   none(actionsNoBump),
+		orgdomain.TypeActionsVariableRepositoryRemoved: none(actionsNoBump),
 	}
 }
 
@@ -145,6 +170,37 @@ func applyActionsVariableUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Ev
 		return err
 	}
 	return reselectActionsRepos(ctx, tx, id, was, p.Visibility, p.SelectedRepositories)
+}
+
+// applyActionsSecretSet makes a secret, or gives one that is there its new value and
+// visibility: created_at stays, and updated_at moves.
+func applyActionsSecretSet(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsSecretSet) error {
+	of := actionsOf{p.Repo, p.Org}
+	cond, args := of.where(ActionsSecrets, p.Name)
+	var id int64
+	var was sql.NullString
+	switch err := tx.QueryRowContext(ctx, `SELECT id, visibility FROM actions_values WHERE `+cond, args...).Scan(&id, &was); {
+	case errors.Is(err, sql.ErrNoRows):
+		return insertActionsValue(ctx, tx, ev, ActionsSecrets, of, p.Name, p.Value, p.Sealed, p.Visibility, p.SelectedRepositories)
+	case err != nil:
+		return queryErr(err)
+	}
+	if err := execOne(ctx, tx, `UPDATE actions_values SET value = ?, sealed = ?, visibility = ?, updated_at = ? WHERE id = ?`,
+		p.Value, b2i(p.Sealed), null(p.Visibility), ts(ev), id); err != nil {
+		return err
+	}
+	return reselectActionsRepos(ctx, tx, id, was.String, &p.Visibility, p.SelectedRepositories)
+}
+
+func applyActionsSecretRepositoriesSet(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoriesSet) error {
+	id, _, err := actionsValueID(ctx, tx, ActionsSecrets, actionsOf{org: p.Org}, p.Name)
+	if err != nil {
+		return err
+	}
+	if err := selectActionsRepos(ctx, tx, id, p.Repositories); err != nil {
+		return err
+	}
+	return execOne(ctx, tx, `UPDATE actions_values SET updated_at = ? WHERE id = ?`, ts(ev), id)
 }
 
 // reselectActionsRepos is what a change does to the selected repositories: those it

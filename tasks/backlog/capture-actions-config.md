@@ -9,3 +9,10 @@ Nothing in [Actions configuration](../../docs/actions-config.md) is captured. A 
 3. As a reader, as a member without `admin:org` on the organisation's, as nobody, and as the reader App: each list and one write (V8). An installation's `permissions` with "Variables" granted, as `GET /app/installations` has them (V6).
 4. The organisation's: one of each visibility; `selected_repository_ids` with `all`; with a repository of another owner; `PATCH` from `selected` to `all` and back, listing the selected ones (V7); `PUT` and `DELETE` of one repository twice each; the list's order with three names and three repositories (V4); `GET …/repositories` of one that is `all` (the 409's body).
 5. `GET /repos/{owner}/{repo}/actions/organization-variables` of a public and a private repository, on the Free plan.
+
+## Secrets (card 381)
+
+6. As alpha: read the public key twice, a day apart, and of two repositories (V11); set a secret sealed with it, set it again, read it and list.
+7. Send `encrypted_value` that is base64 of eight random bytes; one sealed for another repository's key; one with a `key_id` of another repository, and with `"1"`; one that isn't base64; a sealed empty text (V10, V11, V12). Then run a workflow that prints the length of each secret that was taken.
+8. The organisation's: `PUT` with `selected` and repositories, then again without `selected_repository_ids`, and list them (V13); `GET …/repositories` of one that is `all` (V14).
+9. A workflow on `pull_request` from a fork that prints whether a secret and a variable are empty.

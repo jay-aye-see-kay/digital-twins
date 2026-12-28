@@ -33,6 +33,15 @@ var checkRESTUnmatched = []reasoned{
 	{"actions/list-org-variables", "as actions/list-repo-variables"},
 	{"actions/get-org-variable", "as actions/list-repo-variables"},
 	{"actions/list-selected-repos-for-org-variable", "as actions/list-repo-variables"},
+	// card 381
+	{"actions/list-repo-secrets", "GraphQL has none of Actions' secrets; TestRepoSecrets and TestOrgSecrets in internal/github/rest, and TestSecretsReadBack here"},
+	{"actions/get-repo-secret", "as actions/list-repo-secrets"},
+	{"actions/get-repo-public-key", "as actions/list-repo-secrets"},
+	{"actions/list-repo-organization-secrets", "as actions/list-repo-secrets"},
+	{"actions/list-org-secrets", "as actions/list-repo-secrets"},
+	{"actions/get-org-secret", "as actions/list-repo-secrets"},
+	{"actions/get-org-public-key", "as actions/list-repo-secrets"},
+	{"actions/list-selected-repos-for-org-secret", "as actions/list-repo-secrets"},
 }
 
 // checkGQLUnmatched are the check and status domain's lines of gqlUnmatched

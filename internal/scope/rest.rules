@@ -242,6 +242,9 @@
 9 in    op:repos/create-dispatch-event
 9 in    actions/variables
 9 later op:actions/*-environment-variable* | an environment's variables, once environments are built (docs/actions-config.md#variables)
+9 in    actions/secrets
+9 later op:actions/*-environment-secret* | an environment's secrets, once environments are built (docs/actions-config.md#secrets)
+9 later op:actions/get-environment-public-key | an environment's secrets, once environments are built (docs/actions-config.md#secrets)
 9 in    op:actions/*-github-actions-default-workflow-permissions-repository
 9 in    op:actions/*-github-actions-default-workflow-permissions-organization
 9 out   op:actions/get-workflow-usage     | billable time: GitHub is closing it down (docs/actions.md#size)
