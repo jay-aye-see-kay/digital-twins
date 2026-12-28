@@ -268,6 +268,7 @@ func tokenSteps() []step {
 		{"alice", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: orgdomain.ActionsReposSelected, SelectedRepositories: []string{"acme/web"}}},
 		{"alice", orgdomain.ActionsRepositoryEnabled{Org: "acme", Repo: "acme/api"}},
 		{"alice", orgdomain.ActionsRepositoryDisabled{Org: "acme", Repo: "acme/web"}},
+		{"alice", orgdomain.ActionsSettingsChanged{Org: "acme", RetentionDays: new(60), ForkApproval: new(orgdomain.ApproveAllExternal)}},
 		{"bob", orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}}},
 		{orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}}},
 		{orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}},

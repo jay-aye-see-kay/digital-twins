@@ -146,3 +146,9 @@ mutation 6 in enqueuePullRequest dequeuePullRequest
 # Organization, User and Repository come here through their return type.
 type 8 later Package* | GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
 mutation 8 later deletePackageVersion | GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+# --------------------------------------------------------------- milestone 10
+# Releases (card 360, docs/domain-releases.md). Repository.release, releases and
+# latestRelease come in through their return type. GraphQL has no release
+# mutation.
+type 10 in Release ReleaseAsset

@@ -13,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // The logs of GitHub Actions' jobs (card 317, docs/actions.md#logs): which blob each step
@@ -92,7 +93,10 @@ type JobLog struct {
 	Ran       bool
 	StartedAt *time.Time
 	// RanFor is when the attempt that ran it was asked for, from which its log is kept.
-	RanFor  time.Time
+	RanFor time.Time
+	// Kept is for how long from then: the days that its repository keeps logs for now
+	// (believed, V16).
+	Kept    time.Duration
 	Deleted bool
 	// Whole is its log, told as one, or nil. Else its steps may have theirs.
 	Whole *LogBlob
@@ -153,18 +157,33 @@ const ranFor = `(WITH RECURSIVE o (copy_of, attempt) AS (SELECT c.copy_of, c.att
 	UNION ALL SELECT p.copy_of, p.attempt FROM o JOIN check_runs p ON p.id = o.copy_of)
 	SELECT wa.started_at FROM o JOIN workflow_attempts wa ON wa.suite_id = c.suite_id AND wa.attempt = o.attempt WHERE o.copy_of IS NULL)`
 
+// keptFor says for how long each job's log is kept: the days of its repository, by ID.
+func keptFor(ctx context.Context, db projection.Querier, jobs []JobLog, repos []int64) error {
+	for i := range jobs {
+		settings, err := orgproj.ActionsSettingsOf(ctx, db, repos[i])
+		if err != nil {
+			return fmt.Errorf("read job logs: %w", err)
+		}
+		jobs[i].Kept = time.Duration(settings.RetentionDays) * 24 * time.Hour //nolint:mnd // a day
+	}
+	return nil
+}
+
 func (r *Reader) jobLogs(ctx context.Context, cond string, args ...any) ([]JobLog, error) {
 	db, err := r.p.Read(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read job logs: %w", err)
 	}
+	var repos []int64
 	jobs, err := queryAll(ctx, db, func(rows *sql.Rows) (JobLog, error) {
 		var j JobLog
 		var conclusion, started sql.NullString
 		var ranFor string
-		if err := rows.Scan(&j.JobID, &j.Name, &j.Status, &conclusion, &started, &j.Ran, &j.Deleted, &ranFor); err != nil {
+		var repo int64
+		if err := rows.Scan(&j.JobID, &j.Name, &j.Status, &conclusion, &started, &j.Ran, &j.Deleted, &ranFor, &repo); err != nil {
 			return j, scanErr(err)
 		}
+		repos = append(repos, repo)
 		j.Conclusion = prdomain.CheckConclusion(conclusion.String)
 		var err [2]error
 		j.StartedAt, err[0] = parseOptionalTime(started, "job started_at", j.JobID)
@@ -172,10 +191,13 @@ func (r *Reader) jobLogs(ctx context.Context, cond string, args ...any) ([]JobLo
 		return j, errors.Join(err[:]...)
 	}, `SELECT c.id, c.name, c.status, c.conclusion, c.started_at,
 			EXISTS (SELECT 1 FROM job_runners r WHERE r.run_id = c.id),
-			EXISTS (SELECT 1 FROM job_logs_deleted d WHERE d.run_id = c.id), `+ranFor+`
-		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id
+			EXISTS (SELECT 1 FROM job_logs_deleted d WHERE d.run_id = c.id), `+ranFor+`, s.repo_id
+		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id JOIN check_suites s ON s.id = c.suite_id
 		WHERE c.job IS NOT NULL AND `+cond+` ORDER BY c.id`, args...)
 	if err != nil || len(jobs) == 0 {
+		return nil, err
+	}
+	if err := keptFor(ctx, db, jobs, repos); err != nil {
 		return nil, err
 	}
 	list := make([]int64, len(jobs))

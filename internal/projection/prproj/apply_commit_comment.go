@@ -252,9 +252,13 @@ func (on reacted) where(prefix string) []string {
 // reactedTo finds the thing as the viewer sees it: ErrNotFound for an issue,
 // or a commit comment's repository, that they can't read.
 func (e *env) reactedTo(ctx context.Context, issueID int64, subject prdomain.Subject, subjectID int64) (reacted, error) {
-	if subject != prdomain.OnCommitComment {
+	if subject != prdomain.OnCommitComment && subject != prdomain.OnRelease {
 		ref, err := e.requireIssue(ctx, issueID)
 		return reacted{ref: ref, table: `reactions`, cols: []string{`issue_id`, `subject`, `subject_id`}, args: []any{issueID, string(subject), subjectID}}, err
+	}
+	if subject == prdomain.OnRelease { // card 356
+		ref, err := e.releaseRepo(ctx, subjectID)
+		return reacted{ref: ref, table: `release_reactions`, cols: []string{`release_id`}, args: []any{subjectID}}, err
 	}
 	ref, err := e.commitCommentRepo(ctx, subjectID)
 	return reacted{ref: ref, table: `commit_comment_reactions`, cols: []string{`comment_id`}, args: []any{subjectID}}, err
@@ -295,7 +299,7 @@ func (e *env) commitCommentReaction(ctx context.Context, id int64) (Reaction, er
 		return Reaction{}, err
 	}
 	if len(rows) == 0 {
-		return Reaction{}, fmt.Errorf("%w: reaction %d", ErrNotFound, id)
+		return e.releaseReaction(ctx, id)
 	}
 	x := rows[0]
 	ref, err := e.commitCommentRepo(ctx, x.comment)

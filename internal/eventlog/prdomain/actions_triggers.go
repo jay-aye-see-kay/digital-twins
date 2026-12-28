@@ -570,17 +570,31 @@ func (d *Domain) needsApproval(in pullIn, actor string) string {
 	if !in.pr.cross() {
 		return ""
 	}
+	// The repository's policy (docs/actions-config.md#fork-pull-requests-that-wait-for-approval):
+	// with all_external_contributors, "all users that are not a member or owner of this
+	// repository".
+	all := d.org.ForkApproval(in.rs.fullName) == orgdomain.ApproveAllExternal
 	for _, login := range []string{in.pr.author, actor} {
-		if !d.hasContributed(in.rs, login) {
+		switch {
+		case all && !d.isInside(in.rs, login):
+			return fmt.Sprintf("%s is no member or collaborator of %s, whose policy has all external contributors wait, and the pull request is from a fork", login, in.rs.fullName)
+		case !all && !d.hasContributed(in.rs, login):
 			return fmt.Sprintf("%s has never had a commit or a pull request merged into %s, and the pull request is from a fork", login, in.rs.fullName)
 		}
 	}
 	return ""
 }
 
-func (d *Domain) hasContributed(rs *repoState, login string) bool {
+// isInside says that somebody is no outside contributor of a repository: who can write to
+// it, a member of its organisation, or the merge queue.
+func (d *Domain) isInside(rs *repoState, login string) bool {
 	owner, _, _ := orgdomain.SplitRepo(rs.fullName)
-	if perm, _ := d.org.Permission(login, rs.fullName); perm.AtLeast(orgdomain.Write) || d.org.IsActiveMember(owner, login) || orgdomain.IsMergeQueue(login) {
+	perm, _ := d.org.Permission(login, rs.fullName)
+	return perm.AtLeast(orgdomain.Write) || d.org.IsActiveMember(owner, login) || orgdomain.IsMergeQueue(login)
+}
+
+func (d *Domain) hasContributed(rs *repoState, login string) bool {
+	if d.isInside(rs, login) {
 		return true
 	}
 	for _, pr := range rs.prs {

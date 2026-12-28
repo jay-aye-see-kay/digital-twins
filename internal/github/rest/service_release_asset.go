@@ -86,14 +86,7 @@ func bodyType(x *exchange, r *http.Request) {
 	r.Header.Set("Content-Type", mediaOctetStream)
 }
 
-// releasePage is the last part of a release's page on github.com, and of its
-// assets' download addresses: its tag, or a draft's "untagged-" name.
-func releasePage(r prproj.Release) string {
-	if r.Draft {
-		return untaggedName(r.ID)
-	}
-	return r.TagName
-}
+func releasePage(r prproj.Release) string { return r.PageName() }
 
 // assetObj is an asset as REST shows it. browser_download_url is github.com's
 // path on the twin's own origin, as a clone's is, so that following it comes
@@ -111,7 +104,7 @@ func (x *exchange) assetObj(repo string, rel prproj.Release, a prproj.ReleaseAss
 
 // assetsOf are all of a release's assets, as its body lists them.
 func (s *service) assetsOf(ctx context.Context, x *exchange, v auth.Viewer, repo string, rel prproj.Release) ([]*obj, error) {
-	list, err := s.pulls.ReleaseAssets(ctx, v, rel.RepoID, rel.ID, projection.PageArgs{Size: prdomain.MaxReleaseAssets})
+	list, err := s.pulls.ReleaseAssets(ctx, v, rel.RepoID, rel.ID, nil, projection.PageArgs{Size: prdomain.MaxReleaseAssets})
 	if err != nil {
 		return nil, fmt.Errorf("release %d's assets: %w", rel.ID, err)
 	}
@@ -161,7 +154,7 @@ func (s *service) ReposListReleaseAssets(ctx context.Context, params oas.ReposLi
 	if err != nil {
 		return nil, releaseRead(x, err)
 	}
-	list, err := s.pulls.ReleaseAssets(ctx, v, r.ID, rel.ID, pg.args())
+	list, err := s.pulls.ReleaseAssets(ctx, v, r.ID, rel.ID, nil, pg.args())
 	if err != nil {
 		return nil, releaseRead(x, err)
 	}

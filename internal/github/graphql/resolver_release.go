@@ -2,10 +2,10 @@ package graphql
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -72,7 +72,7 @@ func (r *Resolver) releaseOf(ctx context.Context, nodeID string) (orgproj.Repo, 
 	return repo, rel, nil
 }
 
-// repoID is a repository model's database ID.
+// repoIDOf is a repository model's database ID.
 func repoIDOf(obj *model.Repository) (int64, error) {
 	if obj.DatabaseID == nil {
 		return 0, fmt.Errorf("%w: a repository without its database ID", ErrUnexpected)
@@ -89,7 +89,7 @@ func (rr repositoryResolver) Release(ctx context.Context, obj *model.Repository,
 		return nil, err
 	}
 	rel, err := rr.r.pulls.ReleaseNamed(ctx, viewerOf(ctx), repoID, tagName)
-	if isNotFound(err) {
+	if errors.Is(err, prproj.ErrNotFound) {
 		return nil, nil //nolint:nilnil // no release of that tag is null
 	}
 	if err != nil {
@@ -105,7 +105,7 @@ func (rr repositoryResolver) LatestRelease(ctx context.Context, obj *model.Repos
 		return nil, err
 	}
 	rel, err := rr.r.pulls.LatestRelease(ctx, viewerOf(ctx), repoID)
-	if isNotFound(err) {
+	if errors.Is(err, prproj.ErrNotFound) {
 		return nil, nil //nolint:nilnil // a repository without a latest release has none
 	}
 	if err != nil {
@@ -143,10 +143,10 @@ func (rr repositoryResolver) Releases(ctx context.Context, obj *model.Repository
 		})))
 }
 
-// userOf is an account as the User that a release's author and an asset's
+// releaseUser is an account as the User that a release's author and an asset's
 // uploader are. What GitHub answers for a bot's, which is no User, isn't
 // known.
-func userOf(a orgproj.Account, field string) (*model.User, error) {
+func releaseUser(a orgproj.Account, field string) (*model.User, error) {
 	if a.Kind != orgproj.KindUser {
 		return nil, notImplementedArg(field + " of a bot, which is no User")
 	}
@@ -159,7 +159,7 @@ func (rs releaseResolver) Author(ctx context.Context, obj *model.Release) (*mode
 	if err != nil {
 		return nil, err
 	}
-	return userOf(rel.Author, "Release.author")
+	return releaseUser(rel.Author, "Release.author")
 }
 
 // Repository is the release's repository.
@@ -239,7 +239,7 @@ func (as releaseAssetResolver) UploadedBy(ctx context.Context, obj *model.Releas
 	if err != nil {
 		return nil, fail(err, "Could not resolve to a ReleaseAsset.")
 	}
-	return userOf(a.Uploader, "ReleaseAsset.uploadedBy")
+	return releaseUser(a.Uploader, "ReleaseAsset.uploadedBy")
 }
 
 // releaseNode is node(id:) of a release ("RE_") or an asset ("RA_"):
@@ -251,16 +251,14 @@ func (r *Resolver) releaseNode(ctx context.Context, kind ids.Kind, id string) (m
 	if err != nil {
 		return nil, malformedNode(err, id)
 	}
+	if err := r.requirePermissions(ctx, repoID, needContents); err != nil {
+		return nil, err
+	}
 	v := viewerOf(ctx)
 	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	repo, err := r.reader.RepoByID(ctx, v, repoID)
 	if err != nil {
 		return nil, fail(err, missing)
-	}
-	if repo.Visibility != orgdomain.Public {
-		if err := r.requirePermissions(ctx, repoID, contentsRead); err != nil {
-			return nil, err
-		}
 	}
 	release := n
 	var asset prproj.ReleaseAsset

@@ -33,9 +33,9 @@ var (
 	ErrUntold = errors.New("the log isn't known")
 )
 
-// Retention is how long a log is kept: "retained for 90 days before they are
-// automatically deleted", the default. A repository can choose another, which isn't
-// modelled.
+// Retention is how long a log is kept where nobody chose otherwise (prproj.JobLog.Kept
+// has the repository's days): "retained for 90 days before they are
+// automatically deleted".
 const Retention = 90 * 24 * time.Hour
 
 // timeForm is how the runner writes the time in front of each line, and the service the
@@ -72,7 +72,7 @@ func readable(j prproj.JobLog, now time.Time) error {
 
 // expired is whether the logs of the attempt that ran the job have had their time.
 func expired(j prproj.JobLog, now time.Time) bool {
-	return !now.Before(j.RanFor.Add(Retention))
+	return !now.Before(j.RanFor.Add(j.Kept))
 }
 
 // Job is a job's log as its parts.

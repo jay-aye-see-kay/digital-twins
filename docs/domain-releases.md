@@ -1,6 +1,6 @@
 # GitHub releases domain
 
-> What the twin models of a repository's releases (milestone 10): the release and its tag, drafts, prereleases and the latest release, its assets and their downloads, the causes as events and who may cause them, what REST serves and refuses, and the open questions. It builds on the [git domain](domain-git.md), whose refs a release's tag is one of.
+> What the twin models of a repository's releases (milestone 10): the release and its tag, drafts, prereleases and the latest release, its assets and their downloads, the causes as events and who may cause them, what REST and GraphQL serve and refuse, and the open questions. It builds on the [git domain](domain-git.md), whose refs a release's tag is one of.
 
 ## How to read this
 
@@ -47,7 +47,7 @@ A **release** is a title and notes for a tag of a repository. It is a **draft**,
 | `upload_url` | Its assets' address in the twin, with GitHub's template `{?name,label}` | D; [where uploads go](#urls) is the twin's |
 | `assets` | [Its assets](#assets), all of them, in the order they were uploaded | D; the order, believed |
 
-`immutable`, `body_html`, `body_text`, `mentions_count`, `discussion_url` and `reactions` aren't modelled, and are left out.
+`immutable` is `false` of every release: a release is immutable only where the repository's setting is on, and the twin has no way to turn it on ([its operations are refused](#refused)). `body_html`, `body_text`, `mentions_count` and `discussion_url` aren't modelled, and are left out. `reactions` is there once somebody [reacted](#reactions).
 
 **The commit a release is of** (`prdomain.ReleaseCommit`) is the one its tag names, an annotated tag followed to its commit, once the repository has the tag. Until then it is the one its `target_commitish` names: a branch's tip or a commit's full SHA (D: "Can be any branch or commit SHA"). A draft is placed again whenever it is edited; a published release stays on the commit it was published at, whatever becomes of its tag afterwards (twin).
 
@@ -113,6 +113,22 @@ sequenceDiagram
 - **The link** needs no credential, lasts five minutes of the twin's clock (believed: remembered of GitHub's, which are on another host), takes a `Range`, and sends the bytes as `application/octet-stream` to be saved under the asset's name, whatever type it was uploaded as (believed). Altered or too late it is a 403, and a 404 once the asset is deleted. The twin isn't held while the bytes are sent, and a [fault rule](faults.md) can name `/_release-assets/**`.
 - **A download is counted** when a link's bytes are sent, a part of them too, and not by a redirect alone or a `HEAD` (believed, RL17). It is an event, `release_asset_downloaded`, that moves no clock: so a log replays to the same counts.
 - **The archives of the tag** are [the contents' own](domain-git.md), which `tarball_url` and `zipball_url` lead to.
+
+## Reactions
+
+A published release takes reactions, over REST ([card 356](../tasks/done/356-release-reactions.md)). The rules are an [issue's](domain-issues.md#assignees-and-reactions), which are captured there and **believed** here, with what is a release's own:
+
+| Rule | How sure |
+| --- | --- |
+| **Six emoji**, not eight: `+1`, `laugh`, `heart`, `hooray`, `rocket`, `eyes`. `-1` and `confused` are a 422, in the schema check's words about that list | D: the enums of `reactions/create-for-release` and of the list's `content`. The 422's words are an issue's (captured), about a release's list (believed) |
+| Anyone signed in who reads the repository reacts: 201, and the same again 200 with the first | D: "A response with a `Status: 200 OK` means that you already added the reaction type to this release"; who may, believed |
+| The release's body has `reactions` **only once somebody reacted**, and then all ten keys, `-1` and `confused` at zero | observed 2026-12-28: `cli/cli`'s and `jqlang/jq`'s public releases have it where `total_count` is above zero, and no such key otherwise. Whether it stays once the last reaction is taken back isn't known: in the twin it goes |
+| Its user takes a reaction back, 204; another's is 403, a gone one 404 | believed, as an issue's |
+| A reaction moves no `updated_at`, sends no webhook and is in no feed | believed, as on every subject; D: no webhook is described for one |
+| The list is by ID, in pages; a `content` outside the six lists all | believed, as an issue's |
+| An App's token "does not require any permissions" to list, react or take back | P, each operation's page. Its reaction isn't modelled: "not implemented" |
+
+The causes are `release_reaction_added{repo, release, content}` and `release_reaction_removed`, kept in `release_reactions`, which go with their release; the readers of every reaction read them (`reactedTo`). **Refused by name**: a draft's reactions, listed or made (nothing says whether a draft has any). **Not built**: reactions over GraphQL: `Release.reactions`, `reactionGroups` and `viewerCanReact` aren't served, and `addReaction` with a release's node ID is "not implemented"; `reactions` in the `release` webhook's payload (RL-R1: does `edited` carry the rollup?).
 
 ## Causes
 
@@ -243,6 +259,28 @@ Thirteen operations, in both API versions, whose bodies don't differ ([service_r
 
 **The scopes header** is `repo` on every operation (believed, RL3), and none on a 404.
 
+## GraphQL
+
+From the same rows ([resolver_release.go](../internal/github/graphql/resolver_release.go)). GraphQL has no mutation for a release (D). The [agreement suite](api-agreement.md) holds each field to REST's.
+
+| Field | Is | How sure |
+| --- | --- | --- |
+| `Repository.release(tagName:)` | The published release of the tag, or else, for a viewer who can push, a draft with that `tag_name`. Null for none | C: gh finds a draft so, "by its pending tag name, since REST doesn't have this ability". REST's by-tag never finds a draft |
+| `Repository.latestRelease` | [The latest](#the-latest-release), or null | D: "if one exists" |
+| `Repository.releases` | Drafts for who can push. By `CREATED_AT` or `NAME` as `orderBy` says; with none, by `createdAt`, the oldest first | believed: the schema gives no default, and `releases(last: 1)` is how the newest is usually asked for (RL22) |
+| `Release`: `id`, `databaseId`, `tagName`, `name`, `description` (REST's `body`), `isDraft`, `isPrerelease`, `immutable`, `createdAt`, `publishedAt`, `updatedAt`, `url` (REST's `html_url`), `resourcePath`, `author`, `repository` | As REST's | D for the fields; that `createdAt` is REST's `created_at`, believed |
+| `Release.isLatest` | Whether it is the repository's latest | D |
+| `Release.tag`, `Release.tagCommit` | Its tag as a `Ref`, and the commit it is of; both null for a draft | D: "The Git tag the release points to"; a draft's, believed |
+| `Release.releaseAssets(name:)` | Its assets in the order they were uploaded, or the one of the name | D |
+| `ReleaseAsset`: `id`, `name`, `contentType`, `size`, `digest`, `downloadCount`, `downloadUrl` (REST's `browser_download_url`), `createdAt`, `updatedAt`, `uploadedBy`, `release` | As REST's | D |
+| `node(id:)` | A release (`RE_`) and an asset (`RA_`) | O for the prefixes |
+
+- **An installation's token** needs `contents` at read, and nothing for a public repository's, as REST's reads.
+- **A bot's release** has no `author` to give, nor its asset an `uploadedBy`: those are a `User`, which a bot isn't. Each is refused by name (RL22).
+- **Not served**: `descriptionHTML`, `shortDescriptionHTML`, `mentions`, `reactions`, `reactionGroups`, `viewerCanReact`, and `ReleaseAsset.url`, which may be the API's address or the download's.
+
+`gh release create`, `upload`, `download`, `view`, `list`, `edit`, `delete-asset` and `delete` run against the twin as they are (`TestConsumerReleasesWithGh`): gh lists and finds drafts over GraphQL, and does the rest over REST.
+
 ## Refused
 
 Each answers 501 "not implemented", naming itself, and changes nothing.
@@ -267,6 +305,8 @@ Each answers 501 "not implemented", naming itself, and changes nothing.
 | An upload of more than 32 MiB over the API; the 1001st asset of a release; one of 2 GiB or more | The twin's own limit on a request, and GitHub's limits, whose answers aren't known |
 | An asset's `state` set to anything but `uploaded` | What that does isn't said |
 | An asset's address on github.com, asked with a credential, for a private repository's or a draft's | GitHub's answer isn't known (RL18) |
+| The settings of immutable releases (`repos/*immutable-releases`, `orgs/*immutable-releases*`) | Not built: so no release is immutable |
+| `Release.author` and `ReleaseAsset.uploadedBy` of a bot | A `User`, which a bot isn't (RL22) |
 | A tag with a `/` in `releases/tags/{tag}` | The route takes one path segment; GitHub's may take more (RL13) |
 
 ## Open questions
@@ -294,6 +334,7 @@ Each answers 501 "not implemented", naming itself, and changes nothing.
 | RL19 | An asset's `updated_at`, the order of a release's assets, `label` set to `""`, whether uploading to a published release tells a webhook | Its last rename; by ID; `null`; none | Each |
 | RL20 | `changes` of an edit that gives a first name or body, or changes `prerelease` or `target_commitish` alone; the order of a publishing's deliveries; a `ReleaseEvent`'s actions | Withheld; `edited` with empty `changes`; as [above](#webhooks); `published` | A webhook on everything, and the feed, through steps 1, 2 and 4 |
 | RL21 | Generated notes: the line ends, the previous tag when none is named (prereleases, drafts, a tag with no release), which pull requests and in which order, whether a bot is a new contributor and whether an excluded pull request makes one, the layout under categories, a pull request no category takes, a bad configuration file, the ref the file is read at | As [generated notes](#generated-notes) says | `generate-notes` in a repository with merged pull requests, labels, a bot's pull request and a `release.yml`, each way |
+| RL22 | GraphQL: the order of `releases` with no `orderBy`; `author` and `uploadedBy` of a bot; `ReleaseAsset.url`; whether `release(tagName:)` finds a draft for who can't push; `tag` and `tagCommit` of a draft whose tag is there | Oldest first; refused; not served; no; null | The same repository, asked over GraphQL as each viewer |
 
 The capture is [a backlog card](../tasks/backlog/capture-releases.md).
 

@@ -603,6 +603,8 @@ func tellReleases(api *story.RepoRef) {
 	api.By("alice").Release("v1.0.0").Name("One").Body("The first.").Publish()
 	rc := api.Release("v1.1.0-rc.1").By("bob").Target("main").Prerelease().Draft()
 	rc.Edit(prdomain.ReleaseEdited{Name: new("Release candidate")}).Publish()
+	// Card 356: reactions to it, one taken back.
+	rc.Reacts("alice", prdomain.Hooray).Reacts("bob", prdomain.Rocket).Unreacts("bob", prdomain.Rocket)
 	api.Tag("v1.1.0", "main")
 	next := api.Release("v1.1.0").By("bob").Draft().Publish()
 	next.Edit(prdomain.ReleaseEdited{Prerelease: new(true)})

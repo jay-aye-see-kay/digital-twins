@@ -144,7 +144,7 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 	params := strings.NewReplacer("{org}", "acme", "{owner}", "acme", "{repo}", "api", "{username}", "dave",
 		"{invitation_id}", "1", "{installation_id}", "1", "{key_id}", "1", "{ssh_signing_key_id}", "1",
 		"{issue_type_id}", "1", "{issue_number}", "1", "{comment_id}", "1", "{milestone_number}", "1", "{reaction_id}", "1", "{issue_id}", "1", "{pull_number}", "1", "{review_id}", "1", "{check_run_id}", "1",
-		"{package_type}", "container", "{package_name}", "cli", "{package_version_id}", "1")
+		"{release_id}", "1", "{package_type}", "container", "{package_name}", "cli", "{package_version_id}", "1")
 	n := 0
 	for i, op := range operations {
 		if !op.generated || op.method == http.MethodGet || op.method == http.MethodHead {
@@ -170,9 +170,10 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 				return
 			}
 			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, "token:"+tok, params.Replace(op.path), body) })
-			if op.id == "repos/create-commit-comment" {
-				// The one write that takes a permission at read (Contents), which this bot holds:
-				// its commit comment isn't modelled (card 354).
+			if op.id == "repos/create-commit-comment" || op.id == opReactionsCreateForRelease || op.id == "reactions/delete-for-release" {
+				// The writes that take a permission at read (Contents), which this bot holds, or
+				// none at all (a release's reactions): its commit comment and its reaction aren't
+				// modelled (cards 354 and 356).
 				wantStatus(t, r, http.StatusNotImplemented, "not implemented: a write by an App's installation token")
 				return
 			}

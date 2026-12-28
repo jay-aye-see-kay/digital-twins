@@ -9,6 +9,17 @@
 # all gets to it from Query. A line whose operation asks for more than the field needs a
 # reason, and so does one without an operation.
 
+# Releases and their assets (card 360)
+Repository.release                       | repos/get-release-by-tag                |
+Repository.releases                      | repos/list-releases                     |
+Repository.latestRelease                 | repos/get-latest-release                |
+Release                                  | repos/get-release                       |
+ReleaseConnection                        | repos/list-releases                     |
+ReleaseEdge                              | repos/list-releases                     |
+ReleaseAsset                             | repos/get-release-asset                 |
+ReleaseAssetConnection                   | repos/list-release-assets               |
+ReleaseAssetEdge                         | repos/list-release-assets               |
+
 # Git data (card 328)
 Repository.object                        | git/get-commit                          |
 Repository.ref                           | git/get-ref                             |

@@ -491,7 +491,7 @@ sequenceDiagram
 | A job that isn't over, or a run | 404 | Believed (A38). gh doesn't ask: "logs will be available when it is complete" |
 | A job that was skipped, or stopped before a runner had it; a step that was skipped, or that isn't there | 404 | Believed (A38) |
 | A run whose logs were deleted, or a job of one | 404 | Believed (A38) |
-| A run made 90 days ago or more, though none of its jobs ran, unless its logs were deleted. A job that never ran is a 404 still | 410 | P for the days, "retained for 90 days before they are automatically deleted"; that they count from when the attempt that ran the job was asked for, believed; the 410 is an expired artifact's (D), its words believed (A38) |
+| A run made 90 days ago or more, or [the days its repository keeps logs for](actions-config.md#retention), though none of its jobs ran, unless its logs were deleted. A job that never ran is a 404 still | 410 | P for the days, "retained for 90 days before they are automatically deleted"; that they count from when the attempt that ran the job was asked for, believed; the 410 is an expired artifact's (D), its words believed (A38) |
 | A run none of whose jobs ran | By name, 501 | P: GitHub has an archive, with only [its own file](#logs) |
 | An attempt there wasn't | 404 | Believed |
 
@@ -550,7 +550,7 @@ With `retention_days` in each. A story has [`.Artifacts(…)`](base-world.md#the
 | **A re-run keeps what the attempts before left**, and may leave one of the same name. A run's list has all of them, and doesn't say which attempt left which | Believed (A58). gh's source has the first of each name in the list, and the newest is first |
 | A copied job leaves nothing again | Believed |
 | **`digest` and `size_in_bytes`** are the archive's: what is downloaded has them | P, "a SHA256 digest of the Artifact you uploaded", which a download is checked against; that the size is the archive's and not its files', believed |
-| It is kept for 90 days, or `retention_days` of them, from 1 to 90: "cannot exceed the retention limit", which nothing changes here | P. That a day is 24 hours from `created_at`, believed |
+| It is kept for [the days its repository keeps](actions-config.md#retention), 90 unless somebody chose, or `retention_days` of them if those are fewer: "cannot exceed the retention limit" | P. That a day is 24 hours from `created_at`, believed |
 | Then it is still there, `expired`, and a download is a 410 | D for both; for how long it is still listed isn't said, and here it is for good (A59) |
 | `updated_at` is its `created_at` | Believed |
 | `node_id` has the old form, `MDg6QXJ0aWZhY3Qx…` | D, by the example |

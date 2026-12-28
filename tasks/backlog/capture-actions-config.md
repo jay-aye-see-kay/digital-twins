@@ -21,3 +21,9 @@ Nothing in [Actions configuration](../../docs/actions-config.md) is captured. A 
 
 10. In a repository with one workflow on `push` and `workflow_dispatch`: turn Actions off while a run goes on, read the run, push, dispatch (V15); turn it on.
 11. As the admin: the organisation's policy to `none`, then `PUT` a repository's `enabled: true`; to `selected`, enable and disable a repository, back to `all`, then `GET` and `PUT` the selected repositories; to `selected` again, and list them (V15).
+
+## Retention and fork approvals (card 383)
+
+12. `GET` the retention of a public and a private repository and of the organisation; `PUT` 0, 91 and 30 to the public one, 401 to the private one; the organisation to 60, then read both repositories, and `PUT` 70 to one (V16).
+13. Upload an artifact with `retention-days: 5` where the repository keeps 3, and read its `expires_at`; change the repository's days and read the artifact and an old run's logs again (V16).
+14. The fork approval policy of the organisation and of a repository, each value, and a pull request from a fork by somebody with a merged commit under `all_external_contributors`.

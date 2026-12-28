@@ -2,8 +2,6 @@ package rest
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -39,6 +37,8 @@ const (
 //   - tarball_url and zipball_url are the archives of its tag, null for a
 //     draft (the description lets them be; believed).
 //   - upload_url is where its assets go, in the twin, with GitHub's template.
+//   - immutable is false of every release: the twin has no way to turn
+//     immutable releases on (those operations aren't implemented).
 func (x *exchange) releaseObj(repo string, r prproj.Release, assets []*obj) *obj {
 	api := x.repoAPI(repo)
 	self := api + "/releases/" + strconv.FormatInt(r.ID, 10)
@@ -59,15 +59,9 @@ func (x *exchange) releaseObj(repo string, r prproj.Release, assets []*obj) *obj
 		set("tarball_url", tarball).set("zipball_url", zipball).
 		set("id", r.ID).set("node_id", r.NodeID()).
 		set("tag_name", r.TagName).set("target_commitish", r.TargetCommitish).set("name", r.Name).set("body", r.Body).
-		set("draft", r.Draft).set("prerelease", r.Prerelease).
+		set("draft", r.Draft).set("prerelease", r.Prerelease).set("immutable", false).
 		set("created_at", timestamp(r.CreatedAt)).set("published_at", published).set("updated_at", timestamp(r.UpdatedAt)).
 		set("author", x.simpleUser(r.Author.Actor)).set("assets", assets)
-}
-
-// untaggedName is what stands for a draft's tag in its addresses.
-func untaggedName(id int64) string {
-	sum := sha256.Sum256([]byte("release " + strconv.FormatInt(id, 10)))
-	return "untagged-" + hex.EncodeToString(sum[:10])
 }
 
 // release is a release's body, with its assets.
@@ -76,8 +70,12 @@ func (s *service) release(ctx context.Context, x *exchange, v auth.Viewer, repo 
 	if err != nil {
 		return nil, err
 	}
+	o, err := s.withReleaseReactions(ctx, x, v, x.releaseObj(repo, r, assets), repo, r)
+	if err != nil {
+		return nil, err
+	}
 	var out oas.Release
-	if err := decodeInto(x.releaseObj(repo, r, assets), &out); err != nil {
+	if err := decodeInto(o, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -116,7 +114,9 @@ func (s *service) ReposListReleases(ctx context.Context, params oas.ReposListRel
 		if err != nil {
 			return nil, err
 		}
-		objs[i] = x.releaseObj(r.FullName(), rel, assets)
+		if objs[i], err = s.withReleaseReactions(ctx, x, v, x.releaseObj(r.FullName(), rel, assets), r.FullName(), rel); err != nil {
+			return nil, err
+		}
 	}
 	items, err := decodeAll[oas.Release](objs)
 	if err != nil {

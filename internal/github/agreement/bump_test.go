@@ -332,7 +332,7 @@ var (
 
 func bumpCases() []bumpCase {
 	// Use the original PR head before later push cases create automatic suites.
-	return slices.Concat(checkBumpCases(), commitCommentBumpCases(), deploymentBumpCases(), actionsBumpCases(), actionsConfigCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases(), queueBumpCases(), releaseBumpCases())
+	return slices.Concat(checkBumpCases(), commitCommentBumpCases(), deploymentBumpCases(), actionsBumpCases(), actionsConfigCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases(), queueBumpCases(), releaseBumpCases(), releaseReactionBumpCases())
 }
 
 // pullCases are what is done to a pull request itself, and pushes.
@@ -931,6 +931,7 @@ func actionsConfigCases() []bumpCase {
 		{name: "for one", typ: "actions_repository_enabled", event: fixed(`{"actor":"owen","type":"actions_repository_enabled","payload":{"org":"acme","repo":"acme/api"}}`), want: nothing},
 		{name: "and not for it", typ: "actions_repository_disabled", event: fixed(`{"actor":"owen","type":"actions_repository_disabled","payload":{"org":"acme","repo":"acme/api"}}`), want: nothing},
 		{name: "and for all again", typ: "actions_permissions_set", event: fixed(`{"actor":"owen","type":"actions_permissions_set","payload":{"org":"acme","enabled_repositories":"all"}}`), want: nothing},
+		{name: "artifacts and logs kept for 60 days", typ: "actions_settings_changed", event: fixed(`{"actor":"owen","type":"actions_settings_changed","payload":{"org":"acme","retention_days":60}}`), want: nothing},
 	}
 }
 
