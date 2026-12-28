@@ -191,8 +191,8 @@ job_token_issued                          | safe | no gate | no size | no rules 
 # domain asks itself, and the tag brings no commit the repository hadn't.
 release_created                           | safe | no gate | no size | no rules | family
 release_published                         | safe | no gate | no size | no rules | family
-release_edited                            | safe | no gate | no size | no rules | silent: the release webhook event isn't served yet
-release_deleted                           | safe | no gate | no size | no rules | silent: the release webhook event isn't served yet
+release_edited                            | safe | no gate | no size | no rules | family
+release_deleted                           | safe | no gate | no size | no rules | family
 # A release's assets (card 358). No webhook event tells of an asset alone:
 # GitHub's list has none for one.
 release_asset_uploaded                    | safe | no gate | no size | no rules | silent: no webhook event is an asset's

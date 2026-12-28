@@ -69,6 +69,7 @@ func families() []Family {
 		fork(),
 		create(),
 		deletion(),
+		release(), // after the push and the create of the tag it made
 		star(),
 		watch(),
 		organization(),

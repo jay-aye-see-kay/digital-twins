@@ -102,6 +102,8 @@ func payloadBuilders() map[string]payloadBuilder {
 		"create": refPayload,
 		// delete: likewise.
 		"delete": refPayload,
+		// release: the release as its own GET has it, and what an edit changed.
+		"release": releasePayload,
 		// star: when it was made.
 		"star": starPayload,
 		// watch: nothing beside the envelope.
