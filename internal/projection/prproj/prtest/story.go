@@ -197,6 +197,12 @@ func tellDeployments(api *story.RepoRef) {
 		StatusWith(prdomain.DeploymentStatusCreated{State: prdomain.DeploymentInProgress, LogURL: &log}).
 		StatusWith(prdomain.DeploymentStatusCreated{State: prdomain.DeploymentSuccess, EnvironmentURL: &page})
 	api.Deploy(api.RefSHA("main"), "review-1").By("bob").Transient().Create().Status(prdomain.DeploymentInactive).Delete()
+	// The environments the deployments made: staging is given reviewers, a wait and name
+	// patterns, one renamed and one removed, and the review environment is deleted.
+	staging := api.Environment("Staging").By("alice").Reviewers("bob").PreventSelfReview().WaitTimer(5).Policy(prdomain.BranchPolicyCustom).Configure()
+	staging.RenamePattern(staging.Pattern("release/*", prdomain.PolicyBranch), "releases/*")
+	staging.DeletePattern(staging.Pattern("v*", prdomain.PolicyTag))
+	api.Environment("review-1").By("alice").Delete()
 }
 
 // tellCheckRuns (card 140) installs the ci App, with checks write, and has it

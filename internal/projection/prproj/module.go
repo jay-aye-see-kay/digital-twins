@@ -89,6 +89,7 @@ func features() []feature {
 		onBehalfFeature(),
 		latestPushFeature(),
 		deploymentFeature(),
+		environmentFeature(),
 	}
 }
 

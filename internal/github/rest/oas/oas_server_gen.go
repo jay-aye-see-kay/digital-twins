@@ -3963,6 +3963,14 @@ type Handler interface {
 	//
 	// POST /repos/{owner}/{repo}/deployments
 	ReposCreateDeployment(ctx context.Context, req *ReposCreateDeploymentReq, params ReposCreateDeploymentParams) (ReposCreateDeploymentRes, error)
+	// ReposCreateDeploymentBranchPolicy implements repos/create-deployment-branch-policy operation.
+	//
+	// Creates a deployment branch or tag policy for an environment.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// POST /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies
+	ReposCreateDeploymentBranchPolicy(ctx context.Context, req *DeploymentBranchPolicyNamePatternWithType, params ReposCreateDeploymentBranchPolicyParams) (ReposCreateDeploymentBranchPolicyRes, error)
 	// ReposCreateDeploymentStatus implements repos/create-deployment-status operation.
 	//
 	// Users with `push` access can create deployment statuses for a given deployment.
@@ -4027,6 +4035,24 @@ type Handler interface {
 	//
 	// POST /orgs/{org}/repos
 	ReposCreateInOrg(ctx context.Context, req *ReposCreateInOrgReq, params ReposCreateInOrgParams) (ReposCreateInOrgRes, error)
+	// ReposCreateOrUpdateEnvironment implements repos/create-or-update-environment operation.
+	//
+	// Create or update an environment with protection rules, such as required reviewers. For more
+	// information about environment protection rules, see "[Environments]."
+	//
+	// 	[!NOTE] To create or update name patterns that branches must match in order to deploy to this
+	// 	environment, see "[Deployment branch policies]."
+	//
+	// 	[!NOTE] To create or update secrets for an environment, see "[GitHub Actions secrets]."
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// [Environments]: /actions/reference/environments#environment-protection-rules
+	// [Deployment branch policies]: /rest/deployments/branch-policies
+	// [GitHub Actions secrets]: /rest/actions/secrets
+	//
+	// PUT /repos/{owner}/{repo}/environments/{environment_name}
+	ReposCreateOrUpdateEnvironment(ctx context.Context, req OptNilReposCreateOrUpdateEnvironmentReq, params ReposCreateOrUpdateEnvironmentParams) (ReposCreateOrUpdateEnvironmentRes, error)
 	// ReposCreateOrUpdateFileContents implements repos/create-or-update-file-contents operation.
 	//
 	// Creates a new file or replaces an existing file in a repository.
@@ -4115,6 +4141,12 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
 	ReposDeleteAdminBranchProtection(ctx context.Context, params ReposDeleteAdminBranchProtectionParams) (ReposDeleteAdminBranchProtectionRes, error)
+	// ReposDeleteAnEnvironment implements repos/delete-an-environment operation.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// DELETE /repos/{owner}/{repo}/environments/{environment_name}
+	ReposDeleteAnEnvironment(ctx context.Context, params ReposDeleteAnEnvironmentParams) error
 	// ReposDeleteBranchProtection implements repos/delete-branch-protection operation.
 	//
 	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -4163,6 +4195,14 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/deployments/{deployment_id}
 	ReposDeleteDeployment(ctx context.Context, params ReposDeleteDeploymentParams) (ReposDeleteDeploymentRes, error)
+	// ReposDeleteDeploymentBranchPolicy implements repos/delete-deployment-branch-policy operation.
+	//
+	// Deletes a deployment branch or tag policy for an environment.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// DELETE /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}
+	ReposDeleteDeploymentBranchPolicy(ctx context.Context, params ReposDeleteDeploymentBranchPolicyParams) error
 	// ReposDeleteFile implements repos/delete-file operation.
 	//
 	// Deletes a file in a repository.
@@ -4288,6 +4328,17 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/branches/{branch}/protection/enforce_admins
 	ReposGetAdminBranchProtection(ctx context.Context, params ReposGetAdminBranchProtectionParams) (*ProtectedBranchAdminEnforced, error)
+	// ReposGetAllEnvironments implements repos/get-all-environments operation.
+	//
+	// Lists the environments for a repository.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// GET /repos/{owner}/{repo}/environments
+	ReposGetAllEnvironments(ctx context.Context, params ReposGetAllEnvironmentsParams) (jx.Raw, error)
 	// ReposGetAllStatusCheckContexts implements repos/get-all-status-check-contexts operation.
 	//
 	// Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -4512,12 +4563,37 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/deployments/{deployment_id}
 	ReposGetDeployment(ctx context.Context, params ReposGetDeploymentParams) (ReposGetDeploymentRes, error)
+	// ReposGetDeploymentBranchPolicy implements repos/get-deployment-branch-policy operation.
+	//
+	// Gets a deployment branch or tag policy for an environment.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// GET /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}
+	ReposGetDeploymentBranchPolicy(ctx context.Context, params ReposGetDeploymentBranchPolicyParams) (*DeploymentBranchPolicy, error)
 	// ReposGetDeploymentStatus implements repos/get-deployment-status operation.
 	//
 	// Users with pull access can view a deployment status for a deployment:.
 	//
 	// GET /repos/{owner}/{repo}/deployments/{deployment_id}/statuses/{status_id}
 	ReposGetDeploymentStatus(ctx context.Context, params ReposGetDeploymentStatusParams) (ReposGetDeploymentStatusRes, error)
+	// ReposGetEnvironment implements repos/get-environment operation.
+	//
+	// 	[!NOTE] To get information about name patterns that branches must match in order to deploy to this
+	// 	environment, see "[Get a deployment branch policy]."
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// [Get a deployment branch policy]: /rest/deployments/branch-policies#get-a-deployment-branch-policy
+	//
+	// GET /repos/{owner}/{repo}/environments/{environment_name}
+	ReposGetEnvironment(ctx context.Context, params ReposGetEnvironmentParams) (jx.Raw, error)
 	// ReposGetHashAlgorithm implements repos/get-hash-algorithm operation.
 	//
 	// Returns the hash algorithm used to store repository objects.
@@ -4755,6 +4831,17 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/contributors
 	ReposListContributors(ctx context.Context, params ReposListContributorsParams) (ReposListContributorsRes, error)
+	// ReposListDeploymentBranchPolicies implements repos/list-deployment-branch-policies operation.
+	//
+	// Lists the deployment branch policies for an environment.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// GET /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies
+	ReposListDeploymentBranchPolicies(ctx context.Context, params ReposListDeploymentBranchPoliciesParams) (*ReposListDeploymentBranchPoliciesOK, error)
 	// ReposListDeploymentStatuses implements repos/list-deployment-statuses operation.
 	//
 	// Users with pull access can view deployment statuses for a deployment:.
@@ -5129,6 +5216,14 @@ type Handler interface {
 	//
 	// PUT /repos/{owner}/{repo}/branches/{branch}/protection
 	ReposUpdateBranchProtection(ctx context.Context, req *ReposUpdateBranchProtectionReq, params ReposUpdateBranchProtectionParams) (ReposUpdateBranchProtectionRes, error)
+	// ReposUpdateDeploymentBranchPolicy implements repos/update-deployment-branch-policy operation.
+	//
+	// Updates a deployment branch or tag policy for an environment.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// PUT /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}
+	ReposUpdateDeploymentBranchPolicy(ctx context.Context, req *DeploymentBranchPolicyNamePattern, params ReposUpdateDeploymentBranchPolicyParams) (*DeploymentBranchPolicy, error)
 	// ReposUpdateInvitation implements repos/update-invitation operation.
 	//
 	// Update a repository invitation.

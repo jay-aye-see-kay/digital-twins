@@ -1454,6 +1454,36 @@ Someone deleting a deployment, with its statuses. ([source](../internal/eventlog
 
 Has `repo`, `deployment` (a number).
 
+### `environment_configured`
+
+An administrator making an environment, or saying anew what protects one: all of it, so what the event leaves out the environment no longer has. ([source](../internal/eventlog/prdomain/events_environment.go))
+
+Has `repo`, `name`. May have `wait_timer` (a number), `prevent_self_review` (true or false), `reviewers` (a list of [EnvironmentReviewer](#environmentreviewer)), `deployment_branch_policy` (`"protected_branches"` or `"custom_branch_policies"`).
+
+### `environment_deleted`
+
+An administrator deleting an environment, with its protections and name patterns. ([source](../internal/eventlog/prdomain/events_environment.go))
+
+Has `repo`, `name`.
+
+### `deployment_branch_policy_created`
+
+A name pattern added to an environment whose policy is custom_branch_policies. ([source](../internal/eventlog/prdomain/events_environment.go))
+
+Has `repo`, `environment`, `name`, `type` (`"branch"` or `"tag"`).
+
+### `deployment_branch_policy_updated`
+
+A name pattern, by its ID, given another pattern. ([source](../internal/eventlog/prdomain/events_environment.go))
+
+Has `repo`, `environment`, `policy` (a number), `name`.
+
+### `deployment_branch_policy_deleted`
+
+A name pattern, by its ID, removed. ([source](../internal/eventlog/prdomain/events_environment.go))
+
+Has `repo`, `environment`, `policy` (a number).
+
 ## Faults
 
 ### `fault_scripted`
@@ -1655,6 +1685,12 @@ Has `name`, `number` (a number), `status` (`"queued"` or `"in_progress"` or `"co
 A file's `concurrency`, of a run or of a job, worked out.
 
 Has `group`. May have `cancel_in_progress` (true or false), `queue`.
+
+### EnvironmentReviewer
+
+A user, by login, or a team of the repository's organisation, by slug, who may approve a job that deploys to an environment.
+
+May have `user`, `team`.
 
 ### FieldError
 

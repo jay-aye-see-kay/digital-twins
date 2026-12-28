@@ -365,3 +365,5 @@ artifact.workflow_run: id repository_id head_repository_id head_branch head_sha
 # Deployments and their statuses (card 370). performed_via_github_app is not served.
 deployment: url id node_id sha ref task payload original_environment environment description creator created_at updated_at statuses_url repository_url transient_environment production_environment
 deployment-status: url id node_id state creator description environment target_url created_at updated_at deployment_url repository_url environment_url log_url
+# Environments' name patterns (card 371). An environment itself is written past the encoder.
+deployment-branch-policy: id node_id name type

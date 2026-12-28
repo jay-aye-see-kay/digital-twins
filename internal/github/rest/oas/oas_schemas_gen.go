@@ -8368,6 +8368,7 @@ func (*BasicError) reposAddCollaboratorRes()                        {}
 func (*BasicError) reposCreateCommitSignatureProtectionRes()        {}
 func (*BasicError) reposCreateDispatchEventRes()                    {}
 func (*BasicError) reposCreateInOrgRes()                            {}
+func (*BasicError) reposCreateOrUpdateEnvironmentRes()              {}
 func (*BasicError) reposDeleteAdminBranchProtectionRes()            {}
 func (*BasicError) reposDeleteBranchProtectionRes()                 {}
 func (*BasicError) reposDeleteCommitSignatureProtectionRes()        {}
@@ -13762,6 +13763,234 @@ func (s *Deployment) SetProductionEnvironment(val OptBool) {
 func (*Deployment) reposCreateDeploymentRes() {}
 func (*Deployment) reposGetDeploymentRes()    {}
 
+// Details of a deployment branch or tag policy.
+// Ref: #/components/schemas/deployment-branch-policy
+type DeploymentBranchPolicy struct {
+	// The unique identifier of the branch or tag policy.
+	ID     OptInt    `json:"id"`
+	NodeID OptString `json:"node_id"`
+	// The name pattern that branches or tags must match in order to deploy to the environment.
+	Name OptString `json:"name"`
+	// Whether this rule targets a branch or tag.
+	Type OptDeploymentBranchPolicyType `json:"type"`
+}
+
+// GetID returns the value of ID.
+func (s *DeploymentBranchPolicy) GetID() OptInt {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *DeploymentBranchPolicy) GetNodeID() OptString {
+	return s.NodeID
+}
+
+// GetName returns the value of Name.
+func (s *DeploymentBranchPolicy) GetName() OptString {
+	return s.Name
+}
+
+// GetType returns the value of Type.
+func (s *DeploymentBranchPolicy) GetType() OptDeploymentBranchPolicyType {
+	return s.Type
+}
+
+// SetID sets the value of ID.
+func (s *DeploymentBranchPolicy) SetID(val OptInt) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *DeploymentBranchPolicy) SetNodeID(val OptString) {
+	s.NodeID = val
+}
+
+// SetName sets the value of Name.
+func (s *DeploymentBranchPolicy) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetType sets the value of Type.
+func (s *DeploymentBranchPolicy) SetType(val OptDeploymentBranchPolicyType) {
+	s.Type = val
+}
+
+func (*DeploymentBranchPolicy) reposCreateDeploymentBranchPolicyRes() {}
+
+// Ref: #/components/schemas/deployment-branch-policy-name-pattern
+type DeploymentBranchPolicyNamePattern struct {
+	// The name pattern that branches must match in order to deploy to the environment.
+	//
+	// Wildcard characters will not match `/`. For example, to match branches that begin with `release/`
+	// and contain an additional single slash, use `release/*/*`. For more information about pattern
+	// matching syntax, see the [Ruby File.fnmatch documentation].
+	//
+	// [Ruby File.fnmatch documentation]: https://ruby-doc.org/core-2.5.1/File.html#method-c-fnmatch
+	Name string `json:"name"`
+}
+
+// GetName returns the value of Name.
+func (s *DeploymentBranchPolicyNamePattern) GetName() string {
+	return s.Name
+}
+
+// SetName sets the value of Name.
+func (s *DeploymentBranchPolicyNamePattern) SetName(val string) {
+	s.Name = val
+}
+
+// Ref: #/components/schemas/deployment-branch-policy-name-pattern-with-type
+type DeploymentBranchPolicyNamePatternWithType struct {
+	// The name pattern that branches or tags must match in order to deploy to the environment.
+	//
+	// Wildcard characters will not match `/`. For example, to match branches that begin with `release/`
+	// and contain an additional single slash, use `release/*/*`. For more information about pattern
+	// matching syntax, see the [Ruby File.fnmatch documentation].
+	//
+	// [Ruby File.fnmatch documentation]: https://ruby-doc.org/core-2.5.1/File.html#method-c-fnmatch
+	Name string `json:"name"`
+	// Whether this rule targets a branch or tag.
+	Type OptDeploymentBranchPolicyNamePatternWithTypeType `json:"type"`
+}
+
+// GetName returns the value of Name.
+func (s *DeploymentBranchPolicyNamePatternWithType) GetName() string {
+	return s.Name
+}
+
+// GetType returns the value of Type.
+func (s *DeploymentBranchPolicyNamePatternWithType) GetType() OptDeploymentBranchPolicyNamePatternWithTypeType {
+	return s.Type
+}
+
+// SetName sets the value of Name.
+func (s *DeploymentBranchPolicyNamePatternWithType) SetName(val string) {
+	s.Name = val
+}
+
+// SetType sets the value of Type.
+func (s *DeploymentBranchPolicyNamePatternWithType) SetType(val OptDeploymentBranchPolicyNamePatternWithTypeType) {
+	s.Type = val
+}
+
+// Whether this rule targets a branch or tag.
+type DeploymentBranchPolicyNamePatternWithTypeType string
+
+const (
+	DeploymentBranchPolicyNamePatternWithTypeTypeBranch DeploymentBranchPolicyNamePatternWithTypeType = "branch"
+	DeploymentBranchPolicyNamePatternWithTypeTypeTag    DeploymentBranchPolicyNamePatternWithTypeType = "tag"
+)
+
+// AllValues returns all DeploymentBranchPolicyNamePatternWithTypeType values.
+func (DeploymentBranchPolicyNamePatternWithTypeType) AllValues() []DeploymentBranchPolicyNamePatternWithTypeType {
+	return []DeploymentBranchPolicyNamePatternWithTypeType{
+		DeploymentBranchPolicyNamePatternWithTypeTypeBranch,
+		DeploymentBranchPolicyNamePatternWithTypeTypeTag,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s DeploymentBranchPolicyNamePatternWithTypeType) MarshalText() ([]byte, error) {
+	switch s {
+	case DeploymentBranchPolicyNamePatternWithTypeTypeBranch:
+		return []byte(s), nil
+	case DeploymentBranchPolicyNamePatternWithTypeTypeTag:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *DeploymentBranchPolicyNamePatternWithTypeType) UnmarshalText(data []byte) error {
+	switch DeploymentBranchPolicyNamePatternWithTypeType(data) {
+	case DeploymentBranchPolicyNamePatternWithTypeTypeBranch:
+		*s = DeploymentBranchPolicyNamePatternWithTypeTypeBranch
+		return nil
+	case DeploymentBranchPolicyNamePatternWithTypeTypeTag:
+		*s = DeploymentBranchPolicyNamePatternWithTypeTypeTag
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// The type of deployment branch policy for this environment. To allow all branches to deploy, set to
+// `null`.
+// Ref: #/components/schemas/deployment-branch-policy-settings
+type DeploymentBranchPolicySettings struct {
+	// Whether only branches with branch protection rules can deploy to this environment. If
+	// `protected_branches` is `true`, `custom_branch_policies` must be `false`; if `protected_branches` is
+	// `false`, `custom_branch_policies` must be `true`.
+	ProtectedBranches bool `json:"protected_branches"`
+	// Whether only branches that match the specified name patterns can deploy to this environment. If
+	// `custom_branch_policies` is `true`, `protected_branches` must be `false`; if
+	// `custom_branch_policies` is `false`, `protected_branches` must be `true`.
+	CustomBranchPolicies bool `json:"custom_branch_policies"`
+}
+
+// GetProtectedBranches returns the value of ProtectedBranches.
+func (s *DeploymentBranchPolicySettings) GetProtectedBranches() bool {
+	return s.ProtectedBranches
+}
+
+// GetCustomBranchPolicies returns the value of CustomBranchPolicies.
+func (s *DeploymentBranchPolicySettings) GetCustomBranchPolicies() bool {
+	return s.CustomBranchPolicies
+}
+
+// SetProtectedBranches sets the value of ProtectedBranches.
+func (s *DeploymentBranchPolicySettings) SetProtectedBranches(val bool) {
+	s.ProtectedBranches = val
+}
+
+// SetCustomBranchPolicies sets the value of CustomBranchPolicies.
+func (s *DeploymentBranchPolicySettings) SetCustomBranchPolicies(val bool) {
+	s.CustomBranchPolicies = val
+}
+
+// Whether this rule targets a branch or tag.
+type DeploymentBranchPolicyType string
+
+const (
+	DeploymentBranchPolicyTypeBranch DeploymentBranchPolicyType = "branch"
+	DeploymentBranchPolicyTypeTag    DeploymentBranchPolicyType = "tag"
+)
+
+// AllValues returns all DeploymentBranchPolicyType values.
+func (DeploymentBranchPolicyType) AllValues() []DeploymentBranchPolicyType {
+	return []DeploymentBranchPolicyType{
+		DeploymentBranchPolicyTypeBranch,
+		DeploymentBranchPolicyTypeTag,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s DeploymentBranchPolicyType) MarshalText() ([]byte, error) {
+	switch s {
+	case DeploymentBranchPolicyTypeBranch:
+		return []byte(s), nil
+	case DeploymentBranchPolicyTypeTag:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *DeploymentBranchPolicyType) UnmarshalText(data []byte) error {
+	switch DeploymentBranchPolicyType(data) {
+	case DeploymentBranchPolicyTypeBranch:
+		*s = DeploymentBranchPolicyTypeBranch
+		return nil
+	case DeploymentBranchPolicyTypeTag:
+		*s = DeploymentBranchPolicyTypeTag
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // DeploymentPayload represents sum type.
 type DeploymentPayload struct {
 	// Type selects the active sum variant, switch on this field.
@@ -13838,6 +14067,49 @@ func (s *DeploymentPayload0) init() DeploymentPayload0 {
 		*s = m
 	}
 	return m
+}
+
+// The type of reviewer.
+// Ref: #/components/schemas/deployment-reviewer-type
+type DeploymentReviewerType string
+
+const (
+	DeploymentReviewerTypeUser DeploymentReviewerType = "User"
+	DeploymentReviewerTypeTeam DeploymentReviewerType = "Team"
+)
+
+// AllValues returns all DeploymentReviewerType values.
+func (DeploymentReviewerType) AllValues() []DeploymentReviewerType {
+	return []DeploymentReviewerType{
+		DeploymentReviewerTypeUser,
+		DeploymentReviewerTypeTeam,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s DeploymentReviewerType) MarshalText() ([]byte, error) {
+	switch s {
+	case DeploymentReviewerTypeUser:
+		return []byte(s), nil
+	case DeploymentReviewerTypeTeam:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *DeploymentReviewerType) UnmarshalText(data []byte) error {
+	switch DeploymentReviewerType(data) {
+	case DeploymentReviewerTypeUser:
+		*s = DeploymentReviewerTypeUser
+		return nil
+	case DeploymentReviewerTypeTeam:
+		*s = DeploymentReviewerTypeTeam
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // The status of a deployment.
@@ -38173,6 +38445,144 @@ func (o OptDateTime) Or(d time.Time) time.Time {
 	return d
 }
 
+// NewOptDeploymentBranchPolicyNamePatternWithTypeType returns new OptDeploymentBranchPolicyNamePatternWithTypeType with value set to v.
+func NewOptDeploymentBranchPolicyNamePatternWithTypeType(v DeploymentBranchPolicyNamePatternWithTypeType) OptDeploymentBranchPolicyNamePatternWithTypeType {
+	return OptDeploymentBranchPolicyNamePatternWithTypeType{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptDeploymentBranchPolicyNamePatternWithTypeType is optional DeploymentBranchPolicyNamePatternWithTypeType.
+type OptDeploymentBranchPolicyNamePatternWithTypeType struct {
+	Value DeploymentBranchPolicyNamePatternWithTypeType
+	Set   bool
+}
+
+// IsSet returns true if OptDeploymentBranchPolicyNamePatternWithTypeType was set.
+func (o OptDeploymentBranchPolicyNamePatternWithTypeType) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptDeploymentBranchPolicyNamePatternWithTypeType) Reset() {
+	var v DeploymentBranchPolicyNamePatternWithTypeType
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptDeploymentBranchPolicyNamePatternWithTypeType) SetTo(v DeploymentBranchPolicyNamePatternWithTypeType) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptDeploymentBranchPolicyNamePatternWithTypeType) Get() (v DeploymentBranchPolicyNamePatternWithTypeType, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptDeploymentBranchPolicyNamePatternWithTypeType) Or(d DeploymentBranchPolicyNamePatternWithTypeType) DeploymentBranchPolicyNamePatternWithTypeType {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptDeploymentBranchPolicyType returns new OptDeploymentBranchPolicyType with value set to v.
+func NewOptDeploymentBranchPolicyType(v DeploymentBranchPolicyType) OptDeploymentBranchPolicyType {
+	return OptDeploymentBranchPolicyType{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptDeploymentBranchPolicyType is optional DeploymentBranchPolicyType.
+type OptDeploymentBranchPolicyType struct {
+	Value DeploymentBranchPolicyType
+	Set   bool
+}
+
+// IsSet returns true if OptDeploymentBranchPolicyType was set.
+func (o OptDeploymentBranchPolicyType) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptDeploymentBranchPolicyType) Reset() {
+	var v DeploymentBranchPolicyType
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptDeploymentBranchPolicyType) SetTo(v DeploymentBranchPolicyType) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptDeploymentBranchPolicyType) Get() (v DeploymentBranchPolicyType, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptDeploymentBranchPolicyType) Or(d DeploymentBranchPolicyType) DeploymentBranchPolicyType {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptDeploymentReviewerType returns new OptDeploymentReviewerType with value set to v.
+func NewOptDeploymentReviewerType(v DeploymentReviewerType) OptDeploymentReviewerType {
+	return OptDeploymentReviewerType{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptDeploymentReviewerType is optional DeploymentReviewerType.
+type OptDeploymentReviewerType struct {
+	Value DeploymentReviewerType
+	Set   bool
+}
+
+// IsSet returns true if OptDeploymentReviewerType was set.
+func (o OptDeploymentReviewerType) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptDeploymentReviewerType) Reset() {
+	var v DeploymentReviewerType
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptDeploymentReviewerType) SetTo(v DeploymentReviewerType) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptDeploymentReviewerType) Get() (v DeploymentReviewerType, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptDeploymentReviewerType) Or(d DeploymentReviewerType) DeploymentReviewerType {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptFileCommitCommitAuthor returns new OptFileCommitCommitAuthor with value set to v.
 func NewOptFileCommitCommitAuthor(v FileCommitCommitAuthor) OptFileCommitCommitAuthor {
 	return OptFileCommitCommitAuthor{
@@ -41065,6 +41475,74 @@ func (o OptNilDateTime) Or(d time.Time) time.Time {
 	return d
 }
 
+// NewOptNilDeploymentBranchPolicySettings returns new OptNilDeploymentBranchPolicySettings with value set to v.
+func NewOptNilDeploymentBranchPolicySettings(v DeploymentBranchPolicySettings) OptNilDeploymentBranchPolicySettings {
+	return OptNilDeploymentBranchPolicySettings{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilDeploymentBranchPolicySettings is optional nullable DeploymentBranchPolicySettings.
+type OptNilDeploymentBranchPolicySettings struct {
+	Value DeploymentBranchPolicySettings
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilDeploymentBranchPolicySettings was set.
+func (o OptNilDeploymentBranchPolicySettings) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilDeploymentBranchPolicySettings) Reset() {
+	var v DeploymentBranchPolicySettings
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilDeploymentBranchPolicySettings) SetTo(v DeploymentBranchPolicySettings) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilDeploymentBranchPolicySettings) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilDeploymentBranchPolicySettings) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v DeploymentBranchPolicySettings
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilDeploymentBranchPolicySettings) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilDeploymentBranchPolicySettings) Get() (v DeploymentBranchPolicySettings, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilDeploymentBranchPolicySettings) Or(d DeploymentBranchPolicySettings) DeploymentBranchPolicySettings {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptNilInt returns new OptNilInt with value set to v.
 func NewOptNilInt(v int) OptNilInt {
 	return OptNilInt{
@@ -43241,6 +43719,142 @@ func (o OptNilReposCreateForkReq) Or(d ReposCreateForkReq) ReposCreateForkReq {
 	return d
 }
 
+// NewOptNilReposCreateOrUpdateEnvironmentReq returns new OptNilReposCreateOrUpdateEnvironmentReq with value set to v.
+func NewOptNilReposCreateOrUpdateEnvironmentReq(v ReposCreateOrUpdateEnvironmentReq) OptNilReposCreateOrUpdateEnvironmentReq {
+	return OptNilReposCreateOrUpdateEnvironmentReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilReposCreateOrUpdateEnvironmentReq is optional nullable ReposCreateOrUpdateEnvironmentReq.
+type OptNilReposCreateOrUpdateEnvironmentReq struct {
+	Value ReposCreateOrUpdateEnvironmentReq
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilReposCreateOrUpdateEnvironmentReq was set.
+func (o OptNilReposCreateOrUpdateEnvironmentReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilReposCreateOrUpdateEnvironmentReq) Reset() {
+	var v ReposCreateOrUpdateEnvironmentReq
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilReposCreateOrUpdateEnvironmentReq) SetTo(v ReposCreateOrUpdateEnvironmentReq) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilReposCreateOrUpdateEnvironmentReq) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilReposCreateOrUpdateEnvironmentReq) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v ReposCreateOrUpdateEnvironmentReq
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilReposCreateOrUpdateEnvironmentReq) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilReposCreateOrUpdateEnvironmentReq) Get() (v ReposCreateOrUpdateEnvironmentReq, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilReposCreateOrUpdateEnvironmentReq) Or(d ReposCreateOrUpdateEnvironmentReq) ReposCreateOrUpdateEnvironmentReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray returns new OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray with value set to v.
+func NewOptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray(v []ReposCreateOrUpdateEnvironmentReqReviewersItem) OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray {
+	return OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray is optional nullable []ReposCreateOrUpdateEnvironmentReqReviewersItem.
+type OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray struct {
+	Value []ReposCreateOrUpdateEnvironmentReqReviewersItem
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray was set.
+func (o OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) Reset() {
+	var v []ReposCreateOrUpdateEnvironmentReqReviewersItem
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) SetTo(v []ReposCreateOrUpdateEnvironmentReqReviewersItem) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v []ReposCreateOrUpdateEnvironmentReqReviewersItem
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) Get() (v []ReposCreateOrUpdateEnvironmentReqReviewersItem, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) Or(d []ReposCreateOrUpdateEnvironmentReqReviewersItem) []ReposCreateOrUpdateEnvironmentReqReviewersItem {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptNilReposCreateWebhookReq returns new OptNilReposCreateWebhookReq with value set to v.
 func NewOptNilReposCreateWebhookReq(v ReposCreateWebhookReq) OptNilReposCreateWebhookReq {
 	return OptNilReposCreateWebhookReq{
@@ -44401,6 +45015,52 @@ func (o OptPackageVersionMetadataContainer) Get() (v PackageVersionMetadataConta
 
 // Or returns value if set, or given parameter if does not.
 func (o OptPackageVersionMetadataContainer) Or(d PackageVersionMetadataContainer) PackageVersionMetadataContainer {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPreventSelfReview returns new OptPreventSelfReview with value set to v.
+func NewOptPreventSelfReview(v PreventSelfReview) OptPreventSelfReview {
+	return OptPreventSelfReview{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPreventSelfReview is optional PreventSelfReview.
+type OptPreventSelfReview struct {
+	Value PreventSelfReview
+	Set   bool
+}
+
+// IsSet returns true if OptPreventSelfReview was set.
+func (o OptPreventSelfReview) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPreventSelfReview) Reset() {
+	var v PreventSelfReview
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPreventSelfReview) SetTo(v PreventSelfReview) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPreventSelfReview) Get() (v PreventSelfReview, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPreventSelfReview) Or(d PreventSelfReview) PreventSelfReview {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -48969,6 +49629,52 @@ func (o OptVerification) Get() (v Verification, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptVerification) Or(d Verification) Verification {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptWaitTimer returns new OptWaitTimer with value set to v.
+func NewOptWaitTimer(v WaitTimer) OptWaitTimer {
+	return OptWaitTimer{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptWaitTimer is optional WaitTimer.
+type OptWaitTimer struct {
+	Value WaitTimer
+	Set   bool
+}
+
+// IsSet returns true if OptWaitTimer was set.
+func (o OptWaitTimer) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptWaitTimer) Reset() {
+	var v WaitTimer
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptWaitTimer) SetTo(v WaitTimer) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptWaitTimer) Get() (v WaitTimer, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptWaitTimer) Or(d WaitTimer) WaitTimer {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -53565,6 +54271,8 @@ func (*PackagesRestorePackageVersionForUserNotFound) packagesRestorePackageVersi
 type PackagesRestorePackageVersionForUserUnauthorized BasicError
 
 func (*PackagesRestorePackageVersionForUserUnauthorized) packagesRestorePackageVersionForUserRes() {}
+
+type PreventSelfReview bool
 
 // Private User.
 // Ref: #/components/schemas/private-user
@@ -61393,6 +62101,16 @@ func (s *ReposCreateDeploymentAccepted) SetMessage(val OptString) {
 
 func (*ReposCreateDeploymentAccepted) reposCreateDeploymentRes() {}
 
+// ReposCreateDeploymentBranchPolicyNotFound is response for ReposCreateDeploymentBranchPolicy operation.
+type ReposCreateDeploymentBranchPolicyNotFound struct{}
+
+func (*ReposCreateDeploymentBranchPolicyNotFound) reposCreateDeploymentBranchPolicyRes() {}
+
+// ReposCreateDeploymentBranchPolicySeeOther is response for ReposCreateDeploymentBranchPolicy operation.
+type ReposCreateDeploymentBranchPolicySeeOther struct{}
+
+func (*ReposCreateDeploymentBranchPolicySeeOther) reposCreateDeploymentBranchPolicyRes() {}
+
 // ReposCreateDeploymentConflict is response for ReposCreateDeployment operation.
 type ReposCreateDeploymentConflict struct{}
 
@@ -62944,6 +63662,86 @@ func (s *ReposCreateInOrgReqVisibility) UnmarshalText(data []byte) error {
 	}
 }
 
+type ReposCreateOrUpdateEnvironmentOKApplicationJSON jx.Raw
+
+func (*ReposCreateOrUpdateEnvironmentOKApplicationJSON) reposCreateOrUpdateEnvironmentRes() {}
+
+type ReposCreateOrUpdateEnvironmentReq struct {
+	WaitTimer         OptWaitTimer         `json:"wait_timer"`
+	PreventSelfReview OptPreventSelfReview `json:"prevent_self_review"`
+	// The people or teams that may review jobs that reference the environment. You can list up to six
+	// users or teams as reviewers. The reviewers must have at least read access to the repository. Only
+	// one of the required reviewers needs to approve the job for it to proceed.
+	Reviewers              OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray `json:"reviewers"`
+	DeploymentBranchPolicy OptNilDeploymentBranchPolicySettings                      `json:"deployment_branch_policy"`
+}
+
+// GetWaitTimer returns the value of WaitTimer.
+func (s *ReposCreateOrUpdateEnvironmentReq) GetWaitTimer() OptWaitTimer {
+	return s.WaitTimer
+}
+
+// GetPreventSelfReview returns the value of PreventSelfReview.
+func (s *ReposCreateOrUpdateEnvironmentReq) GetPreventSelfReview() OptPreventSelfReview {
+	return s.PreventSelfReview
+}
+
+// GetReviewers returns the value of Reviewers.
+func (s *ReposCreateOrUpdateEnvironmentReq) GetReviewers() OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray {
+	return s.Reviewers
+}
+
+// GetDeploymentBranchPolicy returns the value of DeploymentBranchPolicy.
+func (s *ReposCreateOrUpdateEnvironmentReq) GetDeploymentBranchPolicy() OptNilDeploymentBranchPolicySettings {
+	return s.DeploymentBranchPolicy
+}
+
+// SetWaitTimer sets the value of WaitTimer.
+func (s *ReposCreateOrUpdateEnvironmentReq) SetWaitTimer(val OptWaitTimer) {
+	s.WaitTimer = val
+}
+
+// SetPreventSelfReview sets the value of PreventSelfReview.
+func (s *ReposCreateOrUpdateEnvironmentReq) SetPreventSelfReview(val OptPreventSelfReview) {
+	s.PreventSelfReview = val
+}
+
+// SetReviewers sets the value of Reviewers.
+func (s *ReposCreateOrUpdateEnvironmentReq) SetReviewers(val OptNilReposCreateOrUpdateEnvironmentReqReviewersItemArray) {
+	s.Reviewers = val
+}
+
+// SetDeploymentBranchPolicy sets the value of DeploymentBranchPolicy.
+func (s *ReposCreateOrUpdateEnvironmentReq) SetDeploymentBranchPolicy(val OptNilDeploymentBranchPolicySettings) {
+	s.DeploymentBranchPolicy = val
+}
+
+type ReposCreateOrUpdateEnvironmentReqReviewersItem struct {
+	Type OptDeploymentReviewerType `json:"type"`
+	// The id of the user or team who can review the deployment.
+	ID OptInt `json:"id"`
+}
+
+// GetType returns the value of Type.
+func (s *ReposCreateOrUpdateEnvironmentReqReviewersItem) GetType() OptDeploymentReviewerType {
+	return s.Type
+}
+
+// GetID returns the value of ID.
+func (s *ReposCreateOrUpdateEnvironmentReqReviewersItem) GetID() OptInt {
+	return s.ID
+}
+
+// SetType sets the value of Type.
+func (s *ReposCreateOrUpdateEnvironmentReqReviewersItem) SetType(val OptDeploymentReviewerType) {
+	s.Type = val
+}
+
+// SetID sets the value of ID.
+func (s *ReposCreateOrUpdateEnvironmentReqReviewersItem) SetID(val OptInt) {
+	s.ID = val
+}
+
 type ReposCreateOrUpdateFileContentsConflict BasicError
 
 func (*ReposCreateOrUpdateFileContentsConflict) reposCreateOrUpdateFileContentsRes() {}
@@ -63363,6 +64161,9 @@ type ReposDeleteAdminBranchProtectionNoContent struct{}
 
 func (*ReposDeleteAdminBranchProtectionNoContent) reposDeleteAdminBranchProtectionRes() {}
 
+// ReposDeleteAnEnvironmentNoContent is response for ReposDeleteAnEnvironment operation.
+type ReposDeleteAnEnvironmentNoContent struct{}
+
 // ReposDeleteBranchProtectionNoContent is response for ReposDeleteBranchProtection operation.
 type ReposDeleteBranchProtectionNoContent struct{}
 
@@ -63376,6 +64177,9 @@ func (*ReposDeleteCommitSignatureProtectionNoContent) reposDeleteCommitSignature
 type ReposDeleteConflict BasicError
 
 func (*ReposDeleteConflict) reposDeleteRes() {}
+
+// ReposDeleteDeploymentBranchPolicyNoContent is response for ReposDeleteDeploymentBranchPolicy operation.
+type ReposDeleteDeploymentBranchPolicyNoContent struct{}
 
 // ReposDeleteDeploymentNoContent is response for ReposDeleteDeployment operation.
 type ReposDeleteDeploymentNoContent struct{}
@@ -63980,6 +64784,32 @@ func (s *ReposListContributorsOKHeaders) SetResponse(val []Contributor) {
 }
 
 func (*ReposListContributorsOKHeaders) reposListContributorsRes() {}
+
+type ReposListDeploymentBranchPoliciesOK struct {
+	// The number of deployment branch policies for the environment.
+	TotalCount     int                      `json:"total_count"`
+	BranchPolicies []DeploymentBranchPolicy `json:"branch_policies"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ReposListDeploymentBranchPoliciesOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetBranchPolicies returns the value of BranchPolicies.
+func (s *ReposListDeploymentBranchPoliciesOK) GetBranchPolicies() []DeploymentBranchPolicy {
+	return s.BranchPolicies
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ReposListDeploymentBranchPoliciesOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetBranchPolicies sets the value of BranchPolicies.
+func (s *ReposListDeploymentBranchPoliciesOK) SetBranchPolicies(val []DeploymentBranchPolicy) {
+	s.BranchPolicies = val
+}
 
 // ReposListDeploymentStatusesOKHeaders wraps []DeploymentStatus with response headers.
 type ReposListDeploymentStatusesOKHeaders struct {
@@ -75026,6 +75856,8 @@ func (s *Verification) SetSignature(val NilString) {
 func (s *Verification) SetVerifiedAt(val NilString) {
 	s.VerifiedAt = val
 }
+
+type WaitTimer int
 
 // Configuration object of the webhook.
 // Ref: #/components/schemas/webhook-config

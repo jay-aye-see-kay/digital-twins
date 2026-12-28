@@ -68,10 +68,13 @@ func applyDeploymentCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, 
 	if err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `INSERT INTO deployments
+	if err := execOne(ctx, tx, `INSERT INTO deployments
 		(id, repo_id, sha, ref, task, original_environment, environment, description, payload, transient, production, creator_id, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		ev.Seq, repo, p.SHA, p.Ref, p.Task, p.Environment, p.Environment, p.Description, string(p.Payload), p.TransientEnvironment, p.Production(), creator, ts(ev), ts(ev))
+		ev.Seq, repo, p.SHA, p.Ref, p.Task, p.Environment, p.Environment, p.Description, string(p.Payload), p.TransientEnvironment, p.Production(), creator, ts(ev), ts(ev)); err != nil {
+		return err
+	}
+	return deployedTo(ctx, tx, ev, repo, p.Environment)
 }
 
 // applyDeploymentStatusCreated records a status. Its environment is the one
@@ -86,6 +89,13 @@ func applyDeploymentStatusCreated(ctx context.Context, tx *sql.Tx, ev eventlog.E
 	}
 	if p.Environment != nil {
 		if err := execOne(ctx, tx, `UPDATE deployments SET environment = ? WHERE id = ?`, *p.Environment, p.Deployment); err != nil {
+			return err
+		}
+		repo, err := repoIDOf(ctx, tx, p.Repo)
+		if err != nil {
+			return err
+		}
+		if err := deployedTo(ctx, tx, ev, repo, *p.Environment); err != nil {
 			return err
 		}
 	}

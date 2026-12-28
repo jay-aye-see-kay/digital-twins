@@ -343,6 +343,7 @@ func (rs *repoState) deployment(id int64) (*deployment, error) {
 func (p DeploymentCreated) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	rs.deployments = append(rs.deployments, &deployment{id: ev.Seq, environment: p.Environment, transient: p.TransientEnvironment, production: p.Production()})
+	rs.deployedTo(p.Environment)
 }
 
 func (p DeploymentStatusCreated) check(d *Domain, ev eventlog.Event) error {
@@ -374,6 +375,7 @@ func (p DeploymentStatusCreated) apply(d *Domain, ev eventlog.Event) {
 	dep.state = p.State
 	if p.Environment != nil {
 		dep.environment = *p.Environment
+		rs.deployedTo(dep.environment)
 	}
 	d.inactivating = slices.DeleteFunc(d.inactivating, func(in inactivation) bool { return in.repo == rs && in.deployment == dep.id })
 	if !p.AutoInactivates() {

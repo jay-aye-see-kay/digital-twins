@@ -765,6 +765,10 @@ type ReposCreateCommitSignatureProtectionRes interface {
 	reposCreateCommitSignatureProtectionRes()
 }
 
+type ReposCreateDeploymentBranchPolicyRes interface {
+	reposCreateDeploymentBranchPolicyRes()
+}
+
 type ReposCreateDeploymentRes interface {
 	reposCreateDeploymentRes()
 }
@@ -787,6 +791,10 @@ type ReposCreateForkRes interface {
 
 type ReposCreateInOrgRes interface {
 	reposCreateInOrgRes()
+}
+
+type ReposCreateOrUpdateEnvironmentRes interface {
+	reposCreateOrUpdateEnvironmentRes()
 }
 
 type ReposCreateOrUpdateFileContentsRes interface {

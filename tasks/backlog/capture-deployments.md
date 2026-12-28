@@ -11,3 +11,4 @@ Nothing of [deployments](../../docs/domain-deployments.md) is captured. A captur
 5. **Deleting**: the only deployment, an active one among several, one with no status, the only one of its environment (DP4, DP5).
 6. **GraphQL**: every field of `Deployment` and `DeploymentStatus` for the same deployments, `state` after each status and after 31 minutes (DP6), node IDs (DP9), the three mutations and what they answer a failed context.
 7. **Webhooks**: `deployment` and `deployment_status` for all of the above, the `inactive` ones too (DP7, DP8).
+8. **Environments** (card 371): `PUT` with everything, then with one field alone and with `{}` (DP13); the policy changed away from `custom_branch_policies` with patterns there (DP14); each 422, the 303 of a pattern added twice, and a protection the plan hasn't, on a private repository (DP15); node IDs, and a rule's ID before and after a `PUT` (DP16); what a deployment to a new name, and a status that renames one, make.

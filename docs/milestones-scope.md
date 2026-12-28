@@ -31,7 +31,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 6 Branch protection | 42 | 0 | 11 | 209 | 3 | 10 | 8 | 0 | 0 |
 | 7 Webhooks | 35 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
-| 9 Actions | 43 | 2 | 19 | 66 | 0 | 2 | 3 | 0 | 0 |
+| 9 Actions | 52 | 2 | 10 | 66 | 0 | 2 | 3 | 0 | 0 |
 | In no milestone yet | 0 | 0 | 615 | 0 | 0 | 0 | 0 | 0 | 128 |
 
 - A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 615 operations in no milestone are the rest of Actions, Copilot, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
@@ -212,9 +212,8 @@ The model is [GitHub Actions](actions.md), whose cards are [listed](../tasks/bac
 | the default workflow permissions, of a repository and an organisation (4) | in | what [a job's token](actions.md#job-tokens) may do where the workflow doesn't say |
 | `repos/create-dispatch-event` | in | [an event of the caller's own](actions.md#dispatches), which starts workflows |
 | concurrency groups (3) | in | [who waits for whom](actions.md#concurrency-over-rest) |
-| `deployments/deployments`, `deployments/statuses` (7) | in | [deployments](domain-deployments.md), a domain of its own that Actions uses: here until it has a milestone |
-| `deployments/environments`, `branch-policies`, `protection-rules` (14) | later | environments, the next cards of that domain |
-| the other settings, the retention of artifacts and logs among them, secrets, variables, runners, caches, OIDC, policies | in no milestone yet | slices after the first, or [last](actions.md#decisions-to-make) |
+| `deployments/deployments`, `deployments/statuses`, `deployments/environments`, `deployments/branch-policies` (16) | in | [deployments and environments](domain-deployments.md), a domain of its own that Actions uses: here until it has a milestone |
+| `deployments/protection-rules` (5) | later | custom protection rules, an App's |
 
 GraphQL: `Workflow.runs` and its connection, `WorkflowRun.file` and `WorkflowRunFile`; `Deployment`, `DeploymentStatus`, their connections and their three mutations. The other fields of `Workflow` and `WorkflowRun` are milestone 5's.
 

@@ -32,6 +32,7 @@ var restUnmatched = slices.Concat(
 	pullRESTUnmatched,
 	checkRESTUnmatched,
 	packageRESTUnmatched,
+	environmentRESTUnmatched,
 )
 
 // gqlUnmatched are served GraphQL fields no entity compares, and why, by

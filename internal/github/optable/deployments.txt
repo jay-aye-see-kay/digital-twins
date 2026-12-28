@@ -24,3 +24,20 @@ repos/get-deployment-status    | repo, repo_deployment | - | deployments=read or
 Mutation.createDeployment       | deployment_created
 Mutation.createDeploymentStatus | deployment_status_created
 Mutation.deleteDeployment       | deployment_deleted
+
+# Environments and their name patterns (card 371)
+# Scopes: believed, not captured: the descriptions say "OAuth app tokens and
+# personal access tokens (classic) need the repo scope", of the reads "with a
+# private repository". No 404 header.
+# Permissions: documented, each operation's "fine-grained access tokens" part,
+# read 2026-12-28: "Actions" repository permissions (read) for a read, which a
+# public repository's needs none of, and "Administration" (write) for a write.
+repos/get-all-environments              | repo | - | actions=read or public
+repos/get-environment                   | repo | - | actions=read or public
+repos/create-or-update-environment      | repo | - | administration=write | allowed | environment_configured
+repos/delete-an-environment             | repo | - | administration=write | allowed | environment_deleted
+repos/list-deployment-branch-policies   | repo | - | actions=read or public
+repos/get-deployment-branch-policy      | repo | - | actions=read or public
+repos/create-deployment-branch-policy   | repo | - | administration=write | allowed | deployment_branch_policy_created
+repos/update-deployment-branch-policy   | repo | - | administration=write | allowed | deployment_branch_policy_updated
+repos/delete-deployment-branch-policy   | repo | - | administration=write | allowed | deployment_branch_policy_deleted

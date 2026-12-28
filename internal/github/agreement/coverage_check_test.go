@@ -28,6 +28,14 @@ var checkRESTUnmatched = []reasoned{
 	{"actions/get-github-actions-default-workflow-permissions-organization", "as actions/get-github-actions-default-workflow-permissions-repository"},
 }
 
+// environmentRESTUnmatched are card 371's lines of restUnmatched.
+var environmentRESTUnmatched = []reasoned{
+	{"repos/get-all-environments", "GraphQL's Environment isn't served yet (tasks/backlog/environments-graphql.md); TestEnvironments in internal/github/rest, and TestEnvironmentWritesReadBack compares the list with each read by itself"},
+	{"repos/get-environment", "as repos/get-all-environments"},
+	{"repos/list-deployment-branch-policies", "GraphQL has no name patterns of an environment; TestEnvironments in internal/github/rest, and TestEnvironmentWritesReadBack compares the list with each read by itself"},
+	{"repos/get-deployment-branch-policy", "as repos/list-deployment-branch-policies"},
+}
+
 // deploymentGQLUnmatched are card 370's lines of gqlUnmatched.
 var deploymentGQLUnmatched = []reasoned{
 	{"Deployment.state", "REST's deployment has no state: it is derived from the latest status, whether the environment is transient, and the time; TestDeployments in internal/github/graphql"},

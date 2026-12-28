@@ -376,7 +376,7 @@ func TestGraphQL(t *testing.T) {
 	}
 	saw := all.all.String()
 	for _, m := range marks() {
-		if !strings.Contains(saw, m.word) && !slices.Contains([]string{"zqlog", "zqartifact", "zqgroup"}, m.word) { // which GraphQL has nothing of
+		if !strings.Contains(saw, m.word) && !slices.Contains([]string{"zqlog", "zqartifact", "zqgroup", "zqpolicy"}, m.word) { // which GraphQL has nothing of
 			t.Errorf("not even its owner is shown %s: nothing is tried by it", m.word)
 		}
 	}

@@ -1,6 +1,6 @@
 # GitHub deployments domain
 
-> What the twin models of GitHub's deployments and their statuses: the causes as events and who may cause them, what a deployment verifies of its commit, how a success makes earlier deployments inactive, the state GraphQL derives, REST against GraphQL, webhooks, what is refused by name, and the open questions. Environments are the next part of this domain, and aren't built.
+> What the twin models of GitHub's deployments, their statuses and environments: the causes as events and who may cause them, what a deployment verifies of its commit, how a success makes earlier deployments inactive, the state GraphQL derives, an environment's protections and which plan has them, REST against GraphQL, webhooks, what is refused by name, and the open questions. What a workflow's job does with an environment isn't built.
 
 ## How to read this
 
@@ -27,7 +27,7 @@ A **deployment** is a request to deploy a commit to an environment: the ref it w
 
 Nothing names a deployment system. Anyone with the right makes a deployment and reports on it the same way: a person, an App, or (later) a job of a workflow.
 
-An **environment** is, for now, only the name a deployment has. The environments API, protection rules and what a workflow's job does with them are [later](#later).
+An **environment** is where deployments go, by name, and what protects it: [below](#environments).
 
 ### Causes
 
@@ -93,6 +93,29 @@ GraphQL's `Deployment.state` (D, the enum's descriptions; the mapping believed):
 
 REST has no state of a deployment.
 
+## Environments
+
+An environment is a repository's, and has a name, a wait timer, reviewers, and a policy for which refs may deploy to it. Over REST alone so far: [GraphQL's](../tasks/backlog/environments-graphql.md) is a backlog idea, and nothing reads the protections yet, as [a job's `environment:`](#later) isn't built.
+
+| Event | Actor | What it says |
+| --- | --- | --- |
+| `environment_configured` (`name`, `wait_timer`, `prevent_self_review`, `reviewers`, `deployment_branch_policy`) | An administrator, or an App with `administration: write` | Make it, or say anew all that protects it |
+| `environment_deleted` (`name`) | The same | Gone, with its protections and name patterns |
+| `deployment_branch_policy_created` (`environment`, `name`, `type`), `_updated` (`policy`, `name`), `_deleted` (`policy`) | The same | A name pattern of an environment whose policy is `custom_branch_policies` |
+
+- **A deployment makes its environment** if the repository has none of the name, and so does a status that renames a deployment's (believed: P says it of a workflow's job, "Running a workflow that references an environment that does not exist will create an environment with the referenced name"). Such an environment has no protection. It is no event: its ID is the first child of the deployment's event.
+- **Names** "are not case sensitive", and at most 255 characters (P). An environment keeps the case it was made with; a deployment keeps the case it was asked with.
+- **`PUT` says it all anew** (believed, DP13): what the body leaves out the environment no longer has. 200 whether it made the environment or not (D has no 201).
+- **Reviewers**: "up to six users or teams … must have at least read access to the repository" (D). Told by login and slug in the event, by ID over REST.
+- **The wait timer** is 0 to 43,200 minutes (D). **The policy** is every ref (`null`), `protected_branches` or `custom_branch_policies`, never both (D).
+- **Name patterns** are of branches unless told `tag` (D). Adding one to an environment whose policy isn't `custom_branch_policies` is 404 (D). They go with that policy when it changes (twin, DP14).
+- **Deleting an environment** "will delete all secrets and protection rules associated with the environment" (P). Its deployments stay (believed), and a later deployment to the name makes a new one.
+- **`protection_rules`** lists a `wait_timer`, the `required_reviewers` and a `branch_policy`, in that order, each only if the environment has it (believed, from D's example). A rule's ID is new each time the environment is said anew (twin).
+- **Who reads**: "Anyone with read access to the repository" (D); an App needs Actions at read, but for a public repository (P). **Who writes**: Administration at write (P), a repository's administrator.
+- **Plans** (P, "Deployments and environments"), for a private repository of an organisation: required reviewers and wait timers on Enterprise alone; deployment branches on Team and Enterprise. A public repository has them all. Refused by name: what a plan doesn't have (GitHub's answer isn't known), any environment of a private repository on Free, a user's private repository, and an organisation whose plan was never told (DP15).
+- **Refused by name**, as GitHub's 422s aren't recorded: a reviewer who can't read the repository, more than six, the same policy twice or neither, a wait out of range, a name pattern the environment has already (GitHub's 303), `prevent_self_review` with no reviewer, a team among the reviewers that the viewer can't see, and a write by someone who sees a public repository and doesn't administer it.
+- **Not served**: `can_admins_bypass`, custom protection rules (an App's), and environment secrets and variables.
+
 ## Reading it
 
 |  | REST | GraphQL |
@@ -125,8 +148,9 @@ Both need Deployments at read (P). The payload has the deployment as REST's `GET
 
 ## Later
 
-- **Environments**: `repos/get-all-environments` and the rest, protection rules, branch policies, and what a deployment or a job creates implicitly. The next cards.
-- **A job with `environment:`**: its deployment and statuses, reviewers and `waiting`, wait timers. With [Actions](actions.md#later).
+- **A job with `environment:`**: its deployment and statuses, reviewers and `waiting`, wait timers, name patterns that refuse it. With [Actions](actions.md#later); the design is the next card's.
+- **Custom protection rules**, an App's (`deployments/protection-rules`), **environment secrets and variables**, and `can_admins_bypass`.
+- **Environments over GraphQL**: [a backlog idea](../tasks/backlog/environments-graphql.md).
 - **On a pull request**: `DeployedEvent` and `DeploymentEnvironmentChangedEvent` in its timeline, and `CheckRun.deployment`.
 - **Required deployments** of a branch's rule or a ruleset.
 
@@ -148,11 +172,16 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-d
 | DP10 | What answers a reader who writes a deployment on a public repository, a description over 140 characters, an empty task or environment, a ref with its prefix and an abbreviated SHA? | Refused by name |
 | DP11 | Which states of a check run does a deployment read as failed, and with what word in the 409? | Every conclusion but success, skipped and neutral is `failure` |
 | DP12 | Is a deployment's description `""` or null when the request names none? | `""`, the body's default |
+| DP13 | Does `PUT` of an environment keep what its body leaves out? | No: it says the environment anew |
+| DP14 | What becomes of an environment's name patterns when its policy is no longer `custom_branch_policies`? | They go |
+| DP15 | What answers a protection the plan doesn't have, and has a private repository on Free environments at all? | Refused by name |
+| DP16 | The node ID prefixes of an environment, a protection rule and a name pattern; and is a rule's ID kept when the environment is said anew? | `EN_`, `GA_`, `GBP_`; no |
 
 ## Sources
 
+- **D**, for environments: `repos/create-or-update-environment`, the schema `environment` and its example, and the five operations of `deployments/branch-policies`.
 - **D**: `repos/create-deployment`, `repos/delete-deployment`, `repos/create-deployment-status` and the schemas `deployment` and `deployment-status` of the pinned REST description; `Deployment`, `DeploymentStatus`, `DeploymentState` and the three mutations' inputs of the pinned GraphQL schema.
-- **P**, read 2026-12-28: [deployments](https://docs.github.com/en/rest/deployments/deployments) ("Inactive deployments", each operation's "fine-grained access tokens"), [deployment statuses](https://docs.github.com/en/rest/deployments/statuses), [webhook events and payloads](https://docs.github.com/en/webhooks/webhook-events-and-payloads#deployment), [GitHub event types](https://docs.github.com/en/rest/using-the-rest-api/github-event-types).
+- **P**, read 2026-12-28: [deployments](https://docs.github.com/en/rest/deployments/deployments) ("Inactive deployments", each operation's "fine-grained access tokens"), [deployment statuses](https://docs.github.com/en/rest/deployments/statuses), [environments](https://docs.github.com/en/rest/deployments/environments), [deployment branch policies](https://docs.github.com/en/rest/deployments/branch-policies), [deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) (the plans), [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) (names), [webhook events and payloads](https://docs.github.com/en/webhooks/webhook-events-and-payloads#deployment), [GitHub event types](https://docs.github.com/en/rest/using-the-rest-api/github-event-types).
 - **R**, found by GitHub's issue search on 2026-12-28:
   - The 409's body in full: [drevops/vortex#1903](https://github.com/drevops/vortex/issues/1903) (seven contexts, one `pending`), [Princeton-CDH/cdh-ansible#25](https://github.com/Princeton-CDH/cdh-ansible/issues/25).
   - A running job of the same commit refuses a deployment: [joyntshops/foundry-demo#39](https://github.com/joyntshops/foundry-demo/pull/39), [developerz-ai/wurk#647](https://github.com/developerz-ai/wurk/pull/647), [mitodl/ol-concourse#149](https://github.com/mitodl/ol-concourse/pull/149), [tejus3131/orbit#45](https://github.com/tejus3131/orbit/pull/45), which also has the merge's 409 coming first, for a SHA.

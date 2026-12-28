@@ -28997,6 +28997,115 @@ func (s *Server) handleReposCreateDeploymentRequest(args [2]string, argsEscaped 
 	}
 }
 
+// handleReposCreateDeploymentBranchPolicyRequest handles repos/create-deployment-branch-policy operation.
+//
+// Creates a deployment branch or tag policy for an environment.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// POST /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies
+func (s *Server) handleReposCreateDeploymentBranchPolicyRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposCreateDeploymentBranchPolicyOperation,
+			ID:   "repos/create-deployment-branch-policy",
+		}
+	)
+	params, err := decodeReposCreateDeploymentBranchPolicyParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposCreateDeploymentBranchPolicyRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposCreateDeploymentBranchPolicyRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposCreateDeploymentBranchPolicyOperation,
+			OperationSummary: "Create a deployment branch policy",
+			OperationID:      "repos/create-deployment-branch-policy",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "environment_name",
+					In:   "path",
+				}: params.EnvironmentName,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *DeploymentBranchPolicyNamePatternWithType
+			Params   = ReposCreateDeploymentBranchPolicyParams
+			Response = ReposCreateDeploymentBranchPolicyRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposCreateDeploymentBranchPolicyParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposCreateDeploymentBranchPolicy(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposCreateDeploymentBranchPolicy(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposCreateDeploymentBranchPolicyResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposCreateDeploymentStatusRequest handles repos/create-deployment-status operation.
 //
 // Users with `push` access can create deployment statuses for a given deployment.
@@ -29519,6 +29628,125 @@ func (s *Server) handleReposCreateInOrgRequest(args [1]string, argsEscaped bool,
 	}
 
 	if err := encodeReposCreateInOrgResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposCreateOrUpdateEnvironmentRequest handles repos/create-or-update-environment operation.
+//
+// Create or update an environment with protection rules, such as required reviewers. For more
+// information about environment protection rules, see "[Environments]."
+//
+//	[!NOTE] To create or update name patterns that branches must match in order to deploy to this
+//	environment, see "[Deployment branch policies]."
+//
+//	[!NOTE] To create or update secrets for an environment, see "[GitHub Actions secrets]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// [Environments]: /actions/reference/environments#environment-protection-rules
+// [Deployment branch policies]: /rest/deployments/branch-policies
+// [GitHub Actions secrets]: /rest/actions/secrets
+//
+// PUT /repos/{owner}/{repo}/environments/{environment_name}
+func (s *Server) handleReposCreateOrUpdateEnvironmentRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposCreateOrUpdateEnvironmentOperation,
+			ID:   "repos/create-or-update-environment",
+		}
+	)
+	params, err := decodeReposCreateOrUpdateEnvironmentParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposCreateOrUpdateEnvironmentRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposCreateOrUpdateEnvironmentRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposCreateOrUpdateEnvironmentOperation,
+			OperationSummary: "Create or update an environment",
+			OperationID:      "repos/create-or-update-environment",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "environment_name",
+					In:   "path",
+				}: params.EnvironmentName,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = OptNilReposCreateOrUpdateEnvironmentReq
+			Params   = ReposCreateOrUpdateEnvironmentParams
+			Response = ReposCreateOrUpdateEnvironmentRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposCreateOrUpdateEnvironmentParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposCreateOrUpdateEnvironment(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposCreateOrUpdateEnvironment(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposCreateOrUpdateEnvironmentResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -30339,6 +30567,98 @@ func (s *Server) handleReposDeleteAdminBranchProtectionRequest(args [3]string, a
 	}
 }
 
+// handleReposDeleteAnEnvironmentRequest handles repos/delete-an-environment operation.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// DELETE /repos/{owner}/{repo}/environments/{environment_name}
+func (s *Server) handleReposDeleteAnEnvironmentRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposDeleteAnEnvironmentOperation,
+			ID:   "repos/delete-an-environment",
+		}
+	)
+	params, err := decodeReposDeleteAnEnvironmentParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ReposDeleteAnEnvironmentNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposDeleteAnEnvironmentOperation,
+			OperationSummary: "Delete an environment",
+			OperationID:      "repos/delete-an-environment",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "environment_name",
+					In:   "path",
+				}: params.EnvironmentName,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposDeleteAnEnvironmentParams
+			Response = *ReposDeleteAnEnvironmentNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposDeleteAnEnvironmentParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ReposDeleteAnEnvironment(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ReposDeleteAnEnvironment(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposDeleteAnEnvironmentResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposDeleteBranchProtectionRequest handles repos/delete-branch-protection operation.
 //
 // Protected branches are available in public repositories with GitHub Free and GitHub Free for
@@ -30637,6 +30957,104 @@ func (s *Server) handleReposDeleteDeploymentRequest(args [3]string, argsEscaped 
 	}
 
 	if err := encodeReposDeleteDeploymentResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposDeleteDeploymentBranchPolicyRequest handles repos/delete-deployment-branch-policy operation.
+//
+// Deletes a deployment branch or tag policy for an environment.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// DELETE /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}
+func (s *Server) handleReposDeleteDeploymentBranchPolicyRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposDeleteDeploymentBranchPolicyOperation,
+			ID:   "repos/delete-deployment-branch-policy",
+		}
+	)
+	params, err := decodeReposDeleteDeploymentBranchPolicyParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ReposDeleteDeploymentBranchPolicyNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposDeleteDeploymentBranchPolicyOperation,
+			OperationSummary: "Delete a deployment branch policy",
+			OperationID:      "repos/delete-deployment-branch-policy",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "environment_name",
+					In:   "path",
+				}: params.EnvironmentName,
+				{
+					Name: "branch_policy_id",
+					In:   "path",
+				}: params.BranchPolicyID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposDeleteDeploymentBranchPolicyParams
+			Response = *ReposDeleteDeploymentBranchPolicyNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposDeleteDeploymentBranchPolicyParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ReposDeleteDeploymentBranchPolicy(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ReposDeleteDeploymentBranchPolicy(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposDeleteDeploymentBranchPolicyResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -31633,6 +32051,107 @@ func (s *Server) handleReposGetAdminBranchProtectionRequest(args [3]string, args
 	}
 
 	if err := encodeReposGetAdminBranchProtectionResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetAllEnvironmentsRequest handles repos/get-all-environments operation.
+//
+// Lists the environments for a repository.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/environments
+func (s *Server) handleReposGetAllEnvironmentsRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetAllEnvironmentsOperation,
+			ID:   "repos/get-all-environments",
+		}
+	)
+	params, err := decodeReposGetAllEnvironmentsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response jx.Raw
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetAllEnvironmentsOperation,
+			OperationSummary: "List environments",
+			OperationID:      "repos/get-all-environments",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetAllEnvironmentsParams
+			Response = jx.Raw
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetAllEnvironmentsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetAllEnvironments(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetAllEnvironments(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetAllEnvironmentsResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -32934,6 +33453,107 @@ func (s *Server) handleReposGetDeploymentRequest(args [3]string, argsEscaped boo
 	}
 }
 
+// handleReposGetDeploymentBranchPolicyRequest handles repos/get-deployment-branch-policy operation.
+//
+// Gets a deployment branch or tag policy for an environment.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}
+func (s *Server) handleReposGetDeploymentBranchPolicyRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetDeploymentBranchPolicyOperation,
+			ID:   "repos/get-deployment-branch-policy",
+		}
+	)
+	params, err := decodeReposGetDeploymentBranchPolicyParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *DeploymentBranchPolicy
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetDeploymentBranchPolicyOperation,
+			OperationSummary: "Get a deployment branch policy",
+			OperationID:      "repos/get-deployment-branch-policy",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "environment_name",
+					In:   "path",
+				}: params.EnvironmentName,
+				{
+					Name: "branch_policy_id",
+					In:   "path",
+				}: params.BranchPolicyID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetDeploymentBranchPolicyParams
+			Response = *DeploymentBranchPolicy
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetDeploymentBranchPolicyParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetDeploymentBranchPolicy(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetDeploymentBranchPolicy(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetDeploymentBranchPolicyResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposGetDeploymentStatusRequest handles repos/get-deployment-status operation.
 //
 // Users with pull access can view a deployment status for a deployment:.
@@ -33022,6 +33642,106 @@ func (s *Server) handleReposGetDeploymentStatusRequest(args [4]string, argsEscap
 	}
 
 	if err := encodeReposGetDeploymentStatusResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetEnvironmentRequest handles repos/get-environment operation.
+//
+//	[!NOTE] To get information about name patterns that branches must match in order to deploy to this
+//	environment, see "[Get a deployment branch policy]."
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// [Get a deployment branch policy]: /rest/deployments/branch-policies#get-a-deployment-branch-policy
+//
+// GET /repos/{owner}/{repo}/environments/{environment_name}
+func (s *Server) handleReposGetEnvironmentRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetEnvironmentOperation,
+			ID:   "repos/get-environment",
+		}
+	)
+	params, err := decodeReposGetEnvironmentParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response jx.Raw
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetEnvironmentOperation,
+			OperationSummary: "Get an environment",
+			OperationID:      "repos/get-environment",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "environment_name",
+					In:   "path",
+				}: params.EnvironmentName,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetEnvironmentParams
+			Response = jx.Raw
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetEnvironmentParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetEnvironment(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetEnvironment(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetEnvironmentResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -35075,6 +35795,111 @@ func (s *Server) handleReposListContributorsRequest(args [2]string, argsEscaped 
 	}
 
 	if err := encodeReposListContributorsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposListDeploymentBranchPoliciesRequest handles repos/list-deployment-branch-policies operation.
+//
+// Lists the deployment branch policies for an environment.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies
+func (s *Server) handleReposListDeploymentBranchPoliciesRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposListDeploymentBranchPoliciesOperation,
+			ID:   "repos/list-deployment-branch-policies",
+		}
+	)
+	params, err := decodeReposListDeploymentBranchPoliciesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ReposListDeploymentBranchPoliciesOK
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposListDeploymentBranchPoliciesOperation,
+			OperationSummary: "List deployment branch policies",
+			OperationID:      "repos/list-deployment-branch-policies",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "environment_name",
+					In:   "path",
+				}: params.EnvironmentName,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposListDeploymentBranchPoliciesParams
+			Response = *ReposListDeploymentBranchPoliciesOK
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposListDeploymentBranchPoliciesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposListDeploymentBranchPolicies(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposListDeploymentBranchPolicies(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposListDeploymentBranchPoliciesResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -38685,6 +39510,119 @@ func (s *Server) handleReposUpdateBranchProtectionRequest(args [3]string, argsEs
 	}
 
 	if err := encodeReposUpdateBranchProtectionResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposUpdateDeploymentBranchPolicyRequest handles repos/update-deployment-branch-policy operation.
+//
+// Updates a deployment branch or tag policy for an environment.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}
+func (s *Server) handleReposUpdateDeploymentBranchPolicyRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposUpdateDeploymentBranchPolicyOperation,
+			ID:   "repos/update-deployment-branch-policy",
+		}
+	)
+	params, err := decodeReposUpdateDeploymentBranchPolicyParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposUpdateDeploymentBranchPolicyRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *DeploymentBranchPolicy
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposUpdateDeploymentBranchPolicyOperation,
+			OperationSummary: "Update a deployment branch policy",
+			OperationID:      "repos/update-deployment-branch-policy",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "environment_name",
+					In:   "path",
+				}: params.EnvironmentName,
+				{
+					Name: "branch_policy_id",
+					In:   "path",
+				}: params.BranchPolicyID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *DeploymentBranchPolicyNamePattern
+			Params   = ReposUpdateDeploymentBranchPolicyParams
+			Response = *DeploymentBranchPolicy
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposUpdateDeploymentBranchPolicyParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposUpdateDeploymentBranchPolicy(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposUpdateDeploymentBranchPolicy(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposUpdateDeploymentBranchPolicyResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

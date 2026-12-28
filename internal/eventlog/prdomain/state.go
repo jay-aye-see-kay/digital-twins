@@ -103,6 +103,8 @@ type repoState struct {
 	check *checkState
 	// deployments are its deployments, oldest first (card 370).
 	deployments []*deployment
+	// environments are its environments, in the order they were made (card 371).
+	environments []*environment
 }
 
 type label struct{ name string }
@@ -415,6 +417,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		checkSuitePayloads(),
 		issueLinksPayloads(),
 		deploymentPayloads(),
+		environmentPayloads(),
 	)
 }
 

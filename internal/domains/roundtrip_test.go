@@ -44,6 +44,7 @@ func emptyIsAbsent() []string {
 		"prdomain.CommitCreated.Parents",
 		"prdomain.CommitsPushed.Objects",
 		"prdomain.DeploymentCreated.Payload",
+		"prdomain.EnvironmentConfigured.Reviewers",
 		"prdomain.IssueOpened.Assignees",
 		"prdomain.IssueOpened.Labels",
 		"prdomain.JobArtifact.Files",

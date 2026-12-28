@@ -190,3 +190,10 @@ job_token_issued                          | safe | no gate | no size | no rules 
 deployment_created                        | safe | no gate | no size | no rules | family
 deployment_status_created                 | safe | no gate | no size | no rules | family
 deployment_deleted                        | safe | no gate | no size | no rules | silent: GitHub documents no webhook for a deployment's deletion
+# Card 371: an environment and its name patterns are rows of their own. No rule of a branch
+# reads them, and GitHub documents no webhook for an environment's settings.
+environment_configured                    | safe | no gate | no size | no rules | silent: GitHub documents no webhook for an environment's settings
+environment_deleted                       | safe | no gate | no size | no rules | silent: GitHub documents no webhook for an environment's settings
+deployment_branch_policy_created          | safe | no gate | no size | no rules | silent: GitHub documents no webhook for an environment's settings
+deployment_branch_policy_updated          | safe | no gate | no size | no rules | silent: GitHub documents no webhook for an environment's settings
+deployment_branch_policy_deleted          | safe | no gate | no size | no rules | silent: GitHub documents no webhook for an environment's settings

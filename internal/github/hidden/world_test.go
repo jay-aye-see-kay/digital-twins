@@ -73,6 +73,10 @@ func marks() []mark {
 		{"zqtext", []string{contents, pulls}},
 		{"zqstatus", []string{statuses}},
 		{"zqdeploy", []string{deployments}},
+		// An environment is named by its deployments, and is itself read with actions
+		// (repos/get-environment), as are its name patterns.
+		{"zqenvironment", []string{deployments, actions}},
+		{"zqpolicy", []string{actions}},
 		{"zqcheck", []string{checks}},
 		{"zqoutput", []string{checks}},
 		{"zqworkflow", []string{actions, checks, contents, pulls}},
@@ -437,7 +441,9 @@ func (l *lab) pulls() {
 		l.act(http.MethodPost, path+"/reviews", fmt.Sprintf(`{"event":"COMMENT","body":%q,"comments":[{"path":"%s-topic.txt","line":1,"side":"RIGHT","body":%q}]}`, w("review"), w("file"), w("line")))
 		l.comment(r, n, w("pullcomment"))
 		l.act(http.MethodPost, "/repos/"+r+"/statuses/"+sha, fmt.Sprintf(`{"state":"success","context":%q,"description":%[1]q}`, w("status")))
-		made := l.act(http.MethodPost, "/repos/"+r+"/deployments", fmt.Sprintf(`{"ref":"topic","environment":%q,"description":%[1]q,"payload":{"note":%[1]q},"auto_merge":false,"required_contexts":[]}`, w("deploy")))
+		made := l.act(http.MethodPost, "/repos/"+r+"/deployments", fmt.Sprintf(`{"ref":"topic","environment":%q,"description":%q,"payload":{"note":%[2]q},"auto_merge":false,"required_contexts":[]}`, w("environment"), w("deploy")))
+		l.act(http.MethodPut, "/repos/"+r+"/environments/"+w("environment"), `{"wait_timer":5,"reviewers":[{"type":"User","id":`+at(l.act(http.MethodGet, "/users/bob", ""), "id")+`}],"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}`)
+		l.act(http.MethodPost, "/repos/"+r+"/environments/"+w("environment")+"/deployment-branch-policies", fmt.Sprintf(`{"name":%q}`, w("policy")+"/*"))
 		l.act(http.MethodPost, "/repos/"+r+"/deployments/"+at(made, "id")+"/statuses", fmt.Sprintf(`{"state":"success","description":%q,"log_url":"https://deploy.test/%[1]s"}`, w("deploy")))
 		l.act(http.MethodPost, "/repos/"+r+"/labels", `{"name":"plain","color":"00ff00"}`)
 		// First, as the payload of a labelled pull request's milestone breaks GitHub's schema
@@ -572,6 +578,9 @@ func (l *lab) numbers() {
 		l.note(repo+"/actions/artifacts", "artifacts", "artifact_id", "id")
 		l.note(repo+"/actions/workflows", "workflows", "workflow_id", "id")
 		l.note(repo+"/rulesets", "", "ruleset_id", "id")
+		for _, e := range l.note(repo+"/environments", "environments", "environment_name", "name") {
+			l.note(repo+"/environments/"+at(e, "name")+"/deployment-branch-policies", "branch_policies", "branch_policy_id", "id")
+		}
 		for _, d := range l.note(repo+"/deployments", "", "deployment_id", "id") {
 			l.note(repo+"/deployments/"+at(d, "id")+"/statuses", "", "status_id", "id")
 		}
