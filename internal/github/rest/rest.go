@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"net/http"
 	"strconv"
 	"strings"
@@ -34,6 +35,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/releaseasset"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
@@ -116,6 +118,19 @@ func WithLogs(l joblog.Links) Option { return func(s *service) { s.logs = &l } }
 
 // WithArtifacts gives links to the artifacts of workflow runs, as WithLogs does to logs.
 func WithArtifacts(l artifact.Links) Option { return func(s *service) { s.artifacts = &l } }
+
+// AssetStore is where an uploaded release asset's bytes are offered: kept if
+// the upload's event is recorded, and never there if it is refused
+// (blob.Store.Offer).
+type AssetStore interface {
+	Offer(data []byte) (r blob.Ref, withdraw func())
+}
+
+// WithReleaseAssets takes uploads of releases' assets into a store, and gives
+// links to download them, as WithLogs does to logs.
+func WithReleaseAssets(l releaseasset.Links, store AssetStore) Option {
+	return func(s *service) { s.assetLinks, s.assetStore = &l, store }
+}
 
 // Handler is the REST API as an http.Handler.
 type Handler struct {
@@ -326,7 +341,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, x *exchange, pat
 	}
 	// Media types (media.go): one the operation doesn't serve is a 501,
 	// never the default JSON.
-	choice := negotiate(r.Header.Values("Accept"), op.id)
+	choice := negotiate(x.accepted(r), op.id)
 	if choice.notAcceptable {
 		w.Header().Del(versionSelectedHeader) // captured: a 415 has none
 		w.Header().Set("X-Github-Media-Type", choice.header)
@@ -348,7 +363,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, x *exchange, pat
 		return
 	}
 	req := r.WithContext(ctx)
-	jsonBody(req)
+	bodyType(x, req)
 	castBodyRule(x, req)
 	if issueBodyRule(x, req) || reactionBodyRule(x, req) || gitBodyRule(x, req) {
 		x.problem.write(w, x)

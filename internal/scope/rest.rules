@@ -2,7 +2,8 @@
 # One rule per line: MILESTONE STATUS SELECTOR [viewers=PROFILE] | REASON
 #
 #   MILESTONE  1 organisations and users, 2 issues, 3 git database, 4 pull requests,
-#              5 checks and statuses, 6 branch protection, 7 webhooks, 8 packages
+#              5 checks and statuses, 6 branch protection, 7 webhooks, 8 packages,
+#              9 Actions, 10 releases
 #   STATUS     in    covered: recorded in both API versions, implemented, scored
 #              out   not covered and not planned (plan, enterprise, not a consumer surface)
 #              later covered by a named later milestone or domain
@@ -257,3 +258,12 @@
 9 later op:actions/*-pending-deployments-for-run | environments and deployments, a design of their own (docs/actions.md#later)
 9 later op:actions/review-custom-gates-for-run | environments and deployments, a design of their own (docs/actions.md#later)
 9 later op:actions/approve-workflow-run   | approving a fork's run, with the setting that asks for it (docs/actions.md#later)
+
+# --------------------------------------------------------------- milestone 10
+# Releases (cards 357 and 358, docs/domain-releases.md): a repository's releases
+# and their assets. The settings of immutable releases are milestone 1's
+# operations, left for this domain.
+
+10 in    releases/releases
+10 in    releases/assets
+10 later op:repos/generate-release-notes | the generated text follows a template that GitHub's pages show by example and never give in full (docs/domain-releases.md#refused)

@@ -6,6 +6,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
@@ -30,11 +31,14 @@ import (
 //	POST /_twin/webhooks/wait  answer once all is settled, or an event has come
 //	POST /_twin/actions/token  give a running job of a workflow run its token (a job_token_issued event)
 //	GET  /_twin/actions/job  a job of a workflow run as a runner is handed it: its workflow file and its contexts
+//	GET  /_twin/actions/artifacts  what the jobs of a job's run have left, each with a link to its archive
 //	POST /_twin/actions/artifacts  have a running job leave an artifact, whose zip is the body (a check_run_updated event)
 type ownControl struct {
 	twin *twin.Twin
 	// runners are the methods of control.RunnersPath.
 	runners map[string]http.HandlerFunc
+	// artifacts makes the links that artifacts are downloaded from, nil without a blob store.
+	artifacts *artifact.Links
 }
 
 func (c *ownControl) routes() control.Routes {
@@ -52,7 +56,7 @@ func (c *ownControl) routes() control.Routes {
 	out[control.RunnersPath] = c.runners
 	out["/_twin/actions/token"] = map[string]http.HandlerFunc{http.MethodPost: c.jobToken}
 	out["/_twin/actions/job"] = map[string]http.HandlerFunc{http.MethodGet: c.jobHandOff}
-	out["/_twin/actions/artifacts"] = map[string]http.HandlerFunc{http.MethodPost: c.jobArtifact}
+	out["/_twin/actions/artifacts"] = map[string]http.HandlerFunc{http.MethodPost: c.jobArtifact, http.MethodGet: c.runArtifacts}
 	maps.Copy(out, c.webhooks())
 	return out
 }

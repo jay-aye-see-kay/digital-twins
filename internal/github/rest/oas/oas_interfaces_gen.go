@@ -817,6 +817,10 @@ type ReposCreateOrUpdateFileContentsRes interface {
 	reposCreateOrUpdateFileContentsRes()
 }
 
+type ReposCreateReleaseRes interface {
+	reposCreateReleaseRes()
+}
+
 type ReposCreateRepoRulesetRes interface {
 	reposCreateRepoRulesetRes()
 }
@@ -847,6 +851,14 @@ type ReposDeleteFileRes interface {
 
 type ReposDeletePullRequestReviewProtectionRes interface {
 	reposDeletePullRequestReviewProtectionRes()
+}
+
+type ReposDeleteReleaseAssetRes interface {
+	reposDeleteReleaseAssetRes()
+}
+
+type ReposDeleteReleaseRes interface {
+	reposDeleteReleaseRes()
 }
 
 type ReposDeleteRepoRulesetRes interface {
@@ -909,12 +921,28 @@ type ReposGetHashAlgorithmRes interface {
 	reposGetHashAlgorithmRes()
 }
 
+type ReposGetLatestReleaseRes interface {
+	reposGetLatestReleaseRes()
+}
+
 type ReposGetReadmeInDirectoryRes interface {
 	reposGetReadmeInDirectoryRes()
 }
 
 type ReposGetReadmeRes interface {
 	reposGetReadmeRes()
+}
+
+type ReposGetReleaseAssetRes interface {
+	reposGetReleaseAssetRes()
+}
+
+type ReposGetReleaseByTagRes interface {
+	reposGetReleaseByTagRes()
+}
+
+type ReposGetReleaseRes interface {
+	reposGetReleaseRes()
 }
 
 type ReposGetRepoRulesetHistoryRes interface {
@@ -1001,6 +1029,10 @@ type ReposListPullRequestsAssociatedWithCommitRes interface {
 	reposListPullRequestsAssociatedWithCommitRes()
 }
 
+type ReposListReleasesRes interface {
+	reposListReleasesRes()
+}
+
 type ReposListTeamsRes interface {
 	reposListTeamsRes()
 }
@@ -1085,6 +1117,10 @@ type ReposUpdatePullRequestReviewProtectionRes interface {
 	reposUpdatePullRequestReviewProtectionRes()
 }
 
+type ReposUpdateReleaseRes interface {
+	reposUpdateReleaseRes()
+}
+
 type ReposUpdateRepoRulesetRes interface {
 	reposUpdateRepoRulesetRes()
 }
@@ -1099,6 +1135,10 @@ type ReposUpdateStatusCheckProtectionRes interface {
 
 type ReposUpdateWebhookRes interface {
 	reposUpdateWebhookRes()
+}
+
+type ReposUploadReleaseAssetRes interface {
+	reposUploadReleaseAssetRes()
 }
 
 type SearchCommitsRes interface {

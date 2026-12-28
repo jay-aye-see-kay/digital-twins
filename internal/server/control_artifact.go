@@ -87,3 +87,42 @@ func artifactParams(query url.Values) (job int64, days int, name string, err err
 	}
 	return job, days, name, err
 }
+
+// runArtifactJSON is an artifact as its run's jobs are told of it: what GitHub's API has of
+// it, and a link to its archive that needs no credential, good for a minute.
+type runArtifactJSON struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Size    int64  `json:"size_in_bytes"`
+	Digest  string `json:"digest"`
+	Expired bool   `json:"expired"`
+	URL     string `json:"archive_download_url,omitempty"`
+}
+
+// runArtifacts is GET /_twin/actions/artifacts?job=<ID>: what the jobs of the job's run have
+// left so far, the newest first. GitHub tells a runner so in a protocol of its own
+// (docs/actions.md#artifacts).
+func (c *ownControl) runArtifacts(w http.ResponseWriter, r *http.Request) {
+	job, err := strconv.ParseInt(r.URL.Query().Get("job"), 10, 64)
+	if err != nil || job <= 0 || len(r.URL.Query()) != 1 {
+		control.Fail(w, fmt.Errorf("%w: want a job by its ID, as in ?job=292", control.ErrBadRequest))
+		return
+	}
+	list, err := c.twin.RunArtifacts(r.Context(), job)
+	if err != nil {
+		control.Fail(w, err)
+		return
+	}
+	now := c.twin.Clock().Now()
+	out := struct {
+		Artifacts []runArtifactJSON `json:"artifacts"`
+	}{Artifacts: []runArtifactJSON{}}
+	for _, a := range list {
+		item := runArtifactJSON{ID: a.ID, Name: a.Name, Size: a.Size, Digest: a.Digest.String(), Expired: a.Expired(now)}
+		if c.artifacts != nil && !item.Expired {
+			item.URL = "http://" + r.Host + c.artifacts.Link(a.ID, a.Name, now)
+		}
+		out.Artifacts = append(out.Artifacts, item)
+	}
+	control.WriteJSON(w, http.StatusOK, out)
+}

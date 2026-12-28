@@ -377,3 +377,8 @@ organization-actions-secret: name created_at updated_at visibility selected_repo
 # Artifacts (card 331, docs/actions.md#artifacts).
 artifact: id node_id name size_in_bytes url archive_download_url expired created_at expires_at updated_at digest workflow_run
 artifact.workflow_run: id repository_id head_repository_id head_branch head_sha
+
+# Releases (card 357, docs/domain-releases.md). immutable, body_html, body_text,
+# mentions_count, discussion_url and reactions aren't modelled.
+release: url html_url assets_url upload_url tarball_url zipball_url id node_id tag_name target_commitish name body draft prerelease created_at published_at updated_at author assets
+release-asset: url browser_download_url id node_id name label state content_type size digest download_count created_at updated_at uploader

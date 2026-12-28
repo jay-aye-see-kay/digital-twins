@@ -90,17 +90,21 @@ A small program that takes queued jobs, runs their steps on the machine it is on
 
 ### `uses:`
 
-GitHub's runner fetches an action from the server it serves: `owner/repo@ref` as a tarball of that repository, `./path` from the workspace (P, [metadata syntax](#sources)). Ours does the same from the twin, so an action is real code, or isn't there:
+GitHub's runner fetches an action from the server it serves: `owner/repo@ref` as an archive of that repository, `./path` from the workspace (P, [metadata syntax](#sources)). Ours does the same from the twin, so an action is real code, or isn't there ([`actions.go`](../internal/jobrunner/actions.go)):
 
 | A step that uses | Runs |
 | --- | --- |
-| `./path`, or `owner/repo[/path]@ref` of a repository that the twin has | **Not built**: refused by name, as below. To come: its `action.yml`, `composite` first, whose `run:` steps are run as a job's are, then `node20` and `node24` with `node` on the machine |
-| `actions/checkout` | The runner's own checkout (twin): the commit fetched with real git and the job's token, by the inputs `ref`, `repository`, `path`, `fetch-depth`, `fetch-tags`, `persist-credentials` and `token`. Any other input is refused by name |
-| `docker://…`, an action that `runs.using: docker`, anything else that the twin doesn't have | Refused by name: the step fails, and its log says which action, and how to give the twin a copy |
+| `./path`, of the workspace | Its `action.yml`, as below. It needs a checkout before it (P) |
+| `owner/repo[/path]@ref`, of a repository that the twin has | The same, of the repository's tarball over the API (`GET /repos/{owner}/{repo}/tarball/{ref}`), once a job. What is public is fetched with no credential, as GitHub's runner has one of its own whatever the job's token may do; else with the job's token, which reaches its own repository |
+| `runs.using: composite` | Its steps, in the step that uses it, with `inputs`, a `steps` context and status functions of their own, `github.action_path` and `GITHUB_ACTION_PATH`, the env of the step that uses it, and its `outputs` worked out at the end. A script without a `shell` is refused, as the page says it must have one. Ten deep at most (twin) |
+| `runs.using: node20`, `node24` | `main` with the machine's `node`, whatever its version, and `post` as the job ends, the last first, as a step `Post …`, by `post-if` or always. Inputs are `INPUT_` and the name in capitals, a default too; `GITHUB_STATE` of `main` is `STATE_…` for `post` |
+| `actions/checkout`, where the twin has no such repository | The runner's own checkout (twin): the commit fetched with real git and the job's token, by the inputs `ref`, `repository`, `path`, `fetch-depth`, `fetch-tags`, `persist-credentials` and `token`. Any other input is refused by name |
+| `actions/upload-artifact`, `actions/download-artifact`, where the twin has no such repository | The runner's own (twin): [artifacts between jobs](#artifacts-between-jobs) |
+| `docker://…`, an action that `runs.using: docker`, one with `pre`, anything that the twin doesn't have | Refused by name: the step fails, and its log says which action, and to push a copy of it to the twin |
 
-The one stand-in, for `actions/checkout`, is there because nearly every workflow begins with it and it does one documented thing. It is the runner's, and never the twin's, and its log says that it ran in the action's place. Once actions of the twin's repositories run, a world that has a mirror of the real `actions/checkout` runs that.
-
-So `softprops/action-gh-release` and its like are refused by name until node actions are built, and a world has a mirror of them. A release workflow that works today uses `gh release create`, or the REST calls.
+- **An input that the action doesn't declare** is given all the same, with the warning of GitHub's runner (remembered), and one that is `required` and missing isn't refused: "Actions using `required: true` will not automatically return an error if the input is not specified" (P).
+- **The stand-in for `actions/checkout`** is there because nearly every workflow begins with it and it does one documented thing. It is the runner's, and never the twin's, and its log says that it ran in the action's place. A world that has a mirror of the real `actions/checkout` runs that. [The two for artifacts](#artifacts-between-jobs) are there for another reason: the real ones can't run here at all.
+- **A world's actions are its repositories.** `softprops/action-gh-release` and its like run once the twin has a copy: `git clone --mirror` of the real one, pushed to a public repository of that name. Until then they are refused by name, and a release workflow uses `gh release create`, or the REST calls. A JavaScript action reaches the twin if it honours the proxy variables, as GitHub's own toolkit does.
 
 ### What the twin hands a runner
 
@@ -160,12 +164,50 @@ By the pages (P), but where marked.
 | **The default variables** | `CI`, `GITHUB_ACTIONS`, `GITHUB_ACTION` (`__run`, `__run_2` for scripts without an `id`), each `GITHUB_…` of a property of `github` that is known, `GITHUB_WORKSPACE`, `GITHUB_EVENT_PATH`, and `RUNNER_NAME`, `_OS`, `_ARCH`, `_TEMP`, `_TOOL_CACHE` and `_ENVIRONMENT` |
 | **The environment files** | `GITHUB_OUTPUT`, `GITHUB_ENV` and `GITHUB_PATH`, with `name=value` and `name<<delimiter`. `GITHUB_STATE` and `GITHUB_STEP_SUMMARY` are there to be written, and nothing reads them |
 | **`jobs.<id>.outputs`** | Worked out as the job ends well, and reported, for [the jobs that need it](actions.md#outputs-of-a-job) |
-| **The log** | Each step's own: the script and its `shell` and `env` in a group, what it wrote, and `##[error]Process completed with exit code N.` (remembered). `::group::`, `::endgroup::`, `::error::`, `::warning::`, `::notice::` and `::debug::` become `##[…]`. The token is `***` |
+| **The log** | Each step's own: the script and its `shell` and `env` in a group, what it wrote, and `##[error]Process completed with exit code N.` (remembered). `::group::`, `::endgroup::`, `::error::`, `::warning::` and `::notice::` become `##[…]`, and a `::debug::` is left out, as without `ACTIONS_STEP_DEBUG`. The token is `***` |
 
 - **`GITHUB_TOKEN` isn't in a step's environment** unless the workflow puts it there, as on GitHub: `env: GH_TOKEN: ${{ github.token }}`.
 - **A step knows the twin as `github.localhost`** (twin), where GitHub is `github.com`: `GITHUB_SERVER_URL` and `github.server_url` are `http://github.localhost`, `GITHUB_API_URL` is `http://api.github.localhost`, and the checkout's remote is `http://github.localhost/acme/api`. A step's `HTTP_PROXY` and `http_proxy` are the twin, which answers for both names, and `NO_PROXY` is empty. So `curl "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases"`, git and gh reach the twin as they reach GitHub, by a name. A tool that ignores the proxy variables finds nothing at that name, and fails.
 - **`gh` needs nothing more** than `GH_HOST=github.localhost`, which the runner sets for every step with a `GH_CONFIG_DIR` of the job's (twin, by what [points gh at the twin](server.md#pointing-gh-at-the-twin)): it takes that host as plain HTTP, and knows the repository by the checkout's remote. On GitHub a step has no `GH_HOST`, and gh goes to github.com.
 - **git's and gh's own files are the job's** (twin): `GIT_CONFIG_GLOBAL` is a file of the job's, and the machine's own `GITHUB_TOKEN`, `GH_TOKEN`, their enterprise ones, `GH_HOST` and `GH_REPO` are taken out of what a step inherits.
+
+### Artifacts between jobs
+
+A job builds, and the job that needs it releases what was built: the first uploads an artifact, and the second downloads it. GitHub's two actions speak to a service of its own that [no page describes](actions.md#artifacts), so a mirror of them couldn't run against the twin. The runner has its own for each ([`artifacts.go`](../internal/jobrunner/artifacts.go)), by the actions' own inputs (their `action.yml` and README, [read](#sources)); what they leave is [an artifact as any](actions.md#artifacts), listed and downloaded over GitHub's API.
+
+| `actions/upload-artifact` | The runner's own |
+| --- | --- |
+| `path` | Each line a file, a folder with all in it, or a pattern with `*`, `?`, `[…]` and `**`. A line that excludes, with `!`, is refused by name |
+| What the archive has | The files by their place under "the least common ancestor of all the search paths", a pattern's being what is before its first wildcard. Neither their permissions nor their times, as the action's hasn't |
+| Hidden files | Left out, "any file beginning with `.` or files within folders beginning with `.`", unless `include-hidden-files` |
+| `name` | `artifact` unless it says. One that the run's attempt has is refused [by the twin](actions.md#artifacts), and fails the step |
+| `if-no-files-found` | `warn`, with the action's warning, `error` or `ignore` |
+| `retention-days` | Given to the twin. `compression-level` is taken, and changes nothing that is read |
+| `overwrite: true`, `archive: false` | Refused by name |
+| Outputs | `artifact-id`, `artifact-digest` and `artifact-url` |
+
+| `actions/download-artifact` | The runner's own |
+| --- | --- |
+| `name` | That artifact of the run, the newest of the name, into `path`, which is the workspace unless it says. None of the name fails the step |
+| No `name` | All of the run's, or those whose name `pattern` matches, each into a folder of its name, or all into `path` with `merge-multiple` |
+| The archive | Checked against its digest, and unpacked |
+| `repository` and `run-id` of another, `artifact-ids`, `skip-decompress`, a `digest-mismatch` but `error`, a `path` in `~` | Refused by name |
+| Output | `download-path` |
+
+**The twin tells a job's runner what its run's jobs left** (twin), as GitHub does in its own protocol: `GET /_twin/actions/artifacts?job=<ID>`, each with a link to its archive that needs no credential, [good for a minute](actions.md#artifacts). So a job needs no `actions: read` for it, as on GitHub. An upload is [the twin's own way](actions.md#artifacts) too, of 32 MB at most.
+
+### A job that is stopped
+
+A run is cancelled, or a job of its matrix fails, while the runner has a job ([`halt.go`](../internal/jobrunner/halt.go)). The runner hears of it from the twin without polling, and does what the page on cancelling says of a runner (P):
+
+|  |  |
+| --- | --- |
+| The step that runs | Its `if` is asked again, as of a cancelled job. If it holds, as `always()` does, the step goes on. Else its process gets `SIGINT`, `SIGTERM` 7.5 seconds later, and is killed 2.5 seconds after that; the step is `cancelled`, with `##[error]The operation was canceled.` in its log (remembered) |
+| The steps after it | Those whose `if` holds, `always()` or `cancelled()`, run. The others are skipped. `job.status` is `cancelled` |
+| The job | `cancelled`, with no outputs |
+| After 5 minutes, or a forced cancel | [The twin ends the job](actions.md#cancelling). The runner stops what runs, and its report isn't taken |
+
+**The steps are told as each starts** (twin): those before it with their logs, and it `in_progress`, so a job that runs reads with its steps, and each has a time of its own on a clock that steps.
 
 ### What it doesn't do
 
@@ -173,7 +215,7 @@ Each is refused by name: the step fails, and `##[error]not implemented by this r
 
 | What | Why |
 | --- | --- |
-| An action other than `actions/checkout`, `docker://…` | [Above](#uses) |
+| An action whose repository the twin hasn't got, but `actions/checkout`; one that runs by an image, or has `pre`; `docker://…` | [Above](#uses) |
 | An input of `actions/checkout` beyond `repository`, `ref`, `token`, `path`, `fetch-depth`, `fetch-tags`, `persist-credentials`, `clean`, `show-progress`, `set-safe-directory`: `submodules`, `lfs`, `sparse-checkout`, `filter`, `ssh-key` | Its stand-in does the one thing |
 | A checkout of a pull request's run | `github.sha` is its test merge, which [the twin doesn't know](actions.md#what-the-twin-knows-of-a-run) |
 | An expression that reads what isn't known: `vars`, a secret but `GITHUB_TOKEN`, `github.event.compare` | The twin has no variables or secrets yet, and its payloads [lack some members](actions.md#other-events) |
@@ -186,9 +228,7 @@ Each is refused by name: the step fails, and `##[error]not implemented by this r
 - **The machine.** `ubuntu-latest` is whatever it runs on, with the tools that are there, as a self-hosted runner's is.
 - **A variable that isn't known is unset**, and a member of the event's file that the twin doesn't know is missing: a script reads nothing where GitHub has a value. `GITHUB_REF_PROTECTED` of a tag and `GITHUB_RETENTION_DAYS` are such.
 - **Masking** is of the token alone. `::add-mask::`, the other workflow commands and `::set-output` are written to the log as they are.
-- **A job that is cancelled, or out of its time, is noticed between steps**: the step that runs is finished first, and its report is then refused.
-- **No step is reported before the job ends**, so a job in progress reads without steps.
-- **`Post` steps** aren't run: nothing here has one.
+- **The node** is the machine's, and not the version that the action names.
 
 ## For the owner
 
@@ -202,4 +242,5 @@ Each is refused by name: the step fails, and `##[error]not implemented by this r
 - **P**, read 2026-12-28, under `docs.github.com/en/actions`: `reference/workflows-and-actions/workflow-syntax` (`jobs.<job_id>.steps`, the shells), `…/variables` (the default variables), `…/workflow-commands` (the environment files), `…/metadata-syntax` (`runs`), `…/contexts`, `concepts/security/github_token`.
 - **S**: `github.com/actions/runner` at `55f52e57985ab40b2bce0e5747564787525abaae`: `src/Runner.Listener/Configuration/ConfigurationManager.cs`, `src/Sdk/WebApi/WebApi/ResultsHttpClient.cs`, `src/Sdk/WebApi/WebApi/BrokerHttpClient.cs`, `src/Sdk/RSWebApi/RunServiceHttpClient.cs`, `src/Sdk/DTPipelines/Pipelines/AgentJobRequestMessage.cs`, `src/Sdk/DTWebApi/WebApi/ActionDownloadInfo.cs`. Read for which surfaces there are, and for nothing that is built.
 - `nektos/act`: its README, from memory: nothing built rests on it.
+- `actions/upload-artifact` at `cf430e03` and `actions/download-artifact` at `9000827c`: `action.yml` and `README.md` of each, for the inputs, what an archive has and where a download goes.
 - `actions/checkout` at `f548e57e`: `action.yml` for its inputs and their defaults, `src/git-auth-helper.ts` for how it gives git the token (`http.<origin>/.extraheader`), `src/ref-helper.ts` for what it fetches.

@@ -1,0 +1,33 @@
+# Milestone 10: releases (docs/domain-releases.md).
+# One row per operation; optable.go says what each column means.
+#   REST read:  operationId | scopes | scopes on a 404 | App permissions
+#   REST write: the same, then | how it treats an App | events it appends
+#   Mutation:   Mutation.name | events it appends
+
+# A repository's releases (card 357): listed, read by ID, by tag and as the
+# latest, made, edited, published and deleted.
+# Scopes: believed, not captured (tasks/backlog/capture-releases.md): repo, as
+# the repository's other reads and writes send. No 404 was captured either.
+# Permissions: the "Fine-grained access tokens" part of each operation on
+# GitHub's "REST API endpoints for releases", read 2026-12-27: contents, at
+# read for the reads, which need none of a public repository, and at write for
+# the writes. A create or an update is also let with contents and workflows
+# both at write, the second set of its page.
+repos/list-releases       | repo | - | contents=read or public
+repos/get-release         | repo | - | contents=read or public
+repos/get-latest-release  | repo | - | contents=read or public
+repos/get-release-by-tag  | repo | - | contents=read or public
+repos/create-release      | repo | - | contents=write; contents=write, workflows=write | allowed | release_created
+repos/update-release      | repo | - | contents=write; contents=write, workflows=write | allowed | release_edited, release_published
+repos/delete-release      | repo | - | contents=write | allowed | release_deleted
+
+# A release's assets (card 358). Scopes and permissions as the releases' own,
+# from GitHub's "REST API endpoints for release assets", read 2026-12-27. The
+# upload is on uploads.github.com in GitHub's description, and on the API's
+# origin here; its page has no part on tokens, so contents at write is
+# believed, as the other writes'.
+repos/list-release-assets  | repo | - | contents=read or public
+repos/get-release-asset    | repo | - | contents=read or public
+repos/upload-release-asset | repo | - | contents=write | allowed | release_asset_uploaded
+repos/update-release-asset | repo | - | contents=write | allowed | release_asset_edited
+repos/delete-release-asset | repo | - | contents=write | allowed | release_asset_deleted
