@@ -16,6 +16,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
@@ -26,10 +27,10 @@ import (
 // TypeWorkflowArtifactDeleted is an artifact of a workflow run deleted.
 const TypeWorkflowArtifactDeleted eventlog.Type = "workflow_artifact_deleted"
 
-// MaxRetentionDays is how long an artifact is kept: the default, and as no setting changes
-// it the most that a workflow can ask for ("cannot exceed the retention limit set by the
-// repository").
-const MaxRetentionDays = 90
+// MaxRetentionDays is how long an artifact is kept where nobody chose otherwise
+// (orgdomain.Retention): a workflow "cannot exceed the retention limit set by the
+// repository".
+const MaxRetentionDays = orgdomain.DefaultRetentionDays
 
 // ErrArtifact means that what a report calls an artifact can't be one. It is wrapped with
 // an eventlog kind.
@@ -48,11 +49,13 @@ type JobArtifact struct {
 	RetentionDays int `json:"retention_days,omitempty"`
 }
 
-// Kept is for how long it can be downloaded.
-func (a JobArtifact) Kept() time.Duration {
+// Kept is for how long it can be downloaded, in a repository that keeps artifacts for limit
+// days: its own days, and never more than those ("cannot exceed the retention limit set by
+// the repository"; that more is cut to the limit, and not refused, is believed).
+func (a JobArtifact) Kept(limit int) time.Duration {
 	days := a.RetentionDays
-	if days == 0 {
-		days = MaxRetentionDays
+	if days == 0 || days > limit {
+		days = limit
 	}
 	return time.Duration(days) * 24 * time.Hour //nolint:mnd // a day
 }
@@ -147,8 +150,8 @@ func (a JobArtifact) check(blobs blob.Source) error {
 		return invalid("is no name")
 	case strings.ContainsAny(a.Name, badInName+"/") || control(a.Name):
 		return invalid(`has a character that no name has: one of %s/ or a line's end`, badInName)
-	case a.RetentionDays < 0 || a.RetentionDays > MaxRetentionDays:
-		return invalid("is kept for %d days: from 1 to %d, or leave it out", a.RetentionDays, MaxRetentionDays)
+	case a.RetentionDays < 0 || a.RetentionDays > orgdomain.MaxPrivateRetention:
+		return invalid("is kept for %d days: from 1 to %d, or leave it out", a.RetentionDays, orgdomain.MaxPrivateRetention)
 	case (a.Zip == nil) == (len(a.Files) == 0):
 		return invalid(`has "files", texts by their paths, or a "zip", and one of them`)
 	}

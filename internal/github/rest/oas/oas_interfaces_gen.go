@@ -37,8 +37,24 @@ type ActionsForceCancelWorkflowRunRes interface {
 	actionsForceCancelWorkflowRunRes()
 }
 
+type ActionsGetArtifactAndLogRetentionSettingsOrganizationRes interface {
+	actionsGetArtifactAndLogRetentionSettingsOrganizationRes()
+}
+
+type ActionsGetArtifactAndLogRetentionSettingsRepositoryRes interface {
+	actionsGetArtifactAndLogRetentionSettingsRepositoryRes()
+}
+
 type ActionsGetConcurrencyGroupForRepositoryRes interface {
 	actionsGetConcurrencyGroupForRepositoryRes()
+}
+
+type ActionsGetForkPrContributorApprovalPermissionsOrganizationRes interface {
+	actionsGetForkPrContributorApprovalPermissionsOrganizationRes()
+}
+
+type ActionsGetForkPrContributorApprovalPermissionsRepositoryRes interface {
+	actionsGetForkPrContributorApprovalPermissionsRepositoryRes()
 }
 
 type ActionsListConcurrencyGroupsForRepositoryRes interface {
@@ -71,6 +87,22 @@ type ActionsRemoveSelectedRepoFromOrgSecretRes interface {
 
 type ActionsRemoveSelectedRepoFromOrgVariableRes interface {
 	actionsRemoveSelectedRepoFromOrgVariableRes()
+}
+
+type ActionsSetArtifactAndLogRetentionSettingsOrganizationRes interface {
+	actionsSetArtifactAndLogRetentionSettingsOrganizationRes()
+}
+
+type ActionsSetArtifactAndLogRetentionSettingsRepositoryRes interface {
+	actionsSetArtifactAndLogRetentionSettingsRepositoryRes()
+}
+
+type ActionsSetForkPrContributorApprovalPermissionsOrganizationRes interface {
+	actionsSetForkPrContributorApprovalPermissionsOrganizationRes()
+}
+
+type ActionsSetForkPrContributorApprovalPermissionsRepositoryRes interface {
+	actionsSetForkPrContributorApprovalPermissionsRepositoryRes()
 }
 
 type ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes interface {

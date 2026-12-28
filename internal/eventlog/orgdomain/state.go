@@ -91,6 +91,8 @@ type org struct {
 	// actionsSelected those of "selected", by ID (events_actions_permissions.go).
 	actionsRepos    string
 	actionsSelected map[int64]bool
+	// settingsHolder has its retention and fork approval (events_actions_settings.go).
+	settingsHolder
 
 	Settings
 }
@@ -225,6 +227,8 @@ type repo struct {
 	variables, secrets actionsValues
 	// actionsOff is that somebody turned Actions off here (events_actions_permissions.go).
 	actionsOff bool
+	// settingsHolder has its retention and fork approval (events_actions_settings.go).
+	settingsHolder
 }
 
 type app struct {
@@ -333,6 +337,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		actionsVariablePayloads(),
 		actionsSecretPayloads(),
 		actionsPermissionsPayloads(),
+		actionsSettingsPayloads(),
 		teamPayloads(),
 		blockPayloads(),
 		socialPayloads(),

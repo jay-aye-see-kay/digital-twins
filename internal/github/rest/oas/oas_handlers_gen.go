@@ -2639,6 +2639,193 @@ func (s *Server) handleActionsGetArtifactRequest(args [3]string, argsEscaped boo
 	}
 }
 
+// handleActionsGetArtifactAndLogRetentionSettingsOrganizationRequest handles actions/get-artifact-and-log-retention-settings-organization operation.
+//
+// Gets retention settings for checks, workflow runs, commit statuses, artifacts, and logs for an
+// organization.
+//
+// Checks include check suites, check runs, and check annotations. These settings also apply to checks
+// and commit statuses created by third-party integrations, and are not limited to data created by
+// GitHub Actions.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope or the "Actions
+// policies" fine-grained permission to use this endpoint.
+//
+// GET /orgs/{org}/actions/permissions/artifact-and-log-retention
+func (s *Server) handleActionsGetArtifactAndLogRetentionSettingsOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetArtifactAndLogRetentionSettingsOrganizationOperation,
+			ID:   "actions/get-artifact-and-log-retention-settings-organization",
+		}
+	)
+	params, err := decodeActionsGetArtifactAndLogRetentionSettingsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ActionsGetArtifactAndLogRetentionSettingsOrganizationRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetArtifactAndLogRetentionSettingsOrganizationOperation,
+			OperationSummary: "Get artifact and log retention settings for an organization",
+			OperationID:      "actions/get-artifact-and-log-retention-settings-organization",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetArtifactAndLogRetentionSettingsOrganizationParams
+			Response = ActionsGetArtifactAndLogRetentionSettingsOrganizationRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetArtifactAndLogRetentionSettingsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetArtifactAndLogRetentionSettingsOrganization(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetArtifactAndLogRetentionSettingsOrganization(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetArtifactAndLogRetentionSettingsOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsGetArtifactAndLogRetentionSettingsRepositoryRequest handles actions/get-artifact-and-log-retention-settings-repository operation.
+//
+// Gets retention settings for checks, workflow runs, commit statuses, artifacts, and logs for a
+// repository.
+//
+// Checks include check suites, check runs, and check annotations. These settings also apply to checks
+// and commit statuses created by third-party integrations, and are not limited to data created by
+// GitHub Actions.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/permissions/artifact-and-log-retention
+func (s *Server) handleActionsGetArtifactAndLogRetentionSettingsRepositoryRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetArtifactAndLogRetentionSettingsRepositoryOperation,
+			ID:   "actions/get-artifact-and-log-retention-settings-repository",
+		}
+	)
+	params, err := decodeActionsGetArtifactAndLogRetentionSettingsRepositoryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ActionsGetArtifactAndLogRetentionSettingsRepositoryRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetArtifactAndLogRetentionSettingsRepositoryOperation,
+			OperationSummary: "Get artifact and log retention settings for a repository",
+			OperationID:      "actions/get-artifact-and-log-retention-settings-repository",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetArtifactAndLogRetentionSettingsRepositoryParams
+			Response = ActionsGetArtifactAndLogRetentionSettingsRepositoryRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetArtifactAndLogRetentionSettingsRepositoryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetArtifactAndLogRetentionSettingsRepository(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetArtifactAndLogRetentionSettingsRepository(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetArtifactAndLogRetentionSettingsRepositoryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsGetConcurrencyGroupForRepositoryRequest handles actions/get-concurrency-group-for-repository operation.
 //
 // Gets a specific concurrency group for a repository, including all instances in the group's queue.
@@ -2745,6 +2932,183 @@ func (s *Server) handleActionsGetConcurrencyGroupForRepositoryRequest(args [3]st
 	}
 
 	if err := encodeActionsGetConcurrencyGroupForRepositoryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsGetForkPrContributorApprovalPermissionsOrganizationRequest handles actions/get-fork-pr-contributor-approval-permissions-organization operation.
+//
+// Gets the fork PR contributor approval policy for an organization.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope or the "Actions
+// policies" fine-grained permission to use this endpoint.
+//
+// GET /orgs/{org}/actions/permissions/fork-pr-contributor-approval
+func (s *Server) handleActionsGetForkPrContributorApprovalPermissionsOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetForkPrContributorApprovalPermissionsOrganizationOperation,
+			ID:   "actions/get-fork-pr-contributor-approval-permissions-organization",
+		}
+	)
+	params, err := decodeActionsGetForkPrContributorApprovalPermissionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ActionsGetForkPrContributorApprovalPermissionsOrganizationRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetForkPrContributorApprovalPermissionsOrganizationOperation,
+			OperationSummary: "Get fork PR contributor approval permissions for an organization",
+			OperationID:      "actions/get-fork-pr-contributor-approval-permissions-organization",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetForkPrContributorApprovalPermissionsOrganizationParams
+			Response = ActionsGetForkPrContributorApprovalPermissionsOrganizationRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetForkPrContributorApprovalPermissionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetForkPrContributorApprovalPermissionsOrganization(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetForkPrContributorApprovalPermissionsOrganization(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetForkPrContributorApprovalPermissionsOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsGetForkPrContributorApprovalPermissionsRepositoryRequest handles actions/get-fork-pr-contributor-approval-permissions-repository operation.
+//
+// Gets the fork PR contributor approval policy for a repository.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/permissions/fork-pr-contributor-approval
+func (s *Server) handleActionsGetForkPrContributorApprovalPermissionsRepositoryRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetForkPrContributorApprovalPermissionsRepositoryOperation,
+			ID:   "actions/get-fork-pr-contributor-approval-permissions-repository",
+		}
+	)
+	params, err := decodeActionsGetForkPrContributorApprovalPermissionsRepositoryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ActionsGetForkPrContributorApprovalPermissionsRepositoryRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetForkPrContributorApprovalPermissionsRepositoryOperation,
+			OperationSummary: "Get fork PR contributor approval permissions for a repository",
+			OperationID:      "actions/get-fork-pr-contributor-approval-permissions-repository",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetForkPrContributorApprovalPermissionsRepositoryParams
+			Response = ActionsGetForkPrContributorApprovalPermissionsRepositoryRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetForkPrContributorApprovalPermissionsRepositoryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetForkPrContributorApprovalPermissionsRepository(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetForkPrContributorApprovalPermissionsRepository(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetForkPrContributorApprovalPermissionsRepositoryResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -6555,6 +6919,430 @@ func (s *Server) handleActionsRemoveSelectedRepoFromOrgVariableRequest(args [3]s
 	}
 
 	if err := encodeActionsRemoveSelectedRepoFromOrgVariableResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsSetArtifactAndLogRetentionSettingsOrganizationRequest handles actions/set-artifact-and-log-retention-settings-organization operation.
+//
+// Sets retention settings for checks, workflow runs, commit statuses, artifacts, and logs for an
+// organization.
+//
+// Checks include check suites, check runs, and check annotations. These settings also apply to checks
+// and commit statuses created by third-party integrations, and are not limited to data created by
+// GitHub Actions.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope or the "Actions
+// policies" fine-grained permission to use this endpoint.
+//
+// PUT /orgs/{org}/actions/permissions/artifact-and-log-retention
+func (s *Server) handleActionsSetArtifactAndLogRetentionSettingsOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsSetArtifactAndLogRetentionSettingsOrganizationOperation,
+			ID:   "actions/set-artifact-and-log-retention-settings-organization",
+		}
+	)
+	params, err := decodeActionsSetArtifactAndLogRetentionSettingsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsSetArtifactAndLogRetentionSettingsOrganizationRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ActionsSetArtifactAndLogRetentionSettingsOrganizationRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsSetArtifactAndLogRetentionSettingsOrganizationOperation,
+			OperationSummary: "Set artifact and log retention settings for an organization",
+			OperationID:      "actions/set-artifact-and-log-retention-settings-organization",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsArtifactAndLogRetention
+			Params   = ActionsSetArtifactAndLogRetentionSettingsOrganizationParams
+			Response = ActionsSetArtifactAndLogRetentionSettingsOrganizationRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsSetArtifactAndLogRetentionSettingsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsSetArtifactAndLogRetentionSettingsOrganization(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsSetArtifactAndLogRetentionSettingsOrganization(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsSetArtifactAndLogRetentionSettingsOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsSetArtifactAndLogRetentionSettingsRepositoryRequest handles actions/set-artifact-and-log-retention-settings-repository operation.
+//
+// Sets retention settings for checks, workflow runs, commit statuses, artifacts, and logs for a
+// repository.
+//
+// Checks include check suites, check runs, and check annotations. These settings also apply to checks
+// and commit statuses created by third-party integrations, and are not limited to data created by
+// GitHub Actions.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/actions/permissions/artifact-and-log-retention
+func (s *Server) handleActionsSetArtifactAndLogRetentionSettingsRepositoryRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsSetArtifactAndLogRetentionSettingsRepositoryOperation,
+			ID:   "actions/set-artifact-and-log-retention-settings-repository",
+		}
+	)
+	params, err := decodeActionsSetArtifactAndLogRetentionSettingsRepositoryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsSetArtifactAndLogRetentionSettingsRepositoryRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ActionsSetArtifactAndLogRetentionSettingsRepositoryRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsSetArtifactAndLogRetentionSettingsRepositoryOperation,
+			OperationSummary: "Set artifact and log retention settings for a repository",
+			OperationID:      "actions/set-artifact-and-log-retention-settings-repository",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsArtifactAndLogRetention
+			Params   = ActionsSetArtifactAndLogRetentionSettingsRepositoryParams
+			Response = ActionsSetArtifactAndLogRetentionSettingsRepositoryRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsSetArtifactAndLogRetentionSettingsRepositoryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsSetArtifactAndLogRetentionSettingsRepository(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsSetArtifactAndLogRetentionSettingsRepository(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsSetArtifactAndLogRetentionSettingsRepositoryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsSetForkPrContributorApprovalPermissionsOrganizationRequest handles actions/set-fork-pr-contributor-approval-permissions-organization operation.
+//
+// Sets the fork PR contributor approval policy for an organization.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint.
+//
+// PUT /orgs/{org}/actions/permissions/fork-pr-contributor-approval
+func (s *Server) handleActionsSetForkPrContributorApprovalPermissionsOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsSetForkPrContributorApprovalPermissionsOrganizationOperation,
+			ID:   "actions/set-fork-pr-contributor-approval-permissions-organization",
+		}
+	)
+	params, err := decodeActionsSetForkPrContributorApprovalPermissionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsSetForkPrContributorApprovalPermissionsOrganizationRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ActionsSetForkPrContributorApprovalPermissionsOrganizationRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsSetForkPrContributorApprovalPermissionsOrganizationOperation,
+			OperationSummary: "Set fork PR contributor approval permissions for an organization",
+			OperationID:      "actions/set-fork-pr-contributor-approval-permissions-organization",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsForkPrContributorApproval
+			Params   = ActionsSetForkPrContributorApprovalPermissionsOrganizationParams
+			Response = ActionsSetForkPrContributorApprovalPermissionsOrganizationRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsSetForkPrContributorApprovalPermissionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsSetForkPrContributorApprovalPermissionsOrganization(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsSetForkPrContributorApprovalPermissionsOrganization(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsSetForkPrContributorApprovalPermissionsOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsSetForkPrContributorApprovalPermissionsRepositoryRequest handles actions/set-fork-pr-contributor-approval-permissions-repository operation.
+//
+// Sets the fork PR contributor approval policy for a repository.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/actions/permissions/fork-pr-contributor-approval
+func (s *Server) handleActionsSetForkPrContributorApprovalPermissionsRepositoryRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsSetForkPrContributorApprovalPermissionsRepositoryOperation,
+			ID:   "actions/set-fork-pr-contributor-approval-permissions-repository",
+		}
+	)
+	params, err := decodeActionsSetForkPrContributorApprovalPermissionsRepositoryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsSetForkPrContributorApprovalPermissionsRepositoryRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ActionsSetForkPrContributorApprovalPermissionsRepositoryRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsSetForkPrContributorApprovalPermissionsRepositoryOperation,
+			OperationSummary: "Set fork PR contributor approval permissions for a repository",
+			OperationID:      "actions/set-fork-pr-contributor-approval-permissions-repository",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsForkPrContributorApproval
+			Params   = ActionsSetForkPrContributorApprovalPermissionsRepositoryParams
+			Response = ActionsSetForkPrContributorApprovalPermissionsRepositoryRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsSetForkPrContributorApprovalPermissionsRepositoryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsSetForkPrContributorApprovalPermissionsRepository(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsSetForkPrContributorApprovalPermissionsRepository(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsSetForkPrContributorApprovalPermissionsRepositoryResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

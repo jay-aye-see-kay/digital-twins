@@ -368,6 +368,10 @@ organization-actions-variable: name value created_at updated_at visibility selec
 actions-repository-permissions: enabled allowed_actions sha_pinning_required
 actions-organization-permissions: enabled_repositories selected_repositories_url allowed_actions sha_pinning_required
 
+# Retention and fork approvals (card 383, docs/actions-config.md#retention).
+actions-artifact-and-log-retention-response: days maximum_allowed_days
+actions-fork-pr-contributor-approval: approval_policy
+
 # Secrets (card 381, docs/actions-config.md#secrets): never a value. A public key's id,
 # url, title and created_at are in no example of these operations, and aren't served.
 actions-public-key: key_id key

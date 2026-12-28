@@ -364,6 +364,7 @@ func actionsConfiguration(do func(string, eventlog.Payload), repo string) {
 	do("alice", orgdomain.ActionsRepositoryEnabled{Org: "acme", Repo: repo})
 	do("alice", orgdomain.ActionsRepositoryDisabled{Org: "acme", Repo: repo})
 	do("alice", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: orgdomain.ActionsReposAll})
+	do("alice", orgdomain.ActionsSettingsChanged{Org: "acme", RetentionDays: new(60)})
 }
 
 func gitsPushes() *story.World {

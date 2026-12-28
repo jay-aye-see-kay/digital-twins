@@ -411,6 +411,39 @@ func (UnimplementedHandler) ActionsGetArtifact(ctx context.Context, params Actio
 	return r, ht.ErrNotImplemented
 }
 
+// ActionsGetArtifactAndLogRetentionSettingsOrganization implements actions/get-artifact-and-log-retention-settings-organization operation.
+//
+// Gets retention settings for checks, workflow runs, commit statuses, artifacts, and logs for an
+// organization.
+//
+// Checks include check suites, check runs, and check annotations. These settings also apply to checks
+// and commit statuses created by third-party integrations, and are not limited to data created by
+// GitHub Actions.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope or the "Actions
+// policies" fine-grained permission to use this endpoint.
+//
+// GET /orgs/{org}/actions/permissions/artifact-and-log-retention
+func (UnimplementedHandler) ActionsGetArtifactAndLogRetentionSettingsOrganization(ctx context.Context, params ActionsGetArtifactAndLogRetentionSettingsOrganizationParams) (r ActionsGetArtifactAndLogRetentionSettingsOrganizationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsGetArtifactAndLogRetentionSettingsRepository implements actions/get-artifact-and-log-retention-settings-repository operation.
+//
+// Gets retention settings for checks, workflow runs, commit statuses, artifacts, and logs for a
+// repository.
+//
+// Checks include check suites, check runs, and check annotations. These settings also apply to checks
+// and commit statuses created by third-party integrations, and are not limited to data created by
+// GitHub Actions.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/permissions/artifact-and-log-retention
+func (UnimplementedHandler) ActionsGetArtifactAndLogRetentionSettingsRepository(ctx context.Context, params ActionsGetArtifactAndLogRetentionSettingsRepositoryParams) (r ActionsGetArtifactAndLogRetentionSettingsRepositoryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ActionsGetConcurrencyGroupForRepository implements actions/get-concurrency-group-for-repository operation.
 //
 // Gets a specific concurrency group for a repository, including all instances in the group's queue.
@@ -431,6 +464,29 @@ func (UnimplementedHandler) ActionsGetArtifact(ctx context.Context, params Actio
 //
 // GET /repos/{owner}/{repo}/actions/concurrency_groups/{concurrency_group_name}
 func (UnimplementedHandler) ActionsGetConcurrencyGroupForRepository(ctx context.Context, params ActionsGetConcurrencyGroupForRepositoryParams) (r ActionsGetConcurrencyGroupForRepositoryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsGetForkPrContributorApprovalPermissionsOrganization implements actions/get-fork-pr-contributor-approval-permissions-organization operation.
+//
+// Gets the fork PR contributor approval policy for an organization.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope or the "Actions
+// policies" fine-grained permission to use this endpoint.
+//
+// GET /orgs/{org}/actions/permissions/fork-pr-contributor-approval
+func (UnimplementedHandler) ActionsGetForkPrContributorApprovalPermissionsOrganization(ctx context.Context, params ActionsGetForkPrContributorApprovalPermissionsOrganizationParams) (r ActionsGetForkPrContributorApprovalPermissionsOrganizationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsGetForkPrContributorApprovalPermissionsRepository implements actions/get-fork-pr-contributor-approval-permissions-repository operation.
+//
+// Gets the fork PR contributor approval policy for a repository.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/permissions/fork-pr-contributor-approval
+func (UnimplementedHandler) ActionsGetForkPrContributorApprovalPermissionsRepository(ctx context.Context, params ActionsGetForkPrContributorApprovalPermissionsRepositoryParams) (r ActionsGetForkPrContributorApprovalPermissionsRepositoryRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -989,6 +1045,62 @@ func (UnimplementedHandler) ActionsRemoveSelectedRepoFromOrgSecret(ctx context.C
 //
 // DELETE /orgs/{org}/actions/variables/{name}/repositories/{repository_id}
 func (UnimplementedHandler) ActionsRemoveSelectedRepoFromOrgVariable(ctx context.Context, params ActionsRemoveSelectedRepoFromOrgVariableParams) (r ActionsRemoveSelectedRepoFromOrgVariableRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsSetArtifactAndLogRetentionSettingsOrganization implements actions/set-artifact-and-log-retention-settings-organization operation.
+//
+// Sets retention settings for checks, workflow runs, commit statuses, artifacts, and logs for an
+// organization.
+//
+// Checks include check suites, check runs, and check annotations. These settings also apply to checks
+// and commit statuses created by third-party integrations, and are not limited to data created by
+// GitHub Actions.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope or the "Actions
+// policies" fine-grained permission to use this endpoint.
+//
+// PUT /orgs/{org}/actions/permissions/artifact-and-log-retention
+func (UnimplementedHandler) ActionsSetArtifactAndLogRetentionSettingsOrganization(ctx context.Context, req *ActionsArtifactAndLogRetention, params ActionsSetArtifactAndLogRetentionSettingsOrganizationParams) (r ActionsSetArtifactAndLogRetentionSettingsOrganizationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsSetArtifactAndLogRetentionSettingsRepository implements actions/set-artifact-and-log-retention-settings-repository operation.
+//
+// Sets retention settings for checks, workflow runs, commit statuses, artifacts, and logs for a
+// repository.
+//
+// Checks include check suites, check runs, and check annotations. These settings also apply to checks
+// and commit statuses created by third-party integrations, and are not limited to data created by
+// GitHub Actions.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/actions/permissions/artifact-and-log-retention
+func (UnimplementedHandler) ActionsSetArtifactAndLogRetentionSettingsRepository(ctx context.Context, req *ActionsArtifactAndLogRetention, params ActionsSetArtifactAndLogRetentionSettingsRepositoryParams) (r ActionsSetArtifactAndLogRetentionSettingsRepositoryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsSetForkPrContributorApprovalPermissionsOrganization implements actions/set-fork-pr-contributor-approval-permissions-organization operation.
+//
+// Sets the fork PR contributor approval policy for an organization.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint.
+//
+// PUT /orgs/{org}/actions/permissions/fork-pr-contributor-approval
+func (UnimplementedHandler) ActionsSetForkPrContributorApprovalPermissionsOrganization(ctx context.Context, req *ActionsForkPrContributorApproval, params ActionsSetForkPrContributorApprovalPermissionsOrganizationParams) (r ActionsSetForkPrContributorApprovalPermissionsOrganizationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsSetForkPrContributorApprovalPermissionsRepository implements actions/set-fork-pr-contributor-approval-permissions-repository operation.
+//
+// Sets the fork PR contributor approval policy for a repository.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/actions/permissions/fork-pr-contributor-approval
+func (UnimplementedHandler) ActionsSetForkPrContributorApprovalPermissionsRepository(ctx context.Context, req *ActionsForkPrContributorApproval, params ActionsSetForkPrContributorApprovalPermissionsRepositoryParams) (r ActionsSetForkPrContributorApprovalPermissionsRepositoryRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

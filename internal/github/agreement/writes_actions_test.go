@@ -357,3 +357,31 @@ func TestActionsEnabledReadBack(t *testing.T) {
 		}
 	}
 }
+
+// TestActionsSettingsReadBack (card 383): for how long artifacts and logs are kept and
+// whose fork pull requests wait, set of an organisation and then of a repository, in each
+// REST version. GraphQL has none of it.
+func TestActionsSettingsReadBack(t *testing.T) {
+	t.Parallel()
+	w := newActionsWriter(t)
+	w.en.appendEvents(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-settings","login":"owen","scopes":["admin:org","repo"]}}`)
+	owner := world.Viewer{Kind: "an owner with admin:org", Login: world.Owner, Token: "owen-settings"}
+	for i, version := range []string{"2022-11-28", "2026-03-10"} {
+		days := float64(40 - 10*i)
+		policy := []string{"all_external_contributors", "first_time_contributors"}[i]
+		for _, of := range []string{"/orgs/" + world.Org, "/repos/" + world.RepoAPI} {
+			kept, waits := of+"/actions/permissions/artifact-and-log-retention", of+"/actions/permissions/fork-pr-contributor-approval"
+			for path, body := range map[string]string{kept: fmt.Sprintf(`{"days":%.0f}`, days), waits: fmt.Sprintf(`{"approval_policy":%q}`, policy)} {
+				if r := w.cl.send(http.MethodPut, path, owner.Token, version, body); r.status != http.StatusNoContent {
+					t.Fatalf("PUT %s: %d %s", path, r.status, r.raw)
+				}
+			}
+			if got := obj(w.cl.get(owner, kept).body)["days"]; got != days {
+				t.Errorf("%s in %s: %v days, want %v", kept, version, got, days)
+			}
+			if got := obj(w.cl.get(owner, waits).body)["approval_policy"]; got != policy {
+				t.Errorf("%s in %s: %v, want %s", waits, version, got, policy)
+			}
+		}
+	}
+}

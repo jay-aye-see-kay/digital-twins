@@ -516,6 +516,12 @@ Takes a repository out of those an organisation selected. ([source](../internal/
 
 Has `org`, `repo`.
 
+### `actions_settings_changed`
+
+An administrator of a repository, or an owner of an organisation, choosing one of them or both. ([source](../internal/eventlog/orgdomain/events_actions_settings.go))
+
+May have `repo`, `org`, `retention_days` (a number), `fork_approval`.
+
 ### `team_created`
 
 An organisation member creating a team: an owner, or any member while members_can_create_teams is on. ([source](../internal/eventlog/orgdomain/events_team.go))

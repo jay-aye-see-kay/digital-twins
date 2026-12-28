@@ -411,6 +411,55 @@ type ActionsAddSelectedRepoToOrgVariableNoContent struct{}
 
 func (*ActionsAddSelectedRepoToOrgVariableNoContent) actionsAddSelectedRepoToOrgVariableRes() {}
 
+// Ref: #/components/schemas/actions-artifact-and-log-retention
+type ActionsArtifactAndLogRetention struct {
+	// The number of days to retain checks, workflow runs, commit statuses, artifacts, and logs.
+	Days int `json:"days"`
+}
+
+// GetDays returns the value of Days.
+func (s *ActionsArtifactAndLogRetention) GetDays() int {
+	return s.Days
+}
+
+// SetDays sets the value of Days.
+func (s *ActionsArtifactAndLogRetention) SetDays(val int) {
+	s.Days = val
+}
+
+// Ref: #/components/schemas/actions-artifact-and-log-retention-response
+type ActionsArtifactAndLogRetentionResponse struct {
+	// The number of days checks, workflow runs, commit statuses, artifacts, and logs are retained.
+	Days int `json:"days"`
+	// The maximum number of days that can be configured.
+	MaximumAllowedDays int `json:"maximum_allowed_days"`
+}
+
+// GetDays returns the value of Days.
+func (s *ActionsArtifactAndLogRetentionResponse) GetDays() int {
+	return s.Days
+}
+
+// GetMaximumAllowedDays returns the value of MaximumAllowedDays.
+func (s *ActionsArtifactAndLogRetentionResponse) GetMaximumAllowedDays() int {
+	return s.MaximumAllowedDays
+}
+
+// SetDays sets the value of Days.
+func (s *ActionsArtifactAndLogRetentionResponse) SetDays(val int) {
+	s.Days = val
+}
+
+// SetMaximumAllowedDays sets the value of MaximumAllowedDays.
+func (s *ActionsArtifactAndLogRetentionResponse) SetMaximumAllowedDays(val int) {
+	s.MaximumAllowedDays = val
+}
+
+func (*ActionsArtifactAndLogRetentionResponse) actionsGetArtifactAndLogRetentionSettingsOrganizationRes() {
+}
+func (*ActionsArtifactAndLogRetentionResponse) actionsGetArtifactAndLogRetentionSettingsRepositoryRes() {
+}
+
 type ActionsCanApprovePullRequestReviews bool
 
 // ActionsCreateOrUpdateOrgSecretNoContent is response for ActionsCreateOrUpdateOrgSecret operation.
@@ -867,6 +916,86 @@ type ActionsEnableSelectedRepositoryGithubActionsOrganizationNoContent struct{}
 type ActionsEnableWorkflowNoContent struct{}
 
 type ActionsEnabled bool
+
+// Ref: #/components/schemas/actions-fork-pr-contributor-approval
+type ActionsForkPrContributorApproval struct {
+	// The policy that controls when fork PR workflows require approval from a maintainer.
+	ApprovalPolicy ActionsForkPrContributorApprovalApprovalPolicy `json:"approval_policy"`
+}
+
+// GetApprovalPolicy returns the value of ApprovalPolicy.
+func (s *ActionsForkPrContributorApproval) GetApprovalPolicy() ActionsForkPrContributorApprovalApprovalPolicy {
+	return s.ApprovalPolicy
+}
+
+// SetApprovalPolicy sets the value of ApprovalPolicy.
+func (s *ActionsForkPrContributorApproval) SetApprovalPolicy(val ActionsForkPrContributorApprovalApprovalPolicy) {
+	s.ApprovalPolicy = val
+}
+
+func (*ActionsForkPrContributorApproval) actionsGetForkPrContributorApprovalPermissionsOrganizationRes() {
+}
+func (*ActionsForkPrContributorApproval) actionsGetForkPrContributorApprovalPermissionsRepositoryRes() {
+}
+
+// The policy that controls when fork PR workflows require approval from a maintainer.
+type ActionsForkPrContributorApprovalApprovalPolicy string
+
+const (
+	ActionsForkPrContributorApprovalApprovalPolicyFirstTimeContributorsNewToGithub ActionsForkPrContributorApprovalApprovalPolicy = "first_time_contributors_new_to_github"
+	ActionsForkPrContributorApprovalApprovalPolicyFirstTimeContributors            ActionsForkPrContributorApprovalApprovalPolicy = "first_time_contributors"
+	ActionsForkPrContributorApprovalApprovalPolicyAllExternalContributors          ActionsForkPrContributorApprovalApprovalPolicy = "all_external_contributors"
+)
+
+// AllValues returns all ActionsForkPrContributorApprovalApprovalPolicy values.
+func (ActionsForkPrContributorApprovalApprovalPolicy) AllValues() []ActionsForkPrContributorApprovalApprovalPolicy {
+	return []ActionsForkPrContributorApprovalApprovalPolicy{
+		ActionsForkPrContributorApprovalApprovalPolicyFirstTimeContributorsNewToGithub,
+		ActionsForkPrContributorApprovalApprovalPolicyFirstTimeContributors,
+		ActionsForkPrContributorApprovalApprovalPolicyAllExternalContributors,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ActionsForkPrContributorApprovalApprovalPolicy) MarshalText() ([]byte, error) {
+	switch s {
+	case ActionsForkPrContributorApprovalApprovalPolicyFirstTimeContributorsNewToGithub:
+		return []byte(s), nil
+	case ActionsForkPrContributorApprovalApprovalPolicyFirstTimeContributors:
+		return []byte(s), nil
+	case ActionsForkPrContributorApprovalApprovalPolicyAllExternalContributors:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ActionsForkPrContributorApprovalApprovalPolicy) UnmarshalText(data []byte) error {
+	switch ActionsForkPrContributorApprovalApprovalPolicy(data) {
+	case ActionsForkPrContributorApprovalApprovalPolicyFirstTimeContributorsNewToGithub:
+		*s = ActionsForkPrContributorApprovalApprovalPolicyFirstTimeContributorsNewToGithub
+		return nil
+	case ActionsForkPrContributorApprovalApprovalPolicyFirstTimeContributors:
+		*s = ActionsForkPrContributorApprovalApprovalPolicyFirstTimeContributors
+		return nil
+	case ActionsForkPrContributorApprovalApprovalPolicyAllExternalContributors:
+		*s = ActionsForkPrContributorApprovalApprovalPolicyAllExternalContributors
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type ActionsGetArtifactAndLogRetentionSettingsOrganizationForbidden BasicError
+
+func (*ActionsGetArtifactAndLogRetentionSettingsOrganizationForbidden) actionsGetArtifactAndLogRetentionSettingsOrganizationRes() {
+}
+
+type ActionsGetArtifactAndLogRetentionSettingsOrganizationNotFound BasicError
+
+func (*ActionsGetArtifactAndLogRetentionSettingsOrganizationNotFound) actionsGetArtifactAndLogRetentionSettingsOrganizationRes() {
+}
 
 // Ref: #/components/schemas/actions-get-default-workflow-permissions
 type ActionsGetDefaultWorkflowPermissions struct {
@@ -1877,6 +2006,33 @@ func (s *ActionsSecret) SetUpdatedAt(val time.Time) {
 	s.UpdatedAt = val
 }
 
+type ActionsSetArtifactAndLogRetentionSettingsOrganizationConflict BasicError
+
+func (*ActionsSetArtifactAndLogRetentionSettingsOrganizationConflict) actionsSetArtifactAndLogRetentionSettingsOrganizationRes() {
+}
+
+type ActionsSetArtifactAndLogRetentionSettingsOrganizationForbidden BasicError
+
+func (*ActionsSetArtifactAndLogRetentionSettingsOrganizationForbidden) actionsSetArtifactAndLogRetentionSettingsOrganizationRes() {
+}
+
+// ActionsSetArtifactAndLogRetentionSettingsOrganizationNoContent is response for ActionsSetArtifactAndLogRetentionSettingsOrganization operation.
+type ActionsSetArtifactAndLogRetentionSettingsOrganizationNoContent struct{}
+
+func (*ActionsSetArtifactAndLogRetentionSettingsOrganizationNoContent) actionsSetArtifactAndLogRetentionSettingsOrganizationRes() {
+}
+
+type ActionsSetArtifactAndLogRetentionSettingsOrganizationNotFound BasicError
+
+func (*ActionsSetArtifactAndLogRetentionSettingsOrganizationNotFound) actionsSetArtifactAndLogRetentionSettingsOrganizationRes() {
+}
+
+// ActionsSetArtifactAndLogRetentionSettingsRepositoryNoContent is response for ActionsSetArtifactAndLogRetentionSettingsRepository operation.
+type ActionsSetArtifactAndLogRetentionSettingsRepositoryNoContent struct{}
+
+func (*ActionsSetArtifactAndLogRetentionSettingsRepositoryNoContent) actionsSetArtifactAndLogRetentionSettingsRepositoryRes() {
+}
+
 // Ref: #/components/schemas/actions-set-default-workflow-permissions
 type ActionsSetDefaultWorkflowPermissions struct {
 	DefaultWorkflowPermissions   OptActionsDefaultWorkflowPermissions   `json:"default_workflow_permissions"`
@@ -1901,6 +2057,18 @@ func (s *ActionsSetDefaultWorkflowPermissions) SetDefaultWorkflowPermissions(val
 // SetCanApprovePullRequestReviews sets the value of CanApprovePullRequestReviews.
 func (s *ActionsSetDefaultWorkflowPermissions) SetCanApprovePullRequestReviews(val OptActionsCanApprovePullRequestReviews) {
 	s.CanApprovePullRequestReviews = val
+}
+
+// ActionsSetForkPrContributorApprovalPermissionsOrganizationNoContent is response for ActionsSetForkPrContributorApprovalPermissionsOrganization operation.
+type ActionsSetForkPrContributorApprovalPermissionsOrganizationNoContent struct{}
+
+func (*ActionsSetForkPrContributorApprovalPermissionsOrganizationNoContent) actionsSetForkPrContributorApprovalPermissionsOrganizationRes() {
+}
+
+// ActionsSetForkPrContributorApprovalPermissionsRepositoryNoContent is response for ActionsSetForkPrContributorApprovalPermissionsRepository operation.
+type ActionsSetForkPrContributorApprovalPermissionsRepositoryNoContent struct{}
+
+func (*ActionsSetForkPrContributorApprovalPermissionsRepositoryNoContent) actionsSetForkPrContributorApprovalPermissionsRepositoryRes() {
 }
 
 // ActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationNoContent is response for ActionsSetGithubActionsDefaultWorkflowPermissionsOrganization operation.
@@ -9555,160 +9723,166 @@ func (s *BasicError) SetStatus(val OptString) {
 	s.Status = val
 }
 
-func (*BasicError) actionsCancelWorkflowRunRes()                    {}
-func (*BasicError) actionsDownloadArtifactRes()                     {}
-func (*BasicError) actionsForceCancelWorkflowRunRes()               {}
-func (*BasicError) actionsGetConcurrencyGroupForRepositoryRes()     {}
-func (*BasicError) actionsListConcurrencyGroupsForWorkflowRunRes()  {}
-func (*BasicError) actionsListJobsForWorkflowRunAttemptRes()        {}
-func (*BasicError) actionsReRunJobForWorkflowRunRes()               {}
-func (*BasicError) activityGetRepoSubscriptionRes()                 {}
-func (*BasicError) activityGetStargazerCountForRepoRes()            {}
-func (*BasicError) activityListPublicEventsRes()                    {}
-func (*BasicError) appsGetInstallationRes()                         {}
-func (*BasicError) appsGetWebhookDeliveryRes()                      {}
-func (*BasicError) appsListWebhookDeliveriesRes()                   {}
-func (*BasicError) appsRedeliverWebhookDeliveryRes()                {}
-func (*BasicError) appsSuspendInstallationRes()                     {}
-func (*BasicError) appsUnsuspendInstallationRes()                   {}
-func (*BasicError) gitCreateRefRes()                                {}
-func (*BasicError) gitCreateTagRes()                                {}
-func (*BasicError) gitDeleteRefRes()                                {}
-func (*BasicError) gitListMatchingRefsRes()                         {}
-func (*BasicError) gitUpdateRefRes()                                {}
-func (*BasicError) issuesCheckUserCanBeAssignedRes()                {}
-func (*BasicError) issuesCheckUserCanBeAssignedToIssueRes()         {}
-func (*BasicError) issuesCreateLabelRes()                           {}
-func (*BasicError) issuesCreateMilestoneRes()                       {}
-func (*BasicError) issuesDeleteMilestoneRes()                       {}
-func (*BasicError) issuesGetCommentRes()                            {}
-func (*BasicError) issuesGetLabelRes()                              {}
-func (*BasicError) issuesGetMilestoneRes()                          {}
-func (*BasicError) issuesListAssigneesRes()                         {}
-func (*BasicError) issuesListCommentsForRepoRes()                   {}
-func (*BasicError) issuesListEventsRes()                            {}
-func (*BasicError) issuesListForAuthenticatedUserRes()              {}
-func (*BasicError) issuesListForOrgRes()                            {}
-func (*BasicError) issuesListLabelsForRepoRes()                     {}
-func (*BasicError) issuesListMilestonesRes()                        {}
-func (*BasicError) issuesListRes()                                  {}
-func (*BasicError) metaGetAllVersionsRes()                          {}
-func (*BasicError) orgsCancelInvitationRes()                        {}
-func (*BasicError) orgsCheckBlockedUserRes()                        {}
-func (*BasicError) orgsConvertMemberToOutsideCollaboratorRes()      {}
-func (*BasicError) orgsCreateInvitationRes()                        {}
-func (*BasicError) orgsCreateIssueTypeRes()                         {}
-func (*BasicError) orgsCreateWebhookRes()                           {}
-func (*BasicError) orgsDeleteIssueTypeRes()                         {}
-func (*BasicError) orgsDeleteWebhookRes()                           {}
-func (*BasicError) orgsGetOrgRoleRes()                              {}
-func (*BasicError) orgsGetRes()                                     {}
-func (*BasicError) orgsGetWebhookDeliveryRes()                      {}
-func (*BasicError) orgsGetWebhookRes()                              {}
-func (*BasicError) orgsListFailedInvitationsRes()                   {}
-func (*BasicError) orgsListInvitationTeamsRes()                     {}
-func (*BasicError) orgsListIssueTypesRes()                          {}
-func (*BasicError) orgsListOrgRolesRes()                            {}
-func (*BasicError) orgsListPendingInvitationsRes()                  {}
-func (*BasicError) orgsListWebhookDeliveriesRes()                   {}
-func (*BasicError) orgsListWebhooksRes()                            {}
-func (*BasicError) orgsPingWebhookRes()                             {}
-func (*BasicError) orgsRedeliverWebhookDeliveryRes()                {}
-func (*BasicError) orgsRemoveMemberRes()                            {}
-func (*BasicError) orgsSetMembershipForUserRes()                    {}
-func (*BasicError) orgsSetPublicMembershipForAuthenticatedUserRes() {}
-func (*BasicError) orgsUpdateIssueTypeRes()                         {}
-func (*BasicError) orgsUpdateRes()                                  {}
-func (*BasicError) orgsUpdateWebhookRes()                           {}
-func (*BasicError) pullsCreateReplyForReviewCommentRes()            {}
-func (*BasicError) pullsCreateRes()                                 {}
-func (*BasicError) pullsCreateReviewCommentRes()                    {}
-func (*BasicError) pullsCreateReviewRes()                           {}
-func (*BasicError) pullsDeletePendingReviewRes()                    {}
-func (*BasicError) pullsDeleteReviewCommentRes()                    {}
-func (*BasicError) pullsDismissReviewRes()                          {}
-func (*BasicError) pullsGetReviewCommentRes()                       {}
-func (*BasicError) pullsGetReviewRes()                              {}
-func (*BasicError) pullsListCommentsForReviewRes()                  {}
-func (*BasicError) pullsListFilesRes()                              {}
-func (*BasicError) pullsRequestReviewersRes()                       {}
-func (*BasicError) pullsRerequestReviewersRes()                     {}
-func (*BasicError) pullsUpdateBranchRes()                           {}
-func (*BasicError) pullsUpdateRes()                                 {}
-func (*BasicError) rateLimitGetRes()                                {}
-func (*BasicError) reactionsListForCommitCommentRes()               {}
-func (*BasicError) reactionsListForIssueCommentRes()                {}
-func (*BasicError) reactionsListForPullRequestReviewCommentRes()    {}
-func (*BasicError) reactionsListForReleaseRes()                     {}
-func (*BasicError) reposAddCollaboratorRes()                        {}
-func (*BasicError) reposCreateCommitCommentRes()                    {}
-func (*BasicError) reposCreateCommitSignatureProtectionRes()        {}
-func (*BasicError) reposCreateDispatchEventRes()                    {}
-func (*BasicError) reposCreateInOrgRes()                            {}
-func (*BasicError) reposCreateOrUpdateEnvironmentRes()              {}
-func (*BasicError) reposCreateReleaseRes()                          {}
-func (*BasicError) reposDeleteAdminBranchProtectionRes()            {}
-func (*BasicError) reposDeleteBranchProtectionRes()                 {}
-func (*BasicError) reposDeleteCommitCommentRes()                    {}
-func (*BasicError) reposDeleteCommitSignatureProtectionRes()        {}
-func (*BasicError) reposDeleteDeploymentRes()                       {}
-func (*BasicError) reposDeletePullRequestReviewProtectionRes()      {}
-func (*BasicError) reposDeleteReleaseAssetRes()                     {}
-func (*BasicError) reposDeleteReleaseRes()                          {}
-func (*BasicError) reposDeleteWebhookRes()                          {}
-func (*BasicError) reposGenerateReleaseNotesRes()                   {}
-func (*BasicError) reposGetAccessRestrictionsRes()                  {}
-func (*BasicError) reposGetAllStatusCheckContextsRes()              {}
-func (*BasicError) reposGetAllTopicsRes()                           {}
-func (*BasicError) reposGetAppsWithAccessToProtectedBranchRes()     {}
-func (*BasicError) reposGetBranchProtectionRes()                    {}
-func (*BasicError) reposGetCollaboratorPermissionLevelRes()         {}
-func (*BasicError) reposGetCombinedStatusForRefRes()                {}
-func (*BasicError) reposGetCommitCommentRes()                       {}
-func (*BasicError) reposGetCommitSignatureProtectionRes()           {}
-func (*BasicError) reposGetDeploymentRes()                          {}
-func (*BasicError) reposGetDeploymentStatusRes()                    {}
-func (*BasicError) reposGetLatestReleaseRes()                       {}
-func (*BasicError) reposGetReadmeInDirectoryRes()                   {}
-func (*BasicError) reposGetReadmeRes()                              {}
-func (*BasicError) reposGetReleaseAssetRes()                        {}
-func (*BasicError) reposGetReleaseByTagRes()                        {}
-func (*BasicError) reposGetStatusChecksProtectionRes()              {}
-func (*BasicError) reposGetTeamsWithAccessToProtectedBranchRes()    {}
-func (*BasicError) reposGetUsersWithAccessToProtectedBranchRes()    {}
-func (*BasicError) reposGetWebhookDeliveryRes()                     {}
-func (*BasicError) reposGetWebhookRes()                             {}
-func (*BasicError) reposListBranchesForHeadCommitRes()              {}
-func (*BasicError) reposListBranchesRes()                           {}
-func (*BasicError) reposListCollaboratorsRes()                      {}
-func (*BasicError) reposListCommitStatusesForRefRes()               {}
-func (*BasicError) reposListDeploymentStatusesRes()                 {}
-func (*BasicError) reposListForksRes()                              {}
-func (*BasicError) reposListIssueTypesRes()                         {}
-func (*BasicError) reposListPullRequestsAssociatedWithCommitRes()   {}
-func (*BasicError) reposListReleasesRes()                           {}
-func (*BasicError) reposListTeamsRes()                              {}
-func (*BasicError) reposListWebhookDeliveriesRes()                  {}
-func (*BasicError) reposListWebhooksRes()                           {}
-func (*BasicError) reposMergeRes()                                  {}
-func (*BasicError) reposPingWebhookRes()                            {}
-func (*BasicError) reposRedeliverWebhookDeliveryRes()               {}
-func (*BasicError) reposRemoveCollaboratorRes()                     {}
-func (*BasicError) reposRemoveStatusCheckContextsRes()              {}
-func (*BasicError) reposReplaceAllTopicsRes()                       {}
-func (*BasicError) reposSetStatusCheckContextsRes()                 {}
-func (*BasicError) reposTestPushWebhookRes()                        {}
-func (*BasicError) reposUpdateCommitCommentRes()                    {}
-func (*BasicError) reposUpdateReleaseRes()                          {}
-func (*BasicError) reposUpdateStatusCheckProtectionRes()            {}
-func (*BasicError) reposUpdateWebhookRes()                          {}
-func (*BasicError) teamsCreateRes()                                 {}
-func (*BasicError) teamsGetByNameRes()                              {}
-func (*BasicError) teamsListRes()                                   {}
-func (*BasicError) usersGetByIDRes()                                {}
-func (*BasicError) usersGetByUsernameRes()                          {}
-func (*BasicError) usersGetContextForUserRes()                      {}
-func (*BasicError) usersListIssueTypesForAuthenticatedUserRes()     {}
+func (*BasicError) actionsCancelWorkflowRunRes()                                   {}
+func (*BasicError) actionsDownloadArtifactRes()                                    {}
+func (*BasicError) actionsForceCancelWorkflowRunRes()                              {}
+func (*BasicError) actionsGetArtifactAndLogRetentionSettingsRepositoryRes()        {}
+func (*BasicError) actionsGetConcurrencyGroupForRepositoryRes()                    {}
+func (*BasicError) actionsGetForkPrContributorApprovalPermissionsOrganizationRes() {}
+func (*BasicError) actionsGetForkPrContributorApprovalPermissionsRepositoryRes()   {}
+func (*BasicError) actionsListConcurrencyGroupsForWorkflowRunRes()                 {}
+func (*BasicError) actionsListJobsForWorkflowRunAttemptRes()                       {}
+func (*BasicError) actionsReRunJobForWorkflowRunRes()                              {}
+func (*BasicError) actionsSetArtifactAndLogRetentionSettingsRepositoryRes()        {}
+func (*BasicError) actionsSetForkPrContributorApprovalPermissionsOrganizationRes() {}
+func (*BasicError) actionsSetForkPrContributorApprovalPermissionsRepositoryRes()   {}
+func (*BasicError) activityGetRepoSubscriptionRes()                                {}
+func (*BasicError) activityGetStargazerCountForRepoRes()                           {}
+func (*BasicError) activityListPublicEventsRes()                                   {}
+func (*BasicError) appsGetInstallationRes()                                        {}
+func (*BasicError) appsGetWebhookDeliveryRes()                                     {}
+func (*BasicError) appsListWebhookDeliveriesRes()                                  {}
+func (*BasicError) appsRedeliverWebhookDeliveryRes()                               {}
+func (*BasicError) appsSuspendInstallationRes()                                    {}
+func (*BasicError) appsUnsuspendInstallationRes()                                  {}
+func (*BasicError) gitCreateRefRes()                                               {}
+func (*BasicError) gitCreateTagRes()                                               {}
+func (*BasicError) gitDeleteRefRes()                                               {}
+func (*BasicError) gitListMatchingRefsRes()                                        {}
+func (*BasicError) gitUpdateRefRes()                                               {}
+func (*BasicError) issuesCheckUserCanBeAssignedRes()                               {}
+func (*BasicError) issuesCheckUserCanBeAssignedToIssueRes()                        {}
+func (*BasicError) issuesCreateLabelRes()                                          {}
+func (*BasicError) issuesCreateMilestoneRes()                                      {}
+func (*BasicError) issuesDeleteMilestoneRes()                                      {}
+func (*BasicError) issuesGetCommentRes()                                           {}
+func (*BasicError) issuesGetLabelRes()                                             {}
+func (*BasicError) issuesGetMilestoneRes()                                         {}
+func (*BasicError) issuesListAssigneesRes()                                        {}
+func (*BasicError) issuesListCommentsForRepoRes()                                  {}
+func (*BasicError) issuesListEventsRes()                                           {}
+func (*BasicError) issuesListForAuthenticatedUserRes()                             {}
+func (*BasicError) issuesListForOrgRes()                                           {}
+func (*BasicError) issuesListLabelsForRepoRes()                                    {}
+func (*BasicError) issuesListMilestonesRes()                                       {}
+func (*BasicError) issuesListRes()                                                 {}
+func (*BasicError) metaGetAllVersionsRes()                                         {}
+func (*BasicError) orgsCancelInvitationRes()                                       {}
+func (*BasicError) orgsCheckBlockedUserRes()                                       {}
+func (*BasicError) orgsConvertMemberToOutsideCollaboratorRes()                     {}
+func (*BasicError) orgsCreateInvitationRes()                                       {}
+func (*BasicError) orgsCreateIssueTypeRes()                                        {}
+func (*BasicError) orgsCreateWebhookRes()                                          {}
+func (*BasicError) orgsDeleteIssueTypeRes()                                        {}
+func (*BasicError) orgsDeleteWebhookRes()                                          {}
+func (*BasicError) orgsGetOrgRoleRes()                                             {}
+func (*BasicError) orgsGetRes()                                                    {}
+func (*BasicError) orgsGetWebhookDeliveryRes()                                     {}
+func (*BasicError) orgsGetWebhookRes()                                             {}
+func (*BasicError) orgsListFailedInvitationsRes()                                  {}
+func (*BasicError) orgsListInvitationTeamsRes()                                    {}
+func (*BasicError) orgsListIssueTypesRes()                                         {}
+func (*BasicError) orgsListOrgRolesRes()                                           {}
+func (*BasicError) orgsListPendingInvitationsRes()                                 {}
+func (*BasicError) orgsListWebhookDeliveriesRes()                                  {}
+func (*BasicError) orgsListWebhooksRes()                                           {}
+func (*BasicError) orgsPingWebhookRes()                                            {}
+func (*BasicError) orgsRedeliverWebhookDeliveryRes()                               {}
+func (*BasicError) orgsRemoveMemberRes()                                           {}
+func (*BasicError) orgsSetMembershipForUserRes()                                   {}
+func (*BasicError) orgsSetPublicMembershipForAuthenticatedUserRes()                {}
+func (*BasicError) orgsUpdateIssueTypeRes()                                        {}
+func (*BasicError) orgsUpdateRes()                                                 {}
+func (*BasicError) orgsUpdateWebhookRes()                                          {}
+func (*BasicError) pullsCreateReplyForReviewCommentRes()                           {}
+func (*BasicError) pullsCreateRes()                                                {}
+func (*BasicError) pullsCreateReviewCommentRes()                                   {}
+func (*BasicError) pullsCreateReviewRes()                                          {}
+func (*BasicError) pullsDeletePendingReviewRes()                                   {}
+func (*BasicError) pullsDeleteReviewCommentRes()                                   {}
+func (*BasicError) pullsDismissReviewRes()                                         {}
+func (*BasicError) pullsGetReviewCommentRes()                                      {}
+func (*BasicError) pullsGetReviewRes()                                             {}
+func (*BasicError) pullsListCommentsForReviewRes()                                 {}
+func (*BasicError) pullsListFilesRes()                                             {}
+func (*BasicError) pullsRequestReviewersRes()                                      {}
+func (*BasicError) pullsRerequestReviewersRes()                                    {}
+func (*BasicError) pullsUpdateBranchRes()                                          {}
+func (*BasicError) pullsUpdateRes()                                                {}
+func (*BasicError) rateLimitGetRes()                                               {}
+func (*BasicError) reactionsListForCommitCommentRes()                              {}
+func (*BasicError) reactionsListForIssueCommentRes()                               {}
+func (*BasicError) reactionsListForPullRequestReviewCommentRes()                   {}
+func (*BasicError) reactionsListForReleaseRes()                                    {}
+func (*BasicError) reposAddCollaboratorRes()                                       {}
+func (*BasicError) reposCreateCommitCommentRes()                                   {}
+func (*BasicError) reposCreateCommitSignatureProtectionRes()                       {}
+func (*BasicError) reposCreateDispatchEventRes()                                   {}
+func (*BasicError) reposCreateInOrgRes()                                           {}
+func (*BasicError) reposCreateOrUpdateEnvironmentRes()                             {}
+func (*BasicError) reposCreateReleaseRes()                                         {}
+func (*BasicError) reposDeleteAdminBranchProtectionRes()                           {}
+func (*BasicError) reposDeleteBranchProtectionRes()                                {}
+func (*BasicError) reposDeleteCommitCommentRes()                                   {}
+func (*BasicError) reposDeleteCommitSignatureProtectionRes()                       {}
+func (*BasicError) reposDeleteDeploymentRes()                                      {}
+func (*BasicError) reposDeletePullRequestReviewProtectionRes()                     {}
+func (*BasicError) reposDeleteReleaseAssetRes()                                    {}
+func (*BasicError) reposDeleteReleaseRes()                                         {}
+func (*BasicError) reposDeleteWebhookRes()                                         {}
+func (*BasicError) reposGenerateReleaseNotesRes()                                  {}
+func (*BasicError) reposGetAccessRestrictionsRes()                                 {}
+func (*BasicError) reposGetAllStatusCheckContextsRes()                             {}
+func (*BasicError) reposGetAllTopicsRes()                                          {}
+func (*BasicError) reposGetAppsWithAccessToProtectedBranchRes()                    {}
+func (*BasicError) reposGetBranchProtectionRes()                                   {}
+func (*BasicError) reposGetCollaboratorPermissionLevelRes()                        {}
+func (*BasicError) reposGetCombinedStatusForRefRes()                               {}
+func (*BasicError) reposGetCommitCommentRes()                                      {}
+func (*BasicError) reposGetCommitSignatureProtectionRes()                          {}
+func (*BasicError) reposGetDeploymentRes()                                         {}
+func (*BasicError) reposGetDeploymentStatusRes()                                   {}
+func (*BasicError) reposGetLatestReleaseRes()                                      {}
+func (*BasicError) reposGetReadmeInDirectoryRes()                                  {}
+func (*BasicError) reposGetReadmeRes()                                             {}
+func (*BasicError) reposGetReleaseAssetRes()                                       {}
+func (*BasicError) reposGetReleaseByTagRes()                                       {}
+func (*BasicError) reposGetStatusChecksProtectionRes()                             {}
+func (*BasicError) reposGetTeamsWithAccessToProtectedBranchRes()                   {}
+func (*BasicError) reposGetUsersWithAccessToProtectedBranchRes()                   {}
+func (*BasicError) reposGetWebhookDeliveryRes()                                    {}
+func (*BasicError) reposGetWebhookRes()                                            {}
+func (*BasicError) reposListBranchesForHeadCommitRes()                             {}
+func (*BasicError) reposListBranchesRes()                                          {}
+func (*BasicError) reposListCollaboratorsRes()                                     {}
+func (*BasicError) reposListCommitStatusesForRefRes()                              {}
+func (*BasicError) reposListDeploymentStatusesRes()                                {}
+func (*BasicError) reposListForksRes()                                             {}
+func (*BasicError) reposListIssueTypesRes()                                        {}
+func (*BasicError) reposListPullRequestsAssociatedWithCommitRes()                  {}
+func (*BasicError) reposListReleasesRes()                                          {}
+func (*BasicError) reposListTeamsRes()                                             {}
+func (*BasicError) reposListWebhookDeliveriesRes()                                 {}
+func (*BasicError) reposListWebhooksRes()                                          {}
+func (*BasicError) reposMergeRes()                                                 {}
+func (*BasicError) reposPingWebhookRes()                                           {}
+func (*BasicError) reposRedeliverWebhookDeliveryRes()                              {}
+func (*BasicError) reposRemoveCollaboratorRes()                                    {}
+func (*BasicError) reposRemoveStatusCheckContextsRes()                             {}
+func (*BasicError) reposReplaceAllTopicsRes()                                      {}
+func (*BasicError) reposSetStatusCheckContextsRes()                                {}
+func (*BasicError) reposTestPushWebhookRes()                                       {}
+func (*BasicError) reposUpdateCommitCommentRes()                                   {}
+func (*BasicError) reposUpdateReleaseRes()                                         {}
+func (*BasicError) reposUpdateStatusCheckProtectionRes()                           {}
+func (*BasicError) reposUpdateWebhookRes()                                         {}
+func (*BasicError) teamsCreateRes()                                                {}
+func (*BasicError) teamsGetByNameRes()                                             {}
+func (*BasicError) teamsListRes()                                                  {}
+func (*BasicError) usersGetByIDRes()                                               {}
+func (*BasicError) usersGetByUsernameRes()                                         {}
+func (*BasicError) usersGetContextForUserRes()                                     {}
+func (*BasicError) usersListIssueTypesForAuthenticatedUserRes()                    {}
 
 // Blob.
 // Ref: #/components/schemas/blob
@@ -78948,127 +79122,131 @@ func (s *ValidationError) SetErrors(val []ValidationErrorErrorsItem) {
 	s.Errors = val
 }
 
-func (*ValidationError) actionsGetConcurrencyGroupForRepositoryRes()            {}
-func (*ValidationError) actionsListConcurrencyGroupsForRepositoryRes()          {}
-func (*ValidationError) actionsListConcurrencyGroupsForWorkflowRunRes()         {}
-func (*ValidationError) activityGetStargazerHistoryForRepoRes()                 {}
-func (*ValidationError) activityListStargazersForRepoRes()                      {}
-func (*ValidationError) appsCreateInstallationAccessTokenRes()                  {}
-func (*ValidationError) appsGetWebhookDeliveryRes()                             {}
-func (*ValidationError) appsListWebhookDeliveriesRes()                          {}
-func (*ValidationError) appsRedeliverWebhookDeliveryRes()                       {}
-func (*ValidationError) gitCreateBlobRes()                                      {}
-func (*ValidationError) gitCreateCommitRes()                                    {}
-func (*ValidationError) gitCreateRefRes()                                       {}
-func (*ValidationError) gitCreateTagRes()                                       {}
-func (*ValidationError) gitCreateTreeRes()                                      {}
-func (*ValidationError) gitGetBlobRes()                                         {}
-func (*ValidationError) gitGetTreeRes()                                         {}
-func (*ValidationError) gitUpdateRefRes()                                       {}
-func (*ValidationError) issuesAddBlockedByDependencyRes()                       {}
-func (*ValidationError) issuesAddLabelsRes()                                    {}
-func (*ValidationError) issuesAddSubIssueRes()                                  {}
-func (*ValidationError) issuesCreateCommentRes()                                {}
-func (*ValidationError) issuesCreateLabelRes()                                  {}
-func (*ValidationError) issuesCreateMilestoneRes()                              {}
-func (*ValidationError) issuesCreateRes()                                       {}
-func (*ValidationError) issuesListCommentsForRepoRes()                          {}
-func (*ValidationError) issuesListEventsForRepoRes()                            {}
-func (*ValidationError) issuesListForRepoRes()                                  {}
-func (*ValidationError) issuesListRes()                                         {}
-func (*ValidationError) issuesLockRes()                                         {}
-func (*ValidationError) issuesPinCommentRes()                                   {}
-func (*ValidationError) issuesSetLabelsRes()                                    {}
-func (*ValidationError) issuesUpdateCommentRes()                                {}
-func (*ValidationError) issuesUpdateRes()                                       {}
-func (*ValidationError) orgsBlockUserRes()                                      {}
-func (*ValidationError) orgsCancelInvitationRes()                               {}
-func (*ValidationError) orgsCreateInvitationRes()                               {}
-func (*ValidationError) orgsCreateWebhookRes()                                  {}
-func (*ValidationError) orgsGetOrgRoleRes()                                     {}
-func (*ValidationError) orgsGetWebhookDeliveryRes()                             {}
-func (*ValidationError) orgsListMembersRes()                                    {}
-func (*ValidationError) orgsListMembershipsForAuthenticatedUserRes()            {}
-func (*ValidationError) orgsListOrgRolesRes()                                   {}
-func (*ValidationError) orgsListWebhookDeliveriesRes()                          {}
-func (*ValidationError) orgsRedeliverWebhookDeliveryRes()                       {}
-func (*ValidationError) orgsSetMembershipForUserRes()                           {}
-func (*ValidationError) orgsUpdateMembershipForAuthenticatedUserRes()           {}
-func (*ValidationError) orgsUpdateRes()                                         {}
-func (*ValidationError) orgsUpdateWebhookRes()                                  {}
-func (*ValidationError) pullsCreateRes()                                        {}
-func (*ValidationError) pullsCreateReviewCommentRes()                           {}
-func (*ValidationError) pullsGetRes()                                           {}
-func (*ValidationError) pullsListFilesRes()                                     {}
-func (*ValidationError) pullsListRes()                                          {}
-func (*ValidationError) pullsMergeAsyncRes()                                    {}
-func (*ValidationError) pullsMergeRes()                                         {}
-func (*ValidationError) pullsRemoveRequestedReviewersRes()                      {}
-func (*ValidationError) pullsUpdateBranchRes()                                  {}
-func (*ValidationError) pullsUpdateRes()                                        {}
-func (*ValidationError) reactionsCreateForCommitCommentRes()                    {}
-func (*ValidationError) reactionsCreateForIssueCommentRes()                     {}
-func (*ValidationError) reactionsCreateForIssueRes()                            {}
-func (*ValidationError) reactionsCreateForPullRequestReviewCommentRes()         {}
-func (*ValidationError) reactionsCreateForReleaseRes()                          {}
-func (*ValidationError) reposAddAppAccessRestrictionsRes()                      {}
-func (*ValidationError) reposAddCollaboratorRes()                               {}
-func (*ValidationError) reposAddStatusCheckContextsRes()                        {}
-func (*ValidationError) reposAddTeamAccessRestrictionsRes()                     {}
-func (*ValidationError) reposAddUserAccessRestrictionsRes()                     {}
-func (*ValidationError) reposCompareCommitsRes()                                {}
-func (*ValidationError) reposCreateCommitCommentRes()                           {}
-func (*ValidationError) reposCreateDeploymentRes()                              {}
-func (*ValidationError) reposCreateDeploymentStatusRes()                        {}
-func (*ValidationError) reposCreateDispatchEventRes()                           {}
-func (*ValidationError) reposCreateForAuthenticatedUserRes()                    {}
-func (*ValidationError) reposCreateForkRes()                                    {}
-func (*ValidationError) reposCreateInOrgRes()                                   {}
-func (*ValidationError) reposCreateOrUpdateFileContentsRes()                    {}
-func (*ValidationError) reposCreateReleaseRes()                                 {}
-func (*ValidationError) reposCreateRepoRulesetRes()                             {}
-func (*ValidationError) reposCreateWebhookRes()                                 {}
-func (*ValidationError) reposDeleteFileRes()                                    {}
-func (*ValidationError) reposGetCommitRes()                                     {}
-func (*ValidationError) reposGetReadmeInDirectoryRes()                          {}
-func (*ValidationError) reposGetReadmeRes()                                     {}
-func (*ValidationError) reposGetWebhookDeliveryRes()                            {}
-func (*ValidationError) reposListBranchesForHeadCommitRes()                     {}
-func (*ValidationError) reposListCommitsRes()                                   {}
-func (*ValidationError) reposListForAuthenticatedUserRes()                      {}
-func (*ValidationError) reposListWebhookDeliveriesRes()                         {}
-func (*ValidationError) reposMergeRes()                                         {}
-func (*ValidationError) reposRedeliverWebhookDeliveryRes()                      {}
-func (*ValidationError) reposRemoveAppAccessRestrictionsRes()                   {}
-func (*ValidationError) reposRemoveCollaboratorRes()                            {}
-func (*ValidationError) reposRemoveStatusCheckContextsRes()                     {}
-func (*ValidationError) reposRemoveTeamAccessRestrictionsRes()                  {}
-func (*ValidationError) reposRemoveUserAccessRestrictionsRes()                  {}
-func (*ValidationError) reposRenameBranchRes()                                  {}
-func (*ValidationError) reposSetAppAccessRestrictionsRes()                      {}
-func (*ValidationError) reposSetStatusCheckContextsRes()                        {}
-func (*ValidationError) reposSetTeamAccessRestrictionsRes()                     {}
-func (*ValidationError) reposSetUserAccessRestrictionsRes()                     {}
-func (*ValidationError) reposUpdatePullRequestReviewProtectionRes()             {}
-func (*ValidationError) reposUpdateRepoRulesetRes()                             {}
-func (*ValidationError) reposUpdateRes()                                        {}
-func (*ValidationError) reposUpdateStatusCheckProtectionRes()                   {}
-func (*ValidationError) reposUpdateWebhookRes()                                 {}
-func (*ValidationError) searchIssuesAndPullRequestsRes()                        {}
-func (*ValidationError) searchLabelsRes()                                       {}
-func (*ValidationError) searchReposRes()                                        {}
-func (*ValidationError) searchUsersRes()                                        {}
-func (*ValidationError) teamsCreateRes()                                        {}
-func (*ValidationError) teamsUpdateInOrgRes()                                   {}
-func (*ValidationError) usersAddSocialAccountForAuthenticatedUserRes()          {}
-func (*ValidationError) usersBlockRes()                                         {}
-func (*ValidationError) usersCreatePublicSSHKeyForAuthenticatedUserRes()        {}
-func (*ValidationError) usersCreateSSHSigningKeyForAuthenticatedUserRes()       {}
-func (*ValidationError) usersDeleteSocialAccountForAuthenticatedUserRes()       {}
-func (*ValidationError) usersFollowRes()                                        {}
-func (*ValidationError) usersGetContextForUserRes()                             {}
-func (*ValidationError) usersSetPrimaryEmailVisibilityForAuthenticatedUserRes() {}
-func (*ValidationError) usersUpdateAuthenticatedRes()                           {}
+func (*ValidationError) actionsGetConcurrencyGroupForRepositoryRes()                    {}
+func (*ValidationError) actionsListConcurrencyGroupsForRepositoryRes()                  {}
+func (*ValidationError) actionsListConcurrencyGroupsForWorkflowRunRes()                 {}
+func (*ValidationError) actionsSetArtifactAndLogRetentionSettingsOrganizationRes()      {}
+func (*ValidationError) actionsSetArtifactAndLogRetentionSettingsRepositoryRes()        {}
+func (*ValidationError) actionsSetForkPrContributorApprovalPermissionsOrganizationRes() {}
+func (*ValidationError) actionsSetForkPrContributorApprovalPermissionsRepositoryRes()   {}
+func (*ValidationError) activityGetStargazerHistoryForRepoRes()                         {}
+func (*ValidationError) activityListStargazersForRepoRes()                              {}
+func (*ValidationError) appsCreateInstallationAccessTokenRes()                          {}
+func (*ValidationError) appsGetWebhookDeliveryRes()                                     {}
+func (*ValidationError) appsListWebhookDeliveriesRes()                                  {}
+func (*ValidationError) appsRedeliverWebhookDeliveryRes()                               {}
+func (*ValidationError) gitCreateBlobRes()                                              {}
+func (*ValidationError) gitCreateCommitRes()                                            {}
+func (*ValidationError) gitCreateRefRes()                                               {}
+func (*ValidationError) gitCreateTagRes()                                               {}
+func (*ValidationError) gitCreateTreeRes()                                              {}
+func (*ValidationError) gitGetBlobRes()                                                 {}
+func (*ValidationError) gitGetTreeRes()                                                 {}
+func (*ValidationError) gitUpdateRefRes()                                               {}
+func (*ValidationError) issuesAddBlockedByDependencyRes()                               {}
+func (*ValidationError) issuesAddLabelsRes()                                            {}
+func (*ValidationError) issuesAddSubIssueRes()                                          {}
+func (*ValidationError) issuesCreateCommentRes()                                        {}
+func (*ValidationError) issuesCreateLabelRes()                                          {}
+func (*ValidationError) issuesCreateMilestoneRes()                                      {}
+func (*ValidationError) issuesCreateRes()                                               {}
+func (*ValidationError) issuesListCommentsForRepoRes()                                  {}
+func (*ValidationError) issuesListEventsForRepoRes()                                    {}
+func (*ValidationError) issuesListForRepoRes()                                          {}
+func (*ValidationError) issuesListRes()                                                 {}
+func (*ValidationError) issuesLockRes()                                                 {}
+func (*ValidationError) issuesPinCommentRes()                                           {}
+func (*ValidationError) issuesSetLabelsRes()                                            {}
+func (*ValidationError) issuesUpdateCommentRes()                                        {}
+func (*ValidationError) issuesUpdateRes()                                               {}
+func (*ValidationError) orgsBlockUserRes()                                              {}
+func (*ValidationError) orgsCancelInvitationRes()                                       {}
+func (*ValidationError) orgsCreateInvitationRes()                                       {}
+func (*ValidationError) orgsCreateWebhookRes()                                          {}
+func (*ValidationError) orgsGetOrgRoleRes()                                             {}
+func (*ValidationError) orgsGetWebhookDeliveryRes()                                     {}
+func (*ValidationError) orgsListMembersRes()                                            {}
+func (*ValidationError) orgsListMembershipsForAuthenticatedUserRes()                    {}
+func (*ValidationError) orgsListOrgRolesRes()                                           {}
+func (*ValidationError) orgsListWebhookDeliveriesRes()                                  {}
+func (*ValidationError) orgsRedeliverWebhookDeliveryRes()                               {}
+func (*ValidationError) orgsSetMembershipForUserRes()                                   {}
+func (*ValidationError) orgsUpdateMembershipForAuthenticatedUserRes()                   {}
+func (*ValidationError) orgsUpdateRes()                                                 {}
+func (*ValidationError) orgsUpdateWebhookRes()                                          {}
+func (*ValidationError) pullsCreateRes()                                                {}
+func (*ValidationError) pullsCreateReviewCommentRes()                                   {}
+func (*ValidationError) pullsGetRes()                                                   {}
+func (*ValidationError) pullsListFilesRes()                                             {}
+func (*ValidationError) pullsListRes()                                                  {}
+func (*ValidationError) pullsMergeAsyncRes()                                            {}
+func (*ValidationError) pullsMergeRes()                                                 {}
+func (*ValidationError) pullsRemoveRequestedReviewersRes()                              {}
+func (*ValidationError) pullsUpdateBranchRes()                                          {}
+func (*ValidationError) pullsUpdateRes()                                                {}
+func (*ValidationError) reactionsCreateForCommitCommentRes()                            {}
+func (*ValidationError) reactionsCreateForIssueCommentRes()                             {}
+func (*ValidationError) reactionsCreateForIssueRes()                                    {}
+func (*ValidationError) reactionsCreateForPullRequestReviewCommentRes()                 {}
+func (*ValidationError) reactionsCreateForReleaseRes()                                  {}
+func (*ValidationError) reposAddAppAccessRestrictionsRes()                              {}
+func (*ValidationError) reposAddCollaboratorRes()                                       {}
+func (*ValidationError) reposAddStatusCheckContextsRes()                                {}
+func (*ValidationError) reposAddTeamAccessRestrictionsRes()                             {}
+func (*ValidationError) reposAddUserAccessRestrictionsRes()                             {}
+func (*ValidationError) reposCompareCommitsRes()                                        {}
+func (*ValidationError) reposCreateCommitCommentRes()                                   {}
+func (*ValidationError) reposCreateDeploymentRes()                                      {}
+func (*ValidationError) reposCreateDeploymentStatusRes()                                {}
+func (*ValidationError) reposCreateDispatchEventRes()                                   {}
+func (*ValidationError) reposCreateForAuthenticatedUserRes()                            {}
+func (*ValidationError) reposCreateForkRes()                                            {}
+func (*ValidationError) reposCreateInOrgRes()                                           {}
+func (*ValidationError) reposCreateOrUpdateFileContentsRes()                            {}
+func (*ValidationError) reposCreateReleaseRes()                                         {}
+func (*ValidationError) reposCreateRepoRulesetRes()                                     {}
+func (*ValidationError) reposCreateWebhookRes()                                         {}
+func (*ValidationError) reposDeleteFileRes()                                            {}
+func (*ValidationError) reposGetCommitRes()                                             {}
+func (*ValidationError) reposGetReadmeInDirectoryRes()                                  {}
+func (*ValidationError) reposGetReadmeRes()                                             {}
+func (*ValidationError) reposGetWebhookDeliveryRes()                                    {}
+func (*ValidationError) reposListBranchesForHeadCommitRes()                             {}
+func (*ValidationError) reposListCommitsRes()                                           {}
+func (*ValidationError) reposListForAuthenticatedUserRes()                              {}
+func (*ValidationError) reposListWebhookDeliveriesRes()                                 {}
+func (*ValidationError) reposMergeRes()                                                 {}
+func (*ValidationError) reposRedeliverWebhookDeliveryRes()                              {}
+func (*ValidationError) reposRemoveAppAccessRestrictionsRes()                           {}
+func (*ValidationError) reposRemoveCollaboratorRes()                                    {}
+func (*ValidationError) reposRemoveStatusCheckContextsRes()                             {}
+func (*ValidationError) reposRemoveTeamAccessRestrictionsRes()                          {}
+func (*ValidationError) reposRemoveUserAccessRestrictionsRes()                          {}
+func (*ValidationError) reposRenameBranchRes()                                          {}
+func (*ValidationError) reposSetAppAccessRestrictionsRes()                              {}
+func (*ValidationError) reposSetStatusCheckContextsRes()                                {}
+func (*ValidationError) reposSetTeamAccessRestrictionsRes()                             {}
+func (*ValidationError) reposSetUserAccessRestrictionsRes()                             {}
+func (*ValidationError) reposUpdatePullRequestReviewProtectionRes()                     {}
+func (*ValidationError) reposUpdateRepoRulesetRes()                                     {}
+func (*ValidationError) reposUpdateRes()                                                {}
+func (*ValidationError) reposUpdateStatusCheckProtectionRes()                           {}
+func (*ValidationError) reposUpdateWebhookRes()                                         {}
+func (*ValidationError) searchIssuesAndPullRequestsRes()                                {}
+func (*ValidationError) searchLabelsRes()                                               {}
+func (*ValidationError) searchReposRes()                                                {}
+func (*ValidationError) searchUsersRes()                                                {}
+func (*ValidationError) teamsCreateRes()                                                {}
+func (*ValidationError) teamsUpdateInOrgRes()                                           {}
+func (*ValidationError) usersAddSocialAccountForAuthenticatedUserRes()                  {}
+func (*ValidationError) usersBlockRes()                                                 {}
+func (*ValidationError) usersCreatePublicSSHKeyForAuthenticatedUserRes()                {}
+func (*ValidationError) usersCreateSSHSigningKeyForAuthenticatedUserRes()               {}
+func (*ValidationError) usersDeleteSocialAccountForAuthenticatedUserRes()               {}
+func (*ValidationError) usersFollowRes()                                                {}
+func (*ValidationError) usersGetContextForUserRes()                                     {}
+func (*ValidationError) usersSetPrimaryEmailVisibilityForAuthenticatedUserRes()         {}
+func (*ValidationError) usersUpdateAuthenticatedRes()                                   {}
 
 type ValidationErrorErrorsItem struct {
 	Resource OptString                         `json:"resource"`
