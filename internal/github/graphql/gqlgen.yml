@@ -128,6 +128,8 @@ models:
       rulesets: { resolver: true }
       # Card 257: a branch's merge queue.
       mergeQueue: { resolver: true }
+      # Card 370: its deployments.
+      deployments: { resolver: true }
       object: { resolver: true }
       submodules: { resolver: true }
       owner: { resolver: true }
@@ -539,6 +541,15 @@ models:
       # Card 142: its checks and statuses together, and its check suites.
       statusCheckRollup: { resolver: true }
       checkSuites: { resolver: true }
+      # Card 370: the deployments of it.
+      deployments: { resolver: true }
+  # Card 370: a deployment, whose commit, ref, repository and statuses are read when asked for.
+  Deployment:
+    fields:
+      commit: { resolver: true }
+      ref: { resolver: true }
+      repository: { resolver: true }
+      statuses: { resolver: true }
   # Card 139: a commit's statuses, read with it.
   Status:
     fields:

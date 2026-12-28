@@ -332,7 +332,7 @@ var (
 
 func bumpCases() []bumpCase {
 	// Use the original PR head before later push cases create automatic suites.
-	return slices.Concat(checkBumpCases(), actionsBumpCases(), actionsConfigCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases(), queueBumpCases(), releaseBumpCases())
+	return slices.Concat(checkBumpCases(), deploymentBumpCases(), actionsBumpCases(), actionsConfigCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases(), queueBumpCases(), releaseBumpCases())
 }
 
 // pullCases are what is done to a pull request itself, and pushes.
@@ -584,6 +584,37 @@ func commentStateCases() []bumpCase {
 // commentCases are comments, reviews, threads and reactions.
 func commentCases() []bumpCase {
 	return slices.Concat(commentHeadCases(), commentStateCases(), commentTailCases())
+}
+
+// deploymentBumpCases are deployments and environments (cards 370 and 371).
+func deploymentBumpCases() []bumpCase {
+	return []bumpCase{
+		// A deployment is the commit's too, and its statuses its own (believed, card 370).
+		{name: "the head deployed", typ: "deployment_created", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"alice","type":"deployment_created","payload":{"repo":"acme/api","ref":%q,"sha":%q,"task":"deploy","environment":"bump","required_contexts":[],"auto_merge":false}}`, pullHead(b), pullHead(b))
+		}, want: nothing},
+		{name: "its deployment fails", typ: "deployment_status_created", event: func(b *bumpRun) string {
+			b.ids["deployment"], _ = strconv.ParseInt(b.lastSeq(), 10, 64)
+			return fmt.Sprintf(`{"actor":"alice","type":"deployment_status_created","payload":{"repo":"acme/api","deployment":%d,"state":"failure"}}`, b.ids["deployment"])
+		}, want: nothing},
+		{name: "its deployment deleted", typ: "deployment_deleted", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"alice","type":"deployment_deleted","payload":{"repo":"acme/api","deployment":%d}}`, b.ids["deployment"])
+		}, want: nothing},
+		// An environment is a setting of the repository's that none of its bodies has (believed, card 371).
+		{name: "an environment configured", typ: "environment_configured",
+			event: fixed(`{"actor":"owen","type":"environment_configured","payload":{"repo":"acme/api","name":"bump","wait_timer":5,"deployment_branch_policy":"custom_branch_policies"}}`), want: nothing},
+		{name: "a name pattern added", typ: "deployment_branch_policy_created",
+			event: fixed(`{"actor":"owen","type":"deployment_branch_policy_created","payload":{"repo":"acme/api","environment":"bump","name":"release/*","type":"branch"}}`), want: nothing},
+		{name: "the name pattern renamed", typ: "deployment_branch_policy_updated", event: func(b *bumpRun) string {
+			b.ids["name pattern"], _ = strconv.ParseInt(b.lastSeq(), 10, 64)
+			return fmt.Sprintf(`{"actor":"owen","type":"deployment_branch_policy_updated","payload":{"repo":"acme/api","environment":"bump","policy":%d,"name":"releases/*"}}`, b.ids["name pattern"])
+		}, want: nothing},
+		{name: "the name pattern removed", typ: "deployment_branch_policy_deleted", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"owen","type":"deployment_branch_policy_deleted","payload":{"repo":"acme/api","environment":"bump","policy":%d}}`, b.ids["name pattern"])
+		}, want: nothing},
+		{name: "the environment deleted", typ: "environment_deleted",
+			event: fixed(`{"actor":"owen","type":"environment_deleted","payload":{"repo":"acme/api","name":"bump"}}`), want: nothing},
+	}
 }
 
 func checkBumpCases() []bumpCase {

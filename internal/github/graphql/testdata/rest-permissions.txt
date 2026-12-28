@@ -121,6 +121,11 @@ CheckSuite*                              | checks/get-suite                     
 Status                                   | repos/get-combined-status-for-ref       |
 StatusContext*                           | repos/list-commit-statuses-for-ref      |
 StatusCheckRollup*                       | repos/get-combined-status-for-ref       |
+# Deployments (card 370)
+Commit.deployments                       | repos/list-deployments                  |
+Repository.deployments                   | repos/list-deployments                  |
+DeploymentStatus*                        | repos/list-deployment-statuses          |
+Deployment*                              | repos/list-deployments                  |
 Workflow                                 | actions/get-workflow                    | GraphQL shows Actions through checks: checks=read (card 146)
 WorkflowRunFile                          | actions/get-workflow-run                | The same
 WorkflowRun*                             | actions/get-workflow-run                | The same

@@ -147,6 +147,8 @@ func (s *service) feedPayload(ctx context.Context, x *exchange, e feed.Entry) (*
 		return feedAction(ctx, s, x, p, issueCommentPayload)
 	case feed.PullRequest:
 		return s.feedPull(ctx, x, e)
+	case feed.Release:
+		return feedAction(ctx, s, x, p, releasePayload)
 	}
 	return nil, fmt.Errorf("%w: no payload of a %s", ErrRepresentation, e.Type)
 }

@@ -99,11 +99,12 @@ func releasePage(r prproj.Release) string {
 func (x *exchange) assetObj(repo string, rel prproj.Release, a prproj.ReleaseAsset) *obj {
 	return newObj().
 		set("url", x.repoAPI(repo)+"/releases/assets/"+strconv.FormatInt(a.ID, 10)).
+		set("browser_download_url", x.api+"/"+repo+"/releases/download/"+releasePage(rel)+"/"+a.Name).
 		set("id", a.ID).set("node_id", a.NodeID()).set("name", a.Name).set("label", a.Label).
-		set("uploader", x.simpleUser(a.Uploader.Actor)).set("content_type", a.ContentType).
-		set("state", assetState).set("size", a.Size).set("digest", a.Digest.String()).set("download_count", a.DownloadCount).
+		set("state", assetState).set("content_type", a.ContentType).set("size", a.Size).set("digest", a.Digest.String()).
+		set("download_count", a.DownloadCount).
 		set("created_at", timestamp(a.CreatedAt)).set("updated_at", timestamp(a.UpdatedAt)).
-		set("browser_download_url", x.api+"/"+repo+"/releases/download/"+releasePage(rel)+"/"+a.Name)
+		set("uploader", x.simpleUser(a.Uploader.Actor))
 }
 
 // assetsOf are all of a release's assets, as its body lists them.

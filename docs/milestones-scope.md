@@ -23,19 +23,19 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 
 | Milestone | REST in | REST out | REST later | GraphQL fields in | out | later | Mutations in | out | later |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Organisations and users | 139 | 70 | 92 | 489 | 51 | 259 | 19 | 47 | 0 |
+| 1 Organisations and users | 139 | 70 | 92 | 489 | 51 | 258 | 19 | 47 | 0 |
 | 2 Issues | 65 | 3 | 15 | 563 | 6 | 17 | 38 | 0 | 0 |
-| 3 Git database | 35 | 0 | 6 | 192 | 2 | 3 | 6 | 0 | 0 |
+| 3 Git database | 35 | 0 | 6 | 192 | 2 | 2 | 6 | 0 | 0 |
 | 4 Pull requests | 34 | 0 | 9 | 479 | 7 | 56 | 30 | 0 | 0 |
-| 5 Checks and statuses | 15 | 0 | 0 | 171 | 1 | 3 | 5 | 0 | 0 |
+| 5 Checks and statuses | 15 | 0 | 0 | 171 | 1 | 2 | 5 | 0 | 0 |
 | 6 Branch protection | 42 | 0 | 11 | 209 | 3 | 10 | 8 | 0 | 0 |
 | 7 Webhooks | 35 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
-| 9 Actions | 74 | 2 | 15 | 17 | 0 | 2 | 0 | 0 | 0 |
+| 9 Actions | 90 | 2 | 20 | 66 | 0 | 2 | 3 | 0 | 0 |
 | 10 Releases | 12 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
-| In no milestone yet | 0 | 0 | 575 | 0 | 0 | 0 | 0 | 0 | 131 |
+| In no milestone yet | 0 | 0 | 554 | 0 | 0 | 0 | 0 | 0 | 128 |
 
-- A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 575 operations in no milestone are the rest of Actions, Copilot, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
+- A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 554 operations in no milestone are the rest of Actions, Copilot, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
 - GraphQL fields are those of object types a rule names, plus every mutation. A field's milestone is the later of its type's and its return type's: `Repository.issues` is milestone 2's though `Repository` is milestone 1's, so each milestone's list is what its captures read and its implementation resolves. A field of an `in` type that returns a type no milestone models is `later`; a deprecated one is `out`. Fields of `out` types (Enterprise, audit entries, sponsors) are not listed one by one. Interfaces and unions are covered through the object types that implement them.
 - Milestone 1 is large because its `in` list holds everything an organisation or a user is: the repository as a container (`repos/repos`, 33 operations, and all its fields), teams, collaborators and invitations, stars and watches, App installations, social accounts and keys.
 
@@ -218,8 +218,10 @@ The model is [GitHub Actions](actions.md), whose cards are [listed](../tasks/bac
 | `actions/secrets`, a repository's and an organisation's (15 of 20) | in | [secrets](actions-config.md#secrets), sealed for a key of the twin's |
 | an environment's variables and secrets (10) | later | once environments are built |
 | the other settings, the retention of artifacts and logs among them, runners, caches, OIDC, policies | in no milestone yet | slices after the first, or [last](actions.md#decisions-to-make) |
+| `deployments/deployments`, `deployments/statuses`, `deployments/environments`, `deployments/branch-policies` (16) | in | [deployments and environments](domain-deployments.md), a domain of its own that Actions uses: here until it has a milestone |
+| `deployments/protection-rules` (5) | later | custom protection rules, an App's |
 
-GraphQL: `Workflow.runs` and its connection, `WorkflowRun.file` and `WorkflowRunFile`. The other fields of `Workflow` and `WorkflowRun` are milestone 5's.
+GraphQL: `Workflow.runs` and its connection, `WorkflowRun.file` and `WorkflowRunFile`; `Deployment`, `DeploymentStatus`, their connections and their three mutations. The other fields of `Workflow` and `WorkflowRun` are milestone 5's.
 
 ## Milestone 10: releases
 

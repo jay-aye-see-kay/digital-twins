@@ -362,6 +362,11 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"createCheckSuite":            {auth.BotAllowed, checksWrite},
 	"rerequestCheckSuite":         {auth.BotAllowed, checksWrite},
 	"updateCheckSuitePreferences": {auth.BotAllowed, adminWrite},
+	// Card 370: the deployment mutations, an App's with deployments=write as
+	// REST's rows.
+	"createDeployment":       {auth.BotAllowed, deploymentsWrite},
+	"createDeploymentStatus": {auth.BotAllowed, deploymentsWrite},
+	"deleteDeployment":       {auth.BotAllowed, deploymentsWrite},
 	// Card 177: a repository's branch protection rules, as REST's rows.
 	"createBranchProtectionRule": {auth.BotAllowed, adminWrite},
 	"updateBranchProtectionRule": {auth.BotAllowed, adminWrite},
@@ -373,10 +378,12 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 }
 
 var (
-	contentsWrite = auth.Permissions{{permContents: levelWrite}}                  //nolint:gochecknoglobals // a constant set
-	adminWrite    = auth.Permissions{{"administration": levelWrite}}              //nolint:gochecknoglobals // a constant set
-	orgAdminWrite = auth.Permissions{{"organization_administration": levelWrite}} //nolint:gochecknoglobals // a constant set
-	membersWrite  = auth.Permissions{{permMembers: levelWrite}}                   //nolint:gochecknoglobals // a constant set
+	contentsWrite = auth.Permissions{{permContents: levelWrite}} //nolint:gochecknoglobals // a constant set
+	// deploymentsWrite is what a deployment mutation needs (card 370).
+	deploymentsWrite = auth.Permissions{{permDeployments: levelWrite}}               //nolint:gochecknoglobals // a constant set
+	adminWrite       = auth.Permissions{{"administration": levelWrite}}              //nolint:gochecknoglobals // a constant set
+	orgAdminWrite    = auth.Permissions{{"organization_administration": levelWrite}} //nolint:gochecknoglobals // a constant set
+	membersWrite     = auth.Permissions{{permMembers: levelWrite}}                   //nolint:gochecknoglobals // a constant set
 	// issueTypesWrite is an organisation's issue type writes' (card 090).
 	issueTypesWrite = auth.Permissions{{"issue_types": levelWrite}} //nolint:gochecknoglobals // a constant set
 	// issuesWrite is an issue's writes' (card 092), issuesOrPullsWrite a

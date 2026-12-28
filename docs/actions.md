@@ -1187,7 +1187,7 @@ By name, before anything is recorded, as elsewhere.
 
 ## Later
 
-- **Environments and deployments**: reviews, wait timers, `waiting` jobs, 21 operations, 4 webhook events and 2 mutations. A domain of its own that Actions uses.
+- **Environments and deployments**: [a domain of its own](domain-deployments.md), with deployments and environments built. What a job's `environment:` does (reviews, wait timers, `waiting` jobs) is [designed there](domain-deployments.md#a-jobs-environment-the-design), and not built.
 - **Approving a run** (`action_required`), of a fork's pull request or of what a job's token did, with the setting that asks for it.
 - **Settings**, but for [a token's defaults](#job-tokens) and what [Actions configuration](actions-config.md) has built: whether Actions is on, for how long [artifacts](#artifacts) and logs are kept, secrets, runners, caches, OIDC. Each is stored and read back; only the first two would change a rule above.
 

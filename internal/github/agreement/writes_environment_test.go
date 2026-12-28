@@ -1,0 +1,76 @@
+package agreement
+
+import (
+	"fmt"
+	"net/http"
+	"reflect"
+	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+)
+
+// TestEnvironmentWritesReadBack (card 371): an environment made, said anew
+// and deleted over REST, and its name patterns added, renamed and removed,
+// each read back as the list has it and by itself, in each REST version, as
+// every kind of viewer who can see the repository. GraphQL's Environment
+// isn't served yet, so there is no other API to hold it against
+// (tasks/backlog/environments-graphql.md).
+func TestEnvironmentWritesReadBack(t *testing.T) { //nolint:funlen // the life of an environment, in each version
+	t.Parallel()
+	w := newRefWriter(t)
+	w.en.prepareRESTVersions()
+	base := "/repos/" + world.RepoAPI + "/environments"
+	send := func(method, path, version, body string, want int) {
+		t.Helper()
+		if r := w.cl.send(method, base+path, w.owen.Token, version, body); r.status != want {
+			t.Fatalf("%s %s %s: %d %s", method, path, body, r.status, r.raw)
+		}
+	}
+	// listed reads a list and each of its items by itself, as a viewer, and is the items.
+	listed := func(login, path, key string, item func(map[string]any) string) []any {
+		t.Helper()
+		v := viewerNamed(login)
+		list := list(obj(w.cl.get(v, base+path).body)[key])
+		for _, it := range list {
+			if one := w.cl.get(v, base+item(obj(it))); one.status != http.StatusOK || !reflect.DeepEqual(one.body, it) {
+				t.Errorf("%s as %q: listed %v, and by itself %d %s", path, login, it, one.status, one.raw)
+			}
+		}
+		return list
+	}
+	agrees := func(environments, patterns int) {
+		t.Helper()
+		for _, login := range []string{"owen", "alice", "dana", "erin", ""} {
+			got := listed(login, "", "environments", func(e map[string]any) string { return "/" + str(e["name"]) })
+			if len(got) != environments {
+				t.Errorf("as %q: %d environments, want %d", login, len(got), environments)
+			}
+			if patterns < 0 {
+				continue
+			}
+			named := listed(login, "/qa/deployment-branch-policies", "branch_policies", func(p map[string]any) string {
+				return fmt.Sprintf("/qa/deployment-branch-policies/%.0f", num(p["id"]))
+			})
+			if len(named) != patterns {
+				t.Errorf("as %q: %d name patterns, want %d", login, len(named), patterns)
+			}
+		}
+	}
+	for i, version := range []string{"2022-11-28", "2026-03-10"} {
+		agrees(i, -1)
+		send(http.MethodPut, "/qa", version, `{"wait_timer":10,"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}`, http.StatusOK)
+		agrees(i+1, 0)
+		send(http.MethodPost, "/qa/deployment-branch-policies", version, `{"name":"release/*"}`, http.StatusOK)
+		send(http.MethodPost, "/qa/deployment-branch-policies", version, `{"name":"v*","type":"tag"}`, http.StatusOK)
+		agrees(i+1, 2)
+		first := num(obj(list(obj(w.cl.get(w.owen, base+"/qa/deployment-branch-policies").body)["branch_policies"])[0])["id"])
+		send(http.MethodPut, fmt.Sprintf("/qa/deployment-branch-policies/%.0f", first), version, `{"name":"releases/*"}`, http.StatusOK)
+		agrees(i+1, 2)
+		send(http.MethodDelete, fmt.Sprintf("/qa/deployment-branch-policies/%.0f", first), version, "", http.StatusNoContent)
+		agrees(i+1, 1)
+		send(http.MethodDelete, "/qa", version, "", http.StatusNoContent)
+		// One that stays, for the next version to find.
+		send(http.MethodPut, "/kept-"+version, version, "", http.StatusOK)
+		agrees(i+1, -1)
+	}
+}

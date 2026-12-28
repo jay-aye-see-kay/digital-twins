@@ -43,6 +43,8 @@ const (
 	checks   = "checks"
 	statuses = "statuses"
 	actions  = "actions"
+	// deployments is what reads a deployment and its statuses (card 370).
+	deployments = "deployments"
 
 	administration = "administration"
 	members        = "members"
@@ -70,6 +72,11 @@ func marks() []mark {
 		{"zqfile", []string{contents, pulls}},
 		{"zqtext", []string{contents, pulls}},
 		{"zqstatus", []string{statuses}},
+		{"zqdeploy", []string{deployments}},
+		// An environment is named by its deployments, and is itself read with actions
+		// (repos/get-environment), as are its name patterns.
+		{"zqenvironment", []string{deployments, actions}},
+		{"zqpolicy", []string{actions}},
 		{"zqcheck", []string{checks}},
 		{"zqoutput", []string{checks}},
 		{"zqworkflow", []string{actions, checks, contents, pulls}},
@@ -88,7 +95,7 @@ func marks() []mark {
 
 // grants are the permissions that an App has, beside metadata: one each, and one with none.
 func grants() []string {
-	return []string{nothing, issues, pulls, contents, checks, statuses, actions, administration, members}
+	return []string{nothing, issues, pulls, contents, checks, statuses, deployments, actions, administration, members}
 }
 
 // lab is the twin with its world, and what a test may ask about.
@@ -268,12 +275,13 @@ func (l *lab) app(grant string) {
 		permissions[grant] = "read"
 	}
 	events := slices.Concat([]string{"label", "public", "repository", "star", "watch"}, map[string][]string{
-		issues:   {"issue_comment", "issue_dependencies", "issues", "sub_issues", "milestone"},
-		pulls:    {"pull_request", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread", "milestone"},
-		contents: {"push", "create", "delete", "fork"},
-		checks:   {"check_run", "check_suite"},
-		statuses: {"status"},
-		actions:  {"workflow_run", "workflow_job"},
+		issues:      {"issue_comment", "issue_dependencies", "issues", "sub_issues", "milestone"},
+		pulls:       {"pull_request", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread", "milestone"},
+		contents:    {"push", "create", "delete", "fork"},
+		checks:      {"check_run", "check_suite"},
+		statuses:    {"status"},
+		deployments: {"deployment", "deployment_status"},
+		actions:     {"workflow_run", "workflow_job"},
 
 		administration: {"branch_protection_rule", "repository_ruleset"},
 		members:        {"member", "organization", "team", "team_add", "membership"},
@@ -436,6 +444,10 @@ func (l *lab) pulls() {
 		l.act(http.MethodPost, path+"/reviews", fmt.Sprintf(`{"event":"COMMENT","body":%q,"comments":[{"path":"%s-topic.txt","line":1,"side":"RIGHT","body":%q}]}`, w("review"), w("file"), w("line")))
 		l.comment(r, n, w("pullcomment"))
 		l.act(http.MethodPost, "/repos/"+r+"/statuses/"+sha, fmt.Sprintf(`{"state":"success","context":%q,"description":%[1]q}`, w("status")))
+		made := l.act(http.MethodPost, "/repos/"+r+"/deployments", fmt.Sprintf(`{"ref":"topic","environment":%q,"description":%q,"payload":{"note":%[2]q},"auto_merge":false,"required_contexts":[]}`, w("environment"), w("deploy")))
+		l.act(http.MethodPut, "/repos/"+r+"/environments/"+w("environment"), `{"wait_timer":5,"reviewers":[{"type":"User","id":`+at(l.act(http.MethodGet, "/users/bob", ""), "id")+`}],"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}`)
+		l.act(http.MethodPost, "/repos/"+r+"/environments/"+w("environment")+"/deployment-branch-policies", fmt.Sprintf(`{"name":%q}`, w("policy")+"/*"))
+		l.act(http.MethodPost, "/repos/"+r+"/deployments/"+at(made, "id")+"/statuses", fmt.Sprintf(`{"state":"success","description":%q,"log_url":"https://deploy.test/%[1]s"}`, w("deploy")))
 		l.act(http.MethodPost, "/repos/"+r+"/labels", `{"name":"plain","color":"00ff00"}`)
 		// First, as the payload of a labelled pull request's milestone breaks GitHub's schema
 		// (tasks/backlog/milestoned-label-schema.md).
@@ -587,6 +599,12 @@ func (l *lab) numbers() {
 		}
 		l.note(repo+"/actions/workflows", "workflows", "workflow_id", "id")
 		l.note(repo+"/rulesets", "", "ruleset_id", "id")
+		for _, e := range l.note(repo+"/environments", "environments", "environment_name", "name") {
+			l.note(repo+"/environments/"+at(e, "name")+"/deployment-branch-policies", "branch_policies", "branch_policy_id", "id")
+		}
+		for _, d := range l.note(repo+"/deployments", "", "deployment_id", "id") {
+			l.note(repo+"/deployments/"+at(d, "id")+"/statuses", "", "status_id", "id")
+		}
 		l.note(repo+"/issues?state=all", "", "issue_number", "number")
 		for _, run := range l.note(repo+"/actions/runs", "workflow_runs", "run_id", "id") {
 			for _, job := range l.note(repo+"/actions/runs/"+at(run, "id")+"/jobs", "jobs", "job_id", "id") {

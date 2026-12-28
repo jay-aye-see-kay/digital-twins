@@ -169,6 +169,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [domain-pull-requests](docs/domain-pull-requests.md): reviews, threads, `updatedAt`, `mergeable`
 - [domain-git](docs/domain-git.md): objects, refs, commits, contents
 - [domain-checks](docs/domain-checks.md): statuses, check runs, suites, rollup
+- [domain-deployments](docs/domain-deployments.md): deployments and their statuses, what a deployment verifies, inactive deployments
 - [domain-releases](docs/domain-releases.md): releases, their tags, drafts, the latest
 - [actions](docs/actions.md): workflow runs, jobs and workflow files: what is built, and the design of the rest
 - [actions-config](docs/actions-config.md): Actions' configuration over REST: variables, the `vars` context, secrets, whether Actions is on
