@@ -50,3 +50,21 @@ func (t *Twin) JobArtifact(ctx context.Context, job int64, a prdomain.JobArtifac
 	})
 	return made, repo, err //nolint:wrapcheck // as above
 }
+
+// RunArtifacts are the artifacts of the workflow run that a job is of, the newest first,
+// for the job's runner. A job that isn't there is eventlog.ErrReference.
+func (t *Twin) RunArtifacts(ctx context.Context, job int64) (out []prproj.Artifact, err error) {
+	err = t.Exclusive(func() error {
+		if _, err := t.pulls.RepoOfJob(ctx, job); errors.Is(err, prproj.ErrNotFound) {
+			return fmt.Errorf("%w: job %d", eventlog.ErrReference, job)
+		} else if err != nil {
+			return fmt.Errorf("the job's repository: %w", err)
+		}
+		out, err = t.pulls.ArtifactsOfRunOf(ctx, job)
+		return err //nolint:wrapcheck // it says what it read
+	})
+	if err != nil {
+		return nil, fmt.Errorf("the artifacts of the run of job %d: %w", job, err)
+	}
+	return out, nil
+}

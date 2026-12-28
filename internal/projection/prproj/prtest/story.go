@@ -113,6 +113,7 @@ func Story(step time.Duration) *story.World { //nolint:funlen // one story, step
 	scratch.Delete()
 	tellDispatches(w, acme)
 	tellSchedules(w, acme)
+	tellReleases(api)
 	return w
 }
 
@@ -569,4 +570,26 @@ func Checking(contexts ...string) prdomain.ProtectionRule {
 // Reviewing requires approvals of a branch.
 func Reviewing(approvals int) prdomain.ProtectionRule {
 	return prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: approvals}}
+}
+
+// tellReleases (card 357) has api released: once at once, which makes the tag, a
+// prerelease from a draft, a release that takes the latest's place and gives it
+// back as it is deleted, and one of a tag that was there.
+func tellReleases(api *story.RepoRef) {
+	api.By("alice").Release("v1.0.0").Name("One").Body("The first.").Publish()
+	rc := api.Release("v1.1.0-rc.1").By("bob").Target("main").Prerelease().Draft()
+	rc.Edit(prdomain.ReleaseEdited{Name: new("Release candidate")}).Publish()
+	api.Tag("v1.1.0", "main")
+	next := api.Release("v1.1.0").By("bob").Draft().Publish()
+	next.Edit(prdomain.ReleaseEdited{Prerelease: new(true)})
+	next.Edit(prdomain.ReleaseEdited{Prerelease: new(false), MakeLatest: prdomain.LatestTrue}).Delete()
+	tellReleaseAssets(rc)
+}
+
+// tellReleaseAssets (card 358) gives a release two assets, one renamed and downloaded,
+// the other deleted.
+func tellReleaseAssets(rel *story.ReleaseRef) {
+	notes := rel.Asset("notes.txt", "text/plain", "What is new.\n")
+	rel.Asset("checksums.txt", "text/plain", "0000  notes.txt\n").Delete()
+	notes.Edit(prdomain.ReleaseAssetEdited{Name: new("NOTES.txt"), Label: new("Notes")}).Downloaded()
 }

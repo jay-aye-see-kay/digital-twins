@@ -877,7 +877,26 @@ out    read   actions/get-workflow-usage  GET /repos/{owner}/{repo}/actions/work
 ### repos/repos
 in     write  repos/create-dispatch-event  POST /repos/{owner}/{repo}/dispatches
 
-## In no milestone yet (633 operations, later), by category
+## Milestone 10: Releases (12 in, 0 out, 1 later)
+
+### releases/assets
+in     write  repos/delete-release-asset  DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}
+in     read   repos/get-release-asset  GET /repos/{owner}/{repo}/releases/assets/{asset_id}
+in     write  repos/update-release-asset  PATCH /repos/{owner}/{repo}/releases/assets/{asset_id}
+in     read   repos/list-release-assets  GET /repos/{owner}/{repo}/releases/{release_id}/assets
+in     write  repos/upload-release-asset  POST /repos/{owner}/{repo}/releases/{release_id}/assets
+
+### releases/releases
+in     read   repos/list-releases  GET /repos/{owner}/{repo}/releases
+in     write  repos/create-release  POST /repos/{owner}/{repo}/releases
+later  write  repos/generate-release-notes  POST /repos/{owner}/{repo}/releases/generate-notes  # the generated text follows a template that GitHub's pages show by example and never give in full (docs/domain-releases.md#refused)
+in     read   repos/get-latest-release  GET /repos/{owner}/{repo}/releases/latest
+in     read   repos/get-release-by-tag  GET /repos/{owner}/{repo}/releases/tags/{tag}
+in     write  repos/delete-release  DELETE /repos/{owner}/{repo}/releases/{release_id}
+in     read   repos/get-release  GET /repos/{owner}/{repo}/releases/{release_id}
+in     write  repos/update-release  PATCH /repos/{owner}/{repo}/releases/{release_id}
+
+## In no milestone yet (620 operations, later), by category
 
 actions                166
 agent-automations      12
@@ -910,6 +929,5 @@ pages                  12
 private-registries     6
 projects               26
 reactions              3
-releases               13
 secret-scanning        17
 security-advisories    14

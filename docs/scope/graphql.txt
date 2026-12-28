@@ -3749,4 +3749,6 @@ in     WorkflowRunFile.url
 in     WorkflowRunFile.viewerCanPushRepository
 in     WorkflowRunFile.viewerCanReadRepository
 
+## Milestone 10: Releases (fields 0 in, 0 out, 0 later; mutations 0 in, 0 out, 0 later)
+
 ## In no milestone yet (mutations 131 later, fields of types no rule names are not listed)

@@ -92,6 +92,7 @@ type handed struct {
 	Key            string   `json:"key"`
 	Name           string   `json:"name"`
 	Status         string   `json:"status"`
+	Stopping       bool     `json:"stopping"`
 	Repository     string   `json:"repository"`
 	Labels         []string `json:"labels"`
 	TimeoutMinutes int      `json:"timeout_minutes"`
