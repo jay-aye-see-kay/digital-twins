@@ -130,6 +130,9 @@ models:
       mergeQueue: { resolver: true }
       # Card 370: its deployments.
       deployments: { resolver: true }
+      # Card 375: its environments.
+      environment: { resolver: true }
+      environments: { resolver: true }
       object: { resolver: true }
       submodules: { resolver: true }
       owner: { resolver: true }
@@ -543,6 +546,20 @@ models:
       checkSuites: { resolver: true }
       # Card 370: the deployments of it.
       deployments: { resolver: true }
+  # Card 375: an environment, whose rules and latest deployment are read when asked for,
+  # and a rule, which keeps the reviewers it lists.
+  Environment:
+    fields:
+      latestCompletedDeployment: { resolver: true }
+      protectionRules: { resolver: true }
+  DeploymentProtectionRule:
+    extraFields:
+      Listed:
+        type: "[]int64"
+        description: The IDs of who a reviewers rule lists, in order, a team's negated.
+        overrideTags: 'json:"-"'
+    fields:
+      reviewers: { resolver: true }
   # Card 370: a deployment, whose commit, ref, repository and statuses are read when asked for.
   Deployment:
     fields:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -245,15 +246,24 @@ func (e *env) environment(ctx context.Context, x environmentRow) (Environment, e
 // Environments lists a repository's environments by name (observed on a
 // public repository, docs/public-ci.md#deployments-and-environments; that
 // case doesn't count is believed).
-func (r *Reader) Environments(ctx context.Context, v Viewer, repoID int64, page projection.PageArgs) (projection.Paged[Environment], error) {
+//
+// names, if any, are those to list, and last has the last name first.
+func (r *Reader) Environments(ctx context.Context, v Viewer, repoID int64, names []string, last bool, page projection.PageArgs) (projection.Paged[Environment], error) {
 	none := projection.Paged[Environment]{}
 	e, err := r.checkEnv(ctx, v, repoID)
 	if err != nil {
 		return none, err
 	}
+	conds, args := []string{`en.repo_id = ?`}, []any{repoID}
+	if len(names) > 0 {
+		conds = append(conds, `en.name_key IN (?`+strings.Repeat(`, ?`, len(names)-1)+`)`)
+		for _, name := range names {
+			args = append(args, key(name))
+		}
+	}
 	rows, err := projection.Paginate(ctx, e.db, projection.Spec[environmentRow]{
-		Select: environmentColumns, From: `FROM environments en`, Where: []string{`en.repo_id = ?`}, Args: []any{repoID},
-		Key: `en.name_key`, ID: `en.id`, Page: page, Scan: scanEnvironmentRow,
+		Select: environmentColumns, From: `FROM environments en`, Where: conds, Args: args,
+		Key: `en.name_key`, ID: `en.id`, Descending: last, Page: page, Scan: scanEnvironmentRow,
 	})
 	if err != nil {
 		return none, fmt.Errorf("list environments: %w", err)
@@ -283,6 +293,43 @@ func (r *Reader) Environment(ctx context.Context, v Viewer, repoID int64, name s
 		return Environment{}, fmt.Errorf("%w: environment %q", ErrNotFound, name)
 	}
 	return e.environment(ctx, rows[0])
+}
+
+// EnvironmentByID is the repository's environment with the ID, or ErrNotFound.
+func (r *Reader) EnvironmentByID(ctx context.Context, v Viewer, repoID, id int64) (Environment, error) {
+	e, err := r.checkEnv(ctx, v, repoID)
+	if err != nil {
+		return Environment{}, err
+	}
+	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (environmentRow, error) { return scanEnvironmentRow(rows.Scan) },
+		`SELECT `+environmentColumns+` FROM environments en WHERE en.repo_id = ? AND en.id = ?`, repoID, id)
+	if err != nil {
+		return Environment{}, err
+	}
+	if len(rows) == 0 {
+		return Environment{}, fmt.Errorf("%w: environment %d", ErrNotFound, id)
+	}
+	return e.environment(ctx, rows[0])
+}
+
+// LatestCompletedDeployment is the newest of the environment's deployments,
+// as they are named now, whose latest status is success, failure or error
+// (documented, GraphQL's Environment.latestCompletedDeployment); false with
+// none.
+func (r *Reader) LatestCompletedDeployment(ctx context.Context, v Viewer, repoID int64, environment string) (Deployment, bool, error) {
+	e, err := r.checkEnv(ctx, v, repoID)
+	if err != nil {
+		return Deployment{}, false, err
+	}
+	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (deploymentRow, error) { return scanDeploymentRow(rows.Scan) },
+		`SELECT `+deploymentColumns+` FROM deployments d WHERE d.repo_id = ? AND lower(d.environment) = lower(?)
+			AND (SELECT s.state FROM deployment_statuses s WHERE s.deployment_id = d.id ORDER BY s.id DESC LIMIT 1) IN ('success', 'failure', 'error')
+			ORDER BY d.id DESC LIMIT 1`, repoID, environment)
+	if err != nil || len(rows) == 0 {
+		return Deployment{}, false, err
+	}
+	d, err := e.deployment(ctx, rows[0])
+	return d, err == nil, err
 }
 
 // NamePatterns are an environment's name patterns, in the order they were

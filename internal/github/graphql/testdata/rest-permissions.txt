@@ -125,6 +125,11 @@ StatusCheckRollup*                       | repos/get-combined-status-for-ref    
 Commit.deployments                       | repos/list-deployments                  |
 Repository.deployments                   | repos/list-deployments                  |
 DeploymentStatus*                        | repos/list-deployment-statuses          |
+# Environments (card 375)
+Repository.environment*                  | repos/get-environment                   |
+Environment*                             | repos/get-environment                   |
+DeploymentProtectionRule*                | repos/get-environment                   |
+DeploymentReviewer*                      | repos/get-environment                   |
 Deployment*                              | repos/list-deployments                  |
 Workflow                                 | actions/get-workflow                    | GraphQL shows Actions through checks: checks=read (card 146)
 WorkflowRunFile                          | actions/get-workflow-run                | The same

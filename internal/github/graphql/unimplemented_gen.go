@@ -105,6 +105,20 @@ func (Unimplemented) Deployment() exec.DeploymentResolver { return Unimplemented
 // UnimplementedDeployment answers "not implemented" for every field of Deployment.
 type UnimplementedDeployment struct{}
 
+// DeploymentProtectionRule returns exec.DeploymentProtectionRuleResolver implementation.
+func (Unimplemented) DeploymentProtectionRule() exec.DeploymentProtectionRuleResolver {
+	return UnimplementedDeploymentProtectionRule{}
+}
+
+// UnimplementedDeploymentProtectionRule answers "not implemented" for every field of DeploymentProtectionRule.
+type UnimplementedDeploymentProtectionRule struct{}
+
+// Environment returns exec.EnvironmentResolver implementation.
+func (Unimplemented) Environment() exec.EnvironmentResolver { return UnimplementedEnvironment{} }
+
+// UnimplementedEnvironment answers "not implemented" for every field of Environment.
+type UnimplementedEnvironment struct{}
+
 // GitActor returns exec.GitActorResolver implementation.
 func (Unimplemented) GitActor() exec.GitActorResolver { return UnimplementedGitActor{} }
 
@@ -669,6 +683,18 @@ func (UnimplementedDeployment) Repository(ctx context.Context, obj *model.Deploy
 }
 func (UnimplementedDeployment) Statuses(ctx context.Context, obj *model.Deployment, after *string, before *string, first *int, last *int) (*model.DeploymentStatusConnection, error) {
 	var zero *model.DeploymentStatusConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedDeploymentProtectionRule) Reviewers(ctx context.Context, obj *model.DeploymentProtectionRule, after *string, before *string, first *int, last *int) (*model.DeploymentReviewerConnection, error) {
+	var zero *model.DeploymentReviewerConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedEnvironment) LatestCompletedDeployment(ctx context.Context, obj *model.Environment) (*model.Deployment, error) {
+	var zero *model.Deployment
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedEnvironment) ProtectionRules(ctx context.Context, obj *model.Environment, after *string, before *string, first *int, last *int) (*model.DeploymentProtectionRuleConnection, error) {
+	var zero *model.DeploymentProtectionRuleConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedGitActor) AvatarURL(ctx context.Context, obj *model.GitActor, size *int) (string, error) {
@@ -2805,6 +2831,14 @@ func (UnimplementedRepository) Deployments(ctx context.Context, obj *model.Repos
 }
 func (UnimplementedRepository) DescriptionHTML(ctx context.Context, obj *model.Repository) (string, error) {
 	var zero string
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepository) Environment(ctx context.Context, obj *model.Repository, name string) (*model.Environment, error) {
+	var zero *model.Environment
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepository) Environments(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, names []string, orderBy *model.Environments, pinnedEnvironmentFilter *model.EnvironmentPinnedFilterField) (*model.EnvironmentConnection, error) {
+	var zero *model.EnvironmentConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedRepository) ForkCount(ctx context.Context, obj *model.Repository) (int, error) {

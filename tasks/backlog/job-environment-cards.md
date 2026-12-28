@@ -7,7 +7,7 @@ The design is in [docs/domain-deployments.md](../../docs/domain-deployments.md#a
 3. **The ref**: `protected_branches` and name patterns refuse a job, which fails as it is made.
 4. **Waiting for reviewers** (with 2, as a job that waits for nothing is card 3's alone): the job is made `waiting`; a run reads `waiting`; `deployments_reviewed`; REST's `actions/get-pending-deployments-for-run`, `review-pending-deployments-for-run` and `get-reviews-for-run`; `workflow_job` `waiting` and `deployment_review`; a cancel, a deleted environment and 30 days end the wait. `scope/rest.rules` has the three operations as `later` for this.
 5. **Wait timers**, a deadline of the log, alone and beside reviewers.
-6. **GraphQL**: `WorkflowRun.pendingDeploymentRequests`, `deploymentReviews`, `CheckRun.pendingDeploymentRequest`, `approveDeployments`, `rejectDeployments`, with [environments over GraphQL](environments-graphql.md).
+6. **GraphQL**: `WorkflowRun.pendingDeploymentRequests`, `deploymentReviews`, `CheckRun.pendingDeploymentRequest`, `approveDeployments`, `rejectDeployments`.
 7. **A capture**, with the test org: all of the above against GitHub, and what `capture-deployments.md` lists.
 
 Not in these: custom protection rules (an App's gate, `deployment_protection_rule`), `can_admins_bypass` and an administrator's bypass, an environment's secrets and variables.

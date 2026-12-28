@@ -23,7 +23,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 
 | Milestone | REST in | REST out | REST later | GraphQL fields in | out | later | Mutations in | out | later |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Organisations and users | 139 | 70 | 92 | 489 | 51 | 258 | 19 | 47 | 0 |
+| 1 Organisations and users | 139 | 70 | 92 | 489 | 51 | 256 | 19 | 47 | 0 |
 | 2 Issues | 65 | 3 | 15 | 563 | 6 | 17 | 38 | 0 | 0 |
 | 3 Git database | 35 | 0 | 6 | 192 | 2 | 2 | 6 | 0 | 0 |
 | 4 Pull requests | 34 | 0 | 9 | 479 | 7 | 56 | 30 | 0 | 0 |
@@ -31,9 +31,9 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 6 Branch protection | 42 | 0 | 11 | 209 | 3 | 10 | 8 | 0 | 0 |
 | 7 Webhooks | 35 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
-| 9 Actions | 52 | 2 | 10 | 66 | 0 | 2 | 3 | 0 | 0 |
+| 9 Actions | 52 | 2 | 10 | 103 | 0 | 2 | 6 | 0 | 0 |
 | 10 Releases | 12 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
-| In no milestone yet | 0 | 0 | 602 | 0 | 0 | 0 | 0 | 0 | 128 |
+| In no milestone yet | 0 | 0 | 602 | 0 | 0 | 0 | 0 | 0 | 125 |
 
 - A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 602 operations in no milestone are the rest of Actions, Copilot, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
 - GraphQL fields are those of object types a rule names, plus every mutation. A field's milestone is the later of its type's and its return type's: `Repository.issues` is milestone 2's though `Repository` is milestone 1's, so each milestone's list is what its captures read and its implementation resolves. A field of an `in` type that returns a type no milestone models is `later`; a deprecated one is `out`. Fields of `out` types (Enterprise, audit entries, sponsors) are not listed one by one. Interfaces and unions are covered through the object types that implement them.
@@ -216,7 +216,7 @@ The model is [GitHub Actions](actions.md), whose cards are [listed](../tasks/bac
 | `deployments/deployments`, `deployments/statuses`, `deployments/environments`, `deployments/branch-policies` (16) | in | [deployments and environments](domain-deployments.md), a domain of its own that Actions uses: here until it has a milestone |
 | `deployments/protection-rules` (5) | later | custom protection rules, an App's |
 
-GraphQL: `Workflow.runs` and its connection, `WorkflowRun.file` and `WorkflowRunFile`; `Deployment`, `DeploymentStatus`, their connections and their three mutations. The other fields of `Workflow` and `WorkflowRun` are milestone 5's.
+GraphQL: `Workflow.runs` and its connection, `WorkflowRun.file` and `WorkflowRunFile`; `Deployment`, `DeploymentStatus`, `Environment` and its protection rules, their connections and their six mutations. The other fields of `Workflow` and `WorkflowRun` are milestone 5's.
 
 ## Milestone 10: releases
 

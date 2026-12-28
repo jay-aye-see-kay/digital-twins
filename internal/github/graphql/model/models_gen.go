@@ -6733,6 +6733,8 @@ type DeploymentProtectionRule struct {
 	Timeout int `json:"timeout"`
 	// The type of protection rule.
 	Type DeploymentProtectionRuleType `json:"type"`
+	// The IDs of who a reviewers rule lists, in order, a team's negated.
+	Listed []int64 `json:"-"`
 }
 
 // The connection type for DeploymentProtectionRule.

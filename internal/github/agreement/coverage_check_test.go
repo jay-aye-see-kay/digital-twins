@@ -30,8 +30,6 @@ var checkRESTUnmatched = []reasoned{
 
 // environmentRESTUnmatched are card 371's lines of restUnmatched.
 var environmentRESTUnmatched = []reasoned{
-	{"repos/get-all-environments", "GraphQL's Environment isn't served yet (tasks/backlog/environments-graphql.md); TestEnvironments in internal/github/rest, and TestEnvironmentWritesReadBack compares the list with each read by itself"},
-	{"repos/get-environment", "as repos/get-all-environments"},
 	{"repos/list-deployment-branch-policies", "GraphQL has no name patterns of an environment; TestEnvironments in internal/github/rest, and TestEnvironmentWritesReadBack compares the list with each read by itself"},
 	{"repos/get-deployment-branch-policy", "as repos/list-deployment-branch-policies"},
 }
@@ -40,6 +38,26 @@ var environmentRESTUnmatched = []reasoned{
 var deploymentGQLUnmatched = []reasoned{
 	{"Deployment.state", "REST's deployment has no state: it is derived from the latest status, whether the environment is transient, and the time; TestDeployments in internal/github/graphql"},
 	{"Deployment.latestStatus", "REST's deployment doesn't hold its statuses; the deployment statuses entity compares them all, and TestDeployments in internal/github/graphql the latest"},
+}
+
+// environmentGQLUnmatched are card 375's lines of gqlUnmatched.
+var environmentGQLUnmatched = []reasoned{
+	{"Environment.latestCompletedDeployment", "REST's environment doesn't name a deployment; TestEnvironments in internal/github/graphql"},
+	{"DeploymentProtectionRule.databaseId", "the environment entities count the rules; what each says is TestEnvironments' in internal/github/graphql, as REST has them in an object of its own shape"},
+	{"DeploymentProtectionRule.preventSelfReview", "as DeploymentProtectionRule.databaseId"},
+	{"DeploymentProtectionRule.reviewers", "as DeploymentProtectionRule.databaseId"},
+	{"DeploymentProtectionRule.type", "as DeploymentProtectionRule.databaseId"},
+	{"DeploymentProtectionRuleConnection.edges", "as DeploymentProtectionRule.databaseId"},
+	{"DeploymentProtectionRuleConnection.nodes", "as DeploymentProtectionRule.databaseId"},
+	{"DeploymentProtectionRuleConnection.pageInfo", "as DeploymentProtectionRule.databaseId"},
+	{"DeploymentProtectionRuleEdge.cursor", "as DeploymentProtectionRule.databaseId"},
+	{"DeploymentProtectionRuleEdge.node", "as DeploymentProtectionRule.databaseId"},
+	{"DeploymentReviewerConnection.edges", "as DeploymentProtectionRule.databaseId"},
+	{"DeploymentReviewerConnection.nodes", "as DeploymentProtectionRule.databaseId"},
+	{"DeploymentReviewerConnection.pageInfo", "as DeploymentProtectionRule.databaseId"},
+	{"DeploymentReviewerConnection.totalCount", "as DeploymentProtectionRule.databaseId"},
+	{"DeploymentReviewerEdge.cursor", "as DeploymentProtectionRule.databaseId"},
+	{"DeploymentReviewerEdge.node", "as DeploymentProtectionRule.databaseId"},
 }
 
 // checkGQLUnmatched are the check and status domain's lines of gqlUnmatched

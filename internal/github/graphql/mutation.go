@@ -367,6 +367,10 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"createDeployment":       {auth.BotAllowed, deploymentsWrite},
 	"createDeploymentStatus": {auth.BotAllowed, deploymentsWrite},
 	"deleteDeployment":       {auth.BotAllowed, deploymentsWrite},
+	// Card 375: the environment mutations, as REST's rows.
+	"createEnvironment": {auth.BotAllowed, adminWrite},
+	"updateEnvironment": {auth.BotAllowed, adminWrite},
+	"deleteEnvironment": {auth.BotAllowed, adminWrite},
 	// Card 177: a repository's branch protection rules, as REST's rows.
 	"createBranchProtectionRule": {auth.BotAllowed, adminWrite},
 	"updateBranchProtectionRule": {auth.BotAllowed, adminWrite},

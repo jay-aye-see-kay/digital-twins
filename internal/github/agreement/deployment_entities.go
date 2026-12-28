@@ -277,4 +277,68 @@ func tellDeployments(en *env) {
 	}
 	send(api, `{"ref":"`+routes+`","environment":"review-11","transient_environment":true,"description":null,"payload":"plain"`+quiet+`}`)
 	send(send(ops, `{"ref":"main"`+quiet+`}`)+"/statuses", `{"state":"queued"}`)
+	// Staging is given a wait and its own name patterns.
+	if r := c.send(http.MethodPut, "/repos/"+world.RepoAPI+"/environments/staging", owner.Token, "", `{"wait_timer":5,"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}`); r.status != http.StatusOK {
+		en.t.Fatalf("deployments fixture: an environment: %d %s", r.status, trim(r.raw))
+	}
+}
+
+// Environments (card 375): REST's environment against GraphQL's Environment,
+// one by its name and a repository's list.
+
+// howMany reads a REST list as its length.
+func howMany(v any, present bool) (any, bool) { return float64(len(list(v))), present }
+
+var environmentCols = []column{
+	{name: "id", rest: "id", gql: "databaseId"},
+	{name: "node_id", rest: "node_id", gql: "id"},
+	{name: "name", rest: "name", gql: "name"},
+	{name: "rules", rest: "protection_rules", gql: "protectionRules(first: 1).totalCount", restMap: howMany},
+}
+
+var environmentOnlyREST = []reasoned{
+	{"url", "an API URL"},
+	{"html_url", "GraphQL's Environment has no URL"},
+	{"created_at", "GraphQL's Environment has no times"},
+	{"updated_at", "GraphQL's Environment has no times"},
+	{"deployment_branch_policy", "GraphQL has the branch policy as a protection rule alone, which the rules column counts"},
+}
+
+func environments(c cast) []string { return c.environments }
+
+func environmentEntities() []entity {
+	return []entity{
+		{
+			name: "environment", shard: shardChecks, ops: []string{"repos/get-environment"},
+			nodeType: "Environment", columns: environmentCols, restOnly: environmentOnlyREST, subjects: environments,
+			gqlCovers: []string{"Repository.environment"},
+			rest: func(c *client, v world.Viewer, s string, _ variant) result {
+				repo, name, _ := strings.Cut(s, "#")
+				return restOne(c, v, "/repos/"+repo+"/environments/"+name, environmentCols)
+			},
+			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
+				repo, name, _ := strings.Cut(s, "#")
+				q := checkQuery{query: fmt.Sprintf("{ %s { environment(name: %q) { %%s } } }", gqlRepoRoot(repo), name), path: []string{"repository", "environment"}}
+				o, out := q.read(c, v, selection(environmentCols, false), false)
+				if out.outcome == answered {
+					out.rows = append(out.rows, gqlFact(environmentCols, o, nil))
+				}
+				return out
+			},
+			differences: []difference{deploymentsUnseen},
+		},
+		{
+			name: "environments", shard: shardChecks, ops: []string{"repos/get-all-environments"},
+			nodeType: "Environment", columns: environmentCols, restOnly: environmentOnlyREST,
+			gqlCovers: append([]string{"Repository.environments"}, checkConnectionCovers("Environment")...),
+			subjects:  func(c cast) []string { return c.repos },
+			rest: func(c *client, v world.Viewer, s string, _ variant) result {
+				return restList(c, v, "/repos/"+s+"/environments", "environments", environmentCols)
+			},
+			graphql: func(c *client, v world.Viewer, s string, _ variant) result {
+				return gqlCheckList(c, v, checkQuery{query: "{ " + gqlRepoRoot(s) + " { %s } }", path: []string{"repository"}}, "environments", "", environmentCols)
+			},
+			differences: []difference{deploymentsUnseen},
+		},
+	}
 }
