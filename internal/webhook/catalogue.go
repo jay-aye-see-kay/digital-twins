@@ -51,6 +51,7 @@ func families() []Family {
 		subIssues(),
 		issueDependencies(),
 		issueComment(),
+		commitComment(),
 		label(),
 		milestone(),
 		workflowDispatch(), // before the run it starts

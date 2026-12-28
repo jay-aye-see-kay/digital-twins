@@ -132,6 +132,7 @@ workflow_run in_progress
 workflow_run completed
 workflow_dispatch
 repository_dispatch sample.collected
+commit_comment created
 release created
 release published
 release released

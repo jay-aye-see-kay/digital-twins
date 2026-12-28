@@ -144,7 +144,8 @@ const (
 )
 
 // conversationWrite says an operation writes a pull request's comments,
-// reviews or review comments (docs/app-writers.md#operations), which an App
+// reviews or review comments, or a reaction to one of them or to the pull
+// request (docs/app-writers.md#operations), which an App
 // may do only where it is installed. The writes Apps could already make keep
 // their own answers there: a check's or status's from the domain, and a
 // repository's settings as a reader's
@@ -153,7 +154,9 @@ func conversationWrite(op string) bool {
 	switch op {
 	case opIssuesCreateComment, opIssuesUpdateComment, opIssuesDeleteComment,
 		opPullsCreateReview, opPullsSubmitReview, opPullsUpdateReview, opPullsDismissReview, opPullsDeletePendingReview,
-		opPullsCreateReviewComment, opPullsCreateReviewReply, opPullsUpdateReviewComment, opPullsDeleteReviewComment:
+		opPullsCreateReviewComment, opPullsCreateReviewReply, opPullsUpdateReviewComment, opPullsDeleteReviewComment,
+		opReactionsCreateForIssue, opReactionsCreateForIssueComment, opReactionsCreateForReviewCmt,
+		opReactionsDeleteForIssue, opReactionsDeleteForIssueComment, opReactionsDeleteForReviewCmt:
 		return true
 	}
 	return false

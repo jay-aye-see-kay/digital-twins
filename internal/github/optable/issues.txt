@@ -152,8 +152,15 @@ Mutation.clearLabelsFromLabelable  | issue_unlabeled
 # (repo); an add's 404 for an assignee who can't be assigned sent none (180),
 # which the handler sets. A comment's reaction write's 404 wasn't captured.
 # Permissions: believed: GitHub's "Permissions required for GitHub Apps" lists
-# the assignee operations and the reaction writes under issues and pull
-# requests (they work on a pull request's too).
+# the assignee operations under issues and pull requests (they work on a pull
+# request's too). Documented: it lists the four reaction writes under issues
+# alone, as each one's own page does (read 2026-12-28), so pull_requests
+# doesn't let an App react to a pull request or to a comment in its
+# conversation.
+# App: an App reacts to a pull request and to its comments, and takes its own
+# reaction back (card 353, docs/app-writers.md#reactions; believed); on a plain
+# issue it is not implemented, as a comment there, and the assignee writes
+# aren't modelled for one.
 # Events: an issue's or pull request's assignees and its reactions and its
 # comments', over REST and GraphQL. The mutations' reactions also reach a
 # review's and a review comment's (addReaction on a review, pr-bumps 327),
@@ -163,15 +170,15 @@ issues/check-user-can-be-assigned          | repo | =    | issues=read; pull_req
 issues/check-user-can-be-assigned-to-issue | repo | =    | issues=read; pull_requests=read or public
 issues/add-assignees                       | ""   | repo | issues=write; pull_requests=write | unmodelled | issue_assigned
 issues/remove-assignees                    | ""   | -    | issues=write; pull_requests=write | unmodelled | issue_unassigned
-reactions/create-for-issue                 | ""   | repo | issues=write; pull_requests=write | unmodelled | reaction_added
-reactions/create-for-issue-comment         | ""   | -    | issues=write; pull_requests=write | unmodelled | reaction_added
-reactions/delete-for-issue                 | ""   | repo | issues=write; pull_requests=write | unmodelled | reaction_removed
-reactions/delete-for-issue-comment         | ""   | -    | issues=write; pull_requests=write | unmodelled | reaction_removed
+reactions/create-for-issue                 | ""   | repo | issues=write                      | allowed    | reaction_added
+reactions/create-for-issue-comment         | ""   | -    | issues=write                      | allowed    | reaction_added
+reactions/delete-for-issue                 | ""   | repo | issues=write                      | allowed    | reaction_removed
+reactions/delete-for-issue-comment         | ""   | -    | issues=write                      | allowed    | reaction_removed
 Mutation.addAssigneesToAssignable          | issue_assigned
 Mutation.removeAssigneesFromAssignable     | issue_unassigned
 Mutation.replaceActorsForAssignable        | issue_assigned, issue_unassigned
-Mutation.addReaction                       | reaction_added
-Mutation.removeReaction                    | reaction_removed
+Mutation.addReaction                       | reaction_added, commit_comment_reaction_added
+Mutation.removeReaction                    | reaction_removed, commit_comment_reaction_removed
 
 # Sub-issues, dependencies and pins (card 097): an issue's sub-issues and
 # parent, and the issues it is blocked by and blocks (GitHub's REST has no pin

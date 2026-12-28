@@ -121,6 +121,8 @@ models:
       avatarUrl: { resolver: true }
   Repository:
     fields:
+      # Card 354: its commit comments.
+      commitComments: { resolver: true }
       # Card 144: the branches' rules.
       branchProtectionRules: { resolver: true }
       # Card 231: its rulesets.
@@ -518,6 +520,8 @@ models:
       repository: { resolver: true }
   Commit:
     fields:
+      # Card 354: its comments.
+      comments: { resolver: true }
       parents: { resolver: true }
       authors: { resolver: true }
       tree: { resolver: true }
@@ -608,6 +612,16 @@ models:
   WorkflowRunFile:
     fields:
       viewerCanPushRepository: { resolver: true }
+  # Card 354: commit comments.
+  CommitComment:
+    fields:
+      # Card 355: its reactions.
+      reactions: { resolver: true }
+      reactionGroups: { resolver: true }
+      viewerCanReact: { resolver: true }
+      commit: { resolver: true }
+      repository: { resolver: true }
+      viewerDidAuthor: { resolver: true }
   StatusContext:
     fields:
       avatarUrl: { resolver: true }

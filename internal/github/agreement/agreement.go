@@ -45,8 +45,11 @@ func BaseWorldAgrees(t *testing.T) {
 // clock moved on by advance. then asserts what must be visible after it (nil
 // for nothing more than agreement).
 type step struct {
-	name    string
-	events  string
+	name   string
+	events string
+	// late makes more events once events are appended, for those that name
+	// what the first made by its ID (nil for none).
+	late    func(en *env) string
 	advance time.Duration
 	then    func(en *env)
 	// thenOnly says nothing becomes visible at the step, so only its then
@@ -61,6 +64,9 @@ type step struct {
 func (s step) make(en *env) {
 	if s.events != "" {
 		en.appendEvents(s.events)
+	}
+	if s.late != nil {
+		en.appendEvents(s.late(en))
 	}
 	en.advance(s.advance)
 }

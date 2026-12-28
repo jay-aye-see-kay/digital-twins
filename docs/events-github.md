@@ -1346,7 +1346,7 @@ Has `repo`, `number` (a number), `comment` (a number).
 
 Someone who can see the repository adding an emoji to an issue or a pull request (subject issue), an issue comment, or a pull request's review or review comment. ([source](../internal/eventlog/prdomain/events_comment.go))
 
-Has `repo`, `number` (a number), `subject` (`"issue"` or `"issue_comment"` or `"review"` or `"review_comment"`), `content` (`"+1"` or `"-1"` or `"laugh"` or `"hooray"` or `"confused"` or `"heart"` or `"rocket"` or `"eyes"`). May have `id` (a number).
+Has `repo`, `number` (a number), `subject` (`"commit_comment"` or `"issue"` or `"issue_comment"` or `"review"` or `"review_comment"`), `content` (`"+1"` or `"-1"` or `"laugh"` or `"hooray"` or `"confused"` or `"heart"` or `"rocket"` or `"eyes"`). May have `id` (a number).
 
 ```json
 {"actor":"alice","type":"reaction_added","payload":{"repo":"acme/api","number":7,"subject":"issue","content":"+1"}}
@@ -1356,7 +1356,7 @@ Has `repo`, `number` (a number), `subject` (`"issue"` or `"issue_comment"` or `"
 
 An actor taking back their own reaction. ([source](../internal/eventlog/prdomain/events_comment.go))
 
-Has `repo`, `number` (a number), `subject` (`"issue"` or `"issue_comment"` or `"review"` or `"review_comment"`), `content` (`"+1"` or `"-1"` or `"laugh"` or `"hooray"` or `"confused"` or `"heart"` or `"rocket"` or `"eyes"`). May have `id` (a number).
+Has `repo`, `number` (a number), `subject` (`"commit_comment"` or `"issue"` or `"issue_comment"` or `"review"` or `"review_comment"`), `content` (`"+1"` or `"-1"` or `"laugh"` or `"hooray"` or `"confused"` or `"heart"` or `"rocket"` or `"eyes"`). May have `id` (a number).
 
 ### `issue_comment_pinned`
 
@@ -1421,6 +1421,36 @@ Has `repo`, `sha`, `state` (`"error"` or `"failure"` or `"pending"` or `"success
 ```json
 {"actor":"bob","type":"status_posted","payload":{"repo":"acme/api","sha":"2b7455166e47b9e7cd4ee9dc66bc075cbc166357","state":"failure","context":"ci/lint","description":"2 problems","target_url":"https://ci.acme.test/lint/41"}}
 ```
+
+### `commit_comment_posted`
+
+Someone who can read a repository commenting on one of its commits, as a whole: the comment's database ID is the event's sequence. ([source](../internal/eventlog/prdomain/events_commit_comment.go))
+
+Has `repo`, `sha`, `body`.
+
+### `commit_comment_edited`
+
+The comment's author, or an admin, giving it a new body. ([source](../internal/eventlog/prdomain/events_commit_comment.go))
+
+Has `repo`, `comment` (a number), `body`.
+
+### `commit_comment_deleted`
+
+The comment's author, or someone with write, removing it. ([source](../internal/eventlog/prdomain/events_commit_comment.go))
+
+Has `repo`, `comment` (a number).
+
+### `commit_comment_reaction_added`
+
+Someone who reads the repository adding an emoji to a commit comment: one per actor and content, and the reaction's database ID is the event's sequence. ([source](../internal/eventlog/prdomain/events_commit_comment.go))
+
+Has `repo`, `comment` (a number), `content` (`"+1"` or `"-1"` or `"laugh"` or `"hooray"` or `"confused"` or `"heart"` or `"rocket"` or `"eyes"`).
+
+### `commit_comment_reaction_removed`
+
+An actor taking back their own reaction. ([source](../internal/eventlog/prdomain/events_commit_comment.go))
+
+Has `repo`, `comment` (a number), `content` (`"+1"` or `"-1"` or `"laugh"` or `"hooray"` or `"confused"` or `"heart"` or `"rocket"` or `"eyes"`).
 
 ### `check_run_created`
 

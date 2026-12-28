@@ -117,6 +117,8 @@ func reactedTo(rc prproj.Reaction) (ids.Kind, int64) {
 		return ids.PullRequestReview, rc.SubjectID
 	case prdomain.OnReviewComment:
 		return ids.ReviewComment, rc.SubjectID
+	case prdomain.OnCommitComment:
+		return ids.CommitComment, rc.SubjectID
 	case prdomain.OnIssue:
 	}
 	if rc.PullID != 0 {

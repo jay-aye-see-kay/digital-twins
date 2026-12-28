@@ -4,7 +4,7 @@
 # status  Type.field  [# reason]
 # Mutations are listed apart, as Mutation.name.
 
-## Milestone 1: Organisations and users (fields 489 in, 51 out, 258 later; mutations 19 in, 47 out, 0 later)
+## Milestone 1: Organisations and users (fields 489 in, 51 out, 256 later; mutations 19 in, 47 out, 0 later)
 
 ### ActorConnection
 in     ActorConnection.edges
@@ -588,7 +588,6 @@ in     Repository.autoMergeAllowed
 later  Repository.codeOfConduct  # returns CodeOfConduct, which no milestone models
 later  Repository.codeowners  # returns RepositoryCodeowners, which no milestone models
 in     Repository.collaborators
-later  Repository.commitComments  # returns CommitCommentConnection, which no milestone models
 in     Repository.contactLinks
 later  Repository.contributingGuidelines  # returns ContributingGuidelines, which no milestone models
 in     Repository.createdAt
@@ -954,7 +953,6 @@ in     User.avatarUrl
 in     User.bio
 in     User.bioHTML
 in     User.canReceiveOrganizationEmailsWhenNotificationsRestricted
-later  User.commitComments  # returns CommitCommentConnection, which no milestone models
 in     User.company
 in     User.companyHTML
 later  User.contributionsCollection  # returns ContributionsCollection: the contributions graph (after the pull request rules, which match some of its types)
@@ -1942,7 +1940,7 @@ in     UserContentEditConnection.totalCount
 in     UserContentEditEdge.cursor
 in     UserContentEditEdge.node
 
-## Milestone 3: Git database (fields 192 in, 2 out, 2 later; mutations 6 in, 0 out, 0 later)
+## Milestone 3: Git database (fields 233 in, 2 out, 1 later; mutations 6 in, 0 out, 0 later)
 
 ### Blame
 in     Blame.ranges
@@ -1975,7 +1973,7 @@ in     Commit.authors
 in     Commit.blame
 out    Commit.changedFiles  # deprecated by GitHub
 in     Commit.changedFilesIfAvailable
-later  Commit.comments  # returns CommitCommentConnection, which no milestone models
+in     Commit.comments
 in     Commit.commitResourcePath
 in     Commit.commitUrl
 in     Commit.committedDate
@@ -2006,6 +2004,50 @@ in     Commit.url
 in     Commit.viewerCanSubscribe
 in     Commit.viewerSubscription
 in     Commit.zipballUrl
+
+### CommitComment
+in     CommitComment.author
+in     CommitComment.authorAssociation
+in     CommitComment.body
+in     CommitComment.bodyHTML
+in     CommitComment.bodyText
+in     CommitComment.commit
+in     CommitComment.createdAt
+in     CommitComment.createdViaEmail
+in     CommitComment.databaseId
+in     CommitComment.editor
+in     CommitComment.id
+in     CommitComment.includesCreatedEdit
+in     CommitComment.isMinimized
+in     CommitComment.lastEditedAt
+in     CommitComment.minimizedReason
+in     CommitComment.path
+in     CommitComment.position
+in     CommitComment.publishedAt
+in     CommitComment.reactionGroups
+in     CommitComment.reactions
+in     CommitComment.repository
+in     CommitComment.resourcePath
+in     CommitComment.updatedAt
+in     CommitComment.url
+in     CommitComment.userContentEdits
+in     CommitComment.viewerCanDelete
+in     CommitComment.viewerCanMinimize
+in     CommitComment.viewerCanReact
+in     CommitComment.viewerCanUnminimize
+in     CommitComment.viewerCanUpdate
+in     CommitComment.viewerCannotUpdateReasons
+in     CommitComment.viewerDidAuthor
+
+### CommitCommentConnection
+in     CommitCommentConnection.edges
+in     CommitCommentConnection.nodes
+in     CommitCommentConnection.pageInfo
+in     CommitCommentConnection.totalCount
+
+### CommitCommentEdge
+in     CommitCommentEdge.cursor
+in     CommitCommentEdge.node
 
 ### CommitConnection
 in     CommitConnection.edges
@@ -2113,6 +2155,7 @@ in     RefEdge.node
 in     ReferencedEvent.commit
 
 ### Repository
+in     Repository.commitComments
 in     Repository.defaultBranchRef
 in     Repository.object
 in     Repository.ref
@@ -2213,6 +2256,9 @@ in     UpdateRefPayload.ref
 
 ### UpdateRefsPayload
 in     UpdateRefsPayload.clientMutationId
+
+### User
+in     User.commitComments
 
 ## Milestone 4: Pull requests (fields 479 in, 7 out, 56 later; mutations 30 in, 0 out, 0 later)
 
@@ -2599,13 +2645,13 @@ in     PullRequestCommit.resourcePath
 in     PullRequestCommit.url
 
 ### PullRequestCommitCommentThread
-later  PullRequestCommitCommentThread.comments  # templates and commit comments
-later  PullRequestCommitCommentThread.commit  # templates and commit comments
-later  PullRequestCommitCommentThread.id  # templates and commit comments
-later  PullRequestCommitCommentThread.path  # templates and commit comments
-later  PullRequestCommitCommentThread.position  # templates and commit comments
-later  PullRequestCommitCommentThread.pullRequest  # templates and commit comments
-later  PullRequestCommitCommentThread.repository  # templates and commit comments
+later  PullRequestCommitCommentThread.comments  # templates, and the threads of commit comments on a pull request
+later  PullRequestCommitCommentThread.commit  # templates, and the threads of commit comments on a pull request
+later  PullRequestCommitCommentThread.id  # templates, and the threads of commit comments on a pull request
+later  PullRequestCommitCommentThread.path  # templates, and the threads of commit comments on a pull request
+later  PullRequestCommitCommentThread.position  # templates, and the threads of commit comments on a pull request
+later  PullRequestCommitCommentThread.pullRequest  # templates, and the threads of commit comments on a pull request
+later  PullRequestCommitCommentThread.repository  # templates, and the threads of commit comments on a pull request
 
 ### PullRequestCommitConnection
 in     PullRequestCommitConnection.edges
@@ -2624,7 +2670,7 @@ in     PullRequestConnection.pageInfo
 in     PullRequestConnection.totalCount
 
 ### PullRequestCreationCapConfig
-later  PullRequestCreationCapConfig.bypassedUsers  # templates and commit comments
+later  PullRequestCreationCapConfig.bypassedUsers  # templates, and the threads of commit comments on a pull request
 
 ### PullRequestEdge
 in     PullRequestEdge.cursor
@@ -2804,9 +2850,9 @@ later  PullRequestStackEntryEdge.cursor  # preview; availability on Free unverif
 later  PullRequestStackEntryEdge.node  # preview; availability on Free unverified
 
 ### PullRequestTemplate
-later  PullRequestTemplate.body  # templates and commit comments
-later  PullRequestTemplate.filename  # templates and commit comments
-later  PullRequestTemplate.repository  # templates and commit comments
+later  PullRequestTemplate.body  # templates, and the threads of commit comments on a pull request
+later  PullRequestTemplate.filename  # templates, and the threads of commit comments on a pull request
+later  PullRequestTemplate.repository  # templates, and the threads of commit comments on a pull request
 
 ### PullRequestTimelineItemsConnection
 in     PullRequestTimelineItemsConnection.edges
@@ -2838,8 +2884,8 @@ in     ReopenPullRequestPayload.pullRequest
 
 ### Repository
 in     Repository.pullRequest
-later  Repository.pullRequestCreationCapConfig  # returns PullRequestCreationCapConfig: templates and commit comments
-later  Repository.pullRequestTemplates  # returns PullRequestTemplate: templates and commit comments
+later  Repository.pullRequestCreationCapConfig  # returns PullRequestCreationCapConfig: templates, and the threads of commit comments on a pull request
+later  Repository.pullRequestTemplates  # returns PullRequestTemplate: templates, and the threads of commit comments on a pull request
 in     Repository.pullRequests
 
 ### RequestReviewsByLoginPayload

@@ -9636,9 +9636,11 @@ func (*BasicError) pullsRerequestReviewersRes()                     {}
 func (*BasicError) pullsUpdateBranchRes()                           {}
 func (*BasicError) pullsUpdateRes()                                 {}
 func (*BasicError) rateLimitGetRes()                                {}
+func (*BasicError) reactionsListForCommitCommentRes()               {}
 func (*BasicError) reactionsListForIssueCommentRes()                {}
 func (*BasicError) reactionsListForPullRequestReviewCommentRes()    {}
 func (*BasicError) reposAddCollaboratorRes()                        {}
+func (*BasicError) reposCreateCommitCommentRes()                    {}
 func (*BasicError) reposCreateCommitSignatureProtectionRes()        {}
 func (*BasicError) reposCreateDispatchEventRes()                    {}
 func (*BasicError) reposCreateInOrgRes()                            {}
@@ -9646,6 +9648,7 @@ func (*BasicError) reposCreateOrUpdateEnvironmentRes()              {}
 func (*BasicError) reposCreateReleaseRes()                          {}
 func (*BasicError) reposDeleteAdminBranchProtectionRes()            {}
 func (*BasicError) reposDeleteBranchProtectionRes()                 {}
+func (*BasicError) reposDeleteCommitCommentRes()                    {}
 func (*BasicError) reposDeleteCommitSignatureProtectionRes()        {}
 func (*BasicError) reposDeleteDeploymentRes()                       {}
 func (*BasicError) reposDeletePullRequestReviewProtectionRes()      {}
@@ -9659,6 +9662,7 @@ func (*BasicError) reposGetAppsWithAccessToProtectedBranchRes()     {}
 func (*BasicError) reposGetBranchProtectionRes()                    {}
 func (*BasicError) reposGetCollaboratorPermissionLevelRes()         {}
 func (*BasicError) reposGetCombinedStatusForRefRes()                {}
+func (*BasicError) reposGetCommitCommentRes()                       {}
 func (*BasicError) reposGetCommitSignatureProtectionRes()           {}
 func (*BasicError) reposGetDeploymentRes()                          {}
 func (*BasicError) reposGetDeploymentStatusRes()                    {}
@@ -9692,6 +9696,7 @@ func (*BasicError) reposRemoveStatusCheckContextsRes()              {}
 func (*BasicError) reposReplaceAllTopicsRes()                       {}
 func (*BasicError) reposSetStatusCheckContextsRes()                 {}
 func (*BasicError) reposTestPushWebhookRes()                        {}
+func (*BasicError) reposUpdateCommitCommentRes()                    {}
 func (*BasicError) reposUpdateReleaseRes()                          {}
 func (*BasicError) reposUpdateStatusCheckProtectionRes()            {}
 func (*BasicError) reposUpdateWebhookRes()                          {}
@@ -13059,6 +13064,196 @@ func NewEmptyObjectCommitAuthor(v EmptyObject) CommitAuthor {
 	s.SetEmptyObject(v)
 	return s
 }
+
+// Commit Comment.
+// Ref: #/components/schemas/commit-comment
+type CommitComment struct {
+	HTMLURL           string                `json:"html_url"`
+	URL               string                `json:"url"`
+	ID                int                   `json:"id"`
+	NodeID            string                `json:"node_id"`
+	Body              string                `json:"body"`
+	Path              NilString             `json:"path"`
+	Position          NilInt                `json:"position"`
+	Line              NilInt                `json:"line"`
+	CommitID          string                `json:"commit_id"`
+	User              NilNullableSimpleUser `json:"user"`
+	CreatedAt         time.Time             `json:"created_at"`
+	UpdatedAt         time.Time             `json:"updated_at"`
+	AuthorAssociation AuthorAssociation     `json:"author_association"`
+	Reactions         OptReactionRollup     `json:"reactions"`
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *CommitComment) GetHTMLURL() string {
+	return s.HTMLURL
+}
+
+// GetURL returns the value of URL.
+func (s *CommitComment) GetURL() string {
+	return s.URL
+}
+
+// GetID returns the value of ID.
+func (s *CommitComment) GetID() int {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *CommitComment) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetBody returns the value of Body.
+func (s *CommitComment) GetBody() string {
+	return s.Body
+}
+
+// GetPath returns the value of Path.
+func (s *CommitComment) GetPath() NilString {
+	return s.Path
+}
+
+// GetPosition returns the value of Position.
+func (s *CommitComment) GetPosition() NilInt {
+	return s.Position
+}
+
+// GetLine returns the value of Line.
+func (s *CommitComment) GetLine() NilInt {
+	return s.Line
+}
+
+// GetCommitID returns the value of CommitID.
+func (s *CommitComment) GetCommitID() string {
+	return s.CommitID
+}
+
+// GetUser returns the value of User.
+func (s *CommitComment) GetUser() NilNullableSimpleUser {
+	return s.User
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *CommitComment) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *CommitComment) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetAuthorAssociation returns the value of AuthorAssociation.
+func (s *CommitComment) GetAuthorAssociation() AuthorAssociation {
+	return s.AuthorAssociation
+}
+
+// GetReactions returns the value of Reactions.
+func (s *CommitComment) GetReactions() OptReactionRollup {
+	return s.Reactions
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *CommitComment) SetHTMLURL(val string) {
+	s.HTMLURL = val
+}
+
+// SetURL sets the value of URL.
+func (s *CommitComment) SetURL(val string) {
+	s.URL = val
+}
+
+// SetID sets the value of ID.
+func (s *CommitComment) SetID(val int) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *CommitComment) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetBody sets the value of Body.
+func (s *CommitComment) SetBody(val string) {
+	s.Body = val
+}
+
+// SetPath sets the value of Path.
+func (s *CommitComment) SetPath(val NilString) {
+	s.Path = val
+}
+
+// SetPosition sets the value of Position.
+func (s *CommitComment) SetPosition(val NilInt) {
+	s.Position = val
+}
+
+// SetLine sets the value of Line.
+func (s *CommitComment) SetLine(val NilInt) {
+	s.Line = val
+}
+
+// SetCommitID sets the value of CommitID.
+func (s *CommitComment) SetCommitID(val string) {
+	s.CommitID = val
+}
+
+// SetUser sets the value of User.
+func (s *CommitComment) SetUser(val NilNullableSimpleUser) {
+	s.User = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *CommitComment) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *CommitComment) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetAuthorAssociation sets the value of AuthorAssociation.
+func (s *CommitComment) SetAuthorAssociation(val AuthorAssociation) {
+	s.AuthorAssociation = val
+}
+
+// SetReactions sets the value of Reactions.
+func (s *CommitComment) SetReactions(val OptReactionRollup) {
+	s.Reactions = val
+}
+
+func (*CommitComment) reposGetCommitCommentRes()    {}
+func (*CommitComment) reposUpdateCommitCommentRes() {}
+
+// CommitCommentHeaders wraps CommitComment with response headers.
+type CommitCommentHeaders struct {
+	Location OptString
+	Response CommitComment
+}
+
+// GetLocation returns the value of Location.
+func (s *CommitCommentHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *CommitCommentHeaders) GetResponse() CommitComment {
+	return s.Response
+}
+
+// SetLocation sets the value of Location.
+func (s *CommitCommentHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CommitCommentHeaders) SetResponse(val CommitComment) {
+	s.Response = val
+}
+
+func (*CommitCommentHeaders) reposCreateCommitCommentRes() {}
 
 type CommitCommit struct {
 	URL          string             `json:"url"`
@@ -62251,6 +62446,117 @@ func (s *ReactionRollup) SetRocket(val int) {
 	s.Rocket = val
 }
 
+type ReactionsCreateForCommitCommentCreated Reaction
+
+func (*ReactionsCreateForCommitCommentCreated) reactionsCreateForCommitCommentRes() {}
+
+type ReactionsCreateForCommitCommentOK Reaction
+
+func (*ReactionsCreateForCommitCommentOK) reactionsCreateForCommitCommentRes() {}
+
+type ReactionsCreateForCommitCommentReq struct {
+	// The [reaction type] to add to the commit comment.
+	//
+	// [reaction type]: https://docs.github.com/rest/reactions/reactions#about-reactions
+	Content ReactionsCreateForCommitCommentReqContent `json:"content"`
+}
+
+// GetContent returns the value of Content.
+func (s *ReactionsCreateForCommitCommentReq) GetContent() ReactionsCreateForCommitCommentReqContent {
+	return s.Content
+}
+
+// SetContent sets the value of Content.
+func (s *ReactionsCreateForCommitCommentReq) SetContent(val ReactionsCreateForCommitCommentReqContent) {
+	s.Content = val
+}
+
+// The [reaction type] to add to the commit comment.
+//
+// [reaction type]: https://docs.github.com/rest/reactions/reactions#about-reactions
+type ReactionsCreateForCommitCommentReqContent string
+
+const (
+	ReactionsCreateForCommitCommentReqContentPlus1    ReactionsCreateForCommitCommentReqContent = "+1"
+	ReactionsCreateForCommitCommentReqContentMinus1   ReactionsCreateForCommitCommentReqContent = "-1"
+	ReactionsCreateForCommitCommentReqContentLaugh    ReactionsCreateForCommitCommentReqContent = "laugh"
+	ReactionsCreateForCommitCommentReqContentConfused ReactionsCreateForCommitCommentReqContent = "confused"
+	ReactionsCreateForCommitCommentReqContentHeart    ReactionsCreateForCommitCommentReqContent = "heart"
+	ReactionsCreateForCommitCommentReqContentHooray   ReactionsCreateForCommitCommentReqContent = "hooray"
+	ReactionsCreateForCommitCommentReqContentRocket   ReactionsCreateForCommitCommentReqContent = "rocket"
+	ReactionsCreateForCommitCommentReqContentEyes     ReactionsCreateForCommitCommentReqContent = "eyes"
+)
+
+// AllValues returns all ReactionsCreateForCommitCommentReqContent values.
+func (ReactionsCreateForCommitCommentReqContent) AllValues() []ReactionsCreateForCommitCommentReqContent {
+	return []ReactionsCreateForCommitCommentReqContent{
+		ReactionsCreateForCommitCommentReqContentPlus1,
+		ReactionsCreateForCommitCommentReqContentMinus1,
+		ReactionsCreateForCommitCommentReqContentLaugh,
+		ReactionsCreateForCommitCommentReqContentConfused,
+		ReactionsCreateForCommitCommentReqContentHeart,
+		ReactionsCreateForCommitCommentReqContentHooray,
+		ReactionsCreateForCommitCommentReqContentRocket,
+		ReactionsCreateForCommitCommentReqContentEyes,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ReactionsCreateForCommitCommentReqContent) MarshalText() ([]byte, error) {
+	switch s {
+	case ReactionsCreateForCommitCommentReqContentPlus1:
+		return []byte(s), nil
+	case ReactionsCreateForCommitCommentReqContentMinus1:
+		return []byte(s), nil
+	case ReactionsCreateForCommitCommentReqContentLaugh:
+		return []byte(s), nil
+	case ReactionsCreateForCommitCommentReqContentConfused:
+		return []byte(s), nil
+	case ReactionsCreateForCommitCommentReqContentHeart:
+		return []byte(s), nil
+	case ReactionsCreateForCommitCommentReqContentHooray:
+		return []byte(s), nil
+	case ReactionsCreateForCommitCommentReqContentRocket:
+		return []byte(s), nil
+	case ReactionsCreateForCommitCommentReqContentEyes:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ReactionsCreateForCommitCommentReqContent) UnmarshalText(data []byte) error {
+	switch ReactionsCreateForCommitCommentReqContent(data) {
+	case ReactionsCreateForCommitCommentReqContentPlus1:
+		*s = ReactionsCreateForCommitCommentReqContentPlus1
+		return nil
+	case ReactionsCreateForCommitCommentReqContentMinus1:
+		*s = ReactionsCreateForCommitCommentReqContentMinus1
+		return nil
+	case ReactionsCreateForCommitCommentReqContentLaugh:
+		*s = ReactionsCreateForCommitCommentReqContentLaugh
+		return nil
+	case ReactionsCreateForCommitCommentReqContentConfused:
+		*s = ReactionsCreateForCommitCommentReqContentConfused
+		return nil
+	case ReactionsCreateForCommitCommentReqContentHeart:
+		*s = ReactionsCreateForCommitCommentReqContentHeart
+		return nil
+	case ReactionsCreateForCommitCommentReqContentHooray:
+		*s = ReactionsCreateForCommitCommentReqContentHooray
+		return nil
+	case ReactionsCreateForCommitCommentReqContentRocket:
+		*s = ReactionsCreateForCommitCommentReqContentRocket
+		return nil
+	case ReactionsCreateForCommitCommentReqContentEyes:
+		*s = ReactionsCreateForCommitCommentReqContentEyes
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 type ReactionsCreateForIssueCommentCreated Reaction
 
 func (*ReactionsCreateForIssueCommentCreated) reactionsCreateForIssueCommentRes() {}
@@ -62586,6 +62892,9 @@ func (s *ReactionsCreateForPullRequestReviewCommentReqContent) UnmarshalText(dat
 	}
 }
 
+// ReactionsDeleteForCommitCommentNoContent is response for ReactionsDeleteForCommitComment operation.
+type ReactionsDeleteForCommitCommentNoContent struct{}
+
 // ReactionsDeleteForIssueCommentNoContent is response for ReactionsDeleteForIssueComment operation.
 type ReactionsDeleteForIssueCommentNoContent struct{}
 
@@ -62594,6 +62903,34 @@ type ReactionsDeleteForIssueNoContent struct{}
 
 // ReactionsDeleteForPullRequestCommentNoContent is response for ReactionsDeleteForPullRequestComment operation.
 type ReactionsDeleteForPullRequestCommentNoContent struct{}
+
+// ReactionsListForCommitCommentOKHeaders wraps []Reaction with response headers.
+type ReactionsListForCommitCommentOKHeaders struct {
+	Link     OptString
+	Response []Reaction
+}
+
+// GetLink returns the value of Link.
+func (s *ReactionsListForCommitCommentOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReactionsListForCommitCommentOKHeaders) GetResponse() []Reaction {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReactionsListForCommitCommentOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReactionsListForCommitCommentOKHeaders) SetResponse(val []Reaction) {
+	s.Response = val
+}
+
+func (*ReactionsListForCommitCommentOKHeaders) reactionsListForCommitCommentRes() {}
 
 // ReactionsListForIssueCommentOKHeaders wraps []Reaction with response headers.
 type ReactionsListForIssueCommentOKHeaders struct {
@@ -64325,6 +64662,57 @@ func (s ReposCompareCommitsOKApplicationVndGithubPatch) Read(p []byte) (n int, e
 }
 
 func (*ReposCompareCommitsOKApplicationVndGithubPatch) reposCompareCommitsRes() {}
+
+type ReposCreateCommitCommentReq struct {
+	// The contents of the comment.
+	Body string `json:"body"`
+	// Relative path of the file to comment on.
+	Path OptString `json:"path"`
+	// Line index in the diff to comment on.
+	Position OptInt `json:"position"`
+	// Closing down notice. Use position parameter instead. Line number in the file to comment on.
+	Line OptInt `json:"line"`
+}
+
+// GetBody returns the value of Body.
+func (s *ReposCreateCommitCommentReq) GetBody() string {
+	return s.Body
+}
+
+// GetPath returns the value of Path.
+func (s *ReposCreateCommitCommentReq) GetPath() OptString {
+	return s.Path
+}
+
+// GetPosition returns the value of Position.
+func (s *ReposCreateCommitCommentReq) GetPosition() OptInt {
+	return s.Position
+}
+
+// GetLine returns the value of Line.
+func (s *ReposCreateCommitCommentReq) GetLine() OptInt {
+	return s.Line
+}
+
+// SetBody sets the value of Body.
+func (s *ReposCreateCommitCommentReq) SetBody(val string) {
+	s.Body = val
+}
+
+// SetPath sets the value of Path.
+func (s *ReposCreateCommitCommentReq) SetPath(val OptString) {
+	s.Path = val
+}
+
+// SetPosition sets the value of Position.
+func (s *ReposCreateCommitCommentReq) SetPosition(val OptInt) {
+	s.Position = val
+}
+
+// SetLine sets the value of Line.
+func (s *ReposCreateCommitCommentReq) SetLine(val OptInt) {
+	s.Line = val
+}
 
 type ReposCreateCommitStatusReq struct {
 	// The state of the status.
@@ -66694,6 +67082,11 @@ type ReposDeleteBranchProtectionNoContent struct{}
 
 func (*ReposDeleteBranchProtectionNoContent) reposDeleteBranchProtectionRes() {}
 
+// ReposDeleteCommitCommentNoContent is response for ReposDeleteCommitComment operation.
+type ReposDeleteCommitCommentNoContent struct{}
+
+func (*ReposDeleteCommitCommentNoContent) reposDeleteCommitCommentRes() {}
+
 // ReposDeleteCommitSignatureProtectionNoContent is response for ReposDeleteCommitSignatureProtection operation.
 type ReposDeleteCommitSignatureProtectionNoContent struct{}
 
@@ -67207,6 +67600,58 @@ func (s *ReposListCollaboratorsOKHeaders) SetResponse(val []Collaborator) {
 }
 
 func (*ReposListCollaboratorsOKHeaders) reposListCollaboratorsRes() {}
+
+// ReposListCommentsForCommitOKHeaders wraps []CommitComment with response headers.
+type ReposListCommentsForCommitOKHeaders struct {
+	Link     OptString
+	Response []CommitComment
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListCommentsForCommitOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListCommentsForCommitOKHeaders) GetResponse() []CommitComment {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListCommentsForCommitOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListCommentsForCommitOKHeaders) SetResponse(val []CommitComment) {
+	s.Response = val
+}
+
+// ReposListCommitCommentsForRepoOKHeaders wraps []CommitComment with response headers.
+type ReposListCommitCommentsForRepoOKHeaders struct {
+	Link     OptString
+	Response []CommitComment
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListCommitCommentsForRepoOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListCommitCommentsForRepoOKHeaders) GetResponse() []CommitComment {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListCommitCommentsForRepoOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListCommitCommentsForRepoOKHeaders) SetResponse(val []CommitComment) {
+	s.Response = val
+}
 
 // ReposListCommitStatusesForRefOKHeaders wraps []Status with response headers.
 type ReposListCommitStatusesForRefOKHeaders struct {
@@ -68380,6 +68825,21 @@ func (s *ReposUpdateBranchProtectionReqRestrictions) SetTeams(val []string) {
 // SetApps sets the value of Apps.
 func (s *ReposUpdateBranchProtectionReqRestrictions) SetApps(val []string) {
 	s.Apps = val
+}
+
+type ReposUpdateCommitCommentReq struct {
+	// The contents of the comment.
+	Body string `json:"body"`
+}
+
+// GetBody returns the value of Body.
+func (s *ReposUpdateCommitCommentReq) GetBody() string {
+	return s.Body
+}
+
+// SetBody sets the value of Body.
+func (s *ReposUpdateCommitCommentReq) SetBody(val string) {
+	s.Body = val
 }
 
 type ReposUpdateForbidden BasicError
@@ -78306,6 +78766,7 @@ func (*ValidationError) pullsMergeRes()                                         
 func (*ValidationError) pullsRemoveRequestedReviewersRes()                      {}
 func (*ValidationError) pullsUpdateBranchRes()                                  {}
 func (*ValidationError) pullsUpdateRes()                                        {}
+func (*ValidationError) reactionsCreateForCommitCommentRes()                    {}
 func (*ValidationError) reactionsCreateForIssueCommentRes()                     {}
 func (*ValidationError) reactionsCreateForIssueRes()                            {}
 func (*ValidationError) reactionsCreateForPullRequestReviewCommentRes()         {}
@@ -78315,6 +78776,7 @@ func (*ValidationError) reposAddStatusCheckContextsRes()                        
 func (*ValidationError) reposAddTeamAccessRestrictionsRes()                     {}
 func (*ValidationError) reposAddUserAccessRestrictionsRes()                     {}
 func (*ValidationError) reposCompareCommitsRes()                                {}
+func (*ValidationError) reposCreateCommitCommentRes()                           {}
 func (*ValidationError) reposCreateDeploymentRes()                              {}
 func (*ValidationError) reposCreateDeploymentStatusRes()                        {}
 func (*ValidationError) reposCreateDispatchEventRes()                           {}

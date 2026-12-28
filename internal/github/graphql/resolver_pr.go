@@ -774,7 +774,7 @@ func pullNodeKind(id string) (kind ids.Kind, ok bool) {
 	if !found {
 		return "", false
 	}
-	for _, k := range []ids.Kind{ids.PullRequest, ids.PullRequestReview, ids.ReviewComment, ids.ReviewThread, ids.IssueComment, ids.Label, ids.Milestone, ids.ReviewRequest, ids.Issue} {
+	for _, k := range []ids.Kind{ids.PullRequest, ids.PullRequestReview, ids.ReviewComment, ids.ReviewThread, ids.IssueComment, ids.Label, ids.Milestone, ids.ReviewRequest, ids.Issue, ids.CommitComment} {
 		if string(k) == prefix {
 			return k, true
 		}
@@ -858,6 +858,8 @@ func (r *Resolver) lookupPullNode(ctx context.Context, kind ids.Kind, n int64) (
 		return r.issueCommentNode(ctx, n)
 	case ids.Issue: // card 092
 		return r.issueNode(ctx, n)
+	case ids.CommitComment: // card 354
+		return r.commitCommentNode(ctx, n)
 	}
 	return nil, 0, errNoLookup
 }

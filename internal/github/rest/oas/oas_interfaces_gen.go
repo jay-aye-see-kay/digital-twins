@@ -733,6 +733,10 @@ type RateLimitGetRes interface {
 	rateLimitGetRes()
 }
 
+type ReactionsCreateForCommitCommentRes interface {
+	reactionsCreateForCommitCommentRes()
+}
+
 type ReactionsCreateForIssueCommentRes interface {
 	reactionsCreateForIssueCommentRes()
 }
@@ -743,6 +747,10 @@ type ReactionsCreateForIssueRes interface {
 
 type ReactionsCreateForPullRequestReviewCommentRes interface {
 	reactionsCreateForPullRequestReviewCommentRes()
+}
+
+type ReactionsListForCommitCommentRes interface {
+	reactionsListForCommitCommentRes()
 }
 
 type ReactionsListForIssueCommentRes interface {
@@ -791,6 +799,10 @@ type ReposCodeownersErrorsRes interface {
 
 type ReposCompareCommitsRes interface {
 	reposCompareCommitsRes()
+}
+
+type ReposCreateCommitCommentRes interface {
+	reposCreateCommitCommentRes()
 }
 
 type ReposCreateCommitSignatureProtectionRes interface {
@@ -855,6 +867,10 @@ type ReposDeleteAdminBranchProtectionRes interface {
 
 type ReposDeleteBranchProtectionRes interface {
 	reposDeleteBranchProtectionRes()
+}
+
+type ReposDeleteCommitCommentRes interface {
+	reposDeleteCommitCommentRes()
 }
 
 type ReposDeleteCommitSignatureProtectionRes interface {
@@ -923,6 +939,10 @@ type ReposGetCollaboratorPermissionLevelRes interface {
 
 type ReposGetCombinedStatusForRefRes interface {
 	reposGetCombinedStatusForRefRes()
+}
+
+type ReposGetCommitCommentRes interface {
+	reposGetCommitCommentRes()
 }
 
 type ReposGetCommitRes interface {
@@ -1143,6 +1163,10 @@ type ReposTestPushWebhookRes interface {
 
 type ReposUpdateBranchProtectionRes interface {
 	reposUpdateBranchProtectionRes()
+}
+
+type ReposUpdateCommitCommentRes interface {
+	reposUpdateCommitCommentRes()
 }
 
 type ReposUpdatePullRequestReviewProtectionRes interface {

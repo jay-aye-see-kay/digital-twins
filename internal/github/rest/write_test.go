@@ -170,6 +170,12 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 				return
 			}
 			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, "token:"+tok, params.Replace(op.path), body) })
+			if op.id == "repos/create-commit-comment" {
+				// The one write that takes a permission at read (Contents), which this bot holds:
+				// its commit comment isn't modelled (card 354).
+				wantStatus(t, r, http.StatusNotImplemented, "not implemented: a write by an App's installation token")
+				return
+			}
 			wantStatus(t, r, http.StatusForbidden, "Resource not accessible by integration")
 		})
 	}
@@ -222,7 +228,8 @@ func gateBody(op operation) string {
 		return `{"name":"x","is_enabled":true}`
 	case op.id == opIssuesCreate: // card 091
 		return `{"title":"x"}`
-	case op.id == "issues/create-comment", op.id == "issues/update-comment": // card 094
+	case op.id == "issues/create-comment", op.id == "issues/update-comment", // card 094
+		op.id == "repos/create-commit-comment", op.id == "repos/update-commit-comment": // card 354
 		return `{"body":"x"}`
 	case op.id == "issues/create-milestone": // card 095
 		return `{"title":"x"}`

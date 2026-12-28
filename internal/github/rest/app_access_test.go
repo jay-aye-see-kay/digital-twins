@@ -159,24 +159,33 @@ func wantBotEvent(t *testing.T, evs []eventlog.Event, slug string) {
 // notConversationWrites are the served writes under a pull request's comments
 // and reviews that aren't conversation writes, and why.
 func notConversationWrites() map[string]string {
-	const pin, reaction = "a pin: out of scope for Apps", "a reaction: out of scope for Apps"
-	return map[string]string{
-		opIssuesPinComment: pin, "issues/unpin-comment": pin,
-		"reactions/create-for-issue-comment": reaction, "reactions/delete-for-issue-comment": reaction,
-		"reactions/create-for-pull-request-review-comment": reaction, "reactions/delete-for-pull-request-comment": reaction,
-	}
+	const pin = "a pin: out of scope for Apps"
+	return map[string]string{opIssuesPinComment: pin, "issues/unpin-comment": pin}
 }
 
 // conversationOps are the served writes to issue comments, reviews and review
-// comments, by their paths, less notConversationWrites.
+// comments, by their paths, less notConversationWrites and the reactions,
+// which ask grants of their own (reactionOps, app_reaction_test.go).
 func conversationOps() []operation {
+	return opsUnder(false, "issues/comments", "issues/{issue_number}/comments", "pulls/comments", "pulls/{pull_number}/comments", "pulls/{pull_number}/reviews")
+}
+
+// reactionOps are the served reaction writes: on an issue or a pull request,
+// an issue comment and a review comment.
+func reactionOps() []operation {
+	return opsUnder(true, "issues/{issue_number}/reactions", "issues/comments", "pulls/comments")
+}
+
+// opsUnder are the served writes under the paths of a repository, the
+// reactions' or the others'.
+func opsUnder(reactions bool, paths ...string) []operation {
 	var out []operation
 	for _, op := range operations {
 		path, in := strings.CutPrefix(op.path, "/repos/{owner}/{repo}/")
-		if !in || !op.generated || op.method == http.MethodGet || notConversationWrites()[op.id] != "" {
+		if !in || !op.generated || op.method == http.MethodGet || notConversationWrites()[op.id] != "" || strings.HasPrefix(op.id, "reactions/") != reactions {
 			continue
 		}
-		for _, under := range []string{"issues/comments", "issues/{issue_number}/comments", "pulls/comments", "pulls/{pull_number}/comments", "pulls/{pull_number}/reviews"} {
+		for _, under := range paths {
 			if path == under || strings.HasPrefix(path, under+"/") {
 				out = append(out, op)
 			}
@@ -199,12 +208,18 @@ func opIDs(ops []operation) []string {
 }
 
 // TestConversationWriteListsEveryRoute: a served write to a comment or a
-// review is a conversationWrite, whose reach installationGate checks, or is
-// named in notConversationWrites; and conversationWrite has nothing else.
+// review, and a reaction, is a conversationWrite, whose reach installationGate
+// checks, or is named in notConversationWrites; and conversationWrite has
+// nothing else.
 func TestConversationWriteListsEveryRoute(t *testing.T) {
 	t.Parallel()
-	want := opIDs(conversationOps())
-	var got []string
+	listed := append(opIDs(conversationOps()), opIDs(reactionOps())...)
+	var want, got []string
+	for _, op := range operations {
+		if slices.Contains(listed, op.id) {
+			want = append(want, op.id)
+		}
+	}
 	excepted := 0
 	for _, op := range operations {
 		if conversationWrite(op.id) {

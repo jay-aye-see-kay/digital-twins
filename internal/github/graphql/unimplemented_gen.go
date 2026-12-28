@@ -93,6 +93,12 @@ func (Unimplemented) Commit() exec.CommitResolver { return UnimplementedCommit{}
 // UnimplementedCommit answers "not implemented" for every field of Commit.
 type UnimplementedCommit struct{}
 
+// CommitComment returns exec.CommitCommentResolver implementation.
+func (Unimplemented) CommitComment() exec.CommitCommentResolver { return UnimplementedCommitComment{} }
+
+// UnimplementedCommitComment answers "not implemented" for every field of CommitComment.
+type UnimplementedCommitComment struct{}
+
 // Comparison returns exec.ComparisonResolver implementation.
 func (Unimplemented) Comparison() exec.ComparisonResolver { return UnimplementedComparison{} }
 
@@ -603,6 +609,10 @@ func (UnimplementedCommit) CheckSuites(ctx context.Context, obj *model.Commit, a
 	var zero *model.CheckSuiteConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedCommit) Comments(ctx context.Context, obj *model.Commit, after *string, before *string, first *int, last *int) (*model.CommitCommentConnection, error) {
+	var zero *model.CommitCommentConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedCommit) Deletions(ctx context.Context, obj *model.Commit) (int, error) {
 	var zero int
 	return zero, notImplemented(ctx)
@@ -649,6 +659,30 @@ func (UnimplementedCommit) Submodules(ctx context.Context, obj *model.Commit, af
 }
 func (UnimplementedCommit) Tree(ctx context.Context, obj *model.Commit) (*model.Tree, error) {
 	var zero *model.Tree
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommitComment) Commit(ctx context.Context, obj *model.CommitComment) (*model.Commit, error) {
+	var zero *model.Commit
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommitComment) ReactionGroups(ctx context.Context, obj *model.CommitComment) ([]*model.ReactionGroup, error) {
+	var zero []*model.ReactionGroup
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommitComment) Reactions(ctx context.Context, obj *model.CommitComment, after *string, before *string, content *model.ReactionContent, first *int, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error) {
+	var zero *model.ReactionConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommitComment) Repository(ctx context.Context, obj *model.CommitComment) (*model.Repository, error) {
+	var zero *model.Repository
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommitComment) ViewerCanReact(ctx context.Context, obj *model.CommitComment) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedCommitComment) ViewerDidAuthor(ctx context.Context, obj *model.CommitComment) (bool, error) {
+	var zero bool
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedComparison) Commits(ctx context.Context, obj *model.Comparison, after *string, before *string, first *int, last *int) (*model.ComparisonCommitConnection, error) {
@@ -2793,6 +2827,10 @@ func (UnimplementedRepository) BranchProtectionRules(ctx context.Context, obj *m
 }
 func (UnimplementedRepository) Collaborators(ctx context.Context, obj *model.Repository, affiliation *model.CollaboratorAffiliation, after *string, before *string, first *int, last *int, login *string, query *string) (*model.RepositoryCollaboratorConnection, error) {
 	var zero *model.RepositoryCollaboratorConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepository) CommitComments(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int) (*model.CommitCommentConnection, error) {
+	var zero *model.CommitCommentConnection
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedRepository) ContactLinks(ctx context.Context, obj *model.Repository) ([]*model.RepositoryContactLink, error) {

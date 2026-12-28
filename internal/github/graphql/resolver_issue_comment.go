@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/render"
@@ -153,17 +154,22 @@ func (k commentViewer) authorOrWrite() bool {
 // it as GitHub would the answer is false, and where the write isn't modelled
 // for an App (a mutation closed to Apps, another actor's comment, a locked
 // conversation) it is the mutation's NOT_IMPLEMENTED
-// (docs/app-writers.md#who-wrote-it).
+// (docs/app-writers.md#who-wrote-it). A reaction asks appCanReact: an App
+// reacts to anyone's comment.
 func (ic issueCommentResolver) mayWrite(ctx context.Context, k commentViewer, mutation string, people bool) (bool, error) {
 	if !isBot(k.viewer) {
 		var author blocks.Blocker
 		switch mutation {
 		case "deleteIssueComment", "pinIssueComment", "unpinIssueComment":
 			return people, nil // a block leaves the one, and the others need a role
-		case "addReaction":
+		case addReaction:
 			author = blocks.Comment(k.c.Author)
 		}
 		return ic.r.unlessBlocked(ctx, people, k.repo, author)
+	}
+	if mutation == addReaction {
+		can, err := ic.r.appCanReact(ctx, ids.NodeInRepo(ids.IssueComment, k.c.RepoID, k.c.ID), k.repo, prdomain.OnIssueComment, !k.c.IsPull(), k.locked)
+		return can && people, err
 	}
 	err := ic.r.writeGateOf(ctx, mutation)
 	if err == nil {
@@ -243,7 +249,7 @@ func (ic issueCommentResolver) ViewerCanReact(ctx context.Context, obj *model.Is
 	if err != nil {
 		return false, err
 	}
-	return ic.mayWrite(ctx, k, "addReaction", k.viewer != "" && !k.archived && !k.locked)
+	return ic.mayWrite(ctx, k, addReaction, k.viewer != "" && !k.archived && !k.locked)
 }
 
 // canUpdate is whether the viewer may edit the comment: its author, or an

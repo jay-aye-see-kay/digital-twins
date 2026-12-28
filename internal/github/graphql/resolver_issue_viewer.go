@@ -262,6 +262,9 @@ func (ir issueResolver) ViewerCanReact(ctx context.Context, obj *model.Issue) (b
 	if err != nil {
 		return false, err
 	}
+	if isBot(viewerOf(ctx)) { // what addReaction answers an App: nothing yet on a plain issue
+		return ir.r.appCanReact(ctx, obj.ID, is.Repository, prdomain.OnIssue, true, is.Locked)
+	}
 	return ir.r.unlessBlocked(ctx, s.React(), is.Repository)
 }
 

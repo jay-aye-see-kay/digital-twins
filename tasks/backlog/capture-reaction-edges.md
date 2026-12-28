@@ -10,5 +10,5 @@ In a public repository, on an issue, a pull request, a comment of each, a review
 - A list with `content=bogus`, and with `content=` empty.
 - `reactionGroups { createdAt }` of a group with two reactions made a minute apart: the first's time or the last's? After the first is taken back?
 - `reactionGroups { viewerHasReacted reactors(first: 1) { totalCount nodes { __typename } edges { cursor reactedAt } pageInfo { hasNextPage endCursor } } }` for a group with two and for an empty one, and `reactions { viewerHasReacted }` with a `content` the viewer didn't use.
-- A reaction by the App's installation token, with `issues:write` alone and `pull_requests:write` alone, on a plain issue and on a pull request; then `Reaction.user` and `reactors` for it over GraphQL, and REST's `user`.
+- A reaction by the App's installation token, with `issues:write` alone and `pull_requests:write` alone, on a plain issue, a pull request, a conversation comment and a review comment (REST), and on a review (`addReaction`); taking back a person's; in a locked conversation; then `Reaction.user` and `reactors` for it over GraphQL, and REST's `user`.
 - With a webhook on the repository and the events feed read before and after: that a reaction sends and lists nothing.
