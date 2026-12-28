@@ -227,7 +227,7 @@ func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository,
 	}
 	job := "jobs: {a: {runs-on: x, steps: [{run: a}]}}\n"
 	var made struct{ Commit struct{ SHA string } }
-	readerDecode(t, put("deploy.yml", "name: Deploy\non: push\njobs: {ship: {runs-on: x, environment: prod, steps: [{run: ship}]}}\n"), http.StatusCreated, &made)
+	readerDecode(t, put("deploy.yml", "name: Deploy\non: push\njobs: {ship: {runs-on: {group: g}, steps: [{run: ship}]}}\n"), http.StatusCreated, &made)
 	sha := made.Commit.SHA
 
 	type listed struct {
@@ -249,12 +249,12 @@ func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository,
 		t.Fatalf("%+v", is)
 	}
 	if n := is.NotStarted[0]; n.Repo != world.RepoAPI || n.Path != ".github/workflows/deploy.yml" || n.Event != "push" || n.SHA != sha || n.Branch != "rework-routes" ||
-		n.Actor != world.Alice || n.RefusedBy != "twin" || len(n.Reasons) != 1 || !strings.HasPrefix(n.Reasons[0], "jobs.ship.environment: unplanned-environment: ") {
+		n.Actor != world.Alice || n.RefusedBy != "twin" || len(n.Reasons) != 1 || !strings.HasPrefix(n.Reasons[0], "jobs.ship.runs-on.group: unplanned-group: ") {
 		t.Errorf("%+v", n)
 	}
 	const name = ".github/workflows/deploy.yml, for push at "
 	for _, path := range []string{"/runs", "/runs?branch=rework-routes", "/runs?head_sha=" + sha, "/runs?event=push&actor=ALICE", "/workflows", "/workflows/deploy.yml", "/workflows/deploy.yml/runs"} {
-		if r := ask(http.MethodGet, repo+"/actions"+path, "", http.StatusNotImplemented); !strings.Contains(r.body, name) || !strings.Contains(r.body, "unplanned-environment") {
+		if r := ask(http.MethodGet, repo+"/actions"+path, "", http.StatusNotImplemented); !strings.Contains(r.body, name) || !strings.Contains(r.body, "unplanned-group") {
 			t.Errorf("%s: %s", path, r.body)
 		}
 	}
@@ -352,14 +352,14 @@ func TestMissingRunsAreSaid(t *testing.T) { //nolint:funlen // one commit, read 
 	for _, path := range paths() {
 		says(path, "")
 	}
-	put(".github/workflows/ci.yml", "name: CI\non: pull_request\njobs: {build: {runs-on: x, environment: prod, steps: [{run: a}]}}\n")
+	put(".github/workflows/ci.yml", "name: CI\non: pull_request\njobs: {build: {runs-on: {group: g}, steps: [{run: a}]}}\n")
 	missing := ".github/workflows/ci.yml for pull_request at " + sha + "; see GET /_twin/actions"
 	for _, path := range paths() {
 		says(path, missing)
 	}
 	says("/pulls", "")
 	for _, selection := range []string{rollup, state} {
-		if got := extensions(selection); !strings.Contains(got, `"twin":{"missing_runs":[{"repo":"acme/api","path":".github/workflows/ci.yml","event":"pull_request","sha":"`+sha+`","reasons":["jobs.build.environment: unplanned-environment: `) ||
+		if got := extensions(selection); !strings.Contains(got, `"twin":{"missing_runs":[{"repo":"acme/api","path":".github/workflows/ci.yml","event":"pull_request","sha":"`+sha+`","reasons":["jobs.build.runs-on.group: unplanned-group: `) ||
 			!strings.Contains(got, `"see":"GET /_twin/actions"`) {
 			t.Errorf("%s: %s", selection, got)
 		}

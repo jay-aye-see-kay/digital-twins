@@ -77,10 +77,30 @@ type runDeadline struct {
 // runChanged works out what comes next of a workflow run by itself, at once (next) and
 // with time (due), after an event at a moment changed it: Follow and Wake only read it.
 // It says whether the run is over.
+//
+// What a job's deployment needs comes before all else, and before the run is over: a
+// status follows the report it is of at once (actions_environment.go).
 func (cs *checkState) runChanged(id int64, at time.Time) (over bool) {
 	s := cs.suite[id]
+	over = cs.runSteps(id, at)
+	step := cs.deploying(s)
+	if step == nil {
+		return over
+	}
+	s.next, s.nextBy = step, s.by
+	if s.due.step == nil {
+		s.due = runDeadline{s.requested.Add(WorkflowRunTimeout), func(repo string) eventlog.Payload {
+			return WorkflowRunCancelRequested{Repo: repo, Run: s.run, Force: true}
+		}}
+	}
+	return false
+}
+
+// runSteps is runChanged for the run's own jobs.
+func (cs *checkState) runSteps(id int64, at time.Time) (over bool) {
+	s := cs.suite[id]
 	jobs := cs.jobs(s)
-	s.next, s.due = nil, runDeadline{}
+	s.next, s.nextBy, s.due = nil, "", runDeadline{}
 	if status, _ := s.state(jobs); status == CheckCompleted {
 		return true
 	}

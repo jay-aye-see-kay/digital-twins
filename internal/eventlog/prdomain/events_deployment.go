@@ -112,6 +112,9 @@ type DeploymentCreated struct {
 	ProductionEnvironment *bool           `json:"production_environment,omitempty"`
 	RequiredContexts      []string        `json:"required_contexts,omitzero"`
 	AutoMerge             *bool           `json:"auto_merge,omitempty"`
+	// Job is the job of a workflow run, by its check run, whose deployment this is: one
+	// that the twin makes as the job is queued (actions_environment.go), 0 for any other.
+	Job int64 `json:"job,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -171,6 +174,9 @@ type deployment struct {
 	production  bool
 	// state is its latest status's, "" with none.
 	state DeploymentStatusState
+	// job is the job of a workflow run that it is of, 0 for none, and by who made it.
+	job int64
+	by  string
 }
 
 // inactivation is an earlier deployment that a successful status makes
@@ -207,6 +213,13 @@ func (p DeploymentCreated) check(d *Domain, ev eventlog.Event) error {
 		if err := checkDeploymentPayload(p.Payload); err != nil {
 			return err
 		}
+	}
+	if p.Job != 0 {
+		// A job's is the twin's to make, whatever who asked for the run may do themselves.
+		if !d.isJobs(d.state(p.Repo), p.Job, ev) {
+			return fmt.Errorf("%w: the deployment of job %d is GitHub Actions' to make, as the job is queued", eventlog.ErrInvalid, p.Job)
+		}
+		return nil
 	}
 	a, err := d.deploymentAccess(ev, p.Repo)
 	if err != nil {
@@ -342,8 +355,11 @@ func (rs *repoState) deployment(id int64) (*deployment, error) {
 
 func (p DeploymentCreated) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
-	rs.deployments = append(rs.deployments, &deployment{id: ev.Seq, environment: p.Environment, transient: p.TransientEnvironment, production: p.Production()})
+	rs.deployments = append(rs.deployments, &deployment{id: ev.Seq, environment: p.Environment, transient: p.TransientEnvironment, production: p.Production(), job: p.Job, by: ev.Actor})
 	rs.deployedTo(p.Environment)
+	if p.Job != 0 {
+		d.deployed(rs, p.Job, ev.Seq, "", ev.At)
+	}
 }
 
 func (p DeploymentStatusCreated) check(d *Domain, ev eventlog.Event) error {
@@ -358,12 +374,31 @@ func (p DeploymentStatusCreated) check(d *Domain, ev eventlog.Event) error {
 	if p.Environment != nil && *p.Environment == "" {
 		return fmt.Errorf("%w: a deployment status's environment, when named, isn't empty", eventlog.ErrInvalid)
 	}
+	if d.isOwnStatus(p, ev) {
+		return nil
+	}
 	a, err := d.deploymentAccess(ev, p.Repo)
 	if err != nil {
 		return err
 	}
 	_, err = a.rs.deployment(p.Deployment)
 	return err
+}
+
+// isOwnStatus says a status is one the twin makes itself, whatever its actor may do: a
+// job's, as the job starts and ends, or the inactive one that a success brings on.
+func (d *Domain) isOwnStatus(p DeploymentStatusCreated, ev eventlog.Event) bool {
+	rs := d.state(p.Repo)
+	dep, err := rs.deployment(p.Deployment)
+	if err != nil {
+		return false
+	}
+	if dep.job != 0 && d.isJobs(rs, dep.job, ev) {
+		return true
+	}
+	return p.State == DeploymentInactive && slices.ContainsFunc(d.inactivating, func(in inactivation) bool {
+		return in.repo == rs && in.deployment == dep.id && fold(in.actor) == fold(ev.Actor)
+	})
 }
 
 func (p DeploymentStatusCreated) apply(d *Domain, ev eventlog.Event) {
@@ -378,6 +413,9 @@ func (p DeploymentStatusCreated) apply(d *Domain, ev eventlog.Event) {
 		rs.deployedTo(dep.environment)
 	}
 	d.inactivating = slices.DeleteFunc(d.inactivating, func(in inactivation) bool { return in.repo == rs && in.deployment == dep.id })
+	if dep.job != 0 && d.isJobs(rs, dep.job, ev) { // the twin's own, of the job: another's changes nothing of the run
+		defer d.deployed(rs, dep.job, dep.id, p.State, ev.At)
+	}
 	if !p.AutoInactivates() {
 		return
 	}
@@ -386,7 +424,13 @@ func (p DeploymentStatusCreated) apply(d *Domain, ev eventlog.Event) {
 	// ones "that had a success state" (documented).
 	for _, other := range rs.deployments {
 		if other.id < dep.id && other.environment == dep.environment && !other.transient && !other.production && other.state == DeploymentSuccess {
-			d.inactivating = append(d.inactivating, inactivation{repo: rs, deployment: other.id, actor: ev.Actor})
+			// A job's is made inactive by who made it, and not by who deployed after
+			// (observed: actions_environment.go).
+			by := ev.Actor
+			if other.job != 0 {
+				by = other.by
+			}
+			d.inactivating = append(d.inactivating, inactivation{repo: rs, deployment: other.id, actor: by})
 		}
 	}
 }
@@ -399,7 +443,11 @@ func (d *Domain) followDeployments(last eventlog.Event, skip eventlog.Skip) (eve
 			continue // deleted
 		}
 		// With the description a status has when its request names none.
-		next, ok := d.allowed(last, in.actor, DeploymentStatusCreated{Repo: in.repo.fullName, Deployment: in.deployment, State: DeploymentInactive, Description: new("")})
+		st := DeploymentStatusCreated{Repo: in.repo.fullName, Deployment: in.deployment, State: DeploymentInactive, Description: new("")}
+		if dep, err := in.repo.deployment(in.deployment); err == nil && dep.job != 0 {
+			st.LogURL = in.repo.jobPageOf(dep.job)
+		}
+		next, ok := d.allowed(last, in.actor, st)
 		if ok && !skip(last.At, next) {
 			return next, true
 		}

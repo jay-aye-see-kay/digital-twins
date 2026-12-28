@@ -74,12 +74,14 @@ type workflowFile struct {
 }
 
 type fileJob struct {
-	Env       pairs       `yaml:"env"`
-	Defaults  runDefaults `yaml:"defaults"`
-	Outputs   pairs       `yaml:"outputs"`
-	Steps     []fileStep  `yaml:"steps"`
-	Container *yaml.Node  `yaml:"container"`
-	Services  *yaml.Node  `yaml:"services"`
+	Env      pairs       `yaml:"env"`
+	Defaults runDefaults `yaml:"defaults"`
+	Outputs  pairs       `yaml:"outputs"`
+	// Environment is the job's `environment`: a name, or a map with a `url`.
+	Environment *yaml.Node `yaml:"environment"`
+	Steps       []fileStep `yaml:"steps"`
+	Container   *yaml.Node `yaml:"container"`
+	Services    *yaml.Node `yaml:"services"`
 }
 
 type fileStep struct {
@@ -127,4 +129,17 @@ func readJob(text, key string) (workflowFile, fileJob, error) {
 		}
 	}
 	return f, fileJob{}, fmt.Errorf("%w: it has no job %q", ErrFile, key)
+}
+
+// environmentURL is the `url` of the job's environment as the file has it, "" for none.
+func (j fileJob) environmentURL() string {
+	if j.Environment == nil || j.Environment.Kind != yaml.MappingNode {
+		return ""
+	}
+	for i := 0; i+1 < len(j.Environment.Content); i += 2 {
+		if j.Environment.Content[i].Value == "url" {
+			return j.Environment.Content[i+1].Value
+		}
+	}
+	return ""
 }

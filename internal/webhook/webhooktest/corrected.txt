@@ -77,3 +77,7 @@ webhook-workflow-run-in-progress.workflow_run.actor.user_view_type extra every r
 webhook-workflow-run-in-progress.workflow_run.triggering_actor.user_view_type extra every recorded account has it, and the other actions' schemas do
 webhook-workflow-run-in-progress.workflow_run.repository.owner.user_view_type extra every recorded account has it, and the other actions' schemas do
 webhook-workflow-run-in-progress.workflow_run.head_repository.owner.user_view_type extra every recorded account has it, and the other actions' schemas do
+webhook-deployment-created.workflow_run.repository.owner.user_view_type extra every recorded account has it, and the workflow_run events' schemas do
+webhook-deployment-created.workflow_run.head_repository.owner.user_view_type extra every recorded account has it, and the workflow_run events' schemas do
+webhook-deployment-status-created.workflow_run.repository.owner.user_view_type extra every recorded account has it, and the workflow_run events' schemas do
+webhook-deployment-status-created.workflow_run.head_repository.owner.user_view_type extra every recorded account has it, and the workflow_run events' schemas do

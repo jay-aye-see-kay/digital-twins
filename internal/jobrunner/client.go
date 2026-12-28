@@ -152,6 +152,9 @@ type report struct {
 	Runner     *reportedRunner   `json:"runner,omitempty"`
 	Steps      []reportedStep    `json:"steps,omitempty"`
 	Outputs    map[string]string `json:"outputs,omitempty"`
+	// EnvironmentURL is what the url of the job's environment came to, where the file's is
+	// an expression, which only the steps' outputs can settle.
+	EnvironmentURL *string `json:"environment_url,omitempty"`
 }
 
 // tell reports on a job, as GitHub Actions' bot; ok is false if the twin refuses it, with

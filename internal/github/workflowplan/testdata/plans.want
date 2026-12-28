@@ -71,11 +71,13 @@ jobs.part.strategy.matrix.exclude: job-output: the outputs of the job `setup` ar
 {"key":"test","name":"py3.14-dev on ubuntu-latest","matrix_name":"py${{ matrix.python-version }} on ${{ matrix.os }}","matrix_labels":["${{ matrix.os }}"],"matrix":{"experimental":"true","extra.flags.0":"-X","extra.flags.1":"dev","extra.tries":"16","os":"ubuntu-latest","python-version":"3.14-dev"},"labels":["ubuntu-latest"],"when":"success","continue_on_error":true,"fail_fast":false,"timeout_minutes":15,"max_parallel":4,"permissions":{"contents":"read"}}
 {"key":"report","name":"report","labels":["ubuntu-latest"],"needs":["test"],"when":"always","permissions":{"contents":"read"}}
 == release.yml on push
-jobs.approve.environment: unplanned-environment: environments aren't modelled, nor what they hold a job for
-jobs.deploy.environment: unplanned-environment: environments aren't modelled, nor what they hold a job for
+{"key":"build","name":"build","labels":["ubuntu-latest"],"when":"success"}
+{"key":"approve","name":"approve","labels":["ubuntu-latest"],"needs":["build"],"when":"success","concurrency":{"group":"ci-refs/heads/main"},"environment":{"name":"staging"}}
+{"key":"deploy","name":"deploy","labels":["ubuntu-latest"],"needs":["build","approve"],"when":"not_cancelled","timeout_minutes":60,"concurrency":{"group":"production-deploy","queue":"max"},"environment":{"name":"production","url_expr":"${{ steps.deployment.outputs.page_url }}","no_deployment":true}}
 == release.yml on pull_request
-jobs.approve.environment: unplanned-environment: environments aren't modelled, nor what they hold a job for
-jobs.deploy.environment: unplanned-environment: environments aren't modelled, nor what they hold a job for
+{"key":"build","name":"build","labels":["ubuntu-latest"],"when":"success"}
+{"key":"approve","name":"approve","labels":["ubuntu-latest"],"needs":["build"],"when":"success","concurrency":{"group":"ci-refs/pull/7/merge"},"environment":{"name":"staging"}}
+{"key":"deploy","name":"deploy","labels":["ubuntu-latest"],"needs":["build","approve"],"when":"not_cancelled","timeout_minutes":60,"concurrency":{"group":"production-deploy","queue":"max"},"environment":{"name":"production","url_expr":"${{ steps.deployment.outputs.page_url }}","no_deployment":true}}
 == services.yml on push
 jobs.container-job.runs-on: value-unknown: the twin doesn't know `vars.ARCH`
 jobs.grouped.runs-on.group: unplanned-group: a run can't be told that a job runs on a group of runners

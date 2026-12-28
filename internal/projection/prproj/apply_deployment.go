@@ -39,8 +39,14 @@ func deploymentTables() []string {
 		creator_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
 		created_at TEXT NOT NULL,
 		-- updated_at is when its latest status was made
-		updated_at TEXT NOT NULL
+		updated_at TEXT NOT NULL,
+		-- job_id is the check run of the job of a workflow run that it is of, NULL for none
+		job_id INTEGER,
+		-- latest_only says that only its latest status is shown: a job's, to an environment
+		-- that had no protection as the deployment was made
+		latest_only INTEGER NOT NULL CHECK (latest_only IN (0, 1))
 	) STRICT`,
+		`CREATE INDEX deployments_by_job ON deployments (job_id) WHERE job_id IS NOT NULL`,
 		`CREATE INDEX deployments_by_repo ON deployments (repo_id, id)`,
 		`CREATE TABLE deployment_statuses (
 		-- id is the sequence of the deployment_status_created
@@ -68,13 +74,21 @@ func applyDeploymentCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, 
 	if err != nil {
 		return err
 	}
-	if err := execOne(ctx, tx, `INSERT INTO deployments
-		(id, repo_id, sha, ref, task, original_environment, environment, description, payload, transient, production, creator_id, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		ev.Seq, repo, p.SHA, p.Ref, p.Task, p.Environment, p.Environment, p.Description, string(p.Payload), p.TransientEnvironment, p.Production(), creator, ts(ev), ts(ev)); err != nil {
+	// The environment first: a job's deployment shows its latest status alone where the
+	// environment has no protection (LatestOnly).
+	if err := deployedTo(ctx, tx, ev, repo, p.Environment); err != nil {
 		return err
 	}
-	return deployedTo(ctx, tx, ev, repo, p.Environment)
+	var job sql.NullInt64
+	if p.Job != 0 {
+		job = sql.NullInt64{Int64: p.Job, Valid: true}
+	}
+	return execOne(ctx, tx, `INSERT INTO deployments
+		(id, repo_id, sha, ref, task, original_environment, environment, description, payload, transient, production, creator_id, created_at, updated_at, job_id, latest_only)
+		SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13,
+			?13 IS NOT NULL AND en.wait_timer = 0 AND en.policy = '' AND NOT EXISTS (SELECT 1 FROM environment_reviewers r WHERE r.environment_id = en.id)
+		FROM environments en WHERE en.repo_id = ?2 AND en.name_key = ?14`,
+		ev.Seq, repo, p.SHA, p.Ref, p.Task, p.Environment, p.Description, string(p.Payload), p.TransientEnvironment, p.Production(), creator, ts(ev), job, key(p.Environment))
 }
 
 // applyDeploymentStatusCreated records a status. Its environment is the one
@@ -157,6 +171,12 @@ type Deployment struct {
 	UpdatedAt  time.Time
 	// Latest is its latest status, nil with none.
 	Latest *DeploymentStatus
+	// JobID is the check run of the job of a workflow run whose deployment it is, 0
+	// for none.
+	JobID int64
+	// LatestOnly says that only its latest status is shown: a job's, to an environment
+	// that had no protection as it was made (believed, docs/domain-deployments.md, DP17).
+	LatestOnly bool
 	// Lapsed says that DeploymentAbandonedAfter has passed, as the read sees
 	// it, since the deployment last changed.
 	Lapsed bool
@@ -249,14 +269,20 @@ func (f DeploymentFilter) conds(repoID int64) (conds []string, args []any) {
 	return conds, args
 }
 
+// statusShown is SQL for "status s is shown": any, but of a deployment that shows its
+// latest alone (LatestOnly), where it is that one.
+const statusShown = `(s.id = (SELECT max(l.id) FROM deployment_statuses l WHERE l.deployment_id = s.deployment_id)
+	OR NOT (SELECT d.latest_only FROM deployments d WHERE d.id = s.deployment_id))`
+
 const (
 	deploymentColumns = `d.id, d.repo_id, d.sha, d.ref, d.task, d.original_environment, d.environment, d.description, d.payload,
-		d.transient, d.production, d.creator_id, d.created_at, d.updated_at, ` + deploymentLapsed
+		d.transient, d.production, d.creator_id, d.created_at, d.updated_at, d.job_id, d.latest_only, ` + deploymentLapsed
 	deploymentStatusColumns = `s.id, s.deployment_id, s.state, s.description, s.environment, s.environment_url, s.log_url, s.creator_id, s.created_at`
 )
 
 type deploymentRow struct {
 	d                Deployment
+	job              sql.NullInt64
 	desc             sql.NullString
 	payload          string
 	creator          int64
@@ -266,7 +292,7 @@ type deploymentRow struct {
 func scanDeploymentRow(scan func(dest ...any) error) (deploymentRow, error) {
 	var x deploymentRow
 	err := scan(&x.d.ID, &x.d.RepoID, &x.d.SHA, &x.d.Ref, &x.d.Task, &x.d.OriginalEnvironment, &x.d.Environment, &x.desc, &x.payload,
-		&x.d.Transient, &x.d.Production, &x.creator, &x.created, &x.updated, &x.d.Lapsed)
+		&x.d.Transient, &x.d.Production, &x.creator, &x.created, &x.updated, &x.job, &x.d.LatestOnly, &x.d.Lapsed)
 	return x, scanErr(err)
 }
 
@@ -350,7 +376,7 @@ func (r *Reader) DeploymentOfStatus(ctx context.Context, v Viewer, repoID, statu
 
 func (e *env) deployment(ctx context.Context, x deploymentRow) (Deployment, error) {
 	d := x.d
-	d.Description, d.Payload = optional(x.desc), json.RawMessage(x.payload)
+	d.Description, d.Payload, d.JobID = optional(x.desc), json.RawMessage(x.payload), x.job.Int64
 	var err error
 	if d.CreatedAt, err = parseTime(x.created, "deployment created_at", d.ID); err != nil {
 		return d, err
@@ -389,7 +415,7 @@ func (r *Reader) DeploymentStatuses(ctx context.Context, v Viewer, repoID, deplo
 		return none, err
 	}
 	rows, err := projection.Paginate(ctx, e.db, projection.Spec[deploymentStatusRow]{
-		Select: deploymentStatusColumns, From: `FROM deployment_statuses s`, Where: []string{`s.deployment_id = ?`}, Args: []any{deployment},
+		Select: deploymentStatusColumns, From: `FROM deployment_statuses s`, Where: []string{`s.deployment_id = ?`, statusShown}, Args: []any{deployment},
 		Key: `s.created_at`, ID: `s.id`, CheckKey: isTimestamp, Descending: newest, Page: page, Scan: scanDeploymentStatusRow,
 	})
 	if err != nil {
@@ -415,7 +441,7 @@ func (r *Reader) DeploymentStatus(ctx context.Context, v Viewer, repoID, deploym
 		return DeploymentStatus{}, err
 	}
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (deploymentStatusRow, error) { return scanDeploymentStatusRow(rows.Scan) },
-		`SELECT `+deploymentStatusColumns+` FROM deployment_statuses s WHERE s.deployment_id = ? AND s.id = ?`, deployment, id)
+		`SELECT `+deploymentStatusColumns+` FROM deployment_statuses s WHERE s.deployment_id = ? AND s.id = ? AND `+statusShown, deployment, id)
 	if err != nil {
 		return DeploymentStatus{}, err
 	}

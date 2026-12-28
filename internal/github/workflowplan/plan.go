@@ -58,6 +58,19 @@ type Job struct {
 	// Permissions are its token's, by the App permissions' names: the job's, else the
 	// workflow's, nil if neither says.
 	Permissions map[string]string `json:"permissions,omitzero"`
+	// Environment is what the job deploys to, nil for none.
+	Environment *Environment `json:"environment,omitempty"`
+}
+
+// Environment is a job's `environment`, worked out.
+type Environment struct {
+	Name string `json:"name"`
+	// URL is the file's, where it is no expression, and URLExpr one that is, as the file
+	// has it: it may read what the job's steps say, which only its runner knows.
+	URL     string `json:"url,omitempty"`
+	URLExpr string `json:"url_expr,omitempty"`
+	// NoDeployment is `deployment: false`: the job makes no deployment.
+	NoDeployment bool `json:"no_deployment,omitempty"`
 }
 
 // Of plans a run of a workflow, or gives every reason it can't, never both. If an
@@ -268,9 +281,6 @@ func (p *planner) plannable(at string, j workflowfile.Job) bool {
 	if j.Call != nil {
 		p.refuse(at+".uses", Refusal{Reason: CallUnplanned, Detail: "the jobs of a workflow that a job calls aren't planned"})
 	}
-	if j.Environment != nil {
-		p.refuse(at+".environment", Refusal{Reason: EnvironmentUnplanned, Detail: "environments aren't modelled, nor what they hold a job for"})
-	}
 	return len(p.refusals) == before
 }
 
@@ -363,7 +373,30 @@ func (p *planner) one(at string, j workflowfile.Job, job Job, e *evaluator, valu
 	job.TimeoutMinutes, okTimeout = p.count(at+".timeout-minutes", j.Timeout, e)
 	group, okGroup := p.concurrency(at+".concurrency", j.Concurrency, e)
 	job.Concurrency = group
-	return job, ok && okLabels && okFlag && okTimeout && okGroup
+	env, okEnv := p.environment(at+".environment", j.Environment, e)
+	job.Environment = env
+	return job, ok && okLabels && okFlag && okTimeout && okGroup && okEnv
+}
+
+// environment works out what a job deploys to, nil for none.
+func (p *planner) environment(at string, env *workflowfile.Environment, e *evaluator) (*Environment, bool) {
+	if env == nil {
+		return nil, true
+	}
+	name, ok := p.text(at+".name", env.Name, e)
+	deploys, okFlag := p.flag(at+".deployment", env.Deployment, e)
+	switch {
+	case !ok || !okFlag:
+		return nil, false
+	case strings.TrimSpace(name) == "":
+		p.refuse(at+".name", Refusal{Reason: ValueUnusable, Detail: "it comes to an empty name"})
+		return nil, false
+	}
+	out := &Environment{Name: name, URL: env.URL, NoDeployment: !deploys}
+	if strings.Contains(env.URL, "${{") {
+		out.URL, out.URLExpr = "", env.URL
+	}
+	return out, true
 }
 
 // maxName is how long the name that GitHub gives a matrix's job may be (believed, A40).

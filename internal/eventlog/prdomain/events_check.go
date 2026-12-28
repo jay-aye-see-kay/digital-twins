@@ -263,6 +263,11 @@ type CheckRunUpdated struct {
 	// Artifacts are what a GitHub Actions job left since its last report
 	// (events_actions_artifact.go): these are added to what it left before.
 	Artifacts []JobArtifact `json:"artifacts,omitempty"`
+	// EnvironmentURL is what the url of a GitHub Actions job's environment came to, where
+	// the file's is an expression: its runner says so, by the report that ends the job at
+	// the latest, and the job's deployment statuses have it from then on
+	// (actions_environment.go).
+	EnvironmentURL *string `json:"environment_url,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -308,6 +313,12 @@ type checkRun struct {
 	copied, unexpanded bool
 	outputs            map[string]string
 	ended              int64
+	// deployment is the deployment of a job that deploys to an environment, 0 until it is
+	// made, and deployed the state of the last status the twin gave it (actions_environment.go).
+	deployment int64
+	deployed   DeploymentStatusState
+	// environmentURL is what its runner said its environment's url came to, "" for nothing.
+	environmentURL string
 }
 
 // suiteKey is an App's suite for a commit: one per App per head SHA.
@@ -666,6 +677,9 @@ func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
 		cs.names[nameKey{run.suite, run.name}]--
 		run.name = *p.Name
 		cs.names[nameKey{run.suite, run.name}]++
+	}
+	if p.EnvironmentURL != nil {
+		run.environmentURL = *p.EnvironmentURL
 	}
 	switch {
 	case p.Conclusion != "" && run.job != 0:

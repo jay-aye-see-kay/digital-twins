@@ -121,6 +121,13 @@ func (r *Runner) runJob(ctx context.Context, id int64) (took bool, err error) {
 	conclusion, outputs := j.run(ctx)
 	unwatch()
 	end := report{Repo: h.Repository, Run: id, Conclusion: conclusion, Outputs: outputs}
+	// The url of its environment, where that is an expression and comes to something: the
+	// twin gives it to the job's deployment (docs/domain-deployments.md#a-jobs-environment).
+	if expr := j.job.environmentURL(); strings.Contains(expr, "${{") {
+		if url, why := j.scope(nil).Text(expr); why == nil && url != "" {
+			end.EnvironmentURL = &url
+		}
+	}
 	for i, s := range j.ran {
 		step := reportedStep{Name: s.name, Number: i + 1, Status: completed, Conclusion: s.conclusion}
 		if s.conclusion != skipped {
