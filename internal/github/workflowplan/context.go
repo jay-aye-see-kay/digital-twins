@@ -16,8 +16,16 @@ type Context struct {
 	GitHub map[string]Value
 	// Inputs is `inputs`: Map() for a run that wasn't dispatched or called, which has none.
 	Inputs Value
-	// Vars is `vars`: the configuration variables of the repository and its organisation.
+	// Vars is `vars`: the configuration variables of the repository and its organisation,
+	// as Vars gives them.
 	Vars Value
+}
+
+// Vars is the `vars` context of the variables given, by name and value: one that isn't
+// set is an empty text (documented: "If a configuration variable has not been set, the
+// return value of a context referencing the variable will be an empty string").
+func Vars(variables ...Field) Value {
+	return MapOr(Text(""), variables...)
 }
 
 // The contexts, as the page names them.

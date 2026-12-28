@@ -97,6 +97,14 @@ func Map(fields ...Field) Value {
 // Part is a map that may have more properties than those given: any other isn't known.
 func Part(fields ...Field) Value { return partOf(Value{}, fields) }
 
+// MapOr is a map, whole, whose property that isn't there is other and not null: `vars`,
+// where "the return value of a context referencing the variable will be an empty string".
+func MapOr(other Value, fields ...Field) Value {
+	v := Map(fields...)
+	v.object.rest, v.object.open = &other, v.object.open || other.open()
+	return v
+}
+
 // partOf is a map whose other properties are rest.
 func partOf(rest Value, fields []Field) Value {
 	v := Map(fields...)

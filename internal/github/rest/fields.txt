@@ -359,6 +359,21 @@ concurrency-group-run-list.concurrency_groups.group_members: run_id run_name run
 # What a job's token may do by default (card 325).
 actions-get-default-workflow-permissions: default_workflow_permissions can_approve_pull_request_reviews
 
+# Configuration variables (card 379, docs/actions-config.md#variables).
+actions-variable: name value created_at updated_at
+organization-actions-variable: name value created_at updated_at visibility selected_repositories_url
+
+# Whether Actions is on (card 382, docs/actions-config.md#whether-actions-is-on).
+# selected_actions_url is of a policy the twin doesn't model, and isn't served.
+actions-repository-permissions: enabled allowed_actions sha_pinning_required
+actions-organization-permissions: enabled_repositories selected_repositories_url allowed_actions sha_pinning_required
+
+# Secrets (card 381, docs/actions-config.md#secrets): never a value. A public key's id,
+# url, title and created_at are in no example of these operations, and aren't served.
+actions-public-key: key_id key
+actions-secret: name created_at updated_at
+organization-actions-secret: name created_at updated_at visibility selected_repositories_url
+
 # Artifacts (card 331, docs/actions.md#artifacts).
 artifact: id node_id name size_in_bytes url archive_download_url expired created_at expires_at updated_at digest workflow_run
 artifact.workflow_run: id repository_id head_repository_id head_branch head_sha

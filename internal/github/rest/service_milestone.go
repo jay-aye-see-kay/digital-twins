@@ -179,7 +179,7 @@ func createdDue(t time.Time) time.Time {
 // milestoneTaken is GitHub's 422 for a title the repository has (captured:
 // 273).
 func (x *exchange) milestoneTaken() error {
-	return x.validationFailed(msgValidationFailed, fieldError{Resource: resourceMilestone, Code: codeAlreadyExists, Field: "title"})
+	return x.validationFailed(msgValidationFailed, fieldError{Resource: resourceMilestone, Code: codeAlreadyExists, Field: fieldTitle})
 }
 
 // IssuesCreateMilestone is POST /repos/{owner}/{repo}/milestones: someone
@@ -296,3 +296,6 @@ func (s *service) IssuesDeleteMilestone(ctx context.Context, params oas.IssuesDe
 	}
 	return &oas.IssuesDeleteMilestoneNoContent{}, nil
 }
+
+// fieldTitle is the field of a milestone that its name is.
+const fieldTitle = "title"
