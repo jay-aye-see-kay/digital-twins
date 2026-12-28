@@ -862,6 +862,10 @@ func actionsConfigCases() []bumpCase {
 		{name: "and no more", typ: "actions_secret_repository_removed", event: fixed(`{"actor":"owen","type":"actions_secret_repository_removed","payload":{"org":"acme","name":"NPM_TOKEN","repo":"acme/api"}}`), want: nothing},
 		{name: "for another", typ: "actions_secret_repositories_set", event: fixed(`{"actor":"owen","type":"actions_secret_repositories_set","payload":{"org":"acme","name":"NPM_TOKEN","repositories":["acme/api"]}}`), want: nothing},
 		{name: "and deleted", typ: "actions_secret_deleted", event: fixed(`{"actor":"owen","type":"actions_secret_deleted","payload":{"org":"acme","name":"NPM_TOKEN"}}`), want: nothing},
+		{name: "Actions for selected repositories", typ: "actions_permissions_set", event: fixed(`{"actor":"owen","type":"actions_permissions_set","payload":{"org":"acme","enabled_repositories":"selected"}}`), want: nothing},
+		{name: "for one", typ: "actions_repository_enabled", event: fixed(`{"actor":"owen","type":"actions_repository_enabled","payload":{"org":"acme","repo":"acme/api"}}`), want: nothing},
+		{name: "and not for it", typ: "actions_repository_disabled", event: fixed(`{"actor":"owen","type":"actions_repository_disabled","payload":{"org":"acme","repo":"acme/api"}}`), want: nothing},
+		{name: "and for all again", typ: "actions_permissions_set", event: fixed(`{"actor":"owen","type":"actions_permissions_set","payload":{"org":"acme","enabled_repositories":"all"}}`), want: nothing},
 	}
 }
 

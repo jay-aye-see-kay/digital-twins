@@ -1556,6 +1556,101 @@ func (s *Server) handleActionsDeleteWorkflowRunLogsRequest(args [3]string, argsE
 	}
 }
 
+// handleActionsDisableSelectedRepositoryGithubActionsOrganizationRequest handles actions/disable-selected-repository-github-actions-organization operation.
+//
+// Removes a repository from the list of selected repositories that are enabled for GitHub Actions in
+// an organization. To use this endpoint, the organization permission policy for `enabled_repositories`
+// must be configured to `selected`. For more information, see
+// "[Set GitHub Actions permissions for an organization]."
+//
+// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+//
+// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+//
+// DELETE /orgs/{org}/actions/permissions/repositories/{repository_id}
+func (s *Server) handleActionsDisableSelectedRepositoryGithubActionsOrganizationRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsDisableSelectedRepositoryGithubActionsOrganizationOperation,
+			ID:   "actions/disable-selected-repository-github-actions-organization",
+		}
+	)
+	params, err := decodeActionsDisableSelectedRepositoryGithubActionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsDisableSelectedRepositoryGithubActionsOrganizationNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsDisableSelectedRepositoryGithubActionsOrganizationOperation,
+			OperationSummary: "Disable a selected repository for GitHub Actions in an organization",
+			OperationID:      "actions/disable-selected-repository-github-actions-organization",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "repository_id",
+					In:   "path",
+				}: params.RepositoryID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsDisableSelectedRepositoryGithubActionsOrganizationParams
+			Response = *ActionsDisableSelectedRepositoryGithubActionsOrganizationNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsDisableSelectedRepositoryGithubActionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsDisableSelectedRepositoryGithubActionsOrganization(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsDisableSelectedRepositoryGithubActionsOrganization(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsDisableSelectedRepositoryGithubActionsOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsDisableWorkflowRequest handles actions/disable-workflow operation.
 //
 // Disables a workflow and sets the `state` of the workflow to `disabled_manually`. You can replace
@@ -2158,6 +2253,101 @@ func (s *Server) handleActionsDownloadWorkflowRunLogsRequest(args [3]string, arg
 	}
 }
 
+// handleActionsEnableSelectedRepositoryGithubActionsOrganizationRequest handles actions/enable-selected-repository-github-actions-organization operation.
+//
+// Adds a repository to the list of selected repositories that are enabled for GitHub Actions in an
+// organization. To use this endpoint, the organization permission policy for `enabled_repositories`
+// must be must be configured to `selected`. For more information, see
+// "[Set GitHub Actions permissions for an organization]."
+//
+// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+//
+// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+//
+// PUT /orgs/{org}/actions/permissions/repositories/{repository_id}
+func (s *Server) handleActionsEnableSelectedRepositoryGithubActionsOrganizationRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsEnableSelectedRepositoryGithubActionsOrganizationOperation,
+			ID:   "actions/enable-selected-repository-github-actions-organization",
+		}
+	)
+	params, err := decodeActionsEnableSelectedRepositoryGithubActionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsEnableSelectedRepositoryGithubActionsOrganizationNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsEnableSelectedRepositoryGithubActionsOrganizationOperation,
+			OperationSummary: "Enable a selected repository for GitHub Actions in an organization",
+			OperationID:      "actions/enable-selected-repository-github-actions-organization",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "repository_id",
+					In:   "path",
+				}: params.RepositoryID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsEnableSelectedRepositoryGithubActionsOrganizationParams
+			Response = *ActionsEnableSelectedRepositoryGithubActionsOrganizationNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsEnableSelectedRepositoryGithubActionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsEnableSelectedRepositoryGithubActionsOrganization(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsEnableSelectedRepositoryGithubActionsOrganization(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsEnableSelectedRepositoryGithubActionsOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsEnableWorkflowRequest handles actions/enable-workflow operation.
 //
 // Enables a workflow and sets the `state` of the workflow to `active`. You can replace `workflow_id`
@@ -2739,6 +2929,184 @@ func (s *Server) handleActionsGetGithubActionsDefaultWorkflowPermissionsReposito
 	}
 
 	if err := encodeActionsGetGithubActionsDefaultWorkflowPermissionsRepositoryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsGetGithubActionsPermissionsOrganizationRequest handles actions/get-github-actions-permissions-organization operation.
+//
+// Gets the GitHub Actions permissions policy for repositories and allowed actions and reusable
+// workflows in an organization.
+//
+// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+//
+// GET /orgs/{org}/actions/permissions
+func (s *Server) handleActionsGetGithubActionsPermissionsOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetGithubActionsPermissionsOrganizationOperation,
+			ID:   "actions/get-github-actions-permissions-organization",
+		}
+	)
+	params, err := decodeActionsGetGithubActionsPermissionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsOrganizationPermissions
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetGithubActionsPermissionsOrganizationOperation,
+			OperationSummary: "Get GitHub Actions permissions for an organization",
+			OperationID:      "actions/get-github-actions-permissions-organization",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetGithubActionsPermissionsOrganizationParams
+			Response = *ActionsOrganizationPermissions
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetGithubActionsPermissionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetGithubActionsPermissionsOrganization(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetGithubActionsPermissionsOrganization(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetGithubActionsPermissionsOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsGetGithubActionsPermissionsRepositoryRequest handles actions/get-github-actions-permissions-repository operation.
+//
+// Gets the GitHub Actions permissions policy for a repository, including whether GitHub Actions is
+// enabled and the actions and reusable workflows allowed to run in the repository.
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/permissions
+func (s *Server) handleActionsGetGithubActionsPermissionsRepositoryRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetGithubActionsPermissionsRepositoryOperation,
+			ID:   "actions/get-github-actions-permissions-repository",
+		}
+	)
+	params, err := decodeActionsGetGithubActionsPermissionsRepositoryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsRepositoryPermissions
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetGithubActionsPermissionsRepositoryOperation,
+			OperationSummary: "Get GitHub Actions permissions for a repository",
+			OperationID:      "actions/get-github-actions-permissions-repository",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetGithubActionsPermissionsRepositoryParams
+			Response = *ActionsRepositoryPermissions
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetGithubActionsPermissionsRepositoryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetGithubActionsPermissionsRepository(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetGithubActionsPermissionsRepository(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetGithubActionsPermissionsRepositoryResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -5171,6 +5539,105 @@ func (s *Server) handleActionsListSelectedReposForOrgVariableRequest(args [2]str
 	}
 }
 
+// handleActionsListSelectedRepositoriesEnabledGithubActionsOrganizationRequest handles actions/list-selected-repositories-enabled-github-actions-organization operation.
+//
+// Lists the selected repositories that are enabled for GitHub Actions in an organization. To use this
+// endpoint, the organization permission policy for `enabled_repositories` must be configured to
+// `selected`. For more information, see "[Set GitHub Actions permissions for an organization]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint.
+//
+// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+//
+// GET /orgs/{org}/actions/permissions/repositories
+func (s *Server) handleActionsListSelectedRepositoriesEnabledGithubActionsOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOperation,
+			ID:   "actions/list-selected-repositories-enabled-github-actions-organization",
+		}
+	)
+	params, err := decodeActionsListSelectedRepositoriesEnabledGithubActionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOperation,
+			OperationSummary: "List selected repositories enabled for GitHub Actions in an organization",
+			OperationID:      "actions/list-selected-repositories-enabled-github-actions-organization",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationParams
+			Response = *ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListSelectedRepositoriesEnabledGithubActionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListSelectedRepositoriesEnabledGithubActionsOrganization(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListSelectedRepositoriesEnabledGithubActionsOrganization(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListSelectedRepositoriesEnabledGithubActionsOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsListWorkflowRunArtifactsRequest handles actions/list-workflow-run-artifacts operation.
 //
 // Lists artifacts for a workflow run.
@@ -6311,6 +6778,215 @@ func (s *Server) handleActionsSetGithubActionsDefaultWorkflowPermissionsReposito
 	}
 }
 
+// handleActionsSetGithubActionsPermissionsOrganizationRequest handles actions/set-github-actions-permissions-organization operation.
+//
+// Sets the GitHub Actions permissions policy for repositories and allowed actions and reusable
+// workflows in an organization.
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint.
+//
+// PUT /orgs/{org}/actions/permissions
+func (s *Server) handleActionsSetGithubActionsPermissionsOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsSetGithubActionsPermissionsOrganizationOperation,
+			ID:   "actions/set-github-actions-permissions-organization",
+		}
+	)
+	params, err := decodeActionsSetGithubActionsPermissionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsSetGithubActionsPermissionsOrganizationRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *ActionsSetGithubActionsPermissionsOrganizationNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsSetGithubActionsPermissionsOrganizationOperation,
+			OperationSummary: "Set GitHub Actions permissions for an organization",
+			OperationID:      "actions/set-github-actions-permissions-organization",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsSetGithubActionsPermissionsOrganizationReq
+			Params   = ActionsSetGithubActionsPermissionsOrganizationParams
+			Response = *ActionsSetGithubActionsPermissionsOrganizationNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsSetGithubActionsPermissionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsSetGithubActionsPermissionsOrganization(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsSetGithubActionsPermissionsOrganization(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsSetGithubActionsPermissionsOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsSetGithubActionsPermissionsRepositoryRequest handles actions/set-github-actions-permissions-repository operation.
+//
+// Sets the GitHub Actions permissions policy for enabling GitHub Actions and allowed actions and
+// reusable workflows in the repository.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/actions/permissions
+func (s *Server) handleActionsSetGithubActionsPermissionsRepositoryRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsSetGithubActionsPermissionsRepositoryOperation,
+			ID:   "actions/set-github-actions-permissions-repository",
+		}
+	)
+	params, err := decodeActionsSetGithubActionsPermissionsRepositoryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsSetGithubActionsPermissionsRepositoryRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *ActionsSetGithubActionsPermissionsRepositoryNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsSetGithubActionsPermissionsRepositoryOperation,
+			OperationSummary: "Set GitHub Actions permissions for a repository",
+			OperationID:      "actions/set-github-actions-permissions-repository",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsSetGithubActionsPermissionsRepositoryReq
+			Params   = ActionsSetGithubActionsPermissionsRepositoryParams
+			Response = *ActionsSetGithubActionsPermissionsRepositoryNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsSetGithubActionsPermissionsRepositoryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsSetGithubActionsPermissionsRepository(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsSetGithubActionsPermissionsRepository(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsSetGithubActionsPermissionsRepositoryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsSetSelectedReposForOrgSecretRequest handles actions/set-selected-repos-for-org-secret operation.
 //
 // Replaces all repositories for an organization secret when the `visibility` for repository access is
@@ -6526,6 +7202,113 @@ func (s *Server) handleActionsSetSelectedReposForOrgVariableRequest(args [2]stri
 	}
 
 	if err := encodeActionsSetSelectedReposForOrgVariableResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationRequest handles actions/set-selected-repositories-enabled-github-actions-organization operation.
+//
+// Replaces the list of selected repositories that are enabled for GitHub Actions in an organization.
+// To use this endpoint, the organization permission policy for `enabled_repositories` must be
+// configured to `selected`. For more information, see
+// "[Set GitHub Actions permissions for an organization]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint.
+//
+// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+//
+// PUT /orgs/{org}/actions/permissions/repositories
+func (s *Server) handleActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationOperation,
+			ID:   "actions/set-selected-repositories-enabled-github-actions-organization",
+		}
+	)
+	params, err := decodeActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationOperation,
+			OperationSummary: "Set selected repositories enabled for GitHub Actions in an organization",
+			OperationID:      "actions/set-selected-repositories-enabled-github-actions-organization",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationReq
+			Params   = ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationParams
+			Response = *ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsSetSelectedRepositoriesEnabledGithubActionsOrganization(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsSetSelectedRepositoriesEnabledGithubActionsOrganization(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

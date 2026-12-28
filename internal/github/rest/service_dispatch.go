@@ -35,6 +35,9 @@ func (s *service) ActionsCreateWorkflowDispatch(ctx context.Context, req jx.Raw,
 	if err != nil {
 		return nil, err
 	}
+	if err := s.actionsOn(ctx, x, r); err != nil {
+		return nil, err
+	}
 	w, err := s.workflow(ctx, x, v, r, p.WorkflowID)
 	switch {
 	case err != nil:

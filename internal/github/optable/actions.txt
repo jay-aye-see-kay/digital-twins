@@ -123,3 +123,15 @@ actions/list-selected-repos-for-org-secret   | admin:org | - | organization_secr
 actions/set-selected-repos-for-org-secret    | admin:org | - | organization_secrets=write | allowed | actions_secret_repositories_set
 actions/add-selected-repo-to-org-secret      | admin:org | - | organization_secrets=write | allowed | actions_secret_repository_added
 actions/remove-selected-repo-from-org-secret | admin:org | - | organization_secrets=write | allowed | actions_secret_repository_removed
+
+# Whether Actions is on (card 382, docs/actions-config.md#whether-actions-is-on). Scopes
+# and permissions: each operation's page, and "Permissions required for GitHub Apps",
+# "Administration" of a repository and of an organisation (documented, read 2026-12-28).
+actions/get-github-actions-permissions-repository   | repo      | - | administration=read
+actions/set-github-actions-permissions-repository   | repo      | - | administration=write              | allowed | actions_permissions_set
+actions/get-github-actions-permissions-organization | admin:org | - | organization_administration=read
+actions/set-github-actions-permissions-organization | admin:org | - | organization_administration=write | allowed | actions_permissions_set
+actions/list-selected-repositories-enabled-github-actions-organization   | admin:org | - | organization_administration=read
+actions/set-selected-repositories-enabled-github-actions-organization    | admin:org | - | organization_administration=write | allowed | actions_permissions_set
+actions/enable-selected-repository-github-actions-organization           | admin:org | - | organization_administration=write | allowed | actions_repository_enabled
+actions/disable-selected-repository-github-actions-organization          | admin:org | - | organization_administration=write | allowed | actions_repository_disabled

@@ -76,6 +76,10 @@ actions_secret_deleted                    | safe | no gate | no size | no rules 
 actions_secret_repositories_set           | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 actions_secret_repository_added           | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 actions_secret_repository_removed         | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+# Card 382: whether Actions is on, for a repository and by its organisation's policy.
+actions_permissions_set                   | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_repository_enabled                | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_repository_disabled               | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 token_issued                              | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 token_revoked                             | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 user_two_factor_set                       | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it

@@ -363,6 +363,11 @@ actions-get-default-workflow-permissions: default_workflow_permissions can_appro
 actions-variable: name value created_at updated_at
 organization-actions-variable: name value created_at updated_at visibility selected_repositories_url
 
+# Whether Actions is on (card 382, docs/actions-config.md#whether-actions-is-on).
+# selected_actions_url is of a policy the twin doesn't model, and isn't served.
+actions-repository-permissions: enabled allowed_actions sha_pinning_required
+actions-organization-permissions: enabled_repositories selected_repositories_url allowed_actions sha_pinning_required
+
 # Secrets (card 381, docs/actions-config.md#secrets): never a value. A public key's id,
 # url, title and created_at are in no example of these operations, and aren't served.
 actions-public-key: key_id key

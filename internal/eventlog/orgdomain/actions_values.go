@@ -306,6 +306,7 @@ func (d *Domain) forgetSelected(r *repo) {
 		return
 	}
 	o := d.orgs[fold(r.owner)]
+	delete(o.actionsSelected, r.id)
 	for _, values := range []actionsValues{o.variables, o.secrets} {
 		for _, v := range values {
 			delete(v.selected, r.id)

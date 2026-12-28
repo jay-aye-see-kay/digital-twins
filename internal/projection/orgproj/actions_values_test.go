@@ -11,7 +11,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
-// actionsValueSteps are story's variables and secrets of Actions (cards 379 and 381): a repository's, and an
+// actionsValueSteps are story's variables and secrets of Actions, and whether it is on (cards
+// 379, 381 and 382): a repository's, and an
 // organisation's of each visibility, selected for one repository and then another, renamed,
 // and deleted.
 func actionsValueSteps() []step {
@@ -42,6 +43,14 @@ func actionsValueSteps() []step {
 		{"alice", orgdomain.ActionsSecretSet{Org: "acme", Name: "NPM_TOKEN", Value: "npm_3", Visibility: orgdomain.ActionsVisibilityPrivate}},
 		{"alice", orgdomain.ActionsSecretDeleted{Repo: "acme/api", Name: "deploy_key"}},
 		{"alice", orgdomain.ActionsSecretDeleted{Org: "acme", Name: "NPM_TOKEN"}},
+		{"alice", orgdomain.ActionsPermissionsSet{Repo: "acme/api", Enabled: new(false)}},
+		{"alice", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: orgdomain.ActionsReposSelected, SelectedRepositories: []string{"acme/web"}}},
+		{"alice", orgdomain.ActionsRepositoryEnabled{Org: "acme", Repo: "acme/api"}},
+		{"alice", orgdomain.ActionsPermissionsSet{Repo: "acme/api", Enabled: new(true)}},
+		{"alice", orgdomain.ActionsRepositoryDisabled{Org: "acme", Repo: "acme/web"}},
+		{"alice", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: orgdomain.ActionsReposNone}},
+		{"alice", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: orgdomain.ActionsReposSelected}},
+		{"alice", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: orgdomain.ActionsReposAll}},
 	}
 }
 
@@ -49,12 +58,12 @@ func actionsValueSteps() []step {
 // the same by the domain's index and by the projection, after every event of the story:
 // the visibilities, the Free plan, a repository's own before its organisation's, and
 // repositories that come and go.
-func TestActionsValuesAgreeWithOrgdomain(t *testing.T) {
+func TestActionsValuesAgreeWithOrgdomain(t *testing.T) { //nolint:gocognit // three things of each repository after each event
 	t.Parallel()
 	ctx := context.Background()
 	w := newWorld(t, time.Second)
 	rd := orgproj.NewReader(w.proj)
-	seen := 0
+	seen, off := 0, 0
 	for i, s := range slices.Concat(baseSteps(), story()) {
 		w.do(s.actor, s.p)
 		repos, err := projection.QueryAll(ctx, w.db(ctx), str, `SELECT o.login || '/' || r.name FROM repos r JOIN actors o ON o.id = r.owner_id`)
@@ -87,7 +96,20 @@ func TestActionsValuesAgreeWithOrgdomain(t *testing.T) {
 				t.Fatalf("step %d (%T): %s has the secrets %v by the projection, %v by the domain", i+1, s.p, repo, secrets, want)
 			}
 			seen += len(secrets)
+			on, err := rd.ActionsPermissions(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := w.org.ActionsEnabled(repo); on.Enabled != want {
+				t.Fatalf("step %d (%T): Actions is on in %s: %t by the projection, %t by the domain", i+1, s.p, repo, on.Enabled, want)
+			}
+			if !on.Enabled {
+				off++
+			}
 		}
+	}
+	if off < 8 {
+		t.Errorf("Actions was off %d times in the story: too few to tell the two apart", off)
 	}
 	if seen < 40 {
 		t.Errorf("the story gave its repositories %d variables in all: too few to tell the two apart", seen)

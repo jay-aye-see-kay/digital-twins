@@ -1,6 +1,6 @@
 # Actions configuration
 
-> What a backend, `gh` and Terraform read and write of GitHub Actions' configuration on the GitHub twin: configuration variables, the `vars` context that workflows read them by, and secrets, sealed for a key of the twin's. Nothing of it is captured: each rule says what it rests on.
+> What a backend, `gh` and Terraform read and write of GitHub Actions' configuration on the GitHub twin: configuration variables, the `vars` context that workflows read them by, secrets, sealed for a key of the twin's, and whether Actions is on. Nothing of it is captured: each rule says what it rests on.
 
 It is beside [GitHub Actions](actions.md), which has runs, jobs and workflow files, and uses its labels: **D** for GitHub's pinned descriptions, **P** for a page of its documentation, read on the day [the sources](#sources) give, **believed** for what is inferred, **remembered** for words from memory, and **(twin)** for the twin's own choice ([how sure a rule is](labels.md)). An open question is **V*n***, [at the end](#open-questions). GraphQL has none of this (D).
 
@@ -93,6 +93,34 @@ They are [variables](#variables) in their names, their upper case, the 48 KB, th
 
 **In a seed**, beside `actions_secret_set` (with `visibility` and `selected_repositories` for an organisation's): `actions_secret_deleted`, `actions_secret_repositories_set`, `actions_secret_repository_added` and `_removed`.
 
+## Whether Actions is on
+
+Built: a repository's switch and its organisation's policy, eight operations over REST in both versions ([`service_actions_enabled.go`](../internal/github/rest/service_actions_enabled.go), [`events_actions_permissions.go`](../internal/eventlog/orgdomain/events_actions_permissions.go)): `GET` and `PUT` of `/repos/{owner}/{repo}/actions/permissions` and of `/orgs/{org}/actions/permissions`, and the organisation's selected repositories, listed, set, and one enabled or disabled. [The default workflow permissions](actions.md#job-tokens) were built before.
+
+| Rule | How sure |
+| --- | --- |
+| Actions is on everywhere until somebody says otherwise | P ("By default, GitHub Actions is enabled on all repositories and organizations") |
+| **Where it is off, no workflow runs**: the twin starts none there, for a push, a pull request, a schedule or any other event, and lists none as [missing](actions.md#a-run-that-isnt-started) | P ("When you disable GitHub Actions, no workflows run in your repository") |
+| A run that goes on as it is turned off goes on | Believed (V15) |
+| An organisation has it on for `all` its repositories, `none`, or `selected` ones | D |
+| A repository's `enabled` is false where its organisation's policy has it off, whatever its own switch says | Believed: D's "Whether GitHub Actions is enabled on the repository" |
+| Turning it on in such a repository is refused by name | P ("If a policy is disabled for an organization, it cannot be enabled for a repository"); the answer isn't said (V15) |
+| The selected repositories are kept while the policy is another, and can be read and changed only while it is `selected`: else by name | P ("must be configured to `selected`"); the answer isn't said (V15) |
+| A [dispatch](actions.md#dispatches) of a workflow where Actions is off is refused by name | The page names `HTTP 422: Actions has been disabled for this user` for an account that GitHub disabled, and nothing for the setting (V15) |
+| An event of one's own (`repository_dispatch`) is taken, and starts nothing | Believed |
+| A run that [a harness tells](actions.md#causes) is taken either way | (twin), as with [the switch](actions.md#the-switch) off |
+| No webhook tells of any of it | D |
+
+**Who.** A repository's: who administers it, with `repo`, and an App with `administration` (P). An organisation's: an owner, with `admin:org`, and an App with `organization_administration` (P). The refusals are those of [the default workflow permissions](actions.md#job-tokens).
+
+**The twin's own [switch](actions.md#the-switch)** is the harness's, and says whether the twin plays GitHub's part of starting runs. This is GitHub's setting, which a consumer writes. A run starts where both are on.
+
+### Which actions may be used
+
+**Not modelled, and said so**: `allowed_actions` is `all` and `sha_pinning_required` false, always, and a `PUT` that asks for anything else is refused by name. GitHub fails a run whose workflow uses an action that the policy doesn't allow. The twin runs no action, and [the runner beside it](actions-runner.md) only its own stand-ins, so a policy that was stored would decide nothing: a consumer that set `selected` would read it back and believe its workflows held to it.
+
+Not built for the same reason, and answered "not implemented" as any operation without a row: the selected actions (`…/permissions/selected-actions`, four operations), the access of other repositories' workflows (`…/permissions/access`, two), a private repository's fork settings (`…/fork-pr-workflows-private-repos`, four) and where self-hosted runners may be used (six).
+
 ## What a job has
 
 For whoever [hands a job to a runner](actions.md#handing-a-job-to-a-runner), the domain says what a repository's workflows have, its organisation's under its own, by name: `orgdomain.Domain.ActionsVariables` and `ActionsSecrets`, and the projection the same (`orgproj.Reader.ActionsFor`), held together by a test after every event of a story.
@@ -126,10 +154,12 @@ Until one is settled, the last column holds. [The capture](../tasks/backlog/capt
 | V12 | Is an empty secret taken? | Refused by name |
 | V13 | Does an organisation's `PUT` with `selected` and no `selected_repository_ids` keep the repositories, or select none? | It keeps them |
 | V14 | What does `GET …/secrets/{name}/repositories` answer for one that isn't `selected`? | 409 |
+| V15 | With Actions off: what is answered to a dispatch, to turning it on in a repository that its organisation's policy has off, and to the selected repositories of a policy that isn't `selected`? Does a run that goes on go on, and are the selected repositories kept under another policy? | By name, three times; yes; yes |
 
 ## Sources
 
 - **D**: `specs/github/`, both REST versions: the operations of `actions/variables` and `actions/secrets`, their parameters and schemas, and `app-permissions`.
 - **P**, read 2026-12-28, under `docs.github.com/en`: `actions/reference/workflows-and-actions/variables` (naming conventions, precedence, limits), `actions/how-tos/write-workflows/choose-what-workflows-do/use-variables` (who may, the Free plan, an unset variable), `rest/actions/variables` (each operation's scopes), `rest/authentication/permissions-required-for-github-apps` ("Variables").
 - **P**, read 2026-12-28, for secrets: `actions/reference/security/secrets` (names, limits, precedence), `actions/concepts/security/secrets` (sealed boxes, and when GitHub opens one), `actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets` (forks, a secret that isn't set), `rest/actions/secrets` (each operation), `rest/guides/encrypting-secrets-for-the-rest-api`.
+- **P**, read 2026-12-28, for whether Actions is on: "Managing GitHub Actions settings for a repository", "Disabling or limiting GitHub Actions for your organization", `rest/actions/permissions` (each operation that is built).
 - gh's source: `pkg/cmd/variable/set/http.go` of `cli/cli` at `v2.106.0`, from memory of it: a 409 on `POST` is followed by a `PATCH`.

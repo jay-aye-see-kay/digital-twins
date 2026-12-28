@@ -87,6 +87,10 @@ type org struct {
 	workflows WorkflowPermissions
 	// variables and secrets are those of GitHub Actions (actions_values.go).
 	variables, secrets actionsValues
+	// actionsRepos is which repositories may have Actions on, "" for all, and
+	// actionsSelected those of "selected", by ID (events_actions_permissions.go).
+	actionsRepos    string
+	actionsSelected map[int64]bool
 
 	Settings
 }
@@ -219,6 +223,8 @@ type repo struct {
 	workflows *WorkflowPermissions
 	// variables and secrets are those of GitHub Actions (actions_values.go).
 	variables, secrets actionsValues
+	// actionsOff is that somebody turned Actions off here (events_actions_permissions.go).
+	actionsOff bool
 }
 
 type app struct {
@@ -326,6 +332,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		workflowPermissionsPayloads(),
 		actionsVariablePayloads(),
 		actionsSecretPayloads(),
+		actionsPermissionsPayloads(),
 		teamPayloads(),
 		blockPayloads(),
 		socialPayloads(),

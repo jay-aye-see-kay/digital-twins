@@ -498,6 +498,24 @@ The reverse. ([source](../internal/eventlog/orgdomain/events_actions_secret.go))
 
 Has `org`, `name`, `repo`.
 
+### `actions_permissions_set`
+
+An administrator of a repository turning Actions on or off there, or an owner of an organisation choosing which of its repositories may have it on. ([source](../internal/eventlog/orgdomain/events_actions_permissions.go))
+
+May have `repo`, `org`, `enabled` (true or false), `enabled_repositories`, `selected_repositories` (a list).
+
+### `actions_repository_enabled`
+
+An owner selecting one more repository of an organisation whose policy is "selected", and ActionsRepositoryDisabled the reverse. ([source](../internal/eventlog/orgdomain/events_actions_permissions.go))
+
+Has `org`, `repo`.
+
+### `actions_repository_disabled`
+
+Takes a repository out of those an organisation selected. ([source](../internal/eventlog/orgdomain/events_actions_permissions.go))
+
+Has `org`, `repo`.
+
 ### `team_created`
 
 An organisation member creating a team: an owner, or any member while members_can_create_teams is on. ([source](../internal/eventlog/orgdomain/events_team.go))

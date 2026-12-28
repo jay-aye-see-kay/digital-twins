@@ -16,3 +16,8 @@ Nothing in [Actions configuration](../../docs/actions-config.md) is captured. A 
 7. Send `encrypted_value` that is base64 of eight random bytes; one sealed for another repository's key; one with a `key_id` of another repository, and with `"1"`; one that isn't base64; a sealed empty text (V10, V11, V12). Then run a workflow that prints the length of each secret that was taken.
 8. The organisation's: `PUT` with `selected` and repositories, then again without `selected_repository_ids`, and list them (V13); `GET …/repositories` of one that is `all` (V14).
 9. A workflow on `pull_request` from a fork that prints whether a secret and a variable are empty.
+
+## Whether Actions is on (card 382)
+
+10. In a repository with one workflow on `push` and `workflow_dispatch`: turn Actions off while a run goes on, read the run, push, dispatch (V15); turn it on.
+11. As the admin: the organisation's policy to `none`, then `PUT` a repository's `enabled: true`; to `selected`, enable and disable a repository, back to `all`, then `GET` and `PUT` the selected repositories; to `selected` again, and list them (V15).

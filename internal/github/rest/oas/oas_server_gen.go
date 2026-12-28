@@ -196,6 +196,19 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/actions/runs/{run_id}/logs
 	ActionsDeleteWorkflowRunLogs(ctx context.Context, params ActionsDeleteWorkflowRunLogsParams) (ActionsDeleteWorkflowRunLogsRes, error)
+	// ActionsDisableSelectedRepositoryGithubActionsOrganization implements actions/disable-selected-repository-github-actions-organization operation.
+	//
+	// Removes a repository from the list of selected repositories that are enabled for GitHub Actions in
+	// an organization. To use this endpoint, the organization permission policy for `enabled_repositories`
+	// must be configured to `selected`. For more information, see
+	// "[Set GitHub Actions permissions for an organization]."
+	//
+	// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+	//
+	// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+	//
+	// DELETE /orgs/{org}/actions/permissions/repositories/{repository_id}
+	ActionsDisableSelectedRepositoryGithubActionsOrganization(ctx context.Context, params ActionsDisableSelectedRepositoryGithubActionsOrganizationParams) error
 	// ActionsDisableWorkflow implements actions/disable-workflow operation.
 	//
 	// Disables a workflow and sets the `state` of the workflow to `disabled_manually`. You can replace
@@ -270,6 +283,19 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/logs
 	ActionsDownloadWorkflowRunLogs(ctx context.Context, params ActionsDownloadWorkflowRunLogsParams) (*ActionsDownloadWorkflowRunLogsFound, error)
+	// ActionsEnableSelectedRepositoryGithubActionsOrganization implements actions/enable-selected-repository-github-actions-organization operation.
+	//
+	// Adds a repository to the list of selected repositories that are enabled for GitHub Actions in an
+	// organization. To use this endpoint, the organization permission policy for `enabled_repositories`
+	// must be must be configured to `selected`. For more information, see
+	// "[Set GitHub Actions permissions for an organization]."
+	//
+	// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+	//
+	// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+	//
+	// PUT /orgs/{org}/actions/permissions/repositories/{repository_id}
+	ActionsEnableSelectedRepositoryGithubActionsOrganization(ctx context.Context, params ActionsEnableSelectedRepositoryGithubActionsOrganizationParams) error
 	// ActionsEnableWorkflow implements actions/enable-workflow operation.
 	//
 	// Enables a workflow and sets the `state` of the workflow to `active`. You can replace `workflow_id`
@@ -347,6 +373,24 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/permissions/workflow
 	ActionsGetGithubActionsDefaultWorkflowPermissionsRepository(ctx context.Context, params ActionsGetGithubActionsDefaultWorkflowPermissionsRepositoryParams) (*ActionsGetDefaultWorkflowPermissions, error)
+	// ActionsGetGithubActionsPermissionsOrganization implements actions/get-github-actions-permissions-organization operation.
+	//
+	// Gets the GitHub Actions permissions policy for repositories and allowed actions and reusable
+	// workflows in an organization.
+	//
+	// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+	//
+	// GET /orgs/{org}/actions/permissions
+	ActionsGetGithubActionsPermissionsOrganization(ctx context.Context, params ActionsGetGithubActionsPermissionsOrganizationParams) (*ActionsOrganizationPermissions, error)
+	// ActionsGetGithubActionsPermissionsRepository implements actions/get-github-actions-permissions-repository operation.
+	//
+	// Gets the GitHub Actions permissions policy for a repository, including whether GitHub Actions is
+	// enabled and the actions and reusable workflows allowed to run in the repository.
+	//
+	// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/permissions
+	ActionsGetGithubActionsPermissionsRepository(ctx context.Context, params ActionsGetGithubActionsPermissionsRepositoryParams) (*ActionsRepositoryPermissions, error)
 	// ActionsGetJobForWorkflowRun implements actions/get-job-for-workflow-run operation.
 	//
 	// Gets a specific job in a workflow run.
@@ -639,6 +683,19 @@ type Handler interface {
 	//
 	// GET /orgs/{org}/actions/variables/{name}/repositories
 	ActionsListSelectedReposForOrgVariable(ctx context.Context, params ActionsListSelectedReposForOrgVariableParams) (ActionsListSelectedReposForOrgVariableRes, error)
+	// ActionsListSelectedRepositoriesEnabledGithubActionsOrganization implements actions/list-selected-repositories-enabled-github-actions-organization operation.
+	//
+	// Lists the selected repositories that are enabled for GitHub Actions in an organization. To use this
+	// endpoint, the organization permission policy for `enabled_repositories` must be configured to
+	// `selected`. For more information, see "[Set GitHub Actions permissions for an organization]."
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+	// endpoint.
+	//
+	// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+	//
+	// GET /orgs/{org}/actions/permissions/repositories
+	ActionsListSelectedRepositoriesEnabledGithubActionsOrganization(ctx context.Context, params ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationParams) (*ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK, error)
 	// ActionsListWorkflowRunArtifacts implements actions/list-workflow-run-artifacts operation.
 	//
 	// Lists artifacts for a workflow run.
@@ -764,6 +821,25 @@ type Handler interface {
 	//
 	// PUT /repos/{owner}/{repo}/actions/permissions/workflow
 	ActionsSetGithubActionsDefaultWorkflowPermissionsRepository(ctx context.Context, req *ActionsSetDefaultWorkflowPermissions, params ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryParams) (ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes, error)
+	// ActionsSetGithubActionsPermissionsOrganization implements actions/set-github-actions-permissions-organization operation.
+	//
+	// Sets the GitHub Actions permissions policy for repositories and allowed actions and reusable
+	// workflows in an organization.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+	// endpoint.
+	//
+	// PUT /orgs/{org}/actions/permissions
+	ActionsSetGithubActionsPermissionsOrganization(ctx context.Context, req *ActionsSetGithubActionsPermissionsOrganizationReq, params ActionsSetGithubActionsPermissionsOrganizationParams) error
+	// ActionsSetGithubActionsPermissionsRepository implements actions/set-github-actions-permissions-repository operation.
+	//
+	// Sets the GitHub Actions permissions policy for enabling GitHub Actions and allowed actions and
+	// reusable workflows in the repository.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// PUT /repos/{owner}/{repo}/actions/permissions
+	ActionsSetGithubActionsPermissionsRepository(ctx context.Context, req *ActionsSetGithubActionsPermissionsRepositoryReq, params ActionsSetGithubActionsPermissionsRepositoryParams) error
 	// ActionsSetSelectedReposForOrgSecret implements actions/set-selected-repos-for-org-secret operation.
 	//
 	// Replaces all repositories for an organization secret when the `visibility` for repository access is
@@ -793,6 +869,20 @@ type Handler interface {
 	//
 	// PUT /orgs/{org}/actions/variables/{name}/repositories
 	ActionsSetSelectedReposForOrgVariable(ctx context.Context, req *ActionsSetSelectedReposForOrgVariableReq, params ActionsSetSelectedReposForOrgVariableParams) (ActionsSetSelectedReposForOrgVariableRes, error)
+	// ActionsSetSelectedRepositoriesEnabledGithubActionsOrganization implements actions/set-selected-repositories-enabled-github-actions-organization operation.
+	//
+	// Replaces the list of selected repositories that are enabled for GitHub Actions in an organization.
+	// To use this endpoint, the organization permission policy for `enabled_repositories` must be
+	// configured to `selected`. For more information, see
+	// "[Set GitHub Actions permissions for an organization]."
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+	// endpoint.
+	//
+	// [Set GitHub Actions permissions for an organization]: #set-github-actions-permissions-for-an-organization
+	//
+	// PUT /orgs/{org}/actions/permissions/repositories
+	ActionsSetSelectedRepositoriesEnabledGithubActionsOrganization(ctx context.Context, req *ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationReq, params ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationParams) error
 	// ActionsUpdateOrgVariable implements actions/update-org-variable operation.
 	//
 	// Updates an organization variable that you can reference in a GitHub Actions workflow.

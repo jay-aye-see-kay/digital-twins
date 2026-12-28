@@ -60,6 +60,7 @@ func features() []feature {
 		tokenFeature(),
 		workflowPermissionsFeature(),
 		actionsValuesFeature(),
+		actionsPermissionsFeature(),
 		teamFeature(),
 		membershipFeature(),
 		blockFeature(),

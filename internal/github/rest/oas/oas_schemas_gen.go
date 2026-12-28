@@ -777,6 +777,9 @@ func (*ActionsDeleteWorkflowRunLogsNoContent) actionsDeleteWorkflowRunLogsRes() 
 // ActionsDeleteWorkflowRunNoContent is response for ActionsDeleteWorkflowRun operation.
 type ActionsDeleteWorkflowRunNoContent struct{}
 
+// ActionsDisableSelectedRepositoryGithubActionsOrganizationNoContent is response for ActionsDisableSelectedRepositoryGithubActionsOrganization operation.
+type ActionsDisableSelectedRepositoryGithubActionsOrganizationNoContent struct{}
+
 // ActionsDisableWorkflowNoContent is response for ActionsDisableWorkflow operation.
 type ActionsDisableWorkflowNoContent struct{}
 
@@ -857,8 +860,13 @@ func (s *ActionsDownloadWorkflowRunLogsFound) SetLocation(val OptString) {
 	s.Location = val
 }
 
+// ActionsEnableSelectedRepositoryGithubActionsOrganizationNoContent is response for ActionsEnableSelectedRepositoryGithubActionsOrganization operation.
+type ActionsEnableSelectedRepositoryGithubActionsOrganizationNoContent struct{}
+
 // ActionsEnableWorkflowNoContent is response for ActionsEnableWorkflow operation.
 type ActionsEnableWorkflowNoContent struct{}
+
+type ActionsEnabled bool
 
 // Ref: #/components/schemas/actions-get-default-workflow-permissions
 type ActionsGetDefaultWorkflowPermissions struct {
@@ -1455,6 +1463,31 @@ func (s *ActionsListSelectedReposForOrgVariableOK) SetRepositories(val []Minimal
 
 func (*ActionsListSelectedReposForOrgVariableOK) actionsListSelectedReposForOrgVariableRes() {}
 
+type ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK struct {
+	TotalCount   float64      `json:"total_count"`
+	Repositories []Repository `json:"repositories"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK) GetTotalCount() float64 {
+	return s.TotalCount
+}
+
+// GetRepositories returns the value of Repositories.
+func (s *ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK) GetRepositories() []Repository {
+	return s.Repositories
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK) SetTotalCount(val float64) {
+	s.TotalCount = val
+}
+
+// SetRepositories sets the value of Repositories.
+func (s *ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK) SetRepositories(val []Repository) {
+	s.Repositories = val
+}
+
 type ActionsListWorkflowRunArtifactsOK struct {
 	TotalCount int        `json:"total_count"`
 	Artifacts  []Artifact `json:"artifacts"`
@@ -1610,6 +1643,56 @@ func (s *ActionsListWorkflowRunsOKHeaders) SetResponse(val ActionsListWorkflowRu
 	s.Response = val
 }
 
+// Ref: #/components/schemas/actions-organization-permissions
+type ActionsOrganizationPermissions struct {
+	EnabledRepositories EnabledRepositories `json:"enabled_repositories"`
+	// The API URL to use to get or set the selected repositories that are allowed to run GitHub Actions,
+	// when `enabled_repositories` is set to `selected`.
+	SelectedRepositoriesURL OptString             `json:"selected_repositories_url"`
+	AllowedActions          OptAllowedActions     `json:"allowed_actions"`
+	ShaPinningRequired      OptShaPinningRequired `json:"sha_pinning_required"`
+}
+
+// GetEnabledRepositories returns the value of EnabledRepositories.
+func (s *ActionsOrganizationPermissions) GetEnabledRepositories() EnabledRepositories {
+	return s.EnabledRepositories
+}
+
+// GetSelectedRepositoriesURL returns the value of SelectedRepositoriesURL.
+func (s *ActionsOrganizationPermissions) GetSelectedRepositoriesURL() OptString {
+	return s.SelectedRepositoriesURL
+}
+
+// GetAllowedActions returns the value of AllowedActions.
+func (s *ActionsOrganizationPermissions) GetAllowedActions() OptAllowedActions {
+	return s.AllowedActions
+}
+
+// GetShaPinningRequired returns the value of ShaPinningRequired.
+func (s *ActionsOrganizationPermissions) GetShaPinningRequired() OptShaPinningRequired {
+	return s.ShaPinningRequired
+}
+
+// SetEnabledRepositories sets the value of EnabledRepositories.
+func (s *ActionsOrganizationPermissions) SetEnabledRepositories(val EnabledRepositories) {
+	s.EnabledRepositories = val
+}
+
+// SetSelectedRepositoriesURL sets the value of SelectedRepositoriesURL.
+func (s *ActionsOrganizationPermissions) SetSelectedRepositoriesURL(val OptString) {
+	s.SelectedRepositoriesURL = val
+}
+
+// SetAllowedActions sets the value of AllowedActions.
+func (s *ActionsOrganizationPermissions) SetAllowedActions(val OptAllowedActions) {
+	s.AllowedActions = val
+}
+
+// SetShaPinningRequired sets the value of ShaPinningRequired.
+func (s *ActionsOrganizationPermissions) SetShaPinningRequired(val OptShaPinningRequired) {
+	s.ShaPinningRequired = val
+}
+
 // The public key used for setting Actions Secrets.
 // Ref: #/components/schemas/actions-public-key
 type ActionsPublicKey struct {
@@ -1718,6 +1801,43 @@ type ActionsRemoveSelectedRepoFromOrgVariableNoContent struct{}
 func (*ActionsRemoveSelectedRepoFromOrgVariableNoContent) actionsRemoveSelectedRepoFromOrgVariableRes() {
 }
 
+// Ref: #/components/schemas/actions-repository-permissions
+type ActionsRepositoryPermissions struct {
+	Enabled            ActionsEnabled        `json:"enabled"`
+	AllowedActions     OptAllowedActions     `json:"allowed_actions"`
+	ShaPinningRequired OptShaPinningRequired `json:"sha_pinning_required"`
+}
+
+// GetEnabled returns the value of Enabled.
+func (s *ActionsRepositoryPermissions) GetEnabled() ActionsEnabled {
+	return s.Enabled
+}
+
+// GetAllowedActions returns the value of AllowedActions.
+func (s *ActionsRepositoryPermissions) GetAllowedActions() OptAllowedActions {
+	return s.AllowedActions
+}
+
+// GetShaPinningRequired returns the value of ShaPinningRequired.
+func (s *ActionsRepositoryPermissions) GetShaPinningRequired() OptShaPinningRequired {
+	return s.ShaPinningRequired
+}
+
+// SetEnabled sets the value of Enabled.
+func (s *ActionsRepositoryPermissions) SetEnabled(val ActionsEnabled) {
+	s.Enabled = val
+}
+
+// SetAllowedActions sets the value of AllowedActions.
+func (s *ActionsRepositoryPermissions) SetAllowedActions(val OptAllowedActions) {
+	s.AllowedActions = val
+}
+
+// SetShaPinningRequired sets the value of ShaPinningRequired.
+func (s *ActionsRepositoryPermissions) SetShaPinningRequired(val OptShaPinningRequired) {
+	s.ShaPinningRequired = val
+}
+
 // Set secrets for GitHub Actions.
 // Ref: #/components/schemas/actions-secret
 type ActionsSecret struct {
@@ -1798,6 +1918,84 @@ type ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryNoContent struct
 func (*ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryNoContent) actionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes() {
 }
 
+// ActionsSetGithubActionsPermissionsOrganizationNoContent is response for ActionsSetGithubActionsPermissionsOrganization operation.
+type ActionsSetGithubActionsPermissionsOrganizationNoContent struct{}
+
+type ActionsSetGithubActionsPermissionsOrganizationReq struct {
+	EnabledRepositories EnabledRepositories   `json:"enabled_repositories"`
+	AllowedActions      OptAllowedActions     `json:"allowed_actions"`
+	ShaPinningRequired  OptShaPinningRequired `json:"sha_pinning_required"`
+}
+
+// GetEnabledRepositories returns the value of EnabledRepositories.
+func (s *ActionsSetGithubActionsPermissionsOrganizationReq) GetEnabledRepositories() EnabledRepositories {
+	return s.EnabledRepositories
+}
+
+// GetAllowedActions returns the value of AllowedActions.
+func (s *ActionsSetGithubActionsPermissionsOrganizationReq) GetAllowedActions() OptAllowedActions {
+	return s.AllowedActions
+}
+
+// GetShaPinningRequired returns the value of ShaPinningRequired.
+func (s *ActionsSetGithubActionsPermissionsOrganizationReq) GetShaPinningRequired() OptShaPinningRequired {
+	return s.ShaPinningRequired
+}
+
+// SetEnabledRepositories sets the value of EnabledRepositories.
+func (s *ActionsSetGithubActionsPermissionsOrganizationReq) SetEnabledRepositories(val EnabledRepositories) {
+	s.EnabledRepositories = val
+}
+
+// SetAllowedActions sets the value of AllowedActions.
+func (s *ActionsSetGithubActionsPermissionsOrganizationReq) SetAllowedActions(val OptAllowedActions) {
+	s.AllowedActions = val
+}
+
+// SetShaPinningRequired sets the value of ShaPinningRequired.
+func (s *ActionsSetGithubActionsPermissionsOrganizationReq) SetShaPinningRequired(val OptShaPinningRequired) {
+	s.ShaPinningRequired = val
+}
+
+// ActionsSetGithubActionsPermissionsRepositoryNoContent is response for ActionsSetGithubActionsPermissionsRepository operation.
+type ActionsSetGithubActionsPermissionsRepositoryNoContent struct{}
+
+type ActionsSetGithubActionsPermissionsRepositoryReq struct {
+	Enabled            ActionsEnabled        `json:"enabled"`
+	AllowedActions     OptAllowedActions     `json:"allowed_actions"`
+	ShaPinningRequired OptShaPinningRequired `json:"sha_pinning_required"`
+}
+
+// GetEnabled returns the value of Enabled.
+func (s *ActionsSetGithubActionsPermissionsRepositoryReq) GetEnabled() ActionsEnabled {
+	return s.Enabled
+}
+
+// GetAllowedActions returns the value of AllowedActions.
+func (s *ActionsSetGithubActionsPermissionsRepositoryReq) GetAllowedActions() OptAllowedActions {
+	return s.AllowedActions
+}
+
+// GetShaPinningRequired returns the value of ShaPinningRequired.
+func (s *ActionsSetGithubActionsPermissionsRepositoryReq) GetShaPinningRequired() OptShaPinningRequired {
+	return s.ShaPinningRequired
+}
+
+// SetEnabled sets the value of Enabled.
+func (s *ActionsSetGithubActionsPermissionsRepositoryReq) SetEnabled(val ActionsEnabled) {
+	s.Enabled = val
+}
+
+// SetAllowedActions sets the value of AllowedActions.
+func (s *ActionsSetGithubActionsPermissionsRepositoryReq) SetAllowedActions(val OptAllowedActions) {
+	s.AllowedActions = val
+}
+
+// SetShaPinningRequired sets the value of ShaPinningRequired.
+func (s *ActionsSetGithubActionsPermissionsRepositoryReq) SetShaPinningRequired(val OptShaPinningRequired) {
+	s.ShaPinningRequired = val
+}
+
 // ActionsSetSelectedReposForOrgSecretNoContent is response for ActionsSetSelectedReposForOrgSecret operation.
 type ActionsSetSelectedReposForOrgSecretNoContent struct{}
 
@@ -1844,6 +2042,24 @@ func (s *ActionsSetSelectedReposForOrgVariableReq) GetSelectedRepositoryIds() []
 
 // SetSelectedRepositoryIds sets the value of SelectedRepositoryIds.
 func (s *ActionsSetSelectedReposForOrgVariableReq) SetSelectedRepositoryIds(val []int) {
+	s.SelectedRepositoryIds = val
+}
+
+// ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationNoContent is response for ActionsSetSelectedRepositoriesEnabledGithubActionsOrganization operation.
+type ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationNoContent struct{}
+
+type ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationReq struct {
+	// List of repository IDs to enable for GitHub Actions.
+	SelectedRepositoryIds []int `json:"selected_repository_ids"`
+}
+
+// GetSelectedRepositoryIds returns the value of SelectedRepositoryIds.
+func (s *ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationReq) GetSelectedRepositoryIds() []int {
+	return s.SelectedRepositoryIds
+}
+
+// SetSelectedRepositoryIds sets the value of SelectedRepositoryIds.
+func (s *ActionsSetSelectedRepositoriesEnabledGithubActionsOrganizationReq) SetSelectedRepositoryIds(val []int) {
 	s.SelectedRepositoryIds = val
 }
 
@@ -2357,6 +2573,56 @@ func (*ActivityUnstarRepoForAuthenticatedUserNotFound) activityUnstarRepoForAuth
 type ActivityUnstarRepoForAuthenticatedUserUnauthorized BasicError
 
 func (*ActivityUnstarRepoForAuthenticatedUserUnauthorized) activityUnstarRepoForAuthenticatedUserRes() {
+}
+
+// The permissions policy that controls the actions and reusable workflows that are allowed to run.
+// Ref: #/components/schemas/allowed-actions
+type AllowedActions string
+
+const (
+	AllowedActionsAll       AllowedActions = "all"
+	AllowedActionsLocalOnly AllowedActions = "local_only"
+	AllowedActionsSelected  AllowedActions = "selected"
+)
+
+// AllValues returns all AllowedActions values.
+func (AllowedActions) AllValues() []AllowedActions {
+	return []AllowedActions{
+		AllowedActionsAll,
+		AllowedActionsLocalOnly,
+		AllowedActionsSelected,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AllowedActions) MarshalText() ([]byte, error) {
+	switch s {
+	case AllowedActionsAll:
+		return []byte(s), nil
+	case AllowedActionsLocalOnly:
+		return []byte(s), nil
+	case AllowedActionsSelected:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AllowedActions) UnmarshalText(data []byte) error {
+	switch AllowedActions(data) {
+	case AllowedActionsAll:
+		*s = AllowedActionsAll
+		return nil
+	case AllowedActionsLocalOnly:
+		*s = AllowedActionsLocalOnly
+		return nil
+	case AllowedActionsSelected:
+		*s = AllowedActionsSelected
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // The permissions granted to the fine-grained access token.
@@ -14825,6 +15091,57 @@ func (*EmptyObject) actionsCreateOrUpdateRepoSecretRes() {}
 func (*EmptyObject) actionsForceCancelWorkflowRunRes()   {}
 func (*EmptyObject) actionsReRunJobForWorkflowRunRes()   {}
 func (*EmptyObject) checksRerequestRunRes()              {}
+
+// The policy that controls the repositories in the organization that are allowed to run GitHub
+// Actions.
+// Ref: #/components/schemas/enabled-repositories
+type EnabledRepositories string
+
+const (
+	EnabledRepositoriesAll      EnabledRepositories = "all"
+	EnabledRepositoriesNone     EnabledRepositories = "none"
+	EnabledRepositoriesSelected EnabledRepositories = "selected"
+)
+
+// AllValues returns all EnabledRepositories values.
+func (EnabledRepositories) AllValues() []EnabledRepositories {
+	return []EnabledRepositories{
+		EnabledRepositoriesAll,
+		EnabledRepositoriesNone,
+		EnabledRepositoriesSelected,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s EnabledRepositories) MarshalText() ([]byte, error) {
+	switch s {
+	case EnabledRepositoriesAll:
+		return []byte(s), nil
+	case EnabledRepositoriesNone:
+		return []byte(s), nil
+	case EnabledRepositoriesSelected:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *EnabledRepositories) UnmarshalText(data []byte) error {
+	switch EnabledRepositories(data) {
+	case EnabledRepositoriesAll:
+		*s = EnabledRepositoriesAll
+		return nil
+	case EnabledRepositoriesNone:
+		*s = EnabledRepositoriesNone
+		return nil
+	case EnabledRepositoriesSelected:
+		*s = EnabledRepositoriesSelected
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
 
 // Ref: #/components/responses/enterprise_team_unsupported
 type EnterpriseTeamUnsupported struct{}
@@ -33515,6 +33832,52 @@ func (o OptActivitySetRepoSubscriptionReq) Or(d ActivitySetRepoSubscriptionReq) 
 	return d
 }
 
+// NewOptAllowedActions returns new OptAllowedActions with value set to v.
+func NewOptAllowedActions(v AllowedActions) OptAllowedActions {
+	return OptAllowedActions{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptAllowedActions is optional AllowedActions.
+type OptAllowedActions struct {
+	Value AllowedActions
+	Set   bool
+}
+
+// IsSet returns true if OptAllowedActions was set.
+func (o OptAllowedActions) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptAllowedActions) Reset() {
+	var v AllowedActions
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptAllowedActions) SetTo(v AllowedActions) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptAllowedActions) Get() (v AllowedActions, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptAllowedActions) Or(d AllowedActions) AllowedActions {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptAppPermissions returns new OptAppPermissions with value set to v.
 func NewOptAppPermissions(v AppPermissions) OptAppPermissions {
 	return OptAppPermissions{
@@ -48457,6 +48820,52 @@ func (o OptSecurityAndAnalysisSecretScanningValidityChecksStatus) Get() (v Secur
 
 // Or returns value if set, or given parameter if does not.
 func (o OptSecurityAndAnalysisSecretScanningValidityChecksStatus) Or(d SecurityAndAnalysisSecretScanningValidityChecksStatus) SecurityAndAnalysisSecretScanningValidityChecksStatus {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptShaPinningRequired returns new OptShaPinningRequired with value set to v.
+func NewOptShaPinningRequired(v ShaPinningRequired) OptShaPinningRequired {
+	return OptShaPinningRequired{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptShaPinningRequired is optional ShaPinningRequired.
+type OptShaPinningRequired struct {
+	Value ShaPinningRequired
+	Set   bool
+}
+
+// IsSet returns true if OptShaPinningRequired was set.
+func (o OptShaPinningRequired) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptShaPinningRequired) Reset() {
+	var v ShaPinningRequired
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptShaPinningRequired) SetTo(v ShaPinningRequired) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptShaPinningRequired) Get() (v ShaPinningRequired, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptShaPinningRequired) Or(d ShaPinningRequired) ShaPinningRequired {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -69852,6 +70261,8 @@ func (*ServiceUnavailable) reposGetCommitRes()              {}
 func (*ServiceUnavailable) searchIssuesAndPullRequestsRes() {}
 func (*ServiceUnavailable) searchReposRes()                 {}
 func (*ServiceUnavailable) searchUsersRes()                 {}
+
+type ShaPinningRequired bool
 
 // Short Blob.
 // Ref: #/components/schemas/short-blob

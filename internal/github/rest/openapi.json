@@ -1235,6 +1235,268 @@
         }
       }
     },
+    "/orgs/{org}/actions/permissions": {
+      "get": {
+        "summary": "Get GitHub Actions permissions for an organization",
+        "description": "Gets the GitHub Actions permissions policy for repositories and allowed actions and reusable workflows in an organization.\n\nOAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.",
+        "operationId": "actions/get-github-actions-permissions-organization",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#get-github-actions-permissions-for-an-organization"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/actions-organization-permissions"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
+          "githubCloudOnly": false,
+          "category": "actions",
+          "subcategory": "permissions"
+        }
+      },
+      "put": {
+        "summary": "Set GitHub Actions permissions for an organization",
+        "description": "Sets the GitHub Actions permissions policy for repositories and allowed actions and reusable workflows in an organization.\n\nOAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.",
+        "operationId": "actions/set-github-actions-permissions-organization",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#set-github-actions-permissions-for-an-organization"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled_repositories": {
+                    "$ref": "#/components/schemas/enabled-repositories"
+                  },
+                  "allowed_actions": {
+                    "$ref": "#/components/schemas/allowed-actions"
+                  },
+                  "sha_pinning_required": {
+                    "$ref": "#/components/schemas/sha-pinning-required"
+                  }
+                },
+                "required": [
+                  "enabled_repositories"
+                ]
+              }
+            }
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
+          "githubCloudOnly": false,
+          "category": "actions",
+          "subcategory": "permissions"
+        }
+      }
+    },
+    "/orgs/{org}/actions/permissions/repositories": {
+      "get": {
+        "summary": "List selected repositories enabled for GitHub Actions in an organization",
+        "description": "Lists the selected repositories that are enabled for GitHub Actions in an organization. To use this endpoint, the organization permission policy for `enabled_repositories` must be configured to `selected`. For more information, see \"[Set GitHub Actions permissions for an organization](#set-github-actions-permissions-for-an-organization).\"\n\nOAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.",
+        "operationId": "actions/list-selected-repositories-enabled-github-actions-organization",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#list-selected-repositories-enabled-for-github-actions-in-an-organization"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "total_count",
+                    "repositories"
+                  ],
+                  "properties": {
+                    "total_count": {
+                      "type": "number"
+                    },
+                    "repositories": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/repository"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
+          "githubCloudOnly": false,
+          "category": "actions",
+          "subcategory": "permissions"
+        }
+      },
+      "put": {
+        "summary": "Set selected repositories enabled for GitHub Actions in an organization",
+        "description": "Replaces the list of selected repositories that are enabled for GitHub Actions in an organization. To use this endpoint, the organization permission policy for `enabled_repositories` must be configured to `selected`. For more information, see \"[Set GitHub Actions permissions for an organization](#set-github-actions-permissions-for-an-organization).\"\n\n\nOAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.",
+        "operationId": "actions/set-selected-repositories-enabled-github-actions-organization",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#set-selected-repositories-enabled-for-github-actions-in-an-organization"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "selected_repository_ids": {
+                    "description": "List of repository IDs to enable for GitHub Actions.",
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "description": "Unique identifier of the repository."
+                    }
+                  }
+                },
+                "required": [
+                  "selected_repository_ids"
+                ]
+              }
+            }
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
+          "githubCloudOnly": false,
+          "category": "actions",
+          "subcategory": "permissions"
+        }
+      }
+    },
+    "/orgs/{org}/actions/permissions/repositories/{repository_id}": {
+      "put": {
+        "summary": "Enable a selected repository for GitHub Actions in an organization",
+        "description": "Adds a repository to the list of selected repositories that are enabled for GitHub Actions in an organization. To use this endpoint, the organization permission policy for `enabled_repositories` must be must be configured to `selected`. For more information, see \"[Set GitHub Actions permissions for an organization](#set-github-actions-permissions-for-an-organization).\"\n\nOAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.",
+        "operationId": "actions/enable-selected-repository-github-actions-organization",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#enable-a-selected-repository-for-github-actions-in-an-organization"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/repository-id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
+          "githubCloudOnly": false,
+          "category": "actions",
+          "subcategory": "permissions"
+        }
+      },
+      "delete": {
+        "summary": "Disable a selected repository for GitHub Actions in an organization",
+        "description": "Removes a repository from the list of selected repositories that are enabled for GitHub Actions in an organization. To use this endpoint, the organization permission policy for `enabled_repositories` must be configured to `selected`. For more information, see \"[Set GitHub Actions permissions for an organization](#set-github-actions-permissions-for-an-organization).\"\n\nOAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.",
+        "operationId": "actions/disable-selected-repository-github-actions-organization",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#disable-a-selected-repository-for-github-actions-in-an-organization"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/repository-id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
+          "githubCloudOnly": false,
+          "category": "actions",
+          "subcategory": "permissions"
+        }
+      }
+    },
     "/orgs/{org}/actions/permissions/workflow": {
       "get": {
         "summary": "Get default workflow permissions for an organization",
@@ -7155,6 +7417,101 @@
           "enabledForGitHubApps": true,
           "category": "actions",
           "subcategory": "variables"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/actions/permissions": {
+      "get": {
+        "summary": "Get GitHub Actions permissions for a repository",
+        "description": "Gets the GitHub Actions permissions policy for a repository, including whether GitHub Actions is enabled and the actions and reusable workflows allowed to run in the repository.\n\nOAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.",
+        "operationId": "actions/get-github-actions-permissions-repository",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#get-github-actions-permissions-for-a-repository"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/actions-repository-permissions"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
+          "githubCloudOnly": false,
+          "category": "actions",
+          "subcategory": "permissions"
+        }
+      },
+      "put": {
+        "summary": "Set GitHub Actions permissions for a repository",
+        "description": "Sets the GitHub Actions permissions policy for enabling GitHub Actions and allowed actions and reusable workflows in the repository.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.",
+        "operationId": "actions/set-github-actions-permissions-repository",
+        "tags": [
+          "actions"
+        ],
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/permissions#set-github-actions-permissions-for-a-repository"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "$ref": "#/components/schemas/actions-enabled"
+                  },
+                  "allowed_actions": {
+                    "$ref": "#/components/schemas/allowed-actions"
+                  },
+                  "sha_pinning_required": {
+                    "$ref": "#/components/schemas/sha-pinning-required"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        },
+        "x-github": {
+          "enabledForGitHubApps": true,
+          "githubCloudOnly": false,
+          "category": "actions",
+          "subcategory": "permissions"
         }
       }
     },
@@ -28814,6 +29171,15 @@
           "type": "string"
         }
       },
+      "repository-id": {
+        "name": "repository_id",
+        "description": "The unique identifier of the repository.",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        }
+      },
       "review-id": {
         "name": "review_id",
         "description": "The unique identifier of the review.",
@@ -29227,6 +29593,10 @@
           "write"
         ]
       },
+      "actions-enabled": {
+        "type": "boolean",
+        "description": "Whether GitHub Actions is enabled on the repository."
+      },
       "actions-get-default-workflow-permissions": {
         "type": "object",
         "properties": {
@@ -29240,6 +29610,27 @@
         "required": [
           "default_workflow_permissions",
           "can_approve_pull_request_reviews"
+        ]
+      },
+      "actions-organization-permissions": {
+        "type": "object",
+        "properties": {
+          "enabled_repositories": {
+            "$ref": "#/components/schemas/enabled-repositories"
+          },
+          "selected_repositories_url": {
+            "type": "string",
+            "description": "The API URL to use to get or set the selected repositories that are allowed to run GitHub Actions, when `enabled_repositories` is set to `selected`."
+          },
+          "allowed_actions": {
+            "$ref": "#/components/schemas/allowed-actions"
+          },
+          "sha_pinning_required": {
+            "$ref": "#/components/schemas/sha-pinning-required"
+          }
+        },
+        "required": [
+          "enabled_repositories"
         ]
       },
       "actions-public-key": {
@@ -29261,6 +29652,23 @@
         "required": [
           "key_id",
           "key"
+        ]
+      },
+      "actions-repository-permissions": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "$ref": "#/components/schemas/actions-enabled"
+          },
+          "allowed_actions": {
+            "$ref": "#/components/schemas/allowed-actions"
+          },
+          "sha_pinning_required": {
+            "$ref": "#/components/schemas/sha-pinning-required"
+          }
+        },
+        "required": [
+          "enabled"
         ]
       },
       "actions-secret": {
@@ -29331,6 +29739,15 @@
           "value",
           "created_at",
           "updated_at"
+        ]
+      },
+      "allowed-actions": {
+        "type": "string",
+        "description": "The permissions policy that controls the actions and reusable workflows that are allowed to run.",
+        "enum": [
+          "all",
+          "local_only",
+          "selected"
         ]
       },
       "api-overview": {
@@ -32130,6 +32547,15 @@
         "type": "object",
         "properties": {},
         "additionalProperties": false
+      },
+      "enabled-repositories": {
+        "type": "string",
+        "description": "The policy that controls the repositories in the organization that are allowed to run GitHub Actions.",
+        "enum": [
+          "all",
+          "none",
+          "selected"
+        ]
       },
       "file-commit": {
         "title": "File Commit",
@@ -40915,6 +41341,10 @@
             "description": "Whether secret scanning automatic validity checks are enabled (overlay: not in GitHub's description)."
           }
         }
+      },
+      "sha-pinning-required": {
+        "type": "boolean",
+        "description": "Whether actions must be pinned to a full-length commit SHA."
       },
       "short-blob": {
         "title": "Short Blob",

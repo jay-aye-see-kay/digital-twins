@@ -312,3 +312,48 @@ func TestSecretsReadBack(t *testing.T) { //nolint:funlen // every write of a sec
 		}
 	}
 }
+
+// TestActionsEnabledReadBack (card 382): whether Actions is on, set of a repository and by
+// its organisation's policy, each write followed by the read that shows it, in each REST
+// version. GraphQL has none of it.
+func TestActionsEnabledReadBack(t *testing.T) {
+	t.Parallel()
+	w := newActionsWriter(t)
+	w.en.appendEvents(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-policy","login":"owen","scopes":["admin:org","repo"]}}`)
+	owner := world.Viewer{Kind: "an owner with admin:org", Login: world.Owner, Token: "owen-policy"}
+	repoID := num(obj(w.cl.get(owner, "/repos/"+world.RepoAPI).body)["id"])
+	repo, org := "/repos/"+world.RepoAPI+"/actions/permissions", "/orgs/"+world.Org+"/actions/permissions"
+	for _, version := range []string{"2022-11-28", "2026-03-10"} {
+		send := func(method, path, body string) {
+			t.Helper()
+			if r := w.cl.send(method, path, owner.Token, version, body); r.status != http.StatusNoContent {
+				t.Fatalf("%s %s: %d %s", method, path, r.status, r.raw)
+			}
+		}
+		enabled := func(want bool, after string) {
+			t.Helper()
+			if got := obj(w.cl.get(owner, repo).body)["enabled"]; got != want {
+				t.Errorf("%s: Actions enabled in the repository reads %v after %s", version, got, after)
+			}
+		}
+		send(http.MethodPut, repo, `{"enabled":false}`)
+		enabled(false, "turning it off")
+		send(http.MethodPut, repo, `{"enabled":true,"allowed_actions":"all"}`)
+		enabled(true, "turning it on")
+		send(http.MethodPut, org, `{"enabled_repositories":"selected"}`)
+		enabled(false, "the organisation selecting none")
+		send(http.MethodPut, fmt.Sprintf("%s/repositories/%.0f", org, repoID), "")
+		enabled(true, "the organisation selecting it")
+		send(http.MethodDelete, fmt.Sprintf("%s/repositories/%.0f", org, repoID), "")
+		enabled(false, "the organisation selecting it no more")
+		send(http.MethodPut, org+"/repositories", fmt.Sprintf(`{"selected_repository_ids":[%.0f]}`, repoID))
+		if n := num(obj(w.cl.get(owner, org+"/repositories").body)["total_count"]); n != 1 {
+			t.Errorf("%s: %v repositories selected after the set", version, n)
+		}
+		send(http.MethodPut, org+"/repositories", `{"selected_repository_ids":[]}`)
+		send(http.MethodPut, org, `{"enabled_repositories":"all"}`)
+		if got := obj(w.cl.get(owner, org).body)["enabled_repositories"]; got != "all" {
+			t.Errorf("%s: the organisation's policy reads %v", version, got)
+		}
+	}
+}

@@ -360,6 +360,10 @@ func actionsConfiguration(do func(string, eventlog.Payload), repo string) {
 	do("alice", orgdomain.ActionsSecretRepositoryRemoved{Org: "acme", Name: "NPM_TOKEN", Repo: repo})
 	do("alice", orgdomain.ActionsSecretRepositoriesSet{Org: "acme", Name: "NPM_TOKEN", Repositories: []string{repo}})
 	do("alice", orgdomain.ActionsSecretDeleted{Org: "acme", Name: "NPM_TOKEN"})
+	do("alice", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: orgdomain.ActionsReposSelected})
+	do("alice", orgdomain.ActionsRepositoryEnabled{Org: "acme", Repo: repo})
+	do("alice", orgdomain.ActionsRepositoryDisabled{Org: "acme", Repo: repo})
+	do("alice", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: orgdomain.ActionsReposAll})
 }
 
 func gitsPushes() *story.World {
