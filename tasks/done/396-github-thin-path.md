@@ -42,7 +42,7 @@ npm's twin has no follow-ups, git, or permission from many sources, so this is t
 
 ### Is it simpler than two copies?
 
-**Yes, but not by the length of a check.** A check over rows is about as long as the one over Go maps: merging, with auto-merge and the head's deletion, took about 720 lines and takes 755. What goes is the other half: the maps, the code that keeps them true after each write, the callbacks between the domains, and the tests that two copies agree. The check and the change of a type are one entry of its feature's `Writes`, and one function answers a question whoever asks it: `runNow` for a check, a follow-up, a deadline and a rule, `layersOf` for a check and a read.
+**Yes, but not by the length of a check.** A check over rows is about as long as the one over Go maps: merging, with auto-merge and the head's deletion, took 616 lines and takes 626, counted by function and without what either reads. What goes is the other half: the maps, the code that keeps them true after each write, the callbacks between the domains, and the tests that two copies agree. The check and the change of a type are one entry of its feature's `Writes`, and one function answers a question whoever asks it: `runNow` for a check, a follow-up, a deadline and a rule, `layersOf` for a check and a read.
 
 **So far there is more code**: 535 lines fewer in `internal/eventlog`, 2,713 more in `internal/projection`. The maps can't go while other areas' tests ask them. Starting and stepping workflow runs is there twice, about 1,000 lines, until 406 has the other triggers and environments.
 
@@ -85,7 +85,7 @@ The checks of a comment and an issue are 400's: those rows have the cost of the 
 | Deadline: runs | 2 | 3 | 74 | 35 | 33 |
 | All | 187 | 1,075 | 2,807 | 307 | 485 |
 
-A question with nothing to say costs 2 to 4 µs, and none grows with the world. **For 408, what is slow and the best idea for each**:
+A question with nothing to say costs 2 to 4 µs. Once a job waits, the deadlines cost what the table says, and no more for 1,200 jobs than for one. **For 408, what is slow and the best idea for each**:
 
 - **A rule that has a job costs every write 0.12 ms**, however far off it is: a deadline offers the write with its time, and so builds the report and checks it. Offer the time and a function that makes the write, which the engine calls once it is due. The runs' 35 µs go the same way.
 - **`run_starts`, 0.19 ms a push** in a repository where nothing listens: it loads the git store and works out the push before it looks for workflow files. Ask `git_files` for one at the tip first.
@@ -94,7 +94,7 @@ A question with nothing to say costs 2 to 4 µs, and none grows with the world. 
 
 ### How we know
 
-- **Beside main.** A script sent the same random writes of the path (pushes, refs, runs, jobs, Apps' checks, protection, rulesets, merges, auto-merge, job tokens, runner rules, the clock, by people who may and who may not) to main's binary and to this one, and compared every answer, every number, `next_due` and the reads. In 508 runs with 37,000 writes taken and 36,000 refused, none differed at the end but one: main names a pull request at random where several would do, and this the lowest. Before that it found three mistakes that no test had: two of words, and that turning runs off forgets those that weren't started.
+- **Beside main.** A script sent the same random writes of the path (pushes, refs, runs, jobs, Apps' checks, protection, rulesets, merges, auto-merge, job tokens, runner rules, the clock, by people who may and who may not) to main's binary and to this one, and compared every answer, every number, `next_due` and the reads. With the final code, 298 runs of 150 writes, 15,280 taken and 13,429 refused, have no difference. Two batches of longer runs (60 of 600 writes, 150 of 250) had shown none after 37 minutes, and were stopped before their end, so they have no count. Earlier rounds found three mistakes that no test had, all mended: two of words, and that turning runs off forgets those that weren't started. They also showed that main names a pull request at random where several would do: this names the lowest.
 - **The example worlds**: `base.jsonl` lost its four lines of the twin's own. No other line of it, and no story, changed.
 - **The fidelity replay**: `merge-gate`, which stopped part way, has nothing unexplained. The total went from 94.4% to 94.9%.
 
