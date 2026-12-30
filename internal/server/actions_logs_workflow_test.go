@@ -141,11 +141,10 @@ func (l logReader) report(job int64, members string) {
 // the run's archive, by its logs_url, to find the step that failed and when each line was
 // written; a job's text; and a step's alone. Each comes by a link that needs no
 // credential, that lasts a minute on the twin's clock and that can't be altered. The log
-// of a runner that has GitHub's own form is served to the byte. A saved log loads as the
-// same archive. Deleted logs are gone, and any other after 90 days. Offline: the links,
-// their minute and the retention are documented, the archive's names are those gh looks
-// for, and what is refused and the form of a line are believed. No recording.
-// https://docs.github.com/en/rest/actions/workflow-runs#download-workflow-run-logs
+// of a runner that has GitHub's own form is served to the byte. Deleted logs are gone, and any
+// other after 90 days. Offline: the links, their minute and the retention are documented, the
+// archive's names are those gh looks for, and what is refused and the form of a line are believed.
+// No recording. https://docs.github.com/en/rest/actions/workflow-runs#download-workflow-run-logs
 // https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs
 func TestConsumerReadsLogs(t *testing.T) { //nolint:funlen // one story, step by step
 	t.Parallel()

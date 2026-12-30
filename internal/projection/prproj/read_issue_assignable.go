@@ -10,9 +10,9 @@ import (
 
 // assignable is the condition that somebody who can read a repository, actor a and repository r, can
 // be assigned to its issues: they have orgdomain.AssignableAtLeast there, whose rank is ?3, or are an
-// active member of the organisation that owns it (orgdomain.CanBeAssigned is the same rule of values;
-// captured 2026-12-03, issues-rest 015: charlie, a non-member with read on a public repository,
-// "cannot be assigned"; the rest is believed, from GitHub's docs).
+// active member of the organisation that owns it (captured 2026-12-03, issues-rest 015: charlie, a
+// non-member with read on a public repository, "cannot be assigned"; the rest is believed, from
+// GitHub's docs).
 const assignable = `(EXISTS (SELECT 1 FROM repo_permissions p WHERE p.repo_id = r.id AND p.actor_id = a.id AND p.rank >= ?3)
 	OR EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = r.owner_id AND m.user_id = a.id AND m.state = 'active'))`
 

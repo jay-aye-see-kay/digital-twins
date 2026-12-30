@@ -413,8 +413,8 @@ func TestConditionsRefused(t *testing.T) {
 	}
 }
 
-// The two fields in a saved log: left out if they aren't told, so that a plan without them is
-// saved as it was, and {} kept, as it says something. A story tells both.
+// The two fields as JSON, as a seed has them: left out if they aren't told, so that a plan without
+// them is saved as it was, and {} kept, as it says something. A story tells both.
 func TestConditionsSaved(t *testing.T) {
 	t.Parallel()
 	x := newSuiteWorld()

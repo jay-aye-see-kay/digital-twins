@@ -121,7 +121,6 @@ type Projection struct {
 	// readClock what it wrote to temp.read_clock in db ("" for nothing yet).
 	readAt    time.Time
 	readClock string
-	again     bool // Reused
 }
 
 // New returns an empty state of the given modules, in an in-memory database: the first of

@@ -15,9 +15,9 @@ import (
 )
 
 // TestMergedAnotherWay: each way a base takes in the head of a pull request that nobody
-// merged, and what isn't one, in the domain as in the projection after each event ("A pull
-// request can be marked as merged if its head branch commits become reachable from the base
-// branch outside that pull request"). Which commit is the merge's is believed.
+// merged, and what isn't one ("A pull request can be marked as merged if its head branch commits
+// become reachable from the base branch outside that pull request"). Which commit is the merge's is
+// believed.
 // https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/about-pull-request-merges#indirect-merges
 func TestMergedAnotherWay(t *testing.T) { //nolint:funlen // a table of short stories
 	t.Parallel()

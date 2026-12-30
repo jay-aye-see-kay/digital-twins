@@ -257,7 +257,7 @@ func (a *actionsLog) checkModel(m *modelRun, attempt int, did []string) {
 
 // TestRunsBesideAModel plays random plans, with random reports, cancels and re-runs, beside
 // the model above, and compares them after every step. A job of an attempt that is past stays as
-// it was, and the saved log loads as it is.
+// it was.
 func TestRunsBesideAModel(t *testing.T) {
 	t.Parallel()
 	seen := map[string]int{}

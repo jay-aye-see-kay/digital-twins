@@ -14,8 +14,8 @@
 // eventlog.Log with the organisation domain's validation, exactly as the seed
 // loader and the control plane do. A story that GitHub would refuse (a
 // collaborator who doesn't exist, a member who isn't invited, a timestamp that
-// goes backwards) fails, and the error wraps the log's own sentinel, so
-// errors.Is(err, eventlog.ErrReference) works.
+// goes backwards) fails, and the error wraps the check's own sentinel, so errors.Is(err,
+// eventlog.ErrReference) works.
 //
 // # Failing loudly
 //
@@ -40,10 +40,8 @@
 // The builder keeps a cursor, the time of the next event. It starts at the
 // time given to New and moves forward by the step (one second, as the
 // default clock does) after each event. At sets it; Wait moves it;
-// Step changes the step (0 for same-second ties). The log refuses a cursor
-// that moves behind an event already recorded. There is no clock, so a story
-// dated in the future is simply recorded: scheduling is for loading a seed
-// under a clock.
+// Step changes the step (0 for same-second ties). A cursor that moves behind an event already told
+// is refused.
 //
 // # Actors
 //

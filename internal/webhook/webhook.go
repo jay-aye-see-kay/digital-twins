@@ -1,5 +1,5 @@
 // Package webhook derives the deliveries a webhook, a GitHub App's or a
-// repository's or an organisation's own, is owed from the event log (docs/webhooks.md).
+// repository's or an organisation's own, is owed by a write (docs/webhooks.md).
 //
 // A delivery is an effect, so it isn't an event. The Outbox works each one out
 // in the transaction of the event that causes it, payload included, and has it as a row,

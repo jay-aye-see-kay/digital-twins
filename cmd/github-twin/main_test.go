@@ -163,9 +163,8 @@ func TestVersionPrintsAndExits(t *testing.T) {
 }
 
 // A story's seed file holds the story's own events and names the base world's
-// file, which the binary reads with it: the log is the one the story tells,
-// every event of the base world and then the story's, and the clock starts at
-// the story's last event.
+// file, which the binary reads with it: the world is the one the story tells, every event of the
+// base world and then the story's, and the clock starts at the story's last event.
 func TestRunServesAStoryFromItsFile(t *testing.T) {
 	t.Parallel()
 

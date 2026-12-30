@@ -86,7 +86,7 @@ func (w *World) commit(repo, sha string) (c *gitmodel.Commit, ok bool) {
 
 // displayTitle is what GitHub shows of a workflow run with no run-name: of a pull request's,
 // the title of the open one whose head is the commit, the first of several, and else the
-// commit's subject (prdomain.DefaultDisplayTitle).
+// commit's subject.
 func (w *World) displayTitle(repo, sha, event string) (title string, ok bool) {
 	if event != "pull_request" && event != "pull_request_target" {
 		c, ok := w.commit(repo, sha)

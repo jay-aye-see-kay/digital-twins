@@ -76,7 +76,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.StringVar(&o.hookAllow, "webhook-allow", env.Or("WEBHOOK_ALLOW", ""), "comma-separated host[:port] targets webhook deliveries may be sent to besides loopback, such as app:3000 (env GITHUB_TWIN_WEBHOOK_ALLOW)")
 	registryFlags(fs, env, &o)
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
-	seed := fs.String("random-seed", env.Or("RANDOM_SEED", "1"), "seed of the random source, printed at startup so a run can be replayed (env GITHUB_TWIN_RANDOM_SEED)")
+	seed := fs.String("random-seed", env.Or("RANDOM_SEED", "1"), "seed of the random source, printed at startup so that a run can be had again (env GITHUB_TWIN_RANDOM_SEED)")
 	if err := o.Parse(fs, args, env); err != nil {
 		return options{}, err //nolint:wrapcheck // ErrUsage, which says what
 	}
@@ -178,8 +178,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return err
 	}
-	defer ls.close()                           // for a return before serve, which closes them itself
-	t, err := o.newTwin(stderr, ls.api.Addr()) //nolint:contextcheck // twin.New takes no context: it rebuilds the projection through Projection.Observe, an eventlog.Observer, which has none to take
+	defer ls.close() // for a return before serve, which closes them itself
+	t, err := o.newTwin(stderr, ls.api.Addr())
 	if err != nil {
 		return err
 	}

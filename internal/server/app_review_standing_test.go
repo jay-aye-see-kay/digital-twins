@@ -27,8 +27,8 @@ type verdictWorld struct {
 	// people plays the Apps by people who stand as they do: bob has write, as
 	// mender has contents:write, and dana reads, as gate does.
 	people bool
-	// replay has the case replayed.
-	replay bool
+	// revoked has the tokens revoked before the merge.
+	revoked bool
 	// tokens are the installation tokens that wrote.
 	tokens []string
 	// rule is main's, as the case has made it.
@@ -226,8 +226,7 @@ type verdictCase struct {
 	refused           string
 }
 
-// run plays the case, reads it as several people, replays it without its
-// tokens if asked, and has bob merge.
+// run plays the case, reads it as several people, and has bob merge.
 func (c verdictCase) run(t *testing.T, w *verdictWorld) {
 	t.Helper()
 	for _, s := range c.steps {
@@ -255,7 +254,7 @@ func (c verdictCase) run(t *testing.T, w *verdictWorld) {
 		t.Errorf("dana reads %+v, the owner %+v", other, was)
 	}
 	worlds := []*fixture{w.f}
-	if w.replay {
+	if w.revoked {
 		for _, tok := range w.tokens { // 401 for one whose App is uninstalled
 			if r := w.f.do(http.MethodDelete, "/installation/token", tok, ""); r.status != http.StatusNoContent && r.status != http.StatusUnauthorized {
 				t.Fatalf("revoke: %d %s", r.status, r.body)
@@ -304,11 +303,11 @@ func asPeople(verdicts []string) []string {
 	return out
 }
 
-// How runVerdicts plays its cases: by Apps, by Apps and then replayed, or by
-// the people who stand as they do.
+// How runVerdicts plays its cases: by Apps, by Apps whose tokens are then revoked, or by the people
+// who stand as they do.
 const (
 	once     = "once"
-	replayed = "replayed"
+	revoked  = "revoked"
 	byPeople = "by people"
 )
 
@@ -322,7 +321,7 @@ func runVerdicts(t *testing.T, cases []verdictCase, how string) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f, apps := newMarkerWriters(t)
-			c.run(t, &verdictWorld{f: f, apps: apps, api: api, people: how == byPeople, replay: how == replayed})
+			c.run(t, &verdictWorld{f: f, apps: apps, api: api, people: how == byPeople, revoked: how == revoked})
 		})
 	}
 }
@@ -348,7 +347,7 @@ func TestAppVerdictCounts(t *testing.T) {
 		{"pushed, stale approvals dismissed", []step{stale, by(world.Mender, approve), push}, "REVIEW_REQUIRED", "BLOCKED", nil, nil, needsApproval},
 		{"its approval dismissed by a person", []step{ruled(1), by(world.Mender, approve), dismissed}, "REVIEW_REQUIRED", "BLOCKED", nil, nil, needsApproval},
 	}
-	t.Run("Apps", func(t *testing.T) { t.Parallel(); runVerdicts(t, shared, replayed) })
+	t.Run("Apps", func(t *testing.T) { t.Parallel(); runVerdicts(t, shared, revoked) })
 	t.Run("people", func(t *testing.T) { t.Parallel(); runVerdicts(t, shared, byPeople) })
 	runVerdicts(t, []verdictCase{
 		{"no rule, approved", []step{by(world.Mender, approve)}, stateApproved, "CLEAN", menders, menders, ""},
@@ -437,13 +436,13 @@ func TestAppVerdictLaterChanges(t *testing.T) {
 		// Another organisation's installation of the App says nothing here.
 		{"not counted, its other installation raised", []step{ruled(1), by(world.Gate, approve), granted(world.Gate, world.OtherOrg, "write", "portal")}, "REVIEW_REQUIRED", "BLOCKED", gates, nil, needsApproval},
 	}, once)
-	// One of each kind of change, replayed: the log keeps what the verdict is judged by.
+	// One of each kind of change: no verdict goes with the token that wrote it.
 	runVerdicts(t, []verdictCase{
 		{"not counted, then onto no rule", []step{ruled(1), by(world.Gate, approve), onto("release")}, unknownDecision, "CLEAN", gates, nil, ""},
 		{"changes requested beside an approval, then reduced", mixed(reduced), unknownDecision, "UNKNOWN", split, owens, mergeUnclear},
 		{"changes requested, then uninstalled", mixed(uninstalled(world.Mender)), unknownDecision, "UNKNOWN", split, owens, mergeUnclear},
 		{"approved, then not selected", []step{ruled(1), by(world.Mender, approve), granted(world.Mender, world.Org, "write", "api")}, "REVIEW_REQUIRED", "BLOCKED", menders, nil, needsApproval},
-	}, replayed)
+	}, revoked)
 }
 
 // TestAppVerdictUnclearMerge: while a merge turns on an unknown verdict, each

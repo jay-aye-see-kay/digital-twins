@@ -18,7 +18,7 @@ type AboutRuleset struct {
 }
 
 // repositoryRuleset is the repository_ruleset event: a ruleset made, edited or
-// deleted. The events of the log are the actions.
+// deleted. The twin's types are the actions.
 func repositoryRuleset() Family {
 	return Family{Event: "repository_ruleset", Causes: map[eventlog.Type]Rule{
 		prdomain.TypeRepositoryRulesetCreated: after(func(ctx context.Context, t *Tick, p prdomain.RepositoryRulesetCreated) error {

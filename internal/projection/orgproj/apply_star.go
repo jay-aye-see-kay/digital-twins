@@ -119,8 +119,8 @@ func applyRepoSubscriptionSet(ctx context.Context, tx projection.Tx, ev eventlog
 		ev.Seq, key(p.Repo), key(ev.Actor), string(p.State), ts(ev))
 }
 
-// eraseStars takes a repository's stars and watchers as it goes private, as
-// the domain does; its ignored subscriptions stay.
+// eraseStars takes a repository's stars and watchers as it goes private; its ignored subscriptions
+// stay.
 func eraseStars(ctx context.Context, tx projection.Tx, repo string) error {
 	if err := exec(ctx, tx, `DELETE FROM stars WHERE repo_id = `+repoIDOf, key(repo)); err != nil {
 		return err

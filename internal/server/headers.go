@@ -157,7 +157,7 @@ func githubHeaders(h http.Header, r *http.Request, status int, graphQL bool, n i
 		set("Vary", vary)
 	}
 	// GitHub's request IDs are five hex groups; the twin's count requests,
-	// so they're unique and the same on every replay.
+	// so they're unique and the same in every run.
 	set("X-GitHub-Request-Id", requestID(n))
 }
 

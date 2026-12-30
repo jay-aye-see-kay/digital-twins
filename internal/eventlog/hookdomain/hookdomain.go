@@ -132,10 +132,6 @@ func (DeliveryAttempted) EventType() eventlog.Type { return TypeDeliveryAttempte
 // Unstepped implements eventlog.Unstepped: an answer isn't a write on GitHub.
 func (DeliveryAttempted) Unstepped() {}
 
-// Unscheduled implements eventlog.Unscheduled: nobody can say in advance what a
-// consumer will answer.
-func (DeliveryAttempted) Unscheduled() {}
-
 // SelfRecorded implements eventlog.SelfRecorded: the twin records it as it sends
 // the delivery.
 func (DeliveryAttempted) SelfRecorded() {}
@@ -156,10 +152,6 @@ type RedeliveryRequested struct {
 
 // EventType implements eventlog.Payload.
 func (RedeliveryRequested) EventType() eventlog.Type { return TypeRedeliveryRequested }
-
-// Unscheduled implements eventlog.Unscheduled: whether a delivery can be sent
-// again depends on what has become of it by then, which the log can't say.
-func (RedeliveryRequested) Unscheduled() {}
 
 // Check is why a write of this package's isn't taken, by what it says itself.
 func Check(ev eventlog.Event) error {

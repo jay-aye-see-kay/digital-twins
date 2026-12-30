@@ -18,7 +18,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
-// What a rule does in a twin is internal/engine/control's TestRunner…: here is what
+// What a rule does in a twin is internal/engine/control's (toy_runners_test.go): here is what
 // a twin may say of its jobs, and in which order.
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }

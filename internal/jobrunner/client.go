@@ -58,7 +58,7 @@ func (t twin) must(ctx context.Context, method, path string, body []byte, out an
 	return err
 }
 
-// seq is the sequence number of the log's last event.
+// seq is the number of the twin's last write.
 func (t twin) seq(ctx context.Context) (int64, error) {
 	var status struct {
 		Seq int64 `json:"seq"`

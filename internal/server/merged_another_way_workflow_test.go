@@ -22,7 +22,7 @@ jobs: {notify: {runs-on: x, steps: [{run: make notify}]}}
 // below it is merged with it; then somebody pushes a pull request's branch to main with git.
 // A release bot, an App, hears of each as `closed` with `merged`, and reads who merged it,
 // when and by which commit over REST and GraphQL and on its timeline; a workflow on `closed`
-// runs for each. Main pushed back leaves them merged. The saved log loads the same.
+// runs for each. Main pushed back leaves them merged.
 //
 // Documented: that "a pull request can be marked as merged if its head branch commits become
 // reachable from the base branch outside that pull request", by another pull request or a

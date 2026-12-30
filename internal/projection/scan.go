@@ -1,29 +1,11 @@
 package projection
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"time"
 )
-
-// ExecOne runs a statement that has to change one row: an event names what there is, so
-// anything else is the twin's fault.
-func ExecOne(ctx context.Context, tx Tx, query string, args ...any) error {
-	res, err := tx.ExecContext(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrDatabase, err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrDatabase, err)
-	}
-	if n != 1 {
-		return fmt.Errorf("%w: %d rows changed, not 1", ErrFault, n)
-	}
-	return nil
-}
 
 // ScanTime scans a column that FormatTime wrote.
 func ScanTime(t *time.Time) sql.Scanner { return stored{t} }

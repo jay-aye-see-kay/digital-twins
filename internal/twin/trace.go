@@ -18,7 +18,7 @@ package twin
 //     rateLimit), a fault rule matching the request, a budget that
 //     refuses it, or a random draw (Draws: GET /zen) make the trace
 //     incomplete: those depend on every request the twin has served, which
-//     no state of the log holds.
+//     a comparison of two states doesn't tell of.
 //
 // A new Go-side input a handler reads must come through here too, recorded
 // the same way, or the verify tier's cross-check fails on the first step it

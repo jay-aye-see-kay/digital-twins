@@ -86,7 +86,7 @@ func (w *Twin) Replay(events []eventlog.Event, after func(i int, ev eventlog.Eve
 	})
 }
 
-// ReplayEach is State's, which calls After too.
+// ReplayEach is Replay, but calls each for every write (State.Each).
 func (w *Twin) ReplayEach(events []eventlog.Event, each func(ev eventlog.Event)) {
 	w.T.Helper()
 	w.Each = each

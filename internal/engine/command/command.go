@@ -39,7 +39,7 @@ func (e Env) Or(name, otherwise string) string {
 	return otherwise
 }
 
-// startWithNoSeed is a fixed time, never the machine's, so that a run replays.
+// startWithNoSeed is a fixed time, never the machine's, so that a run can be had again.
 const startWithNoSeed = "2026-01-01T00:00:00Z"
 
 // StartWithNoSeed is when a clock starts that has no seed to start from.

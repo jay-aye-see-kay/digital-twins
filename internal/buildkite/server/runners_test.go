@@ -207,7 +207,7 @@ func TestRulesStopTheirJobs(t *testing.T) {
 	}
 	if got, want := h.ran(last), "0 accepted at 1, 0 started at 1, 1 accepted at 1, 1 started at 1, 2 accepted at 1, 2 started at 1, 3 accepted at 1, 3 started at 1, "+
 		"0 ended -1 cancel at 11, 1 ended -1 cancel at 61, 5 accepted at 62, 5 started at 62, 3 ended -1 cancel at 71, 5 ended 0 at 122, 2 ended -1 cancel at 611"; got != want {
-		t.Errorf("the log has\n%s\nwant\n%s", got, want)
+		t.Errorf("the writes are\n%s\nwant\n%s", got, want)
 	}
 	if left := h.ask("jobs/get-job-log", orgJobs+fmt.Sprint(list[0]["id"])+"/log", "reads", http.StatusOK).object(t)["content"]; left != "" {
 		t.Errorf("a stopped job's log: %q", left)
@@ -230,7 +230,7 @@ func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 	does := func(want string) {
 		t.Helper()
 		if got := h.ran(last); got != want {
-			t.Errorf("the log has\n%s\nwant\n%s", got, want)
+			t.Errorf("the writes are\n%s\nwant\n%s", got, want)
 		}
 		last = h.seq()
 	}
@@ -317,7 +317,7 @@ func TestRulesAndAPausedQueue(t *testing.T) {
 	h.advance(time.Hour)
 	if got, want := h.ran(last), "1 accepted at 0, 1 started at 0, 0 accepted at 0, 0 started at 0, 1 ended 0 at 10, 0 ended 0 at 10, "+
 		"4 accepted at 3605, 4 started at 3605, 3 accepted at 3605, 3 started at 3605, 4 ended 0 at 3615, 3 ended 0 at 3615"; got != want {
-		t.Errorf("the log has\n%s\nwant\n%s", got, want)
+		t.Errorf("the writes are\n%s\nwant\n%s", got, want)
 	}
 	h.sameAgain(time.Hour)
 }
@@ -360,7 +360,7 @@ func TestJobsThatNeverRan(t *testing.T) {
 	h.rule(`{"run_for":5,"outcome":{"exit_status":0}}`)
 	h.advance(time.Minute)
 	if got := h.ran(last); got != "0 accepted at 0, 0 ended -1 agent_refused at 5, 1 accepted at 5, 1 started at 5, 1 ended 0 at 10" {
-		t.Errorf("the log has %s", got)
+		t.Errorf("the writes are %s", got)
 	}
 	if first := jobsOf(t, h.build(at+"?include_retried_jobs=true"))[0]; first["started_at"] != nil || first["state"] != "failed" {
 		t.Errorf("it is %v, started at %v", first["state"], first["started_at"])
@@ -547,7 +547,7 @@ func TestRulesOnOtherClocks(t *testing.T) {
 }
 
 // TestRulesAreHeardOf: a webhook hears of jobs that a rule runs as of any, once each and in
-// the log's order, and on a wall clock with nobody asking for anything.
+// the order of the writes, and on a wall clock with nobody asking for anything.
 func TestRulesAreHeardOf(t *testing.T) {
 	t.Parallel()
 	const rule = `{"start_after":1,"run_for":1,"outcome":{"exit_status":0,"log":"ok\n"}}`

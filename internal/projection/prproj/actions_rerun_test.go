@@ -22,7 +22,7 @@ const ciFile = ".github/workflows/ci.yml"
 
 // TestRerunGate: a required check waits again as its job is run again, from the request on,
 // also while the job waits for another, and passes again. One that isn't run again holds
-// what it held. The domain and the projection read the same after every event.
+// what it held.
 func TestRerunGate(t *testing.T) {
 	t.Parallel()
 	w := gateStory()
@@ -131,8 +131,7 @@ func reports(run *story.WorkflowRunRef, repo, sha, token string, c prdomain.Chec
 }
 
 // TestTokenCheckGate: the check run that a job makes with its token is read as the jobs of its
-// run are, by the domain and the projection alike: of the newest run of its workflow, and not
-// once its job is run again.
+// run are: of the newest run of its workflow, and not once its job is run again.
 func TestTokenCheckGate(t *testing.T) {
 	t.Parallel()
 	w := gateStory()

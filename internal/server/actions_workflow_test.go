@@ -9,13 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -365,8 +360,8 @@ func decodeJSON(t *testing.T, data json.RawMessage, v any) {
 // half. Main requires the deploy, and alice asks for auto-merge. A runner that finds
 // its jobs through REST reports on them, and the pull request merges on the
 // deploy's success and not before. Then a build that fails has another pull
-// request's deploy skipped, which passes as a required check. The saved log loads as
-// the same world. Offline and believed, not a recording:
+// request's deploy skipped, which passes as a required check. Offline and believed, not a
+// recording:
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
 // https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks
 func TestActionsRunGatesAutoMerge(t *testing.T) { //nolint:funlen // one workflow, step by step
@@ -435,45 +430,6 @@ func TestActionsRunGatesAutoMerge(t *testing.T) { //nolint:funlen // one workflo
 	report(bad, "report", "success")
 	if s := suite(bad); s != "completed failure" {
 		t.Errorf("the suite of a run that failed: %s", s)
-	}
-}
-
-// TestLogsWithActionsBefore checks what docs/releases/v0.0.9.md says of a log saved by
-// v0.0.8 from the base world: it stops at the first check of GitHub Actions', and with a
-// harmless event in place of each it loads with every line's number, and takes a run told
-// the new way.
-func TestLogsWithActionsBefore(t *testing.T) {
-	t.Parallel()
-	base := strings.SplitAfter(string(world.BaseJSONL()), "\n")
-	first := slices.IndexFunc(base, func(l string) bool { return strings.Contains(l, `"type":"workflow_run_requested"`) })
-	now := time.Date(2025, 6, 4, 0, 0, 0, 0, time.UTC)
-	const at, sha = "2025-06-03T10:31:13Z", "81f247fffe28f6494c643e17bcad14d14fc88a81"
-	load := func(lines ...string) error {
-		clk, err := clock.NewStep(now, time.Second)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(strings.Join(base[:first], "") + strings.Join(lines, "\n"))})
-		if err != nil {
-			return err //nolint:wrapcheck // the error is what is tested
-		}
-		return tw.Close()
-	}
-	line := func(i int, format string, args ...any) string {
-		return fmt.Sprintf(`{"seq":%d,"at":%q,`, first+1+i, at) + fmt.Sprintf(format, args...) + "}"
-	}
-	harmless := func(i int) string {
-		return line(i, `"actor":"twin","type":"token_issued","payload":{"token":"in-place-of-%d","login":"alice","scopes":[]}`, first+1+i)
-	}
-	suite := line(0, `"actor":"github-actions[bot]","type":"check_suite_created","payload":{"repo":"acme/api","head_sha":%q,"workflow_run":{"path":".github/workflows/ci.yml","name":"CI","event":"push","run_number":1,"run_attempt":1,"display_title":"Serve /metrics"}}`, sha)
-	job := line(1, `"actor":"github-actions[bot]","type":"check_run_created","payload":{"repo":"acme/api","head_sha":%q,"name":"build","status":"completed","conclusion":"success","check_suite_id":%d001,"steps":[{"name":"Set up job","number":1,"status":"completed","conclusion":"success"}]}`, sha, first+1)
-	run := line(2, `"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":"rework-routes","title":"Serve /metrics","jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]}]}`, sha)
-	want := fmt.Sprintf(`line %d: cannot decode event: payload of check_suite_created: decode: json: unknown field "workflow_run"`, first+1)
-	if err := load(suite, job, run); err == nil || !strings.HasSuffix(err.Error(), want) {
-		t.Errorf("a log saved by v0.0.8: %v, want %s", err, want)
-	}
-	if err := load(harmless(0), harmless(1), run); err != nil {
-		t.Errorf("repaired: %v", err)
 	}
 }
 

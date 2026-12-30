@@ -22,7 +22,8 @@ type State struct {
 	Proj  *projection.Projection
 	tb    testing.TB
 	wrote *controltest.Writes
-	// Each is called for every write, as ReplayEach has it.
+	// Each, if set, is called for every write, those that the twin makes by itself too, with the
+	// state as that one leaves it.
 	Each func(ev eventlog.Event)
 }
 
@@ -70,7 +71,7 @@ func (s *State) Tell(d eventlog.Draft) (eventlog.Event, error) {
 	return done[0], nil
 }
 
-// Replay does events (a story's) again one by one, each at its time, calling after for each,
+// Replay does the writes of a story one by one, each at its time, calling after for each,
 // once what it brought on is done too.
 func (s *State) Replay(events []eventlog.Event, after func(i int, ev eventlog.Event)) {
 	s.tb.Helper()
@@ -86,15 +87,6 @@ func (s *State) Replay(events []eventlog.Event, after func(i int, ev eventlog.Ev
 			after(i, ev)
 		}
 	}
-}
-
-// ReplayEach is Replay, but calls each for every write, those that the twin makes by itself
-// too, with the state as that one leaves it.
-func (s *State) ReplayEach(events []eventlog.Event, each func(ev eventlog.Event)) {
-	s.tb.Helper()
-	s.Each = each
-	defer func() { s.Each = nil }()
-	s.Replay(events, nil)
 }
 
 // Dump is all that the state holds.

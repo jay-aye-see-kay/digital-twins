@@ -17,8 +17,7 @@ import (
 // the check ci/build. alice asks for a squash of her pull request; the approval
 // and the check arrive, from others, and it is merged, by her, as she asked: both
 // APIs and git say so. Then bob asks for dana's, from her fork, and her next push
-// disables it, so meeting the rule merges nothing. The log saved after all that
-// loads as the same world, with the one merge.
+// disables it, so meeting the rule merges nothing.
 //
 // Sources: "Automatically merging a pull request",
 // https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request
@@ -94,9 +93,8 @@ func TestConsumerAutoMerges(t *testing.T) { //nolint:funlen // one workflow, ste
 	}
 
 	forkedPullLosesAutoMerge(t, bob, dana, status)
-	saved := alice.written()
-	if n := strings.Count(saved, `"type":"pr_merged"`) - strings.Count(string(world.BaseJSONL()), `"type":"pr_merged"`); n != 1 {
-		t.Errorf("%d merges in the saved log, want 1", n)
+	if n := strings.Count(alice.written(), `"type":"pr_merged"`) - strings.Count(string(world.BaseJSONL()), `"type":"pr_merged"`); n != 1 {
+		t.Errorf("%d merges, want 1", n)
 	}
 }
 

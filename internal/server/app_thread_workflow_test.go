@@ -455,7 +455,7 @@ func (b *threadBook) check() {
 // a removed side, answers a person's thread and another App's, edits, and
 // deletes; a person answers it. Each comment is in a review of its author's,
 // where it was put, on both APIs and for every reader. Nobody's review request
-// ends. The log replays once the tokens are revoked.
+// ends.
 func TestAppThreadLifecycle(t *testing.T) {
 	t.Parallel()
 	eachThreadAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api threadAPI) { //nolint:thelper // the test itself, run per API

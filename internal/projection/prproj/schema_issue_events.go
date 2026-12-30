@@ -7,8 +7,8 @@ func issueEventFeature() feature {
 }
 
 // issueEventTables are an issue's events (card 099): what GitHub lists for
-// each cause, written by the projection as it applies the cause and never
-// stored in the log (docs/domain-issues.md#events-and-the-timeline).
+// each cause, written as the cause is applied, and no writes themselves
+// (docs/domain-issues.md#events-and-the-timeline).
 func issueEventTables() []string {
 	return []string{
 		// One row per event. id is ids.Child of the cause's sequence and the

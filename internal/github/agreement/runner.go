@@ -13,9 +13,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// cast is who and what exists in the world, read from the event log over
-// GET /__control/events (so a world that changes is re-read), plus a name of each
-// kind that doesn't exist, so "not found" is compared too.
+// cast is who and what exists in the world, read from what the twin wrote (so a world that changes
+// is re-read), plus a name of each kind that doesn't exist, so "not found" is compared too.
 type cast struct {
 	users, orgs, repos []string
 	// teams are "org/slug", every slug a team has had, with a missing one

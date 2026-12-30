@@ -444,8 +444,7 @@ func wantConversation(t *testing.T, f *fixture, token string, comments []marked,
 // TestAppMarkerLifecycle: each run of an App, with a token of its own, finds
 // its marker comment by author and body or posts it, and edits it in place;
 // then it removes it. What it writes over one API both read back, and a
-// person's comments stay as they were. The log replays when every token that
-// wrote is revoked.
+// person's comments stay as they were.
 func TestAppMarkerLifecycle(t *testing.T) {
 	t.Parallel()
 	for name, api := range commentAPIs() {

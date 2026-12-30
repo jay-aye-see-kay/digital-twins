@@ -28,9 +28,6 @@ type Happened struct {
 // EventType implements eventlog.Payload.
 func (Happened) EventType() eventlog.Type { return "happened" }
 
-// Unscheduled implements eventlog.Unscheduled.
-func (Happened) Unscheduled() {}
-
 // Colour is one of two.
 type Colour string
 
@@ -52,7 +49,7 @@ type Within struct{}
 type Nullable[T any] struct{ Value *T }
 
 // MarshalJSON implements json.Marshaler.
-func (n Nullable[T]) MarshalJSON() ([]byte, error) { return json.Marshal(n.Value) } //nolint:wrapcheck // the log says whose
+func (n Nullable[T]) MarshalJSON() ([]byte, error) { return json.Marshal(n.Value) } //nolint:wrapcheck // the encoder says whose
 
 type Undescribed struct{} //nolint:revive // it lacks a comment, which is what is tested
 

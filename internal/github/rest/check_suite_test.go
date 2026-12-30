@@ -173,7 +173,7 @@ func assertRerequestRefused(t *testing.T, f *fixture, target, suitePath, detail 
 	after := f.get("", suitePath, h...)
 	wantStatus(t, after, http.StatusOK, "")
 	if len(f.tw.EventsAfter(0)) != count || after.Raw != before.Raw {
-		t.Fatalf("refusal changed the log or suite: %s vs %s", after.Raw, before.Raw)
+		t.Fatalf("refusal changed the suite: %s vs %s", after.Raw, before.Raw)
 	}
 }
 

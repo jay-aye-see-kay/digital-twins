@@ -27,7 +27,7 @@ var ErrCatalogue = errors.New("catalogue of events")
 type Twin struct {
 	// Name is the twin's, and Intro what its catalogue begins with.
 	Name, Intro string
-	// Domains are its log's, in the order they are written.
+	// Domains are its own, in the order they are written.
 	Domains []Domain
 	// Seeds are where the examples come from, as JSONL.
 	Seeds [][]byte
@@ -130,9 +130,7 @@ func (w *writer) event(p eventlog.Payload, example string) error {
 	}
 	fmt.Fprintf(&w.out, "\n### `%s`\n\n%s ([source](../%s))\n", p.EventType(), is, file)
 	if _, own := p.(eventlog.SelfRecorded); own {
-		w.out.WriteString("\n**Only the twin records it**, as it does what it says. A saved log has it, and `/__control/events` refuses it.\n")
-	} else if _, now := p.(eventlog.Unscheduled); now {
-		w.out.WriteString("\n**It can't be scheduled**: its time is no later than the clock's.\n")
+		w.out.WriteString("\n**Only the twin records it**, as it does what it says. `/__control/events` refuses it.\n")
 	}
 	fmt.Fprintf(&w.out, "\n%s\n", members)
 	if example != "" {

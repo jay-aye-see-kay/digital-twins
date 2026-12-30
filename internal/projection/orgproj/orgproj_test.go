@@ -297,7 +297,7 @@ func TestStoryCoversEveryEventType(t *testing.T) {
 }
 
 // baseSteps is base as steps, so the tests that need every intermediate state
-// can replay it.
+// can tell them one by one.
 func baseSteps() []step {
 	var steps []step
 	for _, u := range []string{"alice", "bob", "carol", "dave"} {
@@ -331,8 +331,7 @@ func TestNewOrgStartsWithDefaultSettings(t *testing.T) {
 }
 
 // The projection's settings columns change through the events' Change
-// methods, as the domain's index does, and a new repository takes its
-// organisation's default branch.
+// methods, and a new repository takes its organisation's default branch.
 func TestSettingsChange(t *testing.T) {
 	t.Parallel()
 
@@ -556,8 +555,7 @@ func TestRemovedMemberKeepsDirectGrant(t *testing.T) {
 
 // TestRemovedCollaboratorUnstars covers the believed rule from GitHub's
 // description of remove-collaborator, "Unstars the repository": the star goes,
-// in the projection and in the domain (so the user can star it again once
-// re-added), while their subscription stays.
+// so that the user can star it again once re-added, while their subscription stays.
 func TestRemovedCollaboratorUnstars(t *testing.T) {
 	t.Parallel()
 
@@ -617,7 +615,7 @@ func TestGoingPrivateTakesStars(t *testing.T) {
 	if s, err := rd.ViewerSubscription(ctx, "dave", "acme/web"); err != nil || s == nil {
 		t.Errorf("dave's ignoring: %v, %v; want it kept", s, err)
 	}
-	w.do("dave", orgdomain.RepoStarred{Repo: "acme/web"}) // the domain has forgotten his star
+	w.do("dave", orgdomain.RepoStarred{Repo: "acme/web"}) // nothing has his star any more
 }
 
 // TestBlockTakesStars covers the believed rule from card 078 (docs/domain.md

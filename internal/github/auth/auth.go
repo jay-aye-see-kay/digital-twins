@@ -2,10 +2,9 @@
 //
 // The organisation domain answers differently for each kind of viewer
 // (docs/domain.md "Viewers"), so both APIs ask here first. A bearer token maps
-// to an actor declared in the event log (a user, or an App's bot) by a
-// token_issued event; no Authorization header is the anonymous viewer; a token
-// nobody issued is GitHub's 401. The viewer travels in the request context:
-// handlers read it with ViewerFrom.
+// to an actor (a user, or an App's bot) by a token_issued event; no Authorization header is the
+// anonymous viewer; a token nobody issued is GitHub's 401. The viewer travels in the request
+// context: handlers read it with ViewerFrom.
 //
 // What GitHub does, observed 2026-11-29 against api.github.com (not yet a
 // recording; see "Callers" in docs/server.md):
@@ -76,9 +75,9 @@ type Clock interface {
 	Now() time.Time
 }
 
-// Authenticator resolves requests to viewers. Like the log and the
-// projection it reads, it must only be used while the server holds the twin
-// (internal/twin), because looking a token up reads the projection.
+// Authenticator resolves requests to viewers. Like the projection that it reads, it must only be
+// used while the server holds the twin (internal/twin), because looking a token up reads the
+// projection.
 type Authenticator struct {
 	tokens Tokens
 	clock  Clock

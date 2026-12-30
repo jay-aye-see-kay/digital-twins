@@ -77,8 +77,7 @@ func TestNoReadIsLater(t *testing.T) {
 	}
 }
 
-// saidSeq is the sequence number a saved event begins with, which the log gives
-// again.
+// saidSeq is the sequence number that a line of a seed begins with, which the twin gives again.
 var saidSeq = regexp.MustCompile(`^{"seq":\d+,`)
 
 // finishedLate is whether something of the event is dated after it.
@@ -123,8 +122,8 @@ func newLaterReads(t *testing.T, start time.Time, token func(string) string) *la
 	return &laterReads{t: t, tw: tw, api: h, now: start, token: token, updated: map[string]string{}}
 }
 
-// tell appends an event, given as its line of a saved log, and looks at it then,
-// and each second until the time given if it is one that GitHub finishes late.
+// tell appends an event, given as its line of a seed, and looks at it then, and each second until
+// the time given if it is one that GitHub finishes late.
 func (r *laterReads) tell(ev eventlog.Event, line []byte, until time.Time) {
 	r.t.Helper()
 	r.moveTo(ev.At)

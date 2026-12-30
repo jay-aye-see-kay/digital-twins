@@ -45,7 +45,7 @@ type Contents struct {
 }
 
 // Read reads the manifest an event pushed and, for its labels, the config. The
-// event's blobs have to be there. The error is one of the event log's.
+// event's blobs have to be there. The error is one of eventlog's.
 func Read(p ContainerManifestPushed, blobs blob.Source) (Contents, error) {
 	data, err := document(blobs, p.Manifest)
 	if err != nil {

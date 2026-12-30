@@ -161,4 +161,4 @@ The pull request module's tests are its longest, so they stand in packages that 
 | --- | --- |
 | `prproj` itself | Every test of a feature. **A new test goes here** |
 | `shards/worlds` | What replays the largest worlds |
-| `prtest` | What they share: a twin's state (`Twin`), and a story with every type (`WholeStory`; tell a new type there) |
+| `prtest` | What they share: a twin's state (`Twin`), and a story with nearly every type (`Story`). `TestNarrowSystemsMissNothing` says which type no story has |

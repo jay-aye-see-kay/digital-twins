@@ -22,7 +22,7 @@ func TestNoCustomErrorTypes(t *testing.T) {
 	// (var ErrX = errors.New(...)) wrapped with %w and checked with
 	// errors.Is; err113 enforces that side.
 	allowed := map[string]string{
-		"internal/engine/refusal/refusal.go:refused":                              "wraps the log's sentinels and carries a domain's reasons across the append boundary, so that an API doesn't judge a write again",
+		"internal/engine/refusal/refusal.go:refused":                              "wraps eventlog's sentinels and carries a domain's reasons to the API, so that an API doesn't judge a write again",
 		"internal/eventlog/prdomain/gate.go:requiredCheckError":                   "wraps ErrChecksRequired and carries the blocking message across the append boundary without re-reading changing state",
 		"internal/eventlog/prdomain/events_deployment.go:deploymentContextsError": "wraps ErrDeploymentContexts and carries the commit's contexts as the refusal found them, which GitHub's 409 lists, as requiredCheckError does",
 		"internal/eventlog/prdomain/update.go:protectedError":                     "wraps ErrBranchProtected and carries what the rule refused the change for, as requiredCheckError does",

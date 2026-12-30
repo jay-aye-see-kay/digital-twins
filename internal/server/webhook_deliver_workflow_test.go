@@ -206,8 +206,7 @@ func reinstall(t *testing.T, f *fixture) {
 
 // TestAppCalledBack is an App that, inside its webhook's handler and before it
 // answers, makes a token for the installation it is told of and uses the API
-// with it. One deliver sends all there is and ends settled; the saved log then
-// shows the same, and calls nobody. Offline and believed, not a recording:
+// with it. One deliver sends all there is and ends settled. Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/using-webhooks/handling-webhook-deliveries
 // https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries
 func TestAppCalledBack(t *testing.T) {
@@ -441,7 +440,7 @@ func TestDeliverRefusals(t *testing.T) {
 		t.Errorf("an attempt appended: %d %s", r.status, r.body)
 	}
 	if now := f.written(); now != log {
-		t.Error("a refusal changed the log")
+		t.Error("a refusal is written")
 	}
 	if r := newManual(t).do(http.MethodPost, deliverPath, "", ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "webhooks are off") {
 		t.Errorf("without a renderer: %d %s", r.status, r.body)

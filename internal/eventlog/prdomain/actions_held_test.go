@@ -92,8 +92,8 @@ func TestHeldRunsThatNeverCome(t *testing.T) {
 	}
 }
 
-// TestHeldRunsByTheClock: nothing but the clock brings them, a saved log goes on with them, and
-// nobody else says that they are due.
+// TestHeldRunsByTheClock: nothing but the clock brings them, and nobody else says that they are
+// due.
 func TestHeldRunsByTheClock(t *testing.T) {
 	t.Parallel()
 	s := startHeld(t, 10, onPush)

@@ -146,15 +146,13 @@ func rowsOf[P eventlog.Payload](f func(P) []bump) func(context.Context, projecti
 // TestUpdatedAtFollowsTheDoc checks this table against a second copy written
 // from the doc.
 //
-// A bump sets updated_at to the event's time, a whole second in UTC; the log
-// keeps timestamps from decreasing as the sequence rises, so it never goes
-// backwards. Creating something sets its updated_at to created_at, without a
-// bump. Rows marked Delayed are GitHub's delayed path: it makes the pull
-// request's bump readable about 10 s late and drops a second one while one is
-// pending. The twin bumps them at once unless the consistency setting
-// updated_at_delay is on (card 023), when the pull request's bump waits that
-// long and coalesces the same way; a child's own bump in the same rule (a
-// dismissed review's) is at once either way, as captured.
+// A bump sets updated_at to the event's time, a whole second in UTC; times never decrease as the
+// sequence rises, so it never goes backwards. Creating something sets its updated_at to created_at,
+// without a bump. Rows marked Delayed are GitHub's delayed path: it makes the pull request's bump
+// readable about 10 s late and drops a second one while one is pending. The twin bumps them at once
+// unless the consistency setting updated_at_delay is on (card 023), when the pull request's bump
+// waits that long and coalesces the same way; a child's own bump in the same rule (a dismissed
+// review's) is at once either way, as captured.
 //
 // Each feature declares its own event types' rules, beside their applies; this
 // is all of them, for the tests that observe each rule through the APIs.

@@ -194,8 +194,7 @@ func applyRepoUnarchived(ctx context.Context, tx projection.Tx, _ eventlog.Event
 // (captured: has_issues false, and updated_at equal to created_at).
 //
 // A fork joins its source's fork network, and starts with
-// orgdomain.DefaultRepoSettings, as the domain's index does (believed: no
-// lab fork changed a setting of its source first).
+// orgdomain.DefaultRepoSettings (believed: no lab fork changed a setting of its source first).
 func applyRepoForked(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoForked) error {
 	settings, err := settingsJSON(orgdomain.DefaultRepoSettings())
 	if err != nil {

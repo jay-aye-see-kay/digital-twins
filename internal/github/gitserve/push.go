@@ -47,10 +47,9 @@ import (
 // and 226, protectedAnswer): GH006 or GH013, and its reason for the ref, which
 // only a proc-receive hook can give.
 //
-// So refs move in the bare repository only for events the log took, and the
-// next request writes the repository from the projection anyway. A push
-// that receive-pack refuses before its hook (a bad pack, a stale old value)
-// is answered from the first run.
+// So refs move in the bare repository only for events the twin took, and the next request writes
+// the repository from the projection anyway. A push that receive-pack refuses before its hook (a
+// bad pack, a stale old value) is answered from the first run.
 
 // Appender is the twin's append function as a write handler has it:
 // twin.Writer.
@@ -250,7 +249,7 @@ func (h *Handler) push(ctx context.Context, w *buffer, r *http.Request, c auth.C
 	return h.protectedAnswer(w, r, name, body, cmds, refused)
 }
 
-// refusedRef is a ref the log refused to move, and why.
+// refusedRef is a ref the twin refused to move, and why.
 type refusedRef struct {
 	ref string
 	err error
@@ -270,9 +269,8 @@ func (r refusedRef) reason() string {
 }
 
 // record appends the events of a push, all or nothing, or finds every ref the
-// log refuses, in the client's order: a refusal names one event, so the push is
-// tried again without it, beside an event that can't be taken, which keeps the
-// rest from being.
+// twin refuses, in the client's order: a refusal names one event, so the push is tried again
+// without it, beside an event that can't be taken, which keeps the rest from being.
 func (h *Handler) record(c auth.Credential, cmds []command, events func([]command) []eventlog.Payload) ([]refusedRef, error) {
 	var refused []refusedRef
 	for len(cmds) > 0 {
@@ -328,12 +326,11 @@ func refusedMessage(repo string, refused []refusedRef) string {
 	return b.String()
 }
 
-// bypassNotice is what a push that got past rulesets is told, after the log took
-// it: a line for each branch and tag, and what it would have been refused for, as a
-// refusal has it (docs/rulesets.md#the-words, believed). Protection's own
-// exemptions print nothing (R11). Where part of it isn't known, the twin says so in
-// its own words: the push is taken all the same (R131). One exempt from a ruleset is
-// told nothing of it.
+// bypassNotice is what a push that got past rulesets is told, after the twin took it: a line for
+// each branch and tag, and what it would have been refused for, as a refusal has it
+// (docs/rulesets.md#the-words, believed). Protection's own exemptions print nothing (R11). Where
+// part of it isn't known, the twin says so in its own words: the push is taken all the same (R131).
+// One exempt from a ruleset is told nothing of it.
 func (h *Handler) bypassNotice(ctx context.Context, c auth.Credential, repo orgproj.Repo, cmds []command) (string, error) {
 	var b strings.Builder
 	pushed := make([]prproj.PushedRef, 0, len(cmds))
@@ -420,8 +417,7 @@ func procReport(cmds []command, reasons map[string]string) string {
 	return b.String()
 }
 
-// refusal reports whether the log refused an event, which the client is
-// told, rather than failed.
+// refusal reports whether the twin refused an event, which the client is told, rather than failed.
 func refusal(err error) bool {
 	for _, e := range []error{eventlog.ErrInvalid, eventlog.ErrReference, eventlog.ErrExists, eventlog.ErrNotAllowed} {
 		if errors.Is(err, e) {
@@ -472,12 +468,11 @@ func (h *Handler) pushEvents(ctx context.Context, repo, repoDir string, cmds []c
 	return out
 }
 
-// pushedObjects are the objects a push brings the log, by ID: those the recording run
-// kept, and those its refs reach that git left out of what it kept because the
-// repository on disk has them. The log may not: the disk also holds the pull requests'
-// test merges (prproj.GitSnapshot.TestMerges), old ones too, and a client that merges a
-// base into a head makes the test merge's own tree. What the log has (a thin pack's
-// bases) is left out.
+// pushedObjects are the objects a push brings the twin, by ID: those the recording run kept, and
+// those its refs reach that git left out of what it kept because the repository on disk has them.
+// The twin's rows may not: the disk also holds the pull requests' test merges
+// (prproj.GitSnapshot.TestMerges), old ones too, and a client that merges a base into a head makes
+// the test merge's own tree. What the rows have (a thin pack's bases) is left out.
 func (h *Handler) pushedObjects(ctx context.Context, snap prproj.GitSnapshot, repoDir string, cmds []command) ([]prdomain.PushedObject, error) {
 	have := map[string]bool{}
 	for _, c := range snap.Commits {
