@@ -171,9 +171,6 @@ func (w *Worlds) ReadClock() engine.ClockState {
 	return now.ReadClock()
 }
 
-// snapshotPath is on the first origin.
-const snapshotPath = "/__control/snapshot"
-
 // Origin is the handler of the n'th origin.
 func (w *Worlds) Origin(n int) http.Handler {
 	worlds := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
@@ -193,7 +190,7 @@ func (w *Worlds) Origin(n int) http.Handler {
 	}
 	snapshot := dated.Handler(w, http.HandlerFunc(w.snapshot))
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if strings.TrimSuffix(r.URL.Path, "/") == snapshotPath {
+		if strings.TrimSuffix(r.URL.Path, "/") == control.SnapshotPath {
 			snapshot.ServeHTTP(rw, r)
 			return
 		}

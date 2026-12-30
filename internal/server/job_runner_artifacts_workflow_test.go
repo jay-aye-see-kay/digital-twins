@@ -208,7 +208,7 @@ func TestRunnerPassesArtifacts(t *testing.T) { //nolint:funlen // one run, step 
 		"no job":           {"", http.StatusBadRequest, "?job=292"},
 		"a job that isn't": {"?job=999999", http.StatusUnprocessableEntity, "job 999999"},
 	} {
-		if r := f.do(http.MethodGet, "/__control/actions/artifacts"+c.query, "", ""); r.status != c.want || !strings.Contains(r.body, c.says) {
+		if r := f.do(http.MethodGet, "/__control/runner/artifacts"+c.query, "", ""); r.status != c.want || !strings.Contains(r.body, c.says) {
 			t.Errorf("%s: %d %s", what, r.status, r.body)
 		}
 	}

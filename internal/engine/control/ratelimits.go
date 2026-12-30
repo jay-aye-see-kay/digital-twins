@@ -39,9 +39,12 @@ func RateLimits(s *engine.Shell, rows interface {
 	return map[string]http.HandlerFunc{
 		http.MethodGet: read,
 		http.MethodPut: func(w http.ResponseWriter, r *http.Request) {
-			body, err := decode[rateLimitsJSON](r)
-			if err != nil || body.Enabled == nil {
-				Fail(w, fmt.Errorf(`%w: want {"enabled": false}, or true for full budgets again`, ErrBadRequest))
+			body, err := Body[rateLimitsJSON](r)
+			if err == nil && body.Enabled == nil {
+				err = fmt.Errorf("%w: enabled isn't said", ErrBadRequest)
+			}
+			if err != nil {
+				Fail(w, Wants(`{"enabled": false}, or true for full budgets again`, err))
 				return
 			}
 			if err := held(func(tx projection.Tx) { limits.Switch(tx, budgets, *body.Enabled) }); err != nil {

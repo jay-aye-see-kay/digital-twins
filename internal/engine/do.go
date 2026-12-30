@@ -44,7 +44,7 @@ func (s *Shell) Do(drafts ...eventlog.Draft) (done []eventlog.Event, failed int,
 }
 
 // Doer does writes as Held.Do does, for who Arrange has hold the twin.
-type Doer func(drafts ...eventlog.Draft) ([]eventlog.Event, error)
+type Doer func(drafts ...eventlog.Draft) (done []eventlog.Event, failed int, err error)
 
 // Arrange has fn ask how things are, do what writes that takes, and ask again, holding the
 // twin: all of it is one transaction, and an error of fn's leaves nothing. It is the control
@@ -52,10 +52,7 @@ type Doer func(drafts ...eventlog.Draft) ([]eventlog.Event, error)
 func (s *Shell) Arrange(ctx context.Context, fn func(db projection.DB, do Doer) error) error {
 	return s.Exclusive(func() error {
 		return s.Ask(ctx, func(db projection.DB) error {
-			return fn(db, func(drafts ...eventlog.Draft) ([]eventlog.Event, error) {
-				done, _, err := s.do(drafts, true)
-				return done, err
-			})
+			return fn(db, func(drafts ...eventlog.Draft) ([]eventlog.Event, int, error) { return s.do(drafts, true) })
 		})
 	})
 }

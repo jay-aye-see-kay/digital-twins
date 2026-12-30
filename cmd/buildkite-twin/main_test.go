@@ -69,7 +69,7 @@ func TestRun(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Error(err)
 	}
-	if !strings.Contains(log.String(), fmt.Sprintf("listening on http://%s (clock at %s, 1s for each write, %d events)", addr, last.At.Format(time.RFC3339), last.Seq)) {
+	if !strings.Contains(log.String(), fmt.Sprintf("listening on http://%s (clock at %s, 1s for each write, %d writes)", addr, last.At.Format(time.RFC3339), last.Seq)) {
 		t.Error(log.String())
 	}
 }

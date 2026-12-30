@@ -110,7 +110,7 @@ put apps/ghtwin-app-writer "{\"owner\": \"ghtwin-lab\", \"name\": \"ghtwin-app-w
 # An index that anybody may pull.
 [ -z "${DRY_PACKAGES:-}" ] || put packages/container/ghtwin-lab/sandbox-a/web '{"visibility": "public"}'
 put apps/ghtwin-app-writer/installations/ghtwin-lab "{$writes}" >"$WORK/put.json"
-put limits "{\"invitation_rate_limit\": ${DRY_INVITE_LIMIT:-50}}" >"$WORK/put.json"
+put invitation-limits "{\"invitation_rate_limit\": ${DRY_INVITE_LIMIT:-50}}" >"$WORK/put.json"
 curl -sSf -o "$WORK/put.json" -d "{\"set\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" "$TWIN/__control/clock"
 curl -sSf -o "$WORK/put.json" -d '{"run": true}' "$TWIN/__control/clock"
 

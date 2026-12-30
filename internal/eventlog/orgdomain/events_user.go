@@ -65,7 +65,7 @@ func (p UserEmailSet) Valid() error {
 	case p.Primary && !p.Verified:
 		return fmt.Errorf("%w: a primary address must be verified", eventlog.ErrInvalid)
 	case p.Primary && !p.Visibility.valid():
-		return fmt.Errorf("%w: a primary address is public or private, not %q", eventlog.ErrInvalid, p.Visibility)
+		return fmt.Errorf("%w: a primary address has a visibility, public or private, and not %q", eventlog.ErrInvalid, p.Visibility)
 	case !p.Primary && p.Visibility != "":
 		return fmt.Errorf("%w: only the primary address has a visibility", eventlog.ErrInvalid)
 	}

@@ -55,7 +55,7 @@ func (o *Outbox) look() (got Standing, changed <-chan struct{}, err error) {
 		return Standing{}, nil, err
 	}
 	if len(got.Blocked) > 0 {
-		return Standing{}, nil, fmt.Errorf("%w: %d blocked, the first (%d) because of this: %s", ErrNeverSettles, len(got.Blocked), got.Blocked[0].ID, got.Blocked[0].Reason)
+		return Standing{}, nil, fmt.Errorf("%w: %d blocked, the first (%d) because of this: %s. DELETE /__control/webhooks lets them go", ErrNeverSettles, len(got.Blocked), got.Blocked[0].ID, got.Blocked[0].Reason)
 	}
 	return got, o.held.Changes(), nil
 }

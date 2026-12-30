@@ -61,7 +61,7 @@ type handedJob struct {
 // TestJobIsHandedToARunner: a tag pushed with git starts the run of a workflow for tags,
 // and whoever plays a runner is handed each job as GitHub hands one: the workflow file, and
 // the contexts that GitHub works out, with what the twin doesn't know of them named. That
-// the twin gives them at /__control/actions/job is its own way (docs/actions.md#handing-a-job-to-a-runner);
+// the twin gives them at /__control/runner/job is its own way (docs/actions.md#handing-a-job-to-a-runner);
 // what `github` has for a tag is documented. Offline, no recording.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context
 func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one run, step by step
@@ -128,7 +128,7 @@ func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one ru
 		var h handedJob
 		var said string
 		twintest.WantNothingAppended(t, f.twin, func() {
-			r := f.do(http.MethodGet, fmt.Sprintf("/__control/actions/job?job=%d", job), "", "")
+			r := f.do(http.MethodGet, fmt.Sprintf("/__control/runner/job?job=%d", job), "", "")
 			said = r.body
 			readerDecode(t, r, http.StatusOK, &h)
 		})
@@ -212,7 +212,7 @@ func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one ru
 			"a job and more":   {fmt.Sprintf("?job=%d&run=1", ids["release"]), http.StatusBadRequest, "?job=292"},
 			"a job that isn't": {"?job=999999", http.StatusUnprocessableEntity, "job 999999"},
 		} {
-			if r := f.do(http.MethodGet, "/__control/actions/job"+c.query, "", ""); r.status != c.want || !strings.Contains(r.body, c.says) {
+			if r := f.do(http.MethodGet, "/__control/runner/job"+c.query, "", ""); r.status != c.want || !strings.Contains(r.body, c.says) {
 				t.Errorf("%s: %d %s", what, r.status, r.body)
 			}
 		}
@@ -223,7 +223,7 @@ func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one ru
 	readerDecode(t, f.do(http.MethodGet, ops+"/actions/runs", alice, ""), http.StatusOK, &runs)
 	run = runs.WorkflowRuns[0].ID
 	twintest.WantNothingAppended(t, f.twin, func() {
-		r := f.do(http.MethodGet, fmt.Sprintf("/__control/actions/job?job=%d", jobs()["a"]), "", "")
+		r := f.do(http.MethodGet, fmt.Sprintf("/__control/runner/job?job=%d", jobs()["a"]), "", "")
 		if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "didn't start the run from a workflow file") {
 			t.Errorf("a told run's job: %d %s", r.status, r.body)
 		}

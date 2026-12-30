@@ -3,13 +3,13 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
 	"slices"
 	"strconv"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -59,8 +59,15 @@ func (f *fileJSON) UnmarshalJSON(data []byte) error {
 	return dec.Decode((*file)(f)) //nolint:wrapcheck // the decoder it is called by says of what
 }
 
-func (c *ownControl) push(r *http.Request, db projection.DB, do engine.Doer, body pushJSON) (any, error) {
-	p := prdomain.CommitsPushed{Repo: r.PathValue("owner") + "/" + r.PathValue("repo"), Branch: body.Branch, From: body.From, Force: body.Force}
+func (c *ownControl) push(r *http.Request, db projection.DB, do control.Doer, body pushJSON) (any, error) {
+	repo, _, err := c.repoNamed(r)
+	if err != nil {
+		return nil, err
+	}
+	if err := requireAs(body.As); err != nil {
+		return nil, err
+	}
+	p := prdomain.CommitsPushed{Repo: repo, Branch: body.Branch, From: body.From, Force: body.Force}
 	for _, commit := range body.Commits {
 		pushed := prdomain.PushedCommit{Message: commit.Message, Author: commit.Author, Committer: commit.Committer}
 		for _, path := range slices.Sorted(maps.Keys(commit.Files)) {
@@ -72,11 +79,29 @@ func (c *ownControl) push(r *http.Request, db projection.DB, do engine.Doer, bod
 		}
 		p.Commits = append(p.Commits, pushed)
 	}
-	done, err := do(draftBy(body.As, p))
+	done, err := do(control.By(body.As, "", p))
 	if err != nil {
-		return nil, err
+		return nil, control.OfReference("as", err)
 	}
 	return map[string][]string{"commits": prproj.PushedCommits(db, done[0].Seq, len(p.Commits))}, nil
+}
+
+// repoNamed is the repository that a path names, and its ID.
+func (c *ownControl) repoNamed(r *http.Request) (name string, id int64, err error) {
+	name = r.PathValue("owner") + "/" + r.PathValue("repo")
+	id, err = c.twin.Reader().RepoID(r.Context(), name)
+	if errors.Is(err, orgproj.ErrNotFound) {
+		err = fmt.Errorf("%w: repository %q", control.ErrNotThere, name)
+	}
+	return name, id, err
+}
+
+// requireAs refuses to do what somebody does if nobody is said to.
+func requireAs(as string) error {
+	if as == "" {
+		return fmt.Errorf("%w: as says which user does it", eventlog.ErrInvalid)
+	}
+	return nil
 }
 
 func (f *fileJSON) at(path string) (prdomain.File, error) {
@@ -100,20 +125,29 @@ type buttonJSON struct {
 	Identifier string `json:"identifier"`
 }
 
-func (*ownControl) requestAction(r *http.Request, _ projection.DB, do engine.Doer, body buttonJSON) (any, error) {
-	run, err := strconv.ParseInt(r.PathValue("check_run_id"), 10, 64)
+func (c *ownControl) requestAction(r *http.Request, _ projection.DB, do control.Doer, body buttonJSON) (any, error) {
+	repo, id, err := c.repoNamed(r)
 	if err != nil {
-		return nil, fmt.Errorf("%w: the check run's ID: %w", control.ErrBadRequest, err)
+		return nil, err
 	}
-	_, err = do(draftBy(body.As, prdomain.CheckRunActionRequested{Repo: r.PathValue("owner") + "/" + r.PathValue("repo"), Run: run, Identifier: body.Identifier}))
+	run, _ := strconv.ParseInt(r.PathValue("check_run_id"), 10, 64) // 0 is none's
+	if is, err := c.twin.Pulls().CheckRunState(r.Context(), run); errors.Is(err, prproj.ErrNotFound) || err == nil && is.RepoID != id {
+		return nil, fmt.Errorf("%w: check run %s in %s", control.ErrNotThere, r.PathValue("check_run_id"), repo)
+	} else if err != nil {
+		return nil, err //nolint:wrapcheck // the twin's error says what it was doing
+	}
+	if err := requireAs(body.As); err != nil {
+		return nil, err
+	}
+	_, err = do(control.By(body.As, "", prdomain.CheckRunActionRequested{Repo: repo, Run: run, Identifier: body.Identifier}))
 	return nil, err
 }
 
 const wantReport = `what a runner says of a job, such as {"repo": "acme/api", "run": 292, "status": "in_progress"}`
 
 // jobReport is what a runner says of a job of GitHub Actions': the JSON of a check run's change.
-func (*ownControl) jobReport(_ *http.Request, _ projection.DB, do engine.Doer, body prdomain.CheckRunUpdated) (any, error) {
-	_, err := do(draftBy(orgdomain.ActionsBot, body))
+func (*ownControl) jobReport(_ *http.Request, _ projection.DB, do control.Doer, body prdomain.CheckRunUpdated) (any, error) {
+	_, err := do(control.By(orgdomain.ActionsBot, "", body))
 	return nil, err
 }
 
@@ -132,11 +166,11 @@ type packageJSON struct {
 	Downloads map[string]int64 `json:"downloads"`
 }
 
-func (*ownControl) putPackage(r *http.Request, db projection.DB, do engine.Doer, body packageJSON) (any, error) {
+func (*ownControl) putPackage(r *http.Request, db projection.DB, do control.Doer, body packageJSON) (any, error) {
 	name := pkgdomain.Name{Kind: pkgdomain.Kind(r.PathValue("package_type")), Owner: r.PathValue("owner"), Name: r.PathValue("package_name")}
 	is, ok := pkgproj.SettingsOf(db, name)
 	if !ok {
-		return nil, fmt.Errorf("%w: %s package %s", eventlog.ErrReference, name.Kind, name)
+		return nil, fmt.Errorf("%w: %s package %s", control.ErrNotThere, name.Kind, name)
 	}
 	owner, err := orgproj.OwnerOf(db, name.Owner)
 	if err != nil {
@@ -146,9 +180,9 @@ func (*ownControl) putPackage(r *http.Request, db projection.DB, do engine.Doer,
 	if err != nil {
 		return nil, err
 	}
-	writes := make([]eventlog.Draft, len(changes))
+	writes := make([]control.Write, len(changes))
 	for i, p := range changes {
-		writes[i] = draftBy(owner, p)
+		writes[i] = control.By(owner, "", p)
 		if _, count := p.(pkgdomain.PackageDownloadsRecorded); count {
 			writes[i].Actor = eventlog.HarnessActor
 		}
@@ -165,8 +199,8 @@ func (p packageJSON) changes(n pkgdomain.Name, is pkgproj.Settings) (out []event
 	repo := is.Repo
 	if p.Repository != nil {
 		repo = "" // which null leaves
-		if err := json.Unmarshal(p.Repository, &repo); err != nil {
-			return nil, fmt.Errorf("%w: repository is \"owner/name\" or null: %w", control.ErrBadRequest, err)
+		if err := control.Onto(p.Repository, &repo); err != nil {
+			return nil, control.Of("repository", err)
 		}
 	}
 	relinked := orgdomain.Fold(repo) != orgdomain.Fold(is.Repo)

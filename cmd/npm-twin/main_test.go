@@ -79,7 +79,7 @@ func TestRun(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Error(err)
 	}
-	if want := "registry listening on " + registry + ", downloads API on " + downloads + fmt.Sprintf(" (clock at %s, 1s for each write, %d events)", now, last.Seq); !strings.Contains(log.String(), want) {
+	if want := "registry listening on " + registry + ", downloads API on " + downloads + fmt.Sprintf(" (clock at %s, 1s for each write, %d writes)", now, last.Seq); !strings.Contains(log.String(), want) {
 		t.Errorf("it said %s", log.String())
 	}
 }

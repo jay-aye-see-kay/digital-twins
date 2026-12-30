@@ -34,7 +34,7 @@ import (
 
 const (
 	actionsBot   = "github-actions[bot]"
-	jobTokenPath = "/__control/actions/token"
+	jobTokenPath = "/__control/runner/token"
 )
 
 // jobTokens is a harness that plays runners on the base world, and what they do with the
