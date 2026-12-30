@@ -36,6 +36,6 @@ What the cards before this one left slower than main, and their ideas.
 - **A build of 4,000 jobs** is quadratic, on main too, as each write reads the whole build. Idea: keep its parsed steps (`KeptBy`), which only an upload changes.
 - **All that affects an answer as rows** ([407](407-all-state-as-rows.md#outcome)). None of it grows with the world.
   - **A request** costs 0.1 to 0.2 ms more: its transaction, and the rows of its count and its budget. `GET /zen` takes 0.13 ms for 0.04, a repository 0.7 for 0.5, a comment 3.6 for 2.9. Idea: write the count with the budget, once a request.
-  - **A seed with many past deliveries**: Buildkite's 1,000 builds with a webhook that hears of 34,000 calls take 20 s for 9.4, as each body is made as its write happens and was made when somebody asked. GitHub's comments with a webhook take 4.6 ms each for 3.4. Idea: make no body for what a seed says before the clock's start, but say so in the list; that changes what `/_twin/webhooks` shows of the past, so Jack decides.
+  - A world with many past webhook deliveries loads slower: [not to be mended here](../backlog/past-webhook-bodies.md).
   - **The list of webhooks without bodies** reads the bodies too: 0.3 s for 0.05, of 34,000. All of it with bodies is ten times faster than it was. Idea: select them only if they are asked for.
   - **A page of the events feed** takes 7.5 ms for 2.5. Idea: a column for each API version's body, where one JSON document has both, and one query for a page, where each item is one.
