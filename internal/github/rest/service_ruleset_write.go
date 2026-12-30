@@ -154,7 +154,7 @@ func (s *service) rulesetRefusals(ctx context.Context, x *exchange, set prdomain
 		return ErrProblem
 	}
 	return refusals{cases: []refusalCase{
-		{err: prdomain.ErrRulesetUnmodelled, detail: x.unmodelledRuleset},
+		{err: prdomain.ErrRulesetUnmodelled, detail: x.UnmodelledRuleset},
 		{err: eventlog.ErrExists, answer: func() error { return invalid(rulewrite.MsgRulesetName) }},
 		{err: prdomain.ErrTooManyRulesets, answer: func() error { return invalid(rulewrite.MsgTooManyRulesets) }},
 		{err: prdomain.ErrQueueWildcard, answer: func() error { return invalid(rulewrite.MsgQueueWildcard) }},

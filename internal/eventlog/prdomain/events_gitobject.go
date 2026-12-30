@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 )
 
@@ -298,17 +297,6 @@ func (p TagCreated) Build(store *gitmodel.Store) ([]gitmodel.Object, error) {
 	return []gitmodel.Object{gitmodel.NewObject(gitmodel.KindTag, t.Encode())}, nil
 }
 
-func checkGitObject(d *Domain, ev eventlog.Event, p GitObjectEvent) error {
-	a, err := d.repoAccess(ev, p.GitRepo(), orgdomain.Write)
-	if err != nil {
-		return err
-	}
-	if _, err := p.Build(d.git(a.rs)); err != nil {
-		return fmt.Errorf("%s: %w", p.EventType(), err)
-	}
-	return nil
-}
-
 // PutGitObjects records in store the objects a GitObjectEvent built: a
 // commit joins its commits, anything else is stored as it is.
 func PutGitObjects(store *gitmodel.Store, objs []gitmodel.Object) error {
@@ -340,35 +328,7 @@ func applyGitObject(d *Domain, p GitObjectEvent) {
 	_ = PutGitObjects(store, objs) // Build made them from this store, so they fit
 }
 
-func (p BlobCreated) check(d *Domain, ev eventlog.Event) error   { return checkGitObject(d, ev, p) }
-func (p TreeCreated) check(d *Domain, ev eventlog.Event) error   { return checkGitObject(d, ev, p) }
-func (p CommitCreated) check(d *Domain, ev eventlog.Event) error { return checkGitObject(d, ev, p) }
-func (p TagCreated) check(d *Domain, ev eventlog.Event) error    { return checkGitObject(d, ev, p) }
-
 func (p BlobCreated) apply(d *Domain, _ eventlog.Event)   { applyGitObject(d, p) }
 func (p TreeCreated) apply(d *Domain, _ eventlog.Event)   { applyGitObject(d, p) }
 func (p CommitCreated) apply(d *Domain, _ eventlog.Event) { applyGitObject(d, p) }
 func (p TagCreated) apply(d *Domain, _ eventlog.Event)    { applyGitObject(d, p) }
-
-// GitObjectSHA is the object p would answer with if applied now: for a
-// story that names what it made.
-func (d *Domain) GitObjectSHA(p GitObjectEvent) (string, error) {
-	if _, ok := d.org.Repo(p.GitRepo()); !ok {
-		return "", fmt.Errorf("%w: repository %q", eventlog.ErrReference, p.GitRepo())
-	}
-	objs, err := p.Build(d.git(d.state(p.GitRepo())))
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", p.EventType(), err)
-	}
-	return objs[len(objs)-1].SHA, nil
-}
-
-// Identity is how GitHub names a user in an object it makes for them: their
-// login and no-reply address.
-func (d *Domain) Identity(login string) (gitmodel.Identity, bool) {
-	id, ok := d.org.AccountID(login)
-	if !ok {
-		return gitmodel.Identity{}, false
-	}
-	return ActorIdentity(login, id), true
-}

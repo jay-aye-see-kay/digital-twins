@@ -3,7 +3,6 @@ package prdomain
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -136,20 +135,6 @@ func ValidQueuePattern(pattern string) error {
 	return nil
 }
 
-// checkRuleQueue checks the merge queue that a protection rule gives the branch its
-// pattern names, nil for none. was is the
-// queue the rule gave that branch until now.
-func (d *Domain) checkRuleQueue(rs *repoState, pattern string, now, was *MergeQueueRule) error {
-	// The one rule of the branch is this one, whichever it was.
-	return d.checkQueue(rs, pattern, now, was, func(s RuleSource) bool { return s.Kind == SourceProtection })
-}
-
-// checkQueue is QueueFits of the branch as it is.
-func (d *Domain) checkQueue(rs *repoState, branch string, now, was *MergeQueueRule, mine func(RuleSource) bool) error {
-	entries := slices.ContainsFunc(rs.queue, func(pr *pull) bool { return pr.base == branch })
-	return QueueFits(branch, d.layers(rs, branch), now, was, mine, d.awaitsAutoMerge(rs, branch), entries)
-}
-
 // QueueFits refuses by name to give a branch, whose layers these are, a second queue, or one to
 // a branch that auto-merge waits to merge into (awaited), or to change the parameters of one
 // with entries. now is the queue a rule is to ask for there and was the one it did, nil for
@@ -170,11 +155,6 @@ func QueueFits(branch string, layers []Layer, now, was *MergeQueueRule, mine fun
 		return UnmodelledRule("other parameters for the merge queue of %q while pull requests are in it (Q13)", branch)
 	}
 	return nil
-}
-
-// awaitsAutoMerge says a pull request into the branch has auto-merge enabled.
-func (d *Domain) awaitsAutoMerge(rs *repoState, branch string) bool {
-	return slices.ContainsFunc(d.waiting, func(w waitingPull) bool { return w.rs == rs && w.pr.base == branch })
 }
 
 // noAutoMergeInto refuses by name to bring a pull request that has auto-merge enabled

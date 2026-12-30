@@ -507,8 +507,8 @@ func checkNewBase(db projection.DB, a orgproj.RepoAccess, pr mergingPull, to str
 			// known.
 			return nil, prdomain.UnmodelledAutoMerge("a new base, by someone without write, for a pull request with it enabled")
 		}
-		if q, err := prdomain.QueueOf(layers); err != nil || q != nil {
-			return nil, prdomain.UnmodelledAutoMerge("moving a pull request that has it enabled onto a branch with a merge queue (Q52)")
+		if err := noQueueForAutoMerge(layers); err != nil {
+			return nil, err
 		}
 	}
 	// The head must still have commits the new base doesn't, as opening

@@ -1,9 +1,6 @@
 package prdomain
 
 import (
-	"strings"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 )
 
@@ -41,18 +38,4 @@ func TagChange(store *gitmodel.Store, from, to string, branches []string) Branch
 		c.FastForward, c.MaybeForced = false, true
 	}
 	return c
-}
-
-// checkTag refuses the making, the move or the deletion of a tag that a ruleset
-// keeps the event's actor from. from and to are TagChange's, and store has the
-// objects the event brings. Any other ref is nobody's to hold.
-func (d *Domain) checkTag(ev eventlog.Event, a access, store *gitmodel.Store, ref, from, to string) error {
-	if !strings.HasPrefix(ref, gitmodel.TagsPrefix) {
-		return nil
-	}
-	layers := d.rulesetLayers(a.rs, ref)
-	if len(layers) == 0 {
-		return nil
-	}
-	return d.refuseChange(ev, a, ref, layers, TagChange(store, from, to, a.rs.tipsBefore(ev, store)))
 }

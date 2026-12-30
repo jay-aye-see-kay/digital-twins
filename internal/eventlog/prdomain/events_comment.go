@@ -789,7 +789,7 @@ func checkReaction(pr *issue, s Subject, id int64, content Content) error {
 	if !s.valid() {
 		return fmt.Errorf("%w: reaction subject %q", eventlog.ErrInvalid, s)
 	}
-	if !content.valid() {
+	if !content.Valid() {
 		return fmt.Errorf("%w: reaction %q (want +1, -1, laugh, hooray, confused, heart, rocket or eyes)", eventlog.ErrInvalid, content)
 	}
 	if !pr.hasSubject(s, id) {

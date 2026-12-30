@@ -85,21 +85,6 @@ func (cs *checkState) suiteOfJob(job int64, sha string) (int64, bool) {
 	return run.suite, true
 }
 
-// checkJobRef refuses a ref that a job makes or moves with its token where that would give
-// the repository, or a branch, another workflow file (docs/actions.md#workflow-files). store
-// has what the event brings, or planned does, the commits the event would make. An event
-// that no job caused is anybody's.
-//
-//   - A commit that no ref of the repository had, on any ref: it may not change a workflow
-//     file itself, so none is brought in by a tag, or on the way to a tip that has none.
-//   - A branch that is there: its workflow files are to stay as they are, whoever wrote the
-//     others.
-//
-// One that is made at a commit the repository has, or a tag, brings nothing new.
-func (d *Domain) checkJobRef(ev eventlog.Event, _ access, store *gitmodel.Store, ref, to string, planned ...*gitmodel.Commit) error {
-	return CheckJobRef(ev.Job, store, ref, to, planned...)
-}
-
 // CheckJobRef is that for a job, 0 for none. The refs in store are where they are before it.
 func CheckJobRef(job int64, store *gitmodel.Store, ref, to string, planned ...*gitmodel.Commit) error {
 	if job == 0 {
