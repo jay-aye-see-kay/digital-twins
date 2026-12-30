@@ -98,7 +98,7 @@ func (h peopleLife) person(login string, in any) map[string]any {
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#team
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#member
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#org_block
-func TestOrganizationEventWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
+func TestOrganizationEventWebhooks(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newPeopleLife(t, app.srv.URL)

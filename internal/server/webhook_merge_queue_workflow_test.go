@@ -246,7 +246,7 @@ func (h *queueHooks) group(body map[string]any) string {
 // main for two that land. Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#merge_group
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request
-func TestMergeQueueWebhooks(t *testing.T) { //nolint:funlen // one queue, step by step
+func TestMergeQueueWebhooks(t *testing.T) {
 	t.Parallel()
 	h := newQueueHooks(t, world.ReviewerHookURL, `["create","delete","merge_group","pull_request","push"]`)
 	n := make([]int, 5)
@@ -389,7 +389,7 @@ func TestMergeQueueWebhookAudience(t *testing.T) {
 
 // TestMergeQueueWebhookMethods: what a group's own push has by the queue's method. One
 // of a merge commit has the head's commits too, which its branch had already (W51). A
-// queue that asks for no check lands at once, in an event of its own. Not a recording.
+// queue that asks for no check lands at once, in a write of its own. Not a recording.
 func TestMergeQueueWebhookMethods(t *testing.T) {
 	t.Parallel()
 	for method, push := range map[string]string{"MERGE": "push W51", "REBASE": "push group %d created of 1 by github-merge-queue"} {

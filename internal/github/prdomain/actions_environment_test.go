@@ -153,7 +153,7 @@ jobs:
 // TestJobWaitsForItsEnvironment: a job whose environment has reviewers and a wait timer
 // waits for both, and its deployment says so; a reviewer may refuse it; and a ref that
 // the environment's policy doesn't take fails the job as it is made.
-func TestJobWaitsForItsEnvironment(t *testing.T) { //nolint:funlen // three runs of one workflow, step by step
+func TestJobWaitsForItsEnvironment(t *testing.T) {
 	t.Parallel()
 	s := startWorld(t, gatedText)
 	s.api.Environment("production").By("alice").Reviewers("alice").WaitTimer(10).Configure()

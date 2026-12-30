@@ -97,7 +97,7 @@ func readRule(db statedb.DB, text string) (rule jobs.Step, err error) {
 		(*read)[text] = rule
 		return nil
 	})
-	return rule, err //nolint:wrapcheck // its own
+	return rule, err
 }
 
 // cause is what a write did beyond what was reported of the jobs.
@@ -231,7 +231,7 @@ func offer(tx statedb.Tx, at time.Time, waits []int64) {
 			cluster                                           *int64
 		)
 		if err = r.Scan(&id, &build, statedb.ScanTime(&scheduled), &place, &out.Priority, &key, &label, statedb.ScanJSON(&out.Labels), &queue, &organization, &pipeline, &branch, &attempt, &cluster); err != nil {
-			return out, err //nolint:wrapcheck // All says what it is of
+			return out, err
 		}
 		// "1. Job priority in descending order … 2. Date and time scheduled … 3. Upload order in
 		// pipeline, first to last. 4. Internal id".
@@ -256,10 +256,9 @@ func offer(tx statedb.Tx, at time.Time, waits []int64) {
 }
 
 // forgetJobs has the runner rules say no more of jobs that went with their pipeline.
-func forgetJobs(tx statedb.Tx, w write.Write) error {
+func forgetJobs(tx statedb.Tx, w write.Write) {
 	if w.Type() == pipedomain.TypePipelineDeleted {
-		runners.Over(tx, statedb.All(tx.DB, func(r *sql.Rows) (id string, err error) { return id, r.Scan(&id) },
+		runners.Over(tx, statedb.All(tx.DB, statedb.Column[string],
 			`SELECT r.id FROM runner_jobs r WHERE NOT EXISTS (SELECT 1 FROM jobs WHERE id = CAST(r.id AS INTEGER))`)...)
 	}
-	return nil
 }

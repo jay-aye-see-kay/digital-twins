@@ -116,7 +116,7 @@ func checkRule(db statedb.DB, a orgdb.RepoAccess, r prdomain.ProtectionRule, was
 		if l.Name != prdomain.ListPushers && l.Name != prdomain.ListDismissers {
 			continue
 		}
-		had := statedb.All(db, scanOne[int64], `SELECT COALESCE(actor_id, team_id) FROM branch_rule_actors WHERE rule_id = ? AND list = ?`, was, l.Name)
+		had := statedb.All(db, statedb.Column[int64], `SELECT COALESCE(actor_id, team_id) FROM branch_rule_actors WHERE rule_id = ? AND list = ?`, was, l.Name)
 		if err := checkListed(db, a, l.Name, who, had); err != nil {
 			return err
 		}
@@ -313,7 +313,7 @@ func checkRuleset(db statedb.DB, a orgdb.RepoAccess, r prdomain.Ruleset, was Rul
 	if err := checkBypass(db, a, r.Bypass, was); err != nil {
 		return err
 	}
-	for _, name := range statedb.All(db, scanOne[string], `SELECT name FROM rulesets WHERE repo_id = ? AND id <> ? ORDER BY id`, a.ID, was.ID) {
+	for _, name := range statedb.All(db, statedb.Column[string], `SELECT name FROM rulesets WHERE repo_id = ? AND id <> ? ORDER BY id`, a.ID, was.ID) {
 		switch {
 		case key(name) != key(r.Name):
 		case name == r.Name:
@@ -340,7 +340,7 @@ func checkRulesetRules(db statedb.DB, a orgdb.RepoAccess, r prdomain.RulesetRule
 		}
 		who, err := listedBy(db, a, prdomain.ListDismissers, *may)
 		if err == nil {
-			had := statedb.All(db, scanOne[int64], `SELECT COALESCE(actor_id, team_id) FROM ruleset_dismissers WHERE ruleset_id = ?`, was)
+			had := statedb.All(db, statedb.Column[int64], `SELECT COALESCE(actor_id, team_id) FROM ruleset_dismissers WHERE ruleset_id = ?`, was)
 			err = checkListed(db, a, prdomain.ListDismissers, who, had)
 		}
 		if err != nil {

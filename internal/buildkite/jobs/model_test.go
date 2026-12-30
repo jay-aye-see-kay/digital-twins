@@ -139,7 +139,7 @@ func (m model) says(j, i int) string {
 	return "go"
 }
 
-func (m model) settle(i int) string { //nolint:funlen // each fate in turn
+func (m model) settle(i int) string {
 	s, r := m.list[i], m.reports[i]
 	switch {
 	case s.Skip:
@@ -528,7 +528,7 @@ func (p *play) move(now jobs.Build) bool {
 
 // TestAgainstTheModel takes random builds from beginning to end, one report at a time, with
 // what somebody and time do to them, and holds each moment against the model.
-func TestAgainstTheModel(t *testing.T) { //nolint:gocognit,funlen // each property at each moment
+func TestAgainstTheModel(t *testing.T) { //nolint:gocognit // each property at each moment
 	t.Parallel()
 	r, seen, cycles, moments, retries := rng.New(307), map[string]int{}, 0, 0, 0
 	for n := range 20_000 {

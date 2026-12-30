@@ -241,7 +241,7 @@ type capturedExchange struct {
 
 func readCapture(t *testing.T, path string) capturedExchange {
 	t.Helper()
-	raw, err := os.ReadFile(path) //nolint:gosec // G304: a fixed capture path of this package's tests
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

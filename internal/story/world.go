@@ -59,7 +59,7 @@ func On(twin *engine.Shell) *World { return &World{line: storyline.On(twin)} }
 // creation first, so it includes that write's refusal.
 func (w *World) Err() error {
 	w.settle()
-	return w.line.Err() //nolint:wrapcheck // the story's own failure
+	return w.line.Err()
 }
 
 // Check fails the test now if the story failed.
@@ -178,5 +178,5 @@ func (w *World) Copy() *World {
 // Image is the world that the story has come to, for a twin to go on from (twin.Config.From).
 func (w *World) Image() (*statedb.Image, error) {
 	w.settle()
-	return w.line.Image() //nolint:wrapcheck // the story's own failure
+	return w.line.Image()
 }

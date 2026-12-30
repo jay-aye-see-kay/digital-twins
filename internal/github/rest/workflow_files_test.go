@@ -90,7 +90,7 @@ func (f filesWorld) wants(what, want string) map[string]map[string]any {
 
 // TestWorkflowFiles follows the workflows of a repository as its default branch's files
 // come, change, are renamed and go.
-func TestWorkflowFiles(t *testing.T) { //nolint:funlen // one repository, commit by commit
+func TestWorkflowFiles(t *testing.T) {
 	t.Parallel()
 	f := newFilesWorld(t)
 	f.wants("no files", "")

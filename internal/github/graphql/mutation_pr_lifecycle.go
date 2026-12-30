@@ -256,7 +256,7 @@ func (r *Resolver) updatePull(ctx context.Context, mutation, id string, p prdb.P
 	field := lowerFirst(mutation)
 	out, err := pullwrite.Update(p, ask, r.writeAll(ctx, "Mutation."+field))
 	if err != nil {
-		return err //nolint:wrapcheck // the append function's answer, or a facet's
+		return err
 	}
 	rf := pullRefusals(ctx, mutation, id)
 	switch out.Result {

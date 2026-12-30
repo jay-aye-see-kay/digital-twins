@@ -26,7 +26,7 @@ import (
 // https://docs.github.com/en/actions/concepts/workflows-and-actions/deployment-environments
 // (believed, and for the statuses observed on public repositories: no capture has a job
 // that deploys; docs/domain-deployments.md#a-jobs-environment).
-func TestConsumerDeploysByAWorkflow(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerDeploysByAWorkflow(t *testing.T) {
 	t.Parallel()
 	f := serveImage(t, twintest.Base(t), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
 	d := deployTool{t: t, f: f}
@@ -164,7 +164,7 @@ func (d deployTool) heardOf(step func()) []string {
 // and the three operations under
 // https://docs.github.com/en/rest/actions/workflow-runs (believed, and for the statuses
 // observed on a public repository: docs/domain-deployments.md#a-jobs-environment).
-func TestConsumerApprovesADeployment(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerApprovesADeployment(t *testing.T) {
 	t.Parallel()
 	f := serveImage(t, twintest.Base(t), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
 	d := deployTool{t: t, f: f}

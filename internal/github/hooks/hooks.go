@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -149,12 +150,9 @@ type RedeliveryRequested struct {
 // WriteType implements write.Payload.
 func (RedeliveryRequested) WriteType() write.Type { return TypeRedeliveryRequested }
 
-// Check is why a write of this package's isn't taken, by what it says itself.
-func Check(w write.Write) error {
-	p, ok := w.Payload.(RedeliveryRequested)
+// checkRedelivery goes by what the write says itself.
+func checkRedelivery(_ statedb.DB, w write.Write, p RedeliveryRequested) error {
 	switch {
-	case !ok:
-		return nil
 	case !strings.HasSuffix(w.Actor, orgdomain.BotSuffix):
 		return fmt.Errorf("%w: an App asks for its webhook deliveries again, as its bot, not %q", write.ErrNotAllowed, w.Actor)
 	case w.Installation != 0:

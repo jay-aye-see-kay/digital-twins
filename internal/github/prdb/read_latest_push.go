@@ -37,7 +37,7 @@ func (r *Reader) LatestPush(ctx context.Context, repo string) (p LatestPush, ok 
 	}
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (found, error) {
 		var f found
-		return f, scanErr(rows.Scan(&f.repo, &f.Seq, &f.Type, &f.Actor, &f.together.Branches, &f.together.Tags, &f.together.API, &f.branch))
+		return f, rows.Scan(&f.repo, &f.Seq, &f.Type, &f.Actor, &f.together.Branches, &f.together.Tags, &f.together.API, &f.branch)
 	}, `SELECT p.repo_id, p.seq, p.type, p.actor, p.together_branches, p.together_tags, p.together_api, p.default_branch
 		FROM latest_pushes p JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ?`, key(repo))
 	if err != nil || len(rows) == 0 {
@@ -57,7 +57,7 @@ func (r *Reader) LatestPush(ctx context.Context, repo string) (p LatestPush, ok 
 	}
 	moves, err := queryAll(ctx, db, func(rows *sql.Rows) (move, error) {
 		var m move
-		return m, scanErr(rows.Scan(&m.name, &m.seq, &m.is.SHA, &m.is.Tag, &m.was.SHA, &m.was.Tag))
+		return m, rows.Scan(&m.name, &m.seq, &m.is.SHA, &m.is.Tag, &m.was.SHA, &m.was.Tag)
 	}, `SELECT name, seq, COALESCE(sha, ''), tag, COALESCE(was_sha, ''), was_tag FROM ref_moves WHERE repo_id = ?`, f.repo)
 	if err != nil {
 		return p, false, err

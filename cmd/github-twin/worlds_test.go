@@ -29,7 +29,7 @@ func shell(cfg twin.Config) (*engine.Shell, error) {
 	cfg.Feed = rest.NewFeedItems()
 	tw, err := twin.New(cfg)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // for the test to see
+		return nil, err
 	}
 	return tw.Shell, nil
 }

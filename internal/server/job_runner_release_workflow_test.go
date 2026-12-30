@@ -72,7 +72,7 @@ jobs:
 // their commit and ref are documented; which activities an edit is, is believed. Offline,
 // no recording.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release
-func TestReleasesAndWorkflows(t *testing.T) { //nolint:funlen // one repository, step by step
+func TestReleasesAndWorkflows(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	for _, tool := range []string{"bash", "curl", "jq", "sed"} {

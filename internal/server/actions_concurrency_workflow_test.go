@@ -25,7 +25,7 @@ import (
 // pending, before its turn is believed (A61). No recording.
 // https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency
 // https://docs.github.com/en/pull-requests/reference/status-checks#check-statuses-and-conclusions
-func TestConsumerPushesAgain(t *testing.T) { //nolint:funlen,gocognit // one story, step by step
+func TestConsumerPushesAgain(t *testing.T) { //nolint:gocognit // one story, step by step
 	t.Parallel()
 	alice := newLifecycleClient(t)
 	const repo = "/repos/" + world.RepoAPI

@@ -10,10 +10,6 @@ import (
 // TypeUserEmailSet is the write type of a user's email address (card 067).
 const TypeUserEmailSet write.Type = "user_email_set"
 
-func userPayloads() []write.Payload {
-	return []write.Payload{UserEmailSet{}}
-}
-
 // EmailVisibility is whether a user's primary address is shown to others,
 // as GET /user/emails names it. Only the primary address has one.
 type EmailVisibility string

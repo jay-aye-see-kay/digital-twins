@@ -28,13 +28,6 @@ const (
 	TypeTeamsRepoGranted write.Type = "teams_repo_granted"
 )
 
-func teamPayloads() []write.Payload {
-	return []write.Payload{
-		TeamCreated{}, TeamChanged{}, TeamDeleted{}, TeamMemberAdded{}, TeamMemberRemoved{}, TeamRepoAdded{}, TeamRepoRemoved{},
-		TeamReviewAssignmentChanged{}, TeamsRepoGranted{},
-	}
-}
-
 // TeamPrivacy is who can see a team: every member of its organisation
 // (closed), or only its own members and the organisation's owners (secret).
 type TeamPrivacy string

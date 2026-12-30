@@ -12,10 +12,6 @@ import (
 // (updateSubscription on an Issue, card 101).
 const TypeIssueSubscriptionSet write.Type = "issue_subscription_set"
 
-func issueSubscriptionPayloads() []write.Payload {
-	return []write.Payload{IssueSubscriptionSet{}}
-}
-
 // IssueSubscriptionSet is a user subscribing to or ignoring an issue's or a
 // pull request's conversation, or removing their subscription, on an issue
 // they can read.

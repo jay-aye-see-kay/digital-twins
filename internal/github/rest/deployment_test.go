@@ -59,7 +59,7 @@ func tellDeployments(t *testing.T, f *fixture) {
 // Deployments read back over REST (card 370): newest first,
 // bob's first deployment to staging made inactive by alice's, the filters,
 // one by its ID with its statuses, and a private repository's hidden.
-func TestDeploymentReads(t *testing.T) { //nolint:funlen // one world of deployments, read part by part
+func TestDeploymentReads(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	tellDeployments(t, f)
@@ -154,7 +154,7 @@ func TestDeploymentReads(t *testing.T) { //nolint:funlen // one world of deploym
 
 // Creating a deployment (card 370): GitHub's defaults, the commit's contexts
 // verified, and each refusal writing nothing.
-func TestCreateDeployment(t *testing.T) { //nolint:funlen // each default and each refusal of one operation
+func TestCreateDeployment(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	main, head := f.branchSHA(alice, "acme/api", "main"), statusHead(t, f)
@@ -244,7 +244,7 @@ func TestCreateDeployment(t *testing.T) { //nolint:funlen // each default and ea
 // deployment's environment and time, a success makes the earlier successful
 // deployments to the environment inactive unless told not to, and only a
 // deployment that isn't active is deleted while there are others.
-func TestDeploymentStatusesAndDelete(t *testing.T) { //nolint:funlen // the life of a few deployments, step by step
+func TestDeploymentStatusesAndDelete(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	deploy := func(body string) string {

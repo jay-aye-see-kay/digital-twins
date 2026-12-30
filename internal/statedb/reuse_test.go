@@ -116,7 +116,7 @@ type use struct {
 	do   func(*testing.T, *statedb.State)
 }
 
-// writeUses are uses that feed the state events, good and bad.
+// writeUses are uses that feed the state writes, good and bad.
 func writeUses() []use {
 	return []use{
 		{"nothing", func(*testing.T, *statedb.State) {}},
@@ -412,4 +412,32 @@ func TestAnImageOfAReusedDatabase(t *testing.T) {
 	next := fromImage(t, img)
 	defer closed(t, next)
 	asFresh(t, next, plain)
+}
+
+// TestAnEmptyStateIsUsedAgain: a state made of nothing leaves its database for the next, which has
+// nothing of what was written to it.
+func TestAnEmptyStateIsUsedAgain(t *testing.T) {
+	t.Cleanup(func() {
+		if err := statedb.CloseIdleConns(); err != nil {
+			t.Error(err)
+		}
+	})
+	plain := newState(t, users("a"))
+	defer closed(t, plain)
+	want := dump(t, plain)
+	var conn any
+	for i := range 3 {
+		p := fromImage(t, statedb.ReusingEmpty())
+		if got := dump(t, p); got != want || p.Applied() != 0 {
+			t.Errorf("state %d starts at write %d with:\n%s\nwant:\n%s", i, p.Applied(), got, want)
+		}
+		if i > 0 && connOf(t, p) != conn {
+			t.Errorf("state %d has a database of its own", i)
+		}
+		conn = connOf(t, p)
+		if err := do(p, newUser(1, "alice")); err != nil {
+			t.Fatal(err)
+		}
+		closed(t, p)
+	}
 }

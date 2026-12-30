@@ -35,11 +35,11 @@ func (a *assetDownloads) answer(r *http.Request) (origin.Answer, error) {
 		return refuseLink(http.StatusNotFound, "the asset was deleted since the link to it was made"), nil
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the twin's own failure, and it says what it read
+		return nil, err
 	}
 	if r.Method == http.MethodGet {
 		if err := a.twin.CountAssetDownload(file.Repo, id); err != nil {
-			return nil, err //nolint:wrapcheck // as above
+			return nil, err
 		}
 	}
 	return held(a.twin).Blob(a.twin.Blobs(), file.Digest, http.Header{
@@ -90,7 +90,7 @@ func (a *assetDownloads) named(r *http.Request, full, tag, name string) (prdb.Re
 	if err != nil {
 		return prdb.ReleaseAsset{}, err
 	}
-	return a.twin.Pulls().ReleaseAssetNamed(r.Context(), "", repo.ID, tag, name) //nolint:wrapcheck // as above
+	return a.twin.Pulls().ReleaseAssetNamed(r.Context(), "", repo.ID, tag, name)
 }
 
 // assetPagesOr sends github.com's addresses of releases' assets to pages and

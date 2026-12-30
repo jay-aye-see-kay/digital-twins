@@ -19,13 +19,6 @@ const (
 	TypeActionsVariableRepositoryRemoved write.Type = "actions_variable_repository_removed"
 )
 
-func actionsVariablePayloads() []write.Payload {
-	return []write.Payload{
-		ActionsVariableCreated{}, ActionsVariableUpdated{}, ActionsVariableDeleted{},
-		ActionsVariableRepositoryAdded{}, ActionsVariableRepositoryRemoved{},
-	}
-}
-
 // ActionsVariableCreated is somebody who can write to a repository, or an owner of an
 // organisation, making a variable.
 type ActionsVariableCreated struct {

@@ -160,7 +160,7 @@ func (h *hand) over(j *handJob, end prdomain.CheckConclusion, at time.Time) {
 }
 
 // ends is when the job's runner is done with it, and its steps then, second by second.
-func (j *handJob) ends() (at time.Time, stopped bool, steps []prdomain.CheckStep) { //nolint:gocognit,funlen // told as it goes, second by second
+func (j *handJob) ends() (at time.Time, stopped bool, steps []prdomain.CheckStep) { //nolint:gocognit // told as it goes, second by second
 	o, limit := j.rule.Outcome, 360
 	if j.plan.TimeoutMinutes > 0 {
 		limit = j.plan.TimeoutMinutes
@@ -330,7 +330,7 @@ func someModelRule(r *rng.Source) string {
 
 // TestRulesBesideAHand plays random schedules of pushes, dispatches, rules, cancels and re-runs twice: with
 // rules, and with a runner by hand where each rule's event is another of the harness's.
-func TestRulesBesideAHand(t *testing.T) { //nolint:gocognit,funlen // one schedule, step by step
+func TestRulesBesideAHand(t *testing.T) { //nolint:gocognit // one schedule, step by step
 	t.Parallel()
 	w := story.New(t0())
 	w.User("alice")

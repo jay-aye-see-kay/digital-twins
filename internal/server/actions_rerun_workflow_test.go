@@ -23,7 +23,7 @@ import (
 // that they are sent to nobody believed (A35).
 // https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
 // https://docs.github.com/en/rest/actions/workflow-runs#re-run-failed-jobs-from-a-workflow-run
-func TestConsumerRetriesFlakyJobs(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerRetriesFlakyJobs(t *testing.T) {
 	t.Parallel()
 	h := newCancelHook(t)
 	const branch = "skip-voided"
@@ -126,7 +126,7 @@ func TestConsumerRetriesFlakyJobs(t *testing.T) { //nolint:funlen // one story, 
 // The first attempt still reads as it was, by REST, and GraphQL has the latest. Offline and
 // believed, not a recording:
 // https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
-func TestRerunGatesAutoMerge(t *testing.T) { //nolint:funlen // one pull request, step by step
+func TestRerunGatesAutoMerge(t *testing.T) {
 	t.Parallel()
 	alice := newLifecycleClient(t)
 	bob, owen := alice, alice
@@ -212,7 +212,7 @@ func TestRerunGatesAutoMerge(t *testing.T) { //nolint:funlen // one pull request
 // run failed and the newer passes, which merges it. Documented: "required status checks only
 // evaluate the latest check suite for each workflow". Offline, not a recording.
 // https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks
-func TestRerunDoesNotMergeOnAnOlderRun(t *testing.T) { //nolint:funlen // two pull requests, step by step
+func TestRerunDoesNotMergeOnAnOlderRun(t *testing.T) {
 	t.Parallel()
 	alice := newLifecycleClient(t)
 	bob, owen := alice, alice

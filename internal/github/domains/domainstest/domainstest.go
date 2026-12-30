@@ -4,7 +4,6 @@ package domainstest
 
 import (
 	"context"
-	"database/sql"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
@@ -62,7 +61,7 @@ func (s *State) around(tx statedb.Tx, w write.Write) (func() error, error) {
 			s.Each(w)
 		}
 		return keep()
-	}, err //nolint:wrapcheck // a test
+	}, err
 }
 
 // Writes are all that was written, with what From was told was before it.
@@ -75,7 +74,7 @@ func (s *State) Len() int { return len(s.Writes()) }
 func (s *State) Tell(d write.Draft) (write.Write, error) {
 	done, _, err := s.Do(d)
 	if err != nil {
-		return write.Write{}, err //nolint:wrapcheck // for the test to see
+		return write.Write{}, err
 	}
 	return done[0], nil
 }
@@ -121,10 +120,7 @@ func (s *State) DB() statedb.ReadDB {
 // Strings is a query's one text column.
 func (s *State) Strings(query string, args ...any) []string {
 	s.tb.Helper()
-	out, err := statedb.QueryAll(context.Background(), s.DB(), func(r *sql.Rows) (string, error) {
-		var x string
-		return x, r.Scan(&x)
-	}, query, args...)
+	out, err := statedb.QueryAll(context.Background(), s.DB(), statedb.Column[string], query, args...)
 	if err != nil {
 		s.tb.Fatal(err)
 	}

@@ -28,17 +28,16 @@ func load(ctx context.Context, q statedb.Querier) ([]string, error) {
 		}, `SELECT id, login FROM a_users WHERE id > ? ORDER BY id`, k.last)
 		k.logins = append(k.logins, more...)
 		out = slices.Clone(k.logins)
-		return err //nolint:wrapcheck // a test double
+		return err
 	})
-	return out, err //nolint:wrapcheck // a test double
+	return out, err
 }
 
 // keeper is users, and loads in every write, before the system that fails.
 func keeper() statedb.Module {
 	m := users("a")
-	m.Systems = append([]statedb.System{{Name: "keep", Run: func(tx statedb.Tx, _ write.Write) error {
-		_, err := load(tx.Context(), tx)
-		return err
+	m.Systems = append([]statedb.System{{Name: "keep", Run: func(tx statedb.Tx, _ write.Write) {
+		statedb.Must(load(tx.Context(), tx))
 	}}}, m.Systems...)
 	return m
 }
@@ -134,7 +133,7 @@ func TestWhatIsKeptHalfMade(t *testing.T) {
 				return nil
 			})
 		})
-		return kept, err //nolint:wrapcheck // for the test to see
+		return kept, err
 	}
 	for _, c := range []struct {
 		half bool

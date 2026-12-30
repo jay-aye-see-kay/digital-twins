@@ -83,7 +83,7 @@ func (h *handler) open(n pkgdomain.Name) (id string, err error) {
 	}); err != nil {
 		return "", fmt.Errorf("begin an upload: %w", err)
 	}
-	return id, h.twin.UseUp(func(tx statedb.Tx) error { //nolint:wrapcheck // it says what it is
+	return id, h.twin.UseUp(func(tx statedb.Tx) error {
 		tx.Exec(`INSERT INTO registry_uploads (id, package, blob) VALUES (?, ?, ?)`, id, n.String(), blob.Begin(tx))
 		return nil
 	})
@@ -97,7 +97,7 @@ func (h *handler) find(r *http.Request, n pkgdomain.Name, id string) (*session, 
 		return nil
 	})
 	if err != nil || !there {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	return &s, nil
 }
@@ -106,7 +106,7 @@ func (h *handler) find(r *http.Request, n pkgdomain.Name, id string) (*session, 
 // now. The caller has the turn.
 func (h *handler) close(s *session) error {
 	h.turns.forget(s.id)
-	return h.twin.UseUp(func(tx statedb.Tx) error { //nolint:wrapcheck // it says what it is
+	return h.twin.UseUp(func(tx statedb.Tx) error {
 		blob.Cancel(tx, s.blob)
 		tx.ExecAll(`DELETE FROM registry_uploads WHERE id = ?`, s.id)
 		return nil
@@ -115,12 +115,12 @@ func (h *handler) close(s *session) error {
 
 // end is close for who doesn't hold the twin.
 func (h *handler) end(s *session) error {
-	return h.twin.Exclusive(func() error { return h.close(s) }) //nolint:wrapcheck // it says what it is
+	return h.twin.Exclusive(func() error { return h.close(s) })
 }
 
 // add gives a package a blob that no manifest of it names yet.
 func (h *handler) add(n pkgdomain.Name, d digest.Digest) error {
-	return h.twin.UseUp(func(tx statedb.Tx) error { //nolint:wrapcheck // it says what it is
+	return h.twin.UseUp(func(tx statedb.Tx) error {
 		tx.ExecAll(`INSERT INTO registry_unnamed (package, digest) VALUES (?, ?) ON CONFLICT DO NOTHING`, n.String(), string(d))
 		return nil
 	})
@@ -129,7 +129,7 @@ func (h *handler) add(n pkgdomain.Name, d digest.Digest) error {
 // named is that a manifest of the package now names the blobs, so the packages' rows
 // answer for them.
 func (h *handler) named(n pkgdomain.Name, refs []blob.Ref) error {
-	return h.twin.UseUp(func(tx statedb.Tx) error { //nolint:wrapcheck // it says what it is
+	return h.twin.UseUp(func(tx statedb.Tx) error {
 		for _, r := range refs {
 			tx.ExecAll(`DELETE FROM registry_unnamed WHERE package = ? AND digest = ?`, n.String(), string(r.Digest))
 		}

@@ -204,7 +204,7 @@ func TestViolationsOfTwoLayers(t *testing.T) {
 // What a refusal in a ruleset's shape says of the checks: those of every layer that
 // holds the actor, each once, by name where one hasn't passed and else by number.
 // Protection's alone are in its own words.
-func TestWordsOfTwoLayersChecks(t *testing.T) { //nolint:funlen // a table
+func TestWordsOfTwoLayersChecks(t *testing.T) {
 	t.Parallel()
 	bob, alice := prdomain.RuleActor{Login: "bob", Role: orgdomain.Write}, prdomain.RuleActor{Login: "alice", Role: orgdomain.Admin}
 	carol, ruler := prdomain.RuleActor{Login: "carol", Role: orgdomain.Write}, prdomain.RuleActor{Login: "ruler", Bot: true, Role: orgdomain.Admin}
@@ -328,7 +328,7 @@ func TestMayDismissUnderTwoLayers(t *testing.T) {
 
 // A merge under two layers: those that hold the merger say what they hold it for,
 // protection alone in its own shape and with a ruleset in the ruleset's.
-func TestMergeGatesOfTwoLayers(t *testing.T) { //nolint:funlen // a table
+func TestMergeGatesOfTwoLayers(t *testing.T) {
 	t.Parallel()
 	const ship = "fleet/ship"
 	w := passing(t)

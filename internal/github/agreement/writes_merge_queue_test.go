@@ -18,7 +18,7 @@ import (
 // After each step the pull requests, their timelines, and the repository's refs
 // agree through both APIs for every kind of viewer, and the queue's
 // configuration is what REST says of the branch's rule.
-func TestMergeQueueWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen,gocognit // one queue, step by step
+func TestMergeQueueWritesReadBackAcrossAPIs(t *testing.T) { //nolint:gocognit // one queue, step by step
 	t.Parallel()
 	w := newIssueWriter(t)
 	push := func(branch, from string) write.Draft {

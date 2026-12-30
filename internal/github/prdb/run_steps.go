@@ -18,7 +18,7 @@ import (
 // asked of the state when it is done, as what another run did meanwhile may matter.
 
 func runStepFeature() feature {
-	return feature{Name: "run steps", Tables: []string{
+	return feature{tables: []string{
 		`CREATE TABLE running (
 		id INTEGER PRIMARY KEY, -- the order in which their attempts were asked for
 		suite_id INTEGER NOT NULL UNIQUE REFERENCES workflow_runs (suite_id) ON DELETE CASCADE,
@@ -57,8 +57,6 @@ func waitersChange(name, what, row string) string {
 
 // runNow is a workflow run as it is at a moment, by its check suite; ok is false for one that is
 // gone.
-//
-//nolint:contextcheck,nolintlint // contextcheck reads it here: the DB has the context
 func runNow(db statedb.DB, suite int64, at time.Time) (r prdomain.RunNow, ok bool) {
 	r = prdomain.RunNow{At: at, Suite: suite, Jobs: map[int]prdomain.JobNow{}, Holds: map[string]prdomain.GroupMember{}}
 	var repo int64
@@ -79,12 +77,12 @@ func runNow(db statedb.DB, suite int64, at time.Time) (r prdomain.RunNow, ok boo
 	for _, j := range statedb.All(db, func(row *sql.Rows) (j placed, err error) {
 		var queued, began, told, since, outputs *string
 		if err := row.Scan(&j.place, &j.ID, &j.Attempt, &j.Status, &j.Conclusion, &j.Copied, &j.Unexpanded, &queued, &began, &told, &j.Evicted, &j.Entered, &outputs, &j.Ended, &since, &j.Reviewed, &j.Deployment, &j.Deleted, &j.Protected, &j.Deployed, &j.EnvironmentURL); err != nil {
-			return j, err //nolint:wrapcheck // All says what it is of
+			return j, err
 		}
 		for text, into := range map[*string]*time.Time{queued: &j.Queued, began: &j.Began, told: &j.Told, since: &j.Since} {
 			if text != nil {
 				if *into, err = statedb.ParseTime(*text); err != nil {
-					return j, err //nolint:wrapcheck // as above
+					return j, err
 				}
 			}
 		}
@@ -119,7 +117,7 @@ func runNow(db statedb.DB, suite int64, at time.Time) (r prdomain.RunNow, ok boo
 
 // runRunSteps is the run_steps system: it looks at the runs that the write changed, and tells the
 // runner rules of their jobs. One that is over leaves its concurrency group, which changes the next.
-func runRunSteps(tx statedb.Tx, w write.Write) error {
+func runRunSteps(tx statedb.Tx, w write.Write) {
 	switch w.Payload.(type) {
 	case prdomain.WorkflowRunDeleted, orgdomain.RepoDeleted:
 		forgetGoneJobs(tx)
@@ -130,9 +128,7 @@ func runRunSteps(tx statedb.Tx, w write.Write) error {
 		tellRunners(tx, w, r)
 		if !ok || r.Over() {
 			tx.Exec(`UPDATE running SET changed = 0, acts = 0, due = NULL, over = 1 WHERE suite_id = ?`, suite)
-			if err := leaveGroup(tx, w, suite); err != nil {
-				return err
-			}
+			leaveGroup(tx, w, suite)
 			continue
 		}
 		for _, place := range r.Stops() {
@@ -147,7 +143,6 @@ func runRunSteps(tx statedb.Tx, w write.Write) error {
 		_, acts := r.Next()
 		tx.Exec(`UPDATE running SET changed = 0, acts = ?, due = ? WHERE suite_id = ?`, acts, statedb.FormatTime(at), suite)
 	}
-	return nil
 }
 
 // live is that a run's repository isn't archived: GitHub Actions writes to none that is, and

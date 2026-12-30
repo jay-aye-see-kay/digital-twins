@@ -8,7 +8,7 @@ A wrong cell of the event type table fails a test, a comparison that never ran f
 
 ## Context
 
-[The review of the tests](../ideas/tests-review-2026-12-27.md): ten that check less than their name or comment says, each with a fault that passes it and the smallest fix.
+The review of the tests: ten that check less than their name or comment says, each with a fault that passes it and the smallest fix.
 
 ## Done when
 

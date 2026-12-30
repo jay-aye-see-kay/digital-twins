@@ -25,13 +25,6 @@ const (
 	TypeIssueUnlocked     write.Type = "issue_unlocked"
 )
 
-func issuePayloads() []write.Payload {
-	return []write.Payload{
-		IssueOpened{}, IssueEdited{}, IssueClosed{}, IssueReopened{}, IssueLabeled{}, IssueUnlabeled{}, IssueMilestoned{},
-		IssueDemilestoned{}, IssueAssigned{}, IssueUnassigned{}, IssueLocked{}, IssueUnlocked{},
-	}
-}
-
 // StateReason is why a plain issue is closed, or that it was reopened, as
 // REST's state_reason (captured 2026-12-03, issues-rest: completed, by
 // default, not_planned and duplicate on a close; reopened on a reopen).

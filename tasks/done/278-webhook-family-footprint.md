@@ -55,7 +55,7 @@ A third break owed every notice once more under another event's name (`sponsorsh
 
 **The unbuilt operation.** `unbuiltPath`, `unbuiltDocs` and `unbuiltOperation` sit together in `internal/server` and `internal/github/rest`, and the 501 bodies are built from them; `internal/world`'s test has `unbuiltPath`. No test helper package is imported by all three, so it stays one per package. The documentation URL and operation ID are written out, not read from the route table, so the tests still say what the table must.
 
-**Not done: a fixed subscription for the story**, for the human. It is in [backlog](../backlog/reviewer-story-subscriptions.md).
+**Not done: a fixed subscription for the story**, for the human. It is in backlog.
 
 - What would change: `appreviewer.go` names the story's events in place of `orgdomain.SubscribableEvents`: those the example reviewer acts on (`pull_request`, `pull_request_review_thread`, `check_run`, `check_suite`, `issue_comment`), and perhaps `push`, `create` and the other two review events, which `TestReviewerApp`'s `wantTold` and `TestAppAnswersAReview` name. The story's `app_registered` line changes once, and base-world's "It subscribes to every event those let it have" becomes the list.
 - What it costs: the published seed changes once. Of the 32 test files that start from the story, 13 subscribe the App themselves already; the rest (pull requests, reviews, checks, pushes, the delivery tests) need a look each, and those about an event the story no longer names gain an `app_webhook_changed`.

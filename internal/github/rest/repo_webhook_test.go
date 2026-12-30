@@ -27,7 +27,7 @@ func TestRepoWebhooks(t *testing.T) {
 	}
 }
 
-func repoWebhookLife(t *testing.T, version string) { //nolint:funlen // one life, step by step
+func repoWebhookLife(t *testing.T, version string) {
 	t.Helper()
 	f := newBase(t)
 	var r reply

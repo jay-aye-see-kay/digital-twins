@@ -19,7 +19,7 @@ import (
 
 // TestDeletedAndRestored: what is deleted is in no read but those of deleted
 // versions, and a restore brings it back as it was.
-func TestDeletedAndRestored(t *testing.T) { //nolint:funlen // one story, each step from the last
+func TestDeletedAndRestored(t *testing.T) {
 	t.Parallel()
 	a, kind, ctx := newAccessWorld(t), pkgdomain.Container, t.Context()
 	const name = "acme/web"

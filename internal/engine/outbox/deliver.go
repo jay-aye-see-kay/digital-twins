@@ -43,7 +43,7 @@ type Standing struct {
 	// Settled and NextDue are Outbox.settled's.
 	Settled bool
 	NextDue *time.Time
-	// Seq is the sequence of the last event.
+	// Seq is the number of the last write.
 	Seq int64
 }
 
@@ -141,7 +141,7 @@ func (o *Outbox) nextOrIdle() (*taken, idle, error) {
 	until := idle{changed: o.held.Changes()}
 	due, some, err := o.held.NextDue()
 	if err != nil {
-		return nil, idle{}, err //nolint:wrapcheck // it says what failed
+		return nil, idle{}, err
 	}
 	_, owed, err := o.settled()
 	if err != nil {
@@ -278,7 +278,7 @@ func (o *Outbox) send(ctx context.Context, d taken) (attempted bool, err error) 
 		if err := o.block(err.Error()); err != nil {
 			return false, err
 		}
-		o.held.Wake() // no event says so
+		o.held.Wake() // no write says so
 		return false, nil
 	}
 	if err := o.catchUp(); err != nil {

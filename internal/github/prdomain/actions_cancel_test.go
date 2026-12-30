@@ -48,7 +48,7 @@ var beforeRuns = sync.OnceValues(func() (x struct { //nolint:gochecknoglobals //
 	if err == nil {
 		x.img = img.Reusing()
 	}
-	return x, err //nolint:wrapcheck // a test
+	return x, err
 })
 
 func playRun(t *testing.T, jobs prdomain.Plan) *actionsLog {

@@ -44,7 +44,7 @@ type UserCreated struct {
 // WriteType implements write.Payload.
 func (UserCreated) WriteType() write.Type { return TypeUserCreated }
 
-func (p UserCreated) check(db statedb.DB, w write.Write) error {
+func checkUserCreated(db statedb.DB, w write.Write, p UserCreated) error {
 	if !emailPattern.MatchString(p.Email) {
 		return fmt.Errorf("%w: %q is no email address", write.ErrInvalid, p.Email)
 	}
@@ -63,7 +63,7 @@ func (p UserCreated) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-func (p UserCreated) apply(tx statedb.Tx, w write.Write) {
+func applyUserCreated(tx statedb.Tx, w write.Write, p UserCreated) {
 	tx.Exec(`INSERT INTO users (id, uuid, email, email_key, name, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		w.Seq, ids.UUID(w.At, w.Seq, 0), p.Email, Fold(p.Email), p.Name, statedb.FormatTime(w.At))
 }
@@ -78,7 +78,7 @@ type OrganizationCreated struct {
 // WriteType implements write.Payload.
 func (OrganizationCreated) WriteType() write.Type { return TypeOrganizationCreated }
 
-func (p OrganizationCreated) check(db statedb.DB, w write.Write) error {
+func checkOrganizationCreated(db statedb.DB, w write.Write, p OrganizationCreated) error {
 	if !slugPattern.MatchString(p.Slug) {
 		return fmt.Errorf("%w: the slug %q isn't lowercase letters, digits and hyphens", write.ErrInvalid, p.Slug)
 	}
@@ -94,7 +94,7 @@ func (p OrganizationCreated) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-func (p OrganizationCreated) apply(tx statedb.Tx, w write.Write) {
+func applyOrganizationCreated(tx statedb.Tx, w write.Write, p OrganizationCreated) {
 	tx.Exec(`INSERT INTO organizations (id, uuid, slug, name, created_at) VALUES (?, ?, ?, ?, ?)`,
 		w.Seq, ids.UUID(w.At, w.Seq, 0), p.Slug, p.Name, statedb.FormatTime(w.At))
 	if w.Actor != write.HarnessActor {
@@ -128,7 +128,7 @@ type MemberAdded struct {
 // WriteType implements write.Payload.
 func (MemberAdded) WriteType() write.Type { return TypeMemberAdded }
 
-func (p MemberAdded) check(db statedb.DB, w write.Write) error {
+func checkMemberAdded(db statedb.DB, w write.Write, p MemberAdded) error {
 	switch p.Role {
 	case Admin:
 	case Member:
@@ -154,7 +154,7 @@ func (p MemberAdded) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-func (p MemberAdded) apply(tx statedb.Tx, _ write.Write) {
+func applyMemberAdded(tx statedb.Tx, _ write.Write, p MemberAdded) {
 	addMember(tx, p.Organization, p.User, p.Role)
 }
 
@@ -176,7 +176,7 @@ type APITokenIssued struct {
 // WriteType implements write.Payload.
 func (APITokenIssued) WriteType() write.Type { return TypeAPITokenIssued }
 
-func (p APITokenIssued) check(db statedb.DB, w write.Write) error {
+func checkAPITokenIssued(db statedb.DB, w write.Write, p APITokenIssued) error {
 	if !tokenPattern.MatchString(p.Token) {
 		return fmt.Errorf("%w: a token is 1 to 255 letters, digits, '_', '.' or '-'", write.ErrInvalid)
 	}
@@ -213,7 +213,7 @@ func (p APITokenIssued) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-func (p APITokenIssued) apply(tx statedb.Tx, w write.Write) {
+func applyAPITokenIssued(tx statedb.Tx, w write.Write, p APITokenIssued) {
 	scopes, _ := json.Marshal(p.Scopes) //nolint:errchkjson // texts always do
 	var expires any
 	if p.ExpiresAt != nil {
@@ -250,7 +250,7 @@ type APITokenRevoked struct {
 // WriteType implements write.Payload.
 func (APITokenRevoked) WriteType() write.Type { return TypeAPITokenRevoked }
 
-func (p APITokenRevoked) check(db statedb.DB, w write.Write) error {
+func checkAPITokenRevoked(db statedb.DB, w write.Write, p APITokenRevoked) error {
 	var (
 		user    string
 		revoked bool
@@ -264,7 +264,7 @@ func (p APITokenRevoked) check(db statedb.DB, w write.Write) error {
 	return requireSelf(w, user, "revoke a token")
 }
 
-func (p APITokenRevoked) apply(tx statedb.Tx, _ write.Write) {
+func applyAPITokenRevoked(tx statedb.Tx, _ write.Write, p APITokenRevoked) {
 	tx.Exec(`UPDATE api_tokens SET revoked = 1 WHERE token = ?`, p.Token)
 }
 
@@ -285,7 +285,7 @@ func (RateLimitsSet) WriteType() write.Type { return TypeRateLimitsSet }
 // Unstepped implements write.Unstepped.
 func (RateLimitsSet) Unstepped() {}
 
-func (p RateLimitsSet) check(db statedb.DB, w write.Write) error {
+func checkRateLimitsSet(db statedb.DB, w write.Write, p RateLimitsSet) error {
 	if w.Actor != write.HarnessActor {
 		return fmt.Errorf("%w: only the harness sets rate limits", write.ErrNotAllowed)
 	}
@@ -303,7 +303,7 @@ func (p RateLimitsSet) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-func (p RateLimitsSet) apply(tx statedb.Tx, _ write.Write) {
+func applyRateLimitsSet(tx statedb.Tx, _ write.Write, p RateLimitsSet) {
 	tx.Exec(`UPDATE organizations SET rest_limit = coalesce(?, rest_limit), rest_user_limit = coalesce(?, rest_user_limit) WHERE slug = ?`,
 		p.REST, p.RESTUser, p.Organization)
 }

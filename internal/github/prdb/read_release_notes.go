@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // MergedPull is a merged pull request as a release's generated notes name it
@@ -37,7 +38,7 @@ func (r *Reader) MergedPulls(ctx context.Context, v Viewer, repoID int64) ([]Mer
 	}
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
 		var x row
-		return x, scanErr(rows.Scan(&x.id, &x.p.Number, &x.p.Title, &x.author, &x.p.MergeCommit, &x.at))
+		return x, rows.Scan(&x.id, &x.p.Number, &x.p.Title, &x.author, &x.p.MergeCommit, &x.at)
 	}, `SELECT i.id, p.number, i.title, i.author_id, p.merge_commit_sha, p.merged_at FROM pulls p JOIN issues i ON i.pull_id = p.id
 		WHERE p.repo_id = ? AND p.merged_at IS NOT NULL AND p.merge_commit_sha IS NOT NULL ORDER BY p.merged_at, p.number`, repoID)
 	if err != nil {
@@ -52,7 +53,7 @@ func (r *Reader) MergedPulls(ctx context.Context, v Viewer, repoID int64) ([]Mer
 		if p.Author, err = e.account(ctx, x.author); err != nil {
 			return nil, err
 		}
-		if p.Labels, err = queryAll(ctx, e.db, scanOne[string], `SELECT l.name FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = ? ORDER BY il.seq, l.id`, x.id); err != nil {
+		if p.Labels, err = queryAll(ctx, e.db, statedb.Column[string], `SELECT l.name FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = ? ORDER BY il.seq, l.id`, x.id); err != nil {
 			return nil, err
 		}
 		p.First, authors[x.author] = !authors[x.author], true

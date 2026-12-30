@@ -132,7 +132,7 @@ func (pr pullRequestResolver) HeadRef(ctx context.Context, obj *model.PullReques
 		return nil, err
 	}
 	if p.HeadRepository == nil {
-		return nil, nil //nolint:nilnil // the head repository is gone, or hidden: no ref
+		return nil, nil
 	}
 	return pr.r.branchRef(ctx, p.HeadRepository.ID, p.HeadBranch)
 }

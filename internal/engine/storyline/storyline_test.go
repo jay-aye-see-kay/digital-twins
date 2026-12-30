@@ -22,12 +22,12 @@ type knocked struct {
 func (knocked) WriteType() write.Type { return "knocked" }
 
 func door() statedb.Module {
-	return statedb.Module{Name: "door", Payloads: []write.Payload{knocked{}}, Check: func(_ statedb.DB, w write.Write) error {
-		if p, ok := w.Payload.(knocked); ok && p.Times < 1 {
+	return statedb.Module{Name: "door", Writes: []statedb.Change{statedb.Checked(func(_ statedb.DB, _ write.Write, p knocked) error {
+		if p.Times < 1 {
 			return fmt.Errorf("%w: a knock of none", write.ErrInvalid)
 		}
 		return nil
-	}}
+	}, nil)}}
 }
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }

@@ -29,7 +29,7 @@ func do(t *testing.T, s doccmds.Step, dir string) []string {
 func bash(t *testing.T, script, dir string) string {
 	t.Helper()
 	var stderr strings.Builder
-	cmd := exec.CommandContext(t.Context(), "bash", "-c", doccmds.Prelude+script) //nolint:gosec // G204: a document's own commands
+	cmd := exec.CommandContext(t.Context(), "bash", "-c", doccmds.Prelude+script)
 	cmd.Dir, cmd.Stderr = dir, &stderr
 	out, err := cmd.Output()
 	if err != nil {

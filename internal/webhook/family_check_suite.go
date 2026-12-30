@@ -16,7 +16,7 @@ import (
 // checkSuite is the check_suite event. requested and rerequested go to the
 // suite's App alone; completed to every App that may read the repository's
 // checks, whoever's the suite is.
-func checkSuite() Family {
+func checkSuite(known []write.Payload) Family {
 	causes := map[write.Type]Rule{
 		prdomain.TypeCheckSuiteCreated: after(func(ctx context.Context, c *Cause, _ prdomain.CheckSuiteCreated) error {
 			return c.oweSuitesMade(ctx, checkOwnSuite)
@@ -52,7 +52,7 @@ func checkSuite() Family {
 		prdomain.TypeCommitReverted: suiteless(func(p prdomain.CommitReverted) (string, string) { return p.Repo, gitmodel.HeadsPrefix + p.Branch }),
 	}
 	// Whatever is a push to the checks API, a type added later included.
-	for _, p := range prdomain.Payloads() {
+	for _, p := range known {
 		if _, _, _, pushes := prdomain.PushOf(p); pushes {
 			causes[p.WriteType()] = after(func(ctx context.Context, c *Cause, _ write.Payload) error {
 				return c.oweSuitesMade(ctx, "")
@@ -72,7 +72,7 @@ func checkSuite() Family {
 	return Family{Event: "check_suite", Causes: causes}
 }
 
-// oweSuitesMade owes requested to the App of each suite the event made.
+// oweSuitesMade owes requested to the App of each suite the write made.
 func (c *Cause) oweSuitesMade(ctx context.Context, withheld string) error {
 	made, err := c.Pulls.CheckSuitesMadeBy(ctx, c.Write.Seq)
 	if err != nil {
@@ -88,7 +88,7 @@ func (c *Cause) oweSuitesMade(ctx context.Context, withheld string) error {
 
 // suiteCompleted is the rule of a run's events: completed, if the suite's
 // status, which follows from its runs, becomes so. earlier is the run's suite as
-// it was, ErrNotFound for none; ran is the run, and whether the event completes
+// it was, ErrNotFound for none; ran is the run, and whether the write completes
 // it. A run that makes its suite owes requested too.
 func suiteCompleted[P write.Payload](earlier func(context.Context, *Cause, P) (prdb.CheckSuiteState, error), ran func(*Cause, P) (int64, bool)) Rule {
 	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
@@ -123,7 +123,7 @@ func suiteCompleted[P write.Payload](earlier func(context.Context, *Cause, P) (p
 	})
 }
 
-// suiteless is the rule of an event that puts a branch at a commit and isn't a
+// suiteless is the rule of a write that puts a branch at a commit and isn't a
 // push to the checks API (prdomain.PushOf): it withholds requested from each
 // App that a push would have made a suite for.
 func suiteless[P write.Payload](of func(P) (repo, ref string)) Rule {

@@ -104,7 +104,7 @@ func (w *Twin) Git(repo string) (store *gitmodel.Store) {
 			return nil
 		}
 		store, err = prdb.Store(db, id)
-		return err //nolint:wrapcheck // a test
+		return err
 	}); err != nil {
 		w.T.Fatal(err)
 	}

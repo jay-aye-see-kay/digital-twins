@@ -93,7 +93,7 @@ func (c *latestPushCheck) after(w write.Write) error {
 		was := c.states[repo]
 		now, err := c.reader.PushState(c.t.Context(), repo)
 		if err != nil {
-			return err //nolint:wrapcheck // fails the test
+			return err
 		}
 		c.states[repo] = now
 		id, commits := c.w.commitsOf(repo)
@@ -111,7 +111,7 @@ func (c *latestPushCheck) after(w write.Write) error {
 		}
 		got, ok, err := c.reader.LatestPush(c.t.Context(), repo)
 		if err != nil {
-			return err //nolint:wrapcheck // fails the test
+			return err
 		}
 		if want := c.latest[repo]; !ok || !samePush(got, want) {
 			c.t.Errorf("%s: after write %d (%s) the latest push of %s is %+v, want %+v", c.name, w.Seq, w.Type(), repo, got, want)

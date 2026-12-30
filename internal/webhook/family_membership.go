@@ -59,7 +59,7 @@ func membership() Family {
 	}}
 }
 
-// seatsMoved withholds a notice for each member that the event puts in a team,
+// seatsMoved withholds a notice for each member that the write puts in a team,
 // or takes out of one, besides doing something else.
 func seatsMoved[P write.Payload](of func(P) string) Rule {
 	return before(func(ctx context.Context, c *Cause, p P) (After, error) {

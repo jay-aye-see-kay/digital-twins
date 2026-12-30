@@ -17,10 +17,6 @@ const (
 	TypeIssueUnpinned         write.Type = "issue_unpinned"
 )
 
-func issueLinksPayloads() []write.Payload {
-	return []write.Payload{SubIssueAdded{}, SubIssueRemoved{}, SubIssueReprioritized{}, BlockedByAdded{}, BlockedByRemoved{}, IssuePinned{}, IssueUnpinned{}}
-}
-
 // IssueKey names an issue by its repository ("owner/name") and number.
 type IssueKey struct {
 	Repo   string `json:"repo"`

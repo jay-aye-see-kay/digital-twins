@@ -46,7 +46,7 @@ func (h ruleHooks) told(step func()) []deliveryJSON {
 	return slices.DeleteFunc(owedAfter(h.t, h.f, seq), func(d deliveryJSON) bool { return d.Event != "branch_protection_rule" })
 }
 
-// owner sends the owner's request, and admin tells an event of theirs.
+// owner sends the owner's request, and admin tells a write of theirs.
 func (h ruleHooks) owner(method, path, body string) func() {
 	return func() { h.t.Helper(); h.rest(world.Owner, method, path, body) }
 }
@@ -160,7 +160,7 @@ func levelUnder(admins any) func(on any) any {
 }
 
 // checkRule checks a payload's rule and changes, and its times against when its
-// event was. was is the same rule's payload before, nil for a new one.
+// write was. was is the same rule's payload before, nil for a new one.
 func checkRule(t *testing.T, step string, d deliveryJSON, readings []map[string]any, changes, was map[string]any) map[string]any {
 	t.Helper()
 	body := decodeBody(t, d)
@@ -199,12 +199,12 @@ func checkRule(t *testing.T, step string, d deliveryJSON, readings []map[string]
 
 // TestProtectionRuleWebhooks is an owner protecting a branch over REST, changing
 // one setting at a time and then many, and removing it; then a wildcard rule,
-// told as events (TestConsumerProtectsReleases writes one). An App that reads the repository's
+// told as writes (TestConsumerProtectsReleases writes one). An App that reads the repository's
 // administration is told of each: the rule is what its token reads then over
 // REST and GraphQL, a deleted one what it read just before. Offline and
 // believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#branch_protection_rule
-func TestProtectionRuleWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
+func TestProtectionRuleWebhooks(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newRuleHooks(t, app.srv.URL)

@@ -2,7 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
@@ -176,10 +175,7 @@ func (r *Reader) requireOrg(ctx context.Context, org string) error {
 	if err != nil {
 		return fmt.Errorf("read organization: %w", err)
 	}
-	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, scanErr(rows.Scan(&id))
-	}, `SELECT id FROM actors WHERE login_key = ? AND kind = 'Organization'`, key(org))
+	n, err := queryAll(ctx, db, statedb.Column[int64], `SELECT id FROM actors WHERE login_key = ? AND kind = 'Organization'`, key(org))
 	if err != nil {
 		return err
 	}
@@ -197,10 +193,7 @@ func (r *Reader) seesConcealedMembers(ctx context.Context, v Viewer, org string)
 	if err != nil {
 		return false, fmt.Errorf("read members: %w", err)
 	}
-	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, scanErr(rows.Scan(&n))
-	}, `SELECT
+	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT
 		EXISTS (SELECT 1 FROM memberships m JOIN actors u ON u.id = m.user_id
 			WHERE m.org_id = `+orgByLogin+` AND m.state = 'active' AND u.login_key = ? AND u.kind = 'User')
 		OR EXISTS (SELECT 1 FROM viewer_installations vi

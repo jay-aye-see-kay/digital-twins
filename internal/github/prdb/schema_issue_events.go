@@ -3,7 +3,7 @@ package prdb
 // issueEventFeature is the timeline each event leaves on an issue
 // (apply_issue_events.go).
 func issueEventFeature() feature {
-	return feature{Name: "issue events", Tables: issueEventTables()}
+	return feature{tables: issueEventTables()}
 }
 
 // issueEventTables are an issue's events (card 099): what GitHub lists for

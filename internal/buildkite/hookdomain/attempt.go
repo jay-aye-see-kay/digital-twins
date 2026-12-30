@@ -69,7 +69,7 @@ func (DeliveryAttempted) Unstepped() {}
 // AttemptOf implements outbox.Attempt.
 func (p DeliveryAttempted) AttemptOf() int64 { return p.Delivery }
 
-func (p DeliveryAttempted) check(_ statedb.DB, w write.Write) error {
+func checkDeliveryAttempted(_ statedb.DB, w write.Write, p DeliveryAttempted) error {
 	bad := func(class error, format string, args ...any) error {
 		return fmt.Errorf("%w: the attempt at webhook delivery %d: %s", class, p.Delivery, fmt.Sprintf(format, args...))
 	}
@@ -92,4 +92,3 @@ func (p DeliveryAttempted) check(_ statedb.DB, w write.Write) error {
 }
 
 // apply is nothing: what came of it is the outbox's to keep.
-func (DeliveryAttempted) apply(statedb.Tx, write.Write) {}

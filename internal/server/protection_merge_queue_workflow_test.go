@@ -26,7 +26,7 @@ import (
 //
 // Source: "Managing a merge queue", docs/merge-queue.md#turning-it-on. Nothing is
 // captured.
-func TestConsumerLandsThroughProtectionsQueue(t *testing.T) { //nolint:funlen,gocognit // one workflow, step by step
+func TestConsumerLandsThroughProtectionsQueue(t *testing.T) { //nolint:gocognit // one workflow, step by step
 	t.Parallel()
 	gittest.Require(t)
 	alice := newGitClient(t)
@@ -201,7 +201,7 @@ func TestConsumerLandsThroughProtectionsQueue(t *testing.T) { //nolint:funlen,go
 // that changes the queue's parameters alone shows in nothing the payload has (W62).
 // Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#branch_protection_rule
-func TestProtectionQueueWebhooks(t *testing.T) { //nolint:funlen // one world, step by step
+func TestProtectionQueueWebhooks(t *testing.T) {
 	t.Parallel()
 	h := &queueHooks{pullHooks: newPullHooks(t, world.ReviewerHookURL)}
 	h.token = h.register(landerApp, strings.Replace(landerMay, "{", `{"administration":"read",`, 1), `["branch_protection_rule","merge_group","pull_request"]`, world.ReviewerHookURL)

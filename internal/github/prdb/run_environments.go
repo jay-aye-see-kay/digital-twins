@@ -42,13 +42,13 @@ func environmentsOf(db statedb.DB, repo int64, ref string, plan prdomain.Plan) m
 		var patterns []string
 		switch policy {
 		case prdomain.BranchPolicyProtected:
-			patterns = statedb.All(db, scanOne[string], `SELECT pattern FROM branch_rules WHERE repo_id = ? ORDER BY id`, repo)
+			patterns = statedb.All(db, statedb.Column[string], `SELECT pattern FROM branch_rules WHERE repo_id = ? ORDER BY id`, repo)
 		case prdomain.BranchPolicyCustom:
 			kind := prdomain.PolicyTag
 			if branch {
 				kind = prdomain.PolicyBranch
 			}
-			patterns = statedb.All(db, scanOne[string], `SELECT name FROM environment_patterns WHERE environment_id = ? AND target = ? ORDER BY id`, id, string(kind))
+			patterns = statedb.All(db, statedb.Column[string], `SELECT name FROM environment_patterns WHERE environment_id = ? AND target = ? ORDER BY id`, id, string(kind))
 		case prdomain.BranchPolicyAll:
 		}
 		env.Allows = policy.DeploysTo(ref, branch, patterns)

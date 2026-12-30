@@ -11,10 +11,6 @@ import (
 // TypeRepoTopicsReplaced is a repository's topics being replaced (card 074).
 const TypeRepoTopicsReplaced write.Type = "repo_topics_replaced"
 
-func topicsPayloads() []write.Payload {
-	return []write.Payload{RepoTopicsReplaced{}}
-}
-
 // Topic rules, believed from GitHub's docs ("Classifying your repository with
 // topics"): a topic is lowercase letters, digits and hyphens, starts with a
 // letter or digit, and is at most MaxTopicLength characters; a repository

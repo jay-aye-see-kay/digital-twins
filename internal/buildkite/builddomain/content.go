@@ -5,12 +5,13 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // checkContent refuses a content whose bytes aren't there, naming them.
-func (d state) checkContent(c blob.Content) error {
-	switch err := blob.In(d.DB).Check(c.Ref); {
+func checkContent(db statedb.DB, c blob.Content) error {
+	switch err := blob.In(db).Check(c.Ref); {
 	case err == nil:
 		return nil
 	case errors.Is(err, blob.ErrMissing):

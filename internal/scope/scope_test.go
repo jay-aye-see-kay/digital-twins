@@ -15,7 +15,7 @@ const root = "../.."
 
 func read(t *testing.T, rel string) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(root, rel)) //nolint:gosec // G304: repository files
+	b, err := os.ReadFile(filepath.Join(root, rel))
 	if err != nil {
 		t.Fatal(err)
 	}

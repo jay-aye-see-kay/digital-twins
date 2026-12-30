@@ -2,7 +2,7 @@
 
 Depends on: 413, 416, with nobody working beside it
 
-Branch: `one-state`. [How to work on it](../../docs/one-state.md#working-on-a-card).
+Branch: `one-state`.
 
 ## Goal
 
@@ -51,7 +51,7 @@ Settled by a trial of the whole repository with the compiler, before the script 
 | `webhook.Tick`; `World.Events()`; `prtest.Replay` | `webhook.Cause`; `World.Writes()`; `prtest.Redo` |  |
 | A variable `ev` | `w`, or `wr` where a `w` is there | By its type: 955 and 114 |
 | `events_<thing>.go` | `writes_<thing>.go` |  |
-| `docs/projection.md`, `event-log.md`, `pull-request-events.md` | `docs/state.md`, `writes.md`, `pull-request-writes.md` |  |
+| `docs/projection.md`, `event-log.md`, `pull-request-events.md` | `docs/state.md`, `writes.md`, `domain-pull-requests.md` |  |
 
 **Words**: a write is made, or written; never appended. An event is the service's own (a webhook's, a timeline's, the feed's, what starts a workflow).
 
@@ -77,7 +77,7 @@ No package, type, file or doc is named for the log or the projection, and nothin
 
 - `execOne`, `exec` and `one` of `prdb` and `orgdb`, which are `Tx.Exec`, `ExecAll` and `Get` (433 calls when 408 counted). It is no rename: each caller loses an error.
 - `scope.InScopeFields`, and the columns `reviews.dismissed_by_id` and `gone_issues.to_repo_id`, which nothing reads.
-- `docs/state.md`, `writes.md` and `pull-request-writes.md` are right again and hardly shorter. `actions.md` still says 'event' for a write in places, beside the workflow's own.
+- `docs/state.md`, `writes.md` and `domain-pull-requests.md` are right again and hardly shorter. `actions.md` still says 'event' for a write in places, beside the workflow's own.
 
 **For later cards**
 

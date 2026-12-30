@@ -63,7 +63,7 @@ type Rules interface {
 	Swaps(reordered, next Call) bool
 }
 
-// Attempt is the payload of the event that a call was attempted, in the twin's
+// Attempt is the payload of the write that a call was attempted, in the twin's
 // own type and words. Only the twin records one, as it happens, and no clock steps
 // for it. Its module checks what the state alone shows of it; that the call
 // is there and was to be sent, the outbox does.
@@ -106,8 +106,8 @@ type Header struct {
 
 // Call is one request owed, frozen when it was caused.
 type Call struct {
-	// ID is the outbox's to give: the n'th call (from 1) that the event with
-	// sequence s causes is 1000s+n, so IDs rise in the order calls are owed. Seq is s.
+	// ID is the outbox's to give: the n'th call (from 1) that the write with
+	// number s causes is 1000s+n, so IDs rise in the order calls are owed. Seq is s.
 	ID, Seq int64
 	// URL, Headers and Body are the request, a POST, sent as they are but for its stamp
 	// (Rules.Stamp), with no User-Agent unless Headers has one. InsecureSSL
@@ -151,10 +151,10 @@ func (r *Recorded) Is(attempt any) {
 	}
 }
 
-// maxCalls is one more than an event can cause, so that IDs don't meet.
+// maxCalls is one more than a write can cause, so that IDs don't meet.
 const maxCalls = 1000
 
-// PastLimit begins the Reason of the call that stands for those an event owes past what it
+// PastLimit begins the Reason of the call that stands for those a write owes past what it
 // can have IDs for.
 const PastLimit = "the twin numbers at most 999 deliveries of one event"
 
@@ -239,7 +239,7 @@ func (o *Outbox) Begin(held engine.Held) { o.held = held }
 func (o *Outbox) Around(tx statedb.Tx, w write.Write) (after func() error, err error) {
 	owes, err := o.rules.Owes(w)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the twin's own rule says what is wrong, and the state which write
+		return nil, err
 	}
 	attempt, ended := w.Payload.(Attempt)
 	if ended {
@@ -345,9 +345,9 @@ func (o *Outbox) readWith(body, where string, args ...any) ([]Call, error) {
 	ctx := context.Background()
 	db, err := o.state.Read(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
-	return statedb.QueryAll(ctx, db, o.scan, `SELECT id, seq, url, insecure_ssl, headers, `+body+`, due, `+stateNow+`, reason, fault, duplicate_of, attempt, goes_to, about FROM calls c `+where, //nolint:wrapcheck // as above
+	return statedb.QueryAll(ctx, db, o.scan, `SELECT id, seq, url, insecure_ssl, headers, `+body+`, due, `+stateNow+`, reason, fault, duplicate_of, attempt, goes_to, about FROM calls c `+where,
 		append([]any{o.inFlight}, args...)...)
 }
 
@@ -444,7 +444,7 @@ func (o *Outbox) Waiting() (n int, err error) {
 		}
 		return nil
 	})
-	return n, err //nolint:wrapcheck // it says what it is
+	return n, err
 }
 
 // Find is the call with the ID.
@@ -457,4 +457,4 @@ func (o *Outbox) Find(id int64) (c Call, ok bool, err error) {
 }
 
 // catchUp is engine.Held.CatchUp. The caller holds the twin.
-func (o *Outbox) catchUp() error { return o.held.CatchUp() } //nolint:wrapcheck // it says what failed
+func (o *Outbox) catchUp() error { return o.held.CatchUp() }

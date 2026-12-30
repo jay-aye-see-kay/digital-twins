@@ -17,7 +17,7 @@ import (
 //
 // Source: https://docs.github.com/en/graphql/reference/objects#repositoryruleset.
 // Believed: no recording has a ruleset.
-func TestConsumerReadsRulesetsOverGraphQL(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerReadsRulesetsOverGraphQL(t *testing.T) {
 	t.Parallel()
 	bob := newLifecycleClient(t)
 	admin := bob

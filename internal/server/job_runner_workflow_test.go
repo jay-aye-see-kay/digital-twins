@@ -105,7 +105,7 @@ jobs:
 // nobody can read. The repository's variables and secrets are the job's, a secret hidden in its log. A job for labels that it hasn't stays queued. What a runner does with a step
 // is documented; the words of its log are remembered. Offline, no recording.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idsteps
-func TestRunnerRunsTheSteps(t *testing.T) { //nolint:funlen,gocognit // one run, step by step
+func TestRunnerRunsTheSteps(t *testing.T) { //nolint:gocognit // one run, step by step
 	t.Parallel()
 	gittest.Require(t)
 	for _, tool := range []string{"bash", "curl", "jq", "tar"} {

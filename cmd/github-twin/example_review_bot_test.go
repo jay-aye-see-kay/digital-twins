@@ -17,7 +17,7 @@ func TestReviewBotsOwnTests(t *testing.T) {
 	node := flakeTool(t, "node")
 	testinput.Files(t, "../../examples/review-bot")
 	addr, _, stop := runInBackground(t)
-	cmd := exec.CommandContext(t.Context(), node, "--test", "../../examples/review-bot/bot.test.ts") //nolint:gosec // G204: the flake's node
+	cmd := exec.CommandContext(t.Context(), node, "--test", "../../examples/review-bot/bot.test.ts")
 	cmd.Env = append(os.Environ(), "TWIN=http://"+addr)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Errorf("%v\n%s", err, out)

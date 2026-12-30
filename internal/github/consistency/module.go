@@ -3,7 +3,6 @@ package consistency
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"strconv"
 
@@ -11,15 +10,11 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// ErrPayload means a write's payload isn't the type registered for its
-// type, a mistake of ours.
-var ErrPayload = errors.New("unexpected payload type")
-
 // Module returns the consistency settings' module.
 func Module() statedb.Module {
 	return statedb.Module{
-		Name: "consistency", Payloads: []write.Payload{ConsistencySet{}}, Schema: schema(),
-		Check: func(_ statedb.DB, w write.Write) error { return Check(w) }, Apply: apply,
+		Name: "consistency", Schema: schema(),
+		Writes: []statedb.Change{statedb.Checked(checkSet, applySet)},
 	}
 }
 
@@ -52,22 +47,17 @@ func schema() []string {
 	}
 }
 
-func apply(tx statedb.Tx, w write.Write) error {
-	ctx := tx.Context()
-	p, ok := w.Payload.(ConsistencySet)
-	if !ok {
-		return fmt.Errorf("%w: %T for %s", ErrPayload, w.Payload, w.Type())
+func checkSet(_ statedb.DB, w write.Write, p ConsistencySet) error {
+	if w.Actor != write.HarnessActor {
+		return fmt.Errorf("%w: only the harness (%q) sets consistency, not %q", write.ErrNotAllowed, write.HarnessActor, w.Actor)
 	}
-	s, err := Load(ctx, tx)
-	if err != nil {
-		return err
-	}
-	s = p.Apply(s)
-	if _, err := tx.ExecContext(ctx, `UPDATE consistency SET updated_at_delay = ?, mergeable_delay = ?, mergeable_push_delay = ?, push_visibility_delay = ?, search_delay = ?, issue_lists_exclude_pulls = ?, anonymous_cache = ?, webhook_delay = ?, events_delay = ?, repo_setup_delay = ?, workflow_run_delay = ? WHERE id = 1`,
-		s.UpdatedAtDelay, s.MergeableDelay, s.MergeablePushDelay, s.PushVisibilityDelay, s.SearchDelay, s.IssueListsExcludePulls, s.AnonymousCache, s.WebhookDelay, s.EventsDelay, s.RepoSetupDelay, s.WorkflowRunDelay); err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
-	return nil
+	return p.Validate()
+}
+
+func applySet(tx statedb.Tx, _ write.Write, p ConsistencySet) {
+	s := p.Apply(statedb.Must(Load(tx.Context(), tx)))
+	tx.Exec(`UPDATE consistency SET updated_at_delay = ?, mergeable_delay = ?, mergeable_push_delay = ?, push_visibility_delay = ?, search_delay = ?, issue_lists_exclude_pulls = ?, anonymous_cache = ?, webhook_delay = ?, events_delay = ?, repo_setup_delay = ?, workflow_run_delay = ? WHERE id = 1`,
+		s.UpdatedAtDelay, s.MergeableDelay, s.MergeablePushDelay, s.PushVisibilityDelay, s.SearchDelay, s.IssueListsExcludePulls, s.AnonymousCache, s.WebhookDelay, s.EventsDelay, s.RepoSetupDelay, s.WorkflowRunDelay)
 }
 
 // rowQuerier is a transaction or a read.

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
@@ -35,7 +36,7 @@ func actionsRun(sha string, number int) prdomain.WorkflowRunRequested {
 	}
 }
 
-func TestWorkflowRunRequested(t *testing.T) { //nolint:funlen // one table
+func TestWorkflowRunRequested(t *testing.T) {
 	t.Parallel()
 
 	type edit = func(x *suiteWorld, p *prdomain.WorkflowRunRequested)
@@ -171,7 +172,7 @@ func TestActionsMakesItsOwn(t *testing.T) {
 }
 
 // What a runner may say of a job, and once.
-func TestActionsJobReport(t *testing.T) { //nolint:funlen // one table
+func TestActionsJobReport(t *testing.T) {
 	t.Parallel()
 
 	at := t0().Add(time.Hour)
@@ -323,7 +324,7 @@ func TestActionsBuilder(t *testing.T) {
 func TestHarnessIsNoActor(t *testing.T) {
 	t.Parallel()
 	d := domainstest.Empty(t)
-	for _, p := range prdomain.Payloads() {
+	for _, p := range prdb.Module().Payloads() {
 		if _, download := p.(prdomain.ReleaseAssetDownloaded); download {
 			if err := d.Refusal(write.Write{Seq: 1, At: t0(), Actor: "alice", Payload: p}); !errors.Is(err, write.ErrNotAllowed) {
 				t.Errorf("%s by somebody: %v", p.WriteType(), err)

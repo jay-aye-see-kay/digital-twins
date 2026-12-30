@@ -2,7 +2,6 @@ package prdb
 
 import (
 	"encoding/json"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowplan"
@@ -38,7 +37,7 @@ func wasTables() []string {
 }
 
 // noteBefore keeps what the write is about to change, if a run may hang on it.
-func noteBefore(tx statedb.Tx, w write.Write) error {
+func noteBefore(tx statedb.Tx, w write.Write) {
 	var was wasBefore
 	switch p := w.Payload.(type) {
 	case prdomain.PREnqueued:
@@ -48,7 +47,7 @@ func noteBefore(tx statedb.Tx, w write.Write) error {
 		repo, number := p.(prdomain.IssueEvent).Issue() //nolint:forcetypeassert // each names its issue
 		is, ok := issueNow(tx.DB, `r.full_name_key = ? AND i.number = ?`, key(repo), number)
 		if !ok {
-			return nil
+			return
 		}
 		was = wasBefore{Title: is.title, Body: is.body, Milestone: is.milestone, Locked: is.locked, Type: is.typeID, Planning: is.planning()}
 		tx.Get(`SELECT COALESCE(head_sha, '') FROM pulls WHERE id = ?`, []any{is.pull}, &was.Head)
@@ -64,20 +63,16 @@ func noteBefore(tx statedb.Tx, w write.Write) error {
 		was.Release = releaseAt(tx.DB, p.Release)
 	case prdomain.CheckRunUpdated:
 		if prdomain.ByActions(w) {
-			return nil // a job's, whose run says it
+			return // a job's, whose run says it
 		}
 		var suite int64
 		tx.Get(`SELECT suite_id, status = 'completed' FROM check_runs WHERE id = ?`, []any{p.Run}, &suite, &was.RunOver)
 		was.SuiteOver = suiteOver(tx.DB, suite)
 	default:
-		return nil
+		return
 	}
-	told, err := json.Marshal(was) //nolint:musttag // the twin's own, read back as it was written
-	if err != nil {
-		return fmt.Errorf("%w: what was there before: %w", statedb.ErrFault, err)
-	}
+	told := statedb.Must(json.Marshal(was)) //nolint:musttag // the twin's own, read back as it was written
 	tx.Exec(`INSERT INTO was_before (told) VALUES (?)`, string(told))
-	return nil
 }
 
 func takeBefore(tx statedb.Tx) (was wasBefore) {

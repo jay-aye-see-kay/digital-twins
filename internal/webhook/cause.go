@@ -126,7 +126,7 @@ type draft struct {
 }
 
 // Owe owes the notice to its audience as the world is now, rendering each
-// payload now: call it before the write is applied for what the event removes,
+// payload now: call it before the write is applied for what the write removes,
 // and after for everything else.
 func (c *Cause) Owe(ctx context.Context, n Notice) error {
 	if c.hear != nil && n.To.own != 0 {

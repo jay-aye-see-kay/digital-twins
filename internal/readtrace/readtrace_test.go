@@ -184,7 +184,7 @@ type seenInputs struct {
 }
 
 func (s seenInputs) Rows(query string, args []any) ([]readtrace.Row, error) {
-	return s.seen.Rows(query, args, func() ([]readtrace.Row, error) { return s.state.Rows(query, args) }) //nolint:wrapcheck // a test double
+	return s.seen.Rows(query, args, func() ([]readtrace.Row, error) { return s.state.Rows(query, args) })
 }
 
 // TestContext: a request's context carries its trace.

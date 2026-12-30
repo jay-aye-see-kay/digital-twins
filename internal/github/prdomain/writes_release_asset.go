@@ -23,10 +23,6 @@ const (
 	TypeReleaseAssetDownloaded write.Type = "release_asset_downloaded"
 )
 
-func releaseAssetPayloads() []write.Payload {
-	return []write.Payload{ReleaseAssetUploaded{}, ReleaseAssetEdited{}, ReleaseAssetDeleted{}, ReleaseAssetDownloaded{}}
-}
-
 // GitHub's limits on a release's assets ("Up to 1000 release assets may be
 // associated with a single release. Each file included in a release must be
 // under 2 GiB").

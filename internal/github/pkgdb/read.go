@@ -415,7 +415,7 @@ func (r *Reader) Packument(ctx context.Context, v orgdb.Viewer, n pkgdomain.Name
 			publisher         actor
 		)
 		if err := rows.Scan(slices.Concat([]any{&nv.Name, &created, &manifest, &nv.Tarball.Digest, &nv.Tarball.Size, &nv.Tarball.Shasum, &nv.Tarball.Integrity}, publisher.dest())...); err != nil {
-			return nv, err //nolint:wrapcheck // QueryAll wraps it
+			return nv, err
 		}
 		nv.Manifest, nv.Publisher = json.RawMessage(manifest), publisher.actor()
 		var err error

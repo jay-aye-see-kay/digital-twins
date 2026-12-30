@@ -42,7 +42,7 @@ func pullRequestRule(approvals int, more string) string {
 // Source: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets#about-rule-layering.
 // Believed: no recording has a ruleset. The words are from other people's reports
 // (docs/rulesets.md#the-words).
-func TestConsumerMergesUnderRulesets(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerMergesUnderRulesets(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	alice := newGitClient(t)
@@ -178,7 +178,7 @@ func TestDoorsUnderAPullRequestRuleset(t *testing.T) {
 // a protection rule, which the admin is past, viewerCanMergeAsAdmin is refused by
 // name (R17); false where the rule holds them too, or nothing could merge it. So it
 // is for a ruleset's bypass actor, but false for one past it at a merge alone.
-func TestMergesUnderAnUpdateRule(t *testing.T) { //nolint:funlen // one world, case by case
+func TestMergesUnderAnUpdateRule(t *testing.T) {
 	t.Parallel()
 	c, tw := newLifecycleTwin(t)
 	owner := c

@@ -3,21 +3,10 @@
 // events feed that writes cause, and what requests use up: the rate-limit budgets, the fault
 // rules' counts and the seeded random streams.
 //
-// The engine's lock is the twin's ("Concurrency" there): an API request runs
-// inside Exclusive, so a handler may use Reader, Clock and Rand freely.
-//
-//   - Deliver and KeepDelivering, which call an App's webhook, take it before
-//     and after each call and never hold it during one (internal/engine/outbox):
-//     the App may use the twin before it answers, and would wait for ever otherwise;
-//   - Wait takes it to look, and not while it waits.
-//
-// The twin starts no goroutine. Its caller runs one,
-// KeepDelivering, which while the clock runs calls the Apps by itself and is a writer like any other:
-// it takes the lock. It is woken by what it might send (engine.Held.Changes), not
-// by a ticker, so an idle twin does nothing.
-//
-// Reader, Clock and Rand are only valid inside Exclusive (or a method of
-// Twin). Don't keep them past it or use them from another goroutine.
+// An API request runs inside Exclusive (docs/server.md#concurrency), so a handler may use Reader,
+// Clock and Draws freely, and only there: don't keep them past it. Deliver, KeepDelivering and
+// Wait, which call an App's webhook or wait for one, never hold the lock meanwhile, as the App may
+// use the twin before it answers. The twin starts no goroutine: its caller runs KeepDelivering.
 package twin
 
 import (
@@ -132,7 +121,7 @@ type Twin struct {
 func New(cfg Config) (*Twin, error) {
 	state, err := engine.NewStateIn(cfg.DBFile, cfg.From, domains.Modules()...)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	t := &Twin{limiter: ratelimit.New(cfg.RateLimits...), state: state}
 	around, err := t.around(cfg)
@@ -143,7 +132,7 @@ func New(cfg Config) (*Twin, error) {
 		Clock: cfg.Clock, Rand: cfg.Rand, State: state, Logger: cfg.Logger, LeaveOut: cfg.LeaveOut, Around: around,
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	if t.outbox != nil {
 		t.outbox.Begin(t.held)
@@ -163,7 +152,7 @@ func (t *Twin) around(cfg Config) (all []statedb.Around, err error) {
 	world := webhook.World{Orgs: t.reader, Pulls: t.pulls, Packages: t.packages}
 	if cfg.Feed != nil {
 		if t.feed, err = feed.New(p, world, cfg.Feed); err != nil {
-			return nil, err //nolint:wrapcheck // it says what it is
+			return nil, err
 		}
 		all = append(all, t.feed.Around)
 	}
@@ -188,7 +177,7 @@ func (t *Twin) Packages() *pkgdb.Reader { return t.packages }
 // UseUp is engine.Held.UseUp, for the container registry, whose uploads and tokens are no writes.
 // Only use it inside Exclusive.
 func (t *Twin) UseUp(fn func(tx statedb.Tx) error) error {
-	return t.held.UseUp(fn) //nolint:wrapcheck // fn's own, or it says what it is
+	return t.held.UseUp(fn)
 }
 
 // Limits are the rate-limit budgets as API handlers spend them, each read

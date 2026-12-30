@@ -8,7 +8,7 @@ Depends on: none
 
 ## Context
 
-Measured on 2026-12-27 with five agents at work on 8 cores (load average 30 to 40): most of the CPU is test binaries running, a few percent is compiling. A card's branch is verified in its own worktree, and the same code again when it lands on main. Go's test cache should give the second for nothing, but a worktree's path is in its binaries and perhaps in what the cache asks. What is known of the suite's time: [test time](../backlog/test-time-after-webhooks.md), [294](../done/294-shared-test-databases.md) and finding 13 of [the tech health review](../ideas/tech-health-2026-12-27.md).
+Measured on 2026-12-27 with five agents at work on 8 cores (load average 30 to 40): most of the CPU is test binaries running, a few percent is compiling. A card's branch is verified in its own worktree, and the same code again when it lands on main. Go's test cache should give the second for nothing, but a worktree's path is in its binaries and perhaps in what the cache asks. What is known of the suite's time: test time, [294](../done/294-shared-test-databases.md) and finding 13 of the tech health review.
 
 ## In scope
 
@@ -86,7 +86,7 @@ User seconds of one package's binary alone, before and after:
 | `internal/eventlog/prdomain` | 20 | 15 | The same |
 | `internal/github/agreement` | 63 | 53 | The same |
 
-What is left is in [test time](../backlog/test-time-after-webhooks.md#what-is-left-after-card-339). No assertion, seed or cell was taken out. Peak memory of `internal/github/agreement/shards/checks` rose from 1.9 to 2.6 GB.
+What is left is in test time. No assertion, seed or cell was taken out. Peak memory of `internal/github/agreement/shards/checks` rose from 1.9 to 2.6 GB.
 
 **The agreement suite**: nothing it selects, samples or skips changed. Its twins share the two tables above.
 

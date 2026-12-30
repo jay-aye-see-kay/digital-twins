@@ -26,10 +26,6 @@ const (
 	TypeDeploymentDeleted       write.Type = "deployment_deleted"
 )
 
-func deploymentPayloads() []write.Payload {
-	return []write.Payload{DeploymentCreated{}, DeploymentStatusCreated{}, DeploymentDeleted{}}
-}
-
 // What a deployment is given when its request doesn't say (the create body's
 // defaults, documented).
 const (

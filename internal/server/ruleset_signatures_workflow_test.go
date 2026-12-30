@@ -24,7 +24,7 @@ const signedRule = `{"type":"required_signatures"}`
 // Source: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-signed-commits.
 // Believed: no recording has a ruleset, and the words are a guess
 // (docs/rulesets.md#the-words).
-func TestConsumerRequiresSignedCommits(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerRequiresSignedCommits(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	alice := newGitClient(t)

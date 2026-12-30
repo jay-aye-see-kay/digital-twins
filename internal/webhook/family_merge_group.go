@@ -30,12 +30,12 @@ const (
 )
 
 // mergeGroup is the merge_group event: every group of a merge queue that a write has
-// destroyed and then every one it has built, whatever the event, found in the queues
-// before it and after. A group that comes and goes within one event is in neither.
+// destroyed and then every one it has built, whatever the write, found in the queues
+// before it and after. A group that comes and goes within one write is in neither.
 // Its sender is the queue's bot (open question Q22).
-func mergeGroup() Family {
+func mergeGroup(known []write.Payload) Family {
 	causes := map[write.Type]Rule{}
-	for _, p := range prdomain.Payloads() {
+	for _, p := range known {
 		if prdomain.MovesQueues(p) {
 			causes[p.WriteType()] = groupsMoved(func(ctx context.Context, c *Cause, g groupMoves) error {
 				for _, about := range g.destroyed {
@@ -62,7 +62,7 @@ type groupMoves struct {
 	destroyed, made []AboutMergeGroup
 }
 
-// groupsMoved is the rule of an event that can move a merge queue
+// groupsMoved is the rule of a write that can move a merge queue
 // (prdomain.MovesQueues): owes runs after one that destroyed or built a group.
 func groupsMoved(owes func(ctx context.Context, c *Cause, g groupMoves) error) Rule {
 	return before(func(ctx context.Context, c *Cause, p write.Payload) (After, error) {
@@ -152,7 +152,7 @@ func isGroupRef(ref string) bool {
 	return ok && prdomain.IsQueueBranch(branch)
 }
 
-// groupRule is what an event owes for the branches of the groups it moved, given the
+// groupRule is what a write owes for the branches of the groups it moved, given the
 // repository's refs before it and after.
 type groupRule func(g groupMoves, was, now prdb.PushState) []Notice
 

@@ -192,7 +192,7 @@ func checkRepoDeleted(db statedb.DB, w write.Write, p orgdomain.RepoDeleted) err
 			return fmt.Errorf("%w: only an owner of %s can delete its repositories", write.ErrNotAllowed, o.Login)
 		}
 	}
-	forks := statedb.All(db, scanOne[string], `SELECT o.login || '/' || r.name FROM repos r JOIN actors o ON o.id = r.owner_id
+	forks := statedb.All(db, statedb.Column[string], `SELECT o.login || '/' || r.name FROM repos r JOIN actors o ON o.id = r.owner_id
 		WHERE r.network_id = (SELECT network_id FROM repos WHERE id = ?1) AND r.parent_id = ?1 ORDER BY 1`, a.ID)
 	if len(forks) > 0 {
 		return fmt.Errorf("%w: %s has forks (%s); deleting a repository with forks is not modelled", write.ErrInvalid, a.FullName, strings.Join(forks, ", "))

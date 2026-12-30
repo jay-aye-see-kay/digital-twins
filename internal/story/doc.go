@@ -54,7 +54,7 @@
 //
 // World.Repo("acme/api") refers to an existing repository and works on its
 // pull requests, with the same validation (the pull request domain is in
-// domains.All, New's default factory):
+// domains.Modules, New's default factory):
 //
 //	api := w.Repo("acme/api").By("alice")
 //	api.Branch("feature").From("main").Push(story.Commit("Add a").File("a.txt", "one\n"))

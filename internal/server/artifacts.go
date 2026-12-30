@@ -30,7 +30,7 @@ func (a *artifactDownloads) answer(r *http.Request) (origin.Answer, error) {
 		return refuseLink(http.StatusNotFound, "the artifact was deleted, or has expired, since the link to it was made"), nil
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the twin's own failure, and it says what it read
+		return nil, err
 	}
 	return held(a.twin).Blob(a.twin.Blobs(), file.Digest, http.Header{
 		"Content-Type": {artifact.ContentType}, "Content-Disposition": {disposition},

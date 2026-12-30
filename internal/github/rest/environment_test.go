@@ -42,7 +42,7 @@ func ruleTypes(e map[string]any) string {
 // Environments over REST (card 371): those that deployments made, one that
 // an administrator configures and configures anew, its name patterns, and who
 // may do which.
-func TestEnvironments(t *testing.T) { //nolint:funlen // the life of a few environments, step by step
+func TestEnvironments(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	tellDeployments(t, f)

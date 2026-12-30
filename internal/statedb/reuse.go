@@ -16,8 +16,9 @@ package statedb
 // database/sql, and so isn't used again until they are.
 //
 // A connection is thrown away instead if anything may be left on it that the
-// rollback doesn't undo (reset). The command never asks for a reusing image, and
-// its transactions are SQLite's own.
+// rollback doesn't undo (reset). A command's twin never asks for a reusing image, and
+// its transactions are SQLite's own. The story of its example world does, and gives that up as it
+// makes its image (settle).
 
 import (
 	"bytes"
@@ -55,7 +56,7 @@ func (c *idleConn) close() error {
 }
 
 // idleConns are the process's, the last used at the end.
-var idleConns = struct { //nolint:gochecknoglobals // tests of one binary share it; empty in the command, which asks for no reusing image
+var idleConns = struct { //nolint:gochecknoglobals // tests of one binary share it; empty in a command, which uses none again
 	mu   sync.Mutex
 	list []*idleConn
 }{}

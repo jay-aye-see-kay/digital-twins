@@ -270,7 +270,7 @@ func onlyMarkers(t *testing.T, dir string, twin mergeAnswer, git gitAnswer) bool
 	if len(more) == 0 || len(twin.Conflicts) != len(more)+len(git.Conflicts) {
 		return false
 	}
-	cmd := exec.CommandContext(t.Context(), "git", "--git-dir="+dir, "grep", "-l", "-z", "^<<<<<<<< ", git.written) //nolint:gosec // G204: a test running git with arguments it chose
+	cmd := exec.CommandContext(t.Context(), "git", "--git-dir="+dir, "grep", "-l", "-z", "^<<<<<<<< ", git.written)
 	cmd.Env = gitEnv(dir)
 	out, err := cmd.Output()
 	var exit *exec.ExitError
@@ -290,7 +290,7 @@ func unlisted(t *testing.T, dir string, twin mergeAnswer, git gitAnswer) bool {
 	if len(more) == 0 || len(twin.Conflicts) != len(more)+len(git.Conflicts) || !slices.Contains(git.kinds, "CONFLICT (directory rename suggested)") {
 		return false
 	}
-	cmd := exec.CommandContext(t.Context(), "git", "--git-dir="+dir, "ls-tree", "-r", "-z", "--name-only", git.written) //nolint:gosec // G204: a test running git with arguments it chose
+	cmd := exec.CommandContext(t.Context(), "git", "--git-dir="+dir, "ls-tree", "-r", "-z", "--name-only", git.written)
 	cmd.Env = gitEnv(dir)
 	out, err := cmd.Output()
 	if err != nil {
@@ -341,7 +341,7 @@ func runMergeTree(t *testing.T, dir, stdin string, options []string, extra ...st
 	// Histories that share nothing merge against an empty tree, as the
 	// twin's do (TestMerge).
 	args = append(args, "merge-tree", "--write-tree", "--name-only", "--allow-unrelated-histories")
-	cmd := exec.CommandContext(t.Context(), "git", append(args, extra...)...) //nolint:gosec // G204: a test running git with arguments it chose
+	cmd := exec.CommandContext(t.Context(), "git", append(args, extra...)...)
 	cmd.Env = gitEnv(dir)
 	cmd.Stdin = strings.NewReader(stdin)
 	var errb bytes.Buffer
@@ -1080,7 +1080,7 @@ func TestMergesMatchGit(t *testing.T) {
 	t.Parallel()
 	g := requireMergeTree(t)
 	histories := envNumber(t, "TWIN_MERGE_ORACLE", oracleHistories)
-	seed := uint64(envNumber(t, "TWIN_MERGE_ORACLE_SEED", 20261224)) //nolint:gosec // G115: envNumber is never negative
+	seed := uint64(envNumber(t, "TWIN_MERGE_ORACLE_SEED", 20261224))
 	cases := randomMergeCases(rng.New(seed), histories, false)
 	// A stream of its own, so that one kind of case doesn't change the other.
 	moves := rng.New(seed)

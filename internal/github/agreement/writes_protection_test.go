@@ -148,7 +148,7 @@ func protectionEntity() entity {
 // TestProtectionRESTWritesReadBackAcrossAPIs (cards 167 to 169, 174 to 176 and 179): each REST write of a
 // branch's protection reads back the same through both APIs, as the rule and
 // as the branch's protected flag, and as the write meant.
-func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen // one rule, step by step
+func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	w := newSettingsWriter(t)
 	const (

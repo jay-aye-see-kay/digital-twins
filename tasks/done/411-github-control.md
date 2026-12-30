@@ -2,7 +2,7 @@
 
 Depends on: 409
 
-Branch: `one-state`. [How to work on it](../../docs/one-state.md#working-on-a-card).
+Branch: `one-state`.
 
 ## Goal
 
@@ -10,7 +10,7 @@ A script with only an HTTP client can set up any world that the GitHub twin can 
 
 ## Context
 
-[Setting a world up](../../docs/one-state.md#setting-a-world-up), and [a push without git](../../docs/one-state.md#a-push-without-git). About 215 of GitHub's 252 writes have an API operation already. What hasn't: accounts, organisations' creation and plan, Apps, personal tokens, spam flags, two-factor, package settings, download counts.
+[Setting a world up](../../docs/one-state.md#setting-a-world-up), and [a push without git](../../docs/server.md#a-push). About 215 of GitHub's 252 writes have an API operation already. What hasn't: accounts, organisations' creation and plan, Apps, personal tokens, spam flags, two-factor, package settings, download counts.
 
 ## In scope
 

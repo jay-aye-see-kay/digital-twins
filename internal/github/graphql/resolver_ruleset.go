@@ -171,7 +171,7 @@ func (rr repositoryResolver) Ruleset(ctx context.Context, obj *model.Repository,
 		return nil, fail(err, missing)
 	}
 	if !ok {
-		return nil, nil //nolint:nilnil // no such ruleset is null
+		return nil, nil
 	}
 	if err := who.disabledHidden(ctx, rs); err != nil {
 		return nil, err

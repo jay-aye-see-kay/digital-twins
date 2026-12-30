@@ -17,10 +17,6 @@ import (
 // TypeCommitReverted is CommitReverted's type.
 const TypeCommitReverted write.Type = "commit_reverted"
 
-func revertPayloads() []write.Payload {
-	return []write.Payload{CommitReverted{}}
-}
-
 // Revert refusals, each wrapped beside package write's sentinel that
 // classifies it.
 var (

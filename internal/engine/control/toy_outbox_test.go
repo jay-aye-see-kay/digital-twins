@@ -85,7 +85,7 @@ func (r *callRules) count(query string, args ...any) (n int, err error) {
 	if err == nil {
 		err = db.QueryRowContext(ctx, query, args...).Scan(&n)
 	}
-	return n, err //nolint:wrapcheck // for the test to see
+	return n, err
 }
 
 func (r *callRules) Owes(w write.Write) (func() ([]outbox.Call, error), error) {
@@ -113,7 +113,7 @@ func (r *callRules) Owes(w write.Write) (func() ([]outbox.Call, error), error) {
 	case phoned:
 		c, _, err := r.box.Find(p.Call)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // for the test to see
+			return nil, err
 		}
 		var about calling
 		if err := json.Unmarshal(c.About, &about); err != nil {
@@ -171,7 +171,7 @@ func newCallingToy(t *testing.T, clk *clock.Clock, base string) *callingToy {
 // callingToyOf is one that goes on from an image, with a clock or, if that is nil, the image's.
 func callingToyOf(t *testing.T, from *statedb.Image, clk *clock.Clock, base string) *callingToy {
 	t.Helper()
-	state, err := engine.NewState(from, doorbells(), statedb.Module{Name: "phones", Payloads: []write.Payload{phoned{}}}, outbox.Module())
+	state, err := engine.NewState(from, doorbells(), statedb.Module{Name: "phones", Writes: []statedb.Change{statedb.Checked[phoned](nil, nil)}}, outbox.Module())
 	if err != nil {
 		t.Fatal(err)
 	}

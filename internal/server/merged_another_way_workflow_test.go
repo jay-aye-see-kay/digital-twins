@@ -28,7 +28,7 @@ jobs: {notify: {runs-on: x, steps: [{run: make notify}]}}
 // reachable from the base branch outside that pull request", by another pull request or a
 // push. Believed: who and which commit. No recording.
 // https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/about-pull-request-merges#indirect-merges
-func TestConsumerSeesAPullMergedAnotherWay(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerSeesAPullMergedAnotherWay(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	h := newPullHooks(t, "http://127.0.0.1:9/hook", WithGitDir(t.TempDir()))

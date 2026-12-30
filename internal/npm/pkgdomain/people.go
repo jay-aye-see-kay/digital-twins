@@ -35,9 +35,9 @@ const most = `MAX(g.permission)`
 
 // PeopleOf are those who were given a package, the first to sign up first.
 func PeopleOf(ctx context.Context, db statedb.Querier, id int64) ([]Collaborator, error) {
-	return statedb.QueryAll(ctx, db, func(rows *sql.Rows) (c Collaborator, err error) { //nolint:wrapcheck // it says what it is
+	return statedb.QueryAll(ctx, db, func(rows *sql.Rows) (c Collaborator, err error) {
 		err = rows.Scan(&c.Name, &c.Email, &c.Permission)
-		return c, err //nolint:wrapcheck // QueryAll wraps it
+		return c, err
 	}, `SELECT u.name, u.email, `+most+` FROM `+given+` g JOIN users u ON u.id = g.user_id WHERE g.package_id = ? GROUP BY u.id ORDER BY u.id`, id)
 }
 

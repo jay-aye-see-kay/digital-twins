@@ -82,7 +82,7 @@ func (h rulesetHooks) checkEdit(step, want string, got []deliveryJSON, reading f
 // only who gets past it is withheld, and a PUT that changes nothing is no edit.
 // Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#repository_ruleset
-func TestRulesetWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
+func TestRulesetWebhooks(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := rulesetHooks{newLedgerRules(t, app.srv.URL)}

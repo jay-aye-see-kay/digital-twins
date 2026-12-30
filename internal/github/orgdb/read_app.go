@@ -82,7 +82,7 @@ func (r *Reader) apps(ctx context.Context, cond string, args ...any) ([]App, err
 		var created, updated string
 		if err := rows.Scan(&x.a.ID, &x.a.Slug, &x.a.Name, &desc, &ownerID, &ownerKind, &ownerLogin, &ownerLegacy,
 			&client, &url, &key, &x.told, &x.a.Public, &created, &updated); err != nil {
-			return x, scanErr(err)
+			return x, err
 		}
 		x.a.Description, x.a.URL, x.a.PublicKey = nullable(desc), nullable(url), nullable(key)
 		x.a.ClientID = client.String
@@ -245,9 +245,7 @@ func (r *Reader) OrgInstallations(ctx context.Context, org string) ([]Installati
 // SelectedRepos are the names, without their owner, of the repositories selected for an
 // installation.
 func SelectedRepos(db statedb.DB, installation int64) []string {
-	return statedb.All(db, func(r *sql.Rows) (name string, err error) {
-		return name, scanErr(r.Scan(&name))
-	}, `SELECT r.name FROM installation_repos i JOIN repos r ON r.id = i.repo_id WHERE i.installation_id = ? ORDER BY r.id`, installation)
+	return statedb.All(db, statedb.Column[string], `SELECT r.name FROM installation_repos i JOIN repos r ON r.id = i.repo_id WHERE i.installation_id = ? ORDER BY r.id`, installation)
 }
 
 // InstallationRepoIDs maps the names of repositories of the installation's
@@ -264,7 +262,7 @@ func (r *Reader) InstallationRepoIDs(ctx context.Context, installation int64) (m
 	}
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (nr, error) {
 		var x nr
-		return x, scanErr(rows.Scan(&x.name, &x.id))
+		return x, rows.Scan(&x.name, &x.id)
 	}, `SELECT r.name, r.id FROM repos r JOIN installations i ON i.org_id = r.owner_id WHERE i.id = ? ORDER BY r.id`, installation)
 	if err != nil {
 		return nil, err

@@ -117,7 +117,7 @@ func TestPushPastRulesets(t *testing.T) {
 func (p pusher) says(token string, want []string, args ...string) {
 	t := p.t
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "git", append([]string{"push", p.remote("acme/api", token)}, args...)...) //nolint:gosec // the test's own arguments
+	cmd := exec.CommandContext(t.Context(), "git", append([]string{"push", p.remote("acme/api", token)}, args...)...)
 	cmd.Dir, cmd.Env = p.dir, append(os.Environ(), p.env...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -205,7 +205,7 @@ func TestPushUnderSignedRulesets(t *testing.T) {
 // same name that nothing holds; and those a bypass actor makes, which are taken and
 // told. A tag is asked about the commits no branch had before the push, though the
 // push brings a branch with them.
-func TestPushTagsUnderRulesets(t *testing.T) { //nolint:funlen // one repository, push by push
+func TestPushTagsUnderRulesets(t *testing.T) {
 	t.Parallel()
 	g := newGitTwin(t)
 	alice, bob, owen := world.Token(world.Alice), world.Token(world.Bob), world.Token(world.Owner)

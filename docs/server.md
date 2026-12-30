@@ -19,7 +19,7 @@
 | `--db-in-memory` | `GITHUB_TWIN_DB_IN_MEMORY` | `true` | With `false` the world is in a scratch file, for one that may be larger than memory |
 | `--db-dir` | `GITHUB_TWIN_DB_DIR` | the system's temporary directory | Where the twin has its scratch files, in a directory of its own: that database, snapshots on their way, and the repositories that git serves. Removed on exit, but not if the process is killed |
 | `--api-url` | `GITHUB_TWIN_API_URL` | the origin each request reached; in a webhook's payload, the address listened on | Origin API URLs in REST bodies and `Link` headers are rooted at, such as `http://twin:8080`, for a twin behind a proxy that rewrites the host ([REST organisation domain](rest-organisation.md#decisions)) |
-| `--random-seed` | `GITHUB_TWIN_RANDOM_SEED` | `1` | Seed of the random source, printed at startup. The same script and seed give the same tokens ([how](writes.md#clock-and-randomness)) |
+| `--random-seed` | `GITHUB_TWIN_RANDOM_SEED` | `1` | Seed of the random source, printed at startup. The same script and seed give the same tokens ([how](state.md#the-clock-and-randomness)) |
 | `--webhook-allow` | `GITHUB_TWIN_WEBHOOK_ALLOW` | none | Comma-separated `host[:port]` targets that [webhook deliveries](webhooks.md#outbound-access) may be sent to besides loopback, such as `app:3000` |
 | `--container-addr`, `--npm-addr` | `GITHUB_TWIN_CONTAINER_ADDR`, `GITHUB_TWIN_NPM_ADDR` | none: not served | Listen addresses of the [package registries](packages.md#origins), each an origin of its own, such as `127.0.0.1:8082` and `127.0.0.1:8083` |
 | `--container-url`, `--npm-url` | `GITHUB_TWIN_CONTAINER_URL`, `GITHUB_TWIN_NPM_URL` | the origin each request reached | Origin that what a registry's client follows is rooted at, such as `https://ghcr.io`: the container registry's is in the `realm` of its [challenge](packages.md#signing-in) and in a [blob's redirect](packages.md#where-blobs-come-from), and in the `Location` a [push](packages.md#pushing) goes on at. Nothing follows npm's yet |
@@ -73,7 +73,7 @@ What works, from `cmd/github-twin/gh_test.go`, which runs the flake's gh (`ghPin
 
 `cmd/github-twin/testdata/gh-differential` is what gh 2.105.0 printed on 2026-12-03 against `ghtwin-lab` as alpha, bravo, admin and charlie (`scripts/gh-differential.sh github DIR`, the only step that needs the personas' logins), saved raw: stdout, stderr and exit status of 20 commands each. `TestGhDifferential` (in `mise run check`, with the pinned gh) runs the script's twin side, which serves the lab world and runs the same commands as the same accounts, and compares each file after normalising timestamps (by format, so their order isn't compared), commit SHAs, node IDs and noreply emails' numbers. The recordings include the default and `--comments` PR views, `pr checks` with no checks, and `pr status` with no open PRs authored by or awaiting review from the viewer. They don't establish the behaviour of a populated rollup or review search; offline `TestConsumerReadsRollup` and `TestConsumerRunsGhPrChecks` exercise these against the twin.
 
-What is not compared: commit SHAs (the lab world's commits are the twin's own, so `ls-remote` shows different SHAs; diffs and blob hashes agree) and timestamps' values (`pushedAt` differs by a second, from the twin's replayed push). git's `warning: redirecting to` note on the twin's clone is dropped: curl sees 200, not a redirect, so it comes from the harness's token-bearing `insteadOf` URL (believed, not traced). To re-record: `scripts/gh-differential.sh github DIR`, copy `DIR/github` over the testdata and review the diff.
+What is not compared: commit SHAs (the lab world's commits are the twin's own, so `ls-remote` shows different SHAs; diffs and blob hashes agree) and timestamps' values (`pushedAt` differs by a second, from the time at which the lab's push is told). git's `warning: redirecting to` note on the twin's clone is dropped: curl sees 200, not a redirect, so it comes from the harness's token-bearing `insteadOf` URL (believed, not traced). To re-record: `scripts/gh-differential.sh github DIR`, copy `DIR/github` over the testdata and review the diff.
 
 ## Layout
 
@@ -107,107 +107,82 @@ flowchart TD
 
 ## The engine
 
-What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-is-built)) is built with. `internal/engine` knows no service: a twin gives it what it needs, and embeds what it gets.
+What every twin stands on, and what a new one is built with. `internal/engine` knows no service: a twin gives it modules and handlers, and embeds what it gets. [State](state.md) is how it takes a write; this is what is around that.
 
-| The engine has | A twin gives (`engine.Config`) |
+| The engine has | A twin gives |
 | --- | --- |
-| The state, empty or from an image | `State`: made of its [modules](state.md) (`engine.NewState`), which check, change, derive, follow up and have deadlines |
-| The lock, `Exclusive`, `Traced`, and the clock's control | The API's handlers, which run inside `Exclusive` |
-| The wake of who waits for a change | `Around`: who sees each write from both sides, as the [outbox](#the-outbox) and the events feed do |
-| The one way to write, `Do`, for the harness and for handlers, and [`Judge`](#refusals), which says what it would refuse and writes nothing | The rest of its handlers |
-| `/__control`'s status and clock, and the reading of a request's body before the twin is held (`internal/engine/control`); the `Date` of every answer (`internal/engine/dated`) | `control.Routes`: the rest |
-| [Answering without holding the twin](#answering) for as long as a client takes, and the root of the addresses in an answer (`internal/engine/origin`) | Its routes, and the shape of its own 500 |
-| The signature of an address that needs no credential, by a key from the random source (`internal/engine/signed`) | What is signed, how it is written, and when it ends |
-| [A command's](#a-twins-command) flags for its world and the clock, and its stop (`internal/engine/command`) | The rest of its flags, and its origins |
-| A story's twin and the cursor that dates its writes (`internal/engine/storyline`) | The builder: who does what, in the service's words |
+| The state, the clock and the lock (`engine.Shell`), and the way in for writes | Its [modules](state.md) (`engine.NewState`), and its API's handlers, which run inside `Exclusive` |
+| Who sees each write from both sides (`engine.Config.Around`) | [The webhooks](#the-outbox) and the events feed, worked out so |
+| `/__control`'s status, clock, and the shapes of what else there is: settings, rules, accounts (`internal/engine/control`); [runner rules](runners.md) (`internal/engine/runners`) | `control.Routes`: the rest. What a fault rule or a consistency setting says is the service's |
+| [Answering without holding the twin](#answering) (`internal/engine/origin`), and every answer's `Date` (`internal/engine/dated`) | Its routes, and the shape of its own 500 |
+| [What a refusal is made of](#refusals) (`internal/engine/refusal`) | The kinds, and the words for each |
+| Signing an address that needs no credential (`internal/engine/signed`) | What is signed, and when it ends |
+| [A command's](#a-twins-command) flags for its world and the clock, snapshots, and its stop (`internal/engine/command`) | The rest of its flags, and its origins |
+| A story's twin, and the cursor that dates its writes (`internal/engine/storyline`) | The builder: who does what, in the service's words |
 
-- **`engine.New` returns two things.** The `Shell`, which anybody may use: each method takes the lock. And `Held`, for the package that makes the twin alone: what is right only while the lock is held (write, wake, use up), and the lock itself for a call that must let go between two holds. So the server can't write past it.
-- **Fault rules and consistency settings are at `/__control/faults` and `/__control/consistency` in every twin, in its own words.** What a rule matches and does, and what can lag, are the service's: GitHub's stay in `faults` and `consistency`. What is the same is that each is a write that the harness causes, and `control.Causes`, `Clears` and `Reads` make such an endpoint.
-- **Runner rules are at `/__control/runners`** in a twin that has jobs, the same in each but for how a job ends: [runners](runners.md).
-- **The harness is the actor `twin` in every twin** (`write.HarnessActor`).
-- **A lint rule keeps them apart** (depguard in `.golangci.yml`): the engine imports no twin, `internal/buildkite` and `internal/npm` nothing of another twin's, and nothing else imports them. Two packages are beside the engine for any twin: `internal/npmdoc`, [what npm's protocol says](npm.md#npms-documents), and `internal/restdesc`, which reads a description of a REST API for a generator and holds bodies against it. Neither imports a twin.
-- **The goroutine that works while the clock runs is [the outbox's](#the-outbox)** (`KeepDelivering`). In a twin without one, what falls due is made by the next request.
-- **Not in the engine**: **two twins on one clock**: each shell has a lock of its own and the clock has none, so sharing one is a data race, and moving it in one twin neither releases nor wakes the other. Give each its own until the card of [the link](../tasks/backlog/buildkite-cards.md#not-carded-and-why) adds what joins them.
+- **`engine.New` returns two things.** The `Shell` is for anybody: its methods take the lock. `Held` is for the package that makes the twin alone: what is right only while the lock is held, and the lock itself for a call that must let go between two holds. So the server can't write past it.
+- **A lint rule keeps twins apart** (depguard in `.golangci.yml`): the engine imports none, and none another. Two packages are beside the engine for any twin: `internal/npmdoc`, [what npm's protocol says](npm.md#npms-documents), and `internal/restdesc`, which reads a description of a REST API for a generator and holds bodies against it.
+- **Two twins can't share a clock**: each has a lock of its own and the clock has none. Give each its own until [the link](../tasks/backlog/buildkite-cards.md#not-carded-and-why) is built.
 
-`internal/engine/control/toy_test.go` is the smallest whole twin: doorbells, on all of the above.
+`internal/engine/control/toy_test.go` is the smallest whole twin, doorbells, on all of the above.
 
 ### Refusals
 
-A write is judged once, by the domain, and the API says the refusal in its service's words. `internal/engine/refusal` is what passes between them, for Buildkite's twin and npm's; GitHub's has [a classification of its own](writes.md#the-pieces-every-write-uses).
+A write is judged once, by its check, and the API says the refusal in its service's words. `internal/engine/refusal` is what passes between them in Buildkite's twin and npm's; GitHub's has [a classification of its own](writes.md#the-pieces-every-write-uses).
 
-```mermaid
-flowchart LR
-    H["handler: finds what the request names, reads the body"] -->|"a payload"| A["Do"]
-    A --> C["the domain's Check, at the write's own time"]
-    C -->|"nil"| E["done; answered from the rows"]
-    C -->|"refusal.Because(reasons)"| T["one table in the API: kind to status and words"]
-```
-
-- **A `Reason`** is a `Kind` (the rule, a constant of the domain's), the `Field` it is about as the API names it, `Words`, whether it is the `Twin`'s own refusal, and which of `eventlog`'s errors it is `As`. `refusal.Value`, the empty kind, is a value that can't be: its field and words say all.
-- **No status is in a domain**, and no operation. The API maps a kind in one place, and a kind with no answer there is the twin's 500. A test finds each constant of the kind and asks for its answer, and another sends random writes and wants no 500.
-- **A handler checks only what the request alone says**: a body's form, a field the twin doesn't model. An ID that names nothing by now is an empty name in the payload, which the check refuses as it does any that isn't there.
-- **Where a refusal comes before the body is read**, or has to be told with what is wrong with the request, the handler asks `Held.Judge`, or a function of the domain's that `Check` itself calls. What it may not do is work the rule out again from the rows: the two would come to differ, on a clock that has moved if on nothing else.
+- **A check returns reasons**: a `Kind` (the rule, a constant of the domain's), the `Field` as the API names it, `Words`, and whether it is the `Twin`'s own refusal.
+- **No status is in a domain.** The API maps a kind in one table, and a kind with no answer there is the twin's 500. A test finds each kind and asks for its answer, and another sends random writes and wants no 500.
+- **A handler checks only what the request alone says**: a body's form, a field that the twin doesn't model. An ID that names nothing by now is an empty name in the payload, for the check to refuse.
+- **Where a refusal comes before the body is read**, the handler asks `Held.Judge`, or a function that the check itself calls. It never works the rule out again from the rows: the two would come to differ.
 
 ### Answering
 
-A handler never writes to a client while it holds the twin. `origin.Origin` is a twin and how it says that it failed, and has two ways:
+A handler never writes to a client while it holds the twin. `origin.Origin` has two ways:
 
 |  | For | Holding the twin | Once it is let go |
 | --- | --- | --- | --- |
-| `Run(w, r, decide)` | What is long, or takes the client's bytes: a blob, an upload | `Decide(r) (Answer, error)` reads and writes the twin and may open a blob. It has no `ResponseWriter`, and reading the request's body is an error | The `Answer(w, r)` reads the body and writes, for as long as the client takes. It may call `Run` again |
-| `Holding(handler)` | An API whose answers fit in memory, such as a generated server's | The handler runs as any does, its body read before (`control.ReadBody`), and writes to a `Buffer` | The `Buffer` is sent. What is too long for one, such as a job's log, the handler leaves with `origin.Later`: an `Answer` that is written then, behind the headers so far |
+| `Run(w, r, decide)` | What is long, or takes the client's bytes: a blob, an upload | `Decide(r) (Answer, error)` reads and writes the twin. It has no `ResponseWriter`, and reading the request's body is an error | The `Answer(w, r)` reads the body and writes, for as long as the client takes. It may call `Run` again |
+| `Holding(handler)` | An API whose answers fit in memory | The handler runs as any does, its body read before (`control.ReadBody`), and writes to a `Buffer` | The `Buffer` is sent. What is too long for one, such as a job's log, the handler leaves with `origin.Later` |
 
 - **An error is the twin's own**, a 500 that begins with `twin error:`, and rolls the request back. A refusal of the service's is an answer. A handler that writes such a 500 itself says so with `origin.Fault`, as the status can't: a [fault rule](faults.md) may ask for a 5xx, which counts.
-- **`origin.Blob(store, digest, header)`** opens a blob and is the `Answer` that streams it, or the `Range` asked for; `Whole` gives all of it and speaks of no ranges. It reads a chunk at a time, and holds the twin for that alone; nothing deletes a blob, so what is written meanwhile doesn't end the stream.
+- **`origin.Blob(store, digest, header)`** is the `Answer` that streams a blob, or the `Range` asked for; `Whole` gives all of it and speaks of no ranges.
 - **GitHub's API has a wrapper of its own** (`exclusive`), around the same `Buffer`: its headers, faults and shared cache are worked out holding the twin.
-- **`control.Beside(api, control)`** is how an API and `/__control` share an origin, with every path as it was asked for. GitHub's has an `http.ServeMux`, which cleans one first.
-
-`toy_origin_test.go` has the doorbells film who rings: a client that reads a long film slowly holds nobody up.
 
 ### A twin's command
 
-- **`command.Seeded`** is `--example-world`, `--from-snapshot`, `--clock-start`, `--clock-step` and `--clock-run`, read with the command's own flags. A command whose clock runs by default sets `ClockRun` first; a step is refused of one that runs. Each falls back to a variable behind the twin's prefix (`command.Env`). `command.Usage` has the help write flags with two hyphens.
-- **`command.Worlds`** are what stands on a database, one after another: the command gives a function that makes a `World` (the twin, a handler for each origin, and who sends the webhooks) of its flags or of [a snapshot](#snapshots), and a restore calls it again. So whatever a server or a twin keeps, or draws from the random source as it is made, is right after one. It has `/__control/snapshot` too.
-- **`engine.Version`** is the release it was built as.
-- **`command.Serve`** serves each origin until the command is told to stop or one of them fails. When it returns no handler is running, so the twin and its files can be closed.
-- **`Server.Grace`** is how long the requests in progress have to finish. What is left after it is cut off, and the command says so. An origin that streams has none, as a transfer can take minutes.
-- **`Server.Interrupts`** ends those requests' contexts at once, for an origin where one can wait (`/__control/webhooks/wait`). It is on for all of GitHub's. A request whose body comes after the stop is then a 500 of the twin's; in Buildkite's twin, which has nothing that waits, it is answered.
+- **`command.From`** is the flags that say which world to start from and when. Each falls back to a variable behind the twin's prefix (`command.Env`). A command whose clock runs by default sets `ClockRun` first.
+- **`command.Worlds`** are what stands on a database, one after another: the command gives a function that makes a `World` (the twin, a handler for each origin, who sends the webhooks) of its flags or of [a snapshot](#snapshots), and a restore calls it again. So whatever a twin keeps is right after one.
+- **`command.Serve`** serves each origin until the command is told to stop or one of them fails. When it returns no handler is running, so the twin and its files can be closed. `Server.Grace` is how long the requests in progress have; an origin that streams has none. `Server.Interrupts` ends at once those that wait for something, such as `webhooks/wait`.
 
 ### The outbox
 
-`internal/engine/outbox` is the calls a twin owes others because of what is written: a webhook, or a request to another service's API with a token. A twin that owes none doesn't make one. How calls are frozen, sent, faulted and waited for is the same for every twin, and is in [webhooks](webhooks.md#the-decision).
+`internal/engine/outbox` is the calls a twin owes others because of what is written: a webhook, or a request to another service's API with a token. How calls are frozen, sent, faulted and waited for is the same for every twin, and is in [webhooks](webhooks.md#the-decision).
 
 | The outbox has | A twin gives |
 | --- | --- |
-| Each call's ID, state and attempt | `Rules.Owes`: the calls a write causes, each a URL, headers, body, due time and maybe a stamp, or the reason it can't be made |
-| Sending: one at a time, on every clock, to [allowed](webhooks.md#outbound-access) targets, and an `Outcome` in no service's words | `Rules.Attempt`: the write that records an outcome, in a type and words of its own. `Config.Timeout`: how long an answer may take |
+| Each call's ID, state and attempt | `Rules.Owes`: the calls a write causes, each a URL, headers, body and due time, or the reason it can't be made |
+| Sending: one at a time, on every clock, to [allowed](webhooks.md#outbound-access) targets | `Rules.Attempt`: the write that records an outcome, in words of its own. `Config.Timeout` |
 | What each [effect](webhooks.md#faults-and-disorder) does | `Call.Fault`: which calls, by its own fault rules |
 | `/__control/webhooks`, `deliver` and `wait` | `Routes(show)`: a call as its JSON shows it |
 
-- **Its calls are rows** of the table `calls`, written in the transaction of the write that owes them, so an image has them. Only which one is being sent is in memory: an image has that as owed. It plugs in by `Around`, and `Begin` gives it the twin once `engine.New` has returned.
-- **A signature is a header.** It is made with the body, as the call is derived. One over the time of sending is `Rules.Stamp`'s, headers made as the call is taken to be sent, off the twin's clock: [Buildkite's](buildkite.md#the-request) are.
+- **Its calls are rows**, written in the transaction of the write that owes them, so a snapshot has them. Only which one is being sent is in memory: a snapshot has that as owed.
+- **A signature is a header**, made with the body as the call is derived. One over the time of sending is `Rules.Stamp`'s, off the twin's clock: [Buildkite's](buildkite.md#the-request) are.
 - **What a failure leads to is a rule like any other.** An attempt is a write, and `Owes` is asked about it too: GitHub's owes nothing for one. There is no setting for retries.
-- **One twin has one outbox**, whatever kinds of calls it owes: `Call.About` tells them apart, and one is in flight at a time across all.
-
-`internal/engine/control/toy_outbox_test.go` has the doorbells call a chime, signed with the time it is sent, and an API, with a token.
+- **One twin has one outbox**, whatever kinds of calls it owes: `Call.About` tells them apart.
 
 ## Concurrency
 
-**One mutex, held for the whole of every operation that touches the twin.** The state, the clock and the random source are single-writer, and some reads change state (a clock that runs moves, a read makes what is due), but net/http runs handlers on many goroutines. So:
+**One mutex, held for the whole of every operation that touches the twin, and one transaction for each.** The state, the clock and the random source are single-writer, and some reads change state (a clock that runs moves, a read makes what is due), but net/http runs handlers on many goroutines. So:
 
-- An API request runs inside `Twin.Exclusive`: it takes the mutex, makes what has fallen due, counts the request against the [fault rules](faults.md) (one that fires answers instead of the handler), then runs the handler. The handler may use the reader, the clock and the random source freely, and sees one consistent state for the whole request: nothing can land between its reads. All that it does is one transaction.
-- Each control-plane operation (`Do`, `SetClock`, `AdvanceClock`, `RunClock`, `Status`) takes the same mutex.
-- **Nothing holds it over the network.** `POST /__control/webhooks/deliver` (`Twin.Deliver`) takes it to take the next [webhook delivery](webhooks.md#sending-and-settling), lets go, posts it, and takes it again to record the answer. The App's handler can therefore use either API, git and the control plane before it answers, and each of its requests takes the mutex as any does. The one thing it can't do is `deliver`: that is refused (409) while one is running, not waited for.
-- **One goroutine.** `Twin.KeepDelivering` sends the deliveries as they fall due while the clock runs, and sleeps while it doesn't, by the same steps as `deliver`, and is one more writer that takes the mutex. The command starts it once the twin is made and waits for its end before it closes the twin, so nothing outlives the server; the `twin` package starts nothing itself, so a test runs and stops it as the command does. While nothing is due it sleeps until something is written or a delivery is blocked (`Held.Changes`, closed under the mutex by whoever made the change), or until the next due time, by a timer from `internal/clock`. That also makes what a [deadline](writes.md#a-deadline) brings on, on time, when nobody is asking for anything. What it does depends on real time and the App, as anything on a clock that runs does.
-- **A wait holds nothing.** `POST /__control/webhooks/wait` (`Twin.Wait`) takes the mutex to look, and sleeps on the same `Changes` between looks. It doesn't poll.
-- **A blob is streamed a chunk at a time.** The [blob store](packages.md#the-blob-store) takes the mutex for each 256 KiB, and never while the client's end is waited for: a blob can be 10 GB.
-- **A log's, an artifact's or a release asset's download is sent without it.** `/_logs/`, `/_artifacts/` and [`/_release-assets/`](domain-releases.md#downloads) take the mutex to find what a link to [a log](actions.md#logs) or [an artifact](actions.md#artifacts) leads to, and let go before they read and send that.
-- **A registry request takes two steps** ([packages](packages.md#origins)). It is decided inside `Exclusive`, and what was decided then streams either way, taking the mutex for each chunk alone, so a client half way through a 10 GB layer holds nothing up. The decision can't reach the client: it has no `ResponseWriter`, and the body is an error to read. It mustn't start a second one inside itself, which would wait for ever.
-- **`Date` is the simulated clock's now** on every answer of every origin, read as the answer is sent (`internal/engine/dated`), so after a write has stepped the clock. An answer from the [shared cache](consistency.md#the-shared-cache) keeps its first. net/http answers `OPTIONS *` itself, with the machine's.
-- **A request's body is read whole before the lock is taken** (`control.ReadBody`, up to 32 MiB; an artifact's and a registry's aren't, as above), so a client that sends one slowly holds only itself up.
-- The response is buffered while the lock is held and written to the client after it is released, so a slow client can't hold the twin.
+- **An API request runs inside `Twin.Exclusive`**: it takes the mutex, makes what has fallen due, counts the request against the [fault rules](faults.md), then runs the handler, which sees one consistent state and may use the reader, the clock and the random source freely. An answer commits all that it did, whatever its status. A fault of the twin's own rolls all of it back, the clock and what it used up too.
+- **Each operation of `/__control`** takes the same mutex.
+- **Nothing holds it over the network.** A request's body is read whole before (`control.ReadBody`, up to 32 MiB) and the response is buffered and sent after, so a slow client holds only itself up. Blobs, logs and artifacts [are streamed](#answering), the [blob store](packages.md#the-blob-store) taking the mutex for each chunk of 256 KiB: a layer can be 10 GB.
+- **Nor while it calls an App.** `POST /__control/webhooks/deliver` takes it to take the next [delivery](webhooks.md#sending-and-settling), lets go, posts it, and takes it again to record the answer. So the App may use the twin before it answers. The one thing it can't do is `deliver`: that is a 409 while one is running.
+- **One goroutine**, `KeepDelivering`, sends the deliveries as they fall due while the clock runs, by the same steps, and makes the [deadlines](state.md#deadlines) on time when nobody asks for anything. It sleeps until something is written (`Held.Changes`) or the next is due, and does nothing while the clock stands still. The command starts it and waits for its end; `twin` and the engine start none. In npm's twin, which has no outbox, the next request makes what is due.
+- **A wait holds nothing.** `POST /__control/webhooks/wait` takes the mutex to look, and sleeps on `Changes` between looks.
+- **`Date` is the simulated clock's now** on every answer of every origin, read as the answer is sent, so after a write has stepped the clock. An answer from the [shared cache](consistency.md#the-shared-cache) keeps its first.
 
-The alternative, one goroutine owning the twin and serving requests over a channel, would make the rule structural, but handlers would have to be written as messages. A mutex lets a handler read the twin directly, and running requests one at a time is what a deterministic simulation wants anyway at test scale. The cost is that a slow handler delays everyone; if that matters, the answer is cheaper handlers, not finer locks. `TestConcurrentUseIsSerialised` and `TestConcurrentRequests` run many goroutines against the twin and fail under `go test -race` if any part is touched outside the lock.
+A goroutine that owns the twin and takes requests over a channel would make the rule structural, but handlers would have to be written as messages. Running requests one at a time is what a deterministic simulation wants anyway. The cost is that a slow handler delays everyone, and the answer to that is cheaper handlers, not finer locks. `TestConcurrentUseIsSerialised` and `TestConcurrentRequests` fail under `go test -race` if any part is touched outside the lock.
 
 ## Callers
 
@@ -248,7 +223,7 @@ sequenceDiagram
 - **Permissions decide each operation.** Each REST operation's row in the [operations table](../internal/github/optable/optable.go) has its `X-Accepted-GitHub-Permissions`, sent on every answer to an installation token, and the sets of which the token must hold one. Without one, the answer is 403 "Resource not accessible by integration" before the operation runs; `metadata=read` is always held. GraphQL's fields have the same gate (`graphql/apps.go`), by field and by the type of what a field resolves to (so `node(id:)` can't get round it): FORBIDDEN with the rest of the data. A test compares what the two ask.
 - **Of a public repository most reads take no permission.** GitHub's page of nearly every read of git data, issues, labels, milestones, assignees, comments, pull requests, reviews, reactions, checks, statuses and Actions ends with "This endpoint can be used without authentication or the aforementioned permissions if only public resources are requested" (documented, each page read 2026-12-27). Those rows end in ` or public`, and a token without the permission reads them there, of any account's repository, as anyone does. Not so an artifact's download, branch protection, webhooks and invitations, whose pages don't say it; the rulesets' do, and are [their own question](rulesets.md#open-questions) (R13). The header still names the permission. **GraphQL follows** by the same permissions (`readPublicly`), where a value says which repository it is in, by its ID or by what it was reached from; one of many repositories, as a user's issues are, stays refused (believed). `repos/get` alone is captured: a token read a public repository that it wasn't given (`org-apps` 010). A search by `status:` still asks for both permissions, as it looks through many repositories.
 - **A public repository's answer shows nothing more of a private one.** What an answer names in another repository, as sub-issues, parents, dependencies, closing references, a timeline's other issue, a user's comments and the results of a search are, is in it only if that repository is public or the token holds the permission: `issues` for an issue, `pull_requests` for a pull request (over REST, which reads one as an issue, `issues` too), `contents` for a commit. Else it is left out of lists, counts and titles, as for somebody who can't see the repository ([issues](domain-issues.md#visibility)): `prdb/read_shown.go`. Nobody is refused for it, as what was asked about is public (believed: no page speaks of it). An App's webhooks are rendered with the same reads. `internal/github/hidden` holds the twin to it: it marks each private thing with a word, has Apps of one permission each ask everything that is served, and looks for the words in the whole of each answer. What a new operation or field needs an argument for, it asks for by name.
-- **A token's reach.** A token reaches only its own installation's organisation, and of it only the repositories the installation covers and the token was narrowed to (`orgdb.Grant.Reaches`; `Reader.GrantCovers` adds a selected installation's repositories, for the writes to [comments, reviews and threads](app-writers.md#what-the-code-does-now) and checks). Its bot is one actor for every installation of its App, so this is the token's, not the bot's: each live token has permission rows of its own, and a read made with the token binds them (`orgdb.AccessKey`, from the credential in the request's context), so every lookup and list (an organisation's repositories, search, a team's, stars, pull requests, `node(id:)`) holds only what it reaches. Any other private repository is a 404 (NOT_FOUND), a write to a public one it doesn't reach a 403 (FORBIDDEN), and a team or concealed member is shown by the token's own `members` permission. Git clones follow it too: contents=read and the reach for a private repository. A write names the token's installation ([who a write is by](writes.md#who-a-write-is-by-beside-its-actor)), and the check checks the bot's role through that installation only. Believed, from GitHub's docs on installation tokens.
+- **A token's reach.** A token reaches only its own installation's organisation, and of it only the repositories the installation covers and the token was narrowed to (`orgdb.Grant.Reaches`; `Reader.GrantCovers` adds a selected installation's repositories, for the writes to [comments, reviews and threads](app-writers.md#what-the-code-does-now) and checks). Its bot is one actor for every installation of its App, so this is the token's, not the bot's: each live token has permission rows of its own, and a read made with the token binds them (`orgdb.AccessKey`, from the credential in the request's context), so every lookup and list (an organisation's repositories, search, a team's, stars, pull requests, `node(id:)`) holds only what it reaches. Any other private repository is a 404 (NOT_FOUND), a write to a public one it doesn't reach a 403 (FORBIDDEN), and a team or concealed member is shown by the token's own `members` permission. Git clones follow it too: contents=read and the reach for a private repository. A write names [the token's installation](writes.md#who-a-write-is-by-beside-its-actor), and the check asks for the bot's role through that installation only. Believed, from GitHub's docs on installation tokens.
 - **Writes.** `auth.MayWrite` is the one rule for who may write, called by each API's write gate (`rest.service.writeGate`, `graphql.Resolver.writeGate`): a user's token may try any write; the JWT only the App's own (making a token, configuring its webhook); an installation token revoking itself, and a write it holds the permission for. Each write says how it treats an App (its row in the operations table in REST, `mutationWrites` in GraphQL): a repository's settings, deletion and collaborators are the bot's with `administration=write`, and the domain then checks the bot's role (`orgdomain.BotLevel`: admin with administration write, write with contents write, else read) as anyone's; an organisation's settings and blocks and creating a repository are "not implemented" for a bot; a pull request's comments are the bot's own to write with `issues` or `pull_requests` ([App writers](app-writers.md#marker-comments)), and its reviews, inline comments and threads with `pull_requests` ([with limits](app-writers.md#reviews), and `contents` too to [resolve](app-writers.md#inline-comments-and-threads)); a user's own writes (`/user/...`, an invitee's answer) are the 403. A write not listed refuses Apps.
 - **Who sees an App, and who installs it.** An App is private unless it is registered `public`. `GET /apps/{slug}` and GraphQL's `node(id:)` of a private `App` answer its bot (a JWT or a token) and its owner; anyone else gets 404 or NOT_FOUND (the test org: a private App is a 404 to other users). A private App installs only on the organisation that owns it; a public one on any, and anyone sees it (believed, GitHub's docs: "Private GitHub Apps can only be installed on the account that owns the app", and `GET /apps/{app_slug}` needs no authentication for a public App). `GET /users/{slug}[bot]` is the bot, type `Bot`.
 - **Its webhook** and what it subscribes to: [configuration](webhooks.md#configuration), and [what it is owed](webhooks.md#events).
@@ -293,20 +268,15 @@ domain.md and its open question 26 said an anonymous GraphQL call is a 401; what
 | Varnish | anonymous `POST /graphql`'s 403 | `Server: Varnish`, `X-XSS-Protection: 1; mode=block`, a looser `Content-Security-Policy`, its own expose list, no `Vary` |
 | fasthttp | anonymous `GET /rate_limit` | `Server: fasthttp`, `X-XSS-Protection: 1; mode=block`, no `Strict-Transport-Security`, its own expose list, no `Vary` | A 5xx from the twin itself (a query failing while it looks a token up) is a 500 in the twin's own shape. |
 
-### Handlers
+### What a handler gets
 
-A handler gets both things without any locking of its own, because it only runs inside `Exclusive`:
+It runs inside `Exclusive`, so it needs no locking of its own:
 
-- **The viewer**: `auth.ViewerFrom(r.Context())`. REST puts it there before it calls the operation (an ogen handler's `ctx`), GraphQL before it executes the query (a resolver's `ctx`). It is an `orgdb.Viewer`, which is what every read takes.
-- **A reader**: construct the handlers with `Twin.Reader()` (an `*orgdb.Reader`). Every read is of the state as the request finds it, with its own writes so far. Use it only inside the request: don't keep it in a goroutine that outlives the handler.
+- **The viewer**: `auth.ViewerFrom(r.Context())`, an `orgdb.Viewer`, which is what every read takes.
+- **A reader**: `Twin.Reader()` (an `*orgdb.Reader`) and `Twin.Pulls()`, which it was made with. A read is of the state as the request finds it, with its own writes so far. Don't keep one past the request.
+- **`Twin.Writer()`**, the only way to change anything, and only [so](writes.md#writes).
 
-`TestHandlerSeesViewerAndReader` is the pattern. `graphql.New(authn, reader)` and `rest.New(clock, authn, reader)` take the reader (the organisation domain is served over both, see [GraphQL organisation domain](graphql-organisation.md) and [REST organisation domain](rest-organisation.md)). `server.New` passes `Twin.Reader()`.
-
-A GraphQL query runs its resolvers one at a time even though gqlgen would run them in goroutines, because the twin's reads aren't safe to run concurrently; see [graphql-codegen.md](graphql-codegen.md#running-one-field-at-a-time).
-
-## Writes
-
-A write handler gets the viewer and the reader as a read does, and `Twin.Writer()`, the only way to change anything: `Append(viewer, payload)`, inside the request's `Exclusive`. The write happens at the clock's now, is checked by the domains and done, with all that it brings on, before the handler reads its answer back. A request that writes has an incomplete read trace, so the agreement suite never skips or memoises it. What a handler must do, in order, and the shared pieces it does it with, are in [writes](writes.md#writes); the decision is in [writes now](writes-now.md).
+`TestHandlerSeesViewerAndReader` is the pattern. GraphQL's resolvers run [one at a time](graphql-codegen.md#running-one-field-at-a-time), though gqlgen would run them in goroutines.
 
 ## Control plane
 
@@ -480,7 +450,7 @@ It is SQLite, but its tables are nobody's to rely on.
 
 ### A write of its own that it refuses
 
-The twin makes writes itself: a workflow's jobs, a merge that was waiting, a timeout, what a runner rule does. If it then refuses one, or fails as it works out what comes next, it goes on without it ([how](writes.md#one-that-is-refused)). `refused_follow_ups` in `GET /__control/status` is then more than 0, and something didn't happen that should have: a job that isn't over, say. Assert that it is 0 at the end of a test, and report one that isn't, with what the twin's own output says of it. The world is otherwise sound.
+The twin makes writes itself: a workflow's jobs, a merge that was waiting, a timeout, what a runner rule does. If it then refuses one, or fails as it works out what comes next, it goes on without it ([how](state.md#one-that-is-refused)). `refused_follow_ups` in `GET /__control/status` is then more than 0, and something didn't happen that should have: a job that isn't over, say. Assert that it is 0 at the end of a test, and report one that isn't, with what the twin's own output says of it. The world is otherwise sound.
 
 ### A request that it fails
 
@@ -488,8 +458,6 @@ A change that can't be made, SQL that fails or a panic, in a write, a system or 
 
 ## Decisions
 
-- **The binary is `github-twin`**, flags with environment fallbacks. The environment is a convenience for containers; every flag is documented above.
-- **One mutex**, over a goroutine that owns the twin (above), and never held while the twin calls an App.
 - **Tokens are writes**, not a flag, so a story and `/__control/users` issue them like anything else, at any time. The alternative, a `-tokens` flag or file, would be a second way to set a world up.
 - **A fault of the twin's own is a 500, not a 503**, so a consumer's retry logic doesn't treat it as a transient fault and hide it.
 - **Authentication is by the credential, before the version and before the body**, in the order GitHub does it (table above).

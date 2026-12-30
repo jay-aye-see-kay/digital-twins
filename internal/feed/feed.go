@@ -2,8 +2,8 @@
 // siblings; docs/events-feed.md) from the writes: the same notices that webhooks are made from
 // (webhook.Stream), of the kinds in kinds.go.
 //
-// An item is an effect, so it isn't an event. The Feed works each one out with the
-// event that causes it, and has it as a row, frozen. Who sees which, and for how long, is decided as it is read
+// An item is an effect, so it isn't a write. The Feed works each one out with the
+// write that causes it, and has it as a row, frozen. Who sees which, and for how long, is decided as it is read
 // (internal/github/rest/service_events.go).
 //
 // Rendering is internal/github/rest's, behind Renderer, so that an item's
@@ -25,7 +25,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// ErrItems means one event makes more items than it has IDs for.
+// ErrItems means one write makes more items than it has IDs for.
 var ErrItems = errors.New("too many items in the events feed for one event")
 
 // GitHub's limits on every feed, from its docs (docs/events-feed.md#reading-it):
@@ -139,7 +139,7 @@ func (f *Feed) Around(tx statedb.Tx, w write.Write) (after func() error, err err
 		return err
 	})
 	if rest == nil {
-		return nil, err //nolint:wrapcheck // the stream says what it is
+		return nil, err
 	}
 	return func() error {
 		if err := rest(); err != nil {

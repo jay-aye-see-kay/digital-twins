@@ -3,7 +3,7 @@ package orgdb
 // accessFeature is what each viewer can reach: derived rows the permissions
 // system keeps, and the views a read finds its viewer with.
 func accessFeature() feature {
-	return feature{Name: "access", Tables: accessTables()}
+	return feature{tables: accessTables()}
 }
 
 // accessTables are the effective permissions, and how a read finds the viewer

@@ -1,9 +1,7 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -57,66 +55,54 @@ func (r retarget) kind() string {
 
 // retargetsOf reads the pull requests the cause is about to retarget, before
 // it is applied: none for a cause that retargets nothing.
-func retargetsOf(ctx context.Context, tx statedb.Tx, w write.Write) ([]retarget, error) {
+func retargetsOf(tx statedb.Tx, w write.Write) []retarget {
 	if r, ok := w.Payload.(prdomain.BranchRenamed); ok {
-		repoID, err := repoIDOf(ctx, tx, r.Repo)
-		if err != nil {
-			return nil, err
-		}
-		rts, err := openPullsBasedOn(ctx, tx, repoID, r.Branch, r.NewName)
+		repoID := repoIDOf(tx, r.Repo)
+		rts := openPullsBasedOn(tx, repoID, r.Branch, r.NewName)
 		for i := range rts {
 			rts[i].renamed = true
 		}
-		return rts, err
+		return rts
 	}
 	p, ok := w.Payload.(prdomain.HeadRefDeleted)
 	if !ok {
-		return nil, nil
+		return nil
 	}
 	var (
 		repoID     int64
 		head, base string
 		merged     bool
 	)
-	if err := tx.QueryRowContext(ctx, `SELECT p.repo_id, p.head_branch, p.base_branch, p.merged_at IS NOT NULL
-		FROM pulls p WHERE p.number = ? AND p.repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, p.Number, key(p.Repo)).
-		Scan(&repoID, &head, &base, &merged); err != nil {
-		return nil, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
+	tx.Row(`SELECT p.repo_id, p.head_branch, p.base_branch, p.merged_at IS NOT NULL
+		FROM pulls p WHERE p.number = ? AND p.repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, []any{p.Number, key(p.Repo)}, &repoID, &head, &base, &merged)
 	if !merged {
-		return nil, nil
+		return nil
 	}
-	return openPullsBasedOn(ctx, tx, repoID, head, base)
+	return openPullsBasedOn(tx, repoID, head, base)
 }
 
 // openPullsBasedOn are the open pull requests of the repository based on
 // from, as retargets onto to, in the order of their numbers.
-func openPullsBasedOn(ctx context.Context, tx statedb.Tx, repoID int64, from, to string) ([]retarget, error) {
-	return queryAll(ctx, tx, func(rows *sql.Rows) (retarget, error) {
+func openPullsBasedOn(tx statedb.Tx, repoID int64, from, to string) []retarget {
+	return statedb.All(tx.DB, func(rows *sql.Rows) (retarget, error) {
 		r := retarget{from: from, to: to}
-		return r, scanErr(rows.Scan(&r.pullID, &r.issueID))
+		return r, rows.Scan(&r.pullID, &r.issueID)
 	}, `SELECT pulls.id, (SELECT oi.id FROM issues oi WHERE oi.pull_id = pulls.id) FROM pulls
 		WHERE repo_id = ? AND base_branch = ? AND `+pullIsOpen+` ORDER BY number`, repoID, from)
 }
 
 // applyRetargets moves each pull request to its new base, which pull_git
 // takes the tip of; a rename's keeps its base_sha, the new name's tip.
-func applyRetargets(ctx context.Context, tx statedb.Tx, rs []retarget) error {
+func applyRetargets(tx statedb.Tx, rs []retarget) {
 	for _, r := range rs {
-		if err := execOne(ctx, tx, `UPDATE pulls SET base_branch = ?, base_sha = CASE WHEN ? THEN base_sha END WHERE id = ?`, r.to, b2i(r.renamed), r.pullID); err != nil {
-			return err
-		}
+		tx.Exec(`UPDATE pulls SET base_branch = ?, base_sha = CASE WHEN ? THEN base_sha END WHERE id = ?`, r.to, b2i(r.renamed), r.pullID)
 	}
-	return nil
 }
 
 // retargeted writes the write of each pull request the cause moved, after
 // its own: the old base in prev and the new in name, by the cause's actor.
-func (r *eventRecorder) retargeted() error {
+func (r *eventRecorder) retargeted() {
 	for _, t := range r.pre.retargets {
-		if err := r.add(issueEventRow{issueID: t.issueID, kind: t.kind(), prev: t.from, name: t.to}); err != nil {
-			return err
-		}
+		r.add(issueEventRow{issueID: t.issueID, kind: t.kind(), prev: t.from, name: t.to})
 	}
-	return nil
 }

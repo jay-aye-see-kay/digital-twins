@@ -14,7 +14,7 @@ import (
 // then #6, #8, #9 and #10, on main (card 361): a first release's, the next's
 // since the release before it, a range that is named, a configuration, and a
 // release made with them.
-func TestGenerateReleaseNotes(t *testing.T) { //nolint:funlen // one repository's releases, one after another
+func TestGenerateReleaseNotes(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	const notes, page = relPath + "/generate-notes", "https://github.com/acme/api"

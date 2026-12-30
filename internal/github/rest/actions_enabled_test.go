@@ -14,7 +14,7 @@ import (
 // organisation's policy, in both versions. The bodies and the 204s are documented; who gets
 // which refusal is believed, and what no page says the answer to is refused by name:
 // https://docs.github.com/en/rest/actions/permissions
-func TestActionsEnabled(t *testing.T) { //nolint:funlen,gocognit // one repository and its organisation, setting by setting, in two versions
+func TestActionsEnabled(t *testing.T) { //nolint:gocognit // one repository and its organisation, setting by setting, in two versions
 	t.Parallel()
 	const reader, noGrant = "Must have admin rights to Repository.", "Resource not accessible by integration"
 	const path, orgPath = "/repos/acme/api/actions/permissions", "/orgs/acme/actions/permissions"

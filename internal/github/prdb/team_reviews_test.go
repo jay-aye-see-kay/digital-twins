@@ -15,7 +15,7 @@ import (
 // TestTeamReviewsAgree: what each review does to the requests of the teams
 // asked, by hand and as code owners (docs/domain-pull-requests.md#a-teams-request). carol is in
 // core and web, dave in core's child, erin in none and bob, the author, in web.
-func TestTeamReviewsAgree(t *testing.T) { //nolint:funlen // one story, review by review
+func TestTeamReviewsAgree(t *testing.T) {
 	t.Parallel()
 	w := story.New(prtest.Start(), story.WithStep(time.Second))
 	for _, u := range []string{"alice", "bob", "carol", "dave", "erin"} {

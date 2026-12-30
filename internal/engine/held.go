@@ -50,9 +50,9 @@ func (h Held) Judge(d write.Draft) error {
 	h.incomplete("the request asked what a write would come to")
 	w := h.s.numbered(h.s.clock.Now(), d)
 	if err := w.Valid(); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
-	return h.s.state.Ask(context.Background(), func(db statedb.DB) error { //nolint:wrapcheck // as above
+	return h.s.state.Ask(context.Background(), func(db statedb.DB) error {
 		return h.s.state.Check(db, w)
 	})
 }

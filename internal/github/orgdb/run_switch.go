@@ -1,7 +1,6 @@
 package orgdb
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 
@@ -15,8 +14,7 @@ import (
 
 func runSwitchFeature() feature {
 	return feature{
-		Name: "workflow runs' switch",
-		Tables: []string{
+		tables: []string{
 			// What was said last of a repository, and without one of the whole twin.
 			`CREATE TABLE run_switches (
 			id INTEGER PRIMARY KEY, -- the repository's, 0 for the twin's
@@ -25,11 +23,8 @@ func runSwitchFeature() feature {
 			CHECK (id = COALESCE(repo_id, 0))
 		) STRICT`,
 		},
-		Writes: map[write.Type]statedb.Change{
-			orgdomain.TypeWorkflowRunsSet: statedb.Checked(checkWorkflowRunsSet, applyWorkflowRunsSet),
-		},
-		Bumps: map[write.Type]rule{
-			orgdomain.TypeWorkflowRunsSet: none("the harness's setting, not GitHub's"),
+		writes: []change{
+			{statedb.Checked(checkWorkflowRunsSet, applyWorkflowRunsSet), none("the harness's setting, not GitHub's")},
 		},
 	}
 }
@@ -45,13 +40,12 @@ func checkWorkflowRunsSet(db statedb.DB, w write.Write, p orgdomain.WorkflowRuns
 	return err
 }
 
-func applyWorkflowRunsSet(_ context.Context, tx statedb.Tx, _ write.Write, p orgdomain.WorkflowRunsSet) error {
+func applyWorkflowRunsSet(tx statedb.Tx, _ write.Write, p orgdomain.WorkflowRunsSet) {
 	if p.Repo == "" {
 		tx.Exec(`INSERT INTO run_switches (id, starts) VALUES (0, ?) ON CONFLICT DO UPDATE SET starts = excluded.starts`, p.Start)
-		return nil
+		return
 	}
 	tx.Exec(`INSERT INTO run_switches (id, repo_id, starts) SELECT r.id, r.id AS repo, ? FROM repos r WHERE full_name_key = ? ON CONFLICT DO UPDATE SET starts = excluded.starts`, p.Start, key(p.Repo))
-	return nil
 }
 
 // StartsRuns says whether the twin starts workflow runs in a repository by itself: where GitHub

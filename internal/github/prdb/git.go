@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -21,191 +20,122 @@ import (
 // part of the commit's hash) and whole seconds.
 const gitTime = time.RFC3339
 
-func repoIDOf(ctx context.Context, tx statedb.Tx, fullName string) (int64, error) {
-	return one[int64](ctx, tx, `SELECT id FROM repos WHERE full_name_key = ?`, key(fullName))
+func repoIDOf(tx statedb.Tx, fullName string) int64 {
+	return statedb.One[int64](tx.DB, `SELECT id FROM repos WHERE full_name_key = ?`, key(fullName))
 }
 
-func actorIDOf(ctx context.Context, tx statedb.Tx, login string) (int64, error) {
-	return one[int64](ctx, tx, `SELECT id FROM actors WHERE login_key = ?`, key(login))
+func actorIDOf(tx statedb.Tx, login string) int64 {
+	return statedb.One[int64](tx.DB, `SELECT id FROM actors WHERE login_key = ?`, key(login))
 }
 
 // insertCommit records a commit and its tree. A commit already there (the same
 // SHA is the same commit) is left alone.
-func insertCommit(ctx context.Context, tx statedb.Tx, repoID int64, c *gitmodel.Commit) error {
+func insertCommit(tx statedb.Tx, repoID int64, c *gitmodel.Commit) {
 	if body, objs := c.Raw(); body != nil {
 		// Its bytes, and its tree's, so loadStore makes the same commit
 		// here and in a fork.
 		for _, o := range objs {
-			if err := insertObject(ctx, tx, repoID, o); err != nil {
-				return err
-			}
+			insertObject(tx, repoID, o)
 		}
-		if err := insertObject(ctx, tx, repoID, gitmodel.Object{Kind: gitmodel.KindCommit, SHA: c.SHA, Body: body}); err != nil {
-			return err
-		}
+		insertObject(tx, repoID, gitmodel.Object{Kind: gitmodel.KindCommit, SHA: c.SHA, Body: body})
 	}
-	res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO git_commits
+	if tx.ExecAll(`INSERT OR IGNORE INTO git_commits
 		(repo_id, sha, tree_sha, message, author_name, author_email, authored_at, committer_name, committer_email, committed_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		repoID, c.SHA, c.Tree, c.Message, c.Author.Name, c.Author.Email, c.Author.When.Format(gitTime),
-		c.Committer.Name, c.Committer.Email, c.Committer.When.Format(gitTime))
-	if err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return nil
+		c.Committer.Name, c.Committer.Email, c.Committer.When.Format(gitTime)) == 0 {
+		return
 	}
 	for i, p := range c.Parents {
-		if err := exec(ctx, tx, `INSERT INTO git_parents (repo_id, sha, pos, parent_sha) VALUES (?, ?, ?, ?)`, repoID, c.SHA, i, p); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT INTO git_parents (repo_id, sha, pos, parent_sha) VALUES (?, ?, ?, ?)`, repoID, c.SHA, i, p)
 	}
-	return insertFiles(ctx, tx, repoID, c)
+	insertFiles(tx, repoID, c)
 }
 
 // insertFiles records a commit's whole tree, and the contents that the repository doesn't have
 // yet, which of a large tree are few.
-func insertFiles(ctx context.Context, tx statedb.Tx, repoID int64, c *gitmodel.Commit) error {
+func insertFiles(tx statedb.Tx, repoID int64, c *gitmodel.Commit) {
 	if len(c.Files) == 0 {
-		return nil
+		return
 	}
 	blobs, contents := make(map[string]string, len(c.Files)), make(map[string]string, len(c.Files))
 	for path, content := range c.Files {
 		blobs[path] = gitmodel.BlobSHA(content)
 		contents[blobs[path]] = content
 	}
-	list, err := json.Marshal(slices.Sorted(maps.Keys(contents)))
-	if err != nil {
-		return fmt.Errorf("%w: a commit's blobs: %w", statedb.ErrFault, err)
-	}
-	lacks, err := queryAll(ctx, tx, scanOne[string], `SELECT value FROM json_each(?2) WHERE NOT EXISTS (SELECT 1 FROM repo_blobs WHERE repo_id = ?1 AND sha = value)`, repoID, string(list))
-	if err != nil {
-		return err
-	}
+	list := statedb.Must(json.Marshal(slices.Sorted(maps.Keys(contents))))
+	lacks := statedb.All(tx.DB, statedb.Column[string], `SELECT value FROM json_each(?2) WHERE NOT EXISTS (SELECT 1 FROM repo_blobs WHERE repo_id = ?1 AND sha = value)`, repoID, string(list))
 	for _, blob := range lacks {
-		if err := exec(ctx, tx, `INSERT OR IGNORE INTO git_blobs (sha, content) VALUES (?, ?)`, blob, contents[blob]); err != nil {
-			return err
-		}
-		if err := exec(ctx, tx, `INSERT INTO repo_blobs (repo_id, sha, bytes) VALUES (?, ?, ?)`, repoID, blob, len(contents[blob])); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT OR IGNORE INTO git_blobs (sha, content) VALUES (?, ?)`, blob, contents[blob])
+		tx.ExecAll(`INSERT INTO repo_blobs (repo_id, sha, bytes) VALUES (?, ?, ?)`, repoID, blob, len(contents[blob]))
 	}
 	for path, blob := range blobs {
-		if err := exec(ctx, tx, `INSERT INTO git_files (repo_id, sha, path, blob_sha, mode) VALUES (?, ?, ?, ?, ?)`, repoID, c.SHA, path, blob, string(c.ModeOf(path))); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT INTO git_files (repo_id, sha, path, blob_sha, mode) VALUES (?, ?, ?, ?, ?)`, repoID, c.SHA, path, blob, string(c.ModeOf(path)))
 	}
-	return nil
 }
 
-func setBranch(ctx context.Context, tx statedb.Tx, repoID int64, name, sha string) error {
-	return exec(ctx, tx, `INSERT INTO git_branches (repo_id, name, tip_sha) VALUES (?, ?, ?)
+func setBranch(tx statedb.Tx, repoID int64, name, sha string) {
+	tx.ExecAll(`INSERT INTO git_branches (repo_id, name, tip_sha) VALUES (?, ?, ?)
 		ON CONFLICT (repo_id, name) DO UPDATE SET tip_sha = excluded.tip_sha WHERE tip_sha <> excluded.tip_sha`, repoID, name, sha)
 }
 
 // runInitialCommits gives a repository that starts with content its history:
 // a repository created with auto_init its initial commit and default branch,
 // and a fork its source's branches.
-func runInitialCommits(ctx context.Context, tx statedb.Tx, w write.Write) error {
+func runInitialCommits(tx statedb.Tx, w write.Write) {
 	switch p := w.Payload.(type) {
 	case orgdomain.RepoCreated:
 		if !p.AutoInit {
-			return nil
+			return
 		}
 		// The organisation module has chosen the default branch.
-		branch, err := one[string](ctx, tx, `SELECT default_branch FROM repos WHERE full_name_key = ?`, key(p.Owner+"/"+p.Name))
-		if err != nil {
-			return err
-		}
-		return initialCommit(ctx, tx, w, p.Owner+"/"+p.Name, p.Name, p.Description, branch)
+		branch := statedb.One[string](tx.DB, `SELECT default_branch FROM repos WHERE full_name_key = ?`, key(p.Owner+"/"+p.Name))
+		initialCommit(tx, w, p.Owner+"/"+p.Name, p.Name, p.Description, branch)
+		return
 	case orgdomain.RepoForked:
-		return forkHistory(ctx, tx, p)
+		forkHistory(tx, p)
+		return
 	case orgdomain.RepoGenerated:
-		return generatedHistory(ctx, tx, w, p)
+		generatedHistory(tx, w, p)
+		return
 	}
-	return nil
 }
 
 // generatedHistory gives a repository made from a template its new history
 // (prdomain.GeneratedHistory).
-func generatedHistory(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.RepoGenerated) error {
-	template, err := repoIDOf(ctx, tx, p.Template)
-	if err != nil {
-		return err
-	}
-	repoID, err := repoIDOf(ctx, tx, p.Owner+"/"+p.Name)
-	if err != nil {
-		return err
-	}
-	defaultBranch, err := one[string](ctx, tx, `SELECT default_branch FROM repos WHERE id = ?`, template)
-	if err != nil {
-		return err
-	}
-	caller, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	src, err := loadStore(ctx, tx, template)
-	if err != nil {
-		return err
-	}
+func generatedHistory(tx statedb.Tx, w write.Write, p orgdomain.RepoGenerated) {
+	template := repoIDOf(tx, p.Template)
+	repoID := repoIDOf(tx, p.Owner+"/"+p.Name)
+	defaultBranch := statedb.One[string](tx.DB, `SELECT default_branch FROM repos WHERE id = ?`, template)
+	caller := actorIDOf(tx, w.Actor)
+	src := statedb.Must(loadStore(tx.Context(), tx, template))
 	out := prdomain.GeneratedHistory(src, defaultBranch, p.IncludeAllBranches, prdomain.ActorIdentity(w.Actor, caller), w.At)
 	for _, b := range out.Branches() {
 		tip, _ := out.Tip(b)
-		if err := insertCommit(ctx, tx, repoID, tip); err != nil {
-			return err
-		}
-		if err := setBranch(ctx, tx, repoID, b, tip.SHA); err != nil {
-			return err
-		}
+		insertCommit(tx, repoID, tip)
+		setBranch(tx, repoID, b, tip.SHA)
 	}
-	return nil
 }
 
-func initialCommit(ctx context.Context, tx statedb.Tx, w write.Write, fullName, name, description, branch string) error {
-	repoID, err := repoIDOf(ctx, tx, fullName)
-	if err != nil {
-		return err
-	}
-	creator, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	setUp, err := setupDelay(ctx, tx)
-	if err != nil {
-		return err
-	}
+func initialCommit(tx statedb.Tx, w write.Write, fullName, name, description, branch string) {
+	repoID := repoIDOf(tx, fullName)
+	creator := actorIDOf(tx, w.Actor)
+	setUp := setupDelay(tx)
 	root := gitmodel.RootCommit(name, description, gitmodel.Signature{Identity: prdomain.ActorIdentity(w.Actor, creator), When: w.At.Add(setUp)})
-	if err := insertCommit(ctx, tx, repoID, root); err != nil {
-		return err
-	}
-	if err := setBranch(ctx, tx, repoID, branch, root.SHA); err != nil {
-		return err
-	}
-	return exec(ctx, tx, `INSERT INTO repo_origins (repo_id, name, description, creator_id, created_at, branch, root_sha)
+	insertCommit(tx, repoID, root)
+	setBranch(tx, repoID, branch, root.SHA)
+	tx.ExecAll(`INSERT INTO repo_origins (repo_id, name, description, creator_id, created_at, branch, root_sha)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`, repoID, name, null(description), creator, ts(w), branch, root.SHA)
 }
 
 // forkHistory gives a fork its source's branches as they are now, or the
 // default branch alone, with their commits: GitHub's fork is a copy of the source at that moment
 // (captured 2026-12-02, forks: its main was the source's tip).
-func forkHistory(ctx context.Context, tx statedb.Tx, p orgdomain.RepoForked) error {
-	source, err := repoIDOf(ctx, tx, p.Source)
-	if err != nil {
-		return err
-	}
-	fork, err := repoIDOf(ctx, tx, p.Owner+"/"+p.Name)
-	if err != nil {
-		return err
-	}
-	defaultBranch, err := one[string](ctx, tx, `SELECT default_branch FROM repos WHERE id = ?`, source)
-	if err != nil {
-		return err
-	}
-	src, err := loadStore(ctx, tx, source)
-	if err != nil {
-		return err
-	}
+func forkHistory(tx statedb.Tx, p orgdomain.RepoForked) {
+	source := repoIDOf(tx, p.Source)
+	fork := repoIDOf(tx, p.Owner+"/"+p.Name)
+	defaultBranch := statedb.One[string](tx.DB, `SELECT default_branch FROM repos WHERE id = ?`, source)
+	src := statedb.Must(loadStore(tx.Context(), tx, source))
 	dst := gitmodel.NewStore()
 	for _, b := range src.Branches() {
 		if p.DefaultBranchOnly && b != defaultBranch {
@@ -213,15 +143,11 @@ func forkHistory(ctx context.Context, tx statedb.Tx, p orgdomain.RepoForked) err
 		}
 		tip, _ := src.Tip(b)
 		for _, c := range dst.Fetch(src, tip.SHA) {
-			if err := insertCommit(ctx, tx, fork, c); err != nil {
-				return err
-			}
+			insertCommit(tx, fork, c)
 		}
-		if err := setBranch(ctx, tx, fork, b, tip.SHA); err != nil {
-			return err
-		}
+		setBranch(tx, fork, b, tip.SHA)
 	}
-	return exec(ctx, tx, `INSERT INTO repo_origins (repo_id, name, description, creator_id, created_at, branch, root_sha)
+	tx.ExecAll(`INSERT INTO repo_origins (repo_id, name, description, creator_id, created_at, branch, root_sha)
 		SELECT ?, name, description, creator_id, created_at, branch, root_sha FROM repo_origins WHERE repo_id = ?`, fork, source)
 }
 
@@ -229,25 +155,16 @@ func forkHistory(ctx context.Context, tx statedb.Tx, p orgdomain.RepoForked) err
 // fetches a fork head into refs/pull/N/head (the domain's fetchHead), so the
 // base's store can diff, list and test-merge them, and a clone of the base
 // has them.
-func fetchHead(ctx context.Context, tx statedb.Tx, baseID, headRepoID int64, branch string) error {
-	src, err := loadStore(ctx, tx, headRepoID)
-	if err != nil {
-		return err
-	}
+func fetchHead(tx statedb.Tx, baseID, headRepoID int64, branch string) {
+	src := statedb.Must(loadStore(tx.Context(), tx, headRepoID))
 	tip, ok := src.Tip(branch)
 	if !ok {
-		return fmt.Errorf("%w: head branch %q of repository %d has no tip", statedb.ErrFault, branch, headRepoID)
+		panic(fmt.Sprintf("head branch %q of repository %d has no tip", branch, headRepoID))
 	}
-	dst, err := loadStore(ctx, tx, baseID)
-	if err != nil {
-		return err
-	}
+	dst := statedb.Must(loadStore(tx.Context(), tx, baseID))
 	for _, c := range dst.Fetch(src, tip.SHA) {
-		if err := insertCommit(ctx, tx, baseID, c); err != nil {
-			return err
-		}
+		insertCommit(tx, baseID, c)
 	}
-	return nil
 }
 
 // crossHead is the head a pull request spans, for PullRange's frozen head,
@@ -255,91 +172,61 @@ func fetchHead(ctx context.Context, tx statedb.Tx, baseID, headRepoID int64, bra
 // which fetchHead brought into the base, or once the fork is deleted the
 // head it last had. It is the frozen head itself for a frozen pull request,
 // and "" for one from its own repository, whose head the base's branch gives.
-func crossHead(ctx context.Context, tx statedb.Tx, id int64) (string, error) {
+func crossHead(tx statedb.Tx, id int64) string {
 	var (
 		cross            int
 		headRepo         sql.NullInt64
 		branch           string
 		frozen, lastHead sql.NullString
 	)
-	if err := tx.QueryRowContext(ctx, `SELECT head_repo_id IS NOT repo_id, head_repo_id, head_branch, frozen_head_sha, head_sha
-		FROM pulls WHERE id = ?`, id).Scan(&cross, &headRepo, &branch, &frozen, &lastHead); err != nil {
-		return "", fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
+	tx.Row(`SELECT head_repo_id IS NOT repo_id, head_repo_id, head_branch, frozen_head_sha, head_sha
+		FROM pulls WHERE id = ?`, []any{id}, &cross, &headRepo, &branch, &frozen, &lastHead)
 	switch {
 	case frozen.Valid:
-		return frozen.String, nil
+		return frozen.String
 	case cross == 0:
-		return "", nil
+		return ""
 	case !headRepo.Valid:
-		return lastHead.String, nil
+		return lastHead.String
 	}
-	return one[string](ctx, tx, `SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, headRepo.Int64, branch)
+	return statedb.One[string](tx.DB, `SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, headRepo.Int64, branch)
 }
 
-func applyCommitsPushed(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.CommitsPushed) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	actor, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	store, err := loadStore(ctx, tx, repoID)
-	if err != nil {
-		return err
-	}
-	if err := insertPushed(ctx, tx, repoID, store, p.Objects); err != nil {
-		return err
-	}
+func applyCommitsPushed(tx statedb.Tx, w write.Write, p prdomain.CommitsPushed) {
+	repoID := repoIDOf(tx, p.Repo)
+	actor := actorIDOf(tx, w.Actor)
+	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
+	insertPushed(tx, repoID, store, p.Objects)
 	tip, made, err := p.Lands(store, prdomain.ActorIdentity(w.Actor, actor), w.At)
 	if err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrFault, err)
+		panic(err)
 	}
 	for _, c := range made {
-		if err := insertCommit(ctx, tx, repoID, c); err != nil {
-			return err
-		}
+		insertCommit(tx, repoID, c)
 	}
-	if err := moveBranch(ctx, tx, w, repoID, p.Branch, tip); err != nil {
-		return err
-	}
-	if err := fetchForkHeads(ctx, tx, repoID, p.Branch); err != nil {
-		return err
-	}
-	return recordPush(ctx, tx, repoID, w)
+	moveBranch(tx, w, repoID, p.Branch, tip)
+	fetchForkHeads(tx, repoID, p.Branch)
+	recordPush(tx, repoID, w)
 }
 
 // insertPushed records the objects a git push brought (prdomain's verbatim
 // push, card 114): each blob, tree and tag as it is, then the commits,
 // parents first, as store makes them.
-func insertPushed(ctx context.Context, tx statedb.Tx, repoID int64, store *gitmodel.Store, pushed []prdomain.PushedObject) error {
+func insertPushed(tx statedb.Tx, repoID int64, store *gitmodel.Store, pushed []prdomain.PushedObject) {
 	if len(pushed) == 0 {
-		return nil
+		return
 	}
-	objs, err := prdomain.PushedObjects(pushed)
-	if err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrFault, err)
-	}
+	objs := statedb.Must(prdomain.PushedObjects(pushed))
 	for _, o := range objs {
 		if o.Kind == gitmodel.KindCommit {
 			continue
 		}
-		if err := insertObject(ctx, tx, repoID, o); err != nil {
-			return err
-		}
+		insertObject(tx, repoID, o)
 	}
-	commits, err := store.PutObjects(objs)
-	if err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrFault, err)
-	}
+	commits := statedb.Must(store.PutObjects(objs))
 	for _, c := range commits {
-		if err := insertCommit(ctx, tx, repoID, c); err != nil {
-			return err
-		}
+		insertCommit(tx, repoID, c)
 	}
-	return nil
 }
 
 // fileWrite is a contents write (card 111), which is the push of its one commit.
@@ -363,7 +250,7 @@ func checkFileWrite[P fileWrite](db statedb.DB, w write.Write, p P) error {
 		return err
 	}
 	if err := p.Fits(store, a.RepoInfo, w.At); err != nil {
-		return err //nolint:wrapcheck // the domain's refusal
+		return err
 	}
 	by := prdomain.ActorIdentity(w.Actor, a.By.ID)
 	tip, made, err := p.Push(by).Lands(store, by, w.At)
@@ -374,44 +261,29 @@ func checkFileWrite[P fileWrite](db statedb.DB, w write.Write, p P) error {
 }
 
 // applyFileWrite applies a contents write as the push it is.
-func applyFileWrite[P fileWrite](ctx context.Context, tx statedb.Tx, w write.Write, p P) error {
-	actor, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	return applyCommitsPushed(ctx, tx, w, p.Push(prdomain.ActorIdentity(w.Actor, actor)))
+func applyFileWrite[P fileWrite](tx statedb.Tx, w write.Write, p P) {
+	actor := actorIDOf(tx, w.Actor)
+	applyCommitsPushed(tx, w, p.Push(prdomain.ActorIdentity(w.Actor, actor)))
 }
 
 // fetchForkHeads has the base repositories of the open pull requests from a
 // fork's branch fetch it, after the branch moved (a push, or a merge into it).
-func fetchForkHeads(ctx context.Context, tx statedb.Tx, repoID int64, branch string) error {
-	bases, err := queryAll(ctx, tx, func(r *sql.Rows) (int64, error) {
-		var id int64
-		return id, scanErr(r.Scan(&id))
-	}, `SELECT DISTINCT repo_id FROM pulls WHERE `+pullIsOpen+` AND head_repo_id = ? AND head_branch = ? AND repo_id <> ? ORDER BY repo_id`,
+func fetchForkHeads(tx statedb.Tx, repoID int64, branch string) {
+	bases := statedb.All(tx.DB, statedb.Column[int64], `SELECT DISTINCT repo_id FROM pulls WHERE `+pullIsOpen+` AND head_repo_id = ? AND head_branch = ? AND repo_id <> ? ORDER BY repo_id`,
 		repoID, branch, repoID)
-	if err != nil {
-		return err
-	}
 	for _, base := range bases {
-		if err := fetchHead(ctx, tx, base, repoID, branch); err != nil {
-			return err
-		}
+		fetchHead(tx, base, repoID, branch)
 	}
-	return nil
 }
 
 // recordPush marks the repository as pushed to at the write's time.
-func recordPush(ctx context.Context, tx statedb.Tx, repoID int64, w write.Write) error {
-	if err := orgdb.RecordPush(ctx, tx, repoID, w.At); err != nil {
-		return fmt.Errorf("record the push: %w", err)
-	}
-	return nil
+func recordPush(tx statedb.Tx, repoID int64, w write.Write) {
+	orgdb.RecordPush(tx, repoID, w.At)
 }
 
 // insertObject keeps an object's bytes; one already there is left alone.
-func insertObject(ctx context.Context, tx statedb.Tx, repoID int64, o gitmodel.Object) error {
-	return exec(ctx, tx, `INSERT OR IGNORE INTO git_objects (repo_id, sha, kind, body) VALUES (?, ?, ?, ?)`, repoID, o.SHA, o.Kind, o.Body)
+func insertObject(tx statedb.Tx, repoID int64, o gitmodel.Object) {
+	tx.ExecAll(`INSERT OR IGNORE INTO git_objects (repo_id, sha, kind, body) VALUES (?, ?, ?, ?)`, repoID, o.SHA, o.Kind, o.Body)
 }
 
 // checkGitObject: the writer has write, and the repository has what the object is made of.
@@ -433,66 +305,38 @@ func checkGitObject[P prdomain.GitObjectEvent](db statedb.DB, w write.Write, p P
 // applyGitObject makes an object write's objects, built from the
 // repository's store by the domain's own Build, and records the one it
 // answers with. A commit joins the repository's commits.
-func applyGitObject[P prdomain.GitObjectEvent](ctx context.Context, tx statedb.Tx, w write.Write, p P) error {
-	repoID, err := repoIDOf(ctx, tx, p.GitRepo())
-	if err != nil {
-		return err
-	}
-	store, err := loadStore(ctx, tx, repoID)
-	if err != nil {
-		return err
-	}
-	objs, err := p.Build(store)
-	if err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrFault, err)
-	}
+func applyGitObject[P prdomain.GitObjectEvent](tx statedb.Tx, w write.Write, p P) {
+	repoID := repoIDOf(tx, p.GitRepo())
+	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
+	objs := statedb.Must(p.Build(store))
 	for _, o := range objs {
 		if o.Kind != gitmodel.KindCommit {
-			if err := insertObject(ctx, tx, repoID, o); err != nil {
-				return err
-			}
+			insertObject(tx, repoID, o)
 			continue
 		}
-		c, err := store.CommitFromObject(o.Body)
-		if err != nil {
-			return fmt.Errorf("%w: %w", statedb.ErrFault, err)
-		}
-		if err := insertCommit(ctx, tx, repoID, c); err != nil {
-			return err
-		}
+		c := statedb.Must(store.CommitFromObject(o.Body))
+		insertCommit(tx, repoID, c)
 	}
-	return exec(ctx, tx, `INSERT INTO git_object_events (seq, repo_id, sha) VALUES (?, ?, ?)`, w.Seq, repoID, objs[len(objs)-1].SHA)
+	tx.ExecAll(`INSERT INTO git_object_events (seq, repo_id, sha) VALUES (?, ?, ?)`, w.Seq, repoID, objs[len(objs)-1].SHA)
 }
 
 // gitFeature is the commits a push brings and the objects made directly
 // (card 108).
 func gitFeature() feature {
 	return feature{
-		Name:   "git objects",
-		Tables: gitTables(),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeCommitsPushed: statedb.Checked(checkCommitsPushed, applyCommitsPushed),
-			prdomain.TypeBlobCreated:   statedb.Checked(checkGitObject[prdomain.BlobCreated], applyGitObject[prdomain.BlobCreated]),
-			prdomain.TypeTreeCreated:   statedb.Checked(checkGitObject[prdomain.TreeCreated], applyGitObject[prdomain.TreeCreated]),
-			prdomain.TypeCommitCreated: statedb.Checked(checkGitObject[prdomain.CommitCreated], applyGitObject[prdomain.CommitCreated]),
-			prdomain.TypeTagCreated:    statedb.Checked(checkGitObject[prdomain.TagCreated], applyGitObject[prdomain.TagCreated]),
+		tables: gitTables(),
+		// What they bump: a push bumps the pull requests from its branch; an object made directly,
+		// none.
+		writes: []change{
+			{statedb.Checked(checkCommitsPushed, applyCommitsPushed), rule{
+				Bumps: "the open pull requests whose head is the branch, at the push's time (not the commits' dates)", Status: statedb.Captured,
+				Source: "domain-pull-requests.md updatedAt: commits_pushed and a force push; a push to the base is believed not to bump",
+				rows:   rowsOf(func(_ statedb.Tx, p prdomain.CommitsPushed) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
+			}},
+			{statedb.Checked(checkGitObject[prdomain.BlobCreated], applyGitObject[prdomain.BlobCreated]), none(statedb.Believed, "domain-git.md objects: an object no ref names moves no branch")},
+			{statedb.Checked(checkGitObject[prdomain.TreeCreated], applyGitObject[prdomain.TreeCreated]), none(statedb.Believed, "domain-git.md objects: an object no ref names moves no branch")},
+			{statedb.Checked(checkGitObject[prdomain.CommitCreated], applyGitObject[prdomain.CommitCreated]), none(statedb.Believed, "domain-git.md objects: an object no ref names moves no branch")},
+			{statedb.Checked(checkGitObject[prdomain.TagCreated], applyGitObject[prdomain.TagCreated]), none(statedb.Believed, "domain-git.md objects: an object no ref names moves no branch")},
 		},
-		Bumps: gitBumpRules(),
-	}
-}
-
-// gitBumpRules: a push bumps the pull requests from its branch; an object made
-// directly, none.
-func gitBumpRules() map[write.Type]rule {
-	return map[write.Type]rule{
-		prdomain.TypeCommitsPushed: {
-			Bumps: "the open pull requests whose head is the branch, at the push's time (not the commits' dates)", Status: statedb.Captured,
-			Source: "domain-pull-requests.md updatedAt: commits_pushed and a force push; a push to the base is believed not to bump",
-			rows:   rowsOf(func(p prdomain.CommitsPushed) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
-		},
-		prdomain.TypeBlobCreated:   none(statedb.Believed, "domain-git.md objects: an object no ref names moves no branch"),
-		prdomain.TypeTreeCreated:   none(statedb.Believed, "domain-git.md objects: an object no ref names moves no branch"),
-		prdomain.TypeCommitCreated: none(statedb.Believed, "domain-git.md objects: an object no ref names moves no branch"),
-		prdomain.TypeTagCreated:    none(statedb.Believed, "domain-git.md objects: an object no ref names moves no branch"),
 	}
 }

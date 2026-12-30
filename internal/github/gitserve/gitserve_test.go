@@ -115,7 +115,7 @@ func runGit(t *testing.T, dir string, args ...string) (string, error) {
 // runGitEnv is runGit in an environment of the caller's.
 func runGitEnv(t *testing.T, dir string, env []string, args ...string) (string, error) {
 	t.Helper()
-	cmd := exec.CommandContext(context.Background(), "git", args...) //nolint:gosec // G204: a test running git with arguments it chose
+	cmd := exec.CommandContext(context.Background(), "git", args...)
 	cmd.Dir = dir
 	cmd.Env = env
 	var out, errb bytes.Buffer
@@ -587,7 +587,7 @@ func readCommits(t *testing.T, dir string, oids []string) map[string]commitInGit
 // gitIn is mustGit with stdin.
 func gitIn(t *testing.T, dir, stdin string, args ...string) string {
 	t.Helper()
-	cmd := exec.CommandContext(context.Background(), "git", args...) //nolint:gosec // G204: a test running git with arguments it chose
+	cmd := exec.CommandContext(context.Background(), "git", args...)
 	cmd.Dir = dir
 	cmd.Env = gitEnv(dir)
 	cmd.Stdin = strings.NewReader(stdin)
@@ -921,7 +921,7 @@ func files(t *testing.T, dir string) map[string][]byte {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		data, err := os.ReadFile(path) //nolint:gosec // G304: a test reading the repositories the twin wrote
+		data, err := os.ReadFile(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

@@ -1,8 +1,6 @@
 package orgdb
 
 import (
-	"context"
-	"database/sql"
 	"fmt"
 	"maps"
 	"slices"
@@ -18,19 +16,10 @@ import (
 // Apps (appAuthTables).
 func tokenFeature() feature {
 	return feature{
-		Name: "tokens",
-		Writes: map[write.Type]statedb.Change{
-			orgdomain.TypeTokenIssued:  statedb.Checked(checkTokenIssued, applyTokenIssued),
-			orgdomain.TypeTokenRevoked: statedb.Checked(checkTokenRevoked, applyTokenRevoked),
+		writes: []change{
+			{statedb.Checked(checkTokenIssued, applyTokenIssued), none("a credential, not something GitHub shows")},
+			{statedb.Checked(checkTokenRevoked, applyTokenRevoked), none("a credential, not something GitHub shows")},
 		},
-		Bumps: tokenBumpRules(),
-	}
-}
-
-func tokenBumpRules() map[write.Type]rule {
-	return map[write.Type]rule{
-		orgdomain.TypeTokenIssued:  none("a credential, not something GitHub shows"),
-		orgdomain.TypeTokenRevoked: none("a credential, not something GitHub shows"),
 	}
 }
 
@@ -125,7 +114,7 @@ func checkTokenRevoked(db statedb.DB, w write.Write, p orgdomain.TokenRevoked) e
 
 // applyTokenIssued records the token against its holder, a user or an App's
 // bot. It bumps nothing: a token isn't part of anything an API serves.
-func applyTokenIssued(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.TokenIssued) error {
+func applyTokenIssued(tx statedb.Tx, w write.Write, p orgdomain.TokenIssued) {
 	var scopes *string
 	if p.Scopes != nil {
 		sorted := slices.Sorted(slices.Values(p.Scopes))
@@ -136,56 +125,43 @@ func applyTokenIssued(ctx context.Context, tx statedb.Tx, w write.Write, p orgdo
 	for _, table := range []string{"revoked_tokens", "installation_token_permissions", "installation_token_repos", "installation_tokens", "tokens"} {
 		tx.ExecAll(`DELETE FROM `+table+` WHERE token = ?`, p.Token)
 	}
-	if err := execOne(ctx, tx, `INSERT INTO tokens (token, actor_id, created_at, scopes, oauth_client_id)
+	tx.Exec(`INSERT INTO tokens (token, actor_id, created_at, scopes, oauth_client_id)
 		VALUES (?, (SELECT id FROM actors WHERE login_key = ? AND kind IN ('User', 'Bot')), ?, ?, ?)`,
-		p.Token, key(p.Login), ts(w), scopes, p.OAuthClientID); err != nil {
-		return err
-	}
+		p.Token, key(p.Login), ts(w), scopes, p.OAuthClientID)
 	if p.Scopes != nil {
-		return nil // a user's token
+		return // a user's token
 	}
-	return applyInstallationToken(ctx, tx, w.Seq, p)
+	applyInstallationToken(tx, w.Seq, p)
 }
 
 // applyInstallationToken records a bot's token's grant: its installation
 // (the bot's first if none was named), expiry and narrowing.
-func applyInstallationToken(ctx context.Context, tx statedb.Tx, seq int64, p orgdomain.TokenIssued) error {
+func applyInstallationToken(tx statedb.Tx, seq int64, p orgdomain.TokenIssued) {
 	var inst any = p.Installation
 	if p.Installation == 0 {
-		var first sql.NullInt64
-		if err := tx.QueryRowContext(ctx, `SELECT MIN(i.id) FROM installations i JOIN actors b ON b.id = i.app_id
-			WHERE b.login_key = ?`, key(p.Login)).Scan(&first); err != nil {
-			return fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-		}
-		inst = first // NULL for a bot with no installation: such a token reaches nothing
+		inst = statedb.One[*int64](tx.DB, `SELECT MIN(i.id) FROM installations i JOIN actors b ON b.id = i.app_id
+			WHERE b.login_key = ?`, key(p.Login)) // NULL for a bot with no installation: such a token reaches nothing
 	}
 	var expires any
 	if p.ExpiresAt != nil {
 		expires = statedb.FormatTime(*p.ExpiresAt)
 	}
-	if err := execOne(ctx, tx, `INSERT INTO installation_tokens (token, id, installation_id, expires_at, permissions_told, repos_told)
-		VALUES (?, ?, ?, ?, ?, ?)`, p.Token, seq, inst, expires, p.Permissions != nil, p.Repositories != nil); err != nil {
-		return err
-	}
+	tx.Exec(`INSERT INTO installation_tokens (token, id, installation_id, expires_at, permissions_told, repos_told)
+		VALUES (?, ?, ?, ?, ?, ?)`, p.Token, seq, inst, expires, p.Permissions != nil, p.Repositories != nil)
 	for _, name := range slices.Sorted(maps.Keys(p.Permissions)) {
-		if err := exec(ctx, tx, `INSERT INTO installation_token_permissions (token, name, level) VALUES (?, ?, ?)`,
-			p.Token, name, p.Permissions[name]); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT INTO installation_token_permissions (token, name, level) VALUES (?, ?, ?)`,
+			p.Token, name, p.Permissions[name])
 	}
 	for _, name := range p.Repositories {
-		if err := exec(ctx, tx, `INSERT INTO installation_token_repos (token, repo_id)
+		tx.ExecAll(`INSERT INTO installation_token_repos (token, repo_id)
 			VALUES (?, (SELECT r.id FROM repos r WHERE r.full_name_key =
 				(SELECT o.login_key FROM installations i JOIN actors o ON o.id = i.org_id WHERE i.id = ?) || '/' || ?))`,
-			p.Token, p.Installation, key(name)); err != nil {
-			return err
-		}
+			p.Token, p.Installation, key(name))
 	}
-	return nil
 }
 
 // applyTokenRevoked marks the token revoked, which ends a job's; it bumps nothing.
-func applyTokenRevoked(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.TokenRevoked) error {
+func applyTokenRevoked(tx statedb.Tx, w write.Write, p orgdomain.TokenRevoked) {
 	tx.ExecAll(`UPDATE installation_tokens SET ended = 1 WHERE token = ? AND job_id IS NOT NULL`, p.Token)
-	return execOne(ctx, tx, `INSERT INTO revoked_tokens (token, revoked_at) VALUES (?, ?)`, p.Token, ts(w))
+	tx.Exec(`INSERT INTO revoked_tokens (token, revoked_at) VALUES (?, ?)`, p.Token, ts(w))
 }

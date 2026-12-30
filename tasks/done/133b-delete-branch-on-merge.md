@@ -16,7 +16,7 @@ Card 133 models the merge methods and the commit title and message settings; `de
 
 ## Outcome
 
-- **Decision: the deletion is its own cause.** The merge handlers (REST `pulls/merge` and `pulls/merge-async`, GraphQL `mergePullRequest`) append `head_ref_deleted` by the merger right after `pr_merged`, in one batch, both or neither (`pullwrite.MergeCauses`). The projection doesn't derive it. GitHub shows the deletion as its own timeline event with an actor, the same as the "Delete branch" button's. The setting is a policy for that button, not a rule of the merge. A seed tells such a merge as two events. `prdomain.ErrMergeUnmodelled` and `pullwrite.MergeDeletesBranch` are gone. The reasons are in [pull request events](../../docs/pull-request-writes.md#decisions).
+- **Decision: the deletion is its own cause.** The merge handlers (REST `pulls/merge` and `pulls/merge-async`, GraphQL `mergePullRequest`) append `head_ref_deleted` by the merger right after `pr_merged`, in one batch, both or neither (`pullwrite.MergeCauses`). The projection doesn't derive it. GitHub shows the deletion as its own timeline event with an actor, the same as the "Delete branch" button's. The setting is a policy for that button, not a rule of the merge. A seed tells such a merge as two events. `prdomain.ErrMergeUnmodelled` and `pullwrite.MergeDeletesBranch` are gone. The reasons are in [pull request events](../../docs/domain-pull-requests.md#pull-request).
 - **Served, believed:** a same-repository head branch is deleted:
   - it is gone from the branches API and from a clone;
   - `refs/pull/N/head` stays;

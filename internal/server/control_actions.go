@@ -72,7 +72,7 @@ type notStartedJSON struct {
 func (c *ownControl) actions(ctx context.Context) (any, error) {
 	is, err := c.twin.Actions(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the twin's error says what it was doing
+		return nil, err
 	}
 	out := actionsJSON{StartRuns: is.Starts, Repositories: is.Repositories, NotStarted: []notStartedJSON{}, Standing: []standingDismissalJSON{}}
 	for _, s := range is.Standing {

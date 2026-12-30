@@ -23,7 +23,7 @@ import (
 // Source: "Managing a merge queue", docs/merge-queue.md. Nothing is captured. Pull
 // requests are queued through the control plane; TestConsumerQueuesOverGraphQL queues
 // them over the API.
-func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocognit // one workflow, step by step
+func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:gocognit // one workflow, step by step
 	t.Parallel()
 	gittest.Require(t)
 	alice := newGitClient(t)
@@ -168,7 +168,7 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 //
 // Source: "Managing a merge queue", the merge_queue rule's grouping_strategy,
 // docs/merge-queue.md. Nothing is captured.
-func TestConsumerJumpsAMergeQueue(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerJumpsAMergeQueue(t *testing.T) {
 	t.Parallel()
 	bob := newGitClient(t)
 	owen, alice := bob, bob
@@ -272,7 +272,7 @@ func TestConsumerJumpsAMergeQueue(t *testing.T) { //nolint:funlen // one workflo
 // first again and takes it out.
 //
 // Source: the GraphQL reference, docs/merge-queue.md. Nothing is captured.
-func TestConsumerQueuesOverGraphQL(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerQueuesOverGraphQL(t *testing.T) {
 	t.Parallel()
 	alice := newGitClient(t)
 	bob, owen := alice, alice
@@ -405,7 +405,7 @@ func TestConsumerQueuesOverGraphQL(t *testing.T) { //nolint:funlen // one workfl
 // Source: "Merge a pull request asynchronously",
 // https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously,
 // docs/merge-queue.md#refusals. Nothing is captured.
-func TestConsumerEnqueuesOverREST(t *testing.T) { //nolint:funlen,gocognit // one workflow, step by step
+func TestConsumerEnqueuesOverREST(t *testing.T) { //nolint:gocognit // one workflow, step by step
 	t.Parallel()
 	alice := newGitClient(t)
 	bob, owen := alice, alice

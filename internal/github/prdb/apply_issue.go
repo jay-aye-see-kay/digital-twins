@@ -1,8 +1,6 @@
 package prdb
 
 import (
-	"context"
-	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
@@ -20,46 +18,26 @@ import (
 // request share.
 func issueFeature() feature {
 	return feature{
-		Name:   "issues",
-		Tables: issueTables(),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeIssueOpened:       statedb.Checked(checkIssueOpened, applyIssueOpened),
-			prdomain.TypeIssueEdited:       statedb.Checked(checkIssueEdited, applyIssueEdited),
-			prdomain.TypeIssueClosed:       statedb.Checked(checkIssueClosed, applyIssueClosed),
-			prdomain.TypeIssueReopened:     statedb.Checked(checkIssueReopened, applyIssueReopened),
-			prdomain.TypeIssueLabeled:      statedb.Checked(checkIssueLabeled, applyIssueLabeled),
-			prdomain.TypeIssueUnlabeled:    statedb.Checked(checkIssueUnlabeled, applyIssueUnlabeled),
-			prdomain.TypeIssueMilestoned:   statedb.Checked(checkIssueMilestoned, applyIssueMilestoned),
-			prdomain.TypeIssueDemilestoned: statedb.Checked(checkIssueDemilestoned, applyIssueDemilestoned),
-			prdomain.TypeIssueAssigned:     statedb.Checked(checkIssueAssigned, applyIssueAssigned),
-			prdomain.TypeIssueUnassigned:   statedb.Checked(checkIssueUnassigned, applyIssueUnassigned),
-			prdomain.TypeIssueLocked:       statedb.Checked(checkIssueLocked, applyIssueLocked),
-			prdomain.TypeIssueUnlocked:     statedb.Checked(checkIssueUnlocked, applyIssueUnlocked),
+		tables: issueTables(),
+		// What they bump, for a plain issue's own life, and for the facets an issue and a pull
+		// request share: each bumps the issue's updated_at, plain issue or pull request alike. The
+		// pull request rows are captured (domain-pull-requests.md updatedAt, as pr_* writes before
+		// card 089); a plain issue's are captured where issues-rest and new-repos show them,
+		// believed (the pull request's rule) elsewhere.
+		writes: []change{
+			{statedb.Checked(checkIssueOpened, applyIssueOpened), none(statedb.Captured, "domain-issues.md updatedAt: issue_opened sets it to createdAt, labels given included (new-repos 068); a milestone given moves its updated_at (issues-rest 012)")},
+			{statedb.Checked(checkIssueEdited, applyIssueEdited), issue("domain-issues.md updatedAt: issue_edited (issues-rest 031 to 045)")},
+			{statedb.Checked(checkIssueClosed, applyIssueClosed), issue("domain-issues.md updatedAt: issue_closed (issues-rest 054)")},
+			{statedb.Checked(checkIssueReopened, applyIssueReopened), issue("domain-issues.md updatedAt: issue_reopened (issues-rest 065)")},
+			{statedb.Checked(checkIssueLabeled, applyIssueLabeled), pull(false, "issue_labeled")},
+			{statedb.Checked(checkIssueUnlabeled, applyIssueUnlabeled), pull(false, "issue_unlabeled")},
+			{statedb.Checked(checkIssueMilestoned, applyIssueMilestoned), milestoning(pull(false, "issue_milestoned"))},
+			{statedb.Checked(checkIssueDemilestoned, applyIssueDemilestoned), milestoning(pull(false, "issue_demilestoned"))},
+			{statedb.Checked(checkIssueAssigned, applyIssueAssigned), assignment(true)},
+			{statedb.Checked(checkIssueUnassigned, applyIssueUnassigned), assignment(false)},
+			{statedb.Checked(checkIssueLocked, applyIssueLocked), pull(false, "issue_locked")},
+			{statedb.Checked(checkIssueUnlocked, applyIssueUnlocked), pull(false, "issue_unlocked")},
 		},
-		Bumps: issueBumpRules(),
-	}
-}
-
-// issueBumpRules are the rules for a plain issue's own life, and for the
-// facets an issue and a pull request share: each bumps the issue's
-// updated_at, plain issue or pull request alike. The pull request rows are
-// captured (domain-pull-requests.md updatedAt, as pr_* writes before card
-// 089); a plain issue's are captured where issues-rest and new-repos show
-// them, believed (the pull request's rule) elsewhere.
-func issueBumpRules() map[write.Type]rule {
-	return map[write.Type]rule{
-		prdomain.TypeIssueOpened:       none(statedb.Captured, "domain-issues.md updatedAt: issue_opened sets it to createdAt, labels given included (new-repos 068); a milestone given moves its updated_at (issues-rest 012)"),
-		prdomain.TypeIssueEdited:       issue("domain-issues.md updatedAt: issue_edited (issues-rest 031 to 045)"),
-		prdomain.TypeIssueClosed:       issue("domain-issues.md updatedAt: issue_closed (issues-rest 054)"),
-		prdomain.TypeIssueReopened:     issue("domain-issues.md updatedAt: issue_reopened (issues-rest 065)"),
-		prdomain.TypeIssueLabeled:      pull(false, "issue_labeled"),
-		prdomain.TypeIssueUnlabeled:    pull(false, "issue_unlabeled"),
-		prdomain.TypeIssueMilestoned:   milestoning(pull(false, "issue_milestoned")),
-		prdomain.TypeIssueDemilestoned: milestoning(pull(false, "issue_demilestoned")),
-		prdomain.TypeIssueAssigned:     assignment(true),
-		prdomain.TypeIssueUnassigned:   assignment(false),
-		prdomain.TypeIssueLocked:       pull(false, "issue_locked"),
-		prdomain.TypeIssueUnlocked:     pull(false, "issue_unlocked"),
 	}
 }
 
@@ -77,22 +55,15 @@ func assignment(added bool) rule {
 	return rule{
 		Bumps: "the issue, when it has one assignee after an add or none after a removal", Status: statedb.Believed,
 		Source: "domain-issues.md updatedAt: issue_assigned and issue_unassigned (issues-rest 176 to 183, 516 to 523; pr-bumps 85, 93)",
-		rows: func(ctx context.Context, tx statedb.Tx, p write.Payload) ([]bump, error) {
-			pe, ok := p.(prdomain.IssueEvent)
-			if !ok {
-				return nil, fmt.Errorf("%w: %T is not on an issue", ErrPayload, p)
-			}
+		rows: rowsOf(func(tx statedb.Tx, pe prdomain.IssueEvent) []bump {
 			repo, number := pe.Issue()
-			left, err := one[int](ctx, tx, `SELECT COUNT(*) FROM issue_assignees WHERE issue_id =
+			left := statedb.One[int](tx.DB, `SELECT COUNT(*) FROM issue_assignees WHERE issue_id =
 				(SELECT id FROM issues WHERE number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?))`, number, key(repo))
-			if err != nil {
-				return nil, err
-			}
 			if (added && left != 1) || (!added && left != 0) {
-				return nil, nil
+				return nil
 			}
-			return []bump{pullBump(repo, number)}, nil
-		},
+			return []bump{pullBump(repo, number)}
+		}),
 	}
 }
 
@@ -110,33 +81,30 @@ const pullIsOpen = `EXISTS (SELECT 1 FROM issues oi WHERE oi.pull_id = pulls.id 
 
 // issueIDOf finds an issue (a plain issue or a pull request's) by repository
 // and number.
-func issueIDOf(ctx context.Context, tx statedb.Tx, repo string, number int) (int64, error) {
-	return one[int64](ctx, tx, `SELECT i.id FROM issues i JOIN repos r ON r.id = i.repo_id WHERE r.full_name_key = ? AND i.number = ?`, key(repo), number)
+func issueIDOf(tx statedb.Tx, repo string, number int) int64 {
+	return statedb.One[int64](tx.DB, `SELECT i.id FROM issues i JOIN repos r ON r.id = i.repo_id WHERE r.full_name_key = ? AND i.number = ?`, key(repo), number)
 }
 
 // nextNumber is the number a repository's next issue or pull request takes:
 // one counter for both (believed to be GitHub's: numbers
 // are never reused, so a deleted or transferred issue's number, in
 // gone_issues, stays used; card 092).
-func nextNumber(ctx context.Context, tx statedb.Tx, repoID int64) (int, error) {
-	return one[int](ctx, tx, `SELECT max(COALESCE((SELECT max(number) FROM issues WHERE repo_id = ?1), 0),
+func nextNumber(tx statedb.Tx, repoID int64) int {
+	return statedb.One[int](tx.DB, `SELECT max(COALESCE((SELECT max(number) FROM issues WHERE repo_id = ?1), 0),
 		COALESCE((SELECT max(number) FROM gone_issues WHERE repo_id = ?1), 0)) + 1`, repoID)
 }
 
 // insertIssue makes the issues row of a new number, opened by write w: its
 // ID is ids.Child of the write's sequence, for a plain issue as for a pull
 // request's facet (pull is the pull's ID, or 0).
-func insertIssue(ctx context.Context, tx statedb.Tx, w write.Write, repoID int64, number int, pull, author int64, title, body string) error {
+func insertIssue(tx statedb.Tx, w write.Write, repoID int64, number int, pull, author int64, title, body string) {
 	var pullID any
 	if pull != 0 {
 		pullID = pull
 	}
-	settings, err := consistency.Load(ctx, tx)
-	if err != nil {
-		return fmt.Errorf("search delay: %w", err)
-	}
+	settings := statedb.Must(consistency.Load(tx.Context(), tx))
 	indexed := statedb.FormatTime(w.At.Add(time.Duration(settings.SearchDelay) * time.Second))
-	return execOne(ctx, tx, `INSERT INTO issues (id, repo_id, number, pull_id, author_id, title, body, state, created_at, updated_at, search_visible_at)
+	tx.Exec(`INSERT INTO issues (id, repo_id, number, pull_id, author_id, title, body, state, created_at, updated_at, search_visible_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,
 		ids.Child(w.Seq, 1), repoID, number, pullID, author, title, null(body), ts(w), ts(w), indexed)
 }
@@ -144,77 +112,47 @@ func insertIssue(ctx context.Context, tx statedb.Tx, w write.Write, repoID int64
 // editIssue changes an issue's title and body (setBody says the body is
 // changed, to body, nil for none); a body edit sets last_edited_at. where is
 // a condition on issues with one argument, arg.
-func editIssue(ctx context.Context, tx statedb.Tx, w write.Write, where string, arg, title any, setBody bool, body any) error {
-	return execOne(ctx, tx, `UPDATE issues SET title = COALESCE(?, title),
+func editIssue(tx statedb.Tx, w write.Write, where string, arg, title any, setBody bool, body any) {
+	tx.Exec(`UPDATE issues SET title = COALESCE(?, title),
 			body = CASE WHEN ? THEN ? ELSE body END, last_edited_at = CASE WHEN ? THEN ? ELSE last_edited_at END WHERE `+where,
 		title, setBody, body, setBody, ts(w), arg)
 }
 
-func applyIssueOpened(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.IssueOpened) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	author, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	number, err := nextNumber(ctx, tx, repoID)
-	if err != nil {
-		return err
-	}
-	if err := insertIssue(ctx, tx, w, repoID, number, 0, author, p.Title, p.Body); err != nil {
-		return err
-	}
+func applyIssueOpened(tx statedb.Tx, w write.Write, p prdomain.IssueOpened) {
+	repoID := repoIDOf(tx, p.Repo)
+	author := actorIDOf(tx, w.Actor)
+	number := nextNumber(tx, repoID)
+	insertIssue(tx, w, repoID, number, 0, author, p.Title, p.Body)
 	id := ids.Child(w.Seq, 1)
-	if err := subscribeCause(ctx, tx, w, id, author); err != nil {
-		return err
-	}
+	subscribeCause(tx, w, id, author)
 	for _, l := range p.Labels {
-		label, err := labelIDOf(ctx, tx, p.Repo, l)
-		if err != nil {
-			return err
-		}
-		if err := execOne(ctx, tx, `INSERT INTO issue_labels (issue_id, label_id, seq) VALUES (?, ?, ?)`, id, label, w.Seq); err != nil {
-			return err
-		}
+		label := labelIDOf(tx, p.Repo, l)
+		tx.Exec(`INSERT INTO issue_labels (issue_id, label_id, seq) VALUES (?, ?, ?)`, id, label, w.Seq)
 	}
 	for i, u := range p.Assignees {
-		user, err := actorIDOf(ctx, tx, u)
-		if err != nil {
-			return err
-		}
-		if err := execOne(ctx, tx, `INSERT INTO issue_assignees (issue_id, user_id, seq, pos) VALUES (?, ?, ?, ?)`, id, user, w.Seq, i); err != nil {
-			return err
-		}
-		if err := subscribeCause(ctx, tx, w, id, user); err != nil {
-			return err
-		}
+		user := actorIDOf(tx, u)
+		tx.Exec(`INSERT INTO issue_assignees (issue_id, user_id, seq, pos) VALUES (?, ?, ?, ?)`, id, user, w.Seq, i)
+		subscribeCause(tx, w, id, user)
 	}
 	if p.Type != "" {
-		if err := setIssueType(ctx, tx, id, p.Type); err != nil {
-			return err
-		}
+		setIssueType(tx, id, p.Type)
 	}
 	if p.Milestone != 0 {
-		return setMilestone(ctx, tx, w, id, p.Milestone)
+		setMilestone(tx, w, id, p.Milestone)
+		return
 	}
-	return nil
 }
 
 // subscribeCause writes the thread subscriptions a cause makes (card 101):
 // the issue's author on an open, a commenter, an assignee or a user a body
 // mentions (believed, from GitHub's docs; the mentioned user's subscribed
 // event is captured, issues-rest 211). None of them overrides an ignore.
-func subscribeCause(ctx context.Context, tx statedb.Tx, w write.Write, issueID, user int64) error {
-	return subscribeIssue(ctx, tx, issueID, user, w)
+func subscribeCause(tx statedb.Tx, w write.Write, issueID, user int64) {
+	subscribeIssue(tx, issueID, user, w)
 }
 
-func applyIssueEdited(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.IssueEdited) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
+func applyIssueEdited(tx statedb.Tx, w write.Write, p prdomain.IssueEdited) {
+	id := issueIDOf(tx, p.Repo, p.Number)
 	var title, body any
 	if p.Title != nil {
 		title = *p.Title
@@ -222,74 +160,46 @@ func applyIssueEdited(ctx context.Context, tx statedb.Tx, w write.Write, p prdom
 	if p.Body != nil {
 		body = null(*p.Body)
 	}
-	if err := editIssue(ctx, tx, w, `id = ?`, id, title, p.Body != nil, body); err != nil {
-		return err
-	}
+	editIssue(tx, w, `id = ?`, id, title, p.Body != nil, body)
 	if p.Body == nil {
-		return nil
+		return
 	}
 	// The body's editor is GraphQL's editor (card 092; believed: a title
 	// edit doesn't set lastEditedAt, captured, so it isn't an edit of it).
-	editor, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `UPDATE issues SET editor_id = ? WHERE id = ?`, editor, id); err != nil {
-		return err
-	}
-	return recordEdit(ctx, tx, w, id, nil)
+	editor := actorIDOf(tx, w.Actor)
+	tx.Exec(`UPDATE issues SET editor_id = ? WHERE id = ?`, editor, id)
+	recordEdit(tx, w, id, nil)
 }
 
-func applyIssueClosed(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.IssueClosed) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	closer, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
+func applyIssueClosed(tx statedb.Tx, w write.Write, p prdomain.IssueClosed) {
+	id := issueIDOf(tx, p.Repo, p.Number)
+	closer := actorIDOf(tx, w.Actor)
 	var dup any
 	if p.DuplicateOf != 0 {
 		dup = p.DuplicateOf
 	}
-	return execOne(ctx, tx, `UPDATE issues SET state = 'closed', state_reason = ?, duplicate_of = ?, closed_at = ?, closed_by_id = ? WHERE id = ?`,
+	tx.Exec(`UPDATE issues SET state = 'closed', state_reason = ?, duplicate_of = ?, closed_at = ?, closed_by_id = ? WHERE id = ?`,
 		string(p.ReasonOrDefault()), dup, ts(w), closer, id)
 }
 
 // applyIssueReopened opens the issue again: state_reason reopened, and no
 // closer or close time (captured 2026-12-03, issues-rest 065).
-func applyIssueReopened(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.IssueReopened) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE issues SET state = 'open', state_reason = ?, duplicate_of = NULL, closed_at = NULL, closed_by_id = NULL WHERE id = ?`,
+func applyIssueReopened(tx statedb.Tx, _ write.Write, p prdomain.IssueReopened) {
+	id := issueIDOf(tx, p.Repo, p.Number)
+	tx.Exec(`UPDATE issues SET state = 'open', state_reason = ?, duplicate_of = NULL, closed_at = NULL, closed_by_id = NULL WHERE id = ?`,
 		string(prdomain.Reopened), id)
 }
 
-func applyIssueLabeled(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.IssueLabeled) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	label, err := labelIDOf(ctx, tx, p.Repo, p.Label)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `INSERT INTO issue_labels (issue_id, label_id, seq) VALUES (?, ?, ?)`, id, label, w.Seq)
+func applyIssueLabeled(tx statedb.Tx, w write.Write, p prdomain.IssueLabeled) {
+	id := issueIDOf(tx, p.Repo, p.Number)
+	label := labelIDOf(tx, p.Repo, p.Label)
+	tx.Exec(`INSERT INTO issue_labels (issue_id, label_id, seq) VALUES (?, ?, ?)`, id, label, w.Seq)
 }
 
-func applyIssueUnlabeled(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.IssueUnlabeled) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	label, err := labelIDOf(ctx, tx, p.Repo, p.Label)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `DELETE FROM issue_labels WHERE issue_id = ? AND label_id = ?`, id, label)
+func applyIssueUnlabeled(tx statedb.Tx, _ write.Write, p prdomain.IssueUnlabeled) {
+	id := issueIDOf(tx, p.Repo, p.Number)
+	label := labelIDOf(tx, p.Repo, p.Label)
+	tx.Exec(`DELETE FROM issue_labels WHERE issue_id = ? AND label_id = ?`, id, label)
 }
 
 // setMilestone puts the issue in the milestone of that number, and moves the
@@ -299,74 +209,42 @@ func applyIssueUnlabeled(ctx context.Context, tx statedb.Tx, _ write.Write, p pr
 // that second, and milestone 1 a second later; 044 took it out of 2, which
 // took that second; pr-bumps 069). It is here, not in the updated_at system,
 // because by then the milestone it left is forgotten.
-func setMilestone(ctx context.Context, tx statedb.Tx, w write.Write, id int64, number int) error {
-	if err := exec(ctx, tx, `UPDATE milestones SET updated_at = ? WHERE id = (SELECT milestone_id FROM issues WHERE id = ?)`, ts(w), id); err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `UPDATE issues SET milestone_id = (SELECT m.id FROM milestones m WHERE m.repo_id = issues.repo_id AND m.number = ?) WHERE id = ?`, number, id); err != nil {
-		return err
-	}
-	return exec(ctx, tx, `UPDATE milestones SET updated_at = ? WHERE id = (SELECT milestone_id FROM issues WHERE id = ?)`, ts(w), id)
+func setMilestone(tx statedb.Tx, w write.Write, id int64, number int) {
+	tx.ExecAll(`UPDATE milestones SET updated_at = ? WHERE id = (SELECT milestone_id FROM issues WHERE id = ?)`, ts(w), id)
+	tx.Exec(`UPDATE issues SET milestone_id = (SELECT m.id FROM milestones m WHERE m.repo_id = issues.repo_id AND m.number = ?) WHERE id = ?`, number, id)
+	tx.ExecAll(`UPDATE milestones SET updated_at = ? WHERE id = (SELECT milestone_id FROM issues WHERE id = ?)`, ts(w), id)
 }
 
-func applyIssueMilestoned(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.IssueMilestoned) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	return setMilestone(ctx, tx, w, id, p.Milestone)
+func applyIssueMilestoned(tx statedb.Tx, w write.Write, p prdomain.IssueMilestoned) {
+	id := issueIDOf(tx, p.Repo, p.Number)
+	setMilestone(tx, w, id, p.Milestone)
 }
 
-func applyIssueDemilestoned(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.IssueDemilestoned) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `UPDATE milestones SET updated_at = ? WHERE id = (SELECT milestone_id FROM issues WHERE id = ?)`, ts(w), id); err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE issues SET milestone_id = NULL WHERE id = ?`, id)
+func applyIssueDemilestoned(tx statedb.Tx, w write.Write, p prdomain.IssueDemilestoned) {
+	id := issueIDOf(tx, p.Repo, p.Number)
+	tx.ExecAll(`UPDATE milestones SET updated_at = ? WHERE id = (SELECT milestone_id FROM issues WHERE id = ?)`, ts(w), id)
+	tx.Exec(`UPDATE issues SET milestone_id = NULL WHERE id = ?`, id)
 }
 
-func applyIssueAssigned(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.IssueAssigned) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	user, err := actorIDOf(ctx, tx, p.User)
-	if err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `INSERT INTO issue_assignees (issue_id, user_id, seq) VALUES (?, ?, ?)`, id, user, w.Seq); err != nil {
-		return err
-	}
-	return subscribeCause(ctx, tx, w, id, user)
+func applyIssueAssigned(tx statedb.Tx, w write.Write, p prdomain.IssueAssigned) {
+	id := issueIDOf(tx, p.Repo, p.Number)
+	user := actorIDOf(tx, p.User)
+	tx.Exec(`INSERT INTO issue_assignees (issue_id, user_id, seq) VALUES (?, ?, ?)`, id, user, w.Seq)
+	subscribeCause(tx, w, id, user)
 }
 
-func applyIssueUnassigned(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.IssueUnassigned) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	user, err := actorIDOf(ctx, tx, p.User)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `DELETE FROM issue_assignees WHERE issue_id = ? AND user_id = ?`, id, user)
+func applyIssueUnassigned(tx statedb.Tx, _ write.Write, p prdomain.IssueUnassigned) {
+	id := issueIDOf(tx, p.Repo, p.Number)
+	user := actorIDOf(tx, p.User)
+	tx.Exec(`DELETE FROM issue_assignees WHERE issue_id = ? AND user_id = ?`, id, user)
 }
 
-func applyIssueLocked(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.IssueLocked) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE issues SET locked = 1, lock_reason = ? WHERE id = ?`, null(string(p.Reason)), id)
+func applyIssueLocked(tx statedb.Tx, _ write.Write, p prdomain.IssueLocked) {
+	id := issueIDOf(tx, p.Repo, p.Number)
+	tx.Exec(`UPDATE issues SET locked = 1, lock_reason = ? WHERE id = ?`, null(string(p.Reason)), id)
 }
 
-func applyIssueUnlocked(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.IssueUnlocked) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE issues SET locked = 0, lock_reason = NULL WHERE id = ?`, id)
+func applyIssueUnlocked(tx statedb.Tx, _ write.Write, p prdomain.IssueUnlocked) {
+	id := issueIDOf(tx, p.Repo, p.Number)
+	tx.Exec(`UPDATE issues SET locked = 0, lock_reason = NULL WHERE id = ?`, id)
 }

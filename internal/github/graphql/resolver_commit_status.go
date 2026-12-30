@@ -34,7 +34,7 @@ func (cr commitResolver) Status(ctx context.Context, obj *model.Commit) (*model.
 		return nil, fail(err, "Could not resolve to a Commit.")
 	}
 	if len(all) == 0 {
-		return nil, nil //nolint:nilnil // a commit without statuses has a null status
+		return nil, nil
 	}
 	combined := prdb.Combine(all)
 	state, err := statusState(combined.State)
@@ -87,7 +87,7 @@ func (statusResolver) Context(_ context.Context, obj *model.Status, name string)
 			return c, nil
 		}
 	}
-	return nil, nil //nolint:nilnil // no status has that context
+	return nil, nil
 }
 
 type statusContextResolver struct {

@@ -53,7 +53,7 @@ func checkSettingsKept(db statedb.DB, w write.Write, p orgdomain.RepoSettingsCha
 	}
 	// A merge queue has its own method, so an auto-merge that waits for it may have asked for
 	// one that is off already.
-	for _, method := range statedb.All(db, scanOne[gitmodel.MergeMethod], waitingMethods, a.ID) {
+	for _, method := range statedb.All(db, statedb.Column[gitmodel.MergeMethod], waitingMethods, a.ID) {
 		if !to.AllowAutoMerge || prdomain.MethodAllowed(a.Settings, nil, method) && !prdomain.MethodAllowed(to, nil, method) {
 			return fmt.Errorf("%w: %w: %s", write.ErrInvalid, orgdomain.ErrAutoMergeStranded, a.FullName)
 		}

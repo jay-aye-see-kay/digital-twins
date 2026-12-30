@@ -18,8 +18,6 @@ func carolsPending(w *story.World) *story.Review {
 // The rules of card 034's writes: a pending review is its author's alone, one
 // at a time, submitted or deleted once; a file-level comment names a file of
 // the diff and no place in it.
-//
-//nolint:funlen // a table of one case per refusal
 func TestPendingReviewRejections(t *testing.T) {
 	t.Parallel()
 

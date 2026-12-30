@@ -61,10 +61,10 @@ const (
 	pullOtherMilestone  = "whether a pull request that goes from one milestone to another sends demilestoned too isn't documented (open question W100)"
 )
 
-// pullRequest is the pull_request event: what an event does to the pull request
+// pullRequest is the pull_request event: what a write does to the pull request
 // it names, and what it does to others by moving a branch (pullsMoved) or by having
 // a merge queue remove them (dequeued).
-func pullRequest() Family {
+func pullRequest(known []write.Payload) Family {
 	causes := map[write.Type]Rule{
 		prdomain.TypePROpened: onPull(func(_ prdomain.PROpened, _, now prdb.PullState) []Notice {
 			return []Notice{pullNotice("opened", AboutPull{Pull: now.ID})}
@@ -115,7 +115,7 @@ func pullRequest() Family {
 		prdomain.TypeBranchRenamed:        pullsMoved(),
 	}
 	// Whatever moves a branch may move a head, a type added later included.
-	for _, p := range prdomain.Payloads() {
+	for _, p := range known {
 		if _, moves := p.(prdomain.BranchMove); moves {
 			causes[p.WriteType()] = pullsMoved()
 		}
@@ -202,7 +202,7 @@ func pullReopened(_ prdomain.PRReopened, was, now prdb.PullState) []Notice {
 	return out
 }
 
-// onPull is the rule of an event that names a pull request, or an issue, which
+// onPull is the rule of a write that names a pull request, or an issue, which
 // is announced by another webhook event and owes nothing here. own is what it
 // owes for that one, given as it was and is; what it does to the others is
 // moved's.
@@ -242,7 +242,7 @@ func onPull[P write.Payload](own func(p P, was, now prdb.PullState) []Notice) Ru
 	})
 }
 
-// pullsMoved is the rule of an event that names a branch.
+// pullsMoved is the rule of a write that names a branch.
 func pullsMoved() Rule {
 	return before(func(ctx context.Context, c *Cause, _ write.Payload) (After, error) {
 		open, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Open: true})
@@ -305,7 +305,7 @@ func pullsBlocked(p orgdomain.UserBlocked) prdb.PullStateFilter {
 }
 
 // pullsLosing withholds the action for every pull request that has what the
-// event deletes or takes from it.
+// write deletes or takes from it.
 func pullsLosing[P write.Payload](action, reason string, has func(P) prdb.PullStateFilter) Rule {
 	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
 		losing, err := c.Pulls.PullStates(ctx, has(p))
@@ -330,8 +330,8 @@ type pullOwed struct {
 }
 
 // owePulls owes the notices given, for each pull request open both before the
-// event and after those of its branches the event moved, and one for each code
-// owner the event asked (W70).
+// write and after those of its branches the write moved, and one for each code
+// owner the write asked (W70).
 func (c *Cause) owePulls(ctx context.Context, open []prdb.PullState, notices []pullOwed) error {
 	still, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Open: true})
 	if err != nil {
@@ -371,7 +371,7 @@ func (c *Cause) owePulls(ctx context.Context, open []prdb.PullState, notices []p
 	return c.oweInOrder(ctx, notices)
 }
 
-// mergedAnotherWay are the pull requests whose base took in their head by the event, which
+// mergedAnotherWay are the pull requests whose base took in their head by the write, which
 // isn't their merge.
 func (c *Cause) mergedAnotherWay(ctx context.Context) ([]prdb.PullState, error) {
 	merged, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{MergedBy: c.Write.Seq})
@@ -389,7 +389,7 @@ func (c *Cause) mergedAnotherWay(ctx context.Context) ([]prdb.PullState, error) 
 }
 
 // oweInOrder owes the notices, and after them one for each pull request that the
-// event had leave a merge queue: by repository and number, with a pull request's in
+// write had leave a merge queue: by repository and number, with a pull request's in
 // that order. A queue's bot removes them, but for one that someone dequeued.
 func (c *Cause) oweInOrder(ctx context.Context, notices []pullOwed) error {
 	left, err := c.Pulls.QueueRemovals(ctx, c.Write.Seq)
@@ -416,7 +416,7 @@ func (c *Cause) oweInOrder(ctx context.Context, notices []pullOwed) error {
 }
 
 // moved is what an open pull request's own webhook event says of its branches
-// as the event moved them, and of the auto-merge it ended.
+// as the write moved them, and of the auto-merge it ended.
 func (c *Cause) moved(was, now prdb.PullState) []Notice {
 	var out []Notice
 	if was.HeadSHA != now.HeadSHA {

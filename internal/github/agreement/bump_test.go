@@ -383,7 +383,7 @@ func pullCases() []bumpCase {
 
 // refCases are refs and branches written directly (cards 107 and 110), after
 // pullCases, whose pull requests they move.
-func refCases() []bumpCase { //nolint:funlen // a table
+func refCases() []bumpCase {
 	return []bumpCase{
 		// Refs written directly (card 107): a tag made, moved and deleted
 		// bumps nothing; a pull request's head moved by a ref update is a

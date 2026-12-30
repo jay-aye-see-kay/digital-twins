@@ -24,14 +24,6 @@ const (
 	TypeReactionRemoved        write.Type = "reaction_removed"
 )
 
-func commentPayloads() []write.Payload {
-	return []write.Payload{
-		IssueCommentPosted{}, IssueCommentEdited{}, IssueCommentDeleted{}, ReviewSubmitted{}, ReviewDismissed{}, ReviewEdited{},
-		ReviewThreadResolved{}, ReviewThreadUnresolved{}, ReviewCommentEdited{}, ReviewCommentDeleted{}, ReactionAdded{},
-		ReactionRemoved{},
-	}
-}
-
 // IssueCommentPosted is someone who can see the repository commenting on a
 // pull request's conversation, even a closed or merged one (observed). On a
 // locked pull request only write can. The comment's database ID is the

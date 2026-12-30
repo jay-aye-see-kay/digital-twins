@@ -66,7 +66,7 @@ func (w *World) git(repo string, fn func(store *gitmodel.Store) error) bool {
 		}
 		store, err := prdb.Store(db, id)
 		if err != nil {
-			return err //nolint:wrapcheck // it says what it is
+			return err
 		}
 		return fn(store)
 	})

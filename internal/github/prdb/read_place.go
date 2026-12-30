@@ -136,7 +136,7 @@ func (r *Reader) DiffPlaceAt(ctx context.Context, v Viewer, pullID int64, commit
 	}
 	var mergeBase, head sql.NullString
 	if err := e.db.QueryRowContext(ctx, `SELECT merge_base_sha, head_sha FROM pulls WHERE id = ?`, pullID).Scan(&mergeBase, &head); err != nil {
-		return gitmodel.DiffPlace{}, false, scanErr(err)
+		return gitmodel.DiffPlace{}, false, err
 	}
 	to := head.String
 	if commit != "" {
@@ -165,7 +165,7 @@ func (r *Reader) PullHasCommit(ctx context.Context, v Viewer, pullID int64, sha 
 	sha = strings.ToLower(sha)
 	var n int
 	if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM pull_commits WHERE pull_id = ? AND sha = ?`, pullID, sha).Scan(&n); err != nil {
-		return "", false, scanErr(err)
+		return "", false, err
 	}
 	return sha, n > 0, nil
 }

@@ -104,7 +104,7 @@ func (h *handler) badTokenOn(ctx context.Context, n pkgdomain.Name) (origin.Answ
 	case errors.Is(err, pkgdb.ErrNotFound):
 		return badToken, nil
 	}
-	return nil, err //nolint:wrapcheck // it says it was reading a package's access
+	return nil, err
 }
 
 // bearer is whose token the request has: nobody's if it has no Authorization. The
@@ -168,7 +168,7 @@ func (h *handler) packument(r *http.Request, on entry) (origin.Answer, error) {
 	}
 	body, err := npmdoc.Encode(doc)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says it was encoding
+		return nil, err
 	}
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Vary", "Accept") // npm keeps answers, by their URL (twin)
@@ -184,7 +184,7 @@ func (h *handler) distTags(_ *http.Request, on entry) (origin.Answer, error) {
 	}
 	body, err := npmdoc.Encode(tagsOf(tags))
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says it was encoding
+		return nil, err
 	}
 	return func(w http.ResponseWriter, _ *http.Request) { respond(w, npmdoc.MediaFull, body) }, nil
 }

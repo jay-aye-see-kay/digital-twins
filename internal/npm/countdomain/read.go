@@ -94,7 +94,7 @@ func (r *Reader) days(ctx context.Context, from, to Day, where string, args ...a
 	err := every(ctx, r, func(rows *sql.Rows) error {
 		var one run
 		if err := rows.Scan(&one.first, &one.days); err != nil {
-			return err //nolint:wrapcheck // every wraps it
+			return err
 		}
 		return one.between(from, to, func(day Day, n int64) { out[day-from] += n })
 	}, `SELECT first_day, days FROM download_runs WHERE `+where+`last_day >= ? AND first_day <= ?`, args...)
@@ -105,7 +105,7 @@ func (r *Reader) days(ctx context.Context, from, to Day, where string, args ...a
 		var day Day
 		var n int64
 		if err := rows.Scan(&day, &n); err != nil {
-			return err //nolint:wrapcheck // likewise
+			return err
 		}
 		out[day-from] += n
 		return nil
@@ -135,7 +135,7 @@ func (r *Reader) Versions(ctx context.Context, packageID int64, from, to Day) (m
 		var version string
 		var one run
 		if err := rows.Scan(&id, &one.first, &one.days, &version, &weight); err != nil {
-			return err //nolint:wrapcheck // every wraps it
+			return err
 		}
 		if id != last {
 			runs, last = append(runs, &shared{run: one}), id
@@ -161,7 +161,7 @@ func (r *Reader) Versions(ctx context.Context, packageID int64, from, to Day) (m
 		var version string
 		var n int64
 		if err := rows.Scan(&version, &n); err != nil {
-			return err //nolint:wrapcheck // every wraps it
+			return err
 		}
 		add(version, n)
 		return nil

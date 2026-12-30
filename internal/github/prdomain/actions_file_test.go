@@ -66,7 +66,7 @@ jobs:
   tell: {needs: [build, ship], if: always(), runs-on: x, steps: [{run: make}]}
 `)}
 	for _, name := range names {
-		if texts[filepath.Base(name)], err = os.ReadFile(name); err != nil { //nolint:gosec // G304: a name of testdata
+		if texts[filepath.Base(name)], err = os.ReadFile(name); err != nil {
 			t.Fatal(err)
 		}
 	}

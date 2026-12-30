@@ -2,7 +2,6 @@ package prdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 	"time"
@@ -128,10 +127,7 @@ func (r *Reader) HasMilestone(ctx context.Context, v Viewer, repo string, number
 	if err != nil {
 		return false, err
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, scanErr(rows.Scan(&n))
-	}, `SELECT COUNT(*) FROM milestones WHERE repo_id = ? AND number = ?`, repoID, number)
+	rows, err := queryAll(ctx, e.db, statedb.Column[int], `SELECT COUNT(*) FROM milestones WHERE repo_id = ? AND number = ?`, repoID, number)
 	if err != nil {
 		return false, err
 	}
@@ -177,10 +173,7 @@ func (r *Reader) RepoReviewComments(ctx context.Context, v Viewer, repo string, 
 // visibleRepo is the ID of the repository "owner/name" if the viewer can read
 // it, or ErrNotFound.
 func (e *env) visibleRepo(ctx context.Context, repo string) (int64, error) {
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, scanErr(rows.Scan(&id))
-	}, `SELECT r.id FROM repos r`+orgdb.ViewerJoin+` WHERE r.full_name_key = ? AND`+orgdb.RepoVisible, orgdb.AccessKey(ctx, e.v), strings.ToLower(repo))
+	rows, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT r.id FROM repos r`+orgdb.ViewerJoin+` WHERE r.full_name_key = ? AND`+orgdb.RepoVisible, orgdb.AccessKey(ctx, e.v), strings.ToLower(repo))
 	if err != nil {
 		return 0, err
 	}

@@ -17,7 +17,7 @@ type threadComment struct {
 
 // TestConsumerTendsThreadsOverGraphQL is an ordinary client workflow over
 // the real HTTP server (not a fidelity recording), as a GraphQL review tool
-// tends acme/api#7's seeded thread: dana edits her comment, alice replies
+// tends acme/api#7's thread: dana edits her comment, alice replies
 // and deletes her reply, then resolves the thread and unresolves it, and bob
 // marks a file viewed and unmarks it. REST reads the comments after each
 // change; the thread's resolution and the viewed file are GraphQL's alone.

@@ -8,7 +8,7 @@ A twin that runs for weeks doesn't grow for what nobody can read, no request sto
 
 ## Context
 
-[The review](../ideas/engine-review-2026-12-27.md), all seven findings, each with its reproduction and a fix.
+The review, all seven findings, each with its reproduction and a fix.
 
 ## Done when
 

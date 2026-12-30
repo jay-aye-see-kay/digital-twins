@@ -1,9 +1,7 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
-	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
@@ -102,77 +100,44 @@ func ruleTables() []string {
 // ruleFeature is card 166's: a repository's branch protection rules, what
 // they require and who they name.
 func ruleFeature() feature {
-	return feature{
-		Name:   "branch rules",
-		Tables: ruleTables(),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeBranchProtectionRuleCreated: statedb.Checked(checkRuleCreated, applyRuleCreated),
-			prdomain.TypeBranchProtectionRuleEdited:  statedb.Checked(checkRuleEdited, applyRuleEdited),
-			prdomain.TypeBranchProtectionRuleDeleted: statedb.Checked(checkRuleDeleted, applyRuleDeleted),
-		},
-		Bumps: ruleBumpRules(),
-	}
-}
-
-// ruleBumpRules: a rule moves no pull request's updatedAt (captured for its
-// review part changed, review-decision; believed for the rest of it).
-func ruleBumpRules() map[write.Type]rule {
 	const source = "domain-pull-requests.md updatedAt: a branch protection change"
-	return map[write.Type]rule{
-		prdomain.TypeBranchProtectionRuleCreated: none(statedb.Captured, source),
-		prdomain.TypeBranchProtectionRuleEdited:  none(statedb.Captured, source),
-		prdomain.TypeBranchProtectionRuleDeleted: none(statedb.Captured, source),
+	return feature{
+		tables: ruleTables(),
+		// What they bump: a rule moves no pull request's updatedAt (captured for its review part
+		// changed, review-decision; believed for the rest of it).
+		writes: []change{
+			{statedb.Checked(checkRuleCreated, applyRuleCreated), none(statedb.Captured, source)},
+			{statedb.Checked(checkRuleEdited, applyRuleEdited), none(statedb.Captured, source)},
+			{statedb.Checked(checkRuleDeleted, applyRuleDeleted), none(statedb.Captured, source)},
+		},
 	}
 }
 
-func applyRuleCreated(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.BranchProtectionRuleCreated) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	creator, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
+func applyRuleCreated(tx statedb.Tx, w write.Write, p prdomain.BranchProtectionRuleCreated) {
+	repoID := repoIDOf(tx, p.Repo)
+	creator := actorIDOf(tx, w.Actor)
 	at := statedb.FormatTime(w.At)
-	return writeRule(ctx, tx, ruleRow{id: w.Seq, repo: repoID, creator: creator, pattern: p.Pattern, created: at, updated: at}, p.Repo, p.Rule)
+	writeRule(tx, ruleRow{id: w.Seq, repo: repoID, creator: creator, pattern: p.Pattern, created: at, updated: at}, p.Repo, p.Rule)
 }
 
-func applyRuleEdited(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.BranchProtectionRuleEdited) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	id, err := one[int64](ctx, tx, `SELECT id FROM branch_rules WHERE repo_id = ? AND pattern = ?`, repoID, p.Pattern)
-	if err != nil {
-		return err
-	}
-	creator, err := one[int64](ctx, tx, `SELECT creator_id FROM branch_rules WHERE id = ?`, id)
-	if err != nil {
-		return err
-	}
-	created, err := one[string](ctx, tx, `SELECT created_at FROM branch_rules WHERE id = ?`, id)
-	if err != nil {
-		return err
-	}
+func applyRuleEdited(tx statedb.Tx, w write.Write, p prdomain.BranchProtectionRuleEdited) {
+	repoID := repoIDOf(tx, p.Repo)
+	id := statedb.One[int64](tx.DB, `SELECT id FROM branch_rules WHERE repo_id = ? AND pattern = ?`, repoID, p.Pattern)
+	creator := statedb.One[int64](tx.DB, `SELECT creator_id FROM branch_rules WHERE id = ?`, id)
+	created := statedb.One[string](tx.DB, `SELECT created_at FROM branch_rules WHERE id = ?`, id)
 	pattern := p.Pattern
 	if p.NewPattern != "" {
 		pattern = p.NewPattern
 	}
 	// The write is the whole rule, so the row is made again: only its ID,
 	// creator and when it was made stay.
-	if err := execOne(ctx, tx, `DELETE FROM branch_rules WHERE id = ?`, id); err != nil {
-		return err
-	}
-	return writeRule(ctx, tx, ruleRow{id: id, repo: repoID, creator: creator, pattern: pattern, created: created, updated: statedb.FormatTime(w.At)}, p.Repo, p.Rule)
+	tx.Exec(`DELETE FROM branch_rules WHERE id = ?`, id)
+	writeRule(tx, ruleRow{id: id, repo: repoID, creator: creator, pattern: pattern, created: created, updated: statedb.FormatTime(w.At)}, p.Repo, p.Rule)
 }
 
-func applyRuleDeleted(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.BranchProtectionRuleDeleted) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `DELETE FROM branch_rules WHERE repo_id = ? AND pattern = ?`, repoID, p.Pattern)
+func applyRuleDeleted(tx statedb.Tx, _ write.Write, p prdomain.BranchProtectionRuleDeleted) {
+	repoID := repoIDOf(tx, p.Repo)
+	tx.Exec(`DELETE FROM branch_rules WHERE repo_id = ? AND pattern = ?`, repoID, p.Pattern)
 }
 
 // ruleRow is what a rule's row has beside its settings.
@@ -182,7 +147,7 @@ type ruleRow struct {
 }
 
 // writeRule writes a rule, as GitHub keeps it, and what it lists.
-func writeRule(ctx context.Context, tx statedb.Tx, row ruleRow, repo string, r prdomain.ProtectionRule) error {
+func writeRule(tx statedb.Tx, row ruleRow, repo string, r prdomain.ProtectionRule) {
 	r = r.Kept()
 	var rv prdomain.ReviewRule
 	if r.Reviews != nil {
@@ -193,7 +158,7 @@ func writeRule(ctx context.Context, tx statedb.Tx, row ruleRow, repo string, r p
 		checks = *r.Checks
 	}
 	queue := orZero(r.MergeQueue)
-	if err := execOne(ctx, tx, `INSERT INTO branch_rules (id, repo_id, pattern, creator_id, created_at, updated_at,
+	tx.Exec(`INSERT INTO branch_rules (id, repo_id, pattern, creator_id, created_at, updated_at,
 			reviews, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals, checks, strict,
 			conversations, signatures, linear_history, enforce_admins, lock, fork_syncing,
 			restrict_pushes, block_creations, force_pushes, deletions,
@@ -203,24 +168,19 @@ func writeRule(ctx context.Context, tx statedb.Tx, row ruleRow, repo string, r p
 		b2i(r.Checks != nil), b2i(checks.Strict),
 		b2i(r.Conversations), b2i(r.Signatures), b2i(r.LinearHistory), b2i(r.EnforceAdmins), b2i(r.Lock), b2i(r.ForkSyncing),
 		b2i(r.Pushers != nil), b2i(r.BlockCreations), b2i(r.ForcePushes), b2i(r.Deletions),
-		null(string(queue.Method)), string(queue.Grouping), queue.MaxBuild, queue.MinMerge, queue.MinMergeWait, queue.MaxMerge, queue.CheckTimeout); err != nil {
-		return err
-	}
+		null(string(queue.Method)), string(queue.Grouping), queue.MaxBuild, queue.MinMerge, queue.MinMergeWait, queue.MaxMerge, queue.CheckTimeout)
 	for i, c := range checks.Required {
-		if err := execOne(ctx, tx, `INSERT INTO required_checks (rule_id, position, context, app_id) VALUES (?, ?, ?, ?)`, row.id, i, c.Context, c.AppID); err != nil {
-			return err
-		}
+		tx.Exec(`INSERT INTO required_checks (rule_id, position, context, app_id) VALUES (?, ?, ?, ?)`, row.id, i, c.Context, c.AppID)
 	}
 	owner, _, err := orgdomain.SplitRepo(repo)
 	if err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrFault, err)
+		panic(err)
 	}
 	for _, l := range r.ActorLists() {
 		if l.Who != nil {
 			writeRuleActors(tx, row.id, owner, l)
 		}
 	}
-	return nil
 }
 
 // writeRuleActors writes who one list names: users, then Apps, then teams.
@@ -233,8 +193,8 @@ func writeRuleActors(tx statedb.Tx, ruleID int64, owner string, l prdomain.Named
 
 // renameRules moves a branch's exact-name rule to its new name
 // (applyBranchRenamed). A wildcard stays: no branch is called one.
-func renameRules(ctx context.Context, tx statedb.Tx, at time.Time, repoID int64, from, to string) error {
-	return exec(ctx, tx, `UPDATE branch_rules SET pattern = ?, updated_at = ? WHERE repo_id = ? AND pattern = ?`, to, statedb.FormatTime(at), repoID, from)
+func renameRules(tx statedb.Tx, at time.Time, repoID int64, from, to string) {
+	tx.ExecAll(`UPDATE branch_rules SET pattern = ?, updated_at = ? WHERE repo_id = ? AND pattern = ?`, to, statedb.FormatTime(at), repoID, from)
 }
 
 // ruled is a rule as the effective_rules system reads it.
@@ -250,14 +210,11 @@ type ruled struct {
 // base, there or not. A rule, a branch or a base can come, go or change its
 // name by many writes, so it is worked out again after each (brute force: the
 // twin runs at test scale, and a repository without rules costs nothing).
-func runEffectiveRules(ctx context.Context, tx statedb.Tx, _ write.Write) error {
-	rules, err := queryAll(ctx, tx, func(r *sql.Rows) (ruled, error) {
+func runEffectiveRules(tx statedb.Tx, _ write.Write) {
+	rules := statedb.All(tx.DB, func(r *sql.Rows) (ruled, error) {
 		var x ruled
-		return x, scanErr(r.Scan(&x.repo, &x.id, &x.pattern))
+		return x, r.Scan(&x.repo, &x.id, &x.pattern)
 	}, `SELECT repo_id, id, pattern FROM branch_rules ORDER BY repo_id, id`)
-	if err != nil {
-		return err
-	}
 	// Deleting a rule takes its branches' rows with it, so without rules
 	// there is nothing to do.
 	for len(rules) > 0 {
@@ -265,12 +222,9 @@ func runEffectiveRules(ctx context.Context, tx statedb.Tx, _ write.Write) error 
 		for n < len(rules) && rules[n].repo == repo {
 			n++
 		}
-		if err := writeEffectiveRules(ctx, tx, repo, rules[:n]); err != nil {
-			return err
-		}
+		writeEffectiveRules(tx, repo, rules[:n])
 		rules = rules[n:]
 	}
-	return nil
 }
 
 // ruledBranches is the branches of the repository in ?1 that have a rule to
@@ -280,19 +234,16 @@ const ruledBranches = `SELECT name AS branch FROM git_branches WHERE repo_id = ?
 
 // writeEffectiveRules writes the rows of a repository's branches that
 // changed. rules are all the repository has, in the order they were made.
-func writeEffectiveRules(ctx context.Context, tx statedb.Tx, repo int64, rules []ruled) error {
+func writeEffectiveRules(tx statedb.Tx, repo int64, rules []ruled) {
 	type branch struct {
 		name string
 		rule int64 // the one it had, 0 for none
 	}
-	branches, err := queryAll(ctx, tx, func(r *sql.Rows) (branch, error) {
+	branches := statedb.All(tx.DB, func(r *sql.Rows) (branch, error) {
 		var b branch
-		return b, scanErr(r.Scan(&b.name, &b.rule))
+		return b, r.Scan(&b.name, &b.rule)
 	}, `SELECT b.branch, COALESCE(e.rule_id, 0) FROM (`+ruledBranches+`) b
 		LEFT JOIN effective_rules e ON e.repo_id = ?1 AND e.branch = b.branch ORDER BY b.branch`, repo)
-	if err != nil {
-		return err
-	}
 	for _, b := range branches {
 		var now int64
 		if i := effectiveRule(rules, b.name); i >= 0 {
@@ -301,16 +252,13 @@ func writeEffectiveRules(ctx context.Context, tx statedb.Tx, repo int64, rules [
 		switch now {
 		case b.rule:
 		case 0:
-			err = execOne(ctx, tx, `DELETE FROM effective_rules WHERE repo_id = ? AND branch = ?`, repo, b.name)
+			tx.Exec(`DELETE FROM effective_rules WHERE repo_id = ? AND branch = ?`, repo, b.name)
 		default:
-			err = execOne(ctx, tx, `INSERT INTO effective_rules (repo_id, branch, rule_id) VALUES (?, ?, ?)
+			tx.Exec(`INSERT INTO effective_rules (repo_id, branch, rule_id) VALUES (?, ?, ?)
 				ON CONFLICT (repo_id, branch) DO UPDATE SET rule_id = excluded.rule_id`, repo, b.name, now)
 		}
-		if err != nil {
-			return err
-		}
 	}
-	return exec(ctx, tx, `DELETE FROM effective_rules WHERE repo_id = ?1 AND branch NOT IN (`+ruledBranches+`)`, repo)
+	tx.ExecAll(`DELETE FROM effective_rules WHERE repo_id = ?1 AND branch NOT IN (`+ruledBranches+`)`, repo)
 }
 
 // RequiredCheck is a context a branch's rule requires; App is nil when any

@@ -85,11 +85,11 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	}
 	switch args[0] {
 	case "record":
-		return fidelity.Record(".") //nolint:wrapcheck // already says what failed
+		return fidelity.Record(".")
 	case "report", "unsupported", "declarations":
 		rep, err := fidelity.Run(ctx, ".")
 		if err != nil {
-			return err //nolint:wrapcheck // already says what failed
+			return err
 		}
 		if args[0] == "unsupported" {
 			_, err = io.WriteString(out, rep.UnsupportedSteps())
@@ -119,21 +119,21 @@ func labSnapshot(executable, file string, packages bool) error {
 	}
 	build, err := command.Build(executable)
 	if err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	clk, err := clock.NewManual(plan.Writes()[0].At)
 	if err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Feed: rest.NewFeedItems()})
 	if err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	defer tw.Close() //nolint:errcheck // the process ends
 	if _, _, err := tw.Do(plan.Writes()...); err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
-	return tw.Save(file, build) //nolint:wrapcheck // as above
+	return tw.Save(file, build)
 }
 
 // coverage prints a milestone's unrecorded operations and what the captures
@@ -149,19 +149,19 @@ func coverage(dirs []string, out io.Writer) error {
 	}
 	recorded, err := fidelity.RecordedCalls(".")
 	if err != nil {
-		return err //nolint:wrapcheck // already says what failed
+		return err
 	}
 	var planned []fidelity.Call
 	for _, d := range dirs {
 		c, err := fidelity.LoadCapture(d)
 		if err != nil {
-			return err //nolint:wrapcheck // already says what failed
+			return err
 		}
 		planned = append(planned, fidelity.CaptureCalls(c)...)
 	}
 	cov, err := fidelity.MilestoneCoverage(".", m, recorded, planned)
 	if err != nil {
-		return err //nolint:wrapcheck // already says what failed
+		return err
 	}
 	cov.WriteText(out)
 	if len(cov.Gaps()) > 0 {
@@ -242,7 +242,7 @@ func diff(ctx context.Context, args []string, out io.Writer) error {
 	}
 	rep, err := fidelity.Run(ctx, ".")
 	if err != nil {
-		return err //nolint:wrapcheck // already says what failed
+		return err
 	}
 	for _, sc := range rep.Scenarios {
 		if args[0] != "all" && sc.Scenario.Name != args[0] { //nolint:gosec // G602: len(args) checked above

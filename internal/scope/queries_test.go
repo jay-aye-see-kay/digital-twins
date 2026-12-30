@@ -36,7 +36,7 @@ func TestFieldQueriesAreValid(t *testing.T) {
 	t.Run("checks capture documents", func(t *testing.T) {
 		t.Parallel()
 		for _, name := range []string{"checks.graphql", "check-create-refusal.graphql"} {
-			raw, err := os.ReadFile(filepath.Join(root, "scripts", "capture", name)) //nolint:gosec // G304: name comes only from the fixed capture document list above
+			raw, err := os.ReadFile(filepath.Join(root, "scripts", "capture", name))
 			if err != nil {
 				t.Fatal(err)
 			}

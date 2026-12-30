@@ -109,19 +109,6 @@ func container(name string) pkgdomain.Name {
 	return pkgdomain.Name{Kind: pkgdomain.Container, Owner: "acme", Name: name}
 }
 
-func TestEveryPackageWriteTypeIsHandled(t *testing.T) {
-	t.Parallel()
-	payloads := pkgdomain.Payloads()
-	want := make([]write.Type, 0, len(payloads))
-	for _, p := range payloads {
-		want = append(want, p.WriteType())
-	}
-	slices.Sort(want)
-	if got := pkgdb.HandledTypes(); !slices.Equal(got, want) {
-		t.Errorf("handles %v, want %v", got, want)
-	}
-}
-
 // TestStory is the card's: a tagged image, an index and a moved tag, as each
 // write leaves them.
 func TestStory(t *testing.T) {

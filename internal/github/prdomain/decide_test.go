@@ -127,7 +127,7 @@ func everyWay(required int, votes []prdomain.Vote) string {
 
 // What the last push and code owners ask, in GitHub's docs' words and the
 // twin's readings of them (docs/domain-branch-protection.md#what-a-rule-does-to-a-merge).
-func TestDecideOwnersAndLastPush(t *testing.T) { //nolint:funlen // one table
+func TestDecideOwnersAndLastPush(t *testing.T) {
 	t.Parallel()
 	const alice, bob, carol, crew = 1, 2, 3, 9
 	owner := func(ids ...int64) prdomain.OwnedFile {

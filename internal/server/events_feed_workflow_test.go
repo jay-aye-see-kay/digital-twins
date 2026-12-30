@@ -198,7 +198,7 @@ func openIssue(t *testing.T, f *fixture, user, repo string) (number any) {
 }
 
 // TestEventsFeeds: which feed has what, by who asks.
-func TestEventsFeeds(t *testing.T) { //nolint:funlen // one world, step by step
+func TestEventsFeeds(t *testing.T) {
 	t.Parallel()
 	f := newFeeds(t)
 	star(t, f, world.Alice, world.RepoAPI)
@@ -400,7 +400,7 @@ func TestEventsFeedLeavesOut(t *testing.T) {
 func checkFeedSchemas(t *testing.T, poller *feedPoller) {
 	t.Helper()
 	for _, version := range []string{"2022-11-28", "2026-03-10"} {
-		data, err := os.ReadFile("../../specs/github/api.github.com." + version + ".json") //nolint:gosec // G304: a fixed path under specs/github
+		data, err := os.ReadFile("../../specs/github/api.github.com." + version + ".json")
 		if err != nil {
 			t.Skipf("the pinned description isn't here (run specs/github/refresh.sh): %v", err)
 		}

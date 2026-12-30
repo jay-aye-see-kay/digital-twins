@@ -121,7 +121,7 @@ func (f *registryOf) uploaded() string {
 		if err == nil {
 			data, err = blob.In(db).Bytes(r)
 		}
-		return err //nolint:wrapcheck // for the test to see
+		return err
 	}); err != nil {
 		f.t.Fatal(err)
 	}

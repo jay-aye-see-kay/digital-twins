@@ -31,7 +31,7 @@ jobs:
 // auto-merge merges, the head is deleted, a runner rule runs what the merge started, and a webhook
 // is told of it all, in order. Offline and believed, not a recording; each rule's own test has its
 // source.
-func TestPushToMerge(t *testing.T) { //nolint:funlen // one change, step by step
+func TestPushToMerge(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	h := newOrgHooks(t, newHookApp(t), `"push","workflow_job","pull_request"`)
@@ -60,7 +60,7 @@ func TestPushToMerge(t *testing.T) { //nolint:funlen // one change, step by step
 		if args[0] == "push" {
 			args = slices.Insert(args, 1, strings.Replace(h.f.srv.URL, "://", "://x-access-token:"+world.Token(as)+"@", 1)+"/"+world.RepoLedger+".git")
 		}
-		cmd := exec.CommandContext(t.Context(), "git", args...) //nolint:gosec // the test's own git
+		cmd := exec.CommandContext(t.Context(), "git", args...)
 		cmd.Dir, cmd.Env = dir, append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "HOME="+dir)
 		out, err := cmd.CombinedOutput()
 		return string(out), err

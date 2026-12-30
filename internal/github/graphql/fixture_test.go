@@ -88,7 +88,7 @@ func seeded(limits *ratelimit.Limiter, from *twin.Image) (*twintest.Twin, http.H
 var sharedBase = sync.OnceValues(func() (*fixture, error) { //nolint:gochecknoglobals // one immutable world a package, built once
 	base, err := twintest.World()
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	tw, h, err := seeded(ratelimit.New(ratelimit.Raised(1<<30)...), base)
 	return &fixture{tw: tw, h: h}, err

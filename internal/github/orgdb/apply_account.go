@@ -1,10 +1,6 @@
 package orgdb
 
 import (
-	"context"
-	"database/sql"
-	"encoding/json"
-	"fmt"
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
@@ -19,72 +15,53 @@ import (
 // plans.
 func accountFeature() feature {
 	return feature{
-		Name:   "accounts",
-		Tables: slices.Concat(accountTables(), orgTables()),
-		Writes: map[write.Type]statedb.Change{
-			orgdomain.TypeUserCreated:        statedb.Checked(checkUserCreated, applyUserCreated),
-			orgdomain.TypeUserProfileChanged: statedb.Checked(checkUserProfileChanged, applyUserProfileChanged),
-			orgdomain.TypeUserTwoFactorSet:   statedb.Checked(checkUserTwoFactorSet, applyUserTwoFactorSet),
-			orgdomain.TypeUserFlagged:        statedb.Checked(checkUserFlagged, applyUserFlagged),
-			orgdomain.TypeOrgCreated:         statedb.Checked(checkOrgCreated, applyOrgCreated),
-			orgdomain.TypeOrgProfileChanged:  statedb.Checked(checkOrgProfileChanged, applyOrgProfileChanged),
-			orgdomain.TypeOrgSettingChanged:  statedb.Checked(checkOrgSettingChanged, applyOrgSettingChanged),
-			orgdomain.TypeOrgPlanSet:         statedb.Checked(checkOrgPlanSet, applyOrgPlanSet),
+		tables: slices.Concat(accountTables(), orgTables()),
+		writes: []change{
+			{statedb.Checked(checkUserCreated, applyUserCreated), none("creation sets it")},
+			{statedb.Checked(checkUserProfileChanged, applyUserProfileChanged), on("the user", "domain.md Actor",
+				func(p orgdomain.UserProfileChanged) bump { return actorBump(p.Login) })},
+			{statedb.Checked(checkUserTwoFactorSet, applyUserTwoFactorSet), none("security settings, not the profile (believed)")},
+			{statedb.Checked(checkUserFlagged, applyUserFlagged), none("GitHub's decision about the account, not its profile (believed)")},
+			{statedb.Checked(checkOrgCreated, applyOrgCreated), none("creation sets it")},
+			{statedb.Checked(checkOrgProfileChanged, applyOrgProfileChanged), on("the organisation", "domain.md Organisation: profile changed",
+				func(p orgdomain.OrgProfileChanged) bump { return actorBump(p.Org) })},
+			{statedb.Checked(checkOrgSettingChanged, applyOrgSettingChanged), on("the organisation", "domain.md Organisation: setting changed",
+				func(p orgdomain.OrgSettingChanged) bump { return actorBump(p.Org) })},
+			{statedb.Checked(checkOrgPlanSet, applyOrgPlanSet), none("billing, not the profile; the harness sets it")},
 		},
-		Bumps: accountBumpRules(),
-	}
-}
-
-func accountBumpRules() map[write.Type]rule {
-	return map[write.Type]rule{
-		orgdomain.TypeUserCreated: none("creation sets it"),
-		orgdomain.TypeUserProfileChanged: on("the user", "domain.md Actor",
-			func(p orgdomain.UserProfileChanged) bump { return actorBump(p.Login) }),
-		orgdomain.TypeUserTwoFactorSet: none("security settings, not the profile (believed)"),
-		orgdomain.TypeUserFlagged:      none("GitHub's decision about the account, not its profile (believed)"),
-		orgdomain.TypeOrgCreated:       none("creation sets it"),
-		orgdomain.TypeOrgProfileChanged: on("the organisation", "domain.md Organisation: profile changed",
-			func(p orgdomain.OrgProfileChanged) bump { return actorBump(p.Org) }),
-		orgdomain.TypeOrgSettingChanged: on("the organisation", "domain.md Organisation: setting changed",
-			func(p orgdomain.OrgSettingChanged) bump { return actorBump(p.Org) }),
-		orgdomain.TypeOrgPlanSet: none("billing, not the profile; the harness sets it"),
 	}
 }
 
 const insertActor = `INSERT INTO actors (id, kind, login, login_key, name, description, email, location, created_at, updated_at)
 	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-func applyUserCreated(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.UserCreated) error {
+func applyUserCreated(tx statedb.Tx, w write.Write, p orgdomain.UserCreated) {
 	// A user's bio is their description.
-	if err := execOne(ctx, tx, insertActor, w.Seq, "User", p.Login, key(p.Login), null(p.Name), null(p.Bio), null(p.Email), nil, ts(w), ts(w)); err != nil {
-		return err
-	}
+	tx.Exec(insertActor, w.Seq, "User", p.Login, key(p.Login), null(p.Name), null(p.Bio), null(p.Email), nil, ts(w), ts(w))
 	if p.TimeZone == "" {
-		return nil
+		return
 	}
-	return execOne(ctx, tx, `UPDATE actors SET time_zone = ? WHERE id = ?`, p.TimeZone, w.Seq)
+	tx.Exec(`UPDATE actors SET time_zone = ? WHERE id = ?`, p.TimeZone, w.Seq)
 }
 
-func applyUserProfileChanged(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.UserProfileChanged) error {
+func applyUserProfileChanged(tx statedb.Tx, _ write.Write, p orgdomain.UserProfileChanged) {
 	setName, name := optStr(p.Name)
 	setEmail, email := optStr(p.Email)
 	setBio, bio := optStr(p.Bio)
 	setLoc, loc := optStr(p.Location)
 	setZone, zone := optStr(p.TimeZone)
-	if err := execOne(ctx, tx, `UPDATE actors SET
+	tx.Exec(`UPDATE actors SET
 			name = CASE WHEN ? THEN ? ELSE name END,
 			email = CASE WHEN ? THEN ? ELSE email END,
 			description = CASE WHEN ? THEN ? ELSE description END,
 			location = CASE WHEN ? THEN ? ELSE location END,
 			time_zone = CASE WHEN ? THEN ? ELSE time_zone END
-		WHERE login_key = ?`, setName, name, setEmail, email, setBio, bio, setLoc, loc, setZone, zone, key(p.Login)); err != nil {
-		return err
-	}
-	return applyProfile(ctx, tx, p)
+		WHERE login_key = ?`, setName, name, setEmail, email, setBio, bio, setLoc, loc, setZone, zone, key(p.Login))
+	applyProfile(tx, p)
 }
 
-func applyUserTwoFactorSet(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.UserTwoFactorSet) error {
-	return execOne(ctx, tx, `INSERT INTO two_factor (user_id, method)
+func applyUserTwoFactorSet(tx statedb.Tx, _ write.Write, p orgdomain.UserTwoFactorSet) {
+	tx.Exec(`INSERT INTO two_factor (user_id, method)
 		SELECT id, ? FROM actors WHERE login_key = ? AND kind = 'User'
 		ON CONFLICT (user_id) DO UPDATE SET method = excluded.method`, string(p.Method), key(p.Login))
 }
@@ -92,45 +69,37 @@ func applyUserTwoFactorSet(ctx context.Context, tx statedb.Tx, _ write.Write, p 
 // applyUserFlagged records the flag for search, which hides a flagged
 // account and refuses its repository searches; it can't accept an invitation
 // (orgdomain.UserFlagged).
-func applyUserFlagged(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.UserFlagged) error {
+func applyUserFlagged(tx statedb.Tx, _ write.Write, p orgdomain.UserFlagged) {
 	if p.Lifted {
-		return exec(ctx, tx, `DELETE FROM flagged WHERE user_id = (SELECT id FROM actors WHERE login_key = ?)`, key(p.Login))
+		tx.ExecAll(`DELETE FROM flagged WHERE user_id = (SELECT id FROM actors WHERE login_key = ?)`, key(p.Login))
+		return
 	}
-	return exec(ctx, tx, `INSERT INTO flagged (user_id)
+	tx.ExecAll(`INSERT INTO flagged (user_id)
 		SELECT id FROM actors WHERE login_key = ? AND kind = 'User'
 		ON CONFLICT (user_id) DO NOTHING`, key(p.Login))
 }
 
-func applyOrgCreated(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.OrgCreated) error {
-	if err := exec(ctx, tx, insertActor, w.Seq, "Organization", p.Login, key(p.Login),
-		null(p.Name), p.Description, null(p.Email), null(p.Location), ts(w), ts(w)); err != nil {
-		return err
-	}
-	settings, err := settingsJSON(orgdomain.DefaultSettings())
-	if err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `INSERT INTO orgs (actor_id, settings) VALUES (?, ?)`, w.Seq, settings); err != nil {
-		return err
-	}
-	if err := insertDefaultIssueTypes(ctx, tx, w); err != nil { // card 090
-		return err
-	}
+func applyOrgCreated(tx statedb.Tx, w write.Write, p orgdomain.OrgCreated) {
+	tx.ExecAll(insertActor, w.Seq, "Organization", p.Login, key(p.Login),
+		null(p.Name), p.Description, null(p.Email), null(p.Location), ts(w), ts(w))
+	settings := settingsJSON(orgdomain.DefaultSettings())
+	tx.ExecAll(`INSERT INTO orgs (actor_id, settings) VALUES (?, ?)`, w.Seq, settings)
+	insertDefaultIssueTypes(tx, w) // card 090
 	// The creator becomes the first owner; an organisation the harness
 	// records has none (orgdomain.OrgCreated).
 	if w.Actor == orgdomain.HarnessActor {
-		return nil
+		return
 	}
-	return execOne(ctx, tx, `INSERT INTO memberships (org_id, user_id, role, state, public)
+	tx.Exec(`INSERT INTO memberships (org_id, user_id, role, state, public)
 		VALUES (?, (SELECT id FROM actors WHERE login_key = ?), 'admin', 'active', 0)`, w.Seq, key(w.Actor))
 }
 
-func applyOrgProfileChanged(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.OrgProfileChanged) error {
+func applyOrgProfileChanged(tx statedb.Tx, _ write.Write, p orgdomain.OrgProfileChanged) {
 	setName, name := optStr(p.Name)
 	setDesc, desc := optStr(p.Description)
 	setEmail, email := optStr(p.Email)
 	setLoc, loc := optStr(p.Location)
-	return execOne(ctx, tx, `UPDATE actors SET
+	tx.Exec(`UPDATE actors SET
 			name = CASE WHEN ? THEN ? ELSE name END,
 			description = CASE WHEN ? THEN ? ELSE description END,
 			email = CASE WHEN ? THEN ? ELSE email END,
@@ -138,36 +107,20 @@ func applyOrgProfileChanged(ctx context.Context, tx statedb.Tx, _ write.Write, p
 		WHERE login_key = ?`, setName, name, setDesc, desc, setEmail, email, setLoc, loc, key(p.Org))
 }
 
-func applyOrgSettingChanged(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.OrgSettingChanged) error {
-	return changeJSON(ctx, tx, `orgs`, `actor_id = (SELECT id FROM actors WHERE login_key = ?)`, key(p.Org), p.Change)
+func applyOrgSettingChanged(tx statedb.Tx, _ write.Write, p orgdomain.OrgSettingChanged) {
+	changeJSON(tx, `orgs`, `actor_id = (SELECT id FROM actors WHERE login_key = ?)`, key(p.Org), p.Change)
 }
 
 // changeJSON applies change to the settings JSON of the one row of table
 // where cond holds.
-func changeJSON[S any](ctx context.Context, tx statedb.Tx, table, cond string, arg any, change func(*S)) error {
-	rows, err := queryAll(ctx, tx, func(r *sql.Rows) (string, error) {
-		var s string
-		return s, scanErr(r.Scan(&s))
-	}, `SELECT settings FROM `+table+` WHERE `+cond, arg)
-	if err != nil {
-		return err
-	}
-	if len(rows) != 1 {
-		return fmt.Errorf("%w: expected to change 1 row, changed %d rows", statedb.ErrFault, len(rows))
-	}
+func changeJSON[S any](tx statedb.Tx, table, cond string, arg any, change func(*S)) {
 	var s S
-	if err := json.Unmarshal([]byte(rows[0]), &s); err != nil {
-		return fmt.Errorf("%w: %s settings: %w", statedb.ErrDatabase, table, err)
-	}
+	tx.Row(`SELECT settings FROM `+table+` WHERE `+cond, []any{arg}, statedb.ScanJSON(&s))
 	change(&s)
-	out, err := json.Marshal(s)
-	if err != nil {
-		return fmt.Errorf("%w: %s settings: %w", statedb.ErrDatabase, table, err)
-	}
-	return execOne(ctx, tx, `UPDATE `+table+` SET settings = ? WHERE `+cond, string(out), arg)
+	tx.Exec(`UPDATE `+table+` SET settings = ? WHERE `+cond, settingsJSON(s), arg)
 }
 
-func applyOrgPlanSet(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.OrgPlanSet) error {
-	return execOne(ctx, tx, `UPDATE orgs SET plan_name = ?, plan_space = ?, plan_private_repos = ?, plan_seats = ?
+func applyOrgPlanSet(tx statedb.Tx, _ write.Write, p orgdomain.OrgPlanSet) {
+	tx.Exec(`UPDATE orgs SET plan_name = ?, plan_space = ?, plan_private_repos = ?, plan_seats = ?
 		WHERE actor_id = (SELECT id FROM actors WHERE login_key = ?)`, p.Name, p.Space, p.PrivateRepos, p.Seats, key(p.Org))
 }

@@ -1,8 +1,6 @@
 package prdb
 
 import (
-	"context"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
@@ -16,29 +14,22 @@ import (
 // nothing, by either (everywhere), after each write of every story and of random worlds, and
 // has each cell of the table seen to be right.
 
-type everywhereKey struct{}
-
-// everywhere is whether the systems are to skip nothing (systems).
-func everywhere(ctx context.Context) bool { return ctx.Value(everywhereKey{}) != nil }
-
 // reportedOn is the commit whose checks a write changes, and false for a write that
 // reports on none, or on one that isn't known any more.
-func reportedOn(ctx context.Context, tx statedb.Tx, w write.Write) (sha string, ok bool, err error) {
+func reportedOn(tx statedb.Tx, w write.Write) (sha string, ok bool) {
 	switch p := w.Payload.(type) {
 	case prdomain.StatusPosted:
-		return p.SHA, true, nil
+		return p.SHA, true
 	case prdomain.CheckRunCreated:
-		return p.HeadSHA, true, nil
+		return p.HeadSHA, true
 	case prdomain.CheckRunUpdated:
-		sha, err = one[string](ctx, tx, `SELECT head_sha FROM check_runs WHERE id = ?`, p.Run)
-		return sha, true, err
+		return statedb.One[string](tx.DB, `SELECT head_sha FROM check_runs WHERE id = ?`, p.Run), true
 	case prdomain.WorkflowRunRequested:
-		return p.SHA, true, nil
+		return p.SHA, true
 	case prdomain.WorkflowRunRerequested:
-		sha, err = one[string](ctx, tx, `SELECT s.head_sha FROM workflow_runs w JOIN check_suites s ON s.id = w.suite_id WHERE w.run_id = ?`, p.Run)
-		return sha, true, err
+		return statedb.One[string](tx.DB, `SELECT s.head_sha FROM workflow_runs w JOIN check_suites s ON s.id = w.suite_id WHERE w.run_id = ?`, p.Run), true
 	}
-	return "", false, nil
+	return "", false
 }
 
 // gatePulls are the open pull requests whose gate a write in gateScope can change, as SQL
@@ -51,56 +42,52 @@ type gatePulls struct {
 
 // gatePullsOf says which they are. For those into a branch that moved, it writes the one
 // verdict that the move can have changed.
-func gatePullsOf(ctx context.Context, tx statedb.Tx, w write.Write, repo int64) (gatePulls, error) {
-	all := gatePulls{where: `(repo_id = ?2 OR head_repo_id = ?2)`, args: []any{repo}}
-	if sha, ok, err := reportedOn(ctx, tx, w); err != nil || ok {
+func gatePullsOf(tx statedb.Tx, w write.Write, repo int64) gatePulls {
+	if sha, ok := reportedOn(tx, w); ok {
 		return gatePulls{where: `id IN (SELECT id FROM pulls WHERE repo_id = ?2 AND head_sha = ?3
-			UNION ALL SELECT id FROM pulls WHERE repo_id = ?2 AND before_head_sha = ?3)`, args: []any{repo, sha}}, err
+			UNION ALL SELECT id FROM pulls WHERE repo_id = ?2 AND before_head_sha = ?3)`, args: []any{repo, sha}}
 	}
 	switch p := w.Payload.(type) {
 	case prdomain.PROpened:
-		return gatePulls{where: `id = ?2`, args: []any{w.Seq}}, nil
+		return gatePulls{where: `id = ?2`, args: []any{w.Seq}}
 	case prdomain.PRReopened, prdomain.PREdited, prdomain.ReviewSubmitted, prdomain.ReviewCommentDeleted, prdomain.ReviewThreadResolved, prdomain.ReviewThreadUnresolved:
 		_, number := p.(prdomain.IssueEvent).Issue() //nolint:forcetypeassert // each case is an IssueEvent (issue_event.go)
-		return gatePulls{where: `repo_id = ?2 AND number = ?3`, args: []any{repo, number}}, nil
+		return gatePulls{where: `repo_id = ?2 AND number = ?3`, args: []any{repo, number}}
 	}
-	branch, ok, err := landedOn(ctx, tx, w, repo)
+	branch, ok := landedOn(tx, w, repo)
 	if ok {
 		// One whose base alone moved keeps its head and what is said of it, but where its
 		// commits, which the base may have taken in, are asked for signatures.
-		if err := exec(ctx, tx, `UPDATE pulls SET checks_behind = base_in_head IS 0 AND `+strictChecksRule("pulls", "base_branch")+`
-			WHERE repo_id = ? AND base_branch = ? AND `+pullIsOpen, repo, branch); err != nil {
-			return all, err
-		}
+		tx.ExecAll(`UPDATE pulls SET checks_behind = base_in_head IS 0 AND `+strictChecksRule("pulls", "base_branch")+`
+			WHERE repo_id = ? AND base_branch = ? AND `+pullIsOpen, repo, branch)
 		return gatePulls{
 			where: `id IN (SELECT id FROM pulls WHERE head_repo_id = ?2 AND head_branch = ?3
 				UNION ALL SELECT id FROM pulls WHERE repo_id = ?2 AND base_branch = ?3
 					AND EXISTS (SELECT 1 FROM branch_layers l WHERE l.repo_id = ?2 AND l.branch = ?3 AND l.signatures = 1))`,
 			args: []any{repo, branch},
-		}, nil
+		}
 	}
-	return all, err
+	return gatePulls{where: `(repo_id = ?2 OR head_repo_id = ?2)`, args: []any{repo}}
 }
 
 // landedOn is the branch that a push, or what lands as one, moved.
-func landedOn(ctx context.Context, tx statedb.Tx, w write.Write, repo int64) (branch string, ok bool, err error) {
+func landedOn(tx statedb.Tx, w write.Write, repo int64) (branch string, ok bool) {
 	switch p := w.Payload.(type) {
 	case prdomain.BranchMove:
 		_, branch, ok = prdomain.MovedBranchOf(p)
-		return branch, ok, nil
+		return branch, ok
 	case prdomain.MergeGroupMerged:
-		return p.Branch, true, nil
+		return p.Branch, true
 	case prdomain.PRMerged:
-		branch, err = one[string](ctx, tx, `SELECT base_branch FROM pulls WHERE repo_id = ? AND number = ?`, repo, p.Number)
-		return branch, err == nil, err
+		return statedb.One[string](tx.DB, `SELECT base_branch FROM pulls WHERE repo_id = ? AND number = ?`, repo, p.Number), true
 	}
-	return "", false, nil
+	return "", false
 }
 
 // countedIssues are the issues of the repository in ?1 whose comments and reviews a write
 // can have changed the number of, as SQL on their number: the one it is about, if any.
-func countedIssues(ctx context.Context, w write.Write) (where string, args []any) {
-	if everywhere(ctx) {
+func countedIssues(w write.Write, everywhere bool) (where string, args []any) {
+	if everywhere {
 		return ``, nil
 	}
 	switch p := w.Payload.(type) {

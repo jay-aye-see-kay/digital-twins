@@ -34,7 +34,7 @@ func (r *Reader) QueueStates(ctx context.Context, repo string) ([]QueueState, er
 			enqueued string
 			group    groupColumns
 		)
-		if err := scanErr(rows.Scan(&x.PullID, &x.Number, &x.Base, &enqueued, &group.commit, &group.parent, &group.built, &group.timedOut)); err != nil {
+		if err := rows.Scan(&x.PullID, &x.Number, &x.Base, &enqueued, &group.commit, &group.parent, &group.built, &group.timedOut); err != nil {
 			return x, err
 		}
 		err := readQueued(&entry, enqueued, group)
@@ -61,7 +61,7 @@ func (r *Reader) QueueRemovals(ctx context.Context, seq int64) ([]QueueRemoval, 
 	}
 	return queryAll(ctx, db, func(rows *sql.Rows) (QueueRemoval, error) {
 		var x QueueRemoval
-		return x, scanErr(rows.Scan(&x.PullID, &x.RepoID, &x.Number, &x.Reason))
+		return x, rows.Scan(&x.PullID, &x.RepoID, &x.Number, &x.Reason)
 	}, `SELECT p.id, p.repo_id, p.number, e.state_reason
 		FROM issue_events e JOIN issues i ON i.id = e.issue_id JOIN pulls p ON p.id = i.pull_id
 		WHERE e.seq = ? AND e.kind = ? ORDER BY e.id`, seq, evRemovedFromQueue)

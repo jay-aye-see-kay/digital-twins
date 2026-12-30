@@ -22,13 +22,6 @@ const (
 // it (Subject.valid): a commit comment is on no issue, and has its own two.
 const OnCommitComment Subject = "commit_comment"
 
-func commitCommentPayloads() []write.Payload {
-	return []write.Payload{
-		CommitCommentPosted{}, CommitCommentEdited{}, CommitCommentDeleted{},
-		CommitCommentReactionAdded{}, CommitCommentReactionRemoved{},
-	}
-}
-
 // CommitCommentPosted is someone who can read a repository commenting on one
 // of its commits, as a whole: the comment's database ID is the write's
 // sequence. A comment on a file or on a line of the commit's diff (REST's

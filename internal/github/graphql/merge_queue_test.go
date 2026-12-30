@@ -94,7 +94,7 @@ func (f *fixture) enqueued(login string, number int) {
 
 // TestMergeQueueGraphQL: two are queued and a third waits for its group, as every
 // reader sees; the front one is taken out and the next are built without it.
-func TestMergeQueueGraphQL(t *testing.T) { //nolint:funlen // one queue, step by step
+func TestMergeQueueGraphQL(t *testing.T) {
 	t.Parallel()
 	f := lineWorld(t)
 	const read = `{ repository(owner: "acme", name: "api") { mergeQueue { id url resourcePath repository { nameWithOwner }
@@ -258,7 +258,7 @@ func TestMergeQueueWithoutChecksGraphQL(t *testing.T) {
 
 // TestMergeQueueRefusalsGraphQL: in GitHub's words where someone has quoted them, by
 // name with its open question where nobody has, and with nothing written.
-func TestMergeQueueRefusalsGraphQL(t *testing.T) { //nolint:funlen // one refusal after another, in one world
+func TestMergeQueueRefusalsGraphQL(t *testing.T) {
 	t.Parallel()
 	f := lineWorld(t)
 	f.enqueued(bobTok, 1)
@@ -317,7 +317,7 @@ const queueTimeline = `{ repository(owner: "acme", name: "api") { pullRequest(nu
 
 // TestMergeQueueTimelineGraphQL: each way out has its reason, and what no source tells
 // is not implemented, by name.
-func TestMergeQueueTimelineGraphQL(t *testing.T) { //nolint:funlen // one queue, exit by exit
+func TestMergeQueueTimelineGraphQL(t *testing.T) {
 	t.Parallel()
 	f := lineWorld(t)
 	items := func(number int, both, removed string) reply {

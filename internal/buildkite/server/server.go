@@ -24,7 +24,7 @@ func New(t *twin.Twin, apiURL string) (http.Handler, error) {
 		Blobs: t.Blobs(), Links: t.Links(), URL: apiURL,
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	held := origin.Origin{Twin: t, Fail: func(w http.ResponseWriter, message string) {
 		control.WriteJSON(w, http.StatusInternalServerError, map[string]string{"message": message})

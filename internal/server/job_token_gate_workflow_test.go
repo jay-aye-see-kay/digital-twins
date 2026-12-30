@@ -129,7 +129,7 @@ const verifyIs = `Required status check "verify" is `
 // check run doesn't count toward the requirement", and "commit statuses aren't part of a check
 // suite". Offline, not a recording.
 // https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks
-func TestTokenChecksOfAnOlderRun(t *testing.T) { //nolint:funlen // a table
+func TestTokenChecksOfAnOlderRun(t *testing.T) {
 	t.Parallel()
 	const pull = "pull_request"
 	for _, c := range []struct {

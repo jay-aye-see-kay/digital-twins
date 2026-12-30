@@ -67,10 +67,6 @@ func (repairCalledOff) WriteType() write.Type { return "repair_called_off" }
 func (shopShut) WriteType() write.Type        { return "shop_shut" }
 func (shopOpened) WriteType() write.Type      { return "shop_opened" }
 
-func repairPayloads() []write.Payload {
-	return []write.Payload{repairAsked{}, repairBegun{}, repairEnded{}, repairCalledOff{}, shopShut{}, shopOpened{}}
-}
-
 // fix is the toy's outcome, which the engine never reads.
 type fix struct {
 	Verdict string `json:"verdict"`
@@ -90,12 +86,37 @@ func checkFix(_ statedb.DB, r runners.Rule[fix]) error {
 // repairs is the module.
 func repairs() statedb.Module {
 	return statedb.Module{
-		Name: "repairs", Payloads: repairPayloads(), Check: checkRepair, Apply: applyRepair,
+		Name: "repairs",
 		Schema: []string{
 			`CREATE TABLE repairs (id INTEGER PRIMARY KEY, asked TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'waiting') STRICT`, // or begun, or how it ended
 			`CREATE TABLE owed (id INTEGER PRIMARY KEY, asked TEXT NOT NULL) STRICT`,                                           // repairs that an end calls for
 			`CREATE TABLE shop (shut INTEGER NOT NULL) STRICT`,
 			`INSERT INTO shop VALUES (0)`,
+		},
+		Writes: []statedb.Change{
+			statedb.Checked(nil, applyRepairAsked),
+			statedb.Checked(func(db statedb.DB, _ write.Write, p repairBegun) error {
+				if isShut(db) {
+					return fmt.Errorf("%w: the shop is shut", write.ErrNotAllowed)
+				}
+				return repairIs(db, p.Repair, "waiting")
+			}, func(tx statedb.Tx, w write.Write, p repairBegun) {
+				setRepair(tx, p.Repair, "begun")
+				runners.Start(tx, w.At, repairID(p.Repair))
+			}),
+			statedb.Checked(func(db statedb.DB, _ write.Write, p repairEnded) error { return repairIs(db, p.Repair, "begun") }, applyRepairEnded),
+			statedb.Checked(func(db statedb.DB, _ write.Write, p repairCalledOff) error {
+				return repairIs(db, p.Repair, "waiting", "begun")
+			}, func(tx statedb.Tx, w write.Write, p repairCalledOff) {
+				if _, state := repairOf(tx.DB, p.Repair); state == "begun" {
+					runners.Stop(tx, w.At, repairID(p.Repair))
+				} else {
+					setRepair(tx, p.Repair, "called off")
+					runners.Over(tx, repairID(p.Repair))
+				}
+			}),
+			statedb.Checked(nil, func(tx statedb.Tx, _ write.Write, _ shopShut) { tx.Exec(`UPDATE shop SET shut = 1`) }),
+			statedb.Checked(nil, func(tx statedb.Tx, _ write.Write, _ shopOpened) { tx.Exec(`UPDATE shop SET shut = 0`) }),
 		},
 		FollowUps: []statedb.FollowUp{owedRepairs}, Deadlines: []statedb.Deadline{ruled},
 	}
@@ -108,75 +129,41 @@ func repairOf(db statedb.DB, id int64) (asked repairAsked, state string) {
 	return asked, state
 }
 
-func checkRepair(db statedb.DB, w write.Write) error {
-	in := func(repair int64, states ...string) error {
-		if _, state := repairOf(db, repair); !slices.Contains(states, state) {
-			return fmt.Errorf("%w: repair %d is not %v", write.ErrReference, repair, states)
-		}
-		return nil
-	}
-	switch p := w.Payload.(type) {
-	case repairBegun:
-		if isShut(db) {
-			return fmt.Errorf("%w: the shop is shut", write.ErrNotAllowed)
-		}
-		return in(p.Repair, "waiting")
-	case repairEnded:
-		return in(p.Repair, "begun")
-	case repairCalledOff:
-		return in(p.Repair, "waiting", "begun")
+func repairIs(db statedb.DB, repair int64, states ...string) error {
+	if _, state := repairOf(db, repair); !slices.Contains(states, state) {
+		return fmt.Errorf("%w: repair %d is not %v", write.ErrReference, repair, states)
 	}
 	return nil
 }
 
+func setRepair(tx statedb.Tx, id int64, state string) {
+	tx.Exec(`UPDATE repairs SET state = ? WHERE id = ?`, state, id)
+}
+
 func repairID(seq int64) string { return strconv.FormatInt(seq, 10) }
 
-func applyRepair(tx statedb.Tx, w write.Write) error {
-	set := func(id int64, state string) { tx.Exec(`UPDATE repairs SET state = ? WHERE id = ?`, state, id) }
-	owe := func(p repairAsked) error {
-		asked, err := json.Marshal(p)
-		tx.Exec(`INSERT INTO owed (asked) VALUES (?)`, string(asked))
-		return err //nolint:wrapcheck // for the test to see
+func applyRepairAsked(tx statedb.Tx, w write.Write, p repairAsked) {
+	tx.ExecAll(`DELETE FROM owed WHERE id = ?`, p.For)
+	tx.Exec(`INSERT INTO repairs (id, asked) VALUES (?, ?)`, w.Seq, string(statedb.Must(json.Marshal(p))))
+	runners.Wait(tx, w.At, runners.Job{ID: repairID(w.Seq), Names: slices.DeleteFunc([]string{p.Door, p.Kind}, func(name string) bool { return name == "" }), Labels: p.Tools, Priority: p.Priority})
+}
+
+func applyRepairEnded(tx statedb.Tx, _ write.Write, p repairEnded) {
+	owe := func(p repairAsked) {
+		tx.Exec(`INSERT INTO owed (asked) VALUES (?)`, string(statedb.Must(json.Marshal(p))))
 	}
-	switch p := w.Payload.(type) {
-	case repairAsked:
-		tx.ExecAll(`DELETE FROM owed WHERE id = ?`, p.For)
-		asked, err := json.Marshal(p)
-		if err != nil {
-			return err //nolint:wrapcheck // for the test to see
-		}
-		tx.Exec(`INSERT INTO repairs (id, asked) VALUES (?, ?)`, w.Seq, string(asked))
-		runners.Wait(tx, w.At, runners.Job{ID: repairID(w.Seq), Names: slices.DeleteFunc([]string{p.Door, p.Kind}, func(name string) bool { return name == "" }), Labels: p.Tools, Priority: p.Priority})
-	case repairBegun:
-		set(p.Repair, "begun")
-		runners.Start(tx, w.At, repairID(p.Repair))
-	case repairEnded:
-		set(p.Repair, p.Verdict)
-		runners.Over(tx, repairID(p.Repair))
-		r, _ := repairOf(tx.DB, p.Repair)
-		if r.For = 0; p.Verdict == "broken" && r.Tries > 1 {
-			r.Tries--
-			return owe(r)
-		}
-		if p.Verdict == "fixed" {
-			for _, door := range r.Then {
-				if err := owe(repairAsked{Door: door, Kind: r.Kind, Tools: r.Tools}); err != nil {
-					return err
-				}
-			}
-		}
-	case repairCalledOff:
-		if _, state := repairOf(tx.DB, p.Repair); state == "begun" {
-			runners.Stop(tx, w.At, repairID(p.Repair))
-		} else {
-			set(p.Repair, "called off")
-			runners.Over(tx, repairID(p.Repair))
-		}
-	case shopShut, shopOpened:
-		_, shut := p.(shopShut)
-		tx.Exec(`UPDATE shop SET shut = ?`, shut)
+	setRepair(tx, p.Repair, p.Verdict)
+	runners.Over(tx, repairID(p.Repair))
+	r, _ := repairOf(tx.DB, p.Repair)
+	if r.For = 0; p.Verdict == "broken" && r.Tries > 1 {
+		r.Tries--
+		owe(r)
 	}
-	return nil
+	if p.Verdict == "fixed" {
+		for _, door := range r.Then {
+			owe(repairAsked{Door: door, Kind: r.Kind, Tools: r.Tools})
+		}
+	}
 }
 
 func owedRepairs(db statedb.DB, offer func(write.Draft) bool) {
@@ -271,7 +258,7 @@ func (w *workshop) api(held engine.Held, state *statedb.State) *http.ServeMux {
 		var done []write.Write
 		err := w.Exclusive(func() (err error) {
 			done, _, err = held.Do(write.Draft{Actor: "owner", Payload: repairAsked{Door: r.PathValue("door")}})
-			return err //nolint:wrapcheck // for the test to see
+			return err
 		})
 		if err != nil {
 			control.Fail(rw, err)
@@ -285,7 +272,7 @@ func (w *workshop) api(held engine.Held, state *statedb.State) *http.ServeMux {
 		err := w.Exclusive(func() error {
 			db, err := state.Read(ctx)
 			if err != nil {
-				return err //nolint:wrapcheck // for the test to see
+				return err
 			}
 			return db.QueryRowContext(ctx, `SELECT state FROM repairs WHERE id = ?`, r.PathValue("id")).Scan(&is)
 		})

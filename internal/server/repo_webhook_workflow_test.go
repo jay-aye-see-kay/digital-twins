@@ -59,7 +59,7 @@ func newRepoHooks(t *testing.T, app *hookApp, events string) *repoHooks {
 // recording:
 // https://docs.github.com/en/webhooks/using-webhooks/creating-webhooks
 // https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/redelivering-webhooks
-func TestRepositoryWebhook(t *testing.T) { //nolint:funlen // one life, step by step
+func TestRepositoryWebhook(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newRepoHooks(t, app, `"push","pull_request"`)
@@ -189,7 +189,7 @@ func (h *repoHooks) checkRepoPing(d deliveryJSON) {
 
 // TestRepositoryWebhookAudience: which of a repository's webhooks an event goes
 // to, in order, and what is withheld by name.
-func TestRepositoryWebhookAudience(t *testing.T) { //nolint:funlen // a table
+func TestRepositoryWebhookAudience(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newRepoHooks(t, app, `"*"`)

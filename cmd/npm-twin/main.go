@@ -60,7 +60,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.StringVar(&o.registryURL, "registry-url", env.Or("REGISTRY_URL", ""), "origin that the addresses of tarballs are rooted at; default the origin each request reached (env NPM_TWIN_REGISTRY_URL)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	if err := o.Parse(fs, args, env); err != nil {
-		return options{}, err //nolint:wrapcheck // ErrUsage, which says what
+		return options{}, err
 	}
 	return o, nil
 }
@@ -93,7 +93,7 @@ func (o options) from(cfg *twin.Config) (err error) {
 		end = told[len(told)-1].At
 	}
 	cfg.Clock, err = o.Clock(end)
-	return err //nolint:wrapcheck // ErrUsage, which says what
+	return err
 }
 
 // addresses are where the origins listen.
@@ -119,7 +119,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return command.World{Shell: t.Shell, Origins: []http.Handler{h.Registry, h.Downloads}}, nil
 	})
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	defer worlds.Close() //nolint:errcheck // shutting down; nothing to do about a failure
 	var lc net.ListenConfig
@@ -143,14 +143,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	at := addresses{registry.Addr().String(), downloads.Addr().String()}
 	s, err := worlds.Status()
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	_, _ = fmt.Fprintf(stderr, "npm-twin: version %s, registry listening on http://%s, downloads API on http://%s (clock %s, %d writes)\n",
 		engine.Version, at.registry, at.downloads, s.Clock, s.Seq)
 	if ready != nil {
 		ready(at)
 	}
-	return command.Serve(ctx, "npm-twin", []*command.Server{ //nolint:wrapcheck // it says what it did
+	return command.Serve(ctx, "npm-twin", []*command.Server{
 		{Listener: registry, Handler: worlds.Origin(0), Grace: grace},
 		{Listener: downloads, Handler: worlds.Origin(1), Grace: grace},
 	}, stderr, worlds.Failed())

@@ -42,7 +42,7 @@ func pullHeadRef(n int) string { return "refs/pull/" + strconv.Itoa(n) + "/head"
 func pullMerges(ctx context.Context, q statedb.Querier, repoID int64) (map[int]string, error) {
 	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (pullHead, error) {
 		var h pullHead
-		return h, scanErr(rows.Scan(&h.number, &h.sha))
+		return h, rows.Scan(&h.number, &h.sha)
 	}, `SELECT number, sha FROM (SELECT p.number AS number, `+shownMergeSHA+` AS sha
 		FROM pulls p JOIN issues i ON i.pull_id = p.id WHERE p.repo_id = ? AND i.state = 'open')
 		WHERE sha IS NOT NULL ORDER BY number`, repoID)
@@ -61,7 +61,7 @@ func pullMerges(ctx context.Context, q statedb.Querier, repoID int64) (map[int]s
 func pullHeads(ctx context.Context, q statedb.Querier, repoID int64) (map[int]string, error) {
 	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (pullHead, error) {
 		var h pullHead
-		return h, scanErr(rows.Scan(&h.number, &h.sha))
+		return h, rows.Scan(&h.number, &h.sha)
 	}, `SELECT number, COALESCE(frozen_head_sha, head_sha) FROM pulls
 		WHERE repo_id = ? AND COALESCE(frozen_head_sha, head_sha) IS NOT NULL ORDER BY number`, repoID)
 	if err != nil {
@@ -89,7 +89,7 @@ func testMergeCommits(ctx context.Context, q statedb.Querier, repoID int64, stor
 	}
 	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (row, error) {
 		var x row
-		return x, scanErr(rows.Scan(&x.sha, &x.an, &x.ae, &x.at, &x.cn, &x.ce, &x.base, &x.head))
+		return x, rows.Scan(&x.sha, &x.an, &x.ae, &x.at, &x.cn, &x.ce, &x.base, &x.head)
 	}, `SELECT sha, author_name, author_email, authored_at, committer_name, committer_email, base_sha, head_sha
 		FROM test_merges WHERE repo_id = ?1 AND `+where+` ORDER BY sha`, append([]any{repoID}, args...)...)
 	if err != nil {
@@ -154,10 +154,7 @@ func withPullRefs(ctx context.Context, q statedb.Querier, repoID int64, store *g
 				UNION ALL SELECT sha FROM test_merges WHERE repo_id = ?1 AND tree_sha BETWEEN ?2 AND ?3)`
 			args = []any{prefix, prefix + "g"} // which is after every hexadecimal digit
 		}
-		merges, err := testMergeCommits(ctx, q, repoID, parents, where, args...)
-		if err != nil {
-			panic(err) // the twin's own fault, as the write made each of them from these
-		}
+		merges := statedb.Must(testMergeCommits(ctx, q, repoID, parents, where, args...))
 		return merges
 	})
 	return nil

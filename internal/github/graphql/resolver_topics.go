@@ -151,7 +151,7 @@ const msgInvalidTopic = "must start with a lowercase letter or number, consist o
 // implemented.
 func (q queryResolver) Topic(ctx context.Context, name string) (*model.Topic, error) {
 	if !orgdomain.ValidTopic(name) {
-		return nil, nil //nolint:nilnil // an invalid name is null, with no error
+		return nil, nil
 	}
 	t, err := q.r.reader.Topic(ctx, name)
 	if errors.Is(err, orgdb.ErrNotFound) {

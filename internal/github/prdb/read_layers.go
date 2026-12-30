@@ -40,7 +40,7 @@ func (r *Reader) LayersFor(ctx context.Context, v Viewer, repo orgdb.Repo, branc
 func layersOf(ctx context.Context, q statedb.Querier, repo int64, defaultBranch, branch string) ([]prdomain.Layer, error) {
 	rules, err := queryAll(ctx, q, func(r *sql.Rows) (ruled, error) {
 		x := ruled{repo: repo}
-		return x, scanErr(r.Scan(&x.id, &x.pattern))
+		return x, r.Scan(&x.id, &x.pattern)
 	}, `SELECT id, pattern FROM branch_rules WHERE repo_id = ? ORDER BY id`, repo)
 	if err != nil {
 		return nil, err
@@ -93,7 +93,7 @@ func ruleActorOf(ctx context.Context, q statedb.Querier, login string, role orgd
 	if a.Teams, err = teamsOf(ctx, q, owner, key(login)); err != nil {
 		return a, err
 	}
-	owns, err := queryAll(ctx, q, scanOne[int64], `SELECT m.user_id FROM memberships m JOIN actors a ON a.id = m.user_id
+	owns, err := queryAll(ctx, q, statedb.Column[int64], `SELECT m.user_id FROM memberships m JOIN actors a ON a.id = m.user_id
 		WHERE m.org_id = ? AND a.login_key = ? AND m.state = 'active' AND m.role = 'admin'`, owner, key(login))
 	a.OrgOwner = len(owns) > 0
 	return a, err

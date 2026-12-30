@@ -100,7 +100,7 @@ func releases(ctx context.Context, args []string, out io.Writer, log *slog.Logge
 	defer stop()
 	got, err := release.Run(ctx, release.Settings{Registry: *registry, Token: os.Getenv(tokenEnv), Again: waiting(5 * time.Second), Log: log}, o)
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it was about
+		return err
 	}
 	_, _ = fmt.Fprintf(out, "%s@%s: published %t, moved %v, deprecated %v\n", got.Name, got.Version, got.Published, got.Tagged, got.Deprecated)
 	return nil
@@ -153,7 +153,7 @@ func report(ctx context.Context, args []string, out io.Writer, _ *slog.Logger) e
 	}
 	got, err := r.Read(ctx, names...)
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it was about
+		return err
 	}
 	for i, one := range got {
 		if i > 0 {

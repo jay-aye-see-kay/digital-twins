@@ -26,7 +26,7 @@ var _ FaultMatcher = (*Twin)(nil)
 // MatchFault counts a call against the fault rules in force and returns the
 // rule that faults it, if any (faults.Count). Only call it inside Exclusive,
 // once per request, the API's or a registry's, before the handler: the counts are in the order the twin
-// serialises requests, which is what makes a run replay exactly.
+// serialises requests, which is what makes the same script give the same answers.
 func (t *Twin) MatchFault(ctx context.Context, req faults.Request) (*faults.InForce, error) {
 	rules, err := t.faults.Rules(ctx)
 	if err != nil {
@@ -99,5 +99,5 @@ func (t *Twin) Faults(ctx context.Context) ([]FaultRule, error) {
 		}
 		return nil
 	})
-	return out, err //nolint:wrapcheck // it says what it is
+	return out, err
 }

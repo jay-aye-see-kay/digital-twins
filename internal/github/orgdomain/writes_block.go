@@ -13,10 +13,6 @@ const (
 	TypeUserUnblocked write.Type = "user_unblocked"
 )
 
-func blockPayloads() []write.Payload {
-	return []write.Payload{UserBlocked{}, UserUnblocked{}}
-}
-
 // ErrBlocked marks a refusal because of a block: wrapped beside
 // write.ErrInvalid, so an operation that maps ErrInvalid answers it, and
 // one that wants GitHub's own wording for a block can tell it apart with

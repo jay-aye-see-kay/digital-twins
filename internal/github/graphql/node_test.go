@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -201,7 +202,7 @@ func TestFieldsOutsideTheDomainAreNotImplemented(t *testing.T) {
 // convert.go must start reading the state instead.
 func TestNoSiteAdminOrArchiveCause(t *testing.T) {
 	t.Parallel()
-	for _, p := range orgdomain.Payloads() {
+	for _, p := range orgdb.Module().Payloads() {
 		typ := string(p.WriteType())
 		if strings.Contains(typ, "site_admin") || strings.Contains(typ, "org_archived") || strings.Contains(typ, "org_unarchived") {
 			t.Errorf("write %q can change isSiteAdmin or archivedAt: make them read the state (convert.go)", typ)

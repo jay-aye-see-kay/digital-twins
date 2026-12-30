@@ -194,7 +194,7 @@ func says(status int, body string) answer {
 func saysJSON(status int, v any) (answer, error) {
 	body, err := npmdoc.Encode(v)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	return says(status, string(body)), nil
 }

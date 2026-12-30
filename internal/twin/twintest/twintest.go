@@ -37,7 +37,7 @@ func keeping(cfg twin.Config, before []write.Write) (*Twin, error) {
 	cfg.Around = t.wrote.Around
 	var err error
 	if t.Twin, err = twin.New(cfg); err != nil {
-		return nil, err //nolint:wrapcheck // it is twin.New
+		return nil, err
 	}
 	return t, nil
 }
@@ -103,7 +103,7 @@ func Wrote(tb testing.TB, tw *Twin, write func()) []write.Write {
 }
 
 // Want is a write a write must write: its actor and payload. Its time is
-// the clock's now, which WantAppended checks separately.
+// the clock's now, which WantWrites checks separately.
 type Want struct {
 	Actor   string
 	Payload write.Payload

@@ -224,7 +224,7 @@ func (r *Reader) standing(ctx context.Context, v orgdb.Viewer, n pkgdomain.Name,
 		s := standing{exists: true}
 		var inherited, linked bool
 		if err := rows.Scan(&s.role, &inherited, &s.undecided, &s.deleted, &linked); err != nil {
-			return s, err //nolint:wrapcheck // QueryAll wraps it
+			return s, err
 		}
 		switch g := orgdb.CredentialFrom(ctx).Installation; {
 		case g == nil:
@@ -264,7 +264,7 @@ func (r *Reader) mayCreate(ctx context.Context, c orgdb.Credential, n pkgdomain.
 	if errors.Is(err, write.ErrNotAllowed) {
 		return notFound(n)
 	}
-	return err //nolint:wrapcheck // the rule's own, or it says what failed
+	return err
 }
 
 // mayRead is whether a read as the viewer may look at packages at all: a token

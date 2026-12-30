@@ -89,7 +89,7 @@ func repoWords(body map[string]any) map[string]any {
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#repository
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#create
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#fork
-func TestRepositoryEventWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
+func TestRepositoryEventWebhooks(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newRepoLife(t, app.srv.URL)
@@ -108,7 +108,7 @@ func TestRepositoryEventWebhooks(t *testing.T) { //nolint:funlen // one life, st
 			h.rest(world.Owner, post, freshAPI+"/git/refs", fmt.Sprintf(`{"ref":%q,"sha":%q}`, name, sha))
 		}
 	}
-	// A delivery is of its event's moment, and REST is read once the write is answered, which a
+	// A delivery is of its write's moment, and REST is read once the write is answered, which a
 	// repository's set-up puts later.
 	h.f.tell(write.By("twin", consistency.ConsistencySet{RepoSetupDelay: new(0)}))
 	var all []string

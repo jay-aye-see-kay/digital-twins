@@ -1,13 +1,10 @@
-// Package statedb is a twin's state: one SQLite database, which every read and every
-// check asks, and the modules that change it.
+// Package statedb is a twin's state: one SQLite database, which every read and every check asks,
+// and the modules that change it (docs/state.md). It knows no service. The engine
+// (internal/engine) gives a write its time and its number, and asks the questions; nothing else
+// writes to the database.
 //
-// It knows no service. A Module is one domain: its tables, the writes it knows, what
-// refuses each and what each does, what is derived after any of them, and what the state
-// then calls for by itself. The engine (internal/engine) gives a write its time and its
-// number, and asks the questions; nothing else writes to the database.
-//
-// All that is written is written in a transaction (Atomically), and what fails or panics
-// is rolled back, so nobody sees half of a write.
+// All that is written is written in a transaction (Atomically), and what fails or panics is rolled
+// back, so nobody sees half of a write.
 //
 // A State is not safe for concurrent use: whoever uses it holds the twin.
 package statedb
@@ -45,23 +42,19 @@ var (
 // Module is one domain. Only Name is required.
 type Module struct {
 	Name string
-	// Payloads has a zero value of the content of each write there is.
-	Payloads []write.Payload
 	// Schema is the module's DDL: CREATE TABLE and CREATE INDEX statements, run in order
 	// as the state is made. A table is after those it references.
 	Schema []string
-	// Check is why the state doesn't take a write of the module's, which has its time and
-	// its number: an error that wraps write.ErrInvalid, ErrReference, ErrExists or
-	// ErrNotAllowed. It only asks. Nil takes them all.
+	// Writes are the types of write that there are.
+	Writes []Change
+	// Check is why the state doesn't take a write of the module's, whatever its type: who may act
+	// at all. It is asked before the type's own. Nil has nothing against any.
 	Check func(db DB, w write.Write) error
-	// Objects is why the state doesn't take a write of another module's, whose Check took it,
-	// for what this one's rows have against it: a repository's rules, against settings that they
+	// Objects is why the state doesn't take a write that another module's checks took, for
+	// what this one's rows have against it: a repository's rules, against settings that they
 	// can't live under. It is for a module that the other's can't ask, as it comes after it. Nil
 	// has nothing against any.
 	Objects func(db DB, w write.Write) error
-	// Apply changes the rows for a write that Check took, so an error is a fault. Nil
-	// changes none.
-	Apply func(tx Tx, w write.Write) error
 	// Systems derive state after a write, whosever module's it is, in this order.
 	Systems []System
 	// FollowUps are what the state now calls for by itself. They are asked after every
@@ -75,9 +68,18 @@ type Module struct {
 	Deadlines []Deadline
 }
 
+// Payloads has the zero value of the content of each type of write.
+func (m Module) Payloads() []write.Payload {
+	out := make([]write.Payload, len(m.Writes))
+	for i, c := range m.Writes {
+		out[i] = c.Payload
+	}
+	return out
+}
+
 // FollowUp offers what the state calls for, the next first, for as long as offer says to go
 // on. It does so only past what the engine leaves out, as that was refused, which is a fault
-// of the module's: its own Check takes what it offers. Once made, a write isn't called for
+// of the module's: its own checks take what it offers. Once made, a write isn't called for
 // any more: a row has to say so.
 type FollowUp func(db DB, offer func(d write.Draft) (goOn bool))
 
@@ -89,22 +91,23 @@ type Deadline func(db DB, until time.Time, offer func(at time.Time, draft func()
 
 // System computes derived state after a write, in the same transaction: counts, effective
 // permissions, timestamps. It sees every write, other modules' too, and does nothing for
-// those it doesn't care about.
+// those it doesn't care about. It can't fail, as a change can't (Checked).
 type System struct {
 	Name string
 	// Runs says of every type of write whether the system runs for it, or is nil for one
 	// that sees them all. It is for a system that costs too much to run for all, and that
 	// would leave its state wrong if one were forgotten: New refuses a type that isn't there.
 	Runs map[write.Type]bool
-	Run  func(tx Tx, w write.Write) error
+	Run  func(tx Tx, w write.Write)
 }
 
 // State is the SQLite database and the modules that fill it. Create one with New or
 // FromImage.
 type State struct {
 	modules []Module
+	schema  string // schemaHash
 	file    string // Make
-	byType  map[write.Type]*Module
+	byType  map[write.Type]known
 	db      *sql.DB
 	reads   *reads     // every statement of a read or a rule (reads.go)
 	slot    *traceSlot // the trace of the request being read, if any (trace.go)
@@ -124,6 +127,13 @@ type State struct {
 	// readClock what it wrote to temp.read_clock in db ("" for nothing yet).
 	readAt    time.Time
 	readClock string
+}
+
+// known is a type of write, and whose it is.
+type known struct {
+	Change
+
+	of *Module
 }
 
 // New returns an empty state of the given modules, in an in-memory database.
@@ -162,19 +172,20 @@ func Make(file string, from *Image, modules ...Module) (*State, error) {
 
 // unopened is a state of the modules that has no database yet.
 func unopened(modules []Module) (*State, error) {
-	p := &State{modules: modules, byType: map[write.Type]*Module{}, slot: &traceSlot{}}
+	p := &State{modules: modules, schema: schemaHash(modules), byType: map[write.Type]known{}, slot: &traceSlot{}}
 	for i, m := range modules {
-		for _, payload := range m.Payloads {
-			typ := payload.WriteType()
-			if p.byType[typ] != nil {
+		for _, c := range m.Writes {
+			typ := c.Payload.WriteType()
+			if _, twice := p.byType[typ]; twice {
 				return nil, fmt.Errorf("module %s: %w: %s", m.Name, write.ErrDuplicateType, typ)
 			}
-			p.byType[typ] = &modules[i]
+			p.byType[typ] = known{c, &modules[i]}
 		}
 	}
+	types := p.WriteTypes()
 	for _, m := range modules {
 		for _, s := range m.Systems {
-			for _, typ := range p.WriteTypes() {
+			for _, typ := range types {
 				if _, decided := s.Runs[typ]; s.Runs != nil && !decided {
 					return nil, fmt.Errorf("%w: %s.%s, %s", ErrUndecided, m.Name, s.Name, typ)
 				}
@@ -193,7 +204,7 @@ func (p *State) opened(db *sql.DB) (*State, error) {
 	switch {
 	case err != nil:
 		err = fmt.Errorf("%w: %w", ErrImage, err)
-	case schema != p.schemaHash():
+	case schema != p.schema:
 		err = fmt.Errorf("%w: it has other tables", ErrImage)
 	}
 	if err != nil {
@@ -233,7 +244,7 @@ func (p *State) open(ctx context.Context) (*sql.DB, error) {
 			schema TEXT NOT NULL, applied_seq INTEGER NOT NULL, last_at TEXT NOT NULL,
 			build TEXT NOT NULL DEFAULT '' -- who saved it (image.go)
 		) STRICT`,
-		`INSERT INTO meta (schema, applied_seq, last_at) VALUES ('` + p.schemaHash() + `', 0, '` + FormatTime(time.Time{}) + `')`}
+		`INSERT INTO meta (schema, applied_seq, last_at) VALUES ('` + p.schema + `', 0, '` + FormatTime(time.Time{}) + `')`}
 	for _, m := range p.modules {
 		stmts = append(stmts, m.Schema...)
 	}

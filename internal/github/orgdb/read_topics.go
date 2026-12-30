@@ -82,7 +82,7 @@ func (r *Reader) topic(ctx context.Context, where string, arg any) (Topic, error
 	}
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (Topic, error) {
 		var t Topic
-		return t, scanErr(rows.Scan(&t.ID, &t.Name))
+		return t, rows.Scan(&t.ID, &t.Name)
 	}, `SELECT id, name FROM topics WHERE `+where, arg)
 	if err != nil {
 		return Topic{}, err

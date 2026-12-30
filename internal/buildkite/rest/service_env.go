@@ -26,7 +26,7 @@ func (s *service) jobEnv(ctx context.Context) error {
 	}
 	written, err := s.Read.Builds.Env(ctx, l.job.ID)
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	env := map[string]string{}
 	var faults []fault
@@ -115,7 +115,7 @@ func (s *service) standardEnv(ctx context.Context, l located) (map[string]string
 	if j.Agent != nil {
 		agents, err := s.Read.Builds.AgentsByID(ctx, []int64{*j.Agent})
 		if err != nil {
-			return nil, err //nolint:wrapcheck // it says what it is
+			return nil, err
 		}
 		a := agents[*j.Agent]
 		env["BUILDKITE_AGENT_ID"], env["BUILDKITE_AGENT_NAME"] = a.UUID, a.Name

@@ -119,7 +119,7 @@ func (rr repositoryResolver) IssueType(ctx context.Context, obj *model.Repositor
 			return issueTypeModel(t), nil
 		}
 	}
-	return nil, nil //nolint:nilnil // GraphQL's null: no type of that name
+	return nil, nil
 }
 
 // memberIssueType is the type a node ID names, for a member of its

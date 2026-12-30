@@ -40,7 +40,7 @@ func newGitRepo(t *testing.T) *gitRepo {
 // configuration, and returns its output.
 func (g *gitRepo) run(extraEnv []string, args ...string) string {
 	g.t.Helper()
-	cmd := exec.CommandContext(context.Background(), "git", args...) //nolint:gosec // G204: a test running git with arguments it chose
+	cmd := exec.CommandContext(context.Background(), "git", args...)
 	cmd.Dir = g.dir
 	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + g.dir, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}, extraEnv...)
 	var out, errb bytes.Buffer
@@ -54,7 +54,7 @@ func (g *gitRepo) run(extraEnv []string, args ...string) string {
 // runStdin is run with stdin.
 func (g *gitRepo) runStdin(stdin string, args ...string) string {
 	g.t.Helper()
-	cmd := exec.CommandContext(context.Background(), "git", args...) //nolint:gosec // G204: a test running git with arguments it chose
+	cmd := exec.CommandContext(context.Background(), "git", args...)
 	cmd.Dir = g.dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + g.dir, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
 	cmd.Stdin = strings.NewReader(stdin)

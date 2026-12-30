@@ -23,7 +23,7 @@ const timeout = hooks.TimeoutSeconds * time.Second
 
 // Outbox is the twin's outbox with GitHub's rules: every delivery that writes have
 // caused. The engine tells it of each (outbox.Outbox.Around), and a rule reads the world
-// before its event and after it.
+// before its write and after it.
 type Outbox struct {
 	*outbox.Outbox
 
@@ -52,7 +52,7 @@ func New(state *statedb.State, world World, r Renderer, cfg outbox.Config) (*Out
 	}
 	cfg.Timeout = timeout
 	if o.Outbox, err = outbox.New(state, o, cfg); err != nil {
-		return nil, err //nolint:wrapcheck // it names the config
+		return nil, err
 	}
 	return o, nil
 }
@@ -68,7 +68,7 @@ func (o *Outbox) DeliveriesTo(hook int64) ([]Delivery, error) {
 func (o *Outbox) ReadDeliveries() ([]Delivery, error) {
 	calls, err := o.Read()
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what broke
+		return nil, err
 	}
 	return deliveriesOf(calls), nil
 }
@@ -81,7 +81,7 @@ func deliveriesOf(calls []outbox.Call) []Delivery {
 	return out
 }
 
-// makesWebhook reports whether an event gives an App, a repository or an
+// makesWebhook reports whether a write gives an App, a repository or an
 // organisation a webhook.
 func makesWebhook(p write.Payload) bool {
 	switch p := p.(type) {
@@ -130,7 +130,7 @@ func (o *Outbox) hooked(p write.Payload) (hooked bool, err error) {
 		hooked = db.Has(`SELECT 1 FROM app_webhooks UNION ALL SELECT 1 FROM own_webhooks`)
 		return nil
 	})
-	return hooked, err //nolint:wrapcheck // it says what it is
+	return hooked, err
 }
 
 // Stamp implements outbox.Rules: nothing that GitHub sends says when.

@@ -84,7 +84,7 @@ func normaliseGh(t *testing.T, s string) string {
 
 func readGhFile(t *testing.T, path string) string {
 	t.Helper()
-	b, err := os.ReadFile(path) //nolint:gosec // G304: the test's own recording and output paths
+	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestGhDifferential(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := t.TempDir()
-	cmd := exec.CommandContext(t.Context(), "bash", "scripts/gh-differential.sh", "twin", out) //nolint:gosec // G204: the repository's own script
+	cmd := exec.CommandContext(t.Context(), "bash", "scripts/gh-differential.sh", "twin", out)
 	cmd.Dir = "../.."
 	cmd.Env = append(os.Environ(), "PATH="+filepath.Dir(gh)+string(os.PathListSeparator)+filepath.Dir(git)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	if b, err := cmd.CombinedOutput(); err != nil {

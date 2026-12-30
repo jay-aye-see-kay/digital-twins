@@ -260,7 +260,7 @@ func TestVariablesReadBack(t *testing.T) {
 // TestSecretsReadBack (card 381): the secrets of a repository and of an organisation,
 // sealed for the key that the API gives, each write followed by the read that shows it, in
 // each REST version. GraphQL has none of it.
-func TestSecretsReadBack(t *testing.T) { //nolint:funlen // every write of a secret, and the read after it
+func TestSecretsReadBack(t *testing.T) {
 	t.Parallel()
 	w := newActionsWriter(t)
 	w.en.tell(write.By("owen", orgdomain.TokenIssued{Token: "owen-secrets", Login: "owen", Scopes: []string{"admin:org", "repo"}}))

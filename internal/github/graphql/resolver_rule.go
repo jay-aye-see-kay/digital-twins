@@ -231,7 +231,7 @@ type requiredCheckResolver struct {
 // whoever sees the rule, as a check suite's app (believed).
 func (rr requiredCheckResolver) App(ctx context.Context, obj *model.RequiredStatusCheckDescription) (*model.App, error) {
 	if obj.App == nil {
-		return nil, nil //nolint:nilnil // any source satisfies the context
+		return nil, nil
 	}
 	_, id, err := ids.ParseNode(obj.App.ID)
 	if err != nil {

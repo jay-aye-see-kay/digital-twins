@@ -49,15 +49,15 @@ type heldRun struct {
 
 // hold keeps a workflow's run for later, if it is for the trigger, and says whether runs wait. A
 // dispatch's don't, as its answer can name the run, nor a schedule's, whose time is its own.
-func (s *starting) hold(tx statedb.Tx, t trigger, f workflowAt) (held bool, err error) {
+func (s *starting) hold(tx statedb.Tx, t trigger, f workflowAt) (held bool) {
 	var delay int64
 	if tx.Get(`SELECT workflow_run_delay FROM consistency`, nil, &delay); delay == 0 ||
 		slices.Contains([]string{workflowfile.EventDispatch, workflowfile.EventRepoDispatch, workflowfile.EventSchedule}, t.event) {
-		return false, nil
+		return false
 	}
 	listens, err := t.listens(f.on)
 	if err == nil && !listens && (len(f.unread) == 0 || !t.mayBeFor(f, f.unread[0].Reason.Whose())) {
-		return true, nil
+		return true
 	}
 	run := heldRun{
 		Repo: t.repo.ID, Event: t.event, Activity: t.activity, Actor: t.actor, SHA: t.sha, Branch: t.branch, Ref: t.ref, From: t.from, Title: t.title, Unknown: t.unknown, ByRun: t.byRun,
@@ -66,19 +66,20 @@ func (s *starting) hold(tx statedb.Tx, t trigger, f workflowAt) (held bool, err 
 	if err != nil { // whether it does is unknown, which is said as anything else that is
 		run.Listens, run.Unknown = true, err.Error()
 	}
-	var all []heldRun
-	tx.Get(`SELECT runs FROM held_runs WHERE of = ?`, []any{s.write.Seq}, statedb.ScanJSON(&all))
-	runs, err := json.Marshal(append(all, run)) //nolint:musttag // the twin's own, read back as it was written
-	if err != nil {
-		return true, fmt.Errorf("%w: runs that wait: %w", statedb.ErrFault, err)
-	}
+	runs := statedb.Must(json.Marshal(append(heldRuns(tx.DB, s.write.Seq), run))) //nolint:musttag // the twin's own, read back as it was written
 	tx.Exec(`INSERT INTO held_runs (of, due, runs) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET runs = excluded.runs`,
 		s.write.Seq, statedb.FormatTime(s.write.At.Add(time.Duration(delay)*time.Second)), string(runs))
-	return true, nil
+	return true
+}
+
+// heldRuns are the runs of a write that wait.
+func heldRuns(db statedb.DB, of int64) (runs []heldRun) {
+	db.Get(`SELECT runs FROM held_runs WHERE of = ?`, []any{of}, statedb.ScanJSON(&runs))
+	return runs
 }
 
 // release starts the runs of a write whose time has come, of the workflows that are still on.
-func (s *starting) release(tx statedb.Tx, p prdomain.WorkflowRunsDue) error {
+func (s *starting) release(tx statedb.Tx, p prdomain.WorkflowRunsDue) {
 	var runs []heldRun
 	tx.Get(`DELETE FROM held_runs WHERE of = ? RETURNING runs`, []any{p.Of}, statedb.ScanJSON(&runs))
 	for _, r := range runs {
@@ -86,22 +87,18 @@ func (s *starting) release(tx statedb.Tx, p prdomain.WorkflowRunsDue) error {
 			continue
 		}
 		repo, _ := orgdb.RepoAt(tx.DB, r.Repo)
-		if err := s.startFile(tx, trigger{
+		s.startFile(tx, trigger{
 			repo: repo, event: r.Event, activity: r.Activity, actor: r.Actor, sha: r.SHA, branch: r.Branch, ref: r.Ref, from: r.From, title: r.Title, unknown: r.Unknown, byRun: r.ByRun,
 			admits: func(workflowfile.Trigger) (bool, error) { return r.Listens, nil },
 			known:  func() map[string]workflowplan.Value { return r.Known },
-		}, workflowAt{r.Path, readWorkflow(tx.DB, r.Text)}); err != nil {
-			return err
-		}
+		}, workflowAt{r.Path, readWorkflow(tx.DB, r.Text)})
 	}
-	return nil
 }
 
 // toldHeld has a run that somebody tells of not be started as well.
-func toldHeld(tx statedb.Tx, repo int64, p prdomain.WorkflowRunRequested) error {
-	for _, of := range statedb.All(tx.DB, scanOne[int64], `SELECT of FROM held_runs ORDER BY of`) {
-		var runs []heldRun
-		tx.Get(`SELECT runs FROM held_runs WHERE of = ?`, []any{of}, statedb.ScanJSON(&runs))
+func toldHeld(tx statedb.Tx, repo int64, p prdomain.WorkflowRunRequested) {
+	for _, of := range statedb.All(tx.DB, statedb.Column[int64], `SELECT of FROM held_runs ORDER BY of`) {
+		runs := heldRuns(tx.DB, of)
 		i := slices.IndexFunc(runs, func(r heldRun) bool {
 			return !r.Told && r.Repo == repo && r.Path == p.Path && r.Event == p.Event && r.SHA == p.SHA && r.Branch == p.Branch
 		})
@@ -109,14 +106,10 @@ func toldHeld(tx statedb.Tx, repo int64, p prdomain.WorkflowRunRequested) error 
 			continue
 		}
 		runs[i].Told = true
-		all, err := json.Marshal(runs) //nolint:musttag // as above
-		if err != nil {
-			return fmt.Errorf("%w: runs that wait: %w", statedb.ErrFault, err)
-		}
+		all := statedb.Must(json.Marshal(runs)) //nolint:musttag // as above
 		tx.Exec(`UPDATE held_runs SET runs = ? WHERE of = ?`, string(all), of)
-		return nil
+		return
 	}
-	return nil
 }
 
 // heldDue offers the runs that wait.

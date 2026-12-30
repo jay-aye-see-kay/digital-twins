@@ -31,4 +31,4 @@ Copies, `.gitattributes`, GitHub's caret display of escapes, and an incremental 
 - **Wired through**: `pull_files` has `renamed` and `previous_path`, and its patch is empty when GitHub shows none. REST serves `previous_filename`, and GraphQL serves `RENAMED`. Seeds gain `content_base64` and refuse non-UTF-8 `content`, which JSON would corrupt. The story builder gains `Binary`. Review comments' `diff_hunk` now carries headings and GitHub's hunk joins.
 - **Fidelity replay unchanged** (84.4%, 0 unexplained): no recording lists files yet. A capture of a pull request's files in the test org would turn "observed on public repositories" into recorded fidelity.
 - **Licence**: the diff and rename code is written from git's behaviour and checked against the binary, not copied from git's GPLv2/LGPL source.
-- Docs: [diffs](../../docs/diffs.md). Left in the backlog: [pull-git-recompute](../backlog/pull-git-recompute.md).
+- Docs: [diffs](../../docs/diffs.md). Left in the backlog: pull-git-recompute.

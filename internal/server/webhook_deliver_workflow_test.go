@@ -247,7 +247,7 @@ func TestAppCalledBack(t *testing.T) {
 	if !out.Settled || out.NextDue != nil || out.Withheld == nil || len(out.Withheld)+len(out.Blocked) != 0 || out.Seq != after.Seq {
 		t.Errorf("not settled: %+v", out)
 	}
-	// Three events: the attempts, which don't move a step clock, and the token.
+	// Three writes: the attempts, which don't move a step clock, and the token.
 	if after.Seq != before.Seq+3 || after.Clock.Now.Sub(before.Clock.Now) != after.Clock.Step {
 		t.Errorf("from %+v to %+v", before, after)
 	}

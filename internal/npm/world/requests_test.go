@@ -85,7 +85,7 @@ func (s served) change(token string, w write.Write) {
 
 // TestExampleWorldByRequests: a script with an HTTP client alone tells the example world, and
 // npm's API then says of it what it says of the one told in Go, to the byte.
-func TestExampleWorldByRequests(t *testing.T) { //nolint:funlen // one script
+func TestExampleWorldByRequests(t *testing.T) {
 	t.Parallel()
 	told := serve(t)
 	clk, err := clock.NewStep(time.Date(2024, time.December, 2, 9, 0, 0, 0, time.UTC), time.Second)

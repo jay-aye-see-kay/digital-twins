@@ -152,7 +152,7 @@ func scanIssue(scan func(dest ...any) error) (issueRow, error) {
 	err := scan(&x.ID, &x.RepoID, &x.Repo, &x.Number, &x.PullID, &x.authorID, &x.Title, &x.body,
 		&x.state, &x.reason, &x.DuplicateOf, &x.locked, &x.lockReason, &x.milestoneID, &x.TypeID,
 		&x.created, &x.updated, &x.closed, &x.closedID, &x.edited, &x.Comments, &x.TotalComments, &x.editorID)
-	return x, scanErr(err)
+	return x, err
 }
 
 // issue turns a row into an Issue: a pull request's is read whole as the
@@ -354,7 +354,7 @@ func (s PullSort) key() (string, func(string) bool, error) {
 func (e *env) requireIssue(ctx context.Context, issueID int64) (IssueRef, error) {
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (IssueRef, error) {
 		var ref IssueRef
-		return ref, scanErr(rows.Scan(&ref.ID, &ref.RepoID, &ref.Repo, &ref.Number, &ref.PullID))
+		return ref, rows.Scan(&ref.ID, &ref.RepoID, &ref.Repo, &ref.Number, &ref.PullID)
 	}, `SELECT i.id, i.repo_id, o.login || '/' || r.name, i.number, COALESCE(i.pull_id, 0) `+issueFrom+` WHERE `+orgdb.RepoVisible+` AND i.id = ?`,
 		orgdb.AccessKey(ctx, e.v), issueID)
 	if err != nil {

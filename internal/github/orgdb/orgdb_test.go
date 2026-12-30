@@ -237,44 +237,18 @@ func teamSteps() []step {
 	}
 }
 
-// TestEveryOrgWriteTypeIsHandled: every write type the domain owns has a
-// handler, and no other type has. A type two features handle fails New.
-func TestEveryOrgWriteTypeIsHandled(t *testing.T) {
+// TestEveryBumpRuleSaysWhy: each has a status and a source (card 013). That a write type has
+// one the compiler sees to (change).
+func TestEveryBumpRuleSaysWhy(t *testing.T) {
 	t.Parallel()
 
-	handled := orgdb.HandledTypes()
-	for _, p := range orgdomain.Payloads() {
-		if !handled[p.WriteType()] {
-			t.Errorf("no feature handles %s", p.WriteType())
-		}
-		delete(handled, p.WriteType())
-	}
-	for typ := range handled {
-		t.Errorf("a handler for %s, which the domain doesn't own", typ)
-	}
-}
-
-// TestEveryWriteTypeHasABumpRule: the bump table has a row for every write
-// type the domain owns and no other, each with a status and a source (card
-// 013), so a new write type can't forget its updatedAt rule.
-func TestEveryWriteTypeHasABumpRule(t *testing.T) {
-	t.Parallel()
-
-	rules := orgdb.BumpRules()
-	for _, p := range orgdomain.Payloads() {
-		r, ok := rules[p.WriteType()]
+	for typ, r := range orgdb.BumpRules() {
 		switch {
-		case !ok:
-			t.Errorf("%s has no bump rule", p.WriteType())
 		case r.Bumps == "" || r.Source == "":
-			t.Errorf("%s: rule %+v says neither what it bumps nor where it comes from", p.WriteType(), r)
+			t.Errorf("%s: rule %+v says neither what it bumps nor where it comes from", typ, r)
 		case !slices.Contains([]statedb.Status{statedb.Known, statedb.Captured, statedb.Observed, statedb.Believed}, r.Status):
-			t.Errorf("%s: rule has status %q", p.WriteType(), r.Status)
+			t.Errorf("%s: rule has status %q", typ, r.Status)
 		}
-		delete(rules, p.WriteType())
-	}
-	for typ := range rules {
-		t.Errorf("a bump rule for %s, which the domain doesn't own", typ)
 	}
 }
 
@@ -289,7 +263,7 @@ func TestStoryCoversEveryWriteType(t *testing.T) {
 	for _, wr := range w.Writes() {
 		seen[wr.Type()] = true
 	}
-	for _, p := range orgdomain.Payloads() {
+	for _, p := range orgdb.Module().Payloads() {
 		if !seen[p.WriteType()] {
 			t.Errorf("no write of type %s in the story", p.WriteType())
 		}
@@ -669,7 +643,7 @@ func TestCountsAreWhatTheRowsSay(t *testing.T) {
 
 func str(r *sql.Rows) (string, error) {
 	var s string
-	return s, r.Scan(&s) //nolint:wrapcheck // a test
+	return s, r.Scan(&s)
 }
 
 func (w *world) checkCounts(ctx context.Context, db statedb.ReadDB, step int, p write.Payload) {

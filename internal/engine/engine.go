@@ -1,56 +1,20 @@
-// Package engine is what every twin stands on: its state (internal/statedb), its clock,
-// and the lock that keeps the two consistent, with one writer at a time. It knows no
-// service. A twin gives it a state made of its modules, serves its API over that, and
-// serves /__control with internal/engine/control.
+// Package engine is what every twin stands on: its state (internal/statedb), its clock, its
+// random source, and the one lock that all of them are behind. It knows no service. A twin gives
+// it a state made of its modules, serves its API over that, and serves /__control with
+// internal/engine/control. How a write goes is docs/state.md, and what else is here
+// docs/server.md#the-engine.
 //
-// The engine imports no twin, and no twin another: a lint rule
-// (.golangci.yml, "engine").
+// The engine imports no twin, and no twin another: a lint rule (.golangci.yml, "engine").
 //
-// # Writes
+// Do is the one way in, for an API's handler, the control plane, a story and the twin itself
+// (do.go). The Shell is for anybody, and each of its methods takes the lock but Clock, Ask,
+// StatusHeld, Rand and Blobs. Held is for who holds the twin already.
 //
-// Do is the one way in, for an API's handler, the control plane, a story and the twin
-// itself: a write, or several, each with an actor, a content and perhaps a time. All of it
-// is one transaction: what time brought on first, then for each write its module's Check
-// and Apply, the systems, and what the state then calls for by itself, until it calls for
-// nothing (do.go). It is all done or nothing is, panics included, and a failure is one
-// request's: the twin goes on.
-//
-// # Time
-//
-// The clock only moves forward, and nothing is dated ahead: to have something happen later,
-// move the clock and then do it. A write with a time of its own moves the clock there first.
-// Whatever moves it, each deadline on the way is made at its own second. A simulated clock is
-// let run by RunClock, from wherever a history left it.
-//
-// # Concurrency
-//
-// The state and the clock are guarded by ONE mutex, held for the whole of every
-// operation that touches either:
-//
-//   - each method of Shell takes it itself, but Clock, Ask, StatusHeld, Rand and Blobs;
-//   - an API request runs inside Exclusive, so a handler sees one consistent
-//     state for the whole request, and all it does is one transaction (Requests, below);
-//   - a twin that needs the mutex for less, to call a consumer between two holds
-//     of it, takes it through Held.
+// A request is one transaction (Exclusive): Do is in it, all or nothing by itself, and so is what
+// it uses up without writing (Held.UseUp). An answer commits it, whatever its status, and a fault
+// of the twin's own rolls all of it back, the clock too.
 //
 // The engine starts no goroutine.
-//
-// A single goroutine that owns the twin and takes requests over a channel
-// would be the other way to do this. A mutex is chosen because handlers are
-// plain request-in, response-out functions that want to read the twin
-// directly, and the cost, requests running one at a time, is the point of a
-// deterministic simulation at test scale. The server buffers a response
-// before it leaves the lock, so a slow client can't hold the twin.
-//
-// A blob can take minutes to stream, so whoever does takes the mutex for each chunk alone
-// (Blobs).
-//
-// # Requests
-//
-// A request is one transaction (Exclusive). Do is in it, all or nothing by itself, and so is
-// what a request uses up without writing (Held.UseUp): a budget, a fault rule's counts, a
-// random draw. An answer commits it, whatever its status, and a fault of the twin's own rolls
-// all of it back, the clock too.
 package engine
 
 import (
@@ -175,7 +139,7 @@ func noChange(statedb.Tx) error { return nil }
 func (s *Shell) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.state.Close() //nolint:wrapcheck // it says what it is
+	return s.state.Close()
 }
 
 // Exclusive runs fn holding the twin, so nothing else reads or writes it
@@ -292,9 +256,9 @@ func (s *Shell) ReadClock() ClockState {
 func (s *Shell) Image() (img *statedb.Image, err error) {
 	err = s.asItIs(func() error {
 		img, err = s.state.Image(context.Background())
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	})
-	return img, err //nolint:wrapcheck // as above
+	return img, err
 }
 
 // Save is Image to a file, for the build given alone (statedb.Saved).

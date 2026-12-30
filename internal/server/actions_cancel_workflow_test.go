@@ -65,7 +65,7 @@ func (c ciTimes) ended() string {
 // recording.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-cancellation
 // https://docs.github.com/en/rest/actions/workflow-runs#cancel-a-workflow-run
-func TestConsumerCancelsSupersededRuns(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerCancelsSupersededRuns(t *testing.T) {
 	t.Parallel()
 	h := newCancelHook(t)
 	const branch = "skip-voided"

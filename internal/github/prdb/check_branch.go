@@ -147,7 +147,7 @@ func checkCreation(db statedb.DB, w write.Write, a orgdb.RepoAccess, store *gitm
 func tipsAsked(db statedb.DB, w write.Write, repo int64, store *gitmodel.Store) []string {
 	var first int64
 	if write, _, ok := refsWrite(w); ok && db.Get(`SELECT first_seq FROM refs_writes WHERE repo_id = ? AND write = ? AND to_come > 0`, []any{repo, write}, &first) {
-		return statedb.All(db, scanOne[string], `SELECT IIF(seq >= ?2, was_sha, sha) AS tip FROM ref_moves WHERE repo_id = ?1 AND name GLOB 'refs/heads/*' AND tip IS NOT NULL`, repo, first)
+		return statedb.All(db, statedb.Column[string], `SELECT IIF(seq >= ?2, was_sha, sha) AS tip FROM ref_moves WHERE repo_id = ?1 AND name GLOB 'refs/heads/*' AND tip IS NOT NULL`, repo, first)
 	}
 	branches := store.Branches()
 	out := make([]string, 0, len(branches))

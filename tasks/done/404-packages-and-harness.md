@@ -2,7 +2,7 @@
 
 Depends on: 396
 
-Branch: `one-state`. [How to work on it](../../docs/one-state.md#working-on-a-card).
+Branch: `one-state`.
 
 ## Goal
 
@@ -66,4 +66,4 @@ The pattern is [396](396-github-thin-path.md)'s, and [395's list](395-red-tests.
 
 - **398, 399 and 402**: once all are in with this, nothing asks `orgdomain.Domain` but `domainstest.Old` and `SetSetupDelay`'s own field. Whoever merges last can delete all three, with `JobRepo` and `OrgGrant`.
 - **408**: every write of an organisation or a package works out each user's role on each package again, on main too: 9 ms with 200 packages. Added to its list.
-- **[docs/faults.md](../../docs/faults.md#rules-are-events)** still explains rules as events of a log, for the card that takes `/_twin` away.
+- **[docs/faults.md](../../docs/faults.md#rules-are-writes)** still explains rules as events of a log, for the card that takes `/_twin` away.

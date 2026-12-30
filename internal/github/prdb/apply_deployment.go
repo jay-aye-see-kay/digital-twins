@@ -72,26 +72,18 @@ func deploymentTables() []string {
 	}
 }
 
-func applyDeploymentCreated(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.DeploymentCreated) error {
-	repo, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	creator, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
+func applyDeploymentCreated(tx statedb.Tx, w write.Write, p prdomain.DeploymentCreated) {
+	repo := repoIDOf(tx, p.Repo)
+	creator := actorIDOf(tx, w.Actor)
 	// The environment first: a job's deployment shows its latest status alone where the
 	// environment has no protection (LatestOnly).
-	if err := deployedTo(ctx, tx, w, repo, p.Environment); err != nil {
-		return err
-	}
+	deployedTo(tx, w, repo, p.Environment)
 	var job sql.NullInt64
 	if p.Job != 0 {
 		job = sql.NullInt64{Int64: p.Job, Valid: true}
 		tx.Exec(`UPDATE check_runs SET deployment_id = ? WHERE id = ?`, w.Seq, p.Job)
 	}
-	return execOne(ctx, tx, `INSERT INTO deployments
+	tx.Exec(`INSERT INTO deployments
 		(id, repo_id, sha, ref, task, original_environment, environment, description, payload, transient, production, creator_id, created_at, updated_at, job_id, latest_only)
 		SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13,
 			?13 IS NOT NULL AND en.wait_timer = 0 AND en.policy = '' AND NOT EXISTS (SELECT 1 FROM environment_reviewers r WHERE r.environment_id = en.id)
@@ -104,36 +96,24 @@ func applyDeploymentCreated(ctx context.Context, tx statedb.Tx, w write.Write, p
 // (documented). Its log URL is the request's log_url, or the target_url that
 // it replaces. The deployment takes the environment and the time (believed:
 // a deployment's updated_at is its latest status's).
-func applyDeploymentStatusCreated(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.DeploymentStatusCreated) error {
-	creator, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
+func applyDeploymentStatusCreated(tx statedb.Tx, w write.Write, p prdomain.DeploymentStatusCreated) {
+	creator := actorIDOf(tx, w.Actor)
 	// Another's than the twin's own changes nothing of the job's run.
 	if job := jobOfDeployment(tx.DB, p.Deployment); job != 0 && madeForJob(tx.DB, w, job) {
 		tx.Exec(`UPDATE check_runs SET deployed = ? WHERE id = ?`, string(p.State), job)
 	}
 	if p.Environment != nil {
-		if err := execOne(ctx, tx, `UPDATE deployments SET environment = ? WHERE id = ?`, *p.Environment, p.Deployment); err != nil {
-			return err
-		}
-		repo, err := repoIDOf(ctx, tx, p.Repo)
-		if err != nil {
-			return err
-		}
-		if err := deployedTo(ctx, tx, w, repo, *p.Environment); err != nil {
-			return err
-		}
+		tx.Exec(`UPDATE deployments SET environment = ? WHERE id = ?`, *p.Environment, p.Deployment)
+		repo := repoIDOf(tx, p.Repo)
+		deployedTo(tx, w, repo, *p.Environment)
 	}
 	logURL := p.LogURL
 	if logURL == nil {
 		logURL = p.TargetURL
 	}
-	if err := execOne(ctx, tx, `INSERT INTO deployment_statuses (id, deployment_id, state, description, environment, environment_url, log_url, creator_id, created_at)
+	tx.Exec(`INSERT INTO deployment_statuses (id, deployment_id, state, description, environment, environment_url, log_url, creator_id, created_at)
 		SELECT ?, id, ?, ?, environment, ?, ?, ?, ? FROM deployments WHERE id = ?`,
-		w.Seq, string(p.State), p.Description, p.EnvironmentURL, logURL, creator, ts(w), p.Deployment); err != nil {
-		return err
-	}
+		w.Seq, string(p.State), p.Description, p.EnvironmentURL, logURL, creator, ts(w), p.Deployment)
 	tx.Exec(`UPDATE deployments SET updated_at = ?, state = ?, inactive_by_id = NULL WHERE id = ?`, ts(w), string(p.State), p.Deployment)
 	if p.AutoInactivates() {
 		// "All prior non-transient, non-production environment deployments in the same repository
@@ -143,28 +123,21 @@ func applyDeploymentStatusCreated(ctx context.Context, tx statedb.Tx, w write.Wr
 		tx.ExecAll(`UPDATE deployments AS d SET inactive_by_id = IIF(d.job_id IS NULL, ?, d.creator_id) FROM deployments later
 			WHERE later.id = ? AND d.repo_id = later.repo_id AND d.id < later.id AND d.environment = later.environment AND d.state = 'success' AND NOT d.transient AND NOT d.production`, creator, p.Deployment)
 	}
-	return nil
 }
 
-func applyDeploymentDeleted(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.DeploymentDeleted) error {
-	return execOne(ctx, tx, `DELETE FROM deployments WHERE id = ?`, p.Deployment)
+func applyDeploymentDeleted(tx statedb.Tx, _ write.Write, p prdomain.DeploymentDeleted) {
+	tx.Exec(`DELETE FROM deployments WHERE id = ?`, p.Deployment)
 }
 
 // deploymentFeature is card 370's: deployments and their statuses.
 func deploymentFeature() feature {
 	moves := none(statedb.Believed, "domain-deployments.md: a deployment is a commit's, and moves no issue or pull request")
 	return feature{
-		Name:   "deployments",
-		Tables: deploymentTables(),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeDeploymentCreated:       statedb.Checked(checkDeploymentCreated, applyDeploymentCreated),
-			prdomain.TypeDeploymentStatusCreated: statedb.Checked(checkDeploymentStatusCreated, applyDeploymentStatusCreated),
-			prdomain.TypeDeploymentDeleted:       statedb.Checked(checkDeploymentDeleted, applyDeploymentDeleted),
-		},
-		Bumps: map[write.Type]rule{
-			prdomain.TypeDeploymentCreated:       moves,
-			prdomain.TypeDeploymentStatusCreated: moves,
-			prdomain.TypeDeploymentDeleted:       moves,
+		tables: deploymentTables(),
+		writes: []change{
+			{statedb.Checked(checkDeploymentCreated, applyDeploymentCreated), moves},
+			{statedb.Checked(checkDeploymentStatusCreated, applyDeploymentStatusCreated), moves},
+			{statedb.Checked(checkDeploymentDeleted, applyDeploymentDeleted), moves},
 		},
 	}
 }
@@ -314,7 +287,7 @@ func scanDeploymentRow(scan func(dest ...any) error) (deploymentRow, error) {
 	var x deploymentRow
 	err := scan(&x.d.ID, &x.d.RepoID, &x.d.SHA, &x.d.Ref, &x.d.Task, &x.d.OriginalEnvironment, &x.d.Environment, &x.desc, &x.payload,
 		&x.d.Transient, &x.d.Production, &x.creator, &x.created, &x.updated, &x.job, &x.d.LatestOnly, &x.d.Lapsed)
-	return x, scanErr(err)
+	return x, err
 }
 
 type deploymentStatusRow struct {
@@ -328,7 +301,7 @@ type deploymentStatusRow struct {
 func scanDeploymentStatusRow(scan func(dest ...any) error) (deploymentStatusRow, error) {
 	var x deploymentStatusRow
 	err := scan(&x.s.ID, &x.s.DeploymentID, &x.state, &x.desc, &x.s.Environment, &x.env, &x.log, &x.creator, &x.at)
-	return x, scanErr(err)
+	return x, err
 }
 
 // Deployments lists a repository's deployments that pass the filter, by when
@@ -382,10 +355,7 @@ func (r *Reader) DeploymentOfStatus(ctx context.Context, v Viewer, repoID, statu
 	if err != nil {
 		return 0, err
 	}
-	ids, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, scanErr(rows.Scan(&id))
-	}, `SELECT d.id FROM deployment_statuses s JOIN deployments d ON d.id = s.deployment_id WHERE d.repo_id = ? AND s.id = ?`, repoID, status)
+	ids, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT d.id FROM deployment_statuses s JOIN deployments d ON d.id = s.deployment_id WHERE d.repo_id = ? AND s.id = ?`, repoID, status)
 	if err != nil {
 		return 0, err
 	}

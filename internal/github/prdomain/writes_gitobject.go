@@ -27,10 +27,6 @@ const (
 	TypeTagCreated    write.Type = "tag_created"
 )
 
-func gitObjectPayloads() []write.Payload {
-	return []write.Payload{BlobCreated{}, TreeCreated{}, CommitCreated{}, TagCreated{}}
-}
-
 // Git object refusals, each beside package write's sentinel that classifies it.
 var (
 	// ErrTreeEntry is a tree entry GitHub refuses for its shape: no path, a
@@ -128,7 +124,7 @@ func (CommitCreated) WriteType() write.Type { return TypeCommitCreated }
 // WriteType implements write.Payload.
 func (TagCreated) WriteType() write.Type { return TypeTagCreated }
 
-// GitObjectEvent is an event that makes git objects in a repository.
+// GitObjectEvent is a write that makes git objects in a repository.
 type GitObjectEvent interface {
 	write.Payload
 	// Build is the objects the write makes in store, the one it answers

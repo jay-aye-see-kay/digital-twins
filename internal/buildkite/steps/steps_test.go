@@ -27,7 +27,7 @@ func corpus(tb testing.TB) map[string][]byte {
 			tb.Fatal(err)
 		}
 		for _, name := range names {
-			text, err := os.ReadFile(name) //nolint:gosec // G304: a name of testdata
+			text, err := os.ReadFile(name)
 			if err != nil {
 				tb.Fatal(err)
 			}
@@ -69,7 +69,7 @@ func TestCorpus(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			want, err := os.ReadFile(file) //nolint:gosec // G304: a name of testdata
+			want, err := os.ReadFile(file)
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				t.Fatal(err)
 			}
@@ -167,7 +167,6 @@ func step(attributes ...string) string {
 	return "steps:\n  - " + strings.Join(attributes, "\n    ") + "\n"
 }
 
-//nolint:funlen // a table
 func TestRefusals(t *testing.T) {
 	const cmd = "command: make"
 	const uuid = "8ad09bbe-54f3-4d7c-9e42-7d3f1f8f8c11"

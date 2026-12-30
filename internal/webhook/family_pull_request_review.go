@@ -13,9 +13,9 @@ import (
 const reviewStale = "whether a push that dismisses a stale approval sends dismissed isn't documented (open question W5)"
 
 // pullRequestReview is the pull_request_review event: a review's own events,
-// and what an event that moves a head does to approvals. A reply in a thread
+// and what a write that moves a head does to approvals. A reply in a thread
 // and a comment made alone are reviews too, as they are over both APIs.
-func pullRequestReview() Family {
+func pullRequestReview(known []write.Payload) Family {
 	causes := map[write.Type]Rule{
 		prdomain.TypeReviewSubmitted: after(func(ctx context.Context, c *Cause, p prdomain.ReviewSubmitted) error {
 			return c.oweIn(ctx, p.Repo, Notice{Action: "submitted", About: AboutSaid{ID: submittedReview(c, p)}})
@@ -27,7 +27,7 @@ func pullRequestReview() Family {
 		prdomain.TypePRMerged:         verdictsLost(), // its base may be another's head
 		prdomain.TypeMergeGroupMerged: verdictsLost(),
 	}
-	for _, p := range prdomain.Payloads() {
+	for _, p := range known {
 		if _, moves := p.(prdomain.BranchMove); moves {
 			causes[p.WriteType()] = verdictsLost()
 		}
@@ -35,7 +35,7 @@ func pullRequestReview() Family {
 	return Family{Event: "pull_request_review", Causes: causes}
 }
 
-// submittedReview is the review an event submits: a pending one, or the one it
+// submittedReview is the review a write submits: a pending one, or the one it
 // makes.
 func submittedReview(c *Cause, p prdomain.ReviewSubmitted) int64 {
 	if p.Review != 0 {

@@ -33,7 +33,7 @@ const mayNotPush = "You're not authorized to push to this branch."
 // Source: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#restrict-who-can-push-to-matching-branches.
 // Offline: the words are a third party's report of a push, the rest documented
 // or believed.
-func TestConsumerReleaseBranchesAreRestricted(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerReleaseBranchesAreRestricted(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	f, apps := newMarkerWriters(t, WithGitDir(t.TempDir()))

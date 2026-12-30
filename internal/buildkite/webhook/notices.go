@@ -37,8 +37,8 @@ func (n notice) clusters(s hookdomain.NotificationService) []string {
 	return out
 }
 
-// noticesOf are the webhook events that an event is told as, in the order they are sent.
-// Those of builds and jobs come from what the event changed, and so whatever event it was.
+// noticesOf are the webhook events that a write is told as, in the order they are sent.
+// Those of builds and jobs come from what the write changed, and so whatever write it was.
 func (o *Outbox) noticesOf(ctx context.Context, w write.Write) ([]notice, error) {
 	if ref, event := agentOf(w.Payload); event != "" {
 		first, err := o.agentNotice(ctx, ref.Organization, ref.Agent, event)
@@ -68,7 +68,7 @@ func (o *Outbox) ping(ctx context.Context, slug string, is func(hookdomain.Notif
 	}
 	all, err := o.world.Hooks.Enabled(ctx, organization.ID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	for _, s := range all {
 		if is(s) {
@@ -81,7 +81,7 @@ func (o *Outbox) ping(ctx context.Context, slug string, is func(hookdomain.Notif
 func (o *Outbox) organization(ctx context.Context, is func(orgdomain.Organization) bool) (orgdomain.Organization, error) {
 	all, err := o.world.Who.Organizations(ctx)
 	if err != nil {
-		return orgdomain.Organization{}, err //nolint:wrapcheck // it says what it is
+		return orgdomain.Organization{}, err
 	}
 	if i := slices.IndexFunc(all, is); i >= 0 {
 		return all[i], nil
@@ -103,7 +103,7 @@ func (o *Outbox) agentNotice(ctx context.Context, slug, name, event string) (not
 	}
 	clusterOf, err := o.world.Pipelines.ClustersOf(ctx, organization.ID)
 	if err != nil {
-		return notice{}, err //nolint:wrapcheck // it says what it is
+		return notice{}, err
 	}
 	return notice{about: Subject{Event: event, Organization: organization, Agent: &agent}, clusterOf: clusterOf}, nil
 }
@@ -115,7 +115,7 @@ type told struct {
 	withheld string
 }
 
-// told is what an event of a type did to a build, as webhook events, each once: first that
+// told is what a write of a type did to a build, as webhook events, each once: first that
 // a new build is scheduled, then the jobs that were opened, began or ended, then what the
 // build has come to, then the jobs that can now be run (twin).
 func tellings(cause write.Type, c builddomain.BuildChange) []told {
@@ -181,7 +181,7 @@ func entered(cause write.Type, c builddomain.BuildChange, opened bool) (event, w
 func (o *Outbox) buildNotices(ctx context.Context, w write.Write) ([]notice, error) {
 	changes, err := o.world.Builds.Changes(ctx, w.Seq)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	var out []notice
 	for _, c := range changes {
@@ -195,7 +195,7 @@ func (o *Outbox) buildNotices(ctx context.Context, w write.Write) ([]notice, err
 		}
 		pipelines, err := o.world.Pipelines.ByID(ctx, []int64{build.PipelineID})
 		if err != nil {
-			return nil, err //nolint:wrapcheck // it says what it is
+			return nil, err
 		}
 		pipeline, ok := pipelines[build.PipelineID]
 		if !ok {

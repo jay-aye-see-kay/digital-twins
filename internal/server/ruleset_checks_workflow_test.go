@@ -27,7 +27,7 @@ const (
 // Source: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging.
 // Believed: no recording has a ruleset. The words are from other people's reports,
 // but for a mix of states, which are the twin's (docs/rulesets.md#the-words, R100).
-func TestConsumerMergesOnceChecksPass(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerMergesOnceChecksPass(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	alice := newGitClient(t)

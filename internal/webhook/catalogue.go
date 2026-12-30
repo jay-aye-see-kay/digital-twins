@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -21,9 +22,9 @@ type Family struct {
 	Causes map[write.Type]Rule
 }
 
-// Rule says what one event owes of its family's webhook event. It runs before
+// Rule says what one write owes of its family's webhook event. It runs before
 // the write is applied, so the World it reads is the old one: a rule that
-// announces what the event removes calls Cause.Owe there. It returns what to do
+// announces what the write removes calls Cause.Owe there. It returns what to do
 // once the write is applied, nil for nothing, which can close over what the
 // rule read before.
 //
@@ -37,17 +38,18 @@ type After func(ctx context.Context) error
 // (docs/webhooks.md#events: the twin's choice, one GitHub allows). To add an
 // event, add its file and its line.
 func families() []Family {
+	known := prdb.Module().Payloads() // for the families of what any write of that domain may do
 	return []Family{
 		installation(),
 		installationRepositories(),
 		ping(),
-		push(),
-		pullRequest(),
-		mergeGroup(),
-		pullRequestReview(),
+		push(known),
+		pullRequest(known),
+		mergeGroup(known),
+		pullRequestReview(known),
 		pullRequestReviewComment(),
 		pullRequestReviewThread(),
-		issues(),
+		issues(known),
 		subIssues(),
 		issueDependencies(),
 		issueComment(),
@@ -58,7 +60,7 @@ func families() []Family {
 		repositoryDispatch(),
 		workflowJob(),
 		checkRun(),
-		checkSuite(),
+		checkSuite(known),
 		workflowRun(), // after its jobs, and their check runs
 		status(),
 		deployment(),
@@ -71,8 +73,8 @@ func families() []Family {
 		repository(),
 		public(),
 		fork(),
-		create(),
-		deletion(),
+		create(known),
+		deletion(known),
 		release(), // after the push and the create of the tag it made
 		star(),
 		watch(),

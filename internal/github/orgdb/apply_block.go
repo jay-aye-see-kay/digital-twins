@@ -1,8 +1,6 @@
 package orgdb
 
 import (
-	"context"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
@@ -11,20 +9,11 @@ import (
 // blockFeature is card 078's: accounts blocked by an organisation or a user.
 func blockFeature() feature {
 	return feature{
-		Name:   "blocks",
-		Tables: blockTables(),
-		Writes: map[write.Type]statedb.Change{
-			orgdomain.TypeUserBlocked:   statedb.Checked(checkUserBlocked, applyUserBlocked),
-			orgdomain.TypeUserUnblocked: statedb.Checked(checkUserUnblocked, applyUserUnblocked),
+		tables: blockTables(),
+		writes: []change{
+			{statedb.Checked(checkUserBlocked, applyUserBlocked), none("a block is the blocker's settings, not a profile; what it takes bumps nothing either (card 078)")},
+			{statedb.Checked(checkUserUnblocked, applyUserUnblocked), none("a block is the blocker's settings, not a profile (card 078)")},
 		},
-		Bumps: blockBumpRules(),
-	}
-}
-
-func blockBumpRules() map[write.Type]rule {
-	return map[write.Type]rule{
-		orgdomain.TypeUserBlocked:   none("a block is the blocker's settings, not a profile; what it takes bumps nothing either (card 078)"),
-		orgdomain.TypeUserUnblocked: none("a block is the blocker's settings, not a profile (card 078)"),
 	}
 }
 
@@ -36,12 +25,10 @@ func blockBumpRules() map[write.Type]rule {
 // invitations on the blocker's own repositories, and the blocker's grants on
 // and invitations to the blocked user's. The permissions system then recomputes
 // what each can see, and prdb's unassigns the user.
-func applyUserBlocked(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.UserBlocked) error {
+func applyUserBlocked(tx statedb.Tx, w write.Write, p orgdomain.UserBlocked) {
 	const blocker = `(SELECT id FROM actors WHERE login_key = ?)`
-	if err := execOne(ctx, tx, `INSERT INTO blocks (blocker_id, user_id, seq, created_at)
-		VALUES (`+blocker+`, `+userID+`, ?, ?)`, key(p.Blocker), key(p.User), w.Seq, ts(w)); err != nil {
-		return err
-	}
+	tx.Exec(`INSERT INTO blocks (blocker_id, user_id, seq, created_at)
+		VALUES (`+blocker+`, `+userID+`, ?, ?)`, key(p.Blocker), key(p.User), w.Seq, ts(w))
 	ownRepos := `SELECT id FROM repos WHERE owner_id = ` + blocker
 	for _, s := range []struct {
 		query string
@@ -68,14 +55,11 @@ func applyUserBlocked(ctx context.Context, tx statedb.Tx, w write.Write, p orgdo
 		{`DELETE FROM repo_invitations WHERE invitee_id = ` + blocker + ` AND repo_id IN (SELECT id FROM repos WHERE owner_id = ` + userID + `)`, []any{key(p.Blocker), key(p.User)}},
 		{`DELETE FROM collaborations WHERE user_id = ` + blocker + ` AND repo_id IN (SELECT id FROM repos WHERE owner_id = ` + userID + `)`, []any{key(p.Blocker), key(p.User)}},
 	} {
-		if err := exec(ctx, tx, s.query, s.args...); err != nil {
-			return err
-		}
+		tx.ExecAll(s.query, s.args...)
 	}
-	return nil
 }
 
-func applyUserUnblocked(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.UserUnblocked) error {
-	return execOne(ctx, tx, `DELETE FROM blocks WHERE blocker_id = (SELECT id FROM actors WHERE login_key = ?)
+func applyUserUnblocked(tx statedb.Tx, _ write.Write, p orgdomain.UserUnblocked) {
+	tx.Exec(`DELETE FROM blocks WHERE blocker_id = (SELECT id FROM actors WHERE login_key = ?)
 		AND user_id = `+userID, key(p.Blocker), key(p.User))
 }

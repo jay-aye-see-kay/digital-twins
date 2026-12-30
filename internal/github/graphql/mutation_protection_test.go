@@ -57,7 +57,7 @@ func idList(ids ...string) string { return `["` + strings.Join(ids, `", "`) + `"
 
 // TestCreateRuleInputs: each input is the setting it names in the one write,
 // and the payload is the rule as it reads afterwards.
-func TestCreateRuleInputs(t *testing.T) { //nolint:funlen // one table
+func TestCreateRuleInputs(t *testing.T) {
 	t.Parallel()
 	f := newRuleFixture(t)
 	mutate(f.fixture, ciTok, "createCheckRun", fmt.Sprintf(`repositoryId: %q, headSha: %q, name: "compile", conclusion: SUCCESS`, f.repo, shaOf(f.fixture, "head")), `clientMutationId`)
@@ -257,7 +257,7 @@ func TestMovedRuleKeepsItsPlace(t *testing.T) {
 
 // TestRuleRefusals: what a rule can't be, over both mutations, with nothing
 // written.
-func TestRuleRefusals(t *testing.T) { //nolint:funlen // one table
+func TestRuleRefusals(t *testing.T) {
 	t.Parallel()
 	f := newRuleFixture(t)
 	// acme-ci posted a status and ran nothing, so who provides "posted" isn't known (B22).

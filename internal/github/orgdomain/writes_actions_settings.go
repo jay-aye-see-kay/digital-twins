@@ -14,10 +14,6 @@ import (
 // TypeActionsSettingsChanged is a change of them, of a repository or an organisation.
 const TypeActionsSettingsChanged write.Type = "actions_settings_changed"
 
-func actionsSettingsPayloads() []write.Payload {
-	return []write.Payload{ActionsSettingsChanged{}}
-}
-
 // The days that artifacts and logs are kept (documented: "retained for 90 days", and "For
 // public repositories: you can change this retention period to anywhere between 1 day or
 // 90 days. For private repositories: … between 1 day or 400 days").

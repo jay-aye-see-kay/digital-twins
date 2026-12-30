@@ -139,7 +139,7 @@ func (h *actionsHook) sameAsREST(d deliveryJSON) {
 // answers at that moment. Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_job
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_run
-func TestActionsWebhooks(t *testing.T) { //nolint:funlen // one run, step by step
+func TestActionsWebhooks(t *testing.T) {
 	t.Parallel()
 	h := newActionsHook(t)
 	const branch = "skip-voided"
@@ -175,7 +175,7 @@ func TestActionsWebhooks(t *testing.T) { //nolint:funlen // one run, step by ste
 				continue
 			}
 			own = append(own, d.Event+" "+d.Action)
-			// Only of the last event of the step: the ones before it were of a
+			// Only of the last write of the step: the ones before it were of a
 			// moment that is gone.
 			if d.Seq == got[len(got)-1].Seq {
 				h.sameAsREST(got[i])
@@ -223,7 +223,7 @@ func TestActionsWebhooks(t *testing.T) { //nolint:funlen // one run, step by ste
 // TestActionsWebhookCounts: how many of each a run sends, whatever becomes of its
 // jobs: in_progress once, from its first job's start and not from its status, and
 // never for one no runner took. Offline and believed, not a recording.
-func TestActionsWebhookCounts(t *testing.T) { //nolint:funlen // a table
+func TestActionsWebhookCounts(t *testing.T) {
 	t.Parallel()
 	h := newActionsHook(t)
 	needs := func(key string) string { return fmt.Sprintf(`,"needs":[%q]`, key) }
@@ -339,7 +339,7 @@ func TestActionsWebhooksOfOtherChecks(t *testing.T) {
 // repository's or an organisation's own is read as an owner, who here can read a
 // private fork of bob's, and whoever receives it may not. Offline, a choice of the
 // twin's.
-func TestActionsWebhooksKeepPrivateRepositories(t *testing.T) { //nolint:funlen // one world
+func TestActionsWebhooksKeepPrivateRepositories(t *testing.T) {
 	t.Parallel()
 	h := newActionsHook(t)
 	const fork, inside = "bobs-secret", "acmes-secret"

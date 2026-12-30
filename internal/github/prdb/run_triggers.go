@@ -44,12 +44,11 @@ type happened struct {
 }
 
 // whatHappened takes what the rows say of the write alone, until the next.
-func whatHappened(tx statedb.Tx, w write.Write) (happened, error) {
+func whatHappened(tx statedb.Tx, w write.Write) happened {
 	h := happened{db: tx.DB, write: w, was: takeBefore(tx)}
-	var err error
-	h.over, err = queryAll(tx.Context(), tx, scanOne[int64], `DELETE FROM running WHERE over RETURNING suite_id`)
+	h.over = statedb.All(tx.DB, statedb.Column[int64], `DELETE FROM running WHERE over RETURNING suite_id`)
 	slices.Sort(h.over)
-	return h, err
+	return h
 }
 
 // byAJob says that what the write did, a job did with its own token, which acts as
@@ -221,10 +220,10 @@ func commitAt(g *gitmodel.Store, sha string) (*gitmodel.Commit, bool) {
 
 func (p pushed) admits(t workflowfile.Trigger) (bool, error) {
 	if tag, ok := strings.CutPrefix(p.ref, gitmodel.TagsPrefix); ok {
-		return t.Tag(tag) //nolint:wrapcheck // it names the pattern
+		return t.Tag(tag)
 	}
 	if ok, err := t.Branch(strings.TrimPrefix(p.ref, gitmodel.HeadsPrefix)); !ok || err != nil || !t.FiltersPaths() {
-		return ok, err //nolint:wrapcheck // as above
+		return ok, err
 	}
 	brought := p.brought()
 	if len(brought) > maxFilteredCommits {
@@ -254,7 +253,7 @@ func (p pushed) brought() map[string]bool {
 	have := []string{p.before}
 	if p.before == "" {
 		have = nil
-		for _, sha := range statedb.All(p.db, scanOne[string], `SELECT COALESCE(IIF(m.seq = ?2, m.was_sha, m.sha), '') FROM ref_moves m WHERE m.repo_id = ?1`, p.repo.ID, p.seq) {
+		for _, sha := range statedb.All(p.db, statedb.Column[string], `SELECT COALESCE(IIF(m.seq = ?2, m.was_sha, m.sha), '') FROM ref_moves m WHERE m.repo_id = ?1`, p.repo.ID, p.seq) {
 			if c, ok := commitAt(p.store, sha); ok {
 				have = append(have, c.SHA)
 			}
@@ -278,11 +277,11 @@ func changedAdmits(t workflowfile.Trigger, files []gitmodel.FileDiff) (bool, err
 	}
 	byNew, err := t.Changed(now)
 	if err != nil {
-		return false, err //nolint:wrapcheck // it names the pattern
+		return false, err
 	}
 	byBoth, err := t.Changed(prdomain.ChangedPaths(files))
 	if err != nil {
-		return false, err //nolint:wrapcheck // as above
+		return false, err
 	}
 	if byNew != byBoth {
 		return false, fmt.Errorf("%w: whether a renamed file counts under its old name too isn't documented, and here that decides", errRenameUnclear)
@@ -302,7 +301,7 @@ func (h happened) groups() ([]trigger, error) {
 		var number int
 		err = r.Scan(&g.repo, &g.base, &number, &g.commit, &g.parent)
 		g.name = prdomain.QueueBranch(g.base, number, g.parent)
-		return g, err //nolint:wrapcheck // All says what it is of
+		return g, err
 	}, `SELECT p.repo_id, p.base_branch, p.number, e.group_sha, e.parent_sha FROM merge_queue_entries e CROSS JOIN pulls p ON p.id = e.pull_id
 		WHERE e.group_sha IS NOT NULL AND EXISTS (SELECT 1 FROM ref_moves m WHERE m.seq = ? AND m.repo_id = p.repo_id AND m.sha = e.group_sha)
 		ORDER BY p.repo_id, p.base_branch, e.position`, h.write.Seq) {
@@ -457,7 +456,7 @@ func (h happened) synchronized(named int64) (out []pullActivity) {
 		var before, after string
 		err = r.Scan(&a.pull, &before, &after)
 		a.activity, a.more = "synchronize", []workflowplan.Field{field("before", workflowplan.Text(before)), field("after", workflowplan.Text(after))}
-		return a, err //nolint:wrapcheck // All says what it is of
+		return a, err
 	}, `SELECT m.pull_id, was.head_sha, m.head_sha FROM pull_moves m JOIN pull_moves was ON was.pull_id = m.pull_id AND was.pos = m.pos - 1 JOIN issues i ON i.pull_id = m.pull_id
 		WHERE m.seq = ? AND m.head_sha <> was.head_sha AND i.state = 'open' AND m.pull_id <> ? ORDER BY m.pull_id, m.pos`, h.write.Seq, named)
 }
@@ -631,7 +630,7 @@ func (h happened) pullKnown(pr pullNow, repo orgdb.RepoAccess, a pullActivity, e
 func (h happened) pullAdmits(pr pullNow) func(workflowfile.Trigger) (bool, error) {
 	return func(on workflowfile.Trigger) (bool, error) {
 		if ok, err := on.Branch(pr.base); !ok || err != nil || !on.FiltersPaths() {
-			return ok, err //nolint:wrapcheck // it names the pattern
+			return ok, err
 		}
 		return changedAdmits(on, statedb.All(h.db, func(r *sql.Rows) (f gitmodel.FileDiff, err error) { return f, r.Scan(&f.Path, &f.PreviousPath) },
 			`SELECT path, COALESCE(previous_path, '') FROM pull_files WHERE pull_id = ? ORDER BY path`, pr.id))

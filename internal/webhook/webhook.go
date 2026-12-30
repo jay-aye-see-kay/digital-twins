@@ -1,14 +1,14 @@
 // Package webhook derives the deliveries a webhook, a GitHub App's or a
 // repository's or an organisation's own, is owed by a write (docs/webhooks.md).
 //
-// A delivery is an effect, so it isn't an event. The Outbox works each one out
+// A delivery is an effect, so it isn't a write. The Outbox works each one out
 // in the transaction of the write that causes it, payload included, and has it as a row,
 // frozen: a pure function of the writes and of the origin the payloads' URLs
 // have. What the consumer answered comes from outside, so
-// that is an event (internal/github/hooks).
+// that is a write (internal/github/hooks).
 //
 // How a delivery is kept, sent, recorded and waited for is any twin's
-// (internal/engine/outbox). What is here is what of it is GitHub's: which events
+// (internal/engine/outbox). What is here is what of it is GitHub's: which writes
 // owe which webhook events to whom, the request and its signatures, GitHub's words
 // for an outcome, and redelivery, which is all that a failure leads to.
 //
@@ -40,7 +40,7 @@ import (
 var (
 	// ErrCatalogue means the catalogue doesn't cover the write types exactly
 	// once, or doesn't fit the table of webhook events. It is a mistake in the
-	// code, not in an event.
+	// code, not in a write.
 	ErrCatalogue = errors.New("webhook catalogue")
 	// ErrRule means a rule of the catalogue was given what it can't use, or is the
 	// outbox's own. It breaks the twin, as a failed write does.
@@ -56,7 +56,7 @@ var (
 )
 
 // World is what a rule and a renderer read: the twin's own readers, at the
-// moment of the event, before it is applied or after.
+// moment of the write, before it is applied or after.
 type World struct {
 	Orgs     *orgdb.Reader
 	Pulls    *prdb.Reader
@@ -93,7 +93,7 @@ type Payload struct {
 	Seq int64
 	At  time.Time
 	// Sender is the login of who did it: the write's actor, or for what a merge
-	// queue makes of the event, its bot.
+	// queue makes of the write, its bot.
 	Sender string
 	// To is the webhook it goes to, and Installation the installation it goes
 	// through, nil for a payload about the App's hook itself and for a
@@ -179,7 +179,7 @@ const (
 	ClassStartNotTold = "start-not-told"
 	// ClassTooLarge is of a payload that GitHub doesn't deliver either.
 	ClassTooLarge = "too-large"
-	// ClassPastLimit is of the one that stands for those an event owes past what the twin
+	// ClassPastLimit is of the one that stands for those a write owes past what the twin
 	// has numbers for.
 	ClassPastLimit = "past-limit"
 	// ClassNotServed is of what the twin has no payload for, or can't represent, and of what was
@@ -232,7 +232,7 @@ func detailsOf(c outbox.Call) (d Details) {
 
 // Attempt is what a consumer answered to a delivery, and when.
 type Attempt struct {
-	// Seq and At are the event's: At is when the attempt ended.
+	// Seq and At are the write's: At is when the attempt ended.
 	Seq int64
 	At  time.Time
 	hooks.DeliveryAttempted

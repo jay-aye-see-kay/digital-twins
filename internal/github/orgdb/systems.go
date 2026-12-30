@@ -1,7 +1,6 @@
 package orgdb
 
 import (
-	"context"
 	"database/sql"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
@@ -23,8 +22,8 @@ import (
 // an invitation to private-collab; believed: GitHub's description calls it
 // the collaborators on private repositories, and a pending invitation doesn't
 // count, as no read fell between the invitation and its acceptance).
-func runOrgCounts(ctx context.Context, tx statedb.Tx, _ write.Write) error {
-	return exec(ctx, tx, `UPDATE orgs SET
+func runOrgCounts(tx statedb.Tx, _ write.Write) {
+	tx.ExecAll(`UPDATE orgs SET
 		public_repos = (SELECT COUNT(*) FROM repos WHERE owner_id = orgs.actor_id AND visibility = 'public'),
 		private_repos = (SELECT COUNT(*) FROM repos WHERE owner_id = orgs.actor_id AND visibility = 'private'),
 		filled_seats = (SELECT COUNT(*) FROM memberships WHERE org_id = orgs.actor_id AND state IN ('active', 'pending')),
@@ -80,32 +79,23 @@ type (
 // force: it computes every row from the tables each write, which is fine at
 // test scale and means no write type can forget to update it. It writes only
 // the ones that changed.
-func runPermissions(ctx context.Context, tx statedb.Tx, _ write.Write) error {
-	repos, err := queryAll(ctx, tx, func(r *sql.Rows) (repoRow, error) {
+func runPermissions(tx statedb.Tx, _ write.Write) {
+	repos := statedb.All(tx.DB, func(r *sql.Rows) (repoRow, error) {
 		var x repoRow
 		var kind, vis string
 		err := r.Scan(&x.id, &x.ownerID, &kind, &vis)
 		x.ownerIsOrg, x.public = kind == "Organization", vis == string(orgdomain.Public)
-		return x, scanErr(err)
+		return x, err
 	}, `SELECT r.id, r.owner_id, o.kind, r.visibility FROM repos r JOIN actors o ON o.id = r.owner_id ORDER BY r.id`)
-	if err != nil {
-		return err
-	}
-	acting, err := queryAll(ctx, tx, func(r *sql.Rows) (actingRow, error) {
+	acting := statedb.All(tx.DB, func(r *sql.Rows) (actingRow, error) {
 		var x actingRow
 		var kind string
 		err := r.Scan(&x.id, &kind)
 		x.isBot = kind == "Bot"
-		return x, scanErr(err)
+		return x, err
 	}, `SELECT id, kind FROM actors WHERE kind IN ('User', 'Bot') ORDER BY id`)
-	if err != nil {
-		return err
-	}
-	g, err := loadGrants(ctx, tx)
-	if err != nil {
-		return err
-	}
-	return storePermissions(ctx, tx, g.permissions(repos, acting))
+	g := loadGrants(tx)
+	storePermissions(tx, g.permissions(repos, acting))
 }
 
 // permissionRow is a row of repo_permissions.
@@ -140,14 +130,11 @@ func (g *grants) permissions(repos []repoRow, acting []actingRow) []permissionRo
 // writing only the ones that differ: few writes change any. The table has no
 // rowid, so its rows lie in the order of their key however they came there. A
 // row wanted twice fails on the key.
-func storePermissions(ctx context.Context, tx statedb.Tx, want []permissionRow) error {
-	have, err := queryAll(ctx, tx, func(r *sql.Rows) (permissionRow, error) {
+func storePermissions(tx statedb.Tx, want []permissionRow) {
+	have := statedb.All(tx.DB, func(r *sql.Rows) (permissionRow, error) {
 		var x permissionRow
-		return x, scanErr(r.Scan(&x.actor, &x.repo, &x.permission, &x.rank, &x.granted))
+		return x, r.Scan(&x.actor, &x.repo, &x.permission, &x.rank, &x.granted)
 	}, `SELECT actor_id, repo_id, permission, rank, granted FROM repo_permissions ORDER BY actor_id, repo_id`)
-	if err != nil {
-		return err
-	}
 	stale := make(map[permissionRow]bool, len(have))
 	for _, x := range have {
 		stale[x] = true
@@ -164,17 +151,12 @@ func storePermissions(ctx context.Context, tx statedb.Tx, want []permissionRow) 
 		if !stale[x] {
 			continue
 		}
-		if err := execOne(ctx, tx, `DELETE FROM repo_permissions WHERE actor_id = ? AND repo_id = ?`, x.actor, x.repo); err != nil {
-			return err
-		}
+		tx.Exec(`DELETE FROM repo_permissions WHERE actor_id = ? AND repo_id = ?`, x.actor, x.repo)
 	}
 	for _, x := range missing {
-		if err := execOne(ctx, tx, `INSERT INTO repo_permissions (actor_id, repo_id, permission, rank, granted) VALUES (?, ?, ?, ?, ?)`,
-			x.actor, x.repo, x.permission, x.rank, x.granted); err != nil {
-			return err
-		}
+		tx.Exec(`INSERT INTO repo_permissions (actor_id, repo_id, permission, rank, granted) VALUES (?, ?, ?, ?, ?)`,
+			x.actor, x.repo, x.permission, x.rank, x.granted)
 	}
-	return nil
 }
 
 // access is what the rule reads about one actor and one repository.
@@ -200,7 +182,7 @@ func (g *grants) access(r repoRow, a actingRow) orgdomain.Access {
 }
 
 // loadGrants reads the tables the permission rule depends on.
-func loadGrants(ctx context.Context, tx statedb.Tx) (*grants, error) {
+func loadGrants(tx statedb.Tx) *grants {
 	g := &grants{
 		base: map[int64]orgdomain.Permission{}, member: map[pair]bool{}, owner: map[pair]bool{},
 		direct: map[pair]orgdomain.Permission{}, installed: map[pair]*install{}, byID: map[int64]*install{},
@@ -210,13 +192,10 @@ func loadGrants(ctx context.Context, tx statedb.Tx) (*grants, error) {
 		id   int64
 		base string
 	}
-	bases, err := queryAll(ctx, tx, func(r *sql.Rows) (orgBase, error) {
+	bases := statedb.All(tx.DB, func(r *sql.Rows) (orgBase, error) {
 		var x orgBase
-		return x, scanErr(r.Scan(&x.id, &x.base))
+		return x, r.Scan(&x.id, &x.base)
 	}, `SELECT actor_id, base_permission FROM orgs`)
-	if err != nil {
-		return nil, err
-	}
 	for _, b := range bases {
 		g.base[b.id] = orgdomain.Permission(b.base)
 	}
@@ -224,13 +203,10 @@ func loadGrants(ctx context.Context, tx statedb.Tx) (*grants, error) {
 		org, user int64
 		role      string
 	}
-	members, err := queryAll(ctx, tx, func(r *sql.Rows) (memberRow, error) {
+	members := statedb.All(tx.DB, func(r *sql.Rows) (memberRow, error) {
 		var x memberRow
-		return x, scanErr(r.Scan(&x.org, &x.user, &x.role))
+		return x, r.Scan(&x.org, &x.user, &x.role)
 	}, `SELECT org_id, user_id, role FROM memberships WHERE state = 'active'`)
-	if err != nil {
-		return nil, err
-	}
 	for _, m := range members {
 		g.member[pair{m.org, m.user}] = true
 		g.owner[pair{m.org, m.user}] = orgdomain.Role(m.role) == orgdomain.RoleAdmin
@@ -239,35 +215,28 @@ func loadGrants(ctx context.Context, tx statedb.Tx) (*grants, error) {
 		repo, user int64
 		perm       string
 	}
-	collabs, err := queryAll(ctx, tx, func(r *sql.Rows) (collabRow, error) {
+	collabs := statedb.All(tx.DB, func(r *sql.Rows) (collabRow, error) {
 		var x collabRow
-		return x, scanErr(r.Scan(&x.repo, &x.user, &x.perm))
+		return x, r.Scan(&x.repo, &x.user, &x.perm)
 	}, `SELECT repo_id, user_id, permission FROM collaborations`)
-	if err != nil {
-		return nil, err
-	}
 	for _, c := range collabs {
 		g.direct[pair{c.repo, c.user}] = orgdomain.Permission(c.perm)
 	}
-	if err := loadTeamGrants(ctx, tx, g); err != nil {
-		return nil, err
-	}
-	return g, loadInstallations(ctx, tx, g)
+	loadTeamGrants(tx, g)
+	loadInstallations(tx, g)
+	return g
 }
 
-func loadInstallations(ctx context.Context, tx statedb.Tx, g *grants) error {
+func loadInstallations(tx statedb.Tx, g *grants) {
 	type instRow struct {
 		id, app, org int64
 		selection    string
 		hooked       bool
 	}
-	insts, err := queryAll(ctx, tx, func(r *sql.Rows) (instRow, error) {
+	insts := statedb.All(tx.DB, func(r *sql.Rows) (instRow, error) {
 		var x instRow
-		return x, scanErr(r.Scan(&x.id, &x.app, &x.org, &x.selection, &x.hooked))
+		return x, r.Scan(&x.id, &x.app, &x.org, &x.selection, &x.hooked)
 	}, `SELECT id, app_id, org_id, selection, app_id IN (SELECT app_id FROM app_webhooks) FROM installations ORDER BY id`)
-	if err != nil {
-		return err
-	}
 	byID := g.byID
 	for _, i := range insts {
 		in := &install{org: i.org, perms: map[string]string{}, repoSet: map[int64]bool{}, all: orgdomain.Selection(i.selection) == orgdomain.SelectionAll}
@@ -283,33 +252,27 @@ func loadInstallations(ctx context.Context, tx statedb.Tx, g *grants) error {
 		inst        int64
 		name, level string
 	}
-	perms, err := queryAll(ctx, tx, func(r *sql.Rows) (permRow, error) {
+	perms := statedb.All(tx.DB, func(r *sql.Rows) (permRow, error) {
 		var x permRow
-		return x, scanErr(r.Scan(&x.inst, &x.name, &x.level))
+		return x, r.Scan(&x.inst, &x.name, &x.level)
 	}, `SELECT installation_id, name, level FROM installation_permissions`)
-	if err != nil {
-		return err
-	}
 	for _, p := range perms {
 		byID[p.inst].perms[p.name] = p.level
 	}
 	type instRepo struct{ inst, repo int64 }
-	covered, err := queryAll(ctx, tx, func(r *sql.Rows) (instRepo, error) {
+	covered := statedb.All(tx.DB, func(r *sql.Rows) (instRepo, error) {
 		var x instRepo
-		return x, scanErr(r.Scan(&x.inst, &x.repo))
+		return x, r.Scan(&x.inst, &x.repo)
 	}, `SELECT installation_id, repo_id FROM installation_repos`)
-	if err != nil {
-		return err
-	}
 	for _, c := range covered {
 		byID[c.inst].repoSet[c.repo] = true
 	}
-	return loadTokenGrants(ctx, tx, g)
+	loadTokenGrants(tx, g)
 }
 
 // loadTokenGrants reads every live installation token's narrowing: not
 // revoked, and of an installation still there.
-func loadTokenGrants(ctx context.Context, tx statedb.Tx, g *grants) error {
+func loadTokenGrants(tx statedb.Tx, g *grants) {
 	type tokRow struct {
 		id                   int64
 		inst                 sql.NullInt64
@@ -317,31 +280,20 @@ func loadTokenGrants(ctx context.Context, tx statedb.Tx, g *grants) error {
 		permsTold, reposTold bool
 		job                  bool
 	}
-	toks, err := queryAll(ctx, tx, func(r *sql.Rows) (tokRow, error) {
+	toks := statedb.All(tx.DB, func(r *sql.Rows) (tokRow, error) {
 		var x tokRow
-		return x, scanErr(r.Scan(&x.id, &x.inst, &x.token, &x.permsTold, &x.reposTold, &x.job))
+		return x, r.Scan(&x.id, &x.inst, &x.token, &x.permsTold, &x.reposTold, &x.job)
 	}, `SELECT it.id, it.installation_id, it.token, it.permissions_told, it.repos_told, it.job_id IS NOT NULL FROM installation_tokens it
 		WHERE (it.installation_id IN (SELECT id FROM installations) OR it.job_id IS NOT NULL AND it.ended = 0)
 			AND NOT EXISTS (SELECT 1 FROM revoked_tokens rt WHERE rt.token = it.token)
 		ORDER BY it.id`)
-	if err != nil {
-		return err
-	}
 	for _, t := range toks {
 		tg := tokenGrant{id: t.id, inst: t.inst.Int64, job: t.job}
 		if t.permsTold {
-			if tg.perms, err = levels(ctx, tx, `SELECT name, level FROM installation_token_permissions WHERE token = ? ORDER BY name`, t.token); err != nil {
-				return err
-			}
+			tg.perms = statedb.Must(levels(tx.Context(), tx, `SELECT name, level FROM installation_token_permissions WHERE token = ? ORDER BY name`, t.token))
 		}
 		if t.reposTold {
-			ids, err := queryAll(ctx, tx, func(r *sql.Rows) (int64, error) {
-				var id int64
-				return id, scanErr(r.Scan(&id))
-			}, `SELECT repo_id FROM installation_token_repos WHERE token = ?`, t.token)
-			if err != nil {
-				return err
-			}
+			ids := statedb.All(tx.DB, statedb.Column[int64], `SELECT repo_id FROM installation_token_repos WHERE token = ?`, t.token)
 			tg.repos = map[int64]bool{}
 			for _, id := range ids {
 				tg.repos[id] = true
@@ -349,7 +301,6 @@ func loadTokenGrants(ctx context.Context, tx statedb.Tx, g *grants) error {
 		}
 		g.tokens = append(g.tokens, tg)
 	}
-	return nil
 }
 
 // tokenAccess is an installation token's own permission on a repository

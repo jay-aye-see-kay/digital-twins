@@ -8,7 +8,7 @@ A user of v0.0.8 who upgrades is surprised by nothing, and somebody new runs eac
 
 ## Context
 
-Findings 4, 5, 6 and 14 of [the tech health review](../ideas/tech-health-2026-12-27.md).
+Findings 4, 5, 6 and 14 of the tech health review.
 
 ## In scope
 

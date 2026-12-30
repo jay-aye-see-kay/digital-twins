@@ -1,7 +1,6 @@
 package pkgdb
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 
@@ -12,24 +11,16 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// deleteFeature is deleting and restoring packages and versions. Their rows stay,
+// deleteWrites delete and restore packages and versions. Their rows stay,
 // marked, so a restore brings back what there was.
-func deleteFeature() statedb.Feature[rule] {
-	f := statedb.Feature[rule]{
-		Name: "deletes",
-		Writes: map[write.Type]statedb.Change{
-			pkgdomain.TypePackageDeleted:           statedb.Checked(checkDeleted, applyDeleted),
-			pkgdomain.TypePackageRestored:          statedb.Checked(checkRestored, applyRestored),
-			pkgdomain.TypePackageVersionDeleted:    statedb.Checked(checkVersionDeleted, applyVersionDeleted),
-			pkgdomain.TypePackageVersionRestored:   statedb.Checked(checkVersionRestored, applyVersionRestored),
-			pkgdomain.TypePackageDownloadsRecorded: statedb.Checked(checkDownloadsRecorded, applyDownloadsRecorded),
-		},
-		Bumps: map[write.Type]rule{},
+func deleteWrites() []statedb.Change {
+	return []statedb.Change{
+		statedb.Checked(checkDeleted, applyDeleted),
+		statedb.Checked(checkRestored, applyRestored),
+		statedb.Checked(checkVersionDeleted, applyVersionDeleted),
+		statedb.Checked(checkVersionRestored, applyVersionRestored),
+		statedb.Checked(checkDownloadsRecorded, applyDownloadsRecorded),
 	}
-	for typ := range f.Writes {
-		f.Bumps[typ] = bumpsNothing()
-	}
-	return f
 }
 
 // until is the last second in which what a write deletes can be restored.
@@ -55,9 +46,8 @@ func (t target) checkDownloads(named string, downloads int64) error {
 	return nil
 }
 
-func applyDeleted(_ context.Context, tx statedb.Tx, w write.Write, p pkgdomain.PackageDeleted) error {
+func applyDeleted(tx statedb.Tx, w write.Write, p pkgdomain.PackageDeleted) {
 	tx.Exec(`UPDATE packages SET deleted_at = ?, restorable_until = ? WHERE id = ?`, ts(w), until(w), live(tx.DB, p.Kind, p.Package))
-	return nil
 }
 
 func checkRestored(db statedb.DB, w write.Write, p pkgdomain.PackageRestored) error {
@@ -88,11 +78,10 @@ func checkRestored(db statedb.DB, w write.Write, p pkgdomain.PackageRestored) er
 
 // applyRestored brings back the one package of the name that can still be: the
 // check has refused two.
-func applyRestored(_ context.Context, tx statedb.Tx, w write.Write, p pkgdomain.PackageRestored) error {
+func applyRestored(tx statedb.Tx, w write.Write, p pkgdomain.PackageRestored) {
 	n, _ := pkgdomain.ParseName(p.Kind, p.Package)
 	tx.Exec(`UPDATE packages SET deleted_at = NULL, restorable_until = NULL
 		WHERE owner_id = (SELECT id FROM actors WHERE login_key = ?) AND type = ? AND name = ? AND restorable_until >= ?`, append(packageArgs(n), ts(w))...)
-	return nil
 }
 
 func checkVersionDeleted(db statedb.DB, w write.Write, p pkgdomain.PackageVersionDeleted) error {
@@ -124,12 +113,11 @@ func checkVersionDeleted(db statedb.DB, w write.Write, p pkgdomain.PackageVersio
 	return nil
 }
 
-func applyVersionDeleted(_ context.Context, tx statedb.Tx, w write.Write, p pkgdomain.PackageVersionDeleted) error {
+func applyVersionDeleted(tx statedb.Tx, w write.Write, p pkgdomain.PackageVersionDeleted) {
 	id := liveVersion(tx.DB, p.Kind, p.Package, p.Version)
 	tx.ExecAll(`INSERT INTO deleted_package_tags (version_id, name, set_by) SELECT version_id, name, set_by FROM package_tags WHERE version_id = ?`, id)
 	tx.ExecAll(`DELETE FROM package_tags WHERE version_id = ?`, id)
 	tx.Exec(`UPDATE package_versions SET deleted_at = ?, restorable_until = ? WHERE id = ?`, ts(w), until(w), id)
-	return nil
 }
 
 // deletedVersions are the package's deleted versions that a restore may mean: with the name, or
@@ -173,13 +161,12 @@ func checkVersionRestored(db statedb.DB, w write.Write, p pkgdomain.PackageVersi
 	return nil
 }
 
-func applyVersionRestored(_ context.Context, tx statedb.Tx, w write.Write, p pkgdomain.PackageVersionRestored) error {
+func applyVersionRestored(tx statedb.Tx, w write.Write, p pkgdomain.PackageVersionRestored) {
 	pkg := live(tx.DB, p.Kind, p.Package)
 	id := target{id: pkg}.deletedVersions(tx.DB, p, ts(w))[0].id // the check has refused two
 	tx.Exec(`UPDATE package_versions SET deleted_at = NULL, restorable_until = NULL WHERE id = ?`, id)
 	tx.ExecAll(`INSERT INTO package_tags (package_id, name, version_id, set_by) SELECT ?, name, version_id, set_by FROM deleted_package_tags WHERE version_id = ?`, pkg, id)
 	tx.ExecAll(`DELETE FROM deleted_package_tags WHERE version_id = ?`, id)
-	return nil
 }
 
 func checkDownloadsRecorded(db statedb.DB, w write.Write, p pkgdomain.PackageDownloadsRecorded) error {
@@ -202,7 +189,6 @@ func checkDownloadsRecorded(db statedb.DB, w write.Write, p pkgdomain.PackageDow
 	return nil
 }
 
-func applyDownloadsRecorded(_ context.Context, tx statedb.Tx, _ write.Write, p pkgdomain.PackageDownloadsRecorded) error {
+func applyDownloadsRecorded(tx statedb.Tx, _ write.Write, p pkgdomain.PackageDownloadsRecorded) {
 	tx.Exec(`UPDATE package_versions SET downloads = ? WHERE id = ?`, p.Downloads, liveVersion(tx.DB, p.Kind, p.Package, p.Version))
-	return nil
 }

@@ -103,7 +103,7 @@ func (h linkHooks) checkLink(step string, d deliveryJSON, issues map[string]link
 // it: once at each end, with both issues as its token reads them then. Offline
 // and believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#sub_issues
-func TestIssueLinkWebhooks(t *testing.T) { //nolint:funlen // a table
+func TestIssueLinkWebhooks(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newLinkHooks(t, app.srv.URL, `"ledger","api"`)

@@ -33,7 +33,7 @@ func NotStarted(db statedb.DB) []prdomain.NotStarted {
 }
 
 func scanNotStarted(rows *sql.Rows) (n prdomain.NotStarted, err error) {
-	return n, scanErr(rows.Scan(statedb.ScanJSON(&n)))
+	return n, rows.Scan(statedb.ScanJSON(&n))
 }
 
 // StandingDismissals are what the harness dismisses of the runs to come of every repository, in the
@@ -92,14 +92,11 @@ func dismissedBy(db statedb.DB, repo int64, p prdomain.WorkflowRunsDismissed) (i
 }
 
 // applyWorkflowRunsDismissed forgets the runs, and asks what they held again.
-func applyWorkflowRunsDismissed(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.WorkflowRunsDismissed) error {
-	repo, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
+func applyWorkflowRunsDismissed(tx statedb.Tx, w write.Write, p prdomain.WorkflowRunsDismissed) {
+	repo := repoIDOf(tx, p.Repo)
 	if p.Standing != nil && !*p.Standing {
 		tx.Exec(`DELETE FROM run_dismissals WHERE repo_id = ? AND path = ? AND reason = ?`, repo, p.Path, p.Reason)
-		return nil
+		return
 	}
 	gone := dismissedBy(tx.DB, repo, p)
 	for _, id := range gone {
@@ -108,7 +105,6 @@ func applyWorkflowRunsDismissed(ctx context.Context, tx statedb.Tx, w write.Writ
 	if p.Standing != nil {
 		tx.Exec(`INSERT INTO run_dismissals (seq, repo_id, path, reason, dismissed) VALUES (?, ?, ?, ?, ?)`, w.Seq, repo, p.Path, p.Reason, len(gone))
 	}
-	return nil
 }
 
 // MissingRuns are the workflow runs that an answer lacks: those that couldn't be started on

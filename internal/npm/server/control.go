@@ -36,7 +36,7 @@ func (c ownControl) routes() control.Routes {
 
 func (c ownControl) consistency(ctx context.Context) (any, error) {
 	delay, err := c.twin.Counts().Delay(ctx)
-	return countdomain.ConsistencySet{DownloadsDelay: &delay}, err //nolint:wrapcheck // it says what it is
+	return countdomain.ConsistencySet{DownloadsDelay: &delay}, err
 }
 
 const wantDownloads = `a run of days, such as {"package": "@initech/web", "from": "2026-01-01", "days": [120, 95], "versions": "1.0.0"}`

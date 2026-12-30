@@ -29,13 +29,13 @@ func startReviewer(t *testing.T, api, hookURL string) (stop func() string) {
 	binary, key := filepath.Join(dir, "reviewer"), filepath.Join(dir, "reviewer.pem")
 	const example = "github.com/jay-aye-see-kay/digital-twins/examples/reviewer"
 	testinput.Built(t, example)
-	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, example).CombinedOutput(); err != nil { //nolint:gosec // G204: this repository's own example
+	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, example).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 	if err := os.WriteFile(key, []byte(appkey.PrivatePEM(appkey.For(world.Reviewer))), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), binary, "--api", api, "--app", world.WriterClientID(world.Reviewer), "--key", key, "--webhook-url", hookURL) //nolint:gosec // G204: what was just built
+	cmd := exec.CommandContext(t.Context(), binary, "--api", api, "--app", world.WriterClientID(world.Reviewer), "--key", key, "--webhook-url", hookURL)
 	cmd.Env = append(os.Environ(), "REVIEWER_WEBHOOK_SECRET="+world.ReviewerHookSecret)
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
@@ -79,7 +79,7 @@ func startReviewer(t *testing.T, api, hookURL string) (stop func() string) {
 // exactly is in internal/server's TestReviewerApp. Offline and believed, not a
 // recording:
 // https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks#respond-within-10-seconds
-func TestReviewerAppOnAWallClock(t *testing.T) { //nolint:funlen // one pull request, step by step
+func TestReviewerAppOnAWallClock(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	hookURL := "http://" + testaddr.Free(t) + "/webhook"
@@ -135,7 +135,7 @@ func TestReviewerAppOnAWallClock(t *testing.T) { //nolint:funlen // one pull req
 	dir := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
-		cmd := exec.CommandContext(t.Context(), "git", args...) //nolint:gosec // G204: the test's own git, against its own twin
+		cmd := exec.CommandContext(t.Context(), "git", args...)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "HOME="+dir, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_TERMINAL_PROMPT=0",
 			"GIT_AUTHOR_NAME=Alice", "GIT_AUTHOR_EMAIL=alice@example.com", "GIT_COMMITTER_NAME=Alice", "GIT_COMMITTER_EMAIL=alice@example.com")

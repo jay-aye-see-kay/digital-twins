@@ -91,9 +91,6 @@ const patience = time.Minute
 func doorbells() statedb.Module {
 	return statedb.Module{
 		Name: "doorbells",
-		Payloads: []write.Payload{
-			doorAdded{}, doorRemoved{}, bellRung{}, bellAnswered{}, bellMissed{}, doorMuted{}, planPushed{}, jamScripted{}, jamsCleared{}, lagSet{},
-		},
 		Schema: []string{
 			`CREATE TABLE doors (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, relay TEXT NOT NULL, plan TEXT NOT NULL DEFAULT '',
 				rings INTEGER NOT NULL DEFAULT 0, missed INTEGER NOT NULL DEFAULT 0, muted INTEGER NOT NULL DEFAULT 0) STRICT`,
@@ -107,42 +104,81 @@ func doorbells() statedb.Module {
 			`CREATE TABLE lag (seconds INTEGER NOT NULL) STRICT`,
 			`INSERT INTO lag VALUES (0)`,
 		},
-		Check:     check,
-		Apply:     apply,
+		Writes: []statedb.Change{
+			statedb.Checked(checkDoorAdded, func(tx statedb.Tx, w write.Write, p doorAdded) {
+				tx.Exec(`INSERT INTO doors (id, name, relay) VALUES (?, ?, ?)`, w.Seq, p.Door, p.Relay)
+			}),
+			statedb.Checked(func(db statedb.DB, _ write.Write, p doorRemoved) error { return requireDoor(db, p.Door) }, func(tx statedb.Tx, _ write.Write, p doorRemoved) {
+				tx.ExecAll(`DELETE FROM ringing WHERE door = ?`, p.Door)
+				tx.Exec(`DELETE FROM doors WHERE name = ?`, p.Door)
+			}),
+			statedb.Checked(checkBellRung, applyBellRung),
+			statedb.Checked(nil, func(tx statedb.Tx, _ write.Write, p bellAnswered) {
+				tx.ExecAll(`DELETE FROM ringing WHERE door = ?`, p.Door)
+			}),
+			statedb.Checked(checkBellMissed, func(tx statedb.Tx, _ write.Write, p bellMissed) {
+				tx.Exec(`UPDATE doors SET missed = missed + 1 WHERE name = (SELECT door FROM ringing WHERE id = ?)`, p.Ring)
+				tx.Exec(`DELETE FROM ringing WHERE id = ?`, p.Ring)
+			}),
+			statedb.Checked(nil, func(tx statedb.Tx, _ write.Write, p doorMuted) {
+				tx.Exec(`UPDATE doors SET muted = 1 WHERE name = ?`, p.Door)
+			}),
+			statedb.Checked(checkPlanPushed, func(tx statedb.Tx, _ write.Write, p planPushed) {
+				for _, id := range slices.Sorted(maps.Keys(p.Plans)) {
+					tx.Exec(`INSERT INTO plans (id, made_from) VALUES (?, ?)`, id, p.Plans[id])
+				}
+				tx.Exec(`UPDATE doors SET plan = ? WHERE name = ?`, p.To, p.Door)
+			}),
+			statedb.Checked(byHarness[jamScripted], func(tx statedb.Tx, w write.Write, p jamScripted) {
+				tx.Exec(`INSERT INTO jams VALUES (?, ?)`, w.Seq, p.Door)
+			}),
+			statedb.Checked(byHarness[jamsCleared], func(tx statedb.Tx, _ write.Write, _ jamsCleared) { tx.ExecAll(`DELETE FROM jams`) }),
+			statedb.Checked(byHarness[lagSet], func(tx statedb.Tx, _ write.Write, p lagSet) { tx.Exec(`UPDATE lag SET seconds = ?`, p.Seconds) }),
+		},
 		Systems:   []statedb.System{{Name: "what was heard", Run: hear}},
 		FollowUps: []statedb.FollowUp{relays, mutings},
 		Deadlines: []statedb.Deadline{misses},
 	}
 }
 
-func check(db statedb.DB, w write.Write) error {
-	switch p := w.Payload.(type) {
-	case doorAdded:
-		if isDoor(db, p.Door) {
-			return fmt.Errorf("%w: door %q", write.ErrExists, p.Door)
-		}
-	case doorRemoved:
-		return requireDoor(db, p.Door)
-	case bellRung:
-		fallAt(p.Door, pit)
-		if db.Has(`SELECT 1 FROM doors WHERE name = ? AND muted`, p.Door) {
-			return fmt.Errorf("%w: door %q is muted", write.ErrNotAllowed, p.Door)
-		}
-		return requireDoor(db, p.Door)
-	case bellMissed:
-		var since time.Time
-		if !db.Get(`SELECT since FROM ringing WHERE id = ?`, []any{p.Ring}, statedb.ScanTime(&since)) {
-			return fmt.Errorf("%w: ring %d", write.ErrReference, p.Ring)
-		}
-		if w.At.Before(since.Add(patience)) {
-			return fmt.Errorf("%w: ring %d can be answered still", write.ErrInvalid, p.Ring)
-		}
-	case planPushed:
-		return checkPlan(db, p)
-	case jamScripted, jamsCleared, lagSet:
-		if w.Actor != write.HarnessActor {
-			return fmt.Errorf("%w: only the harness does that", write.ErrNotAllowed)
-		}
+func byHarness[P any](_ statedb.DB, w write.Write, _ P) error {
+	if w.Actor != write.HarnessActor {
+		return fmt.Errorf("%w: only the harness does that", write.ErrNotAllowed)
+	}
+	return nil
+}
+
+func checkDoorAdded(db statedb.DB, _ write.Write, p doorAdded) error {
+	if isDoor(db, p.Door) {
+		return fmt.Errorf("%w: door %q", write.ErrExists, p.Door)
+	}
+	return nil
+}
+
+func checkBellRung(db statedb.DB, _ write.Write, p bellRung) error {
+	fallAt(p.Door, pit)
+	if db.Has(`SELECT 1 FROM doors WHERE name = ? AND muted`, p.Door) {
+		return fmt.Errorf("%w: door %q is muted", write.ErrNotAllowed, p.Door)
+	}
+	return requireDoor(db, p.Door)
+}
+
+func applyBellRung(tx statedb.Tx, w write.Write, p bellRung) {
+	tx.Exec(`UPDATE doors SET rings = rings + 1 WHERE name = ?`, p.Door)
+	tx.Exec(`INSERT INTO ringing SELECT ?, name, ?, nullif(relay, '') FROM doors WHERE name = ?`, w.Seq, statedb.FormatTime(w.At), p.Door)
+	if p.For != 0 {
+		tx.Exec(`UPDATE ringing SET relays = NULL WHERE id = ?`, p.For)
+	}
+	fallReading(tx, p.Door)
+}
+
+func checkBellMissed(db statedb.DB, w write.Write, p bellMissed) error {
+	var since time.Time
+	if !db.Get(`SELECT since FROM ringing WHERE id = ?`, []any{p.Ring}, statedb.ScanTime(&since)) {
+		return fmt.Errorf("%w: ring %d", write.ErrReference, p.Ring)
+	}
+	if w.At.Before(since.Add(patience)) {
+		return fmt.Errorf("%w: ring %d can be answered still", write.ErrInvalid, p.Ring)
 	}
 	return nil
 }
@@ -158,44 +194,8 @@ func requireDoor(db statedb.DB, name string) error {
 	return nil
 }
 
-func apply(tx statedb.Tx, w write.Write) error {
-	switch p := w.Payload.(type) {
-	case doorAdded:
-		tx.Exec(`INSERT INTO doors (id, name, relay) VALUES (?, ?, ?)`, w.Seq, p.Door, p.Relay)
-	case doorRemoved:
-		tx.ExecAll(`DELETE FROM ringing WHERE door = ?`, p.Door)
-		tx.Exec(`DELETE FROM doors WHERE name = ?`, p.Door)
-	case bellRung:
-		tx.Exec(`UPDATE doors SET rings = rings + 1 WHERE name = ?`, p.Door)
-		tx.Exec(`INSERT INTO ringing SELECT ?, name, ?, nullif(relay, '') FROM doors WHERE name = ?`, w.Seq, statedb.FormatTime(w.At), p.Door)
-		if p.For != 0 {
-			tx.Exec(`UPDATE ringing SET relays = NULL WHERE id = ?`, p.For)
-		}
-		return fallReading(tx, p.Door)
-	case bellAnswered:
-		tx.ExecAll(`DELETE FROM ringing WHERE door = ?`, p.Door)
-	case bellMissed:
-		tx.Exec(`UPDATE doors SET missed = missed + 1 WHERE name = (SELECT door FROM ringing WHERE id = ?)`, p.Ring)
-		tx.Exec(`DELETE FROM ringing WHERE id = ?`, p.Ring)
-	case doorMuted:
-		tx.Exec(`UPDATE doors SET muted = 1 WHERE name = ?`, p.Door)
-	case planPushed:
-		for _, id := range slices.Sorted(maps.Keys(p.Plans)) {
-			tx.Exec(`INSERT INTO plans (id, made_from) VALUES (?, ?)`, id, p.Plans[id])
-		}
-		tx.Exec(`UPDATE doors SET plan = ? WHERE name = ?`, p.To, p.Door)
-	case jamScripted:
-		tx.Exec(`INSERT INTO jams VALUES (?, ?)`, w.Seq, p.Door)
-	case jamsCleared:
-		tx.ExecAll(`DELETE FROM jams`)
-	case lagSet:
-		tx.Exec(`UPDATE lag SET seconds = ?`, p.Seconds)
-	}
-	return nil
-}
-
 // hear keeps what was heard at the doors, and when, as a service that shows a timeline does.
-func hear(tx statedb.Tx, w write.Write) error {
+func hear(tx statedb.Tx, w write.Write) {
 	what := string(w.Type())
 	switch p := w.Payload.(type) {
 	case bellRung:
@@ -205,10 +205,9 @@ func hear(tx statedb.Tx, w write.Write) error {
 	case doorMuted:
 		what += " " + p.Door
 	default:
-		return nil
+		return
 	}
 	tx.Exec(`INSERT INTO heard VALUES (?, ?, ?)`, w.Seq, statedb.FormatTime(w.At), what)
-	return nil
 }
 
 func twins(p write.Payload) write.Draft {
@@ -258,12 +257,12 @@ func planDrawer(db statedb.DB) (all map[string]string, err error) {
 			d.plans[x[0]] = x[1]
 		}
 		all = maps.Clone(d.plans)
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	})
-	return all, err //nolint:wrapcheck // as above
+	return all, err
 }
 
-func checkPlan(db statedb.DB, p planPushed) error {
+func checkPlanPushed(db statedb.DB, _ write.Write, p planPushed) error {
 	var now string
 	if !db.Get(`SELECT plan FROM doors WHERE name = ?`, []any{p.Door}, &now) {
 		return fmt.Errorf("%w: door %q", write.ErrReference, p.Door)
@@ -369,7 +368,7 @@ func (t *toy) ring(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusNotFound
 			return nil
 		}
-		return err //nolint:wrapcheck // for the test to see
+		return err
 	})
 	if err != nil {
 		control.Fail(w, err)
@@ -443,7 +442,7 @@ func (t *toy) heard(tb testing.TB) []string {
 	if err := t.Exclusive(func() error {
 		db, err := t.state.Read(tb.Context())
 		if err != nil {
-			return err //nolint:wrapcheck // for the test to see
+			return err
 		}
 		out, err = statedb.QueryAll(tb.Context(), db, func(r *sql.Rows) (string, error) {
 			var seq int64
@@ -453,7 +452,7 @@ func (t *toy) heard(tb testing.TB) []string {
 			since := int(at.Sub(start()).Seconds())
 			return fmt.Sprintf("%d at %d:%02d %s", seq, since/60, since%60, what), err
 		}, `SELECT seq, at, what FROM heard ORDER BY seq`)
-		return err //nolint:wrapcheck // as above
+		return err
 	}); err != nil {
 		tb.Fatal(err)
 	}

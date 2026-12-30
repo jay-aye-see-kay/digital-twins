@@ -134,7 +134,7 @@ func (s *service) record(ctx context.Context, p write.Payload) (write.Write, err
 	if err := x.noBody(); err != nil {
 		return write.Write{}, err
 	}
-	return s.Writer.Write(x.token.User.Email, p) //nolint:wrapcheck // refused does
+	return s.Writer.Write(x.token.User.Email, p)
 }
 
 // writeUnless is write unless the request itself is wrong. What the domain says of the
@@ -148,7 +148,7 @@ func (s *service) writeUnless(ctx context.Context, own wrong, p write.Payload) (
 
 // judge is what record would say, and records nothing.
 func (s *service) judge(ctx context.Context, p write.Payload) error {
-	return s.Writer.Judge(exchangeFrom(ctx).token.User.Email, p) //nolint:wrapcheck // as above
+	return s.Writer.Judge(exchangeFrom(ctx).token.User.Email, p)
 }
 
 // stands answers why no write of a kind can be made of something as it stands, before its

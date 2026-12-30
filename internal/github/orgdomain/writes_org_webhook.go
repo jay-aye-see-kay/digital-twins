@@ -8,7 +8,7 @@ import (
 // An organisation's own webhooks (card 263,
 // docs/webhooks.md#an-organisations-own-webhooks): made, changed and removed by
 // one of its owners, who can also have one pinged or a delivery of it sent again.
-// They follow a repository's (events_repo_webhook.go), which has the rules of a
+// They follow a repository's (writes_repo_webhook.go), which has the rules of a
 // webhook itself. They are types of their own, as the owner of one is another
 // kind of thing, with other rules on who may.
 
@@ -20,10 +20,6 @@ const (
 	TypeOrgWebhookPinged              write.Type = "organization_webhook_pinged"
 	TypeOrgWebhookRedeliveryRequested write.Type = "organization_webhook_redelivery_requested"
 )
-
-func orgWebhookPayloads() []write.Payload {
-	return []write.Payload{OrgWebhookCreated{}, OrgWebhookEdited{}, OrgWebhookDeleted{}, OrgWebhookPinged{}, OrgWebhookRedeliveryRequested{}}
-}
 
 // OrgWebhookID is the database ID of the organisation webhook made at sequence
 // seq: a child, as every webhook's is, so that no two share an ID.

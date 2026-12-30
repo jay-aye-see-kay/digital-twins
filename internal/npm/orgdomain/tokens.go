@@ -123,7 +123,7 @@ func (p TokenIssued) Ends(issued time.Time) *time.Time {
 // ScopeName is a scope without its @.
 func ScopeName(s string) string { return strings.TrimPrefix(s, "@") }
 
-func (p TokenIssued) check(db statedb.DB, w write.Write) error {
+func checkTokenIssued(db statedb.DB, w write.Write, p TokenIssued) error {
 	if !tokenPattern.MatchString(p.Token) {
 		return fmt.Errorf("%w: a token is 1 to 255 letters, digits, '_', '.' or '-'", write.ErrInvalid)
 	}
@@ -158,7 +158,7 @@ func (p TokenIssued) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-func (p TokenIssued) apply(tx statedb.Tx, w write.Write) {
+func applyTokenIssued(tx statedb.Tx, w write.Write, p TokenIssued) {
 	made := p.made(tx.DB, w)
 	tx.Exec(`INSERT OR REPLACE INTO tokens (id, user_id, `+tokenColumns+`) SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM users WHERE name = ?`,
 		slices.Concat([]any{w.Seq}, p.columns(made), []any{p.User})...)
@@ -321,7 +321,7 @@ type TokenRevoked struct {
 // WriteType implements write.Payload.
 func (TokenRevoked) WriteType() write.Type { return TypeTokenRevoked }
 
-func (p TokenRevoked) check(db statedb.DB, w write.Write) error {
+func checkTokenRevoked(db statedb.DB, w write.Write, p TokenRevoked) error {
 	var user string
 	var revoked bool
 	if !db.Get(`SELECT u.name, t.revoked_at IS NOT NULL FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token = ?`, []any{p.Token}, &user, &revoked) {
@@ -333,6 +333,6 @@ func (p TokenRevoked) check(db statedb.DB, w write.Write) error {
 	return requireSelf(w, user, "revoke a token")
 }
 
-func (p TokenRevoked) apply(tx statedb.Tx, w write.Write) {
+func applyTokenRevoked(tx statedb.Tx, w write.Write, p TokenRevoked) {
 	tx.Exec(`UPDATE tokens SET revoked_at = ? WHERE token = ?`, statedb.FormatTime(w.At), p.Token)
 }

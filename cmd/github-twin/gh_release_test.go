@@ -17,7 +17,7 @@ import (
 //
 // Source: https://cli.github.com/manual/gh_release, and gh's own code
 // (pkg/cmd/release). Nothing is captured.
-func TestConsumerReleasesWithGh(t *testing.T) { //nolint:funlen // one release's life, step by step
+func TestConsumerReleasesWithGh(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
 	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")
@@ -63,7 +63,7 @@ func TestConsumerReleasesWithGh(t *testing.T) { //nolint:funlen // one release's
 	run("", "release", "upload", "v1.0.0", file("hello.sh", "echo again\n"), file("sums.txt", "0\n"), "--clobber")
 	out := t.TempDir()
 	run("", "release", "download", "v1.0.0", "-D", out, "-p", "hello.sh")
-	if text, err := os.ReadFile(filepath.Join(out, "hello.sh")); err != nil || string(text) != "echo again\n" { //nolint:gosec // G304: the test's own directory
+	if text, err := os.ReadFile(filepath.Join(out, "hello.sh")); err != nil || string(text) != "echo again\n" {
 		t.Errorf("the downloaded file: %q %v", text, err)
 	}
 	all := t.TempDir()

@@ -29,10 +29,6 @@ const (
 	TypeCheckRunActionRequested write.Type = "check_run_action_requested"
 )
 
-func checkPayloads() []write.Payload {
-	return []write.Payload{CheckRunCreated{}, CheckRunUpdated{}, CheckRunActionRequested{}}
-}
-
 // CheckStatus is a check run's status.
 type CheckStatus string
 
@@ -247,7 +243,7 @@ type CheckRunUpdated struct {
 	// starts it.
 	Runner *JobRunner `json:"runner,omitempty"`
 	// Log is what a GitHub Actions job wrote so far, all of it, for a runner that doesn't
-	// say which step wrote what (events_actions_log.go).
+	// say which step wrote what (writes_actions_log.go).
 	Log *blob.Content `json:"log,omitempty"`
 	// Outputs are what a GitHub Actions job set for the jobs that need it, in the report
 	// that ends it: {} says that it set none, and left out that nobody told, which is
@@ -257,7 +253,7 @@ type CheckRunUpdated struct {
 	// comes into with this, "" for none (CheckRunCreated). Only the twin says it.
 	Concurrency string `json:"concurrency,omitempty"`
 	// Artifacts are what a GitHub Actions job left since its last report
-	// (events_actions_artifact.go): these are added to what it left before.
+	// (writes_actions_artifact.go): these are added to what it left before.
 	Artifacts []JobArtifact `json:"artifacts,omitempty"`
 	// EnvironmentURL is what the url of a GitHub Actions job's environment came to, where
 	// the file's is an expression: its runner says so, by the report that ends the job at

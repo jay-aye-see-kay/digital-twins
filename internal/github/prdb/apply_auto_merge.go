@@ -35,8 +35,7 @@ func autoMergeFeature() feature {
 		return r
 	}
 	return feature{
-		Name: "auto-merge",
-		Tables: []string{
+		tables: []string{
 			// title is '' and message NULL where none was given.
 			`CREATE TABLE auto_merges (
 		pull_id INTEGER PRIMARY KEY REFERENCES pulls (id) ON DELETE CASCADE,
@@ -48,29 +47,18 @@ func autoMergeFeature() feature {
 		message TEXT
 	) STRICT`,
 		},
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeAutoMergeEnabled: statedb.Checked(checkAutoMergeEnabled, applyAutoMergeEnabled),
-			prdomain.TypeAutoMergeDisabled: statedb.Checked(checkAutoMergeDisabled, func(context.Context, statedb.Tx, write.Write, prdomain.AutoMergeDisabled) error {
-				return nil // runAutoMerge
-			}),
-		},
-		Bumps: map[write.Type]rule{
-			prdomain.TypeAutoMergeEnabled:  believed("auto_merge_enabled"),
-			prdomain.TypeAutoMergeDisabled: believed("auto_merge_disabled"),
+		writes: []change{
+			{statedb.Checked(checkAutoMergeEnabled, applyAutoMergeEnabled), believed("auto_merge_enabled")},
+			{statedb.Checked(checkAutoMergeDisabled, func(statedb.Tx, write.Write, prdomain.AutoMergeDisabled) { // runAutoMerge
+			}), believed("auto_merge_disabled")},
 		},
 	}
 }
 
-func applyAutoMergeEnabled(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.AutoMergeEnabled) error {
-	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	enabler, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `INSERT INTO auto_merges (pull_id, enabler_id, enabled_at, enabled_seq, method, title, message) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+func applyAutoMergeEnabled(tx statedb.Tx, w write.Write, p prdomain.AutoMergeEnabled) {
+	id := pullIDOf(tx, p.Repo, p.Number)
+	enabler := actorIDOf(tx, w.Actor)
+	tx.Exec(`INSERT INTO auto_merges (pull_id, enabler_id, enabled_at, enabled_seq, method, title, message) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		id, enabler, ts(w), w.Seq, string(p.Method), p.CommitTitle, p.CommitMessage)
 }
 
@@ -90,36 +78,25 @@ func autoMergeEnabledKind(m gitmodel.MergeMethod) string {
 // head it pushed, by someone who can't write to the base repository. It follows
 // pull_git, whose moves say who pushed. Each has a timeline event, whose actor is
 // who enabled it unless someone disabled it themselves.
-func runAutoMerge(ctx context.Context, tx statedb.Tx, wr write.Write) error {
+func runAutoMerge(tx statedb.Tx, wr write.Write) {
 	end, named := prdomain.AutoMergeEnds(wr.Payload)
 	if !named {
 		end = prdomain.AutoMergePushed()
 	}
-	over, err := endedAutoMerges(ctx, tx, wr, named)
-	if err != nil {
-		return err
-	}
+	over := endedAutoMerges(tx, wr, named)
 	if len(over) == 0 {
-		return nil
+		return
 	}
-	made, err := one[int](ctx, tx, `SELECT count(*) FROM issue_events WHERE seq = ?`, wr.Seq)
-	if err != nil {
-		return err
-	}
-	w := &eventWriter{ctx: ctx, tx: tx, write: wr, n: made} // after those the cause made
+	made := statedb.One[int](tx.DB, `SELECT count(*) FROM issue_events WHERE seq = ?`, wr.Seq)
+	w := &eventWriter{tx: tx, write: wr, n: made} // after those the cause made
 	for _, x := range over {
-		if err := execOne(ctx, tx, `DELETE FROM auto_merges WHERE pull_id = ?`, x.pull); err != nil {
-			return err
-		}
+		tx.Exec(`DELETE FROM auto_merges WHERE pull_id = ?`, x.pull)
 		row := issueEventRow{issueID: x.issue, kind: evAutoMergeDisabled, reason: end.Code, name: end.Reason}
 		if _, asked := wr.Payload.(prdomain.AutoMergeDisabled); !asked {
 			row.actor = x.enabler
 		}
-		if err := w.add(row); err != nil {
-			return err
-		}
+		w.add(row)
 	}
-	return nil
 }
 
 // endedAutoMerge is a pull request whose auto-merge is over, and who enabled it.
@@ -127,61 +104,48 @@ type endedAutoMerge struct{ pull, issue, enabler int64 }
 
 // endedAutoMerges are the ones the write ended: the pull request it names, or
 // those whose head it pushed without write.
-func endedAutoMerges(ctx context.Context, tx statedb.Tx, w write.Write, named bool) ([]endedAutoMerge, error) {
-	ends := func(cond string, args ...any) ([]endedAutoMerge, error) {
-		return queryAll(ctx, tx, func(r *sql.Rows) (endedAutoMerge, error) {
+func endedAutoMerges(tx statedb.Tx, w write.Write, named bool) []endedAutoMerge {
+	ends := func(cond string, args ...any) []endedAutoMerge {
+		return statedb.All(tx.DB, func(r *sql.Rows) (endedAutoMerge, error) {
 			var x endedAutoMerge
-			return x, scanErr(r.Scan(&x.pull, &x.issue, &x.enabler))
+			return x, r.Scan(&x.pull, &x.issue, &x.enabler)
 		}, `SELECT p.id, i.id, am.enabler_id FROM auto_merges am CROSS JOIN pulls p ON p.id = am.pull_id CROSS JOIN issues i ON i.pull_id = p.id
 			WHERE `+cond+` ORDER BY p.id`, args...)
 	}
 	if named {
 		repo, number := w.Payload.(prdomain.IssueEvent).Issue() //nolint:forcetypeassert // each names its pull request
-		id, err := pullIDOf(ctx, tx, repo, number)
-		if err != nil {
-			return nil, err
-		}
+		id := pullIDOf(tx, repo, number)
 		return ends(`p.id = ?`, id)
 	}
 	if orgdomain.IsMergeQueue(w.Actor) {
-		return nil, nil // the queue landed on the head
+		return nil // the queue landed on the head
 	}
-	pushed, err := ends(`i.state = 'open' AND EXISTS (SELECT 1 FROM pull_moves m JOIN pull_moves was ON was.pull_id = m.pull_id AND was.pos = m.pos - 1
+	pushed := ends(`i.state = 'open' AND EXISTS (SELECT 1 FROM pull_moves m JOIN pull_moves was ON was.pull_id = m.pull_id AND was.pos = m.pos - 1
 		WHERE m.pull_id = p.id AND m.seq = ? AND m.head_sha <> was.head_sha AND m.pos = (SELECT MAX(pos) FROM pull_moves WHERE pull_id = p.id))`, w.Seq)
-	if err != nil {
-		return nil, err
-	}
 	var over []endedAutoMerge
 	for _, x := range pushed {
-		writes, err := writesToBase(ctx, tx, w.Actor, x.pull)
-		if err != nil {
-			return nil, err
-		}
-		if !writes {
+		if !writesToBase(tx, w.Actor, x.pull) {
 			over = append(over, x)
 		}
 	}
-	return over, nil
+	return over
 }
 
 // writesToBase says whether the actor may push to the pull request's base
 // repository.
-func writesToBase(ctx context.Context, tx statedb.Tx, actor string, pull int64) (bool, error) {
+func writesToBase(tx statedb.Tx, actor string, pull int64) bool {
 	var (
 		bot            bool
 		role, contents string
 	)
-	err := tx.QueryRowContext(ctx, `SELECT a.kind = 'Bot', COALESCE(rp.permission, ?), COALESCE(ip.level, '')
+	tx.Row(`SELECT a.kind = 'Bot', COALESCE(rp.permission, ?), COALESCE(ip.level, '')
 		FROM pulls p JOIN repos rs ON rs.id = p.repo_id JOIN actors a ON a.login_key = ?
 		LEFT JOIN repo_permissions rp ON rp.repo_id = p.repo_id AND rp.actor_id = a.id
 		LEFT JOIN installations i ON i.app_id = a.id AND i.org_id = rs.owner_id
 			AND (i.selection = 'all' OR EXISTS (SELECT 1 FROM installation_repos ir WHERE ir.installation_id = i.id AND ir.repo_id = p.repo_id))
 		LEFT JOIN installation_permissions ip ON ip.installation_id = i.id AND ip.name = 'contents'
-		WHERE p.id = ?`, string(orgdomain.None), key(actor), pull).Scan(&bot, &role, &contents)
-	if err != nil {
-		return false, fmt.Errorf("%w: the pusher's role: %w", statedb.ErrDatabase, err)
-	}
-	return prdomain.VoterOf(actor, bot, orgdomain.Permission(role), contents) == prdomain.VoterWriter, nil
+		WHERE p.id = ?`, []any{string(orgdomain.None), key(actor), pull}, &bot, &role, &contents)
+	return prdomain.VoterOf(actor, bot, orgdomain.Permission(role), contents) == prdomain.VoterWriter
 }
 
 // AutoMerge is a pull request's auto-merge, as it was enabled.

@@ -18,10 +18,6 @@ const (
 	TypeActionsRepositoryDisabled write.Type = "actions_repository_disabled"
 )
 
-func actionsPermissionsPayloads() []write.Payload {
-	return []write.Payload{ActionsPermissionsSet{}, ActionsRepositoryEnabled{}, ActionsRepositoryDisabled{}}
-}
-
 // The repositories of an organisation that may have Actions on (documented: the
 // description's enabled-repositories).
 const (

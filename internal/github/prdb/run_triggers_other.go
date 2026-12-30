@@ -440,7 +440,7 @@ func (h happened) onReview() (named prdomain.IssueEvent, activities []otherActiv
 		named = p
 		id := cmp.Or(p.Review, h.write.Seq)
 		add(eventReview, "submitted", field("review", reviewValue(h.db, id, &p.Body)))
-		for _, comment := range statedb.All(h.db, scanOne[int64], `SELECT id FROM review_comments WHERE review_id = ? ORDER BY id`, id) {
+		for _, comment := range statedb.All(h.db, statedb.Column[int64], `SELECT id FROM review_comments WHERE review_id = ? ORDER BY id`, id) {
 			add(eventReviewComment, doneCreated, field("comment", workflowplan.Part(number(comment))))
 		}
 	case prdomain.ReviewEdited:
@@ -665,7 +665,7 @@ func (h happened) runs() (out []trigger) {
 		}
 		t.admits = func(on workflowfile.Trigger) (bool, error) {
 			if ok, err := on.Workflow(r.name); !ok || err != nil {
-				return ok, err //nolint:wrapcheck // it names the pattern
+				return ok, err
 			}
 			return on.Branch(r.branch)
 		}
@@ -711,14 +711,8 @@ func runAt(db statedb.DB, suite int64) (r ranNow, ok bool) {
 // runFields are the workflow run of a workflow_run, and its workflow.
 func runFields(db statedb.DB, repo orgdb.RepoAccess, r ranNow) []workflowplan.Field {
 	text, number := workflowplan.Text, func(n int64) workflowplan.Value { return workflowplan.Number(float64(n)) }
-	jobs, err := runJobs(db.Context(), db, r.suite)
-	if err != nil {
-		panic(err) // as DB's own do
-	}
-	plan, err := workflowPlan(db.Context(), db, r.suite)
-	if err != nil {
-		panic(err)
-	}
+	jobs := statedb.Must(runJobs(db.Context(), db, r.suite))
+	plan := statedb.Must(workflowPlan(db.Context(), db, r.suite))
 	status, end := plan.State(jobs, r.stop, r.waits)
 	conclusion := workflowplan.Null()
 	if end != "" {
@@ -770,7 +764,7 @@ func pullAt(db statedb.DB, id int64) (pr pullNow, ok bool) {
 
 // valuesOf is a payload's list, of the values that a query names.
 func valuesOf(db statedb.DB, of func(string) workflowplan.Value, query string, args ...any) workflowplan.Value {
-	names := statedb.All(db, scanOne[string], query, args...)
+	names := statedb.All(db, statedb.Column[string], query, args...)
 	out := make([]workflowplan.Value, len(names))
 	for i, name := range names {
 		out[i] = of(name)

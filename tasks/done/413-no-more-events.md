@@ -2,7 +2,7 @@
 
 Depends on: 410, 411, 412
 
-Branch: `one-state`. [How to work on it](../../docs/one-state.md#working-on-a-card).
+Branch: `one-state`.
 
 ## Goal
 
@@ -71,5 +71,5 @@ Main on its seed files, this on `--example-world`, each answer compared. None di
 
 ### For later cards
 
-- [Test time after webhooks](../backlog/test-time-after-webhooks.md) is mostly about loading seeds, which is over.
+- Test time after webhooks is mostly about loading seeds, which is over.
 - 417 (names) could rename `command.Seeded` and each command's `seed`, which choose the world to start from.

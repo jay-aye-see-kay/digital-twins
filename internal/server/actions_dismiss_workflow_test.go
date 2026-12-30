@@ -17,7 +17,7 @@ import (
 // runs that nothing else keeps from being started; one of the file has the other. What is
 // dismissed and how often is said, and the runs are missing again once it is ended. The twin's own
 // way.
-func TestStandingDismissal(t *testing.T) { //nolint:funlen // one repository, step by step
+func TestStandingDismissal(t *testing.T) {
 	t.Parallel()
 	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	const api = "/repos/" + world.RepoAPI

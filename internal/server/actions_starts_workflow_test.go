@@ -54,7 +54,7 @@ jobs:
 // are documented; the rest is as each rule of docs/actions.md says. No recording.
 // https://docs.github.com/en/actions/concepts/workflows-and-actions/workflows#workflow-triggers
 // https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#merge_group
-func TestRunnerRunsAPushedWorkflow(t *testing.T) { //nolint:funlen // one story, step by step
+func TestRunnerRunsAPushedWorkflow(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	app := newHookApp(t)
@@ -184,7 +184,7 @@ func TestRunnerRunsAPushedWorkflow(t *testing.T) { //nolint:funlen // one story,
 // push goes through; the lists that would lack the run are refused, with its file and the
 // reason, and no other; and a harness that tells of the run, dismisses it or turns starting
 // off has them back.
-func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository, step by step
+func TestRunsThatArentStarted(t *testing.T) {
 	t.Parallel()
 	alice := newLifecycleClient(t)
 	ask := func(method, path, body string, want int) reply {
@@ -292,7 +292,7 @@ func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository,
 // TestMissingRunsAreSaid: a push that brings a pull request a workflow with an environment,
 // which the twin can't do yet, leaves a commit without its checks. Whoever reads those
 // is told what is missing: in a header over REST, in the answer's extensions over GraphQL.
-func TestMissingRunsAreSaid(t *testing.T) { //nolint:funlen // one commit, read each way
+func TestMissingRunsAreSaid(t *testing.T) {
 	t.Parallel()
 	alice := newLifecycleClient(t)
 	const repo = "/repos/" + world.RepoAPI

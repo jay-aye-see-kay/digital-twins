@@ -76,7 +76,7 @@ func (x *exchange) teamFull(t orgdb.Team, parent *orgdb.Team, org orgdb.Org, f f
 // sees it, and has_organization_projects and has_repository_projects
 // (captured: both true, for an owner, without the member or owner fields
 // organization-full would give them). No write turns either off (the GitHub
-// default; TestConstantsNameTheirLimit). Its followers are counted, as
+// default; constants.go). Its followers are counted, as
 // organization-full's (card 068).
 func (x *exchange) teamOrg(o orgdb.Org, f follows) *obj {
 	o.Member, o.Settings = nil, nil

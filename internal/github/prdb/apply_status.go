@@ -62,36 +62,22 @@ func checkStatusPosted(db statedb.DB, w write.Write, p prdomain.StatusPosted) er
 }
 
 // applyStatusPosted records a status (prdomain.StatusPosted).
-func applyStatusPosted(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.StatusPosted) error {
-	repo, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	creator, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `INSERT INTO commit_statuses (id, repo_id, sha, state, context, context_key, description, target_url, creator_id, created_at)
+func applyStatusPosted(tx statedb.Tx, w write.Write, p prdomain.StatusPosted) {
+	repo := repoIDOf(tx, p.Repo)
+	creator := actorIDOf(tx, w.Actor)
+	tx.Exec(`INSERT INTO commit_statuses (id, repo_id, sha, state, context, context_key, description, target_url, creator_id, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, w.Seq, repo, p.SHA, string(p.State), p.Context, key(p.Context), p.Description, p.TargetURL, creator, ts(w))
 }
 
 // statusFeature is card 139's: commit statuses.
 func statusFeature() feature {
 	return feature{
-		Name:   "commit statuses",
-		Tables: statusTables(),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeStatusPosted: statedb.Checked(checkStatusPosted, applyStatusPosted),
+		tables: statusTables(),
+		// What they bump (card 139): a status is on a commit, not on a pull request, and moves
+		// nothing (believed: docs/domain-checks.md C9).
+		writes: []change{
+			{statedb.Checked(checkStatusPosted, applyStatusPosted), none(statedb.Believed, "domain-checks.md statuses: a status is the commit's (C9)")},
 		},
-		Bumps: statusBumpRules(),
-	}
-}
-
-// statusBumpRules are card 139's rules: a status is on a commit, not on a pull
-// request, and moves nothing (believed: docs/domain-checks.md C9).
-func statusBumpRules() map[write.Type]rule {
-	return map[write.Type]rule{
-		prdomain.TypeStatusPosted: none(statedb.Believed, "domain-checks.md statuses: a status is the commit's (C9)"),
 	}
 }
 
@@ -180,7 +166,7 @@ func (r *Reader) Statuses(ctx context.Context, v Viewer, repoID int64, sha strin
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
 		var x row
 		err := rows.Scan(&x.s.ID, &x.state, &x.s.Context, &x.desc, &x.target, &x.creator, &x.at)
-		return x, scanErr(err)
+		return x, err
 	}, `SELECT id, state, context, description, target_url, creator_id, created_at
 		FROM commit_statuses WHERE repo_id = ? AND sha = ? ORDER BY id DESC`, repoID, sha)
 	if err != nil {

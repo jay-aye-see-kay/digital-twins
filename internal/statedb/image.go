@@ -85,9 +85,9 @@ func raw(ctx context.Context, db *sql.DB, fn func(serializer) error) error {
 
 // schemaHash is of the modules' whole schema, which an image must have been made
 // with.
-func (p *State) schemaHash() string {
+func schemaHash(modules []Module) string {
 	h := sha256.New()
-	for _, m := range p.modules {
+	for _, m := range modules {
 		for _, s := range m.Schema {
 			_, _ = io.WriteString(h, s+";\n")
 		}
@@ -249,10 +249,9 @@ func (p *State) empty(ctx context.Context) (*sql.DB, error) {
 
 // blank is the image of the empty tables. One that can't be made leaves none.
 func (p *State) blank(ctx context.Context) (*Image, error) {
-	schema := p.schemaHash()
 	blanks.mu.Lock()
 	defer blanks.mu.Unlock()
-	if blank := blanks.by[schema]; blank != nil {
+	if blank := blanks.by[p.schema]; blank != nil {
 		return blank, nil
 	}
 	db, err := p.open(ctx)
@@ -264,7 +263,7 @@ func (p *State) blank(ctx context.Context) (*Image, error) {
 		return nil, err
 	}
 	blank := ImageOf(bytes)
-	blanks.by[schema] = blank
+	blanks.by[p.schema] = blank
 	return blank, nil
 }
 

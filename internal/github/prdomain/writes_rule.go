@@ -21,10 +21,6 @@ const (
 	TypeBranchProtectionRuleDeleted write.Type = "branch_protection_rule_deleted"
 )
 
-func rulePayloads() []write.Payload {
-	return []write.Payload{BranchProtectionRuleCreated{}, BranchProtectionRuleEdited{}, BranchProtectionRuleDeleted{}}
-}
-
 var (
 	// ErrProtectionUnmodelled is a rule, or something done under one, that the
 	// twin doesn't model: a case no document settles. It is wrapped with write.ErrInvalid, and is the

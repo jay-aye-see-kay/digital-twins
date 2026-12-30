@@ -25,29 +25,18 @@ const AgentPrefix = "agent:"
 
 // Module returns the module.
 func Module() statedb.Module {
-	all := []payload{UserCreated{}, OrganizationCreated{}, MemberAdded{}, APITokenIssued{}, APITokenRevoked{}, RateLimitsSet{}}
-	m := statedb.Module{
+	return statedb.Module{
 		Name:   "organizations",
 		Schema: schema(),
-		Check: func(db statedb.DB, w write.Write) error {
-			return w.Payload.(payload).check(db, w) //nolint:forcetypeassert // it is one of Payloads
-		},
-		Apply: func(tx statedb.Tx, w write.Write) error {
-			w.Payload.(payload).apply(tx, w) //nolint:forcetypeassert // as above
-			return nil
+		Writes: []statedb.Change{
+			statedb.Checked(checkUserCreated, applyUserCreated),
+			statedb.Checked(checkOrganizationCreated, applyOrganizationCreated),
+			statedb.Checked(checkMemberAdded, applyMemberAdded),
+			statedb.Checked(checkAPITokenIssued, applyAPITokenIssued),
+			statedb.Checked(checkAPITokenRevoked, applyAPITokenRevoked),
+			statedb.Checked(checkRateLimitsSet, applyRateLimitsSet),
 		},
 	}
-	for _, p := range all {
-		m.Payloads = append(m.Payloads, p)
-	}
-	return m
-}
-
-// payload is one of this package: its rules, and what it does.
-type payload interface {
-	write.Payload
-	check(db statedb.DB, w write.Write) error
-	apply(tx statedb.Tx, w write.Write)
 }
 
 // schema has the tables. An id is the number of the write that made the thing, and orders

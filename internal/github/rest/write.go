@@ -221,7 +221,7 @@ type cause struct {
 
 // commandAll is command for a write GitHub makes in one request and the twin
 // keeps as several causes (an issue PATCH: docs/domain-issues.md): it
-// writes them all or none (Writer.AppendAll), in order, and a refusal is
+// writes them all or none (Writer.WriteAll), in order, and a refusal is
 // answered through the refused cause's refusals. No causes writes nothing.
 func (s *service) commandAll(x *exchange, v auth.Viewer, causes []cause) ([]write.Write, error) {
 	if len(causes) == 0 {
@@ -248,15 +248,15 @@ func (x *exchange) domainRefused(r refusals, err error) error {
 }
 
 // writeAll is the one write function for a write that passed its gate, all
-// or none (Writer.AppendAll): commandAll's, and a shared command's
-// (pullwrite.AppendAll says what failed and err are).
+// or none (Writer.WriteAll): commandAll's, and a shared command's
+// (pullwrite.WriteAll says what failed and err are).
 func (s *service) writeAll(x *exchange, v auth.Viewer) pullwrite.WriteAll {
 	return func(ps ...write.Payload) ([]write.Write, int, error) {
 		if !x.writeGated {
 			return nil, -1, fmt.Errorf("%w: %s", errUngated, x.op.id)
 		}
 		if x.appUnrenderable {
-			return nil, -1, x.notImplemented(unrenderableApp) // as commandEvent
+			return nil, -1, x.notImplemented(unrenderableApp) // as commandWrite
 		}
 		c := x.cred
 		if c.Viewer != v {
@@ -269,13 +269,13 @@ func (s *service) writeAll(x *exchange, v auth.Viewer) pullwrite.WriteAll {
 		case errors.Is(err, orgdomain.ErrAppPermission):
 			return nil, -1, x.bot()
 		case errors.Is(err, prdomain.ErrOwnersUnmodelled):
-			return nil, -1, x.notImplemented(prdomain.OwnersCase(err)) // as commandEvent
+			return nil, -1, x.notImplemented(prdomain.OwnersCase(err)) // as commandWrite
 		case errors.Is(err, prdomain.ErrQueueUnmodelled):
 			return nil, -1, x.notImplemented(prdomain.QueueCase(err))
 		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
 			return nil, -1, fmt.Errorf("write: %w", err)
 		}
-		return nil, failed, err //nolint:wrapcheck // the domain's refusal, for the caller to map
+		return nil, failed, err
 	}
 }
 

@@ -325,7 +325,7 @@ func (c *calls) pipelines(cluster string) {
 	c.does("Pipelines.Delete", func() (*buildkite.Response, error) { return bk.Pipelines.Delete(ctx, org, "soak") })
 }
 
-func (c *calls) builds() { //nolint:funlen // a list
+func (c *calls) builds() {
 	ctx, bk, org := c.t.Context(), c.bk, world.Org
 	created := reads(c, "Builds.Create", func() (buildkite.Build, *buildkite.Response, error) {
 		return bk.Builds.Create(ctx, org, world.Web, buildkite.CreateBuild{Commit: "HEAD", Branch: "main", Message: "By the client", Env: map[string]string{"A": "1"}, MetaData: map[string]string{"ticket": "WEB-7"}})

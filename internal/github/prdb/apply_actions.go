@@ -1,11 +1,8 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -29,42 +26,26 @@ import (
 // does.
 func actionsFeature() feature {
 	return feature{
-		Name:   "Actions",
-		Tables: slices.Concat(actionsTables(), actionsJobTables(), concurrencyTables()),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeWorkflowRunRequested:       statedb.Checked(checkWorkflowRunRequested, applyWorkflowRunRequested),
-			prdomain.TypeWorkflowRunCancelRequested: statedb.Checked(checkWorkflowRunCancelRequested, applyWorkflowRunCancelRequested),
-			prdomain.TypeWorkflowRunRerequested:     statedb.Checked(checkWorkflowRunRerequested, applyWorkflowRunRerequested),
-			prdomain.TypeWorkflowRunDeleted:         statedb.Checked(checkWorkflowRunDeleted, applyWorkflowRunDeleted),
-			prdomain.TypeJobTokenIssued:             statedb.Checked(checkJobTokenIssued, applyJobTokenIssued),
+		tables: slices.Concat(actionsTables(), actionsJobTables(), concurrencyTables()),
+		writes: []change{
+			{statedb.Checked(checkWorkflowRunRequested, applyWorkflowRunRequested), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkWorkflowRunCancelRequested, applyWorkflowRunCancelRequested), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkWorkflowRunRerequested, applyWorkflowRunRerequested), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkWorkflowRunDeleted, applyWorkflowRunDeleted), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkJobTokenIssued, applyJobTokenIssued), none(statedb.Believed, "a credential, not something GitHub shows")},
 			// The runs that these start are the run_starts system's.
-			prdomain.TypeWorkflowDispatched:       statedb.Checked(checkWorkflowDispatched, func(context.Context, statedb.Tx, write.Write, prdomain.WorkflowDispatched) error { return nil }),
-			prdomain.TypeRepositoryDispatched:     statedb.Checked(checkRepositoryDispatched, func(context.Context, statedb.Tx, write.Write, prdomain.RepositoryDispatched) error { return nil }),
-			prdomain.TypeWorkflowRunsDue:          statedb.Checked(checkWorkflowRunsDue, func(context.Context, statedb.Tx, write.Write, prdomain.WorkflowRunsDue) error { return nil }),
-			prdomain.TypeWorkflowScheduleDue:      statedb.Checked(checkWorkflowScheduleDue, applyWorkflowScheduleDue),
-			prdomain.TypeWorkflowSchedulesLeftOut: statedb.Checked(checkWorkflowSchedulesLeftOut, applyWorkflowSchedulesLeftOut),
-			prdomain.TypeWorkflowRunsDismissed:    statedb.Checked(checkWorkflowRunsDismissed, applyWorkflowRunsDismissed),
-			prdomain.TypeWorkflowDisabled: statedb.Checked(checkWorkflowDisabled, func(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.WorkflowDisabled) error {
-				return switchWorkflow(ctx, tx, w, p.Repo, p.Path, prdomain.WorkflowDisabledManually)
-			}),
-			prdomain.TypeWorkflowEnabled: statedb.Checked(checkWorkflowEnabled, func(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.WorkflowEnabled) error {
-				return switchWorkflow(ctx, tx, w, p.Repo, p.Path, prdomain.WorkflowActive)
-			}),
-		},
-		Bumps: map[write.Type]rule{
-			prdomain.TypeWorkflowRunRequested:       none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
-			prdomain.TypeWorkflowRunCancelRequested: none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
-			prdomain.TypeWorkflowRunRerequested:     none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
-			prdomain.TypeWorkflowRunDeleted:         none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
-			prdomain.TypeJobTokenIssued:             none(statedb.Believed, "a credential, not something GitHub shows"),
-			prdomain.TypeWorkflowDispatched:         none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
-			prdomain.TypeRepositoryDispatched:       none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
-			prdomain.TypeWorkflowScheduleDue:        none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
-			prdomain.TypeWorkflowSchedulesLeftOut:   none(statedb.Believed, "the twin's own, which changes nothing that GitHub shows"),
-			prdomain.TypeWorkflowRunsDismissed:      none(statedb.Believed, "the harness's word, not GitHub's"),
-			prdomain.TypeWorkflowRunsDue:            none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
-			prdomain.TypeWorkflowDisabled:           none(statedb.Believed, "a workflow has an updated_at of its own, and is no issue's"),
-			prdomain.TypeWorkflowEnabled:            none(statedb.Believed, "a workflow has an updated_at of its own, and is no issue's"),
+			{statedb.Checked(checkWorkflowDispatched, nil), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkRepositoryDispatched, nil), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkWorkflowRunsDue, nil), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkWorkflowScheduleDue, applyWorkflowScheduleDue), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkWorkflowSchedulesLeftOut, applyWorkflowSchedulesLeftOut), none(statedb.Believed, "the twin's own, which changes nothing that GitHub shows")},
+			{statedb.Checked(checkWorkflowRunsDismissed, applyWorkflowRunsDismissed), none(statedb.Believed, "the harness's word, not GitHub's")},
+			{statedb.Checked(checkWorkflowDisabled, func(tx statedb.Tx, w write.Write, p prdomain.WorkflowDisabled) {
+				switchWorkflow(tx, w, p.Repo, p.Path, prdomain.WorkflowDisabledManually)
+			}), none(statedb.Believed, "a workflow has an updated_at of its own, and is no issue's")},
+			{statedb.Checked(checkWorkflowEnabled, func(tx statedb.Tx, w write.Write, p prdomain.WorkflowEnabled) {
+				switchWorkflow(tx, w, p.Repo, p.Path, prdomain.WorkflowActive)
+			}), none(statedb.Believed, "a workflow has an updated_at of its own, and is no issue's")},
 		},
 	}
 }
@@ -179,104 +160,57 @@ func actionsJobTables() []string {
 
 // applyWorkflowRunRequested records a workflow run: its suite, the workflow on
 // first sight, and its plan. The jobs come as writes of their own.
-func applyWorkflowRunRequested(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.WorkflowRunRequested) error {
-	repo, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	hand, err := noteRun(tx, w, repo, p)
-	if err != nil {
-		return err
-	}
+func applyWorkflowRunRequested(tx statedb.Tx, w write.Write, p prdomain.WorkflowRunRequested) {
+	repo := repoIDOf(tx, p.Repo)
+	hand := noteRun(tx, w, repo, p)
 	chained := 0
 	if p.Event == eventWorkflowRun {
 		tx.Get(`SELECT chained FROM workflow_runs WHERE run_id = ?`, []any{p.ByRun}, &chained)
 		chained++
 	}
 	suite := ids.Child(w.Seq, 1)
-	if err := insertSuite(ctx, tx, w, newSuite{id: suite, repo: repo, app: orgdomain.ActionsAppID, sha: p.SHA, branch: p.Branch}); err != nil {
-		return err
-	}
-	if err := addWorkflow(ctx, tx, repo, p.Path, p.Name, ids.Child(w.Seq, 3), ts(w)); err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `UPDATE workflows SET name = ? WHERE repo_id = ? AND path = ?`, p.Name, repo, p.Path); err != nil {
-		return err
-	}
-	workflow, err := one[int64](ctx, tx, `SELECT id FROM workflows WHERE repo_id = ? AND path = ?`, repo, p.Path)
-	if err != nil {
-		return err
-	}
+	insertSuite(tx, w, newSuite{id: suite, repo: repo, app: orgdomain.ActionsAppID, sha: p.SHA, branch: p.Branch})
+	addWorkflow(tx, repo, p.Path, p.Name, ids.Child(w.Seq, 3), ts(w))
+	tx.Exec(`UPDATE workflows SET name = ? WHERE repo_id = ? AND path = ?`, p.Name, repo, p.Path)
+	workflow := statedb.One[int64](tx.DB, `SELECT id FROM workflows WHERE repo_id = ? AND path = ?`, repo, p.Path)
 	var headRepo sql.NullInt64
 	if heads := headsOfRun(tx.DB, repo, p); len(heads) == 1 {
 		headRepo = heads[0]
 	}
 	// A run number is one more than the workflow's last, or the greater one told.
-	if err := execOne(ctx, tx, `UPDATE workflows SET last_run_number = max(?, last_run_number + 1) WHERE id = ?`, p.RunNumber, workflow); err != nil {
-		return err
-	}
-	group, err := concurrencyColumn(p.Concurrency)
-	if err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `INSERT INTO workflow_runs (suite_id, run_id, workflow_id, run_number, workflow_name, event, display_title, head_repo_id, concurrency, chained, hand)
+	tx.Exec(`UPDATE workflows SET last_run_number = max(?, last_run_number + 1) WHERE id = ?`, p.RunNumber, workflow)
+	group := statedb.Must(concurrencyColumn(p.Concurrency))
+	tx.Exec(`INSERT INTO workflow_runs (suite_id, run_id, workflow_id, run_number, workflow_name, event, display_title, head_repo_id, concurrency, chained, hand)
 		SELECT ?, ?, id, last_run_number, ?, ?, ?, ?, ?, ?, ? FROM workflows WHERE id = ?`,
-		suite, ids.Child(w.Seq, 2), p.Name, p.Event, p.Title, headRepo, group, chained, hand, workflow); err != nil {
-		return err
-	}
-	if err := addAttempt(ctx, tx, w, suite); err != nil {
-		return err
-	}
+		suite, ids.Child(w.Seq, 2), p.Name, p.Event, p.Title, headRepo, group, chained, hand, workflow)
+	addAttempt(tx, w, suite)
 	for i, j := range p.Jobs {
-		if err := planJob(ctx, tx, suite, i+1, j); err != nil {
-			return err
-		}
+		planJob(tx, suite, i+1, j)
 	}
 	if p.Concurrency == nil {
-		return nil
+		return
 	}
-	return comeInto(ctx, tx, w, prdomain.GroupMember{Suite: suite}, *p.Concurrency)
+	comeInto(tx, w, prdomain.GroupMember{Suite: suite}, *p.Concurrency)
 }
 
 // planJob records a job that a workflow run plans, at its place.
-func planJob(ctx context.Context, tx statedb.Tx, suite int64, pos int, j prdomain.PlannedJob) error {
-	labels, err := json.Marshal(slices.Concat([]string{}, j.Labels))
-	if err != nil {
-		return fmt.Errorf("%w: job %q's labels: %w", statedb.ErrFault, j.Name, err)
-	}
-	raw, err := json.Marshal(j.MatrixLabels)
-	if err != nil {
-		return fmt.Errorf("%w: job %q's labels: %w", statedb.ErrFault, j.Name, err)
-	}
-	needs, err := json.Marshal(slices.Concat([]string{}, j.Needs))
-	if err != nil {
-		return fmt.Errorf("%w: job %q's needs: %w", statedb.ErrFault, j.Name, err)
-	}
+func planJob(tx statedb.Tx, suite int64, pos int, j prdomain.PlannedJob) {
+	labels := statedb.Must(json.Marshal(slices.Concat([]string{}, j.Labels)))
+	raw := statedb.Must(json.Marshal(j.MatrixLabels))
+	needs := statedb.Must(json.Marshal(slices.Concat([]string{}, j.Needs)))
 	var permissions *string
 	if j.Permissions != nil {
-		data, err := json.Marshal(j.Permissions)
-		if err != nil {
-			return fmt.Errorf("%w: job %q's permissions: %w", statedb.ErrFault, j.Name, err)
-		}
+		data := statedb.Must(json.Marshal(j.Permissions))
 		permissions = new(string(data))
 	}
-	group, err := concurrencyColumn(j.Concurrency)
-	if err != nil {
-		return err
-	}
-	matrix, err := json.Marshal(j.Matrix)
-	if err != nil {
-		return fmt.Errorf("%w: job %q's matrix: %w", statedb.ErrFault, j.Name, err)
-	}
+	group := statedb.Must(concurrencyColumn(j.Concurrency))
+	matrix := statedb.Must(json.Marshal(j.Matrix))
 	environment, says := "", any(nil)
 	if j.Environment != nil {
-		all, err := json.Marshal(j.Environment)
-		if err != nil {
-			return fmt.Errorf("%w: job %q's environment: %w", statedb.ErrFault, j.Name, err)
-		}
+		all := statedb.Must(json.Marshal(j.Environment))
 		environment, says = j.Environment.Name, string(all)
 	}
-	return exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, matrix_labels, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions, max_parallel, concurrency, environment, environment_says, matrix)
+	tx.ExecAll(`INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, matrix_labels, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions, max_parallel, concurrency, environment, environment_says, matrix)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, suite, pos, j.Key, j.Name, j.MatrixName, string(raw), string(labels), string(needs), string(j.When), j.If, b2i(j.ContinueOnError),
 		j.FailFast, j.TimeoutMinutes, permissions, j.MaxParallel, group, environment, says, string(matrix))
 }
@@ -284,122 +218,80 @@ func planJob(ctx context.Context, tx statedb.Tx, suite int64, pos int, j prdomai
 // applyWorkflowRunCancelRequested marks a run as asked to stop. Its jobs end by writes of
 // their own, but asking is a change of the run already (believed). Asking again doesn't
 // undo a forced stop.
-func applyWorkflowRunCancelRequested(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.WorkflowRunCancelRequested) error {
-	repo, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
+func applyWorkflowRunCancelRequested(tx statedb.Tx, w write.Write, p prdomain.WorkflowRunCancelRequested) {
+	repo := repoIDOf(tx, p.Repo)
 	stop := prdomain.StopAsked
 	if p.Force {
 		stop = prdomain.StopForced
 	}
-	suite, err := suiteOfRunIn(ctx, tx, repo, p.Run)
-	if err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `UPDATE workflow_attempts SET stop = CASE stop WHEN ?1 THEN stop ELSE ?2 END
-		WHERE suite_id = ?3 AND attempt = (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?3)`, string(prdomain.StopForced), string(stop), suite); err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE check_suites SET updated_at = ? WHERE id = ?`, ts(w), suite)
+	suite := suiteOfRunIn(tx, repo, p.Run)
+	tx.Exec(`UPDATE workflow_attempts SET stop = CASE stop WHEN ?1 THEN stop ELSE ?2 END
+		WHERE suite_id = ?3 AND attempt = (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?3)`, string(prdomain.StopForced), string(stop), suite)
+	tx.Exec(`UPDATE check_suites SET updated_at = ? WHERE id = ?`, ts(w), suite)
 }
 
-func suiteOfRunIn(ctx context.Context, tx statedb.Tx, repo, run int64) (int64, error) {
-	return one[int64](ctx, tx, `SELECT wr.suite_id FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.run_id = ? AND w.repo_id = ?`, run, repo)
+func suiteOfRunIn(tx statedb.Tx, repo, run int64) int64 {
+	return statedb.One[int64](tx.DB, `SELECT wr.suite_id FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.run_id = ? AND w.repo_id = ?`, run, repo)
 }
 
 // addAttempt adds the attempt that the run's row has as its latest.
-func addAttempt(ctx context.Context, tx statedb.Tx, w write.Write, suite int64) error {
-	actor, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `INSERT INTO workflow_attempts (suite_id, attempt, actor_id, started_at)
+func addAttempt(tx statedb.Tx, w write.Write, suite int64) {
+	actor := actorIDOf(tx, w.Actor)
+	tx.Exec(`INSERT INTO workflow_attempts (suite_id, attempt, actor_id, started_at)
 		SELECT suite_id, run_attempt, ?, ? FROM workflow_runs WHERE suite_id = ?`, actor, ts(w), suite)
 }
 
 // applyWorkflowRunRerequested starts another attempt of a run. The last keeps its jobs, its
 // times and whether it was asked to stop. Those of its jobs that are run again are of the past
 // at once; the others are when they are copied (copyJob).
-func applyWorkflowRunRerequested(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.WorkflowRunRerequested) error {
-	repo, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	suite, err := suiteOfRunIn(ctx, tx, repo, p.Run)
-	if err != nil {
-		return err
-	}
-	plan, err := workflowPlan(ctx, tx, suite)
-	if err != nil {
-		return err
-	}
+func applyWorkflowRunRerequested(tx statedb.Tx, w write.Write, p prdomain.WorkflowRunRerequested) {
+	repo := repoIDOf(tx, p.Repo)
+	suite := suiteOfRunIn(tx, repo, p.Run)
+	plan := statedb.Must(workflowPlan(tx.Context(), tx, suite))
 	jobs, places := prdomain.RunJobs{}, map[int64]int{}
-	if _, err := queryAll(ctx, tx, func(rows *sql.Rows) (struct{}, error) {
+	statedb.All(tx.DB, func(rows *sql.Rows) (struct{}, error) {
 		var id int64
 		var place int
 		var run prdomain.SuiteRun
 		var conclusion sql.NullString
-		err := scanErr(rows.Scan(&id, &place, &run.Status, &conclusion, &run.Unexpanded))
+		err := rows.Scan(&id, &place, &run.Status, &conclusion, &run.Unexpanded)
 		run.Conclusion = prdomain.CheckConclusion(conclusion.String)
 		jobs[place], places[id] = run, place
 		return struct{}{}, err
-	}, `SELECT id, job, status, conclusion, unexpanded FROM check_runs WHERE suite_id = ? AND superseded = 0 AND job IS NOT NULL ORDER BY id`, suite); err != nil {
-		return err
+	}, `SELECT id, job, status, conclusion, unexpanded FROM check_runs WHERE suite_id = ? AND superseded = 0 AND job IS NOT NULL ORDER BY id`, suite)
+	again := statedb.Must(json.Marshal(plan.Rerun(jobs, p.Failed, places[p.Job])))
+	tx.ExecAll(`UPDATE check_runs SET superseded = 1 WHERE suite_id = ? AND superseded = 0 AND job IN `+inList, suite, string(again))
+	tx.ExecAll(`UPDATE check_runs SET replaced = 1 WHERE suite_id = ? AND maker IN `+inList, suite, string(again))
+	tx.Exec(`UPDATE workflow_attempts SET last_updated_at = (SELECT s.updated_at FROM check_suites s WHERE s.id = ?1)
+		WHERE suite_id = ?1 AND attempt = (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?1)`, suite)
+	tx.Exec(`UPDATE workflow_runs SET run_attempt = run_attempt + 1 WHERE suite_id = ?`, suite)
+	addAttempt(tx, w, suite)
+	tx.Exec(`UPDATE check_suites SET updated_at = ? WHERE id = ?`, ts(w), suite)
+	column := statedb.One[sql.NullString](tx.DB, `SELECT concurrency FROM workflow_runs WHERE suite_id = ?`, suite)
+	group := statedb.Must(scanConcurrency(column))
+	if group == nil {
+		return
 	}
-	again, err := json.Marshal(plan.Rerun(jobs, p.Failed, places[p.Job]))
-	if err != nil {
-		return fmt.Errorf("%w: the jobs to run again: %w", statedb.ErrFault, err)
-	}
-	if err := exec(ctx, tx, `UPDATE check_runs SET superseded = 1 WHERE suite_id = ? AND superseded = 0 AND job IN `+inList, suite, string(again)); err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `UPDATE check_runs SET replaced = 1 WHERE suite_id = ? AND maker IN `+inList, suite, string(again)); err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `UPDATE workflow_attempts SET last_updated_at = (SELECT s.updated_at FROM check_suites s WHERE s.id = ?1)
-		WHERE suite_id = ?1 AND attempt = (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?1)`, suite); err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `UPDATE workflow_runs SET run_attempt = run_attempt + 1 WHERE suite_id = ?`, suite); err != nil {
-		return err
-	}
-	if err := addAttempt(ctx, tx, w, suite); err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `UPDATE check_suites SET updated_at = ? WHERE id = ?`, ts(w), suite); err != nil {
-		return err
-	}
-	column, err := one[sql.NullString](ctx, tx, `SELECT concurrency FROM workflow_runs WHERE suite_id = ?`, suite)
-	if err != nil {
-		return err
-	}
-	group, err := scanConcurrency(column)
-	if err != nil || group == nil {
-		return err
-	}
-	return comeInto(ctx, tx, w, prdomain.GroupMember{Suite: suite}, *group)
+	comeInto(tx, w, prdomain.GroupMember{Suite: suite}, *group)
 }
 
 // standsForMatrix says that the job made at a place, over at once, stands for its matrix, as
 // none of the others is there (prdomain.Plan.Unexpanded).
-func standsForMatrix(ctx context.Context, tx statedb.Tx, suite int64, place int) (bool, error) {
-	return one[bool](ctx, tx, `SELECT NOT EXISTS (SELECT 1 FROM check_runs c JOIN workflow_plan_jobs o ON o.suite_id = c.suite_id AND o.pos = c.job
+func standsForMatrix(tx statedb.Tx, suite int64, place int) bool {
+	return statedb.One[bool](tx.DB, `SELECT NOT EXISTS (SELECT 1 FROM check_runs c JOIN workflow_plan_jobs o ON o.suite_id = c.suite_id AND o.pos = c.job
 		WHERE c.suite_id = ?1 AND c.superseded = 0 AND c.job != ?2 AND o.job_key = (SELECT job_key FROM workflow_plan_jobs WHERE suite_id = ?1 AND pos = ?2))`, suite, place)
 }
 
 // copyJob makes the check run that a job not run again has in a new attempt: that of the
 // last with another ID, made now (observed, docs/public-ci.md). One no runner took has no
 // start of its own: it starts, as any such job, as it is made, and keeps its end.
-func copyJob(ctx context.Context, tx statedb.Tx, w write.Write, of int64) error {
-	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, copy_of, unexpanded, outputs, no_outputs, ended_seq, status, conclusion,
+func copyJob(tx statedb.Tx, w write.Write, of int64) {
+	tx.Exec(`INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, copy_of, unexpanded, outputs, no_outputs, ended_seq, status, conclusion,
 			started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, annotations_count, created_at, stale_at)
 		SELECT ?1, c.repo_id, c.suite_id, c.app_id, c.head_sha, c.name, c.job, wr.run_attempt, c.id, c.unexpanded, c.outputs, c.no_outputs, c.ended_seq, c.status, c.conclusion,
 			IIF(EXISTS (SELECT 1 FROM job_runners r WHERE r.run_id = c.id), c.started_at, ?2), c.completed_at,
 			c.details_url, c.external_id, c.output_title, c.output_summary, c.output_text, c.annotations_count, ?2, c.stale_at
-		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id WHERE c.id = ?3`, w.Seq, ts(w), of); err != nil {
-		return err
-	}
+		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id WHERE c.id = ?3`, w.Seq, ts(w), of)
 	for _, copied := range []string{
 		`INSERT INTO job_runners (run_id, id, name, group_id, group_name) SELECT ?1, id, name, group_id, group_name FROM job_runners WHERE run_id = ?2`,
 		`INSERT INTO check_steps (run_id, number, name, status, conclusion, started_at, completed_at, external_id)
@@ -407,38 +299,26 @@ func copyJob(ctx context.Context, tx statedb.Tx, w write.Write, of int64) error 
 		`INSERT INTO job_logs (run_id, step, digest, size) SELECT ?1, step, digest, size FROM job_logs WHERE run_id = ?2`,
 		`INSERT INTO job_logs_deleted (run_id) SELECT ?1 FROM job_logs_deleted WHERE run_id = ?2`,
 	} {
-		if err := exec(ctx, tx, copied, w.Seq, of); err != nil {
-			return err
-		}
+		tx.ExecAll(copied, w.Seq, of)
 	}
-	if err := exec(ctx, tx, `INSERT INTO check_annotations (id, run_id, pos, path, start_line, end_line, start_column, end_column, level, message, title, raw_details)
+	tx.ExecAll(`INSERT INTO check_annotations (id, run_id, pos, path, start_line, end_line, start_column, end_column, level, message, title, raw_details)
 		SELECT max(?3, (SELECT COALESCE(max(id), 0) FROM check_annotations)) + pos, ?1, pos, path, start_line, end_line, start_column, end_column, level, message, title, raw_details FROM check_annotations WHERE run_id = ?2`,
-		w.Seq, of, ids.Child(w.Seq, 0)); err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE check_runs SET superseded = 1 WHERE id = ?`, of)
+		w.Seq, of, ids.Child(w.Seq, 0))
+	tx.Exec(`UPDATE check_runs SET superseded = 1 WHERE id = ?`, of)
 }
 
 // applyWorkflowRunDeleted deletes the suite the run is, and with it the run, its plan and
 // its jobs with all they have.
-func applyWorkflowRunDeleted(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.WorkflowRunDeleted) error {
-	repo, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `DELETE FROM check_suites WHERE repo_id = ? AND id = (SELECT suite_id FROM workflow_runs WHERE run_id = ?)`, repo, p.Run); err != nil {
-		return err
-	}
-	return takeTurns(ctx, tx, w, repo)
+func applyWorkflowRunDeleted(tx statedb.Tx, w write.Write, p prdomain.WorkflowRunDeleted) {
+	repo := repoIDOf(tx, p.Repo)
+	tx.Exec(`DELETE FROM check_suites WHERE repo_id = ? AND id = (SELECT suite_id FROM workflow_runs WHERE run_id = ?)`, repo, p.Run)
+	takeTurns(tx, w, repo)
 }
 
 // switchWorkflow turns a workflow off or on, which updates it (believed).
-func switchWorkflow(ctx context.Context, tx statedb.Tx, w write.Write, name, path string, to prdomain.WorkflowState) error {
-	repo, err := repoIDOf(ctx, tx, name)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE workflows SET state = ?, switched_at = ? WHERE repo_id = ? AND path = ?`, string(to), ts(w), repo, path)
+func switchWorkflow(tx statedb.Tx, w write.Write, name, path string, to prdomain.WorkflowState) {
+	repo := repoIDOf(tx, name)
+	tx.Exec(`UPDATE workflows SET state = ?, switched_at = ? WHERE repo_id = ? AND path = ?`, string(to), ts(w), repo, path)
 }
 
 // headsOfRun are the repositories that a run's branch may be in: its own, or for a pull
@@ -453,9 +333,9 @@ func headsOfRun(db statedb.DB, repo int64, p prdomain.WorkflowRunRequested) []sq
 		return own
 	}
 	const from = `SELECT DISTINCT head_repo_id FROM pulls WHERE repo_id = ? AND head_branch = ?`
-	heads := statedb.All(db, scanOne[sql.NullInt64], from+` AND head_sha = ?`, repo, p.Branch, p.SHA)
+	heads := statedb.All(db, statedb.Column[sql.NullInt64], from+` AND head_sha = ?`, repo, p.Branch, p.SHA)
 	if len(heads) == 0 {
-		heads = statedb.All(db, scanOne[sql.NullInt64], from, repo, p.Branch)
+		heads = statedb.All(db, statedb.Column[sql.NullInt64], from, repo, p.Branch)
 	}
 	if len(heads) == 0 {
 		return own
@@ -466,50 +346,42 @@ func headsOfRun(db statedb.DB, repo int64, p prdomain.WorkflowRunRequested) []sq
 // reportJob records what a report on an Actions job has that no other App's run
 // does: its steps, its log, its artifacts, and the runner it was given, when it also started
 // unless the report says when.
-func reportJob(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.CheckRunUpdated) error {
+func reportJob(tx statedb.Tx, w write.Write, p prdomain.CheckRunUpdated) {
 	r := p.Runner
 	if p.Conclusion != "" {
-		if err := orgdb.EndJobToken(ctx, tx, w, p.Run); err != nil {
-			return fmt.Errorf("end the job's token: %w", err)
-		}
+		orgdb.EndJobToken(tx, w, p.Run)
 	}
-	if err := errors.Join(setSteps(ctx, tx, p.Run, p.Steps), reportLogs(ctx, tx, p), reportArtifacts(ctx, tx, w, p)); err != nil {
-		return err
-	}
+	setSteps(tx, p.Run, p.Steps)
+	reportLogs(tx, p)
+	reportArtifacts(tx, w, p)
 	if p.Conclusion == prdomain.ConclusionCancelled && len(p.Steps) == 0 {
-		if err := cancelSteps(ctx, tx, p.Run, ts(w)); err != nil {
-			return err
-		}
+		cancelSteps(tx, p.Run, ts(w))
 	}
 	if r == nil {
-		return nil
+		return
 	}
-	if err := execOne(ctx, tx, `INSERT INTO job_runners (run_id, id, name, group_id, group_name) VALUES (?, ?, ?, ?, ?)`,
-		p.Run, r.ID, r.Name, r.GroupID, r.GroupName); err != nil {
-		return err
-	}
+	tx.Exec(`INSERT INTO job_runners (run_id, id, name, group_id, group_name) VALUES (?, ?, ?, ?, ?)`,
+		p.Run, r.ID, r.Name, r.GroupID, r.GroupName)
 	if p.StartedAt != nil {
-		return nil
+		return
 	}
-	return execOne(ctx, tx, `UPDATE check_runs SET started_at = ? WHERE id = ?`, ts(w), p.Run)
+	tx.Exec(`UPDATE check_runs SET started_at = ? WHERE id = ?`, ts(w), p.Run)
 }
 
 // cancelSteps ends the steps of a job that was cancelled with no more said of them, as
 // the clock does: the one that was running is cancelled and those after it skipped then
 // (observed of jobs whose runner ended them, docs/public-ci.md).
-func cancelSteps(ctx context.Context, tx statedb.Tx, run int64, at string) error {
-	return exec(ctx, tx, `UPDATE check_steps SET conclusion = CASE status WHEN 'in_progress' THEN 'cancelled' ELSE 'skipped' END,
+func cancelSteps(tx statedb.Tx, run int64, at string) {
+	tx.ExecAll(`UPDATE check_steps SET conclusion = CASE status WHEN 'in_progress' THEN 'cancelled' ELSE 'skipped' END,
 		status = 'completed', started_at = COALESCE(started_at, ?2), completed_at = ?2 WHERE run_id = ?1 AND status != 'completed'`, run, at)
 }
 
 // setSteps replaces a job's steps with those given, if any.
-func setSteps(ctx context.Context, tx statedb.Tx, run int64, steps []prdomain.CheckStep) error {
+func setSteps(tx statedb.Tx, run int64, steps []prdomain.CheckStep) {
 	if len(steps) == 0 {
-		return nil
+		return
 	}
-	if err := exec(ctx, tx, `DELETE FROM check_steps WHERE run_id = ?`, run); err != nil {
-		return err
-	}
+	tx.ExecAll(`DELETE FROM check_steps WHERE run_id = ?`, run)
 	for _, s := range steps {
 		var started, completed any
 		if s.StartedAt != nil {
@@ -518,38 +390,24 @@ func setSteps(ctx context.Context, tx statedb.Tx, run int64, steps []prdomain.Ch
 		if s.CompletedAt != nil {
 			completed = statedb.FormatTime(*s.CompletedAt)
 		}
-		if err := exec(ctx, tx, `INSERT INTO check_steps (run_id, number, name, status, conclusion, started_at, completed_at, external_id)
+		tx.ExecAll(`INSERT INTO check_steps (run_id, number, name, status, conclusion, started_at, completed_at, external_id)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, run, s.Number, s.Name, string(s.Status), null(string(s.Conclusion)),
-			started, completed, s.ExternalID); err != nil {
-			return err
-		}
+			started, completed, s.ExternalID)
 	}
-	return nil
 }
 
 // applyJobTokenIssued gives a job its token, which may do what the job's plan, the
 // repository's settings and where the run is from come to now (prdomain.JobTokenPermissions).
-func applyJobTokenIssued(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.JobTokenIssued) error {
+func applyJobTokenIssued(tx statedb.Tx, w write.Write, p prdomain.JobTokenIssued) {
 	var suite, repo int64
 	var place int
 	var event string
 	var fork bool
 	// A pull request's fork that was deleted since is no repository (NULL): a fork still.
-	if err := tx.QueryRowContext(ctx, `SELECT c.suite_id, c.repo_id, c.job, wr.event, wr.head_repo_id IS NOT c.repo_id
-		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id WHERE c.id = ?`, p.Job).Scan(&suite, &repo, &place, &event, &fork); err != nil {
-		return fmt.Errorf("%w: job %d: %w", statedb.ErrFault, p.Job, err)
-	}
-	plan, err := workflowPlan(ctx, tx, suite)
-	if err != nil {
-		return err
-	}
-	settings, err := orgdb.WorkflowPermissionsOf(ctx, tx, repo)
-	if err != nil {
-		return fmt.Errorf("the repository's workflow permissions: %w", err)
-	}
+	tx.Row(`SELECT c.suite_id, c.repo_id, c.job, wr.event, wr.head_repo_id IS NOT c.repo_id
+		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id WHERE c.id = ?`, []any{p.Job}, &suite, &repo, &place, &event, &fork)
+	plan := statedb.Must(workflowPlan(tx.Context(), tx, suite))
+	settings := statedb.Must(orgdb.WorkflowPermissionsOf(tx.Context(), tx, repo))
 	perms := prdomain.JobTokenPermissions(plan[place-1], settings, fork && prdomain.ForkReadOnly(event))
-	if err := orgdb.AddJobToken(ctx, tx, w, p.Token, p.Job, repo, perms); err != nil {
-		return fmt.Errorf("add the job's token: %w", err)
-	}
-	return nil
+	orgdb.AddJobToken(tx, w, p.Token, p.Job, repo, perms)
 }

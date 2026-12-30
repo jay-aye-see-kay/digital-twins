@@ -23,7 +23,7 @@ const (
 )
 
 // TestConsumerGatesMergeOnChecksLab exercises the status-driven merge workflow
-// on the same seed as `fidelity lab-seed`. The seed includes lab teardown, so
+// on the lab's world. It includes lab teardown, so
 // the branch, PR and checks rule are a throwaway overlay in this server only.
 // This is an offline regression of the believed merge gate (docs/checks.md,
 // card 145), not evidence of how GitHub or the real lab's protection behaves.

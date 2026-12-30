@@ -54,109 +54,72 @@ func releaseTables() []string {
 // releaseFeature is card 357's: releases.
 func releaseFeature() feature {
 	return feature{
-		Name:   "releases",
-		Tables: releaseTables(),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeReleaseCreated:   statedb.Checked(checkReleaseCreated, applyReleaseCreated),
-			prdomain.TypeReleaseEdited:    statedb.Checked(checkReleaseEdited, applyReleaseEdited),
-			prdomain.TypeReleasePublished: statedb.Checked(checkReleasePublished, applyReleasePublished),
-			prdomain.TypeReleaseDeleted:   statedb.Checked(checkReleaseDeleted, applyReleaseDeleted),
-		},
-		Bumps: map[write.Type]rule{
-			prdomain.TypeReleaseCreated:   none(statedb.Believed, releaseBumps),
-			prdomain.TypeReleaseEdited:    none(statedb.Believed, releaseBumps),
-			prdomain.TypeReleasePublished: none(statedb.Believed, releaseBumps),
-			prdomain.TypeReleaseDeleted:   none(statedb.Believed, releaseBumps),
+		tables: releaseTables(),
+		writes: []change{
+			{statedb.Checked(checkReleaseCreated, applyReleaseCreated), none(statedb.Believed, releaseBumps)},
+			{statedb.Checked(checkReleaseEdited, applyReleaseEdited), none(statedb.Believed, releaseBumps)},
+			{statedb.Checked(checkReleasePublished, applyReleasePublished), none(statedb.Believed, releaseBumps)},
+			{statedb.Checked(checkReleaseDeleted, applyReleaseDeleted), none(statedb.Believed, releaseBumps)},
 		},
 	}
 }
 
 const releaseBumps = "domain-releases.md: a release is no pull request's, and the tag it makes is no branch"
 
-func applyReleaseCreated(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.ReleaseCreated) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	author, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
+func applyReleaseCreated(tx statedb.Tx, w write.Write, p prdomain.ReleaseCreated) {
+	repoID := repoIDOf(tx, p.Repo)
+	author := actorIDOf(tx, w.Actor)
 	target := p.TargetCommitish
 	if target == "" {
-		if target, err = one[string](ctx, tx, `SELECT default_branch FROM repos WHERE id = ?`, repoID); err != nil {
-			return err
-		}
+		target = statedb.One[string](tx.DB, `SELECT default_branch FROM repos WHERE id = ?`, repoID)
 	}
 	var published *string
 	if !p.Draft {
 		at := ts(w)
 		published = &at
 	}
-	if err := execOne(ctx, tx, `INSERT INTO releases (id, repo_id, tag_name, target_commitish, target_given, name, body, draft, prerelease, commit_sha, author_id, created_at, published_at, updated_at)
+	tx.Exec(`INSERT INTO releases (id, repo_id, tag_name, target_commitish, target_given, name, body, draft, prerelease, commit_sha, author_id, created_at, published_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, '', ?, ?)`,
-		w.Seq, repoID, p.TagName, target, p.TargetCommitish != "", p.Name, p.Body, p.Draft, p.Prerelease, author, published, ts(w)); err != nil {
-		return err
-	}
-	return settleRelease(ctx, tx, w, p.Repo, repoID, w.Seq, p.MakeLatest, !p.Draft)
+		w.Seq, repoID, p.TagName, target, p.TargetCommitish != "", p.Name, p.Body, p.Draft, p.Prerelease, author, published, ts(w))
+	settleRelease(tx, w, p.Repo, repoID, w.Seq, p.MakeLatest, !p.Draft)
 }
 
-func applyReleaseEdited(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.ReleaseEdited) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `UPDATE releases SET
+func applyReleaseEdited(tx statedb.Tx, w write.Write, p prdomain.ReleaseEdited) {
+	repoID := repoIDOf(tx, p.Repo)
+	tx.Exec(`UPDATE releases SET
 		tag_name = coalesce(?1, tag_name),
 		target_commitish = coalesce(?2, target_commitish), target_given = target_given OR ?2 IS NOT NULL,
 		name = coalesce(?3, name), body = coalesce(?4, body), prerelease = coalesce(?5, prerelease), updated_at = ?6
-		WHERE repo_id = ?7 AND id = ?8`, p.TagName, p.TargetCommitish, p.Name, p.Body, p.Prerelease, ts(w), repoID, p.Release); err != nil {
-		return err
-	}
-	return settleRelease(ctx, tx, w, p.Repo, repoID, p.Release, p.MakeLatest, false)
+		WHERE repo_id = ?7 AND id = ?8`, p.TagName, p.TargetCommitish, p.Name, p.Body, p.Prerelease, ts(w), repoID, p.Release)
+	settleRelease(tx, w, p.Repo, repoID, p.Release, p.MakeLatest, false)
 }
 
-func applyReleasePublished(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.ReleasePublished) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `UPDATE releases SET draft = 0, published_at = ?1, updated_at = ?1 WHERE repo_id = ? AND id = ? AND draft`, ts(w), repoID, p.Release); err != nil {
-		return err
-	}
-	return settleRelease(ctx, tx, w, p.Repo, repoID, p.Release, p.MakeLatest, true)
+func applyReleasePublished(tx statedb.Tx, w write.Write, p prdomain.ReleasePublished) {
+	repoID := repoIDOf(tx, p.Repo)
+	tx.Exec(`UPDATE releases SET draft = 0, published_at = ?1, updated_at = ?1 WHERE repo_id = ? AND id = ? AND draft`, ts(w), repoID, p.Release)
+	settleRelease(tx, w, p.Repo, repoID, p.Release, p.MakeLatest, true)
 }
 
-func applyReleaseDeleted(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.ReleaseDeleted) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `DELETE FROM releases WHERE repo_id = ? AND id = ?`, repoID, p.Release); err != nil {
-		return err
-	}
-	return settleLatest(ctx, tx, repoID, 0)
+func applyReleaseDeleted(tx statedb.Tx, _ write.Write, p prdomain.ReleaseDeleted) {
+	repoID := repoIDOf(tx, p.Repo)
+	tx.Exec(`DELETE FROM releases WHERE repo_id = ? AND id = ?`, repoID, p.Release)
+	settleLatest(tx, repoID, 0)
 }
 
 // settleRelease puts a written release on its commit, makes its tag if it is
 // published and has none, and works out the repository's latest release.
-func settleRelease(ctx context.Context, tx statedb.Tx, w write.Write, repo string, repoID, id int64, asked prdomain.ReleaseLatest, publishes bool) error {
+func settleRelease(tx statedb.Tx, w write.Write, repo string, repoID, id int64, asked prdomain.ReleaseLatest, publishes bool) {
 	var tag, target, branch string
 	var given, draft, prerelease bool
-	if err := tx.QueryRowContext(ctx, `SELECT r.tag_name, r.target_commitish, r.target_given, r.draft, r.prerelease, rp.default_branch
-		FROM releases r JOIN repos rp ON rp.id = r.repo_id WHERE r.id = ?`, id).
-		Scan(&tag, &target, &given, &draft, &prerelease, &branch); err != nil {
-		return fmt.Errorf("%w: release %d: %w", statedb.ErrDatabase, id, err)
-	}
+	tx.Row(`SELECT r.tag_name, r.target_commitish, r.target_given, r.draft, r.prerelease, rp.default_branch
+		FROM releases r JOIN repos rp ON rp.id = r.repo_id WHERE r.id = ?`, []any{id}, &tag, &target, &given, &draft, &prerelease, &branch)
 	if !given {
 		target = ""
 	}
 	// Only a draft moves: a published release stays on the commit it was
 	// published at, whatever becomes of its tag.
 	if draft || publishes {
-		if err := placeRelease(ctx, tx, w, repo, repoID, id, branch, tag, target, draft); err != nil {
-			return err
-		}
+		placeRelease(tx, w, repo, repoID, id, branch, tag, target, draft)
 	}
 	// One that says "true", or says nothing as it is published ("Defaults to true for
 	// newly published releases"), and is no draft or prerelease.
@@ -164,39 +127,34 @@ func settleRelease(ctx context.Context, tx statedb.Tx, w write.Write, repo strin
 	if !draft && !prerelease && (asked == prdomain.LatestTrue || asked == prdomain.LatestUnset && publishes) {
 		explicit = id
 	}
-	return settleLatest(ctx, tx, repoID, explicit)
+	settleLatest(tx, repoID, explicit)
 }
 
 // placeRelease puts a release on the commit it is of, and makes its tag if it
 // is published and the repository hasn't got it.
-func placeRelease(ctx context.Context, tx statedb.Tx, w write.Write, repo string, repoID, id int64, branch, tag, target string, draft bool) error {
-	store, err := loadStore(ctx, tx, repoID)
-	if err != nil {
-		return err
-	}
+func placeRelease(tx statedb.Tx, w write.Write, repo string, repoID, id int64, branch, tag, target string, draft bool) {
+	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
 	c, tagged, err := prdomain.ReleaseCommit(store, branch, tag, target)
 	if err != nil {
-		return fmt.Errorf("%w: release %d: %w", statedb.ErrFault, id, err)
+		panic(fmt.Sprintf("release %d: %v", id, err))
 	}
-	if err := execOne(ctx, tx, `UPDATE releases SET commit_sha = ?, created_at = ? WHERE id = ?`, c.SHA, statedb.FormatTime(c.Committer.When), id); err != nil {
-		return err
-	}
+	tx.Exec(`UPDATE releases SET commit_sha = ?, created_at = ? WHERE id = ?`, c.SHA, statedb.FormatTime(c.Committer.When), id)
 	if draft || tagged {
-		return nil
+		return
 	}
-	return setRef(ctx, tx, w, repo, gitmodel.TagsPrefix+tag, c.SHA)
+	setRef(tx, w, repo, gitmodel.TagsPrefix+tag, c.SHA)
 }
 
 // settleLatest marks the repository's latest release after a write that named
 // one (explicit) or none (0).
-func settleLatest(ctx context.Context, tx statedb.Tx, repoID, explicit int64) error {
+func settleLatest(tx statedb.Tx, repoID, explicit int64) {
 	current := explicit
-	all, err := queryAll(ctx, tx, func(rows *sql.Rows) (prdomain.ReleaseStanding, error) {
+	all := statedb.All(tx.DB, func(rows *sql.Rows) (prdomain.ReleaseStanding, error) {
 		var s prdomain.ReleaseStanding
 		var at string
 		var latest bool
 		if err := rows.Scan(&s.ID, &s.Draft, &s.Prerelease, &at, &latest); err != nil {
-			return s, scanErr(err)
+			return s, err
 		}
 		if latest && current == 0 {
 			current = s.ID
@@ -205,10 +163,7 @@ func settleLatest(ctx context.Context, tx statedb.Tx, repoID, explicit int64) er
 		s.CreatedAt, err = parseTime(at, "release created_at", s.ID)
 		return s, err
 	}, `SELECT id, draft, prerelease, created_at, is_latest FROM releases WHERE repo_id = ? ORDER BY id`, repoID)
-	if err != nil {
-		return err
-	}
-	return exec(ctx, tx, `UPDATE releases SET is_latest = (id = ?1) WHERE repo_id = ?2 AND is_latest <> (id = ?1)`, prdomain.LatestRelease(current, all), repoID)
+	tx.ExecAll(`UPDATE releases SET is_latest = (id = ?1) WHERE repo_id = ?2 AND is_latest <> (id = ?1)`, prdomain.LatestRelease(current, all), repoID)
 }
 
 // Release is one release of a repository.
@@ -262,7 +217,7 @@ func scanReleaseRow(scan func(dest ...any) error) (releaseRow, error) {
 	var x releaseRow
 	r := &x.r
 	err := scan(&r.ID, &r.TagName, &r.TargetCommitish, &x.name, &x.body, &r.Draft, &r.Prerelease, &r.Latest, &r.CommitSHA, &x.author, &x.created, &x.published, &x.updated)
-	return x, scanErr(err)
+	return x, err
 }
 
 func (e *env) release(ctx context.Context, repoID int64, x releaseRow) (Release, error) {

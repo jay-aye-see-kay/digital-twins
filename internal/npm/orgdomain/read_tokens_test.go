@@ -18,7 +18,7 @@ func follow(t *testing.T, drafts ...write.Draft) (*npmtest.World, error) {
 	w.PackageMade(t, 1002, "@other/web")
 	for _, d := range drafts {
 		if _, _, err := w.Do(d); err != nil {
-			return w, err //nolint:wrapcheck // for the test to see
+			return w, err
 		}
 	}
 	return w, nil

@@ -44,7 +44,7 @@ import (
 // gateFeature is cards 145's, 170's and 174's: what the checks_gate system keeps on a
 // pull request.
 func gateFeature() feature {
-	return feature{Name: "checks gate", Tables: gateTables()}
+	return feature{tables: gateTables()}
 }
 
 // gateTables are the pulls columns the gate keeps, with their before_
@@ -141,98 +141,76 @@ func layerScope(w write.Write) (string, bool) {
 }
 
 // gateIn are the pull requests whose gate a write can change, if there are any.
-func gateIn(ctx context.Context, tx statedb.Tx, w write.Write) (in gatePulls, ok bool, err error) {
-	if everywhere(ctx) {
-		return gatePulls{where: `TRUE`}, true, nil
+func gateIn(tx statedb.Tx, w write.Write, everywhere bool) (in gatePulls, ok bool) {
+	if everywhere {
+		return gatePulls{where: `TRUE`}, true
 	}
 	repo, ok := gateScope(w)
 	if repo == "" {
-		return in, false, fmt.Errorf("%w: the write type table has the gate run after %s, and gateScope doesn't say in which repository", ErrPayload, w.Type())
+		panic(fmt.Sprintf("the write type table has the gate run after %s, and gateScope doesn't say in which repository", w.Type()))
 	}
 	if !ok {
-		return in, false, nil
+		return in, false
 	}
-	repoID, err := repoIDOf(ctx, tx, repo)
-	if err != nil {
-		return in, false, err
-	}
-	in, err = gatePullsOf(ctx, tx, w, repoID)
-	return in, true, err
+	repoID := repoIDOf(tx, repo)
+	in = gatePullsOf(tx, w, repoID)
+	return in, true
 }
 
 // runChecksGate is the gate system: for each open pull request in the
 // write's scope, the gate on its head, and while a push is on its way to it
 // (lag.go) the gate on the older test merge's head and base. Rule edits and
 // reports can still change either verdict without moving the test merges.
-func runChecksGate(ctx context.Context, tx statedb.Tx, w write.Write) error {
-	in, ok, err := gateIn(ctx, tx, w)
-	if err != nil || !ok {
-		return err
+func runChecksGate(tx statedb.Tx, w write.Write, everywhere bool) {
+	in, ok := gateIn(tx, w, everywhere)
+	if !ok {
+		return
 	}
-	return gateAgain(ctx, tx, w, in)
+	gateAgain(tx, w, in)
 }
 
 // gateAgain works out the gate of these.
-func gateAgain(ctx context.Context, tx statedb.Tx, w write.Write, in gatePulls) error {
+func gateAgain(tx statedb.Tx, w write.Write, in gatePulls) {
 	type openPull struct {
 		id, repoID                   int64
 		base                         string
 		head, beforeHead, beforeBase sql.NullString
 	}
 	now := ts(w)
-	pulls, err := queryAll(ctx, tx, func(r *sql.Rows) (openPull, error) {
+	pulls := statedb.All(tx.DB, func(r *sql.Rows) (openPull, error) {
 		var x openPull
-		return x, scanErr(r.Scan(&x.id, &x.repoID, &x.base, &x.head, &x.beforeHead, &x.beforeBase))
+		return x, r.Scan(&x.id, &x.repoID, &x.base, &x.head, &x.beforeHead, &x.beforeBase)
 	}, `SELECT id, repo_id, base_branch, head_sha, CASE WHEN before_visible_at > ?1 THEN before_head_sha END, before_base_branch FROM pulls
 		WHERE `+pullIsOpen+` AND `+in.where+` ORDER BY id`, append([]any{now}, in.args...)...)
-	if err != nil {
-		return err
-	}
 	for _, p := range pulls {
 		if !p.head.Valid {
-			return fmt.Errorf("%w: pull request %d has no head commit", statedb.ErrFault, p.id)
+			panic(fmt.Sprintf("pull request %d has no head commit", p.id))
 		}
-		is, err := ruleVerdicts(ctx, tx, p.id, p.repoID, p.base, p.head.String, "pull_commits", now)
-		if err != nil {
-			return err
-		}
-		if err := execOne(ctx, tx, `UPDATE pulls SET checks_gate = ?, conversations_open = ?, signatures = ?, base_locked = `+
+		is := ruleVerdicts(tx, p.id, p.repoID, p.base, p.head.String, "pull_commits", now)
+		tx.Exec(`UPDATE pulls SET checks_gate = ?, conversations_open = ?, signatures = ?, base_locked = `+
 			lockRule("pulls", "base_branch")+`, checks_behind = base_in_head IS 0 AND `+
-			strictChecksRule("pulls", "base_branch")+` WHERE id = ?`, append(is, p.id)...); err != nil {
-			return err
-		}
+			strictChecksRule("pulls", "base_branch")+` WHERE id = ?`, append(is, p.id)...)
 		if !p.beforeHead.Valid {
 			continue
 		}
 		if !p.beforeBase.Valid {
-			return fmt.Errorf("%w: pull request %d has no base branch before its pending push", statedb.ErrFault, p.id)
+			panic(fmt.Sprintf("pull request %d has no base branch before its pending push", p.id))
 		}
-		if is, err = ruleVerdicts(ctx, tx, p.id, p.repoID, p.beforeBase.String, p.beforeHead.String, "pull_commits_before", now); err != nil {
-			return err
-		}
-		if err := execOne(ctx, tx, `UPDATE pulls SET before_checks_gate = ?, before_conversations_open = ?, before_signatures = ?, before_base_locked = `+
+		is = ruleVerdicts(tx, p.id, p.repoID, p.beforeBase.String, p.beforeHead.String, "pull_commits_before", now)
+		tx.Exec(`UPDATE pulls SET before_checks_gate = ?, before_conversations_open = ?, before_signatures = ?, before_base_locked = `+
 			lockRule("pulls", "before_base_branch")+`, before_checks_behind = before_base_in_head IS 0 AND `+
-			strictChecksRule("pulls", "before_base_branch")+` WHERE id = ?`, append(is, p.id)...); err != nil {
-			return err
-		}
+			strictChecksRule("pulls", "before_base_branch")+` WHERE id = ?`, append(is, p.id)...)
 	}
-	return nil
 }
 
 // ruleVerdicts are what the rule of a base branch makes of a pull request with
 // this head and the commits in this table, as its columns hold them: the checks
 // gate, whether a conversation holds it, and its commits' signatures.
-func ruleVerdicts(ctx context.Context, tx statedb.Tx, pullID, repoID int64, base, head, commits, now string) ([]any, error) {
-	g, err := gateOf(ctx, tx, repoID, base, head, now)
-	if err != nil {
-		return nil, err
-	}
-	open, err := conversationsOpen(ctx, tx, pullID, repoID, base)
-	if err != nil {
-		return nil, err
-	}
-	signatures, err := pullSignatures(ctx, tx, pullID, repoID, base, commits)
-	return []any{null(g.GateKind()), b2i(open), string(signatures)}, err
+func ruleVerdicts(tx statedb.Tx, pullID, repoID int64, base, head, commits, now string) []any {
+	g := gateOf(tx.DB, repoID, base, head, now)
+	open := statedb.Must(conversationsOpen(tx.Context(), tx, pullID, repoID, base))
+	signatures := statedb.Must(pullSignatures(tx.Context(), tx, pullID, repoID, base, commits))
+	return []any{null(g.GateKind()), b2i(open), string(signatures)}
 }
 
 // strictChecksRule is the strictness of the layers on a pulls row's base,
@@ -251,10 +229,7 @@ func lockRule(alias, branchCol string) string {
 // branch's rule (prdomain.SignaturesOf), verified where it asks for no
 // signatures.
 func pullSignatures(ctx context.Context, q statedb.Querier, pullID, repoID int64, branch, table string) (prdomain.Signatures, error) {
-	shas, err := queryAll(ctx, q, func(rows *sql.Rows) (string, error) {
-		var sha string
-		return sha, scanErr(rows.Scan(&sha))
-	}, `SELECT c.sha FROM `+table+` c JOIN branch_asks ba ON ba.repo_id = ? AND ba.branch = ? AND ba.signatures = 1 WHERE c.pull_id = ? ORDER BY c.pos`, repoID, branch, pullID)
+	shas, err := queryAll(ctx, q, statedb.Column[string], `SELECT c.sha FROM `+table+` c JOIN branch_asks ba ON ba.repo_id = ? AND ba.branch = ? AND ba.signatures = 1 WHERE c.pull_id = ? ORDER BY c.pos`, repoID, branch, pullID)
 	if err != nil || len(shas) == 0 {
 		return prdomain.SignaturesVerified, err
 	}
@@ -286,10 +261,7 @@ func (r *Reader) PullSignatures(ctx context.Context, v Viewer, p Pull) (prdomain
 // request into it for its review threads as they are now
 // (prdomain.ConversationsOpen).
 func conversationsOpen(ctx context.Context, q statedb.Querier, pullID, repoID int64, branch string) (bool, error) {
-	required, err := queryAll(ctx, q, func(rows *sql.Rows) (bool, error) {
-		var on bool
-		return on, scanErr(rows.Scan(&on))
-	}, `SELECT conversations FROM branch_asks WHERE repo_id = ? AND branch = ?`, repoID, branch)
+	required, err := queryAll(ctx, q, statedb.Column[bool], `SELECT conversations FROM branch_asks WHERE repo_id = ? AND branch = ?`, repoID, branch)
 	if err != nil {
 		return false, err
 	}
@@ -304,7 +276,7 @@ func conversationsOpen(ctx context.Context, q statedb.Querier, pullID, repoID in
 func gateThreads(ctx context.Context, q statedb.Querier, pullID int64) ([]prdomain.GateThread, error) {
 	return queryAll(ctx, q, func(rows *sql.Rows) (prdomain.GateThread, error) {
 		var x prdomain.GateThread
-		return x, scanErr(rows.Scan(&x.Resolved, &x.Pending))
+		return x, rows.Scan(&x.Resolved, &x.Pending)
 	}, `SELECT t.is_resolved, r.state = '`+pendingState+`' FROM review_threads t JOIN review_comments c ON c.id = t.id JOIN reviews r ON r.id = c.review_id
 		WHERE t.pull_id = ? ORDER BY t.id`, pullID)
 }
@@ -327,28 +299,22 @@ func (r *Reader) ConversationsOpen(ctx context.Context, v Viewer, p Pull) (bool,
 // read at now (a run left incomplete until then reads stale): the layers'
 // required contexts, each context's latest status and each suite's latest
 // run of each name, as the rollup takes them (read_rollup.go).
-func gateOf(ctx context.Context, q statedb.Querier, repoID int64, branch, sha, now string) (prdomain.ChecksGate, error) {
-	required, err := gateRequired(ctx, q, repoID, branch)
-	if err != nil {
-		return prdomain.ChecksGate{}, err
-	}
-	reports, err := gateReports(ctx, q, repoID, sha, now)
-	if err != nil {
-		return prdomain.ChecksGate{}, err
-	}
-	return prdomain.Gate(required, reports), nil
+func gateOf(q statedb.DB, repoID int64, branch, sha, now string) prdomain.ChecksGate {
+	required := gateRequired(q, repoID, branch)
+	reports := statedb.Must(gateReports(q.Context(), q, repoID, sha, now))
+	return prdomain.Gate(required, reports)
 }
 
 // gateRequired are the contexts that a branch's layers require, each once.
-func gateRequired(ctx context.Context, q statedb.Querier, repoID int64, branch string) ([]prdomain.GateRequirement, error) {
-	required, err := queryAll(ctx, q, func(rows *sql.Rows) (prdomain.GateRequirement, error) {
+func gateRequired(q statedb.DB, repoID int64, branch string) []prdomain.GateRequirement {
+	required := statedb.All(q, func(rows *sql.Rows) (prdomain.GateRequirement, error) {
 		var x prdomain.GateRequirement
 		err := rows.Scan(&x.Context, &x.App)
 		x.App = strings.ToLower(x.App)
-		return x, scanErr(err)
+		return x, err
 	}, `SELECT c.context, COALESCE(a.slug, '') FROM branch_layer_checks c LEFT JOIN apps a ON a.id = c.app_id
 		WHERE c.repo_id = ? AND c.branch = ? ORDER BY c.ruleset_id, c.rule_id, c.position`, repoID, branch)
-	return prdomain.RequiredOnce(required), err
+	return prdomain.RequiredOnce(required)
 }
 
 // gateReports are what has been reported on a commit, for the gate, with the workflow runs that
@@ -375,7 +341,7 @@ type latestStatus struct {
 // latestStatuses are those of each context on a commit, the newest first.
 func latestStatuses(ctx context.Context, q statedb.Querier, repoID int64, sha string) ([]latestStatus, error) {
 	return queryAll(ctx, q, func(rows *sql.Rows) (x latestStatus, err error) {
-		return x, scanErr(rows.Scan(&x.context, &x.state, &x.kind, &x.login))
+		return x, rows.Scan(&x.context, &x.state, &x.kind, &x.login)
 	}, `SELECT s.context, s.state, a.kind, a.login FROM commit_statuses s JOIN actors a ON a.id = s.creator_id
 		WHERE s.id IN (SELECT max(id) FROM commit_statuses WHERE repo_id = ? AND sha = ? GROUP BY context_key) ORDER BY s.id DESC`, repoID, sha)
 }
@@ -415,7 +381,7 @@ func gateRuns(ctx context.Context, q statedb.Querier, repoID int64, sha, now str
 	}
 	runs, err := queryAll(ctx, q, func(rows *sql.Rows) (run, error) {
 		var x run
-		return x, scanErr(rows.Scan(&x.id, &x.suite, &x.name, &x.status, &x.conclusion, &x.slug, &x.job, &x.older, &x.workflow))
+		return x, rows.Scan(&x.id, &x.suite, &x.name, &x.status, &x.conclusion, &x.slug, &x.job, &x.older, &x.workflow)
 	}, `SELECT c.id, c.suite_id, c.name,
 			CASE WHEN c.status != 'completed' AND c.stale_at <= ?1 THEN 'completed' ELSE c.status END,
 			CASE WHEN c.status != 'completed' AND c.stale_at <= ?1 THEN 'stale' ELSE c.conclusion END,

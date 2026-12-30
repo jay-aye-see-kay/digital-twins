@@ -178,7 +178,7 @@ func TestRepositoryRulesetWrites(t *testing.T) {
 // What the rulesets about creations, deletions and force pushes refuse, whoever
 // asks: none of them has a bypass yet. Those with a protection rule beside them
 // are refused with both's violations (R10).
-func TestUnderRulesets(t *testing.T) { //nolint:funlen // a table
+func TestUnderRulesets(t *testing.T) {
 	t.Parallel()
 	on := func(rules prdomain.RulesetRules, include ...string) prdomain.Ruleset {
 		return prdomain.Ruleset{Enforcement: prdomain.EnforcementActive, Include: include, Rules: rules}
