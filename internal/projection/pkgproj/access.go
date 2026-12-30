@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -259,34 +260,11 @@ func (r *Reader) mayCreate(ctx context.Context, c orgproj.Credential, n pkgdomai
 		}
 		return notFound(n)
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return fmt.Errorf("read package owner: %w", err)
-	}
-	viewer := orgdomain.Fold(string(c.Viewer))
-	rows, err := projection.QueryAll(ctx, db, func(rows *sql.Rows) (pkgdomain.Creator, error) {
-		var x pkgdomain.Creator
-		return x, rows.Scan(&x.Owner, &x.Member)
-	}, `SELECT (o.kind = 'User' AND o.id = u.id) OR COALESCE(m.role = 'admin', 0), m.user_id IS NOT NULL
-		FROM actors o JOIN actors u ON u.kind = 'User' AND u.login_key = ?
-			LEFT JOIN memberships m ON m.org_id = o.id AND m.user_id = u.id AND m.state = 'active'
-		WHERE o.login_key = ?`, viewer, orgdomain.Fold(n.Owner))
-	if err != nil {
-		return fmt.Errorf("read package owner: %w", err)
-	}
-	if len(rows) == 0 {
+	err := r.p.Ask(ctx, func(db projection.DB) error { return creatorOf(db, string(c.Viewer), n.Owner).Check(n) })
+	if errors.Is(err, eventlog.ErrNotAllowed) {
 		return notFound(n)
 	}
-	creator := rows[0]
-	if creator.Settings, err = orgSettings(ctx, db, n.Owner); err != nil {
-		return err
-	}
-	if err := creator.Check(n); errors.Is(err, pkgdomain.ErrDeclined) {
-		return err
-	} else if err != nil {
-		return notFound(n)
-	}
-	return nil
+	return err //nolint:wrapcheck // the rule's own, or it says what failed
 }
 
 // mayRead is whether a read as the viewer may look at packages at all: a token

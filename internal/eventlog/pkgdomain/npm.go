@@ -34,7 +34,7 @@ func checkVersion(s string) error {
 	case npmdoc.VersionGood:
 		return nil
 	case npmdoc.VersionBuild:
-		return declined("npm version %q with build metadata, which npm's client takes off (K37)", s)
+		return Declined("npm version %q with build metadata, which npm's client takes off (K37)", s)
 	case npmdoc.VersionNumber:
 		return fmt.Errorf("%w: npm version %q has a number too large", eventlog.ErrInvalid, s)
 	case npmdoc.VersionNotSemantic:
@@ -42,7 +42,8 @@ func checkVersion(s string) error {
 	return fmt.Errorf("%w: npm version %q isn't a semantic version", eventlog.ErrInvalid, s)
 }
 
-func checkDistTag(s string) error {
+// CheckDistTag is whether s can be a dist-tag.
+func CheckDistTag(s string) error {
 	if !npmdoc.ValidDistTag(s) {
 		return fmt.Errorf("%w: dist-tag %q (want URL-safe characters that aren't a range of versions)", eventlog.ErrInvalid, s)
 	}
@@ -62,7 +63,7 @@ type NPMContents struct {
 // those given. The error is one of the event log's.
 func ReadNPM(name, version string, manifest json.RawMessage) (NPMContents, error) {
 	if len(manifest) > MaxDocument {
-		return NPMContents{}, declined("an npm manifest of %d bytes, over %d", len(manifest), MaxDocument)
+		return NPMContents{}, Declined("an npm manifest of %d bytes, over %d", len(manifest), MaxDocument)
 	}
 	m, refused := npmdoc.ReadManifest(manifest, name, version)
 	if refused != nil {
@@ -97,19 +98,19 @@ func manifestRefusal(r npmdoc.ManifestRefusal) error {
 		return badManifest("its %s is %s, and it was published as %q", r.Member, cmp.Or(r.Got, "null"), r.Want)
 	case npmdoc.ManifestNotText:
 		if r.Member == "repository.url" {
-			return declined("an npm manifest whose repository's url isn't a string (K37)")
+			return Declined("an npm manifest whose repository's url isn't a string (K37)")
 		}
-		return declined("an npm manifest whose %s isn't a string (K37)", r.Member)
+		return Declined("an npm manifest whose %s isn't a string (K37)", r.Member)
 	case npmdoc.ManifestRepository:
-		return declined("an npm manifest whose repository is neither a string nor an object (K37)")
+		return Declined("an npm manifest whose repository is neither a string nor an object (K37)")
 	case npmdoc.ManifestNoDist:
-		return declined("an npm manifest without a dist (K37)")
+		return Declined("an npm manifest without a dist (K37)")
 	case npmdoc.ManifestNoHash:
-		return declined("an npm manifest whose dist lacks its shasum or its integrity (K37)")
+		return Declined("an npm manifest whose dist lacks its shasum or its integrity (K37)")
 	case npmdoc.ManifestShasum:
 		return badManifest("its shasum %q isn't a SHA-1", r.Got)
 	case npmdoc.ManifestIntegrity:
-		return declined("an npm manifest whose integrity isn't one sha512, %q (K37)", r.Got)
+		return Declined("an npm manifest whose integrity isn't one sha512, %q (K37)", r.Got)
 	case npmdoc.ManifestIntegrityHash:
 		return badManifest("its integrity %q isn't a SHA-512", r.Got)
 	case npmdoc.ManifestMalformed:

@@ -43,8 +43,8 @@ func attempt(at, actor, payload string) string {
 	return fmt.Sprintf(`{"at":"2026-01-01T00:%sZ","actor":%q,"type":"webhook_delivery_attempted","payload":%s}`+"\n", at, actor, payload)
 }
 
-// TestWhatAnAttemptMayBe: an attempt whose parts disagree, whose delivery has
-// no cause or that has had one, or that is dated ahead, is refused by name.
+// TestWhatAnAttemptMayBe: an attempt whose parts disagree, or whose delivery has no cause, is
+// refused by name. A second one is refused by the outbox.
 func TestWhatAnAttemptMayBe(t *testing.T) {
 	t.Parallel()
 	const ok = `{"delivery":1001,"status":"OK","status_code":200,"duration":0,"response":{}}`
@@ -63,7 +63,6 @@ func TestWhatAnAttemptMayBe(t *testing.T) {
 		},
 		"timed out early": {attempt("00:15", "twin", `{"delivery":1001,"status":"timed out","duration":9}`), eventlog.ErrInvalid, "duration 9"},
 		"by a user":       {attempt("00:05", "alice", ok), eventlog.ErrNotAllowed, "only the harness"},
-		"twice":           {attempt("00:05", "twin", ok) + attempt("00:05", "twin", ok), eventlog.ErrExists, "delivery 1001 has had its one attempt"},
 		"of a later one":  {attempt("00:05", "twin", strings.Replace(ok, "1001", "2001", 1)), eventlog.ErrReference, "webhook delivery 2001"},
 		"a wrong status":  {attempt("00:05", "twin", strings.Replace(ok, "200", "500", 1)), eventlog.ErrInvalid, `want "invalid HTTP response"`},
 		"a redirect with a status": {
