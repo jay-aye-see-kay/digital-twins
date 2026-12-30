@@ -3,7 +3,6 @@ package orgdomain
 import (
 	"fmt"
 	"net/url"
-	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -59,13 +58,13 @@ func (h Webhook) IsActive() bool { return h.Active == nil || *h.Active }
 
 func (h Webhook) check() error {
 	if h.Secret == "" { // none
-		return checkHook(&h.URL, &h.ContentType, nil)
+		return CheckHook(&h.URL, &h.ContentType, nil)
 	}
-	return checkHook(&h.URL, &h.ContentType, &h.Secret)
+	return CheckHook(&h.URL, &h.ContentType, &h.Secret)
 }
 
-// checkHook refuses a webhook's settings, each nil when not given.
-func checkHook(target *string, contentType *HookContentType, secret *string) error {
+// CheckHook refuses a webhook's settings, each nil when not given.
+func CheckHook(target *string, contentType *HookContentType, secret *string) error {
 	if target != nil {
 		if u, err := url.Parse(*target); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
 			return fmt.Errorf("%w: a webhook's URL is an http(s) URL, not %q", eventlog.ErrInvalid, *target)
@@ -98,27 +97,7 @@ type AppWebhookConfigured struct {
 // EventType implements eventlog.Payload.
 func (AppWebhookConfigured) EventType() eventlog.Type { return TypeAppWebhookConfigured }
 
-func (p AppWebhookConfigured) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.registeredApp(p.App)
-	if err != nil {
-		return err
-	}
-	if fold(ev.Actor) != fold(a.slug+BotSuffix) {
-		return fmt.Errorf("%w: %q can't configure %s's webhook: the App does, as %s", eventlog.ErrNotAllowed, ev.Actor, a.slug, a.slug+BotSuffix)
-	}
-	if ev.Installation != 0 {
-		return fmt.Errorf("%w: an App configures its webhook as itself, not through an installation", eventlog.ErrNotAllowed)
-	}
-	if err := a.requireWebhook(); err != nil {
-		return err
-	}
-	if p.URL == nil && p.ContentType == nil && p.Secret == nil && p.InsecureSSL == nil {
-		return fmt.Errorf("%w: a webhook's configuration changes something", eventlog.ErrInvalid)
-	}
-	return checkHook(p.URL, p.ContentType, p.Secret)
-}
-
-// apply records nothing: no rule of the domain reads the configuration.
+// apply records nothing: a webhook is in the rows.
 func (AppWebhookConfigured) apply(*Domain, eventlog.Event) {}
 
 // AppWebhookChanged is the App's owner changing, from its settings page (no
@@ -134,25 +113,8 @@ type AppWebhookChanged struct {
 // EventType implements eventlog.Payload.
 func (AppWebhookChanged) EventType() eventlog.Type { return TypeAppWebhookChanged }
 
-func (p AppWebhookChanged) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.ownedApp(p.App, ev)
-	if err != nil {
-		return err
-	}
-	if err := a.requireWebhook(); err != nil {
-		return err
-	}
-	if p.Active == nil && p.Events == nil {
-		return fmt.Errorf("%w: a change to a webhook changes something", eventlog.ErrInvalid)
-	}
-	return checkSubscriptions(p.Events, a.permissions)
-}
-
-func (p AppWebhookChanged) apply(d *Domain, _ eventlog.Event) {
-	if p.Events != nil {
-		d.apps[fold(p.App)].subscribed = slices.Clone(p.Events)
-	}
-}
+// apply records nothing: a webhook is in the rows.
+func (AppWebhookChanged) apply(*Domain, eventlog.Event) {}
 
 // checkWebhook refuses the webhook and events an App is registered with.
 func (p AppRegistered) checkWebhook() error {
@@ -165,14 +127,5 @@ func (p AppRegistered) checkWebhook() error {
 	if err := p.Webhook.check(); err != nil {
 		return err
 	}
-	return checkSubscriptions(p.Events, p.Permissions)
-}
-
-// requireWebhook refuses an App with no webhook. GitHub's settings page can
-// give it one; the twin takes one only with app_registered.
-func (a *app) requireWebhook() error {
-	if !a.hasWebhook {
-		return fmt.Errorf("%w: %s has no webhook, which only app_registered gives", eventlog.ErrReference, a.slug)
-	}
-	return nil
+	return CheckSubscriptions(p.Events, p.Permissions)
 }

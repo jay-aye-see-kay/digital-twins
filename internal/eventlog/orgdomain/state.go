@@ -20,7 +20,6 @@ type Domain struct {
 	repos         map[string]*repo // by lowercase "owner/name"
 	apps          map[string]*app
 	installations map[string]*installation              // by lowercase "org/slug"
-	tokens        map[string]string                     // token to the holder's lowercase login
 	jobTokens     map[int64]*jobToken                   // by job (job_token.go)
 	forked        []func(RepoForked)                    // OnForked
 	generated     []func(RepoGenerated, eventlog.Event) // OnGenerated
@@ -43,7 +42,6 @@ type Domain struct {
 	blocks        map[string]map[string]bool
 	stars         map[starKey]bool         // events_star.go
 	subscriptions map[starKey]Subscription // events_star.go
-	revoked       map[string]bool          // tokens revoked (card 081)
 	issueTypes    map[int64]*issueType     // by ID (events_issue_type.go, card 090)
 
 	// inviteLifetime is the invitation lifetime the harness set, nil for
@@ -81,8 +79,6 @@ type org struct {
 	emailInvites map[string]*orgInvitation
 	// plan is the plan's name, "" until the harness sets one (OrgPlanSet).
 	plan string
-	// webhooks are its own (events_org_webhook.go).
-	webhooks ownWebhooks
 	// workflows is what its workflows' token may do (events_workflow_permissions.go).
 	workflows WorkflowPermissions
 	// variables and secrets are those of GitHub Actions (actions_values.go).
@@ -218,9 +214,8 @@ type repo struct {
 	origin        *Origin   // the initial commit's facts, nil if the repository is empty
 	setUpAt       time.Time // when GitHub finished creating it (SetSetupDelay); zero for a fork
 	settings      RepoSettings
-	isTemplate    bool        // a template repository (is_template), which RepoGenerated copies
-	webhooks      ownWebhooks // its own (events_repo_webhook.go)
-	startsRuns    *bool       // what the harness said of it (WorkflowRunsSet), nil for nothing
+	isTemplate    bool  // a template repository (is_template), which RepoGenerated copies
+	startsRuns    *bool // what the harness said of it (WorkflowRunsSet), nil for nothing
 	// workflows is what its workflows' token may do, nil until somebody sets it.
 	workflows *WorkflowPermissions
 	// variables and secrets are those of GitHub Actions (actions_values.go).
@@ -232,15 +227,8 @@ type repo struct {
 }
 
 type app struct {
-	slug        string
-	owner       string
-	id          int64
-	clientID    string
-	permissions map[string]string // nil if not told
-	public      bool
-	builtin     bool // GitHub Actions (builtinApps): in every world, never registered
-	hasWebhook  bool
-	subscribed  []string // webhook events (AppWebhookChanged)
+	slug string
+	id   int64
 }
 
 // Origin is what the initial commit of an auto-initialised repository is made
@@ -296,13 +284,11 @@ func New() *Domain {
 		repos:         map[string]*repo{},
 		apps:          builtinApps(),
 		installations: map[string]*installation{},
-		tokens:        map[string]string{},
 		jobTokens:     map[int64]*jobToken{},
 		teams:         map[string]*team{},
 		blocks:        map[string]map[string]bool{},
 		stars:         map[starKey]bool{},
 		subscriptions: map[starKey]Subscription{},
-		revoked:       map[string]bool{},
 		primaries:     map[string]string{},
 		verified:      map[string]map[string]bool{},
 		issueTypes:    map[int64]*issueType{},
@@ -314,8 +300,14 @@ var _ eventlog.Domain = (*Domain)(nil)
 // payload is an organisation-domain payload: an event type that validates
 // and applies itself.
 type payload interface {
-	eventlog.Payload
+	applies
 	check(d *Domain, ev eventlog.Event) error
+}
+
+// applies is a payload that the index is told of. One without a check here has it on the one
+// state (internal/projection/orgproj).
+type applies interface {
+	eventlog.Payload
 	apply(d *Domain, ev eventlog.Event)
 }
 
@@ -351,13 +343,15 @@ func (*Domain) Payloads() []eventlog.Payload {
 // Check implements eventlog.Domain.
 func (d *Domain) Check(ev eventlog.Event) error {
 	p, ok := ev.Payload.(payload)
-	if !ok {
+	if _, applies := ev.Payload.(applies); !ok && applies {
+		return nil // whose check is orgproj's
+	} else if !ok {
 		return fmt.Errorf("%w: %T is not an organisation event", eventlog.ErrInvalid, ev.Payload)
 	}
 	if err := d.CheckActing(ev); err != nil {
 		return err
 	}
-	if err := reservedActorID(ev); err != nil {
+	if err := ReservedActorID(ev); err != nil {
 		return err
 	}
 	return p.check(d, ev)
@@ -389,7 +383,7 @@ func (d *Domain) CheckActing(ev eventlog.Event) error {
 
 // Apply implements eventlog.Domain.
 func (d *Domain) Apply(ev eventlog.Event) {
-	if p, ok := ev.Payload.(payload); ok {
+	if p, ok := ev.Payload.(applies); ok {
 		d.last = ev.At
 		p.apply(d, ev)
 		for _, f := range d.applied {

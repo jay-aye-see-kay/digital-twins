@@ -40,8 +40,8 @@ var ErrBuiltinApp = fmt.Errorf("%w: the App is built in", eventlog.ErrNotAllowed
 // builtinApps are the Apps every world has, by slug key.
 func builtinApps() map[string]*app {
 	return map[string]*app{
-		ActionsApp:    {slug: ActionsApp, owner: "github", id: ActionsAppID, public: true, builtin: true},
-		MergeQueueApp: {slug: MergeQueueApp, owner: "github", id: MergeQueueAppID, public: true, builtin: true},
+		ActionsApp:    {ActionsApp, ActionsAppID},
+		MergeQueueApp: {MergeQueueApp, MergeQueueAppID},
 	}
 }
 
@@ -51,19 +51,11 @@ func IsActions(login string) bool { return fold(login) == ActionsBot }
 // IsMergeQueue reports whether login is the merge queue's bot.
 func IsMergeQueue(login string) bool { return fold(login) == MergeQueueBot }
 
-// refuseBuiltin refuses an App write on a built-in App.
-func (d *Domain) refuseBuiltin(slug string) error {
-	if a := d.apps[fold(slug)]; a != nil && a.builtin {
-		return fmt.Errorf("%w: %s", ErrBuiltinApp, a.slug)
-	}
-	return nil
-}
-
-// reservedActorID refuses an event that would make an account with a
+// ReservedActorID refuses an event that would make an account with a
 // built-in App's ID: users, organisations and Apps take their event's
 // sequence as their ID, which shares the account ID space with a built-in
 // App's bot (ids.Database).
-func reservedActorID(ev eventlog.Event) error {
+func ReservedActorID(ev eventlog.Event) error {
 	switch ev.Payload.(type) {
 	case UserCreated, OrgCreated, AppRegistered:
 		for _, a := range []*app{builtinApps()[ActionsApp], builtinApps()[MergeQueueApp]} {

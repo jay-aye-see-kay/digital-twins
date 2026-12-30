@@ -68,48 +68,20 @@ type TokenIssued struct {
 // EventType implements eventlog.Payload.
 func (TokenIssued) EventType() eventlog.Type { return TypeTokenIssued }
 
-func (p TokenIssued) check(d *Domain, ev eventlog.Event) error {
-	if !tokenPattern.MatchString(p.Token) {
-		return fmt.Errorf("%w: a token is 1 to 255 letters, digits, '_', '.' or '-'", eventlog.ErrInvalid)
-	}
-	if err := d.requireActor(ev); err != nil {
+// CheckOfUser refuses what a user's token can't be told with.
+func (p TokenIssued) CheckOfUser() error {
+	if err := checkScopes(p.Scopes); err != nil {
 		return err
 	}
-	switch {
-	case d.users[fold(p.Login)] != nil:
-		if ev.Actor != HarnessActor && fold(ev.Actor) != fold(p.Login) {
-			return fmt.Errorf("%w: %q can't issue a token for %q", eventlog.ErrNotAllowed, ev.Actor, p.Login)
-		}
-		if err := checkScopes(p.Scopes); err != nil {
-			return err
-		}
-		if p.Installation != 0 || p.Repositories != nil || p.Permissions != nil || p.ExpiresAt != nil {
-			return fmt.Errorf("%w: a user's token has no installation, repositories, permissions or expiry", eventlog.ErrInvalid)
-		}
-	case IsActions(p.Login):
-		return fmt.Errorf("%w: a token of %s is a job's (job_token_issued)", ErrBuiltinApp, p.Login)
-	case IsMergeQueue(p.Login):
-		return fmt.Errorf("%w: no token acts as %s", ErrBuiltinApp, p.Login)
-	case d.isBot(p.Login):
-		if err := p.checkInstallationToken(d, ev); err != nil {
-			return err
-		}
-	default:
-		return fmt.Errorf("%w: token holder %q is not a user or an App's bot", eventlog.ErrReference, p.Login)
-	}
-	if p.OAuthClientID != "" && !clientIDPattern.MatchString(p.OAuthClientID) {
-		return fmt.Errorf("%w: an OAuth client ID is one word", eventlog.ErrInvalid)
-	}
-	if _, taken := d.tokens[p.Token]; taken {
-		return fmt.Errorf("%w: token %q", eventlog.ErrExists, p.Token)
+	if p.Installation != 0 || p.Repositories != nil || p.Permissions != nil || p.ExpiresAt != nil {
+		return fmt.Errorf("%w: a user's token has no installation, repositories, permissions or expiry", eventlog.ErrInvalid)
 	}
 	return nil
 }
 
-func (p TokenIssued) checkInstallationToken(d *Domain, ev eventlog.Event) error {
-	if ev.Actor != HarnessActor && fold(ev.Actor) != fold(p.Login) {
-		return fmt.Errorf("%w: only the harness or the App issues a bot's token, not %q", eventlog.ErrNotAllowed, ev.Actor)
-	}
+// CheckOfBot is that for a bot's, an installation token: the harness may leave out more of it
+// than the App.
+func (p TokenIssued) CheckOfBot(ev eventlog.Event) error {
 	if p.Scopes != nil || p.OAuthClientID != "" {
 		return fmt.Errorf("%w: a bot's installation token has no OAuth scopes or client", eventlog.ErrInvalid)
 	}
@@ -119,47 +91,22 @@ func (p TokenIssued) checkInstallationToken(d *Domain, ev eventlog.Event) error 
 	if p.ExpiresAt != nil && !p.ExpiresAt.After(ev.At) {
 		return fmt.Errorf("%w: a token expiring at %s is dead when issued", eventlog.ErrInvalid, p.ExpiresAt.Format(time.RFC3339))
 	}
-	if p.Installation == 0 {
-		if p.Repositories != nil || p.Permissions != nil {
-			return fmt.Errorf("%w: a token narrowed to repositories or permissions names its installation", eventlog.ErrInvalid)
-		}
-		return nil
-	}
-	in := d.installationByID(p.Installation)
-	if in == nil {
-		return fmt.Errorf("%w: installation %d", eventlog.ErrReference, p.Installation)
-	}
-	if fold(in.app+BotSuffix) != fold(p.Login) {
-		return fmt.Errorf("%w: installation %d is not %s's", eventlog.ErrNotAllowed, p.Installation, p.Login)
-	}
-	if in.suspended != nobody && ev.Actor != HarnessActor {
-		return fmt.Errorf("%w: %w", ErrInstallationSuspended, eventlog.ErrNotAllowed)
-	}
-	seen := map[string]bool{}
-	for _, name := range p.Repositories {
-		if seen[fold(name)] {
-			return fmt.Errorf("%w: repository %q listed twice", eventlog.ErrInvalid, name)
-		}
-		seen[fold(name)] = true
-		if !d.RepoExists(in.org + "/" + name) {
-			return fmt.Errorf("%w: repository %s/%s", eventlog.ErrReference, in.org, name)
-		}
-		if in.selection == SelectionSelected && !in.repos[d.repos[fold(in.org+"/"+name)].id] {
-			return fmt.Errorf("%w: %s/%s is not in the installation", eventlog.ErrNotAllowed, in.org, name)
-		}
-	}
-	if p.Permissions != nil {
-		if err := checkLevels(p.Permissions); err != nil {
-			return err
-		}
-		if name, ok := Within(p.Permissions, in.permissions); !ok {
-			return fmt.Errorf("%w: the token's %s is more than the installation holds", eventlog.ErrNotAllowed, name)
-		}
+	if p.Installation == 0 && (p.Repositories != nil || p.Permissions != nil) {
+		return fmt.Errorf("%w: a token narrowed to repositories or permissions names its installation", eventlog.ErrInvalid)
 	}
 	return nil
 }
 
-func (p TokenIssued) apply(d *Domain, _ eventlog.Event) { d.tokens[p.Token] = fold(p.Login) }
+// CheckClientID refuses the client ID of the OAuth app that minted a token.
+func (p TokenIssued) CheckClientID() error {
+	if p.OAuthClientID != "" && !clientIDPattern.MatchString(p.OAuthClientID) {
+		return fmt.Errorf("%w: an OAuth client ID is one word", eventlog.ErrInvalid)
+	}
+	return nil
+}
+
+// apply records nothing: tokens are in the rows.
+func (TokenIssued) apply(*Domain, eventlog.Event) {}
 
 // TokenRevoked is a token being revoked: it never works again, and its
 // string is never reused. A bot revokes its own installation token (DELETE
@@ -171,25 +118,7 @@ type TokenRevoked struct {
 // EventType implements eventlog.Payload.
 func (TokenRevoked) EventType() eventlog.Type { return TypeTokenRevoked }
 
-func (p TokenRevoked) check(d *Domain, ev eventlog.Event) error {
-	if err := d.requireActor(ev); err != nil {
-		return err
-	}
-	holder, ok := d.tokens[p.Token]
-	if !ok {
-		return fmt.Errorf("%w: token %q", eventlog.ErrReference, p.Token)
-	}
-	if d.revoked[p.Token] {
-		return fmt.Errorf("%w: token %q is already revoked", eventlog.ErrInvalid, p.Token)
-	}
-	if ev.Actor != HarnessActor && (fold(ev.Actor) != holder || !d.isBot(holder)) {
-		return fmt.Errorf("%w: %q can't revoke that token", eventlog.ErrNotAllowed, ev.Actor)
-	}
-	return nil
-}
-
 func (p TokenRevoked) apply(d *Domain, _ eventlog.Event) {
-	d.revoked[p.Token] = true
 	for _, t := range d.jobTokens {
 		if t.token == p.Token {
 			t.over = true

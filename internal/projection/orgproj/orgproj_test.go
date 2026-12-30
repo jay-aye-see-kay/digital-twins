@@ -772,7 +772,6 @@ func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
 		orgdomain.OrgSettingChanged{Org: "ghost", TwoFactorRequired: new(true)},
 		orgdomain.MemberRemoved{Org: "acme", Member: "bob"},
 		orgdomain.CollaboratorRemoved{Repo: "acme/api", User: "bob"},
-		orgdomain.AppUninstalled{App: "builder", Org: "acme"},
 		orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api"},
 	} {
 		_, err := newWorld(t, 0).Tell(eventlog.Draft{Actor: "alice", Payload: p})

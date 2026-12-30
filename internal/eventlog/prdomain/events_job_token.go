@@ -43,28 +43,6 @@ var ErrWorkflowFiles = errors.New("a job's token can't change workflow files")
 // not a job with its token.
 func ByActions(ev eventlog.Event) bool { return orgdomain.IsActions(ev.Actor) && ev.Job == 0 }
 
-func (p JobTokenIssued) check(d *Domain, ev eventlog.Event) error {
-	if !ByActions(ev) {
-		return fmt.Errorf("%w: only %s gives a job its token", eventlog.ErrNotAllowed, orgdomain.ActionsBot)
-	}
-	a, err := d.actionsAccess(p.Repo)
-	if err != nil {
-		return err
-	}
-	run := a.rs.checks().runs[p.Job]
-	switch {
-	case run == nil || run.job == 0:
-		return fmt.Errorf("%w: job %d in %s", eventlog.ErrReference, p.Job, p.Repo)
-	case run.status != CheckInProgress:
-		return fmt.Errorf("%w: %w: job %d is %s", eventlog.ErrInvalid, ErrJobNotRunning, p.Job, run.status)
-	case d.org.HasJobToken(p.Job):
-		return fmt.Errorf("%w: job %d was given its token", eventlog.ErrExists, p.Job)
-	case a.rs.check.suite[run.suite].from == fromUnknown:
-		return Unmodelled("the token of job %d, whose run is of a branch that pull requests of several repositories have: whether it is a fork's, and so read-only, can't be told", p.Job)
-	}
-	return d.org.CheckTokenFree(p.Token)
-}
-
 func (p JobTokenIssued) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	run := rs.checks().runs[p.Job]

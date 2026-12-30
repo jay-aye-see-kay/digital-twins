@@ -20,8 +20,8 @@ func tokenFeature() feature {
 	return feature{
 		Name: "tokens",
 		Writes: map[eventlog.Type]projection.Write{
-			orgdomain.TypeTokenIssued:  projection.Unchecked(applyTokenIssued),
-			orgdomain.TypeTokenRevoked: projection.Unchecked(applyTokenRevoked),
+			orgdomain.TypeTokenIssued:  projection.Checked(checkTokenIssued, applyTokenIssued),
+			orgdomain.TypeTokenRevoked: projection.Checked(checkTokenRevoked, applyTokenRevoked),
 		},
 		Bumps: tokenBumpRules(),
 	}
@@ -32,6 +32,89 @@ func tokenBumpRules() map[eventlog.Type]rule {
 		orgdomain.TypeTokenIssued:  none("a credential, not something GitHub shows"),
 		orgdomain.TypeTokenRevoked: none("a credential, not something GitHub shows"),
 	}
+}
+
+func checkTokenIssued(db projection.DB, ev eventlog.Event, p orgdomain.TokenIssued) error {
+	if err := orgdomain.ValidToken(p.Token); err != nil {
+		return err
+	}
+	if _, err := WriterOf(db, ev); err != nil {
+		return err
+	}
+	var bot bool
+	if !db.Get(`SELECT kind = 'Bot' FROM actors WHERE login_key = ? AND kind <> 'Organization'`, []any{key(p.Login)}, &bot) {
+		return fmt.Errorf("%w: token holder %q is not a user or an App's bot", eventlog.ErrReference, p.Login)
+	}
+	own := ev.Actor == orgdomain.HarnessActor || key(ev.Actor) == key(p.Login)
+	var err error
+	switch {
+	case orgdomain.IsActions(p.Login):
+		err = fmt.Errorf("%w: a token of %s is a job's (job_token_issued)", orgdomain.ErrBuiltinApp, p.Login)
+	case orgdomain.IsMergeQueue(p.Login):
+		err = fmt.Errorf("%w: no token acts as %s", orgdomain.ErrBuiltinApp, p.Login)
+	case !own && bot:
+		err = fmt.Errorf("%w: only the harness or the App issues a bot's token, not %q", eventlog.ErrNotAllowed, ev.Actor)
+	case !own:
+		err = fmt.Errorf("%w: %q can't issue a token for %q", eventlog.ErrNotAllowed, ev.Actor, p.Login)
+	case bot:
+		err = checkInstallationToken(db, ev, p)
+	default:
+		err = p.CheckOfUser()
+	}
+	if err != nil {
+		return err
+	}
+	if err := p.CheckClientID(); err != nil {
+		return err
+	}
+	return CheckTokenFree(db, p.Token)
+}
+
+func checkInstallationToken(db projection.DB, ev eventlog.Event, p orgdomain.TokenIssued) error {
+	if err := p.CheckOfBot(ev); err != nil || p.Installation == 0 {
+		return err
+	}
+	var slug, org string
+	var suspended bool
+	if !db.Get(`SELECT a.slug, o.login, i.suspended_at IS NOT NULL FROM installations i JOIN apps a ON a.id = i.app_id JOIN actors o ON o.id = i.org_id WHERE i.id = ?`,
+		[]any{p.Installation}, &slug, &org, &suspended) {
+		return fmt.Errorf("%w: installation %d", eventlog.ErrReference, p.Installation)
+	}
+	if key(slug+orgdomain.BotSuffix) != key(p.Login) {
+		return fmt.Errorf("%w: installation %d is not %s's", eventlog.ErrNotAllowed, p.Installation, p.Login)
+	}
+	if suspended && ev.Actor != orgdomain.HarnessActor {
+		return fmt.Errorf("%w: %w", orgdomain.ErrInstallationSuspended, eventlog.ErrNotAllowed)
+	}
+	if err := checkReposNamed(db, org, p.Repositories, p.Installation); err != nil {
+		return err
+	}
+	if err := orgdomain.CheckLevels(p.Permissions); err != nil {
+		return err
+	}
+	holds := heldLevels(db, `SELECT name, level FROM installation_permissions WHERE installation_id = ?`, p.Installation)
+	if name, ok := orgdomain.Within(p.Permissions, holds); !ok {
+		return fmt.Errorf("%w: the token's %s is more than the installation holds", eventlog.ErrNotAllowed, name)
+	}
+	return nil
+}
+
+func checkTokenRevoked(db projection.DB, ev eventlog.Event, p orgdomain.TokenRevoked) error {
+	by, err := WriterOf(db, ev)
+	if err != nil {
+		return err
+	}
+	var holder int64
+	var revoked bool
+	switch {
+	case !db.Get(`SELECT t.actor_id, EXISTS (SELECT 1 FROM revoked_tokens r WHERE r.token = t.token) FROM tokens t WHERE t.token = ?`, []any{p.Token}, &holder, &revoked):
+		return fmt.Errorf("%w: token %q", eventlog.ErrReference, p.Token)
+	case revoked:
+		return fmt.Errorf("%w: token %q is already revoked", eventlog.ErrInvalid, p.Token)
+	case ev.Actor != orgdomain.HarnessActor && (!by.Bot || by.ID != holder):
+		return fmt.Errorf("%w: %q can't revoke that token", eventlog.ErrNotAllowed, ev.Actor)
+	}
+	return nil
 }
 
 // applyTokenIssued records the token against its holder, a user or an App's
@@ -91,7 +174,8 @@ func applyInstallationToken(ctx context.Context, tx projection.Tx, seq int64, p 
 	return nil
 }
 
-// applyTokenRevoked marks the token revoked; it bumps nothing.
+// applyTokenRevoked marks the token revoked, which ends a job's; it bumps nothing.
 func applyTokenRevoked(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.TokenRevoked) error {
+	tx.ExecAll(`UPDATE installation_tokens SET ended = 1 WHERE token = ? AND job_id IS NOT NULL`, p.Token)
 	return execOne(ctx, tx, `INSERT INTO revoked_tokens (token, revoked_at) VALUES (?, ?)`, p.Token, ts(ev))
 }
