@@ -19,7 +19,7 @@ The pattern is [396](396-github-thin-path.md)'s, and [395's list](../done/395-re
 - A handler that works out again what the check decides may ask the check's own function instead, where that is less code.
 - The order of what one write brings on stays: runs, deletions of merged heads, jobs, merges, then the queue.
 
-- A long move of the clock leaves out surplus schedules, which `Omit` did. A `Deadline` isn't told how far the clock goes: find a rule of the state alone if there is a simple one, else pass it.
+- A long move of the clock leaves out surplus schedules, which `Omit` did. A `Deadline` isn't told how far the clock goes, so give it the time to look until, which [397](../done/397-buildkite-on-the-engine.md#outcome) wants for speed too. That Outcome has how the runner rules are used; a repository is a `Lane`.
 - The example worlds without the lines of the twin's own that this area now makes, in the same order, so that no ID moves.
 
 ## Out of scope
