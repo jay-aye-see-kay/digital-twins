@@ -110,13 +110,14 @@ func TestNewestRunInQueue(t *testing.T) {
 	older.Job("ci").Succeeds()
 	then("MERGEABLE")
 	newer := ci.RunTitled(entry.Group.Commit, "merge_group", "Merge #1")
-	want[len(mustEvents(t, w))-1] = "#1 on main AWAITING_CHECKS" // requested, and its job not queued
 	then("AWAITING_CHECKS")
+	first := map[int]string{len(mustEvents(t, w)): "#1 on main AWAITING_CHECKS"} // requested, and its job not queued
 	older.Rerun("bob").Job("ci").Fails()
 	then("AWAITING_CHECKS")
 	newer.Job("ci").Succeeds()
 	then("MERGEABLE")
 	checkQueueStates(t, w, want)
+	checkFirstStates(t, w, first)
 }
 
 // reporting is a job that may make check runs, which the test has it do (reports).
@@ -189,8 +190,27 @@ func TestTokenCheckInQueue(t *testing.T) {
 	checkQueueStates(t, w, want)
 }
 
+// checkFirstStates is checkQueueStates before what each of those events brings on.
+func checkFirstStates(t *testing.T, w *story.World, want map[int]string) {
+	t.Helper()
+	tw := newTwin(t)
+	bySeq := map[int64]string{}
+	for i, ev := range mustEvents(t, w) {
+		if state, ok := want[i+1]; ok {
+			bySeq[ev.Seq] = state
+		}
+	}
+	tw.ReplayEach(mustEvents(t, w), func(ev eventlog.Event) {
+		if state, ok := bySeq[ev.Seq]; ok {
+			if got := tw.checkQueue(fmt.Sprint("event ", ev.Seq)); got != state {
+				t.Errorf("right after event %d (%s): %s, want %s", ev.Seq, ev.Type(), got, state)
+			}
+		}
+	})
+}
+
 // checkQueueStates replays a story and compares the queue's first entry after some of its
-// events, by how many there are.
+// events, and what each brings on, by how many there are.
 func checkQueueStates(t *testing.T, w *story.World, want map[int]string) {
 	t.Helper()
 	tw := newTwin(t)
@@ -218,10 +238,12 @@ func TestRerunInQueue(t *testing.T) {
 	run.Job("ci").Succeeds()
 	want := map[int]string{len(mustEvents(t, w)): "#1 on main MERGEABLE"}
 	run.Rerun("alice")
-	want[len(mustEvents(t, w))-1], want[len(mustEvents(t, w))] = "#1 on main AWAITING_CHECKS", "#1 on main AWAITING_CHECKS"
+	first := map[int]string{len(mustEvents(t, w)): "#1 on main AWAITING_CHECKS"} // before its job is queued again
+	want[len(mustEvents(t, w))] = "#1 on main AWAITING_CHECKS"
 	run.Job("ci").Succeeds()
 	want[len(mustEvents(t, w))] = "#1 on main MERGEABLE"
 	checkQueueStates(t, w, want)
+	checkFirstStates(t, w, first)
 }
 
 // TestRerunRead: a run and its jobs in each of its attempts. A copied job keeps its times,
