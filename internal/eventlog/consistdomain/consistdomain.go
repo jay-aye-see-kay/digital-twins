@@ -1,14 +1,10 @@
-// Package consistdomain is the event-log domain of the twin's consistency
-// settings (card 023): the toggles that turn on real GitHub's
-// inconsistencies, which the twin leaves off by default ("consistent by
-// default, inconsistent on request", AGENTS.md). Its events are the twin's
-// own, not GitHub's, so only the harness ("twin") causes them.
+// Package consistdomain is the twin's consistency settings (card 023): the toggles that turn on
+// real GitHub's inconsistencies, which the twin leaves off by default ("consistent by default,
+// inconsistent on request", AGENTS.md). They are the twin's own, not GitHub's, so only the
+// harness ("twin") sets them.
 //
-// A setting is an event so that it goes through the one append function: a
-// seed can carry it, GET /_twin/events saves it, and a future-dated one takes
-// effect when the clock reaches it. A setting applies to the events after it:
-// a delay is fixed in the tick of the event it delays, so changing a setting
-// never changes what an earlier event did.
+// A setting applies to the writes after it: a delay is fixed with the write that it delays, so
+// changing a setting never changes what an earlier one did.
 package consistdomain
 
 import (
@@ -202,20 +198,8 @@ func (c ConsistencySet) Validate() error {
 	return nil
 }
 
-// Domain implements eventlog.Domain. A setting depends on nothing, so it
-// keeps no state, but tells the organisation domain those that rules turn on.
-type Domain struct{ org *orgdomain.Domain }
-
-var _ eventlog.Domain = Domain{}
-
-// New returns the domain of a log whose organisation domain is org.
-func New(org *orgdomain.Domain) Domain { return Domain{org: org} }
-
-// Payloads implements eventlog.Domain.
-func (Domain) Payloads() []eventlog.Payload { return []eventlog.Payload{ConsistencySet{}} }
-
-// Check implements eventlog.Domain.
-func (Domain) Check(ev eventlog.Event) error {
+// Check is why a write of this package's isn't taken: the settings are the harness's alone.
+func Check(ev eventlog.Event) error {
 	if ev.Actor != eventlog.HarnessActor {
 		return fmt.Errorf("%w: only the harness (%q) sets consistency, not %q", eventlog.ErrNotAllowed, eventlog.HarnessActor, ev.Actor)
 	}
@@ -223,12 +207,4 @@ func (Domain) Check(ev eventlog.Event) error {
 		return p.Validate()
 	}
 	return nil
-}
-
-// Apply implements eventlog.Domain.
-func (d Domain) Apply(ev eventlog.Event) {
-	p, ok := ev.Payload.(ConsistencySet)
-	if ok && p.RepoSetupDelay != nil {
-		d.org.SetSetupDelay(time.Duration(*p.RepoSetupDelay) * time.Second)
-	}
 }

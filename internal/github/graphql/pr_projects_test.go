@@ -8,9 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -133,14 +131,8 @@ func TestNoProjectCause(t *testing.T) {
 	t.Parallel()
 	// The settings that show a Projects tab put nothing in a project.
 	settings := map[string]bool{"HasProjects": true, "HasOrganizationProjects": true, "HasRepositoryProjects": true}
-	payloads := orgdomain.New().Payloads()
-	payloads = append(payloads, faultdomain.Domain{}.Payloads()...)
-	payloads = append(payloads, consistdomain.Domain{}.Payloads()...)
-	for _, p := range payloads {
+	for _, p := range domains.Payloads() {
 		checkProjectFree(t, payload{typ: string(p.EventType()), fields: fieldNames(reflect.TypeOf(p), map[reflect.Type]bool{})}, settings)
-	}
-	for _, p := range prPayloads() {
-		checkProjectFree(t, p, settings)
 	}
 	project := regexp.MustCompile(`(?i)project`)
 	for line := range strings.SplitSeq(fieldsTxt, "\n") {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -20,13 +19,11 @@ func accessFeature() projection.Feature[rule] {
 		Name:   "access",
 		Tables: accessTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			pkgdomain.TypePackageVisibilityChanged: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageVisibilityChanged) error {
-				return updatePackage(ctx, tx, p.Kind, p.Package, `visibility = ?`, string(p.Visibility))
-			}),
-			pkgdomain.TypePackageInheritanceChanged: projection.Unchecked(applyInheritance),
-			pkgdomain.TypePackageAccessGranted:      projection.Unchecked(applyGranted),
-			pkgdomain.TypePackageAccessRemoved:      projection.Unchecked(applyRemoved),
-			pkgdomain.TypeOrgPackageSettingsChanged: projection.Unchecked(applyOrgSettings),
+			pkgdomain.TypePackageVisibilityChanged:  projection.Checked(checkVisibility, applyVisibility),
+			pkgdomain.TypePackageInheritanceChanged: projection.Checked(checkInheritance, applyInheritance),
+			pkgdomain.TypePackageAccessGranted:      projection.Checked(checkGranted, applyGranted),
+			pkgdomain.TypePackageAccessRemoved:      projection.Checked(checkRemoved, applyRemoved),
+			pkgdomain.TypeOrgPackageSettingsChanged: projection.Checked(checkOrgSettings, applyOrgSettings),
 		},
 		Bumps: map[eventlog.Type]rule{},
 	}
@@ -42,99 +39,179 @@ func bumpsNothing() rule {
 		Bumps: "nothing", Status: projection.Believed, Source: "docs/packages.md: a publish or a tag moves updated_at"}
 }
 
-// updatePackage sets columns of the package an event names.
-func updatePackage(ctx context.Context, tx projection.Tx, kind pkgdomain.Kind, name, set string, args ...any) error {
-	n, err := parseName(kind, name)
+func checkVisibility(db projection.DB, ev eventlog.Event, p pkgdomain.PackageVisibilityChanged) error {
+	t, err := administered(db, ev, p.Kind, p.Package)
 	if err != nil {
 		return err
 	}
-	return changeOne(ctx, tx, n, `UPDATE packages SET `+set+` WHERE id = `+packageIDOf, slices.Concat(args, packageArgs(n))...)
-}
-
-// changeOne runs a statement that has to change one row of the package's.
-func changeOne(ctx context.Context, tx projection.Tx, n pkgdomain.Name, query string, args ...any) error {
-	changed, err := exec(ctx, tx, query, args...)
-	if err != nil {
-		return err
+	switch {
+	case !p.Visibility.Valid():
+		return fmt.Errorf("%w: visibility %q (want public, private or internal)", eventlog.ErrInvalid, p.Visibility)
+	case p.Visibility == t.visibility:
+		return fmt.Errorf("%w: %s is already %s", eventlog.ErrInvalid, p.Package, p.Visibility)
+	case t.visibility == Public:
+		return fmt.Errorf("%w: %s is public, which can't be undone", eventlog.ErrNotAllowed, p.Package)
+	case p.Visibility == Internal && !t.ofOrg:
+		return fmt.Errorf("%w: %s is a user's, and only an organisation's package is internal", eventlog.ErrInvalid, p.Package)
 	}
-	if changed != 1 {
-		return fmt.Errorf("%w: package %s: changed %d rows, not 1", projection.ErrFault, n, changed)
+	if c := creatorOf(db, ev.Actor, t.Owner); t.ofOrg && !c.Owner && !c.Settings.Allows(p.Visibility) {
+		return pkgdomain.Declined("making %s %s, which %s's members may not publish (K22)", p.Package, p.Visibility, t.Owner)
 	}
 	return nil
 }
 
-func applyInheritance(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageInheritanceChanged) error {
-	n, err := parseName(p.Kind, p.Package)
+func applyVisibility(_ context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageVisibilityChanged) error {
+	tx.Exec(`UPDATE packages SET visibility = ? WHERE id = ?`, string(p.Visibility), live(tx.DB, p.Kind, p.Package))
+	return nil
+}
+
+func checkInheritance(db projection.DB, ev eventlog.Event, p pkgdomain.PackageInheritanceChanged) error {
+	t, err := administered(db, ev, p.Kind, p.Package)
 	if err != nil {
 		return err
 	}
-	for _, table := range []string{"package_user_grants", "package_team_grants"} {
-		if _, err := exec(ctx, tx, `DELETE FROM `+table+` WHERE package_id = `+packageIDOf, packageArgs(n)...); err != nil {
-			return err
-		}
+	if err := t.requireLinked(p.Package); err != nil {
+		return err
 	}
-	return updatePackage(ctx, tx, p.Kind, p.Package, `inherits = ?`, p.Inherits)
+	if t.inherits == p.Inherits {
+		return fmt.Errorf("%w: %s: inherits is already %t", eventlog.ErrInvalid, p.Package, p.Inherits)
+	}
+	return nil
 }
 
-// grantee is the table and column of a user's or a team's grant, and how to find
-// its ID, with the arguments for that.
-func grantee(n pkgdomain.Name, user, team string) (table, column, id string, args []any) {
+func applyInheritance(_ context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageInheritanceChanged) error {
+	pkg := live(tx.DB, p.Kind, p.Package)
+	tx.ExecAll(`DELETE FROM package_user_grants WHERE package_id = ?`, pkg)
+	tx.ExecAll(`DELETE FROM package_team_grants WHERE package_id = ?`, pkg)
+	tx.Exec(`UPDATE packages SET inherits = ? WHERE id = ?`, p.Inherits, pkg)
+	return nil
+}
+
+// grantee is a user or a team that is given a role on a package: the table and the column of
+// their grant, and their ID.
+type grantee struct {
+	table, column string
+	id            int64
+}
+
+// granteeOf is whom a write names, or a refusal if there is no such.
+func granteeOf(db projection.DB, n pkgdomain.Name, user, team string) (g grantee, err error) {
+	if (user == "") == (team == "") {
+		return g, fmt.Errorf("%w: access is a user's or a team's, not both or neither", eventlog.ErrInvalid)
+	}
+	owner := orgdomain.Fold(n.Owner)
 	if user != "" {
-		return "package_user_grants", "user_id", `(SELECT id FROM actors WHERE login_key = ?)`, []any{orgdomain.Fold(user)}
+		g.table, g.column = "package_user_grants", "user_id"
+		if !db.Get(`SELECT id FROM actors WHERE login_key = ? AND kind = 'User'`, []any{orgdomain.Fold(user)}, &g.id) {
+			err = fmt.Errorf("%w: user %q", eventlog.ErrReference, user)
+		}
+		return g, err
 	}
-	return "package_team_grants", "team_id",
-		`(SELECT t.id FROM teams t JOIN actors o ON o.id = t.org_id WHERE o.login_key = ? AND t.slug_key = ?)`,
-		[]any{orgdomain.Fold(n.Owner), orgdomain.Fold(team)}
+	g.table, g.column = "package_team_grants", "team_id"
+	switch {
+	case db.Get(`SELECT t.id FROM teams t JOIN actors o ON o.id = t.org_id WHERE o.login_key = ? AND t.slug_key = ?`, []any{owner, orgdomain.Fold(team)}, &g.id):
+	case !db.Has(`SELECT 1 FROM actors WHERE login_key = ? AND kind = 'Organization'`, owner):
+		err = fmt.Errorf("%w: %s is a user's package, which takes no teams", eventlog.ErrInvalid, n)
+	default:
+		err = fmt.Errorf("%w: team %q of %s", eventlog.ErrReference, team, n.Owner)
+	}
+	return g, err
 }
 
-func applyGranted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageAccessGranted) error {
-	n, err := parseName(p.Kind, p.Package)
+// has is the role that a package's own grant gives them, None for no grant.
+func (g grantee) has(db projection.DB, pkg int64) (role pkgdomain.Role) {
+	db.Get(`SELECT role FROM `+g.table+` WHERE package_id = ? AND `+g.column+` = ?`, []any{pkg, g.id}, &role)
+	return role
+}
+
+func checkGranted(db projection.DB, ev eventlog.Event, p pkgdomain.PackageAccessGranted) error {
+	t, err := administered(db, ev, p.Kind, p.Package)
 	if err != nil {
 		return err
 	}
-	table, column, id, args := grantee(n, p.User, p.Team)
-	return changeOne(ctx, tx, n, `INSERT INTO `+table+` (package_id, `+column+`, role) VALUES (`+packageIDOf+`, `+id+`, ?)
-		ON CONFLICT (package_id, `+column+`) DO UPDATE SET role = excluded.role`,
-		slices.Concat(packageArgs(n), args, []any{string(p.Role)})...)
-}
-
-func applyRemoved(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageAccessRemoved) error {
-	n, err := parseName(p.Kind, p.Package)
+	if !p.Role.Valid() {
+		return fmt.Errorf("%w: role %q (want read, write or admin)", eventlog.ErrInvalid, p.Role)
+	}
+	if t.repo != "" && t.inherits {
+		return fmt.Errorf("%w: %s inherits its access from %s, so takes no grants of its own", eventlog.ErrNotAllowed, p.Package, t.repo)
+	}
+	g, err := granteeOf(db, t.Name, p.User, p.Team)
 	if err != nil {
 		return err
 	}
-	table, column, id, args := grantee(n, p.User, p.Team)
-	return changeOne(ctx, tx, n, `DELETE FROM `+table+` WHERE package_id = `+packageIDOf+` AND `+column+` = `+id,
-		slices.Concat(packageArgs(n), args)...)
+	if p.User != "" && t.ofOrg && t.visibility != Public && !creatorOf(db, p.User, t.Owner).Member {
+		return fmt.Errorf("%w: %s is %s, so only a member of %s can be given access, and %q isn't one", eventlog.ErrNotAllowed, p.Package, t.visibility, t.Owner, p.User)
+	}
+	if g.has(db, t.id) == p.Role {
+		return fmt.Errorf("%w: %s%s has %s on %s", eventlog.ErrExists, p.User, p.Team, p.Role, p.Package)
+	}
+	return nil
 }
 
-func applyOrgSettings(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.OrgPackageSettingsChanged) error {
-	s, err := orgSettings(ctx, tx, p.Org)
+func applyGranted(_ context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageAccessGranted) error {
+	n, _ := pkgdomain.ParseName(p.Kind, p.Package)
+	g, err := granteeOf(tx.DB, n, p.User, p.Team)
 	if err != nil {
 		return err
 	}
-	s = p.Change(s)
-	_, err = exec(ctx, tx, `INSERT OR REPLACE INTO org_package_settings (org_id, publish_public, publish_private, publish_internal, inherit_access)
+	tx.Exec(`INSERT INTO `+g.table+` (package_id, `+g.column+`, role) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET role = excluded.role`, live(tx.DB, p.Kind, p.Package), g.id, string(p.Role))
+	return nil
+}
+
+func checkRemoved(db projection.DB, ev eventlog.Event, p pkgdomain.PackageAccessRemoved) error {
+	t, err := administered(db, ev, p.Kind, p.Package)
+	if err != nil {
+		return err
+	}
+	g, err := granteeOf(db, t.Name, p.User, p.Team)
+	if err != nil {
+		return err
+	}
+	if g.has(db, t.id) == pkgdomain.RoleNone {
+		return fmt.Errorf("%w: %s%s has no grant on %s", eventlog.ErrReference, p.User, p.Team, p.Package)
+	}
+	return nil
+}
+
+func applyRemoved(_ context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageAccessRemoved) error {
+	n, _ := pkgdomain.ParseName(p.Kind, p.Package)
+	g, err := granteeOf(tx.DB, n, p.User, p.Team)
+	if err != nil {
+		return err
+	}
+	tx.Exec(`DELETE FROM `+g.table+` WHERE package_id = ? AND `+g.column+` = ?`, live(tx.DB, p.Kind, p.Package), g.id)
+	return nil
+}
+
+func checkOrgSettings(db projection.DB, ev eventlog.Event, p pkgdomain.OrgPackageSettingsChanged) error {
+	a, err := orgproj.InOrg(db, ev, p.Org)
+	switch {
+	case err != nil:
+		return err
+	case a.Role != orgdomain.RoleAdmin:
+		return fmt.Errorf("%w: %q isn't an owner of %s", eventlog.ErrNotAllowed, ev.Actor, p.Org)
+	case p == pkgdomain.OrgPackageSettingsChanged{Org: p.Org}:
+		return fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
+	}
+	return nil
+}
+
+func applyOrgSettings(_ context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.OrgPackageSettingsChanged) error {
+	s := p.Change(orgSettings(tx.DB, p.Org))
+	tx.Exec(`INSERT OR REPLACE INTO org_package_settings (org_id, publish_public, publish_private, publish_internal, inherit_access)
 		VALUES ((SELECT id FROM actors WHERE login_key = ?), ?, ?, ?, ?)`,
 		orgdomain.Fold(p.Org), s.PublicPackages, s.PrivatePackages, s.InternalPackages, s.InheritAccess)
-	return err
+	return nil
 }
 
-// orgSettings are an organisation's settings for its packages, the defaults
+// orgSettings are an account's settings for its packages: an organisation's, or the defaults
 // until it changes one.
-func orgSettings(ctx context.Context, db projection.Querier, org string) (pkgdomain.OrgSettings, error) {
-	rows, err := projection.QueryAll(ctx, db, func(rows *sql.Rows) (pkgdomain.OrgSettings, error) {
-		var s pkgdomain.OrgSettings
-		return s, rows.Scan(&s.PublicPackages, &s.PrivatePackages, &s.InternalPackages, &s.InheritAccess)
-	}, `SELECT s.publish_public, s.publish_private, s.publish_internal, s.inherit_access
-		FROM org_package_settings s JOIN actors o ON o.id = s.org_id WHERE o.login_key = ?`, orgdomain.Fold(org))
-	if err != nil {
-		return pkgdomain.OrgSettings{}, fmt.Errorf("package settings: %w", err)
-	}
-	if len(rows) == 0 {
-		return pkgdomain.DefaultOrgSettings(), nil
-	}
-	return rows[0], nil
+func orgSettings(db projection.DB, owner string) pkgdomain.OrgSettings {
+	s := pkgdomain.DefaultOrgSettings()
+	db.Get(`SELECT s.publish_public, s.publish_private, s.publish_internal, s.inherit_access
+		FROM org_package_settings s JOIN actors o ON o.id = s.org_id WHERE o.login_key = ?`, []any{orgdomain.Fold(owner)},
+		&s.PublicPackages, &s.PrivatePackages, &s.InternalPackages, &s.InheritAccess)
+	return s
 }
 
 // rolesQuery is what pkgdomain.Access reads, of every package and every user.
@@ -153,29 +230,18 @@ const rolesQuery = `WITH RECURSIVE ` + orgproj.TeamAncestry + `
 
 // runRoles recomputes every user's role on every package, by pkgdomain's rule.
 // Brute force, as orgproj's permissions are, which it reads.
-func runRoles(ctx context.Context, tx projection.Tx, _ eventlog.Event) error {
-	if _, err := exec(ctx, tx, `DELETE FROM package_roles`); err != nil {
-		return err
-	}
+func runRoles(tx projection.Tx) {
 	type row struct {
 		pkg, user int64
 		a         pkgdomain.Access
 	}
-	rows, err := projection.QueryAll(ctx, tx, func(rows *sql.Rows) (row, error) {
-		var x row
+	rows := projection.All(tx.DB, func(rows *sql.Rows) (x row, err error) {
 		return x, rows.Scan(&x.pkg, &x.user, &x.a.Org, &x.a.Member, &x.a.Owner, &x.a.Visibility, &x.a.Published, &x.a.Direct, &x.a.Team, &x.a.Inherited)
 	}, rolesQuery)
-	if err != nil {
-		return fmt.Errorf("package access: %w", err)
-	}
+	tx.ExecAll(`DELETE FROM package_roles`)
 	for _, x := range rows {
-		role := x.a.Role()
-		if role == pkgdomain.RoleNone {
-			continue
-		}
-		if _, err := exec(ctx, tx, `INSERT INTO package_roles (user_id, package_id, role) VALUES (?, ?, ?)`, x.user, x.pkg, string(role)); err != nil {
-			return err
+		if role := x.a.Role(); role != pkgdomain.RoleNone {
+			tx.Exec(`INSERT INTO package_roles (user_id, package_id, role) VALUES (?, ?, ?)`, x.user, x.pkg, string(role))
 		}
 	}
-	return nil
 }

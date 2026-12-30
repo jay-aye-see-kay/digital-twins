@@ -21,10 +21,12 @@ import (
 // type, which the log prevents.
 var ErrPayload = errors.New("unexpected payload type")
 
-// New returns the consistency settings' module, which takes every write: its checks come back
-// in tasks/ready/404-packages-and-harness.md.
+// New returns the consistency settings' module.
 func New() projection.Module {
-	return projection.Module{Name: "consistency", Payloads: []eventlog.Payload{consistdomain.ConsistencySet{}}, Schema: schema(), Apply: apply}
+	return projection.Module{
+		Name: "consistency", Payloads: []eventlog.Payload{consistdomain.ConsistencySet{}}, Schema: schema(),
+		Check: func(_ projection.DB, ev eventlog.Event) error { return consistdomain.Check(ev) }, Apply: apply,
+	}
 }
 
 // schema is one row, consistdomain.Default until set.

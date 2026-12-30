@@ -1,6 +1,7 @@
 package pkgdomain
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
@@ -33,37 +34,22 @@ func (p ContainerManifestPushed) Blobs() []blob.Ref {
 	return append([]blob.Ref{p.Manifest}, p.Layers...)
 }
 
-func (p ContainerManifestPushed) check(d *Domain, ev eventlog.Event) error {
-	n, key, err := d.writable(ev, Container, p.Package)
-	if err != nil {
-		return err
-	}
+// Read is what its manifest says, once its tag is one and its blobs are there.
+func (p ContainerManifestPushed) Read(blobs blob.Source) (Contents, error) {
 	if p.Tag != "" && !ValidTag(p.Tag) {
-		return fmt.Errorf("%w: tag %q", eventlog.ErrInvalid, p.Tag)
+		return Contents{}, fmt.Errorf("%w: tag %q", eventlog.ErrInvalid, p.Tag)
 	}
 	for _, r := range p.Blobs() {
-		if err := d.checkBlob(r); err != nil {
-			return err
+		if err := checkBlob(blobs, r); err != nil {
+			return Contents{}, err
 		}
 	}
-	c, err := Read(p, d.blobs)
-	if err != nil {
-		return err
-	}
-	pk := d.packages[key]
-	if err := p.checkNames(c, pk); err != nil {
-		return err
-	}
-	if pk != nil && pk.linked {
-		return nil
-	}
-	source, _ := c.SourceRepo()
-	return d.checkSource(ev, n, source)
+	return Read(p, blobs)
 }
 
-// checkNames is whether the event has the blobs its manifest names, and pk (nil
-// for a new package) the manifests an index does.
-func (p ContainerManifestPushed) checkNames(c Contents, pk *pkg) error {
+// Fits is whether the write has the blobs its manifest names, and its package the manifests an
+// index does: size is that of the package's version of the digest, false for none.
+func (p ContainerManifestPushed) Fits(c Contents, size func(version string) (int64, bool)) error {
 	if !c.Index {
 		if len(p.Layers) != len(c.Names) {
 			return badManifest("it names %d blobs, and the event %d", len(c.Names), len(p.Layers))
@@ -79,41 +65,25 @@ func (p ContainerManifestPushed) checkNames(c Contents, pk *pkg) error {
 		return badManifest("an index names no blobs, and the event has %d", len(p.Layers))
 	}
 	for _, want := range c.Names {
-		var (
-			named version
-			ok    bool
-		)
-		if pk != nil {
-			named, ok = pk.versions[want.Digest.String()]
-		}
+		has, ok := size(want.Digest.String())
 		if !ok {
 			return fmt.Errorf("%w: %w: %s, which the index names, isn't a version of %s", eventlog.ErrReference, ErrManifestUnknown, want.Digest, p.Package)
 		}
-		if named.size != want.Size {
-			return badManifest("it says %s has %d bytes, and it has %d", want.Digest, want.Size, named.size)
+		if has != want.Size {
+			return badManifest("it says %s has %d bytes, and it has %d", want.Digest, want.Size, has)
 		}
 	}
 	return nil
 }
 
-func (p ContainerManifestPushed) apply(d *Domain, ev eventlog.Event) {
-	pk, owner := d.published(ev, Container, p.Package)
-	if pk == nil {
-		return // Check refused it
-	}
-	name := p.Manifest.Digest.String()
-	if _, there := pk.versions[name]; !there {
-		pk.versions[name] = version{id: ev.Seq, size: p.Manifest.Size}
-	}
-	if p.Tag != "" {
-		pk.tags[p.Tag] = name
-	}
-	if pk.linked {
-		return
-	}
-	// Check read the same bytes, so this doesn't fail.
-	if c, err := Read(p, d.blobs); err == nil {
-		source, _ := c.SourceRepo()
-		d.linkPublished(ev, pk, owner, source)
+// checkBlob is whether a blob is there.
+func checkBlob(blobs blob.Source, r blob.Ref) error {
+	switch err := blobs.Check(r); {
+	case err == nil:
+		return nil
+	case errors.Is(err, blob.ErrMissing):
+		return fmt.Errorf("%w: %w", eventlog.ErrReference, err)
+	default:
+		return fmt.Errorf("%w: %w", eventlog.ErrInvalid, err)
 	}
 }

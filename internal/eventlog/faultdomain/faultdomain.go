@@ -1,18 +1,11 @@
-// Package faultdomain is the event-log domain of scripted faults: the harness's
-// rules for when the twin answers a request, the API's, git's or a package
-// registry's, with one of GitHub's failures instead of the real answer, and for when a
-// webhook delivery goes wrong. Its events are the twin's own, not GitHub's, so only the harness
-// ("twin") causes them.
+// Package faultdomain is scripted faults: the harness's rules for when the twin answers a
+// request, the API's, git's or a package registry's, with one of GitHub's failures instead of
+// the real answer, and for when a webhook delivery goes wrong. They are the twin's own, not
+// GitHub's, so only the harness ("twin") scripts them.
 //
-// A rule is an event so that it goes through the one append function: a seed
-// can carry faults, GET /_twin/events saves them, and a future-dated rule
-// starts when the clock reaches it. What a rule did (how many calls it
-// matched and faulted) depends on the requests the twin receives, so it is
-// not in the log: see docs/faults.md for what replay means then. A webhook
-// rule's counts follow from the log, as the deliveries it matches do.
-//
-// The rule's matching lives here too (Rule.Matches, Rule.MatchesDelivery), so
-// the shape the log validates and the shape the twin matches are one type.
+// What a rule has done (how many calls it matched and faulted) is faultproj's rows. Its
+// matching lives here (Rule.Matches, Rule.MatchesDelivery), so the shape that is checked and the
+// shape that is matched are one type.
 package faultdomain
 
 import (
@@ -303,22 +296,9 @@ func (FaultsCleared) EventType() eventlog.Type { return TypeFaultsCleared }
 // Unstepped implements eventlog.Unstepped.
 func (FaultsCleared) Unstepped() {}
 
-// Domain implements eventlog.Domain. Rules are independent of each other and
-// of the world, so it keeps no state.
-type Domain struct{}
-
-var _ eventlog.Domain = Domain{}
-
-// New returns the domain.
-func New() Domain { return Domain{} }
-
-// Payloads implements eventlog.Domain.
-func (Domain) Payloads() []eventlog.Payload {
-	return []eventlog.Payload{FaultScripted{}, FaultsCleared{}}
-}
-
-// Check implements eventlog.Domain.
-func (Domain) Check(ev eventlog.Event) error {
+// Check is why a write of this package's isn't taken: rules are the harness's alone, and depend
+// neither on each other nor on the world.
+func Check(ev eventlog.Event) error {
 	if ev.Actor != eventlog.HarnessActor {
 		return fmt.Errorf("%w: only the harness (%q) scripts faults, not %q", eventlog.ErrNotAllowed, eventlog.HarnessActor, ev.Actor)
 	}
@@ -327,9 +307,6 @@ func (Domain) Check(ev eventlog.Event) error {
 	}
 	return nil
 }
-
-// Apply implements eventlog.Domain.
-func (Domain) Apply(eventlog.Event) {}
 
 func methods() []string {
 	return []string{
