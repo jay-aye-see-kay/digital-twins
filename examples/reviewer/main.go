@@ -20,7 +20,7 @@
 //	go run ./cmd/app-key reviewer > /tmp/reviewer.pem
 //	REVIEWER_WEBHOOK_SECRET=fake-webhook-secret go run ./examples/reviewer \
 //		--api http://127.0.0.1:8080 --app fake-client-reviewer --key /tmp/reviewer.pem \
-//		-webhook-url http://127.0.0.1:8181/webhook
+//		--webhook-url http://127.0.0.1:8181/webhook
 //
 // In a third, the people. Owen, who owns acme, requires the App's check, an
 // approval and every thread resolved, of admins too:
@@ -33,11 +33,11 @@
 //	  "required_pull_request_reviews": {"required_approving_review_count": 1, "dismiss_stale_reviews": true},
 //	  "required_conversation_resolution": true, "enforce_admins": true, "restrictions": null}' | jq .url
 //
-// The App works after it has answered, so to see what it did, note where the
-// twin's log is, do something, and wait for the event that ends the App's work:
+// The App works after it has answered, so to see what it did, do something and ask
+// until it shows, for a minute at most:
 //
-//	note() { SEQ=$(curl -s $API/_twin/status | jq .seq); }
-//	until_event() { curl -s $API/_twin/webhooks/wait -d '{"until":{"type":"'$1'","after":'$SEQ'},"timeout":60}' | jq -c .event.payload; }
+//	shows() { for _ in $(seq 60); do curl -s -H 'Authorization: Bearer fake-token-bob' $LEDGER/$1 | jq -e "$2" && return; sleep 1; done; }
+//	checked() { shows commits/fees/check-runs '.check_runs[0] | select(.status == "completed") | .conclusion'; }
 //
 // Alice opens a pull request with a TODO in it. The App blocks it, and bob's
 // merge is refused:
@@ -46,22 +46,18 @@
 //	git config user.name Alice && git config user.email alice@example.com && git switch -q -c fees
 //	printf 'package ledger\n\n// Fee is 1%%. TODO: agree how to round it.\nfunc Fee(cents int) int { return cents / 100 }\n' > fees.go
 //	git add fees.go && git commit -q -m 'Charge a fee' && git push -q origin fees
-//	note
 //	curl -s -H 'Authorization: Bearer fake-token-alice' $LEDGER/pulls -d '{"title":"Charge a fee","head":"fees","base":"main"}' | jq .number
-//	until_event check_run_updated
+//	checked
 //	curl -s -H 'Authorization: Bearer fake-token-bob' $LEDGER/issues/2/comments | jq -r '.[].body'
 //	curl -s -X PUT -H 'Authorization: Bearer fake-token-bob' $LEDGER/pulls/2/merge | jq -r .message
 //
 // She settles it, the App lets it go, and bob asks for the merge:
 //
 //	sed -i.bak 's/ TODO.*/ It is rounded down./' fees.go
-//	note
 //	git commit -q -m 'Round down' fees.go && git push -q origin fees
-//	until_event check_run_updated
-//	note
+//	checked
 //	curl -s -H 'Authorization: Bearer fake-token-bob' $LEDGER/issues/2/comments -d '{"body":"/merge"}' | jq .id
-//	until_event issue_comment_edited
-//	curl -s -H 'Authorization: Bearer fake-token-bob' $LEDGER/pulls/2 | jq '.merged, .merged_by.login'
+//	shows pulls/2 'select(.merged) | .merged_by.login'
 //
 // Each delivery, and what the App answered, is at $API/_twin/webhooks. Stop both
 // with an interrupt. To see it recover, stop the App alone, push, and start it
@@ -73,7 +69,7 @@
 // read and write, Issues read. Subscribe it to Pull request, Pull request review
 // thread and Issue comment; its own checks' events come by themselves. Give it a
 // webhook secret, install it, and start this with its client ID, its key and the
-// secret. GitHub has to reach -webhook-url, so on your own machine that is a
+// secret. GitHub has to reach --webhook-url, so on your own machine that is a
 // tunnel's address, and --listen where the tunnel leads. Contents: write is for an
 // approval that counts, for resolving threads and for merging.
 package main

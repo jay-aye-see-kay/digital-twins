@@ -290,7 +290,7 @@ type FaultScripted struct {
 func (FaultScripted) EventType() eventlog.Type { return TypeFaultScripted }
 
 // Unstepped implements eventlog.Unstepped: a rule isn't a GitHub write, so it
-// doesn't move a step clock.
+// doesn't step the clock.
 func (FaultScripted) Unstepped() {}
 
 // FaultsCleared removes every rule scripted before it. A rule scheduled for

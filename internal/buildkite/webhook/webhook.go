@@ -34,7 +34,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// Timeout is how long whoever a webhook goes to has to answer, on a wall clock. No page
+// Timeout is how long whoever a webhook goes to has to answer, while the clock runs. No page
 // says how long Buildkite gives them: it is the twin's choice, and what GitHub gives
 // (docs/buildkite.md, K7).
 const Timeout = 10 * time.Second

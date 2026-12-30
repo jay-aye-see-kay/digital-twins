@@ -9,7 +9,7 @@
 # CAPTURE_TWIN, sends every request there (gh's too), sends HTTPS to a closed
 # port, never reads a gh login or 1Password, and refuses any other origin.
 #
-# The world is the lab's (`fidelity lab-seed`) on a wall clock, so it is the
+# The world is the lab's (`fidelity lab-seed`) whose clock runs, so it is the
 # org as the recordings left it, a week on (charlie's invitation has expired,
 # as GitHub's do after 7 days). On top of it the dry run issues each persona a
 # token with the scopes the runbook asks for (gho_dry_<persona>), gives the
@@ -124,7 +124,7 @@ scopes() {
   jq -nc '{actor: "ghtwin-admin", type: "app_installed", payload: {app: "ghtwin-app-writer", org: "ghtwin-lab", repository_selection: "all",
     permissions: {checks: "write", contents: "write", issues: "write", metadata: "read", pull_requests: "write"}}}'
 } | curl -sSf -o /dev/null --data-binary @- "$TWIN/_twin/events"
-curl -sSf -o /dev/null -d "{\"invitation_rate_limit\": ${DRY_INVITE_LIMIT:-50}}" "$TWIN/_twin/limits"
+curl -sSf -X PUT -o /dev/null -d "{\"invitation_rate_limit\": ${DRY_INVITE_LIMIT:-50}}" "$TWIN/_twin/limits"
 
 invitation_changes() {
   curl -sSf "$TWIN/_twin/events" | jq -s '[.[] | select(.type == "member_invited" or .type == "member_role_changed")] | length'

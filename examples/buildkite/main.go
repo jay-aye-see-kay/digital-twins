@@ -10,9 +10,9 @@
 //
 // # Run them on Buildkite
 //
-// Leave -api out, and give an API access token with the scopes read_builds, write_builds,
+// Leave --api out, and give an API access token with the scopes read_builds, write_builds,
 // read_build_logs, read_artifacts, read_clusters, read_notification_services and
-// write_notification_services, and a secret of your own. Buildkite has to reach -webhook-url, so on your own machine
+// write_notification_services, and a secret of your own. Buildkite has to reach --webhook-url, so on your own machine
 // that is a tunnel's address, and --listen where the tunnel leads.
 package main
 
@@ -91,7 +91,7 @@ func command(ctx context.Context, args []string, out io.Writer, log *slog.Logger
 	return do(client, *org)
 }
 
-// pairs is a flag such as -field version=2.3.0, given once for each.
+// pairs is a flag such as --field version=2.3.0, given once for each.
 type pairs map[string]string
 
 func (p pairs) String() string { return fmt.Sprint(map[string]string(p)) }
@@ -193,7 +193,7 @@ func reportFlags(ctx context.Context, flags *flag.FlagSet, out io.Writer) func(*
 		first, err := time.Parse(time.DateOnly, *from)
 		last, err2 := time.Parse(time.DateOnly, *to)
 		if err != nil || err2 != nil || !first.Before(last) {
-			return fmt.Errorf("%w: -from and -to are days, such as 2025-06-01", ErrSettings)
+			return fmt.Errorf("%w: --from and --to are days, such as 2025-06-01", ErrSettings)
 		}
 		got, err := report.Reader{Client: client, Organization: org}.Read(ctx, first, last)
 		if err != nil {

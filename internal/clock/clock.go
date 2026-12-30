@@ -21,7 +21,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-// DefaultStep is the usual step for a Step clock: one second per write.
+// DefaultStep is the usual step: one second for each write.
 const DefaultStep = time.Second
 
 // Sentinel errors.

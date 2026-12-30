@@ -70,7 +70,7 @@ var ErrNotYet = errors.New("not implemented until a later card")
 var ErrNoWebhooks = errors.New("webhooks are off: the twin was made without a payload renderer")
 
 // Config is what a twin is made from. The clock and the random source are
-// passed in: nothing in the twin reads the wall clock or a global generator.
+// passed in: nothing in the twin reads the machine's time or a global generator.
 type Config struct {
 	// Clock and Rand are the engine's (engine.Config): nil goes on with From's. The twin takes
 	// the clock over: after New, only the twin may move it. The API's random answers (GET

@@ -56,7 +56,6 @@ jobs:
         if: always()
         run: |
           ` + cancelsItself + `
-          curl -s -o /dev/null --max-time 30 "$TWIN/_twin/webhooks/wait" -d '{"until":{"type":"workflow_run_cancel_requested","after":0},"timeout":30}'
           echo survived
       - run: echo never
 `
@@ -101,7 +100,7 @@ func TestRunnerStopsACancelledJob(t *testing.T) { //nolint:funlen // two runs, s
 	var said strings.Builder
 	runner := &jobrunner.Runner{
 		Twin: f.srv.URL, Name: "r-1", Labels: []string{"ubuntu-latest"}, Work: t.TempDir(), HTTPSProxy: "http://127.0.0.1:9",
-		Environ: append(os.Environ(), "A_WRITER="+alice, "TWIN="+f.srv.URL), Log: slog.New(slog.NewTextHandler(&said, nil)),
+		Environ: append(os.Environ(), "A_WRITER="+alice), Log: slog.New(slog.NewTextHandler(&said, nil)),
 	}
 	ranFor := func(tag string) (conclusion string, steps []string, log string) {
 		t.Helper()

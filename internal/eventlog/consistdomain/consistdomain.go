@@ -138,7 +138,7 @@ type ConsistencySet struct {
 func (ConsistencySet) EventType() eventlog.Type { return TypeConsistencySet }
 
 // Unstepped implements eventlog.Unstepped: a setting isn't a GitHub write, so
-// it doesn't move a step clock.
+// it doesn't step the clock.
 func (ConsistencySet) Unstepped() {}
 
 // fields pairs each of the event's fields with its name and the setting it

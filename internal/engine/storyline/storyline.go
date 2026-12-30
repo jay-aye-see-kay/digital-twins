@@ -26,7 +26,7 @@ import (
 var ErrStory = errors.New("invalid story")
 
 // DefaultStep is how far the cursor moves after each step, as the default
-// fixed-step clock does.
+// clock with a step does.
 const DefaultStep = time.Second
 
 // Line is a story as it is told. Create one with New. Its first failure is kept, and

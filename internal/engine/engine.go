@@ -77,7 +77,7 @@ var Version = "dev" //nolint:gochecknoglobals // only the linker sets it
 var ErrConfig = errors.New("invalid twin config")
 
 // Config is what a twin is made from. The clock and the random source are
-// passed in: nothing in the engine reads the wall clock or a global generator.
+// passed in: nothing in the engine reads the machine's time or a global generator.
 type Config struct {
 	// Clock is the twin's, or nil for the one that the state's image had, at the time that it
 	// had come to. The twin takes it over: after New, only the twin may move it, and

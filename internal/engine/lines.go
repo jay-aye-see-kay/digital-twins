@@ -19,7 +19,7 @@ import (
 var ErrRecordedOnly = errors.New("only the twin records this event, as it does what the event says")
 
 // Append does writes given as JSONL, one per line (blank lines are
-// skipped), all of them or none: Do, but that a step clock steps for each. "at" is optional,
+// skipped), all of them or none: Do, but that the clock steps for each. "at" is optional,
 // and "seq" must be absent. If a line is refused the result is its number (1-based, counting
 // blank lines) and the error.
 func (s *Shell) Append(r io.Reader) (done []eventlog.Event, failedLine int, err error) {
