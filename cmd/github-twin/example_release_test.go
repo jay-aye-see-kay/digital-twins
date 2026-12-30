@@ -13,8 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testinput"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -80,19 +78,16 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 	app := &reviewer{t: t, queue: make(chan event, 10)}
 	hook := httptest.NewServer(app)
 	defer hook.Close()
-	addr, _, stopTwin := runInBackground(t, "--seed-file", reviewerSeed(t, hook.URL+"/webhook"), "--clock-run")
+	addr, _, stopTwin := runInBackground(t, reviewerWorld(t, hook.URL+"/webhook", true)...)
 	api := "http://" + addr
 	app.api = api
 	ledger := api + "/repos/" + world.RepoLedger
 	alice := world.Token(world.Alice)
 
 	// The App may read Actions, and listens for what a release by a tag sends.
-	permissions := `{"actions":"read","checks":"write","contents":"write","issues":"read","metadata":"read","pull_requests":"write"}`
-	request(t, http.MethodPost, api+"/__control/events", "", strings.Join([]string{
-		[]eventlog.Draft{eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: RAW(permissions)})},
-		[]eventlog.Draft{eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: RAW(permissions)})},
-		[]eventlog.Draft{eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"create", "push", "release", "workflow_job", "workflow_run"}})},
-	}, "\n"), http.StatusOK, nil)
+	const permissions = `"permissions":{"actions":"read","checks":"write","contents":"write","issues":"read","metadata":"read","pull_requests":"write"}`
+	request(t, http.MethodPut, api+"/__control/apps/"+world.Reviewer, "", `{`+permissions+`,"events":["create","push","release","workflow_job","workflow_run"]}`, http.StatusOK, nil)
+	request(t, http.MethodPut, api+"/__control/apps/"+world.Reviewer+"/installations/acme", "", `{`+permissions+`}`, http.StatusOK, nil)
 	stopRunner := startRunner(t, api)
 
 	dir := t.TempDir()

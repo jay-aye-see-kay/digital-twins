@@ -28,8 +28,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command/commandtest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -63,7 +61,7 @@ func busy(t *testing.T) commandtest.Story { //nolint:funlen // one story
 		upload, pusher string // the image's, and who pushes it
 		installation   int64
 	)
-	control := func(c *commandtest.Consumer, path string, body []eventlog.Draft) {
+	control := func(c *commandtest.Consumer, path, body string) {
 		c.Must(api, http.MethodPost, "/__control/"+path, "", body)
 	}
 	read := func(c *commandtest.Consumer, path string, into any) {
@@ -103,7 +101,7 @@ func busy(t *testing.T) commandtest.Story { //nolint:funlen // one story
 			})
 			return []string{"http://" + at.api, "http://" + at.container}
 		},
-		Seed:    func(c *commandtest.Consumer) []string { return []string{"--seed-file", reviewerSeed(t, c.Hook)} },
+		Seed:    func(c *commandtest.Consumer) []string { return reviewerWorld(t, c.Hook, false) },
 		Modules: domains.Modules(),
 		SetUp: func(c *commandtest.Consumer) {
 			control(c, "faults", `{"method":"GET","path":"/zen","after":1,"times":2,"effect":"bad_gateway"}`)
@@ -123,7 +121,7 @@ func busy(t *testing.T) commandtest.Story { //nolint:funlen // one story
 				t.Fatal(err)
 			}
 			installation = installed.ID
-			control(c, "events", []eventlog.Draft{eventlog.By("alice", orgdomain.TokenIssued{Token: "packager", Login: "alice", Scopes: []string{"repo", "write:packages"}})})
+			c.Must(api, http.MethodPut, "/__control/users/alice", "", `{"tokens":{"packager":{"scopes":["repo","write:packages"]}}}`)
 			var signedIn struct {
 				Token string `json:"token"`
 			}
@@ -245,7 +243,7 @@ func process(t *testing.T, limit int, args ...string) (api, images string) {
 // each goes on by itself.
 func TestProcessesOfOneSnapshot(t *testing.T) {
 	t.Parallel()
-	first, _ := process(t, 0, "--seed-file", "../../internal/world/base.jsonl")
+	first, _ := process(t, 0, "--example-world")
 	_, base := get(t, first+commandtest.SnapshotPath)
 	file := filepath.Join(t.TempDir(), "base.db")
 	if err := os.WriteFile(file, []byte(base), 0o400); err != nil {
@@ -279,14 +277,8 @@ func TestABlobLargerThanMemory(t *testing.T) {
 		t.Skip("only Linux limits what a process may map, and it takes seconds")
 	}
 	const limit, size = 480 << 10, 640 << 20 // in KiB, and in bytes
-	seed := filepath.Join(t.TempDir(), "seed.jsonl")
-	if err := os.WriteFile(seed, []byte([]eventlog.Draft{
-		eventlog.Draft{Actor: "alice", At: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Login: "alice"}},
-		eventlog.Draft{Actor: "alice", At: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "packager", Login: "alice", Scopes: []string{"write:packages"}}},
-	}), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, images := process(t, limit, "--seed-file", seed, "--db-in-memory=false", "--db-dir", t.TempDir())
+	api, images := process(t, limit, "--db-in-memory=false", "--db-dir", t.TempDir())
+	request(t, http.MethodPut, api+"/__control/users/alice", "", `{"tokens":{"packager":{"scopes":["write:packages"]}}}`, http.StatusOK, nil)
 	send := func(method, url, auth string, body io.Reader, into io.Writer) http.Header {
 		t.Helper()
 		req, err := http.NewRequestWithContext(t.Context(), method, url, body)
@@ -340,7 +332,7 @@ func TestADeliveryOnItsWay(t *testing.T) {
 		}
 	}))
 	defer app.Close()
-	addr, _, stop := runInBackground(t, "--seed-file", reviewerSeed(t, app.URL), "--clock-run")
+	addr, _, stop := runInBackground(t, reviewerWorld(t, app.URL, true)...)
 	api := "http://" + addr
 	request(t, http.MethodPost, api+"/repos/"+world.RepoLedger+"/issues/1/comments", world.Token(world.Alice), `{"body":"Ready?"}`, http.StatusCreated, nil)
 	first := <-guids

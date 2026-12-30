@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -39,7 +39,7 @@ func checkCases(g *ghViewer) []ghCase {
 func TestConsumerRunsGhPrChecks(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "--seed-file", "../../internal/world/base.jsonl", "--clock-step", "0")
+	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)
@@ -53,10 +53,13 @@ func TestConsumerRunsGhPrChecks(t *testing.T) {
 		Head  struct{ SHA string }
 	}
 	g.restJSON("/repos/acme/api/pulls/3", &pr)
-	g.postFixture("/__control/events", http.StatusOK, strings.Join([]string{
-		`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"strict":true,"required":[{"context":"ci/build"},{"context":"tests"}]}}}}`,
-		`{"actor":"alice","type":"pr_review_requested","payload":{"repo":"acme/api","number":3,"reviewer":"bob"}}`,
-	}, "\n"))
+	g.tell(
+		eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: world.RepoAPI, Pattern: "main", Rule: prdomain.ProtectionRule{
+			Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true},
+			Checks:  &prdomain.ChecksRule{Strict: true, Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "tests"}}},
+		}}),
+		eventlog.By("alice", prdomain.PRReviewRequested{Repo: world.RepoAPI, Number: 3, Reviewer: "bob"}),
+	)
 
 	// #3 starts with a passing ci/build and a failing optional ci/lint.
 	g.reportCheckRun(pr.Head.SHA, "failure")
@@ -159,6 +162,19 @@ func wantGhOutput(g *ghViewer, out string, snippets ...string) {
 func (g *ghViewer) reportCheckRun(sha, conclusion string) {
 	g.t.Helper()
 	g.tell(eventlog.By("acme-ci[bot]", prdomain.CheckRunCreated{Repo: "acme/api", HeadSHA: sha, Name: "tests", Status: prdomain.CheckCompleted, Conclusion: prdomain.CheckConclusion(conclusion)}))
+}
+
+func (g *ghViewer) tell(drafts ...eventlog.Draft) {
+	g.t.Helper()
+	tell(g.t, "http://"+g.addr, drafts...)
+}
+
+// jobEnds has a job that failed or succeeded say so, with more members of the report as JSON.
+func (g *ghViewer) jobEnds(id int64, conclusion prdomain.CheckConclusion, members string) {
+	g.t.Helper()
+	p := twintest.JSON[prdomain.CheckRunUpdated](g.t, "{"+members+"}")
+	p.Repo, p.Run, p.Conclusion, p.Runner = world.RepoAPI, id, conclusion, &prdomain.JobRunner{ID: 1, Name: "GitHub Actions 1", GroupName: "GitHub Actions"}
+	g.tell(eventlog.By("github-actions[bot]", p))
 }
 
 func (g *ghViewer) postFixture(path string, status int, body string) {

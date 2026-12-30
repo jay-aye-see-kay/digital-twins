@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -26,7 +25,7 @@ import (
 func TestConsumerDownloadsArtifactsWithGh(t *testing.T) { //nolint:funlen // one story, step by step
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "--seed-file", "../../internal/world/base.jsonl", "--clock-step", "0")
+	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)
@@ -49,8 +48,7 @@ func TestConsumerDownloadsArtifactsWithGh(t *testing.T) { //nolint:funlen // one
 		if len(list.Jobs) == 0 {
 			t.Fatal("the run has no jobs")
 		}
-		g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%d,"conclusion":"failure","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"},"artifacts":[%s]}}`,
-			world.RepoAPI, list.Jobs[0].ID, artifacts))
+		g.jobEnds(list.Jobs[0].ID, prdomain.ConclusionFailure, `"artifacts":[`+artifacts+`]`)
 	}
 	// downloads runs gh run download into a new directory, and wants these files there.
 	downloads := func(want string, args ...string) {

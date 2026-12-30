@@ -10,8 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -23,21 +21,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
-
-// reviewerSeed is a seed file whose reviewer App has its webhook at the URL.
-func reviewerSeed(t *testing.T, hookURL string) string {
-	t.Helper()
-	w, err := world.AppReviewer(hookURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	events := twintest.Of(t, w)
-	seed := filepath.Join(t.TempDir(), "seed.jsonl")
-	if err := os.WriteFile(seed, events, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return seed
-}
 
 // awaited asks again until something is so, for a minute at most.
 func awaited(t *testing.T, is func() bool) {
@@ -166,7 +149,7 @@ func TestConsumerReviewsOnAWallClock(t *testing.T) {
 	t.Parallel()
 	app := &reviewer{t: t, queue: make(chan event, 10)}
 	srv := httptest.NewServer(app)
-	addr, _, stop := runInBackground(t, "--seed-file", reviewerSeed(t, srv.URL+"/webhook"), "--clock-run")
+	addr, _, stop := runInBackground(t, reviewerWorld(t, srv.URL+"/webhook", true)...)
 	app.api = "http://" + addr
 	worked := make(chan struct{})
 	go func() {
@@ -229,7 +212,7 @@ func TestStoppingHangsUpOnTheApp(t *testing.T) { //nolint:paralleltest // it loo
 				close(hungUp)
 			}))
 			defer srv.Close()
-			addr, _, stop := runInBackground(t, "--seed-file", reviewerSeed(t, srv.URL), "--clock-run="+run)
+			addr, _, stop := runInBackground(t, reviewerWorld(t, srv.URL, run == "true")...)
 			api := "http://" + addr
 			request(t, http.MethodPost, api+"/repos/"+world.RepoLedger+"/issues/1/comments", world.Token(world.Alice), `{"body":"Ready?"}`, http.StatusCreated, nil)
 			answered := make(chan struct{})

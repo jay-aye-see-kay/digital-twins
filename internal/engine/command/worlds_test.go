@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
@@ -60,7 +61,7 @@ func (w *toyWorlds) world(at command.Place) (command.World, error) {
 	}
 	cfg := engine.Config{State: state}
 	if at.From == nil {
-		if cfg.Clock, err = clock.NewManual(command.StartWithNoSeed()); err != nil {
+		if cfg.Clock, err = clock.NewManual(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
 			return command.World{}, err //nolint:wrapcheck // as above
 		}
 		cfg.Rand = rng.New(1)
@@ -210,12 +211,12 @@ func TestSendingFails(t *testing.T) {
 // variable, which may be set for good, is passed over.
 func TestASnapshotsFlags(t *testing.T) {
 	t.Parallel()
-	for _, other := range []string{"--seed-file x", "--clock-start 2026-01-01T00:00:00Z", "--clock-step 0", "--clock-run"} {
+	for _, other := range []string{"--example-world", "--clock-start 2026-01-01T00:00:00Z", "--clock-step 0", "--clock-run"} {
 		if _, _, err := parsed(false, "--from-snapshot x "+other, ""); !errors.Is(err, command.ErrUsage) || !strings.Contains(err.Error(), strings.Fields(other)[0]+" can't go with") {
 			t.Errorf("%s: %v", other, err)
 		}
 	}
-	if s, _, err := parsed(true, "--from-snapshot x", "SEED_FILE=y"); err != nil || s.FromSnapshot != "x" || !s.DBInMemory {
+	if s, _, err := parsed(true, "--from-snapshot x", "EXAMPLE_WORLD=true"); err != nil || s.FromSnapshot != "x" || !s.DBInMemory {
 		t.Errorf("%+v, %v", s, err)
 	}
 	if s, _, err := parsed(true, "", "DB_IN_MEMORY=false"); err != nil || s.DBInMemory {
