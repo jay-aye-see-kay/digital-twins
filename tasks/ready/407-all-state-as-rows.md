@@ -19,6 +19,8 @@ A snapshot must bring [everything back](../../docs/one-state.md#snapshots). In m
 - The clock's time and mode, and the random seed and position.
 - `-blob-dir`, `-git-dir` and `/_twin/blobs` go. git's bare repositories are a cache in a temporary directory, written again when asked for.
 
+- A blob is kept in the write's transaction, after its check: `container` `TestManifestsRefused` and `server` `TestEventsThatNameBlobs` are red until then. `twin.Config.From` then takes any image, and the tests that build from a seed for want of it go back to images.
+
 ## Out of scope
 
 - Serving a snapshot (410).

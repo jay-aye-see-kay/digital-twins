@@ -27,7 +27,7 @@ Later, not planned yet: Copilot data. The Buildkite twin is planned [with Action
 | Step | Cards | At once |
 | --- | --- | --- |
 | The engine | [394](done/394-engine-and-npm.md) with npm's twin | 1 |
-| GitHub's twin on it, then one thin path whole; Buildkite's beside them | [395](ready/395-github-on-the-engine.md), then [396](ready/396-github-thin-path.md); [397](ready/397-buildkite-on-the-engine.md) | 2 |
+| GitHub's twin on it, then one thin path whole; Buildkite's beside them | [395](done/395-github-on-the-engine.md), then [396](ready/396-github-thin-path.md); [397](ready/397-buildkite-on-the-engine.md) | 2 |
 | GitHub's areas | [398](ready/398-people-and-organisations.md), [399](ready/399-repositories-apps-tokens.md), [400](ready/400-issues-and-comments.md), [401](ready/401-git-and-releases.md), [402](ready/402-checks-and-deployments.md), [403](ready/403-pull-requests-and-reviews.md), [404](ready/404-packages-and-harness.md); beside them [407](ready/407-all-state-as-rows.md), all state as rows | up to 3 |
 | The areas that need those | [405](ready/405-rules-merges-queue.md) merging, [406](ready/406-actions-runs.md) Actions | 2 |
 | All green, and the log gone | [408](ready/408-delete-the-log.md) | 1 |
