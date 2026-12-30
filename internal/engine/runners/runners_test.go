@@ -218,7 +218,7 @@ func (d desk) next(now time.Time, could func(Due[int]) (time.Time, bool)) string
 	got := ""
 	d.says(func(tx projection.Tx) {
 		tx.Exec(`UPDATE meta SET last_at = ?`, projection.FormatTime(now))
-		Next(tx.DB, could, func(due Due[int]) bool {
+		Next(tx.DB, time.Time{}, could, func(due Due[int]) bool {
 			got = fmt.Sprintf("%s by %s at %d", due.Job, due.Runner, int(due.At.Sub(start()).Seconds()))
 			return false
 		})
@@ -261,7 +261,8 @@ func TestNext(t *testing.T) {
 
 // TestNextGoesOnInOrder: over random jobs, rules and lanes that the service holds up, Next
 // offers all that it would have, one after the other, as a look at every job has them: by when
-// each can be, and of several at once first the one that a runner takes first.
+// each can be, and of several at once first the one that a runner takes first. Told until when to
+// look, it leaves out what isn't before that.
 func TestNextGoesOnInOrder(t *testing.T) { //nolint:gocognit,funlen // one story
 	t.Parallel()
 	at := func(s int) time.Time { return start().Add(time.Duration(s) * time.Second) }
@@ -290,6 +291,10 @@ func TestNextGoesOnInOrder(t *testing.T) { //nolint:gocognit,funlen // one story
 			}
 		}
 		now := at(r.IntN(9))
+		var until time.Time
+		if r.IntN(2) == 0 {
+			until = at(r.IntN(20))
+		}
 		type can struct {
 			known
 			at time.Time
@@ -308,7 +313,9 @@ func TestNextGoesOnInOrder(t *testing.T) { //nolint:gocognit,funlen // one story
 						soonest = bound
 					}
 				}
-				want = append(want, can{known{Job: j.Job, told: int64(told)}, soonest})
+				if until.IsZero() || soonest.Before(until) {
+					want = append(want, can{known{Job: j.Job, told: int64(told)}, soonest})
+				}
 			}
 		})
 		slices.SortFunc(want, func(a, b can) int { return cmp.Or(a.at.Compare(b.at), rank(a.known, b.known)) })
@@ -318,7 +325,7 @@ func TestNextGoesOnInOrder(t *testing.T) { //nolint:gocognit,funlen // one story
 		}
 		d.says(func(tx projection.Tx) {
 			tx.Exec(`UPDATE meta SET last_at = ?`, projection.FormatTime(now))
-			Next(tx.DB, func(due Due[int]) (time.Time, bool) { return at(from[lanes[due.Job]]), from[lanes[due.Job]] >= 0 }, func(due Due[int]) bool {
+			Next(tx.DB, until, func(due Due[int]) (time.Time, bool) { return at(from[lanes[due.Job]]), from[lanes[due.Job]] >= 0 }, func(due Due[int]) bool {
 				got = append(got, fmt.Sprint(due.Job, " at ", due.At))
 				return true
 			})

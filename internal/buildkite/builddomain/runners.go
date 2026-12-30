@@ -250,14 +250,16 @@ func (a idle) before(b idle, retry bool, had *int64) bool {
 }
 
 // ruled offers what the runner rules have jobs do, each a write of whoever would report it.
-func ruled(d state, offer func(time.Time, eventlog.Draft) bool) {
-	runners.Next(d.DB, func(due runners.Due[Outcome]) (time.Time, bool) {
+func ruled(d state, until time.Time, offer func(time.Time, func() eventlog.Draft) bool) {
+	runners.Next(d.DB, until, func(due runners.Due[Outcome]) (time.Time, bool) {
 		if due.Ends { // whoever has the job says so
 			return time.Time{}, true
 		}
 		return ofRule(d.DB, due).could(d.DB, due)
 	},
-		func(due runners.Due[Outcome]) bool { return offer(due.At, ofRule(d.DB, due).does(d, due)) })
+		func(due runners.Due[Outcome]) bool {
+			return offer(due.At, func() eventlog.Draft { return ofRule(d.DB, due).does(d, due) })
+		})
 }
 
 // does is the write that has a job do what is due of it, which it could.

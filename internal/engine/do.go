@@ -212,14 +212,14 @@ func (s *Shell) called(db projection.DB) (next eventlog.Draft, ok bool) {
 // that one's time.
 func (s *Shell) reach(tx projection.Tx, before time.Time) error {
 	for {
-		at, d, ok := s.due(tx.DB)
-		if !ok || !at.Before(before) {
+		at, draft, ok := s.due(tx.DB, before)
+		if !ok {
 			return nil
 		}
 		if last := s.state.Last(); at.Before(last) {
 			at = last
 		}
-		if err := s.makeOwn(tx, at, d); err != nil {
+		if err := s.makeOwn(tx, at, draft()); err != nil {
 			return err
 		}
 		if err := s.follow(tx); err != nil {
@@ -228,16 +228,17 @@ func (s *Shell) reach(tx projection.Tx, before time.Time) error {
 	}
 }
 
-// due is what time alone brings on next, and when.
-func (s *Shell) due(db projection.DB) (at time.Time, next eventlog.Draft, ok bool) {
+// due is what time alone brings on next before a moment, the zero time for ever, and when.
+func (s *Shell) due(db projection.DB, before time.Time) (at time.Time, next func() eventlog.Draft, ok bool) {
 	for _, asks := range s.deadlines {
-		asks(db, func(when time.Time, d eventlog.Draft) (goOn bool) {
-			if s.isLeft(d) {
+		asks(db, before, func(when time.Time, draft func() eventlog.Draft) (goOn bool) {
+			switch {
+			case !eventlog.Holds(when), !before.IsZero() && !when.Before(before), ok && !when.Before(at): // no clock gets to one it can't hold
+				return false
+			case len(s.own.refused) > 0 && s.isLeft(draft()):
 				return true
 			}
-			if eventlog.Holds(when) && (!ok || when.Before(at)) { // no clock gets to one it can't hold
-				at, next, ok = when, d, true
-			}
+			at, next, ok = when, draft, true
 			return false
 		})
 	}
@@ -292,11 +293,15 @@ func keyOf(d eventlog.Draft) string {
 //
 //nolint:contextcheck,nolintlint // contextcheck reads it here: it is the question of no request
 func (s *Shell) nextDue() (at time.Time, ok bool, err error) {
+	return s.dueBefore(time.Time{})
+}
+
+func (s *Shell) dueBefore(before time.Time) (at time.Time, ok bool, err error) {
 	if len(s.deadlines) == 0 {
 		return at, false, nil
 	}
 	err = s.state.Ask(context.Background(), func(db projection.DB) error {
-		at, _, ok = s.due(db)
+		at, _, ok = s.due(db, before)
 		return nil
 	})
 	return at, ok, err //nolint:wrapcheck // it says what it is
@@ -305,11 +310,11 @@ func (s *Shell) nextDue() (at time.Time, ok bool, err error) {
 // catchUp makes what has fallen due by the clock's now: a wall clock moves unannounced, and a
 // step clock after the write that moves it.
 func (s *Shell) catchUp() error {
-	at, ok, err := s.nextDue()
-	if err != nil || !ok || at.After(s.clock.Now()) {
+	before := secondAfter(s.clock.Now())
+	if _, ok, err := s.dueBefore(before); err != nil || !ok {
 		return err
 	}
-	if err := s.whole(func(tx projection.Tx) error { return s.reach(tx, secondAfter(s.clock.Now())) }); err != nil {
+	if err := s.whole(func(tx projection.Tx) error { return s.reach(tx, before) }); err != nil {
 		return err
 	}
 	s.wake()
