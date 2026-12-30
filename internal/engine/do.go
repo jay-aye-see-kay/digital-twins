@@ -42,6 +42,23 @@ func (s *Shell) Do(drafts ...eventlog.Draft) (done []eventlog.Event, failed int,
 	return s.do(drafts, true)
 }
 
+// Doer does writes as Held.Do does, for who Arrange has hold the twin.
+type Doer func(drafts ...eventlog.Draft) ([]eventlog.Event, error)
+
+// Arrange has fn ask how things are, do what writes that takes, and ask again, holding the
+// twin: all of it is one transaction, and an error of fn's leaves nothing. It is the control
+// plane's way in (control.Arranges).
+func (s *Shell) Arrange(ctx context.Context, fn func(db projection.DB, do Doer) error) error {
+	return s.Exclusive(func() error {
+		return s.state.Ask(ctx, func(db projection.DB) error { //nolint:wrapcheck // fn's own
+			return fn(db, func(drafts ...eventlog.Draft) ([]eventlog.Event, error) {
+				done, _, err := s.do(drafts, true)
+				return done, err
+			})
+		})
+	})
+}
+
 // do does writes in order, all of them or none. One with no time happens now, and a step
 // clock then steps: once if they are together, one request's, and all in one second, and
 // else for each. failed is the index of the one refused, or -1. The caller holds the lock.

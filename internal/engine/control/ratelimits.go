@@ -2,7 +2,6 @@ package control
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -40,10 +39,8 @@ func RateLimits(s *engine.Shell, rows interface {
 	return map[string]http.HandlerFunc{
 		http.MethodGet: read,
 		http.MethodPut: func(w http.ResponseWriter, r *http.Request) {
-			var body rateLimitsJSON
-			dec := json.NewDecoder(r.Body)
-			dec.DisallowUnknownFields()
-			if err := dec.Decode(&body); err != nil || body.Enabled == nil {
+			body, err := decode[rateLimitsJSON](r)
+			if err != nil || body.Enabled == nil {
 				Fail(w, fmt.Errorf(`%w: want {"enabled": false}, or true for full budgets again`, ErrBadRequest))
 				return
 			}

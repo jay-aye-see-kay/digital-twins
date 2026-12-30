@@ -54,10 +54,12 @@ func (p UserCreated) Valid() error {
 	if err := ValidLogin(p.Login); err != nil {
 		return err
 	}
-	if p.TimeZone != "" {
-		if _, err := time.LoadLocation(p.TimeZone); err != nil || p.TimeZone == "Local" {
-			return fmt.Errorf("%w: time zone %q", eventlog.ErrInvalid, p.TimeZone)
-		}
+	return validTimeZone(p.TimeZone)
+}
+
+func validTimeZone(name string) error {
+	if _, err := time.LoadLocation(name); err != nil || name == "Local" {
+		return fmt.Errorf("%w: time zone %q", eventlog.ErrInvalid, name)
 	}
 	return nil
 }
@@ -79,6 +81,19 @@ type UserProfileChanged struct {
 	TwitterUsername *string `json:"twitter_username,omitempty"`
 	Hireable        *bool   `json:"hireable,omitempty"`
 	Pronouns        *string `json:"pronouns,omitempty"`
+	// TimeZone is UserCreated's, which the user is somewhere else in now.
+	TimeZone *string `json:"time_zone,omitempty"`
+}
+
+// Valid refuses a change of nothing, or to a zone that there isn't.
+func (p UserProfileChanged) Valid() error {
+	if !anySet(p) {
+		return fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
+	}
+	if p.TimeZone == nil {
+		return nil
+	}
+	return validTimeZone(*p.TimeZone)
 }
 
 // EventType implements eventlog.Payload.
@@ -140,6 +155,8 @@ var ErrFlagged = errors.New("flagged")
 // own token, GET /user and invitations to it all work.
 type UserFlagged struct {
 	Login string `json:"login"`
+	// Lifted is GitHub taking the flag away again.
+	Lifted bool `json:"lifted,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
