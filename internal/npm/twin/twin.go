@@ -80,11 +80,12 @@ func (t *Twin) Counts() *countproj.Reader { return t.counts }
 // DownloadsAsked counts one more request to the downloads API, and is how many there were with it. Only
 // use it inside Exclusive.
 func (t *Twin) DownloadsAsked() (times int64, err error) {
-	return times, t.held.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
+	err = t.held.UseUp(func(tx projection.Tx) error {
 		tx.Exec(`UPDATE downloads_asked SET times = times + 1`)
 		tx.Get(`SELECT times FROM downloads_asked`, nil, &times)
 		return nil
 	})
+	return times, err //nolint:wrapcheck // it says what it is
 }
 
 // Tarballs are what the tarballs have in them. They need none of the twin's lock.

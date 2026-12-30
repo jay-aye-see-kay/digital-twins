@@ -27,8 +27,8 @@ func KeptBy[K comparable, V any](q Querier, key K, fresh func() *V, fn func(*V) 
 	if !ok {
 		v = fresh()
 	}
+	delete(k.by, key) // it may be half made, if fn fails or panics
 	if err := fn(v); err != nil {
-		delete(k.by, key) // it may be half made
 		return err
 	}
 	k.by[key] = v

@@ -87,13 +87,8 @@ func (t *Twin) countFault(rules []faultproj.Rule, req faultdomain.Request) (fire
 }
 
 // Faults lists the fault rules in force, oldest first, with what each has
-// done.
+// done. Only use it inside Exclusive.
 func (t *Twin) Faults(ctx context.Context) ([]FaultRule, error) {
-	t.held.Lock()
-	defer t.held.Unlock()
-	if err := t.held.CatchUp(); err != nil {
-		return nil, err //nolint:wrapcheck // the twin says what is wrong with it
-	}
 	rules, err := t.faults.Rules(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list faults: %w", err)

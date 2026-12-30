@@ -22,14 +22,12 @@ type Actions struct {
 	Standing   []prdomain.StandingDismissal
 }
 
-// Actions reads it.
+// Actions reads it. Only use it inside Exclusive.
 func (t *Twin) Actions(ctx context.Context) (out Actions, err error) {
-	err = t.Exclusive(func() error {
-		return t.state.Ask(ctx, func(db projection.DB) error {
-			out.Starts, out.Repositories = orgproj.RunSwitches(db)
-			out.NotStarted, out.Standing = prproj.NotStarted(db), prproj.StandingDismissals(db)
-			return nil
-		})
+	err = t.Ask(ctx, func(db projection.DB) error {
+		out.Starts, out.Repositories = orgproj.RunSwitches(db)
+		out.NotStarted, out.Standing = prproj.NotStarted(db), prproj.StandingDismissals(db)
+		return nil
 	})
 	return out, err //nolint:wrapcheck // it says what it is
 }
@@ -37,5 +35,5 @@ func (t *Twin) Actions(ctx context.Context) (out Actions, err error) {
 // RunnerRules are the endpoints of control.RunnersPath: rules that run GitHub Actions' jobs
 // (docs/actions.md#rules-that-run-jobs).
 func (t *Twin) RunnerRules() map[string]http.HandlerFunc {
-	return control.Runners(t.Shell, t.state, `{"conclusion": "failure", "log": "FAIL\n"}`, prproj.RuleHeld)
+	return control.Runners(t.Shell, `{"conclusion": "failure", "log": "FAIL\n"}`, prproj.RuleHeld)
 }
