@@ -210,7 +210,7 @@ func TestLogsAndArtifactsThatCantBe(t *testing.T) {
 	invalid := eventlog.ErrInvalid
 	ref := builddomain.JobRef{Organization: "acme", Pipeline: "p", Build: 1, Job: new(0)}
 	text := blob.Text("hi")
-	named := blob.Content{Ref: blob.Ref{Digest: text.Digest, Size: text.Size}}
+	named := blob.Content{Digest: text.Digest, Size: text.Size}
 	wrong := text
 	wrong.Digest = digest.FromString("ho")
 	file := func(change func(a *builddomain.ArtifactUploaded)) builddomain.ArtifactUploaded {
@@ -267,7 +267,7 @@ func TestContent(t *testing.T) {
 		{blob.Text("--- a\n\x1b[31m\"é\"\x1b[0m\r\n"), `"--- a\n\u001b[31m\"é\"\u001b[0m\r\n"`},
 		{blob.Text(""), `""`},
 		{blob.Content{Ref: blob.NewRef([]byte("\xff"))}, `{"digest":"sha256:a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89","size":1,"data":"/w=="}`},
-		{blob.Content{Ref: blob.Ref{Digest: digest.FromString("a"), Size: 1}}, fmt.Sprintf(`{"digest":%q,"size":1}`, digest.FromString("a"))},
+		{blob.Content{Digest: digest.FromString("a"), Size: 1}, fmt.Sprintf(`{"digest":%q,"size":1}`, digest.FromString("a"))},
 	} {
 		got, err := json.Marshal(c.content)
 		if err != nil || string(got) != c.want {

@@ -48,7 +48,7 @@ func TestLogsTold(t *testing.T) {
 		"of a skipped step":      {[]prdomain.CheckRunUpdated{{Runner: runner, Conclusion: success, Steps: []prdomain.CheckStep{step(1, skipped, text("a"))}}}, eventlog.ErrInvalid, "didn't run"},
 		"before a runner has it": {[]prdomain.CheckRunUpdated{{Log: text("a")}}, eventlog.ErrInvalid, "no runner has started it"},
 		"of a job never started": {[]prdomain.CheckRunUpdated{{Conclusion: cancelled, Log: text("a")}}, eventlog.ErrInvalid, "no runner has started it"},
-		"not there":              {[]prdomain.CheckRunUpdated{{Runner: runner, Conclusion: success, Log: &blob.Content{Ref: blob.Ref{Digest: blob.Text("x").Digest, Size: 1}}}}, eventlog.ErrReference, "blob not found"},
+		"not there":              {[]prdomain.CheckRunUpdated{{Runner: runner, Conclusion: success, Log: &blob.Content{Digest: blob.Text("x").Digest, Size: 1}}}, eventlog.ErrReference, "blob not found"},
 		"not its digest's":       {[]prdomain.CheckRunUpdated{{Runner: runner, Conclusion: success, Log: forged}}, eventlog.ErrInvalid, "doesn't match"},
 	} {
 		a := playRun(t, plan("build"))

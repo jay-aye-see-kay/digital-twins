@@ -15,12 +15,6 @@ type Domain interface {
 // Factory built a fresh set of domains.
 type Factory func() []Domain
 
-// Completer listed what all of a log named and wasn't there.
-type Completer interface {
-	Domain
-	Missing(p Payload) []string
-}
-
 // Skip said whether an offer had been refused, which the engine passes over by itself now.
 type Skip func(at time.Time, d Draft) bool
 

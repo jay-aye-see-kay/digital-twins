@@ -130,7 +130,7 @@ func TestUpload(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(again, r) {
 			t.Errorf("by its ID it is %+v, %v", again, err)
 		}
-		return err
+		return err //nolint:wrapcheck // for the test to see
 	}); err != nil {
 		t.Fatal(err)
 	}

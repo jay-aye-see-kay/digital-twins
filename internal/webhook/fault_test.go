@@ -33,7 +33,7 @@ func TestDisturb(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		in := disorder{rules: []faultproj.Rule{{ID: 5, Rule: faultdomain.Rule{Effect: effect, Seconds: 60, Webhook: &faultdomain.WebhookMatch{Event: "push"}}}}}
+		in := disorder{rules: []faultproj.Rule{{ID: 5, Effect: effect, Seconds: 60, Webhook: &faultdomain.WebhookMatch{Event: "push"}}}}
 		disturbed := func(c outbox.Call) (*outbox.Fault, faultproj.Hits) {
 			var hits faultproj.Hits
 			if err := p.Atomically(func(tx projection.Tx) (err error) {

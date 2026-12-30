@@ -130,7 +130,7 @@ func New(tb testing.TB) *State {
 	s.Store = blob.NewStore(func(ask func(db projection.DB) error) error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return p.Ask(tb.Context(), ask) //nolint:wrapcheck // for the test to see
+		return p.Ask(tb.Context(), ask)
 	}, s.Change)
 	return s
 }

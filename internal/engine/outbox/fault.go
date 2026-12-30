@@ -34,13 +34,13 @@ const (
 // Fault is one effect on one call, as the harness scripted it.
 type Fault struct {
 	// ID is the rule's, for the twin to show.
-	ID     int64
-	Effect Effect
+	ID     int64  `json:"id"`
+	Effect Effect `json:"effect"`
 	// Later is a Delay's.
-	Later time.Duration
+	Later time.Duration `json:"later"`
 	// Rule is what the twin needs of a Reorder's to say which it swaps (Rules.Swaps), in JSON
 	// of the twin's.
-	Rule json.RawMessage
+	Rule json.RawMessage `json:"rule"`
 }
 
 // has reports whether a fault does this to the call.

@@ -42,7 +42,7 @@ func (o *Outbox) disturbed(ctx context.Context, calls []outbox.Call) ([]outbox.C
 		}
 		return nil
 	})
-	return calls, err //nolint:wrapcheck // it says what it is
+	return calls, err
 }
 
 // disturb sets when a delivery just derived is due, and what goes wrong with it: it

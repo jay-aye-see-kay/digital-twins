@@ -91,11 +91,13 @@ func New(state *projection.Projection, w World, r Renderer, cfg outbox.Config) (
 type About struct {
 	// Service is the notification service it goes to, by its UUID, and Number its number
 	// in the organisation, as an event names it.
-	Service, Organization, Event string
-	Number                       int
-	Mode                         hookdomain.TokenMode
+	Service      string               `json:"service"`
+	Organization string               `json:"organization"`
+	Event        string               `json:"event"`
+	Number       int                  `json:"number"`
+	Mode         hookdomain.TokenMode `json:"mode"`
 	// Secret is what it is signed with as it is sent, in the mode that signs. No answer has it.
-	Secret string `json:",omitempty"`
+	SignedWith string `json:"signed_with,omitempty"`
 }
 
 // AboutOf is what a call of the outbox's is known by.
@@ -112,7 +114,7 @@ func (*Outbox) Stamp(c outbox.Call, at time.Time) []outbox.Header {
 	if a.Mode == hookdomain.ModeToken {
 		return nil
 	}
-	return []outbox.Header{{Name: HeaderSignature, Value: Sign(a.Secret, at, c.Body)}}
+	return []outbox.Header{{Name: HeaderSignature, Value: Sign(a.SignedWith, at, c.Body)}}
 }
 
 // Swaps implements outbox.Rules. No rule of this twin's reorders webhooks.
@@ -219,7 +221,7 @@ func (o *Outbox) call(ctx context.Context, ev eventlog.Event, n notice, s hookpr
 		if s.TokenMode == hookdomain.ModeToken {
 			c.Headers = append(c.Headers, outbox.Header{Name: HeaderToken, Value: *s.Token})
 		} else {
-			about.Secret = *s.Token
+			about.SignedWith = *s.Token
 		}
 	}
 	if c.About, err = json.Marshal(about); err != nil {

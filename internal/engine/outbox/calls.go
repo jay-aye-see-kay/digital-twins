@@ -30,6 +30,8 @@ const (
 
 // settled reports whether there is nothing left to send: no call is owed, in
 // flight or blocked. due is when the first that is owed falls due, nil if none is.
+//
+//nolint:contextcheck,nolintlint // contextcheck reads it here: it is the question of no request
 func (o *Outbox) settled() (settled bool, due *time.Time, err error) {
 	err = o.state.Ask(context.Background(), func(db projection.DB) error {
 		settled = !db.Has(`SELECT 1 FROM calls WHERE state = 'owed'`) && !db.Has(`SELECT 1 FROM calls WHERE state = 'blocked'`)

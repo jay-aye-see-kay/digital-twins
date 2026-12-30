@@ -174,7 +174,7 @@ func (s *Shell) whole(fn func(tx projection.Tx) error) error {
 			err = errors.Join(err, s.readRefused())
 		}
 	}
-	return err //nolint:wrapcheck // it says what it is
+	return err
 }
 
 // follow makes what the state calls for after a write, one by one, as each may call for

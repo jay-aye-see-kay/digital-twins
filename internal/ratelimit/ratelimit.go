@@ -367,7 +367,7 @@ func (c Clocked) Budget(s Subject, r Resource) (b Budget, err error) {
 		b, err = c.l.Budget(tx.DB, s, r, c.c.Now())
 		return err
 	})
-	return b, err
+	return b, err //nolint:wrapcheck // it says what it is
 }
 
 // Overview is Limiter.Overview now.
@@ -376,7 +376,7 @@ func (c Clocked) Overview(s Subject) (all []Budget, err error) {
 		all = c.l.Overview(tx.DB, s, c.c.Now())
 		return nil
 	})
-	return all, err
+	return all, err //nolint:wrapcheck // as above
 }
 
 // Limit is Limiter.Limit.

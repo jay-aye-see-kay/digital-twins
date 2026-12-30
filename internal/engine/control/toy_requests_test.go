@@ -99,7 +99,7 @@ func TestToyRequestIsOneTransaction(t *testing.T) {
 			panic("the twin's own")
 		}, stands{0, 1, 0, time.Second}, projection.ErrFault},
 		"a panic as it uses something up": {func(tw *toy) error {
-			return tw.held.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // for the test to see
+			return tw.held.UseUp(func(tx projection.Tx) error {
 				tx.Exec(`UPDATE coins SET spent = spent + 1`)
 				tx.Exec(`UPDATE coins SET spent = 0 WHERE spent > 9`)
 				return nil
@@ -154,14 +154,14 @@ func TestToyDrawsGoOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first := append(slices.Clone(got), draw(tw, 4)...); !slices.Equal(first, want) {
+	if first := slices.Concat(got, draw(tw, 4)); !slices.Equal(first, want) {
 		t.Errorf("it draws %v, want %v", first, want)
 	}
 	again := goOn(t, img, engine.Config{})
 	if a, b := again.ReadClock(), tw.ReadClock(); a != b {
 		t.Errorf("its clock is %+v, and the first's %+v", a, b)
 	}
-	if second := append(got, draw(again, 4)...); !slices.Equal(second, want) {
+	if second := slices.Concat(got, draw(again, 4)); !slices.Equal(second, want) {
 		t.Errorf("from its image it draws %v, want %v", second, want)
 	}
 	other := goOn(t, img, engine.Config{Clock: manualAt(t, start()), Rand: rng.New(8)})

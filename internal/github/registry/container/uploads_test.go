@@ -313,6 +313,30 @@ func TestAnUploadCutOffGoesOn(t *testing.T) {
 	}
 }
 
+// An upload that is half done, and the token it is made with, go on in a twin of the image.
+func TestAnUploadGoesOnFromAnImage(t *testing.T) {
+	t.Parallel()
+	f := newRegistry(t)
+	bearer := f.signIn("alice-packages", scope(fresh, "push,pull"))
+	at := f.begin(bearer)
+	if a := f.put(bearer, http.MethodPatch, at, "half ", ""); a.status != http.StatusAccepted {
+		t.Fatalf("a chunk: %s", a)
+	}
+	again := reloaded(t, f)
+	for _, r := range []*registryOf{f, again} {
+		path := strings.TrimPrefix(at, f.srv.URL)
+		if offset := r.put(bearer, http.MethodGet, path, "", "").header.Get("Range"); offset != "0-4" {
+			t.Errorf("it has %q, want 0-4", offset)
+		}
+		if a := r.put(bearer, http.MethodPut, ending(path, digest.FromString("half and half")), "and half", "5-12"); a.status != http.StatusCreated {
+			t.Errorf("going on: %s", a)
+		}
+	}
+	if a, b := strings.TrimPrefix(f.begin(bearer), f.srv.URL), strings.TrimPrefix(again.begin(bearer), again.srv.URL); a != b {
+		t.Errorf("the next are %s and %s", a, b)
+	}
+}
+
 // Requests at once on one upload take turns, so none of a body is in another's.
 func TestAtOnceOnOneUpload(t *testing.T) {
 	t.Parallel()

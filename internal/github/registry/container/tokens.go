@@ -36,8 +36,9 @@ type scope struct {
 
 // told is a scope as a row has it.
 type told struct {
-	Package    pkgdomain.Name `json:"package"`
-	Pull, Push bool
+	Package pkgdomain.Name `json:"package"`
+	Pull    bool           `json:"pull"`
+	Push    bool           `json:"push"`
 }
 
 // newTokens draws a key of its own from the seed.
@@ -56,7 +57,7 @@ func (t *tokens) issue(g grant) (string, error) {
 		scopes[i] = told{s.name, s.pull, s.push}
 	}
 	token := t.key.Sign(text.String())
-	raw, err := json.Marshal(scopes)
+	raw, err := json.Marshal(scopes) //nolint:musttag // a package's name writes itself
 	if err != nil {
 		return "", fmt.Errorf("a registry token: %w", err)
 	}

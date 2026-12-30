@@ -61,7 +61,7 @@ func New(proj *projection.Projection, world World, r Renderer, cfg outbox.Config
 // organisation's own, oldest first, for who holds the twin.
 func (o *Outbox) DeliveriesTo(hook int64) ([]Delivery, error) {
 	calls, err := o.CallsTo(hook)
-	return deliveriesOf(calls), err //nolint:wrapcheck // it says what broke
+	return deliveriesOf(calls), err
 }
 
 // ReadDeliveries are all of them, oldest first, for who doesn't hold the twin.

@@ -1,9 +1,17 @@
 package server_test
 
 import (
+	"fmt"
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
@@ -113,4 +121,82 @@ func TestHeadIsAGetWithoutItsBody(t *testing.T) {
 	if head.status != http.StatusOK || head.raw != "" || head.header.Get("Content-Length") != "20" || head.header.Get("Content-Type") != "application/json" {
 		t.Errorf("%d %q %v", head.status, head.raw, head.header)
 	}
+}
+
+// TestABusyWorldGoesOn: a twin with counts that are yet to be shown, downloads of today and a
+// clock that steps, dumped and loaded, answers what comes next as the first does.
+func TestABusyWorldGoesOn(t *testing.T) {
+	t.Parallel()
+	clk, err := clock.NewStep(time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const tarball = "/web/-/web-1.0.0.tgz"
+	first := serve(t, old().Publish("ann", pack("web", "1.1.0")).At(time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)).Do("ann", ci("ann", "*")).
+		Do(harness, countdomain.ConsistencySet{DownloadsDelay: new(int64(6 * 3600))}).Do(harness, told("web", "2026-12-24", countdomain.All("1.0.0"), 3, 4)), clk)
+	if got, _ := first.publish("ann-ci", "web", document(t, pack("web", "1.2.0"), nil)); got.status != http.StatusOK {
+		t.Fatalf("%d %s", got.status, got.raw)
+	}
+	first.send(http.MethodGet, tarball, "", "")
+	img, err := first.twin.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := serveTwin(t, twin.Config{From: projection.ImageOf(img.Bytes())})
+	steps := []struct{ method, path, body string }{
+		{http.MethodGet, tarball, ""},
+		{http.MethodGet, "/web", ""},
+		{http.MethodPut, "/web", document(t, pack("web", "1.3.0"), nil)},
+		{http.MethodPut, "/web", document(t, pack("web", "1.3.0"), nil)}, // which is there
+		{http.MethodPost, "/_twin/clock", `{"advance":"13h"}`},
+		{http.MethodGet, "/downloads/range/last-week/web", ""},
+		{http.MethodPost, "/_twin/clock", `{"advance":"24h"}`},
+		{http.MethodGet, "/downloads/range/last-week/web", ""},
+		{http.MethodGet, "/versions/web/last-week", ""},
+		{http.MethodPut, "/other", document(t, pack("other", "1.0.0"), nil)},
+		{http.MethodGet, "/other", ""},
+		{http.MethodGet, "/_twin/status", ""},
+	}
+	for _, s := range steps {
+		ask := func(f *fixture) string {
+			url := f.url
+			if strings.HasPrefix(s.path, "/downloads/") || strings.HasPrefix(s.path, "/versions/") {
+				url = f.downloads
+			}
+			got := f.via(http.DefaultClient, s.method, url+s.path, "Bearer ann-ci", s.body)
+			got.header.Del("Etag") // which is of a body with the server's address
+			return strings.ReplaceAll(fmt.Sprintf("%d %v %s", got.status, got.header, got.raw), f.url, "http://twin")
+		}
+		if a, b := ask(first), ask(second); a != b || strings.HasPrefix(a, "5") {
+			t.Errorf("%s %s: the first answers\n%s\nand the second\n%s", s.method, s.path, a, b)
+		}
+	}
+	was, is := strings.Split(first.everything(), "\n"), strings.Split(second.everything(), "\n")
+	for i := range min(len(was), len(is)) {
+		if a, b := strings.ReplaceAll(was[i], first.url, "http://twin"), strings.ReplaceAll(strings.ReplaceAll(is[i], second.url, "http://twin"), first.url, "http://twin"); a != b {
+			t.Fatalf("the first has\n%s\nand the second\n%s", a, b)
+		}
+	}
+	if len(was) != len(is) {
+		t.Errorf("the first has %d rows, and the second %d", len(was), len(is))
+	}
+}
+
+// everything is all that the twin's state has.
+func (f *fixture) everything() string {
+	f.t.Helper()
+	img, err := f.twin.Image()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	state, err := engine.NewState(img, twin.Modules(pkgdomain.NewTarballs())...)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer state.Close() //nolint:errcheck // a test's
+	all, err := state.Dump(f.t.Context())
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return all
 }

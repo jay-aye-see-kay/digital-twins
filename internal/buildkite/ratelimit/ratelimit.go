@@ -69,7 +69,7 @@ func (l Limiter) Request(now time.Time, organization, user int64, restLimit, res
 		restUser = count(tx, now, key{organization: organization, user: user}, restUserLimit, counts)
 		return nil
 	})
-	return rest, restUser, err
+	return rest, restUser, err //nolint:wrapcheck // it says what it is
 }
 
 // DeepLimit is the requests a minute an organisation has for the deep pages of its list
@@ -82,7 +82,7 @@ func (l Limiter) Deep(now time.Time, organization int64) (deep Limit, err error)
 		deep = count(tx, now, key{organization: organization, deep: true}, DeepLimit, true)
 		return nil
 	})
-	return deep, err
+	return deep, err //nolint:wrapcheck // as above
 }
 
 // count is how a limit stands at now, with one request more if it counts. The first of a window

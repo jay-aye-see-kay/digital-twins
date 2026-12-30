@@ -170,7 +170,7 @@ func TestAroundSeesBothSides(t *testing.T) {
 		}
 		saw = append(saw, count(t, p, "a_users"))
 	}
-	around := func(tx projection.Tx, ev eventlog.Event) (func() error, error) {
+	around := func(_ projection.Tx, ev eventlog.Event) (func() error, error) {
 		look()
 		if ev.Actor == "eve" {
 			return nil, eventlog.ErrNotAllowed

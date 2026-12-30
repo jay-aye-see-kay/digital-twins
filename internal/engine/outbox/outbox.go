@@ -101,7 +101,10 @@ func states() []State {
 }
 
 // Header is one header of a call's request, spelt as it is sent.
-type Header struct{ Name, Value string }
+type Header struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
 
 // Call is one request owed, frozen when it was caused.
 type Call struct {
@@ -317,6 +320,8 @@ func (o *Outbox) add(tx projection.Tx, c Call) error {
 const stateNow = `CASE WHEN state = 'owed' AND id = ? THEN 'in_flight' ELSE state END`
 
 // read is the calls that the end of a query is for.
+//
+//nolint:contextcheck,nolintlint // contextcheck reads it here: it is the question of no request
 func (o *Outbox) read(where string, args ...any) ([]Call, error) {
 	ctx := context.Background()
 	db, err := o.state.Read(ctx)

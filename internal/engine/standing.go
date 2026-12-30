@@ -68,21 +68,22 @@ func (s *Shell) stand(clk *clock.Clock, random *rng.Source) (at time.Time, err e
 		}
 		random = rng.New(seed)
 	}
-	if there {
-		if at, err = projection.ParseTime(row.now); err != nil {
-			return at, err //nolint:wrapcheck // it says what it is
-		}
-		if clk == nil {
-			if clk, err = clock.Resume(at, row.mode, time.Duration(row.step)); err != nil {
-				return at, fmt.Errorf("the state's clock: %w", err)
-			}
-		}
-		if err := notBefore(clk, at); err != nil {
-			return at, err
+	s.random, s.stood = random, standing{}
+	if err := s.readRefused(); err != nil {
+		return at, err
+	}
+	if s.clock = clk; !there {
+		return at, nil
+	}
+	if at, err = projection.ParseTime(row.now); err != nil {
+		return at, err //nolint:wrapcheck // it says what it is
+	}
+	if clk == nil {
+		if s.clock, err = clock.Resume(at, row.mode, time.Duration(row.step)); err != nil {
+			return at, fmt.Errorf("the state's clock: %w", err)
 		}
 	}
-	s.clock, s.random, s.stood = clk, random, standing{}
-	return at, s.readRefused()
+	return at, notBefore(s.clock, at)
 }
 
 // notBefore has a clock be no earlier than what the state has seen.

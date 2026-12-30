@@ -93,7 +93,9 @@ func loadConfig(t *testing.T, cfg twin.Config) *fixture {
 	url := "http://" + srv.Listener.Addr().String()
 	writes := &controltest.Writes{}
 	cfg.Webhooks, cfg.Around = rest.NewWebhookBodies(url), writes.Around
-	cfg.Rand = rng.New(1)
+	if cfg.From == nil {
+		cfg.Rand = rng.New(1)
+	}
 	tw, err := twin.New(cfg)
 	if err != nil {
 		srv.Close()

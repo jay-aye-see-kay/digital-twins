@@ -129,9 +129,10 @@ const (
 // HookConfig is the webhook's configuration as it was when a delivery was derived,
 // without its secret, which has signed the delivery already.
 type HookConfig struct {
-	ID               int64
-	URL, ContentType string
-	InsecureSSL      bool
+	ID          int64  `json:"id"`
+	URL         string `json:"url"`
+	ContentType string `json:"content_type"`
+	InsecureSSL bool   `json:"insecure_ssl"`
 }
 
 // Header is one header of a delivery's request.
@@ -140,23 +141,25 @@ type Header = outbox.Header
 // Details are what GitHub knows a delivery by.
 type Details struct {
 	// GUID is X-GitHub-Delivery, the same for every webhook the event goes to.
-	GUID string
+	GUID string `json:"guid"`
 	// App and AppSlug are the App it goes to, and HookRepo or HookOrg the
 	// repository or organisation whose own webhook it goes to: one of the three, 0
 	// and empty for those it isn't.
-	App               int64
-	AppSlug           string
-	HookRepo, HookOrg int64
+	App      int64  `json:"app"`
+	AppSlug  string `json:"app_slug"`
+	HookRepo int64  `json:"hook_repo"`
+	HookOrg  int64  `json:"hook_org"`
 	// Installation is the installation it goes through (0 for ping and for a
 	// repository's or an organisation's own webhook) and Repo the repository it is about (0 for none).
-	Installation int64
-	Repo         int64
+	Installation int64 `json:"installation"`
+	Repo         int64 `json:"repo"`
 	// Event and Action name it; Action is empty for an event without one.
-	Event, Action string
-	Hook          HookConfig
+	Event  string     `json:"event"`
+	Action string     `json:"action"`
+	Hook   HookConfig `json:"hook"`
 	// RedeliveryOf is the ID of the delivery this one sends again, 0 for one that
 	// isn't a redelivery. Its Seq is then the sequence of the asking.
-	RedeliveryOf int64
+	RedeliveryOf int64 `json:"redelivery_of"`
 }
 
 // Delivery is one webhook event for one webhook, frozen when it was caused: a call

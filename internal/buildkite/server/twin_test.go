@@ -1,9 +1,15 @@
 package server_test
 
 import (
+	"fmt"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
@@ -107,4 +113,85 @@ func TestOneLimitKeepsTheOther(t *testing.T) {
 		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "other", RESTUser: new(3)}), manual(t))
 	f.want(f.send(http.MethodGet, "/_twin/limits", "", ""),
 		`{"limits":[{"organization":"acme","rest":9,"rest_user":7},{"organization":"other","rest":5,"rest_user":3}]}`)
+}
+
+// TestABusyWorldGoesOn: a twin with webhooks owed, one that failed, a rule half used, a job that
+// it runs and a rate limit half spent, dumped and loaded, answers what comes next as the first
+// does, and sends the same.
+func TestABusyWorldGoesOn(t *testing.T) { //nolint:funlen // one story
+	t.Parallel()
+	h, bot := hearing(t), receive(t)
+	h.hook(allEvents(bot.url), "")
+	bot.answer = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }
+	h.deliver()
+	bot.heard()
+	bot.answer = nil
+	h.rule(`{"times":3,"run_for":60,"outcome":{"exit_status":0,"log":"fine"}}`)
+	const gated = pipelines + "/gated/builds"
+	h.tell("builds/create-build", gated, all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
+	h.tell("builds/create-build", builds, all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
+	h.advance(20 * time.Second)
+
+	img, err := h.twin.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := loadConfig(t, twin.Config{From: projection.ImageOf(img.Bytes())})
+	link := orgJobs + fmt.Sprint(jobsOf(t, h.ask("builds/get-build", builds+"/1", all, http.StatusOK).object(t))[0]["id"]) + "/log"
+	second.ask("builds/get-build", builds+"/1", all, http.StatusOK)
+	steps := []struct{ method, path, body string }{
+		{http.MethodGet, "/v2/access-token", ""},
+		{http.MethodGet, "/_twin/webhooks", ""},
+		{http.MethodPost, "/_twin/webhooks/deliver", `{"max":2}`},
+		{http.MethodPost, "/_twin/clock", `{"advance":"50s"}`},
+		{http.MethodGet, link, ""},
+		{http.MethodPost, gated, `{"commit":"HEAD","branch":"main"}`},
+		{http.MethodPost, "/_twin/clock", `{"advance":"2h"}`},
+		{http.MethodPost, "/_twin/webhooks/deliver", ""},
+		{http.MethodGet, "/v2/builds?per_page=100", ""},
+		{http.MethodGet, control.RunnersPath, ""},
+		{http.MethodGet, "/_twin/status", ""},
+	}
+	for _, s := range steps {
+		ask := func(f *fixture) string {
+			got := f.send(s.method, s.path, "Bearer "+all, s.body)
+			said := fmt.Sprintf("%d %v %s", got.status, got.header, got.raw)
+			for _, one := range bot.heard() {
+				one.header.Del("Content-Length") // the two servers' addresses may not be as long
+				said += fmt.Sprintf("\nsent %v %s", one.header, one.raw)
+			}
+			return strings.ReplaceAll(strings.ReplaceAll(said, f.url, "http://twin"), h.url, "http://twin") // what was made before the dump has the first's
+		}
+		if a, b := ask(h.fixture), ask(second); a != b || strings.HasPrefix(a, "5") {
+			t.Errorf("%s %s: the first answers\n%s\nand the second\n%s", s.method, s.path, a, b)
+		}
+	}
+	was, is := strings.Split(h.everything(), "\n"), strings.Split(second.everything(), "\n")
+	for i := range min(len(was), len(is)) {
+		if a, b := strings.ReplaceAll(was[i], h.url, "http://twin"), strings.ReplaceAll(strings.ReplaceAll(is[i], second.url, "http://twin"), h.url, "http://twin"); a != b {
+			t.Fatalf("the first has\n%s\nand the second\n%s", a, b)
+		}
+	}
+	if len(was) != len(is) {
+		t.Errorf("the first has %d rows, and the second %d", len(was), len(is))
+	}
+}
+
+// everything is all that the twin's state has.
+func (f *fixture) everything() string {
+	f.t.Helper()
+	img, err := f.twin.Image()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	state, err := engine.NewState(img, twin.Modules()...)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer state.Close() //nolint:errcheck // a test's
+	all, err := state.Dump(f.t.Context())
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return all
 }

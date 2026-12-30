@@ -97,7 +97,9 @@ func (f *fixture) again() *fixture {
 func serveTwin(tb testing.TB, cfg twin.Config) *fixture {
 	tb.Helper()
 	writes := &controltest.Writes{}
-	cfg.Rand, cfg.Around = rng.New(1), writes.Around
+	if cfg.Around = writes.Around; cfg.From == nil {
+		cfg.Rand = rng.New(1)
+	}
 	tw, err := twin.New(cfg)
 	if err != nil {
 		tb.Fatal(err)

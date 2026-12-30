@@ -129,7 +129,7 @@ func (h *Handler) tarball(r *request) (answer, error) {
 	var size int64
 	if err := h.twin.Ask(r.Context(), func(db projection.DB) (err error) {
 		size, err = blob.In(db).Stat(v.Digest)
-		return err
+		return err //nolint:wrapcheck // as below
 	}); err != nil {
 		return nil, fmt.Errorf("a tarball: %w", err)
 	}

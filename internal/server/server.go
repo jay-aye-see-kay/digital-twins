@@ -21,6 +21,7 @@
 package server
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 
@@ -173,10 +174,7 @@ func exclusive(t holder, next http.Handler, graphQL bool, count func() (int64, e
 					sayMissing(buf.Head, missing.Runs(false))
 				}
 			}
-			status := buf.Status
-			if status == 0 {
-				status = http.StatusOK
-			}
+			status := cmp.Or(buf.Status, http.StatusOK)
 			githubHeaders(buf.Head, r, status, graphQL, n)
 			if cache != nil && !faulted {
 				return cache.serve(r, buf, status)
