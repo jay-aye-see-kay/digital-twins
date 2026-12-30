@@ -41,10 +41,8 @@ type service struct {
 	logs *joblog.Links
 	// artifacts sign the links to artifacts, nil without WithArtifacts.
 	artifacts *artifact.Links
-	// assetLinks sign the links to releases' assets, and assetStore takes
-	// their uploads: nil without WithReleaseAssets.
+	// assetLinks sign the links to releases' assets, nil without WithReleaseAssets.
 	assetLinks *releaseasset.Links
-	assetStore AssetStore
 	// table says how each write treats an App: the operations table, but for
 	// this package's tests of a write that isn't open to Apps yet.
 	table optable.Table

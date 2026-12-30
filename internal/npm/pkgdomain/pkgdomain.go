@@ -66,7 +66,7 @@ const (
 	Restricted Access = "restricted"
 )
 
-// New returns the module, after orgdomain's. It finds the tarballs that writes name in
+// New returns the module, after orgdomain's. It reads the tarballs that writes name through
 // tarballs.
 func New(tarballs *Tarballs) projection.Module {
 	return projection.Module{

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
@@ -73,6 +74,9 @@ func (h Held) StepUntil(at time.Time) {
 		}
 	}
 }
+
+// Clock is the twin's clock, to read. A request's own handler reads it through Shell.Clock.
+func (h Held) Clock() *clock.Clock { return h.s.clock }
 
 // Seq is the number of the last write, 0 for none.
 func (h Held) Seq() int64 { return h.s.state.Applied() }

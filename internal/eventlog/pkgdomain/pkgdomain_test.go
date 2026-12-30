@@ -3,6 +3,7 @@ package pkgdomain_test
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -27,11 +29,7 @@ type world struct {
 // of acme, and carol, who has pub.
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	store, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := &world{t: t, log: domainstest.NewOld(t, store, nil)}
+	w := &world{t: t, log: domainstest.NewOld(t, nil)}
 	w.do("alice", orgdomain.UserCreated{Login: "alice"})
 	w.do("bob", orgdomain.UserCreated{Login: "bob"})
 	w.do("carol", orgdomain.UserCreated{Login: "carol"})
@@ -93,7 +91,7 @@ func TestPushRefusals(t *testing.T) {
 		"no owner":               {"alice", pkgtest.Image("web", "", nil), []error{eventlog.ErrInvalid}},
 		"capitals":               {"alice", pkgtest.Image("acme/Web", "", nil), []error{eventlog.ErrInvalid}},
 		"a bad tag":              {"alice", pkgtest.Image("acme/web", "a b", nil), []error{eventlog.ErrInvalid}},
-		"a layer not there":      {"alice", pkgtest.Image("acme/web", "", nil, pkgtest.Large('x')), []error{eventlog.ErrReference, blob.ErrMissing}},
+		"a layer not there":      {"alice", with(func(p *pkgdomain.ContainerManifestPushed) { p.Layers = slices.Clone(p.Layers); p.Layers[1].Data = nil }), []error{eventlog.ErrReference, blob.ErrMissing}},
 		"schema 1": {"alice", with(func(p *pkgdomain.ContainerManifestPushed) {
 			p.MediaType = "application/vnd.docker.distribution.manifest.v1+json"
 		}), []error{eventlog.ErrInvalid, pkgdomain.ErrDeclined}},
@@ -124,32 +122,30 @@ func TestPushRefusals(t *testing.T) {
 	w.do("alice", good) // none of them was the good one's fault
 }
 
-// A manifest or config too large for the event is read from the store, up to
+// A manifest or config is read from the state, up to
 // MaxDocument.
 func TestLargeDocuments(t *testing.T) {
 	t.Parallel()
-	store, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := blobtest.New(t)
 	put := func(data []byte) blob.Ref {
 		r := blob.NewRef(data)
-		if err := store.Put(r.Digest, r.Size, bytes.NewReader(data)); err != nil {
+		if err := store.Keep(r); err != nil {
 			t.Fatal(err)
 		}
+		r.Data = nil
 		return r
 	}
-	pad := bytes.Repeat([]byte(" "), blob.InlineMax)
+	pad := bytes.Repeat([]byte(" "), 64<<10)
 	config := put(append([]byte(`{"config":{"Labels":{"a":"b"}}}`), pad...))
 	manifest := func(more int) blob.Ref {
 		return put(append([]byte(`{"schemaVersion":2,"config":{"mediaType":"`+pkgdomain.DockerConfig+`","digest":"`+config.Digest.String()+`","size":65567},"layers":[]}`), bytes.Repeat(pad, more)...))
 	}
 	p := pkgdomain.ContainerManifestPushed{Package: "acme/web", MediaType: v1.MediaTypeImageManifest, Manifest: manifest(1), Layers: []blob.Ref{config}}
-	if c, err := pkgdomain.Read(p, store); err != nil || c.Labels["a"] != "b" || len(c.Names) != 1 || c.Names[0].Size != config.Size {
+	if c, err := pkgdomain.Read(p, store.Source); err != nil || c.Labels["a"] != "b" || len(c.Names) != 1 || c.Names[0].Size != config.Size {
 		t.Errorf("%+v, %v", c, err)
 	}
-	p.Manifest = manifest(pkgdomain.MaxDocument / blob.InlineMax)
-	if _, err := pkgdomain.Read(p, store); !errors.Is(err, pkgdomain.ErrDeclined) {
+	p.Manifest = manifest(pkgdomain.MaxDocument / (64 << 10))
+	if _, err := pkgdomain.Read(p, store.Source); !errors.Is(err, pkgdomain.ErrDeclined) {
 		t.Errorf("over MaxDocument: %v", err)
 	}
 }

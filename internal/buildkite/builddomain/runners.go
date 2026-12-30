@@ -129,7 +129,7 @@ func (o Outcome) failure(r JobRef, why error) JobFinished {
 		o.ExitStatus = new(1)
 	}
 	words := "The runner rule's job could not upload: " + why.Error() + "\n"
-	if o.Log != nil && o.Log.Inline() && o.Log.Size+int64(len(words)) <= blob.InlineMax {
+	if o.Log != nil && o.Log.Brought() {
 		words = string(o.Log.Data) + words
 	}
 	o.Log = new(blob.Text(words))

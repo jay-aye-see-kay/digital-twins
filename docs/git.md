@@ -12,7 +12,7 @@ flowchart LR
     body --> lock["Twin.Exclusive"]
     subgraph lock [one lock]
         auth["viewer from Basic<br/>(token as password)"] --> snap["prproj GitSnapshot<br/>(visible at the clock's now)"]
-        snap --> write["gitrepo.Write<br/>&lt;git-dir&gt;/&lt;repo id&gt;.git"]
+        snap --> write["gitrepo.Write<br/>&lt;repo id&gt;.git in a temporary directory"]
         write --> backend["git http-backend<br/>(net/http/cgi)"]
     end
     backend --> buf[buffered response] --> client
@@ -28,7 +28,7 @@ Response bodies keep GitHub's `clone_url` (`https://github.com/acme/api.git`), l
 
     git config --global url."http://127.0.0.1:8080/".insteadOf https://github.com/
 
-The binary writes the repositories to `-git-dir` (default a temporary directory removed on exit; [server](server.md#running-it)). A twin built without one (`server.New` without `WithGitDir`) answers git's endpoints 501.
+The binary writes the repositories to a temporary directory removed on exit: a cache, written again from the state as it is asked for. A twin built without one (`server.New` without `WithGitDir`) answers git's endpoints 501.
 
 ## Repositories
 
@@ -38,7 +38,7 @@ The binary writes the repositories to `-git-dir` (default a temporary directory 
 - **Refs** are rewritten whole into `packed-refs` each time, so moved and deleted branches follow the twin. `HEAD` names the default branch, which needn't exist: an empty repository clones as empty, as on GitHub.
 - **Which refs**: `refs/heads/<branch>` for every branch, and `refs/pull/<n>/head` for every pull request: the head branch's tip while it is open, else the head it was frozen at (closed, merged, or its branch deleted). GitHub advertises `refs/pull/<n>/head` for every pull request (observed 2026-11-30 on `octocat/Hello-World`, 2,281 of them). It also advertises `refs/pull/<n>/merge` for some, its test merges; the twin serves one for each open pull request whose test merge is readable now (**believed**): the commit `merge_commit_sha` and `potentialMergeCommit` name at that moment, so it is gone while `mergeable` reads null, on a conflict, a close or a merge, and moves when either side does. The test merge's objects are made again from its parents and stored identities when read (its SHA checked against the stored one), so nothing more is kept; an old test merge stays readable by SHA, as on GitHub until its gc ([capture](../tasks/backlog/capture-pull-extras.md)). Every other ref, tags too, as the refs API made it ([refs](domain-git.md#refs)).
 - **Config** makes git advertise what GitHub does where git can: `allow-tip-sha1-in-want`, `allow-reachable-sha1-in-want` and `filter` (v0), `ls-refs=unborn` and `fetch=shallow wait-for-done filter` (v2), all observed. Git's own agent string differs (`git/2.x` where GitHub sends `git/github-…`). `pack.threads = 1` makes a pack's bytes depend only on its objects.
-- **One directory per repository ID** (`<git-dir>/<id>.git`), so a name doesn't matter, and nothing in it depends on the clock or map order: two twins from one seed write the same bytes (`TestSameSeedSameRepositories`).
+- **One directory per repository ID** (`<id>.git`), so a name doesn't matter, and nothing in it depends on the clock or map order: two twins from one seed write the same bytes (`TestSameSeedSameRepositories`).
 
 What a clone holds is what the viewer may see at the clock's now, because the snapshot is a read of the projection (`prproj.Reader.GitSnapshot`). A push scheduled for later appears when the clock reaches it (`TestCloneFollowsTheClock`).
 

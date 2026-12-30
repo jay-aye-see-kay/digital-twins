@@ -4,45 +4,19 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"io/fs"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"testing/iotest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
 )
 
 // The rest of the reader is held by GitHub's tests of a publish
 // (internal/github/registry/npm/body_test.go), which take one attachment.
-
-func newStore(t *testing.T) (store *blob.Store, dir string) {
-	t.Helper()
-	dir = t.TempDir()
-	store, err := blob.New(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return store, dir
-}
-
-// stored are the files the store has, whole or not.
-func stored(t *testing.T, dir string) int {
-	t.Helper()
-	n := 0
-	if err := filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			n++
-		}
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
 
 // bundle is as much of a Sigstore bundle as has what JSON escapes, and characters
 // that JavaScript counts otherwise than UTF-8 has bytes.
@@ -79,8 +53,8 @@ func TestReadTwoAttachments(t *testing.T) {
 		"as npm sends it":       body,
 		"the attachments first": "{" + body[at:len(body)-1] + "," + body[1:at-1] + "}",
 	} {
-		store, dir := newStore(t)
-		doc, refused := npmdoc.Read(iotest.OneByteReader(strings.NewReader(text)), store, limits())
+		store := blobtest.New(t)
+		doc, refused := npmdoc.Read(iotest.OneByteReader(strings.NewReader(text)), store.Store, limits())
 		if refused != nil {
 			t.Errorf("%s: %+v", name, refused)
 			continue
@@ -111,13 +85,15 @@ func TestReadTwoAttachments(t *testing.T) {
 		if statement.Name != "web-1.0.0.sigstore" || !statement.HasData() || statement.Size != int64(len(bundle)) || *statement.Length != 83 {
 			t.Errorf("%s: the bundle is %+v", name, statement)
 		}
-		r, err := statement.Commit()
-		if err != nil || string(r.Data) != bundle {
-			t.Errorf("%s: the bundle is stored as %s, %v", name, r.Data, err)
+		if err := store.Keep(statement.Ref()); err != nil {
+			t.Fatal(err)
 		}
-		// What isn't committed goes, and what is stays.
-		if doc.Cancel(); stored(t, dir) != 1 {
-			t.Errorf("%s: %d files are left", name, stored(t, dir))
+		if got, err := store.Bytes(blob.Ref{Digest: statement.Ref().Digest, Size: statement.Size}); err != nil || string(got) != bundle {
+			t.Errorf("%s: the bundle is stored as %s, %v", name, got, err)
+		}
+		// What no write took goes, and what one did stays.
+		if doc.Cancel(); store.Count() != 1 {
+			t.Errorf("%s: %d blobs are left", name, store.Count())
 		}
 	}
 }
@@ -162,8 +138,8 @@ func TestReadRefusals(t *testing.T) {
 		"cut in the bundle":    {before, limits(), npmdoc.BodyRefusal{Reason: npmdoc.BodyCutShort}},
 		"something after":      {body + "{}", limits(), npmdoc.BodyRefusal{Reason: npmdoc.BodyTrailing}},
 	} {
-		store, dir := newStore(t)
-		doc, got := npmdoc.Read(strings.NewReader(tt.body), store, tt.limits)
+		store := blobtest.New(t)
+		doc, got := npmdoc.Read(strings.NewReader(tt.body), store.Store, tt.limits)
 		if got == nil || doc != nil {
 			t.Errorf("%s: %+v", name, doc)
 			continue
@@ -171,8 +147,8 @@ func TestReadRefusals(t *testing.T) {
 		if (got.Err != nil) != (tt.want.Reason == npmdoc.BodyShape) || got.Reason != tt.want.Reason || got.Member != tt.want.Member {
 			t.Errorf("%s: %+v, want %+v", name, *got, tt.want)
 		}
-		if n := stored(t, dir); n != 0 {
-			t.Errorf("%s: %d files left in the store", name, n)
+		if n := store.Count(); n != 0 {
+			t.Errorf("%s: %d blobs left in the store", name, n)
 		}
 	}
 }

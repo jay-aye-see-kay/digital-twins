@@ -39,7 +39,7 @@ type Limits interface {
 	// Budget is s's budget of r.
 	Budget(s ratelimit.Subject, r ratelimit.Resource) (ratelimit.Budget, error)
 	// Overview is every budget s has.
-	Overview(s ratelimit.Subject) []ratelimit.Budget
+	Overview(s ratelimit.Subject) ([]ratelimit.Budget, error)
 	// Limit is a kind of caller's limit for a resource.
 	Limit(k ratelimit.Kind, r ratelimit.Resource) (int, bool)
 	// Reported says the response shows a budget's numbers.
@@ -134,7 +134,9 @@ func (m *Meter) Spend(r ratelimit.Resource, cost int) (ratelimit.Budget, error) 
 }
 
 // Overview is every budget the caller has, for GET /rate_limit.
-func (m *Meter) Overview() []ratelimit.Budget { return m.limits.Overview(m.subject) }
+func (m *Meter) Overview() ([]ratelimit.Budget, error) {
+	return m.limits.Overview(m.subject) //nolint:wrapcheck // it says what it is
+}
 
 // Reported says the response shows the budget's numbers (GraphQL's
 // rateLimit), which depend on every request the twin has served: a read

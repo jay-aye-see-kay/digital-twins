@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
@@ -33,17 +32,14 @@ import (
 
 // Config is what a twin is made from.
 type Config struct {
-	// Clock is the simulated clock, required. Only the twin may move it after New.
+	// Clock and Rand are the engine's (engine.Config): nil goes on with From's. The keys of
+	// download links are drawn from Rand.
 	Clock *clock.Clock
-	// Rand is the seeded source, required. The keys of download links are drawn from it.
-	Rand *rng.Source
+	Rand  *rng.Source
 	// Seed is JSONL events to do at startup, or nil, and From the world to go on from
 	// (engine.Shell.Image), nil for an empty one.
 	Seed io.Reader
 	From *projection.Image
-	// Blobs is the store of logs and artifacts. Its maker closes it, after the twin.
-	// With none, an event names only what it has with it, and the API serves none.
-	Blobs *blob.Store
 	// Webhooks makes the bodies of webhooks (rest.NewWebhookBodies). Nil derives none: for a
 	// test that needs none. The command always gives one.
 	Webhooks webhook.Renderer
@@ -69,52 +65,40 @@ type Twin struct {
 	reader *orgproj.Reader
 	pipes  *pipeproj.Reader
 	builds *buildproj.Reader
-	limits *ratelimit.Limiter
-	links  links.Signer
 	hooks  *hookproj.Reader
 	outbox *webhook.Outbox
 }
 
-// Modules are the state's, which finds the logs and artifacts that writes name in blobs: the
-// one list, for the twin and the story builder.
-func Modules(blobs blob.Source) []projection.Module {
-	builds, rules := builddomain.New(blobs)
-	return []projection.Module{orgdomain.New(), pipedomain.New(), builds, rules, hookdomain.New()}
+// Modules are the state's: the one list, for the twin and the story builder.
+func Modules() []projection.Module {
+	builds, rules := builddomain.New()
+	return []projection.Module{orgdomain.New(), pipedomain.New(), builds, rules, hookdomain.New(), outbox.Module(), ratelimit.Module()}
 }
 
 // New builds a twin.
 func New(cfg Config) (*Twin, error) {
-	t := &Twin{limits: ratelimit.New(), links: links.New(cfg.Rand)}
-	var source blob.Source = blob.InlineOnly{}
-	if cfg.Blobs != nil {
-		source = cfg.Blobs
-	}
+	t := &Twin{}
 	var err error
-	if modules := Modules(source); cfg.From != nil {
-		t.state, err = projection.FromImage(cfg.From, modules...)
-	} else {
-		t.state, err = projection.New(modules...)
-	}
-	if err != nil {
+	if t.state, err = engine.NewState(cfg.From, Modules()...); err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
 	t.reader, t.pipes, t.builds, t.hooks = orgproj.NewReader(t.state), pipeproj.NewReader(t.state), buildproj.NewReader(t.state), hookproj.NewReader(t.state)
-	around := cfg.Around
+	around := []projection.Around{cfg.Around}
 	if cfg.Webhooks != nil {
 		world := webhook.World{Who: t.reader, Pipelines: t.pipes, Builds: t.builds, Hooks: t.hooks}
-		if t.outbox, err = webhook.New(world, cfg.Webhooks, outbox.Config{Clock: cfg.Clock, Timers: cfg.Timers, Allow: cfg.WebhookAllow}); err != nil {
+		if t.outbox, err = webhook.New(t.state, world, cfg.Webhooks, outbox.Config{Timers: cfg.Timers, Allow: cfg.WebhookAllow}); err != nil {
 			return nil, errors.Join(err, t.state.Close())
 		}
-		around = both(t.outbox.Around, cfg.Around)
+		around = append(around, t.outbox.Around)
 	}
 	t.Shell, t.held, err = engine.New(engine.Config{
-		Clock: cfg.Clock, Rand: cfg.Rand, State: t.state, Seed: cfg.Seed, Logger: cfg.Logger, LeaveOut: cfg.LeaveOut, Blobs: cfg.Blobs, Around: around,
+		Clock: cfg.Clock, Rand: cfg.Rand, State: t.state, Seed: cfg.Seed, Logger: cfg.Logger, LeaveOut: cfg.LeaveOut, Around: around,
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
 	if t.outbox != nil {
-		t.outbox.Loaded(t.held)
+		t.outbox.Begin(t.held)
 	}
 	return t, nil
 }
@@ -145,7 +129,7 @@ func (t *Twin) KeepDelivering(ctx context.Context) error {
 }
 
 // Limits counts requests. Only use it inside Exclusive.
-func (t *Twin) Limits() *ratelimit.Limiter { return t.limits }
+func (t *Twin) Limits() ratelimit.Limiter { return ratelimit.New(t.held) }
 
 // RunnerRules are the methods of control.RunnersPath.
 func (t *Twin) RunnerRules() map[string]http.HandlerFunc {
@@ -153,7 +137,7 @@ func (t *Twin) RunnerRules() map[string]http.HandlerFunc {
 }
 
 // Links signs the addresses of artifacts.
-func (t *Twin) Links() links.Signer { return t.links }
+func (t *Twin) Links() links.Signer { return links.New(t.Rand()) }
 
 // Writer is how an API's handler writes.
 type Writer struct{ t *Twin }
@@ -174,29 +158,4 @@ func (w Writer) Append(user string, p eventlog.Payload) (eventlog.Event, error) 
 // Judge is what Append would say now, and writes nothing.
 func (w Writer) Judge(user string, p eventlog.Payload) error {
 	return w.t.held.Judge(eventlog.Draft{Actor: user, Payload: p}) //nolint:wrapcheck // as above
-}
-
-// both has two see each write, or one if the other is nil.
-func both(one, other projection.Around) projection.Around {
-	if other == nil {
-		return one
-	}
-	return func(tx projection.Tx, ev eventlog.Event) (func() error, error) {
-		first, err := one(tx, ev)
-		if err != nil {
-			return nil, err
-		}
-		second, err := other(tx, ev)
-		return func() error {
-			for _, after := range []func() error{first, second} {
-				if after == nil {
-					continue
-				}
-				if err := after(); err != nil {
-					return err
-				}
-			}
-			return nil
-		}, err
-	}
 }

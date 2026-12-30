@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"sync"
-	"time"
 )
 
 // ErrImage means an image isn't one of this projection's: it was made by other
@@ -17,9 +16,8 @@ import (
 var ErrImage = errors.New("not an image of this projection")
 
 // Image is a whole state as it stood, to start another from (FromImage): the bytes of a
-// SQLite database, whose meta table says of which modules it is, what the last write was,
-// and where the clock stood. An image is never changed, so any number of projections can
-// be made from one.
+// SQLite database, whose meta table says of which modules it is and what the last write was.
+// An image is never changed, so any number of projections can be made from one.
 type Image struct {
 	db []byte
 	// reuse is whether the databases made from it are used again (Reusing).
@@ -83,13 +81,9 @@ func (p *Projection) schemaHash() string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// Image is the state as it is, for one that goes on from now, the clock's time. It isn't to
-// be called during a write.
-func (p *Projection) Image(ctx context.Context, now time.Time) (*Image, error) {
-	if _, err := p.db.ExecContext(ctx, `UPDATE meta SET last_at = ?`, FormatTime(now)); err != nil {
-		return nil, fmt.Errorf("%w: where the clock stands: %w", ErrDatabase, err)
-	}
-	p.last = now
+// Image is the state as it is, for another to go on from. It isn't to be called inside a
+// transaction.
+func (p *Projection) Image(ctx context.Context) (*Image, error) {
 	db, err := serialise(ctx, p.db)
 	if err != nil {
 		return nil, err

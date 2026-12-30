@@ -51,7 +51,7 @@ func (m mover) kept(t *testing.T) (writes []eventlog.Event, builds []buildproj.B
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return m.writes.After(0), builds, of
+	return m.writes.Between(0, last), builds, of
 }
 
 // TestOneJumpAndSmallSteps: builds that random things happen to over weeks, half of them run

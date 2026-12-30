@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
@@ -110,7 +111,7 @@ func TestOneWorldEachWay(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = tw.Close()
-		state, err := projection.FromImage(world, twin.Modules(nil)...)
+		state, err := engine.NewState(world, twin.Modules(nil)...)
 		if err != nil {
 			t.Fatal(err)
 		}

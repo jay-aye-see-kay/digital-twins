@@ -209,8 +209,8 @@ func TestLogsAndArtifactsThatCantBe(t *testing.T) {
 	t.Parallel()
 	invalid := eventlog.ErrInvalid
 	ref := builddomain.JobRef{Organization: "acme", Pipeline: "p", Build: 1, Job: new(0)}
-	large := strings.Repeat("a", blob.InlineMax+1)
 	text := blob.Text("hi")
+	named := blob.Content{Digest: text.Digest, Size: text.Size}
 	wrong := text
 	wrong.Digest = digest.FromString("ho")
 	file := func(change func(a *builddomain.ArtifactUploaded)) builddomain.ArtifactUploaded {
@@ -221,8 +221,8 @@ func TestLogsAndArtifactsThatCantBe(t *testing.T) {
 	sum := strings.Repeat("a", 40)
 	for _, c := range []refusal{
 		{"a log of a user's", ann, builddomain.JobLogWritten{JobRef: ref, Log: text}, eventlog.ErrNotAllowed, "agents do"},
-		{"a log too large for its event", twin, builddomain.JobLogWritten{JobRef: ref, Log: blob.Text(large)}, eventlog.ErrReference, digest.FromString(large).String()},
-		{"at the end too", twin, builddomain.JobFinished{JobRef: ref, ExitStatus: new(0), Log: new(blob.Text(large))}, eventlog.ErrReference, "/_twin/blobs"},
+		{"a log that isn't there", twin, builddomain.JobLogWritten{JobRef: ref, Log: named}, eventlog.ErrReference, text.Digest.String()},
+		{"at the end too", twin, builddomain.JobFinished{JobRef: ref, ExitStatus: new(0), Log: &named}, eventlog.ErrReference, "blob not found"},
 		{"a log that isn't its digest's", twin, builddomain.JobLogWritten{JobRef: ref, Log: wrong}, invalid, "doesn't match"},
 		{"no log", twin, builddomain.JobLogWritten{JobRef: ref}, invalid, "no log"},
 		{"a file with no name", twin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "/" }), invalid, "names a file"},
@@ -242,7 +242,7 @@ func TestLogsAndArtifactsThatCantBe(t *testing.T) {
 		{"new, of no sum", twin, file(func(a *builddomain.ArtifactUploaded) {
 			a.Content, a.State, a.Size = nil, builddomain.ArtifactNew, new(int64(3))
 		}), invalid, "sha1sum"},
-		{"a missing file", twin, file(func(a *builddomain.ArtifactUploaded) { a.Content, a.SHA1Sum = new(blob.Text(large)), sum }), eventlog.ErrReference, "blob not found"},
+		{"a missing file", twin, file(func(a *builddomain.ArtifactUploaded) { a.Content, a.SHA1Sum = &named, sum }), eventlog.ErrReference, "blob not found"},
 		{"deleted, but which", ann, builddomain.ArtifactDeleted{JobRef: ref}, invalid, "isn't said"},
 		{"deleted, and there is none", ann, builddomain.ArtifactDeleted{JobRef: ref, Artifact: new(1)}, eventlog.ErrReference, "no artifact 1"},
 		{"deleted twice", ann, builddomain.ArtifactDeleted{JobRef: ref, Artifact: new(0)}, invalid, "is deleted"},
@@ -267,7 +267,7 @@ func TestContent(t *testing.T) {
 		{blob.Text("--- a\n\x1b[31m\"é\"\x1b[0m\r\n"), `"--- a\n\u001b[31m\"é\"\u001b[0m\r\n"`},
 		{blob.Text(""), `""`},
 		{blob.Content{Ref: blob.NewRef([]byte("\xff"))}, `{"digest":"sha256:a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89","size":1,"data":"/w=="}`},
-		{blob.Text(strings.Repeat("a", blob.InlineMax+1)), fmt.Sprintf(`{"digest":%q,"size":65537}`, digest.FromString(strings.Repeat("a", blob.InlineMax+1)))},
+		{blob.Content{Digest: digest.FromString("a"), Size: 1}, fmt.Sprintf(`{"digest":%q,"size":1}`, digest.FromString("a"))},
 	} {
 		got, err := json.Marshal(c.content)
 		if err != nil || string(got) != c.want {

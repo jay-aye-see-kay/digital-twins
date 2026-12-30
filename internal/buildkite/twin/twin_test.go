@@ -16,6 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -223,7 +224,7 @@ func TestOneWorldEachWay(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = tw.Close()
-		state, err := projection.FromImage(world, twin.Modules(blob.InlineOnly{})...)
+		state, err := engine.NewState(world, twin.Modules()...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -235,7 +236,7 @@ func TestOneWorldEachWay(t *testing.T) {
 			continue
 		}
 		told := map[eventlog.Type]bool{hookdomain.TypeDeliveryAttempted: true} // which nobody but the outbox makes
-		for _, ev := range writes.After(0) {
+		for _, ev := range writes.Between(0, state.Applied()) {
 			told[ev.Type()] = true
 		}
 		if got, want := slices.Sorted(maps.Keys(told)), state.EventTypes(); !slices.Equal(got, want) {

@@ -72,48 +72,46 @@ func checkRunsNamed(db projection.DB, suite int64, name string) error {
 	return nil
 }
 
-func checkCheckRunUpdated(blobs blob.Source) func(projection.DB, eventlog.Event, prdomain.CheckRunUpdated) error {
-	return func(db projection.DB, ev eventlog.Event, p prdomain.CheckRunUpdated) error {
-		a, err := checksAccess(db, ev, p.Repo)
-		if err != nil {
-			return err
-		}
-		var app, suite int64
-		var stale time.Time // when it goes stale, as an App's run does that isn't completed
-		was := prdomain.ReportedRun{LoggedSteps: map[int]bool{}}
-		if !db.Get(`SELECT app_id, suite_id, name, status, COALESCE(job, 0), COALESCE(attempt, 0), COALESCE(stale_at, '0001-01-01T00:00:00Z') FROM check_runs WHERE id = ? AND repo_id = ?`, []any{p.Run, a.ID},
-			&app, &suite, &was.Name, &was.Status, &was.Job, &was.Attempt, projection.ScanTime(&stale)) {
-			return fmt.Errorf("%w: check run %d in %s", eventlog.ErrReference, p.Run, p.Repo)
-		}
-		if app != a.By.ID {
-			return fmt.Errorf("%w: run %d", prdomain.ErrCheckRunApp, p.Run)
-		}
-		if err := p.Valid(ev.Actor, prdomain.ByActions(ev)); err != nil {
-			return err
-		}
-		switch isJob := was.Job != 0; {
-		case !orgdomain.IsActions(ev.Actor) || isJob == (ev.Job == 0):
-		case !isJob:
-			return fmt.Errorf("%w: check run %d is no job, so no runner reports on it: the token that made it does", eventlog.ErrInvalid, p.Run)
-		default:
-			return prdomain.Unmodelled("a job's token changing check run %d, which is a job's (A53)", p.Run)
-		}
-		if prdomain.ByActions(ev) {
-			err = checkJobReport(db, ev, p, suite, &was)
-		} else if p.Runner != nil || p.Outputs != nil || len(p.Steps) > 0 || len(p.Artifacts) > 0 || p.Concurrency != "" {
-			err = fmt.Errorf("%w: only GitHub Actions' jobs have a runner, outputs and artifacts", eventlog.ErrInvalid)
-		}
-		if err != nil {
-			return err
-		}
-		if err := p.Leaves(blobs, ev.Actor, was); err != nil {
-			return err
-		}
-		if err := p.Follows(was.Status, stale, ev.At); err != nil || p.Name == nil || *p.Name == was.Name {
-			return err
-		}
-		return checkRunsNamed(db, suite, *p.Name)
+func checkCheckRunUpdated(db projection.DB, ev eventlog.Event, p prdomain.CheckRunUpdated) error {
+	a, err := checksAccess(db, ev, p.Repo)
+	if err != nil {
+		return err
 	}
+	var app, suite int64
+	var stale time.Time // when it goes stale, as an App's run does that isn't completed
+	was := prdomain.ReportedRun{LoggedSteps: map[int]bool{}}
+	if !db.Get(`SELECT app_id, suite_id, name, status, COALESCE(job, 0), COALESCE(attempt, 0), COALESCE(stale_at, '0001-01-01T00:00:00Z') FROM check_runs WHERE id = ? AND repo_id = ?`, []any{p.Run, a.ID},
+		&app, &suite, &was.Name, &was.Status, &was.Job, &was.Attempt, projection.ScanTime(&stale)) {
+		return fmt.Errorf("%w: check run %d in %s", eventlog.ErrReference, p.Run, p.Repo)
+	}
+	if app != a.By.ID {
+		return fmt.Errorf("%w: run %d", prdomain.ErrCheckRunApp, p.Run)
+	}
+	if err := p.Valid(ev.Actor, prdomain.ByActions(ev)); err != nil {
+		return err
+	}
+	switch isJob := was.Job != 0; {
+	case !orgdomain.IsActions(ev.Actor) || isJob == (ev.Job == 0):
+	case !isJob:
+		return fmt.Errorf("%w: check run %d is no job, so no runner reports on it: the token that made it does", eventlog.ErrInvalid, p.Run)
+	default:
+		return prdomain.Unmodelled("a job's token changing check run %d, which is a job's (A53)", p.Run)
+	}
+	if prdomain.ByActions(ev) {
+		err = checkJobReport(db, ev, p, suite, &was)
+	} else if p.Runner != nil || p.Outputs != nil || len(p.Steps) > 0 || len(p.Artifacts) > 0 || p.Concurrency != "" {
+		err = fmt.Errorf("%w: only GitHub Actions' jobs have a runner, outputs and artifacts", eventlog.ErrInvalid)
+	}
+	if err != nil {
+		return err
+	}
+	if err := p.Leaves(blob.In(db), ev.Actor, was); err != nil {
+		return err
+	}
+	if err := p.Follows(was.Status, stale, ev.At); err != nil || p.Name == nil || *p.Name == was.Name {
+		return err
+	}
+	return checkRunsNamed(db, suite, *p.Name)
 }
 
 // checkJobReport refuses what a job's runner can't say of it now, and reads what it said before.

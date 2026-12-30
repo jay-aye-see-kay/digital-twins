@@ -5,13 +5,10 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,7 +17,6 @@ import (
 
 	"github.com/opencontainers/go-digest"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
@@ -60,11 +56,9 @@ func saysMissing(name string) string {
 // more. Every user has a token "<login>-packages", which may read packages, and
 // "<login>-publishes", which may publish them too.
 type registryOf struct {
-	t     *testing.T
-	twin  *twintest.Twin
-	blobs *blob.Store
-	dir   string // the blobs'
-	srv   *httptest.Server
+	t    *testing.T
+	twin *twintest.Twin
+	srv  *httptest.Server
 }
 
 func start() time.Time { return time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC) }
@@ -79,15 +73,14 @@ func newRegistry(t *testing.T) *registryOf {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, dir := newStore(t)
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store})
+	tw, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1)}, seed)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &registryOf{t: t, twin: tw, blobs: store, dir: dir, srv: httptest.NewServer(npm.New(tw.Twin, ""))}
+	f := &registryOf{t: t, twin: tw, srv: httptest.NewServer(npm.New(tw.Twin, ""))}
 	t.Cleanup(func() {
 		f.srv.Close()
-		if err := errors.Join(tw.Close(), store.Close()); err != nil {
+		if err := tw.Close(); err != nil {
 			t.Error(err)
 		}
 	})
@@ -581,11 +574,13 @@ func TestATarballOutlivesItsPackage(t *testing.T) {
 	big = big[:start] + base64.StdEncoding.EncodeToString(tarball) + big[start+strings.Index(big[start:], `"`):]
 	big = strings.NewReplacer(old.Dist().Integrity, h.Dist().Integrity, old.Dist().Shasum, h.Dist().Shasum,
 		`"length":`+strconv.FormatInt(small.Tarball.Size, 10), `"length":`+strconv.Itoa(len(tarball))).Replace(big)
-	p, err := npm.ReadPublish(strings.NewReader(big), f.blobs, named(t, "@acme/big"))
+	p, err := npm.ReadPublish(strings.NewReader(big), f.twin.Blobs(), named(t, "@acme/big"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.do(world.Owner, p.Event())
+	if _, _, err := f.twin.Do(eventlog.Draft{Actor: world.Owner, Payload: p.Event()}); err != nil {
+		t.Fatal(err)
+	}
 
 	location := f.get(f.packument("@acme/big", "owen-packages").Versions["1.0.0"].Dist.Tarball, "owen-packages").header.Get("Location")
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, location, nil)
@@ -604,10 +599,6 @@ func TestATarballOutlivesItsPackage(t *testing.T) {
 	f.do(world.Owner, pkgdomain.PackageDeleted{Kind: pkgdomain.NPM, Package: "@acme/big"})
 	if a := f.get("/@acme%2fbig", "owen-packages"); a.status != http.StatusNotFound || a.body != saysMissing("big") {
 		t.Errorf("an install that begins now: %s", a)
-	}
-	d := p.Event().Tarball.Digest
-	if err := os.Remove(filepath.Join(f.dir, "sha256", d.Encoded()[:2], d.Encoded())); err != nil {
-		t.Fatal(err)
 	}
 	rest, err := io.ReadAll(res.Body)
 	if err != nil || !bytes.Equal(append(got, rest...), tarball) {

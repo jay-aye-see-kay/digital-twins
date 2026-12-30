@@ -223,13 +223,5 @@ func (h *handler) ticketed(r *http.Request) (origin.Answer, error) {
 	if !h.tickets.Good(d, r.URL.Query().Get("ticket")) {
 		return failure(http.StatusForbidden, "the ticket isn't this tarball's"), nil // (twin)
 	}
-	store, err := h.twin.Blobs()
-	if err != nil {
-		return nil, fmt.Errorf("stream %s: %w", d, err)
-	}
-	answer, err := origin.Blob(store, d, http.Header{"Content-Type": {"application/octet-stream"}}) // believed
-	if err != nil {
-		return nil, fmt.Errorf("stream %s: %w", d, err)
-	}
-	return answer, nil
+	return h.origin.Blob(h.twin.Blobs(), d, http.Header{"Content-Type": {"application/octet-stream"}}), nil // believed
 }

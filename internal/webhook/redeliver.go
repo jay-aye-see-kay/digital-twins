@@ -2,6 +2,7 @@ package webhook
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -159,10 +160,9 @@ func (o *Outbox) redeliver(ctx context.Context, ev eventlog.Event, a Asking) ([]
 	}
 	about := d.Details
 	about.RedeliveryOf = d.ID
-	in, err := o.disorder(ctx)
+	raw, err := json.Marshal(about)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrRule, err)
 	}
-	again := outbox.Call{URL: d.URL, InsecureSSL: d.InsecureSSL, Headers: d.Headers, Body: d.Body, Due: ev.At, About: about}
-	return []outbox.Call{o.disturb(again, in)}, nil
+	return o.disturbed(ctx, []outbox.Call{{URL: d.URL, InsecureSSL: d.InsecureSSL, Headers: d.Headers, Body: d.Body, Due: ev.At, To: d.To, About: raw}})
 }

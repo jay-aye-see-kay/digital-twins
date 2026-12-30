@@ -17,7 +17,7 @@ func TestMergePullRequestKindsRefused(t *testing.T) {
 	t.Parallel()
 	f := mergeWorld(t)
 	id := mergeNodeID(f, 1)
-	limits := ratelimit.New(ratelimit.Raised(1 << 30)...).On(f.tw.Clock())
+	limits := ratelimit.New(ratelimit.Raised(1<<30)...).On(f.tw, f.tw.Clock())
 	for _, c := range []struct {
 		kind error
 		want string

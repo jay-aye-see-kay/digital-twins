@@ -223,6 +223,8 @@ type noCalls struct{}
 
 func (noCalls) Owes(eventlog.Event) (func() ([]outbox.Call, error), error) { return nil, nil } //nolint:nilnil // nobody is owed anything
 func (noCalls) Attempt(call int64, _ outbox.Outcome) outbox.Attempt        { return phoned{Call: call} }
+func (noCalls) Stamp(outbox.Call, time.Time) []outbox.Header               { return nil }
+func (noCalls) Swaps(_, _ outbox.Call) bool                                { return false }
 
 type workshop struct {
 	caller
@@ -236,24 +238,18 @@ type workshop struct {
 func newWorkshop(t *testing.T, clk *clock.Clock, from *projection.Image) *workshop {
 	t.Helper()
 	w := &workshop{}
-	var err error
-	if w.box, err = outbox.New(noCalls{}, outbox.Config{Clock: clk, Timeout: time.Minute}); err != nil {
-		t.Fatal(err)
-	}
-	var state *projection.Projection
-	if modules := []projection.Module{repairs(), runners.Module(checkFix)}; from == nil {
-		state, err = projection.New(modules...)
-	} else {
-		state, err = projection.FromImage(from, modules...)
-	}
+	state, err := engine.NewState(from, repairs(), runners.Module(checkFix), outbox.Module())
 	if err != nil {
 		t.Fatal(err)
 	}
-	var held engine.Held
-	if w.Shell, held, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(7), State: state, Around: w.writes.Around}); err != nil {
+	if w.box, err = outbox.New(state, noCalls{}, outbox.Config{Timeout: time.Minute}); err != nil {
 		t.Fatal(err)
 	}
-	w.box.Loaded(held)
+	var held engine.Held
+	if w.Shell, held, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(7), State: state, Around: []projection.Around{w.writes.Around}}); err != nil {
+		t.Fatal(err)
+	}
+	w.box.Begin(held)
 	t.Cleanup(func() {
 		if err := w.Close(); err != nil {
 			t.Error(err)
@@ -305,6 +301,16 @@ func manualWorkshop(t *testing.T) *workshop {
 	return newWorkshop(t, manualAt(t, start()), nil)
 }
 
+// last is the number of the last write.
+func (w *workshop) last() int64 {
+	w.t.Helper()
+	s, err := w.Status()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return s.Seq
+}
+
 func (w *workshop) post(typ, payload string) {
 	w.t.Helper()
 	w.want(200, ``, "POST", "/_twin/events", fmt.Sprintf(`{"actor":"owner","type":%q,"payload":%s}`, typ, payload))
@@ -325,7 +331,7 @@ func (w *workshop) advance(by string) {
 func (w *workshop) story() []string {
 	w.t.Helper()
 	w.want(200, ``, "GET", "/_twin/status", "") // makes what is due
-	evs := w.writes.After(0)
+	evs := w.writes.Between(0, w.last())
 	out := make([]string, 0, len(evs))
 	for _, ev := range evs {
 		var what string
@@ -436,7 +442,7 @@ func TestRunnerRuleOnAWallClock(t *testing.T) {
 		askFront(w)
 		time.Sleep(35*time.Second + 500*time.Millisecond) //nolint:forbidigo // the bubble's
 		synctest.Wait()
-		if got := w.writes.After(2); len(got) != 2 {
+		if got := w.writes.Between(2, w.last()); len(got) != 2 {
 			t.Errorf("made by itself: %v", got)
 		}
 		sees(w, "fixed")
@@ -518,7 +524,7 @@ func TestRunnerRuleThatMatchesNothing(t *testing.T) {
 		for _, r := range rules {
 			w.want(200, strings.Trim(r, "{}")+`,"matched":0,"fired":0}`, "GET", control.RunnersPath, "")
 		}
-		evs := w.writes.After(int64(len(rules)))
+		evs := w.writes.Between(int64(len(rules)), w.last())
 		for i := range evs {
 			evs[i].Seq -= int64(len(rules))
 		}

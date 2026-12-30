@@ -110,7 +110,7 @@ Or they are played by posting what an agent would report ([the events](#builds-a
 
     curl -X POST http://127.0.0.1:8081/_twin/events -d '{"actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"api","build":1,"job":0,"exit_status":0,"log":"--- Tests\nok\n"}}'
 
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `-addr` (default `127.0.0.1:8081`, so that both can run), `-seed-file`, `-clock` (default `wall`, [the real time](#rate-limits)), `-clock-start`, `-clock-step`, `-api-url`, `-blob-dir`, `-webhook-allow` and `-version`. `/_twin` is [the engine's](server.md#the-engine): status, events and the clock. One endpoint is this twin's own, `/_twin/limits` ([below](#rate-limits)). What a log or an artifact has over 64 KiB is in the engine's [blob store](packages.md#the-blob-store), and `/_twin/blobs` puts it there. [Webhooks](#webhooks) are sent, listed and waited for at `/_twin/webhooks`. There are no fault rules or consistency settings yet, and their endpoints are a 404.
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `-addr` (default `127.0.0.1:8081`, so that both can run), `-seed-file`, `-clock` (default `wall`, [the real time](#rate-limits)), `-clock-start`, `-clock-step`, `-api-url`, `-webhook-allow` and `-version`. `/_twin` is [the engine's](server.md#the-engine): status, events and the clock. One endpoint is this twin's own, `/_twin/limits` ([below](#rate-limits)). The bytes of logs and artifacts are in the engine's [blob store](packages.md#the-blob-store). [Webhooks](#webhooks) are sent, listed and waited for at `/_twin/webhooks`. There are no fault rules or consistency settings yet, and their endpoints are a 404.
 
 | Package | Has |
 | --- | --- |
@@ -395,7 +395,7 @@ flowchart LR
 | `artifact_uploaded` | `job`, `path`, `mime_type`, `content`, or `state`, `file_size` and `sha1sum` | By a job that runs. [Below](#artifacts) |
 | `artifact_deleted` | `job`, `artifact` | By an administrator. The artifact is its number among the job's, from 0 (twin) |
 
-**A `log` and a `content`** are the text itself, or `{"digest", "size", "data"}` as [any blob](packages.md#the-blob-store) is told. It is written as a text if it is UTF-8 and at most 64 KiB, so a seed can be written and read by hand. Anything larger is put at `/_twin/blobs/{digest}` first, and named: an event whose bytes aren't there is refused, naming them, in a seed too.
+**A `log` and a `content`** are the text itself, or `{"digest", "size", "data"}` as [any blob](packages.md#the-blob-store) is told. It is written as a text if it is UTF-8, so a seed can be written and read by hand. One with a digest alone names a blob that is there: an event whose bytes aren't is refused, naming them.
 
 #### Agents
 
@@ -432,7 +432,7 @@ Kept as the bytes it was told, in the pieces it was told in, and nothing is adde
 - **A job that hasn't started, or wrote nothing**, has an empty log: `""`, 0 and no times (believed, K43). One that runs has what was told so far.
 - **`HEAD`** has the size of the stored bytes and `Accept-Ranges`, whatever the form [B3].
 - **A tail** is `Accept: text/plain` with `Range: bytes=-N`: a 206, all of it if `N` is more, however large (believed). Another form of range, or no such `Accept`, is a 400, on `log.txt` too, and an empty log a 416 [B3]. Their words are the twin's.
-- **Sent without holding the twin**, and never whole in memory: the request finds the pieces under the lock, and they are read and written after it. A piece never changes, so a log that grows meanwhile is sent as it was. One that can't be read to its end cuts the connection off, so nobody takes it for whole.
+- **Sent without holding the twin**, and never whole in memory: the request finds the pieces under the lock, and they are read a chunk at a time after it. A piece never changes, so a log that grows meanwhile is sent as it was. One that can't be read to its end cuts the connection off, so nobody takes it for whole.
 - **The build in a log's address** can be its ID as well as its number, as [`bk build download`](#buildkites-own-clients) asks so (believed, K70). In any other address it is the number alone: the pages of builds and of artifacts say that theirs require it [B2] [B46].
 - **Over 1,024 MiB** Buildkite cancels the job [B6], which the twin refuses by name.
 - **A wait's and a block's job** has no log, artifacts or environment: a 501, as no page says. Deleting a log isn't served: no page says what is there then.
@@ -476,7 +476,7 @@ curl localhost:8081/_twin/runners -d '{"run_for": 60, "outcome": {"exit_status":
 | Field |  |
 | --- | --- |
 | `exit_status`, `signal`, `signal_reason` | As [`job_finished`](#builds-and-jobs) has them. The first has to be said |
-| `log` | The whole log, told as the job ends: a text, or `{"digest", "size"}` of [one over 64 KiB](#agents-logs-and-artifacts), which is put in the blob store before the rule is scripted. A job that runs has an empty one |
+| `log` | The whole log, told as the job ends: a text, or `{"digest", "size"}` of [one that is there](#agents-logs-and-artifacts). A job that runs has an empty one |
 | `uploads` | Steps that it adds, in this order, each a `definition` and maybe `replace`, as [`steps_uploaded`](#uploads-of-steps) has them |
 | `artifacts` | Files that it leaves, each a `path`, a `mime_type`, a `content` and, for one named by digest, a `sha1sum`. Then comes its end |
 

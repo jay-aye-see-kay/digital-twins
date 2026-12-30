@@ -159,7 +159,7 @@ func (p ReleaseAssetUploaded) check(d *Domain, ev eventlog.Event) error {
 	}
 	switch err := d.blobs.Check(p.File); {
 	case errors.Is(err, blob.ErrMissing):
-		return fmt.Errorf("%w: the asset %q: %w. One of more than %d bytes is put at /_twin/blobs/{digest} first", eventlog.ErrReference, p.Name, err, blob.InlineMax)
+		return fmt.Errorf("%w: the asset %q: %w", eventlog.ErrReference, p.Name, err)
 	case err != nil:
 		return fmt.Errorf("%w: %w: %q: %w", eventlog.ErrInvalid, ErrReleaseAsset, p.Name, err)
 	}

@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -99,7 +98,7 @@ func (a *actionsLog) held() map[string]string {
 			if j.Next == nil {
 				continue
 			}
-			if why := prproj.RuleHeld(blob.InlineOnly{})(db, *j.Next); why != "" {
+			if why := prproj.RuleHeld(db, *j.Next); why != "" {
 				out[j.Names[0]] = why
 			}
 		}
@@ -348,7 +347,7 @@ func TestRulesAreRefused(t *testing.T) {
 		`{"conclusion":"failure","steps":[{"name":"a"}]}`:                                                                                    "none of its steps does",
 		`{"conclusion":"success","log":"a","steps":[{"name":"a","log":"b"}]}`:                                                                "told whole and by its steps",
 		`{"conclusion":"success","steps":[{"name":"a","log":"b"},{"name":"b"}]}`:                                                             `step 2, \"b\", has none`,
-		`{"conclusion":"success","log":{"digest":"sha256:` + strings.Repeat("a", 64) + `","size":70000}}`:                                    "/_twin/blobs/",
+		`{"conclusion":"success","log":{"digest":"sha256:` + strings.Repeat("a", 64) + `","size":70000}}`:                                    "blob not found",
 		`{"conclusion":"success","outputs":{"a":"1","A":"2"}}`:                                                                               "differ only in their case",
 		`{"conclusion":"success","output":{"title":"a"}}`:                                                                                    "needs a summary",
 		`{"conclusion":"success","output":{"summary":"","annotations":[{"path":"a","start_line":1,"end_line":1,"annotation_level":"bad"}]}}`: "annotation",

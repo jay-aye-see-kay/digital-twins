@@ -64,7 +64,7 @@ func (s *service) logsRepo(ctx context.Context, x *exchange, v auth.Viewer, owne
 	case v == "":
 		return r, x.needRepoAdmin()
 	case s.logs == nil:
-		return r, x.notImplemented("logs, by a twin that was made without a blob store")
+		return r, x.notImplemented("logs, by a twin that was made without links to them")
 	}
 	return r, nil
 }

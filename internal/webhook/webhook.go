@@ -2,9 +2,9 @@
 // repository's or an organisation's own, is owed from the event log (docs/webhooks.md).
 //
 // A delivery is an effect, so it isn't an event. The Outbox works each one out
-// in the tick of the event that causes it, payload included, and keeps it
-// frozen: a pure function of the log, the origin the payloads' URLs have, and
-// where the load of the log ended. What the consumer answered comes from outside, so
+// in the transaction of the event that causes it, payload included, and has it as a row,
+// frozen: a pure function of the writes, the origin the payloads' URLs have, and
+// where the load of a seed ended. What the consumer answered comes from outside, so
 // that is an event (internal/eventlog/hookdomain).
 //
 // How a delivery is kept, sent, recorded and waited for is any twin's
@@ -129,9 +129,10 @@ const (
 // HookConfig is the webhook's configuration as it was when a delivery was derived,
 // without its secret, which has signed the delivery already.
 type HookConfig struct {
-	ID               int64
-	URL, ContentType string
-	InsecureSSL      bool
+	ID          int64  `json:"id"`
+	URL         string `json:"url"`
+	ContentType string `json:"content_type"`
+	InsecureSSL bool   `json:"insecure_ssl"`
 }
 
 // Header is one header of a delivery's request.
@@ -140,23 +141,25 @@ type Header = outbox.Header
 // Details are what GitHub knows a delivery by.
 type Details struct {
 	// GUID is X-GitHub-Delivery, the same for every webhook the event goes to.
-	GUID string
+	GUID string `json:"guid"`
 	// App and AppSlug are the App it goes to, and HookRepo or HookOrg the
 	// repository or organisation whose own webhook it goes to: one of the three, 0
 	// and empty for those it isn't.
-	App               int64
-	AppSlug           string
-	HookRepo, HookOrg int64
+	App      int64  `json:"app"`
+	AppSlug  string `json:"app_slug"`
+	HookRepo int64  `json:"hook_repo"`
+	HookOrg  int64  `json:"hook_org"`
 	// Installation is the installation it goes through (0 for ping and for a
 	// repository's or an organisation's own webhook) and Repo the repository it is about (0 for none).
-	Installation int64
-	Repo         int64
+	Installation int64 `json:"installation"`
+	Repo         int64 `json:"repo"`
 	// Event and Action name it; Action is empty for an event without one.
-	Event, Action string
-	Hook          HookConfig
+	Event  string     `json:"event"`
+	Action string     `json:"action"`
+	Hook   HookConfig `json:"hook"`
 	// RedeliveryOf is the ID of the delivery this one sends again, 0 for one that
 	// isn't a redelivery. Its Seq is then the sequence of the asking.
-	RedeliveryOf int64
+	RedeliveryOf int64 `json:"redelivery_of"`
 }
 
 // Delivery is one webhook event for one webhook, frozen when it was caused: a call
@@ -209,12 +212,6 @@ func (d Delivery) Class() string {
 	return ClassNotServed
 }
 
-// Sent is the delivery's Body, which it may not have by itself (outbox.Complete).
-func (d Delivery) Sent() ([]byte, error) {
-	err := outbox.Complete(&d.Call)
-	return d.Body, err //nolint:wrapcheck // it says which delivery
-}
-
 // DeliveryOf is the delivery that a call of the twin's outbox is.
 func DeliveryOf(c outbox.Call) Delivery {
 	d := Delivery{Call: c, Details: detailsOf(c)}
@@ -226,8 +223,10 @@ func DeliveryOf(c outbox.Call) Delivery {
 	return d
 }
 
-func detailsOf(c outbox.Call) Details {
-	d, _ := c.About.(Details) // every one the rules owe has them
+func detailsOf(c outbox.Call) (d Details) {
+	if err := json.Unmarshal(c.About, &d); err != nil {
+		panic(fmt.Errorf("%w: what delivery %d is about: %w", ErrRule, c.ID, err)) // every one the rules owe has them (call)
+	}
 	return d
 }
 

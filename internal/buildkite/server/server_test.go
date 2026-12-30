@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/restdesc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
@@ -67,7 +67,7 @@ func serve(t *testing.T, w *story.World, clk *clock.Clock) *fixture {
 // load is serve of a seed as it is written.
 func load(t *testing.T, seed []byte, clk *clock.Clock) *fixture {
 	t.Helper()
-	return loadConfig(t, twin.Config{Clock: clk, Seed: bytes.NewReader(seed), Blobs: store(t)})
+	return loadConfig(t, twin.Config{Clock: clk, Seed: bytes.NewReader(seed)})
 }
 
 // seq is the number of the last write, once what is due by now is made.
@@ -80,14 +80,10 @@ func (f *fixture) seq() int64 {
 	return s.Seq
 }
 
-func store(tb testing.TB) *blob.Store {
-	tb.Helper()
-	s, err := blob.New(tb.TempDir())
-	if err != nil {
-		tb.Fatal(err)
-	}
-	tb.Cleanup(func() { _ = s.Close() })
-	return s
+// wrote are the writes above a number.
+func (f *fixture) wrote(after int64) []eventlog.Event {
+	f.t.Helper()
+	return f.writes.Between(after, f.seq())
 }
 
 // loadConfig is a twin of a config, whose webhooks have the server's address.
@@ -97,7 +93,9 @@ func loadConfig(t *testing.T, cfg twin.Config) *fixture {
 	url := "http://" + srv.Listener.Addr().String()
 	writes := &controltest.Writes{}
 	cfg.Webhooks, cfg.Around = rest.NewWebhookBodies(url), writes.Around
-	cfg.Rand = rng.New(1)
+	if cfg.From == nil {
+		cfg.Rand = rng.New(1)
+	}
 	tw, err := twin.New(cfg)
 	if err != nil {
 		srv.Close()

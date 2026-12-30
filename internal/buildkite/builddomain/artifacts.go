@@ -91,7 +91,7 @@ var sha1Pattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // Sum is the file's SHA-1, and Bytes how large it is.
 func (p ArtifactUploaded) Sum() string {
-	if p.SHA1Sum == "" && p.Content != nil && p.Content.Inline() {
+	if p.SHA1Sum == "" && p.Content != nil && p.Content.Brought() {
 		sum := sha1.Sum(p.Content.Data) //nolint:gosec // G401: as above
 		return hex.EncodeToString(sum[:])
 	}

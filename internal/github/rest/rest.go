@@ -15,7 +15,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"net/http"
 	"strconv"
 	"strings"
@@ -62,7 +61,7 @@ type Clock interface {
 // choices (GET /zen's phrase). A twin's records each draw in the request's
 // read trace (twin.Draws).
 type Random interface {
-	IntN(n int) int
+	IntN(n int) (int, error)
 	// Token is the string of a new installation token, which none has or had.
 	Token(ctx context.Context) (string, error)
 	// Seed is 32 bytes for a name, of the twin's seed and the name alone: the same
@@ -86,14 +85,13 @@ type Writer interface {
 // repository's or an organisation's own, oldest first, whatever their state. ok is
 // false for a twin that derives none.
 type Deliveries interface {
-	Of(hook int64) (of []webhook.Delivery, ok bool)
+	Of(hook int64) (of []webhook.Delivery, ok bool, err error)
 }
 
-// Feed is the twin's events feed (twin.Feed), which the projection doesn't hold:
-// the items a read may have now, whoever makes it, newest first. ok is false for
-// a twin that derives none.
+// Feed is the twin's events feed (feed.Feed).
 type Feed interface {
-	Seen() (items []feed.Item, ok bool)
+	Seen(ctx context.Context, of feed.Of, before int64) ([]feed.Item, error)
+	Body(ctx context.Context, id int64, version string) (json.RawMessage, error)
 }
 
 // Option is what a handler may be given besides what every one needs.
@@ -112,24 +110,15 @@ func WithPackages(r *pkgproj.Reader) Option { return func(s *service) { s.packag
 func WithFeed(f Feed) Option { return func(s *service) { s.feed = f } }
 
 // WithLogs gives links to the logs of GitHub Actions' jobs, which whoever serves the API
-// serves. Without it those operations are not implemented, as for a twin that has no
-// blob store.
+// serves. Without it those operations are not implemented.
 func WithLogs(l joblog.Links) Option { return func(s *service) { s.logs = &l } }
 
 // WithArtifacts gives links to the artifacts of workflow runs, as WithLogs does to logs.
 func WithArtifacts(l artifact.Links) Option { return func(s *service) { s.artifacts = &l } }
 
-// AssetStore is where an uploaded release asset's bytes are offered: kept if
-// the upload's event is recorded, and never there if it is refused
-// (blob.Store.Offer).
-type AssetStore interface {
-	Offer(data []byte) (r blob.Ref, withdraw func())
-}
-
-// WithReleaseAssets takes uploads of releases' assets into a store, and gives
-// links to download them, as WithLogs does to logs.
-func WithReleaseAssets(l releaseasset.Links, store AssetStore) Option {
-	return func(s *service) { s.assetLinks, s.assetStore = &l, store }
+// WithReleaseAssets gives links to download releases' assets, as WithLogs does to logs.
+func WithReleaseAssets(l releaseasset.Links) Option {
+	return func(s *service) { s.assetLinks = &l }
 }
 
 // Handler is the REST API as an http.Handler.

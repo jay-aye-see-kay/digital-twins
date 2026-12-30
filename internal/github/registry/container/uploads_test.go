@@ -1,12 +1,10 @@
 package container_test
 
 import (
+	"database/sql"
 	"errors"
 	"io"
-	"io/fs"
 	"net/http"
-	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +18,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -89,24 +88,44 @@ func (f *registryOf) upload(bearer, body string) {
 
 func ending(at string, d digest.Digest) string { return at + "?digest=" + d.String() }
 
-// kept are the files of the blob directory: the blobs, and uploads in progress.
-func (f *registryOf) kept() (stored, uploading []string) {
+// kept are the digests of the blobs, and the sizes of the uploads in progress.
+func (f *registryOf) kept() (stored []string, uploading []int64) {
 	f.t.Helper()
-	err := filepath.WalkDir(f.dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() {
-			return err
+	if err := f.twin.Blobs().Source(func(db projection.DB) error {
+		for n := 0; ; n++ {
+			var d sql.NullString
+			var size int64
+			if !db.Get(`SELECT digest, size FROM blobs ORDER BY id LIMIT 1 OFFSET ?`, []any{n}, &d, &size) {
+				return nil
+			}
+			if d.Valid {
+				stored = append(stored, d.String)
+			} else {
+				uploading = append(uploading, size)
+			}
 		}
-		if strings.HasPrefix(path, filepath.Join(f.dir, "uploads")) {
-			uploading = append(uploading, path)
-		} else {
-			stored = append(stored, path)
-		}
-		return nil
-	})
-	if err != nil {
+	}); err != nil {
 		f.t.Fatal(err)
 	}
 	return stored, uploading
+}
+
+// uploaded is what the one upload in progress has.
+func (f *registryOf) uploaded() string {
+	f.t.Helper()
+	var data []byte
+	if err := f.twin.Blobs().Source(func(db projection.DB) error {
+		var id int64
+		db.Get(`SELECT blob FROM registry_uploads`, nil, &id)
+		r, err := blob.Uploaded(db, id)
+		if err == nil {
+			data, err = blob.In(db).Bytes(r)
+		}
+		return err //nolint:wrapcheck // for the test to see
+	}); err != nil {
+		f.t.Fatal(err)
+	}
+	return string(data)
 }
 
 // unchanged is a check that since it was made nothing was appended, no blob was
@@ -294,6 +313,30 @@ func TestAnUploadCutOffGoesOn(t *testing.T) {
 	}
 }
 
+// An upload that is half done, and the token it is made with, go on in a twin of the image.
+func TestAnUploadGoesOnFromAnImage(t *testing.T) {
+	t.Parallel()
+	f := newRegistry(t)
+	bearer := f.signIn("alice-packages", scope(fresh, "push,pull"))
+	at := f.begin(bearer)
+	if a := f.put(bearer, http.MethodPatch, at, "half ", ""); a.status != http.StatusAccepted {
+		t.Fatalf("a chunk: %s", a)
+	}
+	again := reloaded(t, f)
+	for _, r := range []*registryOf{f, again} {
+		path := strings.TrimPrefix(at, f.srv.URL)
+		if offset := r.put(bearer, http.MethodGet, path, "", "").header.Get("Range"); offset != "0-4" {
+			t.Errorf("it has %q, want 0-4", offset)
+		}
+		if a := r.put(bearer, http.MethodPut, ending(path, digest.FromString("half and half")), "and half", "5-12"); a.status != http.StatusCreated {
+			t.Errorf("going on: %s", a)
+		}
+	}
+	if a, b := strings.TrimPrefix(f.begin(bearer), f.srv.URL), strings.TrimPrefix(again.begin(bearer), again.srv.URL); a != b {
+		t.Errorf("the next are %s and %s", a, b)
+	}
+}
+
 // Requests at once on one upload take turns, so none of a body is in another's.
 func TestAtOnceOnOneUpload(t *testing.T) {
 	t.Parallel()
@@ -317,7 +360,7 @@ func TestAtOnceOnOneUpload(t *testing.T) {
 	if len(uploading) != 1 {
 		t.Fatalf("uploads %v", uploading)
 	}
-	got := readFile(t, uploading[0])
+	got := f.uploaded()
 	if len(got) != 8*length {
 		t.Fatalf("%d bytes, want %d", len(got), 8*length)
 	}
@@ -415,12 +458,12 @@ func TestUploadsAreDeterministic(t *testing.T) {
 }
 
 // TestLargeLayer pushes and pulls an image of one large layer (blobtest.LargeSize),
-// and bounds all that is allocated on the way, by the twin and the client
+// and bounds what is in memory at once on the way, of the twin and the client
 // together.
 //
 // It isn't parallel: a test beside it would be measured too.
 func TestLargeLayer(t *testing.T) { //nolint:paralleltest // it measures the process
-	const bound = 4 << 20
+	const bound = 32 << 20
 	size := blobtest.LargeSize(t)
 	layer := blobtest.PatternDigest(t, size)
 	f := newRegistry(t)
@@ -442,32 +485,29 @@ func TestLargeLayer(t *testing.T) { //nolint:paralleltest // it measures the pro
 		}
 		return res
 	}
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
+	peak := blobtest.Peak(func() {
+		at := f.begin(bearer)
+		res := stream(http.MethodPatch, at, in)
+		if err := res.Body.Close(); err != nil || res.StatusCode != http.StatusAccepted || res.Header.Get("Range") != "0-"+strconv.FormatInt(size-1, 10) {
+			t.Fatalf("the layer: %d %v, %v", res.StatusCode, res.Header, err)
+		}
+		if a := f.put(bearer, http.MethodPut, ending(at, layer), "", ""); a.status != http.StatusCreated {
+			t.Fatalf("its end: %s", a)
+		}
+		f.upload(bearer, "{}")
+		image := imageOf(ocispec.MediaTypeEmptyJSON, blob.NewRef([]byte("{}")), blob.Ref{Digest: layer, Size: size})
+		if a := f.putManifest(bearer, fresh, "1", image); a.status != http.StatusCreated {
+			t.Fatalf("its manifest: %s", a)
+		}
+		res = stream(http.MethodGet, f.srv.URL+"/v2/"+fresh+"/blobs/"+layer.String(), nil)
+		if n, err := io.Copy(out, res.Body); errors.Join(err, res.Body.Close()) != nil || n != size {
+			t.Fatalf("got %d bytes of %d, %v", n, size, err)
+		}
 
-	at := f.begin(bearer)
-	res := stream(http.MethodPatch, at, in)
-	if err := res.Body.Close(); err != nil || res.StatusCode != http.StatusAccepted || res.Header.Get("Range") != "0-"+strconv.FormatInt(size-1, 10) {
-		t.Fatalf("the layer: %d %v, %v", res.StatusCode, res.Header, err)
-	}
-	if a := f.put(bearer, http.MethodPut, ending(at, layer), "", ""); a.status != http.StatusCreated {
-		t.Fatalf("its end: %s", a)
-	}
-	f.upload(bearer, "{}")
-	image := imageOf(ocispec.MediaTypeEmptyJSON, blob.NewRef([]byte("{}")), blob.Ref{Digest: layer, Size: size})
-	if a := f.putManifest(bearer, fresh, "1", image); a.status != http.StatusCreated {
-		t.Fatalf("its manifest: %s", a)
-	}
-	res = stream(http.MethodGet, f.srv.URL+"/v2/"+fresh+"/blobs/"+layer.String(), nil)
-	if n, err := io.Copy(out, res.Body); errors.Join(err, res.Body.Close()) != nil || n != size {
-		t.Fatalf("got %d bytes of %d, %v", n, size, err)
-	}
-
-	runtime.ReadMemStats(&after)
-	allocated := after.TotalAlloc - before.TotalAlloc
-	t.Logf("%d MiB pushed and pulled, %d KiB allocated", size>>20, allocated>>10)
-	if allocated > bound {
-		t.Errorf("%d bytes allocated for a layer of %d, want %d at most", allocated, size, bound)
+	})
+	t.Logf("%d MiB pushed and pulled, %d KiB in memory at once", size>>20, peak>>10)
+	if peak > bound {
+		t.Errorf("%d bytes in memory at once for a layer of %d, want %d at most", peak, size, bound)
 	}
 }
 

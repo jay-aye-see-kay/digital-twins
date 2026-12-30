@@ -257,7 +257,7 @@ type reactionKey struct {
 // repositories have protection rules (orgdomain.KnowRules) and pull requests
 // waiting to be merged (orgdomain.KnowAutoMerges, orgdomain.KnowQueues).
 func New(org *orgdomain.Domain) *Domain {
-	d := (&Domain{org: org, repos: map[string]*repoState{}, workflowsAt: map[string][]workflowAt{}, filesRead: map[string]*readFile{}, onSchedule: map[*repoState]bool{}}).WithBlobs(blob.InlineOnly{})
+	d := (&Domain{org: org, repos: map[string]*repoState{}, workflowsAt: map[string][]workflowAt{}, filesRead: map[string]*readFile{}, onSchedule: map[*repoState]bool{}}).WithBlobs(nil)
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
 	org.OnApplied(d.orgApplied)

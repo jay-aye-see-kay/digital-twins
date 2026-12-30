@@ -14,7 +14,7 @@ import (
 func (p *Projection) Dump(ctx context.Context, tables ...string) (string, error) {
 	if len(tables) == 0 {
 		var err error
-		if tables, err = QueryAll(ctx, p.db, scanString,
+		if tables, err = QueryAll(ctx, p.reads, scanString,
 			`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`); err != nil {
 			return "", err
 		}
@@ -39,7 +39,7 @@ func scanString(r *sql.Rows) (string, error) {
 // dumpTable writes one table. The table and column names come from
 // sqlite_master and are quoted, not taken from a caller.
 func (p *Projection) dumpTable(ctx context.Context, b *strings.Builder, table string) error {
-	cols, err := QueryAll(ctx, p.db, scanString, `SELECT name FROM pragma_table_info(?) ORDER BY cid`, table)
+	cols, err := QueryAll(ctx, p.reads, scanString, `SELECT name FROM pragma_table_info(?) ORDER BY cid`, table)
 	if err != nil {
 		return err
 	}
@@ -50,7 +50,7 @@ func (p *Projection) dumpTable(ctx context.Context, b *strings.Builder, table st
 	}
 	query := "SELECT " + strings.Join(quoted, ", ") + " FROM " + quoteIdent(table) + " ORDER BY " + strings.Join(order, ", ")
 	b.WriteString("# " + table + " (" + strings.Join(cols, ", ") + ")\n")
-	rows, err := QueryAll(ctx, p.db, func(r *sql.Rows) (string, error) {
+	rows, err := QueryAll(ctx, p.reads, func(r *sql.Rows) (string, error) {
 		vals := make([]any, len(cols))
 		ptrs := make([]any, len(cols))
 		for i := range vals {

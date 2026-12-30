@@ -16,6 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
@@ -29,107 +30,112 @@ import (
 // of the two is meant isn't said, so the twin allows the larger (K12).
 const maxLayer = 10 << 30
 
-// uploads are the sessions, and the blobs that no manifest names yet. They are
-// transport state: in memory, gone with the process, and not in the log.
-type uploads struct {
-	random *rng.Source // drawn from holding the twin
+// uploadStream is the random stream that sessions' IDs are drawn from.
+const uploadStream = "container uploads"
 
-	mu       sync.Mutex
-	sessions map[string]*session
-	// unnamed are the blobs uploaded or mounted to each package, until a manifest
-	// of it names them.
-	unnamed map[pkgdomain.Name]map[digest.Digest]bool
-}
+// The sessions, and the blobs that were uploaded or mounted to a package and that no manifest of
+// it names yet, are rows that requests use up (served.Module): they are nobody's write. What isn't
+// is whose turn it is.
 
-// session is an upload in progress. What isn't fixed is only for who has the
-// turn.
+// session is an upload in progress.
 type session struct {
-	id   string
-	name pkgdomain.Name
-	// turn has room for one request: another on the same upload waits, so it
-	// finds the offset the first one left, cut off or not.
-	turn  chan struct{}
+	id string
+	// blob is the ID of the upload that has its bytes, and bytes that, for who has the turn.
+	blob  int64
 	bytes *blob.Upload
-	ended bool
 }
 
-func newUploads(random *rng.Source) *uploads {
-	return &uploads{
-		random:   random.Fork("container uploads"),
-		sessions: map[string]*session{}, unnamed: map[pkgdomain.Name]map[digest.Digest]bool{},
-	}
-}
-
-// begin makes a session. Call it holding the twin, for the random source.
-func (u *uploads) begin(n pkgdomain.Name, bytes *blob.Upload) *session {
-	s := &session{
-		id: fmt.Sprintf("%016x%016x", u.random.Uint64(), u.random.Uint64()), name: n,
-		turn: make(chan struct{}, 1), bytes: bytes,
-	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	u.sessions[s.id] = s
-	return s
-}
-
-// find is a package's session, or nil.
-func (u *uploads) find(n pkgdomain.Name, id string) *session {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if s := u.sessions[id]; s != nil && s.name == n {
-		return s
-	}
-	return nil
-}
-
-// end forgets a session and removes what it wrote, unless that was committed.
-// The caller has the turn.
-func (u *uploads) end(s *session) {
-	s.ended = true
-	s.bytes.Cancel()
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	delete(u.sessions, s.id)
-}
-
-// add gives a package a blob that no manifest of it names yet.
-func (u *uploads) add(n pkgdomain.Name, d digest.Digest) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if u.unnamed[n] == nil {
-		u.unnamed[n] = map[digest.Digest]bool{}
-	}
-	u.unnamed[n][d] = true
-}
-
-func (u *uploads) has(n pkgdomain.Name, d digest.Digest) bool {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.unnamed[n][d]
-}
-
-// named is that a manifest of the package now names the blobs, so the projection
-// answers for them.
-func (u *uploads) named(n pkgdomain.Name, refs []blob.Ref) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	for _, r := range refs {
-		delete(u.unnamed[n], r.Digest)
-	}
+// turns has room for one request on each session: another waits, so it
+// finds the offset the first one left, cut off or not.
+type turns struct {
+	mu sync.Mutex
+	of map[string]chan struct{}
 }
 
 // take waits for the turn, and is false if the request ended first. The one that
 // has it is reading from its client, whose end is the turn's.
-func (s *session) take(ctx context.Context) bool {
+func (t *turns) take(ctx context.Context, id string) (release func(), ok bool) {
+	t.mu.Lock()
+	turn := t.of[id]
+	if turn == nil {
+		turn = make(chan struct{}, 1)
+		t.of[id] = turn
+	}
+	t.mu.Unlock()
 	select {
-	case s.turn <- struct{}{}:
-		return true
+	case turn <- struct{}{}:
+		return func() { <-turn }, true
 	case <-ctx.Done():
-		return false
+		return nil, false
 	}
 }
 
-func (s *session) release() { <-s.turn }
+func (t *turns) forget(id string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	delete(t.of, id)
+}
+
+// open makes a session, holding the twin.
+func (h *handler) open(n pkgdomain.Name) (id string, err error) {
+	if err := h.twin.Draws().From(uploadStream, func(from *rng.Source) {
+		id = fmt.Sprintf("%016x%016x", from.Uint64(), from.Uint64())
+	}); err != nil {
+		return "", fmt.Errorf("begin an upload: %w", err)
+	}
+	return id, h.twin.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
+		tx.Exec(`INSERT INTO registry_uploads (id, package, blob) VALUES (?, ?, ?)`, id, n.String(), blob.Begin(tx))
+		return nil
+	})
+}
+
+// find is a package's session, holding the twin, or nil.
+func (h *handler) find(r *http.Request, n pkgdomain.Name, id string) (*session, error) {
+	s, there := session{id: id}, false
+	err := h.twin.Ask(r.Context(), func(db projection.DB) error {
+		there = db.Get(`SELECT blob FROM registry_uploads WHERE id = ? AND package = ?`, []any{id, n.String()}, &s.blob)
+		return nil
+	})
+	if err != nil || !there {
+		return nil, err //nolint:wrapcheck // it says what it is
+	}
+	return &s, nil
+}
+
+// close forgets a session, holding the twin, and removes what it wrote, unless that is a blob
+// now. The caller has the turn.
+func (h *handler) close(s *session) error {
+	h.turns.forget(s.id)
+	return h.twin.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
+		blob.Cancel(tx, s.blob)
+		tx.ExecAll(`DELETE FROM registry_uploads WHERE id = ?`, s.id)
+		return nil
+	})
+}
+
+// end is close for who doesn't hold the twin.
+func (h *handler) end(s *session) error {
+	return h.twin.Exclusive(func() error { return h.close(s) }) //nolint:wrapcheck // it says what it is
+}
+
+// add gives a package a blob that no manifest of it names yet.
+func (h *handler) add(n pkgdomain.Name, d digest.Digest) error {
+	return h.twin.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
+		tx.ExecAll(`INSERT INTO registry_unnamed (package, digest) VALUES (?, ?) ON CONFLICT DO NOTHING`, n.String(), string(d))
+		return nil
+	})
+}
+
+// named is that a manifest of the package now names the blobs, so the packages' rows
+// answer for them.
+func (h *handler) named(n pkgdomain.Name, refs []blob.Ref) error {
+	return h.twin.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
+		for _, r := range refs {
+			tx.ExecAll(`DELETE FROM registry_unnamed WHERE package = ? AND digest = ?`, n.String(), string(r.Digest))
+		}
+		return nil
+	})
+}
 
 // begin answers a POST: a mount if it asks for one that can be, or a new session.
 func (h *handler) begin(r *http.Request, on target) (origin.Answer, error) {
@@ -140,17 +146,12 @@ func (h *handler) begin(r *http.Request, on target) (origin.Answer, error) {
 	if answer, err := h.mount(r, p); err != nil || answer != nil {
 		return answer, err
 	}
-	store, err := h.twin.Blobs()
+	id, err := h.open(p.name)
 	if err != nil {
-		return nil, fmt.Errorf("begin an upload: %w", err)
+		return nil, err
 	}
-	bytes, err := store.Upload()
-	if err != nil {
-		return nil, fmt.Errorf("begin an upload: %w", err)
-	}
-	s := h.uploads.begin(p.name, bytes)
 	return func(w http.ResponseWriter, r *http.Request) {
-		h.progress(w, r, on.repository, s.id, 0, http.StatusAccepted)
+		h.progress(w, r, on.repository, id, 0, http.StatusAccepted)
 	}, nil
 }
 
@@ -180,7 +181,9 @@ func (h *handler) mount(r *http.Request, p entry) (origin.Answer, error) {
 	if has, err := h.has(p, from, d); err != nil || !has {
 		return nil, err
 	}
-	h.uploads.add(p.name, d)
+	if err := h.add(p.name, d); err != nil {
+		return nil, err
+	}
 	return h.created(r, p.repository, blobs, d), nil
 }
 
@@ -206,18 +209,27 @@ func (h *handler) session(w http.ResponseWriter, r *http.Request, on target) {
 		if err != nil || refused != nil {
 			return refused, err
 		}
-		s := h.uploads.find(p.name, on.reference)
+		s, err := h.find(r, p.name, on.reference)
+		if err != nil {
+			return nil, err
+		}
 		if s == nil {
 			return uploadUnknown, nil
 		}
 		return func(w http.ResponseWriter, r *http.Request) {
-			if !s.take(r.Context()) {
+			release, ok := h.turns.take(r.Context(), s.id)
+			if !ok {
 				uploadInvalid(w, r) // nobody is there to read it
 				return
 			}
-			defer s.release()
-			if s.ended {
+			defer release()
+			var err error
+			if s.bytes, err = h.twin.Blobs().Resume(s.blob); errors.Is(err, blob.ErrMissing) { // it ended meanwhile
+				h.turns.forget(s.id)
 				uploadUnknown(w, r)
+				return
+			} else if err != nil {
+				failed(err)(w, r)
 				return
 			}
 			step(w, r, on, s)
@@ -229,8 +241,11 @@ func (h *handler) offset(w http.ResponseWriter, r *http.Request, on target, s *s
 	h.progress(w, r, on.repository, s.id, s.bytes.Size(), http.StatusNoContent)
 }
 
-func (h *handler) cancel(w http.ResponseWriter, _ *http.Request, _ target, s *session) {
-	h.uploads.end(s)
+func (h *handler) cancel(w http.ResponseWriter, r *http.Request, _ target, s *session) {
+	if err := h.end(s); err != nil {
+		failed(err)(w, r)
+		return
+	}
 	w.Header().Set("Docker-Upload-Uuid", s.id)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -257,18 +272,18 @@ func (h *handler) finish(w http.ResponseWriter, r *http.Request, on target, s *s
 		return
 	}
 	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
-		defer h.uploads.end(s)
 		p, refused, err := h.enter(r, on.repository, pkgproj.Publish)
-		if err != nil || refused != nil {
-			return refused, err
+		switch ref := s.bytes.Ref(); {
+		case err != nil:
+			return nil, err
+		case refused != nil:
+		case ref.Digest != d:
+			refused = digestInvalid
+		default:
+			err = errors.Join(h.twin.UseUp(func(tx projection.Tx) error { return blob.Keep(tx, ref) }), h.add(p.name, d))
+			refused = h.created(r, on.repository, blobs, d)
 		}
-		if err := s.bytes.Commit(d); errors.Is(err, blob.ErrMismatch) {
-			return digestInvalid, nil
-		} else if err != nil {
-			return nil, fmt.Errorf("end an upload: %w", err)
-		}
-		h.uploads.add(p.name, d)
-		return h.created(r, on.repository, blobs, d), nil
+		return refused, errors.Join(err, h.close(s))
 	})
 }
 
@@ -298,28 +313,56 @@ func (h *handler) receive(r *http.Request, s *session) origin.Answer {
 	}
 	room := maxLayer - s.bytes.Size()
 	if length > room {
-		h.uploads.end(s)
-		return tooLarge
+		return h.over(s, tooLarge)
 	}
 	most := room
 	if length >= 0 {
 		most = length
 	}
-	n, err := io.Copy(s.bytes, io.LimitReader(r.Body, most+1)) // one more tells a body that is too long
+	body := &sent{from: io.LimitReader(r.Body, most+1)} // one more tells a body that is too long
+	n, err := io.Copy(s.bytes, body)
+	if body.err == nil && err != nil {
+		return failed(err)
+	}
+	if err := s.bytes.Flush(); err != nil {
+		return failed(err)
+	}
 	switch {
-	case errors.Is(err, blob.ErrStore):
-		h.uploads.end(s)
-		return failure(http.StatusInternalServerError, codeUnknown, "twin error: "+err.Error())
 	case err != nil:
 		return uploadInvalid
 	case length >= 0 && n != length:
-		h.uploads.end(s)
-		return sizeInvalid
+		return h.over(s, sizeInvalid)
 	case n > room:
-		h.uploads.end(s)
-		return tooLarge
+		return h.over(s, tooLarge)
 	}
 	return nil
+}
+
+// sent is what a client sends, and what went wrong with that, which is no fault of the twin's.
+type sent struct {
+	from io.Reader
+	err  error
+}
+
+func (s *sent) Read(p []byte) (int, error) {
+	n, err := s.from.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		s.err = err
+	}
+	return n, err //nolint:wrapcheck // the client's own
+}
+
+// over ends a session with an answer.
+func (h *handler) over(s *session, answer origin.Answer) origin.Answer {
+	if err := h.end(s); err != nil {
+		return failed(err)
+	}
+	return answer
+}
+
+// failed is the answer to a fault of the twin's.
+func failed(err error) origin.Answer {
+	return failure(http.StatusInternalServerError, codeUnknown, origin.Failure(err))
 }
 
 // progress is how far an upload is, and where it goes on. An offset of 0 and of 1

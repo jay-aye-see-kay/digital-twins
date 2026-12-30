@@ -10,12 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"time"
 	"unicode/utf8"
 
 	"github.com/opencontainers/go-digest"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 )
 
 // ErrLog means that a log couldn't be read or written to its end.
@@ -37,22 +38,17 @@ func Size(parts []Part) int64 {
 	return n
 }
 
-// Store is where the parts are: a blob.Store.
-type Store interface {
-	Open(d digest.Digest) (*os.File, error)
-}
-
-// Reader reads the parts of a log as one. It opens each as it comes to it, and has one
-// open at a time.
+// Reader reads the parts of a log as one. It opens each as it comes to it, and has a
+// chunk in memory at a time.
 type Reader struct {
-	store Store
+	store blob.Source
 	parts []Part
 	skip  int64 // of what is ahead
-	open  *os.File
+	open  *blob.File
 }
 
-// NewReader reads parts from a store, from an offset on. Close it.
-func NewReader(store Store, parts []Part, offset int64) *Reader {
+// NewReader reads parts from a state, from an offset on.
+func NewReader(store blob.Source, parts []Part, offset int64) *Reader {
 	return &Reader{store: store, parts: parts, skip: offset}
 }
 
@@ -81,25 +77,12 @@ func (r *Reader) Read(p []byte) (int, error) {
 		}
 		n, err := r.open.Read(p)
 		if errors.Is(err, io.EOF) {
-			err = r.Close()
+			r.open, err = nil, nil
 		}
 		if n > 0 || err != nil {
 			return n, err
 		}
 	}
-}
-
-// Close closes what is open.
-func (r *Reader) Close() error {
-	if r.open == nil {
-		return nil
-	}
-	f := r.open
-	r.open = nil
-	if err := f.Close(); err != nil {
-		return fmt.Errorf("%w: %w", ErrLog, err)
-	}
-	return nil
 }
 
 // WriteJSON writes the log as the API's JSON has it: its address, its content, its size

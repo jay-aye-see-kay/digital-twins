@@ -31,7 +31,7 @@ func TestConsumerRunsWorkflowsOnAnything(t *testing.T) { //nolint:funlen // one 
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk, Blobs: newLogStore(t, t.TempDir())})
+	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk})
 	j := jobTokens{t, f}
 	alice, owner := world.Token(world.Alice), world.Token(world.Owner)
 	const api = "/repos/" + world.RepoOps

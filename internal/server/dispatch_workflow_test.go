@@ -65,8 +65,7 @@ func TestBotStartsCI(t *testing.T) { //nolint:funlen,cyclop // one story, step b
 	if err != nil {
 		t.Fatal(err)
 	}
-	blobs := newLogStore(t, t.TempDir())
-	f := serveTwin(t, "", seed, twin.Config{Clock: clk, Blobs: blobs})
+	f := serveTwin(t, "", seed, twin.Config{Clock: clk})
 	covers(t, f, `"ledger"`, "actions")
 	permissions := `{"actions":"write","checks":"write","contents":"write","metadata":"read","pull_requests":"write"}`
 	tell(t, f, ownerEvent("app_permissions_changed", `{"app":"reviewer","permissions":`+permissions+`}`))

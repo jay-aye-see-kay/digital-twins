@@ -8,6 +8,7 @@
 package rng
 
 import (
+	"fmt"
 	"hash/fnv"
 	"math/rand/v2"
 )
@@ -15,13 +16,32 @@ import (
 // Source is a deterministic stream of random numbers.
 type Source struct {
 	seed uint64
+	pcg  *rand.PCG
 	r    *rand.Rand
 }
 
 // New returns a source that gives the same stream for the same seed.
 func New(seed uint64) *Source {
+	pcg := rand.NewPCG(seed, seed^0x9e3779b97f4a7c15)
 	//nolint:gosec // G404: the twin wants a reproducible stream, not a secure one.
-	return &Source{seed: seed, r: rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))}
+	return &Source{seed: seed, pcg: pcg, r: rand.New(pcg)}
+}
+
+// Position is how far the stream was drawn from, for GoOn.
+func (s *Source) Position() []byte {
+	at, err := s.pcg.MarshalBinary()
+	if err != nil {
+		panic(err) // it never is
+	}
+	return at
+}
+
+// GoOn moves the stream to a Position. An error means it isn't one.
+func (s *Source) GoOn(position []byte) error {
+	if err := s.pcg.UnmarshalBinary(position); err != nil {
+		return fmt.Errorf("a stream's position: %w", err)
+	}
+	return nil
 }
 
 // Seed is the seed the source was made from, to print with a failing run.

@@ -111,7 +111,7 @@ func TestOptions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tw, err := o.newTwin(io.Discard, nil)
+		tw, err := o.newTwin(io.Discard)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -182,9 +182,9 @@ func TestTheDesignsExample(t *testing.T) {
 
 // TestThePublicOriginAndTheBlobs: a tarball too large for an event is kept where the command
 // is told, and is at the origin that it is told.
-func TestThePublicOriginAndTheBlobs(t *testing.T) {
+func TestThePublicOriginAndALargeTarball(t *testing.T) {
 	t.Parallel()
-	dir, file := t.TempDir(), filepath.Join(t.TempDir(), "seed.jsonl")
+	file := filepath.Join(t.TempDir(), "seed.jsonl")
 	if err := os.WriteFile(file, []byte(seed+`{"at":"2026-03-01T00:00:02Z","actor":"ann","type":"token_issued","payload":{"token":"ci","user":"ann","kind":"granular","name":"CI","packages":["*"],"packages_and_scopes_permission":"read-write","bypass_2fa":true}}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestThePublicOriginAndTheBlobs(t *testing.T) {
 	defer stop()
 	ready, done := make(chan addresses, 1), make(chan error, 1)
 	go func() {
-		done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-downloads-addr", "127.0.0.1:0", "-seed-file", file, "-blob-dir", dir, "-registry-url", "https://npm.acme.test"},
+		done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-downloads-addr", "127.0.0.1:0", "-seed-file", file, "-registry-url", "https://npm.acme.test"},
 			none, io.Discard, func(at addresses) { ready <- at })
 	}()
 	var url string
@@ -216,15 +216,6 @@ func TestThePublicOriginAndTheBlobs(t *testing.T) {
 	}
 	if status, got := get(t, url+"/web/-/web-1.0.0.tgz"); status != http.StatusOK || len(got) < 200<<10 {
 		t.Errorf("%d, %d bytes", status, len(got))
-	}
-	kept := 0
-	if err := filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			kept++
-		}
-		return err
-	}); err != nil || kept != 1 {
-		t.Errorf("%d files are kept, %v", kept, err)
 	}
 	stop()
 	if err := <-done; err != nil {

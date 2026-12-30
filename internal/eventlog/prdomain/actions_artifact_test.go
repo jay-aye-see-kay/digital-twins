@@ -75,11 +75,10 @@ func TestArtifactsTold(t *testing.T) { //nolint:funlen // one table
 		"a file of Windows":     {ends(left("a", `a\b`)), eventlog.ErrInvalid, "isn't a path"},
 		"a file that's nowhere": {ends(left("a", ".")), eventlog.ErrInvalid, "isn't a path"},
 		"a file in a file":      {ends(prdomain.JobArtifact{Name: "a", Files: map[string]string{"a": "", "a/b/c": ""}}), eventlog.ErrInvalid, "another in it"},
-		"files too large":       {ends(prdomain.JobArtifact{Name: "a", Files: map[string]string{"a": strings.Repeat("a", blob.InlineMax)}}), eventlog.ErrInvalid, "/_twin/actions/artifacts"},
 		"not a zip":             {ends(zipped("<testsuites/>")), eventlog.ErrInvalid, "isn't one"},
 		"not its digest's":      {ends(forged), eventlog.ErrInvalid, "doesn't match"},
 		"a zip that isn't there": {
-			ends(zipped(strings.Repeat("a", blob.InlineMax+1))), eventlog.ErrReference, "/_twin/blobs/{digest}",
+			ends(prdomain.JobArtifact{Name: "a", Zip: &blob.Ref{Digest: blob.Text("a").Digest, Size: 1}}), eventlog.ErrReference, "blob not found",
 		},
 		"too many": {ends(many...), eventlog.ErrInvalid, "999 at most"},
 	} {

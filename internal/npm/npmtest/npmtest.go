@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -35,7 +34,7 @@ func New(t *testing.T) *World {
 		t.Fatal(err)
 	}
 	w := &World{}
-	if w.State, err = projection.New(orgdomain.New(), pkgdomain.New(pkgdomain.NewTarballs(blob.InlineOnly{})), countdomain.New()); err != nil {
+	if w.State, err = engine.NewState(nil, orgdomain.New(), pkgdomain.New(pkgdomain.NewTarballs()), countdomain.New()); err != nil {
 		t.Fatal(err)
 	}
 	if w.Shell, w.held, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(1), State: w.State}); err != nil {

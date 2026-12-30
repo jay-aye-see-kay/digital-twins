@@ -40,7 +40,7 @@ func Descriptor(mediaType string, r blob.Ref) v1.Descriptor {
 }
 
 // Large is a layer too large for its event, of the byte given.
-func Large(b byte) []byte { return bytes.Repeat([]byte{b}, blob.InlineMax+1) }
+func Large(b byte) []byte { return bytes.Repeat([]byte{b}, 64<<10+1) }
 
 func must(p pkgdomain.ContainerManifestPushed, err error) pkgdomain.ContainerManifestPushed {
 	if err != nil {

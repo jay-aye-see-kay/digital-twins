@@ -241,7 +241,7 @@ func (o JobOutcome) failure(started time.Time, p played, why error) CheckRunUpda
 }
 
 func withWords(log *blob.Content, words string) *blob.Content {
-	if log != nil && log.Inline() && log.Size+int64(len(words)) <= blob.InlineMax {
+	if log != nil && log.Brought() {
 		words = string(log.Data) + words
 	}
 	return new(blob.Text(words))

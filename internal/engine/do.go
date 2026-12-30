@@ -25,9 +25,10 @@ const maxOwn = 50_000
 type own struct {
 	leaveOut bool // Config.LeaveOut
 	logger   *slog.Logger
-	// refused are those refused ever, by their key, and left those that aren't offered
-	// again until somebody writes, which may have the state take them after all.
-	refused, left map[string]bool
+	// refused are those refused ever, by their key, and whether each isn't offered again until
+	// somebody writes, which may have the state take it after all. It is what the rows say
+	// (readRefused).
+	refused map[string]bool
 	// made counts those made at the second at, since somebody wrote.
 	made int
 	at   time.Time
@@ -56,7 +57,8 @@ func (s *Shell) do(drafts []eventlog.Draft, together bool) (done []eventlog.Even
 			}
 			ev, err := s.write(tx, at, d)
 			if err == nil {
-				s.own.made, s.own.left = 0, nil
+				s.own.made = 0
+				s.offerAgain(tx)
 				err = s.follow(tx)
 			}
 			if err != nil {
@@ -81,6 +83,7 @@ func (s *Shell) do(drafts []eventlog.Draft, together bool) (done []eventlog.Even
 	if err != nil {
 		return nil, failed, err
 	}
+	s.wake()
 	return done, failed, nil
 }
 
@@ -117,33 +120,61 @@ func (s *Shell) numbered(at time.Time, d eventlog.Draft) eventlog.Event {
 	return eventlog.Event{Seq: s.state.Applied() + 1, At: at, Actor: d.Actor, Installation: d.Installation, Job: d.Job, Payload: d.Payload}
 }
 
-// beside keeps the bytes that a write has in it, so that whoever reads a blob need not know
-// which kind it is, and tells who else is told (Config.Around).
+// beside keeps the blobs that a write brings, refuses one that names a blob nobody has, and
+// tells who else is told (Config.Around).
 func (s *Shell) beside(tx projection.Tx, ev eventlog.Event) (after func() error, err error) {
-	if n, ok := ev.Payload.(blob.Namer); ok && s.blobs != nil {
+	if n, ok := ev.Payload.(blob.Namer); ok {
 		for _, r := range n.Blobs() {
-			if err := s.blobs.Keep(r); err != nil {
-				return nil, fmt.Errorf("keep a blob: %w", err)
+			switch err := blob.Keep(tx, r); {
+			case errors.Is(err, blob.ErrMissing):
+				return nil, fmt.Errorf("%w: %w", eventlog.ErrReference, err)
+			case err != nil:
+				return nil, fmt.Errorf("%w: %w", eventlog.ErrInvalid, err)
 			}
 		}
 	}
-	if s.around == nil {
-		return nil, nil //nolint:nilnil // nothing to do after it
+	var afters []func() error
+	for _, tell := range s.around {
+		if tell == nil {
+			continue
+		}
+		after, err := tell(tx, ev)
+		if err != nil {
+			return nil, err
+		}
+		if after != nil {
+			afters = append(afters, after)
+		}
 	}
-	return s.around(tx, ev)
+	return func() error {
+		for _, after := range afters {
+			if err := after(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}, nil
 }
 
 // whole does all of fn or none of it, the clock's moves included, on a clock that stands
-// still but for those. The caller holds the lock.
+// still but for those. One inside another can fail by itself. The caller holds the lock.
 func (s *Shell) whole(fn func(tx projection.Tx) error) error {
 	defer s.clock.Hold()()
-	was := *s.clock
-	if err := s.state.Atomically(fn); err != nil {
-		*s.clock = was
-		return err //nolint:wrapcheck // it says what it is
+	was, stood := *s.clock, s.stood
+	err := s.state.Atomically(func(tx projection.Tx) error {
+		err := fn(tx)
+		if err == nil {
+			s.writeClock(tx)
+		}
+		return err
+	})
+	if err != nil {
+		*s.clock, s.stood = was, stood
+		if len(s.own.refused) > 0 { // some of it may be no more
+			err = errors.Join(err, s.readRefused())
+		}
 	}
-	s.wake()
-	return nil
+	return err
 }
 
 // follow makes what the state calls for after a write, one by one, as each may call for
@@ -154,7 +185,7 @@ func (s *Shell) follow(tx projection.Tx) error {
 		if !ok {
 			return nil
 		}
-		if err := s.makeOwn(s.state.Last(), d); err != nil {
+		if err := s.makeOwn(tx, s.state.Last(), d); err != nil {
 			return err
 		}
 	}
@@ -188,7 +219,7 @@ func (s *Shell) reach(tx projection.Tx, before time.Time) error {
 		if last := s.state.Last(); at.Before(last) {
 			at = last
 		}
-		if err := s.makeOwn(at, d); err != nil {
+		if err := s.makeOwn(tx, at, d); err != nil {
 			return err
 		}
 		if err := s.follow(tx); err != nil {
@@ -214,7 +245,7 @@ func (s *Shell) due(db projection.DB) (at time.Time, next eventlog.Draft, ok boo
 }
 
 // makeOwn makes a write that the twin's own modules offer, or leaves it out.
-func (s *Shell) makeOwn(at time.Time, d eventlog.Draft) error {
+func (s *Shell) makeOwn(tx projection.Tx, at time.Time, d eventlog.Draft) error {
 	if !at.Equal(s.own.at) {
 		s.own.at, s.own.made = at, 0
 	}
@@ -233,12 +264,10 @@ func (s *Shell) makeOwn(at time.Time, d eventlog.Draft) error {
 		return fmt.Errorf("%w: %w: %s", projection.ErrFault, ErrRefusedOwn, err.Error())
 	}
 	key := keyOf(d)
-	if s.own.left == nil {
-		s.own.left = map[string]bool{}
-	}
-	s.own.left[key] = true
-	if !s.own.refused[key] {
-		s.own.refused[key] = true
+	_, known := s.own.refused[key]
+	s.own.refused[key] = true
+	tx.Exec(`INSERT INTO refused_own (offer, left_out) VALUES (?, 1) ON CONFLICT DO UPDATE SET left_out = 1`, key)
+	if !known {
 		s.own.logger.Error("the twin refused what it called for itself, and went on without it: a fault of the twin's, please report it",
 			slog.String("type", string(d.Payload.EventType())), slog.String("at", projection.FormatTime(at)),
 			slog.String("actor", d.Actor), slog.String("reason", err.Error()))
@@ -246,7 +275,9 @@ func (s *Shell) makeOwn(at time.Time, d eventlog.Draft) error {
 	return nil
 }
 
-func (s *Shell) isLeft(d eventlog.Draft) bool { return len(s.own.left) > 0 && s.own.left[keyOf(d)] }
+func (s *Shell) isLeft(d eventlog.Draft) bool {
+	return len(s.own.refused) > 0 && s.own.refused[keyOf(d)]
+}
 
 // keyOf tells one offer from another.
 func keyOf(d eventlog.Draft) string {
@@ -278,7 +309,11 @@ func (s *Shell) catchUp() error {
 	if err != nil || !ok || at.After(s.clock.Now()) {
 		return err
 	}
-	return s.whole(func(tx projection.Tx) error { return s.reach(tx, secondAfter(s.clock.Now())) })
+	if err := s.whole(func(tx projection.Tx) error { return s.reach(tx, secondAfter(s.clock.Now())) }); err != nil {
+		return err
+	}
+	s.wake()
+	return nil
 }
 
 // secondAfter is the limit that lets in what is due at now: times are whole seconds.

@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
@@ -356,8 +355,7 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 	// those that had any.
 	follow := func() error {
 		changed := []*told{}
-		statusOf(t, tw) // which makes what the last event's step of the clock brought on
-		for _, ev := range writes.After(last) {
+		for _, ev := range writes.Between(last, statusOf(t, tw).Seq) { // with what the last event's step of the clock brought on
 			last = ev.Seq
 			kinds[ev.Type()]++
 			if p, ok := ev.Payload.(builddomain.BuildCreated); ok {
@@ -466,7 +464,7 @@ func statusOf(t *testing.T, tw *twin.Twin) engine.Status {
 // on the key that refers to it. A pipeline's builds took minutes without one.
 func TestDeletingScansNothing(t *testing.T) {
 	t.Parallel()
-	p, err := projection.New(twin.Modules(blob.InlineOnly{})...)
+	p, err := engine.NewState(nil, twin.Modules()...)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/dated"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/served"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
@@ -22,6 +24,7 @@ type holder interface {
 	origin.Holder
 	twin.FaultMatcher
 	dated.Clock
+	UseUp(fn func(tx projection.Tx) error) error
 }
 
 // Config is how one registry differs from another.
@@ -45,9 +48,8 @@ type Config struct {
 type Origin struct {
 	origin.Origin
 
-	twin     holder
-	cfg      Config
-	requests int64 // counted under the twin's lock
+	twin holder
+	cfg  Config
 }
 
 // New makes a registry's origin.
@@ -83,8 +85,12 @@ func (o *Origin) Front(next http.Handler) http.Handler {
 // that fires on it, or nil.
 func (o *Origin) meet(r *http.Request) (n int64, rule *faultproj.Rule, err error) {
 	err = o.twin.Exclusive(func() error {
-		o.requests++
-		n = o.requests
+		if err := o.twin.UseUp(func(tx projection.Tx) error {
+			n = served.Count(tx, o.cfg.Number)
+			return nil
+		}); err != nil {
+			return err //nolint:wrapcheck // it says what it is
+		}
 		rule, err = o.twin.MatchFault(r.Context(), faultdomain.Request{Registry: o.cfg.Name, Method: r.Method, Path: r.URL.Path})
 		return err //nolint:wrapcheck // it says it was matching faults
 	})

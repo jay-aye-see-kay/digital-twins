@@ -21,7 +21,7 @@ var errNoWebhooks = errors.New("webhooks are off: the twin was made without a re
 // shows them.
 func webhooks(box *webhook.Outbox) control.Routes {
 	if box != nil {
-		return box.Routes(func(c outbox.Call, whole bool) any { return deliveryOf(c, whole) })
+		return box.Routes(func(c outbox.Call, whole bool) any { return deliveryOf(box, c, whole) })
 	}
 	off := func(w http.ResponseWriter, _ *http.Request) {
 		control.FailWith(w, http.StatusNotImplemented, errNoWebhooks)
@@ -74,8 +74,8 @@ type response struct {
 // masked is what a token is shown as.
 const masked = "********"
 
-func deliveryOf(c outbox.Call, whole bool) delivery {
-	about, _ := c.About.(webhook.About) // every one the rules owe has it
+func deliveryOf(box *webhook.Outbox, c outbox.Call, whole bool) delivery {
+	about := webhook.AboutOf(c)
 	out := delivery{
 		ID: c.ID, Seq: c.Seq, Organization: about.Organization, Service: about.Number, ServiceID: about.Service, Event: about.Event,
 		State: c.State, Reason: c.Reason, Due: projection.FormatTime(c.Due), URL: c.URL, TLSVerify: !c.InsecureSSL,
@@ -86,9 +86,7 @@ func deliveryOf(c outbox.Call, whole bool) delivery {
 		if whole && p.Ended == hookdomain.Answered {
 			out.Attempt.Response = &response{p.Headers, p.Body, p.BodyBase64, p.Cut}
 		}
-		if c.Stamp != nil {
-			headers = slices.Concat(headers, c.Stamp(sent, c.Body))
-		}
+		headers = slices.Concat(headers, box.Stamp(c, sent))
 	}
 	if !whole {
 		return out

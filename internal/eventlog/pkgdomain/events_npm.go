@@ -61,7 +61,7 @@ func (p NPMVersionPublished) check(d *Domain, ev eventlog.Event) error {
 	}
 	// A larger tarball was hashed as it came in, if it came by the registry: it is
 	// too much to read here.
-	if p.Tarball.Inline() {
+	if p.Tarball.Brought() {
 		h := npmdoc.NewDistHash()
 		_, _ = h.Write(p.Tarball.Data)
 		if err := CheckDist(c.Dist, h.Dist()); err != nil {

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
 )
@@ -18,10 +18,7 @@ import (
 // nothing else.
 func TestNPMPublishesWithNoScope(t *testing.T) {
 	t.Parallel()
-	store, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := blobtest.New(t).Store
 	var (
 		mu    sync.Mutex
 		asked int

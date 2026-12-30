@@ -7,7 +7,6 @@ package origin
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -41,7 +40,7 @@ type Origin struct {
 
 // Decide is the step that holds the twin: who is asking, whether they may, and
 // what the answer is. It may use the twin's readers, clock, random source and
-// writer, and open a blob. It must not call Run, which would wait for itself for
+// writer. It must not call Run, which would wait for itself for
 // ever. An error is the twin's own failure, a 500: a refusal is an Answer.
 type Decide func(r *http.Request) (Answer, error)
 
@@ -124,17 +123,15 @@ func (heldBody) Close() error             { return nil }
 
 // Blob is the answer that streams a stored blob, or the Range of it asked for,
 // with these headers (its Content-Type among them, or it is guessed from the
-// bytes). Call it in a Decide, and return what it gives: the file is open from
-// then on, so what happens to its events meanwhile doesn't end the stream, and
-// only the Answer closes it. The error is blob's, ErrMissing among them.
-func Blob(store *blob.Store, d digest.Digest, header http.Header) (Answer, error) {
-	return stored(store, d, header, http.ServeContent)
+// bytes). One that isn't there is a fault of the twin's, which knew of it.
+func (o Origin) Blob(store blob.Store, d digest.Digest, header http.Header) Answer {
+	return o.stored(store, d, header, http.ServeContent)
 }
 
 // Whole is Blob for what isn't given in parts: it says nothing of ranges, and one
 // that is asked for gets all of it, as HTTP lets a server do.
-func Whole(store *blob.Store, d digest.Digest, header http.Header) (Answer, error) {
-	return stored(store, d, header, func(w http.ResponseWriter, r *http.Request, name string, modified time.Time, content io.ReadSeeker) {
+func (o Origin) Whole(store blob.Store, d digest.Digest, header http.Header) Answer {
+	return o.stored(store, d, header, func(w http.ResponseWriter, r *http.Request, name string, modified time.Time, content io.ReadSeeker) {
 		r = r.Clone(r.Context())
 		r.Header.Del("Range")
 		http.ServeContent(unranged{w}, r, name, modified, content)
@@ -149,17 +146,17 @@ func (w unranged) WriteHeader(status int) {
 	w.ResponseWriter.WriteHeader(status)
 }
 
-func stored(
-	store *blob.Store, d digest.Digest, header http.Header,
+func (o Origin) stored(
+	store blob.Store, d digest.Digest, header http.Header,
 	serve func(http.ResponseWriter, *http.Request, string, time.Time, io.ReadSeeker),
-) (Answer, error) {
-	f, err := store.Open(d)
-	if err != nil {
-		return nil, fmt.Errorf("open a blob: %w", err)
-	}
+) Answer {
 	return func(w http.ResponseWriter, r *http.Request) {
-		defer f.Close() //nolint:errcheck // a read-only file
+		f, err := store.Open(d)
+		if err != nil {
+			o.Fail(w, Failure(err))
+			return
+		}
 		maps.Copy(w.Header(), header)
 		serve(w, r, "", time.Time{}, f)
-	}, nil
+	}
 }

@@ -180,7 +180,7 @@ func TestReleaseAssets(t *testing.T) { //nolint:funlen // a table of what is ref
 		}, prdomain.ErrReleaseUnmodelled},
 		{"bytes that aren't there", "bob", func(rel, _ int64) eventlog.Payload {
 			p := upload("more.txt")
-			p.Release, p.File = rel, blob.Ref{Digest: blob.NewRef(make([]byte, blob.InlineMax+1)).Digest, Size: blob.InlineMax + 1}
+			p.Release, p.File = rel, blob.Ref{Digest: blob.Text("x").Digest, Size: 1}
 			return p
 		}, eventlog.ErrReference},
 		{"of no release", "bob", func(int64, int64) eventlog.Payload { return upload("more.txt") }, eventlog.ErrReference},

@@ -114,8 +114,7 @@ type AssetRef struct {
 }
 
 // Asset uploads a file to the release, with its name, its content type and
-// its text. One of more than blob.InlineMax bytes has to be in the story's
-// blob store first.
+// its text.
 func (s *ReleaseRef) Asset(name, contentType, text string) *AssetRef {
 	s.repo.w.settle()
 	ev := s.repo.w.emitEvent(s.actor, prdomain.ReleaseAssetUploaded{

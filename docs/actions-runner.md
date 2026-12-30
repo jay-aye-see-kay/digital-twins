@@ -115,7 +115,7 @@ GitHub hands a runner its job with the contexts worked out: `github`, `needs`, `
 `github-runner` ([`cmd/github-runner`](../cmd/github-runner/main.go)) is started once, beside a twin on a wall clock, and from then on every job that asks for its labels runs by itself:
 
 ```sh
-github-twin -clock wall -blob-dir /tmp/blobs -seed-file world.jsonl
+github-twin -clock wall -seed-file world.jsonl
 github-runner -twin http://127.0.0.1:8080 -labels ubuntu-latest
 ```
 

@@ -2,14 +2,13 @@ package blob_test
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 )
 
 // TestContentJSON: a text is told and saved as itself, whichever way it was told; bytes
-// that are no text, and a text too large for its event, as the blob they are.
+// that are no text, and a blob that is only named, as the blob they are.
 func TestContentJSON(t *testing.T) {
 	t.Parallel()
 	inline, err := json.Marshal(blob.NewRef([]byte("ok <1>\n")))
@@ -20,13 +19,9 @@ func TestContentJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	large := blob.Text(strings.Repeat("x", blob.InlineMax+1))
-	named, err := json.Marshal(large.Ref)
+	named, err := json.Marshal(blob.Ref{Digest: blob.Text("x").Digest, Size: 1})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if large.Data != nil {
-		t.Error("a large text is in its event")
 	}
 	for told, saved := range map[string]string{
 		`"ok \u003c1\u003e\n"`: `"ok \u003c1\u003e\n"`,
@@ -40,7 +35,7 @@ func TestContentJSON(t *testing.T) {
 			t.Errorf("%s: %v", told, err)
 			continue
 		}
-		if err := (blob.InlineOnly{}).Check(c.Ref); err != nil && told != string(named) {
+		if err := (blob.Source)(nil).Check(c.Ref); err != nil && told != string(named) {
 			t.Errorf("%s: %v", told, err)
 		}
 		if got, err := json.Marshal(c); err != nil || string(got) != saved {

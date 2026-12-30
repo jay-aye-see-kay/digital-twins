@@ -132,7 +132,7 @@ func startOf(j prproj.JobLog, s *prproj.StepLog) time.Time {
 
 // Check is whether the parts are all in the store, so that an answer isn't begun that
 // can't be ended.
-func Check(store *blob.Store, parts []Part) error {
+func Check(store blob.Source, parts []Part) error {
 	for _, p := range parts {
 		if size, err := store.Stat(p.Digest); err != nil {
 			return fmt.Errorf("a log: %w", err)
@@ -149,7 +149,7 @@ var ErrStored = errors.New("the stored blob has another size")
 // Write writes a log. A part whose first line has the runner's time in front is what a
 // runner uploads, and is written as it is. Any other is what the job printed, and each of
 // its lines gets the part's time. One part begins on a line of its own after another.
-func Write(w io.Writer, store *blob.Store, parts []Part) error {
+func Write(w io.Writer, store blob.Source, parts []Part) error {
 	out := bufio.NewWriterSize(w, copySize)
 	for i, p := range parts {
 		if err := writePart(out, store, p, i == 0, i == len(parts)-1); err != nil {
@@ -165,12 +165,11 @@ func Write(w io.Writer, store *blob.Store, parts []Part) error {
 // copySize is how much of a log is in memory, twice.
 const copySize = 64 << 10
 
-func writePart(w *bufio.Writer, store *blob.Store, p Part, first, last bool) error {
+func writePart(w *bufio.Writer, store blob.Source, p Part, first, last bool) error {
 	f, err := store.Open(p.Digest)
 	if err != nil {
 		return fmt.Errorf("read a log: %w", err)
 	}
-	defer f.Close() //nolint:errcheck // it was read
 	r := bufio.NewReaderSize(f, copySize)
 	head, _ := r.Peek(len(bom) + len(timeForm) + 1) // what is wrong shows as it is read
 	if rest, ok := bytes.CutPrefix(head, []byte(bom)); ok {

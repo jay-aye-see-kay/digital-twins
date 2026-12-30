@@ -138,7 +138,7 @@ func (s *service) ActionsDownloadArtifact(ctx context.Context, p oas.ActionsDown
 	case a.Expired(now):
 		return nil, x.fail(http.StatusGone, msgArtifactExpired)
 	case s.artifacts == nil:
-		return nil, x.notImplemented("artifacts, by a twin that was made without a blob store")
+		return nil, x.notImplemented("artifacts, by a twin that was made without links to them")
 	}
 	return &oas.ActionsDownloadArtifactFound{Location: oas.NewOptString(x.api + s.artifacts.Link(a.ID, a.Name, now))}, nil
 }

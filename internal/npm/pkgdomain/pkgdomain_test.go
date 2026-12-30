@@ -59,7 +59,6 @@ func TestRefusals(t *testing.T) {
 	access := func(a pkgdomain.Access) func(*pkgdomain.VersionPublished) {
 		return func(p *pkgdomain.VersionPublished) { p.Access = a }
 	}
-	large := make([]byte, blob.InlineMax+1)
 	for name, c := range map[string]struct {
 		by    string
 		p     pkgdomain.VersionPublished
@@ -80,7 +79,7 @@ func TestRefusals(t *testing.T) {
 		"a tag twice":                  {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tags = []string{"a", "a"} }), []error{eventlog.ErrInvalid}},
 		"a number too large":           {"eve", version(t, "web", "9007199254740992.0.0"), []error{eventlog.ErrInvalid}},
 		"a tarball too large":          {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tarball.Size = pkgdomain.MaxTarball }), []error{eventlog.ErrInvalid, pkgdomain.ErrTooLarge}},
-		"a tarball that isn't there":   {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tarball = blob.NewRef(large) }), []error{eventlog.ErrReference, blob.ErrMissing}},
+		"a tarball that isn't there":   {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tarball.Data = nil }), []error{eventlog.ErrReference, blob.ErrMissing}},
 		"another tarball":              {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tarball = version(t, "web", "1.0.1").Tarball }), []error{eventlog.ErrInvalid, pkgdomain.ErrManifest}},
 		"no tarball":                   {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tarball = blob.NewRef([]byte("x")) }), []error{eventlog.ErrInvalid, pkgdomain.ErrTarball}},
 		"no manifest":                  {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Manifest = nil }), []error{eventlog.ErrInvalid, pkgdomain.ErrManifest}},

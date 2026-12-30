@@ -60,14 +60,21 @@ const msgLimited = "You have exceeded your API rate limit."
 // says how the limits stand (believed).
 func (h *Handler) within(x *exchange) error {
 	o := x.token.Organization
-	rest, user := h.Limits.Request(h.Clock.Now(), o.ID, x.token.User.ID, o.RESTLimit, o.RESTUserLimit, !x.op.uncounted)
+	rest, user, err := h.Limits.Request(h.Clock.Now(), o.ID, x.token.User.ID, o.RESTLimit, o.RESTUserLimit, !x.op.uncounted)
+	if err != nil {
+		return err //nolint:wrapcheck // it says what it is
+	}
 	over := limitHeaders(x.header, "RateLimit-User-", "rest_user", user)
 	if whole := limitHeaders(x.header, "RateLimit-", "rest", rest); whole != nil {
 		over = whole
 	}
 	if p := x.page(); x.op.id == "builds/list-builds-for-organization" && p.number > deepBuilds/p.size {
-		if deep := limitHeaders(x.header, "RateLimit-DeepBuildsList-", "rest_deep_builds_list", h.Limits.Deep(h.Clock.Now(), o.ID)); over == nil {
-			over = deep
+		deep, err := h.Limits.Deep(h.Clock.Now(), o.ID)
+		if err != nil {
+			return err //nolint:wrapcheck // as above
+		}
+		if beyond := limitHeaders(x.header, "RateLimit-DeepBuildsList-", "rest_deep_builds_list", deep); over == nil {
+			over = beyond
 		}
 	}
 	if over == nil || x.op.uncounted {

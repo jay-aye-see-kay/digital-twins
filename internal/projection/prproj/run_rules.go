@@ -18,9 +18,9 @@ import (
 // that a runner would make.
 
 // RunnerRules is the module of the rules. It goes beside this one, which tells it of the jobs.
-func RunnerRules(blobs blob.Source) projection.Module {
-	return runners.Module(func(_ projection.DB, r runners.Rule[prdomain.JobOutcome]) error {
-		return prdomain.CheckRunnerRule(blobs, r)
+func RunnerRules() projection.Module {
+	return runners.Module(func(db projection.DB, r runners.Rule[prdomain.JobOutcome]) error {
+		return prdomain.CheckRunnerRule(blob.In(db), r)
 	})
 }
 
@@ -85,7 +85,7 @@ func forgetGoneJobs(tx projection.Tx) {
 
 // ruledReport is the report that a rule has a runner make next of a job, or why GitHub wouldn't
 // have it. A job that can't end as its rule says fails, and its log says why.
-func ruledReport(blobs blob.Source, db projection.DB, due runners.Due[prdomain.JobOutcome]) (prdomain.CheckRunUpdated, error) {
+func ruledReport(db projection.DB, due runners.Due[prdomain.JobOutcome]) (prdomain.CheckRunUpdated, error) {
 	var suite int64
 	r := prdomain.Ruled{Due: due}
 	db.Get(`SELECT suite_id, name FROM check_runs WHERE id = ?`, []any{due.Job}, &suite, &r.Name)
@@ -97,7 +97,7 @@ func ruledReport(blobs blob.Source, db projection.DB, due runners.Due[prdomain.J
 	}
 	taken := func(p prdomain.CheckRunUpdated) (prdomain.CheckRunUpdated, error) {
 		p.Repo, p.Run = run.Repo, r.ID
-		return p, checkCheckRunUpdated(blobs)(db, eventlog.Event{At: due.At, Actor: orgdomain.ActionsBot, Payload: p}, p)
+		return p, checkCheckRunUpdated(db, eventlog.Event{At: due.At, Actor: orgdomain.ActionsBot, Payload: p}, p)
 	}
 	up, err := taken(r.Reports())
 	if err != nil && due.Ends {
@@ -107,24 +107,20 @@ func ruledReport(blobs blob.Source, db projection.DB, due runners.Due[prdomain.J
 }
 
 // rulesDue offers what the runner rules have due.
-func rulesDue(blobs blob.Source) projection.Deadline {
-	return func(db projection.DB, offer func(time.Time, eventlog.Draft) (goOn bool)) {
-		live := func(due runners.Due[prdomain.JobOutcome]) (from time.Time, ok bool) {
-			return from, !db.Has(`SELECT 1 FROM check_runs c JOIN repos r ON r.id = c.repo_id WHERE c.id = ? AND r.archived`, due.Job)
-		}
-		runners.Next(db, live, func(due runners.Due[prdomain.JobOutcome]) (goOn bool) {
-			up, err := ruledReport(blobs, db, due)
-			return err != nil || offer(due.At, eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: up})
-		})
+func rulesDue(db projection.DB, offer func(time.Time, eventlog.Draft) (goOn bool)) {
+	live := func(due runners.Due[prdomain.JobOutcome]) (from time.Time, ok bool) {
+		return from, !db.Has(`SELECT 1 FROM check_runs c JOIN repos r ON r.id = c.repo_id WHERE c.id = ? AND r.archived`, due.Job)
 	}
+	runners.Next(db, live, func(due runners.Due[prdomain.JobOutcome]) (goOn bool) {
+		up, err := ruledReport(db, due)
+		return err != nil || offer(due.At, eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: up})
+	})
 }
 
 // RuleHeld says why GitHub wouldn't have what a rule has due, "" if it would.
-func RuleHeld(blobs blob.Source) func(projection.DB, runners.Due[prdomain.JobOutcome]) string {
-	return func(db projection.DB, due runners.Due[prdomain.JobOutcome]) string {
-		if _, err := ruledReport(blobs, db, due); err != nil {
-			return err.Error()
-		}
-		return ""
+func RuleHeld(db projection.DB, due runners.Due[prdomain.JobOutcome]) string {
+	if _, err := ruledReport(db, due); err != nil {
+		return err.Error()
 	}
+	return ""
 }

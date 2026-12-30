@@ -121,8 +121,8 @@ func TestTraceIncompleteInputs(t *testing.T) {
 			return err
 		}, "rate-limit budget"},
 		{"every budget", func(tw *Twin) error {
-			tw.Limits().Overview(alice)
-			return nil
+			_, err := tw.Limits().Overview(alice)
+			return err
 		}, "rate-limit budget"},
 		{"a refusal", func(tw *Twin) error {
 			_, err := tw.Limits().Covers(alice, ratelimit.Core, 1<<40)

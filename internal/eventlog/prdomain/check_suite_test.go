@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -61,7 +60,7 @@ func domainOf(t *testing.T, w *story.World) *prdomain.Domain {
 // and leave the story be.
 func replayed(t *testing.T, w *story.World) *domainstest.Old {
 	t.Helper()
-	return domainstest.NewOld(t, blob.InlineOnly{}, toldOf(t, w))
+	return domainstest.NewOld(t, toldOf(t, w))
 }
 
 // lastSeq is the sequence of the story's last event of a type.

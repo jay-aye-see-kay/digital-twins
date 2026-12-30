@@ -17,7 +17,7 @@ import (
 )
 
 // Publishing (docs/npm.md, "Publishing"). The caller is let in before the body is read,
-// which is read without the twin, its tarball going to the store as it comes; and they are
+// which is read without the twin, its tarball going to the state as it comes; and they are
 // let in again as the one event is appended, as minutes may have passed. What isn't
 // allowed is the domain's to say (pkgdomain), but for what only a request has: its token
 // and its body.
@@ -47,12 +47,10 @@ func (h *Handler) publish(w http.ResponseWriter, r *request) {
 		if err != nil {
 			return nil, err
 		}
-		store, err := h.twin.Blobs()
-		if err != nil {
-			return nil, fmt.Errorf("npm publish: %w", err)
-		}
+		store := h.twin.Blobs()
 		return func(w http.ResponseWriter, body *http.Request) {
 			c, bad := h.read(body.Body, store, r, unpublishable)
+			defer c.cancel()
 			_, _ = io.Copy(io.Discard, body.Body)                            // what a refusal left of it
 			h.origin.Run(w, body, func(held *http.Request) (answer, error) { //nolint:contextcheck // the request has it
 				req := &request{Request: held, Match: r.Match}
@@ -212,29 +210,30 @@ func invalid(format string, args ...any) badBody {
 	return bad(http.StatusBadRequest, "Bad Request: "+format, args...)
 }
 
-// content is what a body has: a version, or a packument with no tarball beside it.
+// content is what a body has: a version, or a packument with no tarball beside it. cancel
+// removes the tarball, if no write has taken it.
 type content struct {
 	version   pkgdomain.VersionPublished
 	packument *npmdoc.Document
+	cancel    func()
 }
 
-// read reads a body, and stores its tarball, unless the caller can't publish one. What it
-// refuses leaves nothing in the store. It takes as long as the client does, so it isn't
+// read reads a body, its tarball as an upload, unless the caller can't publish one. It takes as long as the client does, so it isn't
 // called holding the twin.
-func (h *Handler) read(body io.Reader, store *blob.Store, r *request, unpublishable answer) (content, badBody) {
-	none := content{}
+func (h *Handler) read(body io.Reader, store blob.Store, r *request, unpublishable answer) (content, badBody) {
+	none := content{cancel: func() {}}
 	doc, refused := npmdoc.Read(body, store, npmdoc.Limits{Attachments: 1, Attachment: pkgdomain.MaxTarball, Rest: maxPackument, Text: npmdoc.Provenance})
 	if refused != nil {
 		return none, unreadable(*refused, r)
 	}
-	defer doc.Cancel()
+	none.cancel = doc.Cancel
 	unserved := func(what string) badBody {
 		return func() (answer, error) { return notImplemented(r.Operation, what), nil }
 	}
 	if len(doc.Attachments) == 0 || !doc.Attachments[0].HasData() {
 		switch {
 		case doc.Members[versions] != nil:
-			return content{packument: doc}, nil
+			return content{packument: doc, cancel: doc.Cancel}, nil
 		case doc.Members["users"] != nil:
 			return none, unserved("a star")
 		}
@@ -257,15 +256,12 @@ func (h *Handler) read(body io.Reader, store *blob.Store, r *request, unpublisha
 	if tarball.Length != nil && *tarball.Length != tarball.Size {
 		return none, invalid("the tarball is %d bytes, and its length says %d", tarball.Size, *tarball.Length)
 	}
-	var err error
-	if p.Tarball, err = tarball.Commit(); err != nil {
-		return none, failed(err)
-	}
+	p.Tarball = tarball.Ref()
 	// It is read now, so that the publish's check needn't while it holds the twin. That judges it.
-	if _, err := h.twin.Tarballs().Read(p.Tarball); err != nil && !errors.Is(err, eventlog.ErrInvalid) {
+	if _, err := h.twin.Tarballs().Read(store.Source, p.Tarball); err != nil && !errors.Is(err, eventlog.ErrInvalid) {
 		return none, failed(err)
 	}
-	return content{version: p}, nil
+	return content{version: p, cancel: doc.Cancel}, nil
 }
 
 // rest is how large a document is without its attachments.

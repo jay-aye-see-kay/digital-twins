@@ -47,7 +47,6 @@ func TestAttempts(t *testing.T) {
 		"not text":             {attempt("twin", `{"delivery":4001,"ended":"answered","status":200,"body_base64":"/w==","cut":true,"duration":3}`), nil},
 		"timed out":            {attempt("twin", `{"delivery":4001,"ended":"timed_out","duration":10}`), nil},
 		"by a user":            {attempt(alice, ok), eventlog.ErrNotAllowed},
-		"twice":                {attempt("twin", ok) + attempt("twin", ok), eventlog.ErrExists},
 		"of none":              {attempt("twin", strings.Replace(ok, "4001", "0", 1)), eventlog.ErrReference},
 		"an unknown end":       {attempt("twin", `{"delivery":4001,"ended":"lost","duration":0}`), eventlog.ErrInvalid},
 		"no status":            {attempt("twin", `{"delivery":4001,"ended":"answered","duration":0}`), eventlog.ErrInvalid},

@@ -1476,7 +1476,7 @@ Has `repo`, `head_sha`, `name`. May have `status` (`"queued"` or `"in_progress"`
 
 The App that made a check run changing it. ([source](../internal/eventlog/prdomain/events_check.go))
 
-Has `repo`, `run` (a number). May have `name`, `status` (`"queued"` or `"in_progress"` or `"completed"` or `"waiting"` or `"requested"` or `"pending"`), `conclusion` (`"action_required"` or `"cancelled"` or `"failure"` or `"neutral"` or `"success"` or `"skipped"` or `"stale"` or `"timed_out"` or `"startup_failure"`), `started_at` (a time), `completed_at` (a time), `details_url`, `external_id`, `output` ([CheckOutput](#checkoutput)), `actions` (a list of [CheckAction](#checkaction)), `steps` (a list of [CheckStep](#checkstep)), `runner` ([JobRunner](#jobrunner)), `log` (a text, or for a large one the `digest` and `size` of a blob put at `/_twin/blobs`), `outputs` (an object of texts), `concurrency`, `artifacts` (a list of [JobArtifact](#jobartifact)), `environment_url`.
+Has `repo`, `run` (a number). May have `name`, `status` (`"queued"` or `"in_progress"` or `"completed"` or `"waiting"` or `"requested"` or `"pending"`), `conclusion` (`"action_required"` or `"cancelled"` or `"failure"` or `"neutral"` or `"success"` or `"skipped"` or `"stale"` or `"timed_out"` or `"startup_failure"`), `started_at` (a time), `completed_at` (a time), `details_url`, `external_id`, `output` ([CheckOutput](#checkoutput)), `actions` (a list of [CheckAction](#checkaction)), `steps` (a list of [CheckStep](#checkstep)), `runner` ([JobRunner](#jobrunner)), `log` (a text, or the `digest`, `size` and base64 `data` of what isn't one), `outputs` (an object of texts), `concurrency`, `artifacts` (a list of [JobArtifact](#jobartifact)), `environment_url`.
 
 ```json
 {"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":290,"status":"in_progress","steps":[{"name":"Set up job","number":1,"status":"in_progress","started_at":"2025-06-03T10:31:15Z"},{"name":"Run actions/checkout@v4","number":2,"status":"queued"},{"name":"Run go test ./...","number":3,"status":"queued"},{"name":"Complete job","number":4,"status":"queued"}],"runner":{"id":1,"name":"GitHub Actions 1","group_id":0,"group_name":"GitHub Actions"}}}
@@ -1854,7 +1854,7 @@ Has `summary`. May have `title`, `text`, `annotations` (a list of [CheckAnnotati
 
 One step of a GitHub Actions job (a check run of Actions'), as its job reports it.
 
-Has `name`, `number` (a number), `status` (`"queued"` or `"in_progress"` or `"completed"` or `"waiting"` or `"requested"` or `"pending"`). May have `conclusion` (`"action_required"` or `"cancelled"` or `"failure"` or `"neutral"` or `"success"` or `"skipped"` or `"stale"` or `"timed_out"` or `"startup_failure"`), `started_at` (a time), `completed_at` (a time), `external_id`, `log` (a text, or for a large one the `digest` and `size` of a blob put at `/_twin/blobs`).
+Has `name`, `number` (a number), `status` (`"queued"` or `"in_progress"` or `"completed"` or `"waiting"` or `"requested"` or `"pending"`). May have `conclusion` (`"action_required"` or `"cancelled"` or `"failure"` or `"neutral"` or `"success"` or `"skipped"` or `"stale"` or `"timed_out"` or `"startup_failure"`), `started_at` (a time), `completed_at` (a time), `external_id`, `log` (a text, or the `digest`, `size` and base64 `data` of what isn't one).
 
 ### Concurrency
 
@@ -1914,7 +1914,7 @@ Has `name`. May have `files` (an object of texts), `zip` ([Ref](#ref)), `retenti
 
 How a runner rule has a job end, and what it leaves.
 
-Has `conclusion` (`"action_required"` or `"cancelled"` or `"failure"` or `"neutral"` or `"success"` or `"skipped"` or `"stale"` or `"timed_out"` or `"startup_failure"`). May have `log` (a text, or for a large one the `digest` and `size` of a blob put at `/_twin/blobs`), `steps` (a list of [OutcomeStep](#outcomestep)), `outputs` (an object of texts), `output` ([CheckOutput](#checkoutput)), `artifacts` (a list of [JobArtifact](#jobartifact)).
+Has `conclusion` (`"action_required"` or `"cancelled"` or `"failure"` or `"neutral"` or `"success"` or `"skipped"` or `"stale"` or `"timed_out"` or `"startup_failure"`). May have `log` (a text, or the `digest`, `size` and base64 `data` of what isn't one), `steps` (a list of [OutcomeStep](#outcomestep)), `outputs` (an object of texts), `output` ([CheckOutput](#checkoutput)), `artifacts` (a list of [JobArtifact](#jobartifact)).
 
 ### JobRunner
 
@@ -1960,7 +1960,7 @@ Has `type`, `data`.
 
 ### Ref
 
-How an event names a blob.
+How a write names a blob.
 
 Has `digest`, `size` (a number). May have `data` (bytes, in base64).
 
@@ -2052,7 +2052,7 @@ Has `method` (`"merge"` or `"squash"` or `"rebase"`), `grouping` (`"ALLGREEN"` o
 
 A step of the job, in its place.
 
-Has `name`. May have `conclusion` (`"action_required"` or `"cancelled"` or `"failure"` or `"neutral"` or `"success"` or `"skipped"` or `"stale"` or `"timed_out"` or `"startup_failure"`), `run_for` (a number), `always` (true or false), `log` (a text, or for a large one the `digest` and `size` of a blob put at `/_twin/blobs`).
+Has `name`. May have `conclusion` (`"action_required"` or `"cancelled"` or `"failure"` or `"neutral"` or `"success"` or `"skipped"` or `"stale"` or `"timed_out"` or `"startup_failure"`), `run_for` (a number), `always` (true or false), `log` (a text, or the `digest`, `size` and base64 `data` of what isn't one).
 
 ### ReviewRule
 

@@ -17,7 +17,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -30,11 +29,11 @@ import (
 // type, which the log prevents; it guards the handler table.
 var ErrPayload = errors.New("unexpected payload type")
 
-// New returns the pull request domain's module. blobs has the bytes of logs and artifacts.
-func New(blobs blob.Source) projection.Module { return module(blobs, false) }
+// New returns the pull request domain's module.
+func New() projection.Module { return module(false) }
 
-func module(blobs blob.Source, everywhere bool) projection.Module {
-	w := wiring(blobs)
+func module(everywhere bool) projection.Module {
+	w := wiring()
 	return projection.Module{
 		Name:     "pr",
 		Payloads: new(prdomain.Domain).Payloads(),
@@ -48,14 +47,14 @@ func module(blobs blob.Source, everywhere bool) projection.Module {
 		FollowUps: []projection.FollowUp{followOwed, followRuns, followAutoMerges},
 		// And what time does at one second: a report by a rule's runner, which is in time, and then
 		// the end of a run or a job.
-		Deadlines: []projection.Deadline{rulesDue(blobs), runsDue},
+		Deadlines: []projection.Deadline{rulesDue, runsDue},
 	}
 }
 
 // wiring is the features put together. It panics on ones that don't fit together
 // (projection.Wire), a mistake in this package that no input makes.
-func wiring(blobs blob.Source) projection.Wiring[rule] {
-	w, err := projection.Wire(features(blobs))
+func wiring() projection.Wiring[rule] {
+	w, err := projection.Wire(features())
 	if err != nil {
 		panic(fmt.Errorf("prproj: %w", err))
 	}
@@ -65,7 +64,7 @@ func wiring(blobs blob.Source) projection.Wiring[rule] {
 // features are the module's features, in the order their tables are made: a
 // feature comes after the ones whose tables its own reference or alter. A new
 // feature is a line here.
-func features(blobs blob.Source) []feature {
+func features() []feature {
 	return []feature{
 		gitFeature(),
 		refFeature(),
@@ -87,7 +86,7 @@ func features(blobs blob.Source) []feature {
 		fileViewFeature(),
 		statusFeature(),
 		commitCommentFeature(),
-		checkFeature(blobs),
+		checkFeature(),
 		checkSuiteFeature(),
 		ruleFeature(),
 		rulesetFeature(),

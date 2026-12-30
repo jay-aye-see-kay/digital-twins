@@ -130,7 +130,7 @@ func (p CheckRunUpdated) Follows(was CheckStatus, stale, at time.Time) error {
 	return nil
 }
 
-// Leaves refuses logs and artifacts that a report can't leave, given the store of their bytes.
+// Leaves refuses logs and artifacts that a report can't leave, given the state that has their bytes.
 func (p CheckRunUpdated) Leaves(blobs blob.Source, actor string, was ReportedRun) error {
 	if err := p.checkLogs(blobs, actor, was); err != nil {
 		return err
@@ -164,7 +164,7 @@ func (p CheckRunUpdated) checkLogs(blobs blob.Source, actor string, run Reported
 	for _, r := range told {
 		switch err := blobs.Check(r); {
 		case errors.Is(err, blob.ErrMissing):
-			return fmt.Errorf("%w: a log of job %d: %w. One of more than %d bytes is put at /_twin/blobs/{digest} first", eventlog.ErrReference, p.Run, err, blob.InlineMax)
+			return fmt.Errorf("%w: a log of job %d: %w", eventlog.ErrReference, p.Run, err)
 		case err != nil:
 			return fmt.Errorf("%w: a log of job %d: %w", eventlog.ErrInvalid, p.Run, err)
 		}

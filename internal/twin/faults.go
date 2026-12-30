@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 )
 
@@ -24,7 +25,7 @@ type FaultMatcher interface {
 var _ FaultMatcher = (*Twin)(nil)
 
 // MatchFault counts a call against the fault rules in force and returns the
-// rule that faults it, if any (faultproj.Counts). Only call it inside Exclusive,
+// rule that faults it, if any (faultproj.Count). Only call it inside Exclusive,
 // once per request, the API's or a registry's, before the handler: the counts are in the order the twin
 // serialises requests, which is what makes a run replay exactly.
 func (t *Twin) MatchFault(ctx context.Context, req faultdomain.Request) (*faultproj.Rule, error) {
@@ -59,19 +60,30 @@ func (t *Twin) QueryFaults(ctx context.Context, req faultdomain.Request) (fired 
 
 // FaultFired counts a call that a graphql_error rule faulted: its error is in
 // the answer. Only call it inside Exclusive.
-func (t *Twin) FaultFired(id int64) { t.hits.Fire(id) }
+func (t *Twin) FaultFired(id int64) { t.useUp(func(tx projection.Tx) { faultproj.Fire(tx, id) }) }
 
-func (t *Twin) countFault(rules []faultproj.Rule, req faultdomain.Request) *faultproj.Rule {
-	return t.hits.Count(rules, func(r faultproj.Rule) bool {
-		if !r.Matches(req) {
-			return false
-		}
-		if tr := t.held.Trace(); tr != nil {
-			// A matched rule's count is the twin's, not the log's.
-			tr.Incomplete(fmt.Sprintf("fault rule %d matched the request", r.ID))
-		}
-		return true
+// useUp is UseUp for what can't fail but by a fault of the state's, which is a panic in a request
+// as any query's that fails is.
+func (t *Twin) useUp(fn func(tx projection.Tx)) {
+	if err := t.UseUp(func(tx projection.Tx) error { fn(tx); return nil }); err != nil {
+		panic(err)
+	}
+}
+
+func (t *Twin) countFault(rules []faultproj.Rule, req faultdomain.Request) (fired *faultproj.Rule) {
+	t.useUp(func(tx projection.Tx) {
+		fired = faultproj.Count(tx, rules, func(r faultproj.Rule) bool {
+			if !r.Matches(req) {
+				return false
+			}
+			if tr := t.held.Trace(); tr != nil {
+				// A matched rule's count depends on every request there was.
+				tr.Incomplete(fmt.Sprintf("fault rule %d matched the request", r.ID))
+			}
+			return true
+		})
 	})
+	return fired
 }
 
 // Faults lists the fault rules in force, oldest first, with what each has
@@ -87,12 +99,11 @@ func (t *Twin) Faults(ctx context.Context) ([]FaultRule, error) {
 		return nil, fmt.Errorf("list faults: %w", err)
 	}
 	out := make([]FaultRule, 0, len(rules))
-	for _, r := range rules {
-		hits := t.hits[r.ID]
-		if r.Webhook != nil && t.outbox != nil {
-			hits = t.outbox.FaultHits(r.ID)
+	err = t.Ask(ctx, func(db projection.DB) error {
+		for _, r := range rules {
+			out = append(out, FaultRule{Rule: r, Hits: faultproj.HitsOf(db, r.ID)})
 		}
-		out = append(out, FaultRule{Rule: r, Hits: hits})
-	}
-	return out, nil
+		return nil
+	})
+	return out, err //nolint:wrapcheck // it says what it is
 }

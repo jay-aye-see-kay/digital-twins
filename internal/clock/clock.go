@@ -36,6 +36,8 @@ var (
 	ErrPrecision = errors.New("must be a whole number of seconds")
 	// ErrRange means a time JSON can't hold: its year in UTC isn't one of 0 to 9999.
 	ErrRange = errors.New("must be in the years 0 to 9999, in UTC")
+	// ErrMode means a name that no Mode has.
+	ErrMode = errors.New("no such clock mode")
 	// ErrWallClock means a wall clock was asked to be set or advanced.
 	ErrWallClock = errors.New("a wall clock cannot be set or advanced")
 )
@@ -104,6 +106,22 @@ func NewWall() *Clock { return NewWallFrom(time.Now) }
 // NewWallFrom returns a wall clock that reads src instead of the real time, so
 // a test can drive it without waiting.
 func NewWallFrom(src func() time.Time) *Clock { return &Clock{mode: Wall, wall: src} }
+
+// Resume returns a clock that goes on from where another stood: at that time, and in the
+// mode of that name (Mode.String) and with that step. In Wall mode it moves on from there as
+// real time does.
+func Resume(now time.Time, mode string, step time.Duration) (*Clock, error) {
+	switch mode {
+	case Manual.String():
+		return NewManual(now)
+	case Step.String():
+		return NewStep(now, step)
+	case Wall.String():
+		began := time.Now()
+		return NewWallFrom(func() time.Time { return now.Add(time.Since(began)) }), nil
+	}
+	return nil, fmt.Errorf("%w: %q", ErrMode, mode)
+}
 
 // Mode is how the clock moves.
 func (c *Clock) Mode() Mode { return c.mode }

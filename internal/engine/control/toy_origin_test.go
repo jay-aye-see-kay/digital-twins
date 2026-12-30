@@ -36,17 +36,15 @@ type bellFilmed struct {
 func (bellFilmed) EventType() eventlog.Type { return "bell_filmed" }
 func (p bellFilmed) Blobs() []blob.Ref      { return []blob.Ref{p.Film} }
 
-// films is the module, which finds the films in store.
-func films(store blob.Source) projection.Module {
+// films is the module, whose films the engine keeps.
+func films() projection.Module {
 	return projection.Module{
 		Name:     "films",
 		Payloads: []eventlog.Payload{bellFilmed{}},
 		Schema:   []string{`CREATE TABLE films (door TEXT PRIMARY KEY, digest TEXT NOT NULL) STRICT`},
 		Check: func(_ projection.DB, ev eventlog.Event) error {
-			if p, ok := ev.Payload.(bellFilmed); ok {
-				if err := store.Check(p.Film); err != nil {
-					return fmt.Errorf("%w: %w", eventlog.ErrReference, err)
-				}
+			if p, ok := ev.Payload.(bellFilmed); ok && p.Film.Size == 0 {
+				return fmt.Errorf("%w: nothing is on the film", eventlog.ErrInvalid)
 			}
 			return nil
 		},
@@ -69,17 +67,8 @@ type filmingToy struct {
 
 func newFilmingToy(t *testing.T) *filmingToy {
 	t.Helper()
-	store, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { // after the twin's
-		if err := store.Close(); err != nil {
-			t.Error(err)
-		}
-	})
 	tw := &filmingToy{
-		toy: toyOf(t, engine.Config{Clock: stepFrom(t, start()), Blobs: store}, films(store)),
+		toy: toyOf(t, engine.Config{Clock: stepFrom(t, start())}, films()),
 		key: signed.NewKey(rng.New(7), "films", base64.URLEncoding),
 	}
 	tw.origin = origin.Origin{Twin: tw.Shell, Fail: func(w http.ResponseWriter, message string) { http.Error(w, message, http.StatusInternalServerError) }}
@@ -125,11 +114,7 @@ func (tw *filmingToy) film(r *http.Request) (origin.Answer, error) {
 	if !tw.key.Good(film, r.URL.Query().Get("key")) {
 		return gone, nil
 	}
-	store, err := tw.Blobs()
-	if err != nil {
-		return nil, err //nolint:wrapcheck // for the test to see
-	}
-	return origin.Blob(store, digest.Digest(film), http.Header{"Content-Type": {"video/toy"}}) //nolint:wrapcheck // as above
+	return tw.origin.Blob(tw.Blobs(), digest.Digest(film), http.Header{"Content-Type": {"video/toy"}}), nil
 }
 
 // ring rings the bell of the door that the body names, holding the twin.
@@ -151,13 +136,10 @@ func (tw *filmingToy) ring(w http.ResponseWriter, r *http.Request) {
 func TestToyStreams(t *testing.T) {
 	t.Parallel()
 	long := bytes.Repeat([]byte("0123456789abcdef"), 2<<20) // 32 MiB
-	film := digest.FromBytes(long)
 	tw := newFilmingToy(t)
 	h := tw.handler()
 	c := caller{t, h}
-	c.want(201, film.String(), "PUT", control.BlobPath+film.String(), string(long))
-	c.want(200, `bell_filmed`, "POST", "/_twin/events", frontDoor+"\n"+
-		fmt.Sprintf(`{"actor":"owner","type":"bell_filmed","payload":{"door":"front","film":{"digest":%q,"size":%d}}}`, film, len(long)))
+	tw.did(t, "owner", doorAdded{Door: "front"}, bellFilmed{Door: "front", Film: blob.NewRef(long)})
 
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)

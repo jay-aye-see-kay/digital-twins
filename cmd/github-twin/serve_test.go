@@ -20,9 +20,11 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // certificate writes a certificate for 127.0.0.1 and its key as PEM files, and
@@ -141,7 +143,7 @@ func TestRunFailsLoudlyOnABadRegistryFlag(t *testing.T) {
 type transfers struct {
 	t       *testing.T
 	origin  *registry.Origin
-	blobs   *blob.Store
+	blobs   blob.Store
 	big     digest.Digest
 	running atomic.Int64
 	// arrived gets a value when a PUT has its first bytes, and cut the error its
@@ -155,7 +157,7 @@ func (h *transfers) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer h.running.Add(-1)
 	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
 		if r.Method == http.MethodGet {
-			return origin.Blob(h.blobs, h.big, nil)
+			return h.origin.Blob(h.blobs, h.big, nil), nil
 		}
 		return h.receive, nil
 	})
@@ -167,7 +169,7 @@ func (h *transfers) receive(_ http.ResponseWriter, r *http.Request) {
 		h.t.Error(err)
 		return
 	}
-	defer u.Cancel()
+	defer u.Cancel() //nolint:errcheck // a test
 	if _, err := io.CopyN(u, r.Body, 1); err != nil {
 		h.t.Error(err)
 	}
@@ -198,7 +200,6 @@ func stopWithTransfers(t *testing.T, o options, scheme string, client *http.Clie
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	o.blobDir = t.TempDir()
 	origins, h := transferOrigins(t, o)
 	served := make(chan error, 1)
 	var stderr bytes.Buffer
@@ -238,8 +239,13 @@ func stopWithTransfers(t *testing.T, o options, scheme string, client *http.Clie
 		}
 		<-pushed
 	}
-	if left, err := filepath.Glob(filepath.Join(o.blobDir, "uploads", "*", "*")); err != nil || len(left) != 0 {
-		t.Errorf("uploads left: %v, %v", left, err)
+	if err := h.blobs.Source(func(db projection.DB) error {
+		if n := blobtest.Count(db); n != 1 {
+			t.Errorf("%d blobs, want the one pulled and no upload", n)
+		}
+		return nil
+	}); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -258,22 +264,19 @@ func transferOrigins(t *testing.T, o options) ([]*command.Server, *transfers) {
 		t.Fatal(err)
 	}
 	t.Cleanup(ls.close)
-	store, closeBlobs, err := o.openBlobs()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(closeBlobs)
-	tw, err := o.newTwin(io.Discard, ls.api.Addr(), store)
+	tw, err := o.newTwin(io.Discard, ls.api.Addr())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tw.Close() })
 	big := make([]byte, 32<<20) // far more than the sockets hold
 	h := &transfers{
-		t: t, blobs: store, big: digest.FromBytes(big), arrived: make(chan struct{}), cut: make(chan error, 2),
+		t: t, blobs: tw.Blobs(), big: digest.FromBytes(big), arrived: make(chan struct{}), cut: make(chan error, 2),
 		origin: registry.New(tw, registry.Config{Fail: func(_ http.ResponseWriter, message string) { t.Error(message) }}),
 	}
-	if err := store.Put(h.big, int64(len(big)), bytes.NewReader(big)); err != nil {
+	if err := tw.Exclusive(func() error {
+		return tw.UseUp(func(tx projection.Tx) error { return blob.Keep(tx, blob.NewRef(big)) })
+	}); err != nil {
 		t.Fatal(err)
 	}
 	origins := o.origins(ls, http.NotFoundHandler(), tw, cert)

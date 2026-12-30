@@ -53,7 +53,7 @@ type Delivered struct {
 type Standing struct {
 	// Withheld and Blocked are every delivery that is.
 	Withheld, Blocked []Call
-	// Settled and NextDue are the function Settled's.
+	// Settled and NextDue are Outbox.settled's.
 	Settled bool
 	NextDue *time.Time
 	// Seq is the sequence of the last event.
@@ -150,19 +150,23 @@ func (o *Outbox) nextOrIdle() (*taken, idle, error) {
 	if err := o.catchUp(); err != nil {
 		return nil, idle{}, err
 	}
-	if d := o.takeDue(); d != nil {
-		return d, idle{}, nil
+	if d, err := o.takeDue(); d != nil || err != nil {
+		return d, idle{}, err
 	}
 	until := idle{changed: o.held.Changes()}
 	due, some, err := o.held.NextDue()
 	if err != nil {
 		return nil, idle{}, err //nolint:wrapcheck // it says what failed
 	}
-	if owed, ok := o.nextDue(); ok && (!some || owed.Before(due)) {
-		due, some = owed, true
+	_, owed, err := o.settled()
+	if err != nil {
+		return nil, idle{}, err
+	}
+	if owed != nil && (!some || owed.Before(due)) {
+		due, some = *owed, true
 	}
 	if some {
-		until.due, until.isDue = o.clock.RealUntil(due)
+		until.due, until.isDue = o.held.Clock().RealUntil(due)
 	}
 	return nil, until, nil
 }
@@ -186,9 +190,9 @@ func (o *Outbox) startDelivering(background bool, from int64) error {
 	o.held.Lock()
 	defer o.held.Unlock()
 	switch {
-	case background && o.clock.Mode() != clock.Wall:
+	case background && o.held.Clock().Mode() != clock.Wall:
 		return ErrHarnessDelivers
-	case !background && o.clock.Mode() == clock.Wall:
+	case !background && o.held.Clock().Mode() == clock.Wall:
 		return ErrWallClockDelivers
 	case o.delivering:
 		return ErrDelivering
@@ -210,8 +214,7 @@ func (o *Outbox) startDelivering(background bool, from int64) error {
 func (o *Outbox) stopDelivering() {
 	o.held.Lock()
 	defer o.held.Unlock()
-	o.putBack()
-	o.delivering = false
+	o.inFlight, o.delivering = 0, false
 }
 
 // taken is a delivery in flight, and the clock when it was taken.
@@ -221,13 +224,13 @@ type taken struct {
 }
 
 // takeDue takes the next delivery that is due, or nil. The caller holds the twin.
-func (o *Outbox) takeDue() *taken {
-	now := o.clock.Now()
-	c, ok := o.take(now)
+func (o *Outbox) takeDue() (*taken, error) {
+	now := o.held.Clock().Now()
+	c, ok, err := o.take(now)
 	if !ok {
-		return nil
+		return nil, err
 	}
-	return &taken{Call: c, at: now}
+	return &taken{Call: c, at: now}, nil
 }
 
 // nextDelivery takes the next delivery that is due. If there is none, or as many
@@ -240,33 +243,32 @@ func (o *Outbox) nextDelivery(sent []int64, limit int) (*taken, *Delivered, erro
 		return nil, nil, err
 	}
 	if len(sent) < limit {
-		if d := o.takeDue(); d != nil {
-			return d, nil, nil
+		if d, err := o.takeDue(); d != nil || err != nil {
+			return d, nil, err
 		}
 	}
-	out := Delivered{Sent: make([]Call, len(sent)), Standing: o.standing()}
+	out := Delivered{Sent: make([]Call, len(sent))}
+	var err error
 	for i, id := range sent {
-		out.Sent[i] = *o.find(id)
+		if out.Sent[i], _, err = o.Find(id); err != nil {
+			return nil, nil, err
+		}
 	}
-	return nil, &out, nil
+	out.Standing, err = o.standing()
+	return nil, &out, err
 }
 
 // standing is how the deliveries stand. The caller holds the twin.
-func (o *Outbox) standing() Standing {
-	out := Standing{Seq: o.held.Seq()}
-	out.Settled, out.NextDue = o.settle()
-	if out.NextDue != nil {
-		out.NextDue = new(*out.NextDue) // it is the outbox's own
+func (o *Outbox) standing() (out Standing, err error) {
+	out.Seq = o.held.Seq()
+	if out.Settled, out.NextDue, err = o.settled(); err != nil {
+		return out, err
 	}
-	for i := range o.calls {
-		switch d := &o.calls[i]; d.State { //nolint:exhaustive // the others aren't listed
-		case Withheld:
-			out.Withheld = append(out.Withheld, *d)
-		case Blocked:
-			out.Blocked = append(out.Blocked, *d)
-		}
+	if out.Withheld, err = o.read(`WHERE state = 'withheld' ORDER BY id`); err != nil {
+		return out, err
 	}
-	return out
+	out.Blocked, err = o.read(`WHERE state = 'blocked' ORDER BY id`)
+	return out, err
 }
 
 // send posts a delivery that was taken, not holding the twin, and then records
@@ -279,7 +281,7 @@ func (o *Outbox) standing() Standing {
 // real, and only the harness ends the wait.
 func (o *Outbox) send(ctx context.Context, d taken) (attempted bool, err error) {
 	limited := ctx
-	if o.clock.Mode() == clock.Wall { // it never changes, so it needs no lock
+	if o.held.Clock().Mode() == clock.Wall { // it never changes, so it needs no lock
 		var cancel context.CancelFunc
 		limited, cancel = o.timers.Limit(ctx, o.timeout, errNoAnswer)
 		defer cancel()
@@ -296,7 +298,9 @@ func (o *Outbox) send(ctx context.Context, d taken) (attempted bool, err error) 
 	o.held.Lock()
 	defer o.held.Unlock()
 	if blocked {
-		o.block(d.ID, err.Error())
+		if err := o.block(err.Error()); err != nil {
+			return false, err
+		}
 		o.held.Wake() // no event says so
 		return false, nil
 	}
@@ -306,9 +310,10 @@ func (o *Outbox) send(ctx context.Context, d taken) (attempted bool, err error) 
 	if timedOut {
 		out = Outcome{End: TimedOut}
 	}
-	out.Took = o.clock.Now().Sub(d.at)
+	out.Took = o.held.Clock().Now().Sub(d.at)
 	if _, _, err := o.held.Do(eventlog.Draft{Actor: eventlog.HarnessActor, Payload: o.rules.Attempt(d.ID, out)}); err != nil {
 		return false, fmt.Errorf("record webhook delivery %d: %w", d.ID, err)
 	}
+	o.inFlight = 0
 	return true, nil
 }

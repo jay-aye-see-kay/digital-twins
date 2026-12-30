@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
@@ -116,7 +115,6 @@ func TestNPMRefusals(t *testing.T) {
 		"no actor":          {func(p *story.NPM) { p.By("").Publish("1.0.0") }, eventlog.ErrInvalid},
 		"a field of no use": {func(p *story.NPM) { p.Publish("1.0.0", story.NPMField("x", func() {})) }, story.ErrStory},
 		"a path too long":   {func(p *story.NPM) { p.Publish("1.0.0", story.NPMFile(strings.Repeat("a", 300), "")) }, story.ErrStory},
-		"a file too large":  {func(p *story.NPM) { p.Publish("1.0.0", story.NPMFile("a", strings.Repeat("a", blob.InlineMax))) }, blob.ErrMissing},
 		"twice":             {func(p *story.NPM) { p.Publish("1.0.0").Publish("1.0.0") }, eventlog.ErrExists},
 	} {
 		w := acmeWithAPI()

@@ -52,12 +52,8 @@ type World struct {
 }
 
 // New begins a story at a time: whole seconds in UTC.
-func New(start time.Time) *World { return WithBlobs(start, blob.InlineOnly{}) }
-
-// WithBlobs is New for a story that names logs and artifacts too large for their events,
-// which are in blobs already.
-func WithBlobs(start time.Time, blobs blob.Source) *World {
-	return &World{line: storyline.New(start, twin.Modules(blobs)...), builds: map[[2]string]int{}}
+func New(start time.Time) *World {
+	return &World{line: storyline.New(start, twin.Modules()...), builds: map[[2]string]int{}}
 }
 
 // Do has an actor do something.

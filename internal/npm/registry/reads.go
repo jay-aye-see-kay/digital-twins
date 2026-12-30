@@ -5,10 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
@@ -16,6 +20,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // What is read of a package (docs/npm.md, "Reading a package"). Nobody is answered of what
@@ -117,29 +122,29 @@ func (h *Handler) tarball(r *request) (answer, error) {
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
-	store, err := h.twin.Blobs()
-	if err != nil {
-		return nil, fmt.Errorf("a tarball: %w", err)
-	}
 	header := openly(
 		"Content-Type", "application/octet-stream", "Cache-Control", forAYear, "ETag", `"`+v.MD5+`"`,
 		"Last-Modified", v.Published.Format(http.TimeFormat),
 	)
-	// What it is answered with is known by answering it with no body.
-	asked, err := origin.Blob(store, v.Digest, header)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+	var size int64
+	if err := h.twin.Ask(r.Context(), func(db projection.DB) (err error) {
+		size, err = blob.In(db).Stat(v.Digest)
+		return err //nolint:wrapcheck // as below
+	}); err != nil {
+		return nil, fmt.Errorf("a tarball: %w", err)
 	}
+	// What it is answered with is known by answering it with no body, and so no byte of it.
 	head, tried := r.Clone(r.Context()), origin.NewBuffer()
 	head.Method = http.MethodHead
-	asked(tried, head)
+	maps.Copy(tried.Head, header)
+	http.ServeContent(tried, head, "", time.Time{}, io.NewSectionReader(strings.NewReader(""), 0, size))
 	if r.Method == http.MethodGet && tried.Status == http.StatusOK {
 		who := cmp.Or(r.token.User, orgdomain.Anonymous)
 		if err := h.twin.Append(who, countdomain.TarballDownloaded{Package: p.Name, Version: v.Name}); err != nil {
 			return nil, err //nolint:wrapcheck // likewise
 		}
 	}
-	return origin.Blob(store, v.Digest, header) //nolint:wrapcheck // likewise
+	return h.origin.Blob(h.twin.Blobs(), v.Digest, header), nil
 }
 
 func (h *Handler) distTags(r *request) (answer, error) {

@@ -344,7 +344,7 @@ func TestFailures(t *testing.T) {
 	if got := events(bot.heard()); got != "ping" {
 		t.Errorf("heard %s", got)
 	}
-	log := mustJSON(t, h.writes.After(0))
+	log := mustJSON(t, h.wrote(0))
 	for _, want := range []string{
 		`"ended":"answered","status":500,"headers":[{"name":"Content-Length","value":"13"},{"name":"Content-Type","value":"text/plain; charset=utf-8"},{"name":"X-Content-Type-Options","value":"nosniff"},{"name":"X-Why","value":"tired"}],"body":"out of order\n","duration":0}`,
 		`"ended":"refused","duration":0}`,
@@ -418,7 +418,7 @@ func TestTimeout(t *testing.T) {
 	if got := f.send(http.MethodPost, "/_twin/webhooks/wait", "", `{"settled":true,"timeout":120}`); got.status != http.StatusOK {
 		t.Errorf("%d %s", got.status, got.raw)
 	}
-	if got := mustJSON(t, f.writes.After(0)); strings.Count(got, `"type":"webhook_delivery_attempted"`) != 1 || !strings.Contains(got, `"ended":"timed_out"`) {
+	if got := mustJSON(t, f.wrote(0)); strings.Count(got, `"type":"webhook_delivery_attempted"`) != 1 || !strings.Contains(got, `"ended":"timed_out"`) {
 		t.Errorf("it wrote %s", got)
 	}
 	if got := events(bot.heard()); got != "ping" {

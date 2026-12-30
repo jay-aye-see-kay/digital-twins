@@ -98,7 +98,7 @@ func TestConsumerPublishesToNPMsRegistry(t *testing.T) { //nolint:funlen // one 
 		if out := ci.Must("npm", append([]string{"publish"}, c.args...)...); !strings.Contains(out, "+ "+c.name+"@1.0.0") {
 			t.Errorf("npm publish: %s", out)
 		}
-		events := f.writes.After(seq)
+		events := f.wrote(seq)
 		if len(events) != 1 || events[0].Type() != pkgdomain.TypeVersionPublished || events[0].Actor != strings.TrimSuffix(strings.TrimSuffix(c.token, "-ci"), "-all") {
 			t.Fatalf("%s: %+v", c.name, events)
 		}

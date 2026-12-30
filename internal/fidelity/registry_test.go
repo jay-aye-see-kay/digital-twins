@@ -20,7 +20,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -52,12 +51,7 @@ func newTaker(t *testing.T, seed []byte) *taker {
 	if err != nil {
 		t.Fatal(err)
 	}
-	blobs, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = blobs.Close() })
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(2), Seed: bytes.NewReader(seed), Blobs: blobs})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(2), Seed: bytes.NewReader(seed)})
 	if err != nil {
 		t.Fatal(err)
 	}

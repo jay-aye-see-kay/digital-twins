@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -25,7 +24,6 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgimage"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
@@ -39,15 +37,6 @@ const (
 	saysNotThere = `{"errors":[{"code":"MANIFEST_BLOB_UNKNOWN","message":"blob unknown to registry"}]}` + "\n"
 	saysBadImage = `{"errors":[{"code":"MANIFEST_INVALID","message":"manifest invalid"}]}` + "\n"
 )
-
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path) //nolint:gosec // G304: a file of the test's own directory
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
 
 // noise is a file that gzip makes no smaller.
 func noise(seed uint64, size int) string {
@@ -130,7 +119,7 @@ func (m *mounts) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // A real client pushes an index and an image, uploading in parallel, to a name
 // that isn't there, as a member who may make it. What it pulls is what it pushed,
-// and so it is from a twin that goes on from its image, with a copy of the blobs.
+// and so it is from a twin that goes on from its image.
 func TestGoContainerRegistryPushes(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)
@@ -178,33 +167,21 @@ func TestGoContainerRegistryPushes(t *testing.T) {
 	}
 }
 
-// reloaded is another twin that goes on from its image, with a copy of the blobs.
+// reloaded is another twin that goes on from its image.
 func reloaded(t *testing.T, f *registryOf) *registryOf {
 	t.Helper()
 	img, err := f.twin.Image()
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS(f.dir)); err != nil {
-		t.Fatal(err)
-	}
-	store, err := blob.New(dir)
+	tw, err := twintest.New(twin.Config{From: img})
 	if err != nil {
 		t.Fatal(err)
 	}
-	clk, err := clock.NewManual(start())
-	if err != nil {
-		t.Fatal(err)
-	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: img, Blobs: store})
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := &registryOf{t: t, twin: tw, blobs: store, dir: dir, srv: httptest.NewServer(container.New(tw.Twin, ""))}
+	again := &registryOf{t: t, twin: tw, srv: httptest.NewServer(container.New(tw.Twin, ""))}
 	t.Cleanup(func() {
 		again.srv.Close()
-		if err := errors.Join(tw.Close(), store.Close()); err != nil {
+		if err := tw.Close(); err != nil {
 			t.Error(err)
 		}
 	})
@@ -270,9 +247,9 @@ func changed(t *testing.T, change func(m *ocispec.Manifest)) string {
 
 func nothing(*ocispec.Manifest) {}
 
-// longer makes a manifest too large for its event, so it is a file of the store's.
+// longer makes a manifest of more than 64 KiB.
 func longer(m *ocispec.Manifest) {
-	m.Annotations = map[string]string{"long": strings.Repeat("x", blob.InlineMax)}
+	m.Annotations = map[string]string{"long": strings.Repeat("x", 64<<10)}
 }
 
 // A manifest that is refused appends nothing and is stored nowhere.

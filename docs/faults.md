@@ -201,7 +201,7 @@ The next clone of `acme/api` stops after 2,000 bytes of the answer that has its 
 
 The alternative, rules as control-plane state outside the log, would make `GET /_twin/events` an incomplete fixture and need a second save format. Rules are causes the harness makes, like `token_issued`, so they belong in the log; GitHub's own state never sees them.
 
-**What is not in the log:** firings, but for a [webhook rule's](webhooks.md#faults-and-disorder), which follow from it. How many calls a rule matched and faulted depends on the requests the twin receives, which aren't events (there is no request log yet). The twin counts them in memory, under the lock (`internal/twin/faults.go`).
+**What is not in the log:** firings, but for a [webhook rule's](webhooks.md#faults-and-disorder), which follow from it. How many calls a rule matched and faulted depends on the requests the twin receives, which aren't events (there is no request log yet). The twin counts them in the table `fault_hits`, which requests use up and no write reads (`internal/twin/faults.go`), so an image has them.
 
 **What replay means, then:** the same seed (rules included), the same clock moves and the same requests in the same order give the same answers, faults included, because calls are counted in the order the twin serialises them. A twin rebuilt from `GET /_twin/events` starts every such rule's count at zero: it replays the run from its start, not from the middle. `TestSeedCarryingFaultsReplays` runs one request script against a twin scripted live and against twins built from its saved events, and gets the same answers in the same order.
 

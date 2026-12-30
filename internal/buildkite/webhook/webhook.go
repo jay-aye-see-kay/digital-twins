@@ -16,6 +16,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -30,6 +31,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Timeout is how long whoever a webhook goes to has to answer, on a wall clock. No page
@@ -57,11 +59,10 @@ type Subject struct {
 	Agent        *buildproj.Agent
 }
 
-// Renderer makes the bodies (rest.NewWebhookBodies). Render reads all that a body needs of
-// the world, and complete then makes it of that alone, whenever and as often as it is asked
-// (outbox.Call.Make): no clock, no random source, no request.
+// Renderer makes the bodies (rest.NewWebhookBodies), of the world alone: no clock, no random
+// source, no request.
 type Renderer interface {
-	Render(ctx context.Context, w World, about Subject, to hookproj.Service) (complete func() ([]byte, error), err error)
+	Render(ctx context.Context, w World, about Subject, to hookproj.Service) ([]byte, error)
 }
 
 // Outbox is the twin's outbox with Buildkite's rules: every webhook that the writes have
@@ -75,13 +76,12 @@ type Outbox struct {
 
 var _ outbox.Rules = (*Outbox)(nil)
 
-// New is an empty outbox, to be sent as cfg says, but for how long there is to answer.
-// Every webhook is past until Loaded.
-func New(w World, r Renderer, cfg outbox.Config) (*Outbox, error) {
+// New is the outbox of a state, to be sent as cfg says, but for how long there is to answer.
+func New(state *projection.Projection, w World, r Renderer, cfg outbox.Config) (*Outbox, error) {
 	o := &Outbox{world: w, renderer: r}
 	cfg.Timeout = Timeout
 	var err error
-	if o.Outbox, err = outbox.New(o, cfg); err != nil {
+	if o.Outbox, err = outbox.New(state, o, cfg); err != nil {
 		return nil, err //nolint:wrapcheck // it names the config
 	}
 	return o, nil
@@ -91,10 +91,34 @@ func New(w World, r Renderer, cfg outbox.Config) (*Outbox, error) {
 type About struct {
 	// Service is the notification service it goes to, by its UUID, and Number its number
 	// in the organisation, as an event names it.
-	Service, Organization, Event string
-	Number                       int
-	Mode                         hookdomain.TokenMode
+	Service      string               `json:"service"`
+	Organization string               `json:"organization"`
+	Event        string               `json:"event"`
+	Number       int                  `json:"number"`
+	Mode         hookdomain.TokenMode `json:"mode"`
+	// Secret is what it is signed with as it is sent, in the mode that signs. No answer has it.
+	SignedWith string `json:"signed_with,omitempty"`
 }
+
+// AboutOf is what a call of the outbox's is known by.
+func AboutOf(c outbox.Call) (a About) {
+	if err := json.Unmarshal(c.About, &a); err != nil {
+		panic(fmt.Errorf("%w: what webhook %d is about: %w", outbox.ErrRule, c.ID, err)) // every one the rules owe has it (call)
+	}
+	return a
+}
+
+// Stamp implements outbox.Rules: the signature, in the mode that signs.
+func (*Outbox) Stamp(c outbox.Call, at time.Time) []outbox.Header {
+	a := AboutOf(c)
+	if a.Mode == hookdomain.ModeToken {
+		return nil
+	}
+	return []outbox.Header{{Name: HeaderSignature, Value: Sign(a.SignedWith, at, c.Body)}}
+}
+
+// Swaps implements outbox.Rules. No rule of this twin's reorders webhooks.
+func (*Outbox) Swaps(outbox.Call, outbox.Call) bool { return false }
 
 // Owes implements outbox.Rules. An attempt owes nothing, whatever came of it: no page
 // says that Buildkite tries again (K7).
@@ -186,26 +210,22 @@ func (n notice) tells(s hookproj.Service) (told bool, withheld string) {
 }
 
 // call is a webhook as the outbox takes it: due as it is caused.
-func (o *Outbox) call(ctx context.Context, ev eventlog.Event, n notice, s hookproj.Service, withheld string) (outbox.Call, error) {
-	c := outbox.Call{
-		URL: s.URL, InsecureSSL: !s.TLSVerify, Due: ev.At, Reason: withheld,
-		About: About{Service: s.UUID, Number: s.Number, Organization: n.about.Organization.Slug, Event: n.about.Event, Mode: s.TokenMode},
+func (o *Outbox) call(ctx context.Context, ev eventlog.Event, n notice, s hookproj.Service, withheld string) (c outbox.Call, err error) {
+	about := About{Service: s.UUID, Number: s.Number, Organization: n.about.Organization.Slug, Event: n.about.Event, Mode: s.TokenMode}
+	c = outbox.Call{URL: s.URL, InsecureSSL: !s.TLSVerify, Due: ev.At, Reason: withheld, To: s.ID}
+	if withheld == "" {
+		if c.Body, err = o.renderer.Render(ctx, o.world, n.about, s); err != nil {
+			return c, fmt.Errorf("%s: %w", n.about.Event, err)
+		}
+		c.Headers = []outbox.Header{{Name: "Content-Type", Value: "application/json"}, {Name: "X-Buildkite-Event", Value: n.about.Event}}
+		if s.TokenMode == hookdomain.ModeToken {
+			c.Headers = append(c.Headers, outbox.Header{Name: HeaderToken, Value: *s.Token})
+		} else {
+			about.SignedWith = *s.Token
+		}
 	}
-	if withheld != "" {
-		return c, nil
-	}
-	var err error
-	if c.Make, err = o.renderer.Render(ctx, o.world, n.about, s); err != nil {
-		return c, fmt.Errorf("%s: %w", n.about.Event, err)
-	}
-	c.Headers = []outbox.Header{{Name: "Content-Type", Value: "application/json"}, {Name: "X-Buildkite-Event", Value: n.about.Event}}
-	token := *s.Token
-	if s.TokenMode == hookdomain.ModeToken {
-		c.Headers = append(c.Headers, outbox.Header{Name: HeaderToken, Value: token})
-		return c, nil
-	}
-	c.Stamp = func(at time.Time, body []byte) []outbox.Header {
-		return []outbox.Header{{Name: HeaderSignature, Value: Sign(token, at, body)}}
+	if c.About, err = json.Marshal(about); err != nil {
+		return c, fmt.Errorf("%w: %w", outbox.ErrRule, err)
 	}
 	return c, nil
 }

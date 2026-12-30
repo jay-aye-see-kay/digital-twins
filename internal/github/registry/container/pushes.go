@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 )
 
@@ -76,27 +77,23 @@ func (h *handler) record(r *http.Request, on target, m pushed) (origin.Answer, e
 	if err != nil || refused != nil {
 		return refused, err
 	}
-	store, err := h.twin.Blobs()
-	if err != nil {
-		return nil, fmt.Errorf("push a manifest: %w", err)
-	}
 	contents, err := pkgdomain.ReadManifest(m.mediaType, m.data)
 	if err != nil {
 		return pushRefusal(err)
 	}
 	ev := pkgdomain.ContainerManifestPushed{Package: on.repository, Tag: m.tag, MediaType: m.mediaType}
 	if !contents.Index { // an index's manifests are versions, which the domain knows
-		if ev.Layers, err = h.layers(store, p, contents); err != nil {
+		if ev.Layers, err = h.layers(p, contents); err != nil {
 			return pushRefusal(err)
 		}
 	}
-	var withdraw func()
-	ev.Manifest, withdraw = store.Offer(m.data)
-	defer withdraw()
+	ev.Manifest = blob.NewRef(m.data)
 	if _, err := h.twin.Writer().Append(p.cred, ev); err != nil {
 		return pushRefusal(err)
 	}
-	h.uploads.named(p.name, ev.Layers)
+	if err := h.named(p.name, ev.Layers); err != nil {
+		return nil, err
+	}
 	v, err := h.twin.Packages().VersionByName(p.ctx, p.viewer, p.name, ev.Manifest.Digest.String())
 	if err != nil {
 		return nil, fmt.Errorf("read the manifest that was pushed: %w", err)
@@ -105,8 +102,8 @@ func (h *handler) record(r *http.Request, on target, m pushed) (origin.Answer, e
 }
 
 // layers are the refs of an image's blobs, which the package has to have: that
-// the store does says that somebody has them.
-func (h *handler) layers(store *blob.Store, p entry, c pkgdomain.Contents) ([]blob.Ref, error) {
+// the twin does says that somebody has them.
+func (h *handler) layers(p entry, c pkgdomain.Contents) ([]blob.Ref, error) {
 	refs := make([]blob.Ref, 0, len(c.Names))
 	for _, d := range c.Names {
 		has, err := h.has(p, p.name, d.Digest)
@@ -116,8 +113,11 @@ func (h *handler) layers(store *blob.Store, p entry, c pkgdomain.Contents) ([]bl
 		if !has {
 			return nil, fmt.Errorf("%w: %s in %s", blob.ErrMissing, d.Digest, p.name)
 		}
-		ref, err := store.Ref(d.Digest)
-		if err != nil {
+		ref := blob.Ref{Digest: d.Digest}
+		if err := h.twin.Ask(p.ctx, func(db projection.DB) (err error) {
+			ref.Size, err = blob.In(db).Stat(d.Digest)
+			return err //nolint:wrapcheck // as below
+		}); err != nil {
 			return nil, fmt.Errorf("name a layer: %w", err)
 		}
 		refs = append(refs, ref)

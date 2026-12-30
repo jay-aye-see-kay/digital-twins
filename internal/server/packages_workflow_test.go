@@ -12,7 +12,9 @@ import (
 	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -72,10 +74,11 @@ func newDeployer(t *testing.T) deployClient {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := loadBlobFixture(t, t.TempDir(), string(seed))
+	clk, err := clock.NewManual(start())
 	if err != nil {
 		t.Fatal(err)
 	}
+	f := serveTwin(t, "", seed, twin.Config{Clock: clk})
 	issued := f.do(http.MethodPost, "/_twin/events", "", `{"actor":"dana","type":"token_issued","payload":{"token":"`+deployer+`","login":"dana","scopes":["read:packages"]}}`)
 	if issued.status >= http.StatusMultipleChoices {
 		t.Fatalf("a token: %d %s", issued.status, issued.body)

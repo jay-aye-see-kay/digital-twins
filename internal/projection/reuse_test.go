@@ -26,7 +26,7 @@ func reusing(t *testing.T) (img, plain *projection.Image) {
 			t.Fatal(err)
 		}
 	}
-	plain, err := first.Image(context.Background(), time.Time{})
+	plain, err := first.Image(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +385,7 @@ func TestAnImageOfAReusedDatabase(t *testing.T) {
 	if err := do(p, userEvent(3, "carol")); err != nil {
 		t.Fatal(err)
 	}
-	later, err := p.Image(context.Background(), time.Time{})
+	later, err := p.Image(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

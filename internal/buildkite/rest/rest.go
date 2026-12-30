@@ -62,10 +62,10 @@ type Readers struct {
 type Config struct {
 	Clock  Clock
 	Read   Readers
-	Limits *ratelimit.Limiter
+	Limits ratelimit.Limiter
 	Writer Writer
-	// Blobs is the store of logs and artifacts, or nil for a twin that has none.
-	Blobs *blob.Store
+	// Blobs are the logs and artifacts, for what is sent once the twin is let go.
+	Blobs blob.Store
 	Links links.Signer
 	// URL, if not empty, is the origin that the addresses in bodies and Link headers are
 	// rooted at, in place of the one each request reached.

@@ -1,14 +1,14 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
-	"maps"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
@@ -22,25 +22,13 @@ import (
 // (captured: org-writes-repo-1 013 and 016).
 //
 // Like the fault rules' counts, what it holds depends on the requests the
-// twin has served, not on the log: it lives under the twin's lock, in the
-// order requests are serialised.
+// twin has served, and on no write, so requests use its rows up (served.Module).
 type sharedCache struct {
-	twin    *twin.Twin
-	clock   twin.Clock
-	entries map[string]cached
+	twin  *twin.Twin
+	clock twin.Clock
 }
 
-// cached is a response the cache holds, and when it was made.
-type cached struct {
-	at     time.Time
-	status int
-	header http.Header
-	body   []byte
-}
-
-func newSharedCache(t *twin.Twin) *sharedCache {
-	return &sharedCache{twin: t, clock: t.Clock(), entries: map[string]cached{}}
-}
+func newSharedCache(t *twin.Twin) *sharedCache { return &sharedCache{twin: t, clock: t.Clock()} }
 
 // cacheKey is what an anonymous read is shared on: the URL, and
 // what GitHub's Vary names that an anonymous caller can send (Accept), plus
@@ -84,38 +72,41 @@ func (c *sharedCache) serve(r *http.Request, buf *origin.Buffer, status int) err
 	if tr := readtrace.From(ctx); tr != nil {
 		tr.Incomplete("the shared cache depends on the requests before it")
 	}
+	return c.twin.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
+		return c.share(tx, key, r.Method, buf, status, time.Duration(s.AnonymousCache)*time.Second)
+	})
+}
+
+// share answers from the cache, or has it keep the answer.
+func (c *sharedCache) share(tx projection.Tx, key, method string, buf *origin.Buffer, status int, ttl time.Duration) error {
 	now := c.clock.Now()
-	c.expire(now, s)
-	if e, ok := c.entries[key]; ok && !refused(buf.Head, status) {
-		own := http.Header{}
+	tx.ExecAll(`DELETE FROM shared_answers WHERE at <= ?`, projection.FormatTime(now.Add(-ttl)))
+	var kept struct {
+		status int
+		header http.Header
+		body   []byte
+	}
+	if !refused(buf.Head, status) && tx.Get(`SELECT status, header, body FROM shared_answers WHERE key = ?`, []any{key}, &kept.status, projection.ScanJSON(&kept.header), &kept.body) {
 		for k, v := range buf.Head {
 			if strings.HasPrefix(k, "X-Ratelimit-") || k == "X-Github-Request-Id" {
-				own[k] = v
+				kept.header[k] = v
 			}
 		}
-		buf.Head = e.header.Clone()
-		maps.Copy(buf.Head, own)
-		buf.Status = e.status
-		buf.Body = append([]byte(nil), e.body...)
+		buf.Head, buf.Status, buf.Body = kept.header, kept.status, kept.body
 		return nil
 	}
 	// Only a GET's answer is kept: a HEAD's has no body to answer a GET with.
-	if r.Method == http.MethodGet && strings.HasPrefix(buf.Head.Get("Cache-Control"), "public") {
-		// Set here, as it is otherwise only as an answer is sent (dated.Handler).
-		buf.Head.Set("Date", now.Format(http.TimeFormat))
-		c.entries[key] = cached{at: now, status: status, header: buf.Head.Clone(), body: append([]byte(nil), buf.Body...)}
+	if method != http.MethodGet || !strings.HasPrefix(buf.Head.Get("Cache-Control"), "public") {
+		return nil
 	}
+	// Set here, as it is otherwise only as an answer is sent (dated.Handler).
+	buf.Head.Set("Date", now.Format(http.TimeFormat))
+	header, err := json.Marshal(buf.Head)
+	if err != nil {
+		return fmt.Errorf("shared cache: %w", err)
+	}
+	tx.Exec(`INSERT OR REPLACE INTO shared_answers (key, at, status, header, body) VALUES (?, ?, ?, ?, ?)`, key, projection.FormatTime(now), status, string(header), append([]byte{}, buf.Body...))
 	return nil
-}
-
-// expire drops what is older than the setting allows.
-func (c *sharedCache) expire(now time.Time, s consistdomain.Settings) {
-	ttl := time.Duration(s.AnonymousCache) * time.Second
-	for k, e := range c.entries {
-		if !now.Before(e.at.Add(ttl)) {
-			delete(c.entries, k)
-		}
-	}
 }
 
 // refused says whether an answer refuses the request for its rate limit.

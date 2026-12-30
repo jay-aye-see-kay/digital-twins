@@ -2,11 +2,10 @@
 // the rules in force, from faultdomain's events, so the server reads them
 // like any other state, only once the clock has reached them.
 //
-// How often each rule has fired is not in the projection. An API rule's counts
-// depend on the requests the twin receives, not on events, so the twin keeps
-// them in memory (internal/twin); a webhook rule's follow from the log, and are
-// kept with the deliveries (internal/webhook). Both count alike: Counts. See
-// docs/faults.md.
+// How often each rule has matched and fired is in rows of its own, which no write
+// changes: an API rule's counts depend on the requests that the twin receives, which use them
+// up (engine.Held.UseUp), and a webhook rule's on the deliveries that writes cause. Both count
+// alike: Count. See docs/faults.md.
 package faultproj
 
 import (
@@ -38,6 +37,10 @@ func New() projection.Module {
 			id INTEGER PRIMARY KEY,
 			scripted_at TEXT NOT NULL,
 			rule TEXT NOT NULL
+		) STRICT`, `CREATE TABLE fault_hits (
+			rule INTEGER PRIMARY KEY,
+			matched INTEGER NOT NULL,
+			fired INTEGER NOT NULL
 		) STRICT`},
 		Apply: apply,
 	}
@@ -82,21 +85,38 @@ func (r Rule) RuleID() int64 { return r.ID }
 // the query reached its field.
 type Hits = rules.Hits
 
-// Counts are the rules' hits, by ID.
-type Counts map[int64]Hits
-
 // Count counts one call or delivery against the rules, oldest first, and returns
-// the one that faults it, or nil (rules.Count).
-func (c Counts) Count(inForce []Rule, matches func(Rule) bool) (fired *Rule) {
-	fired = rules.Count(rules.Counts(c), inForce, matches)
+// the one that faults it, or nil. Every rule that matches counts it, whether or not it is for
+// it, so that a rule's window doesn't depend on the other rules. Of the rules whose window holds
+// it, the oldest is for it.
+func Count(tx projection.Tx, inForce []Rule, matches func(Rule) bool) (fired *Rule) {
+	for i, r := range inForce {
+		if !matches(r) {
+			continue
+		}
+		hit(tx, r.ID, 1, 0)
+		if fired == nil && r.InWindow(HitsOf(tx.DB, r.ID).Matched) {
+			fired = &inForce[i]
+		}
+	}
 	if fired != nil && fired.Effect != faultdomain.GraphQLError {
-		c.Fire(fired.ID)
+		Fire(tx, fired.ID)
 	}
 	return fired
 }
 
 // Fire counts one more that the rule faulted.
-func (c Counts) Fire(id int64) { rules.Counts(c).Fire(id) }
+func Fire(tx projection.Tx, id int64) { hit(tx, id, 0, 1) }
+
+func hit(tx projection.Tx, id int64, matched, fired int) {
+	tx.Exec(`INSERT INTO fault_hits (rule, matched, fired) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET matched = matched + excluded.matched, fired = fired + excluded.fired`, id, matched, fired)
+}
+
+// HitsOf are a rule's.
+func HitsOf(db projection.DB, id int64) (h Hits) {
+	db.Get(`SELECT matched, fired FROM fault_hits WHERE rule = ?`, []any{id}, &h.Matched, &h.Fired)
+	return h
+}
 
 // Reader reads the rules.
 type Reader struct{ p *projection.Projection }

@@ -104,13 +104,11 @@ type Projection struct {
 	last    time.Time
 	// states counts the states there have been, those rolled back too (ReadState).
 	states int64
-	// wrote counts the statements that may have written, and committed is what waits for
-	// the transaction's end (write.go).
-	wrote     int
-	committed []func()
+	// wrote counts the statements that may have written (write.go).
+	wrote int
 
 	now func() time.Time
-	// at is the time of the last write of the transaction, zero outside one.
+	// at is the time of the last write of the innermost transaction, zero for none yet.
 	at time.Time
 	// readAt is the read clock as the last Read set it (ReadState), and
 	// readClock what it wrote to temp.read_clock in db ("" for nothing yet).
@@ -222,8 +220,8 @@ func (p *Projection) Types() eventlog.Types { return p.types }
 // EventTypes lists every type of write, sorted.
 func (p *Projection) EventTypes() []eventlog.Type { return slices.Sorted(maps.Keys(p.types)) }
 
-// Applied is the number of the last write, 0 for none, and Last its time, or as an image
-// has it, where the clock stood: the zero time for a state with neither.
+// Applied is the number of the last write, 0 for none, and Last its time, the zero time for
+// none.
 func (p *Projection) Applied() int64  { return p.applied }
 func (p *Projection) Last() time.Time { return p.last }
 

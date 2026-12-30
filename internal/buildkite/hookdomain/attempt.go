@@ -72,7 +72,7 @@ func (DeliveryAttempted) SelfRecorded() {}
 // AttemptOf implements outbox.Attempt.
 func (p DeliveryAttempted) AttemptOf() int64 { return p.Delivery }
 
-func (p DeliveryAttempted) check(db projection.DB, ev eventlog.Event) error {
+func (p DeliveryAttempted) check(_ projection.DB, ev eventlog.Event) error {
 	bad := func(class error, format string, args ...any) error {
 		return fmt.Errorf("%w: the attempt at webhook delivery %d: %s", class, p.Delivery, fmt.Sprintf(format, args...))
 	}
@@ -82,8 +82,6 @@ func (p DeliveryAttempted) check(db projection.DB, ev eventlog.Event) error {
 		return bad(eventlog.ErrNotAllowed, "the harness records it, and not %q", ev.Actor)
 	case p.Delivery < 1:
 		return bad(eventlog.ErrReference, "there is no such delivery")
-	case db.Has(`SELECT 1 FROM webhook_attempts WHERE delivery = ?`, p.Delivery):
-		return bad(eventlog.ErrExists, "it has had its one attempt")
 	case !slices.Contains([]Ended{Answered, Refused, Unresolved, Untrusted, TimedOut, Broken}, p.Ended):
 		return bad(eventlog.ErrInvalid, "ended %q", p.Ended)
 	case answered != (p.Status >= 100 && p.Status <= 999), !answered && (p.Status != 0 || p.Headers != nil || p.Body != "" || p.BodyBase64 != nil || p.Cut):
@@ -96,6 +94,5 @@ func (p DeliveryAttempted) check(db projection.DB, ev eventlog.Event) error {
 	return nil
 }
 
-func (p DeliveryAttempted) apply(tx projection.Tx, _ eventlog.Event) {
-	tx.Exec(`INSERT INTO webhook_attempts VALUES (?)`, p.Delivery)
-}
+// apply is nothing: what came of it is the outbox's to keep.
+func (DeliveryAttempted) apply(projection.Tx, eventlog.Event) {}

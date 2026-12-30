@@ -77,8 +77,6 @@ func schema() []string {
 		) STRICT`,
 		`CREATE INDEX notification_service_targets_by_service ON notification_service_targets (service_id, id)`,
 		`CREATE INDEX notification_service_targets_by_pipeline ON notification_service_targets (pipeline_id)`,
-		// The webhooks that have had their one attempt. What came of it is the outbox's to keep.
-		`CREATE TABLE webhook_attempts (delivery INTEGER PRIMARY KEY) STRICT`,
 	}
 }
 

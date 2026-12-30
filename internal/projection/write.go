@@ -103,10 +103,6 @@ func (tx Tx) ExecContext(ctx context.Context, query string, args ...any) (sql.Re
 	return tx.c.tx.ExecContext(ctx, query, args...) //nolint:wrapcheck // the database's own answer, as from *sql.Tx
 }
 
-// OnCommit has fn run once all of the transaction is done, and never if what it was called
-// in is rolled back: for what is kept beside the database.
-func (tx Tx) OnCommit(fn func()) { tx.p.committed = append(tx.p.committed, fn) }
-
 // Around sees a write from both sides. It is called once the write is checked, with the
 // state as the write finds it, and what it returns, if not nil, with the state as the
 // write and the systems leave it. An error of the first refuses the write, as Check's
@@ -135,13 +131,24 @@ func (p *Projection) Atomically(fn func(tx Tx) error) error {
 		}
 		return err //nolint:wrapcheck // attempt wraps it
 	})
-	p.reads.tx, p.at = nil, time.Time{}
-	committed := p.committed
-	p.committed = nil
-	for _, f := range committed {
-		f()
-	}
+	p.reads.tx = nil
 	return err
+}
+
+// Joined is Atomically, but that inside another it is part of that one, and fails with it.
+func (p *Projection) Joined(fn func(tx Tx) error) error {
+	if p.reads.tx == nil {
+		return p.Atomically(fn)
+	}
+	return fn(Tx{DB{context.Background(), p.reads}, p})
+}
+
+// Untraced is the transaction as whoever records beside a request's read trace has it
+// (engine.Held.UseUp): what it reads is no input of the request's, and what it writes
+// none of its answer's.
+func (tx Tx) Untraced() Tx {
+	tx.ctx = context.WithValue(tx.ctx, untracedKey{}, true)
+	return tx
 }
 
 // nested is Atomically inside another, as a savepoint.
@@ -171,8 +178,9 @@ const (
 
 // attempt runs fn and commits it, or if either fails has all be as it was.
 func (p *Projection) attempt(tx Tx, fn func(tx Tx) error, commit, rollback func() error) error {
-	applied, last, wrote, committed := p.applied, p.last, p.wrote, len(p.committed)
+	applied, last, wrote, at := p.applied, p.last, p.wrote, p.at
 	err := caught(func() error { return fn(tx) })
+	p.at = at
 	if err == nil {
 		if err = commit(); err == nil {
 			return nil
@@ -182,7 +190,7 @@ func (p *Projection) attempt(tx Tx, fn func(tx Tx) error, commit, rollback func(
 	if rerr := rollback(); rerr != nil {
 		err = errors.Join(err, fmt.Errorf("%w: roll back: %w", ErrDatabase, rerr))
 	}
-	p.applied, p.last, p.committed = applied, last, p.committed[:committed]
+	p.applied, p.last = applied, last
 	p.states++
 	p.readClock = "" // whose table is rolled back too
 	if p.wrote != wrote {

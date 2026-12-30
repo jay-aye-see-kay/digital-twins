@@ -322,7 +322,11 @@ func notModified(r *http.Request, tag string, modified time.Time) bool {
 // enterprise_token_inventory) and lists them in its own order, which the
 // generated type can't. 2022-11-28 repeats core as "rate"; 2026-03-10 drops
 // it (GitHub's changelog). Reading it costs nothing (observed).
-func rateLimitBody(m *budget.Meter, version Version) string {
+func rateLimitBody(m *budget.Meter, version Version) (string, error) {
+	all, err := m.Overview()
+	if err != nil {
+		return "", err //nolint:wrapcheck // it says what it is
+	}
 	var b bytes.Buffer
 	budgetJSON := func(x ratelimit.Budget) {
 		limit, used := `{"limit":`+strconv.Itoa(x.Limit), `"used":`+strconv.Itoa(x.Used)
@@ -337,7 +341,7 @@ func rateLimitBody(m *budget.Meter, version Version) string {
 	}
 	b.WriteString(`{"resources":{`)
 	var core ratelimit.Budget
-	for i, x := range m.Overview() {
+	for i, x := range all {
 		if i > 0 {
 			b.WriteByte(',')
 		}
@@ -354,7 +358,7 @@ func rateLimitBody(m *budget.Meter, version Version) string {
 		budgetJSON(core)
 	}
 	b.WriteByte('}')
-	return b.String()
+	return b.String(), nil
 }
 
 // pageLink sends the Link an operation kept on the exchange because its

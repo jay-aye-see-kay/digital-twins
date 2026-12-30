@@ -180,17 +180,18 @@ func TestLargeLogs(t *testing.T) { //nolint:funlen // one story
 	h.report(2, 0, "accepted")
 	h.report(2, 0, "started")
 	finish := fmt.Sprintf(`{"organization":"acme","pipeline":"ci","build":2,"job":0,"exit_status":0,"log":{"digest":%q,"size":%d}}`, hash.Digest(), lines*each)
-	if got := h.tellEvent("twin", "job_finished", finish, http.StatusUnprocessableEntity); !strings.Contains(got, string(hash.Digest())) || !strings.Contains(got, "/_twin/blobs/") {
+	if got := h.tellEvent("twin", "job_finished", finish, http.StatusUnprocessableEntity); !strings.Contains(got, string(hash.Digest())) {
 		t.Errorf("before its bytes are there: %s", got)
 	}
-	put, err := http.NewRequestWithContext(t.Context(), http.MethodPut, h.url+"/_twin/blobs/"+string(hash.Digest()), &pattern{lines})
+	var text strings.Builder
+	if _, err := io.Copy(&text, &pattern{lines}); err != nil {
+		t.Fatal(err)
+	}
+	told, err := json.Marshal(text.String())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := h.do(put); got.status != http.StatusCreated {
-		t.Fatalf("%d %s", got.status, got.raw)
-	}
-	h.tellEvent("twin", "job_finished", finish, http.StatusOK)
+	h.tellEvent("twin", "job_finished", fmt.Sprintf(`{"organization":"acme","pipeline":"ci","build":2,"job":0,"exit_status":0,"log":%s}`, told), http.StatusOK)
 	id := h.jobs(2)[0]
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, h.url+orgJobs+id+"/log", nil)

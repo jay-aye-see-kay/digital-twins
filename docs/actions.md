@@ -478,7 +478,7 @@ sequenceDiagram
 ```
 
 - **`log` in each step**, and the job's is theirs, one after the other (believed). Or one **`log` beside `steps`**, for a runner that can't tell them apart: the job then has a text, and no step has. Both is refused, as each would say what the other has.
-- **It is a text, or a blob** of the [store](packages.md#the-blob-store), `{"digest", "size"}`. A text over 64 KiB has to be a blob, put at `/_twin/blobs/{digest}` first; a report that names one that isn't there is refused. A seed has the same fields, and the [story builder](base-world.md#the-story-builder) `.Logs(…)` and `.Log(…)`.
+- **It is a text** of any size, or names a [blob](packages.md#the-blob-store) that is there, `{"digest", "size"}`. A report that names one that isn't there is refused. A seed has the same fields, and the [story builder](base-world.md#the-story-builder) `.Logs(…)` and `.Log(…)`.
 - **It may come early**: a step that has started may have what it wrote so far, and a later report's replaces it. That is the one way for a job that [the clock](#what-the-clock-does) or a cancel ends to have a log, as nobody reports on it afterwards.
 - **If one step has a log, every step that ran has to**, once the job is over. `""` says that it wrote nothing, and a step that never started is reported as `skipped`. A report that has none of this is refused, as is one that leaves out, or skips, a step whose log was told before.
 - **A log belongs to the job it was reported for**, not to its run, and goes with it into a [copy](#re-running).
@@ -502,7 +502,7 @@ sequenceDiagram
 - It is good for a minute (P) on the twin's clock, and then a 403 in the twin's words (twin). So is one that was altered.
 - It has the form of the description's example, `…/signedlogcontent?urlExpires=…&urlSigningMethod=HMACV1&urlSignature=…` (D). GitHub's is on another host, one of `*.blob.core.windows.net` (P: where runners put and get logs). The twin's is on its own API's, below `/_logs/`, for the reason a [registry's blob](packages.md#where-blobs-come-from) is. A [fault rule](faults.md) can name `/_logs/**`.
 - What it leads to is asked again as it is followed, so logs deleted meanwhile are a 404. A download that has begun ends well.
-- The twin is held to find the log, and not while it is read and sent. No more than a buffer of it is in memory, a line without an end too. So the answer has no `Content-Length`, takes no `Range`, and one that fails half way is cut off.
+- The twin is held to find the log and to read each chunk of it, and not while that is sent. No more than a buffer of it is in memory, a line without an end too. So the answer has no `Content-Length`, takes no `Range`, and one that fails half way is cut off.
 
 **A line** has the time in front that its runner wrote it, in UTC with seven digits: `2026-01-02T03:04:05.1234567Z text` (believed, A39; D for the form, in the link's example).
 
@@ -536,11 +536,11 @@ Built: the five operations, over REST in both versions ([`service_actions_artifa
 
 | Way | For |
 | --- | --- |
-| `artifacts` in the job's [report](checks.md#github-actions), with `files`: texts by their paths, `{"name": "junit", "files": {"junit.xml": "<testsuites>…"}}` | Test reports. The twin makes the archive, which has to fit in the event (64 KiB). The same files have the same digest always |
+| `artifacts` in the job's [report](checks.md#github-actions), with `files`: texts by their paths, `{"name": "junit", "files": {"junit.xml": "<testsuites>…"}}` | Test reports. The twin makes the archive. The same files have the same digest always |
 | `POST /_twin/actions/artifacts?job=292&name=junit`, its body the zip, up to 32 MB | Any files, while the job runs. It answers with the artifact's `id` and `digest`, and appends a report with nothing else in it |
-| `"zip": {"digest", "size"}` in the report, in place of `files`, of a zip put in [the blob store](packages.md#the-blob-store) | Any size. One of 64 KiB or less has its bytes in the event, as `data` in base64 |
+| `"zip": {"digest", "size", "data"}` in the report, in place of `files`, a [blob](packages.md#the-blob-store) with its bytes in base64 | A zip in a seed |
 
-With `retention_days` in each. A story has [`.Artifacts(…)`](base-world.md#the-story-builder). **A job's runner is told what its run's jobs left** (twin) by `GET /_twin/actions/artifacts?job=292`: `{"artifacts": […]}`, the newest first, each with `id`, `name`, `size_in_bytes`, `digest`, `expired` and, with a blob store, `archive_download_url`, a link as [a download's](#artifacts) that needs no credential. GitHub tells a runner so in its own protocol, whatever the job's token may read; [the runner beside the twin](actions-runner.md#artifacts-between-jobs) downloads by it. Several reports of one job add up, and the one that ends it may have some: so a harness that reports once gives everything in that call. A job that no runner has, or that is over, leaves none.
+With `retention_days` in each. A story has [`.Artifacts(…)`](base-world.md#the-story-builder). **A job's runner is told what its run's jobs left** (twin) by `GET /_twin/actions/artifacts?job=292`: `{"artifacts": […]}`, the newest first, each with `id`, `name`, `size_in_bytes`, `digest`, `expired` and `archive_download_url`, a link as [a download's](#artifacts) that needs no credential. GitHub tells a runner so in its own protocol, whatever the job's token may read; [the runner beside the twin](actions-runner.md#artifacts-between-jobs) downloads by it. Several reports of one job add up, and the one that ends it may have some: so a harness that reports once gives everything in that call. A job that no runner has, or that is over, leaves none.
 
 | Rule | How sure |
 | --- | --- |

@@ -1,11 +1,8 @@
 package pkgdomain
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"sync"
 
 	"github.com/opencontainers/go-digest"
@@ -13,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // maxUnpacked is what a tarball may come to once unpacked: the twin's own bound, so that a
@@ -24,23 +22,19 @@ const maxUnpacked = 4 << 30
 // digest: before the twin is held, for one that is being published, and as a seed is
 // done for the rest. It is safe for concurrent use.
 type Tarballs struct {
-	from blob.Source
-
 	mu   sync.Mutex
 	read map[digest.Digest]npmdoc.Contents
 }
 
-// NewTarballs reads tarballs from a source: the twin's store, or blob.InlineOnly.
-func NewTarballs(from blob.Source) *Tarballs {
-	return &Tarballs{from: from, read: map[digest.Digest]npmdoc.Contents{}}
-}
+// NewTarballs has read none.
+func NewTarballs() *Tarballs { return &Tarballs{read: map[digest.Digest]npmdoc.Contents{}} }
 
 // Read is what a tarball has in it. The error is ErrTarball for one that npm's client
-// couldn't unpack, eventlog.ErrReference for one that isn't there, or the store's own.
-func (t *Tarballs) Read(r blob.Ref) (npmdoc.Contents, error) {
-	if err := t.from.Check(r); errors.Is(err, blob.ErrMissing) {
+// couldn't unpack, eventlog.ErrReference for one that isn't there, or the twin's own.
+func (t *Tarballs) Read(from blob.Source, r blob.Ref) (npmdoc.Contents, error) {
+	if err := from.Check(r); errors.Is(err, blob.ErrMissing) {
 		return npmdoc.Contents{}, fmt.Errorf("%w: %w", eventlog.ErrReference, err)
-	} else if errors.Is(err, blob.ErrStore) {
+	} else if errors.Is(err, projection.ErrFault) {
 		return npmdoc.Contents{}, err //nolint:wrapcheck // it says what it is
 	} else if err != nil {
 		return npmdoc.Contents{}, fmt.Errorf("%w: %w", eventlog.ErrInvalid, err)
@@ -51,11 +45,10 @@ func (t *Tarballs) Read(r blob.Ref) (npmdoc.Contents, error) {
 	if known {
 		return c, nil
 	}
-	in, err := t.open(r)
+	in, err := from.File(r)
 	if err != nil {
-		return npmdoc.Contents{}, err
+		return npmdoc.Contents{}, err //nolint:wrapcheck // it says what it is
 	}
-	defer in.Close() //nolint:errcheck // it is only read
 	c, refused := npmdoc.ReadTarball(in, maxUnpacked)
 	if refused != nil {
 		return npmdoc.Contents{}, tarballRefusal(*refused)
@@ -64,19 +57,6 @@ func (t *Tarballs) Read(r blob.Ref) (npmdoc.Contents, error) {
 	defer t.mu.Unlock()
 	t.read[r.Digest] = c
 	return c, nil
-}
-
-func (t *Tarballs) open(r blob.Ref) (io.ReadCloser, error) {
-	if store, ok := t.from.(interface {
-		Open(d digest.Digest) (*os.File, error)
-	}); ok && !r.Inline() {
-		return store.Open(r.Digest) //nolint:wrapcheck // it says what it is
-	}
-	data, err := t.from.Bytes(r)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // likewise
-	}
-	return io.NopCloser(bytes.NewReader(data)), nil
 }
 
 func tarballRefusal(r npmdoc.TarballRefusal) error {
@@ -89,5 +69,5 @@ func tarballRefusal(r npmdoc.TarballRefusal) error {
 		return fmt.Errorf("%w: %w: a tarball of over %d bytes unpacked", eventlog.ErrInvalid, ErrNotImplemented, int64(maxUnpacked))
 	case npmdoc.TarballStream:
 	}
-	return fmt.Errorf("%w: a tarball: %w", blob.ErrStore, r.Err)
+	return fmt.Errorf("%w: a tarball: %w", projection.ErrFault, r.Err)
 }

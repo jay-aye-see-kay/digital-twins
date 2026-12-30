@@ -223,7 +223,7 @@ func TestSameEvent(t *testing.T) {
 	t.Parallel()
 	last := func(h pipedFixture) (string, string) {
 		t.Helper()
-		return mustJSON(t, h.writes.After(h.seq() - 1)[0]), strings.ReplaceAll(h.ask("builds/get-build", builds+"/1", all, http.StatusOK).raw, h.url, "")
+		return mustJSON(t, h.wrote(h.seq() - 1)[0]), strings.ReplaceAll(h.ask("builds/get-build", builds+"/1", all, http.StatusOK).raw, h.url, "")
 	}
 	api := built(t, nil)
 	api.tell("builds/create-build", builds, all, `{"commit":"HEAD","branch":"main","message":"Try","clean_checkout":true,"ignore_pipeline_branch_filters":false,"env":{"A":"b"},"meta_data":{}}`, http.StatusCreated)

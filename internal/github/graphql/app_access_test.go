@@ -34,7 +34,7 @@ func (f *fixture) openToApps(fields ...string) {
 		writes[field] = w
 	}
 	limits := ratelimit.New(ratelimit.Raised(1 << 30)...)
-	h, err := newAPI(auth.New(f.tw.Reader(), f.tw.Clock()), budget.New(f.tw.Reader(), limits.On(f.tw.Clock()), f.tw.Clock()),
+	h, err := newAPI(auth.New(f.tw.Reader(), f.tw.Clock()), budget.New(f.tw.Reader(), limits.On(f.tw, f.tw.Clock()), f.tw.Clock()),
 		f.tw.Reader(), f.tw.Pulls(), f.tw.Writer(), writes)
 	if err != nil {
 		f.t.Fatal(err)

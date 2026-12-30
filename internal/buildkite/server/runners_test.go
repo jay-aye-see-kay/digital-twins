@@ -12,7 +12,6 @@ import (
 
 	"github.com/opencontainers/go-digest"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
@@ -46,7 +45,7 @@ func (h pipedFixture) held(why string, jobs int) {
 func (h pipedFixture) ran(after int64) string {
 	h.t.Helper()
 	h.seq()
-	events := h.writes.After(after)
+	events := h.wrote(after)
 	out := make([]string, 0, len(events))
 	for _, ev := range events {
 		var (
@@ -86,11 +85,7 @@ func (h pipedFixture) sameAgain(later time.Duration) {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	blobs, err := h.twin.Blobs()
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	again := pipedFixture{fixture: loadConfig(h.t, twin.Config{Clock: manual(h.t), From: projection.ImageOf(img.Bytes()), Blobs: blobs})}
+	again := pipedFixture{fixture: loadConfig(h.t, twin.Config{Clock: manual(h.t), From: projection.ImageOf(img.Bytes())})}
 	for _, when := range []string{"at first", "and later"} {
 		if was, is := is(h.fixture), is(again.fixture); is != was {
 			h.t.Errorf("%s:\n%s\nwant\n%s", when, is, was)
@@ -345,7 +340,7 @@ func TestRetriesGoToAnAgent(t *testing.T) {
 		h.advance(time.Minute)
 		h.seq()
 		var by []string
-		for _, ev := range h.writes.After(last) {
+		for _, ev := range h.wrote(last) {
 			if ev.Type() == builddomain.TypeJobAccepted {
 				by = append(by, builddomain.AgentName("acme", ev.Actor))
 			}
@@ -439,7 +434,6 @@ func TestRulesThatCantBe(t *testing.T) {
 		{`{"exit_status":0,"artifacts":[{"path":"../x","mime_type":"a/b","content":"x"}]}`, 422, `artifact \"../x\"`},
 		{`{"exit_status":0,"artifacts":[{"path":"x","mime_type":"a/b"}]}`, 422, "artifacts[0] has no content"},
 		{`{"exit_status":-1,"signal_reason":"agent_refused","uploads":[{"definition":"[wait]"}]}`, 422, "never ran"},
-		{`{"exit_status":0,"log":"` + strings.Repeat("x", blob.InlineMax+1) + `"}`, 422, "are put at /_twin/blobs/{digest} first"},
 	} {
 		got := h.send(http.MethodPost, control.RunnersPath, "", `{"run_for":1,"outcome":`+c.outcome+`}`)
 		if got.status != c.status || !strings.Contains(got.raw, c.mention) {
@@ -448,21 +442,17 @@ func TestRulesThatCantBe(t *testing.T) {
 	}
 }
 
-// TestARulesLargeLog is named by its digest, once put in the store, for every job of the
-// rule.
+// TestARulesLargeLog is every job's of the rule, and one that is only named has to be there.
 func TestARulesLargeLog(t *testing.T) {
 	t.Parallel()
 	h, at := builtOf(t, "steps: [{command: a}, {command: b}]")
 	text := strings.Repeat("a long log\n", 10000)
 	sum := digest.FromString(text)
-	rule := fmt.Sprintf(`{"run_for":60,"outcome":{"exit_status":0,"log":{"digest":%q,"size":%d}}}`, sum, len(text))
-	if got := h.send(http.MethodPost, control.RunnersPath, "", rule); got.status != http.StatusUnprocessableEntity || !strings.Contains(got.raw, string(sum)) {
-		t.Errorf("before it is put: %d %s", got.status, got.raw)
+	named := fmt.Sprintf(`{"run_for":60,"outcome":{"exit_status":0,"log":{"digest":%q,"size":%d}}}`, sum, len(text))
+	if got := h.send(http.MethodPost, control.RunnersPath, "", named); got.status != http.StatusUnprocessableEntity || !strings.Contains(got.raw, string(sum)) {
+		t.Errorf("before it is there: %d %s", got.status, got.raw)
 	}
-	if got := h.send(http.MethodPut, "/_twin/blobs/"+string(sum), "", text); got.status != http.StatusCreated {
-		t.Fatalf("%d %s", got.status, got.raw)
-	}
-	h.rule(rule)
+	h.rule(fmt.Sprintf(`{"run_for":60,"outcome":{"exit_status":0,"log":%q}}`, text))
 	h.advance(time.Minute)
 	for _, j := range jobsOf(t, h.build(at)) {
 		if got := h.accepting("text/plain", orgJobs+fmt.Sprint(j["id"])+"/log", ""); got.raw != text {
@@ -488,7 +478,7 @@ func withP(t *testing.T) []byte {
 // (through).
 func served(t *testing.T, seed []byte, clk *clock.Clock) http.Handler {
 	t.Helper()
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store(t)})
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
 	if err != nil {
 		t.Fatal(err)
 	}

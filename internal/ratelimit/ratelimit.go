@@ -8,11 +8,9 @@
 // the period is over the next spend opens a new window (observed: the first
 // call of a run shows used 1 and a reset an hour later, captures/).
 //
-// The budgets depend on requests, not events, so they aren't in the log: like
-// the fault rules' counts, they start empty when the twin starts and are
-// spent in the order the twin serialises requests, which is what makes a run
-// replay exactly. A Limiter is not safe for concurrent use; the server holds
-// the twin around every request.
+// The budgets depend on requests, not on writes: they are rows that requests use up
+// (Module, engine.Held.UseUp), in the order the twin serialises them, which is what makes a
+// run replay exactly.
 package ratelimit
 
 import (
@@ -21,6 +19,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Sentinel errors.
@@ -220,9 +220,16 @@ func Exhausted(limit int, r Resource, reset time.Time) Budget {
 	return Budget{Resource: r, Limit: limit, Used: limit, Reset: reset}
 }
 
-type windowKey struct {
-	subject  Subject
-	resource Resource
+// Module is where the budgets that have a window open are.
+func Module() projection.Module {
+	return projection.Module{Name: "rate limits", Schema: []string{`CREATE TABLE budgets (
+		kind INTEGER NOT NULL, -- a Subject, and a Resource
+		subject TEXT NOT NULL,
+		resource TEXT NOT NULL,
+		opened TEXT NOT NULL,
+		used INTEGER NOT NULL,
+		PRIMARY KEY (kind, subject, resource)
+	) STRICT, WITHOUT ROWID`}}
 }
 
 type window struct {
@@ -230,25 +237,20 @@ type window struct {
 	used   int
 }
 
-// Limiter holds every budget.
-type Limiter struct {
-	windows   map[windowKey]*window
-	overrides []Override
-}
+// Limiter is the limits, of budgets that are a state's.
+type Limiter struct{ overrides []Override }
 
-// New returns a Limiter with every budget unspent, and GitHub's limits but
-// for the overrides.
-func New(overrides ...Override) *Limiter {
-	return &Limiter{windows: map[windowKey]*window{}, overrides: overrides}
-}
+// New returns a Limiter with GitHub's limits but for the overrides.
+func New(overrides ...Override) *Limiter { return &Limiter{overrides: overrides} }
 
 // open is the subject's window for a rule at now, or nil if none is open.
-func (l *Limiter) open(s Subject, x rule, now time.Time) *window {
-	w := l.windows[windowKey{s, x.counter()}]
-	if w == nil || !now.Before(w.opened.Add(x.period)) {
+func open(db projection.DB, s Subject, x rule, now time.Time) *window {
+	var w window
+	if !db.Get(`SELECT opened, used FROM budgets WHERE kind = ? AND subject = ? AND resource = ?`, []any{int(s.Kind), s.Key, string(x.counter())}, projection.ScanTime(&w.opened), &w.used) ||
+		!now.Before(w.opened.Add(x.period)) {
 		return nil
 	}
-	return w
+	return &w
 }
 
 func (x rule) counter() Resource {
@@ -258,9 +260,9 @@ func (x rule) counter() Resource {
 	return x.resource
 }
 
-func (l *Limiter) budget(s Subject, x rule, now time.Time) Budget {
+func budget(db projection.DB, s Subject, x rule, now time.Time) Budget {
 	b := Budget{Resource: x.resource, Limit: x.limit, Reset: now.Add(x.period).Truncate(time.Second)}
-	if w := l.open(s, x, now); w != nil {
+	if w := open(db, s, x, now); w != nil {
 		b.Used, b.Reset = w.used, w.opened.Add(x.period).Truncate(time.Second)
 	}
 	return b
@@ -269,21 +271,21 @@ func (l *Limiter) budget(s Subject, x rule, now time.Time) Budget {
 // Budget is the subject's budget for a resource at now. A resource GitHub
 // doesn't list for the subject's kind is an error: the twin has no rule for
 // it.
-func (l *Limiter) Budget(s Subject, r Resource, now time.Time) (Budget, error) {
+func (l *Limiter) Budget(db projection.DB, s Subject, r Resource, now time.Time) (Budget, error) {
 	x, ok := l.ruleFor(s.Kind, r)
 	if !ok {
 		return Budget{}, fmt.Errorf("%w: no %s budget for kind %d", ErrNoResource, r, s.Kind)
 	}
-	return l.budget(s, x, now), nil
+	return budget(db, s, x, now), nil
 }
 
 // Overview is every budget the subject has, in GitHub's order, for
 // GET /rate_limit.
-func (l *Limiter) Overview(s Subject, now time.Time) []Budget {
+func (l *Limiter) Overview(db projection.DB, s Subject, now time.Time) []Budget {
 	rs := l.rules(s.Kind)
 	out := make([]Budget, 0, len(rs))
 	for _, x := range rs {
-		out = append(out, l.budget(s, x, now))
+		out = append(out, budget(db, s, x, now))
 	}
 	return out
 }
@@ -291,25 +293,25 @@ func (l *Limiter) Overview(s Subject, now time.Time) []Budget {
 // Spend takes cost from the subject's budget at now and returns what's left.
 // A cost of 0 spends nothing and opens no window. A cost over what's left is
 // ErrExceeded, with the budget as it stands, and spends nothing.
-func (l *Limiter) Spend(s Subject, r Resource, cost int, now time.Time) (Budget, error) {
+func (l *Limiter) Spend(tx projection.Tx, s Subject, r Resource, cost int, now time.Time) (Budget, error) {
 	x, ok := l.ruleFor(s.Kind, r)
 	if !ok {
 		return Budget{}, fmt.Errorf("%w: no %s budget for kind %d", ErrNoResource, r, s.Kind)
 	}
-	b := l.budget(s, x, now)
+	b := budget(tx.DB, s, x, now)
 	if cost <= 0 {
 		return b, nil
 	}
 	if cost > b.Remaining() {
 		return b, ErrExceeded
 	}
-	w := l.open(s, x, now)
+	w := open(tx.DB, s, x, now)
 	if w == nil {
 		w = &window{opened: now.Truncate(time.Second)}
-		l.windows[windowKey{s, x.counter()}] = w
 	}
-	w.used += cost
-	return l.budget(s, x, now), nil
+	tx.Exec(`INSERT OR REPLACE INTO budgets (kind, subject, resource, opened, used) VALUES (?, ?, ?, ?, ?)`,
+		int(s.Kind), s.Key, string(x.counter()), projection.FormatTime(w.opened), w.used+cost)
+	return budget(tx.DB, s, x, now), nil
 }
 
 // SetHeaders writes a budget as GitHub's X-RateLimit-* headers. GitHub
@@ -328,33 +330,54 @@ type Clock interface {
 	Now() time.Time
 }
 
-// On is l read at c's now, for a handler built without a twin (tests). A
-// twin's handlers spend through the twin's own (twin.Limits), which records
-// each read in the request's read trace (card 060).
-func (l *Limiter) On(c Clock) Clocked { return Clocked{l: l, c: c} }
+// Rows are a state's budgets (engine.Held.UseUp).
+type Rows interface {
+	UseUp(fn func(tx projection.Tx) error) error
+}
 
-// Clocked is a Limiter read at a clock's now (On).
+// On is l over a state's budgets, at c's now.
+func (l *Limiter) On(rows Rows, c Clock) Clocked { return Clocked{l: l, rows: rows, c: c} }
+
+// Clocked is a Limiter on budgets at a clock's now (On).
 type Clocked struct {
-	l *Limiter
-	c Clock
+	l    *Limiter
+	rows Rows
+	c    Clock
 }
 
 // Covers says whether s has cost left of r now.
 func (c Clocked) Covers(s Subject, r Resource, cost int) (bool, error) {
-	b, err := c.l.Budget(s, r, c.c.Now())
+	b, err := c.Budget(s, r)
 	return err == nil && cost <= b.Remaining(), err
 }
 
 // Spend is Limiter.Spend now.
-func (c Clocked) Spend(s Subject, r Resource, cost int) (Budget, error) {
-	return c.l.Spend(s, r, cost, c.c.Now())
+func (c Clocked) Spend(s Subject, r Resource, cost int) (b Budget, err error) {
+	var spent error // a refusal, and no fault of the rows'
+	err = c.rows.UseUp(func(tx projection.Tx) error {
+		b, spent = c.l.Spend(tx, s, r, cost, c.c.Now())
+		return nil
+	})
+	return b, errors.Join(err, spent)
 }
 
 // Budget is Limiter.Budget now.
-func (c Clocked) Budget(s Subject, r Resource) (Budget, error) { return c.l.Budget(s, r, c.c.Now()) }
+func (c Clocked) Budget(s Subject, r Resource) (b Budget, err error) {
+	err = c.rows.UseUp(func(tx projection.Tx) (err error) {
+		b, err = c.l.Budget(tx.DB, s, r, c.c.Now())
+		return err
+	})
+	return b, err //nolint:wrapcheck // it says what it is
+}
 
 // Overview is Limiter.Overview now.
-func (c Clocked) Overview(s Subject) []Budget { return c.l.Overview(s, c.c.Now()) }
+func (c Clocked) Overview(s Subject) (all []Budget, err error) {
+	err = c.rows.UseUp(func(tx projection.Tx) error {
+		all = c.l.Overview(tx.DB, s, c.c.Now())
+		return nil
+	})
+	return all, err //nolint:wrapcheck // as above
+}
 
 // Limit is Limiter.Limit.
 func (c Clocked) Limit(k Kind, r Resource) (int, bool) { return c.l.Limit(k, r) }

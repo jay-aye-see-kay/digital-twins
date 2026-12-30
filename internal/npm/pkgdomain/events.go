@@ -84,7 +84,7 @@ func (p VersionPublished) check(db projection.DB, ev eventlog.Event, tarballs *T
 	if other := Similar(db, name); other != "" {
 		return fmt.Errorf("%w: %w: %s, to %s", eventlog.ErrNotAllowed, ErrSimilar, name, other)
 	}
-	return p.checkContents(tarballs)
+	return p.checkContents(db, tarballs)
 }
 
 func (p VersionPublished) checkAccess(db projection.DB, user string) error {
@@ -130,7 +130,7 @@ func (p VersionPublished) checkVersion() error {
 }
 
 // checkContents holds the manifest and the tarball against each other.
-func (p VersionPublished) checkContents(tarballs *Tarballs) error {
+func (p VersionPublished) checkContents(db projection.DB, tarballs *Tarballs) error {
 	if len(p.Manifest) > MaxManifest {
 		return fmt.Errorf("%w: %w: a manifest of %d bytes", eventlog.ErrInvalid, ErrTooLarge, len(p.Manifest))
 	}
@@ -145,7 +145,7 @@ func (p VersionPublished) checkContents(tarballs *Tarballs) error {
 	if p.Tarball.Size >= MaxTarball {
 		return fmt.Errorf("%w: %w: %d bytes", eventlog.ErrInvalid, ErrTooLarge, p.Tarball.Size)
 	}
-	contents, err := tarballs.Read(p.Tarball)
+	contents, err := tarballs.Read(blob.In(db), p.Tarball)
 	if err != nil {
 		return err
 	}
@@ -188,7 +188,7 @@ func manifestRefusal(r npmdoc.ManifestRefusal) error {
 
 // apply writes the version, and the package if it is the first.
 func (p VersionPublished) apply(tx projection.Tx, ev eventlog.Event, tarballs *Tarballs) error {
-	contents, err := tarballs.Read(p.Tarball)
+	contents, err := tarballs.Read(blob.In(tx.DB), p.Tarball)
 	if err != nil {
 		return err
 	}

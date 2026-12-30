@@ -35,8 +35,8 @@ const (
 	// isn't there, so none is left "open" (or "starter", which the page on
 	// uploading names and the description doesn't).
 	assetState = "uploaded"
-	// noAssets is the answer of a twin that has nowhere to keep them.
-	noAssets = "release assets, by a twin that was made without a blob store"
+	// noAssets is the answer of a handler that was given no links to them.
+	noAssets = "the download of release assets, by a handler that was made without their links"
 )
 
 // acceptsOctetStream takes application/octet-stream out of an Accept header,
@@ -239,16 +239,7 @@ func (s *service) ReposUploadReleaseAsset(ctx context.Context, req oas.ReposUplo
 		}
 		return nil, fmt.Errorf("read the asset: %w", err)
 	}
-	// A twin without a blob store still takes what fits in its event.
-	file := blob.NewRef(data)
-	if s.assetStore != nil {
-		var withdraw func()
-		file, withdraw = s.assetStore.Offer(data)
-		defer withdraw()
-	} else if !file.Inline() {
-		return nil, x.notImplemented(noAssets)
-	}
-	p := prdomain.ReleaseAssetUploaded{Repo: r.FullName(), Release: rel.ID, Name: params.Name.Value, ContentType: contentType, File: file}
+	p := prdomain.ReleaseAssetUploaded{Repo: r.FullName(), Release: rel.ID, Name: params.Name.Value, ContentType: contentType, File: blob.NewRef(data)}
 	if label := params.Label.Value; label != "" {
 		p.Label = &label
 	}

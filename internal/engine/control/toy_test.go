@@ -308,7 +308,7 @@ func toyOf(t *testing.T, cfg engine.Config, more ...projection.Module) *toy {
 	tw := &toy{state: cfg.State}
 	var err error
 	if tw.state == nil {
-		if tw.state, err = projection.New(append([]projection.Module{doorbells()}, more...)...); err != nil {
+		if tw.state, err = engine.NewState(nil, append([]projection.Module{doorbells()}, more...)...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -622,7 +622,7 @@ func TestToySeed(t *testing.T) {
 		strings.Replace(seed, `"at":"2026-01-01T00:02:00Z",`, "", 1):                                                "line 3: invalid timestamp: no time",
 		seed + "\n" + `{"at":"2026-01-01T00:00:00Z","actor":"owner","type":"door_added","payload":{"door":"back"}}`: "line 5: invalid timestamp: 2026-01-01T00:00:00Z is before",
 	} {
-		state, err := projection.New(doorbells())
+		state, err := engine.NewState(nil, doorbells())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -630,7 +630,7 @@ func TestToySeed(t *testing.T) {
 			t.Errorf("%v\nwant %s", err, says)
 		}
 	}
-	state, err := projection.New(doorbells())
+	state, err := engine.NewState(nil, doorbells())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -670,7 +670,7 @@ func TestToyImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, err := projection.FromImage(projection.ImageOf(img.Bytes()), doorbells())
+	state, err := engine.NewState(projection.ImageOf(img.Bytes()), doorbells())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -709,7 +709,6 @@ func TestToyControl(t *testing.T) {
 	c.want(400, `line 2: cannot decode event: seq 3 given`, "POST", "/_twin/events", "\n"+`{"seq":3,"actor":"owner","type":"door_added","payload":{"door":"back"}}`)
 	c.want(422, `unknown event type`, "POST", "/_twin/events", `{"actor":"twin","type":"user_created","payload":{"login":"alice"}}`)
 	c.want(409, ``, "POST", "/_twin/clock", `{"set":"2025-01-01T00:00:00Z"}`)
-	c.want(501, `without a blob store`, "GET", control.BlobPath+"sha256:00", "")
 	c.want(404, `no such control endpoint`, "GET", "/_twin/webhooks", "")
 	c.want(405, `use DELETE or GET or POST`, "PUT", "/_twin/faults", "")
 

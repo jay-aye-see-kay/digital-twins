@@ -32,7 +32,7 @@ func TestAProjectionFromAnImage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	img, err := first.Image(context.Background(), time.Time{})
+	img, err := first.Image(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestAnImageIsItsModules(t *testing.T) {
 	t.Parallel()
 	first := newProjection(t, users("a"))
 	defer first.Close() //nolint:errcheck // a test
-	img, err := first.Image(context.Background(), time.Time{})
+	img, err := first.Image(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

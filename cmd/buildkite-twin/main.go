@@ -16,7 +16,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
@@ -51,8 +50,8 @@ const randomSeed = 1
 type options struct {
 	command.Seeded
 
-	addr, apiURL, blobDir string
-	version               bool
+	addr, apiURL string
+	version      bool
 	// hookAllow is -webhook-allow.
 	hookAllow []outbox.Target
 }
@@ -69,7 +68,6 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.SetOutput(stderr)
 	fs.StringVar(&o.addr, "addr", env.Or("ADDR", "127.0.0.1:8081"), "address to listen on (env BUILDKITE_TWIN_ADDR)")
 	fs.StringVar(&o.apiURL, "api-url", env.Or("API_URL", ""), "origin the API's addresses in bodies and Link headers are rooted at; default the origin each request reached, and in webhooks the address listened on (env BUILDKITE_TWIN_API_URL)")
-	fs.StringVar(&o.blobDir, "blob-dir", env.Or("BLOB_DIR", ""), "directory the logs and artifacts too large for an event are kept in; default a temporary directory removed on exit (env BUILDKITE_TWIN_BLOB_DIR)")
 	allow := fs.String("webhook-allow", env.Or("WEBHOOK_ALLOW", ""), "comma-separated host[:port] targets that webhooks may be sent to besides loopback, such as app:3000 (env BUILDKITE_TWIN_WEBHOOK_ALLOW)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	if err := o.Parse(fs, args, env); err != nil {
@@ -84,8 +82,8 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 
 // newTwin builds the twin from the options. The addresses in its webhooks are those of
 // the twin, which is listening on addr.
-func (o options) newTwin(stderr io.Writer, addr net.Addr, blobs *blob.Store) (*twin.Twin, error) {
-	cfg := twin.Config{Blobs: blobs, Rand: rng.New(randomSeed), Logger: command.Logger(stderr), LeaveOut: command.LeaveOut(), Webhooks: rest.NewWebhookBodies(command.Origin(o.apiURL, addr)), WebhookAllow: o.hookAllow}
+func (o options) newTwin(stderr io.Writer, addr net.Addr) (*twin.Twin, error) {
+	cfg := twin.Config{Rand: rng.New(randomSeed), Logger: command.Logger(stderr), LeaveOut: command.LeaveOut(), Webhooks: rest.NewWebhookBodies(command.Origin(o.apiURL, addr)), WebhookAllow: o.hookAllow}
 	var seed []byte
 	var err error
 	if o.SeedFile != "" {
@@ -123,13 +121,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	defer ln.Close() //nolint:errcheck // for a return before serve, which closes it itself
-	blobs, cleanup, err := blob.OpenDir(o.blobDir, "buildkite-twin-blobs-")
-	if err != nil {
-		return fmt.Errorf("blob directory: %w", err)
-	}
-	defer cleanup()
-	t, err := o.newTwin(stderr, ln.Addr(), blobs) //nolint:contextcheck // twin.New takes no context: a write is nobody's to cancel
+	defer ln.Close()                       //nolint:errcheck // for a return before serve, which closes it itself
+	t, err := o.newTwin(stderr, ln.Addr()) //nolint:contextcheck // twin.New takes no context: a write is nobody's to cancel
 	if err != nil {
 		return err
 	}

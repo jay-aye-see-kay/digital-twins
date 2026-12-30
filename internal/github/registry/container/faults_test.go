@@ -186,7 +186,7 @@ func TestGoContainerRegistryPushCutOff(t *testing.T) {
 		t.Error(err)
 	}
 	// What came of the blob cut off is kept, for a client that would go on.
-	if _, uploading := f.kept(); len(uploading) != 1 || len(readFile(t, uploading[0])) != int(some) {
+	if _, uploading := f.kept(); len(uploading) != 1 || uploading[0] != some {
 		t.Errorf("uploads left: %v", uploading)
 	}
 }

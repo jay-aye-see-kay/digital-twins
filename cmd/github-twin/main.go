@@ -18,7 +18,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
@@ -56,8 +55,6 @@ type options struct {
 	addr       string
 	randomSeed uint64
 	apiURL     string
-	gitDir     string
-	blobDir    string
 	// hookAllow is -webhook-allow, checked by parseOptions.
 	hookAllow string
 	// The registries' origins (docs/packages.md#origins). One with no address
@@ -71,7 +68,7 @@ type options struct {
 // parseOptions reads flags, each defaulting to its environment variable
 // (GITHUB_TWIN_ADDR, GITHUB_TWIN_SEED_FILE, GITHUB_TWIN_CLOCK,
 // GITHUB_TWIN_CLOCK_START, GITHUB_TWIN_CLOCK_STEP, GITHUB_TWIN_RANDOM_SEED,
-// GITHUB_TWIN_API_URL, GITHUB_TWIN_GIT_DIR, GITHUB_TWIN_BLOB_DIR,
+// GITHUB_TWIN_API_URL,
 // GITHUB_TWIN_WEBHOOK_ALLOW, and registryFlags') when set. A flag beats the environment.
 func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (options, error) {
 	env := command.Env{Prefix: "GITHUB_TWIN_", Get: getenv}
@@ -80,8 +77,6 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.SetOutput(stderr)
 	fs.StringVar(&o.addr, "addr", env.Or("ADDR", "127.0.0.1:8080"), "address to listen on (env GITHUB_TWIN_ADDR)")
 	fs.StringVar(&o.apiURL, "api-url", env.Or("API_URL", ""), "origin API URLs in REST bodies and Link headers are rooted at, such as http://twin:8080, for a twin behind a proxy that rewrites the host; default the origin each request reached, and in webhook payloads the address listened on (env GITHUB_TWIN_API_URL)")
-	fs.StringVar(&o.gitDir, "git-dir", env.Or("GIT_DIR", ""), "directory the bare repositories git clones are served from are written to; default a temporary directory removed on exit (env GITHUB_TWIN_GIT_DIR)")
-	fs.StringVar(&o.blobDir, "blob-dir", env.Or("BLOB_DIR", ""), "directory the packages' blobs too large for the event log are kept in; default a temporary directory removed on exit (env GITHUB_TWIN_BLOB_DIR)")
 	fs.StringVar(&o.hookAllow, "webhook-allow", env.Or("WEBHOOK_ALLOW", ""), "comma-separated host[:port] targets webhook deliveries may be sent to besides loopback, such as app:3000 (env GITHUB_TWIN_WEBHOOK_ALLOW)")
 	registryFlags(fs, env, &o)
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
@@ -114,13 +109,13 @@ func registryFlags(fs *flag.FlagSet, env command.Env, o *options) {
 
 // newTwin builds the twin from the options: the clock, the random source and
 // the seed file, if any. Webhook payloads have the origin of the twin, which is
-// listening on addr, and blobs is the store its log's blobs are in.
-func (o options) newTwin(stderr io.Writer, addr net.Addr, blobs *blob.Store) (*twin.Twin, error) {
+// listening on addr.
+func (o options) newTwin(stderr io.Writer, addr net.Addr) (*twin.Twin, error) {
 	allow, err := outbox.ParseTargets(o.hookAllow)
 	if err != nil {
 		return nil, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
 	}
-	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: command.Logger(stderr), LeaveOut: command.LeaveOut(), Webhooks: rest.NewPayloads(command.Origin(o.apiURL, addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow, Blobs: blobs}
+	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: command.Logger(stderr), LeaveOut: command.LeaveOut(), Webhooks: rest.NewPayloads(command.Origin(o.apiURL, addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow}
 	start := command.StartWithNoSeed()
 	if o.SeedFile != "" {
 		// A seed that extends another (a story's file, over the base world's)
@@ -143,32 +138,6 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr, blobs *blob.Store) (*t
 		return nil, fmt.Errorf("start the twin: %w", err)
 	}
 	return t, nil
-}
-
-// repositories is the directory git clones are written to: -git-dir, made if
-// need be and kept, or a temporary one removed by cleanup.
-func (o options) repositories() (dir string, cleanup func(), err error) {
-	if o.gitDir != "" {
-		if err := os.MkdirAll(o.gitDir, 0o750); err != nil {
-			return "", nil, fmt.Errorf("git directory: %w", err)
-		}
-		return o.gitDir, func() {}, nil
-	}
-	dir, err = os.MkdirTemp("", "github-twin-git-")
-	if err != nil {
-		return "", nil, fmt.Errorf("git directory: %w", err)
-	}
-	return dir, func() { _ = os.RemoveAll(dir) }, nil
-}
-
-// openBlobs opens the blob store at -blob-dir, or at a temporary directory that cleanup
-// removes.
-func (o options) openBlobs() (store *blob.Store, cleanup func(), err error) {
-	store, cleanup, err = blob.OpenDir(o.blobDir, "github-twin-blobs-")
-	if err != nil {
-		return nil, nil, fmt.Errorf("blob directory: %w", err)
-	}
-	return store, cleanup, nil
 }
 
 // logStartup says what is running: the version, the git found, where it listens
@@ -213,22 +182,17 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return err
 	}
-	defer ls.close() // for a return before serve, which closes them itself
-	blobs, closeBlobs, err := o.openBlobs()
+	defer ls.close()                           // for a return before serve, which closes them itself
+	t, err := o.newTwin(stderr, ls.api.Addr()) //nolint:contextcheck // twin.New takes no context: it rebuilds the projection through Projection.Observe, an eventlog.Observer, which has none to take
 	if err != nil {
 		return err
 	}
-	defer closeBlobs()                                // after the twin is closed
-	t, err := o.newTwin(stderr, ls.api.Addr(), blobs) //nolint:contextcheck // twin.New takes no context: it rebuilds the projection through Projection.Observe, an eventlog.Observer, which has none to take
+	defer t.Close()                                     //nolint:errcheck // shutting down; nothing to do about a failure
+	gitDir, err := os.MkdirTemp("", "github-twin-git-") // of the repositories that git is served from, a cache
 	if err != nil {
-		return err
+		return fmt.Errorf("git directory: %w", err)
 	}
-	defer t.Close() //nolint:errcheck // shutting down; nothing to do about a failure
-	gitDir, cleanup, err := o.repositories()
-	if err != nil {
-		return err
-	}
-	defer cleanup()
+	defer os.RemoveAll(gitDir) //nolint:errcheck // shutting down; nothing to do about a failure
 	handler, err := server.New(t, server.WithAPIURL(o.apiURL), server.WithGitDir(gitDir))
 	if err != nil {
 		return fmt.Errorf("build the server: %w", err)

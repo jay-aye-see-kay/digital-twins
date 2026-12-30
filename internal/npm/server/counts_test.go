@@ -327,7 +327,7 @@ func TestATarballIsADownload(t *testing.T) {
 	want := []eventlog.Event{
 		{Seq: before + 1, At: at, Actor: orgdomain.Anonymous, Payload: web}, {Seq: before + 2, At: at, Actor: orgdomain.Anonymous, Payload: web}, {Seq: before + 3, At: at, Actor: "ann", Payload: private},
 	}
-	if got := f.writes.After(before); !reflect.DeepEqual(got, want) {
+	if got := f.wrote(before); !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v, want %+v", got, want)
 	}
 	if again := f.ask(http.MethodGet, "/web"); again.raw != packument.raw {

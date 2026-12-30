@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -58,7 +59,7 @@ func lines(t *testing.T, w *story.World, after eventlog.Type) []line {
 		out   []line
 		begun bool
 	)
-	for _, ev := range writes.After(0) {
+	for _, ev := range writes.Between(0, math.MaxInt64) {
 		text, err := json.Marshal(ev)
 		if err != nil {
 			t.Fatal(err)

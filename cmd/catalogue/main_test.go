@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	bktwin "github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	npmtwin "github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
@@ -30,7 +29,7 @@ func TestCataloguesAreCurrent(t *testing.T) {
 		}
 	}
 	for path, all := range map[string][]projection.Module{
-		"docs/events-github.md": domains.Modules(blob.InlineOnly{}), "docs/events-buildkite.md": bktwin.Modules(blob.InlineOnly{}), "docs/events-npm.md": npmtwin.Modules(nil),
+		"docs/events-github.md": domains.Modules(), "docs/events-buildkite.md": bktwin.Modules(), "docs/events-npm.md": npmtwin.Modules(nil),
 	} {
 		for _, d := range all {
 			for _, p := range d.Payloads {

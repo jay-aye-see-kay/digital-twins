@@ -51,7 +51,7 @@ func TestConsumerIdentifiesItsToken(t *testing.T) {
 	f.ask("access-token/revoke-current-token", "/v2/access-token", "alice-token", http.StatusNoContent)
 	f.ask("access-token/get-current-token", "/v2/access-token", "alice-token", http.StatusUnauthorized)
 	f.ask("access-token/revoke-current-token", "/v2/access-token", "alice-token", http.StatusUnauthorized)
-	events := f.writes.After(before)
+	events := f.wrote(before)
 	if len(events) != 1 || events[0].Type() != "api_token_revoked" || events[0].Actor != "me@keithpitt.com" {
 		t.Errorf("the revocation is recorded as %+v", events)
 	}

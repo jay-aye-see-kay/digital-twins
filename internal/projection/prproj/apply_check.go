@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -369,13 +368,13 @@ func applyCheckRunActionRequested(context.Context, projection.Tx, eventlog.Event
 
 // checkFeature is card 140's: check runs, their suites' rows and their
 // annotations.
-func checkFeature(blobs blob.Source) feature {
+func checkFeature() feature {
 	return feature{
 		Name:   "check runs",
 		Tables: slices.Concat(checkTables(), checkRunIndexes(), checkAnnotationTables()),
 		Writes: map[eventlog.Type]projection.Write{
 			prdomain.TypeCheckRunCreated:         projection.Checked(checkCheckRunCreated, applyCheckRunCreated),
-			prdomain.TypeCheckRunUpdated:         projection.Checked(checkCheckRunUpdated(blobs), applyCheckRunUpdated),
+			prdomain.TypeCheckRunUpdated:         projection.Checked(checkCheckRunUpdated, applyCheckRunUpdated),
 			prdomain.TypeCheckRunActionRequested: projection.Unchecked(applyCheckRunActionRequested),
 		},
 		Bumps: checkBumpRules(),

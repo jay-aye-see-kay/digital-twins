@@ -244,7 +244,7 @@ Has `organization`, `pipeline`, `build` (a number), `job` (a number).
 
 A job that runs writing to its log: what it wrote since the last time it was told. ([source](../internal/buildkite/builddomain/reports.go))
 
-Has `organization`, `pipeline`, `build` (a number), `job` (a number), `log` (a text, or for a large one the `digest` and `size` of a blob put at `/_twin/blobs`).
+Has `organization`, `pipeline`, `build` (a number), `job` (a number), `log` (a text, or the `digest`, `size` and base64 `data` of what isn't one).
 
 ```json
 {"actor":"agent:acme/linux-1","type":"job_log_written","payload":{"organization":"acme","pipeline":"shop","build":1,"job":0,"log":"ok  \tshop\t51.204s\n"}}
@@ -260,7 +260,7 @@ Has `organization`, `pipeline`, `build` (a number), `job` (a number), `definitio
 
 A job's command ending. ([source](../internal/buildkite/builddomain/reports.go))
 
-Has `organization`, `pipeline`, `build` (a number), `job` (a number), `exit_status` (a number). May have `signal`, `signal_reason`, `log` (a text, or for a large one the `digest` and `size` of a blob put at `/_twin/blobs`).
+Has `organization`, `pipeline`, `build` (a number), `job` (a number), `exit_status` (a number). May have `signal`, `signal_reason`, `log` (a text, or the `digest`, `size` and base64 `data` of what isn't one).
 
 ```json
 {"actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"api","build":1,"job":0,"exit_status":0}}
@@ -310,7 +310,7 @@ Has `organization`, `agent`.
 
 A job that runs leaving a file. ([source](../internal/buildkite/builddomain/artifacts.go))
 
-Has `organization`, `pipeline`, `build` (a number), `job` (a number), `path`, `mime_type`. May have `state` (`"new"` or `"error"` or `"finished"` or `"deleted"` or `"expired"`), `content` (a text, or for a large one the `digest` and `size` of a blob put at `/_twin/blobs`), `sha1sum`, `file_size` (a number).
+Has `organization`, `pipeline`, `build` (a number), `job` (a number), `path`, `mime_type`. May have `state` (`"new"` or `"error"` or `"finished"` or `"deleted"` or `"expired"`), `content` (a text, or the `digest`, `size` and base64 `data` of what isn't one), `sha1sum`, `file_size` (a number).
 
 ```json
 {"actor":"agent:acme/linux-2","type":"artifact_uploaded","payload":{"organization":"acme","pipeline":"shop","build":1,"job":1,"path":"reports/junit.xml","mime_type":"text/xml","content":"\u003ctestsuite name=\"e2e\"\u003e\u003ctestcase name=\"TestCheckout\"/\u003e\u003ctestcase name=\"TestLogin\"/\u003e\u003ctestcase name=\"TestSearch\"/\u003e\u003c/testsuite\u003e"}}
@@ -388,7 +388,7 @@ Has `name`, `value`.
 
 How a runner rule has a job end, and what the job leaves by then (docs/buildkite.md, "Rules that run jobs"): its uploads, then its artifacts, and then its end, with the log, in one second.
 
-Has `exit_status` (a number). May have `signal`, `signal_reason`, `log` (a text, or for a large one the `digest` and `size` of a blob put at `/_twin/blobs`), `uploads` (a list of [OutcomeSteps](#outcomesteps)), `artifacts` (a list of [OutcomeFile](#outcomefile)).
+Has `exit_status` (a number). May have `signal`, `signal_reason`, `log` (a text, or the `digest`, `size` and base64 `data` of what isn't one), `uploads` (a list of [OutcomeSteps](#outcomesteps)), `artifacts` (a list of [OutcomeFile](#outcomefile)).
 
 ### QueueRef
 
@@ -400,7 +400,7 @@ Has `cluster`, `queue`.
 
 A finished artifact, as ArtifactUploaded has it.
 
-Has `path`, `mime_type`, `content` (a text, or for a large one the `digest` and `size` of a blob put at `/_twin/blobs`). May have `sha1sum`.
+Has `path`, `mime_type`, `content` (a text, or the `digest`, `size` and base64 `data` of what isn't one). May have `sha1sum`.
 
 ### OutcomeSteps
 

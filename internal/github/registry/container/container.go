@@ -61,7 +61,7 @@ type handler struct {
 	authn   *auth.Authenticator
 	tokens  *tokens
 	tickets registry.Tickets
-	uploads *uploads
+	turns   turns
 }
 
 // New is the registry's handler. url is what a client follows is rooted at, or
@@ -89,9 +89,9 @@ func New(t *twin.Twin, url string) http.Handler {
 		}),
 		twin:    t,
 		authn:   auth.New(t.Reader(), t.Clock()),
-		tokens:  newTokens(t.Rand()),
+		tokens:  newTokens(t),
 		tickets: registry.NewTickets(t.Rand(), "container"),
-		uploads: newUploads(t.Rand()),
+		turns:   turns{of: map[string]chan struct{}{}},
 	}
 	return h.origin.Front(http.HandlerFunc(h.route))
 }

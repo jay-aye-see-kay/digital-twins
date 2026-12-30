@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -54,7 +53,7 @@ type Twin struct {
 // New is a twin with nothing told to it yet.
 func New(t *testing.T) *Twin {
 	t.Helper()
-	return NewOf(t, orgproj.New(), consistproj.New(), prproj.New(blob.InlineOnly{}), faultproj.New(), prproj.RunnerRules(blob.InlineOnly{}))
+	return NewOf(t, orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), prproj.RunnerRules())
 }
 
 // NewOf is New with other modules.

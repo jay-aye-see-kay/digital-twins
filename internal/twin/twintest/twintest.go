@@ -4,13 +4,19 @@
 package twintest
 
 import (
+	"io"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/opencontainers/go-digest"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
@@ -36,12 +42,12 @@ func keeping(cfg twin.Config, before []eventlog.Event) (*Twin, error) {
 }
 
 // EventsAfter are the writes with a number above seq.
-func (t *Twin) EventsAfter(seq int64) []eventlog.Event { return t.wrote.After(seq) }
+func (t *Twin) EventsAfter(seq int64) []eventlog.Event { return t.wrote.Between(seq, t.Status().Seq) }
 
 // Written is every write as a line of JSON.
 func (t *Twin) Written() string {
 	var out strings.Builder
-	for _, ev := range t.wrote.After(0) {
+	for _, ev := range t.EventsAfter(0) {
 		line, err := ev.MarshalJSON()
 		if err != nil {
 			panic(err)
@@ -116,4 +122,34 @@ func describe(evs []eventlog.Event) []string {
 		out[i] = string(ev.Type()) + " by " + ev.Actor
 	}
 	return out
+}
+
+// Store has the twin have a blob that no write names.
+func (t *Twin) Store(tb testing.TB, data io.Reader) digest.Digest {
+	tb.Helper()
+	u, err := t.Blobs().Upload()
+	if err != nil {
+		tb.Fatal(err)
+	}
+	if _, err = io.Copy(u, data); err == nil {
+		err = u.Flush()
+	}
+	if err == nil {
+		err = t.Exclusive(func() error {
+			return t.UseUp(func(tx projection.Tx) error { return blob.Keep(tx, u.Ref()) })
+		})
+	}
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return u.Ref().Digest
+}
+
+// Stored is how many blobs the twin has, whole or not.
+func (t *Twin) Stored(tb testing.TB) (n int) {
+	tb.Helper()
+	if err := t.Blobs().Source(func(db projection.DB) error { n = blobtest.Count(db); return nil }); err != nil {
+		tb.Fatal(err)
+	}
+	return n
 }

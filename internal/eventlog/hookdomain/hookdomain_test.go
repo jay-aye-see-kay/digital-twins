@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
@@ -27,7 +26,7 @@ func tell(t *testing.T, lines string) error {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := domainstest.New(t, clk, domains.Modules(blob.InlineOnly{})...)
+	s := domainstest.New(t, clk, domains.Modules()...)
 	for line := range strings.Lines(user + lines) {
 		ev, err := s.Proj.Types().Decode([]byte(line))
 		if err != nil {

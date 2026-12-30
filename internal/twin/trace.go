@@ -34,6 +34,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
 // Verify says whether tr holds now: "" if every statement it ran returns the
@@ -68,15 +69,18 @@ func (v verifier) Rows(query string, args []any) ([]readtrace.Row, error) {
 	})
 }
 
-func (v verifier) Now() time.Time { return v.t.clock.Now() }
+func (v verifier) Now() time.Time { return v.t.held.Clock().Now() }
 
 func (v verifier) Covers(b readtrace.Budget) (bool, error) {
-	got, err := v.t.limits.Budget(ratelimit.Subject{Kind: ratelimit.Kind(b.Kind), Key: b.Key}, ratelimit.Resource(b.Resource), v.t.clock.Now())
+	got, err := v.t.limits().Budget(ratelimit.Subject{Kind: ratelimit.Kind(b.Kind), Key: b.Key}, ratelimit.Resource(b.Resource))
 	if err != nil {
 		return false, fmt.Errorf("budget: %w", err)
 	}
 	return b.Cost <= got.Remaining(), nil
 }
+
+// limits are the budgets at the clock's now, which nothing records.
+func (t *Twin) limits() ratelimit.Clocked { return t.limiter.On(t, t.held.Clock()) }
 
 // Limits are the twin's rate-limit budgets as API handlers spend them
 // (internal/github/budget), at the clock's now, each read recorded in the
@@ -92,7 +96,7 @@ func (l Limits) subject(s ratelimit.Subject, r ratelimit.Resource, cost int) rea
 // as making the trace incomplete if it hasn't (the refusal shows the
 // budget's numbers).
 func (l Limits) Covers(s ratelimit.Subject, r ratelimit.Resource, cost int) (bool, error) {
-	b, err := l.t.limits.Budget(s, r, l.t.clock.Now())
+	b, err := l.t.limits().Budget(s, r)
 	if err != nil {
 		return false, fmt.Errorf("budget: %w", err)
 	}
@@ -112,7 +116,7 @@ func (l Limits) Covers(s ratelimit.Subject, r ratelimit.Resource, cost int) (boo
 // response's headers, which a comparison doesn't read; a handler that puts
 // it in the body says so (Reported).
 func (l Limits) Spend(s ratelimit.Subject, r ratelimit.Resource, cost int) (ratelimit.Budget, error) {
-	b, err := l.t.limits.Spend(s, r, cost, l.t.clock.Now())
+	b, err := l.t.limits().Spend(s, r, cost)
 	if tr := l.t.held.Trace(); tr != nil {
 		switch {
 		case err != nil:
@@ -128,19 +132,19 @@ func (l Limits) Spend(s ratelimit.Subject, r ratelimit.Resource, cost int) (rate
 // served, so a request that reads them can't be verified.
 func (l Limits) Budget(s ratelimit.Subject, r ratelimit.Resource) (ratelimit.Budget, error) {
 	l.Reported()
-	return l.t.limits.Budget(s, r, l.t.clock.Now()) //nolint:wrapcheck // as Spend
+	return l.t.limits().Budget(s, r) //nolint:wrapcheck // as Spend
 }
 
 // Overview is every budget s has, for GET /rate_limit: as Budget.
-func (l Limits) Overview(s ratelimit.Subject) []ratelimit.Budget {
+func (l Limits) Overview(s ratelimit.Subject) ([]ratelimit.Budget, error) {
 	l.Reported()
-	return l.t.limits.Overview(s, l.t.clock.Now())
+	return l.t.limits().Overview(s) //nolint:wrapcheck // as Spend
 }
 
 // Limit is a kind of caller's limit for a resource: configuration, the same
 // in every state.
 func (l Limits) Limit(k ratelimit.Kind, r ratelimit.Resource) (int, bool) {
-	return l.t.limits.Limit(k, r)
+	return l.t.limiter.Limit(k, r)
 }
 
 // Reported records that the response shows a budget's numbers.
@@ -159,12 +163,22 @@ type Draws struct{ t *Twin }
 // Draws is the API's random source (Draws).
 func (t *Twin) Draws() Draws { return Draws{t: t} }
 
-// IntN returns a number in [0, n), recorded as making the trace incomplete.
-func (d Draws) IntN(n int) int {
+// From has fn draw from a stream of the twin's, by its name, recorded as making the trace
+// incomplete.
+func (d Draws) From(stream string, fn func(from *rng.Source)) error {
 	if tr := d.t.held.Trace(); tr != nil {
 		tr.Incomplete("the response is a random draw")
 	}
-	return d.t.draws.IntN(n)
+	return d.t.held.Draw(stream, fn) //nolint:wrapcheck // it says what it is
+}
+
+// api is the stream of the API's own random answers.
+const api = "api"
+
+// IntN returns a number in [0, n).
+func (d Draws) IntN(n int) (drawn int, err error) {
+	err = d.From(api, func(from *rng.Source) { drawn = from.IntN(n) })
+	return drawn, err
 }
 
 // Seed is 32 bytes for a name, of the twin's seed and the name alone, and not from the
@@ -172,7 +186,7 @@ func (d Draws) IntN(n int) int {
 // key that a repository's secrets are sealed for is made of it
 // (docs/actions-config.md#secrets).
 func (d Draws) Seed(name string) [32]byte {
-	from := d.t.draws.Fork("seed " + name)
+	from := d.t.Rand().Fork(api).Fork("seed " + name)
 	var out [32]byte
 	for i := 0; i < len(out); i += 8 {
 		binary.BigEndian.PutUint64(out[i:], from.Uint64())
@@ -188,7 +202,7 @@ func (d Draws) Token(ctx context.Context) (string, error) {
 	if tr := d.t.held.Trace(); tr != nil {
 		tr.Incomplete("the response is a random draw")
 	}
-	draws := d.t.draws.Fork("token " + strconv.FormatInt(d.t.held.Seq()+1, 10))
+	draws := d.t.Rand().Fork(api).Fork("token " + strconv.FormatInt(d.t.held.Seq()+1, 10))
 	for {
 		token := orgdomain.NewToken(draws.IntN)
 		taken, err := d.t.reader.TokenTaken(ctx, token)

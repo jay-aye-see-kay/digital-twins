@@ -9,6 +9,7 @@
 package registry
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"maps"
@@ -25,6 +26,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/route"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Twin is the twin that the API is of: npm's (internal/npm/twin).
@@ -34,11 +36,17 @@ type Twin interface {
 	Who() *orgproj.Reader
 	Packages() *pkgproj.Reader
 	Tarballs() *pkgdomain.Tarballs
-	Blobs() (*blob.Store, error)
+	state
 	MayPublish(user, name string) error
 	MayChange(user, name string) error
 	Similar(name string) (string, error)
 	Append(user string, p eventlog.Payload) error
+}
+
+// state is where a tarball's bytes are: Ask for who holds the twin, and Blobs for who doesn't.
+type state interface {
+	Blobs() blob.Store
+	Ask(ctx context.Context, fn func(db projection.DB) error) error
 }
 
 // Clock gives the simulated time.

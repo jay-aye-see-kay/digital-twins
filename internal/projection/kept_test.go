@@ -74,7 +74,7 @@ func TestWhatIsKeptIsWhatIsThere(t *testing.T) {
 	}
 	check("the next", p, "alice", "bob")
 
-	plain, err := p.Image(t.Context(), time.Time{})
+	plain, err := p.Image(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

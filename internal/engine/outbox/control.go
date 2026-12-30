@@ -100,9 +100,6 @@ func (c *routes) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page, err := c.o.List(q)
-	if err == nil && whole {
-		err = completeAll(page.Calls)
-	}
 	if err != nil {
 		fail(w, err)
 		return

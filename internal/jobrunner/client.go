@@ -3,8 +3,6 @@ package jobrunner
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -168,22 +166,16 @@ func (t twin) tell(ctx context.Context, r report) (ok bool, said string, err err
 	return status/100 == 2, said, err
 }
 
-// inlineMax is the longest log that a report may have in it (docs/actions.md#logs).
-const inlineMax = 64 << 10
+// longest is the longest log that a report has whole, well below what the twin reads of one.
+const longest = 8 << 20
 
-// logOf is a step's log as a report has it: the text, or a blob put in the twin's store
-// for one that is too long. Without a store its end is kept, and it says so.
-func (t twin) logOf(ctx context.Context, text string) any {
-	if len(text) <= inlineMax {
+// logOf is a step's log as a report has it: all of it, or of one that is too long the end, and
+// it says so.
+func logOf(text string) string {
+	if len(text) <= longest {
 		return text
 	}
-	sum := sha256.Sum256([]byte(text))
-	digest := "sha256:" + hex.EncodeToString(sum[:])
-	if status, _, err := t.ask(ctx, http.MethodPut, "/_twin/blobs/"+digest, []byte(text), nil); err == nil && status/100 == 2 {
-		return map[string]any{"digest": digest, "size": len(text)}
-	}
-	const note = "##[warning]The log was cut to its end: the twin has no blob store for one over 64 KiB (-blob-dir).\n"
-	return note + text[len(text)-inlineMax+len(note):]
+	return fmt.Sprintf("##[warning]The log was cut to its last %d MiB.\n", longest>>20) + text[len(text)-longest:] //nolint:mnd // bytes in a MiB
 }
 
 // until waits for an event of one of the types after a sequence number, for some seconds at

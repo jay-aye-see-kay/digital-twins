@@ -53,7 +53,7 @@ func big(b *testing.B, seed []byte) http.Handler {
 	if err != nil {
 		b.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store(b), Webhooks: rest.NewWebhookBodies("http://bk.test")})
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Webhooks: rest.NewWebhookBodies("http://bk.test")})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func BenchmarkRuledBuilds(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
-				tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store(b)})
+				tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
 				if err != nil {
 					b.Fatal(err)
 				}

@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
@@ -26,8 +25,8 @@ import (
 )
 
 // New returns the module of builds and that of the runner rules which run their jobs, after
-// orgdomain's and pipedomain's. The logs and artifacts that writes name are in blobs.
-func New(blobs blob.Source) (builds, rules projection.Module) {
+// orgdomain's and pipedomain's.
+func New() (builds, rules projection.Module) {
 	all := []write{
 		BuildCreated{}, BuildCanceled{}, BuildLifetimeReached{}, TimeoutsSet{},
 		JobUnblocked{}, JobRetried{}, JobsRetried{}, JobCanceled{}, JobTimedOut{}, JobExpired{}, JobAccepted{}, JobStarted{}, JobLogWritten{}, StepsUploaded{}, JobFinished{},
@@ -38,7 +37,7 @@ func New(blobs blob.Source) (builds, rules projection.Module) {
 		Name:   "builds",
 		Schema: schema(),
 		Check: func(db projection.DB, ev eventlog.Event) error {
-			return ev.Payload.(write).check(state{db, blobs}, ev) //nolint:forcetypeassert // it is one of Payloads
+			return ev.Payload.(write).check(state{db}, ev) //nolint:forcetypeassert // it is one of Payloads
 		},
 		Apply: func(tx projection.Tx, ev eventlog.Event) error {
 			ev.Payload.(write).apply(tx, ev) //nolint:forcetypeassert // as above
@@ -49,7 +48,7 @@ func New(blobs blob.Source) (builds, rules projection.Module) {
 		// What a runner rule has a job do at a second comes before what time brings on at it: a
 		// job that ends as its timeout does has made it (twin).
 		Deadlines: []projection.Deadline{
-			func(db projection.DB, offer func(time.Time, eventlog.Draft) bool) { ruled(state{db, blobs}, offer) },
+			func(db projection.DB, offer func(time.Time, eventlog.Draft) bool) { ruled(state{db}, offer) },
 			deadlines,
 		},
 	}
@@ -60,16 +59,12 @@ func New(blobs blob.Source) (builds, rules projection.Module) {
 		if r.Outcome == nil {
 			return nil
 		}
-		return r.Outcome.check(state{db, blobs})
+		return r.Outcome.check(state{db})
 	})
 }
 
-// state is what a rule asks: the rows, and the bytes that a write names.
-type state struct {
-	projection.DB
-
-	blobs blob.Source
-}
+// state is what a rule asks: the rows.
+type state struct{ projection.DB }
 
 // write is a payload of this package: its rules, and what it does.
 type write interface {

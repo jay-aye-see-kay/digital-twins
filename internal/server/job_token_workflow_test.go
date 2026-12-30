@@ -47,7 +47,7 @@ func newJobTokens(t *testing.T, events []byte, now time.Time, opts ...Option) jo
 	if err != nil {
 		t.Fatal(err)
 	}
-	return jobTokens{t, serveTwin(t, "", events, twin.Config{Clock: clk, Blobs: newLogStore(t, t.TempDir())}, opts...)}
+	return jobTokens{t, serveTwin(t, "", events, twin.Config{Clock: clk}, opts...)}
 }
 
 func jobTokensStart() time.Time { return time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC) }

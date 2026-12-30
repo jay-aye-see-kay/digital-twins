@@ -7,8 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -593,17 +591,13 @@ func TestLookingBeforeAPush(t *testing.T) {
 	}
 }
 
-// A pull that has begun ends well, though the package is deleted and the
-// layer's file is taken away, which is more than a delete does. The layer is far
+// A pull that has begun ends well, though the package is deleted. The layer is far
 // more than the sockets hold, so the server is still in the middle of it.
 func TestAPullOutlivesItsPackage(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)
 	layer := bytes.Repeat([]byte("0123456789abcdef"), 2<<20) // 32 MiB
 	d := digest.FromBytes(layer)
-	if err := f.blobs.Put(d, int64(len(layer)), bytes.NewReader(layer)); err != nil {
-		t.Fatal(err)
-	}
 	f.do(world.Owner, pkgtest.Image(world.PackageHandbook, "big", nil, layer))
 	bearer := f.signIn("alice-packages", scope(world.PackageHandbook, "pull"))
 	path := f.srv.URL + "/v2/" + world.PackageHandbook + "/blobs/" + d.String()
@@ -631,9 +625,6 @@ func TestAPullOutlivesItsPackage(t *testing.T) {
 	// A redirect given before is good still (K7).
 	if a := f.noRedirect(http.MethodHead, ticketed, ""); a.status != http.StatusOK {
 		t.Errorf("a ticket given before: %s", a)
-	}
-	if err := os.Remove(filepath.Join(f.dir, "sha256", d.Encoded()[:2], d.Encoded())); err != nil {
-		t.Fatal(err)
 	}
 	rest, err := io.ReadAll(res.Body)
 	if err != nil || !bytes.Equal(append(got, rest...), layer) {

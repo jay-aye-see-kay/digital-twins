@@ -140,7 +140,7 @@ func TestPipelineOfThePage(t *testing.T) {
 			t.Errorf("read back:\n%s", again.raw)
 		}
 	}
-	events := h.writes.After(h.seq() - 1)
+	events := h.wrote(h.seq() - 1)
 	if p, ok := events[0].Payload.(pipedomain.PipelineCreated); !ok || events[0].Actor != alice || p.Slug != nil || p.Cluster != "Linux" || p.Configuration != configuration {
 		t.Errorf("recorded as %+v", events[0])
 	}
@@ -609,7 +609,7 @@ func TestFrameOfEveryOperation(t *testing.T) {
 	t.Parallel()
 	h := piped(t)
 	var theirs string
-	for _, c := range h.writes.After(0) {
+	for _, c := range h.wrote(0) {
 		if p, ok := c.Payload.(pipedomain.ClusterCreated); ok && p.Organization == "other" {
 			theirs = ids.UUID(c.At, c.Seq, 0)
 		}

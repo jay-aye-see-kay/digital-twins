@@ -36,28 +36,11 @@ type WorkflowRunLogsDeleted struct {
 // EventType implements eventlog.Payload.
 func (WorkflowRunLogsDeleted) EventType() eventlog.Type { return TypeWorkflowRunLogsDeleted }
 
-// WithBlobs has the domain ask a store, and not only the events themselves, for the logs
+// WithBlobs has the domain ask a state, and not only the events themselves, for the logs
 // and artifacts they name. It is for a new one.
 func (d *Domain) WithBlobs(blobs blob.Source) *Domain {
 	d.blobs = blobs
 	return d
-}
-
-var _ eventlog.Completer = (*Domain)(nil)
-
-// Missing implements eventlog.Completer: the logs and artifacts that aren't in the store.
-func (d *Domain) Missing(p eventlog.Payload) []string {
-	n, ok := p.(blob.Namer)
-	if !ok {
-		return nil
-	}
-	var out []string
-	for _, r := range n.Blobs() {
-		if errors.Is(d.blobs.Check(r), blob.ErrMissing) {
-			out = append(out, fmt.Sprintf("%s (%d bytes)", r.Digest, r.Size))
-		}
-	}
-	return out
 }
 
 // Blobs implements blob.Namer: the job's log, or its steps', and its artifacts.
