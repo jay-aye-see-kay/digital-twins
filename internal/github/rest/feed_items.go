@@ -53,20 +53,23 @@ func (FeedItems) RenderItem(ctx context.Context, w webhook.World, e feed.Entry) 
 		return feed.Rendered{}, false, fmt.Errorf("the repository's owner: %w", err)
 	}
 	out := feed.Rendered{Bodies: map[string]json.RawMessage{}}
+	x := &exchange{op: operation{id: "feed " + e.Type}, version: Version20221128, api: feedOrigin, viewer: cred.Viewer, cred: cred}
+	ctx = context.WithValue(auth.WithCredential(ctx, cred), exchangeKey{}, x)
+	// As for a webhook's payload, no writer and no random source.
+	s := &service{reader: w.Orgs, pulls: w.Pulls, packages: w.Packages, clock: momentClock{e.Cause.At}}
+	o, err := s.feedItem(ctx, x, e, &out)
+	if errors.Is(err, ErrProblem) && x.problem.status == http.StatusNotImplemented {
+		return feed.Rendered{}, false, nil
+	}
+	if errors.Is(err, ErrProblem) {
+		return feed.Rendered{}, false, fmt.Errorf("%w: answered %d %s", ErrRepresentation, x.problem.status, x.problem.message)
+	}
+	if err != nil {
+		return feed.Rendered{}, false, err
+	}
 	for _, version := range []Version{Version20221128, Version20260310} {
-		x := &exchange{op: operation{id: "feed " + e.Type}, version: version, api: feedOrigin, viewer: cred.Viewer, cred: cred}
-		ctx := context.WithValue(auth.WithCredential(ctx, cred), exchangeKey{}, x)
-		// As for a webhook's payload, no writer and no random source.
-		s := &service{reader: w.Orgs, pulls: w.Pulls, packages: w.Packages, clock: momentClock{e.Cause.At}}
-		o, err := s.feedItem(ctx, x, e, &out)
-		if errors.Is(err, ErrProblem) && x.problem.status == http.StatusNotImplemented {
-			return feed.Rendered{}, false, nil
-		}
-		if errors.Is(err, ErrProblem) {
-			return feed.Rendered{}, false, fmt.Errorf("%w: answered %d %s", ErrRepresentation, x.problem.status, x.problem.message)
-		}
-		if err != nil {
-			return feed.Rendered{}, false, err
+		if version == Version20260310 {
+			toLatest(o)
 		}
 		body, err := json.Marshal(o)
 		if err != nil {
@@ -75,6 +78,16 @@ func (FeedItems) RenderItem(ctx context.Context, w webhook.World, e feed.Entry) 
 		out.Bodies[string(version)] = body
 	}
 	return out, true, nil
+}
+
+// toLatest makes an item of the first version one of the latest, as making it is most of what a
+// write costs: of all that an item has, only an issue's assignee went.
+func toLatest(o *obj) {
+	if payload, ok := o.vals["payload"].(*obj); ok {
+		if issue, ok := payload.vals["issue"].(*obj); ok {
+			issue.without("assignee")
+		}
+	}
 }
 
 // feedItem is the whole item, and notes in out whose and what it is.

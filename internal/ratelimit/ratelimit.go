@@ -264,9 +264,10 @@ func (x rule) counter() Resource {
 	return x.resource
 }
 
-func budget(db projection.DB, s Subject, x rule, now time.Time) Budget {
+// budget is the rule's with a window, nil for none.
+func (x rule) budget(w *window, now time.Time) Budget {
 	b := Budget{Resource: x.resource, Limit: x.limit, Reset: now.Add(x.period).Truncate(time.Second)}
-	if w := open(db, s, x, now); w != nil {
+	if w != nil {
 		b.Used, b.Reset = w.used, w.opened.Add(x.period).Truncate(time.Second)
 	}
 	return b
@@ -280,7 +281,7 @@ func (l *Limiter) Budget(db projection.DB, s Subject, r Resource, now time.Time)
 	if !ok {
 		return Budget{}, fmt.Errorf("%w: no %s budget for kind %d", ErrNoResource, r, s.Kind)
 	}
-	return budget(db, s, x, now), nil
+	return x.budget(open(db, s, x, now), now), nil
 }
 
 // Overview is every budget the subject has, in GitHub's order, for
@@ -289,7 +290,7 @@ func (l *Limiter) Overview(db projection.DB, s Subject, now time.Time) []Budget 
 	rs := l.rules(s.Kind)
 	out := make([]Budget, 0, len(rs))
 	for _, x := range rs {
-		out = append(out, budget(db, s, x, now))
+		out = append(out, x.budget(open(db, s, x, now), now))
 	}
 	return out
 }
@@ -303,20 +304,21 @@ func (l *Limiter) Spend(tx projection.Tx, s Subject, r Resource, cost int, now t
 	if !ok {
 		return Budget{}, fmt.Errorf("%w: no %s budget for kind %d", ErrNoResource, r, s.Kind)
 	}
-	b := budget(tx.DB, s, x, now)
+	w := open(tx.DB, s, x, now)
+	b := x.budget(w, now)
 	if cost <= 0 || limits.Off(tx.DB) {
 		return b, nil
 	}
 	if cost > b.Remaining() {
 		return b, ErrExceeded
 	}
-	w := open(tx.DB, s, x, now)
 	if w == nil {
 		w = &window{opened: now.Truncate(time.Second)}
 	}
 	tx.Exec(`INSERT OR REPLACE INTO budgets (kind, subject, resource, opened, used) VALUES (?, ?, ?, ?, ?)`,
 		int(s.Kind), s.Key, string(x.counter()), projection.FormatTime(w.opened), w.used+cost)
-	return budget(tx.DB, s, x, now), nil
+	w.used += cost
+	return x.budget(w, now), nil
 }
 
 // SetHeaders writes a budget as GitHub's X-RateLimit-* headers. GitHub
