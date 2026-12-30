@@ -1,6 +1,6 @@
-// Package hookproj is the module of hookdomain's events. It keeps nothing: the webhook
-// outbox (internal/webhook) holds the deliveries, with what an App answered to each and asked
-// for again, until those are rows (tasks/ready/407-all-state-as-rows.md).
+// Package hookproj is the module of hookdomain's events. It keeps nothing: the deliveries, with
+// what an App answered to each and asked for again, are the outbox's rows
+// (internal/engine/outbox).
 package hookproj
 
 import (

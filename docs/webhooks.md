@@ -39,7 +39,7 @@ sequenceDiagram
 - **What any twin's calls need is `internal/engine/outbox`** ([the engine's](server.md#the-outbox)): the calls and their states, `Sender`, which touches nothing of the twin's, `Deliver`, `KeepDelivering` and `Wait`, which take the mutex to take a delivery and to record its attempt and never between, what a fault does, and `/_twin/webhooks`. It knows nothing of GitHub.
 - **What is GitHub's is `internal/webhook`**: the [catalogue](#events) of what each event owes, to whom, [the request](#the-request) and its signatures, which deliveries a fault rule matches, GitHub's words for an outcome, and redelivery. `webhook.Outbox` is the engine's with these as its rules. It watches the log on both sides of the projection, so that a rule can read the world its event is about to change ([pinned reads](projection.md#pinned-reads)). The attempt's and the redelivery's events are `internal/eventlog/hookdomain`'s.
 
-`twin.New` feeds a loaded log through the same observers, one event at a time. Until the log has a webhook, an event costs a few type assertions. A twin made without a payload renderer (`twin.Config.Webhooks`), as most tests' are, derives nothing and answers `/_twin/webhooks` with 501; the command always gives one.
+Until the world has a webhook, a write costs one query. A twin made without a payload renderer (`twin.Config.Webhooks`), as most tests' are, derives nothing and answers `/_twin/webhooks` with 501; the command always gives one.
 
 ### Rejected
 

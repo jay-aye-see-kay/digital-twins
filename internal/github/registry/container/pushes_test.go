@@ -247,7 +247,7 @@ func changed(t *testing.T, change func(m *ocispec.Manifest)) string {
 
 func nothing(*ocispec.Manifest) {}
 
-// longer makes a manifest too large for its event, so it is a file of the store's.
+// longer makes a manifest of more than 64 KiB.
 func longer(m *ocispec.Manifest) {
 	m.Annotations = map[string]string{"long": strings.Repeat("x", 64<<10)}
 }

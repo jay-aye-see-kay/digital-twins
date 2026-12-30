@@ -55,7 +55,7 @@ A seed has the same as an event a rule, `{"at": "…", "actor": "twin", "type": 
 - **Somebody else starts a job a rule has taken**, or ends one it runs, by `POST /_twin/events`: from then on it is theirs. A start reported at the very second the rule's is due can't be told from it, and is the rule's.
 - **The clock jumps past a start and an end.** Each happens at its own second, and so does what it brings on: the job that needed it is queued, met, started and ended in the same move. They are [deadlines](one-state.md#the-engine).
 - **What the service wouldn't do now** (start a job on a paused queue, report in an archived repository) isn't due until it would. It then happens at once, and `run_for` counts from the real start. Of several held up so, the order is [the runner's](#which-job-first), not that of their seconds.
-- **What an outcome names by digest** is put [in the blob store](packages.md#the-blob-store) before the rule is scripted.
+- **What an outcome names by digest** has to be [in the blob store](packages.md#the-blob-store) as the rule is scripted. What it brings, the job's own report brings.
 - **An image of the state** has the rules and the jobs they have. Taken half way through a job, a twin made of it goes on as the first would.
 - **A rule that matches nothing** changes nothing but the numbers after it, and so the IDs. Neither a rule nor what it has happen moves a step clock.
 - **A retried job is another job**, and is matched and counted again.

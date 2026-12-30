@@ -31,7 +31,7 @@ const seed = `{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created"
 {"at":"2026-01-01T00:00:01Z","actor":"alice","type":"token_issued","payload":{"token":"alice-token","login":"alice","scopes":["repo"]}}
 `
 
-// fixture is a twin with a blob store, its API's origin and a registry's, whose
+// fixture is a twin, its API's origin and a registry's, whose
 // handler is the test's.
 type fixture struct {
 	t        *testing.T

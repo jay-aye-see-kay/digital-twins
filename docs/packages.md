@@ -1,6 +1,6 @@
 # Packages
 
-> How the twin serves GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. Built, and mostly believed: a section names its code, and what nothing settles is an [open question](#open-questions).
+> How the twin serves GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store, and what stays refused. Built, and mostly believed: a section names its code, and what nothing settles is an [open question](#open-questions).
 
 A consumer publishes and installs with `docker`, `crane` or `npm` as it would against `ghcr.io` and `npm.pkg.github.com`, and reads and deletes the same packages over REST. All of it is one projection.
 
@@ -21,10 +21,9 @@ flowchart LR
     co --> lock["Twin.Exclusive: who, what, append"]
     no --> lock
     api --> lock
-    lock --> log[(event log)] --> proj[(projection)]
-    co <-->|"bytes, streamed, no lock"| blobs[(blob store)]
-    no <-->|"bytes, streamed, no lock"| blobs
-    log -. "digest and size" .-> blobs
+    lock --> state[(state)]
+    co <-->|"bytes, a chunk at a time"| state
+    no <-->|"bytes, a chunk at a time"| state
 ```
 
 ## The model
@@ -168,49 +167,26 @@ Causes only, in a domain of their own (`pkgdomain`), projected by `pkgproj`.
 | `org_package_settings_changed` | `org`, and what changed: `members_can_publish_public`, `_private`, `_internal`; `inherit_access`, for new packages | an organisation's settings, likewise |
 | `package_downloads_recorded` | `type`, `package`, `version`, `downloads`: the total, which only rises | the harness (`twin`) alone |
 
-- **The manifest `PUT` is the cause**, not the uploads before it: until then the registry has only bytes. The event names every blob the manifest does, so that a log without its bytes fails at load. An index names manifests, not blobs: each has to be a version of the package already, of the size the index says, so the event has no `blobs`.
+- **The manifest `PUT` is the cause**, not the uploads before it: until then the registry has only bytes. The event names every blob the manifest does, so one whose bytes aren't there is refused. An index names manifests, not blobs: each has to be a version of the package already, of the size the index says, so the event has no `blobs`.
 - **What a manifest may be**: an OCI or Docker schema 2 image manifest or index, with the members of its type and the `mediaType` it was pushed as (OCI's may leave it out). A manifest or an image's config over 4 MiB is refused by name, as the twin reads them whole (twin). A refusal wraps `pkgdomain.ErrManifest` (malformed), `ErrManifestUnknown` or `blob.ErrMissing` (something it names isn't there), or `ErrDeclined` (the twin's own "not implemented").
-- **The projection derives** the package (its first publish makes it, by that actor), versions, tags, link, description, licence, counts and times. It reads labels from the config blob in the tick. That is still a function of the log, as the digest fixes the bytes.
+- **The projection derives** the package (its first publish makes it, by that actor), versions, tags, link, description, licence, counts and times. It reads labels from the config blob in the tick.
 - **Publishing the same manifest again** under a tag that has it is recorded, as GitHub is asked again; it makes no version. Whether it moves `updated_at` is [K6](#open-questions).
-- **Uploads, mounts and registry tokens are transport state**, in memory and gone with the process. So a layer that was uploaded or mounted, and that no manifest has named yet, is there for `HEAD` in that repository until the twin stops, as a client expects between its uploads and its `PUT`.
+- **Uploads, mounts and registry tokens are no writes** but rows that requests use up (`internal/github/served`): they have no number and no actor. A layer that was uploaded or mounted, and that no manifest has named yet, is there for `HEAD` in that repository, as a client expects between its uploads and its `PUT`.
 
 ## The blob store
 
-The first state outside the log, for packages and for [the logs](actions.md#logs) and [artifacts](actions.md#artifacts) of Actions' jobs. The reason is size: ghcr takes layers of 10 GB [container], which no JSONL line or `[]byte` can hold.
-
-**In code**, `internal/blob`: files at `<dir>/sha256/<first two>/<hex>`, written to a temporary name and renamed when the digest is right. So a file under its digest is always whole, a second copy takes no more room, and two twins can share a directory. Nothing is synced to the disk by hand, so this holds when a twin is killed, not when the machine loses power.
-
-| To | Use |
-| --- | --- |
-| name a blob in an event | a `blob.Ref` (`digest`, `size`, `data`), from `Store.Ref(digest)`, which fills `data` when it is inline, or `blob.NewRef(bytes)`. The payload has a `Blobs() []blob.Ref` method (`blob.Namer`) |
-| ask in a domain's `Check` whether it is there | `blob.Source`'s `Check(ref)`, and its `Bytes(ref)` for a document an event's meaning is in. `domains.With(source)` hands it to the domains, as `pkgproj.New(source)` does to the projection: the twin gives its store, and `domains.All` one that has inline blobs only |
-| read one | `Store.Open`, `Store.Stat`. The twin stores an event's inline blobs before the projection sees it, so every blob a recorded event names is there |
-| write one | `Store.Put` for a stream whose digest is known; `Store.Upload` for one that comes in pieces, or whose digest comes last; `Store.Offer` for a document that is stored only if its event is recorded |
-
-`Twin.Blobs()` is the store, for use without the lock. The errors are `blob`'s own, so a domain wraps them in the event log's: `ErrMissing` in `ErrReference`, the others in `ErrInvalid`.
+The bytes that writes name by digest: a package's, and [the logs](actions.md#logs) and [artifacts](actions.md#artifacts) of Actions' jobs. They are rows of the twin's one state, `blobs` and their chunks in `blob_chunks`, so whoever has the state has them. In code, `internal/blob`.
 
 | Rule |  |
 | --- | --- |
-| **Where** | `-blob-dir` (`GITHUB_TWIN_BLOB_DIR`): by default a temporary directory removed on exit, as [`-git-dir`](server.md#running-it) |
-| **Inline** | A blob of **64 KiB or less is in its event**, as base64 `data`, and a larger one never is (twin). The twin does it as it appends, so a world of small packages stays one file, whoever pushed them. 64 KiB holds the configs, manifests and tarballs a test makes, at under 90 KB a line. A small blob without its data, or a large one with it, is refused, so a log has one form |
-| **Missing at load** | Fails, on the line, with every missing digest of the log listed: the domain says what an event lacks (`eventlog.Completer`), and `Load` asks it of the lines it hasn't reached too. The load checks that a blob is there and its size, and hashes only inline data: hashing 10 GB at each start is slow, and a client checks what it gets. The same check refuses an event at `/_twin/events` (422), naming the first digest that is missing |
-| **Streaming** | In and out through a fixed buffer, hashed on the way in, with the twin **unlocked** |
-| **Deleting** | Nothing in the twin deletes a blob. A replay needs a deleted version's, a restore too. The directory is the harness's to remove |
-| **Abandoned uploads** | In `<dir>/uploads/<process>/`: removed by a cancel and on exit. A crash leaves them, and no twin reads them |
-| **Access** | Never by digest alone in a registry: a blob is served through a package that names it, to a viewer who can read that. The control plane has no viewer, and gives any |
+| **Naming one** | A write has a `blob.Ref`, `{"digest", "size", "data"}`. With `data`, in base64 and of any size, it brings the bytes. Without, it names a blob that is there, and is refused (422) if none is |
+| **Kept with the write** | The engine keeps what a write brings after its check and in its transaction, so a write that is refused leaves nothing |
+| **Streaming** | In and out by the chunk, 256 KiB, hashed on the way in. The twin is held for each chunk and not between them: a blob can be 10 GB, and its other end slow |
+| **Uploads** | A blob that comes in from a client is a row with no digest until it ends, with where its hash stands, so half of one goes on in a twin made of [an image](one-state.md#snapshots) |
+| **Deleting** | Nothing deletes a blob, as a deleted version can be restored. An upload goes with a cancel, and nothing removes one that is never ended (twin) |
+| **Access** | Never by digest alone: a blob is served through a package that names it, to a viewer who can read that |
 
-**Moving a world.** `GET /_twin/events` stays the save. What isn't inline moves beside it: `GET /_twin/blobs` lists each digest the log names, with its size and whether it is inline, and `GET` and `PUT /_twin/blobs/{digest}` stream one. Or copy the directory. A blob is put before the log that names it is loaded, so a twin started with `-seed-file` needs `-blob-dir`.
-
-**What replay becomes.** The log names each byte by its digest, so a run is fixed by the seed and log as before, but needs the blobs to be there.
-
-### Rejected
-
-| Alternative | Why not |
-| --- | --- |
-| Every blob in the log | A 10 GB layer is a 13 GB line, held in memory by every load, save and rehearsal |
-| Every blob outside | Every small seed becomes a file and a directory, and the base world stops being one file |
-| Blobs in SQLite | `database/sql` reads a value whole, SQLite's limit is about 2 GB, and the projection is rebuilt from the log |
-| A large blob told by a recipe (a seed and a length) | Fixtures only: a real push has bytes. A test can make them and `PUT` them |
+A domain's check asks `blob.In(db)`; who doesn't hold the twin reads and uploads through `Twin.Blobs()`.
 
 ## Origins
 
@@ -349,7 +325,7 @@ So `/token` gives each viewer, for a pull and for a push (`push,pull`):
 
 - `service` stays `ghcr.io` on any origin (twin): clients pass it back unread.
 - The scopes are given all together or not at all (believed, K8). Those of one package count as one: docker's daemon asks for `pull` and for `pull,push` of what it pushes in the same request, and its push of a new package would fail if the first were refused. Who may push may pull too, though the package isn't there yet: a push looks for what is there first.
-- **A registry token is opaque and in memory (twin)**: an HMAC of its credential and scopes under a key from the seeded source, kept beside what it stands for. So the same request gets the same token, it is no event, and one from a process that has stopped is one nobody issued. Each request checks the credential and the access **again**, so revoking a token, a clock past an installation token's `expires_at`, or a package made private stops a client at once. The twin's doesn't end by itself.
+- **A registry token is opaque (twin)**: an HMAC of its credential and scopes under a key from the seeded source, kept beside what it stands for. So the same request gets the same token, and it is no event. Each request checks the credential and the access **again**, so revoking a token, a clock past an installation token's `expires_at`, or a package made private stops a client at once. The twin's doesn't end by itself.
 - **GitHub's** is base64 of `v1:`, the repository, `:` and a time in nanoseconds, within a minute of when it was given, so the same request later gets another (captured, for an anonymous one: `registries` 003, 029). It says nothing of its end, and was still good after 332 s (045, 046). How long it lasts is [K9](#open-questions).
 
 ### Protocol
@@ -435,9 +411,9 @@ stateDiagram-v2
 All of it is believed: nothing here was observed on ghcr.
 
 - **Refused by name**: a manifest with no `Content-Type`, one over 4 MiB, a layer over 10 GB ([K12](#open-questions)), and what the [events](#events) refuse, such as a source label that can't be settled ([K1](#open-questions)).
-- **An upload** is a file of the [blob store](#the-blob-store)'s and a session in memory, named from the seeded source. It ends with its `PUT`, a `DELETE` or the process. Bytes that were cut off are kept, for the client to ask the offset and go on. Requests at once on one upload take turns (twin).
+- **An upload** is one of the [blob store](#the-blob-store)'s and a session, named from the seeded source. It ends with its `PUT` or a `DELETE`. Bytes that were cut off are kept, for the client to ask the offset and go on. Requests at once on one upload take turns (twin).
 - **A blob that no manifest names yet** is its package's: `HEAD` and `GET` have it there and nowhere else, and it can be mounted from there. It stays in the store if the manifest never comes, as [nothing deletes a blob](#the-blob-store).
-- **A refused manifest is never stored.** One of 64 KiB or less is in its event. A longer one is held in memory while the event is checked, and stored as it is recorded (`Store.Offer`).
+- **A refused manifest is never stored**, as [nothing a refused write brings is](#the-blob-store).
 
 ## The npm registry
 
@@ -481,7 +457,7 @@ A publish moves the package's and the version's `updated_at`. So does a tag that
 
 **To read**, `Reader.Packument(ctx, viewer, name)` is the package, its tags and every version, oldest first: its manifest, tarball, publisher and time. The full and the abbreviated packument are both made from that. A manifest's `dist.tarball` is what the client made up, so what is served has to say its own. `Version.NPM` has the tarball too, without the manifest.
 
-**The body of a publish**, `npm.ReadPublish(body, store, name)` (`registry/npm/body.go`), is one JSON document with the tarball in it as base64. The reader (`npmdoc.Read`) finds that by the document's structure, wherever it is, and decodes it into the [blob store](#the-blob-store) as it comes. The rest is held, up to a little over 4 MiB (twin). `ReadPublish` checks both hashes and that the package is the one named, and gives the event to append. Without the tarball (`deprecate`, `unpublish`: K15), or with two attachments (provenance) or two versions, it is refused by name. A body that is refused leaves nothing in the store.
+**The body of a publish**, `npm.ReadPublish(body, store, name)` (`registry/npm/body.go`), is one JSON document with the tarball in it as base64. The reader (`npmdoc.Read`) finds that by the document's structure, wherever it is, and decodes it into an upload of the [blob store](#the-blob-store)'s as it comes. The rest is held, up to a little over 4 MiB (twin). `ReadPublish` checks both hashes and that the package is the one named, and gives the event to append. Without the tarball (`deprecate`, `unpublish`: K15), or with two attachments (provenance) or two versions, it is refused by name. A body that is refused leaves nothing in the store.
 
 ### Installing
 
@@ -535,7 +511,7 @@ Built (`registry/npm/publishes.go`). Each write lets its caller in by [the one a
 | A token nobody issued or that has ended, whatever the package, or `Basic`; an App's, for a new package or one that doesn't inherit | refused by name | [K16](#open-questions), [K38](#open-questions); [K5](#open-questions) |
 
 - **`access`** in the body (`npm publish --access`, `publishConfig`) is refused by name where it isn't what the package is, a new one being private: [K39](#open-questions). npm sends `null` unless it is told.
-- **A refused publish** appends nothing. Its tarball isn't stored either, unless it was sound and the log's rules or the last look at the caller refused it: a version that exists, `access`, or an open question. Then it stays in the [store](#the-blob-store), and no package names it.
+- **A refused publish** appends nothing. Its tarball isn't stored either.
 - **`npm deprecate`** sends the whole packument back, with no tarball. **`npm unpublish`** sends it to `/-rev/<rev>` without the version, then a `DELETE` of the tarball, or a `DELETE` of the package [npm-cli]. GitHub's guides mention neither, and tell of deleting on the web, over REST and by GraphQL alone [npm], [delete]: refused by name ([K15](#open-questions)).
 
 ## Webhooks
@@ -630,7 +606,6 @@ web.Tag("latest", all) // the same manifest again, under another tag
 | `w.Org(…).PackageSettings(…)` | Changes the organisation's settings for its packages |
 
 - **The same parts always have the same digest**, whenever they are pushed: every date in an image is the Unix epoch, and layers are uncompressed tars, as Go's gzip output may change between versions and a digest with it. Tests hold some digests as literals.
-- **A blob has to fit in its event**: a file and its tar's headers, in 64 KiB. A larger one fails the story, as the builder has no store.
 - The images are made by `pkgimage`, with `image-spec`'s types and `encoding/json`, not go-containerregistry's `mutate`, so the twin and its builder never need that module.
 
 npm packages are the same, with the steps of the settings above:

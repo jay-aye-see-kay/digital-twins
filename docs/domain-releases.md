@@ -72,7 +72,7 @@ A draft takes any `make_latest` and it means nothing until the publishing says i
 
 ## Assets
 
-An **asset** is a file of a release: a binary, a checksum list. Who can push uploads it, renames it, labels it and deletes it; who can read the release downloads it. Its bytes are in [the blob store](packages.md#the-blob-store), named in the upload's event by their digest, and inline there up to 64 KiB.
+An **asset** is a file of a release: a binary, a checksum list. Who can push uploads it, renames it, labels it and deletes it; who can read the release downloads it. Its bytes are in [the blob store](packages.md#the-blob-store), named in the upload's event by their digest.
 
 | Field | What it is | How sure |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ An **asset** is a file of a release: a binary, a checksum list. Who can push upl
 | `url` | The asset in the API, the twin's | D |
 | `browser_download_url` | `/{owner}/{repo}/releases/download/{tag}/{name}`, github.com's path, **on the twin's own origin** (twin) | [below](#downloads) |
 
-**Limits** (P: "Up to 1000 release assets may be associated with a single release. Each file included in a release must be under 2 GiB"). The twin's API reads 32 MiB of a request and no more, so a larger upload is [refused by name](#refused); a seed or `/_twin/events` can tell of one of any size whose bytes were put at `/_twin/blobs/{digest}` first.
+**Limits** (P: "Up to 1000 release assets may be associated with a single release. Each file included in a release must be under 2 GiB"). The twin's API reads 32 MiB of a request and no more, so a larger upload is [refused by name](#refused); a seed can bring one of any size.
 
 **Names.** GitHub "renames asset filenames that have special characters, non-alphanumeric characters, and leading or trailing periods" (D), to what it doesn't say. A name of letters, digits, `.`, `_` and `-` that neither starts nor ends with a period is kept; any other is refused by name (RL16).
 

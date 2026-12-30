@@ -2,7 +2,7 @@
 
 > How the twin spends and reports GitHub's rate-limit budgets on REST and GraphQL, what a GraphQL query costs, the node limit, and REST's ETags, `Last-Modified` and 304s, with the evidence from `captures/20261201T083900Z-limits`.
 
-Budgets are request-derived state, like the [fault](faults.md) counters: held in memory by the twin (`internal/ratelimit`), changed only while the server holds the twin, in serialised request order, and not in the event log. They start full when the twin starts. Time is the simulated clock, so a test moves a window to its reset by moving the clock.
+Budgets are rows that requests use up, like the [fault](faults.md) counters: the table `budgets` (`internal/ratelimit`), changed only while the server holds the twin, in serialised request order, and by no write. A budget nobody has spent from is full. Time is the simulated clock, so a test moves a window to its reset by moving the clock.
 
 ```mermaid
 flowchart LR
