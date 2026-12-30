@@ -190,9 +190,9 @@ func owedRepairs(db projection.DB, offer func(eventlog.Draft) bool) {
 }
 
 // ruled is what the rules have due, of what the shop allows.
-func ruled(db projection.DB, offer func(time.Time, eventlog.Draft) bool) {
-	runners.Next(db, func(due runners.Due[fix]) (from time.Time, ok bool) { return from, whyNot(db, due) == "" },
-		func(due runners.Due[fix]) bool { return offer(due.At, does(due)) })
+func ruled(db projection.DB, until time.Time, offer func(time.Time, func() eventlog.Draft) bool) {
+	runners.Next(db, until, func(due runners.Due[fix]) (from time.Time, ok bool) { return from, whyNot(db, due) == "" },
+		func(due runners.Due[fix]) bool { return offer(due.At, func() eventlog.Draft { return does(due) }) })
 }
 
 func whyNot(db projection.DB, due runners.Due[fix]) string {

@@ -155,33 +155,39 @@ func (r jobRow) deadline(now jobs.State) (d deadline) {
 }
 
 // deadlines are what time alone brings on: each build has what comes first of it.
-func deadlines(db projection.DB, offer func(time.Time, eventlog.Draft) bool) {
+func deadlines(db projection.DB, _ time.Time, offer func(time.Time, func() eventlog.Draft) bool) {
 	for i := 0; ; i++ {
 		var (
+			build int64
 			at    time.Time
-			ref   JobRef
-			doing jobs.State
 		)
-		if !db.Get(`SELECT `+buildName+`, b.due_job, b.due_at, coalesce(j.state, '')
-			FROM builds b`+ofBuild+` LEFT JOIN jobs j ON j.build_id = b.id AND j.number = b.due_job WHERE b.due_at IS NOT NULL ORDER BY b.due_at, b.id LIMIT 1 OFFSET ?`,
-			[]any{i}, append(names(&ref.BuildRef), &ref.Job, projection.ScanTime(&at), &doing)...) {
-			return
-		}
-		draft := eventlog.Draft{Actor: eventlog.HarnessActor}
-		switch doing { //nolint:exhaustive // time does nothing to the others
-		case jobs.Running:
-			draft.Payload = JobTimedOut{ref}
-		case jobs.Scheduled:
-			draft.Payload = JobExpired{ref}
-		case jobs.TimingOut:
-			draft.Payload = stopped(ref)
-		default:
-			draft.Payload = BuildLifetimeReached{ref.BuildRef}
-		}
-		if !offer(at, draft) {
+		if !db.Get(`SELECT id, due_at FROM builds WHERE due_at IS NOT NULL ORDER BY due_at, id LIMIT 1 OFFSET ?`, []any{i}, &build, projection.ScanTime(&at)) ||
+			!offer(at, func() eventlog.Draft { return overdue(db, build) }) {
 			return
 		}
 	}
+}
+
+// overdue is what the build's deadline brings on.
+func overdue(db projection.DB, build int64) eventlog.Draft {
+	var (
+		ref   JobRef
+		doing jobs.State
+	)
+	db.Get(`SELECT `+buildName+`, b.due_job, coalesce(j.state, '') FROM builds b`+ofBuild+` LEFT JOIN jobs j ON j.build_id = b.id AND j.number = b.due_job WHERE b.id = ?`,
+		[]any{build}, append(names(&ref.BuildRef), &ref.Job, &doing)...)
+	draft := eventlog.Draft{Actor: eventlog.HarnessActor}
+	switch doing { //nolint:exhaustive // time does nothing to the others
+	case jobs.Running:
+		draft.Payload = JobTimedOut{ref}
+	case jobs.Scheduled:
+		draft.Payload = JobExpired{ref}
+	case jobs.TimingOut:
+		draft.Payload = stopped(ref)
+	default:
+		draft.Payload = BuildLifetimeReached{ref.BuildRef}
+	}
+	return draft
 }
 
 // ages is whether the end of its lifetime still does something to the build.

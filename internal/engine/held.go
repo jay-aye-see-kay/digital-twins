@@ -82,7 +82,7 @@ func (h Held) Clock() *clock.Clock { return h.s.clock }
 func (h Held) Seq() int64 { return h.s.state.Applied() }
 
 // NextDue is when time alone brings on something next, if anything.
-func (h Held) NextDue() (at time.Time, ok bool, err error) { return h.s.nextDue() }
+func (h Held) NextDue() (at time.Time, ok bool, err error) { return h.s.nextDue(time.Time{}) }
 
 // Changes is closed at the next change that something may be waiting for: a
 // write, or what Wake was called for. Ask

@@ -332,8 +332,9 @@ func first[O any](db projection.DB, where string, args ...any) (g given[O], ok b
 }
 
 // Next offers what the rules have jobs do next, the first first, with At the time it can
-// happen, for as long as offer says to go on: it is for a deadline of the twin's, which makes
-// a write of its own of a Due. could says of one whether the service would have it now, and
+// happen, for as long as offer says to go on, and as it is before until, which is the zero time
+// for ever: it is for a projection.Deadline of the twin's, which makes a write of its own of a
+// Due. could says of one whether the service would have it now, and
 // from when, the zero time for always. It is asked once for all that are of one Lane, whose
 // rules name one Runner, and that all wait or all don't. What the service wouldn't have
 // now, as in an archived repository or on a paused queue, is passed over, and is still due
@@ -341,24 +342,29 @@ func first[O any](db projection.DB, where string, args ...any) (g given[O], ok b
 //
 // Nothing happens before the last write, so jobs that were held up until then go in the
 // order a runner takes them, and not in that of their seconds.
-func Next[O any](db projection.DB, could func(Due[O]) (from time.Time, ok bool), offer func(Due[O]) (goOn bool)) {
+func Next[O any](db projection.DB, until time.Time, could func(Due[O]) (from time.Time, ok bool), offer func(Due[O]) (goOn bool)) {
 	var (
 		last  time.Time
 		lines []*line[O]
 	)
+	later := func(l *line[O]) bool { return !until.IsZero() && !l.next.due.At.Before(until) }
 	for at := ""; db.Get(`SELECT line FROM runner_jobs WHERE line > ? ORDER BY line LIMIT 1`, []any{at}, &at); {
 		if lines == nil {
 			db.Get(`SELECT last_at FROM meta`, nil, projection.ScanTime(&last))
 		}
 		l := &line[O]{name: at, from: last}
-		l.find(db)
+		if l.find(db); later(l) {
+			continue
+		}
 		from, ok := could(l.next.due)
 		if !ok {
 			continue
 		}
 		if from.After(last) {
 			l.from = from
-			l.find(db)
+			if l.find(db); later(l) {
+				continue
+			}
 		}
 		lines = append(lines, l)
 	}
@@ -369,7 +375,7 @@ func Next[O any](db projection.DB, could func(Due[O]) (from time.Time, ok bool),
 		if !offer(soonest.next.due) {
 			return
 		}
-		if soonest.passed++; !soonest.find(db) {
+		if soonest.passed++; !soonest.find(db) || later(soonest) {
 			lines = slices.DeleteFunc(lines, func(l *line[O]) bool { return l == soonest })
 		}
 	}

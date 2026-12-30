@@ -32,7 +32,7 @@ Until here red was allowed. This card ends that.
 
 What the cards before this one left slower than main, and their ideas.
 
-- **Buildkite's twin** ([397](../done/397-buildkite-on-the-engine.md#outcome), with all numbers): 1,000 builds of 10 jobs take 1.6 times main's time, and 3 to 3.5 times with a runner rule. A third of that is the deadlines, asked two or three times a write and making the whole write each time. Idea: tell a `Deadline` until when to look, and have it offer a function that makes the draft.
+- **Buildkite's twin** ([397](../done/397-buildkite-on-the-engine.md#outcome), with all numbers): 1,000 builds of 10 jobs take 1.6 times main's time, and 3 to 3.5 times with a runner rule. The rules' part is from before a `Deadline` was told until when to look ([406](406-actions-runs.md)), which took off a third to a half.
 - **GitHub's thin path** ([396](../done/396-github-thin-path.md#speed), with where a write's time goes): a push with a run and its job takes 4.4 ms for 3.6.
   - **`run_starts`** costs a push 0.19 ms where nothing listens, as it loads the git store and works out the push first. Idea: ask `git_files` for a workflow file at the tip before that.
   - **A push loads the store three times**, each reading every branch. Idea: keep it for the transaction.

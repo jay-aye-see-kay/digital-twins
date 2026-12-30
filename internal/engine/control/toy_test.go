@@ -235,10 +235,10 @@ func mutings(db projection.DB, offer func(eventlog.Draft) bool) {
 }
 
 // misses are the rings that nobody answers.
-func misses(db projection.DB, offer func(time.Time, eventlog.Draft) bool) {
+func misses(db projection.DB, _ time.Time, offer func(time.Time, func() eventlog.Draft) bool) {
 	var p bellMissed
 	var since time.Time
-	for i := 0; db.Get(`SELECT id, since FROM ringing ORDER BY since, id LIMIT 1 OFFSET ?`, []any{i}, &p.Ring, projection.ScanTime(&since)) && offer(since.Add(patience), twins(p)); {
+	for i := 0; db.Get(`SELECT id, since FROM ringing ORDER BY since, id LIMIT 1 OFFSET ?`, []any{i}, &p.Ring, projection.ScanTime(&since)) && offer(since.Add(patience), func() eventlog.Draft { return twins(p) }); {
 		i++
 	}
 }
