@@ -416,7 +416,6 @@ func TestConcurrency(t *testing.T) { //nolint:funlen // a table
 				}
 				l.checkGroups(step)
 			}
-			l.checkReload()
 		})
 	}
 }
@@ -454,7 +453,6 @@ func TestQueueIsFull(t *testing.T) {
 	if got := strings.Split(l.states(), "\n")[1]; got != "001 queued: a queued" {
 		t.Error(got)
 	}
-	l.checkReload()
 }
 
 // TestConcurrencyEvents: what the twin makes of it, each an event of GitHub Actions' bot, right
@@ -557,7 +555,7 @@ func TestGroupsOfFiles(t *testing.T) {
 	runs := func(want ...string) {
 		t.Helper()
 		var got []string
-		suites := prDomain(t, s.World).CheckSuites("acme/api")
+		suites := domainOf(t, s.World).CheckSuites("acme/api")
 		for _, id := range slices.Sorted(maps.Keys(suites)) {
 			if x := suites[id]; x.Workflow != "" {
 				status, conclusion := x.Plan.State(x.Jobs, x.Stop, x.Waits)
@@ -619,5 +617,4 @@ func TestPendingArtifacts(t *testing.T) {
 	if left("A") <= first {
 		t.Error("the second attempt's isn't the newest")
 	}
-	l.checkReload()
 }

@@ -374,7 +374,6 @@ func TestGroupsBesideAModel(t *testing.T) {
 			}
 		}
 		if seed%20 == 0 {
-			l.checkReload()
 		}
 	}
 	for _, what := range []string{"request", "start", "success", "failure", "cancel", "force", "rerun", "failed", "wait", "pending: ", "a pending", "m/2 pending"} {

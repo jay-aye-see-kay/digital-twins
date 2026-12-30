@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -202,26 +201,7 @@ func TestCheckRunImplicitSuite(t *testing.T) {
 	a := api.App("ci").CheckRun(sha, "build").Queues()
 	b := api.App("ci").CheckRun(sha, "lint").Queues()
 	c := api.App("other").CheckRun(sha, "build").Queues()
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var d *prdomain.Domain
-	l, err := eventlog.New(nil, func() []eventlog.Domain {
-		ds := domains.All()
-		if d == nil {
-			d, _ = ds[1].(*prdomain.Domain)
-		}
-		return ds
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, ev := range events {
-		if _, err := l.Append(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	d := domainOf(t, w)
 	info := func(id int64) prdomain.CheckRunInfo {
 		i, ok := d.CheckRun("acme/api", id)
 		if !ok {

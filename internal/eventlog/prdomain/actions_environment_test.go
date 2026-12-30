@@ -96,12 +96,9 @@ func TestJobDeploys(t *testing.T) { //nolint:funlen // two runs of one workflow,
 	s.Check(t)
 
 	// Nobody else makes a job's deployment, and a run isn't made for an environment that has a protection.
-	log, err := s.Log()
-	if err != nil {
-		t.Fatal(err)
-	}
+	log := replayed(t, s.World)
 	off := false
-	_, err = log.Append(eventlog.Draft{At: s.Now(), Actor: "alice", Payload: prdomain.DeploymentCreated{Repo: "acme/api", Ref: "main", SHA: s.api.RefSHA("main"), Task: "deploy", Environment: "staging", Job: second.Job("ship").ID(), RequiredContexts: []string{}, AutoMerge: &off}})
+	_, err := log.Append(eventlog.Draft{At: s.Now(), Actor: "alice", Payload: prdomain.DeploymentCreated{Repo: "acme/api", Ref: "main", SHA: s.api.RefSHA("main"), Task: "deploy", Environment: "staging", Job: second.Job("ship").ID(), RequiredContexts: []string{}, AutoMerge: &off}})
 	if err == nil || !strings.Contains(err.Error(), "GitHub Actions' to make") {
 		t.Errorf("a job's deployment by another: %v", err)
 	}
@@ -177,10 +174,7 @@ func TestJobWaitsForItsEnvironment(t *testing.T) { //nolint:funlen // three runs
 
 	// Who may not review: who isn't a reviewer; and nobody twice, or of a job that doesn't wait.
 	third := run("bob", "main", "three")
-	log, err := s.Log()
-	if err != nil {
-		t.Fatal(err)
-	}
+	log := replayed(t, s.World)
 	for name, c := range map[string]struct {
 		by   string
 		p    prdomain.DeploymentsReviewed

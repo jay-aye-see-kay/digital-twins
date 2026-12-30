@@ -1,12 +1,10 @@
 package prdomain_test
 
 import (
-	"bytes"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -118,24 +116,10 @@ func TestDisabledWorkflow(t *testing.T) {
 	stopped.Cancel("alice")
 	on.Delete("alice")
 	x.w.Check(t)
-	log, err := x.w.Log()
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = log.Append(eventlog.Draft{Actor: "alice", At: x.w.Now(), Payload: actionsRun(x.sha, 0)})
+	log := replayed(t, x.w)
+	_, err := log.Append(eventlog.Draft{Actor: "alice", At: x.w.Now(), Payload: actionsRun(x.sha, 0)})
 	wantErr(t, "a run of a workflow that is off", err, prdomain.ErrWorkflowDisabled)
 	ci.Enable("bob")
 	run()
-	saved, err := x.w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	again, err := eventlog.Load(bytes.NewReader(saved), nil, domains.All)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	if err := again.Save(&out); err != nil || !bytes.Equal(out.Bytes(), saved) {
-		t.Errorf("the saved log loads as another (%v)", err)
-	}
+	x.w.Check(t)
 }

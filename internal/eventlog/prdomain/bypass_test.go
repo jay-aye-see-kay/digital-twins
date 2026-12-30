@@ -210,15 +210,12 @@ func TestContentsWritesPastProtection(t *testing.T) {
 			w := passing(t)
 			w.Do("alice", protect(ship, "main", c.rule))
 			tip := w.Repo(ship).RefSHA("main")
-			l, err := w.Log()
-			if err != nil {
-				t.Fatal(err)
-			}
+			l := replayed(t, w)
 			for _, p := range []eventlog.Payload{
 				prdomain.BranchCommitted{Repo: ship, Branch: "main", ExpectedHeadID: tip, Headline: "Add c", Additions: []prdomain.File{{Path: "c.txt", ContentBase64: "aGkK"}}},
 				prdomain.FileCommitted{Repo: ship, Branch: "main", Path: "d.txt", ContentBase64: "aGkK", Message: "Add d"},
 			} {
-				_, err = l.Append(eventlog.Draft{Actor: actor, At: w.Now(), Payload: p})
+				_, err := l.Append(eventlog.Draft{Actor: actor, At: w.Now(), Payload: p})
 				want := prdomain.ErrBranchProtected
 				switch {
 				case slices.Contains(c.past, actor):

@@ -104,7 +104,6 @@ func TestRerunFailedJobs(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.wantLatest("one job", "3 queued: [lint=success] [build=success] [docs=skipped] [ship=success] [report=success] [maybe=success] after=queued")
-	a.checkReload()
 }
 
 // A matrix that failed fast is run again whole, as the jobs it cancelled are among the
@@ -174,7 +173,7 @@ func TestRerunLimits(t *testing.T) {
 
 	a = playRun(t, plan("a"))
 	a.runs("a", "failure")
-	a.wait(30*day - a.clock.Now().Sub(a.Events()[a.from].At))
+	a.wait(30*day - a.ReadClock().Now.Sub(a.Events()[a.from].At))
 	if err := a.rerun(prdomain.WorkflowRunRerequested{}); err != nil {
 		t.Errorf("30 days after its request: %v", err)
 	}

@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/codeowners"
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -60,26 +59,7 @@ func opened(w *story.World, repo string, draft bool, files ...string) *story.PR 
 // askedOf is who the repository's #1 asks, and which of them as code owners.
 func askedOf(t *testing.T, w *story.World, repo string) (all, owners string) {
 	t.Helper()
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var d *prdomain.Domain
-	log, err := eventlog.New(nil, func() []eventlog.Domain {
-		ds := domains.All()
-		if d == nil {
-			d, _ = ds[1].(*prdomain.Domain)
-		}
-		return ds
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, ev := range events {
-		if _, err := log.Append(eventlog.Draft{At: ev.At, Actor: ev.Actor, Payload: ev.Payload}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	d := domainOf(t, w)
 	p, ok := d.Pull(repo, 1)
 	if !ok {
 		t.Fatalf("no %s#1", repo)

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -141,10 +140,7 @@ func TestBranchEventsAskTheRule(t *testing.T) {
 	aside, old, tip := r.RefSHA("aside"), r.RefSHA("old"), r.RefSHA("main")
 	listed := &prdomain.ActorList{Users: []string{"carol"}}
 	w.Do("alice", protect(ship, "*", prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Bypassers: listed}}))
-	l, err := w.Log()
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := replayed(t, w)
 	commits := []prdomain.PushedCommit{{Message: "Push", Files: []prdomain.File{{Path: "p.txt", ContentBase64: "aGkK"}}}}
 	notes := func(path string) prdomain.FileCommitted {
 		return prdomain.FileCommitted{Repo: ship, Branch: "main", Path: path, ContentBase64: "aGkK", Message: "Write"}
@@ -190,25 +186,6 @@ func TestBranchEventsAskTheRule(t *testing.T) {
 	}
 }
 
-// replayed is a log of its own with the story's events.
-func replayed(t *testing.T, w *story.World) *eventlog.Log {
-	t.Helper()
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	l, err := eventlog.New(nil, domains.All)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, ev := range events {
-		if _, err := l.Append(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return l
-}
-
 // A tip a required check has passed on may be pushed to the branch, by
 // whoever can push, and one it hasn't may not.
 func TestCheckedCommitGoesToTheBranch(t *testing.T) {
@@ -222,11 +199,8 @@ func TestCheckedCommitGoesToTheBranch(t *testing.T) {
 	move := prdomain.RefUpdated{Repo: ship, Ref: gitmodel.HeadsPrefix + "main", SHA: aside}
 	try := func(want string) {
 		t.Helper()
-		l, err := w.Log()
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = l.Append(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: move})
+		l := replayed(t, w)
+		_, err := l.Append(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: move})
 		if want == "" && err != nil || want != "" && (!errors.Is(err, prdomain.ErrBranchProtected) || prdomain.ProtectionWords(err) != want) {
 			t.Fatalf("%v, want %q", err, want)
 		}
@@ -250,10 +224,7 @@ func TestPushingAPullRequestToItsBase(t *testing.T) {
 	w := passing(t)
 	w.Do("alice", protect(ship, "main", reviewing(1)))
 	head := w.Repo(ship).RefSHA("feature")
-	l, err := w.Log()
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := replayed(t, w)
 	for _, p := range []eventlog.Payload{
 		prdomain.RefUpdated{Repo: ship, Ref: gitmodel.HeadsPrefix + "main", SHA: head},
 		prdomain.CommitsPushed{Repo: ship, Branch: "main", SHA: head},

@@ -223,10 +223,7 @@ func TestWildcardRuleGatesMerge(t *testing.T) {
 	merge := prdomain.PRMerged{Repo: "acme/api", Number: 1, Method: gitmodel.MergeCommit}
 	refused := func(when string) {
 		t.Helper()
-		l, err := w.Log()
-		if err != nil {
-			t.Fatal(err)
-		}
+		l := replayed(t, w)
 		if _, err := l.Append(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: merge}); !errors.Is(err, prdomain.ErrReviewRequired) {
 			t.Fatalf("%s: %v, want %v", when, err, prdomain.ErrReviewRequired)
 		}
@@ -279,14 +276,11 @@ func TestDirectBranchMergeAsksForChecks(t *testing.T) {
 	w := base()
 	api := w.Repo(repo).By("alice")
 	api.RequireChecks(branch, false, prdomain.RequiredCheck{Context: "build"})
-	l, err := w.Log()
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := replayed(t, w)
 	baseSHA := api.RefSHA(branch)
 	before := len(l.Events())
 	merge := prdomain.BranchesMerged{Repo: repo, Base: branch, Head: "feature"}
-	_, err = l.Append(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: merge})
+	_, err := l.Append(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: merge})
 	if want := `Required status check "build" is expected.`; !errors.Is(err, prdomain.ErrBranchProtected) || prdomain.ProtectionWords(err) != want {
 		t.Fatalf("merging into a checks-only protected branch: got %v, want %q", err, want)
 	}

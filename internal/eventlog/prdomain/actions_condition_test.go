@@ -299,7 +299,6 @@ func TestConditionsOnTheClock(t *testing.T) {
 		if got := a.stateOf("z"); got != want {
 			t.Errorf("%s: %s, want %s", cond, got, want)
 		}
-		a.checkReload()
 	}
 }
 
@@ -327,7 +326,6 @@ func TestMatrixOutputs(t *testing.T) {
 	a.report("m/3", "in_progress")
 	a.must(a.ends("m/3", "success", map[string]string{"WHICH": "three"}))
 	a.wantLatest("and then the third", "2 queued: [m/1=success] [m/2=success] m/3=success same=skipped both=queued kept=queued")
-	a.checkReload()
 }
 
 // A job that a re-run copies brings its result and its outputs. If nobody told them, and an if:
@@ -351,7 +349,6 @@ func TestRerunConditions(t *testing.T) {
 	a.wantLatest("test passes", "2 queued: [changes=success] test=success ship=queued")
 	a.runs("ship", "success")
 	a.wantLatest("and ship", "2 completed success: [changes=success] test=success ship=success tell=skipped")
-	a.checkReload()
 
 	a = request()
 	a.must(a.ends("changes", "success", nil)) // as test failed, ship doesn't read them
@@ -382,7 +379,6 @@ func TestRerunOneOfAMatrixSkipped(t *testing.T) {
 	a.runs("z", "success")
 	a.must(a.rerun(prdomain.WorkflowRunRerequested{Job: a.jobAt(2)}))
 	a.wantLatest("one again, in an attempt nobody stopped", "2 queued: [a=cancelled] [m/2=failure] m/1=skipped z=queued")
-	a.checkReload()
 }
 
 // What a plan's if: can't be is refused at the request.

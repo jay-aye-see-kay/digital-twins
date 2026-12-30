@@ -9,7 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -53,27 +54,14 @@ func newSuiteWorld() *suiteWorld {
 // domain, for what the index says.
 func domainOf(t *testing.T, w *story.World) *prdomain.Domain {
 	t.Helper()
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var d *prdomain.Domain
-	l, err := eventlog.New(nil, func() []eventlog.Domain {
-		ds := domains.All()
-		if d == nil {
-			d, _ = ds[1].(*prdomain.Domain)
-		}
-		return ds
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, ev := range events {
-		if _, err := l.Append(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return d
+	return domainstest.OldDomains(t, eventsOf(t, w)).PR
+}
+
+// replayed is a state of its own with the story's events, for a write that is to be refused
+// and leave the story be.
+func replayed(t *testing.T, w *story.World) *domainstest.Old {
+	t.Helper()
+	return domainstest.NewOld(t, blob.InlineOnly{}, eventsOf(t, w))
 }
 
 // lastSeq is the sequence of the story's last event of a type.

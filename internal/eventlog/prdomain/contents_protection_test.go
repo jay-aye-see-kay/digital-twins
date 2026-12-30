@@ -22,10 +22,7 @@ func TestProtectedContentsWrites(t *testing.T) {
 			w := base()
 			w.Do("alice", orgdomain.CollaboratorAdded{Repo: repo, User: "carol", Permission: orgdomain.Maintain})
 			w.Do("alice", protect(repo, branch, rule))
-			l, err := w.Log()
-			if err != nil {
-				t.Fatal(err)
-			}
+			l := replayed(t, w)
 			api := w.Repo(repo)
 			for _, command := range []func(string) eventlog.Payload{
 				func(string) eventlog.Payload {

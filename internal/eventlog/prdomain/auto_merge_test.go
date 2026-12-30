@@ -122,7 +122,7 @@ func TestAutoMergeEnds(t *testing.T) {
 			w.Do("bob", enabling(2, gitmodel.MergeCommit))
 			c.step(w)
 			w.Check(t)
-			got, _ := prDomain(t, w).Pull("acme/api", 2)
+			got, _ := domainOf(t, w).Pull("acme/api", 2)
 			if on := got.AutoMerge != ""; on != c.on {
 				t.Errorf("auto-merge %q, want it enabled: %v", got.AutoMerge, c.on)
 			}

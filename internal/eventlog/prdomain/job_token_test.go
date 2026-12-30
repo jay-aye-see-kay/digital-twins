@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -36,14 +36,11 @@ func tokenWorld(t *testing.T, perms map[string]string) (w *story.World, job *sto
 // refusedJob is why the log refuses what a job does with its token.
 func refusedJob(t *testing.T, w *story.World, d eventlog.Draft) error {
 	t.Helper()
-	l, err := w.Log()
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := replayed(t, w)
 	if d.At.IsZero() {
 		d.At = w.Now()
 	}
-	_, err = l.Append(d)
+	_, err := l.Append(d)
 	return err //nolint:wrapcheck // the refusal, for the test to read
 }
 
@@ -115,7 +112,7 @@ func TestJobTokenBounds(t *testing.T) {
 		}
 	}
 	job.Does(check("acme/api"))
-	made := prDomain(t, w)
+	made := domainOf(t, w)
 	w.Check(t)
 	var run int64
 	for candidate := id; candidate < id+20; candidate++ {
@@ -202,7 +199,7 @@ func TestJobTokenOfAForksBranch(t *testing.T) {
 			continue
 		}
 		w.Check(t)
-		if _, perms, ok := orgDomain(t, w).JobToken(job.ID(), w.Now()); !ok || perms["contents"] != c.level {
+		if _, perms, ok := domainstest.OldDomains(t, eventsOf(t, w)).Org.JobToken(job.ID(), w.Now()); !ok || perms["contents"] != c.level {
 			t.Errorf("%s: %v %v, want contents at %s", name, ok, perms, c.level)
 		}
 	}
@@ -225,31 +222,6 @@ func TestJobPermissionsAgree(t *testing.T) {
 			t.Errorf("%s: %s: %v", name, level, err)
 		}
 	}
-}
-
-// orgDomain is the organisation domain as a story leaves it.
-func orgDomain(t *testing.T, w *story.World) *orgdomain.Domain {
-	t.Helper()
-	var org *orgdomain.Domain
-	l, err := eventlog.New(nil, func() []eventlog.Domain {
-		ds := domains.All()
-		if org == nil {
-			org, _ = ds[0].(*orgdomain.Domain)
-		}
-		return ds
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, ev := range eventsOf(t, w) {
-		if int64(l.Len()) >= ev.Seq {
-			continue // the log made it itself
-		}
-		if _, err := l.Append(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return org
 }
 
 // TestJobTokenEnqueues: a job adds a pull request to a merge queue, unless it would have the

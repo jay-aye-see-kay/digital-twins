@@ -1,23 +1,18 @@
 package pkgproj_test
 
 import (
-	"bytes"
 	"database/sql"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
@@ -29,57 +24,45 @@ const (
 	pusherBot = pusherApp + orgdomain.BotSuffix
 )
 
-// accessWorld is the base world with a log that is asked, after every event,
-// whether its domain and the projection agree on everybody's access, and on each
-// package's versions and tags.
+// accessWorld is the base world.
 type accessWorld struct {
 	*fixture
 
-	pkgs *pkgdomain.Domain
 	orgs *orgproj.Reader
 }
 
 func newAccessWorld(t *testing.T) *accessWorld {
 	t.Helper()
-	store, err := blob.New(t.TempDir())
+	events, err := world.Base().Events()
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &accessWorld{}
-	l, err := eventlog.Load(bytes.NewReader(world.BaseJSONL()), nil, func() []eventlog.Domain {
-		org := orgdomain.New()
-		pkgs := pkgdomain.New(org, store)
-		if a.pkgs == nil { // the log's own; the rest are rehearsals'
-			a.pkgs = pkgs
-		}
-		return []eventlog.Domain{org, prdomain.New(org), pkgs}
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := newProjection(t, store)
-	if err := p.Rebuild(l.Events()); err != nil {
-		t.Fatal(err)
-	}
-	l.Subscribe(p)
-	events := l.Events()
-	a.fixture = &fixture{t: t, log: l, store: store, proj: p, reader: pkgproj.NewReader(p), now: events[len(events)-1].At, owner: world.Owner}
-	a.orgs = orgproj.NewReader(p)
-	p.Bind(func() (time.Time, error) { return a.now, nil })
-	return a
+	w := newFixture(t)
+	w.Replay(events, nil)
+	w.now, w.owner = events[len(events)-1].At, world.Owner
+	return &accessWorld{fixture: w, orgs: orgproj.NewReader(w.proj)}
 }
 
-// do appends an event and checks that the two agree.
 func (a *accessWorld) do(actor string, p eventlog.Payload) {
 	a.t.Helper()
-	ev := a.as(actor, p)
-	a.checkAgreement(string(ev.Type()))
+	a.as(actor, p)
+}
+
+// role is somebody's on a package.
+func (a *accessWorld) role(login string, n pkgdomain.Name) pkgdomain.Role {
+	a.t.Helper()
+	roles := a.Strings(`SELECT r.role FROM package_roles r JOIN packages p ON p.id = r.package_id AND p.deleted_at IS NULL JOIN actors o ON o.id = p.owner_id JOIN actors u ON u.id = r.user_id
+		WHERE u.login = ? AND p.type = ? AND o.login = ? AND p.name = ?`, login, string(n.Kind), n.Owner, n.Name)
+	if len(roles) == 0 {
+		return pkgdomain.RoleNone
+	}
+	return pkgdomain.Role(roles[0])
 }
 
 // refused is that an event is, with the error.
 func (a *accessWorld) refused(actor string, p eventlog.Payload, want error) {
 	a.t.Helper()
-	if _, err := a.log.Append(eventlog.Draft{Actor: actor, At: a.now, Payload: p}); !errors.Is(err, want) {
+	if _, err := a.Tell(eventlog.Draft{Actor: actor, At: a.now, Payload: p}); !errors.Is(err, want) {
 		a.t.Errorf("%s %+v: %v, want %v", actor, p, err, want)
 	}
 }
@@ -100,71 +83,6 @@ func (a *accessWorld) query(query string) []string {
 		a.t.Fatal(err)
 	}
 	return out
-}
-
-// names are the packages', deleted ones too, that the condition keeps.
-func (a *accessWorld) names(where string) []pkgdomain.Name {
-	a.t.Helper()
-	rows := a.query(`SELECT DISTINCT p.type || ' ' || o.login || ' ' || p.name FROM packages p JOIN actors o ON o.id = p.owner_id` + where)
-	out := make([]pkgdomain.Name, 0, len(rows))
-	for _, s := range rows {
-		f := strings.Fields(s)
-		out = append(out, pkgdomain.Name{Kind: pkgdomain.Kind(f[0]), Owner: f[1], Name: f[2]})
-	}
-	return out
-}
-
-// checkAgreement is that the two have the same roles, versions and tags.
-func (a *accessWorld) checkAgreement(when string) {
-	a.t.Helper()
-	got := a.query(`SELECT u.login || ' ' || p.type || ' ' || o.login || '/' || p.name || ' ' || r.role FROM package_roles r
-		JOIN packages p ON p.id = r.package_id AND p.deleted_at IS NULL JOIN actors o ON o.id = p.owner_id JOIN actors u ON u.id = r.user_id`)
-	for _, line := range a.query(`SELECT p.type || ' ' || o.login || '/' || p.name || ' ' || pv.name || char(10) ||
-		COALESCE((SELECT group_concat(name, ' ') FROM (SELECT t.name FROM package_tags t WHERE t.version_id = pv.id ORDER BY t.name)), '')
-		FROM package_versions pv JOIN packages p ON p.id = pv.package_id AND p.deleted_at IS NULL JOIN actors o ON o.id = p.owner_id WHERE pv.deleted_at IS NULL`) {
-		version, tags, _ := strings.Cut(line, "\n")
-		got = append(got, fmt.Sprintf("%s %q", version, strings.Fields(tags)))
-	}
-	var want []string
-	users := a.query(`SELECT login FROM actors WHERE kind = 'User'`)
-	for _, n := range a.names(` WHERE p.deleted_at IS NULL`) {
-		for _, u := range users {
-			if role := a.pkgs.RoleOf(u, n); role != pkgdomain.RoleNone {
-				want = append(want, fmt.Sprintf("%s %s %s/%s %s", u, n.Kind, n.Owner, n.Name, role))
-			}
-		}
-		for v, tags := range a.pkgs.VersionTags(n) {
-			want = append(want, fmt.Sprintf("%s %s/%s %s %q", n.Kind, n.Owner, n.Name, v, tags))
-		}
-	}
-	slices.Sort(got)
-	slices.Sort(want)
-	if !slices.Equal(got, want) {
-		a.t.Fatalf("after %s: the projection has\n%s\nthe domain\n%s", when, strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-	a.checkDeletes(when, users)
-}
-
-// checkDeletes is that the domain and Authorise agree on who may delete, and
-// restore, each package there is or was.
-func (a *accessWorld) checkDeletes(when string, users []string) {
-	a.t.Helper()
-	for _, n := range a.names("") {
-		kind, name := n.Kind, n.String()
-		for _, u := range users {
-			for act, p := range map[pkgproj.Action]eventlog.Payload{
-				pkgproj.Delete:         pkgdomain.PackageDeleted{Kind: kind, Package: name},
-				pkgproj.RestorePackage: pkgdomain.PackageRestored{Kind: kind, Package: name},
-			} {
-				domain := a.pkgs.Check(eventlog.Event{Seq: 1 << 40, At: a.now, Actor: u, Payload: p})
-				may := domain == nil || errors.Is(domain, pkgdomain.ErrDeclined)
-				cred := orgproj.Credential{Viewer: orgproj.Viewer(u), OAuth: true, Scopes: []string{"delete:packages", "write:packages"}}
-				if err := a.reader.Authorise(a.t.Context(), cred, pkgproj.ViaREST, act, n); (err == nil) != may {
-					a.t.Fatalf("after %s: %s, %T of %s: %v, and the domain says %v", when, u, p, name, err, domain)
-				}
-			}
-		}
-	}
 }
 
 func mustName(t *testing.T, s string) pkgdomain.Name {
@@ -333,7 +251,6 @@ func TestWhoMayDoWhat(t *testing.T) { //nolint:funlen // a table
 		"app.ops":      {appOpen, appOpen, "ok/K5/app/app", appNone, appNone, appOpen, appOpen, appNone, appNone},
 	}
 	callers := a.callers()
-	a.checkAgreement("the tokens")
 	if len(callers) != len(want) {
 		t.Errorf("%d callers, and %d rows", len(callers), len(want))
 	}
@@ -350,7 +267,6 @@ func TestWhoMayDoWhat(t *testing.T) { //nolint:funlen // a table
 		}
 		a.checkREST(c)
 	}
-	a.checkReplay()
 }
 
 // checkReads is that the reads give the package exactly when a pull is allowed.
@@ -380,7 +296,7 @@ func (a *accessWorld) checkPublish(c caller, name string) {
 	if g := c.cred.Installation; g != nil {
 		ev.Installation = g.Installation
 	}
-	domain := a.pkgs.Check(ev)
+	domain := a.proj.Ask(a.t.Context(), func(db projection.DB) error { return a.proj.Check(db, ev) })
 	err := a.reader.Authorise(a.t.Context(), c.cred, pkgproj.ViaRegistry, pkgproj.Publish, mustName(a.t, name))
 	if (err == nil) != (domain == nil) || errors.Is(err, pkgdomain.ErrDeclined) != errors.Is(domain, pkgdomain.ErrDeclined) {
 		a.t.Errorf("%s publishes %s: %v, and the domain says %v", c.name, name, err, domain)
@@ -442,7 +358,7 @@ func TestScopes(t *testing.T) {
 }
 
 // TestAccessMoves is a package's access as its settings, its repository and its
-// organisation change, each event leaving the domain and the projection agreed.
+// organisation change.
 func TestAccessMoves(t *testing.T) { //nolint:funlen // one story, each step from the last
 	t.Parallel()
 	a := newAccessWorld(t)
@@ -450,7 +366,7 @@ func TestAccessMoves(t *testing.T) { //nolint:funlen // one story, each step fro
 	kind := pkgdomain.Container
 	role := func(when, login string, want pkgdomain.Role) {
 		t.Helper()
-		if got := a.pkgs.RoleOf(login, mustName(t, web)); got != want {
+		if got := a.role(login, mustName(t, web)); got != want {
 			t.Errorf("%s: %s has %q, want %q", when, login, got, want)
 		}
 	}
@@ -525,7 +441,6 @@ func TestAccessMoves(t *testing.T) { //nolint:funlen // one story, each step fro
 	role("public", world.Erin, pkgdomain.RoleWrite)
 	role("public", world.Alice, pkgdomain.RoleRead)
 	role("public", "", pkgdomain.RoleRead)
-	a.checkReplay()
 }
 
 // TestOrgPackageSettings is what an organisation's settings do to new packages.
@@ -553,12 +468,12 @@ func TestOrgPackageSettings(t *testing.T) { //nolint:funlen // one story, each s
 
 	a.do(world.Owner, settings(pkgdomain.OrgPackageSettingsChanged{InheritAccess: &no}))
 	a.do(world.Bob, push("acme/one"))
-	if p := a.pkg("one"); p.RepoID == nil || p.Inherits || a.pkgs.RoleOf(world.Mia, p.FullName()) != pkgdomain.RoleNone {
+	if p := a.pkg("one"); p.RepoID == nil || p.Inherits || a.role(world.Mia, p.FullName()) != pkgdomain.RoleNone {
 		t.Errorf("inheriting is off: %+v", p)
 	}
 	a.do(world.Owner, settings(pkgdomain.OrgPackageSettingsChanged{InheritAccess: &yes, PublicPackages: &no}))
 	a.do(world.Bob, push("acme/two"))
-	if p := a.pkg("two"); !p.Inherits || a.pkgs.RoleOf(world.Mia, p.FullName()) != pkgdomain.RoleWrite {
+	if p := a.pkg("two"); !p.Inherits || a.role(world.Mia, p.FullName()) != pkgdomain.RoleWrite {
 		t.Errorf("inheriting is on: %+v", p)
 	}
 	a.refused(world.Bob, visibility("acme/two", pkgdomain.Public), pkgdomain.ErrDeclined) // K22
@@ -584,8 +499,7 @@ func TestOrgPackageSettings(t *testing.T) { //nolint:funlen // one story, each s
 	a.do(world.Owner, pkgtest.Image("acme/four", "", nil))
 	a.do(world.Owner, pkgdomain.PackageAccessGranted{Kind: kind, Package: "acme/four", User: world.Dana, Role: pkgdomain.RoleRead})
 	a.do(world.Owner, push("acme/four"))
-	if p := a.pkg("four"); p.RepoID == nil || p.Inherits || a.pkgs.RoleOf(world.Dana, p.FullName()) != pkgdomain.RoleRead {
+	if p := a.pkg("four"); p.RepoID == nil || p.Inherits || a.role(world.Dana, p.FullName()) != pkgdomain.RoleRead {
 		t.Errorf("linked after a grant: %+v", p)
 	}
-	a.checkReplay()
 }

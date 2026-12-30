@@ -24,13 +24,9 @@ import (
 var ErrPayload = errors.New("unexpected payload type")
 
 // New returns the module, which reads manifests and configs from blobs, and takes every
-// write: its checks come back in tasks/ready/404-packages-and-harness.md. It panics on features that don't fit together
-// (projection.Wire), a mistake in this package that no input makes.
+// write: its checks come back in tasks/ready/404-packages-and-harness.md.
 func New(blobs blob.Source) projection.Module {
-	w, err := projection.Wire([]projection.Feature[rule]{containerFeature(blobs), npmFeature(), linkFeature(), accessFeature(), deleteFeature()})
-	if err != nil {
-		panic(fmt.Errorf("pkgproj: %w", err))
-	}
+	w := wiring(blobs)
 	return projection.Module{
 		Name:     "packages",
 		Payloads: new(pkgdomain.Domain).Payloads(),
@@ -38,6 +34,16 @@ func New(blobs blob.Source) projection.Module {
 		Apply:    w.Apply,
 		Systems:  systems(w),
 	}
+}
+
+// wiring is the features put together. It panics on features that don't fit together
+// (projection.Wire), a mistake in this package that no input makes.
+func wiring(blobs blob.Source) projection.Wiring[rule] {
+	w, err := projection.Wire([]projection.Feature[rule]{containerFeature(blobs), npmFeature(), linkFeature(), accessFeature(), deleteFeature()})
+	if err != nil {
+		panic(fmt.Errorf("pkgproj: %w", err))
+	}
+	return w
 }
 
 // systems are package_roles, which reads the

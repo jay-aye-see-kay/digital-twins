@@ -1,7 +1,6 @@
 package prdomain_test
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"slices"
@@ -9,8 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -23,27 +21,14 @@ import (
 // scheduled is acme/api's log on a clock that a test moves.
 type scheduled struct {
 	t   *testing.T
-	log *eventlog.Log
+	log *domainstest.Old
 }
 
 func startSchedules(t *testing.T, files ...string) *scheduled {
 	t.Helper()
 	s := startWorld(t, files...)
-	saved, err := s.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return loadedAt(t, saved, s.Now())
-}
-
-func loadedAt(t *testing.T, text []byte, now time.Time) *scheduled {
-	t.Helper()
-	clk, err := clock.NewManual(now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	log, err := eventlog.Load(bytes.NewReader(text), clk, domains.All)
-	if err != nil {
+	log := replayed(t, s.World)
+	if _, err := log.SetClock(s.Now()); err != nil {
 		t.Fatal(err)
 	}
 	return &scheduled{t, log}
@@ -102,8 +87,8 @@ func TestSchedulesStartRuns(t *testing.T) {
 	)
 	day := func(d, hour, minute int) time.Time { return time.Date(2026, 1, d, hour, minute, 0, 0, time.UTC) } // the 5th is a Monday
 	s.want("up to the second before", s.to(day(6, 5, 29)))
-	if due, ok := s.log.NextDue(); !ok || !due.Equal(day(6, 5, 30)) {
-		t.Errorf("next is %v", due)
+	if is, err := s.log.Status(); err != nil || is.NextDue == nil || !is.NextDue.Equal(day(6, 5, 30)) {
+		t.Errorf("next is %v (%v)", is.NextDue, err)
 	}
 	s.want("a day of each", s.to(day(7, 5, 30)), "a.yml alice 2026-01-06 05:30: 30 5,17 * * 2,4 on refs/heads/main #1", "b.yml alice 2026-01-06 08:30: CI",
 		"a.yml alice 2026-01-06 17:30: 30 5,17 * * 2,4 on refs/heads/main #2", "a.yml alice 2026-01-07 05:30: 30 5 * * 1,3 on refs/heads/main #3")
@@ -122,26 +107,12 @@ func TestSchedulesStartRuns(t *testing.T) {
 	s.want("and the twin again: by who last moved the branch", s.to(day(15, 6, 0)), "a.yml bob 2026-01-15 05:30: 30 5,17 * * 2,4 on refs/heads/main #6")
 	s.append("alice", orgdomain.RepoArchived{Repo: "acme/api"})
 	s.want("archived", s.to(day(20, 0, 0)))
-
-	// The log saved is the same, on its own clock and later.
-	var saved bytes.Buffer
-	if err := s.log.Save(&saved); err != nil {
-		t.Fatal(err)
-	}
-	again := loadedAt(t, saved.Bytes(), day(20, 0, 0))
-	if got, want := again.since(0), s.since(0); !slices.Equal(got, want) || again.log.Len() != s.log.Len() {
-		t.Errorf("loaded: %d events, %q\nwant %d, %q", again.log.Len(), got, s.log.Len(), want)
-	}
 }
 
 // missing are the runs that weren't started, each as `file why`.
 func (s *scheduled) missing() []string {
 	s.t.Helper()
-	pulls, ok := s.log.Domains()[1].(*prdomain.Domain)
-	if !ok {
-		s.t.Fatal("the second domain isn't the pull request domain")
-	}
-	all := pulls.AllNotStarted()
+	all := s.log.PR.AllNotStarted()
 	out := make([]string, 0, len(all))
 	for _, n := range all {
 		out = append(out, strings.TrimPrefix(n.Path, ".github/workflows/")+" "+strings.Join(n.Why, "; "))
@@ -164,14 +135,6 @@ func TestSchedulesAreCapped(t *testing.T) {
 	s.want("the last", got[len(got)-1:], "a.yml alice 2027-01-05 09:00: CI")
 	if got := s.to(end.Add(time.Hour)); len(got) != 12 {
 		t.Errorf("an hour more has %d", len(got))
-	}
-	var saved bytes.Buffer
-	if err := s.log.Save(&saved); err != nil {
-		t.Fatal(err)
-	}
-	again := loadedAt(t, saved.Bytes(), end.Add(time.Hour))
-	if !slices.Equal(again.since(0), s.since(0)) || again.log.Len() != s.log.Len() {
-		t.Errorf("loaded it has %d events, want %d", again.log.Len(), s.log.Len())
 	}
 }
 

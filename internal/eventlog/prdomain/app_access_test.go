@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -15,7 +16,7 @@ import (
 // comment by carol, and a review of hers with a thread) and plain issue #2,
 // and Apps that differ in what their installations give them. "away" is
 // installed on another repository only, and "roamer" on zeta too.
-func appWorld(t *testing.T) (log *eventlog.Log, thread, elsewhere int64) {
+func appWorld(t *testing.T) (log *domainstest.Old, thread, elsewhere int64) {
 	t.Helper()
 	w := story.New(t0())
 	for _, u := range []string{"alice", "bob", "carol", "zed"} {
@@ -46,10 +47,7 @@ func appWorld(t *testing.T) (log *eventlog.Log, thread, elsewhere int64) {
 	pr.Number()
 	thread = pr.By("carol").ReviewComment("", story.Inline("a.txt", 1, "why?")).Comment(0)
 	api.OpenIssue("carol", "A plain issue").Number()
-	log, err := w.Log()
-	if err != nil {
-		t.Fatal(err)
-	}
+	log = replayed(t, w)
 	for _, ev := range log.Events() {
 		if p, ok := ev.Payload.(orgdomain.AppInstalled); ok && p.Org == "zeta" {
 			elsewhere = ev.Seq

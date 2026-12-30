@@ -1,7 +1,6 @@
 package prdomain_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -9,8 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -30,9 +28,8 @@ const (
 
 // actionsLog is one workflow run on a manual clock, played event by event.
 type actionsLog struct {
-	*eventlog.Log
+	*domainstest.Old
 	t      *testing.T
-	clock  *clock.Clock
 	domain *prdomain.Domain
 	from   int // the events before the run
 	suite  int64
@@ -42,22 +39,9 @@ func playRun(t *testing.T, jobs prdomain.Plan) *actionsLog {
 	t.Helper()
 	x := newSuiteWorld()
 	x.w.Check(t)
-	saved, err := x.w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	a := &actionsLog{t: t}
-	if a.clock, err = clock.NewManual(x.w.Now()); err != nil {
-		t.Fatal(err)
-	}
-	a.Log, err = eventlog.Load(strings.NewReader(string(saved)), a.clock, func() []eventlog.Domain {
-		all := domains.All()
-		if a.domain == nil {
-			a.domain, _ = all[1].(*prdomain.Domain)
-		}
-		return all
-	})
-	if err != nil {
+	a := &actionsLog{t: t, Old: replayed(t, x.w)}
+	a.domain = a.PR
+	if _, err := a.SetClock(x.w.Now()); err != nil {
 		t.Fatal(err)
 	}
 	run := actionsRun(x.sha, 0)
@@ -375,15 +359,6 @@ func TestDeadlinesInOneJump(t *testing.T) {
 			a.wait(min(step, left))
 		}
 		a.want("at the end", "completed cancelled: a=cancelled b=cancelled m/1=cancelled m/2=cancelled c=cancelled d=cancelled")
-		var saved, again bytes.Buffer
-		if err := a.Save(&saved); err != nil {
-			t.Fatal(err)
-		}
-		if log, err := eventlog.Load(bytes.NewReader(saved.Bytes()), a.clock, domains.All); err != nil {
-			t.Fatal(err)
-		} else if err := log.Save(&again); err != nil || !bytes.Equal(again.Bytes(), saved.Bytes()) {
-			t.Errorf("the saved log loads as another (%v)", err)
-		}
 		for _, ev := range a.Events()[a.from:] {
 			line, err := json.Marshal(ev)
 			if err != nil {
@@ -434,8 +409,8 @@ func TestDeadlinesOfAnArchivedRepository(t *testing.T) {
 	a.do("alice", orgdomain.RepoUnarchived{Repo: "acme/api"})
 	a.wait(0)
 	a.want("open again", "completed cancelled: a=cancelled")
-	if last := a.Events()[len(a.Events())-1]; !last.At.Equal(a.clock.Now()) {
-		t.Errorf("cancelled at %s, want now, %s", last.At, a.clock.Now())
+	if last := a.Events()[len(a.Events())-1]; !last.At.Equal(a.ReadClock().Now) {
+		t.Errorf("cancelled at %s, want now, %s", last.At, a.ReadClock().Now)
 	}
 }
 

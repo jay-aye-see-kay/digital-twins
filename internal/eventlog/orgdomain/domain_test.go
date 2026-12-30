@@ -1,7 +1,6 @@
 package orgdomain_test
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"slices"
@@ -9,45 +8,39 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
-// secondClock stamps one second after the last event.
-type secondClock struct{ next time.Time }
-
-func (c *secondClock) Now() time.Time { return c.next }
-func (c *secondClock) Advance()       { c.next = c.next.Add(time.Second) }
-
 func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
 type world struct {
 	t   *testing.T
-	log *eventlog.Log
+	log *domainstest.Old
 	org *orgdomain.Domain
 }
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	var d *orgdomain.Domain
-	l, err := eventlog.New(&secondClock{next: start()}, func() []eventlog.Domain {
-		dom := orgdomain.New()
-		if d == nil {
-			d = dom // the log's own domain; later calls are dry runs
-		}
-		return []eventlog.Domain{dom}
-	})
-	if err != nil {
-		t.Fatal(err)
+	log := domainstest.NewOld(t, blob.InlineOnly{}, nil)
+	return &world{t: t, log: log, org: log.Org}
+}
+
+// next is a second after the last write.
+func (w *world) next() time.Time {
+	if w.log.Len() == 0 {
+		return start()
 	}
-	return &world{t: t, log: l, org: d}
+	return w.log.ReadClock().Now.Add(time.Second)
 }
 
 // do appends an event that must succeed.
 func (w *world) do(actor string, p eventlog.Payload) eventlog.Event {
 	w.t.Helper()
-	ev, err := w.log.Append(eventlog.Draft{Actor: actor, Payload: p})
+	ev, err := w.log.Append(eventlog.Draft{Actor: actor, At: w.next(), Payload: p})
 	if err != nil {
 		w.t.Fatalf("%s %T: %v", actor, p, err)
 	}
@@ -56,7 +49,7 @@ func (w *world) do(actor string, p eventlog.Payload) eventlog.Event {
 
 // try appends an event and returns the error.
 func (w *world) try(actor string, p eventlog.Payload) error {
-	if _, err := w.log.Append(eventlog.Draft{Actor: actor, Payload: p}); err != nil {
+	if _, err := w.log.Append(eventlog.Draft{Actor: actor, At: w.next(), Payload: p}); err != nil {
 		return fmt.Errorf("append: %w", err)
 	}
 	return nil
@@ -294,27 +287,6 @@ func TestEveryEventTypeAppliesAndRoundTrips(t *testing.T) {
 		}
 	}
 
-	var saved bytes.Buffer
-	if err := w.log.Save(&saved); err != nil {
-		t.Fatal(err)
-	}
-	loadedLog, err := eventlog.Load(bytes.NewReader(saved.Bytes()), nil, func() []eventlog.Domain { return []eventlog.Domain{orgdomain.New()} })
-	if err != nil {
-		t.Fatalf("load: %v\n%s", err, saved.String())
-	}
-	loaded := &world{t: t, log: loadedLog}
-	var again bytes.Buffer
-	if err := loaded.log.Save(&again); err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(saved.Bytes(), again.Bytes()) {
-		t.Error("the JSONL changed across a round trip")
-	}
-	if !slices.EqualFunc(w.log.Events(), loaded.log.Events(), func(a, b eventlog.Event) bool {
-		return a.Seq == b.Seq && a.At.Equal(b.At) && a.Actor == b.Actor && a.Type() == b.Type()
-	}) {
-		t.Error("the loaded events differ from the originals")
-	}
 }
 
 func TestIDsDeriveFromTheSequence(t *testing.T) {

@@ -44,11 +44,7 @@ func (w *twin) dump() string { w.t.Helper(); return w.Dump() }
 
 // tell does one write, at a time.
 func (w *twin) tell(actor string, at time.Time, p eventlog.Payload) (eventlog.Event, error) {
-	done, _, err := w.Do(eventlog.Draft{Actor: actor, At: at, Payload: p})
-	if err != nil {
-		return eventlog.Event{}, err //nolint:wrapcheck // a test
-	}
-	return done[0], nil
+	return w.Tell(eventlog.Draft{Actor: actor, At: at, Payload: p}) //nolint:wrapcheck // a test
 }
 
 // last is when the last write was.
@@ -102,7 +98,7 @@ func TestEveryEventTypeHasABumpRule(t *testing.T) {
 func TestStoryCoversEveryEventType(t *testing.T) {
 	t.Parallel()
 
-	events, err := prtest.Story(time.Second).Events()
+	events, err := prtest.WholeStory(time.Second).Events()
 	if err != nil {
 		t.Fatal(err)
 	}

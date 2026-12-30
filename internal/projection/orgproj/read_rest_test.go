@@ -450,7 +450,7 @@ func TestReinvitingARemovedMember(t *testing.T) {
 		t.Errorf("invitation %+v, want id %d (not %d)", i, second.Seq, first.Seq)
 	}
 	// Not an owner: refused by the log, so no invitation can have a non-owner inviter.
-	if _, err := w.log.Append(eventlog.Draft{Actor: "bob", Payload: orgdomain.MemberInvited{Org: "acme", Invitee: "dave", Role: orgdomain.RoleMember}}); !errors.Is(err, eventlog.ErrNotAllowed) {
+	if _, err := w.Tell(eventlog.Draft{Actor: "bob", Payload: orgdomain.MemberInvited{Org: "acme", Invitee: "dave", Role: orgdomain.RoleMember}}); !errors.Is(err, eventlog.ErrNotAllowed) {
 		t.Errorf("a member inviting: %v", err)
 	}
 }
