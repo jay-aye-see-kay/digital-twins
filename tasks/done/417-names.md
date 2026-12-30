@@ -10,7 +10,7 @@ No package, type or doc is named for the event log or the projection, which are 
 
 ## Context
 
-[408's proposal](../done/408-delete-the-log.md#proposal-names-at-the-end), with files and uses counted. Before the check (414) and the reviews (415), so that they read the code as it stays.
+[408's proposal](408-delete-the-log.md#proposal-names-at-the-end), with files and uses counted. Before the check (414) and the reviews (415), so that they read the code as it stays.
 
 ## In scope
 
@@ -19,8 +19,8 @@ No package, type or doc is named for the event log or the projection, which are 
 - What the script can't do: comments that say 'the domain' for a check, 'appended' for written, the docs' names and links.
 - What 408 found dead on main too, and `execOne`, `exec` and `one`, which are `Tx.Exec`, `ExecAll` and `Get`.
 
-- `command.Seeded` and each command's `seed`, which choose the world to start from ([413](../done/413-no-more-events.md)).
-- [395's red tests](../done/395-red-tests.md) are green: its links and `redcheck` words go, the file is history.
+- `command.Seeded` and each command's `seed`, which choose the world to start from ([413](413-no-more-events.md)).
+- [395's red tests](395-red-tests.md) are green: its links and `redcheck` words go, the file is history.
 
 ## Out of scope
 
