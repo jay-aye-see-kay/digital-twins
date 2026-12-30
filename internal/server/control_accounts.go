@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
@@ -93,7 +95,7 @@ func (c *ownControl) putUser(r *http.Request, _ projection.DB, do engine.Doer, b
 	if body.Flagged != nil {
 		writes = append(writes, draftBy(eventlog.HarnessActor, orgdomain.UserFlagged{Login: login, Lifted: !*body.Flagged}))
 	}
-	tokens, err := c.tokens(r, login, 0, body.Tokens)
+	tokens, err := c.tokens(ctx, login, 0, body.Tokens)
 	if err != nil {
 		return nil, err
 	}
@@ -108,27 +110,21 @@ func (c *ownControl) account(r *http.Request, login string) (any, error) {
 	return accountJSON{a.ID, a.Login}, err
 }
 
-// tokens are the writes that have a user, or an App's bot at an installation, hold these
-// tokens, by their own strings, and not the null ones. One that is so already takes none.
-func (c *ownControl) tokens(r *http.Request, login string, installation int64, tokens map[string]*tokenJSON) (writes []eventlog.Draft, err error) {
-	for _, token := range slices.Sorted(maps.Keys(tokens)) {
-		t := tokens[token]
-		is, err := c.twin.Reader().CredentialForToken(r.Context(), token)
-		live := err == nil
-		switch {
-		case !live && !errors.Is(err, orgproj.ErrNotFound):
-			return nil, err
-		case t == nil && live && !strings.EqualFold(string(is.Viewer), login):
-			return nil, fmt.Errorf("%w: %s has no token %q", eventlog.ErrReference, login, token)
-		case t == nil && live:
-			writes = append(writes, draftBy(eventlog.HarnessActor, orgdomain.TokenRevoked{Token: token}))
-		case t != nil && (!live || !t.is(is, login, installation)):
-			writes = append(writes, draftBy(eventlog.HarnessActor, orgdomain.TokenIssued{
-				Token: token, Login: login, Scopes: t.Scopes, Installation: installation, Permissions: t.Permissions, Repositories: t.Repositories,
-			}))
+// tokens are the writes that have a user, or an App's bot at an installation, hold these tokens
+// (control.Tokens).
+func (c *ownControl) tokens(ctx context.Context, login string, installation int64, tokens map[string]*tokenJSON) ([]eventlog.Draft, error) {
+	return control.Tokens(login, tokens, func(token string, t *tokenJSON) (string, bool, error) {
+		is, err := c.twin.Reader().CredentialForToken(ctx, token)
+		if errors.Is(err, orgproj.ErrNotFound) {
+			return "", false, nil
 		}
-	}
-	return writes, nil
+		return string(is.Viewer), err == nil && t != nil && t.is(is, login, installation), err
+	}, func(token string, t *tokenJSON) eventlog.Payload {
+		if t == nil {
+			return orgdomain.TokenRevoked{Token: token}
+		}
+		return orgdomain.TokenIssued{Token: token, Login: login, Scopes: t.Scopes, Installation: installation, Permissions: t.Permissions, Repositories: t.Repositories}
+	})
 }
 
 // is says whether a token that somebody has is this one of the holder's. A narrowed one never

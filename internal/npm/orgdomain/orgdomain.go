@@ -6,6 +6,7 @@
 package orgdomain
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -141,6 +142,27 @@ func RoleOf(db projection.DB, org, user string) (role Role) {
 	return role
 }
 
+// User is how somebody's account began, and false for nobody's.
+func User(db projection.DB, name string) (u UserCreated, there bool) {
+	there = db.Get(`SELECT name, email, two_factor, paid FROM users WHERE name = ?`, []any{name}, &u.Name, &u.Email, &u.TwoFactor, &u.Paid)
+	return u, there
+}
+
+// IsTeam is whether an organisation has a team.
+func IsTeam(db projection.DB, org, name string) bool { return db.Has(theTeam, org, name) }
+
+// TeamMembers are the names of who is in a team.
+func TeamMembers(db projection.DB, org, team string) (users []string) {
+	return projection.All(db, func(r *sql.Rows) (user string, err error) { return user, r.Scan(&user) },
+		`SELECT u.name FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = (`+theTeam+`) ORDER BY u.name`, org, team)
+}
+
+// TeamAccess is what a team may do with a package, "" for nothing.
+func TeamAccess(db projection.DB, org, team, name string) (p Permission) {
+	db.Get(`SELECT permission FROM team_access WHERE team_id = (`+theTeam+`) AND package = ?`, []any{org, team, name}, &p)
+	return p
+}
+
 // Pays is whether the user or the organisation that has a scope pays npm, which a
 // restricted package takes.
 func Pays(db projection.DB, scope string) bool {
@@ -189,7 +211,7 @@ func requireTeam(db projection.DB, org, name string) error {
 	if err := requireOrg(db, org); err != nil {
 		return err
 	}
-	if !db.Has(theTeam, org, name) {
+	if !IsTeam(db, org, name) {
 		return fmt.Errorf("%w: team %s:%s", eventlog.ErrReference, org, name)
 	}
 	return nil

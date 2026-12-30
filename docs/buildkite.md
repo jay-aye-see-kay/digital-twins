@@ -102,15 +102,7 @@ A build's jobs are run by [a rule](#rules-that-run-jobs), here all of them, each
 
     curl -X POST http://127.0.0.1:8081/__control/runners -d '{"run_for":30,"outcome":{"exit_status":0,"log":"--- Tests\nok\n"}}'
 
-Or they are played by posting what an agent would report ([the events](#builds-and-jobs)), here of the first job of a pipeline's first build:
-
-    curl -X POST http://127.0.0.1:8081/__control/events -d '{"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"api","build":1,"job":0}}'
-
-[Its log](#a-jobs-log) can come with its end:
-
-    curl -X POST http://127.0.0.1:8081/__control/events -d '{"actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"api","build":1,"job":0,"exit_status":0,"log":"--- Tests\nok\n"}}'
-
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `--addr` (default `127.0.0.1:8081`, so that both can run), `--seed-file`, `--clock-start`, `--clock-step`, `--clock-run` (here `true` by default: [the real time](#rate-limits)), `--from-snapshot`, `--db-in-memory`, `--db-dir`, `--api-url`, `--webhook-allow` and `--version`. `/__control` is [the engine's](server.md#the-engine): status, events, the clock and [the switch of the rate limits](#rate-limits). The bytes of logs and artifacts are in the engine's [blob store](packages.md#the-blob-store). [Webhooks](#webhooks) are sent, listed and waited for at `/__control/webhooks`. There are no fault rules or consistency settings yet, and their endpoints are a 404.
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `--addr` (default `127.0.0.1:8081`, so that both can run), `--seed-file`, `--clock-start`, `--clock-step`, `--clock-run` (here `true` by default: [the real time](#rate-limits)), `--from-snapshot`, `--db-in-memory`, `--db-dir`, `--api-url`, `--webhook-allow` and `--version`. `/__control` is [the engine's](server.md#the-engine): status, the clock and [the switch of the rate limits](#rate-limits), and [people, organisations and agents](#setting-a-world-up). The bytes of logs and artifacts are in the engine's [blob store](packages.md#the-blob-store). [Webhooks](#webhooks) are sent, listed and waited for at `/__control/webhooks`. There are no fault rules or consistency settings yet, and their endpoints are a 404.
 
 | Package | Has |
 | --- | --- |
@@ -129,6 +121,59 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 | `internal/buildkite/server`, `cmd/buildkite-twin` | HTTP, flags |
 | `internal/buildkite/story` | The story builder, for tests and seeds |
 | `internal/buildkite/world` | [The example world](#the-example-world) |
+
+### Setting a world up
+
+A script tells a world with REST, and with `/__control` for what Buildkite has a website or an agent's API for. This is an organisation with a pipeline, and a month of builds of it, one a day, a tenth of whose tests fail (`jq` is for the cluster's ID):
+
+```sh
+twin=http://localhost:8081  # buildkite-twin --clock-run=false --clock-start 2026-01-01T09:00:00Z
+put() { curl -sSf -X PUT "$twin/__control/$1" -d "$2"; }
+post() { curl -sSf "$twin/__control/$1" -d "$2"; }
+api() { curl -sSf -H "Authorization: Bearer ada-token" "$twin/v2/organizations/initech/$1" "${@:2}"; }
+
+put rate-limits '{"enabled": false}'
+put users/ada@initech.test '{"name": "Ada"}'
+put orgs/initech '{"owner": "ada@initech.test", "name": "Initech", "clusters": {"Default cluster": {"default_queue": "default"}}}'
+put users/ada@initech.test '{"tokens": {"ada-token": {"organization": "initech", "description": "Setup",
+  "scopes": ["read_clusters", "read_pipelines", "write_pipelines", "read_builds", "write_builds"]}}}'
+put orgs/initech/agents/ci-1 '{"cluster": "Default cluster", "tags": ["os=linux"]}'
+cluster=$(api clusters | jq -r '.[0].id')
+api pipelines -d '{"name": "Web", "cluster_id": "'$cluster'", "repository": "git@github.com:initech/web.git",
+  "configuration": "steps: [{label: Tests, key: tests, command: make test}]"}'
+
+post runners '{"share": 0.1, "runner": "ci-*", "run_for": 60, "outcome": {"exit_status": 1, "log": "FAIL\n"}}'
+post runners '{"runner": "ci-*", "start_after": 5, "run_for": 90, "outcome": {"exit_status": 0, "log": "ok\n"}}'
+for day in $(seq 30); do
+  api pipelines/web/builds -d '{"commit": "HEAD", "branch": "main", "message": "Day '$day'"}'
+  post clock '{"advance": "24h"}'
+done
+```
+
+**What each job does is for [rules](#rules-that-run-jobs) to say, and the clock**: a rule for a pipeline, a branch or a step, with an exit status, a log, artifacts, uploads and an agent. To have jobs go otherwise from some day on, move the clock there, clear the rules, and script others. A rule with no `outcome` starts a job that nobody ends. `TestExampleWorldByRequests` tells all of [the example world](#the-example-world) so.
+
+These work as [every twin's](server.md#setting-a-world-up) do, and each answers `{"id"}`, as REST shows it:
+
+| `PUT users/{email}` |  |
+| --- | --- |
+| `name` | Said once. Needed for a new one |
+| `tokens` | API access tokens by their own strings: any word, never a real one. Each has an `organization`, a `description` and `scopes`, and maybe `expires_at`, as `GET /v2/access-token` has them; `null` revokes one |
+
+| `PUT orgs/{slug}` |  |
+| --- | --- |
+| `owner` | Who makes it. Needed for a new one |
+| `name` | Said once. Needed for a new one |
+| `members` | Who else is in it, `{"ben@initech.test": "admin"}`. There is [no other role](#later) yet, and nobody leaves |
+| `clusters` | By name, each with a `default_queue`, by its key: the cluster is made if it isn't there, and so is the queue. REST makes other queues |
+| `default_command_step_timeout`, `maximum_command_step_timeout`, `scheduled_job_expiry`, `maximum_build_lifetime` | [Its timeouts](#time), in minutes |
+| `rate_limits` | [Requests a minute](#rate-limits): `rest` of the whole of it, and `rest_user` of each user |
+
+| `PUT orgs/{slug}/agents/{agent}` |  |
+| --- | --- |
+| `cluster`, `tags`, `priority`, `hostname`, `ip_address`, `version`, `os`, `arch` | [An agent](#agents) that connects, by its name, started by the organisation's first administrator |
+| `connection_state` | How one that is connected goes: `disconnected`, or `lost`, which ends its job. Its name is then free. REST tells one to stop, and it goes when this says so |
+
+**What only an agent could say** isn't there: that a job was taken and not started, a log as it grows, and an artifact whose upload failed. Nor is a build's source: over REST each is `api`.
 
 ### The example world
 
@@ -184,7 +229,7 @@ To add to it, write a chapter and put it last in `Base`, on a later day of June 
 Each has the `organization` too, and names a pipeline by the slug it has by then.
 
 - **By an administrator, and never the harness** (twin): the API always says which user made a thing. A story does it as somebody.
-- **Clusters have no writes over REST yet.** Tell them as events.
+- **Clusters have no writes over REST yet**: [`PUT orgs/{slug}`](#setting-a-world-up) makes one, as Buildkite's interface does.
 - **Nobody maintains a cluster**, so `maintainers` is two empty lists: nothing can add one until [who may do what](#later).
 - **One cluster read alone has five fields more** than in the list, as in the page's examples [B44]. Of them, the default cache registry is a UUID whose address answers a 501.
 - **Quotas** such as 50 queues a cluster [B6] aren't enforced (twin).
@@ -370,7 +415,7 @@ It copies the commit, branch, message, `env` and the meta-data the build was mad
 
 ### Agents, logs and artifacts
 
-An agent is told, never run: the story, or `/__control/events`, says what it did, with the agent or the harness as the actor.
+An agent is told, never run: [`PUT orgs/{slug}/agents/{agent}`](#setting-a-world-up) connects one, and [rules](#rules-that-run-jobs) or a story in Go say what it did.
 
 ```mermaid
 flowchart LR
@@ -495,7 +540,7 @@ curl localhost:8081/__control/runners -d '{"run_for": 60, "outcome": {"exit_stat
 
 **With no `runner`**, the harness reports, as in a story that names no agent: there are as many runners as jobs, whatever their queue and tags, and a job's `agent` is left out. Agents that are connected are passed over, paused or not.
 
-**With one**, a name in which `*` is any text, a job goes to a connected agent of that name that [can take it](#agents). They are the story's to connect ([`agent_connected`](#agents-logs-and-artifacts)). An agent has one job at a time, so a job waits until one is free: resumed, or past the end of its pause, or connected. One that is told to stop finishes what it has and takes no more; that it then disconnects is still the story's to say.
+**With one**, a name in which `*` is any text, a job goes to a connected agent of that name that [can take it](#agents). They are the harness's [to connect](#setting-a-world-up). An agent has one job at a time, so a job waits until one is free: resumed, or past the end of its pause, or connected. One that is told to stop finishes what it has and takes no more; that it then disconnects is still the harness's to say.
 
 - **Of the jobs that wait**: the highest `priority`, then the oldest `scheduled_at`, then the build's order [B34]. The page breaks what ties are left by ID; the twin takes the older build's (twin). The order holds without a `runner` too, for which job a rule's `times` counts first.
 - **Of the agents that could take it**: the highest priority, with those that have none last [B35], then the one that "most recently completed jobs successfully" [B35], then the first that connected (twin).
@@ -684,7 +729,7 @@ Two counts a minute: 200 requests for an organisation, and 50 for each of its us
 
     curl -X PUT http://127.0.0.1:8081/__control/rate-limits -d '{"enabled":false}'
 
-An organisation can have limits of its own, as Buildkite gives on request [B6]: by an event, `rate_limits_set`.
+An organisation can have limits of its own, as Buildkite gives on request [B6]: `rate_limits` of [`PUT orgs/{slug}`](#setting-a-world-up).
 
 ## Surfaces
 

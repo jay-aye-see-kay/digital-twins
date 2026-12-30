@@ -70,6 +70,8 @@ linters:
         # A write's check passes on the refusal of the rule that it asked, which says it all.
         - github.com/jay-aye-see-kay/digital-twins/internal/eventlog/*
         - github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj
+        # What a twin's own endpoints share, whose errors are answers already.
+        - github.com/jay-aye-see-kay/digital-twins/internal/engine/control
 
     depguard:
       rules:
