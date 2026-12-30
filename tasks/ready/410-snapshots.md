@@ -18,6 +18,8 @@ A test can dump a twin, put it back, and start others from the dump, with a worl
 - `--from-snapshot FILE`. Another build's file, or one that isn't a snapshot, is refused in plain words, and a `PUT` of one changes nothing.
 - `--db-in-memory=false`, and `--db-dir` for where: a scratch database in WAL mode, removed on exit.
 
+- From [409](../done/409-control-path.md#outcome) and [407](../done/407-all-state-as-rows.md#outcome): wake the sender and let go of the call in flight after a restore, and what else is in memory. A build is told apart by itself, not by `version`, which is `dev` for every build of ours.
+
 ## Out of scope
 
 - A list of snapshots, names for them, reading another build's.

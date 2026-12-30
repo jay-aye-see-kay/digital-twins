@@ -21,6 +21,9 @@ About 110 of our test files post events over HTTP.
 - An example a consumer can copy: a small review bot's tests, in TypeScript, with no git and no dependency beyond the runtime: set up by script, dump, three scenarios. And the same set-up in the README.
 - The docs: `AGENTS.md`'s architecture, `your-own-world.md`, `event-log.md` and `projection.md` become what is true now, shorter. Only `/__control` gets a full reference.
 
+- `scripts/capture/dry-run.sh` asks for `GET events`, gone since 394. `server.md` still describes a saved log and a twin that is broken, and `faults.md` fault rules as events of a log.
+- `seq`, `from_sequence` and past deliveries go with seeds, if nothing else needs them. `github-runner`'s own protocol (`actions/job`, `token`, `artifacts`) isn't a promise: say so, or give it a path of its own if that is simpler.
+
 ## Out of scope
 
 - Publishing the binaries on npm: a backlog note.

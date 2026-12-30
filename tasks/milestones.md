@@ -30,7 +30,7 @@ Later, not planned yet: Copilot data. The Buildkite twin is planned [with Action
 | GitHub's twin on it, then one thin path whole; Buildkite's beside them | [395](done/395-github-on-the-engine.md), then [396](done/396-github-thin-path.md); [397](done/397-buildkite-on-the-engine.md) | 2 |
 | GitHub's areas, the longest first | [399](ready/399-repositories-apps-tokens.md), [401](done/401-git-and-releases.md), [405](done/405-rules-merges-queue.md) merging and [406](done/406-actions-runs.md) Actions; then [403](done/403-pull-requests-and-reviews.md), [400](done/400-issues-and-comments.md), [398](ready/398-people-and-organisations.md), [402](ready/402-checks-and-deployments.md), [404](done/404-packages-and-harness.md). Beside them went [407](done/407-all-state-as-rows.md), all state as rows | up to 4 |
 | All green, and the log gone | [408](ready/408-delete-the-log.md) | 1 |
-| The control plane | [409](ready/409-control-path.md), then [410](ready/410-snapshots.md) snapshots, [411](ready/411-github-control.md) GitHub's, [412](ready/412-buildkite-npm-control.md) the others' | 3 |
+| The control plane | [409](done/409-control-path.md), then [410](ready/410-snapshots.md) snapshots, [411](ready/411-github-control.md) GitHub's, [412](ready/412-buildkite-npm-control.md) the others' | 3 |
 | The end | [413](ready/413-no-more-events.md) no more events, [414](ready/414-one-state-check.md) the check, [415](ready/415-one-state-review.md) two reviews and what they find | 1 to 4 |
 
 **Before that (Jack, 2026-12-23).** The CODEOWNERS follow-up (194 to 197), then milestone 8's container slice and npm, with [auto-merge](done/222-auto-merge.md) and [rulesets](backlog/ruleset-cards.md) alongside. The capture and check cards of 1 to 5 wait on the lab's admin.
