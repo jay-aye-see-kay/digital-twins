@@ -19,6 +19,12 @@ Jack, 2026-12-30: once all cards are done, one agent on Fable (`claude-fable-5-2
 - The orchestrator picks: a card for each that makes the code simpler or mends a mistake, done before the merge. The rest is dropped, or a backlog note if somebody would miss it.
 - Then the merge to main.
 
+- To ask, from the cards:
+  - A write of several refs at once is a write for each, and a table (`refs_writes`) says which belong together (401). One write of several would be simpler.
+  - `owed` finds a write by its content (396).
+  - Whether `--db-in-memory` is worth keeping, and whether `reuse.go`, some 300 lines for tests alone, still pays (410).
+  - What the packages and names should be, now that a domain is `internal/eventlog/<x>domain` and `internal/projection/<x>proj` (408 proposes).
+
 ## Out of scope
 
 - New features, and anything that changes an API's answer without Jack.

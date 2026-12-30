@@ -24,6 +24,8 @@ About 110 of our test files post events over HTTP.
 - `scripts/capture/dry-run.sh` asks for `GET events`, gone since 394. `server.md` still describes a saved log and a twin that is broken, and `faults.md` fault rules as events of a log.
 - `seq`, `from_sequence` and past deliveries go with seeds, if nothing else needs them. `github-runner`'s own protocol (`actions/job`, `token`, `artifacts`) isn't a promise: say so, or give it a path of its own if that is simpler.
 
+- `--example-world` belongs in each command's `seed` function ([410](../done/410-snapshots.md)). "A saved log" and "A twin that is broken" in `server.md` go.
+
 ## Out of scope
 
 - Publishing the binaries on npm: a backlog note.
