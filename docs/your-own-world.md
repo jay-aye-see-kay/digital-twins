@@ -85,7 +85,7 @@ Ask for a build, and see how it ended. This twin runs on the real time, so its t
     sleep 4
     curl -s -H 'Authorization: Bearer ada-token' localhost:8081/v2/organizations/initech/pipelines/web/builds/1
 
-Builds of the past are events too, `build_created`, `job_accepted`, `job_started` and `job_finished`: [the example world](buildkite.md#the-example-world) has a month of them, for reports. A build that is still open 30 days after it was made is ended by the twin, as by Buildkite. On the real time that is every old one, so a test that needs one says `-clock step`.
+Builds of the past are events too, `build_created`, `job_accepted`, `job_started` and `job_finished`: [the example world](buildkite.md#the-example-world) has a month of them, for reports. A build that is still open 30 days after it was made is ended by the twin, as by Buildkite. On the real time that is every old one, so a test that needs one says `--clock-run=false`.
 
 ## For the npm twin
 
@@ -116,9 +116,9 @@ A granular token ends, as npm's do: with no `expires_at`, 7 days after it was ma
 ## Time
 
 - **`github-twin` and `npm-twin` start at the seed's last event**, or where [a saved log](server.md#a-saved-log) says its clock was, and each write moves the clock by a second. A read moves nothing. What takes time (a job, a day's downloads, a merge queue's wait) comes when you move the clock: `POST /_twin/clock` with `{"advance":"2m"}` or `{"set":"2026-02-01T00:00:00Z"}`. The same seed and requests give the same answers and IDs.
-- **`buildkite-twin` runs on the real time**, as its rate limits are of a minute. `-clock step` makes it as the others.
-- **Any of them takes `-clock step`, `manual` or `wall`**, the last being the real time ([the flags](server.md#running-it)).
-- **What is still to come**: a line after the clock's time is kept, and happens when the clock gets there. Start before the seed's end, `--clock-start 2026-01-06T00:00:00Z`, or send an event with a later `at` to `/_twin/events`.
+- **`buildkite-twin`'s clock runs**, at the machine's time, as its rate limits are of a minute. `--clock-run=false` makes it as the others.
+- **Any of them can be let run**: `--clock-run` does so from the start, at the machine's time unless `--clock-start` says another, and `{"run":true}` to `/_twin/clock` later, from wherever a history left it ([the clock](server.md#the-clock)).
+- **Nothing is dated ahead**: to have something happen later, move the clock and then do it. A line with a later `at` sent to `/_twin/events` moves the clock there first.
 
 ## When a line is wrong
 

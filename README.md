@@ -38,7 +38,7 @@ It serves `git clone` too, at GitHub's paths, with a token as the password ([doc
 
 ### With a runner: a release by a tag
 
-The twin plays GitHub's half of Actions. [`github-runner`](docs/actions-runner.md#the-runner) plays the other: started once beside a twin on a wall clock, it takes each queued job, really runs its steps on this machine with the job's own `GITHUB_TOKEN`, and reports them. [`examples/release`](examples/release/release.yml) is a workflow to try it with: a pushed tag is checked out, built, and released with what was built and with generated notes, by `gh release create --generate-notes`. In one terminal the twin, and in a second the runner:
+The twin plays GitHub's half of Actions. [`github-runner`](docs/actions-runner.md#the-runner) plays the other: started once beside a twin whose clock runs, it takes each queued job, really runs its steps on this machine with the job's own `GITHUB_TOKEN`, and reports them. [`examples/release`](examples/release/release.yml) is a workflow to try it with: a pushed tag is checked out, built, and released with what was built and with generated notes, by `gh release create --generate-notes`. In one terminal the twin, and in a second the runner:
 
     go run ./cmd/github-twin --clock-run --seed-file internal/world/base.jsonl
     go run ./cmd/github-runner --twin http://localhost:8080 --labels ubuntu-latest
@@ -89,7 +89,7 @@ Say that every job runs for a second and passes, ask for a build, and read what 
 
 Such [a rule](docs/buildkite.md#rules-that-run-jobs) can also fail the first try, upload the rest of a pipeline or leave artifacts, and without one a job waits, or [a test says what became of it](docs/buildkite.md#running-it).
 
-**It runs on the real time**, unlike the other two, as a user has Buildkite's 50 requests a minute, and a client that is told to wait has to see the minute end. So the example world is long over, and the builds it leaves open are past their time: failed, or being cancelled. For a test that has to replay, or to see each build as it was left, start it with `-clock step`: then no read moves the clock, and a consumer that polls needs [the clock moved, or a higher limit](docs/buildkite.md#rate-limits). [The Buildkite twin](docs/buildkite.md#running-it) has its flags, events and rules.
+**It runs on the real time**, unlike the other two, as a user has Buildkite's 50 requests a minute, and a client that is told to wait has to see the minute end. So the example world is long over, and the builds it leaves open are past their time: failed, or being cancelled. For a test that has to replay, or to see each build as it was left, start it with `--clock-run=false`: then no read moves the clock, and a consumer that polls needs [the clock moved, or the limits off](docs/buildkite.md#rate-limits). [The Buildkite twin](docs/buildkite.md#running-it) has its flags, events and rules.
 
 ### With a backend, a report and `bk`
 

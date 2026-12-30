@@ -38,7 +38,7 @@ The twin is an **event log plus a SQLite projection**, run as a **deterministic 
 - One tick per event: apply the event, then run the systems (`updatedAt` bumps, `reviewDecision`, mergeability) in the same tick. No concurrency. Brute-force recalculation is fine at test scale.
 - Every event gets a monotonically increasing **sequence number**. Order and causality always use the sequence, never timestamps. IDs come from the sequence, so ordering by ID matches GitHub's tie-break.
 - Timestamps come from the clock and may repeat, so same-second ties (common on GitHub) can be tested. Assert that timestamps never decrease as the sequence rises.
-- Clock modes: manual (the harness advances it), fixed step per write (0 for tie tests, 1 s by default), or wall clock (for agents using the twin interactively, and `buildkite-twin`'s [default](docs/buildkite.md#rate-limits)). The clock only moves forward.
+- The clock steps by each write (1 s by default, 0 for tie tests) and moves when the harness says so, until it is let run, as real time does, from wherever it is (for agents using the twin interactively, and `buildkite-twin`'s [default](docs/buildkite.md#rate-limits)). It only moves forward.
 - Visibility: the state is every event applied up to the clock's now. Seeded future events appear as the clock reaches them.
 - GitHub's "async" behaviour is a visibility rule, not a background job. For example, `mergeable` is computed in the tick but reads `null` until N seconds later; tests can set N to 0.
 

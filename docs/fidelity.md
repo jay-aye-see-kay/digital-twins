@@ -7,7 +7,7 @@ The [raw captures](raw-captures.md) hold what real GitHub answered the test org.
 ```mermaid
 flowchart LR
   c[captures/run-scenario] -- normalise --> r[recordings/scenario.jsonl]
-  l[lab story] -- seed --> t[twin, manual clock]
+  l[lab story] -- seed --> t[twin, simulated clock]
   r -- each step, reads and writes --> t
   t -- response --> m[match against placeholders]
   r --> m
@@ -100,7 +100,7 @@ The replay serves the registries' origins beside the API's, for a recording that
 
 ## Replaying
 
-Each recording replays against **one fresh twin**, seeded with the [lab world](#the-lab-world), with a manual clock. Before each step the replay sets the clock to the step's `at` through `POST /_twin/clock` (it never moves back). **Writes are sent too**, as the recorded persona at the recorded time, and compared like reads ([writes](#writes)). Each persona sends its lab token, with the persona's real scopes and gh's client ID; `anon` sends none, `invalid` a token the twin doesn't know. The replay never follows a redirect (a 302 is compared as the twin's answer) and refuses any host but the twin's own origins, so it can't call GitHub through a URL the twin wrote. A request body the capture kept as a string, because it wasn't JSON, is sent as it was.
+Each recording replays against **one fresh twin**, seeded with the [lab world](#the-lab-world), with a clock that only it moves. Before each step the replay sets the clock to the step's `at` through `POST /_twin/clock` (it never moves back). **Writes are sent too**, as the recorded persona at the recorded time, and compared like reads ([writes](#writes)). Each persona sends its lab token, with the persona's real scopes and gh's client ID; `anon` sends none, `invalid` a token the twin doesn't know. The replay never follows a redirect (a 302 is compared as the twin's answer) and refuses any host but the twin's own origins, so it can't call GitHub through a URL the twin wrote. A request body the capture kept as a string, because it wasn't JSON, is sent as it was.
 
 **Matching.** A shared binder carries what each placeholder stood for through the recording:
 

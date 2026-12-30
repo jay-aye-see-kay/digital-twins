@@ -75,11 +75,11 @@ The workflow uses its own token with `packages: write`. **A twin's first image i
 
 A container runs as UID 10001, listens on all interfaces inside the container and uses temporary storage. Publish its ports on loopback only. `buildkite-twin` has one, 8081. `npm-twin` has two: 8084, npm's registry with `/_twin`, and 8085, its downloads API ([on which clock, and why](npm.md#the-example-world)). `github-twin`'s:
 
-| Port | What                                                | Served                              |
-| ---- | --------------------------------------------------- | ----------------------------------- |
-| 8080 | The API, git and the control plane                  | Always                              |
+| Port | What | Served |
+| --- | --- | --- |
+| 8080 | The API, git and the control plane | Always |
 | 8082 | The [container registry](packages.md#a-real-docker) | With `--container-addr 0.0.0.0:8082` |
-| 8083 | The [npm registry](packages.md#reaching-it)         | With `--npm-addr 0.0.0.0:8083`       |
+| 8083 | The [npm registry](packages.md#reaching-it) | With `--npm-addr 0.0.0.0:8083` |
 
     docker run --rm -p 127.0.0.1:8080:8080 -p 127.0.0.1:8082:8082 ghcr.io/jay-aye-see-kay/github-twin:edge --container-addr 0.0.0.0:8082
 

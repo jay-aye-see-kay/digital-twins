@@ -174,7 +174,7 @@ Two things in a queue happen because time passed and nothing else did: a group's
 | `check_response_timeout_minutes` | The group's building (I, Q14); one built again starts again | `merge_group_timed_out`, for the frontmost entry with a check that has no conclusion. It has failed: as [any failure](#which-entries-land), it goes when it is in front |
 | `min_entries_to_merge_wait_minutes` | The front entry's enqueuing | `merge_group_merged` |
 
-**With no CI at all**, then, a queue with required checks stands still on a manual clock, until the harness reports or moves the clock past the timeout, and every entry is removed in its turn. On the step clock, a second a write, no timeout comes in an ordinary test. On a wall clock it takes the real hour.
+**With no CI at all**, then, a queue with required checks stands still on a simulated clock, until the harness reports or moves the clock past the timeout, and every entry is removed in its turn. At a second a write, no timeout comes in an ordinary test. While the clock runs it takes the real hour.
 
 ## Getting in and out
 

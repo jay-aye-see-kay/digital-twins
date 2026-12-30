@@ -35,15 +35,14 @@ A seed has the same as an event a rule, `{"at": "…", "actor": "twin", "type": 
 | `runner` | The runner that takes them, by its name, with `*` for any text: [each twin's to say](#what-differs-between-the-twins) |
 | `start_after` | Seconds from when the rule and the job met to the job's start (default 0) |
 | `run_for`, `outcome` | Seconds from its start to its end, and how it ends, in the twin's words ([GitHub's](actions.md#how-a-job-ends), [Buildkite's](buildkite.md#rules-that-run-jobs)). Given together, or both left out: the job then starts and nobody says another word of it, as when a runner is lost, which is how to test a timeout |
-| `at` | Optional: when the rule comes into force. A simulated clock moves there first |
 
 | Endpoint |  |
 | --- | --- |
-| `POST /_twin/runners` | Script a rule: a `runner_scripted` event, done and answered as `POST /_twin/events` does; its `seq` is the rule's ID. 400 for an unknown field, in the outcome too, 422 for a rule the twin refuses |
+| `POST /_twin/runners` | Script a rule. It is the last of those in the answer, which is `GET`'s. 400 for an unknown field, in the outcome too, 422 for a rule the twin refuses |
 | `GET /_twin/runners` | `{"rules": [...], "jobs": [...]}`. The rules in force, oldest first, each with `id`, `at`, its fields, `matched` (the jobs it matched) and `fired` (those it took). One with `matched` 0 is probably misspelt. And the jobs that wait or that a rule runs, each with the `names` and `labels` a rule can call it by, its `state` (`waiting` for any rule, `taken`, `running`), the `rule` that has it, when its `next` is due, and as `held` why the service won't have that |
-| `DELETE /_twin/runners` | Clear: a `runners_cleared` event, which removes every rule before it |
+| `DELETE /_twin/runners` | Clear them all |
 
-**On a manual or a step clock, time is the harness's to move**, here too: a job is due to start or end at `next_due` in `GET /_twin/status`. A consumer that only polls waits for ever until something moves the clock. On a wall clock it needs nothing, and with an [outbox](server.md#the-outbox) not even a poll.
+**Unless the clock runs, time is the harness's to move**, here too: a job is due to start or end at `next_due` in `GET /_twin/status`. A consumer that only polls waits for ever until something moves the clock. While the clock runs it needs nothing, and with an [outbox](server.md#the-outbox) not even a poll.
 
 ## What happens when
 
@@ -57,7 +56,7 @@ A seed has the same as an event a rule, `{"at": "…", "actor": "twin", "type": 
 - **What the service wouldn't do now** (start a job on a paused queue, report in an archived repository) isn't due until it would. It then happens at once, and `run_for` counts from the real start. Of several held up so, the order is [the runner's](#which-job-first), not that of their seconds.
 - **What an outcome names by digest** has to be [in the blob store](packages.md#the-blob-store) as the rule is scripted. What it brings, the job's own report brings.
 - **An image of the state** has the rules and the jobs they have. Taken half way through a job, a twin made of it goes on as the first would.
-- **A rule that matches nothing** changes nothing but the numbers after it, and so the IDs. Neither a rule nor what it has happen moves a step clock.
+- **A rule that matches nothing** changes nothing but the numbers after it, and so the IDs. Neither a rule nor what it has happen steps the clock.
 - **A retried job is another job**, and is matched and counted again.
 
 A rule has as many runners as there are jobs for it: nothing waits because all are busy, unless the rule names a `runner` and the twin's can be.

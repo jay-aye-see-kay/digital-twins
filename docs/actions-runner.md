@@ -112,7 +112,7 @@ GitHub hands a runner its job with the contexts worked out: `github`, `needs`, `
 
 ## The runner
 
-`github-runner` ([`cmd/github-runner`](../cmd/github-runner/main.go)) is started once, beside a twin on a wall clock, and from then on every job that asks for its labels runs by itself:
+`github-runner` ([`cmd/github-runner`](../cmd/github-runner/main.go)) is started once, beside a twin whose clock runs, and from then on every job that asks for its labels runs by itself:
 
 ```sh
 github-twin --clock-run --seed-file world.jsonl
@@ -121,12 +121,12 @@ github-runner --twin http://127.0.0.1:8080 --labels ubuntu-latest
 
 | Flag |  |
 | --- | --- |
-| `-twin` | The twin's address: its API, its git and its control plane |
+| `--twin` | The twin's address: its API, its git and its control plane |
 | `--labels` | Those it has. It takes a job whose `runs-on` are all among them, without their case (P, of a self-hosted runner). By default `self-hosted` and the machine's system and architecture, so that standing for `ubuntu-latest` is asked for by name |
-| `-name` | Its name in a job, `twin-runner` |
-| `-work` | Where it works: a folder for each job, with the workspace, `RUNNER_TEMP` and the tools' cache |
-| `-https-proxy` | Where a step's HTTPS goes: by default a port that nothing listens on, so that no step reaches GitHub itself by accident. Empty leaves it |
-| `-once` | Run what waits, and what comes of it, and end: for a twin whose clock a harness moves |
+| `--name` | Its name in a job, `twin-runner` |
+| `--work` | Where it works: a folder for each job, with the workspace, `RUNNER_TEMP` and the tools' cache |
+| `--https-proxy` | Where a step's HTTPS goes: by default a port that nothing listens on, so that no step reaches GitHub itself by accident. Empty leaves it |
+| `--once` | Run what waits, and what comes of it, and end: for a twin whose clock a harness moves |
 
 Everything it does is as [a harness that plays a runner](actions.md#where-other-things-meet-it) would: it is in the log as reports of `github-actions[bot]`, so a saved log replays without it. A [rule](runners.md) that matches a job takes it first, and [the clock](actions.md#what-the-clock-does) ends a job that takes too long, here too.
 

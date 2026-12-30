@@ -43,7 +43,6 @@ The third matching call gets a secondary rate limit; the calls before and after 
 | `reset_after` | How many seconds after the clock's now a primary limit's `X-RateLimit-Reset` is (default 3600) |
 | `error` | A `graphql_error`'s [`path`, `type` and `message`](#graphql-errors) |
 | `over_nodes` | Makes a `query_timeout` the [size rule](#the-size-rule) |
-| `at` | Optional: when the rule starts. A time after the clock's now schedules it, like any event |
 
 What a [link to a job's logs](actions.md#logs) leads to is a call too, at `/_logs/**`, and what one to [an artifact](actions.md#artifacts) does, at `/_artifacts/**`, and one to [a release's asset](domain-releases.md#downloads), at `/_release-assets/**`.
 
@@ -51,9 +50,9 @@ So the nth call is `{"after": n-1, "times": 1}`, the next N calls `{"times": N}`
 
 | Endpoint |  |
 | --- | --- |
-| `POST /_twin/faults` | Script a rule: appends a `fault_scripted` event and answers as `POST /_twin/events` does (`{"appended": [event]}`; the event's `seq` is the rule's ID, 0 if scheduled). 400 for a body it can't read or an unknown field, 422 for a rule the log refuses |
-| `GET /_twin/faults` | `{"rules": [...]}`: the rules in force, oldest first, each with `id`, `at`, its fields, `matched` (calls or deliveries it matched) and `fired` (those it faulted). A scheduled rule isn't listed until the clock reaches it |
-| `DELETE /_twin/faults` | Clear: appends a `faults_cleared` event, which removes every rule before it. A rule scheduled for later is after it, so it stays |
+| `POST /_twin/faults` | Script a rule. It is the last of those in the answer, which is `GET`'s. 400 for a body it can't read or an unknown field, 422 for a rule the twin refuses |
+| `GET /_twin/faults` | `{"rules": [...]}`: the rules in force, oldest first, each with `id`, `at`, its fields, `matched` (calls or deliveries it matched) and `fired` (those it faulted). |
+| `DELETE /_twin/faults` | Clear them all |
 
 `POST /_twin/events` with a `fault_scripted` or `faults_cleared` line does the same as the first and last; only the harness (`twin`) may cause them.
 
@@ -197,7 +196,7 @@ The next clone of `acme/api` stops after 2,000 bytes of the answer that has its 
 - A seed can carry faults, and `GET /_twin/events` saves them, so a run's fault script is part of its fixture rather than state beside it.
 - "From a point onward" in time comes free: a rule dated in the future is scheduled and comes into force when the clock reaches it. "From a point onward" in calls is `after`.
 - Its ID is its sequence number, and a clear is ordered against rules by sequence, like every other cause.
-- A rule doesn't move a step clock: `fault_scripted` and `faults_cleared` are `eventlog.Unstepped`, because they aren't GitHub writes, so the world's timestamps are the same with or without faults. They do take a sequence number, as every event in the one log does (`token_issued` too), so the IDs of everything created after a rule are one higher per rule than in a run without it. Script rules in the seed before the world, or compare runs by relation rather than by ID, where that matters.
+- A rule doesn't step the clock: `fault_scripted` and `faults_cleared` are `eventlog.Unstepped`, because they aren't GitHub writes, so the world's timestamps are the same with or without faults. They do take a sequence number, as every event in the one log does (`token_issued` too), so the IDs of everything created after a rule are one higher per rule than in a run without it. Script rules in the seed before the world, or compare runs by relation rather than by ID, where that matters.
 
 The alternative, rules as control-plane state outside the log, would make `GET /_twin/events` an incomplete fixture and need a second save format. Rules are causes the harness makes, like `token_issued`, so they belong in the log; GitHub's own state never sees them.
 

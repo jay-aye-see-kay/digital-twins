@@ -40,10 +40,10 @@ None is accepted yet. Each has what is recommended, and why. [The five that most
 
 - _Against_: a Bolt app's quickest start is Socket Mode, and its samples use it. But an app in production is on HTTP: Socket Mode apps "are not currently allowed in the public Slack Marketplace" [D6].
 
-**7. Standard limits by default, at the documented floor, on the real clock.** Each method's tier, a minute at a time, for each app in each workspace: 1, 20, 50 and 100 requests, and a 429 with `Retry-After` past it [D2]. No burst above them, since Slack doesn't say how much it allows. Anything else (a limit for abuse, a 429 out of turn, an error of Slack's servers) only by [an injected fault](#faults). And `slack-twin`'s clock is the real time unless `-clock` says otherwise, as [`buildkite-twin`'s](buildkite.md#rate-limits). [The rules](#rate-limits).
+**7. Standard limits by default, at the documented floor, on the real clock.** Each method's tier, a minute at a time, for each app in each workspace: 1, 20, 50 and 100 requests, and a 429 with `Retry-After` past it [D2]. No burst above them, since Slack doesn't say how much it allows. Anything else (a limit for abuse, a 429 out of turn, an error of Slack's servers) only by [an injected fault](#faults). And `slack-twin`'s clock runs, at the machine's time, unless it is told otherwise, as [`buildkite-twin`'s](buildkite.md#rate-limits). [The rules](#rate-limits).
 
-- _Why the clock_: Buildkite's lesson, and one more. A consumer told to wait 30 seconds waits by its own clock, and a step or manual clock doesn't move meanwhile. And an app checks that a request of Slack's is signed within five minutes of its own time [D7]: Bolt refuses one that isn't [B]. So on a clock that starts in 2026 and steps, no Bolt app would accept a delivery.
-- _A test that replays_ says `-clock manual` with `--clock-start` at the real time, moves the clock itself, and raises the limits at `/_twin/limits`.
+- _Why the clock_: Buildkite's lesson, and one more. A consumer told to wait 30 seconds waits by its own clock, and a simulated clock doesn't move meanwhile. And an app checks that a request of Slack's is signed within five minutes of its own time [D7]: Bolt refuses one that isn't [B]. So on a clock that starts in 2026 and steps, no Bolt app would accept a delivery.
+- _A test that replays_ says `--clock-run=false` with `--clock-start` at the real time, moves the clock itself, and turns the limits off at `/_twin/rate-limits`.
 
 **8. A message's `ts` is its event's time to the microsecond, and one microsecond after the channel's last if that isn't later.** So it is unique in its channel [D23], ordered as the log is, the same on every replay, and unchanged by what a story adds to other channels. [Below](#a-messages-ts).
 
@@ -214,7 +214,7 @@ Every event has its actor: a user, a bot's user, or the harness. Slice by slice;
 "`ts` is the unique (per-channel) timestamp" of a message [D23], sixteen digits with a point after the tenth: seconds and microseconds. It is the message's identity (with its channel), its time, and its place in the order.
 
 - **Made by the projection** (twin): the event's time in microseconds. If that isn't after the channel's last `ts`, one microsecond after that. The last `ts` is kept through a deletion, so none is used twice.
-- **So**: two messages of one second, on a step clock of 0, are `1767225600.000000` and `1767225600.000001`, in the log's order. Ordering by `ts` is ordering by sequence, in a channel. Timestamps never decrease, as [everywhere](../AGENTS.md#architecture-rules).
+- **So**: two messages of one second, on a clock whose step is 0, are `1767225600.000000` and `1767225600.000001`, in the log's order. Ordering by `ts` is ordering by sequence, in a channel. Timestamps never decrease, as [everywhere](../AGENTS.md#architecture-rules).
 - **It depends on the log alone**, and on the channel's own messages alone.
 - **A thread's replies have a `ts` of the channel's**, not the thread's: a reply is a message of the channel (believed, from `conversations.replies` taking the channel and the parent's `ts` [D22]).
 - **`event_ts`**, of an event sent that is no message (`reaction_added`), is its cause's time in microseconds; of a message, the message's `ts` (believed). `event_id` is `Ev` and the delivery's own number (twin).
@@ -296,7 +296,7 @@ As [follow-ups](event-log.md#an-event-the-twin-makes) and [deadlines](event-log.
 | An upload URL never completed | Not said [D19] | Never (twin; L10) |
 | A websocket | "Refreshes regularly", `approximate_connection_time` 3600 in the example [D6] | A `disconnect` of reason `refresh_requested`, 10 seconds after a `warning` |
 
-On a manual clock three seconds pass only when the test says so, so a trigger lives until then: a test of an app that is slow moves the clock and sees `expired_trigger_id`.
+On a simulated clock three seconds pass only when the test says so, so a trigger lives until then: a test of an app that is slow moves the clock and sees `expired_trigger_id`.
 
 ## What is sent
 

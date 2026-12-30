@@ -110,7 +110,7 @@ Or they are played by posting what an agent would report ([the events](#builds-a
 
     curl -X POST http://127.0.0.1:8081/_twin/events -d '{"actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"api","build":1,"job":0,"exit_status":0,"log":"--- Tests\nok\n"}}'
 
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `--addr` (default `127.0.0.1:8081`, so that both can run), `--seed-file`, `-clock` (default `wall`, [the real time](#rate-limits)), `--clock-start`, `--clock-step`, `--api-url`, `--webhook-allow` and `-version`. `/_twin` is [the engine's](server.md#the-engine): status, events and the clock. One endpoint is this twin's own, `/_twin/limits` ([below](#rate-limits)). The bytes of logs and artifacts are in the engine's [blob store](packages.md#the-blob-store). [Webhooks](#webhooks) are sent, listed and waited for at `/_twin/webhooks`. There are no fault rules or consistency settings yet, and their endpoints are a 404.
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `--addr` (default `127.0.0.1:8081`, so that both can run), `--seed-file`, `--clock-start`, `--clock-step`, `--clock-run` (here `true` by default: [the real time](#rate-limits)), `--api-url`, `--webhook-allow` and `--version`. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock and [the switch of the rate limits](#rate-limits). The bytes of logs and artifacts are in the engine's [blob store](packages.md#the-blob-store). [Webhooks](#webhooks) are sent, listed and waited for at `/_twin/webhooks`. There are no fault rules or consistency settings yet, and their endpoints are a 404.
 
 | Package | Has |
 | --- | --- |
@@ -132,7 +132,7 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 
 ### The example world
 
-`acme`, as in [the GitHub twin's base world](base-world.md), told in [`internal/buildkite/world`](../internal/buildkite/world/world.go) with the story builder and committed as a seed, which `mise run gen` writes. It is in the container image. **The builds below are as `-clock step` or `manual` shows them**, where the clock starts on 2025-06-27 at 09:41, the time of the seed's last event. On the command's own clock, the real time, that is long past, and those that were open have ended [as they would](#time): 4 to 6 were cancelled at their 30 days, and stay `canceling`, as nobody says that their jobs stopped.
+`acme`, as in [the GitHub twin's base world](base-world.md), told in [`internal/buildkite/world`](../internal/buildkite/world/world.go) with the story builder and committed as a seed, which `mise run gen` writes. It is in the container image. **The builds below are as `--clock-run=false` shows them**, where the clock starts on 2025-06-27 at 09:41, the time of the seed's last event. On the command's own clock, the real time, that is long past, and those that were open have ended [as they would](#time): 4 to 6 were cancelled at their 30 days, and stay `canceling`, as nobody says that their jobs stopped.
 
 | Who | Token | Can |
 | --- | --- | --- |
@@ -578,11 +578,11 @@ A POST of JSON, with `X-Buildkite-Event`, and one of:
 #### What comes of it
 
 - **Any answer is the end of it**: a 500, a refused connection or no answer is recorded, and nothing is sent again (K7). The page speaks of "the last 20 webhook requests and responses" and of no retry [B18].
-- **10 seconds to answer in (twin)**, on a wall clock. No page of Buildkite's has a time; it is what [GitHub gives](webhooks.md#time-and-failure). On the other clocks a second isn't real, and only the harness ends a wait.
+- **10 seconds to answer in (twin)**, while the clock runs. No page of Buildkite's has a time; it is what [GitHub gives](webhooks.md#time-and-failure). On a simulated one a second isn't real, and only the harness ends a wait.
 - **A service is never turned off by failures**, though the page has "any previous disabled or broken state" to clear [B80], and no word of how one breaks (K7).
 - **Redirects aren't followed**, and a target that isn't loopback has to be [allowed](webhooks.md#outbound-access) with `--webhook-allow` (twin).
 
-**Driving it** is as [on GitHub's twin](webhooks.md#driving-it): on a step or manual clock `POST /_twin/webhooks/deliver` sends what is due, on a wall clock the twin does by itself, `POST /_twin/webhooks/wait` waits for quiet, and `GET /_twin/webhooks` lists each webhook with its request and what came of it. A token is shown as `********` there. What a seed tells of is `past`, and announced to nobody unless [asked for](webhooks.md#replay). There are no fault rules for them yet.
+**Driving it** is as [on GitHub's twin](webhooks.md#driving-it): while the clock runs the twin sends what is due by itself, and else `POST /_twin/webhooks/deliver` does, `POST /_twin/webhooks/wait` waits for quiet, and `GET /_twin/webhooks` lists each webhook with its request and what came of it. A token is shown as `********` there. What a seed tells of is `past`, and announced to nobody unless [asked for](webhooks.md#replay). There are no fault rules for them yet.
 
 ```sh
 curl -H 'Authorization: Bearer fake-token-owen' http://127.0.0.1:8081/v2/organizations/acme/services \
@@ -603,7 +603,7 @@ They are consumers that nobody here wrote, and Buildkite's: what they ask for is
 - **`bk` asks GraphQL** for the user with an address, for the jobs of a queue, to invite somebody and to add GitHub's webhook to a pipeline. The twin has no GraphQL, so those are a 404. Without `BUILDKITE_GRAPHQL_ENDPOINT` they go to Buildkite.
 - **`bk build view` needs annotations**, which aren't served; with `--summary` it doesn't. [What else they lack](../tasks/backlog/buildkite-client-gaps.md).
 - **Not run**: what of `bk` opens a browser, logs in, installs an agent, pushes with git or fetches from GitHub.
-- **Both wait when they are refused by a limit**, in real time, by the seconds that the 429 has, and give up when they have asked four times. On a step or a manual clock that minute doesn't end by itself: [raise the limits](#rate-limits), or move it.
+- **Both wait when they are refused by a limit**, in real time, by the seconds that the 429 has, and give up when they have asked four times. Unless the clock runs that minute doesn't end by itself: [turn the limits off](#rate-limits), or move it.
 
 [`examples/buildkite`](../examples/buildkite/main.go) is a consumer to copy, on the first of them: a backend that starts builds and waits by webhook, and a report on a month of builds. The [README](../README.md#with-a-backend-a-report-and-bk) runs both, and `cmd/buildkite-twin/example_test.go` in more ways.
 
@@ -679,13 +679,12 @@ Two counts a minute: 200 requests for an organisation, and 50 for each of its us
 - **`RateLimit-Warning` and `RateLimit-User-Warning`** are there while nothing remains, so on the last request that is served as well [B5].
 - **Over both**, the 429 names the organisation's (believed).
 - **A window is a minute of the clock**, for everybody at once (believed, K23).
-- **The counts aren't in the state yet**, as the GitHub twin's [budgets](rate-limits.md) aren't: they start empty with the twin.
 
-**So the command's clock is the real time unless `-clock` says otherwise** (twin), where the other twins' is a step clock. A read doesn't move a step or a manual clock: a consumer that polls uses up its 50, is told to wait for the rest of a minute, and would wait for ever. On the real time it waits as it would for Buildkite, webhooks and rules go by themselves, and what a consumer dates by its own clock (a report of the last week, the age of a webhook's signature) comes out right. A test that has to replay says `-clock step` or `manual`, moves the clock itself, and raises the limits if it asks for more, as Buildkite does on request [B6]:
+**So the command's clock runs, at the machine's time, unless it is told otherwise** (twin), where the other twins' doesn't. A read doesn't move a simulated clock: a consumer that polls uses up its 50, is told to wait for the rest of a minute, and would wait for ever. On the real time it waits as it would for Buildkite, webhooks and rules go by themselves, and what a consumer dates by its own clock (a report of the last week, the age of a webhook's signature) comes out right. A test that has to replay says `--clock-run=false`, moves the clock itself, and turns the limits off if it asks for more:
 
-    curl -X POST http://127.0.0.1:8081/_twin/limits -d '{"organization":"acme","rest":100000,"rest_user":100000}'
+    curl -X PUT http://127.0.0.1:8081/_twin/rate-limits -d '{"enabled":false}'
 
-`GET /_twin/limits` lists each organisation's. It is an event, so a seed can have it.
+An organisation can have limits of its own, as Buildkite gives on request [B6]: by an event, `rate_limits_set`.
 
 ## Surfaces
 

@@ -1046,8 +1046,8 @@ curl localhost:8080/_twin/actions/dismiss -d '{"repo": "acme/api", "reason": "un
 It is on by default, for every repository but a fork. The harness turns it off, or on, for the twin or for one repository, whose own word holds whichever came last:
 
 ```sh
-curl localhost:8080/_twin/actions -d '{"start_runs": false}'
-curl localhost:8080/_twin/actions -d '{"repo": "acme/api", "start_runs": true}'
+curl -X PUT localhost:8080/_twin/actions -d '{"start_runs": false}'
+curl -X PUT localhost:8080/_twin/actions -d '{"repo": "acme/api", "start_runs": true}'
 ```
 
 - **It is an event**, `workflow_runs_set` (`start`, and `repo` or none), by the harness alone, so a seed and a saved log have it. It is about what comes after it, and turned off it [dismisses](#a-run-that-isnt-started) the runs that are missing.

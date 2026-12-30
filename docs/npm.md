@@ -124,9 +124,9 @@ and a dashboard finds the counts on the other origin, once [the harness has told
 
 `npm install` reads the twin as any registry; a package that nobody published to it isn't there. A `bypass_2fa` of `true` is what lets a job publish [with no code](#who-may-do-what), and a `paid` organisation is what has [restricted packages](#what-a-publish-is-refused-with), which is what npm makes a new scoped package unless it is told `--access=public`.
 
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `--addr` (the registry and `/_twin`, default `127.0.0.1:8084`), `--seed-file`, `-clock`, `--clock-start`, `--clock-step` and `-version`; `--downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are; `--registry-url`, the registry's public origin, where that isn't the one that a request reached (behind a proxy, say): the addresses of tarballs are rooted there. `/_twin` is [the engine's](server.md#the-engine): status, events and the clock. Fault rules aren't there yet, and of consistency settings [one](#when-a-day-lands), as an event.
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `--addr` (the registry and `/_twin`, default `127.0.0.1:8084`), `--seed-file`, `--clock-start`, `--clock-step`, `--clock-run` and `--version`; `--downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are; `--registry-url`, the registry's public origin, where that isn't the one that a request reached (behind a proxy, say): the addresses of tarballs are rooted there. `/_twin` is [the engine's](server.md#the-engine): status, events and the clock. Fault rules aren't there yet, and of consistency settings [one](#when-a-day-lands), as an event.
 
-**On a wall clock** a granular token of an old seed [has ended](#tokens): issue one through `/_twin/events`, or use a session.
+**At the machine's time** (`--clock-run`) a granular token of an old seed [has ended](#tokens): issue one through `/_twin/events`, or use a session.
 
 | Package | Has |
 | --- | --- |
@@ -163,8 +163,8 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 | `@acme/billing` | Restricted: a 404 to a stranger, and to the downloads API for everybody |
 
 - **The clock starts where the seed ends**, on 2026-01-01 at 08:00, so npm's `last-year` is 2025, whole. The seed has the downloads of January 2026 too, which are ahead: with each day that the clock is moved there is [one day more](#when-a-day-lands).
-- **The image has the command's own clock**, `step`: a second for each write, and none for a read. So every run draws the same charts, the tokens are good, and what a job publishes has a time of its own. Buildkite's twin, on such a clock, [stops at its limit of requests](buildkite.md#rate-limits); this one has no limit. What it costs is that no day ends until somebody moves the clock.
-- **On a wall clock** (`-clock wall`) `fake-token-ci` has ended, and `last-week` has downloads of nothing but what the twin served itself. Take a seed of your own, or tell the tokens and the days anew.
+- **The image has the command's own clock**: a second for each write, and none for a read. So every run draws the same charts, the tokens are good, and what a job publishes has a time of its own. Buildkite's twin, on such a clock, [stops at its limit of requests](buildkite.md#rate-limits); this one has no limit, and so no switch for it. What it costs is that no day ends until somebody moves the clock.
+- **At the machine's time** (`--clock-run`) `fake-token-ci` has ended, and `last-week` has downloads of nothing but what the twin served itself. Take a seed of your own, or tell the tokens and the days anew.
 - **To add to it**, write a chapter in `Base`. A tarball's address and hashes are its version's own, so what is there keeps them.
 
 ### Pointing npm at it

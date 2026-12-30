@@ -11,9 +11,9 @@
 | --- | --- | --- | --- |
 | `--addr` | `GITHUB_TWIN_ADDR` | `127.0.0.1:8080` | Listen address. The control plane has no authentication, so keep it on loopback unless the network is the test's own |
 | `--seed-file` | `GITHUB_TWIN_SEED_FILE` | none | JSONL events loaded at startup, all or nothing: a bad line fails startup with its line number. A seed whose first line is `{"extends":"<file>"}` is loaded after that file's events, found relative to its own ([how a story file is read](base-world.md#how-a-story-file-is-read)) |
-| `-clock` | `GITHUB_TWIN_CLOCK` | `step` | `step` (moves on per recorded event), `manual` (the harness moves it), or `wall` (real time, for an agent using the twin interactively) |
-| `--clock-start` | `GITHUB_TWIN_CLOCK_START` | where [a saved log](#a-saved-log) says its clock was, else the last event in the seed, else `2026-01-01T00:00:00Z` | Start of a step or manual clock. A wall clock ignores it. Start earlier than the seed's end to have its later events scheduled |
-| `--clock-step` | `GITHUB_TWIN_CLOCK_STEP` | `1s` | Step per recorded event, `0s` for same-second ties |
+| `--clock-start` | `GITHUB_TWIN_CLOCK_START` | the last event in the seed, or `2026-01-01T00:00:00Z` with none; with `--clock-run`, the machine's time | When the clock starts. One before the seed's end starts there |
+| `--clock-step` | `GITHUB_TWIN_CLOCK_STEP` | `1s` | How far a clock that doesn't run moves for each write. With `0` it moves only when [told](#the-clock) |
+| `--clock-run` | `GITHUB_TWIN_CLOCK_RUN` | `false` | The clock runs, as real time does, from where it starts: for an agent, or a person, using the twin interactively. [`/_twin/clock`](#the-clock) lets it run later |
 | `--api-url` | `GITHUB_TWIN_API_URL` | the origin each request reached; in a webhook's payload, the address listened on | Origin API URLs in REST bodies and `Link` headers are rooted at, such as `http://twin:8080`, for a twin behind a proxy that rewrites the host ([REST organisation domain](rest-organisation.md#decisions)) |
 | `--random-seed` | `GITHUB_TWIN_RANDOM_SEED` | `1` | Seed of the random source, printed at startup. A twin of the same log and seed mints the same tokens next ([how](event-log.md#clock-and-randomness)) |
 | `--webhook-allow` | `GITHUB_TWIN_WEBHOOK_ALLOW` | none | Comma-separated `host[:port]` targets that [webhook deliveries](webhooks.md#outbound-access) may be sent to besides loopback, such as `app:3000` |
@@ -21,7 +21,7 @@
 | `--container-url`, `--npm-url` | `GITHUB_TWIN_CONTAINER_URL`, `GITHUB_TWIN_NPM_URL` | the origin each request reached | Origin that what a registry's client follows is rooted at, such as `https://ghcr.io`: the container registry's is in the `realm` of its [challenge](packages.md#signing-in) and in a [blob's redirect](packages.md#where-blobs-come-from), and in the `Location` a [push](packages.md#pushing) goes on at. Nothing follows npm's yet |
 | `--registry-tls-cert`, `--registry-tls-key` | `GITHUB_TWIN_REGISTRY_TLS_CERT`, `GITHUB_TWIN_REGISTRY_TLS_KEY` | none: plain HTTP | PEM files of the certificate and key both registries serve HTTPS with. Both or neither. The twin [never makes one](packages.md#reaching-it) |
 
-A flag beats the environment, which beats the default. Nothing reads the wall clock except `-clock wall`, which is [`buildkite-twin`'s default](buildkite.md#rate-limits): the default start is derived from the seed, never from the machine, so a run replays exactly from its seed file, flags and the requests it receives. [A saved log](#a-saved-log) replays what was recorded, from where its twin's clock was. The binary is `github-twin` (`cmd/github-twin`), named for the service, as `buildkite-twin` and `npm-twin` are.
+A flag beats the environment, which beats the default. Nothing reads the machine's time but a clock that runs, as [`buildkite-twin`'s does by default](buildkite.md#rate-limits): the default start is derived from the seed, never from the machine, so a run replays exactly from its seed file, flags and the requests it receives. [A saved log](#a-saved-log) replays what was recorded, from where its twin's clock was. The binary is `github-twin` (`cmd/github-twin`), named for the service, as `buildkite-twin` and `npm-twin` are.
 
 ### A saved log
 
@@ -34,11 +34,11 @@ github-twin --seed-file saved.jsonl
 
 **A line says where that is**, behind what has happened and before what is scheduled: `{"seq":0,"at":"2026-04-13T08:00:28Z","actor":"twin","type":"clock_stood","payload":{}}`. It is no event, and is left out if the last line has that very time.
 
-- **`--clock-start` beats it**, and a wall clock takes no notice of it. On either, what was scheduled for before then has happened.
+- **`--clock-start` beats it**, and a clock that runs takes no notice of it. On either, what was scheduled for before then has happened.
 - **To put events behind a saved log**, take the line out, or what is dated after it waits for the clock. `POST /_twin/events` refuses it, by name, as it does a `seq`. For the number of the last event, ask `GET /_twin/status`: the last line may be this one.
 - **A log without it**, a seed or one that v0.0.8 saved, starts at its last line's time, and so with everything in it done. So does one of a [broken](#a-twin-that-is-broken) twin, as time may be what broke it.
 
-The two twins then answer alike and save the same bytes (`TestASavedLogGoesOnFromItsClock`), every twin's: the flags are the same, but that `buildkite-twin` has to be told `-clock step` too, as its own clock is the real time. New tokens are none that the log has. What only requests move isn't in a log: the [rate-limit budgets](rate-limits.md) spent, how often a [fault rule](faults.md) matched, and a container upload that isn't finished.
+The two twins then answer alike and save the same bytes (`TestASavedLogGoesOnFromItsClock`), every twin's: the flags are the same, but that `buildkite-twin` has to be told `--clock-run=false` too. New tokens are none that the log has. What only requests move isn't in a log: the [rate-limit budgets](rate-limits.md) spent, how often a [fault rule](faults.md) matched, and a container upload that isn't finished.
 
 ## Pointing gh at the twin
 
@@ -143,7 +143,7 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-
 - **The harness is `twin` in every log** (`eventlog.HarnessActor`).
 - **An event only the twin records** (an attempt at a delivery) says so itself, as an `eventlog.SelfRecorded`: a seed may have it, `POST /_twin/events` may not.
 - **A lint rule keeps them apart** (depguard in `.golangci.yml`): the engine imports no twin, `internal/buildkite` and `internal/npm` nothing of another twin's, and nothing else imports them. Two packages are beside the engine for any twin: `internal/npmdoc`, [what npm's protocol says](npm.md#npms-documents), and `internal/restdesc`, which reads a description of a REST API for a generator and holds bodies against it. Neither imports a twin.
-- **The goroutine that works on a wall clock is [the outbox's](#the-outbox)** (`KeepDelivering`). In a twin without one, what falls due on a wall clock is released by the next request.
+- **The goroutine that works while the clock runs is [the outbox's](#the-outbox)** (`KeepDelivering`). In a twin without one, what falls due is made by the next request.
 - **Not in the engine**: **two twins on one clock**: each shell has a lock of its own and the clock has none, so sharing one is a data race, and moving it in one twin neither releases nor wakes the other. Give each its own until the card of [the link](../tasks/backlog/buildkite-cards.md#not-carded-and-why) adds what joins them.
 
 `internal/engine/control/toy_test.go` is the smallest whole twin: doorbells, on all of the above.
@@ -183,7 +183,8 @@ A handler never writes to a client while it holds the twin. `origin.Origin` is a
 
 ### A twin's command
 
-- **`command.Seeded`** is `--seed-file`, `-clock`, `--clock-start` and `--clock-step`, read with the command's own flags. A command whose clock isn't `step` by default sets `ClockMode` first; where that is `wall`, a start or a step with no `-clock` is refused, as a wall clock has neither. Each falls back to a variable behind the twin's prefix (`command.Env`).
+- **`command.Seeded`** is `--seed-file`, `--clock-start`, `--clock-step` and `--clock-run`, read with the command's own flags. A command whose clock runs by default sets `ClockRun` first; a step is refused of one that runs. Each falls back to a variable behind the twin's prefix (`command.Env`). `command.Usage` has the help write flags with two hyphens.
+- **`engine.Version`** is the release it was built as.
 - **`command.Serve`** serves each origin until the command is told to stop or one of them fails. When it returns no handler is running, so the twin and its files can be closed.
 - **`Server.Grace`** is how long the requests in progress have to finish. What is left after it is cut off, and the command says so. An origin that streams has none, as a transfer can take minutes.
 - **`Server.Interrupts`** ends those requests' contexts at once, for an origin where one can wait (`/_twin/webhooks/wait`). It is on for all of GitHub's. A request whose body comes after the stop is then a 500 of the twin's; in Buildkite's twin, which has nothing that waits, it is answered.
@@ -208,12 +209,12 @@ A handler never writes to a client while it holds the twin. `origin.Origin` is a
 
 ## Concurrency
 
-**One mutex, held for the whole of every operation that touches the twin.** The log, clock, projection and random source are single-writer, and some reads change state (a wall clock moves, a read releases due events), but net/http runs handlers on many goroutines. So:
+**One mutex, held for the whole of every operation that touches the twin.** The log, clock, projection and random source are single-writer, and some reads change state (a clock that runs moves, a read makes what is due), but net/http runs handlers on many goroutines. So:
 
 - An API request runs inside `Twin.Exclusive`: it takes the mutex, makes the twin current (releases what the clock has reached) and refuses if the twin is broken, counts the request against the [fault rules](faults.md) (one that fires answers instead of the handler), then runs the handler. The handler may use the reader, the clock and the random source freely, and sees one consistent state for the whole request: nothing can land between its reads.
 - Each control-plane operation (`Append`, `SetClock`, `AdvanceClock`, `Status`, `Save`, `Dropped`) takes the same mutex.
 - **Nothing holds it over the network.** `POST /_twin/webhooks/deliver` (`Twin.Deliver`) takes it to take the next [webhook delivery](webhooks.md#sending-and-settling), lets go, posts it, and takes it again to record the answer. The App's handler can therefore use either API, git and the control plane before it answers, and each of its requests takes the mutex as any does. The one thing it can't do is `deliver`: that is refused (409) while one is running, not waited for.
-- **One goroutine, on a wall clock only.** `Twin.KeepDelivering` sends the deliveries as they fall due, by the same steps as `deliver`, and is one more writer that takes the mutex. The command starts it once the twin is made and waits for its end before it closes the twin, so nothing outlives the server; the `twin` package starts nothing itself, so a test runs and stops it as the command does. While nothing is due it sleeps until an event is recorded or scheduled, a delivery is blocked or the twin breaks (`Held.Changes`, closed under the mutex by whoever made the change), or until the next due time, by a timer from `internal/clock`. That also releases a scheduled event, or a [deadline](event-log.md#a-deadline), on time when nobody is asking for anything. What it does depends on real time and the App, as anything on a wall clock does: the saved log is what replays.
+- **One goroutine.** `Twin.KeepDelivering` sends the deliveries as they fall due while the clock runs, and sleeps while it doesn't, by the same steps as `deliver`, and is one more writer that takes the mutex. The command starts it once the twin is made and waits for its end before it closes the twin, so nothing outlives the server; the `twin` package starts nothing itself, so a test runs and stops it as the command does. While nothing is due it sleeps until an event is recorded or scheduled, a delivery is blocked or the twin breaks (`Held.Changes`, closed under the mutex by whoever made the change), or until the next due time, by a timer from `internal/clock`. That also releases a scheduled event, or a [deadline](event-log.md#a-deadline), on time when nobody is asking for anything. What it does depends on real time and the App, as anything on a wall clock does: the saved log is what replays.
 - **A wait holds nothing.** `POST /_twin/webhooks/wait` (`Twin.Wait`) takes the mutex to look, and sleeps on the same `Changes` between looks. It doesn't poll.
 - **A blob is streamed a chunk at a time.** The [blob store](packages.md#the-blob-store) takes the mutex for each 256 KiB, and never while the client's end is waited for: a blob can be 10 GB.
 - **A log's, an artifact's or a release asset's download is sent without it.** `/_logs/`, `/_artifacts/` and [`/_release-assets/`](domain-releases.md#downloads) take the mutex to find what a link to [a log](actions.md#logs) or [an artifact](actions.md#artifacts) leads to, and let go before they read and send that.
@@ -340,41 +341,68 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 
 ## Control plane
 
-`/_twin` is the harness's way to read and change the twin. It isn't GitHub's API: no credentials, no GitHub error shapes. Status, events, the clock, dropped events and blobs are [every twin's](#the-engine).
+`/_twin` is the harness's way to read and change the twin. It isn't the service's API: no credentials, none of its error shapes. It has only what no reasonable call of the API can do, and one shape in every twin:
 
-| Endpoint |  |
-| --- | --- |
-| `GET /_twin/status` | `seq` (the last event recorded), `now`, `clock`, `pending` (how many events are scheduled) and `next_due` (when the first of them, or a [deadline](event-log.md#a-deadline), comes), `dropped` (count), `random_seed`, `broken` (null, or [why](#a-twin-that-is-broken)), and `refused_follow_ups` (count: more than 0 is [a fault of the twin's](#an-event-of-its-own-that-it-refuses)) |
-| `GET /_twin/events` | Every event, recorded then scheduled, as JSONL: a seed that rebuilds this twin, and [always loads](event-log.md#decisions), and goes on [where its clock was](#a-saved-log). A scheduled event that something has since made invalid has `"may_drop":true`. A [broken](#a-twin-that-is-broken) twin gives its events as they were before what broke it |
-| `POST /_twin/events` | Append JSONL events (blank lines skipped). A line is a saved-log line with `at` optional, so the clock stamps it, and `seq`, `may_drop` and `refused` absent, and none is [where a clock stood](#a-saved-log). Each goes through `Log.Append`, so a future `at` is scheduled: it is refused only for what is wrong with itself, not for another scheduled event |
-| `GET /_twin/clock` | `{"now", "mode", "step_seconds"}` |
-| `POST /_twin/clock` | `{"set": "<RFC 3339>"}` or `{"advance": "<duration>"}`, whole seconds, up to the year 9999; releases what became due and returns it in `dropped` if any were refused |
-| `GET /_twin/dropped` | `dropped`: scheduled events refused when their time came, with the reason. `refused_follow_ups`: [events the twin made itself and refused](#an-event-of-its-own-that-it-refuses), each with why, and `after`, the last event before it |
-| `GET /_twin/faults` | The [fault rules](faults.md) in force, oldest first, with how many calls, or webhook deliveries, each matched and faulted |
-| `POST /_twin/faults` | Script a fault rule: a `fault_scripted` event, appended and answered as `POST /_twin/events` does |
-| `DELETE /_twin/faults` | Clear the rules: a `faults_cleared` event |
-| `GET /_twin/consistency` | The [consistency settings](consistency.md) in force: `updated_at_delay`, `mergeable_delay`, `mergeable_push_delay`, `push_visibility_delay`, `search_delay`, `issue_lists_exclude_pulls`, `anonymous_cache`, `webhook_delay`, `workflow_run_delay`, `events_delay`, `repo_setup_delay` |
-| `PUT /_twin/consistency` | Change some of them (`at` optional): a `consistency_set` event, appended and answered as `POST /_twin/events` does |
-| `GET /_twin/actions` | Whether the twin [starts workflow runs](actions.md#the-switch) by itself (`start_runs`), the `repositories` the harness said something else of, and `not_started`: the [runs it couldn't start](actions.md#a-run-that-isnt-started), each with its event, file, commit, who refuses it, the `reasons`, and the `checks` it would have; and the `standing_dismissals`, each with how many runs it `dismissed`. [Answers about checks say so too](checks.md#a-check-that-is-missing) |
-| `PUT /_twin/actions` | Turn that off or on: `{"start_runs": false}`, with a `repo` for one alone (`at` optional): a `workflow_runs_set` event, appended and answered as `POST /_twin/events` does |
-| `POST /_twin/actions/dismiss` | Forget [runs that weren't started](actions.md#a-run-that-isnt-started): `{"repo"}`, with a `seq`, a `path` or a `reason` for some, and `"standing": true` for those to come too: a `workflow_runs_dismissed` event. 422 if there is none |
-| `GET /_twin/limits` | GitHub's limits the harness may set: `invitation_rate_limit` (null, GitHub's 50 or 500 by organisation, until it is set) and `invitation_lifetime` in seconds (default 604800, 0 for never) ([rate limits](rate-limits.md#invitations)) |
-| `PUT /_twin/limits` | Change one or both (`at` optional): an `invitation_limits_set` event, appended and answered as `POST /_twin/events` does |
-| `GET /_twin/webhooks` | The deliveries webhooks are owed, Apps', repositories' own and organisations' own, each with its request, or why the twin can't make it, and what the consumer answered. All, or a page of them: `after`, `limit`, `state`, `bodies=false` ([webhooks](webhooks.md#driving-it)) |
-| `POST /_twin/webhooks/deliver` | Send what is due, one by one, until nothing is: `{"max", "from_sequence"}`, both optional. Answers what was sent and whether all is `settled`; 409 on a wall clock or while another runs, 503 if it was cut short ([webhooks](webhooks.md#driving-it)) |
-| `POST /_twin/webhooks/wait` | Answer once every delivery is settled, or an event of a type has come: `{"settled": true}` or `{"until": {"type", "after"}}`, with `timeout` in real seconds. 408 if it passes, 409 if a blocked delivery means it never settles ([webhooks](webhooks.md#driving-it)) |
-| `POST /_twin/actions/token` | Give a job of a workflow run that is in progress its `GITHUB_TOKEN`: `{"job": <ID>}`, and `token` for a string of your own. 201 with `token`, `expires_at`, `permissions`, `repository` and `job`; 422 for a job that isn't running or has one ([job tokens](actions.md#job-tokens)) |
-| `GET /_twin/actions/job?job=<ID>` | A job of a workflow run as GitHub hands it to a runner: its workflow file, and the contexts `github`, `inputs`, `vars`, `secrets`, `needs`, `matrix` and `strategy` with what the twin doesn't know of them named: [handing a job to a runner](actions.md#handing-a-job-to-a-runner). It reads, and appends nothing. 422 for a job that isn't there, and for one of a run that the twin didn't start from a file |
-| `GET /_twin/actions/artifacts?job=<ID>` | What the jobs of the job's workflow run have left, the newest first, each with a link to its archive: [artifacts](actions.md#artifacts). It reads, and appends nothing. 422 for a job that isn't there |
-| `POST /_twin/actions/artifacts` | Have a job that is in progress leave an artifact: `?job=<ID>&name=<name>`, and `retention_days`, with the zip as the body, 32 MB at most. 201 with `id`, `name`, `digest`, `size_in_bytes`, `expires_at`, `repository` and `job`; 422 for what [can't be one](actions.md#artifacts) |
+- **Settings** are read with `GET` and changed with `PUT`. What a `PUT` leaves out stays as it is.
+- **Rules** are listed with `GET`, added to with `POST` and cleared with `DELETE`.
+- **Whatever changes something answers as a `GET` of the same path then would.** A body's unknown field is a 400.
+- **What a twin has nothing of isn't there**: a 404 that says so.
 
-`POST /_twin/events` is atomic: every line is decoded and the whole batch is rehearsed on a rehearsal log (`Log.AppendBatch`: the recorded events on domains of its own, a copy of the schedule and of the clock), and if any line is bad nothing is appended, the clock doesn't move, and the answer is `{"message", "line", "appended": []}` naming the first bad line (1-based, blank lines counted). Blank lines, including a trailing newline and CRLF, are skipped in POST bodies and in seed files, as JSONL tools leave them. Statuses: 400 for a line or body that can't be understood (JSON, unknown fields, a `seq`) and a bad duration or time (one past the year 9999 too), 422 for an event the log refuses (reference, rule, duplicate, timestamp order), 409 for a clock that can't move that way (backwards, a wall clock), 413 over 32 MiB, 500 for a twin fault.
+| Endpoint | In |  |
+| --- | --- | --- |
+| `GET status` | all | [How the twin stands](#status) |
+| `GET`, `POST clock` | all | [The clock](#the-clock) |
+| `POST events` | all | Do writes, a line of JSON each, until [413](../tasks/ready/413-no-more-events.md): all of them or none. `at` is optional and moves the clock there first, and there is no `seq`. The answer names the first bad line |
+| `GET`, `PUT rate-limits` | GitHub, Buildkite | `{"enabled": false}`: from then on no request spends anything and none is refused for it, and every budget reads full. Turned on again they are full, so off and on is the reset. On by default |
+| `GET`, `POST`, `DELETE runners` | GitHub, Buildkite | [Who runs a job, and how it ends](runners.md) |
+| `GET webhooks`, `POST webhooks/deliver`, `POST webhooks/wait` | GitHub, Buildkite | [The deliveries owed](webhooks.md#driving-it) |
+| `GET`, `POST`, `DELETE faults` | GitHub | [Scripted failures](faults.md) of requests and of webhook deliveries |
+| `GET`, `PUT consistency` | GitHub | [What is shown late](consistency.md) |
+| `GET`, `PUT actions` | GitHub | Whether the twin [starts workflow runs](actions.md#the-switch) by itself (`start_runs`, with a `repo` for one alone), and the [runs it couldn't start](actions.md#a-run-that-isnt-started). [Answers about checks say so too](checks.md#a-check-that-is-missing) |
+| `POST actions/dismiss` | GitHub | Forget [those](actions.md#a-run-that-isnt-started): `{"repo"}`, with a `seq`, a `path` or a `reason` for some, and `"standing": true` for those to come too. 422 if there is none |
+| `GET`, `PUT limits` | GitHub | [Limits on invitations](rate-limits.md#invitations): `invitation_rate_limit` (null, GitHub's 50 or 500 by organisation, until it is set) and `invitation_lifetime` in seconds (default 604800, 0 for never) |
+| `POST actions/token` | GitHub | Give a job that is in progress its `GITHUB_TOKEN`: `{"job": <ID>}`, and `token` for a string of your own. 201 with `token`, `expires_at`, `permissions`, `repository` and `job`; 422 for a job that isn't running or has one ([job tokens](actions.md#job-tokens)) |
+| `GET actions/job?job=<ID>` | GitHub | A job as GitHub hands it to a runner: its workflow file, and the contexts `github`, `inputs`, `vars`, `secrets`, `needs`, `matrix` and `strategy`, with what the twin doesn't know of them named ([handing a job to a runner](actions.md#handing-a-job-to-a-runner)). 422 for a job that isn't there, or of a run that the twin didn't start from a file |
+| `GET actions/artifacts?job=<ID>` | GitHub | What the jobs of the job's run have left, the newest first, each with a link to its archive ([artifacts](actions.md#artifacts)) |
+| `POST actions/artifacts` | GitHub | Have a job that is in progress leave an artifact: `?job=<ID>&name=<name>`, and `retention_days`, with the zip as the body. 201 with `id`, `name`, `digest`, `size_in_bytes`, `expires_at`, `repository` and `job`; 422 for what [can't be one](actions.md#artifacts) |
+
+Each is behind `/_twin/`. A refusal is `{"message"}`: 400 for a body that can't be understood, 409 for a clock that would go back, 413 over 32 MiB, 422 for a write that the twin's own rules refuse, 500 for a fault of the twin's.
+
+### Status
+
+```json
+{
+  "version": "v0.0.11",
+  "seq": 316,
+  "clock": { "now": "2026-01-01T00:01:00Z", "running": false, "step_seconds": 1 },
+  "next_due": "2026-01-01T06:00:00Z",
+  "webhooks_waiting": 2,
+  "refused_follow_ups": 0
+}
+```
+
+- **`seq`** is the number of the last write, so whoever polls sees whether there was one.
+- **`next_due`** is when time alone brings something on next (a job that expires, a schedule), or null. Move the clock there and it has happened.
+- **`webhooks_waiting`** is how many deliveries keep [`wait`](webhooks.md#driving-it) from answering. npm's twin has none.
+- **`refused_follow_ups`** is a fault of the twin's if it isn't 0 ([below](#an-event-of-its-own-that-it-refuses)).
+
+### The clock
+
+```sh
+curl localhost:8080/_twin/clock -d '{"advance": "720h"}'                  # by a duration
+curl localhost:8080/_twin/clock -d '{"set": "2026-02-01T00:00:00Z"}'      # to a time
+curl localhost:8080/_twin/clock -d '{"run": true}'                        # let it run from here
+```
+
+- **It only moves forward**, in whole seconds, up to the year 9999. What falls due on the way happens at its own second.
+- **A simulated clock** stands still but for what these say and `step_seconds` for each write. **One that runs** goes on at the speed of real time from wherever it was, and steps for no write; the twin then sends webhooks by itself. So tell a history on a simulated clock, and let it run.
+- **Nothing stops one that runs**, and `advance` and `set` move it as they do the other.
 
 ## When the twin is at fault
 
 ### An event of its own that it refuses
 
-The twin makes events itself: a workflow's jobs, a merge that was waiting, a timeout, what a runner rule does. If it then refuses one, it drops that and goes on ([how](event-log.md#one-that-is-refused)). `refused_follow_ups` in `GET /_twin/status` is then more than 0, and something didn't happen that should have: a job that isn't over, say. Assert that it is 0 at the end of a test, and report one that isn't, with the event and its reason from `GET /_twin/dropped`. The world is otherwise sound, and saves and loads as it is.
+The twin makes events itself: a workflow's jobs, a merge that was waiting, a timeout, what a runner rule does. If it then refuses one, it drops that and goes on ([how](event-log.md#one-that-is-refused)). `refused_follow_ups` in `GET /_twin/status` is then more than 0, and something didn't happen that should have: a job that isn't over, say. Assert that it is 0 at the end of a test, and report one that isn't, with what the twin's log says of it. The world is otherwise sound, and saves and loads as it is.
 
 ### A twin that is broken
 
@@ -390,7 +418,7 @@ github-twin --seed-file saved.jsonl
 - **A panic**: the message has what it was and where in the code. One of a handler's own, outside the log, ends its request and nothing else.
 - **A write broke it**: the world is as it was before that write. Don't send it again.
 - **A scheduled event did**: it is the line whose `seq` is one more than the one that `status` shows. It breaks the next twin too, so take the line out, and the `seq` of those after it, which is optional.
-- **Something the twin does by itself did**: the message names it and the event it came after. It happens again as that line is loaded. Take out the end of the log from that event on, or, for what time brings on, start the clock before it (`-clock manual --clock-start`) and change what calls for it: end the job that would time out.
+- **Something the twin does by itself did**: the message names it and the event it came after. It happens again as that line is loaded. Take out the end of the log from that event on, or, for what time brings on, start the clock before it (`--clock-start`, with `--clock-step 0`) and change what calls for it: end the job that would time out.
 
 Please report it with the log.
 

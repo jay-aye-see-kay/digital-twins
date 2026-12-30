@@ -7,7 +7,7 @@ The twin is consistent by default and inconsistent on request ([AGENTS.md](../AG
 ## Setting them
 
 ```sh
-curl -X POST localhost:8080/_twin/consistency -d '{"updated_at_delay": 10, "mergeable_delay": 3, "mergeable_push_delay": 1, "push_visibility_delay": 2, "search_delay": 5}'
+curl -X PUT localhost:8080/_twin/consistency -d '{"updated_at_delay": 10, "mergeable_delay": 3, "mergeable_push_delay": 1, "push_visibility_delay": 2, "search_delay": 5}'
 curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_delay":3,"mergeable_push_delay":1,"push_visibility_delay":2,"search_delay":5,"issue_lists_exclude_pulls":false,"anonymous_cache":0,"webhook_delay":0,"events_delay":0,"repo_setup_delay":2,"workflow_run_delay":0}
 ```
 
@@ -25,13 +25,13 @@ curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_dela
 | `workflow_run_delay` | the runs of workflow files take to come after a push, or whatever else starts them, with their checks: until then there are none ([below](#workflow-runs)) | That there are seconds without a check on a new head: from memory, not captured, nor how many |
 | `issue_lists_exclude_pulls` (a boolean) | leaves pull requests out of REST's four issue lists ([below](#issue-lists-and-pull-requests)) | GitHub never does: its lists always have them (every recording) |
 
-`POST` appends a `consistency_set` event and answers as `POST /_twin/events` does. A field left out keeps its value, `at` schedules the change, and the delays run from 0 to 3600 seconds, `events_delay` to 21600. `GET` answers the settings in force at the clock's now. Only the harness (`twin`) may cause the event, so a seed line works too: `{"actor":"twin","type":"consistency_set","payload":{"updated_at_delay":10}}`. A story sets them with `w.Delays(consistdomain.Settings{...})`, and `repo_setup_delay` with `w.SetupDelay(seconds)`.
+A field that a `PUT` leaves out keeps its value, and the delays run from 0 to 3600 seconds, `events_delay` to 21600. Either answers the settings in force. Only the harness (`twin`) may cause the event, so a seed line works too: `{"actor":"twin","type":"consistency_set","payload":{"updated_at_delay":10}}`. A story sets them with `w.Delays(consistdomain.Settings{...})`, and `repo_setup_delay` with `w.SetupDelay(seconds)`.
 
 ## How they behave
 
 **The delay is fixed in the tick.** A system reads the settings when it applies the event it delays, and writes down when the value becomes readable. Changing a setting later doesn't move a value that is already waiting, and a rebuild from the log gives the same projection (`TestDelaysAreFixedWhenTheEventHappens`).
 
-**Hiding is a visibility rule, not a background job.** Nothing runs when a delay ends. Each read is made at the clock's now (`projection.ReadNow`), and it compares now with the time the tick wrote down ([projection](projection.md#reads-see-only-what-is-visible)). So a manual clock moved past the delay shows the value with no event in between, and a wall clock shows it on time.
+**Hiding is a visibility rule, not a background job.** Nothing runs when a delay ends. Each read is made at the clock's now (`projection.ReadNow`), and it compares now with the time the tick wrote down ([projection](projection.md#reads-see-only-what-is-visible)). So a clock moved past the delay shows the value with no event in between, and a wall clock shows it on time.
 
 **No read shows a time to come.** A tick that dates something later than its event keeps that time in a column of its own, and a read takes it once the clock reaches it; before, the value has the event's time. An edit in between moves the event's side only, so `updatedAt` never goes back. Two tests hold every feature to it, over the base world, every story and the lab: `TestNoStoredTimeIsLater` (`prproj/shards/worlds`) fails on any column that holds a time after its event and isn't listed there with why no read shows it, and `TestNoReadIsLater` (`internal/world`) reads both APIs after each event. An expiry or a due date is a time to come and says so. Two things break the rule, both of [a repository's set-up](#repository-set-up): the initial commit's date and the creation's own answer.
 

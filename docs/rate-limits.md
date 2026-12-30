@@ -2,7 +2,7 @@
 
 > How the twin spends and reports GitHub's rate-limit budgets on REST and GraphQL, what a GraphQL query costs, the node limit, and REST's ETags, `Last-Modified` and 304s, with the evidence from `captures/20261201T083900Z-limits`.
 
-Budgets are rows that requests use up, like the [fault](faults.md) counters: the table `budgets` (`internal/ratelimit`), changed only while the server holds the twin, in serialised request order, and by no write. A budget nobody has spent from is full. Time is the simulated clock, so a test moves a window to its reset by moving the clock.
+Budgets are rows that requests use up, like the [fault](faults.md) counters: the table `budgets` (`internal/ratelimit`), changed only while the server holds the twin, in serialised request order, and by no write. A budget nobody has spent from is full. Time is the simulated clock, so a test moves a window to its reset by moving the clock. [`/_twin/rate-limits`](server.md#control-plane) turns all of it off: no request spends anything then, every budget reads full, and a [fault rule](faults.md) still says that one has run out. On again, every budget is full.
 
 ```mermaid
 flowchart LR
@@ -93,5 +93,5 @@ The normaliser keys ETags by their tag (`{{etag:3:weak}}`). A recorded `If-None-
 
 - An installation's budget scaling with repositories and users, and any App capture ([backlog](../tasks/backlog/app-rate-limits.md)).
 - Code search and the other resources' spending: the twin serves none of their operations.
-- Budget overrides from the command line or `/_twin`: only `twin.Config` sets them so far ([backlog](../tasks/backlog/app-rate-limits.md)).
+- Budgets of another size, from the command line or `/_twin`: only `twin.Config` sets them ([backlog](../tasks/backlog/app-rate-limits.md)).
 - Secondary rate limits from real load: they come only from [scripted faults](faults.md).
