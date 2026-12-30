@@ -165,7 +165,13 @@ type callingToy struct {
 
 func newCallingToy(t *testing.T, clk *clock.Clock, base string) *callingToy {
 	t.Helper()
-	state, err := engine.NewState(nil, doorbells(), projection.Module{Name: "phones", Payloads: []eventlog.Payload{phoned{}}}, outbox.Module())
+	return callingToyOf(t, nil, clk, base)
+}
+
+// callingToyOf is one that goes on from an image, with a clock or, if that is nil, the image's.
+func callingToyOf(t *testing.T, from *projection.Image, clk *clock.Clock, base string) *callingToy {
+	t.Helper()
+	state, err := engine.NewState(from, doorbells(), projection.Module{Name: "phones", Payloads: []eventlog.Payload{phoned{}}}, outbox.Module())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,6 +249,30 @@ const (
 	ringFront = `{"actor":"visitor","type":"bell_rung","payload":{"door":"front"}}`
 	openFront = `{"actor":"owner","type":"bell_answered","payload":{"door":"front"}}`
 )
+
+// TestWhatFallsDueInBetween: what a clock that runs passes between a dump and what goes on from
+// it owes its calls like any other. It isn't past, as what a seed brings on is.
+func TestWhatFallsDueInBetween(t *testing.T) {
+	t.Parallel()
+	first := newCallingToy(t, manualAt(t, start()), "http://127.0.0.1:1")
+	first.did(t, "owner", doorAdded{Door: "front"})
+	first.did(t, "visitor", bellRung{Door: "front"})
+	// Which is a dump whose clock ran on for longer than nobody answers.
+	if err := first.state.Atomically(func(tx projection.Tx) error {
+		tx.Exec(`UPDATE clock SET now = ?`, projection.FormatTime(start().Add(2*patience)))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	img, err := first.state.Image(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls, err := callingToyOf(t, img, nil, "http://127.0.0.1:1").box.Read()
+	if err != nil || len(calls) != 2 || calls[1].State != outbox.Withheld {
+		t.Errorf("%+v, %v", calls, err)
+	}
+}
 
 // TestToyOutbox: a twin with rules of its own owes calls with its own signature or
 // credential, records what came of each as a write of its own, and follows a failure with
