@@ -135,9 +135,10 @@ func applyPREdited(ctx context.Context, tx projection.Tx, ev eventlog.Event, p p
 	if p.Body != nil {
 		body = null(*p.Body)
 	}
-	// A new base is a new base_sha (believed): pull_git takes the base's tip.
+	// A new base is a new base_sha (believed): pull_git takes the base's tip. A closed pull request
+	// keeps the commits it was closed with.
 	if err := execOne(ctx, tx, `UPDATE pulls SET base_branch = COALESCE(?, base_branch),
-			base_sha = CASE WHEN ? IS NULL THEN base_sha END WHERE id = ?`, base, base, id); err != nil {
+			base_sha = CASE WHEN ? IS NULL OR NOT `+pullIsOpen+` THEN base_sha END WHERE id = ?`, base, base, id); err != nil {
 		return err
 	}
 	if err := editIssue(ctx, tx, ev, pullOfIssue, id, title, p.Body != nil, body); err != nil {
