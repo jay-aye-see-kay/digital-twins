@@ -18,6 +18,8 @@ The pattern is [396](396-github-thin-path.md)'s, and [395's list](../done/395-re
 - What it kept in the Go maps, deleted, with the callbacks between domains (`On…`, `Know…`) that it no longer needs.
 - A handler that works out again what the check decides may ask the check's own function instead, where that is less code.
 
+- `container` `TestManifestsRefused` is yours, whatever [395's list](../done/395-red-tests.md) says: since 407 a refused manifest leaves no blob, and only the check is missing.
+
 ## Out of scope
 
 - Another area's writes: where a check needs one's facts, read its rows.
