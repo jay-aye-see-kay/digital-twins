@@ -99,8 +99,8 @@ func (p ActionsSettingsChanged) apply(d *Domain, _ eventlog.Event) {
 
 // RetentionOf is for how many days a repository keeps artifacts and logs, and the most it may:
 // its own choice, else its organisation's, 0 for none, else 90, and never more than its
-// organisation's or than its visibility allows. That an organisation's choice is the most its repositories
-// may keep, and what they keep until they choose, is believed: the page says only that a
+// organisation's or than its visibility allows. That an organisation's choice is the most its
+// repositories may keep, and what they keep until they choose, is believed: the page says only that a
 // repository's period can be configured, and D that a repository reads its
 // maximum_allowed_days.
 func RetentionOf(own, held int, public bool) (days, most int) {
