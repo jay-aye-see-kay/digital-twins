@@ -201,9 +201,9 @@ func TestCheckRunImplicitSuite(t *testing.T) {
 	a := api.App("ci").CheckRun(sha, "build").Queues()
 	b := api.App("ci").CheckRun(sha, "lint").Queues()
 	c := api.App("other").CheckRun(sha, "build").Queues()
-	d := domainOf(t, w)
-	info := func(id int64) prdomain.CheckRunInfo {
-		i, ok := d.CheckRun("acme/api", id)
+	d := rowsOf(t, w)
+	info := func(id int64) checkRow {
+		i, ok := d.CheckRun(id)
 		if !ok {
 			t.Fatalf("run %d unknown", id)
 		}
