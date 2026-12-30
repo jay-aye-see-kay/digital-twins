@@ -17,8 +17,8 @@ func issueLifecycleFeature() feature {
 	return feature{
 		Name: "issue reason and type",
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeIssueReasonChanged: projection.Unchecked(applyIssueReasonChanged),
-			prdomain.TypeIssueTypeChanged:   projection.Unchecked(applyIssueTypeChanged),
+			prdomain.TypeIssueReasonChanged: projection.Checked(checkIssueReasonChanged, applyIssueReasonChanged),
+			prdomain.TypeIssueTypeChanged:   projection.Checked(checkIssueTypeChanged, applyIssueTypeChanged),
 		},
 		Bumps: issueLifecycleBumpRules(),
 	}
@@ -58,7 +58,7 @@ func applyIssueTypeChanged(ctx context.Context, tx projection.Tx, _ eventlog.Eve
 }
 
 // setIssueType gives the issue its repository owner's type of that name, in
-// any case: orgproj's issue_types row (the domain checked it is there).
+// any case: orgproj's issue_types row (issueTypeIn).
 func setIssueType(ctx context.Context, tx projection.Tx, id int64, name string) error {
 	return execOne(ctx, tx, `UPDATE issues SET type_id = (SELECT t.id FROM issue_types t JOIN repos r ON r.owner_id = t.org_id
 		WHERE r.id = issues.repo_id AND t.name_key = ?) WHERE id = ?`, key(name), id)

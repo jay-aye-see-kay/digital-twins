@@ -147,17 +147,17 @@ func TestEffectiveRules(t *testing.T) {
 	step("retargeted", "main, "+required+", ungated", "main=main")
 }
 
-// Everything a rule can say is stored, those settings the domain refuses
-// until their effect is built included: whoever builds one finds it here.
+// Everything a rule can say is stored.
 func TestWholeRuleIsStored(t *testing.T) {
 	t.Parallel()
 	w := story.New(prtest.Start(), story.WithStep(time.Second))
 	w.User("alice")
 	w.User("bob")
 	acme := w.Org("acme", "alice")
-	acme.App("mender", "Mender")
-	acme.Repo("api").AutoInit()
+	acme.App("mender", "Mender").Install(map[string]string{"contents": "write"})
+	acme.Repo("api").AutoInit().Collaborator("bob", orgdomain.Write)
 	w.Do("alice", orgdomain.TeamCreated{Org: "acme", Name: "Crew"})
+	w.Do("alice", orgdomain.TeamRepoAdded{Org: "acme", Team: "crew", Repo: "acme/api", Permission: orgdomain.Write})
 	events, err := w.Events()
 	if err != nil {
 		t.Fatal(err)

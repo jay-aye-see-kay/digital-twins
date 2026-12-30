@@ -30,12 +30,11 @@ func rulesetWorld() *story.World {
 	acme.App("mender", "Mender").Install(map[string]string{"contents": "write"})
 	acme.Repo("api").AutoInit().Collaborator("bob", orgdomain.Write)
 	w.Do("alice", orgdomain.TeamCreated{Org: "acme", Name: "Crew", Privacy: orgdomain.TeamClosed})
+	w.Do("alice", orgdomain.TeamRepoAdded{Org: "acme", Team: "crew", Repo: "acme/api", Permission: orgdomain.Write})
 	return w
 }
 
-// Everything a ruleset can say is stored and read back, its rules included,
-// which the domain refuses until their effect is built: whoever builds one finds
-// it here.
+// Everything a ruleset can say is stored and read back.
 func TestWholeRulesetIsStored(t *testing.T) { //nolint:funlen // everything a ruleset can say
 	t.Parallel()
 	w := rulesetWorld()
@@ -45,7 +44,7 @@ func TestWholeRulesetIsStored(t *testing.T) { //nolint:funlen // everything a ru
 	}
 	yes, no := true, false
 	whole := prdomain.Ruleset{
-		Name: "whole", Target: prdomain.TargetBranch, Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefAll},
+		Name: "whole", Target: prdomain.TargetBranch, Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefDefaultBranch},
 		Rules: prdomain.RulesetRules{
 			PullRequest: &prdomain.PullRequestRule{
 				Reviews: prdomain.ReviewRule{

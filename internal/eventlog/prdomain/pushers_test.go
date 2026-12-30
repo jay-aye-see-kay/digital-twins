@@ -317,8 +317,8 @@ func TestBlockCreationsNeedsARestriction(t *testing.T) {
 		{prdomain.ProtectionRule{BlockCreations: true}, false},
 	} {
 		w.Do("alice", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: step.rule})
-		info, ok := domainOf(t, w).EffectiveRule("acme/api", "main")
-		if !ok || info.Rule.BlockCreations != step.want || (info.Rule.Pushers != nil) != (step.rule.Pushers != nil) {
+		info := readsOf(t, replayed(t, w)).layers("main")[0]
+		if info.Rule.BlockCreations != step.want || (info.Rule.Pushers != nil) != (step.rule.Pushers != nil) {
 			t.Errorf("%+v is kept as %+v", step.rule, info.Rule)
 		}
 	}

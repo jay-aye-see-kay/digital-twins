@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -135,30 +136,29 @@ func (w fileWrite) push(caller gitmodel.Identity) CommitsPushed {
 	}}}
 }
 
-func (p FileCommitted) check(d *Domain, ev eventlog.Event) error {
+// Fits refuses the write where its message, its path, its people, its branch or its SHA isn't one
+// that GitHub takes, in a repository with this store, as it is at the time.
+func (p FileCommitted) Fits(store *gitmodel.Store, repo orgdomain.RepoInfo, at time.Time) error {
 	if _, err := base64.StdEncoding.DecodeString(p.ContentBase64); err != nil {
 		return fmt.Errorf("%w: content_base64: %w", eventlog.ErrInvalid, err)
 	}
-	return d.checkFileWrite(ev, p.write())
+	return p.write().fits(store, repo, at)
 }
 
-func (p FileDeleted) check(d *Domain, ev eventlog.Event) error {
-	return d.checkFileWrite(ev, p.write())
+// Fits is FileCommitted's for a delete.
+func (p FileDeleted) Fits(store *gitmodel.Store, repo orgdomain.RepoInfo, at time.Time) error {
+	return p.write().fits(store, repo, at)
 }
 
 func (p FileCommitted) apply(d *Domain, ev eventlog.Event) { d.applyFileWrite(ev, p.write()) }
 
 func (p FileDeleted) apply(d *Domain, ev eventlog.Event) { d.applyFileWrite(ev, p.write()) }
 
-// checkFileWrite checks a contents write in GitHub's order as far as the
-// captures show it: the caller's access, the message, the branch, the SHA
-// against the file, then the branch's rule, which GitHub asks when it moves
-// the branch to the commit (believed: git-rest 259 has nothing else wrong).
-func (d *Domain) checkFileWrite(ev eventlog.Event, w fileWrite) error {
-	a, err := d.repoAccess(ev, w.repo, orgdomain.Write)
-	if err != nil {
-		return err
-	}
+// fits asks in GitHub's order as far as the captures show it: after the caller's
+// access, the message, the branch, and the SHA against the file. The branch's rule
+// is last, which GitHub asks when it moves the branch to the commit (believed:
+// git-rest 259 has nothing else wrong).
+func (w fileWrite) fits(store *gitmodel.Store, repo orgdomain.RepoInfo, at time.Time) error {
 	if strings.TrimSpace(w.message) == "" {
 		return fmt.Errorf("%w: a contents write with no message", eventlog.ErrInvalid)
 	}
@@ -170,10 +170,9 @@ func (d *Domain) checkFileWrite(ev eventlog.Event, w fileWrite) error {
 			return fmt.Errorf("%w: %w: an author or committer without a name and an email", eventlog.ErrInvalid, ErrContentsUnmodelled)
 		}
 	}
-	store := d.git(a.rs)
 	tip, ok := store.Tip(w.branch)
 	switch {
-	case !ok && store.Empty() && !w.deleting && w.branch == a.info.DefaultBranch:
+	case !ok && store.Empty() && !w.deleting && w.branch == repo.DefaultBranch:
 		// The first commit of an empty repository (captured: new-repos 55).
 	case !ok && store.Empty():
 		return fmt.Errorf("%w: %w: %s is empty", eventlog.ErrInvalid, ErrContentsUnmodelled, w.repo)
@@ -183,17 +182,12 @@ func (d *Domain) checkFileWrite(ev eventlog.Event, w fileWrite) error {
 	if err := fileSHA(tip, w); err != nil {
 		return err
 	}
-	if ev.At.Before(a.info.SetUpAt) {
-		// As for a push (CommitsPushed.check): nothing is written before
-		// GitHub has set the repository up.
-		return NotSetUp("a contents write to", w.repo, ev.At, a.info)
+	if at.Before(repo.SetUpAt) {
+		// As for a push (CheckPushTime): nothing is written before GitHub has set
+		// the repository up.
+		return NotSetUp("a contents write to", w.repo, at, repo)
 	}
-	id, ok := d.org.AccountID(ev.Actor)
-	if !ok {
-		return fmt.Errorf("%w: %q has no account to commit as", eventlog.ErrNotAllowed, ev.Actor)
-	}
-	p := w.push(ActorIdentity(ev.Actor, id))
-	return d.checkPush(ev, a, p, id)
+	return nil
 }
 
 // fileSHA checks the SHA a write names against the file at the branch's tip
@@ -293,15 +287,11 @@ func (p BranchCommitted) Push(caller gitmodel.Identity) CommitsPushed {
 	}}}
 }
 
-func (p BranchCommitted) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Write)
-	if err != nil {
-		return err
-	}
+// Fits is FileCommitted's.
+func (p BranchCommitted) Fits(store *gitmodel.Store, _ orgdomain.RepoInfo, _ time.Time) error {
 	if strings.TrimSpace(p.Headline) == "" {
 		return fmt.Errorf("%w: %w: a commit with no headline", eventlog.ErrInvalid, ErrContentsUnmodelled)
 	}
-	store := d.git(a.rs)
 	tip, ok := store.Tip(p.Branch)
 	if !ok {
 		return fmt.Errorf("%w: %w: branch %q in %s", eventlog.ErrReference, ErrBranchMissing, p.Branch, p.Repo)
@@ -323,11 +313,7 @@ func (p BranchCommitted) check(d *Domain, ev eventlog.Event) error {
 			return err
 		}
 	}
-	id, ok := d.org.AccountID(ev.Actor)
-	if !ok {
-		return fmt.Errorf("%w: %q has no account to commit as", eventlog.ErrNotAllowed, ev.Actor)
-	}
-	return d.checkPush(ev, a, p.Push(ActorIdentity(ev.Actor, id)), id)
+	return nil
 }
 
 // checkChangedPath refuses a path GitHub's answer to isn't known: one
@@ -352,15 +338,4 @@ func checkChangedPath(tip *gitmodel.Commit, path string, deleting bool, seen map
 func (p BranchCommitted) apply(d *Domain, ev eventlog.Event) {
 	id, _ := d.org.AccountID(ev.Actor)
 	p.Push(ActorIdentity(ev.Actor, id)).apply(d, ev)
-}
-
-// checkPush checks that a push of commits, by the account with the ID, can be
-// made on its branch, then that the branch's rule lets it.
-func (d *Domain) checkPush(ev eventlog.Event, a access, p CommitsPushed, id int64) error {
-	store := d.git(a.rs)
-	tip, made, err := p.Lands(store.Clone(), ActorIdentity(ev.Actor, id), ev.At)
-	if err != nil {
-		return err
-	}
-	return d.checkMove(ev, a, store, p.Branch, tip, made...)
 }

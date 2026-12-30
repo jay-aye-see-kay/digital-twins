@@ -5,7 +5,7 @@ import "github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 // Standing is what the issue write rules conclude about a viewer on an
 // issue (card 101): GraphQL's Issue.viewerCan* fields and
 // viewerCannotUpdateReasons read it, and the causes' checks are the same
-// rules (authorOrWrite, authorOrTriage and canComment call it), so a flag
+// rules (prproj's authorOrWrite, changedIssueIn and canComment call it), so a flag
 // never says yes to a write the domain would refuse. Each method is the
 // permission its cause needs, believed from GitHub's docs where no capture
 // shows a refusal (docs/domain-issues.md#what-the-viewer-can-do).

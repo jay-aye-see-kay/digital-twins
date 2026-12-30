@@ -140,55 +140,10 @@ func (p AutoMergeEnabled) apply(d *Domain, ev eventlog.Event) {
 
 func (AutoMergeDisabled) apply(*Domain, eventlog.Event) {} // autoMergeEnded
 
-// 405: a landing's checks ask prproj's undeletableHead, and this goes.
-//
-// undeletableHead says why merging the pull request couldn't delete its head branch
-// as the repository asks, "" where it could or doesn't have to: a rule keeps it, or
-// another open pull request needs it.
-func (d *Domain) undeletableHead(ev eventlog.Event, a access, pr *pull) string {
-	if !d.deletesHead(a.info, pr) {
-		return ""
-	}
-	const where = "where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch "
-	if err := d.refuseChange(ev, a, pr.head, d.layers(a.rs, pr.head), BranchChange{Kind: BranchDeletion}); err != nil {
-		return where + "a rule keeps from deletion"
-	}
-	for _, other := range d.branchPulls(a.rs.fullName, pr.head) {
-		if other != pr && other.state == Open && !other.headDeleted {
-			return where + "another open pull request also heads"
-		}
-	}
-	const based = "is the base of an open pull request that can't be retargeted onto its base (GitHub's automatic_base_change_failed)"
-	if err := d.checkRetarget(a, pr.head, pr.base); err != nil {
-		return where + based
-	}
-	// Once merged, the new base has all of this head's commits.
-	head, _ := d.liveHead(a.rs, pr)
-	for _, other := range a.rs.prs {
-		if other.state != Open || other.base != pr.head {
-			continue
-		}
-		if tip, _, ok := d.span(a.rs, other); ok && len(d.git(a.rs).Between(head.SHA, tip)) == 0 {
-			return where + based
-		}
-	}
-	return ""
-}
-
-// deletesHead says merging the pull request deletes its head branch, as
-// pullwrite.MergeDeletion does for a merge by hand.
-func (*Domain) deletesHead(info orgdomain.RepoInfo, pr *pull) bool {
-	return info.Settings.DeleteBranchOnMerge && !pr.cross() && !pr.headDeleted && pr.head != info.DefaultBranch
-}
-
 var _ eventlog.Follower = (*Domain)(nil)
 
-// Follow implements eventlog.Follower: what the merge queues do by themselves, and then the
-// deployments. The rest of it is prproj's.
+// Follow implements eventlog.Follower: the deployments' part. The rest of it is prproj's.
 func (d *Domain) Follow(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
-	if next, ok := d.followQueues(last, skip); ok {
-		return next, true
-	}
 	return d.followDeployments(last, skip)
 }
 

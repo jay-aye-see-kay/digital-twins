@@ -70,7 +70,8 @@ const (
 	OnReviewComment Subject = "review_comment"
 )
 
-func (s Subject) valid() bool {
+// Valid says whether an issue or a pull request has things of the kind.
+func (s Subject) Valid() bool {
 	return s == OnIssue || s == OnIssueComment || s == OnReview || s == OnReviewComment
 }
 
@@ -89,7 +90,8 @@ const (
 	Eyes       Content = "eyes"
 )
 
-func (c Content) valid() bool {
+// Valid says whether an issue, or anything on it, and a commit comment take the emoji.
+func (c Content) Valid() bool {
 	switch c {
 	case ThumbsUp, ThumbsDown, Laugh, Hooray, Confused, Heart, Rocket, Eyes:
 		return true
@@ -101,7 +103,8 @@ func (c Content) valid() bool {
 // lower case; empty means no reason was given.
 type LockReason string
 
-func (r LockReason) valid() bool {
+// Valid says whether a conversation can be locked for it.
+func (r LockReason) Valid() bool {
 	switch r {
 	case "", "off-topic", "too heated", "resolved", "spam":
 		return true

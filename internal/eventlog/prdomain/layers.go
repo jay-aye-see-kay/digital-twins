@@ -119,14 +119,8 @@ func (d *Domain) layersWith(rs *repoState, defaultBranch, branch string) []Layer
 	return append(out, d.rulesetLayersWith(rs, defaultBranch, gitmodel.HeadsPrefix+branch)...)
 }
 
-// rulesetLayers are the layers that rulesets make of a branch or a tag, named in
-// full: all that a tag has.
-func (d *Domain) rulesetLayers(rs *repoState, ref string) []Layer {
-	info, _ := d.org.Repo(rs.fullName)
-	return d.rulesetLayersWith(rs, info.DefaultBranch, ref)
-}
-
-// rulesetLayersWith is rulesetLayers if the repository had this default branch.
+// rulesetLayersWith are the layers that rulesets make of a branch, named in full, if the
+// repository had this default branch.
 func (d *Domain) rulesetLayersWith(rs *repoState, defaultBranch, ref string) []Layer {
 	var out []Layer
 	for _, r := range rs.rulesets {
@@ -135,16 +129,6 @@ func (d *Domain) rulesetLayersWith(rs *repoState, defaultBranch, ref string) []L
 		}
 	}
 	return out
-}
-
-// Layers are the layers of a branch of a repository, existing or not, for tests
-// that compare them with the projection's.
-func (d *Domain) Layers(repo, branch string) []Layer {
-	rs := d.current(repo)
-	if rs == nil {
-		return nil
-	}
-	return d.layers(rs, branch)
 }
 
 // Asks is what several layers ask of a merge together, the strictest of each.

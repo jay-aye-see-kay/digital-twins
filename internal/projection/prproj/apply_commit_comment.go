@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -51,10 +52,12 @@ func commitCommentFeature() feature {
 		Name:   "commit comments",
 		Tables: commitCommentTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeCommitCommentPosted:  projection.Unchecked(applyCommitCommentPosted),
-			prdomain.TypeCommitCommentEdited:  projection.Unchecked(applyCommitCommentEdited),
-			prdomain.TypeCommitCommentDeleted: projection.Unchecked(applyCommitCommentDeleted),
-			prdomain.TypeCommitCommentReactionAdded: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitCommentReactionAdded) error {
+			prdomain.TypeCommitCommentPosted:  projection.Checked(checkCommitCommentPosted, applyCommitCommentPosted),
+			prdomain.TypeCommitCommentEdited:  projection.Checked(checkCommitCommentEdited, applyCommitCommentEdited),
+			prdomain.TypeCommitCommentDeleted: projection.Checked(checkCommitCommentDeleted, applyCommitCommentDeleted),
+			prdomain.TypeCommitCommentReactionAdded: projection.Checked(func(db projection.DB, ev eventlog.Event, p prdomain.CommitCommentReactionAdded) error {
+				return checkCommitCommentReaction(db, ev, p.Repo, p.Comment, p.Content, true)
+			}, func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitCommentReactionAdded) error {
 				user, err := actorIDOf(ctx, tx, ev.Actor)
 				if err != nil {
 					return err
@@ -62,7 +65,9 @@ func commitCommentFeature() feature {
 				return execOne(ctx, tx, `INSERT INTO commit_comment_reactions (id, comment_id, user_id, content, created_at) VALUES (?, ?, ?, ?, ?)`,
 					ev.Seq, p.Comment, user, string(p.Content), ts(ev))
 			}),
-			prdomain.TypeCommitCommentReactionRemoved: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitCommentReactionRemoved) error {
+			prdomain.TypeCommitCommentReactionRemoved: projection.Checked(func(db projection.DB, ev eventlog.Event, p prdomain.CommitCommentReactionRemoved) error {
+				return checkCommitCommentReaction(db, ev, p.Repo, p.Comment, p.Content, false)
+			}, func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitCommentReactionRemoved) error {
 				user, err := actorIDOf(ctx, tx, ev.Actor)
 				if err != nil {
 					return err
@@ -87,6 +92,79 @@ func commitCommentBumpRules() map[eventlog.Type]rule {
 		prdomain.TypeCommitCommentReactionAdded:   none(projection.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own"),
 		prdomain.TypeCommitCommentReactionRemoved: none(projection.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own"),
 	}
+}
+
+func checkCommitCommentPosted(db projection.DB, ev eventlog.Event, p prdomain.CommitCommentPosted) error {
+	a, err := repoAccess(db, ev, p.Repo, orgdomain.Read)
+	switch {
+	case err != nil:
+		return err
+	case p.Body == "":
+		return errNoCommentBody
+	case !db.Has(`SELECT 1 FROM git_commits WHERE repo_id = ? AND sha = ?`, a.ID, p.SHA):
+		return fmt.Errorf("%w: commit %s in %s (a commit's full SHA)", eventlog.ErrReference, p.SHA, p.Repo)
+	}
+	return nil
+}
+
+var errNoCommentBody = fmt.Errorf("%w: a commit comment with no body", eventlog.ErrInvalid)
+
+// commitCommentAccess is repoAccess for a write to a commit comment that is
+// there: its author passes, and anyone else with at least need (believed, as
+// an issue comment's rules: an admin edits another's, write deletes it).
+func commitCommentAccess(db projection.DB, ev eventlog.Event, repo string, id int64, need orgdomain.Permission) error {
+	a, err := repoAccess(db, ev, repo, orgdomain.Read)
+	if err != nil {
+		return err
+	}
+	var author int64
+	if !db.Get(`SELECT author_id FROM commit_comments WHERE repo_id = ? AND id = ?`, []any{a.ID, id}, &author) {
+		return fmt.Errorf("%w: commit comment %d in %s", eventlog.ErrReference, id, repo)
+	}
+	if author != a.By.ID && !a.Role.AtLeast(need) {
+		return fmt.Errorf("%w: %q didn't write commit comment %d and has less than %s", eventlog.ErrNotAllowed, ev.Actor, id, need)
+	}
+	return nil
+}
+
+func checkCommitCommentEdited(db projection.DB, ev eventlog.Event, p prdomain.CommitCommentEdited) error {
+	if err := commitCommentAccess(db, ev, p.Repo, p.Comment, orgdomain.Admin); err != nil {
+		return err
+	}
+	if p.Body == "" {
+		return errNoCommentBody
+	}
+	return nil
+}
+
+func checkCommitCommentDeleted(db projection.DB, ev eventlog.Event, p prdomain.CommitCommentDeleted) error {
+	return commitCommentAccess(db, ev, p.Repo, p.Comment, orgdomain.Write)
+}
+
+// checkCommitCommentReaction refuses a reaction to a commit comment that the actor adds a second
+// time, or that they take back and never made.
+func checkCommitCommentReaction(db projection.DB, ev eventlog.Event, repo string, id int64, content prdomain.Content, adds bool) error {
+	a, err := repoAccess(db, ev, repo, orgdomain.Read)
+	switch {
+	case err != nil:
+		return err
+	case !content.Valid():
+		return errReaction(content)
+	case !db.Has(`SELECT 1 FROM commit_comments WHERE repo_id = ? AND id = ?`, a.ID, id):
+		return fmt.Errorf("%w: commit comment %d in %s", eventlog.ErrReference, id, repo)
+	}
+	return reactsOnce(ev, content, adds, db.Has(`SELECT 1 FROM commit_comment_reactions WHERE comment_id = ? AND user_id = ? AND content = ?`, id, a.By.ID, string(content)))
+}
+
+// reactsOnce refuses a reaction added by someone who has it, or taken back by someone who hasn't.
+func reactsOnce(ev eventlog.Event, content prdomain.Content, adds, has bool) error {
+	switch {
+	case adds && has:
+		return fmt.Errorf("%w: %q already reacted %s", eventlog.ErrExists, ev.Actor, content)
+	case !adds && !has:
+		return fmt.Errorf("%w: %q has no %s reaction there", eventlog.ErrReference, ev.Actor, content)
+	}
+	return nil
 }
 
 func applyCommitCommentPosted(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitCommentPosted) error {

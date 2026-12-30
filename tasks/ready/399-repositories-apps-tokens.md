@@ -15,6 +15,7 @@ The pattern is [396](../done/396-github-thin-path.md)'s, and [395's list](../don
 ## In scope
 
 - Every check, follow-up and deadline of the area over SQL, with the same refusals in the same order, folded with its change.
+- From [405](../done/405-rules-merges-queue.md#for-the-later-cards): `KnowRules`, `KnowQueues`, `KnowAutoMerges` and `strandsAutoMerge` go with the checks of settings, visibility and plan.
 - What it kept in the Go maps, deleted, with the callbacks between domains (`On…`, `Know…`) that it no longer needs.
 - A handler that works out again what the check decides may ask the check's own function instead, where that is less code.
 

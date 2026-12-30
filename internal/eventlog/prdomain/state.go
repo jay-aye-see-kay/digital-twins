@@ -67,11 +67,7 @@ type repoState struct {
 	rules []*protection
 	// rulesets are its rulesets, by ID (events_ruleset.go).
 	rulesets []*ruleset
-	// pins are the pinned issues, in the order they were pinned (card 097).
-	pins  []*issue
-	store *gitmodel.Store // built on first use
-	// commitComments are the repository's commit comments, by ID (card 354).
-	commitComments map[int64]*commitComment
+	store    *gitmodel.Store // built on first use
 	// statuses counts the commit statuses of each commit and case-folded
 	// context (statusKey), for the limit (card 139).
 	statuses map[string]int
@@ -80,9 +76,6 @@ type repoState struct {
 	latestStatus map[string]map[string]statusReport
 	// movers are who last moved each branch (heads.go).
 	movers map[string]mover
-	// writing is the write of several refs whose events are being applied, nil
-	// for none (writing.go).
-	writing *refsWrite
 	// queue are the pull requests in its merge queues, of every branch, in the
 	// order they were added (queue.go).
 	queue []*pull
@@ -99,19 +92,13 @@ type repoState struct {
 	deployments []*deployment
 	// environments are its environments, in the order they were made (card 371).
 	environments []*environment
-	// releases are its releases (events_release.go), nil until the first.
-	releases *releaseState
-	// releaseReactions are who reacted to each release with what, by the
-	// release's ID (card 356, events_release_reaction.go).
-	releaseReactions map[int64]map[commitReaction]bool
+	// releases are its releases, by ID (events_release.go), nil until the first.
+	releases map[int64]*release
 }
 
 type label struct{ name string }
 
-type milestone struct {
-	title string
-	state MilestoneState
-}
+type milestone struct{ title string }
 
 // issue is one number of a repository: a plain issue, or the issue facet of
 // a pull request (pull set). What GitHub's issue has is here, so a facet
@@ -126,34 +113,15 @@ type issue struct {
 	title  string
 	body   string
 
-	// reason and duplicateOf are a plain issue's state_reason and the
-	// number it duplicates (card 091), and typeID its issue type's ID (0
-	// for none). Read typeID through Domain.typeOf: it keeps a deleted
-	// type's ID.
-	reason      StateReason
-	duplicateOf int
-	typeID      int64
+	// reason is a plain issue's state_reason (card 091), and typeID its issue
+	// type's ID (0 for none), a deleted type's too.
+	reason StateReason
+	typeID int64
 
 	labels    map[string]bool // lowercase names
 	milestone int
 	assignees map[string]bool
 	issueCmts map[int64]*issueComment
-	// pinned is the ID of the comment pinned to the issue (card 094), 0 for
-	// none.
-	pinned int64
-
-	// Card 097: the issue's parent and sub-issues (in priority order), the
-	// issues that block it and those it blocks (in the order they were
-	// added). Only plain issues are linked.
-	// home is the repository state a plain issue is in, which tells whether
-	// the repository has since been deleted (alive).
-	home                *repoState
-	parent              *issue
-	subs                []*issue
-	blockedBy, blocking []*issue
-	// reactions are on the issue and everything on it (its comments, and a
-	// pull request's reviews and review comments).
-	reactions map[reactionKey]bool
 
 	pull *pull // nil for a plain issue
 }
@@ -162,7 +130,7 @@ func newIssue(number int, author, title, body string) *issue {
 	return &issue{
 		number: number, author: author, state: Open, title: title, body: body,
 		labels: map[string]bool{}, assignees: map[string]bool{},
-		issueCmts: map[int64]*issueComment{}, reactions: map[reactionKey]bool{},
+		issueCmts: map[int64]*issueComment{},
 	}
 }
 
@@ -212,10 +180,7 @@ type pull struct {
 	threads    map[int64]*thread
 }
 
-type issueComment struct {
-	author    string
-	minimized bool // card 094
-}
+type issueComment struct{ author string }
 
 // review is a review; a pending one (review_started, not yet submitted) has
 // no state, and only its author can see it.
@@ -241,13 +206,6 @@ type thread struct {
 	path     string
 	comments []int64
 	resolved bool
-}
-
-type reactionKey struct {
-	actor   string
-	subject Subject
-	id      int64
-	content Content
 }
 
 // New returns an empty pull request domain over org. It copies a fork's
@@ -352,7 +310,7 @@ type payload interface {
 }
 
 // applies is a payload that the index is told of. One without a check here has it on the one
-// state (internal/projection/prproj).
+// state (internal/projection/prproj), and one that isn't told of is there alone.
 type applies interface {
 	eventlog.Payload
 	apply(d *Domain, ev eventlog.Event)
@@ -399,13 +357,8 @@ func (*Domain) Payloads() []eventlog.Payload {
 // Check implements eventlog.Domain.
 func (d *Domain) Check(ev eventlog.Event) error {
 	p, ok := ev.Payload.(payload)
-	if _, applies := ev.Payload.(applies); !ok && applies {
+	if !ok {
 		return nil // whose check is prproj's
-	} else if !ok {
-		return fmt.Errorf("%w: %T is not a pull request event", eventlog.ErrInvalid, ev.Payload)
-	}
-	if dl, ok := p.(ReleaseAssetDownloaded); ok {
-		return dl.check(d, ev) // the one event that nobody is known to have caused
 	}
 	if ev.Actor == orgdomain.HarnessActor {
 		// Every event here is something an account does, GitHub's own included
@@ -425,7 +378,6 @@ func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(applies); ok {
 		d.last = ev.At
 		was := d.beforeRuns(ev)
-		d.trackWrite(ev)
 		p.apply(d, ev)
 		d.mergeReached(ev)
 		d.trackHeads(ev)
@@ -548,38 +500,6 @@ func (rs *repoState) pull(number int) (*pull, error) {
 	return pr, nil
 }
 
-// issueAccess is repoAccess for an event on an issue: a plain issue or a pull
-// request's issue facet.
-func (d *Domain) issueAccess(ev eventlog.Event, repo string, number int, need orgdomain.Permission) (access, *issue, error) {
-	a, err := d.repoAccess(ev, repo, need)
-	if err != nil {
-		return access{}, nil, err
-	}
-	is, err := a.rs.issue(number)
-	return a, is, err
-}
-
-func (rs *repoState) issue(number int) (*issue, error) {
-	is := rs.issues[number]
-	if is == nil {
-		return nil, fmt.Errorf("%w: issue #%d in %s", eventlog.ErrReference, number, rs.fullName)
-	}
-	return is, nil
-}
-
-// plainIssue is an issue that isn't a pull request, for the causes only a
-// plain issue has (a pull request has its own: pr_closed, pr_edited, ...).
-func (rs *repoState) plainIssue(number int) (*issue, error) {
-	is, err := rs.issue(number)
-	if err != nil {
-		return nil, err
-	}
-	if is.pull != nil {
-		return nil, fmt.Errorf("%w: #%d in %s is a pull request", eventlog.ErrInvalid, number, rs.fullName)
-	}
-	return is, nil
-}
-
 // isAuthor reports whether login wrote the issue or pull request.
 func (is *issue) isAuthor(login string) bool { return fold(is.author) == fold(login) }
 
@@ -590,16 +510,6 @@ func (a access) authorOrWrite(is *issue, ev eventlog.Event, what string) error {
 		return nil
 	}
 	return fmt.Errorf("%w: %q is neither the author of #%d nor has write, so can't %s", eventlog.ErrNotAllowed, ev.Actor, is.number, what)
-}
-
-// authorOrTriage is the rule for changing a plain issue: its author, or
-// someone with triage (believed: GitHub's docs on triage, "close, reopen
-// and assign all issues").
-func (a access) authorOrTriage(is *issue, ev eventlog.Event, what string) error {
-	if a.standing(is, ev).ChangeState() {
-		return nil
-	}
-	return fmt.Errorf("%w: %q is neither the author of #%d nor has triage, so can't %s", eventlog.ErrNotAllowed, ev.Actor, is.number, what)
 }
 
 // canComment reports whether the actor may add to the conversation: a locked
@@ -681,45 +591,14 @@ type PullInfo struct {
 	// Files the paths changed.
 	Commits []string
 	Files   []string
-	// AutoMerge is who enabled auto-merge and the method asked for, "" for none.
-	AutoMerge string
 	// HeadSHA is the head commit the pull request spans, and HeadDeleted
 	// whether its head branch was deleted since it was opened.
 	HeadSHA     string
 	HeadDeleted bool
-	// Decision is reviewDecision as the merge gate counts it (one of the
-	// Decision constants, "" for null), and Conflicts the paths its test
-	// merge into the base's tip conflicts on now (merge.go), or
-	// TestMergeErr why that test merge failed.
-	Decision     Decision
-	Conflicts    []string
-	TestMergeErr error
-	// ChecksGate is the checks merge gate's verdict on the head (gate.go,
-	// ChecksGate.GateKind: "blocked", "unstable" or ""), and BaseInHead
-	// whether the head contains the base branch's tip (card 145).
-	ChecksGate string
-	BaseInHead bool
-	// ConversationsOpen is whether the conversations block holds a merge
-	// (conversations.go).
-	ConversationsOpen bool
-	// BaseLocked is whether the base is locked, or a ruleset lets nobody update
-	// it, and Signatures what the
-	// commits are to a base that asks for verified ones (signatures.go).
-	BaseLocked bool
-	Signatures Signatures
 }
 
 // Pull returns what the index says of pull request number in a repository.
 func (d *Domain) Pull(repo string, number int) (PullInfo, bool) {
-	rs := d.current(repo)
-	if rs == nil || rs.prs[number] == nil {
-		return PullInfo{}, false
-	}
-	return d.PullUnder(repo, number, d.layers(rs, rs.prs[number].base))
-}
-
-// PullUnder is Pull with other layers on the base than it has.
-func (d *Domain) PullUnder(repo string, number int, layers []Layer) (PullInfo, bool) {
 	rs := d.current(repo)
 	if rs == nil || rs.prs[number] == nil {
 		return PullInfo{}, false
@@ -730,9 +609,6 @@ func (d *Domain) PullUnder(repo string, number int, layers []Layer) (PullInfo, b
 		Base: pr.base, Head: pr.head, HeadRepo: pr.headRepo, HeadDeleted: pr.headDeleted, Milestone: pr.milestone,
 		Labels: sortedKeys(pr.labels), Assignees: sortedKeys(pr.assignees), Requested: sortedKeys(pr.requested),
 	}
-	if pr.auto != nil {
-		info.AutoMerge = pr.auto.enabler + " " + string(pr.auto.merge.Method)
-	}
 	if head, mb, ok := d.span(rs, pr); ok {
 		info.HeadSHA = head
 		info.Commits = d.git(rs).Between(mb, head)
@@ -741,15 +617,6 @@ func (d *Domain) PullUnder(repo string, number int, layers []Layer) (PullInfo, b
 		}
 	}
 	info.RequestedTeams, info.CodeOwners = d.requestInfo(pr)
-	info.Decision = d.decision(rs, pr, repo, layers)
-	info.Conflicts, info.TestMergeErr = d.conflicts(rs, pr)
-	// Read with no run stale: a stale run fails where an incomplete one
-	// waits, which doesn't change the kind (RunGateState).
-	info.ChecksGate = d.checksGate(rs, pr, layers, time.Time{}).GateKind()
-	info.BaseInHead = d.baseInHead(rs, pr)
-	info.ConversationsOpen = rs.conversationsOpen(pr, layers)
-	asks := AsksOf(layers)
-	info.BaseLocked, info.Signatures = asks.Lock || asks.Update, d.pullSignatures(rs, pr, layers)
 	return info, true
 }
 

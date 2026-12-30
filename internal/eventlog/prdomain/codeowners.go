@@ -398,58 +398,6 @@ func (d *Domain) checkReopenOwners(rs *repoState, pr *pull, head string) error {
 	return err
 }
 
-// checkMove is checkJobRef and checkUpdate, and then checkHeadOwners.
-func (d *Domain) checkMove(ev eventlog.Event, a access, store *gitmodel.Store, branch, tip string, planned ...*gitmodel.Commit) error {
-	if err := d.checkJobRef(ev, a, store, gitmodel.HeadsPrefix+branch, tip, planned...); err != nil {
-		return err
-	}
-	if err := d.checkUpdate(ev, a, store, branch, tip, planned...); err != nil {
-		return err
-	}
-	return d.checkHeadOwners(a, store, branch, tip, planned...)
-}
-
-// checkHeadOwners refuses a move of a branch that is the head of a pull request
-// where whom it asks isn't known (broughtOwners).
-func (d *Domain) checkHeadOwners(a access, store *gitmodel.Store, branch, tip string, planned ...*gitmodel.Commit) error {
-	type head struct {
-		rs *repoState
-		pr *pull
-	}
-	var heads []head
-	for rs, pr := range d.headPulls(a.rs.fullName, branch) {
-		if base, ok := d.git(rs).Tip(pr.base); ok && !pr.draft && !pr.headDeleted {
-			if _, _, owned := FindCodeOwners(base); owned {
-				heads = append(heads, head{rs, pr})
-			}
-		}
-	}
-	if len(heads) == 0 {
-		return nil
-	}
-	slices.SortFunc(heads, func(x, y head) int {
-		if x.rs.repoID != y.rs.repoID {
-			return int(x.rs.repoID - y.rs.repoID)
-		}
-		return x.pr.number - y.pr.number
-	})
-	store = store.Clone()
-	for _, c := range planned {
-		store.Add(c)
-	}
-	for _, h := range heads {
-		in := store
-		if h.rs != a.rs { // a fork's branch, into the upstream repository
-			in = d.git(h.rs).Clone()
-			in.Fetch(store, tip)
-		}
-		if _, err := d.broughtOwners(h.rs, in, h.pr, h.pr.base, tip); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // ChangedPaths are the paths a diff changes, whose owners CODEOWNERS asks: each
 // file's, and a renamed one's old path too, as if it were deleted there (B17).
 func ChangedPaths(files []gitmodel.FileDiff) []string {

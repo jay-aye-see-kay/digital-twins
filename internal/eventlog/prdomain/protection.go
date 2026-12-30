@@ -2,8 +2,6 @@ package prdomain
 
 import (
 	"fmt"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -147,81 +145,10 @@ const (
 	// MaxRequiredChecks is how many contexts one rule may require. GitHub
 	// documents no cap the twin can cite, so more are refused by name.
 	MaxRequiredChecks = 100
-	// maxRequiredContext is the longest context a rule may name, in
+	// MaxRequiredContext is the longest context a rule may name, in
 	// characters: a status's own context cap.
-	maxRequiredContext = 255
+	MaxRequiredContext = 255
 )
-
-// checkRule checks a rule's settings for a repository: what it names exists,
-// and may be named. The twin builds every setting (card 179 built the last), so
-// none is refused for itself. was is the rule it changes, nil for a new one.
-func (d *Domain) checkRule(info orgdomain.RepoInfo, r ProtectionRule, was *protection) error {
-	if n := r.reviews().Approvals; n < 0 || n > MaxRequiredApprovals {
-		return fmt.Errorf("%w: required approving reviews %d (want 0 to %d)", eventlog.ErrInvalid, n, MaxRequiredApprovals)
-	}
-	if r.Checks != nil {
-		if err := d.checkRequired(r.Checks.Required); err != nil {
-			return err
-		}
-	}
-	for _, l := range r.ActorLists() {
-		if l.Who == nil {
-			continue
-		}
-		if !info.OwnerIsOrg {
-			return unmodelledRule("%s on %s, which isn't an organisation's", l.Name, info.FullName)
-		}
-		ids, err := d.resolve(info, *l.Who)
-		if err != nil {
-			return fmt.Errorf("%s: %w", l.Name, err)
-		}
-		if l.Name != ListPushers && l.Name != ListDismissers {
-			continue
-		}
-		var had actorIDs
-		if was != nil {
-			had = was.listed[l.Name]
-		}
-		if err := d.checkWriters(info, l.Name, *l.Who, ids, had); err != nil {
-			return err
-		}
-	}
-	if r.MergeQueue != nil {
-		if err := r.MergeQueue.check(info); err != nil {
-			return err
-		}
-	}
-	if r.LinearHistory && !allowsLinear(info.Settings) {
-		return unmodelledRule("linear_history where %s allows neither squash nor rebase merges", info.FullName) // B3
-	}
-	return nil
-}
-
-// allowsLinear says the repository allows a merge method that makes no merge
-// commit, which a rule for a linear history needs.
-func allowsLinear(s orgdomain.RepoSettings) bool { return s.AllowSquashMerge || s.AllowRebaseMerge }
-
-func (d *Domain) checkRequired(required []RequiredCheck) error {
-	if len(required) > MaxRequiredChecks {
-		return unmodelledRule("%d required checks (the twin allows %d)", len(required), MaxRequiredChecks)
-	}
-	seen := map[string]bool{}
-	for _, c := range required {
-		if strings.TrimSpace(c.Context) == "" || utf8.RuneCountInString(c.Context) > maxRequiredContext {
-			return fmt.Errorf("%w: required check context %q", eventlog.ErrInvalid, c.Context)
-		}
-		if c.AppID != nil {
-			if _, ok := d.org.AppSlug(*c.AppID); !ok {
-				return fmt.Errorf("%w: App %d", eventlog.ErrReference, *c.AppID)
-			}
-		}
-		if seen[c.Context] {
-			return unmodelledRule("context %q required twice", c.Context)
-		}
-		seen[c.Context] = true
-	}
-	return nil
-}
 
 // CheckPlan checks that the repository's plan has protected branches: a
 // public repository's always does, and a private one's when its organisation
@@ -231,14 +158,16 @@ func CheckPlan(info orgdomain.RepoInfo) error {
 	case !info.Private, info.OwnerIsOrg && orgdomain.PlanProtectsPrivate(info.Plan):
 		return nil
 	case !info.OwnerIsOrg:
-		return unmodelledRule("%s is private and a user's, whose plan the twin doesn't know", info.FullName)
+		return UnmodelledRule("%s is private and a user's, whose plan the twin doesn't know", info.FullName)
 	case info.Plan == orgdomain.PlanFree:
 		return fmt.Errorf("%w: %w: %s is private and its organisation is on %q", eventlog.ErrNotAllowed, ErrProtectionPlan, info.FullName, info.Plan)
 	}
-	return unmodelledRule("%s is private and its organisation's plan is %q (org_plan_set sets it)", info.FullName, info.Plan)
+	return UnmodelledRule("%s is private and its organisation's plan is %q (org_plan_set sets it)", info.FullName, info.Plan)
 }
 
-func unmodelledRule(format string, args ...any) error {
+// UnmodelledRule refuses a rule, or something done under one, that no source settles, and says
+// which.
+func UnmodelledRule(format string, args ...any) error {
 	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrProtectionUnmodelled, fmt.Sprintf(format, args...))
 }
 
@@ -268,7 +197,7 @@ func (d *Domain) resolve(info orgdomain.RepoInfo, who ActorList) (actorIDs, erro
 				return actorIDs{}, fmt.Errorf("%w: %s %q", eventlog.ErrReference, l.kind, name)
 			}
 			if seen[id] {
-				return actorIDs{}, unmodelledRule("%s %q listed twice", l.kind, name)
+				return actorIDs{}, UnmodelledRule("%s %q listed twice", l.kind, name)
 			}
 			seen[id] = true
 			*l.ids = append(*l.ids, id)

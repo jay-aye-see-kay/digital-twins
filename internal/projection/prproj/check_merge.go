@@ -303,8 +303,11 @@ func checkAutoMergeEnabled(db projection.DB, ev eventlog.Event, p prdomain.AutoM
 	if prdomain.ExemptFromMerge(by, layers) {
 		return prdomain.UnmodelledAutoMerge(prdomain.AutoMergeExempt)
 	}
-	if queue, err := prdomain.QueueOf(layers); err != nil || queue != nil {
+	switch queue, err := prdomain.QueueOf(layers); {
+	case err != nil:
 		return err
+	case queue != nil:
+		return checkWaitsToQueue(db, ev, a, pr, layers, queue.Method)
 	}
 	if p.Method == gitmodel.MergeCommit && prdomain.AsksOf(layers).LinearHistory {
 		return prdomain.UnmodelledAutoMerge("a merge commit where the rule asks for a linear history")
@@ -312,11 +315,29 @@ func checkAutoMergeEnabled(db projection.DB, ev eventlog.Event, p prdomain.AutoM
 	if err := autoMergeable(db, a, pr); err != nil {
 		return err
 	}
-	switch err := checkMergeNow(db, ev, a, pr, p.Merge()); {
-	case err == nil:
-		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, prdomain.ErrAutoMergeReady, p.Number)
-	case !prdomain.CanWait(err):
+	return somethingToWaitFor(pr, checkMergeNow(db, ev, a, pr, p.Merge()))
+}
+
+// checkWaitsToQueue refuses auto-merge on a branch with a merge queue where there is nothing
+// to wait for, or what is waited for wouldn't let the queue take the pull request.
+func checkWaitsToQueue(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, pr mergingPull, layers []prdomain.Layer, method gitmodel.MergeMethod) error {
+	if pr.queued {
+		return prdomain.UnmodelledAutoMerge("enabling it on a pull request in a merge queue (Q82)")
+	}
+	if err := landable(db, a, pr, layers, method); err != nil {
 		return err
+	}
+	return somethingToWaitFor(pr, readyToQueue(db, ev, a, pr, layers, method))
+}
+
+// somethingToWaitFor refuses auto-merge unless what refuses the merge now is something that it
+// waits for.
+func somethingToWaitFor(pr mergingPull, refused error) error {
+	switch {
+	case refused == nil:
+		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, prdomain.ErrAutoMergeReady, pr.number)
+	case !prdomain.CanWait(refused):
+		return refused
 	}
 	return nil
 }
@@ -341,10 +362,9 @@ func checkAutoMergeDisabled(db projection.DB, ev eventlog.Event, p prdomain.Auto
 }
 
 // followAutoMerges offers the merges that auto-merge waited for, of the pull requests that nothing
-// holds any more, by who enabled each, the first enabled first. Who can merge, and what holds it,
-// is checkPRMerged's to say, asked of the enabler: whoever wrote last doesn't matter.
-//
-// 405: one whose base has a merge queue is enqueued instead (prdomain's awaited).
+// holds any more, by who enabled each, the first enabled first; where the base has a merge queue,
+// the pull request is added to that instead. Who can, and what holds it, is the check's to say,
+// asked of the enabler: whoever wrote last doesn't matter.
 func followAutoMerges(db projection.DB, offer func(eventlog.Draft) (goOn bool)) {
 	// The gate says cheaply of most that they still wait.
 	waiting := projection.All(db, scanOne[int64], `SELECT am.pull_id FROM auto_merges am JOIN pulls p ON p.id = am.pull_id JOIN issues i ON i.pull_id = p.id
@@ -355,33 +375,45 @@ func followAutoMerges(db projection.DB, offer func(eventlog.Draft) (goOn bool)) 
 	_, now := db.LastWrite()
 	for _, id := range waiting {
 		pr := mergingPulls(db, `p.id = ?`, id)[0]
-		ev := eventlog.Event{At: now, Actor: pr.enabler, Payload: pr.auto}
-		if checkPRMerged(db, ev, pr.auto) == nil && !offer(eventlog.Draft{Actor: pr.enabler, Payload: pr.auto}) {
+		next := eventlog.Draft{Actor: pr.enabler, Payload: pr.auto}
+		ev := eventlog.Event{At: now, Actor: pr.enabler}
+		var held error
+		if db.Has(`SELECT 1 FROM branch_layer_queues WHERE repo_id = ? AND branch = ?`, pr.repoID, pr.base) {
+			enqueued := prdomain.PREnqueued{Repo: pr.auto.Repo, Number: pr.number, Auto: true}
+			next.Payload, held = enqueued, checkPREnqueued(db, ev, enqueued)
+		} else {
+			held = checkPRMerged(db, ev, pr.auto)
+		}
+		if held == nil && !offer(next) {
 			return
 		}
 	}
 }
 
-// runLandedHeads is the landed_heads system: after a merge by auto-merge, whose head branch the
-// repository wants deleted, it owes that, after the runs that the merge starts. A merge by hand
-// has it in the request's own writes (pullwrite.MergeDeletion).
-//
-// 405: a merge queue's landing owes one for each pull request too, by who enqueued it, who is
-// its merger.
+// runLandedHeads is the landed_heads system: after a merge by auto-merge or by a merge queue,
+// whose head branch the repository wants deleted, it owes that, by its merger, after the runs that
+// the merge starts. A merge by hand has it in the request's own writes (pullwrite.MergeDeletion).
 func runLandedHeads(tx projection.Tx, ev eventlog.Event) error {
-	p, ok := ev.Payload.(prdomain.PRMerged)
-	if !ok || !p.Auto {
-		return nil
+	var repo string
+	var numbers []int
+	switch p := ev.Payload.(type) {
+	case prdomain.PRMerged:
+		if p.Auto {
+			repo, numbers = p.Repo, []int{p.Number}
+		}
+	case prdomain.MergeGroupMerged:
+		repo, numbers = p.Repo, p.Numbers
 	}
-	pr, err := findMergingPull(tx, p)
-	if err != nil {
-		return err
+	for _, n := range numbers {
+		pr, err := mergingPullBy(tx, `r.full_name_key = ? AND p.number = ?`, key(repo), n)
+		if err != nil {
+			return err
+		}
+		var main string
+		if tx.Get(`SELECT default_branch FROM repos WHERE id = ?`, []any{pr.repoID}, &main); deletesHead(pr.settings, main, pr) {
+			oweDeletion(tx, pr.id)
+		}
 	}
-	var main string
-	if tx.Get(`SELECT default_branch FROM repos WHERE id = ?`, []any{pr.repoID}, &main); !deletesHead(pr.settings, main, pr) {
-		return nil
-	}
-	oweDeletion(tx, pr.id)
 	return nil
 }
 
@@ -475,8 +507,8 @@ func checkNewBase(db projection.DB, a orgproj.RepoAccess, pr mergingPull, to str
 			// known.
 			return nil, prdomain.UnmodelledAutoMerge("a new base, by someone without write, for a pull request with it enabled")
 		}
-		if q, err := prdomain.QueueOf(layers); err != nil || q != nil {
-			return nil, prdomain.UnmodelledAutoMerge("moving a pull request that has it enabled onto a branch with a merge queue (Q52)")
+		if err := noQueueForAutoMerge(layers); err != nil {
+			return nil, err
 		}
 	}
 	// The head must still have commits the new base doesn't, as opening

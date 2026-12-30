@@ -323,8 +323,8 @@ func TestRulesetIdentity(t *testing.T) {
 	none := prdomain.RulesetRules{}
 	api.Ruleset("a", ruling("", none)).Ruleset("b", ruling("", none))
 	names := func() (out []string, first int64) {
-		for _, r := range domainOf(t, w).Rulesets(rulesetRepo) {
-			out = append(out, r.Ruleset.Name+" "+string(r.Ruleset.Enforcement))
+		for _, r := range readsOf(t, replayed(t, w)).rulesets() {
+			out = append(out, r.Says.Name+" "+string(r.Says.Enforcement))
 			if first == 0 {
 				first = r.ID
 			}
@@ -343,7 +343,7 @@ func TestRulesetIdentity(t *testing.T) {
 	if got, again := names(); again == id || !slices.Equal(got, []string{"b active", "c active"}) {
 		t.Errorf("made again: %v", got)
 	}
-	w.Do("alice", prdomain.RepositoryRulesetEdited{Repo: rulesetRepo, ID: domainOf(t, w).Rulesets(rulesetRepo)[0].ID, Ruleset: ruling("c", none)})
+	w.Do("alice", prdomain.RepositoryRulesetEdited{Repo: rulesetRepo, ID: readsOf(t, replayed(t, w)).rulesets()[0].ID, Ruleset: ruling("c", none)})
 	if err := w.Err(); !errors.Is(err, eventlog.ErrExists) {
 		t.Errorf("edited onto another's name: %v, want %v", err, eventlog.ErrExists)
 	}
@@ -363,12 +363,7 @@ func TestMatchingRulesets(t *testing.T) {
 		Ruleset("off", on(prdomain.EnforcementDisabled, "~ALL"))
 	want := func(branch string, want ...string) {
 		t.Helper()
-		matching := domainOf(t, w).MatchingRulesets(rulesetRepo, gitmodel.HeadsPrefix+branch)
-		got := make([]string, len(matching))
-		for i, r := range matching {
-			got[i] = r.Ruleset.Name
-		}
-		if !slices.Equal(got, want) {
+		if got := readsOf(t, replayed(t, w)).matching(gitmodel.HeadsPrefix + branch); !slices.Equal(got, want) {
 			t.Errorf("%s: %v, want %v", branch, got, want)
 		}
 	}
@@ -400,7 +395,7 @@ func TestRulesetActorsAreKept(t *testing.T) {
 	w.Do("alice", orgdomain.AppUninstalled{Org: "acme", App: "builder"})
 	want := []prdomain.BypassActor{always(prdomain.BypassActor{Team: "night-crew"}), always(prdomain.BypassActor{App: "builder"}), r.Bypass[3]}
 	for _, step := range []string{"renamed and deleted", "written again"} {
-		got := domainOf(t, w).Rulesets(rulesetRepo)[0].Ruleset
+		got := readsOf(t, replayed(t, w)).rulesets()[0].Says
 		if !reflect.DeepEqual(got.Bypass, want) {
 			t.Errorf("%s: %+v\nwant %+v", step, got.Bypass, want)
 		}
@@ -409,8 +404,7 @@ func TestRulesetActorsAreKept(t *testing.T) {
 	w.Check(t)
 }
 
-// What the rules may say, beneath the gate that refuses them until their effect
-// is built.
+// What the rules may say.
 func TestRulesetModel(t *testing.T) {
 	t.Parallel()
 	w := base()
@@ -418,7 +412,7 @@ func TestRulesetModel(t *testing.T) {
 	w.Do("alice", orgdomain.RepoCreated{Owner: "alice", Name: "own", Visibility: orgdomain.Public})
 	no := false
 	w.Do("alice", orgdomain.RepoSettingsChanged{Repo: "acme/merges", AllowSquashMerge: &no, AllowRebaseMerge: &no})
-	d := domainOf(t, w)
+	d := replayed(t, w)
 	pull := func(p prdomain.PullRequestRule) prdomain.RulesetRules { return prdomain.RulesetRules{PullRequest: &p} }
 	asking := func(n int) prdomain.RulesetRules {
 		return pull(prdomain.PullRequestRule{Reviews: prdomain.ReviewRule{Approvals: n}})
@@ -452,7 +446,7 @@ func TestRulesetModel(t *testing.T) {
 		{"a linear history", rulesetRepo, prdomain.RulesetRules{LinearHistory: true}, nil},
 		{"a linear history that no merge keeps", "acme/merges", prdomain.RulesetRules{LinearHistory: true}, prdomain.ErrRulesetUnmodelled},
 	} {
-		err := d.CheckRulesetModel(c.repo, ruling("r", c.rules))
+		err := d.Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: "alice", Payload: prdomain.RepositoryRulesetCreated{Repo: c.repo, Ruleset: ruling("r", c.rules)}})
 		if !errors.Is(err, c.err) || (c.err == nil) != (err == nil) {
 			t.Errorf("%s: %v, want %v", c.name, err, c.err)
 		}

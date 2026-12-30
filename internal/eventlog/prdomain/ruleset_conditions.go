@@ -53,12 +53,12 @@ func (r Ruleset) AppliesTo(defaultBranch, ref string) bool {
 // about tags (R150).
 func (r Ruleset) checkConditions() error {
 	if r.Include == nil {
-		return unmodelledRuleset("no include condition (R1)")
+		return UnmodelledRuleset("no include condition (R1)")
 	}
 	prefix := r.Kept().Target.refPrefix()
 	for _, p := range slices.Concat(r.Include, r.Exclude) {
 		if p == RefDefaultBranch && r.Target == TargetTag {
-			return unmodelledRuleset("the condition %s in a ruleset about tags (R150)", p)
+			return UnmodelledRuleset("the condition %s in a ruleset about tags (R150)", p)
 		}
 		if p == RefAll || p == RefDefaultBranch {
 			continue
@@ -66,13 +66,13 @@ func (r Ruleset) checkConditions() error {
 		name, ok := strings.CutPrefix(p, prefix)
 		switch {
 		case !ok:
-			return unmodelledRuleset("the condition %q, which doesn't start with %s and isn't %s or %s (R1)", p, prefix, RefDefaultBranch, RefAll)
+			return UnmodelledRuleset("the condition %q, which doesn't start with %s and isn't %s or %s (R1)", p, prefix, RefDefaultBranch, RefAll)
 		case strings.Contains(name, `\`):
-			return unmodelledRuleset(`the condition %q, with a "\" (R1)`, p)
+			return UnmodelledRuleset(`the condition %q, with a "\" (R1)`, p)
 		case strings.Contains(name, "[^"):
-			return unmodelledRuleset(`the condition %q, with a "[^" (R1)`, p)
-		case validPattern(name) != nil:
-			return unmodelledRuleset("the condition %q, which no ref's name can match (R5)", p)
+			return UnmodelledRuleset(`the condition %q, with a "[^" (R1)`, p)
+		case ValidPattern(name) != nil:
+			return UnmodelledRuleset("the condition %q, which no ref's name can match (R5)", p)
 		}
 	}
 	return nil

@@ -29,7 +29,9 @@ func releaseReactionFeature() feature {
 		UNIQUE (release_id, user_id, content)
 	) STRICT`},
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeReleaseReactionAdded: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReleaseReactionAdded) error {
+			prdomain.TypeReleaseReactionAdded: projection.Checked(func(db projection.DB, ev eventlog.Event, p prdomain.ReleaseReactionAdded) error {
+				return checkReleaseReaction(db, ev, p.Repo, p.Release, p.Content, true)
+			}, func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReleaseReactionAdded) error {
 				user, err := actorIDOf(ctx, tx, ev.Actor)
 				if err != nil {
 					return err
@@ -37,7 +39,9 @@ func releaseReactionFeature() feature {
 				return execOne(ctx, tx, `INSERT INTO release_reactions (id, release_id, user_id, content, created_at) VALUES (?, ?, ?, ?, ?)`,
 					ev.Seq, p.Release, user, string(p.Content), ts(ev))
 			}),
-			prdomain.TypeReleaseReactionRemoved: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReleaseReactionRemoved) error {
+			prdomain.TypeReleaseReactionRemoved: projection.Checked(func(db projection.DB, ev eventlog.Event, p prdomain.ReleaseReactionRemoved) error {
+				return checkReleaseReaction(db, ev, p.Repo, p.Release, p.Content, false)
+			}, func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReleaseReactionRemoved) error {
 				user, err := actorIDOf(ctx, tx, ev.Actor)
 				if err != nil {
 					return err

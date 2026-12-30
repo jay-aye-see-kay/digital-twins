@@ -445,37 +445,6 @@ func (d *Domain) gateRequirements(layers []Layer) []GateRequirement {
 	return RequiredOnce(out)
 }
 
-// layerChecks is what each layer's required checks make of a commit's reports
-// (BranchChange.Checks).
-func (d *Domain) layerChecks(layers []Layer, reports []GateReport) map[RuleSource]ChecksGate {
-	out := map[RuleSource]ChecksGate{}
-	for _, l := range layers {
-		out[l.Source] = Gate(d.gateRequirements([]Layer{l}), reports)
-	}
-	return out
-}
-
-// checksGate is the gate on the pull request's head at at, under some layers.
-func (d *Domain) checksGate(rs *repoState, pr *pull, layers []Layer, at time.Time) ChecksGate {
-	head, _, ok := d.span(rs, pr)
-	if !ok {
-		return ChecksGate{}
-	}
-	return Gate(d.gateRequirements(layers), rs.gateReports(head, at))
-}
-
-// baseInHead says the pull request's head contains its base branch's tip:
-// what a strict rule asks.
-func (d *Domain) baseInHead(rs *repoState, pr *pull) bool {
-	g := d.git(rs)
-	base, ok := g.Tip(pr.base)
-	head, _, okHead := d.span(rs, pr)
-	if !ok || !okHead {
-		return true
-	}
-	return g.IsAncestor(base.SHA, head)
-}
-
 // GateKind is the checks gate as the projection stores it, for the test
 // that compares the two: "blocked", "unstable" or "" (neither).
 func (g ChecksGate) GateKind() string {

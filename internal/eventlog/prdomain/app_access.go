@@ -1,7 +1,6 @@
 package prdomain
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -37,32 +36,6 @@ func (d *Domain) appGrant(ev eventlog.Event, repo string, anyOf ...string) error
 	return fmt.Errorf("%w: %q needs write on %v on %s", orgdomain.ErrAppPermission, ev.Actor, anyOf, repo)
 }
 
-// commentAccess is issueAccess for an event on an issue's conversation
-// comments. An App may comment on a pull request with issues or
-// pull_requests, and on a plain issue with issues alone (believed).
-func (d *Domain) commentAccess(ev eventlog.Event, repo string, number int) (access, *issue, error) {
-	a, is, err := d.issueAccess(ev, repo, number, orgdomain.Read)
-	if err != nil {
-		return access{}, nil, err
-	}
-	anyOf := []string{permIssues}
-	if is.pull != nil {
-		anyOf = append(anyOf, permPulls)
-	}
-	return a, is, d.appGrant(ev, repo, anyOf...)
-}
-
-// reactionAccess is issueAccess for a reaction, made or taken back: anyone
-// who reads. An App's grant isn't asked here, as a comment's is: the worlds
-// people saved before an App's token could react (card 353), the base world
-// among them, tell of a bot's reaction made with pull_requests alone, and
-// must still load. Each API checks the token instead, before it appends
-// (docs/app-writers.md#reactions).
-func (d *Domain) reactionAccess(ev eventlog.Event, repo string, number int) (*issue, error) {
-	_, is, err := d.issueAccess(ev, repo, number, orgdomain.Read)
-	return is, err
-}
-
 // reviewAccess is pullAccess for an event on a pull request's reviews, their
 // comments and their threads: an App needs pull_requests.
 func (d *Domain) reviewAccess(ev eventlog.Event, repo string, number int, need orgdomain.Permission) (access, *pull, error) {
@@ -71,27 +44,4 @@ func (d *Domain) reviewAccess(ev eventlog.Event, repo string, number int, need o
 		return access{}, nil, err
 	}
 	return a, pr, d.appGrant(ev, repo, permPulls)
-}
-
-// pushAccess is repoAccess for an event that moves or deletes a branch: write,
-// which an App needs as contents (docs/domain-branch-protection.md#an-app-that-merges).
-// Its role won't do: administration raises that too.
-func (d *Domain) pushAccess(ev eventlog.Event, repo string) (access, error) {
-	a, err := d.repoAccess(ev, repo, orgdomain.Write)
-	if err == nil || errors.Is(err, eventlog.ErrNotAllowed) {
-		if grant := d.appGrant(ev, repo, permContents); grant != nil {
-			return access{}, grant
-		}
-	}
-	return a, err
-}
-
-// pullPushAccess is pushAccess for an event on a pull request.
-func (d *Domain) pullPushAccess(ev eventlog.Event, repo string, number int) (access, *pull, error) {
-	a, err := d.pushAccess(ev, repo)
-	if err != nil {
-		return access{}, nil, err
-	}
-	pr, err := a.rs.pull(number)
-	return a, pr, err
 }

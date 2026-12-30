@@ -29,16 +29,12 @@ func TestMatchingTagRulesets(t *testing.T) {
 	r.Ruleset("tags", onTags(prdomain.RulesetRules{}, prdomain.RefAll)).
 		Ruleset("versions", onTags(prdomain.RulesetRules{}, "refs/tags/v*")).
 		Ruleset("branches", onEvery(prdomain.RulesetRules{}))
-	d := replayed(t, w)
+	rows := readsOf(t, replayed(t, w))
 	for ref, want := range map[string][]string{
 		"refs/tags/v1": {"tags", "versions"}, "refs/tags/v1/rc": {"tags"}, "refs/tags/main": {"tags"},
 		"refs/heads/v1": {"branches"}, "refs/heads/main": {"branches"}, "refs/notes/v1": nil,
 	} {
-		var got []string
-		for _, x := range d.PR.MatchingRulesets(rulesetRepo, ref) {
-			got = append(got, x.Ruleset.Name)
-		}
-		if !slices.Equal(got, want) {
+		if got := rows.matching(ref); !slices.Equal(got, want) {
 			t.Errorf("%s: %v, want %v", ref, got, want)
 		}
 	}
@@ -202,11 +198,11 @@ func TestTagRulesetEdited(t *testing.T) {
 	r := w.Repo(rulesetRepo).By("alice")
 	set := onEvery(prdomain.RulesetRules{Creation: true})
 	r.Ruleset("r", set)
-	was := replayed(t, w).PR.Rulesets(rulesetRepo)[0].ID
+	was := readsOf(t, replayed(t, w)).rulesets()[0].ID
 	set.Target, set.Bypass = prdomain.TargetTag, []prdomain.BypassActor{{Role: orgdomain.Admin, Mode: prdomain.BypassAlways}}
 	r.Ruleset("r", set)
 	d := replayed(t, w)
-	if got := d.PR.Rulesets(rulesetRepo)[0]; got.ID != was || got.Ruleset.Target != prdomain.TargetTag {
+	if got := readsOf(t, d).rulesets()[0]; got.ID != was || got.Says.Target != prdomain.TargetTag {
 		t.Errorf("edited: %+v, was %d", got, was)
 	}
 	main := r.RefSHA("main")

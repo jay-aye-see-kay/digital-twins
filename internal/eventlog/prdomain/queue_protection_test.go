@@ -95,7 +95,7 @@ func TestProtectionQueueBesideOthers(t *testing.T) { //nolint:funlen // the ways
 	passes(w, "acme/api", "feature")
 	w.Repo("acme/api").By("bob").Queue("main").Enqueue(1)
 	w.Repo("acme/api").By("alice").DeleteRuleset("queue")
-	if n := len(domainOf(t, w).MergeQueue("acme/api", "main")); n != 1 {
+	if n := len(queued(t, w)); n != 1 {
 		t.Errorf("%d queued once the ruleset is gone, want the queue protection still has", n)
 	}
 	refused("other parameters under an entry", w, prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: protecting(other)}, prdomain.ErrProtectionUnmodelled, "(Q13)")
@@ -109,7 +109,7 @@ func TestProtectionQueueBesideOthers(t *testing.T) { //nolint:funlen // the ways
 	refused("renamed onto a ruleset's", w, prdomain.BranchRenamed{Repo: "acme/api", Branch: "main", NewName: "trunk"}, prdomain.ErrProtectionUnmodelled, "(Q3)")
 	refused("moved onto a ruleset's", w, prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", NewPattern: "trunk", Rule: protecting(queueRule())}, prdomain.ErrProtectionUnmodelled, "(Q3)")
 	w.Do("alice", prdomain.BranchRenamed{Repo: "acme/api", Branch: "main", NewName: "stem"})
-	if q, err := prdomain.QueueOf(domainOf(t, w).Layers("acme/api", "stem")); err != nil || q == nil || *q != queueRule() {
+	if q, err := prdomain.QueueOf(readsOf(t, replayed(t, w)).layers("stem")); err != nil || q == nil || *q != queueRule() {
 		t.Errorf("the renamed branch's queue: %+v, %v", q, err)
 	}
 
@@ -192,7 +192,7 @@ func TestProtectionsQueueMadeUnder(t *testing.T) {
 	edit.Rule.Conversations = true
 	w.Do("alice", edit)
 	passes(w, "acme/api", "feature")
-	if n := len(domainOf(t, w).MergeQueue("acme/api", "main")); n != 1 {
+	if n := len(queued(t, w)); n != 1 {
 		t.Errorf("%d queued by auto-merge, want 1", n)
 	}
 	w.Check(t)

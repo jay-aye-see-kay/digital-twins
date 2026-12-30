@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // Reactions to a release (card 356, docs/domain-releases.md#reactions).
@@ -44,52 +43,6 @@ type ReleaseReactionAdded struct {
 // EventType implements eventlog.Payload.
 func (ReleaseReactionAdded) EventType() eventlog.Type { return TypeReleaseReactionAdded }
 
-// releaseReacted is whether the actor has the reaction to the release a
-// reaction event names already.
-func (d *Domain) releaseReacted(ev eventlog.Event, repo string, id int64, content Content) (bool, error) {
-	a, err := d.repoAccess(ev, repo, orgdomain.Read)
-	if err != nil {
-		return false, err
-	}
-	valid := false
-	for _, c := range ReleaseContents() {
-		valid = valid || c == content
-	}
-	if !valid {
-		return false, fmt.Errorf("%w: reaction %q to a release (want +1, laugh, heart, hooray, rocket or eyes)", eventlog.ErrInvalid, content)
-	}
-	r := a.rs.rel().all[id]
-	if r == nil {
-		return false, fmt.Errorf("%w: release %d in %s", eventlog.ErrReference, id, repo)
-	}
-	if r.draft {
-		return false, fmt.Errorf("%w: release %d in %s", ErrDraftReaction, id, repo)
-	}
-	return a.rs.releaseReactions[id][commitReaction{fold(ev.Actor), content}], nil
-}
-
-func (p ReleaseReactionAdded) check(d *Domain, ev eventlog.Event) error {
-	has, err := d.releaseReacted(ev, p.Repo, p.Release, p.Content)
-	if err != nil {
-		return err
-	}
-	if has {
-		return fmt.Errorf("%w: %q already reacted %s", eventlog.ErrExists, ev.Actor, p.Content)
-	}
-	return nil
-}
-
-func (p ReleaseReactionAdded) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	if rs.releaseReactions == nil {
-		rs.releaseReactions = map[int64]map[commitReaction]bool{}
-	}
-	if rs.releaseReactions[p.Release] == nil {
-		rs.releaseReactions[p.Release] = map[commitReaction]bool{}
-	}
-	rs.releaseReactions[p.Release][commitReaction{fold(ev.Actor), p.Content}] = true
-}
-
 // ReleaseReactionRemoved is an actor taking back their own reaction.
 type ReleaseReactionRemoved struct {
 	Repo    string  `json:"repo"`
@@ -99,18 +52,3 @@ type ReleaseReactionRemoved struct {
 
 // EventType implements eventlog.Payload.
 func (ReleaseReactionRemoved) EventType() eventlog.Type { return TypeReleaseReactionRemoved }
-
-func (p ReleaseReactionRemoved) check(d *Domain, ev eventlog.Event) error {
-	has, err := d.releaseReacted(ev, p.Repo, p.Release, p.Content)
-	if err != nil {
-		return err
-	}
-	if !has {
-		return fmt.Errorf("%w: %q has no %s reaction there", eventlog.ErrReference, ev.Actor, p.Content)
-	}
-	return nil
-}
-
-func (p ReleaseReactionRemoved) apply(d *Domain, ev eventlog.Event) {
-	delete(d.state(p.Repo).releaseReactions[p.Release], commitReaction{fold(ev.Actor), p.Content})
-}

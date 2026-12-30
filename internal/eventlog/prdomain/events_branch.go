@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 )
 
@@ -80,83 +79,6 @@ func (BranchesMerged) EventType() eventlog.Type { return TypeBranchesMerged }
 // MovedBranch implements BranchMove: the base, at the merge commit.
 func (p BranchesMerged) MovedBranch() (repo, branch string) { return p.Repo, p.Base }
 
-func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Write)
-	if err != nil {
-		return err
-	}
-	store := d.git(a.rs)
-	tip, ok := store.Tip(p.Branch)
-	if !ok {
-		return fmt.Errorf("%w: branch %q in %s", eventlog.ErrReference, p.Branch, p.Repo)
-	}
-	if err := validBranch(p.NewName); err != nil {
-		return err
-	}
-	if _, ok := store.Tip(p.NewName); ok {
-		return fmt.Errorf("%w: branch %q in %s", eventlog.ErrExists, p.NewName, p.Repo)
-	}
-	if p.Branch == a.info.DefaultBranch && !a.perm.AtLeast(orgdomain.Admin) {
-		return fmt.Errorf("%w: %w: %q has %s on %s", eventlog.ErrNotAllowed, ErrDefaultBranchNeedsAdmin, ev.Actor, a.perm, p.Repo)
-	}
-	if err := d.queueHoldsDeletion(a, p.Branch, "renaming"); err != nil {
-		return err
-	}
-	if d.awaitsAutoMerge(a.rs, p.Branch) {
-		if err := d.noAutoMergeInto(a.rs, p.NewName); err != nil {
-			return err
-		}
-	}
-	if a.rs.protected(p.Branch) && !a.perm.AtLeast(orgdomain.Admin) {
-		return fmt.Errorf("%w: %w: %q has %s on %s", eventlog.ErrNotAllowed, ErrProtectedBranchNeedsAdmin, ev.Actor, a.perm, p.Repo)
-	}
-	// It moves no commit, but what a lock, which is protection's alone, does to
-	// it isn't documented.
-	for _, l := range d.layers(a.rs, p.Branch) {
-		if !l.Rule.Lock {
-			continue
-		}
-		if err := (Merging{By: d.ruleActor(ev, a)}).held(l, BlockLock, unmodelledRule("renaming a locked branch")); err != nil {
-			return err
-		}
-	}
-	if other, ok := store.RefConflict(gitmodel.HeadsPrefix + p.NewName); ok && other != gitmodel.HeadsPrefix+p.Branch {
-		return fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, ErrRefConflict, p.NewName, other)
-	}
-	// A rule can be for a branch that isn't there. Renaming onto a name with
-	// its own would inherit or replace it, which the twin doesn't model. A
-	// wildcard that matches the new name just applies to it.
-	if a.rs.ruleFor(p.NewName) != nil {
-		return fmt.Errorf("%w: %w: renaming onto branch name %q with an existing protection rule", eventlog.ErrInvalid, ErrRefUnmodelled, p.NewName)
-	}
-	if rule := a.rs.ruleFor(p.Branch); rule != nil { // its queue goes along
-		if err := d.checkRuleQueue(a.rs, p.NewName, rule.set.MergeQueue, nil); err != nil {
-			return err
-		}
-	}
-	// Someone who isn't an admin renames only a branch without a rule, so none
-	// moves with it: the new name's is a wildcard.
-	if err := d.renameUnderRuleset(ev, a, p); err != nil {
-		return err
-	}
-	return d.checkCreation(ev, a, store, p.NewName, tip.SHA)
-}
-
-// renameUnderRuleset refuses by name the renaming of a branch that a ruleset
-// holds, or onto a name that one does, by anyone who doesn't always get past it
-// (R9). A condition that names a branch stays as it was written.
-func (d *Domain) renameUnderRuleset(ev eventlog.Event, a access, p BranchRenamed) error {
-	actor := d.ruleActor(ev, a)
-	for _, name := range []string{p.Branch, p.NewName} {
-		for _, l := range d.layers(a.rs, name) {
-			if l.Ruleset != nil && WhoPasses(actor, l, BlockUpdate, false) != Skipped {
-				return unmodelledRuleset("renaming %q to %q, where the ruleset %q matches %q (R9)", p.Branch, p.NewName, l.Source.Name, name)
-			}
-		}
-	}
-	return nil
-}
-
 // apply moves the branch and what names it. The commit stays, so a pull
 // request retargeted spans what it did and needs no base change's check
 // (checkRetarget): only its base's name changes.
@@ -182,16 +104,46 @@ func (p BranchRenamed) apply(d *Domain, _ eventlog.Event) {
 	}
 }
 
-func (p BranchesMerged) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.pushAccess(ev, p.Repo)
-	if err != nil {
-		return err
+// Fits refuses to rename a branch that isn't there, or to a name that is none, or that another has.
+// tip is where the branch is.
+func (p BranchRenamed) Fits(store *gitmodel.Store) (tip string, err error) {
+	c, ok := store.Tip(p.Branch)
+	if !ok {
+		return "", fmt.Errorf("%w: branch %q in %s", eventlog.ErrReference, p.Branch, p.Repo)
 	}
-	c, err := d.planBranchMerge(a.rs, p, ev)
-	if err != nil {
-		return err
+	if err := validBranch(p.NewName); err != nil {
+		return "", err
 	}
-	return d.checkMove(ev, a, d.git(a.rs), p.Base, c.SHA, c)
+	if _, ok := store.Tip(p.NewName); ok {
+		return "", fmt.Errorf("%w: branch %q in %s", eventlog.ErrExists, p.NewName, p.Repo)
+	}
+	return c.SHA, nil
+}
+
+// UnlockedFor refuses somebody's renaming of a branch that a layer locks, by name: it moves no
+// commit, but what a lock, which is protection's alone, does to it isn't documented.
+func (BranchRenamed) UnlockedFor(by RuleActor, layers []Layer) error {
+	for _, l := range layers {
+		if !l.Rule.Lock {
+			continue
+		}
+		if err := (Merging{By: by}).held(l, BlockLock, UnmodelledRule("renaming a locked branch")); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// UnruledFor refuses somebody's renaming, by name, where a ruleset holds the branch, or the name
+// it is to have, whose layers these are, unless they always get past it (R9). A condition that
+// names a branch stays as it was written.
+func (p BranchRenamed) UnruledFor(by RuleActor, name string, layers []Layer) error {
+	for _, l := range layers {
+		if l.Ruleset != nil && WhoPasses(by, l, BlockUpdate, false) != Skipped {
+			return UnmodelledRuleset("renaming %q to %q, where the ruleset %q matches %q (R9)", p.Branch, p.NewName, l.Source.Name, name)
+		}
+	}
+	return nil
 }
 
 func (p BranchesMerged) apply(d *Domain, ev eventlog.Event) {

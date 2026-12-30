@@ -64,8 +64,8 @@ func (r *Reader) Bypassed(ctx context.Context, v Viewer, repo orgproj.Repo, p Pu
 	return prdomain.Bypassed(a, layers, c)
 }
 
-// tipsBefore are the tips of a repository's branches before a push of these, as the
-// domain had them (R130).
+// tipsBefore are the tips of a repository's branches before a push of these, as its check
+// had them (tipsAsked).
 func tipsBefore(store *gitmodel.Store, pushed []PushedRef) []string {
 	var out []string
 	for _, b := range store.Branches() {
