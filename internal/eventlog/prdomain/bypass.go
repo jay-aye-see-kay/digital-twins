@@ -169,14 +169,6 @@ func (d *Domain) ruleActor(ev eventlog.Event, a access) RuleActor {
 	return RuleActor{Login: slug, Bot: d.org.IsBot(ev.Actor), Role: a.perm, OrgOwner: d.org.IsOwner(owner, ev.Actor), Teams: d.org.TeamsOf(owner, ev.Actor)}
 }
 
-// RuleActor is an actor as the rules of a repository see them, for tests that
-// compare them with the projection's.
-func (d *Domain) RuleActor(repo, login string) RuleActor {
-	info, _ := d.org.Repo(repo)
-	perm, _ := d.org.Permission(login, repo)
-	return d.ruleActor(eventlog.Event{Actor: login}, access{info: info, perm: perm})
-}
-
 // ProtectionCase is what an ErrProtectionUnmodelled is about, in the words of
 // whoever refused it: what an API names in its own refusal.
 func ProtectionCase(err error) string {

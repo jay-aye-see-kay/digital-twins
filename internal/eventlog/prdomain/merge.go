@@ -265,49 +265,6 @@ func MethodNotAllowed(method gitmodel.MergeMethod) string {
 	return "Merge commits are not allowed on this repository."
 }
 
-// conflicts are the paths that conflict when the pull request's head is
-// merged into its base now: GitHub's test merge, the same one the projection
-// makes (mergeable.go). There are none without a base or a head branch; the
-// test merge failing (a commit missing from the store) is an error.
-func (d *Domain) conflicts(rs *repoState, pr *pull) ([]string, error) {
-	g := d.git(rs)
-	base, ok := g.Tip(pr.base)
-	if !ok {
-		return nil, nil
-	}
-	head, _, ok := d.span(rs, pr)
-	if !ok {
-		return nil, nil
-	}
-	_, conflicts, err := g.TestMerge(base.SHA, head)
-	if err != nil {
-		return nil, fmt.Errorf("test merge of #%d: %w", pr.number, err)
-	}
-	return conflicts, nil
-}
-
-// rebaseable refuses a rebase merge that can't rebase: its commits conflict
-// one at a time with the base, or would make another tree than the merge
-// (gitmodel.Store.TestRebase, the test REST's rebaseable reads; believed:
-// GitHub's docs, not captured). It is checked after a conflict, as a
-// conflict refuses every method first.
-func (d *Domain) rebaseable(rs *repoState, pr *pull, number int) error {
-	g := d.git(rs)
-	base, ok := g.Tip(pr.base)
-	head, _, okHead := d.span(rs, pr)
-	if !ok || !okHead {
-		return nil
-	}
-	can, err := g.TestRebase(base.SHA, head)
-	switch {
-	case err != nil:
-		return fmt.Errorf("test rebase of #%d: %w", number, err)
-	case !can:
-		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrNotRebaseable, number)
-	}
-	return nil
-}
-
 // voter is what a reviewer may do on the repository now, by any installation
 // of a bot's App there: an event's own installation doesn't matter, as the
 // verdict is the bot's.

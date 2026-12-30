@@ -80,14 +80,3 @@ func SignaturesHold(s Signatures, method gitmodel.MergeMethod) bool {
 func unverifiable() error {
 	return UnmodelledRule("a signed commit where signatures are required, as the twin can't verify it")
 }
-
-// pullSignatures is what the pull request's commits are to its base's layers,
-// verified where that asks for no signatures.
-func (d *Domain) pullSignatures(rs *repoState, pr *pull, layers []Layer) Signatures {
-	head, mergeBase, ok := d.span(rs, pr)
-	if !AsksOf(layers).Signatures || !ok {
-		return SignaturesVerified
-	}
-	g := d.git(rs)
-	return SignaturesOf(g, g.Between(mergeBase, head))
-}

@@ -335,7 +335,7 @@ func TestMergeGatesOfTwoLayers(t *testing.T) { //nolint:funlen // a table
 	w.Repo(ship).By("alice").Branch("main").Push(story.Commit("Elsewhere").File("b.txt", "b\n"))
 	w.Repo(ship).PR(1).By("other[bot]").ReviewComment("", story.Inline("a.txt", 1, "Why?"))
 	w.Repo(ship).PR(1).By("dave").Approve("")
-	w.Do("alice", orgdomain.RepoSettingsChanged{Repo: ship, RepoSettingsChange: orgdomain.RepoSettingsChange{AllowAutoMerge: new(true)}})
+	w.Do("alice", orgdomain.RepoSettingsChanged{Repo: ship, AllowAutoMerge: new(true)})
 	d := replayed(t, w)
 	strict := func(contexts ...string) prdomain.ProtectionRule {
 		r := checking(contexts...)

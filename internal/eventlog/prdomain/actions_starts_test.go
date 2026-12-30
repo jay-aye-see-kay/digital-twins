@@ -250,13 +250,13 @@ func TestQueueStartsRuns(t *testing.T) {
 	s.api.Status(s.api.RefSHA("x"), "build").Success()
 	s.mark()
 	s.api.Queue("main").By("bob").Enqueue(1)
-	group := domainOf(t, s.World).MergeQueue("acme/api", "main")[0].Group
+	group := queued(t, s.World)[0].Group
 	branch := prdomain.QueueBranch("main", 1, group.Parent)
 	s.want("a group", "c.yml push github-merge-queue[bot] "+branch+": On x (#1)", "a.yml merge_group github-merge-queue[bot] "+branch+": On x (#1)")
 	s.api.Workflow(".github/workflows/a.yml", "CI").Started(group.Commit, "merge_group").Job("build").Starts().Succeeds()
 	s.want("the push's job has the same name", nil...)
 	s.api.Workflow(".github/workflows/c.yml", "CI").Started(group.Commit, "push").Job("build").Starts().Succeeds()
-	if left := domainOf(t, s.World).MergeQueue("acme/api", "main"); len(left) > 0 {
+	if left := queued(t, s.World); len(left) > 0 {
 		t.Errorf("it doesn't land: %+v", left)
 	}
 	s.want("it lands on the group's check", "b.yml push github-merge-queue[bot] main: On x (#1)",

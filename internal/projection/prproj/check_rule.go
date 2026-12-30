@@ -167,7 +167,7 @@ type listed struct {
 // listedBy are who a list names, users, then teams, then Apps, refusing one who isn't there and
 // one named twice.
 func listedBy(db projection.DB, a orgproj.RepoAccess, list string, who prdomain.ActorList) ([]listed, error) {
-	var out []listed
+	out := make([]listed, 0, len(who.Users)+len(who.Teams)+len(who.Apps))
 	for _, name := range who.Users {
 		out = append(out, listed{prdomain.BypassActor{User: name}, "user", name, 0})
 	}
@@ -333,22 +333,21 @@ func checkRuleset(db projection.DB, a orgproj.RepoAccess, r prdomain.Ruleset, wa
 }
 
 func checkRulesetRules(db projection.DB, a orgproj.RepoAccess, r prdomain.RulesetRules, was int64) error {
-	if p := r.PullRequest; p != nil {
-		if err := p.Valid(); err != nil {
-			return err
+	pull := orZero(r.PullRequest)
+	if err := pull.Valid(); err != nil {
+		return err
+	}
+	if may := pull.Reviews.Dismissers; may != nil {
+		if !a.OwnerIsOrg {
+			return prdomain.UnmodelledRuleset("who may dismiss reviews of %s, which isn't an organisation's (R5)", a.FullName)
 		}
-		if may := p.Reviews.Dismissers; may != nil {
-			if !a.OwnerIsOrg {
-				return prdomain.UnmodelledRuleset("who may dismiss reviews of %s, which isn't an organisation's (R5)", a.FullName)
-			}
-			who, err := listedBy(db, a, prdomain.ListDismissers, *may)
-			if err == nil {
-				had := projection.All(db, scanOne[int64], `SELECT COALESCE(actor_id, team_id) FROM ruleset_dismissers WHERE ruleset_id = ?`, was)
-				err = checkListed(db, a, prdomain.ListDismissers, who, had)
-			}
-			if err != nil {
-				return prdomain.AsRuleset(err)
-			}
+		who, err := listedBy(db, a, prdomain.ListDismissers, *may)
+		if err == nil {
+			had := projection.All(db, scanOne[int64], `SELECT COALESCE(actor_id, team_id) FROM ruleset_dismissers WHERE ruleset_id = ?`, was)
+			err = checkListed(db, a, prdomain.ListDismissers, who, had)
+		}
+		if err != nil {
+			return prdomain.AsRuleset(err)
 		}
 	}
 	if err := checkRequired(db, orZero(r.Checks).Required); err != nil {

@@ -209,17 +209,3 @@ func (d *Domain) Rules(repo string) []RuleInfo {
 	}
 	return out
 }
-
-// EffectiveRule is the rule that applies to a branch of a repository,
-// existing or not, and whether one does.
-func (d *Domain) EffectiveRule(repo, branch string) (RuleInfo, bool) {
-	rs := d.current(repo)
-	if rs == nil {
-		return RuleInfo{}, false
-	}
-	r := rs.effectiveRule(branch)
-	if r == nil {
-		return RuleInfo{}, false
-	}
-	return d.ruleInfo(r), true
-}

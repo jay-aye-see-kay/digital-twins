@@ -295,43 +295,6 @@ func (v Vote) approves(p HeadMove, since []HeadMove) ofAPush {
 	return ofPush
 }
 
-// decision is the pull request's reviewDecision under some layers from the index, by Decide, as
-// the projection's reviews system computes it from its tables. The merge gate
-// reads it here because a command can't read the projection; a test checks the
-// two agree after every event.
-func (d *Domain) decision(rs *repoState, pr *pull, repo string, layers []Layer) Decision {
-	var votes []Vote
-	owner, _, _ := orgdomain.SplitRepo(rs.fullName)
-	for _, id := range slices.Sorted(maps.Keys(pr.reviews)) {
-		r := pr.reviews[id]
-		if r.pending {
-			continue
-		}
-		account, _ := d.org.AccountID(r.author)
-		votes = append(votes, Vote{
-			Reviewer: fold(r.author), State: r.state, Dismissed: r.dismissed, By: d.voter(r.author, repo),
-			ID: account, Teams: d.org.TeamsOf(owner, r.author), Seq: r.submitted, Commit: r.commit,
-		})
-	}
-	return Decide(d.reviewAsks(rs, pr, layers), votes)
-}
-
-// reviewAsks is what layers of the pull request's base ask of its reviews
-// together.
-func (d *Domain) reviewAsks(rs *repoState, pr *pull, layers []Layer) ReviewAsks {
-	rule := AsksOf(layers)
-	asks := ReviewAsks{Approvals: rule.Approvals, LastPush: rule.LastPush}
-	if rule.CodeOwners {
-		c, err := d.codeOwners(rs, d.git(rs), pr.base)
-		// The index gives no other error than ErrOwnersUnmodelled.
-		asks.Owned, _ = OwnedFiles(c, err, ChangedPaths(d.diff(rs, pr)))
-	}
-	if rule.LastPush {
-		asks.Pushes = LastPushes(pr.moves, func(was, now HeadMove) bool { return SameDiff(d.git(rs), was, now) })
-	}
-	return asks
-}
-
 // refusal is why a merge is held by a decision that isn't an approval.
 func (d Decision) refusal(m Merging) error {
 	switch {

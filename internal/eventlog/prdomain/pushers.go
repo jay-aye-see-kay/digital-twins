@@ -2,7 +2,6 @@ package prdomain
 
 import (
 	"errors"
-
 )
 
 // Who may push to a protected branch, and make one (card 175,
@@ -23,4 +22,3 @@ const MsgRestricted = "You're not authorized to push to this branch."
 // dismiss reviews (GitHub's description). What it answers to more isn't
 // documented (B31).
 const MaxPushers = 100
-

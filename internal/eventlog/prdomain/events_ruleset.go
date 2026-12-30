@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // Repository rulesets (card 224, docs/rulesets.md#causes): an admin making,
@@ -134,32 +133,6 @@ func (d *Domain) rulesetInfo(r *ruleset) RulesetInfo {
 		}
 		if there {
 			out.Ruleset.Bypass = append(out.Ruleset.Bypass, b)
-		}
-	}
-	return out
-}
-
-// Rulesets are a repository's rulesets, by ID: the order they were made in.
-func (d *Domain) Rulesets(repo string) []RulesetInfo {
-	return d.rulesetsWhere(repo, func(orgdomain.RepoInfo, Ruleset) bool { return true })
-}
-
-// MatchingRulesets are the active rulesets of a repository that match a branch
-// or a tag, named in full, existing or not, by ID.
-func (d *Domain) MatchingRulesets(repo, ref string) []RulesetInfo {
-	return d.rulesetsWhere(repo, func(info orgdomain.RepoInfo, r Ruleset) bool { return r.AppliesTo(info.DefaultBranch, ref) })
-}
-
-func (d *Domain) rulesetsWhere(repo string, in func(orgdomain.RepoInfo, Ruleset) bool) []RulesetInfo {
-	rs := d.current(repo)
-	if rs == nil {
-		return nil
-	}
-	info, _ := d.org.Repo(repo)
-	var out []RulesetInfo
-	for _, r := range rs.rulesets {
-		if in(info, r.set) {
-			out = append(out, d.rulesetInfo(r))
 		}
 	}
 	return out
