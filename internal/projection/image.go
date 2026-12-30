@@ -124,7 +124,7 @@ func (p *Projection) Save(ctx context.Context, file, build string) error {
 }
 
 // sign has a saved database say which build it is for, and be one file, which one that comes
-// from a write-ahead log (onDisk) isn't meant to be.
+// from a write-ahead log (Make) isn't meant to be.
 func sign(ctx context.Context, saved driver.Conn, build string) error {
 	c, ok := saved.(driver.ExecerContext)
 	if !ok {
