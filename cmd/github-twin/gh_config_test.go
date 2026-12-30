@@ -20,7 +20,7 @@ import (
 //
 // Sources: https://cli.github.com/manual/gh_variable_set and
 // https://cli.github.com/manual/gh_secret_set. Nothing is captured.
-func TestConsumerConfiguresActionsWithGh(t *testing.T) { //nolint:funlen // one repository and its organisation, command by command
+func TestConsumerConfiguresActionsWithGh(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
 	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")

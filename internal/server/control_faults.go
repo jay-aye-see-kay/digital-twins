@@ -25,7 +25,7 @@ type faultRuleJSON struct {
 func (c *ownControl) faults(ctx context.Context) (any, error) {
 	rules, err := c.twin.Faults(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the twin's error says what it was doing
+		return nil, err
 	}
 	out := make([]faultRuleJSON, 0, len(rules))
 	for _, fr := range rules {

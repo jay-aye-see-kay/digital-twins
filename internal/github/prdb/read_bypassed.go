@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // What a ruleset's bypass actor has got past (card 232,
@@ -112,6 +113,6 @@ func (r *Reader) RenameLeavesRuleset(ctx context.Context, v Viewer, repo orgdb.R
 	if len(now) == 0 || slices.ContainsFunc(append(was, now...), held) {
 		return false, nil
 	}
-	patterns, err := queryAll(ctx, e.db, scanOne[string], `SELECT pattern FROM branch_rules WHERE repo_id = ?`, repo.ID)
+	patterns, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT pattern FROM branch_rules WHERE repo_id = ?`, repo.ID)
 	return !slices.ContainsFunc(patterns, func(p string) bool { return p == from || prdomain.MatchesBranch(p, to) }), err
 }

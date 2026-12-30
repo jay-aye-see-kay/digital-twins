@@ -2,10 +2,10 @@ package prdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // assignable is the condition that somebody who can read a repository, actor a and repository r, can
@@ -31,10 +31,7 @@ func (r *Reader) Unassignable(ctx context.Context, repoID int64, logins []string
 	}
 	var out []string
 	for _, login := range logins {
-		ok, err := queryAll(ctx, db, func(rows *sql.Rows) (bool, error) {
-			var b bool
-			return b, scanErr(rows.Scan(&b))
-		}, `SELECT EXISTS (SELECT 1 FROM actors a JOIN repos r ON r.id = ?2 WHERE a.login_key = ?1 AND a.kind = 'User'
+		ok, err := queryAll(ctx, db, statedb.Column[bool], `SELECT EXISTS (SELECT 1 FROM actors a JOIN repos r ON r.id = ?2 WHERE a.login_key = ?1 AND a.kind = 'User'
 				AND (r.visibility = 'public' OR EXISTS (SELECT 1 FROM repo_permissions p WHERE p.repo_id = r.id AND p.actor_id = a.id))
 				AND `+assignable+`)`,
 			key(login), repoID, orgdomain.AssignableAtLeast.Rank())

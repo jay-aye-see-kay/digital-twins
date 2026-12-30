@@ -6,7 +6,6 @@
 package orgdomain
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -25,34 +24,24 @@ const Anonymous = "anonymous"
 
 // Module returns the module.
 func Module() statedb.Module {
-	all := []payload{
-		UserCreated{},
-		OrgCreated{}, OrgMemberSet{}, OrgMemberRemoved{},
-		TeamCreated{}, TeamDeleted{}, TeamMemberAdded{}, TeamMemberRemoved{}, TeamAccessSet{}, TeamAccessRemoved{},
-		TokenIssued{}, TokenRevoked{},
-	}
-	m := statedb.Module{
+	return statedb.Module{
 		Name:   "organizations",
 		Schema: schema(),
-		Check: func(db statedb.DB, w write.Write) error {
-			return w.Payload.(payload).check(db, w) //nolint:forcetypeassert // it is one of Payloads
-		},
-		Apply: func(tx statedb.Tx, w write.Write) error {
-			w.Payload.(payload).apply(tx, w) //nolint:forcetypeassert // as above
-			return nil
+		Writes: []statedb.Change{
+			statedb.Checked(checkUserCreated, applyUserCreated),
+			statedb.Checked(checkOrgCreated, applyOrgCreated),
+			statedb.Checked(checkOrgMemberSet, applyOrgMemberSet),
+			statedb.Checked(checkOrgMemberRemoved, applyOrgMemberRemoved),
+			statedb.Checked(checkTeamCreated, applyTeamCreated),
+			statedb.Checked(checkTeamDeleted, applyTeamDeleted),
+			statedb.Checked(checkTeamMemberAdded, applyTeamMemberAdded),
+			statedb.Checked(checkTeamMemberRemoved, applyTeamMemberRemoved),
+			statedb.Checked(checkTeamAccessSet, applyTeamAccessSet),
+			statedb.Checked(checkTeamAccessRemoved, applyTeamAccessRemoved),
+			statedb.Checked(checkTokenIssued, applyTokenIssued),
+			statedb.Checked(checkTokenRevoked, applyTokenRevoked),
 		},
 	}
-	for _, p := range all {
-		m.Payloads = append(m.Payloads, p)
-	}
-	return m
-}
-
-// payload is one of this package: its rules, and what it does.
-type payload interface {
-	write.Payload
-	check(db statedb.DB, w write.Write) error
-	apply(tx statedb.Tx, w write.Write)
 }
 
 // schema has the tables. An id is the number of the write that made the
@@ -153,7 +142,7 @@ func IsTeam(db statedb.DB, org, name string) bool { return db.Has(theTeam, org, 
 
 // TeamMembers are the names of who is in a team.
 func TeamMembers(db statedb.DB, org, team string) (users []string) {
-	return statedb.All(db, func(r *sql.Rows) (user string, err error) { return user, r.Scan(&user) },
+	return statedb.All(db, statedb.Column[string],
 		`SELECT u.name FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = (`+theTeam+`) ORDER BY u.name`, org, team)
 }
 

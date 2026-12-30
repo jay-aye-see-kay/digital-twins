@@ -8,14 +8,14 @@ A twin's world is **one SQLite database, and a write is one transaction on it** 
 flowchart LR
     w[a write] --> check
     subgraph tx [one transaction]
-        check["Check, Objects: refuse, or not"] --> apply["Apply: change rows"] --> systems["Systems: derive rows"] --> follow{"FollowUps: what is called for now?"}
+        check["Its check: refuse, or not"] --> apply["Its change: rows"] --> systems["Systems: derive rows"] --> follow{"FollowUps: what is called for now?"}
         follow -->|"a write by the twin itself"| check
     end
     follow -->|nothing| done[committed]
     clock[the clock moves] --> deadlines["Deadlines: what does time bring on next?"] --> check
 ```
 
-A **module** (`statedb.Module`) is one domain: its types of write, its tables, and the functions in that picture. GitHub's are [`orgdb`, `prdb`, `pkgdb`](#where-things-are) and the small ones of the harness, listed in [`internal/github/domains`](../internal/github/domains/domains.go). `internal/engine/control/toy_test.go` is a twin with one of everything, and npm's modules (`internal/npm`) are the shortest real ones.
+A **module** (`statedb.Module`) is one domain: its tables, its types of write, each with its check and its change (`statedb.Checked`), and the other functions in that picture. GitHub's are [`orgdb`, `prdb`, `pkgdb`](#where-things-are) and the small ones of the harness, listed in [`internal/github/domains`](../internal/github/domains/domains.go). `internal/engine/control/toy_test.go` is a twin with one of everything, and npm's modules (`internal/npm`) are the shortest real ones.
 
 ## A write
 
@@ -78,10 +78,12 @@ The packages are in `internal/github`, and `orgdomain` goes with `orgdb`, `pkgdo
 **The feature** says, for each type of write, what checks it and what it changes ([`apply_actions.go`](../internal/github/prdb/apply_actions.go)):
 
 ```go
-Writes: map[write.Type]statedb.Change{
-	prdomain.TypeWorkflowRunCancelRequested: statedb.Checked(checkWorkflowRunCancelRequested, applyWorkflowRunCancelRequested),
-	prdomain.TypeWorkflowRunRerequested:     statedb.Checked(checkWorkflowRunRerequested, applyWorkflowRunRerequested),
+writes: []change{
+	{statedb.Checked(checkWorkflowRunCancelRequested, applyWorkflowRunCancelRequested), none(statedb.Believed, "domain-checks.md …")},
+	{statedb.Checked(checkWorkflowRunRerequested, applyWorkflowRunRerequested), none(statedb.Believed, "domain-checks.md …")},
 ```
+
+The type is that of the functions' payload. Beside them is [what moves `updated_at`](#updatedat-bump-rules), which only GitHub's have: npm's and Buildkite's modules list the `statedb.Checked` alone.
 
 **The check** asks who writes, then what there is, then the rule, in the order in which GitHub refuses ([`check_runs.go`](../internal/github/prdb/check_runs.go), shortened):
 
@@ -95,7 +97,7 @@ func checkWorkflowRunCancelRequested(db statedb.DB, w write.Write, p prdomain.Wo
 }
 ```
 
-**The change** marks the attempt as asked to stop, and no more. **A system** (`run_steps`) sees that the run changed and keeps whether it has something to do now, and when time next brings something on. **The follow-up** (`followRuns`) then offers what that is, one write at a time: a queued job cancelled, then the next. **The deadline** (`runsDue`) offers the end of the job that never answers, at the time it runs out.
+**The change** marks the attempt as asked to stop, and no more. It has no error to give. **A system** (`run_steps`) sees that the run changed and keeps whether it has something to do now, and when time next brings something on. **The follow-up** (`followRuns`) then offers what that is, one write at a time: a queued job cancelled, then the next. **The deadline** (`runsDue`) offers the end of the job that never answers, at the time it runs out.
 
 All of them, and the check of what a runner reports, ask one function, `runNow`, and one pure rule on it, `RunNow.Next` or `RunNow.Due`. That is the point of the pattern: **one function for each question**, whoever asks.
 
@@ -103,12 +105,19 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 
 - **The service's order and words.** Which error comes first is what a consumer sees.
 - **Ask rows that are already derived** before you write a query: `repo_permissions` (through [`InRepo`](#who-may-do-what)), a branch's rules (`layersIn`), what reports say of a commit (`layerChecks`), `pulls.conflicting`. If a read answers the question, make it a function of a `statedb.Querier` that both call.
-- **`db.Get`, `db.Has` and `statedb.All`** have no error to look at: a query that fails is a mistake of ours, and the engine makes the panic a fault of that request. In a change, `tx.Exec` must change one row, and `tx.ExecAll` may change any number.
+- **`db.Get`, `db.Has` and `statedb.All`** have no error to look at: a query that fails is a mistake of ours, and the engine makes the panic a fault of that request.
 - **Git** comes from `loadStore(ctx, db, repo)`, which gives a copy of the repository's store that is yours to change. It is cheap: commits and objects are kept between writes.
 - **A rule about a later module's rows** is that module's, in its `Module.Objects`, which is asked once the write's own check took it. `prdb` so refuses settings, a visibility or a plan that a repository's rules can't live under ([`check_repo.go`](../internal/github/prdb/check_repo.go)).
+- **Who may act at all** is asked of every write of a module's before its type's own check: `Module.Check`.
 - **No query that reads everything.** A check runs on every write of its type, and a follow-up on every write there is.
 - **No `LEFT JOIN` on a parameter** where it is asked often (`LEFT JOIN p ON p.actor_id = ?`): SQLite plans such a statement again for each other value, which takes four times as long as running it. A subselect says the same.
-- **The change trusts the check.** It refuses nothing. If it finds the world otherwise, that is a fault (`statedb.ErrFault`).
+
+## Writing a change
+
+- **It trusts the check.** It refuses nothing, and so it has no error, nor has a system: if it finds the world otherwise it panics, which is a fault (`statedb.ErrFault`). All of the write is rolled back.
+- **`tx.Exec` must change one row**, and `tx.ExecAll` may change any number, and says how many.
+- **`statedb.One` and `tx.Row`** read a row that is there. That it isn't is a fault.
+- **`statedb.Must(f(tx.Context(), tx, …))`** is for a function that it shares with who looks at its error, as the readers and the checks do.
 
 ## Who may do what
 
@@ -155,7 +164,7 @@ One that a large repository made slow does less, in two ways:
 
 ### updatedAt bump rules
 
-Each type has a rule in its feature's `Bumps`: what it bumps, how sure we are, and the source. The `updated_at` system applies it, and nothing else sets `updated_at`, but for the row's creation and an approval that a push makes stale. A type without a rule fails when the module is made ([the rules](domain-pull-requests.md#updatedat)).
+Each type of `orgdb` and `prdb` has a rule beside its check and its change: what it bumps, how sure we are, and the source ([the rules](domain-pull-requests.md#updatedat)). The `updated_at` system applies it, and nothing else sets `updated_at`, but for the row's creation and an approval that a push makes stale. `pkgdb`'s few bumps are part of the changes.
 
 ## Reads
 

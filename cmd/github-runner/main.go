@@ -69,7 +69,7 @@ func run(ctx context.Context, args []string) error {
 	if *once {
 		ran, err := r.RunWaiting(ctx)
 		log.Info("done", "jobs", ran)
-		return err //nolint:wrapcheck // it says what it was doing
+		return err
 	}
-	return r.Run(ctx, func() { log.Info("ready", "twin", *twin, "labels", *labels, "work", *work) }) //nolint:wrapcheck // the same
+	return r.Run(ctx, func() { log.Info("ready", "twin", *twin, "labels", *labels, "work", *work) })
 }

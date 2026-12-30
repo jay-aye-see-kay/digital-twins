@@ -1,7 +1,6 @@
 package orgdb
 
 import (
-	"context"
 	"database/sql"
 	"time"
 
@@ -15,36 +14,19 @@ import (
 // memberships are with the organisations (orgTables).
 func membershipFeature() feature {
 	return feature{
-		Name:   "memberships",
-		Tables: invitationTables(),
-		Writes: map[write.Type]statedb.Change{
-			orgdomain.TypeMemberInvited:                        statedb.Checked(checkMemberInvited, applyMemberInvited),
-			orgdomain.TypeInvitationAccepted:                   statedb.Checked(checkInvitationAccepted, applyInvitationAccepted),
-			orgdomain.TypeMemberRoleChanged:                    statedb.Checked(checkMemberRoleChanged, applyMemberRoleChanged),
-			orgdomain.TypeMembershipPublicised:                 statedb.Checked(checkMembershipPublicised, applyMembershipPublicised),
-			orgdomain.TypeMembershipConcealed:                  statedb.Checked(checkMembershipConcealed, applyMembershipConcealed),
-			orgdomain.TypeMemberRemoved:                        statedb.Checked(checkMemberRemoved, applyMemberRemoved),
-			orgdomain.TypeOrgInvitationCancelled:               statedb.Checked(checkOrgInvitationCancelled, applyOrgInvitationCancelled),
-			orgdomain.TypeMemberConvertedToOutsideCollaborator: statedb.Checked(checkMemberConvertedToOutsideCollaborator, applyMemberConvertedToOutsideCollaborator),
-			orgdomain.TypeOutsideCollaboratorRemoved:           statedb.Checked(checkOutsideCollaboratorRemoved, applyOutsideCollaboratorRemoved),
-			orgdomain.TypeInvitationLimitsSet:                  statedb.Checked(checkInvitationLimitsSet, applyInvitationLimitsSet),
+		tables: invitationTables(),
+		writes: []change{
+			{statedb.Checked(checkMemberInvited, applyMemberInvited), none("open: domain.md question 8")},
+			{statedb.Checked(checkInvitationAccepted, applyInvitationAccepted), none("open: domain.md question 8")},
+			{statedb.Checked(checkMemberRoleChanged, applyMemberRoleChanged), none("open: domain.md question 8")},
+			{statedb.Checked(checkMembershipPublicised, applyMembershipPublicised), none("open: domain.md question 8")},
+			{statedb.Checked(checkMembershipConcealed, applyMembershipConcealed), none("open: domain.md question 8")},
+			{statedb.Checked(checkMemberRemoved, applyMemberRemoved), none("open: domain.md question 8")},
+			{statedb.Checked(checkOrgInvitationCancelled, applyOrgInvitationCancelled), none("open: domain.md question 8")},
+			{statedb.Checked(checkMemberConvertedToOutsideCollaborator, applyMemberConvertedToOutsideCollaborator), none("open: domain.md question 8")},
+			{statedb.Checked(checkOutsideCollaboratorRemoved, applyOutsideCollaboratorRemoved), none("open: domain.md question 8; a collaborator's removal bumps nothing")},
+			{statedb.Checked(checkInvitationLimitsSet, applyInvitationLimitsSet), none("the harness's setting, not GitHub's")},
 		},
-		Bumps: membershipBumpRules(),
-	}
-}
-
-func membershipBumpRules() map[write.Type]rule {
-	return map[write.Type]rule{
-		orgdomain.TypeMemberInvited:                        none("open: domain.md question 8"),
-		orgdomain.TypeInvitationAccepted:                   none("open: domain.md question 8"),
-		orgdomain.TypeMemberRoleChanged:                    none("open: domain.md question 8"),
-		orgdomain.TypeMembershipPublicised:                 none("open: domain.md question 8"),
-		orgdomain.TypeMembershipConcealed:                  none("open: domain.md question 8"),
-		orgdomain.TypeMemberRemoved:                        none("open: domain.md question 8"),
-		orgdomain.TypeOrgInvitationCancelled:               none("open: domain.md question 8"),
-		orgdomain.TypeMemberConvertedToOutsideCollaborator: none("open: domain.md question 8"),
-		orgdomain.TypeOutsideCollaboratorRemoved:           none("open: domain.md question 8; a collaborator's removal bumps nothing"),
-		orgdomain.TypeInvitationLimitsSet:                  none("the harness's setting, not GitHub's"),
 	}
 }
 
@@ -62,48 +44,38 @@ const invitationWindow = 24 * time.Hour
 // applyMemberInvited records the invitation, replacing a failed one to the
 // same invitee (orgdomain.MemberInvited), with its teams; a user's is also
 // their pending membership. It counts against the rate limit.
-func applyMemberInvited(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.MemberInvited) error {
+func applyMemberInvited(tx statedb.Tx, w write.Write, p orgdomain.MemberInvited) {
 	id := ids.Database(w.Seq)
 	invite := insertUserInvitation
 	if p.Email != "" {
 		invite = insertEmailInvitation
 	}
-	if err := invite(ctx, tx, w, p, id); err != nil {
-		return err
-	}
+	invite(tx, w, p, id)
 	for _, slug := range p.Teams {
-		if err := execOne(ctx, tx, `INSERT INTO org_invitation_teams (invitation_id, team_id)
-			SELECT ?, id FROM teams WHERE org_id = `+orgID+` AND slug_key = ?`, id, key(p.Org), key(slug)); err != nil {
-			return err
-		}
+		tx.Exec(`INSERT INTO org_invitation_teams (invitation_id, team_id)
+			SELECT ?, id FROM teams WHERE org_id = `+orgID+` AND slug_key = ?`, id, key(p.Org), key(slug))
 	}
-	return countInvitationChange(ctx, tx, w, p.Org)
+	countInvitationChange(tx, w, p.Org)
 }
 
 // insertEmailInvitation records an invitation to an email address,
 // replacing a failed one to it.
-func insertEmailInvitation(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.MemberInvited, id int64) error {
-	if err := exec(ctx, tx, `DELETE FROM org_invitations WHERE org_id = `+orgID+` AND email_key = ?`, key(p.Org), key(p.Email)); err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `INSERT INTO org_invitations (id, org_id, email, email_key, role, inviter_id, created_at)
+func insertEmailInvitation(tx statedb.Tx, w write.Write, p orgdomain.MemberInvited, id int64) {
+	tx.ExecAll(`DELETE FROM org_invitations WHERE org_id = `+orgID+` AND email_key = ?`, key(p.Org), key(p.Email))
+	tx.Exec(`INSERT INTO org_invitations (id, org_id, email, email_key, role, inviter_id, created_at)
 		VALUES (?, `+orgID+`, ?, ?, ?, `+actorID+`, ?)`,
 		id, key(p.Org), p.Email, key(p.Email), string(p.Role), key(w.Actor), ts(w))
 }
 
 // insertUserInvitation records an invitation to a user, replacing a failed
 // one to them, and their pending membership.
-func insertUserInvitation(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.MemberInvited, id int64) error {
-	if err := exec(ctx, tx, `DELETE FROM org_invitations WHERE org_id = `+orgID+` AND invitee_id = `+userID, key(p.Org), key(p.Invitee)); err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `INSERT INTO org_invitations (id, org_id, invitee_id, role, inviter_id, created_at)
+func insertUserInvitation(tx statedb.Tx, w write.Write, p orgdomain.MemberInvited, id int64) {
+	tx.ExecAll(`DELETE FROM org_invitations WHERE org_id = `+orgID+` AND invitee_id = `+userID, key(p.Org), key(p.Invitee))
+	tx.Exec(`INSERT INTO org_invitations (id, org_id, invitee_id, role, inviter_id, created_at)
 		VALUES (?, `+orgID+`, `+userID+`, ?, `+actorID+`, ?)`,
-		id, key(p.Org), key(p.Invitee), string(p.Role), key(w.Actor), ts(w)); err != nil {
-		return err
-	}
+		id, key(p.Org), key(p.Invitee), string(p.Role), key(w.Actor), ts(w))
 	// A failed invitation's pending row is renewed.
-	return execOne(ctx, tx, `INSERT INTO memberships (org_id, user_id, role, state, public)
+	tx.Exec(`INSERT INTO memberships (org_id, user_id, role, state, public)
 		VALUES (`+orgID+`, `+userID+`, ?, 'pending', 0)
 		ON CONFLICT (org_id, user_id) DO UPDATE SET role = excluded.role`,
 		key(p.Org), key(p.Invitee), string(p.Role))
@@ -111,59 +83,51 @@ func insertUserInvitation(ctx context.Context, tx statedb.Tx, w write.Write, p o
 
 // countInvitationChange records an invitation-type change for the rate
 // limit.
-func countInvitationChange(ctx context.Context, tx statedb.Tx, w write.Write, org string) error {
-	return execOne(ctx, tx, `INSERT INTO invitation_changes (seq, org_id, ends_at) VALUES (?, `+orgID+`, ?)`,
+func countInvitationChange(tx statedb.Tx, w write.Write, org string) {
+	tx.Exec(`INSERT INTO invitation_changes (seq, org_id, ends_at) VALUES (?, `+orgID+`, ?)`,
 		w.Seq, key(org), statedb.FormatTime(w.At.Add(invitationWindow)))
 }
 
 // applyInvitationAccepted makes the membership active and adds the invitee
 // to the invitation's teams as a member (orgdomain.InvitationAccepted).
-func applyInvitationAccepted(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.InvitationAccepted) error {
-	if err := execOne(ctx, tx, `UPDATE memberships SET state = 'active' WHERE org_id = `+orgID+` AND user_id = `+userID,
-		key(p.Org), key(p.Invitee)); err != nil {
-		return err
-	}
+func applyInvitationAccepted(tx statedb.Tx, _ write.Write, p orgdomain.InvitationAccepted) {
+	tx.Exec(`UPDATE memberships SET state = 'active' WHERE org_id = `+orgID+` AND user_id = `+userID,
+		key(p.Org), key(p.Invitee))
 	const invitation = `(SELECT id FROM org_invitations WHERE org_id = ` + orgID + ` AND invitee_id = ` + userID + `)`
-	if err := exec(ctx, tx, `INSERT INTO team_members (team_id, org_id, user_id, role)
+	tx.ExecAll(`INSERT INTO team_members (team_id, org_id, user_id, role)
 		SELECT it.team_id, `+orgID+`, `+userID+`, 'member' FROM org_invitation_teams it WHERE it.invitation_id = `+invitation+`
 		ON CONFLICT DO NOTHING`,
-		key(p.Org), key(p.Invitee), key(p.Org), key(p.Invitee)); err != nil {
-		return err
-	}
-	return dropInvitation(ctx, tx, p.Org, p.Invitee, false)
+		key(p.Org), key(p.Invitee), key(p.Org), key(p.Invitee))
+	dropInvitation(tx, p.Org, p.Invitee, false)
 }
 
 // dropInvitation deletes a user's invitation to the organisation, if any,
 // remembering its ID as cancelled when it was.
-func dropInvitation(ctx context.Context, tx statedb.Tx, org, user string, cancelled bool) error {
+func dropInvitation(tx statedb.Tx, org, user string, cancelled bool) {
 	if cancelled {
-		if err := exec(ctx, tx, `INSERT INTO cancelled_org_invitations (id, org_id)
+		tx.ExecAll(`INSERT INTO cancelled_org_invitations (id, org_id)
 			SELECT id, org_id FROM org_invitations WHERE org_id = `+orgID+` AND invitee_id = `+userID,
-			key(org), key(user)); err != nil {
-			return err
-		}
+			key(org), key(user))
 	}
-	return exec(ctx, tx, `DELETE FROM org_invitations WHERE org_id = `+orgID+` AND invitee_id = `+userID, key(org), key(user))
+	tx.ExecAll(`DELETE FROM org_invitations WHERE org_id = `+orgID+` AND invitee_id = `+userID, key(org), key(user))
 }
 
-func applyMemberRoleChanged(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.MemberRoleChanged) error {
-	if err := execOne(ctx, tx, `UPDATE memberships SET role = ? WHERE org_id = `+orgID+` AND user_id = `+userID,
-		string(p.Role), key(p.Org), key(p.Member)); err != nil {
-		return err
-	}
-	return countInvitationChange(ctx, tx, w, p.Org)
+func applyMemberRoleChanged(tx statedb.Tx, w write.Write, p orgdomain.MemberRoleChanged) {
+	tx.Exec(`UPDATE memberships SET role = ? WHERE org_id = `+orgID+` AND user_id = `+userID,
+		string(p.Role), key(p.Org), key(p.Member))
+	countInvitationChange(tx, w, p.Org)
 }
 
-func applyMembershipPublicised(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.MembershipPublicised) error {
-	return setPublic(ctx, tx, p.Org, p.Member, 1)
+func applyMembershipPublicised(tx statedb.Tx, _ write.Write, p orgdomain.MembershipPublicised) {
+	setPublic(tx, p.Org, p.Member, 1)
 }
 
-func applyMembershipConcealed(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.MembershipConcealed) error {
-	return setPublic(ctx, tx, p.Org, p.Member, 0)
+func applyMembershipConcealed(tx statedb.Tx, _ write.Write, p orgdomain.MembershipConcealed) {
+	setPublic(tx, p.Org, p.Member, 0)
 }
 
-func setPublic(ctx context.Context, tx statedb.Tx, org, member string, public int) error {
-	return execOne(ctx, tx, `UPDATE memberships SET public = ? WHERE org_id = `+orgID+` AND user_id = `+userID,
+func setPublic(tx statedb.Tx, org, member string, public int) {
+	tx.Exec(`UPDATE memberships SET public = ? WHERE org_id = `+orgID+` AND user_id = `+userID,
 		public, key(org), key(member))
 }
 
@@ -171,28 +135,23 @@ func setPublic(ctx context.Context, tx statedb.Tx, org, member string, public in
 // the membership row goes (with their team memberships, by the foreign key);
 // the permissions system drops their base access. A pending member's
 // invitation is cancelled.
-func applyMemberRemoved(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.MemberRemoved) error {
-	if err := dropInvitation(ctx, tx, p.Org, p.Member, true); err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `DELETE FROM memberships WHERE org_id = `+orgID+` AND user_id = `+userID,
+func applyMemberRemoved(tx statedb.Tx, _ write.Write, p orgdomain.MemberRemoved) {
+	dropInvitation(tx, p.Org, p.Member, true)
+	tx.Exec(`DELETE FROM memberships WHERE org_id = `+orgID+` AND user_id = `+userID,
 		key(p.Org), key(p.Member))
 }
 
 // applyOrgInvitationCancelled deletes the invitation, and a user's pending
 // membership, remembering its ID (orgdomain.OrgInvitationCancelled).
-func applyOrgInvitationCancelled(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.OrgInvitationCancelled) error {
+func applyOrgInvitationCancelled(tx statedb.Tx, _ write.Write, p orgdomain.OrgInvitationCancelled) {
 	if p.Email != "" {
-		if err := execOne(ctx, tx, `INSERT INTO cancelled_org_invitations (id, org_id)
-			SELECT id, org_id FROM org_invitations WHERE org_id = `+orgID+` AND email_key = ?`, key(p.Org), key(p.Email)); err != nil {
-			return err
-		}
-		return execOne(ctx, tx, `DELETE FROM org_invitations WHERE org_id = `+orgID+` AND email_key = ?`, key(p.Org), key(p.Email))
+		tx.Exec(`INSERT INTO cancelled_org_invitations (id, org_id)
+			SELECT id, org_id FROM org_invitations WHERE org_id = `+orgID+` AND email_key = ?`, key(p.Org), key(p.Email))
+		tx.Exec(`DELETE FROM org_invitations WHERE org_id = `+orgID+` AND email_key = ?`, key(p.Org), key(p.Email))
+		return
 	}
-	if err := dropInvitation(ctx, tx, p.Org, p.Invitee, true); err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `DELETE FROM memberships WHERE org_id = `+orgID+` AND user_id = `+userID+` AND state = 'pending'`,
+	dropInvitation(tx, p.Org, p.Invitee, true)
+	tx.Exec(`DELETE FROM memberships WHERE org_id = `+orgID+` AND user_id = `+userID+` AND state = 'pending'`,
 		key(p.Org), key(p.Invitee))
 }
 
@@ -203,22 +162,19 @@ const orgRepoIDs = `SELECT id FROM repos WHERE owner_id = ` + orgID
 // at their best team grant on each of the organisation's repositories, kept
 // where their direct grant is higher, then removes the membership and with
 // it their team memberships (orgdomain.MemberConvertedToOutsideCollaborator).
-func applyMemberConvertedToOutsideCollaborator(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.MemberConvertedToOutsideCollaborator) error {
+func applyMemberConvertedToOutsideCollaborator(tx statedb.Tx, _ write.Write, p orgdomain.MemberConvertedToOutsideCollaborator) {
 	type grant struct {
 		repo int64
 		perm orgdomain.Permission
 	}
-	rows, err := queryAll(ctx, tx, func(r *sql.Rows) (grant, error) {
+	rows := statedb.All(tx.DB, func(r *sql.Rows) (grant, error) {
 		var g grant
 		var perm string
 		err := r.Scan(&g.repo, &perm)
 		g.perm = orgdomain.Permission(perm)
-		return g, scanErr(err)
+		return g, err
 	}, `SELECT g.repo_id, g.permission FROM (`+teamGrants+`) g
 		WHERE g.user_id = `+userID+` AND g.repo_id IN (`+orgRepoIDs+`) ORDER BY g.repo_id`, key(p.Member), key(p.Org))
-	if err != nil {
-		return err
-	}
 	best := map[int64]orgdomain.Permission{}
 	var order []int64
 	for _, g := range rows {
@@ -230,14 +186,12 @@ func applyMemberConvertedToOutsideCollaborator(ctx context.Context, tx statedb.T
 		}
 	}
 	for _, repo := range order {
-		if err := exec(ctx, tx, `INSERT INTO collaborations (repo_id, user_id, permission) VALUES (?, `+userID+`, ?)
+		tx.ExecAll(`INSERT INTO collaborations (repo_id, user_id, permission) VALUES (?, `+userID+`, ?)
 			ON CONFLICT (repo_id, user_id) DO UPDATE SET permission = excluded.permission
 			WHERE `+permRank("excluded.permission")+` > `+permRank("collaborations.permission"),
-			repo, key(p.Member), string(best[repo])); err != nil {
-			return err
-		}
+			repo, key(p.Member), string(best[repo]))
 	}
-	return execOne(ctx, tx, `DELETE FROM memberships WHERE org_id = `+orgID+` AND user_id = `+userID,
+	tx.Exec(`DELETE FROM memberships WHERE org_id = `+orgID+` AND user_id = `+userID,
 		key(p.Org), key(p.Member))
 }
 
@@ -250,7 +204,7 @@ func permRank(col string) string {
 // does on each of the organisation's repositories they had a grant on (the
 // grant, the invitations they sent, their star), and cancels their own
 // pending repository invitations there (orgdomain.OutsideCollaboratorRemoved).
-func applyOutsideCollaboratorRemoved(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.OutsideCollaboratorRemoved) error {
+func applyOutsideCollaboratorRemoved(tx statedb.Tx, _ write.Write, p orgdomain.OutsideCollaboratorRemoved) {
 	granted := `SELECT repo_id FROM collaborations WHERE user_id = ` + userID + ` AND repo_id IN (` + orgRepoIDs + `)`
 	for _, s := range []struct {
 		query string
@@ -261,17 +215,14 @@ func applyOutsideCollaboratorRemoved(ctx context.Context, tx statedb.Tx, _ write
 		{`DELETE FROM collaborations WHERE user_id = ` + userID + ` AND repo_id IN (` + orgRepoIDs + `)`, []any{key(p.User), key(p.Org)}},
 		{`DELETE FROM repo_invitations WHERE invitee_id = ` + userID + ` AND repo_id IN (` + orgRepoIDs + `)`, []any{key(p.User), key(p.Org)}},
 	} {
-		if err := exec(ctx, tx, s.query, s.args...); err != nil {
-			return err
-		}
+		tx.ExecAll(s.query, s.args...)
 	}
-	return nil
 }
 
 // applyInvitationLimitsSet records the harness's invitation limits, keeping
 // a value it leaves out.
-func applyInvitationLimitsSet(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.InvitationLimitsSet) error {
-	return execOne(ctx, tx, `INSERT INTO invitation_settings (only, rate_limit, lifetime) VALUES (1, ?, ?)
+func applyInvitationLimitsSet(tx statedb.Tx, _ write.Write, p orgdomain.InvitationLimitsSet) {
+	tx.Exec(`INSERT INTO invitation_settings (only, rate_limit, lifetime) VALUES (1, ?, ?)
 		ON CONFLICT (only) DO UPDATE SET rate_limit = COALESCE(excluded.rate_limit, rate_limit),
 		lifetime = COALESCE(excluded.lifetime, lifetime)`, p.RateLimit, p.Lifetime)
 }

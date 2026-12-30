@@ -107,7 +107,7 @@ func (e *env) gated(ctx context.Context, p Pull) (gatedPull, error) {
 		if pending {
 			g.commits = "pull_commits_before"
 		}
-		return g, scanErr(err)
+		return g, err
 	}, `SELECT COALESCE(`+lagPending+`, 0), CASE WHEN `+lagPending+` THEN p.before_base_branch ELSE p.base_branch END,
 		CASE WHEN `+lagPending+` THEN p.before_base_in_head ELSE p.base_in_head END IS 0 FROM pulls p WHERE p.id = ?`, p.ID)
 	if err != nil {
@@ -149,7 +149,7 @@ func (e *env) stateUnder(ctx context.Context, p Pull, g gatedPull, layers, revie
 	p.conversationsOpen = prdomain.ConversationsOpen(asks.Conversations, threads)
 	p.signatures = prdomain.SignaturesVerified
 	if asks.Signatures {
-		shas, err := queryAll(ctx, e.db, scanOne[string], `SELECT sha FROM `+g.commits+` WHERE pull_id = ? ORDER BY pos`, p.ID)
+		shas, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT sha FROM `+g.commits+` WHERE pull_id = ? ORDER BY pos`, p.ID)
 		if err != nil {
 			return "", err
 		}

@@ -79,7 +79,7 @@ func pullState(s prdomain.State) (model.PullRequestState, error) {
 // lockReason maps the model's lower-case lock reason to GraphQL's enum.
 func lockReason(r *string) (*model.LockReason, error) {
 	if r == nil {
-		return nil, nil //nolint:nilnil // not locked, or locked with no reason
+		return nil, nil
 	}
 	m := map[string]model.LockReason{
 		"off-topic": model.LockReasonOffTopic, "too heated": model.LockReasonTooHeated,
@@ -140,7 +140,7 @@ func isCollapsed(t prdb.Thread) bool { return t.IsResolved }
 func autoMergeRequest(p prdb.Pull, m *model.PullRequest) (*model.AutoMergeRequest, error) {
 	am := p.AutoMerge
 	if am == nil {
-		return nil, nil //nolint:nilnil // null
+		return nil, nil
 	}
 	for method, is := range mergeMethods {
 		if is == am.Method {

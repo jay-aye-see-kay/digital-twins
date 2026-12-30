@@ -53,7 +53,7 @@ jobs: {ship: {runs-on: x, steps: [{run: make ship}]}}
 // https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event
 // https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event
 // https://docs.github.com/en/actions/concepts/security/github_token
-func TestBotStartsCI(t *testing.T) { //nolint:funlen,cyclop // one story, step by step
+func TestBotStartsCI(t *testing.T) { //nolint:cyclop // one story, step by step
 	t.Parallel()
 	app := newHookApp(t)
 	w, err := world.AppReviewer(app.srv.URL + "/bot")
@@ -202,7 +202,7 @@ func TestDispatchesToOtherApps(t *testing.T) {
 // merge gate on a job that was dispatched: it isn't required, though it has the name and
 // passed. The pull request's own is, until a newer run is there, whose job is it then. A
 // dispatched run that waits for its group is in the answer, `pending`.
-func TestDispatchedChecksAreNotRequired(t *testing.T) { //nolint:funlen // one commit, step by step
+func TestDispatchedChecksAreNotRequired(t *testing.T) {
 	t.Parallel()
 	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	alice, owner := world.Token(world.Alice), world.Token(world.Owner)

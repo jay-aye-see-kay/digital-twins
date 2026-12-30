@@ -69,7 +69,7 @@ func (h *orgHooks) one(more string) string { return fmt.Sprintf("/%d%s", h.hook,
 // recording:
 // https://docs.github.com/en/webhooks/types-of-webhooks#organization-webhooks
 // https://docs.github.com/en/webhooks/using-webhooks/creating-webhooks#creating-an-organization-webhook
-func TestOrganisationWebhook(t *testing.T) { //nolint:funlen // one life, step by step
+func TestOrganisationWebhook(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newOrgHooks(t, app, `"push","issues"`)

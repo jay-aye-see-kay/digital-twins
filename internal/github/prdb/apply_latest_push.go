@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"fmt"
 	"strings"
 
@@ -18,7 +17,7 @@ import (
 
 // latestPushFeature has only tables: the system writes their rows.
 func latestPushFeature() feature {
-	return feature{Name: "latest push", Tables: []string{
+	return feature{tables: []string{
 		// Every ref with its full name, as PushState has them.
 		`CREATE VIEW all_refs AS SELECT repo_id, 'refs/heads/' || name AS name, tip_sha AS sha, 0 AS tag FROM git_branches
 		UNION ALL SELECT repo_id, name, sha, kind = 'tag' FROM git_refs`,
@@ -105,32 +104,22 @@ func refsWrite(w write.Write) (write string, refs int, ok bool) {
 
 // runLatestPush is the latest_push system. It runs after every system that
 // writes a ref or a commit.
-func runLatestPush(ctx context.Context, tx statedb.Tx, w write.Write) error {
-	if err := exec(ctx, tx, `UPDATE git_commits SET seq = ? WHERE seq IS NULL`, w.Seq); err != nil {
-		return err
-	}
+func runLatestPush(tx statedb.Tx, w write.Write, everywhere bool) {
+	tx.ExecAll(`UPDATE git_commits SET seq = ? WHERE seq IS NULL`, w.Seq)
 	// Whatever moves a merge queue's branches is among these too.
 	if !prdomain.MovesQueues(w.Payload) {
-		return nil
+		return
 	}
-	if everywhere(ctx) {
-		if err := exec(ctx, tx, `INSERT OR IGNORE INTO touched_refs (repo_id, name) SELECT repo_id, name FROM all_refs UNION SELECT repo_id, name FROM ref_moves`); err != nil {
-			return err
-		}
+	if everywhere {
+		tx.ExecAll(`INSERT OR IGNORE INTO touched_refs (repo_id, name) SELECT repo_id, name FROM all_refs UNION SELECT repo_id, name FROM ref_moves`)
 	}
-	if err := exec(ctx, tx, `INSERT INTO ref_moves (repo_id, name, seq, sha, tag, was_sha, was_tag)
+	tx.ExecAll(`INSERT INTO ref_moves (repo_id, name, seq, sha, tag, was_sha, was_tag)
 		SELECT r.repo_id, r.name, ?, r.sha, r.tag, NULL, 0 FROM touched r
 		WHERE r.sha IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ref_moves m WHERE m.repo_id = r.repo_id AND m.name = r.name AND m.sha = r.sha)
-		ON CONFLICT (repo_id, name) DO UPDATE SET was_sha = sha, was_tag = tag, sha = excluded.sha, tag = excluded.tag, seq = excluded.seq`, w.Seq); err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `UPDATE ref_moves SET was_sha = sha, was_tag = tag, sha = NULL, tag = 0, seq = ?
-		WHERE (repo_id, name) IN (SELECT repo_id, name FROM touched WHERE sha IS NULL) AND sha IS NOT NULL`, w.Seq); err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `DELETE FROM touched_refs`); err != nil {
-		return err
-	}
+		ON CONFLICT (repo_id, name) DO UPDATE SET was_sha = sha, was_tag = tag, sha = excluded.sha, tag = excluded.tag, seq = excluded.seq`, w.Seq)
+	tx.ExecAll(`UPDATE ref_moves SET was_sha = sha, was_tag = tag, sha = NULL, tag = 0, seq = ?
+		WHERE (repo_id, name) IN (SELECT repo_id, name FROM touched WHERE sha IS NULL) AND sha IS NOT NULL`, w.Seq)
+	tx.ExecAll(`DELETE FROM touched_refs`)
 	if write, refs, ok := refsWrite(w); ok {
 		repo, _ := prdomain.WrittenRef(w.Payload)
 		tx.Exec(`INSERT INTO refs_writes (repo_id, write, first_seq, to_come) SELECT id, ?2, ?3, ?4 - 1 FROM repos WHERE full_name_key = ?1
@@ -141,7 +130,7 @@ func runLatestPush(ctx context.Context, tx statedb.Tx, w write.Write) error {
 	if t := prdomain.WrittenTogether(w.Payload); t != nil {
 		together = *t
 	}
-	return exec(ctx, tx, `INSERT INTO latest_pushes (repo_id, seq, type, actor, together_branches, together_tags, together_api, default_branch)
+	tx.ExecAll(`INSERT INTO latest_pushes (repo_id, seq, type, actor, together_branches, together_tags, together_api, default_branch)
 		SELECT DISTINCT m.repo_id, m.seq, ?, ?, ?, ?, ?, r.default_branch FROM ref_moves m JOIN repos r ON r.id = m.repo_id WHERE m.seq = ?
 		ON CONFLICT (repo_id) DO UPDATE SET seq = excluded.seq, type = excluded.type, actor = excluded.actor, together_branches = excluded.together_branches,
 			together_tags = excluded.together_tags, together_api = excluded.together_api, default_branch = excluded.default_branch`,

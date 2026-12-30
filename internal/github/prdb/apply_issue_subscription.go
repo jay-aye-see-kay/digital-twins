@@ -24,8 +24,8 @@ import (
 // conversation, when the cause that made them subscribe happened. A user
 // ignoring the thread keeps their ignore (the causes don't override it:
 // believed, as GitHub's ignore is the user's own setting).
-func subscribeIssue(ctx context.Context, tx statedb.Tx, issueID, user int64, w write.Write) error {
-	return exec(ctx, tx, `INSERT INTO issue_subscriptions (issue_id, user_id, state, created_at)
+func subscribeIssue(tx statedb.Tx, issueID, user int64, w write.Write) {
+	tx.ExecAll(`INSERT INTO issue_subscriptions (issue_id, user_id, state, created_at)
 		VALUES (?, ?, 'subscribed', ?)
 		ON CONFLICT (issue_id, user_id) DO NOTHING`, issueID, user, ts(w))
 }
@@ -36,57 +36,37 @@ func subscribeIssue(ctx context.Context, tx statedb.Tx, issueID, user int64, w w
 // on subscriptions: reviewing a pull request and having your review
 // requested subscribe you). A team's request subscribes no one here: which
 // members GitHub subscribes isn't known.
-func subscribeLogin(ctx context.Context, tx statedb.Tx, w write.Write, repo string, number int, login string) error {
-	issue, err := issueIDOf(ctx, tx, repo, number)
-	if err != nil {
-		return err
-	}
-	user, err := actorIDOf(ctx, tx, login)
-	if err != nil {
-		return err
-	}
-	return subscribeIssue(ctx, tx, issue, user, w)
+func subscribeLogin(tx statedb.Tx, w write.Write, repo string, number int, login string) {
+	issue := issueIDOf(tx, repo, number)
+	user := actorIDOf(tx, login)
+	subscribeIssue(tx, issue, user, w)
 }
 
 // applyIssueSubscriptionSet watches, ignores or unsubscribes the viewer to
 // the issue's thread (prdomain.IssueSubscriptionSet).
-func applyIssueSubscriptionSet(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.IssueSubscriptionSet) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	user, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
+func applyIssueSubscriptionSet(tx statedb.Tx, w write.Write, p prdomain.IssueSubscriptionSet) {
+	id := issueIDOf(tx, p.Repo, p.Number)
+	user := actorIDOf(tx, w.Actor)
 	if p.State == orgdomain.Unsubscribed {
 		// Idempotent: nothing refuses one that isn't there.
-		return exec(ctx, tx, `DELETE FROM issue_subscriptions WHERE issue_id = ? AND user_id = ?`, id, user)
+		tx.ExecAll(`DELETE FROM issue_subscriptions WHERE issue_id = ? AND user_id = ?`, id, user)
+		return
 	}
-	return execOne(ctx, tx, `INSERT INTO issue_subscriptions (issue_id, user_id, state, created_at) VALUES (?, ?, ?, ?)
+	tx.Exec(`INSERT INTO issue_subscriptions (issue_id, user_id, state, created_at) VALUES (?, ?, ?, ?)
 		ON CONFLICT (issue_id, user_id) DO UPDATE SET state = excluded.state, created_at = excluded.created_at`,
 		id, user, string(p.State), ts(w))
 }
 
 // subscriptionFeature is card 101's: a viewer's subscription to a thread.
 func subscriptionFeature() feature {
-	return feature{
-		Name:   "thread subscriptions",
-		Tables: subscriptionTables(),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeIssueSubscriptionSet: statedb.Checked(checkIssueSubscriptionSet, applyIssueSubscriptionSet),
-		},
-		Bumps: subscriptionBumpRules(),
-	}
-}
-
-// subscriptionBumpRules are card 101's rules: a thread
-// subscription moves nothing (believed: no capture shows one moving an
-// updated_at, and a repository's watch doesn't bump the repository's).
-func subscriptionBumpRules() map[write.Type]rule {
 	const why = "domain-issues.md updatedAt: a thread subscription"
-	return map[write.Type]rule{
-		prdomain.TypeIssueSubscriptionSet: none(statedb.Believed, why),
+	return feature{
+		tables: subscriptionTables(),
+		// What they bump (card 101): a thread subscription moves nothing (believed: no capture
+		// shows one moving an updated_at, and a repository's watch doesn't bump the repository's).
+		writes: []change{
+			{statedb.Checked(checkIssueSubscriptionSet, applyIssueSubscriptionSet), none(statedb.Believed, why)},
+		},
 	}
 }
 
@@ -110,7 +90,7 @@ func (r *Reader) IssueSubscription(ctx context.Context, v Viewer, issueID int64)
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (Subscription, error) {
 		var state, at string
 		if err := rows.Scan(&state, &at); err != nil {
-			return Subscription{}, scanErr(err)
+			return Subscription{}, err
 		}
 		t, err := parseTime(at, "issue subscription created_at", issueID)
 		return Subscription{State: orgdomain.Subscription(state), CreatedAt: t}, err
@@ -137,10 +117,7 @@ func (r *Reader) IssueParticipants(ctx context.Context, v Viewer, issueID int64,
 	if _, err := e.requireIssue(ctx, issueID); err != nil {
 		return statedb.Paged[orgdb.Account]{}, err
 	}
-	ids, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, scanErr(rows.Scan(&id))
-	}, `SELECT user_id FROM (
+	ids, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT user_id FROM (
 			SELECT author_id AS user_id, 0 AS at FROM issues WHERE id = ?1
 			UNION ALL SELECT user_id, seq AS at FROM issue_assignees WHERE issue_id = ?1
 			UNION ALL SELECT author_id AS user_id, id AS at FROM issue_comments WHERE issue_id = ?1

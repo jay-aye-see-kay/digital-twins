@@ -28,7 +28,7 @@ import (
 
 // onBehalfFeature is card 130b's: the teams a review was made for.
 func onBehalfFeature() feature {
-	return feature{Name: "reviews on behalf of teams", Tables: onBehalfTables()}
+	return feature{tables: onBehalfTables()}
 }
 
 // onBehalfTables are the teams of each submitted review.
@@ -53,17 +53,17 @@ func memberOfAsked(user string) string {
 
 // runOnBehalf is the on_behalf_of system: a review_submitted records the
 // asked teams the reviewer is in, and then ends their requests.
-func runOnBehalf(ctx context.Context, tx statedb.Tx, w write.Write) error {
+func runOnBehalf(tx statedb.Tx, w write.Write) {
 	p, ok := w.Payload.(prdomain.ReviewSubmitted)
 	if !ok {
-		return nil
+		return
 	}
-	if err := exec(ctx, tx, `INSERT OR IGNORE INTO review_teams (review_id, team_id)
+	if tx.ExecAll(`INSERT OR IGNORE INTO review_teams (review_id, team_id)
 		SELECT rv.id, tr.team_id FROM reviews rv JOIN pull_team_review_requests tr ON tr.pull_id = rv.pull_id
-		WHERE rv.submitted_seq = ? AND `+memberOfAsked("rv.author_id"), w.Seq); err != nil || p.Reply() {
-		return err
+		WHERE rv.submitted_seq = ? AND `+memberOfAsked("rv.author_id"), w.Seq); p.Reply() {
+		return
 	}
-	return exec(ctx, tx, `DELETE FROM pull_team_review_requests AS tr WHERE EXISTS (
+	tx.ExecAll(`DELETE FROM pull_team_review_requests AS tr WHERE EXISTS (
 		SELECT 1 FROM reviews rv JOIN issues i ON i.pull_id = rv.pull_id
 			JOIN team_members tm ON tm.user_id = rv.author_id
 		WHERE rv.submitted_seq = ? AND rv.pull_id = tr.pull_id AND tm.team_id = tr.team_id
@@ -107,7 +107,7 @@ func (r *Reader) ReviewTeams(ctx context.Context, v Viewer, reviewID int64, page
 		ID:    `rt.team_id`, Page: page,
 		Scan: func(scan func(dest ...any) error) (int64, error) {
 			var id int64
-			return id, scanErr(scan(&id))
+			return id, scan(&id)
 		},
 	})
 	if err != nil {

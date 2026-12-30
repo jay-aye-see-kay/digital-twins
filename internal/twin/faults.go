@@ -99,5 +99,5 @@ func (t *Twin) Faults(ctx context.Context) ([]FaultRule, error) {
 		}
 		return nil
 	})
-	return out, err //nolint:wrapcheck // it says what it is
+	return out, err
 }

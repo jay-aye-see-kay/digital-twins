@@ -120,7 +120,7 @@ func zenPhrases() []string {
 func (s *service) zen() (string, error) {
 	phrases := zenPhrases()
 	n, err := s.random.IntN(len(phrases))
-	return phrases[n], err //nolint:wrapcheck // it says what it is
+	return phrases[n], err
 }
 
 // octocatArt is the Octocat as GET /octocat draws it, below its speech

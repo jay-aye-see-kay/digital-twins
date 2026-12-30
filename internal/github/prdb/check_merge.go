@@ -352,7 +352,7 @@ func checkAutoMergeDisabled(db statedb.DB, w write.Write, p prdomain.AutoMergeDi
 // asked of the enabler: whoever wrote last doesn't matter.
 func followAutoMerges(db statedb.DB, offer func(write.Draft) (goOn bool)) {
 	// The gate says cheaply of most that they still wait.
-	waiting := statedb.All(db, scanOne[int64], `SELECT am.pull_id FROM auto_merges am CROSS JOIN pulls p ON p.id = am.pull_id CROSS JOIN issues i ON i.pull_id = p.id
+	waiting := statedb.All(db, statedb.Column[int64], `SELECT am.pull_id FROM auto_merges am CROSS JOIN pulls p ON p.id = am.pull_id CROSS JOIN issues i ON i.pull_id = p.id
 		WHERE i.state = 'open' AND p.checks_gate IS NOT 'blocked' ORDER BY am.enabled_seq`)
 	if len(waiting) == 0 {
 		return
@@ -378,7 +378,7 @@ func followAutoMerges(db statedb.DB, offer func(write.Draft) (goOn bool)) {
 // runLandedHeads is the landed_heads system: after a merge by auto-merge or by a merge queue,
 // whose head branch the repository wants deleted, it owes that, by its merger, after the runs that
 // the merge starts. A merge by hand has it in the request's own writes (pullwrite.MergeDeletion).
-func runLandedHeads(tx statedb.Tx, w write.Write) error {
+func runLandedHeads(tx statedb.Tx, w write.Write) {
 	var repo string
 	var numbers []int
 	switch p := w.Payload.(type) {
@@ -390,16 +390,12 @@ func runLandedHeads(tx statedb.Tx, w write.Write) error {
 		repo, numbers = p.Repo, p.Numbers
 	}
 	for _, n := range numbers {
-		pr, err := mergingPullBy(tx, `r.full_name_key = ? AND p.number = ?`, key(repo), n)
-		if err != nil {
-			return err
-		}
+		pr := mergingPullBy(tx, `r.full_name_key = ? AND p.number = ?`, key(repo), n)
 		var main string
 		if tx.Get(`SELECT default_branch FROM repos WHERE id = ?`, []any{pr.repoID}, &main); deletesHead(pr.settings, main, pr) {
 			oweDeletion(tx, pr.id)
 		}
 	}
-	return nil
 }
 
 func checkHeadRefDeleted(db statedb.DB, w write.Write, p prdomain.HeadRefDeleted) error {

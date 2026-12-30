@@ -42,7 +42,7 @@ func (o *Outbox) settled() (settled bool, due *time.Time, err error) {
 		}
 		return nil
 	})
-	return settled, due, err //nolint:wrapcheck // it says what it is
+	return settled, due, err
 }
 
 // take is the oldest call that is owed and due, which is then in flight: by
@@ -71,7 +71,7 @@ func (o *Outbox) take(now time.Time) (c Call, ok bool, err error) {
 func (o *Outbox) block(reason string) error {
 	id := o.inFlight
 	o.inFlight = 0
-	return o.held.UseUp(func(tx statedb.Tx) error { //nolint:wrapcheck // it says what it is
+	return o.held.UseUp(func(tx statedb.Tx) error {
 		tx.ExecAll(`UPDATE calls SET state = 'blocked', reason = ? WHERE id = ? AND state = 'owed'`, reason, id)
 		return nil
 	})
@@ -87,7 +87,7 @@ func (o *Outbox) LetGo() error {
 		return nil
 	})
 	o.held.Wake() // no write says so
-	return err    //nolint:wrapcheck // it says what it is
+	return err
 }
 
 // attempted puts an attempt with its call, or refuses one at a call that isn't the one in

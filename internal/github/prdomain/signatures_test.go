@@ -62,7 +62,7 @@ func heads(w *story.World) {
 // TestMergePastLockSignaturesLinear: which merges each of the three holds, by
 // the head's commits, the method and who merges, and GitHub's status and words
 // for it. A name in place of an error is a refusal by name.
-func TestMergePastLockSignaturesLinear(t *testing.T) { //nolint:funlen // a table
+func TestMergePastLockSignaturesLinear(t *testing.T) {
 	t.Parallel()
 	const merge, squash, rebase = gitmodel.MergeCommit, gitmodel.Squash, gitmodel.Rebase
 	listed := &prdomain.ReviewRule{Bypassers: &prdomain.ActorList{Users: []string{"carol"}}}

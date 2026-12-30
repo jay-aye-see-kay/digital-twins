@@ -92,7 +92,7 @@ func (ir issueResolver) BodyText(_ context.Context, obj *model.Issue) (string, e
 // read (a documented constant; the field is nullable, and null is GitHub's
 // for a viewer with no thread history, believed).
 func (issueResolver) IsReadByViewer(_ context.Context, _ *model.Issue) (*bool, error) {
-	return nil, nil //nolint:nilnil // the twin has no notifications: nothing read, null
+	return nil, nil
 }
 
 // emptyIssues is a connection of issues with nothing in it: relatesTo (no
@@ -304,7 +304,7 @@ func (ir issueResolver) ViewerCanSubscribe(ctx context.Context, obj *model.Issue
 func (ir issueResolver) threadSubscription(ctx context.Context, obj *model.Issue) (*prdb.Subscription, error) {
 	v := viewerOf(ctx)
 	if v == "" || isBot(v) {
-		return nil, nil //nolint:nilnil // the viewer has none to read: null
+		return nil, nil
 	}
 	id, err := entityIDOf(obj.ID, ids.Issue)
 	if err != nil {

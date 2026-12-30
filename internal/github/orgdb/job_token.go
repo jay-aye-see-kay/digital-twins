@@ -2,7 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"maps"
 	"slices"
@@ -30,43 +29,23 @@ func CheckTokenFree(db statedb.DB, token string) error {
 
 // AddJobToken adds the token of a job of a repository, with its permissions, made by the
 // write, and what it reaches.
-func AddJobToken(ctx context.Context, tx statedb.Tx, w write.Write, token string, job, repo int64, permissions map[string]string) error {
-	if err := execOne(ctx, tx, `INSERT INTO tokens (token, actor_id, created_at, oauth_client_id) VALUES (?, ?, ?, '')`,
-		token, orgdomain.ActionsAppID, ts(w)); err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `INSERT INTO installation_tokens (token, id, expires_at, permissions_told, repos_told, job_id) VALUES (?, ?, ?, 1, 1, ?)`,
-		token, w.Seq, statedb.FormatTime(w.At.Add(orgdomain.JobTokenLifetime)), job); err != nil {
-		return err
-	}
+func AddJobToken(tx statedb.Tx, w write.Write, token string, job, repo int64, permissions map[string]string) {
+	tx.Exec(`INSERT INTO tokens (token, actor_id, created_at, oauth_client_id) VALUES (?, ?, ?, '')`,
+		token, orgdomain.ActionsAppID, ts(w))
+	tx.Exec(`INSERT INTO installation_tokens (token, id, expires_at, permissions_told, repos_told, job_id) VALUES (?, ?, ?, 1, 1, ?)`,
+		token, w.Seq, statedb.FormatTime(w.At.Add(orgdomain.JobTokenLifetime)), job)
 	for _, name := range slices.Sorted(maps.Keys(permissions)) {
-		if err := exec(ctx, tx, `INSERT INTO installation_token_permissions (token, name, level) VALUES (?, ?, ?)`, token, name, permissions[name]); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT INTO installation_token_permissions (token, name, level) VALUES (?, ?, ?)`, token, name, permissions[name])
 	}
-	if err := execOne(ctx, tx, `INSERT INTO installation_token_repos (token, repo_id) VALUES (?, ?)`, token, repo); err != nil {
-		return err
-	}
-	return runPermissions(ctx, tx, w)
+	tx.Exec(`INSERT INTO installation_token_repos (token, repo_id) VALUES (?, ?)`, token, repo)
+	runPermissions(tx, w)
 }
 
 // EndJobToken ends the token of a job that is over, if it was given one.
-func EndJobToken(ctx context.Context, tx statedb.Tx, w write.Write, job int64) error {
-	res, err := tx.ExecContext(ctx, `UPDATE installation_tokens SET ended = 1 WHERE job_id = ? AND ended = 0`, job)
-	if err != nil {
-		return queryErr(err)
+func EndJobToken(tx statedb.Tx, w write.Write, job int64) {
+	if tx.ExecAll(`UPDATE installation_tokens SET ended = 1 WHERE job_id = ? AND ended = 0`, job) > 0 {
+		runPermissions(tx, w)
 	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return queryErrOrNil(err)
-	}
-	return runPermissions(ctx, tx, w)
-}
-
-func queryErrOrNil(err error) error {
-	if err == nil {
-		return nil
-	}
-	return queryErr(err)
 }
 
 // jobGrant is what a job's token may do, or ErrNotFound for one whose job is over or whose
@@ -85,9 +64,6 @@ func (x tokenRow) jobGrant(ctx context.Context, db statedb.Querier, token string
 		return nil, err
 	}
 	g.Installed = g.Permissions
-	g.Repos, err = queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, scanErr(rows.Scan(&id))
-	}, `SELECT repo_id FROM installation_token_repos WHERE token = ?`, token)
+	g.Repos, err = queryAll(ctx, db, statedb.Column[int64], `SELECT repo_id FROM installation_token_repos WHERE token = ?`, token)
 	return g, err
 }

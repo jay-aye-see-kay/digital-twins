@@ -71,7 +71,6 @@ func eval(tb testing.TB, expr string) string {
 	return expressions(tb).eval(n, false).is()
 }
 
-//nolint:funlen // a table
 func TestExpressions(t *testing.T) {
 	for _, tt := range []struct{ expr, want string }{
 		// The page's literals.

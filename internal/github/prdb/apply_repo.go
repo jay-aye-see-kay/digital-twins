@@ -1,9 +1,6 @@
 package prdb
 
 import (
-	"context"
-	"database/sql"
-	"fmt"
 	"slices"
 	"time"
 
@@ -19,69 +16,45 @@ import (
 // labels and milestones.
 func repoFeature() feature {
 	return feature{
-		Name:   "labels and milestones",
-		Tables: slices.Concat(repoTables(), goneMilestoneTables()),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeLabelCreated:     statedb.Checked(checkLabelCreated, applyLabelCreated),
-			prdomain.TypeLabelChanged:     statedb.Checked(checkLabelChanged, applyLabelChanged),
-			prdomain.TypeLabelDeleted:     statedb.Checked(checkLabelDeleted, applyLabelDeleted),
-			prdomain.TypeMilestoneCreated: statedb.Checked(checkMilestoneCreated, applyMilestoneCreated),
-			prdomain.TypeMilestoneDeleted: statedb.Checked(checkMilestoneDeleted, applyMilestoneDeleted),
-			prdomain.TypeMilestoneChanged: statedb.Checked(checkMilestoneChanged, applyMilestoneChanged),
-		},
-		Bumps: repoBumpRules(),
-	}
-}
-
-// repoBumpRules are the rules for the repository's labels and milestones.
-func repoBumpRules() map[write.Type]rule {
-	return map[write.Type]rule{
-		prdomain.TypeLabelCreated: none(statedb.Believed, "creation sets it"),
-		prdomain.TypeLabelChanged: {
-			Bumps: "the label, not the pull requests that carry it", Status: statedb.Captured,
-			Source: "domain-pull-requests.md updatedAt: a label renamed (no bump, 14 s); the label's own is believed",
-			rows: rowsOf(func(p prdomain.LabelChanged) []bump {
-				name := p.Label
-				if p.Name != nil {
-					name = *p.Name
-				}
-				return []bump{{query: bumpLabel, args: []any{key(name), key(p.Repo)}}}
-			}),
-		},
-		prdomain.TypeLabelDeleted: {
-			Bumps: "the issues and pull requests that carried it", Delayed: true, Status: statedb.Captured,
-			Source: "domain-pull-requests.md updatedAt: a label on the PR deleted from the repository; a plain issue's is captured too (new-repos: #1's updated_at moved to the deletion's 04:04:49)",
-			rows: func(ctx context.Context, tx statedb.Tx, p write.Payload) ([]bump, error) {
-				d, ok := p.(prdomain.LabelDeleted)
-				if !ok {
-					return nil, fmt.Errorf("%w: %T", ErrPayload, p)
-				}
-				// The label is still there, marked deleted, until the
-				// deleted_labels system runs after this one.
-				numbers, err := queryAll(ctx, tx, func(r *sql.Rows) (int, error) {
-					var n int
-					return n, scanErr(r.Scan(&n))
-				}, `SELECT i.number FROM issue_labels il JOIN issues i ON i.id = il.issue_id JOIN labels l ON l.id = il.label_id
+		tables: slices.Concat(repoTables(), goneMilestoneTables()),
+		writes: []change{
+			{statedb.Checked(checkLabelCreated, applyLabelCreated), none(statedb.Believed, "creation sets it")},
+			{statedb.Checked(checkLabelChanged, applyLabelChanged), rule{
+				Bumps: "the label, not the pull requests that carry it", Status: statedb.Captured,
+				Source: "domain-pull-requests.md updatedAt: a label renamed (no bump, 14 s); the label's own is believed",
+				rows: rowsOf(func(_ statedb.Tx, p prdomain.LabelChanged) []bump {
+					name := p.Label
+					if p.Name != nil {
+						name = *p.Name
+					}
+					return []bump{{query: bumpLabel, args: []any{key(name), key(p.Repo)}}}
+				}),
+			}},
+			{statedb.Checked(checkLabelDeleted, applyLabelDeleted), rule{
+				Bumps: "the issues and pull requests that carried it", Delayed: true, Status: statedb.Captured,
+				Source: "domain-pull-requests.md updatedAt: a label on the PR deleted from the repository; a plain issue's is captured too (new-repos: #1's updated_at moved to the deletion's 04:04:49)",
+				rows: rowsOf(func(tx statedb.Tx, d prdomain.LabelDeleted) []bump {
+					// The label is still there, marked deleted, until the
+					// deleted_labels system runs after this one.
+					numbers := statedb.All(tx.DB, statedb.Column[int], `SELECT i.number FROM issue_labels il JOIN issues i ON i.id = il.issue_id JOIN labels l ON l.id = il.label_id
 					WHERE l.deleted = 1 AND l.name_key = ? AND l.repo_id = (SELECT id FROM repos WHERE full_name_key = ?)
 					ORDER BY i.number`, key(d.Label), key(d.Repo))
-				if err != nil {
-					return nil, err
-				}
-				out := make([]bump, len(numbers))
-				for i, n := range numbers {
-					out[i] = pullBump(d.Repo, n)
-				}
-				return out, nil
-			},
-		},
-		prdomain.TypeMilestoneCreated: none(statedb.Believed, "creation sets it"),
-		prdomain.TypeMilestoneDeleted: milestoneDeletedRule(),
-		prdomain.TypeMilestoneChanged: {
-			Bumps: "the milestone, not its pull requests", Status: statedb.Believed,
-			Source: "domain-pull-requests.md updatedAt: children (a milestone's own is its last change)",
-			rows: rowsOf(func(p prdomain.MilestoneChanged) []bump {
-				return []bump{{query: bumpMilestone, args: []any{p.Number, key(p.Repo)}}}
-			}),
+					out := make([]bump, len(numbers))
+					for i, n := range numbers {
+						out[i] = pullBump(d.Repo, n)
+					}
+					return out
+				}),
+			}},
+			{statedb.Checked(checkMilestoneCreated, applyMilestoneCreated), none(statedb.Believed, "creation sets it")},
+			{statedb.Checked(checkMilestoneDeleted, applyMilestoneDeleted), milestoneDeletedRule()},
+			{statedb.Checked(checkMilestoneChanged, applyMilestoneChanged), rule{
+				Bumps: "the milestone, not its pull requests", Status: statedb.Believed,
+				Source: "domain-pull-requests.md updatedAt: children (a milestone's own is its last change)",
+				rows: rowsOf(func(_ statedb.Tx, p prdomain.MilestoneChanged) []bump {
+					return []bump{{query: bumpMilestone, args: []any{p.Number, key(p.Repo)}}}
+				}),
+			}},
 		},
 	}
 }
@@ -95,28 +68,18 @@ func milestoneDeletedRule() rule {
 	return rule{
 		Bumps: "the issues and pull requests in it", Status: statedb.Believed,
 		Source: "domain-issues.md updatedAt: milestone_deleted",
-		rows: func(ctx context.Context, tx statedb.Tx, p write.Payload) ([]bump, error) {
-			d, ok := p.(prdomain.MilestoneDeleted)
-			if !ok {
-				return nil, fmt.Errorf("%w: %T", ErrPayload, p)
-			}
+		rows: rowsOf(func(tx statedb.Tx, d prdomain.MilestoneDeleted) []bump {
 			// The milestone is still there, marked deleted, until the
 			// deleted_milestones system runs after this one.
-			numbers, err := queryAll(ctx, tx, func(r *sql.Rows) (int, error) {
-				var n int
-				return n, scanErr(r.Scan(&n))
-			}, `SELECT i.number FROM issues i JOIN milestones m ON m.id = i.milestone_id
+			numbers := statedb.All(tx.DB, statedb.Column[int], `SELECT i.number FROM issues i JOIN milestones m ON m.id = i.milestone_id
 				WHERE m.deleted = 1 AND m.repo_id = (SELECT id FROM repos WHERE full_name_key = ?) AND m.number = ?
 				ORDER BY i.number`, key(d.Repo), d.Number)
-			if err != nil {
-				return nil, err
-			}
 			out := make([]bump, len(numbers))
 			for i, n := range numbers {
 				out[i] = pullBump(d.Repo, n)
 			}
-			return out, nil
-		},
+			return out
+		}),
 	}
 }
 
@@ -129,12 +92,9 @@ func checkLabelCreated(db statedb.DB, w write.Write, p prdomain.LabelCreated) er
 	return p.Fits(none == nil)
 }
 
-func applyLabelCreated(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.LabelCreated) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `INSERT INTO labels (id, repo_id, name, name_key, color, description, created_at, updated_at)
+func applyLabelCreated(tx statedb.Tx, w write.Write, p prdomain.LabelCreated) {
+	repoID := repoIDOf(tx, p.Repo)
+	tx.Exec(`INSERT INTO labels (id, repo_id, name, name_key, color, description, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, ids.Child(w.Seq, 1), repoID, p.Name, key(p.Name), p.ColorOrDefault(), null(p.Description), ts(w), ts(w))
 }
 
@@ -149,12 +109,9 @@ func checkLabelDeleted(db statedb.DB, w write.Write, p prdomain.LabelDeleted) er
 // applyLabelDeleted marks the label deleted. The updated_at system then bumps
 // the pull requests that carry it, and the deleted_labels system removes it
 // (and, by cascade, from those pull requests) in the same write.
-func applyLabelDeleted(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.LabelDeleted) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE labels SET deleted = 1 WHERE repo_id = ? AND name_key = ?`, repoID, key(p.Label))
+func applyLabelDeleted(tx statedb.Tx, _ write.Write, p prdomain.LabelDeleted) {
+	repoID := repoIDOf(tx, p.Repo)
+	tx.Exec(`UPDATE labels SET deleted = 1 WHERE repo_id = ? AND name_key = ?`, repoID, key(p.Label))
 }
 
 func checkLabelChanged(db statedb.DB, w write.Write, p prdomain.LabelChanged) error {
@@ -171,11 +128,8 @@ func checkLabelChanged(db statedb.DB, w write.Write, p prdomain.LabelChanged) er
 }
 
 // applyLabelChanged changes the label; its updated_at is its bump rule's.
-func applyLabelChanged(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.LabelChanged) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
+func applyLabelChanged(tx statedb.Tx, _ write.Write, p prdomain.LabelChanged) {
+	repoID := repoIDOf(tx, p.Repo)
 	var name, nameKey any
 	if p.Name != nil {
 		name, nameKey = *p.Name, key(*p.Name)
@@ -187,7 +141,7 @@ func applyLabelChanged(ctx context.Context, tx statedb.Tx, _ write.Write, p prdo
 	if p.Description != nil {
 		desc = null(*p.Description)
 	}
-	return execOne(ctx, tx, `UPDATE labels SET
+	tx.Exec(`UPDATE labels SET
 			name = COALESCE(?, name),
 			name_key = COALESCE(?, name_key),
 			color = COALESCE(?, color),
@@ -216,17 +170,11 @@ func checkMilestoneCreated(db statedb.DB, w write.Write, p prdomain.MilestoneCre
 	return p.Fits(milestoneTitled(db, a, p.Title, 0))
 }
 
-func applyMilestoneCreated(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.MilestoneCreated) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	creator, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
+func applyMilestoneCreated(tx statedb.Tx, w write.Write, p prdomain.MilestoneCreated) {
+	repoID := repoIDOf(tx, p.Repo)
+	creator := actorIDOf(tx, w.Actor)
 	// The number only rises: a deleted milestone's is not used again.
-	return execOne(ctx, tx, `INSERT INTO milestones (id, repo_id, number, title, description, state, due_on, creator_id, created_at, updated_at)
+	tx.Exec(`INSERT INTO milestones (id, repo_id, number, title, description, state, due_on, creator_id, created_at, updated_at)
 		VALUES (?1, ?2, (SELECT COALESCE(MAX(number), 0) + 1 FROM (SELECT number FROM milestones WHERE repo_id = ?2
 			UNION ALL SELECT number FROM gone_milestones WHERE repo_id = ?2)), ?3, ?4, 'open', ?5, ?6, ?7, ?7)`,
 		w.Seq, repoID, p.Title, null(p.Description), dueText(p.DueOn), creator, ts(w))
@@ -245,11 +193,8 @@ func checkMilestoneChanged(db statedb.DB, w write.Write, p prdomain.MilestoneCha
 
 // applyMilestoneChanged changes the milestone (closed_at is the write's time
 // when it closes); its updated_at is its bump rule's.
-func applyMilestoneChanged(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.MilestoneChanged) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
+func applyMilestoneChanged(tx statedb.Tx, w write.Write, p prdomain.MilestoneChanged) {
+	repoID := repoIDOf(tx, p.Repo)
 	var title, state any
 	if p.Title != nil {
 		title = *p.Title
@@ -261,7 +206,7 @@ func applyMilestoneChanged(ctx context.Context, tx statedb.Tx, w write.Write, p 
 	if p.Description != nil {
 		desc = null(*p.Description)
 	}
-	return execOne(ctx, tx, `UPDATE milestones SET
+	tx.Exec(`UPDATE milestones SET
 			title = COALESCE(?, title),
 			description = CASE WHEN ? THEN ? ELSE description END,
 			due_on = COALESCE(?, due_on),
@@ -283,13 +228,8 @@ func checkMilestoneDeleted(db statedb.DB, w write.Write, p prdomain.MilestoneDel
 // then bumps the issues and pull requests in it, and the deleted_milestones
 // system removes it (taking it off them, as the milestone_id column's
 // ON DELETE SET NULL does) in the same write.
-func applyMilestoneDeleted(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.MilestoneDeleted) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `INSERT INTO gone_milestones (repo_id, number, at) VALUES (?, ?, ?)`, repoID, p.Number, ts(w)); err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE milestones SET deleted = 1 WHERE repo_id = ? AND number = ?`, repoID, p.Number)
+func applyMilestoneDeleted(tx statedb.Tx, w write.Write, p prdomain.MilestoneDeleted) {
+	repoID := repoIDOf(tx, p.Repo)
+	tx.Exec(`INSERT INTO gone_milestones (repo_id, number, at) VALUES (?, ?, ?)`, repoID, p.Number, ts(w))
+	tx.Exec(`UPDATE milestones SET deleted = 1 WHERE repo_id = ? AND number = ?`, repoID, p.Number)
 }

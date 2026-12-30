@@ -160,10 +160,7 @@ func (r *Reader) StatusByID(ctx context.Context, v Viewer, id int64) (UserStatus
 	if err != nil {
 		return UserStatus{}, fmt.Errorf("read status: %w", err)
 	}
-	logins, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
-		var login string
-		return login, scanErr(rows.Scan(&login))
-	}, `SELECT a.login FROM user_statuses s JOIN actors a ON a.id = s.user_id WHERE s.id = ?`, id)
+	logins, err := queryAll(ctx, db, statedb.Column[string], `SELECT a.login FROM user_statuses s JOIN actors a ON a.id = s.user_id WHERE s.id = ?`, id)
 	if err != nil {
 		return UserStatus{}, fmt.Errorf("read status: %w", err)
 	}

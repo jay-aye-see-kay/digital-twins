@@ -322,10 +322,7 @@ func (r *Reader) UnderWay(ctx context.Context, pipeline int64) ([]int, error) {
 	if err != nil {
 		return nil, fmt.Errorf("builds under way: %w", err)
 	}
-	out, err := statedb.QueryAll(ctx, db, func(r *sql.Rows) (int, error) {
-		var n int
-		return n, r.Scan(&n)
-	}, `SELECT number FROM builds WHERE pipeline_id = ? AND state IN (?, ?, ?, ?) ORDER BY number`, pipeline, jobs.BuildScheduled, jobs.BuildRunning, jobs.BuildFailing, jobs.BuildCanceling)
+	out, err := statedb.QueryAll(ctx, db, statedb.Column[int], `SELECT number FROM builds WHERE pipeline_id = ? AND state IN (?, ?, ?, ?) ORDER BY number`, pipeline, jobs.BuildScheduled, jobs.BuildRunning, jobs.BuildFailing, jobs.BuildCanceling)
 	if err != nil {
 		return nil, fmt.Errorf("builds under way: %w", err)
 	}
@@ -426,7 +423,7 @@ func (r *Reader) Counts(ctx context.Context, pipelines []int64) (map[int64]Count
 		)
 		err := r.Scan(&id, &c.ScheduledBuilds, &c.RunningBuilds, &c.ScheduledJobs, &c.RunningJobs)
 		out[id] = c
-		return id, err //nolint:wrapcheck // QueryAll wraps it
+		return id, err
 	}, `SELECT pipeline_id, sum(state = 'scheduled'), sum(state IN ('running', 'failing')), sum(scheduled_jobs), sum(running_jobs) FROM builds
 		WHERE pipeline_id IN (SELECT value FROM json_each(?)) AND state IN ('scheduled', 'running', 'failing') GROUP BY pipeline_id`, pipedomain.IDs(pipelines))
 	if err != nil {

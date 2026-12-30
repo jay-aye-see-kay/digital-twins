@@ -35,7 +35,7 @@ func marshalled(t *testing.T, v any) string {
 
 // TestBranchRulesOfEveryType: each rule of each ruleset with the ruleset it is
 // of, two of one type uncombined, in both descriptions' shape.
-func TestBranchRulesOfEveryType(t *testing.T) { //nolint:funlen // a table
+func TestBranchRulesOfEveryType(t *testing.T) {
 	t.Parallel()
 	tr := newTranslator(t)
 	schemas := rulesetSchemas(t)
@@ -153,7 +153,7 @@ func TestBranchRules(t *testing.T) {
 
 // TestRulesetHistory: a version for each write, the newest first, each as it
 // left the ruleset, and none once it is deleted.
-func TestRulesetHistory(t *testing.T) { //nolint:funlen // one ruleset, step by step
+func TestRulesetHistory(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	schemas := rulesetSchemas(t)

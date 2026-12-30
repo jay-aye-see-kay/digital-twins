@@ -20,7 +20,7 @@ func (a *actionsLog) rerun(p prdomain.WorkflowRunRerequested) error {
 	a.t.Helper()
 	p.Repo, p.Run = "acme/api", a.suite+1
 	_, err := a.Tell(write.Draft{Actor: "bob", Payload: p})
-	return err //nolint:wrapcheck // the error is what is tested
+	return err
 }
 
 // latest are the jobs of the latest attempt in the order made, a copy in brackets, after

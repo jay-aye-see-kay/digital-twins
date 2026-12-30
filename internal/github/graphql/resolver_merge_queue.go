@@ -55,7 +55,7 @@ func (pr pullRequestResolver) MergeQueueEntry(ctx context.Context, obj *model.Pu
 		return nil, fail(err, "Could not resolve to a PullRequest.")
 	}
 	if entry == nil {
-		return nil, nil //nolint:nilnil // null: it is in no queue
+		return nil, nil
 	}
 	return queueEntryModel(*entry)
 }
@@ -67,7 +67,7 @@ func (r *Resolver) mergeQueue(ctx context.Context, repoID int64, branch string) 
 		return nil, fail(err, "Could not resolve to a Repository.")
 	}
 	if q == nil {
-		return nil, nil //nolint:nilnil // null: no queue
+		return nil, nil
 	}
 	return queueModel(*q)
 }
@@ -153,7 +153,7 @@ type mergeQueueEntryResolver struct {
 // commitOf is a commit of the entry's group, null without a group.
 func (e mergeQueueEntryResolver) commitOf(ctx context.Context, obj *model.MergeQueueEntry, sha string) (*model.Commit, error) {
 	if sha == "" {
-		return nil, nil //nolint:nilnil // null: no group
+		return nil, nil
 	}
 	_, repoID, _, err := ids.ParseRepoNode(obj.ID)
 	if err != nil {

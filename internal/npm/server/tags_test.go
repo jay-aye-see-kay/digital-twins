@@ -56,7 +56,7 @@ func (f *fixture) none(what string, do func()) {
 // TestConsumerMovesTagsAndDeprecates is what a CI job does after a release, by npm's own
 // client: it moves dist-tags, and deprecates old versions and thinks better of it. Each is
 // one write.
-func TestConsumerMovesTagsAndDeprecates(t *testing.T) { //nolint:funlen // one job, step by step
+func TestConsumerMovesTagsAndDeprecates(t *testing.T) {
 	t.Parallel()
 	f := serve(t, line(), manual(t))
 	npm := npmtest.New(t, f.url, "bob-ci")
@@ -137,7 +137,7 @@ func TestConsumerMovesTagsAndDeprecates(t *testing.T) { //nolint:funlen // one j
 }
 
 // TestDistTagsOverHTTP is what npm's client keeps from the registry, or another would send.
-func TestDistTagsOverHTTP(t *testing.T) { //nolint:funlen // a table
+func TestDistTagsOverHTTP(t *testing.T) {
 	t.Parallel()
 	f := serve(t, line(), manual(t))
 	const missing = `"Not Found"`
@@ -212,7 +212,7 @@ func TestDistTagsOverHTTP(t *testing.T) { //nolint:funlen // a table
 
 // TestWhatAChangeMoves: modified, the _rev, the ETag and Last-Modified follow a tag and a
 // deprecation, and no version's time does. What is refused, or is so already, moves none.
-func TestWhatAChangeMoves(t *testing.T) { //nolint:funlen // a table
+func TestWhatAChangeMoves(t *testing.T) {
 	t.Parallel()
 	f := serve(t, line().Publish("bob", pack("@acme/other", "1.0.0"), story.Public), manual(t))
 	type state struct{ etag, short, last, rev, modified, times string }

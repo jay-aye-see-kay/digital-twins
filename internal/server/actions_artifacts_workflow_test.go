@@ -134,7 +134,7 @@ func zipOf(t *testing.T, name, text string) string {
 // digest and the retention are documented; that lists are newest first and what a re-run leaves are
 // believed. No recording. https://docs.github.com/en/rest/actions/artifacts
 // https://docs.github.com/en/actions/tutorials/store-and-share-data
-func TestConsumerReadsTestReports(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerReadsTestReports(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
 	l := newLogTwin(t, twintest.Base(t), start)

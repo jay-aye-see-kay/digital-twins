@@ -9,7 +9,6 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
-	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Everywhere is New with systems that skip nothing (scope.go).
@@ -19,15 +18,6 @@ func Everywhere() statedb.Module {
 		m.Systems[i].Runs = nil
 	}
 	return m
-}
-
-// HandledTypes are those with a feature's handler.
-func HandledTypes() map[write.Type]bool {
-	out := map[write.Type]bool{}
-	for typ := range wiring().Writes {
-		out[typ] = true
-	}
-	return out
 }
 
 var errStores = errors.New("a kept store isn't what a load gives")
@@ -41,9 +31,9 @@ type unkept struct{ statedb.Querier }
 func CheckStores(ctx context.Context, p *statedb.State, lastSeq int64) error {
 	db, err := p.Read(ctx)
 	if err != nil {
-		return err //nolint:wrapcheck // a test
+		return err
 	}
-	repos, err := queryAll(ctx, db, scanOne[int64], `SELECT id FROM repos ORDER BY id`)
+	repos, err := queryAll(ctx, db, statedb.Column[int64], `SELECT id FROM repos ORDER BY id`)
 	if err != nil {
 		return err
 	}
@@ -80,7 +70,7 @@ func noneKept(db statedb.Querier, id int64) error {
 		return fmt.Errorf("%w: repository %d is gone, and its store is kept", errStores, id)
 	}
 	if !errors.Is(err, errStores) {
-		return err //nolint:wrapcheck // a test
+		return err
 	}
 	return nil
 }
@@ -117,7 +107,7 @@ func sameTestMerges(ctx context.Context, db statedb.Querier, id int64, store *gi
 	if err != nil {
 		return err
 	}
-	rows, err := queryAll(ctx, db, scanOne[string], `SELECT sha FROM test_merges WHERE repo_id = ? ORDER BY sha`, id)
+	rows, err := queryAll(ctx, db, statedb.Column[string], `SELECT sha FROM test_merges WHERE repo_id = ? ORDER BY sha`, id)
 	if err != nil {
 		return err
 	}

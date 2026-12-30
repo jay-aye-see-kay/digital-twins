@@ -142,7 +142,7 @@ func (b rulesetBypassResolver) Actor(ctx context.Context, obj *model.RepositoryR
 	case entry.who.User != "":
 		kind = prdb.AllowedUser
 	default:
-		return nil, nil //nolint:nilnil // a role, the owners and deploy keys are nobody
+		return nil, nil
 	}
 	return b.r.actorNamed(ctx, kind, entry.id)
 }

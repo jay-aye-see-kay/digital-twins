@@ -18,10 +18,6 @@ const (
 	TypePRDequeued write.Type = "pr_dequeued"
 )
 
-func queuePayloads() []write.Payload {
-	return []write.Payload{PREnqueued{}, PRDequeued{}, MergeGroupMerged{}, MergeGroupRefused{}, MergeGroupTimedOut{}}
-}
-
 // Why a pull request can't be enqueued, or something done to one that is, each
 // wrapped with one of write's kinds. A conflict is ErrMergeConflicts, and what the
 // branch's layers hold it for ErrBranchProtected (EnqueueRefusal).

@@ -13,14 +13,14 @@ import (
 
 // TestDeletesAndRestores is the rules of deleting and restoring, in one story:
 // what each write is refused for as it goes.
-func TestDeletesAndRestores(t *testing.T) { //nolint:funlen // one story, each step from the last
+func TestDeletesAndRestores(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	const kind, web = pkgdomain.Container, "acme/web"
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	try := func(actor string, p write.Payload) (int64, error) {
 		wr, err := w.state.Tell(write.Draft{Actor: actor, At: now, Payload: p})
-		return wr.Seq, err //nolint:wrapcheck // the check's own, looked at by the test
+		return wr.Seq, err
 	}
 	do := func(p write.Payload) int64 {
 		t.Helper()

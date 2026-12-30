@@ -11,10 +11,6 @@ import (
 // (POST /repos/{owner}/{repo}/statuses/{sha}, card 139).
 const TypeStatusPosted write.Type = "status_posted"
 
-func statusPayloads() []write.Payload {
-	return []write.Payload{StatusPosted{}}
-}
-
 // StatusState is a commit status's state.
 type StatusState string
 

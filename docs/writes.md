@@ -15,9 +15,8 @@
 ## Adding a write type
 
 1. In the domain's package, a struct with `json` tags in `snake_case` and a `WriteType()` method, which has only the cause.
-2. List it in its file's payloads (`statusPayloads`, say), which the package's `Payloads` puts together.
-3. Its check, its change and its `updatedAt` rule, in its feature ([where things are](state.md#where-things-are)).
-4. Its row in the write type table, in its domain's file of [`internal/github/writetypes`](../internal/github/writetypes/writetypes.go): `type | constants | gate | size | rules | webhook`. Constants is `safe` once the type is known to change none of [REST's constants](rest-organisation.md#how-a-body-is-made); webhook is `family` with a rule in each family it causes, or `silent:` and the reason ([adding an event](webhooks.md#adding-an-event)). Gate, size and rules say whether [some of the systems](state.md#systems-that-look-narrowly) run after it. A test names a type without a row, and the twin doesn't start with one that is neither in a family nor silent.
+2. One entry in its feature: its check, its change and its `updatedAt` rule ([where things are](state.md#where-things-are)).
+3. Its row in the write type table, in its domain's file of [`internal/github/writetypes`](../internal/github/writetypes/writetypes.go): `type | gate | size | rules | webhook`. Webhook is `family` with a rule in each family it causes, or `silent:` and the reason ([adding an event](webhooks.md#adding-an-event)). Gate, size and rules say whether [some of the systems](state.md#systems-that-look-narrowly) run after it. That there is a row says that the type changes none of [REST's constants](rest-organisation.md#how-a-body-is-made). A test names a type without a row, and the twin doesn't start with one that is neither in a family nor silent.
 
 ## Identifiers
 

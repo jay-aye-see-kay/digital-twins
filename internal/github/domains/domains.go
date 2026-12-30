@@ -31,7 +31,7 @@ func Modules() []statedb.Module {
 func Payloads() []write.Payload {
 	var out []write.Payload
 	for _, m := range Modules() {
-		out = append(out, m.Payloads...)
+		out = append(out, m.Payloads()...)
 	}
 	return out
 }

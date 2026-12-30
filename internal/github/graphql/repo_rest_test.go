@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -249,7 +250,7 @@ func TestViewerRepositoryDefaults(t *testing.T) {
 // read the state.
 func TestNoRepositoryFieldCause(t *testing.T) {
 	t.Parallel()
-	for _, p := range orgdomain.Payloads() {
+	for _, p := range orgdb.Module().Payloads() {
 		typ := string(p.WriteType())
 		for _, word := range []string{"repo_lock", "mirror", "social_preview", "open_graph", "sponsor", "issue_creation", "issue_field"} {
 			if strings.Contains(typ, word) {

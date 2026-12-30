@@ -2,7 +2,6 @@ package statedb_test
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +15,7 @@ import (
 type inputs struct{ p *statedb.State }
 
 func (in inputs) Rows(query string, args []any) ([]readtrace.Row, error) {
-	return in.p.Rows(context.Background(), query, args) //nolint:wrapcheck // a test double
+	return in.p.Rows(context.Background(), query, args)
 }
 
 func (inputs) Now() time.Time                        { return time.Time{} }
@@ -33,10 +32,7 @@ func traced(p *statedb.State, fn func()) *readtrace.Trace {
 
 func logins(ctx context.Context, t *testing.T, db statedb.ReadDB) []string {
 	t.Helper()
-	got, err := statedb.QueryAll(ctx, db, func(r *sql.Rows) (string, error) {
-		var s string
-		return s, r.Scan(&s)
-	}, `SELECT login FROM a_users ORDER BY id`)
+	got, err := statedb.QueryAll(ctx, db, statedb.Column[string], `SELECT login FROM a_users ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}

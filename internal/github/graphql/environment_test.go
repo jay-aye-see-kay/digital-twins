@@ -11,7 +11,7 @@ import (
 // TestEnvironments: environments made, changed, read and deleted over GraphQL
 // (card 375): one a deployment made, one an administrator makes and protects,
 // the repository's list, a node by its ID and the latest completed deployment.
-func TestEnvironments(t *testing.T) { //nolint:funlen // the life of a few environments, step by step
+func TestEnvironments(t *testing.T) {
 	t.Parallel()
 	d := newDeployer(t)
 	first := d.deploy("alice", `environment: "staging"`)

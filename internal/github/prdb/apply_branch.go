@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"fmt"
 	"slices"
 
@@ -104,47 +103,23 @@ func checkRenameUnderRules(db statedb.DB, a orgdb.RepoAccess, store *gitmodel.St
 // apply_retarget.go) and the head of each open pull request from it, a
 // fork's into its parent included. A closed or merged pull request keeps the
 // old names.
-func applyBranchRenamed(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.BranchRenamed) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	rts, err := retargetsOf(ctx, tx, w)
-	if err != nil {
-		return err
-	}
-	if err := applyRetargets(ctx, tx, rts); err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `UPDATE pulls SET head_branch = ? WHERE head_repo_id = ? AND head_branch = ? AND `+pullIsOpen, p.NewName, repoID, p.Branch); err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `UPDATE repos SET default_branch = ? WHERE id = ? AND default_branch = ?`, p.NewName, repoID, p.Branch); err != nil {
-		return err
-	}
-	if err := renameRules(ctx, tx, w.At, repoID, p.Branch, p.NewName); err != nil {
-		return err
-	}
+func applyBranchRenamed(tx statedb.Tx, w write.Write, p prdomain.BranchRenamed) {
+	repoID := repoIDOf(tx, p.Repo)
+	rts := retargetsOf(tx, w)
+	applyRetargets(tx, rts)
+	tx.ExecAll(`UPDATE pulls SET head_branch = ? WHERE head_repo_id = ? AND head_branch = ? AND `+pullIsOpen, p.NewName, repoID, p.Branch)
+	tx.ExecAll(`UPDATE repos SET default_branch = ? WHERE id = ? AND default_branch = ?`, p.NewName, repoID, p.Branch)
+	renameRules(tx, w.At, repoID, p.Branch, p.NewName)
 	// While a push is pending, the visible test merge may still use the
 	// old base after a retarget. Follow its renamed rule too.
-	if err := exec(ctx, tx, `UPDATE pulls SET before_base_branch = ? WHERE repo_id = ? AND before_base_branch = ?
-		AND before_visible_at > ? AND `+pullIsOpen, p.NewName, repoID, p.Branch, ts(w)); err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `UPDATE git_branches SET name = ? WHERE repo_id = ? AND name = ?`, p.NewName, repoID, p.Branch); err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `UPDATE renamed_branches SET new_name = ? WHERE repo_id = ? AND new_name = ?`, p.NewName, repoID, p.Branch); err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `DELETE FROM renamed_branches WHERE repo_id = ? AND old_name = ?`, repoID, p.NewName); err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `INSERT INTO renamed_branches (repo_id, old_name, new_name) VALUES (?, ?, ?)
-		ON CONFLICT (repo_id, old_name) DO UPDATE SET new_name = excluded.new_name`, repoID, p.Branch, p.NewName); err != nil {
-		return err
-	}
-	return recordPush(ctx, tx, repoID, w)
+	tx.ExecAll(`UPDATE pulls SET before_base_branch = ? WHERE repo_id = ? AND before_base_branch = ?
+		AND before_visible_at > ? AND `+pullIsOpen, p.NewName, repoID, p.Branch, ts(w))
+	tx.Exec(`UPDATE git_branches SET name = ? WHERE repo_id = ? AND name = ?`, p.NewName, repoID, p.Branch)
+	tx.ExecAll(`UPDATE renamed_branches SET new_name = ? WHERE repo_id = ? AND new_name = ?`, p.NewName, repoID, p.Branch)
+	tx.ExecAll(`DELETE FROM renamed_branches WHERE repo_id = ? AND old_name = ?`, repoID, p.NewName)
+	tx.Exec(`INSERT INTO renamed_branches (repo_id, old_name, new_name) VALUES (?, ?, ?)
+		ON CONFLICT (repo_id, old_name) DO UPDATE SET new_name = excluded.new_name`, repoID, p.Branch, p.NewName)
+	recordPush(tx, repoID, w)
 }
 
 func checkBranchesMerged(db statedb.DB, w write.Write, p prdomain.BranchesMerged) error {
@@ -164,33 +139,15 @@ func checkBranchesMerged(db statedb.DB, w write.Write, p prdomain.BranchesMerged
 }
 
 // applyBranchesMerged makes the merge commit and moves the base to it.
-func applyBranchesMerged(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.BranchesMerged) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	merger, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	store, err := loadStore(ctx, tx, repoID)
-	if err != nil {
-		return err
-	}
-	c, err := prdomain.PlanBranchMerge(store, p, prdomain.ActorIdentity(w.Actor, merger), w)
-	if err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrFault, err)
-	}
-	if err := insertCommit(ctx, tx, repoID, c); err != nil {
-		return err
-	}
-	if err := moveBranch(ctx, tx, w, repoID, p.Base, c.SHA); err != nil {
-		return err
-	}
-	if err := fetchForkHeads(ctx, tx, repoID, p.Base); err != nil {
-		return err
-	}
-	return recordPush(ctx, tx, repoID, w)
+func applyBranchesMerged(tx statedb.Tx, w write.Write, p prdomain.BranchesMerged) {
+	repoID := repoIDOf(tx, p.Repo)
+	merger := actorIDOf(tx, w.Actor)
+	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
+	c := statedb.Must(prdomain.PlanBranchMerge(store, p, prdomain.ActorIdentity(w.Actor, merger), w))
+	insertCommit(tx, repoID, c)
+	moveBranch(tx, w, repoID, p.Base, c.SHA)
+	fetchForkHeads(tx, repoID, p.Base)
+	recordPush(tx, repoID, w)
 }
 
 // checkForkSynced: the writer has write and sees the upstream, whose branch is ahead of theirs.
@@ -227,33 +184,18 @@ func checkForkSynced(db statedb.DB, w write.Write, p prdomain.ForkSynced) error 
 
 // applyForkSynced fetches the upstream's branch into the fork and moves the
 // fork's to it, which the check found to be a fast-forward (PlanSync).
-func applyForkSynced(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.ForkSynced) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	parentID, err := one[int64](ctx, tx, `SELECT parent_id FROM repos WHERE id = ?`, repoID)
-	if err != nil {
-		return err
-	}
-	upstream, err := loadStore(ctx, tx, parentID)
-	if err != nil {
-		return err
-	}
+func applyForkSynced(tx statedb.Tx, w write.Write, p prdomain.ForkSynced) {
+	repoID := repoIDOf(tx, p.Repo)
+	parentID := statedb.One[int64](tx.DB, `SELECT parent_id FROM repos WHERE id = ?`, repoID)
+	upstream := statedb.Must(loadStore(tx.Context(), tx, parentID))
 	tip, ok := upstream.Tip(p.Branch)
 	if !ok {
-		return fmt.Errorf("%w: upstream branch %q of repository %d has no tip", statedb.ErrFault, p.Branch, parentID)
+		panic(fmt.Sprintf("upstream branch %q of repository %d has no tip", p.Branch, parentID))
 	}
-	if err := fetchHead(ctx, tx, repoID, parentID, p.Branch); err != nil {
-		return err
-	}
-	if err := moveBranch(ctx, tx, w, repoID, p.Branch, tip.SHA); err != nil {
-		return err
-	}
-	if err := fetchForkHeads(ctx, tx, repoID, p.Branch); err != nil {
-		return err
-	}
-	return recordPush(ctx, tx, repoID, w)
+	fetchHead(tx, repoID, parentID, p.Branch)
+	moveBranch(tx, w, repoID, p.Branch, tip.SHA)
+	fetchForkHeads(tx, repoID, p.Branch)
+	recordPush(tx, repoID, w)
 }
 
 func checkCommitReverted(db statedb.DB, w write.Write, p prdomain.CommitReverted) error {
@@ -283,30 +225,14 @@ func checkCommitReverted(db statedb.DB, w write.Write, p prdomain.CommitReverted
 
 // applyCommitReverted makes the revert commit and puts the new branch at it
 // (card 124). The branch is new, so no pull request's head or base moves.
-func applyCommitReverted(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.CommitReverted) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	reverter, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	store, err := loadStore(ctx, tx, repoID)
-	if err != nil {
-		return err
-	}
-	c, err := prdomain.PlanRevert(store, p, prdomain.ActorIdentity(w.Actor, reverter), w)
-	if err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrFault, err)
-	}
-	if err := insertCommit(ctx, tx, repoID, c); err != nil {
-		return err
-	}
-	if err := moveBranch(ctx, tx, w, repoID, p.Branch, c.SHA); err != nil {
-		return err
-	}
-	return recordPush(ctx, tx, repoID, w)
+func applyCommitReverted(tx statedb.Tx, w write.Write, p prdomain.CommitReverted) {
+	repoID := repoIDOf(tx, p.Repo)
+	reverter := actorIDOf(tx, w.Actor)
+	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
+	c := statedb.Must(prdomain.PlanRevert(store, p, prdomain.ActorIdentity(w.Actor, reverter), w))
+	insertCommit(tx, repoID, c)
+	moveBranch(tx, w, repoID, p.Branch, c.SHA)
+	recordPush(tx, repoID, w)
 }
 
 // branchFeature is what else moves a branch: a rename, a merge, a revert
@@ -314,58 +240,45 @@ func applyCommitReverted(ctx context.Context, tx statedb.Tx, w write.Write, p pr
 // (card 111). A branch's rows are the refs' (gitRefTables).
 func branchFeature() feature {
 	return feature{
-		Name: "branches",
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeBranchRenamed:   statedb.Checked(checkBranchRenamed, applyBranchRenamed),
-			prdomain.TypeCommitReverted:  statedb.Checked(checkCommitReverted, applyCommitReverted),
-			prdomain.TypeBranchesMerged:  statedb.Checked(checkBranchesMerged, applyBranchesMerged),
-			prdomain.TypeForkSynced:      statedb.Checked(checkForkSynced, applyForkSynced),
-			prdomain.TypeFileCommitted:   statedb.Checked(checkFileWrite[prdomain.FileCommitted], applyFileWrite[prdomain.FileCommitted]),
-			prdomain.TypeFileDeleted:     statedb.Checked(checkFileWrite[prdomain.FileDeleted], applyFileWrite[prdomain.FileDeleted]),
-			prdomain.TypeBranchCommitted: statedb.Checked(checkFileWrite[prdomain.BranchCommitted], applyFileWrite[prdomain.BranchCommitted]),
-		},
-		Bumps: branchBumpRules(),
-	}
-}
-
-// branchBumpRules are the rules for them.
-func branchBumpRules() map[write.Type]rule {
-	return map[write.Type]rule{
-		prdomain.TypeBranchRenamed: {
-			Bumps: "the open pull requests it retargeted (based on it), not those whose head it is", Status: statedb.Believed,
-			Source: "domain-pull-requests.md retargets: a retarget by a rename is a base change (card 135); a head renamed records nothing",
-			rows: rowsOf(func(p prdomain.BranchRenamed) []bump {
-				return []bump{{query: bumpBasePulls, args: []any{p.NewName, key(p.Repo)}}}
-			}),
-		},
-		prdomain.TypeCommitReverted: none(statedb.Believed, "domain-git.md branches: a revert's commit goes on a new branch, which no pull request is from yet"),
-		prdomain.TypeBranchesMerged: {
-			Bumps: "the open pull requests whose head is the base, as commits_pushed", Status: statedb.Believed,
-			Source: "domain-git.md branches: a merge moves its base as a push does",
-			rows: rowsOf(func(p prdomain.BranchesMerged) []bump {
-				return []bump{pushedPullsBump(p.Repo, p.Base)}
-			}),
-		},
-		prdomain.TypeForkSynced: {
-			Bumps: pushedHeadBumps, Status: statedb.Believed,
-			Source: "domain-git.md syncing a fork: a sync moves its branch as a push does",
-			rows:   rowsOf(func(p prdomain.ForkSynced) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
-		},
-		// A contents write is the push of its one commit (card 111).
-		prdomain.TypeFileCommitted: {
-			Bumps: pushedHeadBumps, Status: statedb.Captured,
-			Source: "domain-pull-requests.md updatedAt: commits_pushed (pr-bumps' pushes are contents API writes)",
-			rows:   rowsOf(func(p prdomain.FileCommitted) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
-		},
-		prdomain.TypeFileDeleted: {
-			Bumps: pushedHeadBumps, Status: statedb.Believed,
-			Source: "domain-git.md contents: a delete is a push of its commit",
-			rows:   rowsOf(func(p prdomain.FileDeleted) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
-		},
-		prdomain.TypeBranchCommitted: {
-			Bumps: pushedHeadBumps, Status: statedb.Believed,
-			Source: "domain-git.md contents: createCommitOnBranch is a push of its commit",
-			rows:   rowsOf(func(p prdomain.BranchCommitted) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
+		writes: []change{
+			{statedb.Checked(checkBranchRenamed, applyBranchRenamed), rule{
+				Bumps: "the open pull requests it retargeted (based on it), not those whose head it is", Status: statedb.Believed,
+				Source: "domain-pull-requests.md retargets: a retarget by a rename is a base change (card 135); a head renamed records nothing",
+				rows: rowsOf(func(_ statedb.Tx, p prdomain.BranchRenamed) []bump {
+					return []bump{{query: bumpBasePulls, args: []any{p.NewName, key(p.Repo)}}}
+				}),
+			}},
+			{statedb.Checked(checkCommitReverted, applyCommitReverted), none(statedb.Believed, "domain-git.md branches: a revert's commit goes on a new branch, which no pull request is from yet")},
+			{statedb.Checked(checkBranchesMerged, applyBranchesMerged), rule{
+				Bumps: "the open pull requests whose head is the base, as commits_pushed", Status: statedb.Believed,
+				Source: "domain-git.md branches: a merge moves its base as a push does",
+				rows: rowsOf(func(_ statedb.Tx, p prdomain.BranchesMerged) []bump {
+					return []bump{pushedPullsBump(p.Repo, p.Base)}
+				}),
+			}},
+			{statedb.Checked(checkForkSynced, applyForkSynced), rule{
+				Bumps: pushedHeadBumps, Status: statedb.Believed,
+				Source: "domain-git.md syncing a fork: a sync moves its branch as a push does",
+				rows:   rowsOf(func(_ statedb.Tx, p prdomain.ForkSynced) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
+			}},
+			// A contents write is the push of its one commit (card 111).
+			{statedb.Checked(checkFileWrite[prdomain.FileCommitted], applyFileWrite[prdomain.FileCommitted]), rule{
+				Bumps: pushedHeadBumps, Status: statedb.Captured,
+				Source: "domain-pull-requests.md updatedAt: commits_pushed (pr-bumps' pushes are contents API writes)",
+				rows:   rowsOf(func(_ statedb.Tx, p prdomain.FileCommitted) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
+			}},
+			{statedb.Checked(checkFileWrite[prdomain.FileDeleted], applyFileWrite[prdomain.FileDeleted]), rule{
+				Bumps: pushedHeadBumps, Status: statedb.Believed,
+				Source: "domain-git.md contents: a delete is a push of its commit",
+				rows:   rowsOf(func(_ statedb.Tx, p prdomain.FileDeleted) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
+			}},
+			{statedb.Checked(checkFileWrite[prdomain.BranchCommitted], applyFileWrite[prdomain.BranchCommitted]), rule{
+				Bumps: pushedHeadBumps, Status: statedb.Believed,
+				Source: "domain-git.md contents: createCommitOnBranch is a push of its commit",
+				rows: rowsOf(func(_ statedb.Tx, p prdomain.BranchCommitted) []bump {
+					return []bump{pushedPullsBump(p.Repo, p.Branch)}
+				}),
+			}},
 		},
 	}
 }

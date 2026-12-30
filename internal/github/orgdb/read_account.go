@@ -58,7 +58,7 @@ func scanAccount(scan func(dest ...any) error, extra ...any) (Account, error) {
 	)
 	dest := append([]any{&a.ID, &a.Kind, &a.Login, &name, &desc, &email, &loc, &created, &updated, &zone}, extra...)
 	if err := scan(dest...); err != nil {
-		return Account{}, scanErr(err)
+		return Account{}, err
 	}
 	a.Name, a.Description, a.Email, a.Location = nullable(name), nullable(desc), nullable(email), nullable(loc)
 	var err error

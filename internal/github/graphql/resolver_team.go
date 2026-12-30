@@ -77,7 +77,7 @@ func teamConnection(page statedb.Paged[orgdb.Team]) *model.TeamConnection {
 func (o organizationResolver) Team(ctx context.Context, obj *model.Organization, slug string) (*model.Team, error) {
 	t, err := o.r.reader.Team(ctx, viewerOf(ctx), obj.Login, slug)
 	if errors.Is(err, orgdb.ErrNotFound) {
-		return nil, nil //nolint:nilnil // no such team: null, without an error
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("team %s/%s: %w", obj.Login, slug, err)

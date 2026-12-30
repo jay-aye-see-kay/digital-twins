@@ -94,7 +94,7 @@ func heldLevels(db statedb.DB, query string, args ...any) map[string]string {
 		var name, level string
 		err := r.Scan(&name, &level)
 		held[name] = level
-		return true, scanErr(err)
+		return true, err
 	}, query, args...)
 	return held
 }

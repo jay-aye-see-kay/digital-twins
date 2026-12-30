@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -29,8 +28,7 @@ const (
 
 func actionsValuesFeature() feature {
 	return feature{
-		Name: "actions variables and secrets",
-		Tables: []string{
+		tables: []string{
 			// A repository's (repo_id) or an organisation's (org_id). name is as GitHub
 			// keeps it, in upper case. sealed is of a secret that nobody can read.
 			`CREATE TABLE actions_values (
@@ -55,66 +53,51 @@ func actionsValuesFeature() feature {
 			PRIMARY KEY (value_id, repo_id)
 		) STRICT, WITHOUT ROWID`,
 		},
-		Writes: actionsValueWrites(),
-		Bumps:  actionsValueBumps(),
+		writes: actionsValueWrites(),
 	}
 }
 
-func actionsValueWrites() map[write.Type]statedb.Change {
-	return map[write.Type]statedb.Change{
-		orgdomain.TypeActionsVariableCreated: statedb.Checked(checkActionsVariableCreated, func(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.ActionsVariableCreated) error {
-			return insertActionsValue(ctx, tx, w, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name, p.Value, false, p.Visibility, p.SelectedRepositories)
-		}),
-		orgdomain.TypeActionsVariableUpdated: statedb.Checked(checkActionsVariableUpdated, applyActionsVariableUpdated),
-		orgdomain.TypeActionsVariableDeleted: statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsVariableDeleted) error {
+func actionsValueWrites() []change {
+	bumps := none(actionsNoBump)
+	return []change{
+		{statedb.Checked(checkActionsVariableCreated, func(tx statedb.Tx, w write.Write, p orgdomain.ActionsVariableCreated) {
+			insertActionsValue(tx, w, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name, p.Value, false, p.Visibility, p.SelectedRepositories)
+		}), bumps},
+		{statedb.Checked(checkActionsVariableUpdated, applyActionsVariableUpdated), bumps},
+		{statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsVariableDeleted) error {
 			_, _, err := actionsValueAt(db, w, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name)
 			return err
-		}, func(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.ActionsVariableDeleted) error {
-			return deleteActionsValue(ctx, tx, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name)
-		}),
-		orgdomain.TypeActionsVariableRepositoryAdded: statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsVariableRepositoryAdded) error {
+		}, func(tx statedb.Tx, _ write.Write, p orgdomain.ActionsVariableDeleted) {
+			deleteActionsValue(tx, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name)
+		}), bumps},
+		{statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsVariableRepositoryAdded) error {
 			return checkActionsSelect(db, w, ActionsVariables, p.Org, p.Name, p.Repo, true)
-		}, func(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.ActionsVariableRepositoryAdded) error {
-			return selectForActionsValue(ctx, tx, w, ActionsVariables, p.Org, p.Name, p.Repo, true)
-		}),
-		orgdomain.TypeActionsVariableRepositoryRemoved: statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsVariableRepositoryRemoved) error {
+		}, func(tx statedb.Tx, w write.Write, p orgdomain.ActionsVariableRepositoryAdded) {
+			selectForActionsValue(tx, w, ActionsVariables, p.Org, p.Name, p.Repo, true)
+		}), bumps},
+		{statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsVariableRepositoryRemoved) error {
 			return checkActionsSelect(db, w, ActionsVariables, p.Org, p.Name, p.Repo, false)
-		}, func(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.ActionsVariableRepositoryRemoved) error {
-			return selectForActionsValue(ctx, tx, w, ActionsVariables, p.Org, p.Name, p.Repo, false)
-		}),
-		orgdomain.TypeActionsSecretSet: statedb.Checked(checkActionsSecretSet, applyActionsSecretSet),
-		orgdomain.TypeActionsSecretDeleted: statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsSecretDeleted) error {
+		}, func(tx statedb.Tx, w write.Write, p orgdomain.ActionsVariableRepositoryRemoved) {
+			selectForActionsValue(tx, w, ActionsVariables, p.Org, p.Name, p.Repo, false)
+		}), bumps},
+		{statedb.Checked(checkActionsSecretSet, applyActionsSecretSet), bumps},
+		{statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsSecretDeleted) error {
 			_, _, err := actionsValueAt(db, w, ActionsSecrets, actionsOf{p.Repo, p.Org}, p.Name)
 			return err
-		}, func(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.ActionsSecretDeleted) error {
-			return deleteActionsValue(ctx, tx, ActionsSecrets, actionsOf{p.Repo, p.Org}, p.Name)
-		}),
-		orgdomain.TypeActionsSecretRepositoriesSet: statedb.Checked(checkActionsSecretRepositoriesSet, applyActionsSecretRepositoriesSet),
-		orgdomain.TypeActionsSecretRepositoryAdded: statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsSecretRepositoryAdded) error {
+		}, func(tx statedb.Tx, _ write.Write, p orgdomain.ActionsSecretDeleted) {
+			deleteActionsValue(tx, ActionsSecrets, actionsOf{p.Repo, p.Org}, p.Name)
+		}), bumps},
+		{statedb.Checked(checkActionsSecretRepositoriesSet, applyActionsSecretRepositoriesSet), bumps},
+		{statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsSecretRepositoryAdded) error {
 			return checkActionsSelect(db, w, ActionsSecrets, p.Org, p.Name, p.Repo, true)
-		}, func(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.ActionsSecretRepositoryAdded) error {
-			return selectForActionsValue(ctx, tx, w, ActionsSecrets, p.Org, p.Name, p.Repo, true)
-		}),
-		orgdomain.TypeActionsSecretRepositoryRemoved: statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsSecretRepositoryRemoved) error {
+		}, func(tx statedb.Tx, w write.Write, p orgdomain.ActionsSecretRepositoryAdded) {
+			selectForActionsValue(tx, w, ActionsSecrets, p.Org, p.Name, p.Repo, true)
+		}), bumps},
+		{statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsSecretRepositoryRemoved) error {
 			return checkActionsSelect(db, w, ActionsSecrets, p.Org, p.Name, p.Repo, false)
-		}, func(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.ActionsSecretRepositoryRemoved) error {
-			return selectForActionsValue(ctx, tx, w, ActionsSecrets, p.Org, p.Name, p.Repo, false)
-		}),
-	}
-}
-
-func actionsValueBumps() map[write.Type]rule {
-	return map[write.Type]rule{
-		orgdomain.TypeActionsSecretSet:                 none(actionsNoBump),
-		orgdomain.TypeActionsSecretDeleted:             none(actionsNoBump),
-		orgdomain.TypeActionsSecretRepositoriesSet:     none(actionsNoBump),
-		orgdomain.TypeActionsSecretRepositoryAdded:     none(actionsNoBump),
-		orgdomain.TypeActionsSecretRepositoryRemoved:   none(actionsNoBump),
-		orgdomain.TypeActionsVariableCreated:           none(actionsNoBump),
-		orgdomain.TypeActionsVariableUpdated:           none(actionsNoBump),
-		orgdomain.TypeActionsVariableDeleted:           none(actionsNoBump),
-		orgdomain.TypeActionsVariableRepositoryAdded:   none(actionsNoBump),
-		orgdomain.TypeActionsVariableRepositoryRemoved: none(actionsNoBump),
+		}, func(tx statedb.Tx, w write.Write, p orgdomain.ActionsSecretRepositoryRemoved) {
+			selectForActionsValue(tx, w, ActionsSecrets, p.Org, p.Name, p.Repo, false)
+		}), bumps},
 	}
 }
 
@@ -349,121 +332,90 @@ func checkActionsSelect(db statedb.DB, w write.Write, kind ActionsKind, org, nam
 	return nil
 }
 
-func insertActionsValue(ctx context.Context, tx statedb.Tx, w write.Write, kind ActionsKind, of actionsOf, name, value string, sealed bool, visibility string, selected []string) error {
-	if err := exec(ctx, tx, `INSERT INTO actions_values (id, kind, repo_id, org_id, name, value, sealed, visibility, created_at, updated_at)
+func insertActionsValue(tx statedb.Tx, w write.Write, kind ActionsKind, of actionsOf, name, value string, sealed bool, visibility string, selected []string) {
+	tx.ExecAll(`INSERT INTO actions_values (id, kind, repo_id, org_id, name, value, sealed, visibility, created_at, updated_at)
 		VALUES (?1, ?2, (SELECT id FROM repos WHERE full_name_key = ?3 AND ?3 <> ''), (SELECT id FROM actors WHERE login_key = ?4 AND kind = 'Organization' AND ?4 <> ''), ?5, ?6, ?7, ?8, ?9, ?9)`,
-		w.Seq, string(kind), key(of.repo), key(of.org), orgdomain.ActionsName(name), value, b2i(sealed), null(visibility), ts(w)); err != nil {
-		return err
-	}
-	return selectActionsRepos(ctx, tx, w.Seq, selected)
+		w.Seq, string(kind), key(of.repo), key(of.org), orgdomain.ActionsName(name), value, b2i(sealed), null(visibility), ts(w))
+	selectActionsRepos(tx, w.Seq, selected)
 }
 
 // selectActionsRepos has the repositories named be those selected for a variable or a
 // secret.
-func selectActionsRepos(ctx context.Context, tx statedb.Tx, id int64, selected []string) error {
-	if err := exec(ctx, tx, `DELETE FROM actions_value_repos WHERE value_id = ?`, id); err != nil {
-		return err
-	}
+func selectActionsRepos(tx statedb.Tx, id int64, selected []string) {
+	tx.ExecAll(`DELETE FROM actions_value_repos WHERE value_id = ?`, id)
 	for _, name := range selected {
-		if err := exec(ctx, tx, `INSERT INTO actions_value_repos (value_id, repo_id) SELECT ?, id FROM repos WHERE full_name_key = ? ON CONFLICT DO NOTHING`, id, key(name)); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT INTO actions_value_repos (value_id, repo_id) SELECT ?, id FROM repos WHERE full_name_key = ? ON CONFLICT DO NOTHING`, id, key(name))
 	}
-	return nil
 }
 
-func actionsValueID(ctx context.Context, tx statedb.Tx, kind ActionsKind, of actionsOf, name string) (int64, string, error) {
+// actionsValueID is 0 for one that isn't there.
+func actionsValueID(tx statedb.Tx, kind ActionsKind, of actionsOf, name string) (id int64, visibility string) {
 	cond, args := of.where(kind, name)
-	var id int64
-	var visibility sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT id, visibility FROM actions_values WHERE `+cond, args...).Scan(&id, &visibility); err != nil {
-		return 0, "", notFoundErr(err)
-	}
-	return id, visibility.String, nil
+	tx.Get(`SELECT id, COALESCE(visibility, '') FROM actions_values WHERE `+cond, args, &id, &visibility)
+	return id, visibility
 }
 
-func applyActionsVariableUpdated(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.ActionsVariableUpdated) error {
+func applyActionsVariableUpdated(tx statedb.Tx, w write.Write, p orgdomain.ActionsVariableUpdated) {
 	of := actionsOf{p.Repo, p.Org}
-	id, was, err := actionsValueID(ctx, tx, ActionsVariables, of, p.Name)
-	if err != nil {
-		return err
-	}
+	id, was := actionsValueID(tx, ActionsVariables, of, p.Name)
 	setName, name := false, any(nil)
 	if p.NewName != nil {
 		setName, name = true, orgdomain.ActionsName(*p.NewName)
 	}
 	setValue, value := opt(p.Value)
 	setVisibility, visibility := opt(p.Visibility)
-	if err := execOne(ctx, tx, `UPDATE actions_values SET
+	tx.Exec(`UPDATE actions_values SET
 		name = CASE WHEN ?1 THEN ?2 ELSE name END,
 		value = CASE WHEN ?3 THEN ?4 ELSE value END,
 		visibility = CASE WHEN ?5 THEN ?6 ELSE visibility END,
-		updated_at = ?7 WHERE id = ?8`, setName, name, setValue, value, setVisibility, visibility, ts(w), id); err != nil {
-		return err
-	}
-	return reselectActionsRepos(ctx, tx, id, was, p.Visibility, p.SelectedRepositories)
+		updated_at = ?7 WHERE id = ?8`, setName, name, setValue, value, setVisibility, visibility, ts(w), id)
+	reselectActionsRepos(tx, id, was, p.Visibility, p.SelectedRepositories)
 }
 
 // applyActionsSecretSet makes a secret, or gives one that is there its new value and
 // visibility: created_at stays, and updated_at moves.
-func applyActionsSecretSet(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.ActionsSecretSet) error {
+func applyActionsSecretSet(tx statedb.Tx, w write.Write, p orgdomain.ActionsSecretSet) {
 	of := actionsOf{p.Repo, p.Org}
-	cond, args := of.where(ActionsSecrets, p.Name)
-	var id int64
-	var was sql.NullString
-	switch err := tx.QueryRowContext(ctx, `SELECT id, visibility FROM actions_values WHERE `+cond, args...).Scan(&id, &was); {
-	case errors.Is(err, sql.ErrNoRows):
-		return insertActionsValue(ctx, tx, w, ActionsSecrets, of, p.Name, p.Value, p.Sealed, p.Visibility, p.SelectedRepositories)
-	case err != nil:
-		return queryErr(err)
+	id, was := actionsValueID(tx, ActionsSecrets, of, p.Name)
+	if id == 0 {
+		insertActionsValue(tx, w, ActionsSecrets, of, p.Name, p.Value, p.Sealed, p.Visibility, p.SelectedRepositories)
+		return
 	}
-	if err := execOne(ctx, tx, `UPDATE actions_values SET value = ?, sealed = ?, visibility = ?, updated_at = ? WHERE id = ?`,
-		p.Value, b2i(p.Sealed), null(p.Visibility), ts(w), id); err != nil {
-		return err
-	}
-	return reselectActionsRepos(ctx, tx, id, was.String, &p.Visibility, p.SelectedRepositories)
+	tx.Exec(`UPDATE actions_values SET value = ?, sealed = ?, visibility = ?, updated_at = ? WHERE id = ?`,
+		p.Value, b2i(p.Sealed), null(p.Visibility), ts(w), id)
+	reselectActionsRepos(tx, id, was, &p.Visibility, p.SelectedRepositories)
 }
 
-func applyActionsSecretRepositoriesSet(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.ActionsSecretRepositoriesSet) error {
-	id, _, err := actionsValueID(ctx, tx, ActionsSecrets, actionsOf{org: p.Org}, p.Name)
-	if err != nil {
-		return err
-	}
-	if err := selectActionsRepos(ctx, tx, id, p.Repositories); err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE actions_values SET updated_at = ? WHERE id = ?`, ts(w), id)
+func applyActionsSecretRepositoriesSet(tx statedb.Tx, w write.Write, p orgdomain.ActionsSecretRepositoriesSet) {
+	id, _ := actionsValueID(tx, ActionsSecrets, actionsOf{org: p.Org}, p.Name)
+	selectActionsRepos(tx, id, p.Repositories)
+	tx.Exec(`UPDATE actions_values SET updated_at = ? WHERE id = ?`, ts(w), id)
 }
 
 // reselectActionsRepos is what a change does to the selected repositories: those it
 // names, or none if it changes the visibility without naming any.
-func reselectActionsRepos(ctx context.Context, tx statedb.Tx, id int64, was string, visibility *string, selected []string) error {
+func reselectActionsRepos(tx statedb.Tx, id int64, was string, visibility *string, selected []string) {
 	if selected == nil && (visibility == nil || *visibility == was) {
-		return nil
+		return
 	}
-	return selectActionsRepos(ctx, tx, id, selected)
+	selectActionsRepos(tx, id, selected)
 }
 
-func deleteActionsValue(ctx context.Context, tx statedb.Tx, kind ActionsKind, of actionsOf, name string) error {
+func deleteActionsValue(tx statedb.Tx, kind ActionsKind, of actionsOf, name string) {
 	cond, args := of.where(kind, name)
-	return execOne(ctx, tx, `DELETE FROM actions_values WHERE `+cond, args...)
+	tx.Exec(`DELETE FROM actions_values WHERE `+cond, args...)
 }
 
 // selectForActionsValue selects one repository more, or one fewer. It moves updated_at
 // (believed: V3).
-func selectForActionsValue(ctx context.Context, tx statedb.Tx, w write.Write, kind ActionsKind, org, name, repo string, add bool) error {
-	id, _, err := actionsValueID(ctx, tx, kind, actionsOf{org: org}, name)
-	if err != nil {
-		return err
-	}
+func selectForActionsValue(tx statedb.Tx, w write.Write, kind ActionsKind, org, name, repo string, add bool) {
+	id, _ := actionsValueID(tx, kind, actionsOf{org: org}, name)
 	q := `DELETE FROM actions_value_repos WHERE value_id = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`
 	if add {
 		q = `INSERT INTO actions_value_repos (value_id, repo_id) SELECT ?, id FROM repos WHERE full_name_key = ?`
 	}
-	if err := execOne(ctx, tx, q, id, key(repo)); err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE actions_values SET updated_at = ? WHERE id = ?`, ts(w), id)
+	tx.Exec(q, id, key(repo))
+	tx.Exec(`UPDATE actions_values SET updated_at = ? WHERE id = ?`, ts(w), id)
 }
 
 // ActionsEntry is a variable or a secret as it is kept.
@@ -483,7 +435,7 @@ func scanActionsEntry(rows *sql.Rows) (ActionsEntry, error) {
 	var e ActionsEntry
 	var created, updated string
 	if err := rows.Scan(&e.ID, &e.Name, &e.Value, &e.Sealed, &e.Visibility, &created, &updated); err != nil {
-		return e, scanErr(err)
+		return e, err
 	}
 	var err error
 	if e.CreatedAt, err = statedb.ParseTime(created); err != nil {
@@ -554,10 +506,7 @@ func (r *Reader) ActionsSelectedRepos(ctx context.Context, valueID int64) ([]int
 	if err != nil {
 		return nil, fmt.Errorf("read selected repositories: %w", err)
 	}
-	ids, err := queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, scanErr(rows.Scan(&id))
-	}, `SELECT repo_id FROM actions_value_repos WHERE value_id = ? ORDER BY repo_id`, valueID)
+	ids, err := queryAll(ctx, db, statedb.Column[int64], `SELECT repo_id FROM actions_value_repos WHERE value_id = ? ORDER BY repo_id`, valueID)
 	if err != nil {
 		return nil, fmt.Errorf("read selected repositories: %w", err)
 	}

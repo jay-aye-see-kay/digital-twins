@@ -21,7 +21,7 @@ import (
 // but that a run's checks go with it, which is believed (A11), and no recording.
 // https://docs.github.com/en/actions/how-tos/manage-workflow-runs/delete-a-workflow-run
 // https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows
-func TestConsumerPrunesRuns(t *testing.T) { //nolint:funlen // one job, step by step
+func TestConsumerPrunesRuns(t *testing.T) {
 	t.Parallel()
 	h := newCancelHook(t)
 	const branch, flow = "skip-voided", ledgerAPI + "/actions/workflows/ci.yml"

@@ -22,8 +22,7 @@ import (
 func releaseAssetFeature() feature {
 	quiet := none(statedb.Believed, "domain-releases.md: an asset is its release's, and no pull request's")
 	return feature{
-		Name: "release assets",
-		Tables: []string{
+		tables: []string{
 			`CREATE TABLE release_assets (
 		-- id is the sequence of the release_asset_uploaded
 		id INTEGER PRIMARY KEY,
@@ -41,46 +40,34 @@ func releaseAssetFeature() feature {
 	) STRICT`,
 			`CREATE INDEX release_assets_by_release ON release_assets (release_id, id)`,
 		},
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeReleaseAssetUploaded:   statedb.Checked(checkReleaseAssetUploaded, applyReleaseAssetUploaded),
-			prdomain.TypeReleaseAssetEdited:     statedb.Checked(checkReleaseAssetEdited, applyReleaseAssetEdited),
-			prdomain.TypeReleaseAssetDeleted:    statedb.Checked(checkReleaseAssetDeleted, applyReleaseAssetDeleted),
-			prdomain.TypeReleaseAssetDownloaded: statedb.Checked(checkReleaseAssetDownloaded, applyReleaseAssetDownloaded),
-		},
-		Bumps: map[write.Type]rule{
-			prdomain.TypeReleaseAssetUploaded:   quiet,
-			prdomain.TypeReleaseAssetEdited:     quiet,
-			prdomain.TypeReleaseAssetDeleted:    quiet,
-			prdomain.TypeReleaseAssetDownloaded: quiet,
+		writes: []change{
+			{statedb.Checked(checkReleaseAssetUploaded, applyReleaseAssetUploaded), quiet},
+			{statedb.Checked(checkReleaseAssetEdited, applyReleaseAssetEdited), quiet},
+			{statedb.Checked(checkReleaseAssetDeleted, applyReleaseAssetDeleted), quiet},
+			{statedb.Checked(checkReleaseAssetDownloaded, applyReleaseAssetDownloaded), quiet},
 		},
 	}
 }
 
-func applyReleaseAssetUploaded(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.ReleaseAssetUploaded) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	uploader, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `INSERT INTO release_assets (id, repo_id, release_id, name, label, content_type, digest, size, uploader_id, created_at, updated_at)
+func applyReleaseAssetUploaded(tx statedb.Tx, w write.Write, p prdomain.ReleaseAssetUploaded) {
+	repoID := repoIDOf(tx, p.Repo)
+	uploader := actorIDOf(tx, w.Actor)
+	tx.Exec(`INSERT INTO release_assets (id, repo_id, release_id, name, label, content_type, digest, size, uploader_id, created_at, updated_at)
 		VALUES (?, ?, ?, ?, nullif(?, ''), ?, ?, ?, ?, ?10, ?10)`,
 		w.Seq, repoID, p.Release, p.Name, p.Label, p.ContentType, p.File.Digest.String(), p.File.Size, uploader, ts(w))
 }
 
-func applyReleaseAssetEdited(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.ReleaseAssetEdited) error {
-	return execOne(ctx, tx, `UPDATE release_assets SET name = coalesce(?1, name),
+func applyReleaseAssetEdited(tx statedb.Tx, w write.Write, p prdomain.ReleaseAssetEdited) {
+	tx.Exec(`UPDATE release_assets SET name = coalesce(?1, name),
 		label = CASE WHEN ?2 IS NULL THEN label ELSE nullif(?2, '') END, updated_at = ?3 WHERE id = ?4`, p.Name, p.Label, ts(w), p.Asset)
 }
 
-func applyReleaseAssetDeleted(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.ReleaseAssetDeleted) error {
-	return execOne(ctx, tx, `DELETE FROM release_assets WHERE id = ?`, p.Asset)
+func applyReleaseAssetDeleted(tx statedb.Tx, _ write.Write, p prdomain.ReleaseAssetDeleted) {
+	tx.Exec(`DELETE FROM release_assets WHERE id = ?`, p.Asset)
 }
 
-func applyReleaseAssetDownloaded(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.ReleaseAssetDownloaded) error {
-	return execOne(ctx, tx, `UPDATE release_assets SET download_count = download_count + 1 WHERE id = ?`, p.Asset)
+func applyReleaseAssetDownloaded(tx statedb.Tx, _ write.Write, p prdomain.ReleaseAssetDownloaded) {
+	tx.Exec(`UPDATE release_assets SET download_count = download_count + 1 WHERE id = ?`, p.Asset)
 }
 
 // ReleaseAsset is one asset of a release.
@@ -118,7 +105,7 @@ func scanReleaseAssetRow(scan func(dest ...any) error) (releaseAssetRow, error) 
 	var x releaseAssetRow
 	a := &x.a
 	err := scan(&a.ID, &a.RepoID, &a.ReleaseID, &a.Name, &x.label, &a.ContentType, &x.digest, &a.Size, &a.DownloadCount, &x.uploader, &x.created, &x.updated)
-	return x, scanErr(err)
+	return x, err
 }
 
 func (e *env) releaseAsset(ctx context.Context, x releaseAssetRow) (ReleaseAsset, error) {

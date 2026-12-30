@@ -31,7 +31,7 @@ import (
 
 // lagFeature is what a pull request keeps from before a push (card 032).
 func lagFeature() feature {
-	return feature{Name: "push lag", Tables: lagTables()}
+	return feature{tables: lagTables()}
 }
 
 // lagTables are where a pull request keeps what a read saw before a push on
@@ -73,30 +73,25 @@ func lagTables() []string {
 // push visibility delay for a push or a branch's ref moved (believed: as a
 // push), 0 for everything else (a merge moves its
 // branches at once: no capture shows otherwise).
-func pushLag(ctx context.Context, tx statedb.Tx, w write.Write) (time.Duration, error) {
+func pushLag(tx statedb.Tx, w write.Write) time.Duration {
 	if _, _, ok := prdomain.MovedBranchOf(w.Payload); !ok {
-		return 0, nil
+		return 0
 	}
-	s, err := consistency.Load(ctx, tx)
-	if err != nil {
-		return 0, fmt.Errorf("push lag: %w", err)
-	}
-	return time.Duration(s.PushVisibilityDelay) * time.Second, nil
+	s := statedb.Must(consistency.Load(tx.Context(), tx))
+	return time.Duration(s.PushVisibilityDelay) * time.Second
 }
 
 // holdBefore keeps what pull request id read at the write's time as its
 // before state until the push reaches it at reach. It must run before the
 // write changes the row's git or mergeable state. If a push is already on its
 // way, the state from before that one stays, and only the moment moves.
-func holdBefore(ctx context.Context, tx statedb.Tx, id int64, w write.Write, reach time.Time) error {
+func holdBefore(tx statedb.Tx, id int64, w write.Write, reach time.Time) {
 	now := ts(w)
 	var pending int
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(before_visible_at > ?, 0) FROM pulls WHERE id = ?`, now, id).Scan(&pending); err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
+	tx.Row(`SELECT COALESCE(before_visible_at > ?, 0) FROM pulls WHERE id = ?`, []any{now, id}, &pending)
 	if pending == 0 {
 		// What a read at now sees: mergeable as pullColumns works it out.
-		if err := exec(ctx, tx, `UPDATE pulls SET before_head_sha = head_sha, before_merge_base_sha = merge_base_sha,
+		tx.ExecAll(`UPDATE pulls SET before_head_sha = head_sha, before_merge_base_sha = merge_base_sha,
 				before_additions = additions, before_deletions = deletions, before_changed_files = changed_files, before_commit_count = commit_count,
 				before_conflicting = CASE WHEN mergeable_hidden_until > ?1 THEN NULL ELSE conflicting END,
 				before_merge_sha = CASE WHEN mergeable_hidden_until > ?1 THEN shown_merge_sha ELSE test_merge_sha END,
@@ -104,9 +99,7 @@ func holdBefore(ctx context.Context, tx statedb.Tx, id int64, w write.Write, rea
 				before_base_branch = base_branch, before_base_in_head = base_in_head,
 				before_checks_gate = checks_gate, before_checks_behind = checks_behind, before_conversations_open = conversations_open,
 				before_base_locked = base_locked, before_signatures = signatures
-			WHERE id = ?2`, now, id); err != nil {
-			return err
-		}
+			WHERE id = ?2`, now, id)
 		for _, q := range []string{
 			`DELETE FROM pull_commits_before WHERE pull_id = ?`,
 			`INSERT INTO pull_commits_before (pull_id, pos, sha) SELECT pull_id, pos, sha FROM pull_commits WHERE pull_id = ?`,
@@ -114,12 +107,10 @@ func holdBefore(ctx context.Context, tx statedb.Tx, id int64, w write.Write, rea
 			`INSERT INTO pull_files_before (pull_id, path, status, previous_path, additions, deletions, patch)
 				SELECT pull_id, path, status, previous_path, additions, deletions, patch FROM pull_files WHERE pull_id = ?`,
 		} {
-			if err := exec(ctx, tx, q, id); err != nil {
-				return err
-			}
+			tx.ExecAll(q, id)
 		}
 	}
-	return execOne(ctx, tx, `UPDATE pulls SET before_visible_at = ? WHERE id = ?`, statedb.FormatTime(reach), id)
+	tx.Exec(`UPDATE pulls SET before_visible_at = ? WHERE id = ?`, statedb.FormatTime(reach), id)
 }
 
 // lagPending is SQL for "a push is on its way to pull request p": reads then

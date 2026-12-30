@@ -292,7 +292,7 @@ func TestHandlerSeesViewerAndReader(t *testing.T) {
 		case err != nil:
 			w.WriteHeader(http.StatusInternalServerError)
 		default:
-			_, _ = fmt.Fprintf(w, "%s sees %s with %s", viewer, repo.FullName(), repo.Permission) //nolint:gosec // no browser reads it
+			_, _ = fmt.Fprintf(w, "%s sees %s with %s", viewer, repo.FullName(), repo.Permission)
 		}
 	}), false, func() (int64, error) { return 1, nil }, nil, nil)
 	srv := httptest.NewServer(h)

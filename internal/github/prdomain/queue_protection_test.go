@@ -73,7 +73,7 @@ func TestProtectionQueueChecked(t *testing.T) {
 // TestProtectionQueueBesideOthers: protection's queue and a ruleset's on one branch are
 // one queue where they agree, and refused by name where they don't, whichever comes
 // second and however it comes.
-func TestProtectionQueueBesideOthers(t *testing.T) { //nolint:funlen // the ways two queues could meet, in turn
+func TestProtectionQueueBesideOthers(t *testing.T) {
 	t.Parallel()
 	other := queueRule()
 	other.MaxBuild = 2

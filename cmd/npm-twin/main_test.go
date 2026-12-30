@@ -145,7 +145,7 @@ func TestThePublicOriginAndALargeTarball(t *testing.T) {
 	noise := make([]byte, 200<<10)
 	r := rng.New(1)
 	for i := range noise {
-		noise[i] = byte(r.IntN(256)) //nolint:gosec // G115: under 256
+		noise[i] = byte(r.IntN(256))
 	}
 	c.Write("noise", string(noise))
 	c.Must("npm", "publish")

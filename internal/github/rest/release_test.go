@@ -25,7 +25,7 @@ func releaseID(t *testing.T, r reply) int64 {
 
 // A release published at once (card 357): the 201 with its Location, the tag
 // it made, which the git API has too, and each way of reading it.
-func TestCreateRelease(t *testing.T) { //nolint:funlen // one release, read each way, then each refusal
+func TestCreateRelease(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	main := str(t, sub(t, f.get(alice, "/repos/acme/api/git/ref/heads/main").object(t), "object"), "sha")
@@ -108,7 +108,7 @@ func TestCreateRelease(t *testing.T) { //nolint:funlen // one release, read each
 
 // A draft (card 357): only who can push sees it, it has no tag and isn't
 // found by its tag_name; publishing it makes the tag and the latest release.
-func TestDraftRelease(t *testing.T) { //nolint:funlen // one draft's life, step by step
+func TestDraftRelease(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	first := releaseID(t, f.send(http.MethodPost, alice, relPath, `{"tag_name":"v1.0.0"}`))

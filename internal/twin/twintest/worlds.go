@@ -57,7 +57,7 @@ func tell(cfg twin.Config, before told, fn func(w *story.World) error) (told, er
 	if cfg.From == nil {
 		var err error
 		if cfg.Clock, err = clock.NewManual(world.Began()); err != nil {
-			return told{}, err //nolint:wrapcheck // it says what it is
+			return told{}, err
 		}
 	}
 	tw, err := keeping(cfg, before.wrote)
@@ -70,7 +70,7 @@ func tell(cfg twin.Config, before told, fn func(w *story.World) error) (told, er
 	}
 	img, err := tw.Image()
 	if err != nil {
-		return told{}, err //nolint:wrapcheck // it says what it is
+		return told{}, err
 	}
 	return told{img: img.Reusing(), wrote: tw.WritesAfter(0)}, nil
 }

@@ -88,7 +88,7 @@ func (r *Reader) PullStates(ctx context.Context, f PullStateFilter) ([]PullState
 			body, base, sha sql.NullString
 		)
 		if err := rows.Scan(&s.ID, &s.RepoID, &s.Number, &s.Title, &body, &s.BaseBranch, &base, &s.HeadBranch, &sha, &s.HeadDeleted, &s.AutoMerge, &s.Milestone); err != nil {
-			return s, scanErr(err)
+			return s, err
 		}
 		if !base.Valid || !sha.Valid {
 			return s, fmt.Errorf("%w: pull request %d has no head or base commit", ErrInconsistent, s.ID)

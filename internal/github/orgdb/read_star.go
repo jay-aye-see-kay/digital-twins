@@ -86,7 +86,7 @@ func (r *Reader) StarCounts(ctx context.Context, repoID int64) (stars, subscribe
 	type counts struct{ stars, subscribers int }
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (counts, error) {
 		var c counts
-		return c, scanErr(rows.Scan(&c.stars, &c.subscribers))
+		return c, rows.Scan(&c.stars, &c.subscribers)
 	}, `SELECT (SELECT count(*) FROM stars WHERE repo_id = ?),
 		(SELECT count(*) FROM subscriptions WHERE repo_id = ? AND state = 'subscribed')`, repoID, repoID)
 	if err != nil {
@@ -103,10 +103,7 @@ func (r *Reader) IndexedStars(ctx context.Context, repoID int64) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("read indexed stars: %w", err)
 	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, scanErr(rows.Scan(&n))
-	}, `SELECT COALESCE((SELECT stars FROM star_index WHERE repo_id = ? AND indexed_at <= `+statedb.ReadNow+`
+	rows, err := queryAll(ctx, db, statedb.Column[int], `SELECT COALESCE((SELECT stars FROM star_index WHERE repo_id = ? AND indexed_at <= `+statedb.ReadNow+`
 		ORDER BY seq DESC LIMIT 1), 0)`, repoID)
 	if err != nil {
 		return 0, err
@@ -123,7 +120,7 @@ func (r *Reader) StarDates(ctx context.Context, repoID int64) ([]time.Time, erro
 	return queryAll(ctx, db, func(rows *sql.Rows) (time.Time, error) {
 		var at string
 		if err := rows.Scan(&at); err != nil {
-			return time.Time{}, scanErr(err)
+			return time.Time{}, err
 		}
 		return parseTime(at, repoID, "starred_at")
 	}, `SELECT starred_at FROM stars WHERE repo_id = ? ORDER BY id`, repoID)
@@ -223,7 +220,7 @@ func (r *Reader) HasStarred(ctx context.Context, v Viewer, fullName string) (boo
 	}
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (bool, error) {
 		var n int
-		return n > 0, scanErr(rows.Scan(&n))
+		return n > 0, rows.Scan(&n)
 	}, `SELECT count(*) FROM stars WHERE repo_id = ? AND user_id = `+userIDOf, repo.ID, key(string(v)))
 	if err != nil {
 		return false, err
@@ -246,7 +243,7 @@ func (r *Reader) ViewerSubscription(ctx context.Context, v Viewer, fullName stri
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (Subscription, error) {
 		var state, at string
 		if err := rows.Scan(&state, &at); err != nil {
-			return Subscription{}, scanErr(err)
+			return Subscription{}, err
 		}
 		t, err := parseTime(at, repo.ID, "subscription created_at")
 		return Subscription{State: orgdomain.Subscription(state), CreatedAt: t}, err

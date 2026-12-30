@@ -173,7 +173,7 @@ type Held struct {
 // seen is whether a user, a parameter, may see the package p.
 const seen = `(p.access = 'public' OR EXISTS (SELECT 1 FROM ` + Given + ` s JOIN users w ON w.id = s.user_id WHERE s.package_id = p.id AND w.name = ?))`
 
-func scanHeld(rows *sql.Rows, h *Held) error { return rows.Scan(&h.Name, &h.Access, &h.Permission) } //nolint:wrapcheck // rowsOf wraps it
+func scanHeld(rows *sql.Rows, h *Held) error { return rows.Scan(&h.Name, &h.Access, &h.Permission) }
 
 // OfUser are the packages that a user has access to and the viewer may see, the oldest
 // first, or ErrNotFound for no such user.

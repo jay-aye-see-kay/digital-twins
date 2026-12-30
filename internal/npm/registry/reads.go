@@ -53,7 +53,7 @@ func (h *Handler) find(r *request, missing answer) (pkgdomain.Package, answer, e
 	if errors.Is(err, pkgdomain.ErrNotFound) {
 		return p, missing, nil
 	}
-	return p, nil, err //nolint:wrapcheck // it says what it is
+	return p, nil, err
 }
 
 // openly is the headers of an answer that any page may read.
@@ -90,7 +90,7 @@ func (h *Handler) version(r *request) (answer, error) {
 		return with(openly(), a), err
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	body, err := v.Full.ByItself(tarballAddress(h.at(r), p.Name, v.Name))
 	if err != nil {
@@ -118,7 +118,7 @@ func (h *Handler) tarball(r *request) (answer, error) {
 		return missing, nil
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	header := openly(
 		"Content-Type", "application/octet-stream", "Cache-Control", forAYear, "ETag", `"`+v.MD5+`"`,
@@ -127,7 +127,7 @@ func (h *Handler) tarball(r *request) (answer, error) {
 	var size int64
 	if err := h.twin.Ask(r.Context(), func(db statedb.DB) (err error) {
 		size, err = blob.In(db).Stat(v.Digest)
-		return err //nolint:wrapcheck // as below
+		return err
 	}); err != nil {
 		return nil, fmt.Errorf("a tarball: %w", err)
 	}
@@ -139,7 +139,7 @@ func (h *Handler) tarball(r *request) (answer, error) {
 	if r.Method == http.MethodGet && tried.Status == http.StatusOK {
 		who := cmp.Or(r.token.User, orgdomain.Anonymous)
 		if err := h.twin.Write(who, countdomain.TarballDownloaded{Package: p.Name, Version: v.Name}); err != nil {
-			return nil, err //nolint:wrapcheck // likewise
+			return nil, err
 		}
 	}
 	return h.origin.Blob(h.twin.Blobs(), v.Digest, header), nil
@@ -152,7 +152,7 @@ func (h *Handler) distTags(r *request) (answer, error) {
 	}
 	tags, err := h.twin.Packages().Tags(r.Context(), p)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	return saysJSON(http.StatusOK, tagged(tags))
 }
@@ -180,7 +180,7 @@ func (h *Handler) collaborators(r *request) (answer, error) {
 	}
 	people, err := h.twin.Packages().People(r.Context(), p)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	out := make(npmdoc.Object, len(people))
 	for i, c := range people {

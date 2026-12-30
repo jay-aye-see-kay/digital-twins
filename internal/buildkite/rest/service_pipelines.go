@@ -39,7 +39,7 @@ func (s *service) PipelinesListPipelines(ctx context.Context, _ oas.PipelinesLis
 	}
 	counts, err := s.Read.Builds.Counts(ctx, pipelines)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	all := make([]object, len(got.Items))
 	for i, one := range got.Items {
@@ -244,7 +244,7 @@ func (s *service) answerPipeline(ctx context.Context, id int64) (*oas.Pipeline, 
 func (s *service) showPipeline(ctx context.Context, p pipedomain.Pipeline) (*oas.Pipeline, error) {
 	counts, err := s.Read.Builds.Counts(ctx, []int64{p.ID})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	o, err := exchangeFrom(ctx).pipeline(p, counts[p.ID])
 	if err != nil {

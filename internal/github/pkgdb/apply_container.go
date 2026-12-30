@@ -2,10 +2,7 @@ package pkgdb
 
 import (
 	"cmp"
-	"context"
 	"encoding/json"
-	"fmt"
-	"slices"
 
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 
@@ -16,24 +13,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// containerFeature is the packages, and what is pushed to the container registry.
-func containerFeature() statedb.Feature[rule] {
-	return statedb.Feature[rule]{
-		Name:   "containers",
-		Tables: slices.Concat(packageTables(), containerTables()),
-		Writes: map[write.Type]statedb.Change{
-			pkgdomain.TypeContainerManifestPushed: statedb.Checked(checkManifestPushed, applyManifestPushed),
-		},
-		Bumps: map[write.Type]rule{
-			pkgdomain.TypeContainerManifestPushed: {
-				BumpRule: statedb.BumpRule{
-					Bumps:  "the package and the version, if the version or its tag is new; nothing if it was pushed as it is (K6)",
-					Status: statedb.Believed, Source: "docs/packages.md, What REST shows",
-				},
-				bump: bumpPublished,
-			},
-		},
-	}
+// containerWrites are what is pushed to the container registry.
+func containerWrites() []statedb.Change {
+	return []statedb.Change{statedb.Checked(checkManifestPushed, applyManifestPushed)}
 }
 
 func checkManifestPushed(db statedb.DB, w write.Write, p pkgdomain.ContainerManifestPushed) error {
@@ -56,24 +38,19 @@ func checkManifestPushed(db statedb.DB, w write.Write, p pkgdomain.ContainerMani
 	return t.checkSource(db, w, source)
 }
 
-func applyManifestPushed(_ context.Context, tx statedb.Tx, w write.Write, p pkgdomain.ContainerManifestPushed) error {
-	contents, err := pkgdomain.Read(p, blob.In(tx.DB))
-	if err != nil {
-		return err
-	}
+func applyManifestPushed(tx statedb.Tx, w write.Write, p pkgdomain.ContainerManifestPushed) {
+	contents := statedb.Must(pkgdomain.Read(p, blob.In(tx.DB)))
 	name := p.Manifest.Digest.String()
 	pkg, created := insertVersion(tx, w, pkgdomain.Container, p.Package, name, contents.Labels[v1.AnnotationDescription], contents.Labels[v1.AnnotationLicenses])
 	if created {
-		if err := insertManifest(tx, w.Seq, p, contents); err != nil {
-			return err
-		}
+		insertManifest(tx, w.Seq, p, contents)
 	}
 	if p.Tag != "" {
 		setTag(tx, w, pkg, p.Tag, name)
 	}
 	source, _ := contents.SourceRepo()
 	linkPublished(tx, w, pkg, source)
-	return nil
+	bumpPublished(tx, w)
 }
 
 // insertVersion adds a version that isn't there, and its package if it is the first, which is
@@ -120,13 +97,10 @@ func linkPublished(tx statedb.Tx, w write.Write, pkg int64, source string) {
 	}
 }
 
-func insertManifest(tx statedb.Tx, version int64, p pkgdomain.ContainerManifestPushed, contents pkgdomain.Contents) error {
+func insertManifest(tx statedb.Tx, version int64, p pkgdomain.ContainerManifestPushed, contents pkgdomain.Contents) {
 	var image any
 	if contents.Layers != nil {
-		data, err := json.Marshal(Image{Config: contents.Names[0], Layers: contents.Layers, Labels: contents.Labels})
-		if err != nil {
-			return fmt.Errorf("image: %w", err)
-		}
+		data := statedb.Must(json.Marshal(Image{Config: contents.Names[0], Layers: contents.Layers, Labels: contents.Labels}))
 		image = string(data)
 	}
 	tx.Exec(`INSERT INTO container_manifests (version_id, media_type, size, image) VALUES (?, ?, ?, ?)`, version, p.MediaType, p.Manifest.Size, image)
@@ -138,7 +112,6 @@ func insertManifest(tx statedb.Tx, version int64, p pkgdomain.ContainerManifestP
 		tx.Exec(`INSERT INTO container_names (version_id, position, kind, digest, media_type, size) VALUES (?, ?, ?, ?, ?, ?)`,
 			version, i, kind, d.Digest.String(), d.MediaType, d.Size)
 	}
-	return nil
 }
 
 // bumpPublished moves the version a write made or tagged, and its package. The

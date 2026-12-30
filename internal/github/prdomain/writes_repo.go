@@ -24,13 +24,6 @@ const (
 	TypeCommitsPushed    write.Type = "commits_pushed"
 )
 
-func repoPayloads() []write.Payload {
-	return []write.Payload{
-		LabelCreated{}, LabelChanged{}, LabelDeleted{}, MilestoneCreated{}, MilestoneChanged{}, MilestoneDeleted{},
-		CommitsPushed{},
-	}
-}
-
 // maxLabelName is GitHub's limit on a label's name (believed: 50 characters,
 // from its docs).
 const maxLabelName = 50

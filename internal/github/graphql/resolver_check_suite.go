@@ -101,7 +101,7 @@ func (sr checkSuiteResolver) Branch(ctx context.Context, obj *model.CheckSuite) 
 		return nil, err
 	}
 	if s.HeadBranch == nil {
-		return nil, nil //nolint:nilnil // a suite with no push has no branch
+		return nil, nil
 	}
 	return sr.r.branchRef(ctx, s.RepoID, *s.HeadBranch)
 }

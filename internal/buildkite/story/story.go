@@ -84,10 +84,10 @@ func (w *World) Step(d time.Duration) *World {
 }
 
 // Err is the first failure, or nil.
-func (w *World) Err() error { return w.line.Err() } //nolint:wrapcheck // the story's own failure
+func (w *World) Err() error { return w.line.Err() }
 
 // Image is the world that the story comes to, for a twin to go on from.
-func (w *World) Image() (*statedb.Image, error) { return w.line.Image() } //nolint:wrapcheck // the story's own failure
+func (w *World) Image() (*statedb.Image, error) { return w.line.Image() }
 
 // Writes are what was told so far, without what the twin made of it by itself.
 func (w *World) Writes() []write.Write { return w.line.Writes() }

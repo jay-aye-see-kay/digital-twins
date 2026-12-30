@@ -449,7 +449,7 @@ func TestAPipelineCanBeSentBack(t *testing.T) {
 
 // TestBadBodies holds for every operation that takes a body: what isn't JSON, what has
 // another type, and what no page has.
-func TestBadBodies(t *testing.T) { //nolint:funlen // tables
+func TestBadBodies(t *testing.T) {
 	t.Parallel()
 	h := piped(t)
 	operations := map[string]string{

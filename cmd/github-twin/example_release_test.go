@@ -25,10 +25,10 @@ func startRunner(t *testing.T, api string) (stop func() string) {
 	binary := filepath.Join(t.TempDir(), "github-runner")
 	const runner = "github.com/jay-aye-see-kay/digital-twins/cmd/github-runner"
 	testinput.Built(t, runner)
-	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, runner).CombinedOutput(); err != nil { //nolint:gosec // G204: this repository's own command
+	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, runner).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	cmd := exec.CommandContext(t.Context(), binary, "--twin", api, "--labels", "ubuntu-latest", "--work", t.TempDir()) //nolint:gosec // G204: what was just built
+	cmd := exec.CommandContext(t.Context(), binary, "--twin", api, "--labels", "ubuntu-latest", "--work", t.TempDir())
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +70,7 @@ func startRunner(t *testing.T, api string) (stop func() string) {
 // and its files, and the run ends well. An App that listens hears of each of it. Nobody
 // tells the twin of a run, a job, a step or a release. Offline and believed, no recording:
 // https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes
-func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by step
+func TestTagPushReleases(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	ghTools(t)
@@ -93,7 +93,7 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 	dir := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
-		cmd := exec.CommandContext(t.Context(), "git", args...) //nolint:gosec // G204: the test's own git, against its own twin
+		cmd := exec.CommandContext(t.Context(), "git", args...)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "HOME="+dir, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_TERMINAL_PROMPT=0",
 			"GIT_AUTHOR_NAME=Alice", "GIT_AUTHOR_EMAIL=alice@example.com", "GIT_COMMITTER_NAME=Alice", "GIT_COMMITTER_EMAIL=alice@example.com")
@@ -103,14 +103,14 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 	}
 	git("clone", "--quiet", "http://x-access-token:"+alice+"@"+addr+"/"+world.RepoLedger+".git", ".")
 	for from, to := range map[string]string{"release.yml": ".github/workflows/release.yml", "hello.sh": "hello.sh"} {
-		data, err := os.ReadFile(filepath.Join("../../examples/release", from)) //nolint:gosec // G304: the example's own files
+		data, err := os.ReadFile(filepath.Join("../../examples/release", from))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, to)), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, to), data, 0o755); err != nil { //nolint:gosec // G306: a script of the example
+		if err := os.WriteFile(filepath.Join(dir, to), data, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}

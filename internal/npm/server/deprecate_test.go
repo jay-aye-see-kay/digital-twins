@@ -319,7 +319,7 @@ func (p packument) sentTo(said map[string]string) (int, map[string]string) {
 	return http.StatusOK, next
 }
 
-func randomChanges(t *testing.T, r *rng.Source) { //nolint:funlen // one loop
+func randomChanges(t *testing.T, r *rng.Source) {
 	t.Helper()
 	token := ci2("bob-long", "bob", "@acme")
 	token.ExpiresAt = new(newYear().AddDate(0, 0, 60))

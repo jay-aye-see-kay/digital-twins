@@ -90,7 +90,7 @@ func TestConsumerPushIsProtected(t *testing.T) {
 // remote's own lines and each ref's, trimmed.
 func refusedPush(t *testing.T, dir string, env []string, args ...string) string {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "git", append([]string{"push"}, args...)...) //nolint:gosec // the test's own git arguments, not user input.
+	cmd := exec.CommandContext(t.Context(), "git", append([]string{"push"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "HOME="+dir), env...)
 	out, err := cmd.CombinedOutput()

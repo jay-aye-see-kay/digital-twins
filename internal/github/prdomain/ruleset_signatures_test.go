@@ -65,7 +65,7 @@ func TestMergeUnderSignedRulesets(t *testing.T) {
 // TestChangesUnderSignedRulesets: what a ruleset on every branch refuses of an
 // update and a creation, for a writer and an admin alike. A creation is asked about
 // the commits that no other branch reaches; a protection rule asks nothing of one.
-func TestChangesUnderSignedRulesets(t *testing.T) { //nolint:funlen // a table
+func TestChangesUnderSignedRulesets(t *testing.T) {
 	t.Parallel()
 	unsigned := violationsFound(prdomain.MsgUnsigned)
 	w := passing(t)

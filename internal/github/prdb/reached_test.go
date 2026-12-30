@@ -18,7 +18,7 @@ import (
 // become reachable from the base branch outside that pull request"). Which commit is the merge's is
 // believed.
 // https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/about-pull-request-merges#indirect-merges
-func TestMergedAnotherWay(t *testing.T) { //nolint:funlen // a table of short stories
+func TestMergedAnotherWay(t *testing.T) {
 	t.Parallel()
 
 	const main = "refs/heads/main"

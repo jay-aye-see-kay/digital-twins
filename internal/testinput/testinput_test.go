@@ -20,12 +20,12 @@ func TestNoted(t *testing.T) {
 		return
 	}
 	log := filepath.Join(t.TempDir(), "log")
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestNoted$", "-test.testlogfile="+log) //nolint:gosec // G204: this very binary
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestNoted$", "-test.testlogfile="+log)
 	cmd.Env = append(os.Environ(), child+"=1")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	noted, err := os.ReadFile(log) //nolint:gosec // G304: the test's own file
+	noted, err := os.ReadFile(log)
 	if err != nil {
 		t.Fatal(err)
 	}

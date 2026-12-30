@@ -100,7 +100,7 @@ func TestAStoryAndItsImage(t *testing.T) {
 // TestABusyWorldGoesOn: a twin with a webhook owed and one tried, a budget half spent, a rule half
 // used and phrases drawn, and one that goes on from its image with nothing given, answer the
 // next requests alike, and draw the same tokens.
-func TestABusyWorldGoesOn(t *testing.T) { //nolint:funlen // one story
+func TestABusyWorldGoesOn(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	renders := Config{Feed: rest.NewFeedItems(), Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test"))}

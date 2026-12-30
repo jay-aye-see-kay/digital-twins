@@ -62,7 +62,7 @@ func (w *world) at(login, repo string) (a orgdb.RepoAccess, err error) {
 		a, err = orgdb.InRepo(db, write.Write{Actor: login}, repo)
 		return err
 	})
-	return a, err //nolint:wrapcheck // the test's own
+	return a, err
 }
 
 // role is what they have there, and reads whether they can see it: not if there is none.
@@ -306,7 +306,7 @@ func TestEveryWriteTypeAppliesAndRoundTrips(t *testing.T) {
 	for _, wr := range w.state.Writes() {
 		seen[wr.Type()] = true
 	}
-	for _, p := range orgdomain.Payloads() {
+	for _, p := range orgdb.Module().Payloads() {
 		if !seen[p.WriteType()] {
 			t.Errorf("no write of type %s in the story", p.WriteType())
 		}

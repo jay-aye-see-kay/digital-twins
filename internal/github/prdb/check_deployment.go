@@ -139,7 +139,7 @@ func followDeployments(db statedb.DB, offer func(write.Draft) (goOn bool)) {
 		p := prdomain.DeploymentStatusCreated{State: prdomain.DeploymentInactive, Description: new("")}
 		var run, job int64
 		if err := r.Scan(&d.Actor, &p.Repo, &p.Deployment, &run, &job); err != nil {
-			return d, err //nolint:wrapcheck // All says what it is of
+			return d, err
 		}
 		if run != 0 {
 			p.LogURL = new(prdomain.JobPage(p.Repo, run, job))

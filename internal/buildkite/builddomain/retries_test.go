@@ -264,7 +264,7 @@ func firstWait(name string) time.Duration {
 
 // TestWhatCantBeDone holds each refusal of a retry, a cancellation and an unblocking, and of
 // what only time and the twin do.
-func TestWhatCantBeDone(t *testing.T) { //nolint:funlen // a table
+func TestWhatCantBeDone(t *testing.T) {
 	t.Parallel()
 	invalid, forbidden := write.ErrInvalid, write.ErrNotAllowed
 	const configuration = `steps:

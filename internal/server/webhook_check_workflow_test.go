@@ -138,7 +138,7 @@ func sameCheck(t *testing.T, d deliveryJSON, want map[string]any) {
 // recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#check_run
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#check_suite
-func TestCheckWebhooks(t *testing.T) { //nolint:funlen // one head's checks, step by step
+func TestCheckWebhooks(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newCheckHooks(t, app.srv.URL)

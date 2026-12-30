@@ -26,7 +26,7 @@ func edit(p pkgdomain.NPMVersionPublished, was, is string) pkgdomain.NPMVersionP
 	return p
 }
 
-func TestNPMPublishRefusals(t *testing.T) { //nolint:funlen // a table
+func TestNPMPublishRefusals(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	npm := func(name string) pkgdomain.NPMVersionPublished { return pkgtest.NPM(name, "1.0.0", "", "a") }

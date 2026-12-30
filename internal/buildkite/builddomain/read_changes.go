@@ -48,7 +48,7 @@ func (r *Reader) Changes(ctx context.Context, seq int64) ([]BuildChange, error) 
 			kindOfAStep *string
 		)
 		if err := r.Scan(&build, &job, &was, &state, &could, &once, &kindOfAStep); err != nil {
-			return nil, err //nolint:wrapcheck // QueryAll wraps it
+			return nil, err
 		}
 		if job == 0 {
 			out = append(out, BuildChange{Build: build, Was: jobs.BuildState(was), State: jobs.BuildState(state)})

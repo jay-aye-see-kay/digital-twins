@@ -2,7 +2,7 @@ package npmdoc_test
 
 import (
 	"bytes"
-	"crypto/md5" //nolint:gosec // G501: a registry's ETag
+	"crypto/md5"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -24,7 +24,7 @@ func TestReadTarball(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := func(data []byte) (npmdoc.Dist, string) {
-		h, sum := npmdoc.NewDistHash(), md5.Sum(data) //nolint:gosec // G401: likewise
+		h, sum := npmdoc.NewDistHash(), md5.Sum(data)
 		_, _ = h.Write(data)
 		return h.Dist(), hex.EncodeToString(sum[:])
 	}

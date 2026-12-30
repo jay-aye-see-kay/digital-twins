@@ -87,7 +87,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	seed := fs.String("random-seed", env.Or("RANDOM_SEED", "1"), "seed of the random source, printed at startup so that a run can be had again (env GITHUB_TWIN_RANDOM_SEED)")
 	if err := o.Parse(fs, args, env); err != nil {
-		return options{}, err //nolint:wrapcheck // ErrUsage, which says what
+		return options{}, err
 	}
 	var err error
 	if o.randomSeed, err = strconv.ParseUint(*seed, 10, 64); err != nil {
@@ -143,14 +143,14 @@ func (o options) from(cfg *twin.Config) (err error) {
 		}
 	}
 	cfg.Clock, err = o.Clock(end)
-	return err //nolint:wrapcheck // ErrUsage, which says what
+	return err
 }
 
 // example is the example world, as a twin of this configuration has it, and when it ends.
 func (o options) example(cfg twin.Config) (img *twin.Image, end time.Time, err error) {
 	cfg.DBFile, cfg.Webhooks = "", nil // the command's own twin's, and what is history here is announced to nobody
 	if cfg.Clock, err = clock.NewManual(world.Began()); err != nil {
-		return nil, end, err //nolint:wrapcheck // it says what it is
+		return nil, end, err
 	}
 	t, err := twin.New(cfg)
 	if err != nil {
@@ -158,10 +158,10 @@ func (o options) example(cfg twin.Config) (img *twin.Image, end time.Time, err e
 	}
 	defer t.Close() //nolint:errcheck // a failure costs memory
 	if err := world.TellIn(story.On(t.Shell), strings.FieldsFunc(o.stories, func(r rune) bool { return r == ',' })...); err != nil {
-		return nil, end, err //nolint:wrapcheck // it says what it is
+		return nil, end, err
 	}
 	img, err = t.Image()
-	return img, t.ReadClock().Now, err //nolint:wrapcheck // as above
+	return img, t.ReadClock().Now, err
 }
 
 // logStartup says what is running: the version, the git found, where it listens
@@ -210,18 +210,18 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return o.world(stderr, ls.api.Addr(), at)
 	})
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	defer worlds.Close() //nolint:errcheck // shutting down; nothing to do about a failure
 	s, err := worlds.Status()
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	o.logStartup(ctx, stderr, ls.addresses(), s)
 	if ready != nil {
 		ready(ls.addresses())
 	}
-	return command.Serve(ctx, "github-twin", o.origins(ls, worlds.Origin, cert), stderr, worlds.Failed()) //nolint:wrapcheck // it says what it did
+	return command.Serve(ctx, "github-twin", o.origins(ls, worlds.Origin, cert), stderr, worlds.Failed())
 }
 
 // world is a twin and its three origins, whether they are all served or not: the API's, the

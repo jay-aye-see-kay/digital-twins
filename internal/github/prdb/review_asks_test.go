@@ -52,7 +52,7 @@ func askedWorld(rule prdomain.ProtectionRule) (*story.World, *story.RepoRef, *st
 }
 
 // TestLastPush follows who pushed last through every way a head moves.
-func TestLastPush(t *testing.T) { //nolint:funlen // one pull request, step by step
+func TestLastPush(t *testing.T) {
 	t.Parallel()
 	w, api, pr := askedWorld(asking(1, false, true, false))
 	s := newStepper(t, w)

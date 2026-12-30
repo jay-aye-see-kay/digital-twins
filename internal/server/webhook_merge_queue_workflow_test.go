@@ -246,7 +246,7 @@ func (h *queueHooks) group(body map[string]any) string {
 // main for two that land. Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#merge_group
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request
-func TestMergeQueueWebhooks(t *testing.T) { //nolint:funlen // one queue, step by step
+func TestMergeQueueWebhooks(t *testing.T) {
 	t.Parallel()
 	h := newQueueHooks(t, world.ReviewerHookURL, `["create","delete","merge_group","pull_request","push"]`)
 	n := make([]int, 5)

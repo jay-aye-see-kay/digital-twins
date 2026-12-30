@@ -27,10 +27,6 @@ const (
 	TypeTagCreated    write.Type = "tag_created"
 )
 
-func gitObjectPayloads() []write.Payload {
-	return []write.Payload{BlobCreated{}, TreeCreated{}, CommitCreated{}, TagCreated{}}
-}
-
 // Git object refusals, each beside package write's sentinel that classifies it.
 var (
 	// ErrTreeEntry is a tree entry GitHub refuses for its shape: no path, a

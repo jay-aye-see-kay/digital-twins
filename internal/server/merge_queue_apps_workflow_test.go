@@ -243,7 +243,7 @@ func (s *queueStory) tests(sha, ref string, dies bool) {
 		s.t.Fatal(err)
 	}
 	for _, name := range names {
-		file, err := os.ReadFile(name) //nolint:gosec // G304: the test's own clone
+		file, err := os.ReadFile(name)
 		if err != nil {
 			s.t.Fatal(err)
 		}

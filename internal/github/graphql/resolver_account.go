@@ -19,9 +19,7 @@ import (
 //
 // Sponsors and pins are documented constants: no write makes a sponsors
 // listing, a sponsorship or a pin, so an account has none, whoever asks.
-// REST's TestConstantsNameTheirLimit guards the write list (constants.go's
-// accountSafe), so whoever adds such a cause makes these read the
-// state.
+// Whoever adds such a cause makes these read the state (REST's constants.go).
 
 // ---- Query ----
 
@@ -51,7 +49,7 @@ func (q queryResolver) Resource(ctx context.Context, raw string) (model.UniformR
 		return nil, notImplementedArg("Query.resource(url) of a URL that doesn't parse")
 	}
 	if u.Host != "" && !strings.EqualFold(u.Host, "github.com") && !strings.EqualFold(u.Host, "www.github.com") {
-		return nil, nil //nolint:nilnil // not GitHub's: no resource
+		return nil, nil
 	}
 	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
 	switch {
@@ -63,7 +61,7 @@ func (q queryResolver) Resource(ctx context.Context, raw string) (model.UniformR
 		if n, err := strconv.Atoi(parts[3]); err == nil && n > 0 {
 			return q.pullResource(ctx, parts[0], parts[1], n)
 		}
-		return nil, nil //nolint:nilnil // not a pull request number: no resource
+		return nil, nil
 	}
 	return nil, notImplementedArg("Query.resource(url) of a URL that names no user, organisation, repository or pull request")
 }
@@ -72,7 +70,7 @@ func (q queryResolver) Resource(ctx context.Context, raw string) (model.UniformR
 // found.
 func nullIfMissing[T model.UniformResourceLocatable](v T, err error) (model.UniformResourceLocatable, error) {
 	if errors.Is(err, ErrNotFound) {
-		return nil, nil //nolint:nilnil // nothing there the viewer can see: null
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
@@ -83,7 +81,7 @@ func nullIfMissing[T model.UniformResourceLocatable](v T, err error) (model.Unif
 func (q queryResolver) ownerResource(ctx context.Context, login string) (model.UniformResourceLocatable, error) {
 	a, err := orWebFlow(login)(q.r.reader.Owner(ctx, login))
 	if errors.Is(err, orgdb.ErrNotFound) {
-		return nil, nil //nolint:nilnil // no such account: null
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fail(err, "Could not resolve to a RepositoryOwner with the login of '"+login+"'.")
@@ -105,7 +103,7 @@ func (q queryResolver) pullResource(ctx context.Context, owner, name string, num
 	v := viewerOf(ctx)
 	p, err := q.r.pulls.Pull(ctx, v, owner+"/"+name, number)
 	if errors.Is(err, orgdb.ErrNotFound) {
-		return nil, nil //nolint:nilnil // no such pull request the viewer may see: null
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fail(err, fmt.Sprintf(missingPull, number))

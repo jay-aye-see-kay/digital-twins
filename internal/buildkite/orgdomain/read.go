@@ -116,7 +116,7 @@ func (r *Reader) Token(ctx context.Context, value string) (Token, error) {
 	if expires.Valid {
 		at, err := statedb.ParseTime(expires.String)
 		if err != nil {
-			return Token{}, err //nolint:wrapcheck // it says what it is
+			return Token{}, err
 		}
 		t.ExpiresAt = &at
 	}

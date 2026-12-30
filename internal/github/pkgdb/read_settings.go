@@ -41,7 +41,7 @@ func byName[V any](db statedb.DB, query string, pkg int64) map[string]V {
 		var v V
 		err := r.Scan(&name, &v)
 		out[orgdomain.Fold(name)] = v
-		return true, err //nolint:wrapcheck // All says of which query
+		return true, err
 	}, query, pkg)
 	return out
 }

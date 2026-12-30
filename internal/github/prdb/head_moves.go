@@ -19,7 +19,7 @@ import (
 // reviewAskFeature is what the pull_git system keeps of who pushed what, and
 // what the reviews system keeps beside review_decision.
 func reviewAskFeature() feature {
-	return feature{Name: "review asks", Tables: []string{
+	return feature{tables: []string{
 		// The write that last moved or made the branch, and its actor, NULL for
 		// a branch that came with its repository.
 		`ALTER TABLE git_branches ADD COLUMN moved_seq INTEGER`,
@@ -46,15 +46,10 @@ func reviewAskFeature() feature {
 }
 
 // moveBranch is setBranch for a branch the write moves or makes.
-func moveBranch(ctx context.Context, tx statedb.Tx, w write.Write, repoID int64, name, sha string) error {
-	if err := setBranch(ctx, tx, repoID, name, sha); err != nil {
-		return err
-	}
-	by, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE git_branches SET moved_seq = ?, moved_by_id = ? WHERE repo_id = ? AND name = ?`, w.Seq, by, repoID, name)
+func moveBranch(tx statedb.Tx, w write.Write, repoID int64, name, sha string) {
+	setBranch(tx, repoID, name, sha)
+	by := actorIDOf(tx, w.Actor)
+	tx.Exec(`UPDATE git_branches SET moved_seq = ?, moved_by_id = ? WHERE repo_id = ? AND name = ?`, w.Seq, by, repoID, name)
 }
 
 // pullMove is a prdomain.HeadMove, and whether its changes are those of the one
@@ -76,41 +71,33 @@ func movesOf(ctx context.Context, q statedb.Querier, pull int64) ([]pullMove, er
 		if by.Valid {
 			m.By = reviewerKey(by.Int64)
 		}
-		return m, scanErr(err)
+		return m, err
 	}, `SELECT seq, pushed_by_id, head_sha, merge_base_sha, same_diff FROM pull_moves WHERE pull_id = ? ORDER BY pos`, pull)
 }
 
 // recordMoves adds what the write did to the commits an open pull request
 // spans, by prdomain.NextMoves.
-func recordMoves(ctx context.Context, tx statedb.Tx, w write.Write, pull int64, store *gitmodel.Store, mergeBase, head string) error {
-	moves, err := movesOf(ctx, tx, pull)
-	if err != nil {
-		return err
-	}
+func recordMoves(tx statedb.Tx, w write.Write, pull int64, store *gitmodel.Store, mergeBase, head string) {
+	moves := statedb.Must(movesOf(tx.Context(), tx, pull))
 	var last prdomain.HeadMove
 	if len(moves) > 0 {
 		last = moves[len(moves)-1].HeadMove
 	}
 	pushed := prdomain.HeadMove{}
 	var by sql.NullInt64
-	switch err := tx.QueryRowContext(ctx, `SELECT coalesce(g.moved_seq, 0), g.moved_by_id
-		FROM pulls p LEFT JOIN git_branches g ON g.repo_id = p.head_repo_id AND g.name = p.head_branch WHERE p.id = ?`, pull).Scan(&pushed.Seq, &by); {
-	case err != nil:
-		return fmt.Errorf("%w: who pushed the head: %w", statedb.ErrDatabase, err)
-	case by.Valid:
+	tx.Row(`SELECT coalesce(g.moved_seq, 0), g.moved_by_id
+		FROM pulls p LEFT JOIN git_branches g ON g.repo_id = p.head_repo_id AND g.name = p.head_branch WHERE p.id = ?`, []any{pull}, &pushed.Seq, &by)
+	if by.Valid {
 		pushed.By = reviewerKey(by.Int64)
 	}
 	_, reopened := w.Payload.(prdomain.PRReopened)
 	for i, m := range prdomain.NextMoves(last, head, mergeBase, pushed, w.Seq, reopened) {
 		pos := len(moves) + i
 		same := pos > 0 && prdomain.SameDiff(store, last, m)
-		if err := exec(ctx, tx, `INSERT INTO pull_moves (pull_id, pos, seq, pushed_by_id, head_sha, merge_base_sha, same_diff) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			pull, pos, m.Seq, null(m.By), m.Head, m.MergeBase, b2i(same)); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT INTO pull_moves (pull_id, pos, seq, pushed_by_id, head_sha, merge_base_sha, same_diff) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			pull, pos, m.Seq, null(m.By), m.Head, m.MergeBase, b2i(same))
 		last = m
 	}
-	return nil
 }
 
 // askedPull is a pull request and what its base's layers ask of its reviews.

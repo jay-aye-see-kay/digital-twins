@@ -77,7 +77,7 @@ func denied(name string) string {
 // TestConsumerPublishesToNPMsRegistry is a release by npm's own client: a package with no
 // scope, a public one of an organisation's and a restricted one, each one write, and each
 // read back by npm view, by who may.
-func TestConsumerPublishesToNPMsRegistry(t *testing.T) { //nolint:funlen // one release, step by step
+func TestConsumerPublishesToNPMsRegistry(t *testing.T) {
 	t.Parallel()
 	w := base().Do("paula", orgdomain.UserCreated{Name: "paula", Email: "paula@acme.test", Paid: true}).
 		Do("bob", ci2("bob-all", "bob", "*")).Do("paula", ci("paula", "@paula")).Session("paula", "paula-session")
@@ -250,7 +250,7 @@ func TestWhoPublishes(t *testing.T) {
 }
 
 // TestWhatATokenPublishes is each kind of token, of who may publish.
-func TestWhatATokenPublishes(t *testing.T) { //nolint:funlen // two tables
+func TestWhatATokenPublishes(t *testing.T) {
 	t.Parallel()
 	token := func(name string, change func(*orgdomain.TokenIssued)) orgdomain.TokenIssued {
 		p := ci2(name, "alice", "@acme")
@@ -335,7 +335,7 @@ func TestWhatATokenPublishes(t *testing.T) { //nolint:funlen // two tables
 
 // TestRefusedPublishes is all that a publish can have wrong with it, by who may publish:
 // each is refused as npm does, where a source has it, and records nothing.
-func TestRefusedPublishes(t *testing.T) { //nolint:funlen // a table
+func TestRefusedPublishes(t *testing.T) {
 	t.Parallel()
 	w := base().Do("bob", ci2("bob-all", "bob", "*")).Do("alice", ci2("alice-all", "alice", "*")).
 		Publish("alice", pack("@acme/web", "1.0.0"), story.Public).Publish("bob", pack("react-dom", "1.0.0"))

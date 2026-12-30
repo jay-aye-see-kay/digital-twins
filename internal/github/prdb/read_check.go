@@ -115,7 +115,7 @@ func scanCheckRunRow(scan func(dest ...any) error) (checkRunRow, error) {
 	r := &x.run
 	err := scan(&r.ID, &r.RepoID, &r.SuiteID, &x.appID, &r.HeadSHA, &r.Name, &x.status, &x.conclusion,
 		&x.started, &x.completed, &x.details, &x.external, &x.title, &x.summary, &x.text, &r.Output.AnnotationsCount, &x.created, &r.WorkflowRunID)
-	return x, scanErr(err)
+	return x, err
 }
 
 // app is an App by ID, read once per read.
@@ -275,7 +275,7 @@ func (r *Reader) CheckRunAnnotations(ctx context.Context, v Viewer, repoID, runI
 		err := rows.Scan(&a.ID, &a.Path, &a.StartLine, &a.EndLine, &sc, &ec, &level, &a.Message, &title, &raw)
 		a.StartColumn, a.EndColumn = optionalInt(sc), optionalInt(ec)
 		a.Level, a.Title, a.RawDetails = prdomain.AnnotationLevel(level), optional(title), optional(raw)
-		return a, scanErr(err)
+		return a, err
 	}, `SELECT id, path, start_line, end_line, start_column, end_column, level, message, title, raw_details
 		FROM check_annotations WHERE run_id = ? ORDER BY pos`, runID)
 }

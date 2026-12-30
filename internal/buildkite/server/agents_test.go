@@ -67,7 +67,7 @@ func (h pipedFixture) refusedWrite(actor, kind, text string) string {
 
 // TestAgents: an agent as the page's example has it, before, while and after it has a
 // job, and in a job of its own.
-func TestAgents(t *testing.T) { //nolint:funlen // one story
+func TestAgents(t *testing.T) {
 	t.Parallel()
 	h := withAgents(t)
 	list := h.ask("agents/list-agents", agents, "reads", http.StatusOK).list(t)
@@ -172,7 +172,7 @@ func TestALostAgent(t *testing.T) {
 
 // TestConsumerFollowsADynamicPipeline is a backend that asks for a build whose first job
 // uploads the rest, as most pipelines' does, and reads what each job wrote.
-func TestConsumerFollowsADynamicPipeline(t *testing.T) { //nolint:funlen // one story
+func TestConsumerFollowsADynamicPipeline(t *testing.T) {
 	t.Parallel()
 	h := built(t, func(w *story.World, acme *story.Organization) {
 		acme.Pipeline("Up", "Linux", repo, "steps: [{label: ':pipeline:', command: buildkite-agent pipeline upload}, {command: last, key: last}]").Agent("ci-1", "Linux")

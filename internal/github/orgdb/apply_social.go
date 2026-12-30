@@ -1,9 +1,6 @@
 package orgdb
 
 import (
-	"context"
-	"fmt"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -15,17 +12,19 @@ import (
 // socialFeature is card 068's: follows, SSH keys and social accounts.
 func socialFeature() feature {
 	return feature{
-		Name:   "social",
-		Tables: socialTables(),
-		Writes: map[write.Type]statedb.Change{
-			orgdomain.TypeUserFollowed:         statedb.Checked(checkUserFollowed, applyUserFollowed),
-			orgdomain.TypeUserUnfollowed:       statedb.Checked(checkUserUnfollowed, applyUserUnfollowed),
-			orgdomain.TypeSSHKeyAdded:          statedb.Checked(checkSSHKeyAdded, applySSHKeyAdded),
-			orgdomain.TypeSSHKeyRemoved:        statedb.Checked(checkSSHKeyRemoved, applySSHKeyRemoved),
-			orgdomain.TypeSocialAccountAdded:   statedb.Checked(checkSocialAccountAdded, applySocialAccountAdded),
-			orgdomain.TypeSocialAccountRemoved: statedb.Checked(checkSocialAccountRemoved, applySocialAccountRemoved),
+		tables: socialTables(),
+		writes: []change{
+			// Card 068. A follow changes counts, not the profile; keys are
+			// settings. Social accounts are edited with the profile, on its form.
+			{statedb.Checked(checkUserFollowed, applyUserFollowed), none("the follow counts are derived, not the profile (believed)")},
+			{statedb.Checked(checkUserUnfollowed, applyUserUnfollowed), none("the follow counts are derived, not the profile (believed)")},
+			{statedb.Checked(checkSSHKeyAdded, applySSHKeyAdded), none("the account's settings, not its profile (believed)")},
+			{statedb.Checked(checkSSHKeyRemoved, applySSHKeyRemoved), none("the account's settings, not its profile (believed)")},
+			{statedb.Checked(checkSocialAccountAdded, applySocialAccountAdded), on("the user", "domain.md Actor: part of the profile (believed)",
+				func(p orgdomain.SocialAccountAdded) bump { return actorBump(p.Login) })},
+			{statedb.Checked(checkSocialAccountRemoved, applySocialAccountRemoved), on("the user", "domain.md Actor: part of the profile (believed)",
+				func(p orgdomain.SocialAccountRemoved) bump { return actorBump(p.Login) })},
 		},
-		Bumps: socialBumpRules(),
 	}
 }
 
@@ -34,55 +33,44 @@ const (
 	accountByLogin = `(SELECT id FROM actors WHERE login_key = ? AND kind IN ('User', 'Organization'))`
 )
 
-func applyUserFollowed(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.UserFollowed) error {
-	return execOne(ctx, tx, `INSERT INTO follows (follower_id, target_id, seq) VALUES (`+userByLogin+`, `+accountByLogin+`, ?)`,
+func applyUserFollowed(tx statedb.Tx, w write.Write, p orgdomain.UserFollowed) {
+	tx.Exec(`INSERT INTO follows (follower_id, target_id, seq) VALUES (`+userByLogin+`, `+accountByLogin+`, ?)`,
 		key(p.Login), key(p.Target), w.Seq)
 }
 
-func applyUserUnfollowed(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.UserUnfollowed) error {
-	return execOne(ctx, tx, `DELETE FROM follows WHERE follower_id = `+userByLogin+` AND target_id = `+accountByLogin,
+func applyUserUnfollowed(tx statedb.Tx, _ write.Write, p orgdomain.UserUnfollowed) {
+	tx.Exec(`DELETE FROM follows WHERE follower_id = `+userByLogin+` AND target_id = `+accountByLogin,
 		key(p.Login), key(p.Target))
 }
 
-func applySSHKeyAdded(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.SSHKeyAdded) error {
-	k, err := orgdomain.ParseSSHKey(p.Key)
-	if err != nil {
-		return fmt.Errorf("ssh key: %w", err) // which the check read
-	}
-	return execOne(ctx, tx, `INSERT INTO ssh_keys (id, user_id, use, title, key, read_only, created_at)
+func applySSHKeyAdded(tx statedb.Tx, w write.Write, p orgdomain.SSHKeyAdded) {
+	k := statedb.Must(orgdomain.ParseSSHKey(p.Key))
+	tx.Exec(`INSERT INTO ssh_keys (id, user_id, use, title, key, read_only, created_at)
 		VALUES (?, `+userByLogin+`, ?, ?, ?, ?, ?)`,
 		ids.Database(w.Seq), key(p.Login), string(p.Use), p.Title, string(k), b2i(p.ReadOnly), ts(w))
 }
 
-func applySSHKeyRemoved(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.SSHKeyRemoved) error {
+func applySSHKeyRemoved(tx statedb.Tx, _ write.Write, p orgdomain.SSHKeyRemoved) {
 	if p.ID != 0 {
-		return execOne(ctx, tx, `DELETE FROM ssh_keys WHERE id = ? AND user_id = `+userByLogin, p.ID, key(p.Login))
+		tx.Exec(`DELETE FROM ssh_keys WHERE id = ? AND user_id = `+userByLogin, p.ID, key(p.Login))
+		return
 	}
-	k, err := orgdomain.ParseSSHKey(p.Key)
-	if err != nil {
-		return fmt.Errorf("ssh key: %w", err) // which the check read
-	}
-	return execOne(ctx, tx, `DELETE FROM ssh_keys WHERE use = ? AND key = ? AND user_id = `+userByLogin,
+	k := statedb.Must(orgdomain.ParseSSHKey(p.Key))
+	tx.Exec(`DELETE FROM ssh_keys WHERE use = ? AND key = ? AND user_id = `+userByLogin,
 		string(p.Use), string(k), key(p.Login))
 }
 
-func applySocialAccountAdded(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.SocialAccountAdded) error {
+func applySocialAccountAdded(tx statedb.Tx, w write.Write, p orgdomain.SocialAccountAdded) {
 	// One write may add several (card 080), in the order given (ord).
 	for i, u := range p.URLs {
 		ord := w.Seq*orgdomain.MaxSocialAccounts + int64(i)
-		if err := execOne(ctx, tx, `INSERT INTO social_accounts (user_id, url, url_key, seq, ord) VALUES (`+userByLogin+`, ?, ?, ?, ?)`,
-			key(p.Login), u, key(u), w.Seq, ord); err != nil {
-			return err
-		}
+		tx.Exec(`INSERT INTO social_accounts (user_id, url, url_key, seq, ord) VALUES (`+userByLogin+`, ?, ?, ?, ?)`,
+			key(p.Login), u, key(u), w.Seq, ord)
 	}
-	return nil
 }
 
-func applySocialAccountRemoved(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.SocialAccountRemoved) error {
+func applySocialAccountRemoved(tx statedb.Tx, _ write.Write, p orgdomain.SocialAccountRemoved) {
 	for _, u := range p.URLs {
-		if err := execOne(ctx, tx, `DELETE FROM social_accounts WHERE user_id = `+userByLogin+` AND url_key = ?`, key(p.Login), key(u)); err != nil {
-			return err
-		}
+		tx.Exec(`DELETE FROM social_accounts WHERE user_id = `+userByLogin+` AND url_key = ?`, key(p.Login), key(u))
 	}
-	return nil
 }

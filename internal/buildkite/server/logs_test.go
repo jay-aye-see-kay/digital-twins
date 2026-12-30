@@ -167,7 +167,7 @@ func (p *pattern) Read(b []byte) (int, error) {
 
 // TestLargeLogs: a log of megabytes is put as a blob, and is sent with nobody waiting for
 // whoever reads it slowly.
-func TestLargeLogs(t *testing.T) { //nolint:funlen // one story
+func TestLargeLogs(t *testing.T) {
 	t.Parallel()
 	const lines, each = 400_000, 39
 	hash := digest.Canonical.Digester()
@@ -230,7 +230,7 @@ func TestLargeLogs(t *testing.T) { //nolint:funlen // one story
 }
 
 // TestArtifacts are listed, narrowed, deleted, and downloaded by an address that ends.
-func TestArtifacts(t *testing.T) { //nolint:funlen // one story
+func TestArtifacts(t *testing.T) {
 	t.Parallel()
 	h := withAgents(t)
 	job := h.jobs(1)[0]

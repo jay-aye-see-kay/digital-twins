@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"regexp"
 	"strings"
 
@@ -91,27 +90,21 @@ func inlineBodies(cs []prdomain.InlineComment) []string {
 // runMentions is the mentions system: it records the users a write's text
 // names against the issue (or pull request) it is on. A login that is no user
 // mentions no one.
-func runMentions(ctx context.Context, tx statedb.Tx, w write.Write) error {
+func runMentions(tx statedb.Tx, w write.Write) {
 	repo, number, opened, texts, ok := mentionTexts(w)
 	if !ok {
-		return nil
+		return
 	}
 	var issueID int64
 	if opened {
 		issueID = ids.Child(w.Seq, 1)
 	} else {
-		var err error
-		if issueID, err = issueIDOf(ctx, tx, repo, number); err != nil {
-			return err
-		}
+		issueID = issueIDOf(tx, repo, number)
 	}
 	for _, text := range texts {
 		for _, login := range mentionedLogins(text) {
-			if err := exec(ctx, tx, `INSERT OR IGNORE INTO issue_mentions (issue_id, user_id, seq)
-				SELECT ?, id, ? FROM actors WHERE login_key = ? AND kind = 'User'`, issueID, w.Seq, key(login)); err != nil {
-				return err
-			}
+			tx.ExecAll(`INSERT OR IGNORE INTO issue_mentions (issue_id, user_id, seq)
+				SELECT ?, id, ? FROM actors WHERE login_key = ? AND kind = 'User'`, issueID, w.Seq, key(login))
 		}
 	}
-	return nil
 }

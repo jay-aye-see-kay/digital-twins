@@ -71,7 +71,7 @@ func (rr repositoryResolver) ViewerHasStarred(ctx context.Context, obj *model.Re
 func (rr repositoryResolver) ViewerSubscription(ctx context.Context, obj *model.Repository) (*model.SubscriptionState, error) {
 	v := viewerOf(ctx)
 	if isBot(v) {
-		return nil, nil //nolint:nilnil // a bot has no subscriptions: null
+		return nil, nil
 	}
 	s, err := rr.r.reader.ViewerSubscription(ctx, v, obj.NameWithOwner)
 	if err != nil {

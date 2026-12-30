@@ -139,7 +139,7 @@ func (f *Feed) Around(tx statedb.Tx, w write.Write) (after func() error, err err
 		return err
 	})
 	if rest == nil {
-		return nil, err //nolint:wrapcheck // the stream says what it is
+		return nil, err
 	}
 	return func() error {
 		if err := rest(); err != nil {

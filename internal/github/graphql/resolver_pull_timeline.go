@@ -325,7 +325,7 @@ func (c *timelineConverter) requested(ev prdb.IssueEvent) (model.RequestedReview
 			return nil, fmt.Errorf("twin: the requested team: %w", err)
 		}
 		if there && orgdb.CredentialFrom(c.ctx).Installation != nil {
-			return nil, nil //nolint:nilnil // reviewerSeen answers it
+			return nil, nil
 		}
 		return nil, notImplementedArg("PullRequest.timelineItems of a team's review request, for a team the viewer can't see or one deleted")
 	}
@@ -366,11 +366,11 @@ func (c *timelineConverter) forcePushEvent(ev prdb.IssueEvent, h eventHead) (any
 // longer has it.
 func (c *timelineConverter) commitOrNull(repoID int64, sha string) (*model.Commit, error) {
 	if sha == "" {
-		return nil, nil //nolint:nilnil // null: none
+		return nil, nil
 	}
 	pc, err := c.r.pulls.Commit(c.ctx, viewerOf(c.ctx), repoID, sha)
 	if errors.Is(err, prdb.ErrNotFound) {
-		return nil, nil //nolint:nilnil // null: gone
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("twin: the event's commit: %w", err)
@@ -382,11 +382,11 @@ func (c *timelineConverter) commitOrNull(repoID int64, sha string) (*model.Commi
 // the branch is gone (believed: GitHub's event fields read the ref now).
 func (c *timelineConverter) branchRef(repo *orgdb.Repo, branch string) (*model.Ref, error) {
 	if repo == nil {
-		return nil, nil //nolint:nilnil // null: the repository is gone
+		return nil, nil
 	}
 	ref, err := c.r.readRef(c.ctx, *repo, headsPrefix+branch)
 	if errors.Is(err, errRefGone) {
-		return nil, nil //nolint:nilnil // null: the branch is gone
+		return nil, nil
 	}
 	return ref, err
 }
@@ -421,7 +421,7 @@ func (r *Resolver) ReviewDismissedEvent() exec.ReviewDismissedEventResolver {
 // single-line text.
 func (reviewDismissedEventResolver) DismissalMessageHTML(_ context.Context, obj *model.ReviewDismissedEvent) (*string, error) {
 	if obj.DismissalMessage == nil {
-		return nil, nil //nolint:nilnil // null: no message
+		return nil, nil
 	}
 	if !render.Plain(*obj.DismissalMessage) {
 		return nil, notImplementedArg("ReviewDismissedEvent.dismissalMessageHTML of a message with Markdown, a mention, a link or more than one line")

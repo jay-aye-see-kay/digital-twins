@@ -52,7 +52,7 @@ func (s *service) log(ctx context.Context) (located, []joblog.Part, error) {
 	}
 	got, err := s.Read.Builds.Log(ctx, l.job.ID)
 	if err != nil {
-		return l, nil, err //nolint:wrapcheck // it says what it is
+		return l, nil, err
 	}
 	parts := make([]joblog.Part, len(got))
 	for i, p := range got {

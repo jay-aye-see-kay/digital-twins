@@ -48,7 +48,7 @@ func (f actionsWorld) names(t *testing.T, r reply) string {
 
 // TestActionsRunFilters: each filter of the two lists of runs, alone and with others,
 // and that total_count counts what it keeps.
-func TestActionsRunFilters(t *testing.T) { //nolint:funlen // a table of every filter
+func TestActionsRunFilters(t *testing.T) {
 	t.Parallel()
 	f := newActionsWorld(t)
 	seq := f.does("alice", prdomain.WorkflowRunRequested{
@@ -372,7 +372,7 @@ func publicLists(t *testing.T) (out []publicList) {
 		t.Fatal(err)
 	}
 	for _, name := range files {
-		data, err := os.ReadFile(name) //nolint:gosec // G304: the repository's own files
+		data, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}

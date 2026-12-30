@@ -123,7 +123,7 @@ func (r *Resolver) ruleParameters(ctx context.Context, repo orgdb.Repo, rule rul
 	case rulewrite.RuleMergeQueue:
 		return queueParameters(*rule.MergeQueue)
 	}
-	return nil, nil //nolint:nilnil // no parameters is null
+	return nil, nil
 }
 
 func queueParameters(q prdomain.MergeQueueRule) (*model.MergeQueueParameters, error) {

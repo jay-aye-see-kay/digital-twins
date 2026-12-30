@@ -27,52 +27,49 @@ import (
 // Modules returns the module of builds and that of the runner rules which run their jobs, after
 // orgdomain's and pipedomain's.
 func Modules() (builds, rules statedb.Module) {
-	all := []payload{
-		BuildCreated{}, BuildCanceled{}, BuildLifetimeReached{}, TimeoutsSet{},
-		JobUnblocked{}, JobRetried{}, JobsRetried{}, JobCanceled{}, JobTimedOut{}, JobExpired{}, JobAccepted{}, JobStarted{}, JobLogWritten{}, StepsUploaded{}, JobFinished{},
-		AgentConnected{}, AgentDisconnected{}, AgentLost{}, AgentStopping{}, AgentPaused{}, AgentResumed{},
-		ArtifactUploaded{}, ArtifactDeleted{},
-	}
 	builds = statedb.Module{
 		Name:   "builds",
 		Schema: schema(),
-		Check: func(db statedb.DB, w write.Write) error {
-			return w.Payload.(payload).check(state{db}, w) //nolint:forcetypeassert // it is one of Payloads
-		},
-		Apply: func(tx statedb.Tx, w write.Write) error {
-			w.Payload.(payload).apply(tx, w) //nolint:forcetypeassert // as above
-			return nil
+		Writes: []statedb.Change{
+			statedb.Checked(checkBuildCreated, applyBuildCreated),
+			statedb.Checked(checkBuildCanceled, applyBuildCanceled),
+			statedb.Checked(checkBuildLifetimeReached, applyBuildLifetimeReached),
+			statedb.Checked(checkTimeoutsSet, applyTimeoutsSet),
+			statedb.Checked(checkJobUnblocked, applyJobUnblocked),
+			statedb.Checked(checkJobRetried, applyJobRetried),
+			statedb.Checked(checkJobsRetried, applyJobsRetried),
+			statedb.Checked(checkJobCanceled, applyJobCanceled),
+			statedb.Checked(checkJobTimedOut, applyJobTimedOut),
+			statedb.Checked(checkJobExpired, applyJobExpired),
+			statedb.Checked(checkJobAccepted, applyJobAccepted),
+			statedb.Checked(checkJobStarted, applyJobStarted),
+			statedb.Checked(checkJobLogWritten, applyJobLogWritten),
+			statedb.Checked(checkStepsUploaded, applyStepsUploaded),
+			statedb.Checked(checkJobFinished, applyJobFinished),
+			statedb.Checked(checkAgentConnected, applyAgentConnected),
+			statedb.Checked(checkAgentDisconnected, applyAgentDisconnected),
+			statedb.Checked(checkAgentLost, applyAgentLost),
+			statedb.Checked(checkAgentStopping, applyAgentStopping),
+			statedb.Checked(checkAgentPaused, applyAgentPaused),
+			statedb.Checked(checkAgentResumed, applyAgentResumed),
+			statedb.Checked(checkArtifactUploaded, applyArtifactUploaded),
+			statedb.Checked(checkArtifactDeleted, applyArtifactDeleted),
 		},
 		Systems:   []statedb.System{{Name: "jobs that went with their pipeline", Run: forgetJobs}},
 		FollowUps: []statedb.FollowUp{retries},
 		// What a runner rule has a job do at a second comes before what time brings on at it: a
 		// job that ends as its timeout does has made it (twin).
 		Deadlines: []statedb.Deadline{
-			func(db statedb.DB, until time.Time, offer func(time.Time, func() write.Draft) bool) {
-				ruled(state{db}, until, offer)
-			},
+			ruled,
 			deadlines,
 		},
-	}
-	for _, p := range all {
-		builds.Payloads = append(builds.Payloads, p)
 	}
 	return builds, runners.Module(func(db statedb.DB, r runners.Rule[Outcome]) error {
 		if r.Outcome == nil {
 			return nil
 		}
-		return r.Outcome.check(state{db})
+		return r.Outcome.check(db)
 	})
-}
-
-// state is what a rule asks: the rows.
-type state struct{ statedb.DB }
-
-// payload is one of this package: its rules, and what it does.
-type payload interface {
-	write.Payload
-	check(d state, w write.Write) error
-	apply(tx statedb.Tx, w write.Write)
 }
 
 // schema has the tables. What is derived is marked so; the rest is what the writes say. A
@@ -335,7 +332,7 @@ func (r BuildRef) find(db statedb.DB) (b build, err error) {
 		return b, nil
 	}
 	if _, err := pipedomain.PipelineID(db, r.Organization, r.Pipeline); err != nil {
-		return b, err //nolint:wrapcheck // it says what it is
+		return b, err
 	}
 	return b, missing(NoBuild, "%s/%s has no build %d", r.Organization, r.Pipeline, r.Build)
 }

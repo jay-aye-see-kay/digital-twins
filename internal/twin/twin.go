@@ -121,7 +121,7 @@ type Twin struct {
 func New(cfg Config) (*Twin, error) {
 	state, err := engine.NewStateIn(cfg.DBFile, cfg.From, domains.Modules()...)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	t := &Twin{limiter: ratelimit.New(cfg.RateLimits...), state: state}
 	around, err := t.around(cfg)
@@ -132,7 +132,7 @@ func New(cfg Config) (*Twin, error) {
 		Clock: cfg.Clock, Rand: cfg.Rand, State: state, Logger: cfg.Logger, LeaveOut: cfg.LeaveOut, Around: around,
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	if t.outbox != nil {
 		t.outbox.Begin(t.held)
@@ -152,7 +152,7 @@ func (t *Twin) around(cfg Config) (all []statedb.Around, err error) {
 	world := webhook.World{Orgs: t.reader, Pulls: t.pulls, Packages: t.packages}
 	if cfg.Feed != nil {
 		if t.feed, err = feed.New(p, world, cfg.Feed); err != nil {
-			return nil, err //nolint:wrapcheck // it says what it is
+			return nil, err
 		}
 		all = append(all, t.feed.Around)
 	}
@@ -177,7 +177,7 @@ func (t *Twin) Packages() *pkgdb.Reader { return t.packages }
 // UseUp is engine.Held.UseUp, for the container registry, whose uploads and tokens are no writes.
 // Only use it inside Exclusive.
 func (t *Twin) UseUp(fn func(tx statedb.Tx) error) error {
-	return t.held.UseUp(fn) //nolint:wrapcheck // fn's own, or it says what it is
+	return t.held.UseUp(fn)
 }
 
 // Limits are the rate-limit budgets as API handlers spend them, each read

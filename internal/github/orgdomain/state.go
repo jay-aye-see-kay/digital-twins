@@ -1,10 +1,7 @@
 package orgdomain
 
 import (
-	"slices"
 	"time"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Settings are an organisation's settings: those the rules read, and those
@@ -136,36 +133,6 @@ type Origin struct {
 // them empty. The twin takes the middle, 2 s, which keeps GitHub's order (created_at, then
 // updated_at and pushed_at, then the default labels).
 const SetupTime = 2 * time.Second
-
-// Payloads are the content of every type of write of the organisation domain. Each list is beside its
-// types.
-func Payloads() []write.Payload {
-	return slices.Concat(
-		accountPayloads(),
-		userPayloads(),
-		membershipPayloads(),
-		repoPayloads(),
-		topicsPayloads(),
-		invitationPayloads(),
-		appPayloads(),
-		appWebhookPayloads(),
-		repoWebhookPayloads(),
-		orgWebhookPayloads(),
-		tokenPayloads(),
-		workflowPermissionsPayloads(),
-		actionsVariablePayloads(),
-		actionsSecretPayloads(),
-		actionsPermissionsPayloads(),
-		actionsSettingsPayloads(),
-		teamPayloads(),
-		blockPayloads(),
-		socialPayloads(),
-		starPayloads(),
-		profilePayloads(),
-		issueTypePayloads(),
-		workflowRunsPayloads(),
-	)
-}
 
 // RepoInfo is what a later domain needs to know about a repository.
 type RepoInfo struct {

@@ -22,7 +22,7 @@ import (
 // Source: https://cli.github.com/manual/gh_run_download, and gh's own code, which takes the
 // first of each name in GitHub's list (pkg/cmd/run/download/download.go). Nothing is
 // captured.
-func TestConsumerDownloadsArtifactsWithGh(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerDownloadsArtifactsWithGh(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
 	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")
@@ -62,7 +62,7 @@ func TestConsumerDownloadsArtifactsWithGh(t *testing.T) { //nolint:funlen // one
 					t.Fatal(err)
 				}
 				for _, f := range files {
-					if text, err := os.ReadFile(f); err == nil { //nolint:gosec // G304: the test's own directory
+					if text, err := os.ReadFile(f); err == nil {
 						got = append(got, strings.TrimPrefix(f, dir+"/")+"="+strings.TrimSpace(string(text)))
 					}
 				}

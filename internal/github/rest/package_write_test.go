@@ -185,7 +185,7 @@ func packageWrites() []packageWrite {
 
 // TestDeletedVersions: what each read says of a deleted version, and what isn't
 // settled, by the question's number.
-func TestDeletedVersions(t *testing.T) { //nolint:funlen // one story, each step from the last
+func TestDeletedVersions(t *testing.T) {
 	t.Parallel()
 	f := newDeleters(t)
 	const cli = "/orgs/acme/packages/container/cli"

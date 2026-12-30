@@ -49,7 +49,7 @@ type pullRow struct {
 // Pull is a pull request, and whether there is one.
 func (r rows) Pull(repo string, number int) (is pullRow, ok bool) {
 	r.t.Helper()
-	list := func(row *sql.Rows) (x string, err error) { return x, row.Scan(&x) }
+	list := statedb.Column[string]
 	id, ok := r.id(`SELECT p.id FROM pulls p JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ? AND p.number = ?`, repo, number)
 	if !ok {
 		return is, false
@@ -69,7 +69,7 @@ func (r rows) Git(repo string) (store *gitmodel.Store) {
 	id, _ := r.id(`SELECT id FROM repos WHERE full_name_key = ?`, repo)
 	if err := r.Rows.Ask(r.t.Context(), func(db statedb.DB) (err error) {
 		store, err = prdb.Store(db, id)
-		return err //nolint:wrapcheck // a test
+		return err
 	}); err != nil {
 		r.t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func (r rows) CheckRun(id int64) (is checkRow, ok bool) {
 
 func (r rows) id(query string, args ...any) (id int64, ok bool) {
 	r.t.Helper()
-	all := allRows(r, func(row *sql.Rows) (id int64, err error) { return id, row.Scan(&id) }, query, args...)
+	all := allRows(r, statedb.Column[int64], query, args...)
 	if len(all) == 0 {
 		return 0, false
 	}

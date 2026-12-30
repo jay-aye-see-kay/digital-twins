@@ -246,14 +246,14 @@ func (r *rig) write(name, text string) {
 
 func (r *rig) shim(name, bash, body string) {
 	r.t.Helper()
-	if err := os.WriteFile(filepath.Join(r.bin, name), []byte("#!"+bash+"\n"+body+"\n"), 0o700); err != nil { //nolint:gosec // G306: it is run
+	if err := os.WriteFile(filepath.Join(r.bin, name), []byte("#!"+bash+"\n"+body+"\n"), 0o700); err != nil {
 		r.t.Fatal(err)
 	}
 }
 
 func (r *rig) read(name string) string {
 	r.t.Helper()
-	b, err := os.ReadFile(filepath.Join(r.dir, name)) //nolint:gosec // G304: the test's own directory
+	b, err := os.ReadFile(filepath.Join(r.dir, name))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		r.t.Fatal(err)
 	}
@@ -263,7 +263,7 @@ func (r *rig) read(name string) string {
 // run is a script's output and exit.
 func (r *rig) run(env []string, args ...string) (string, int) {
 	r.t.Helper()
-	cmd := exec.CommandContext(r.t.Context(), "bash", args...) //nolint:gosec // G204: the repository's own scripts
+	cmd := exec.CommandContext(r.t.Context(), "bash", args...)
 	cmd.Env = append(slices.Clone(r.env), env...)
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
@@ -575,7 +575,7 @@ func TestRegistryRedaction(t *testing.T) {
 	}
 	run := func(filter, in string) string {
 		t.Helper()
-		cmd := exec.CommandContext(t.Context(), jq, "-L", ".", "-r", `include "registry"; `+filter) //nolint:gosec // G204: the test's own filters
+		cmd := exec.CommandContext(t.Context(), jq, "-L", ".", "-r", `include "registry"; `+filter)
 		cmd.Stdin = strings.NewReader(in)
 		out, err := cmd.Output()
 		if err != nil {

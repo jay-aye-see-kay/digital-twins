@@ -1,9 +1,6 @@
 package orgdb
 
 import (
-	"context"
-	"fmt"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
@@ -39,11 +36,18 @@ const (
 	slugKey     column = "slug_key"
 )
 
-// rule is a bump rule and the rows it names. rows is nil for a rule that
+// rule is a bump rule and the row it names. row is nil for a rule that
 // bumps nothing.
 type rule struct {
 	statedb.BumpRule
-	rows func(ctx context.Context, tx statedb.Tx, p write.Payload) ([]bump, error)
+	row func(tx statedb.Tx, p write.Payload) bump
+}
+
+// rowOf is a rule's row by the payload that its type has.
+func rowOf[P write.Payload](f func(tx statedb.Tx, p P) bump) func(statedb.Tx, write.Payload) bump {
+	return func(tx statedb.Tx, p write.Payload) bump {
+		return f(tx, p.(P)) //nolint:forcetypeassert // it is found by its type
+	}
 }
 
 // none is a rule that bumps nothing, believed for the reason given.
@@ -55,19 +59,13 @@ func none(why string) rule {
 func on[P write.Payload](bumps, source string, f func(P) bump) rule {
 	return rule{
 		Bumps: bumps, Status: statedb.Believed, Source: source,
-		rows: func(_ context.Context, _ statedb.Tx, p write.Payload) ([]bump, error) {
-			typed, ok := p.(P)
-			if !ok {
-				return nil, fmt.Errorf("%w: %T", ErrPayload, p)
-			}
-			return []bump{f(typed)}, nil
-		},
+		row: rowOf(func(_ statedb.Tx, p P) bump { return f(p) }),
 	}
 }
 
 // BumpRules is the one table from write type to the rows whose updated_at it
 // moves (card 013). Every organisation-domain write type has a row, so a new
-// write type can't forget its rule (TestEveryWriteTypeHasABumpRule). Creating
+// write type can't forget its rule. Creating
 // a row sets its updated_at to created_at without a bump, so creations bump
 // nothing here.
 //
@@ -78,10 +76,11 @@ func on[P write.Payload](bumps, source string, f func(P) bump) rule {
 // Each feature declares its own write types' rules, beside their applies; this
 // is all of them, for the tests that observe each rule through the APIs.
 func BumpRules() map[write.Type]statedb.BumpRule {
-	rules := wiring().Bumps
-	out := make(map[write.Type]statedb.BumpRule, len(rules))
-	for t, r := range rules {
-		out[t] = r.BumpRule
+	out := map[write.Type]statedb.BumpRule{}
+	for _, f := range features() {
+		for _, c := range f.writes {
+			out[c.Payload.WriteType()] = c.bumps.BumpRule
+		}
 	}
 	return out
 }
@@ -90,30 +89,14 @@ func actorBump(login string) bump   { return bump{tblActors, loginKey, key(login
 func repoBump(fullName string) bump { return bump{tblRepos, fullNameKey, key(fullName)} }
 
 // runBumps returns the updated_at system: it sets updated_at to the write's
-// time on every row the write's rule in the table names. Times never decrease as the sequence
+// time on the row the write's rule in the table names. Times never decrease as the sequence
 // rises, so updated_at never goes backwards. A time later than the write is a column of its own
 // (repos.set_up_at), which reads take the later of once it is reached.
-func runBumps(table map[write.Type]rule) handler {
-	return func(ctx context.Context, tx statedb.Tx, w write.Write) error {
-		r, ok := table[w.Type()]
-		if !ok || r.rows == nil {
-			return nil // another module's write, or one that bumps nothing
-		}
-		rows, err := r.rows(ctx, tx, w.Payload)
-		if err != nil {
-			return err
-		}
-		return applyBumps(ctx, tx, w, rows)
-	}
-}
-
-// applyBumps runs the bumps a rule named.
-func applyBumps(ctx context.Context, tx statedb.Tx, w write.Write, rows []bump) error {
-	for _, b := range rows {
-		query := "UPDATE " + string(b.table) + " SET updated_at = ? WHERE " + string(b.column) + " = ?"
-		if err := exec(ctx, tx, query, ts(w), b.value); err != nil {
-			return err
+func runBumps(table map[write.Type]rule) func(statedb.Tx, write.Write) {
+	return func(tx statedb.Tx, w write.Write) {
+		if r := table[w.Type()]; r.row != nil { // or it bumps nothing
+			b := r.row(tx, w.Payload)
+			tx.ExecAll("UPDATE "+string(b.table)+" SET updated_at = ? WHERE "+string(b.column)+" = ?", ts(w), b.value)
 		}
 	}
-	return nil
 }

@@ -157,7 +157,7 @@ func (l logReader) report(job int64, members string) {
 // archive's names are those gh looks for, and what is refused and the form of a line are believed.
 // No recording. https://docs.github.com/en/rest/actions/workflow-runs#download-workflow-run-logs
 // https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs
-func TestConsumerReadsLogs(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerReadsLogs(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
 	l := newLogTwin(t, twintest.Base(t), start)
@@ -233,7 +233,7 @@ func TestConsumerReadsLogs(t *testing.T) { //nolint:funlen // one story, step by
 // deleting takes those of every attempt. Documented but for the copy's log and from when
 // the 90 days count, which are believed.
 // https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs#downloading-logs
-func TestLogsOfARerun(t *testing.T) { //nolint:funlen // one story, step by step
+func TestLogsOfARerun(t *testing.T) {
 	t.Parallel()
 	l := newLogTwin(t, twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	alice := func(method, path, body string, want int) {
@@ -439,7 +439,7 @@ func (r *aRunner) report(job int64, members string) {
 // rule of docs/actions.md says. No recording.
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_job
 // https://docs.github.com/en/rest/actions/workflow-jobs#download-step-logs-for-a-workflow-run-job
-func TestRunnerRunsARequiredCheck(t *testing.T) { //nolint:funlen // one story, step by step
+func TestRunnerRunsARequiredCheck(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	w, err := world.AppReviewer(app.srv.URL + "/runner")

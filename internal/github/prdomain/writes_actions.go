@@ -38,14 +38,6 @@ const (
 	TypeWorkflowEnabled  write.Type = "workflow_enabled"
 )
 
-func actionsEnvironmentPayloads() []write.Payload {
-	return []write.Payload{DeploymentsReviewed{}}
-}
-
-func actionsPayloads() []write.Payload {
-	return []write.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}, WorkflowArtifactDeleted{}, JobTokenIssued{}, WorkflowDispatched{}, RepositoryDispatched{}, WorkflowScheduleDue{}, WorkflowSchedulesLeftOut{}, WorkflowRunsDue{}, WorkflowRunsDismissed{}}
-}
-
 // Why a workflow run or a workflow can't be changed so, each wrapped with one of
 // write's kinds.
 var (

@@ -1,7 +1,6 @@
 package pkgdb
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
@@ -10,19 +9,15 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// linkFeature is the link to a repository, as a package's settings change it.
-func linkFeature() statedb.Feature[rule] {
-	return statedb.Feature[rule]{
-		Name: "links",
-		Writes: map[write.Type]statedb.Change{
-			pkgdomain.TypePackageLinked: statedb.Checked(checkLinked, func(_ context.Context, tx statedb.Tx, _ write.Write, p pkgdomain.PackageLinked) error {
-				return setRepo(tx, p.Kind, p.Package, p.Repo)
-			}),
-			pkgdomain.TypePackageUnlinked: statedb.Checked(checkUnlinked, func(_ context.Context, tx statedb.Tx, _ write.Write, p pkgdomain.PackageUnlinked) error {
-				return setRepo(tx, p.Kind, p.Package, "")
-			}),
-		},
-		Bumps: map[write.Type]rule{pkgdomain.TypePackageLinked: bumpsNothing(), pkgdomain.TypePackageUnlinked: bumpsNothing()},
+// linkWrites change the link to a repository, as a package's settings do.
+func linkWrites() []statedb.Change {
+	return []statedb.Change{
+		statedb.Checked(checkLinked, func(tx statedb.Tx, _ write.Write, p pkgdomain.PackageLinked) {
+			setRepo(tx, p.Kind, p.Package, p.Repo)
+		}),
+		statedb.Checked(checkUnlinked, func(tx statedb.Tx, _ write.Write, p pkgdomain.PackageUnlinked) {
+			setRepo(tx, p.Kind, p.Package, "")
+		}),
 	}
 }
 
@@ -57,10 +52,9 @@ func (t target) requireLinked(named string) error {
 
 // setRepo links a package to a repository, or to none for "". Neither gives it
 // the repository's access.
-func setRepo(tx statedb.Tx, kind pkgdomain.Kind, name, repo string) error {
+func setRepo(tx statedb.Tx, kind pkgdomain.Kind, name, repo string) {
 	pkg := live(tx.DB, kind, name)
 	tx.Exec(`UPDATE packages SET linked = 1, inherits = 0, repo_id = (SELECT id FROM repos WHERE full_name_key = ?) WHERE id = ?`,
 		orgdomain.Fold(repo), pkg)
 	settleRoles(tx, pkg)
-	return nil
 }

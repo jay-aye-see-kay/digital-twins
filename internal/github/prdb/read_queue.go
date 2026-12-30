@@ -141,8 +141,8 @@ func scanQueueEntry(scan func(dest ...any) error) (QueueEntry, error) {
 		enqueued string
 		group    groupColumns
 	)
-	if err := scanErr(scan(&x.PullID, &x.RepoID, &x.Branch, &x.Number, &x.Seq, &x.Jumped, &x.EnqueuerID, &enqueued, &x.Position, &x.State,
-		&group.commit, &group.parent, &group.built, &group.timedOut)); err != nil {
+	if err := scan(&x.PullID, &x.RepoID, &x.Branch, &x.Number, &x.Seq, &x.Jumped, &x.EnqueuerID, &enqueued, &x.Position, &x.State,
+		&group.commit, &group.parent, &group.built, &group.timedOut); err != nil {
 		return x, err
 	}
 	return x, readQueued(&x.QueueEntry, enqueued, group)

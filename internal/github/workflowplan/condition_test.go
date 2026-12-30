@@ -34,7 +34,6 @@ func conditionOf(t *testing.T, needs, cond string, c Context) string {
 	return string(last.When)
 }
 
-//nolint:funlen // a table
 func TestConditions(t *testing.T) {
 	for _, tt := range []struct{ needs, cond, onPush, onPull string }{
 		// Known when the run is requested.

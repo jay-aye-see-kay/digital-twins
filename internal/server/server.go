@@ -111,7 +111,7 @@ func countOf(t *twin.Twin) func() (int64, error) {
 			n = served.Count(tx, served.API)
 			return nil
 		})
-		return n, err //nolint:wrapcheck // it says what it is
+		return n, err
 	}
 }
 
@@ -183,7 +183,7 @@ func exclusive(t holder, next http.Handler, graphQL bool, count func() (int64, e
 			status := cmp.Or(buf.Status, http.StatusOK)
 			githubHeaders(buf.Head, r, status, graphQL, n)
 			if err := buf.Failed(); err != nil || cache == nil || faulted {
-				return err //nolint:wrapcheck // it ends the request, and is no answer
+				return err
 			}
 			return cache.serve(r, buf, status)
 		})

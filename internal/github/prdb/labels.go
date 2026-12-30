@@ -1,8 +1,6 @@
 package prdb
 
 import (
-	"context"
-	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
@@ -27,19 +25,16 @@ const (
 
 // setupDelay is how long after its creation GitHub finishes creating a
 // repository made in this write (repo_setup_delay).
-func setupDelay(ctx context.Context, tx statedb.Tx) (time.Duration, error) {
-	s, err := consistency.Load(ctx, tx)
-	if err != nil {
-		return 0, fmt.Errorf("repository set-up: %w", err)
-	}
-	return time.Duration(s.RepoSetupDelay) * time.Second, nil
+func setupDelay(tx statedb.Tx) time.Duration {
+	s := statedb.Must(consistency.Load(tx.Context(), tx))
+	return time.Duration(s.RepoSetupDelay) * time.Second
 }
 
 // runDefaultLabels gives a new repository, but not a fork, GitHub's default
 // labels (prdomain.DefaultLabels): one made from a template too, which has no set-up delay
 // (believed: GitHub's docs say a template's issues aren't copied, and say nothing of its labels).
 // Their IDs are children of the repository's creation, in the order GitHub makes them.
-func runDefaultLabels(ctx context.Context, tx statedb.Tx, w write.Write) error {
+func runDefaultLabels(tx statedb.Tx, w write.Write) {
 	var (
 		repo  string
 		setUp time.Duration
@@ -47,20 +42,14 @@ func runDefaultLabels(ctx context.Context, tx statedb.Tx, w write.Write) error {
 	atOnce := false
 	switch p := w.Payload.(type) {
 	case orgdomain.RepoCreated:
-		var err error
-		if setUp, err = setupDelay(ctx, tx); err != nil {
-			return err
-		}
+		setUp = setupDelay(tx)
 		repo, atOnce = p.Owner+"/"+p.Name, setUp == 0
 	case orgdomain.RepoGenerated:
 		repo = p.Owner + "/" + p.Name
 	default:
-		return nil
+		return
 	}
-	repoID, err := repoIDOf(ctx, tx, repo)
-	if err != nil {
-		return err
-	}
+	repoID := repoIDOf(tx, repo)
 	labels := prdomain.DefaultLabels()
 	first := w.At.Add(setUp + defaultLabelsAfter)
 	madeAt := func(i int) string {
@@ -70,28 +59,25 @@ func runDefaultLabels(ctx context.Context, tx statedb.Tx, w write.Write) error {
 		return statedb.FormatTime(first.Add(time.Duration(i/defaultLabelsPerSecond) * time.Second))
 	}
 	for i, l := range labels {
-		if err := exec(ctx, tx, `INSERT INTO labels (id, repo_id, name, name_key, color, description, is_default, created_at, updated_at, made_at, made_visible_at)
-			VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`, ids.Child(w.Seq, i+1), repoID, l.Name, key(l.Name), l.Color, null(l.Description), ts(w), ts(w), null(madeAt(i)), null(madeAt(len(labels)-1))); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT INTO labels (id, repo_id, name, name_key, color, description, is_default, created_at, updated_at, made_at, made_visible_at)
+			VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`, ids.Child(w.Seq, i+1), repoID, l.Name, key(l.Name), l.Color, null(l.Description), ts(w), ts(w), null(madeAt(i)), null(madeAt(len(labels)-1)))
 	}
-	return nil
 }
 
 // runDeletedLabels removes the labels label_deleted marked, and by cascade
 // takes them off the pull requests that carried them.
-func runDeletedLabels(ctx context.Context, tx statedb.Tx, w write.Write) error {
+func runDeletedLabels(tx statedb.Tx, w write.Write) {
 	if _, ok := w.Payload.(prdomain.LabelDeleted); !ok {
-		return nil
+		return
 	}
-	return exec(ctx, tx, `DELETE FROM labels WHERE deleted = 1`)
+	tx.ExecAll(`DELETE FROM labels WHERE deleted = 1`)
 }
 
 // runDeletedMilestones removes the milestones milestone_deleted marked; the
 // issues and pull requests in them lose it by the column's ON DELETE SET NULL.
-func runDeletedMilestones(ctx context.Context, tx statedb.Tx, w write.Write) error {
+func runDeletedMilestones(tx statedb.Tx, w write.Write) {
 	if _, ok := w.Payload.(prdomain.MilestoneDeleted); !ok {
-		return nil
+		return
 	}
-	return exec(ctx, tx, `DELETE FROM milestones WHERE deleted = 1`)
+	tx.ExecAll(`DELETE FROM milestones WHERE deleted = 1`)
 }

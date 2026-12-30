@@ -121,32 +121,18 @@ func Landed(now time.Time, delay int64) Day {
 // Module returns the module, after orgdomain's and pkgdomain's.
 func Module() statedb.Module {
 	return statedb.Module{
-		Name:     "counts",
-		Payloads: []write.Payload{DownloadsCounted{}, TarballDownloaded{}, ConsistencySet{}},
-		Schema:   schema(),
-		Check: func(db statedb.DB, w write.Write) error {
-			switch p := w.Payload.(type) {
-			case DownloadsCounted:
-				return p.check(db, w)
-			case TarballDownloaded:
-				return p.check(db, w)
-			case ConsistencySet:
-				return p.check(w)
-			}
-			return nil
-		},
-		Apply: func(tx statedb.Tx, w write.Write) error {
-			switch p := w.Payload.(type) {
-			case DownloadsCounted:
-				return p.apply(tx, w)
-			case TarballDownloaded:
+		Name:   "counts",
+		Schema: schema(),
+		Writes: []statedb.Change{
+			statedb.Checked(checkDownloadsCounted, applyDownloadsCounted),
+			statedb.Checked(checkTarballDownloaded, func(tx statedb.Tx, w write.Write, p TarballDownloaded) {
 				tx.Exec(`INSERT INTO tarball_downloads (package_id, day, version_id, downloads)
 					SELECT p.id, ?, v.id, 1 FROM versions v JOIN packages p ON p.id = v.package_id WHERE p.name = ? AND v.version = ?
 					ON CONFLICT DO UPDATE SET downloads = downloads + 1`, int(DayOf(w.At)), p.Package, p.Version)
-			case ConsistencySet:
+			}),
+			statedb.Checked(checkConsistencySet, func(tx statedb.Tx, _ write.Write, p ConsistencySet) {
 				tx.Exec(`UPDATE count_settings SET downloads_delay = ?`, *p.DownloadsDelay)
-			}
-			return nil
+			}),
 		},
 	}
 }
@@ -184,7 +170,7 @@ func schema() []string {
 	}
 }
 
-func (p TarballDownloaded) check(db statedb.DB, w write.Write) error {
+func checkTarballDownloaded(db statedb.DB, w write.Write, p TarballDownloaded) error {
 	if w.Actor != orgdomain.Anonymous && w.Actor != write.HarnessActor && !orgdomain.IsUser(db, w.Actor) {
 		return fmt.Errorf("%w: user %q", write.ErrReference, w.Actor)
 	}
@@ -192,7 +178,7 @@ func (p TarballDownloaded) check(db statedb.DB, w write.Write) error {
 	return err
 }
 
-func (p ConsistencySet) check(w write.Write) error {
+func checkConsistencySet(_ statedb.DB, w write.Write, p ConsistencySet) error {
 	if err := harness(w.Actor); err != nil {
 		return err
 	}
@@ -220,7 +206,7 @@ func published(db statedb.DB, name, version string) (time.Time, error) {
 	return at, nil
 }
 
-func (p DownloadsCounted) check(db statedb.DB, wr write.Write) error {
+func checkDownloadsCounted(db statedb.DB, wr write.Write, p DownloadsCounted) error {
 	if err := harness(wr.Actor); err != nil {
 		return err
 	}
@@ -259,11 +245,8 @@ func (p DownloadsCounted) check(db statedb.DB, wr write.Write) error {
 	return nil
 }
 
-func (p DownloadsCounted) apply(tx statedb.Tx, w write.Write) error {
-	from, err := ParseDay(p.From)
-	if err != nil {
-		return err
-	}
+func applyDownloadsCounted(tx statedb.Tx, w write.Write, p DownloadsCounted) {
+	from := statedb.Must(ParseDay(p.From))
 	days := make([]byte, 0, 8*len(p.Days))
 	for _, n := range p.Days {
 		days = binary.LittleEndian.AppendUint64(days, uint64(n)) //nolint:gosec // G115: none is below 0
@@ -275,5 +258,4 @@ func (p DownloadsCounted) apply(tx statedb.Tx, w write.Write) error {
 			SELECT ?, v.id, ? FROM versions v JOIN packages p ON p.id = v.package_id WHERE p.name = ? AND v.version = ?`,
 			w.Seq, p.Versions[version], p.Package, version)
 	}
-	return nil
 }

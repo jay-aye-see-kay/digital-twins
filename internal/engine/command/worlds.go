@@ -153,7 +153,7 @@ func (w *Worlds) Failed() <-chan error { return w.failed }
 func (w *Worlds) Status() (engine.Status, error) {
 	now := w.enter()
 	defer now.users.Done()
-	return now.Status() //nolint:wrapcheck // it says what it is
+	return now.Status()
 }
 
 // enter is the world there is, which stays open until its users.Done.
@@ -227,7 +227,7 @@ func (w *Worlds) dump(rw http.ResponseWriter, _ *http.Request, file *os.File) er
 	err = now.Save(file.Name(), build)
 	now.users.Done()
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	is, err := file.Stat()
 	if err != nil {

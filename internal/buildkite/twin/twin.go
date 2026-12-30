@@ -75,7 +75,7 @@ func New(cfg Config) (*Twin, error) {
 	t := &Twin{}
 	var err error
 	if t.state, err = engine.NewStateIn(cfg.DBFile, cfg.From, Modules()...); err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	t.reader, t.pipes, t.builds, t.hooks = orgdomain.NewReader(t.state), pipedomain.NewReader(t.state), builddomain.NewReader(t.state), hookdomain.NewReader(t.state)
 	around := []statedb.Around{cfg.Around}
@@ -90,7 +90,7 @@ func New(cfg Config) (*Twin, error) {
 		Clock: cfg.Clock, Rand: cfg.Rand, State: t.state, Logger: cfg.Logger, LeaveOut: cfg.LeaveOut, Around: around,
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	if t.outbox != nil {
 		t.outbox.Begin(t.held)
@@ -120,7 +120,7 @@ func (t *Twin) KeepDelivering(ctx context.Context) error {
 	if t.outbox == nil {
 		return nil
 	}
-	return t.outbox.KeepDelivering(ctx) //nolint:wrapcheck // it is what this is
+	return t.outbox.KeepDelivering(ctx)
 }
 
 // Limits counts requests. Only use it inside Exclusive.
@@ -150,12 +150,12 @@ func (t *Twin) Writer() Writer { return Writer{t: t} }
 func (w Writer) Write(user string, p write.Payload) (write.Write, error) {
 	done, _, err := w.t.held.Do(write.Draft{Actor: user, Payload: p})
 	if err != nil {
-		return write.Write{}, err //nolint:wrapcheck // it says what it is
+		return write.Write{}, err
 	}
 	return done[0], nil
 }
 
 // Judge is what Write would say now, and writes nothing.
 func (w Writer) Judge(user string, p write.Payload) error {
-	return w.t.held.Judge(write.Draft{Actor: user, Payload: p}) //nolint:wrapcheck // as above
+	return w.t.held.Judge(write.Draft{Actor: user, Payload: p})
 }

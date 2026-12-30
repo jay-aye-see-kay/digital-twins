@@ -21,68 +21,50 @@ import (
 // have changed is gitScope's answer, so a comment or a label costs nothing and
 // a push costs the pull requests on that branch. With the push lag on (lag.go)
 // a push keeps what each read before it, for reads until it arrives.
-func runPullGit(ctx context.Context, tx statedb.Tx, w write.Write) error {
-	scope, ok, err := gitScope(ctx, tx, w)
-	if err != nil || !ok {
-		return err
+func runPullGit(tx statedb.Tx, w write.Write, everywhere bool) {
+	scope, ok := gitScope(tx, w)
+	if !ok {
+		return
 	}
 	type openPull struct {
 		id, repoID                             int64
 		base, head                             string
 		frozenMergeBse, baseSHA, headSHA, over sql.NullString
 	}
-	pulls, err := queryAll(ctx, tx, func(r *sql.Rows) (openPull, error) {
+	pulls := statedb.All(tx.DB, func(r *sql.Rows) (openPull, error) {
 		var x openPull
-		return x, scanErr(r.Scan(&x.id, &x.repoID, &x.base, &x.head, &x.frozenMergeBse, &x.baseSHA, &x.headSHA, &x.over))
+		return x, r.Scan(&x.id, &x.repoID, &x.base, &x.head, &x.frozenMergeBse, &x.baseSHA, &x.headSHA, &x.over)
 	}, `SELECT id, repo_id, base_branch, head_branch, frozen_merge_base_sha, base_sha, head_sha, merge_base_sha FROM pulls
 		WHERE `+pullIsOpen+` AND `+scope.where+` ORDER BY id`, scope.args...)
-	if err != nil {
-		return err
-	}
-	lag, err := pushLag(ctx, tx, w)
-	if err != nil {
-		return err
-	}
+	lag := pushLag(tx, w)
 	stores := map[int64]*gitmodel.Store{}
 	for _, p := range pulls {
 		store := stores[p.repoID]
 		if store == nil {
-			if store, err = loadStore(ctx, tx, p.repoID); err != nil {
-				return err
-			}
+			store = statedb.Must(loadStore(tx.Context(), tx, p.repoID))
 			stores[p.repoID] = store
 		}
 		if lag > 0 {
-			if err := holdBefore(ctx, tx, p.id, w, w.At.Add(lag)); err != nil {
-				return err
-			}
+			holdBefore(tx, p.id, w, w.At.Add(lag))
 		}
-		frozenHead, err := crossHead(ctx, tx, p.id)
-		if err != nil {
-			return err
-		}
+		frozenHead := crossHead(tx, p.id)
 		head, mergeBase, ok := store.PullRange(p.base, p.head, frozenHead, p.frozenMergeBse.String)
 		if !ok {
-			return fmt.Errorf("%w: pull request %d has no head or base commit", statedb.ErrFault, p.id)
+			panic(fmt.Sprintf("pull request %d has no head or base commit", p.id))
 		}
 		var baseSHA string
 		if tip, ok := store.Tip(p.base); ok {
 			baseSHA = tip.SHA
 		}
-		if err := recordMoves(ctx, tx, w, p.id, store, mergeBase, head); err != nil {
-			return err
-		}
-		if p.baseSHA.Valid && p.headSHA.String == head && p.over.Valid && p.over.String == mergeBase && !everywhere(ctx) {
+		recordMoves(tx, w, p.id, store, mergeBase, head)
+		if p.baseSHA.Valid && p.headSHA.String == head && p.over.Valid && p.over.String == mergeBase && !everywhere {
 			continue // the commits and files are those from the merge base to the head: a base that moved on leaves them
 		}
-		if err := writePullGit(ctx, tx, w, p.id, store, baseSHA, mergeBase, head); err != nil {
-			return err
-		}
+		writePullGit(tx, w, p.id, store, baseSHA, mergeBase, head)
 	}
-	return nil
 }
 
-func writePullGit(ctx context.Context, tx statedb.Tx, w write.Write, id int64, store *gitmodel.Store, baseSHA, mergeBase, head string) error {
+func writePullGit(tx statedb.Tx, w write.Write, id int64, store *gitmodel.Store, baseSHA, mergeBase, head string) {
 	commits := store.Between(mergeBase, head)
 	files := store.DiffRange(mergeBase, head)
 	var additions, deletions int
@@ -90,31 +72,18 @@ func writePullGit(ctx context.Context, tx statedb.Tx, w write.Write, id int64, s
 		additions += f.Additions
 		deletions += f.Deletions
 	}
-	if err := exec(ctx, tx, `UPDATE pulls SET head_sha = ?, base_sha = COALESCE(base_sha, ?), merge_base_sha = ?, additions = ?, deletions = ?, changed_files = ?, commit_count = ? WHERE id = ?`,
-		head, null(baseSHA), null(mergeBase), additions, deletions, len(files), len(commits), id); err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `DELETE FROM pull_commits WHERE pull_id = ?`, id); err != nil {
-		return err
-	}
+	tx.ExecAll(`UPDATE pulls SET head_sha = ?, base_sha = COALESCE(base_sha, ?), merge_base_sha = ?, additions = ?, deletions = ?, changed_files = ?, commit_count = ? WHERE id = ?`,
+		head, null(baseSHA), null(mergeBase), additions, deletions, len(files), len(commits), id)
+	tx.ExecAll(`DELETE FROM pull_commits WHERE pull_id = ?`, id)
 	for i, sha := range commits {
-		if err := exec(ctx, tx, `INSERT INTO pull_commits (pull_id, pos, sha) VALUES (?, ?, ?)`, id, i, sha); err != nil {
-			return err
-		}
-		if err := exec(ctx, tx, `INSERT OR IGNORE INTO pull_commit_arrivals (pull_id, sha, seq, created_at) VALUES (?, ?, ?, ?)`, id, sha, w.Seq, ts(w)); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT INTO pull_commits (pull_id, pos, sha) VALUES (?, ?, ?)`, id, i, sha)
+		tx.ExecAll(`INSERT OR IGNORE INTO pull_commit_arrivals (pull_id, sha, seq, created_at) VALUES (?, ?, ?, ?)`, id, sha, w.Seq, ts(w))
 	}
-	if err := exec(ctx, tx, `DELETE FROM pull_files WHERE pull_id = ?`, id); err != nil {
-		return err
-	}
+	tx.ExecAll(`DELETE FROM pull_files WHERE pull_id = ?`, id)
 	for _, f := range files {
-		if err := exec(ctx, tx, `INSERT INTO pull_files (pull_id, path, status, previous_path, additions, deletions, patch) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			id, f.Path, string(f.Status), null(f.PreviousPath), f.Additions, f.Deletions, shownPatch(f)); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT INTO pull_files (pull_id, path, status, previous_path, additions, deletions, patch) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			id, f.Path, string(f.Status), null(f.PreviousPath), f.Additions, f.Deletions, shownPatch(f))
 	}
-	return nil
 }
 
 // GitHub shows a changed file's patch only under both caps: fewer than 3000
@@ -168,18 +137,18 @@ func fileAt(ctx context.Context, q rowQuerier, repoID int64, sha, path string) (
 // when its file leaves the pull request. The line of an outdated thread is
 // NULL (observed). GitHub's own rule
 // is not documented, so this is the simplest one that fits what was observed.
-func runThreads(ctx context.Context, tx statedb.Tx, w write.Write) error {
-	scope, ok, err := gitScope(ctx, tx, w)
-	if err != nil || !ok {
-		return err
+func runThreads(tx statedb.Tx, w write.Write) {
+	scope, ok := gitScope(tx, w)
+	if !ok {
+		return
 	}
-	return refreshThreads(ctx, tx, `EXISTS (SELECT 1 FROM issues oi WHERE oi.pull_id = p.id AND oi.state = 'open') AND `+scope.where, scope.args)
+	refreshThreads(tx, `EXISTS (SELECT 1 FROM issues oi WHERE oi.pull_id = p.id AND oi.state = 'open') AND `+scope.where, scope.args)
 }
 
 // refreshThreads places the review threads where (on t and p) holds at their
 // pull requests' heads: runThreads's work, and a new thread's made on an
 // earlier commit (card 134b).
-func refreshThreads(ctx context.Context, tx statedb.Tx, where string, args []any) error {
+func refreshThreads(tx statedb.Tx, where string, args []any) {
 	type threadRow struct {
 		id, pullID, repoID, line int64
 		path, side, origin, head string
@@ -187,52 +156,38 @@ func refreshThreads(ctx context.Context, tx statedb.Tx, where string, args []any
 		startLine                sql.NullInt64
 		inDiff, wholeFile        bool
 	}
-	threads, err := queryAll(ctx, tx, func(r *sql.Rows) (threadRow, error) {
+	threads := statedb.All(tx.DB, func(r *sql.Rows) (threadRow, error) {
 		var x threadRow
 		var inDiff int
 		var subject string
 		err := r.Scan(&x.id, &x.pullID, &x.repoID, &x.path, &subject, &x.side, &x.line, &x.startLine, &x.startSide, &x.origin, &x.head, &inDiff, &x.mergeBase)
 		x.inDiff, x.wholeFile = inDiff == 1, subject == string(prdomain.OnFile)
-		return x, scanErr(err)
+		return x, err
 	}, `SELECT t.id, t.pull_id, p.repo_id, t.path, t.subject_type, t.side, t.line, t.start_line, t.start_side, t.original_commit_sha, p.head_sha,
 			EXISTS (SELECT 1 FROM pull_files f WHERE f.pull_id = p.id AND f.path = t.path), p.merge_base_sha
 		FROM review_threads t JOIN pulls p ON p.id = t.pull_id WHERE `+where+` ORDER BY t.id`, args...)
-	if err != nil {
-		return err
-	}
 	for _, t := range threads {
-		outdated, line, start, err := threadNow(ctx, tx, t.repoID, t.path, t.side, t.startSide.String, t.origin, t.head, int(t.line), t.startLine, t.inDiff, t.wholeFile)
-		if err != nil {
-			return err
-		}
+		outdated, line, start := threadNow(tx, t.repoID, t.path, t.side, t.startSide.String, t.origin, t.head, int(t.line), t.startLine, t.inDiff, t.wholeFile)
 		if !outdated && !t.wholeFile {
 			// A line that has left the current diff (a base change, card
 			// 132, can take the lines around it into the base) is outdated
 			// too (believed: GitHub shows a comment only where its line is
 			// in the diff, else as outdated).
-			if outdated, err = leftDiff(ctx, tx, t.repoID, t.mergeBase.String, t.head, t.path, t.side, t.startSide.String, line, start); err != nil {
-				return err
-			}
+			outdated = leftDiff(tx, t.repoID, t.mergeBase.String, t.head, t.path, t.side, t.startSide.String, line, start)
 			if outdated {
 				line, start = nil, nil
 			}
 		}
-		if err := exec(ctx, tx, `UPDATE review_threads SET is_outdated = ?, current_line = ?, current_start_line = ? WHERE id = ?`,
-			b2i(outdated), line, start, t.id); err != nil {
-			return err
-		}
+		tx.ExecAll(`UPDATE review_threads SET is_outdated = ?, current_line = ?, current_start_line = ? WHERE id = ?`,
+			b2i(outdated), line, start, t.id)
 	}
-	return nil
 }
 
 // leftDiff reports whether a thread's current line, or its start line (on
 // startSide, a range's own), is in no hunk of its file's diff from the merge
 // base to the head.
-func leftDiff(ctx context.Context, tx statedb.Tx, repoID int64, mergeBase, head, path, side, startSide string, line, start any) (bool, error) {
-	fd, err := fileDiffOf(ctx, tx, repoID, mergeBase, head, path)
-	if err != nil {
-		return false, err
-	}
+func leftDiff(tx statedb.Tx, repoID int64, mergeBase, head, path, side, startSide string, line, start any) bool {
+	fd := statedb.Must(fileDiffOf(tx.Context(), tx, repoID, mergeBase, head, path))
 	for i, l := range []any{line, start} {
 		n, ok := l.(int)
 		if !ok {
@@ -248,10 +203,10 @@ func leftDiff(ctx context.Context, tx statedb.Tx, repoID int64, mergeBase, head,
 			s = startSide
 		}
 		if _, _, in := locate(fd, s == string(prdomain.Right), n); !in {
-			return true, nil
+			return true
 		}
 	}
-	return false, nil
+	return false
 }
 
 // threadNow works out where a thread is at the head: whether it is outdated
@@ -261,9 +216,9 @@ func leftDiff(ctx context.Context, tx statedb.Tx, repoID int64, mergeBase, head,
 // start's, card 134): a line on the old side (LEFT) stays, one on the new
 // side (RIGHT) follows its line from the commit it was made on to the head,
 // and the thread is outdated if that line changed or went.
-func threadNow(ctx context.Context, tx statedb.Tx, repoID int64, path, side, startSide, origin, head string, line int, startLine sql.NullInt64, inDiff, wholeFile bool) (outdated bool, curLine, curStart any, err error) {
+func threadNow(tx statedb.Tx, repoID int64, path, side, startSide, origin, head string, line int, startLine sql.NullInt64, inDiff, wholeFile bool) (outdated bool, curLine, curStart any) {
 	if !inDiff {
-		return true, nil, nil, nil
+		return true, nil, nil
 	}
 	if startSide == "" {
 		startSide = side
@@ -273,15 +228,15 @@ func threadNow(ctx context.Context, tx statedb.Tx, repoID int64, path, side, sta
 		if startLine.Valid {
 			start = startLine.Int64
 		}
-		return false, line, start, nil
+		return false, line, start
 	}
-	was, okWas, err := fileAt(ctx, tx, repoID, origin, path)
+	was, okWas, err := fileAt(tx.Context(), tx, repoID, origin, path)
 	if err != nil {
-		return false, nil, nil, err
+		panic(err)
 	}
-	now, okNow, err := fileAt(ctx, tx, repoID, head, path)
+	now, okNow, err := fileAt(tx.Context(), tx, repoID, head, path)
 	if err != nil {
-		return false, nil, nil, err
+		panic(err)
 	}
 	// follow is where a line on side s is now, false if it went.
 	follow := func(s string, n int) (int, bool) {
@@ -295,17 +250,17 @@ func threadNow(ctx context.Context, tx statedb.Tx, repoID int64, path, side, sta
 	}
 	mapped, ok := follow(side, line)
 	if !ok {
-		return true, nil, nil, nil
+		return true, nil, nil
 	}
 	var start any
 	if startLine.Valid {
 		s, ok := follow(startSide, int(startLine.Int64))
 		if !ok {
-			return true, nil, nil, nil
+			return true, nil, nil
 		}
 		start = s
 	}
-	return false, mapped, start, nil
+	return false, mapped, start
 }
 
 // scope is which open pull requests of a repository a write can have changed:
@@ -323,7 +278,7 @@ type scope struct {
 // reopening, a base edit and a head deletion change the one pull request (and
 // whatever shares its branches); nothing else (a comment, a label, a review)
 // touches git, so those writes cost nothing here.
-func gitScope(ctx context.Context, tx statedb.Tx, w write.Write) (scope, bool, error) {
+func gitScope(tx statedb.Tx, w write.Write) (scope, bool) {
 	var repo string
 	var number int
 	var branch string
@@ -331,7 +286,7 @@ func gitScope(ctx context.Context, tx statedb.Tx, w write.Write) (scope, bool, e
 	case prdomain.BranchMove:
 		var ok bool
 		if repo, branch, ok = prdomain.MovedBranchOf(p); !ok {
-			return scope{}, false, nil
+			return scope{}, false
 		}
 	case prdomain.PROpened:
 		repo, number = p.Repo, -1 // the new pull request is the repository's latest
@@ -346,28 +301,21 @@ func gitScope(ctx context.Context, tx statedb.Tx, w write.Write) (scope, bool, e
 	case prdomain.HeadRefDeleted:
 		repo, number = p.Repo, p.Number
 	default:
-		return scope{}, false, nil
+		return scope{}, false
 	}
-	repoID, err := repoIDOf(ctx, tx, repo)
-	if err != nil {
-		return scope{}, false, err
-	}
+	repoID := repoIDOf(tx, repo)
 	if number == -1 {
-		if number, err = one[int](ctx, tx, `SELECT MAX(number) FROM pulls WHERE repo_id = ?`, repoID); err != nil {
-			return scope{}, false, err
-		}
+		number = statedb.One[int](tx.DB, `SELECT MAX(number) FROM pulls WHERE repo_id = ?`, repoID)
 	}
 	if branch == "" {
 		// The branches a pull request's own change can move: its head and base.
 		var head, base string
-		if err := tx.QueryRowContext(ctx, `SELECT head_branch, base_branch FROM pulls WHERE repo_id = ? AND number = ?`, repoID, number).Scan(&head, &base); err != nil {
-			return scope{}, false, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-		}
+		tx.Row(`SELECT head_branch, base_branch FROM pulls WHERE repo_id = ? AND number = ?`, []any{repoID, number}, &head, &base)
 		// A merge into a fork's branch moves the pull requests from it too.
 		return scope{where: `((repo_id = ? AND (number = ? OR head_branch IN (?, ?) OR base_branch IN (?, ?))) OR (head_repo_id = ? AND head_branch = ?))`,
-			args: []any{repoID, number, head, base, head, base, repoID, base}}, true, nil
+			args: []any{repoID, number, head, base, head, base, repoID, base}}, true
 	}
-	return scope{where: `((repo_id = ? AND base_branch = ?) OR (head_repo_id = ? AND head_branch = ?))`, args: []any{repoID, branch, repoID, branch}}, true, nil
+	return scope{where: `((repo_id = ? AND base_branch = ?) OR (head_repo_id = ? AND head_branch = ?))`, args: []any{repoID, branch, repoID, branch}}, true
 }
 
 // repoOf is the repository a pull request event is about, for the
@@ -392,38 +340,27 @@ func repoOf(w write.Write) (string, bool) {
 // issues and pull requests, as GitHub's: a column of the organisation
 // module's table that only this system writes). Only the write's repository
 // can have changed, so only it is touched.
-func runCounts(ctx context.Context, tx statedb.Tx, w write.Write) error {
+func runCounts(tx statedb.Tx, w write.Write, everywhere bool) {
 	if _, _, _, lands := prdomain.LandedOn(w.Payload); lands {
-		if err := exec(ctx, tx, countReached, w.Seq); err != nil {
-			return err
-		}
+		tx.ExecAll(countReached, w.Seq)
 	}
 	repo, ok := repoOf(w)
 	if !ok {
-		return nil
+		return
 	}
-	where, args := countedIssues(ctx, w)
+	where, args := countedIssues(w, everywhere)
 	if t, ok := w.Payload.(prdomain.IssueTransferred); ok { // card 092: the issue's new repository too
-		if err := countRepo(ctx, tx, t.To, where, args); err != nil {
-			return err
-		}
+		countRepo(tx, t.To, where, args)
 	}
-	return countRepo(ctx, tx, repo, where, args)
+	countRepo(tx, repo, where, args)
 }
 
 // countRepo is runCounts for one repository, and those of its issues for which where holds.
-func countRepo(ctx context.Context, tx statedb.Tx, repo, where string, args []any) error {
-	repoID, err := repoIDOf(ctx, tx, repo)
-	if err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `UPDATE repos SET open_issues = (SELECT COUNT(*) FROM issues i WHERE i.repo_id = repos.id AND i.state = 'open') WHERE id = ?`, repoID); err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `UPDATE issues SET comment_count = (SELECT COUNT(*) FROM issue_comments c WHERE c.issue_id = issues.id) WHERE repo_id = ?1`+where, append([]any{repoID}, args...)...); err != nil {
-		return err
-	}
-	return exec(ctx, tx, `UPDATE pulls SET
+func countRepo(tx statedb.Tx, repo, where string, args []any) {
+	repoID := repoIDOf(tx, repo)
+	tx.ExecAll(`UPDATE repos SET open_issues = (SELECT COUNT(*) FROM issues i WHERE i.repo_id = repos.id AND i.state = 'open') WHERE id = ?`, repoID)
+	tx.ExecAll(`UPDATE issues SET comment_count = (SELECT COUNT(*) FROM issue_comments c WHERE c.issue_id = issues.id) WHERE repo_id = ?1`+where, append([]any{repoID}, args...)...)
+	tx.ExecAll(`UPDATE pulls SET
 		review_comment_count = (SELECT COUNT(*) FROM review_comments c WHERE c.pull_id = pulls.id AND `+published+`),
 		review_count = (SELECT COUNT(*) FROM reviews r WHERE r.pull_id = pulls.id AND r.state <> 'pending')
 		WHERE repo_id = ?1`+where, append([]any{repoID}, args...)...)
@@ -455,37 +392,33 @@ const totalComments = `total_comment_count = (SELECT COUNT(*) FROM issue_comment
 // submission recounts when it holds comments (captured 2026-12-02,
 // review-extras); starting and deleting one change nothing counted. believed: the writes
 // not seen either way (an edit, a merge) don't recount.
-func runTotalComments(ctx context.Context, tx statedb.Tx, w write.Write) error {
+func runTotalComments(tx statedb.Tx, w write.Write) {
 	switch p := w.Payload.(type) {
 	case prdomain.BranchMove:
 		repo, branch, ok := prdomain.MovedBranchOf(p)
 		if !ok {
-			return nil
+			return
 		}
-		return exec(ctx, tx, `UPDATE issues SET `+totalComments+` WHERE pull_id IN (SELECT id FROM pulls WHERE `+headPullsWhere+`)`, branch, key(repo))
+		tx.ExecAll(`UPDATE issues SET `+totalComments+` WHERE pull_id IN (SELECT id FROM pulls WHERE `+headPullsWhere+`)`, branch, key(repo))
+		return
 	case prdomain.ReviewSubmitted:
 		n := len(p.Comments)
 		if p.Review != 0 {
-			var err error
-			if n, err = one[int](ctx, tx, `SELECT COUNT(*) FROM review_comments WHERE review_id = ?`, p.Review); err != nil {
-				return err
-			}
+			n = statedb.One[int](tx.DB, `SELECT COUNT(*) FROM review_comments WHERE review_id = ?`, p.Review)
 		}
 		if n == 0 {
-			return nil
+			return
 		}
-		return recountPull(ctx, tx, p.Repo, p.Number)
+		recountPull(tx, p.Repo, p.Number)
+		return
 	case prdomain.IssueCommentPosted, prdomain.IssueCommentDeleted, prdomain.ReviewCommentDeleted, prdomain.ReviewDismissed:
 		repo, number := p.(prdomain.IssueEvent).Issue() //nolint:forcetypeassert // each case is an IssueEvent (issue_event.go)
-		return recountPull(ctx, tx, repo, number)
+		recountPull(tx, repo, number)
+		return
 	}
-	return nil
 }
 
-func recountPull(ctx context.Context, tx statedb.Tx, repo string, number int) error {
-	id, err := issueIDOf(ctx, tx, repo, number)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE issues SET `+totalComments+` WHERE id = ?`, id)
+func recountPull(tx statedb.Tx, repo string, number int) {
+	id := issueIDOf(tx, repo, number)
+	tx.Exec(`UPDATE issues SET `+totalComments+` WHERE id = ?`, id)
 }

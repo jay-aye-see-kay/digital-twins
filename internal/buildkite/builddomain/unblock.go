@@ -38,27 +38,27 @@ type JobUnblocked struct {
 // WriteType implements write.Payload.
 func (JobUnblocked) WriteType() write.Type { return TypeJobUnblocked }
 
-func (p JobUnblocked) check(d state, w write.Write) error {
-	if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+func checkJobUnblocked(db statedb.DB, w write.Write, p JobUnblocked) error {
+	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
+		return err
 	}
 	if p.Unblocker != "" {
-		if err := orgdomain.RequireMember(d.DB, p.Organization, p.Unblocker); err != nil {
-			return err //nolint:wrapcheck // as above
+		if err := orgdomain.RequireMember(db, p.Organization, p.Unblocker); err != nil {
+			return err
 		}
 	}
-	b, j, err := p.find(d.DB)
+	b, j, err := p.find(db)
 	if err != nil {
 		return err
 	}
 	if err := b.unblockable(j, w.At); err != nil {
 		return err
 	}
-	_, refusals := FillFields(j.fields(d.DB), p.Fields)
+	_, refusals := FillFields(j.fields(db), p.Fields)
 	return refusal.Because(refusals...)
 }
 
-func (p JobUnblocked) apply(tx statedb.Tx, w write.Write) {
+func applyJobUnblocked(tx statedb.Tx, w write.Write, p JobUnblocked) {
 	b, j := p.checked(tx)
 	metaData, by := map[string]string{}, w.Actor
 	if p.Unblocker != "" {

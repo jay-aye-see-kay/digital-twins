@@ -84,7 +84,7 @@ func (a App) NodeID() string {
 
 // builtinAppFeature is the Apps every state starts with.
 func builtinAppFeature() feature {
-	return feature{Name: "built-in Apps", Tables: builtinAppRows()}
+	return feature{tables: builtinAppRows()}
 }
 
 // The merge queue's App (card 256; orgdomain.MergeQueueApp). Its name is believed,

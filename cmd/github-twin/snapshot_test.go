@@ -47,7 +47,7 @@ func TestSnapshots(t *testing.T) {
 	commandtest.GoesOn(t, busy)
 }
 
-func busy(t *testing.T) commandtest.Story { //nolint:funlen // one story
+func busy(t *testing.T) commandtest.Story {
 	t.Helper()
 	const (
 		ledger  = "/repos/" + world.RepoLedger
@@ -210,7 +210,7 @@ func process(t *testing.T, limit int, args ...string) (api, images string) {
 	if limit > 0 {
 		script = fmt.Sprintf("ulimit -d %d; %s", limit, script)
 	}
-	cmd := exec.CommandContext(t.Context(), "sh", append([]string{"-c", script, self, "--addr", "127.0.0.1:0", "--container-addr", "127.0.0.1:0"}, args...)...) //nolint:gosec // G204: this very program
+	cmd := exec.CommandContext(t.Context(), "sh", append([]string{"-c", script, self, "--addr", "127.0.0.1:0", "--container-addr", "127.0.0.1:0"}, args...)...)
 	cmd.Env = append(os.Environ(), asProcess+"=1")
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) } // so that it leaves nothing
 	cmd.WaitDelay = 10 * time.Second

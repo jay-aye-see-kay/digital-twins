@@ -21,10 +21,6 @@ const (
 	TypeAppPermissionsChanged      write.Type = "app_permissions_changed"
 )
 
-func appPayloads() []write.Payload {
-	return []write.Payload{AppRegistered{}, AppInstalled{}, AppInstallationChanged{}, AppInstallationSuspended{}, AppInstallationUnsuspended{}, AppUninstalled{}, AppPermissionsChanged{}}
-}
-
 // AppRegistered is a user registering a GitHub App, for themselves or for an
 // organisation they own. It creates the App and its bot, whose login is
 // "<slug>[bot]" and which can then act. Both take the write's database ID.

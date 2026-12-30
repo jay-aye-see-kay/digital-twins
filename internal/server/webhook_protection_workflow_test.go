@@ -204,7 +204,7 @@ func checkRule(t *testing.T, step string, d deliveryJSON, readings []map[string]
 // REST and GraphQL, a deleted one what it read just before. Offline and
 // believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#branch_protection_rule
-func TestProtectionRuleWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
+func TestProtectionRuleWebhooks(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newRuleHooks(t, app.srv.URL)

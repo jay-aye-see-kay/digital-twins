@@ -109,7 +109,7 @@ func TestTraceRecordsTheCommentMemo(t *testing.T) {
 		for range 2 {
 			c, err := en.tw.Pulls().ReviewCommentByID(ctx, prdb.Viewer(owner.Login), id)
 			if err != nil {
-				return err //nolint:wrapcheck // a test
+				return err
 			}
 			bodies = append(bodies, c.Body)
 		}
@@ -123,7 +123,7 @@ func TestTraceRecordsTheCommentMemo(t *testing.T) {
 	again := readtrace.New()
 	if err := en.tw.Traced(again, func() error {
 		_, err := en.tw.Pulls().ReviewCommentByID(context.Background(), prdb.Viewer(owner.Login), id)
-		return err //nolint:wrapcheck // a test
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}

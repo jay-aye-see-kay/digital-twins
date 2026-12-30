@@ -22,10 +22,6 @@ const OnRelease Subject = "release"
 // GitHub takes. It wraps write.ErrInvalid.
 var ErrDraftReaction = fmt.Errorf("%w: a draft release takes no reaction", write.ErrInvalid)
 
-func releaseReactionPayloads() []write.Payload {
-	return []write.Payload{ReleaseReactionAdded{}, ReleaseReactionRemoved{}}
-}
-
 // ReleaseContents are the six emoji a release takes, in the order of the
 // create operation's enum (documented: GitHub's description has no -1 and no
 // confused for a release).

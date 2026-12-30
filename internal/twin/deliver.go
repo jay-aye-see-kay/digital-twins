@@ -35,7 +35,7 @@ func (t *Twin) Webhooks() ([]webhook.Delivery, error) {
 	if t.outbox == nil {
 		return nil, ErrNoWebhooks
 	}
-	return t.outbox.ReadDeliveries() //nolint:wrapcheck // it says what broke
+	return t.outbox.ReadDeliveries()
 }
 
 // Deliver sends the webhook deliveries that are due (outbox.Outbox.Deliver).
@@ -44,7 +44,7 @@ func (t *Twin) Deliver(ctx context.Context, limit int) (Delivered, error) {
 	if t.outbox == nil {
 		return Delivered{}, ErrNoWebhooks
 	}
-	return t.outbox.Deliver(ctx, limit) //nolint:wrapcheck // it is what this is
+	return t.outbox.Deliver(ctx, limit)
 }
 
 // KeepDelivering sends the webhook deliveries as they fall due while the clock runs, until ctx ends (outbox.Outbox.KeepDelivering). It is the twin's only
@@ -53,7 +53,7 @@ func (t *Twin) KeepDelivering(ctx context.Context) error {
 	if t.outbox == nil {
 		return ErrNoWebhooks
 	}
-	return t.outbox.KeepDelivering(ctx) //nolint:wrapcheck // it is what this is
+	return t.outbox.KeepDelivering(ctx)
 }
 
 // Wait returns once every delivery is settled, holding the twin only to look
@@ -62,7 +62,7 @@ func (t *Twin) Wait(ctx context.Context, timeout time.Duration) (Standing, error
 	if t.outbox == nil {
 		return Standing{}, ErrNoWebhooks
 	}
-	return t.outbox.Wait(ctx, timeout) //nolint:wrapcheck // it is what this is
+	return t.outbox.Wait(ctx, timeout)
 }
 
 // Deliveries are the webhook deliveries as API handlers read them. Only use it
@@ -85,5 +85,5 @@ func (d Deliveries) Of(hook int64) (of []webhook.Delivery, ok bool, err error) {
 		tr.Incomplete("the request read the webhook deliveries")
 	}
 	of, err = d.t.outbox.DeliveriesTo(hook)
-	return of, true, err //nolint:wrapcheck // it says what broke
+	return of, true, err
 }

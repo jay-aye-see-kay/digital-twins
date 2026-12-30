@@ -69,7 +69,7 @@ jobs:
 // What a runner does with a cancel is documented; the line it writes is remembered. Offline,
 // no recording.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-cancellation
-func TestRunnerStopsACancelledJob(t *testing.T) { //nolint:funlen // two runs, step by step
+func TestRunnerStopsACancelledJob(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	for _, tool := range []string{"bash", "curl", "sleep"} {

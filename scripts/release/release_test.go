@@ -18,7 +18,7 @@ const title = "github-twin, buildkite-twin and npm-twin v0.0.9"
 // run is a command's output, in a directory, with git's settings its own.
 func run(t *testing.T, dir string, env []string, name string, args ...string) (string, error) {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), name, args...) //nolint:gosec // G204: the scripts under test, and git
+	cmd := exec.CommandContext(t.Context(), name, args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), append([]string{
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
@@ -46,11 +46,11 @@ func TestTag(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"tag.sh", "title.sh", "twins.txt"} {
-		text, err := os.ReadFile(name) //nolint:gosec // G304: the scripts under test
+		text, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(repo, "scripts/release", name), text, 0o700); err != nil { //nolint:gosec // G306: a script
+		if err := os.WriteFile(filepath.Join(repo, "scripts/release", name), text, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -98,7 +98,7 @@ func TestPublish(t *testing.T) {
 		t.Fatalf("the workflow's last step isn't publish: %+v", steps)
 	}
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "nix"), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0o700); err != nil { //nolint:gosec // G306: a program
+	if err := os.WriteFile(filepath.Join(bin, "nix"), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for tag, want := range map[string]string{

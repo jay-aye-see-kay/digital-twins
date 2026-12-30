@@ -310,7 +310,7 @@ func (f *fixture) mainOf() string {
 // TestRuleParameters shows each type's parameters beneath the check's refusal
 // of those no card has built yet, with REST's (TestRulesetRulesBothWays in
 // internal/github/rest) as the model.
-func TestRuleParameters(t *testing.T) { //nolint:funlen // a table
+func TestRuleParameters(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	r := &Resolver{reader: f.tw.Reader(), pulls: f.tw.Pulls()}

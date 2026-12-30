@@ -434,7 +434,7 @@ func scanPull(scan func(dest ...any) error) (pullRow, error) {
 		&x.TotalComments, &x.closedByID, &x.lastEdited, &x.Decision, &x.conflictKnown, &x.testMergeSHA, &x.rebaseable, &require, &x.DecisionTurnsOn,
 		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer, &x.editorID, &x.MergeMethod, &x.headDeleted,
 		&x.checksGate, &x.behind, &x.conversationsOpen, &x.baseLocked, &x.signatures, &x.autoMerge, &x.HasMergeQueue, &x.Queued); err != nil {
-		return pullRow{}, scanErr(err)
+		return pullRow{}, err
 	}
 	x.RequiresReview, x.HeadDeleted = require != 0, x.headDeleted != 0
 	return x, nil
@@ -895,7 +895,7 @@ func (e *env) pulls(ctx context.Context, q PullQuery, scope []string, scopeArgs 
 func (e *env) requirePull(ctx context.Context, pullID int64) (PullRef, error) {
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (PullRef, error) {
 		var ref PullRef
-		return ref, scanErr(rows.Scan(&ref.ID, &ref.RepoID, &ref.Repo, &ref.Number))
+		return ref, rows.Scan(&ref.ID, &ref.RepoID, &ref.Repo, &ref.Number)
 	}, `SELECT p.id, p.repo_id, o.login || '/' || r.name, p.number `+pullFrom+` WHERE `+orgdb.RepoVisible+` AND p.id = ?`, orgdb.AccessKey(ctx, e.v), pullID)
 	if err != nil {
 		return PullRef{}, err

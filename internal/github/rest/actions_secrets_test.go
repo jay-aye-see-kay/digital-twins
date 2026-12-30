@@ -38,7 +38,7 @@ func secretBody(t *testing.T, f actionsWorld, viewer, keyPath, value, more strin
 // both versions. The bodies and the statuses of a success are documented, as is who reads
 // the key; that GitHub takes what it can't open is believed, with the refusals:
 // https://docs.github.com/en/rest/actions/secrets
-func TestRepoSecrets(t *testing.T) { //nolint:gocognit,funlen // one repository's secrets, from none to none, in two versions
+func TestRepoSecrets(t *testing.T) { //nolint:gocognit // one repository's secrets, from none to none, in two versions
 	t.Parallel()
 	const reader, noGrant = "Must have admin rights to Repository.", "Resource not accessible by integration"
 	const path, keyPath = "/repos/acme/api/actions/secrets", "/repos/acme/api/actions/secrets/public-key"
@@ -134,7 +134,7 @@ func TestRepoSecrets(t *testing.T) { //nolint:gocognit,funlen // one repository'
 // repositories, and those that a repository may read. As TestRepoSecrets; the 409s are the
 // description's, but for listing the repositories of one that isn't "selected", which is
 // believed.
-func TestOrgSecrets(t *testing.T) { //nolint:funlen,gocognit // one organisation's secrets, from none to none, in two versions
+func TestOrgSecrets(t *testing.T) { //nolint:gocognit // one organisation's secrets, from none to none, in two versions
 	t.Parallel()
 	const path, keyPath, notSelected = "/orgs/acme/actions/secrets", "/orgs/acme/actions/secrets/public-key", "Visibility is not set to selected"
 	for _, version := range []string{"2022-11-28", "2026-03-10"} {

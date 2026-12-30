@@ -53,7 +53,7 @@ func (r *Reader) ConcurrencyGroups(ctx context.Context, v Viewer, repoID int64, 
 			var g ConcurrencyGroup
 			var at string
 			if err := scan(&g.Name, &at); err != nil {
-				return g, scanErr(err)
+				return g, err
 			}
 			g.AcquiredAt, err = parseTime(at, "concurrency group acquired_at", repoID)
 			return g, err
@@ -89,7 +89,7 @@ func (e *env) concurrencyGroup(ctx context.Context, repoID int64, name string) (
 		var spelled string
 		var since sql.NullString
 		if err := rows.Scan(&spelled, &since, &m.RunID, &m.RunName, &m.JobID, &m.JobName); err != nil {
-			return struct{}{}, scanErr(err)
+			return struct{}{}, err
 		}
 		g.Members = append(g.Members, m)
 		if !since.Valid {

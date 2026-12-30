@@ -20,13 +20,6 @@ const (
 	TypeActionsSecretRepositoryRemoved write.Type = "actions_secret_repository_removed"
 )
 
-func actionsSecretPayloads() []write.Payload {
-	return []write.Payload{
-		ActionsSecretSet{}, ActionsSecretDeleted{}, ActionsSecretRepositoriesSet{},
-		ActionsSecretRepositoryAdded{}, ActionsSecretRepositoryRemoved{},
-	}
-}
-
 // ActionsSecretSet is somebody who can write to a repository, or an owner of an
 // organisation, making a secret or giving one that is there a new value: GitHub has one
 // operation for both.

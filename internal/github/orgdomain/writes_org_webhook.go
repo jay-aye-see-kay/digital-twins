@@ -21,10 +21,6 @@ const (
 	TypeOrgWebhookRedeliveryRequested write.Type = "organization_webhook_redelivery_requested"
 )
 
-func orgWebhookPayloads() []write.Payload {
-	return []write.Payload{OrgWebhookCreated{}, OrgWebhookEdited{}, OrgWebhookDeleted{}, OrgWebhookPinged{}, OrgWebhookRedeliveryRequested{}}
-}
-
 // OrgWebhookID is the database ID of the organisation webhook made at sequence
 // seq: a child, as every webhook's is, so that no two share an ID.
 func OrgWebhookID(seq int64) int64 { return ids.Child(seq, 1) }

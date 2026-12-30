@@ -196,9 +196,9 @@ func TestASlowPushHoldsNothingUp(t *testing.T) {
 					if err = blob.Keep(tx, u.Ref()); err == nil {
 						data, err = blob.In(tx.DB).Bytes(blob.Ref{Digest: u.Ref().Digest, Size: u.Size()})
 					}
-					return err //nolint:wrapcheck // a test's own
+					return err
 				})
-				return func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) }, err //nolint:wrapcheck // as above
+				return func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) }, err
 			})
 		}
 		return func(w http.ResponseWriter, r *http.Request) {

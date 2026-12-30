@@ -224,7 +224,7 @@ func (s *service) checksFrom(ctx context.Context, x *exchange, v auth.Viewer, p 
 		return r, x.notImplemented("required status checks whose contexts and checks name different ones")
 	}
 	r.Required = required
-	return r, err //nolint:wrapcheck // pinChecks' answer
+	return r, err
 }
 
 // anyApp is the app_id that lets any source satisfy a required check.
@@ -257,7 +257,7 @@ func (s *service) writeRule(x *exchange, v auth.Viewer, p protected, rule prdoma
 		return x.unmodelledProtection(err)
 	}
 	if err != nil || edit == nil {
-		return err //nolint:wrapcheck // a twin fault, or nil
+		return err
 	}
 	return s.command(x, v, edit, x.ruleRefusals())
 }

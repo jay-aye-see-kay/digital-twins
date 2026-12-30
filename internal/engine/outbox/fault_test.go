@@ -26,7 +26,7 @@ func (swapping) Stamp(Call, time.Time) []Header { return nil }
 // having is an outbox that has these calls, whose IDs are their places from 1.
 func having(t *testing.T, now time.Time, calls []Call) *Outbox {
 	t.Helper()
-	state, err := engine.NewState(nil, Module(), statedb.Module{Name: "tries", Payloads: []write.Payload{tried{}}})
+	state, err := engine.NewState(nil, Module(), statedb.Module{Name: "tries", Writes: []statedb.Change{statedb.Checked[tried](nil, nil)}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,10 +1,7 @@
 package prdb
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -143,21 +140,13 @@ func checkAnnotationTables() []string {
 
 // applyCheckRunCreated records a run, in its App's suite for the commit,
 // making the suite if it is the first.
-func applyCheckRunCreated(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.CheckRunCreated) error {
-	repo, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	app, err := actorIDOf(ctx, tx, w.Actor) // an App's bot has its App's ID
-	if err != nil {
-		return err
-	}
-	suite, err := suiteOfNew(ctx, tx, w, repo, app, p)
-	if err != nil {
-		return err
-	}
+func applyCheckRunCreated(tx statedb.Tx, w write.Write, p prdomain.CheckRunCreated) {
+	repo := repoIDOf(tx, p.Repo)
+	app := actorIDOf(tx, w.Actor) // an App's bot has its App's ID
+	suite := suiteOfNew(tx, w, repo, app, p)
 	if p.CopyOf != 0 {
-		return copyJob(ctx, tx, w, p.CopyOf)
+		copyJob(tx, w, p.CopyOf)
+		return
 	}
 	status, conclusion := p.Status, p.Conclusion
 	if status == "" {
@@ -186,88 +175,77 @@ func applyCheckRunCreated(ctx context.Context, tx statedb.Tx, w write.Write, p p
 		job, stale, queued = p.Job, nil, ts(w)
 		if conclusion != "" {
 			ended = w.Seq
-			if unexpanded, err = standsForMatrix(ctx, tx, suite, p.Job); err != nil {
-				return err
-			}
+			unexpanded = standsForMatrix(tx, suite, p.Job)
 		}
 	}
-	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, unexpanded, status, conclusion,
+	tx.Exec(`INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, unexpanded, status, conclusion,
 		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at, maker, waiting_since, queued_at, no_outputs, ended_seq)
 		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?3 AND ?7 IS NOT NULL), ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, (SELECT job FROM check_runs WHERE id = ?20),
 			CASE WHEN ?9 = 'waiting' THEN ?18 END, ?21, ?22 IS NOT NULL, ?22)`,
 		w.Seq, repo, suite, app, p.HeadSHA, p.Name, job, b2i(unexpanded), string(status), null(string(conclusion)),
-		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(w), stale, w.Job, queued, ended); err != nil {
-		return err
+		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(w), stale, w.Job, queued, ended)
+	annotate(tx, w.Seq, w.Seq, p.Output)
+	setActions(tx, w.Seq, p.Actions)
+	if p.Job != 0 {
+		jobInGroup(tx, w, suite, w.Seq, p.Concurrency)
 	}
-	if err := errors.Join(annotate(ctx, tx, w.Seq, w.Seq, p.Output), setActions(tx, w.Seq, p.Actions)); err != nil || p.Job == 0 {
-		return err
-	}
-	return jobInGroup(ctx, tx, w, suite, w.Seq, p.Concurrency)
 }
 
 // setActions gives a check run its buttons, in place of any that it had, if a write has some.
-func setActions(tx statedb.Tx, run int64, actions []prdomain.CheckAction) error {
+func setActions(tx statedb.Tx, run int64, actions []prdomain.CheckAction) {
 	if len(actions) == 0 {
-		return nil
+		return
 	}
-	text, err := json.Marshal(actions)
-	if err != nil {
-		return fmt.Errorf("%w: the actions of check run %d: %w", statedb.ErrFault, run, err)
-	}
+	text := statedb.Must(json.Marshal(actions))
 	tx.Exec(`UPDATE check_runs SET actions = ? WHERE id = ?`, string(text), run)
-	return nil
 }
 
 // suiteOfNew is the suite a new run is in: the one that a GitHub Actions job names, its
 // workflow run's; the job's, of a run that a job makes with its token; or its App's for the
 // commit.
-func suiteOfNew(ctx context.Context, tx statedb.Tx, w write.Write, repo, app int64, p prdomain.CheckRunCreated) (suite int64, err error) {
+func suiteOfNew(tx statedb.Tx, w write.Write, repo, app int64, p prdomain.CheckRunCreated) (suite int64) {
 	switch suite = p.CheckSuite; {
 	case w.Job != 0:
-		if suite, err = one[int64](ctx, tx, `SELECT suite_id FROM check_runs WHERE id = ?`, w.Job); err != nil {
-			return 0, err
-		}
+		suite = statedb.One[int64](tx.DB, `SELECT suite_id FROM check_runs WHERE id = ?`, w.Job)
 	case suite == 0:
-		return suiteFor(ctx, tx, w, repo, app, p.HeadSHA)
+		return suiteFor(tx, w, repo, app, p.HeadSHA)
 	}
-	return suite, execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(w), suite)
+	tx.Exec(`UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(w), suite)
+	return suite
 }
 
 // suiteFor is the App's suite for the commit, made now, with the write's
 // child ID, if there is none (believed: one per App per head SHA).
-func suiteFor(ctx context.Context, tx statedb.Tx, w write.Write, repo, app int64, sha string) (int64, error) {
+func suiteFor(tx statedb.Tx, w write.Write, repo, app int64, sha string) int64 {
 	if id := appSuite(tx.DB, repo, app, sha); id != 0 {
-		return id, execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(w), id)
+		tx.Exec(`UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(w), id)
+		return id
 	}
 	id := ids.Child(w.Seq, 1)
-	return id, insertSuite(ctx, tx, w, newSuite{id: id, repo: repo, app: app, sha: sha})
+	insertSuite(tx, w, newSuite{id: id, repo: repo, app: app, sha: sha})
+	return id
 }
 
 // annotate appends an output's annotations to a run's. The ID of each is a child of the
 // write, or the next one free after a job copied with more than a write has children for
 // (copyJob): so IDs always rise.
-func annotate(ctx context.Context, tx statedb.Tx, seq, run int64, out *prdomain.CheckOutput) error {
+func annotate(tx statedb.Tx, seq, run int64, out *prdomain.CheckOutput) {
 	if out == nil || len(out.Annotations) == 0 {
-		return nil
+		return
 	}
-	n, err := one[int](ctx, tx, `SELECT annotations_count FROM check_runs WHERE id = ?`, run)
-	if err != nil {
-		return err
-	}
+	n := statedb.One[int](tx.DB, `SELECT annotations_count FROM check_runs WHERE id = ?`, run)
 	for i, a := range out.Annotations {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO check_annotations (id, run_id, pos, path, start_line, end_line, start_column, end_column,
+		tx.ExecAll(`INSERT INTO check_annotations (id, run_id, pos, path, start_line, end_line, start_column, end_column,
 			level, message, title, raw_details) VALUES (max(?, (SELECT COALESCE(max(id), 0) + 1 FROM check_annotations)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			ids.Child(seq, i+1), run, n+i+1, a.Path, a.StartLine, a.EndLine, a.StartColumn, a.EndColumn, string(a.Level), a.Message, a.Title, a.RawDetails); err != nil {
-			return fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-		}
+			ids.Child(seq, i+1), run, n+i+1, a.Path, a.StartLine, a.EndLine, a.StartColumn, a.EndColumn, string(a.Level), a.Message, a.Title, a.RawDetails)
 	}
-	return execOne(ctx, tx, `UPDATE check_runs SET annotations_count = ? WHERE id = ?`, n+len(out.Annotations), run)
+	tx.Exec(`UPDATE check_runs SET annotations_count = ? WHERE id = ?`, n+len(out.Annotations), run)
 }
 
 // jobTimes sets since when a job waits for its environment, when it is queued after it waited,
 // when a runner takes it and what ends it. One that ended without a runner, or that the twin
 // ended itself, set no outputs.
-func jobTimes(db statedb.DB, set map[string]any, was string, p prdomain.CheckRunUpdated, w write.Write) error {
+func jobTimes(db statedb.DB, set map[string]any, was string, p prdomain.CheckRunUpdated, w write.Write) {
 	if p.Status == prdomain.CheckWaiting {
 		set["waiting_since"], set["reviewed"] = ts(w), ""
 	} else if was == string(prdomain.CheckWaiting) && (p.Status != "" || p.Conclusion != "") {
@@ -283,18 +261,14 @@ func jobTimes(db statedb.DB, set map[string]any, was string, p prdomain.CheckRun
 		set["environment_url"] = *p.EnvironmentURL
 	}
 	if p.Conclusion == "" {
-		return nil
+		return
 	}
 	set["ended_seq"] = w.Seq
 	switch {
 	case was != string(prdomain.CheckInProgress) && p.Runner == nil:
 		set["no_outputs"] = 1
 	case p.Outputs != nil:
-		outputs, err := json.Marshal(p.Outputs)
-		if err != nil {
-			return fmt.Errorf("%w: job %d's outputs: %w", statedb.ErrFault, p.Run, err)
-		}
-		set["outputs"] = string(outputs)
+		set["outputs"] = string(statedb.Must(json.Marshal(p.Outputs)))
 	default:
 		var suite int64
 		if db.Get(`SELECT suite_id FROM check_runs WHERE id = ? AND job IS NOT NULL`, []any{p.Run}, &suite) {
@@ -303,7 +277,6 @@ func jobTimes(db statedb.DB, set map[string]any, was string, p prdomain.CheckRun
 			}
 		}
 	}
-	return nil
 }
 
 func setOutput(set map[string]any, o *prdomain.CheckOutput) {
@@ -322,12 +295,10 @@ func setOutput(set map[string]any, o *prdomain.CheckOutput) {
 // applyCheckRunUpdated changes the fields an update gives. A conclusion
 // completes the run; completed_at, when not given, is the time it completed
 // (believed), kept if it had already.
-func applyCheckRunUpdated(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.CheckRunUpdated) error {
+func applyCheckRunUpdated(tx statedb.Tx, w write.Write, p prdomain.CheckRunUpdated) {
 	var suite int64
 	var status string
-	if err := tx.QueryRowContext(ctx, `SELECT suite_id, status FROM check_runs WHERE id = ?`, p.Run).Scan(&suite, &status); err != nil {
-		return fmt.Errorf("%w: check run %d: %w", statedb.ErrFault, p.Run, err)
-	}
+	tx.Row(`SELECT suite_id, status FROM check_runs WHERE id = ?`, []any{p.Run}, &suite, &status)
 	set := map[string]any{}
 	if p.Name != nil {
 		set["name"] = *p.Name
@@ -335,9 +306,7 @@ func applyCheckRunUpdated(ctx context.Context, tx statedb.Tx, w write.Write, p p
 	if p.Status != "" {
 		set["status"] = string(p.Status)
 	}
-	if err := jobTimes(tx.DB, set, status, p, w); err != nil {
-		return err
-	}
+	jobTimes(tx.DB, set, status, p, w)
 	if p.Conclusion != "" {
 		set["status"], set["conclusion"] = string(prdomain.CheckCompleted), string(p.Conclusion)
 		if status != string(prdomain.CheckCompleted) {
@@ -365,49 +334,28 @@ func applyCheckRunUpdated(ctx context.Context, tx statedb.Tx, w write.Write, p p
 			cols[i] = col + " = ?"
 		}
 		// One statement, so the status and conclusion change together.
-		if err := execOne(ctx, tx, `UPDATE check_runs SET `+strings.Join(cols, ", ")+` WHERE id = ?`, append(args, p.Run)...); err != nil {
-			return err
-		}
+		tx.Exec(`UPDATE check_runs SET `+strings.Join(cols, ", ")+` WHERE id = ?`, append(args, p.Run)...)
 	}
-	if err := annotate(ctx, tx, w.Seq, p.Run, p.Output); err != nil {
-		return err
-	}
-	return errors.Join(
-		setActions(tx, p.Run, p.Actions),
-		reportJob(ctx, tx, w, p),
-		execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(w), suite),
-		jobInGroup(ctx, tx, w, suite, p.Run, p.Concurrency),
-	)
-}
-
-// applyCheckRunActionRequested changes nothing: a button pressed is told to the
-// run's App, by its webhook, and to nobody else.
-func applyCheckRunActionRequested(context.Context, statedb.Tx, write.Write, prdomain.CheckRunActionRequested) error {
-	return nil
+	annotate(tx, w.Seq, p.Run, p.Output)
+	setActions(tx, p.Run, p.Actions)
+	reportJob(tx, w, p)
+	tx.Exec(`UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(w), suite)
+	jobInGroup(tx, w, suite, p.Run, p.Concurrency)
 }
 
 // checkFeature is card 140's: check runs, their suites' rows and their
 // annotations.
 func checkFeature() feature {
-	return feature{
-		Name:   "check runs",
-		Tables: slices.Concat(checkTables(), checkRunIndexes(), checkAnnotationTables()),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeCheckRunCreated:         statedb.Checked(checkCheckRunCreated, applyCheckRunCreated),
-			prdomain.TypeCheckRunUpdated:         statedb.Checked(checkCheckRunUpdated, applyCheckRunUpdated),
-			prdomain.TypeCheckRunActionRequested: statedb.Checked(checkCheckRunActionRequested, applyCheckRunActionRequested),
-		},
-		Bumps: checkBumpRules(),
-	}
-}
-
-// checkBumpRules are card 140's rules: a check run is on a commit, not on a
-// pull request, and moves nothing (believed: docs/domain-checks.md C9).
-func checkBumpRules() map[write.Type]rule {
 	why := "domain-checks.md updatedAt: a check run is the commit's (C9)"
-	return map[write.Type]rule{
-		prdomain.TypeCheckRunCreated:         none(statedb.Believed, why),
-		prdomain.TypeCheckRunUpdated:         none(statedb.Believed, why),
-		prdomain.TypeCheckRunActionRequested: none(statedb.Believed, "a button pressed changes no check, and moves nothing"),
+	return feature{
+		tables: slices.Concat(checkTables(), checkRunIndexes(), checkAnnotationTables()),
+		// What they bump (card 140): a check run is on a commit, not on a pull request, and moves
+		// nothing (believed: docs/domain-checks.md C9).
+		writes: []change{
+			{statedb.Checked(checkCheckRunCreated, applyCheckRunCreated), none(statedb.Believed, why)},
+			{statedb.Checked(checkCheckRunUpdated, applyCheckRunUpdated), none(statedb.Believed, why)},
+			// A button pressed is told to the run's App, by its webhook, and to nobody else.
+			{statedb.Checked(checkCheckRunActionRequested, nil), none(statedb.Believed, "a button pressed changes no check, and moves nothing")},
+		},
 	}
 }

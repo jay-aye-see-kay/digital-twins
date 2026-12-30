@@ -29,10 +29,6 @@ const (
 	TypeCheckRunActionRequested write.Type = "check_run_action_requested"
 )
 
-func checkPayloads() []write.Payload {
-	return []write.Payload{CheckRunCreated{}, CheckRunUpdated{}, CheckRunActionRequested{}}
-}
-
 // CheckStatus is a check run's status.
 type CheckStatus string
 

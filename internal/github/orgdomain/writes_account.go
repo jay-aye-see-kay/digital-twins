@@ -23,13 +23,6 @@ const (
 	TypeOrgPlanSet         write.Type = "org_plan_set"
 )
 
-func accountPayloads() []write.Payload {
-	return []write.Payload{
-		UserCreated{}, UserProfileChanged{}, UserTwoFactorSet{}, UserFlagged{}, OrgCreated{}, OrgProfileChanged{}, OrgSettingChanged{},
-		OrgPlanSet{},
-	}
-}
-
 // UserCreated is a user signing up. The actor is the new user. The user's
 // database ID is the write's.
 type UserCreated struct {

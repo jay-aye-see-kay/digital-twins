@@ -61,7 +61,7 @@ func (s *service) PullsUpdate(ctx context.Context, req oas.OptPullsUpdateReq, pa
 	}
 	out, err := pullwrite.Update(p, ask, s.writeAll(x, v))
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the append function's answer
+		return nil, err
 	}
 	if out.Result != pullwrite.Updated {
 		return nil, x.pullUpdateRefusal(out)

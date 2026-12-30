@@ -54,7 +54,7 @@ const (
 
 // issues is the issues event: what happens to a plain issue. The same on a pull
 // request is pull_request's.
-func issues() Family { //nolint:funlen // a row an event
+func issues(known []write.Payload) Family { //nolint:funlen // a row an event
 	causes := map[write.Type]Rule{
 		prdomain.TypeIssueOpened: after(issueOpened),
 		prdomain.TypeIssueEdited: onIssue(issueEdited),
@@ -113,7 +113,7 @@ func issues() Family { //nolint:funlen // a row an event
 		prdomain.TypePRMerged:         after(issuesMerged),
 		prdomain.TypeMergeGroupMerged: after(issuesMerged),
 	}
-	for _, p := range prdomain.Payloads() {
+	for _, p := range known {
 		if _, moves := p.(prdomain.BranchMove); moves {
 			causes[p.WriteType()] = after(issuesMerged)
 		}

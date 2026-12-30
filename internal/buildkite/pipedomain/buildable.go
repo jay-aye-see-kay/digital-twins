@@ -157,7 +157,7 @@ func DispatchIn(db statedb.DB, cluster *int64) Dispatch {
 		if out.Queues[key] = paused; first {
 			out.DefaultQueue = key
 		}
-		return key, err //nolint:wrapcheck // All says what it is of
+		return key, err
 	}, `SELECT q.key, q.paused_at IS NOT NULL, coalesce(q.id = c.default_queue_id, 0) FROM queues q JOIN clusters c ON c.id = q.cluster_id WHERE c.id = ?`, *cluster)
 	return out
 }

@@ -23,7 +23,7 @@ const mustUsePull = "Changes must be made through a pull request."
 // Source: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches.
 // Captured (git-rest 255 to 259): the refs API's 422s and the contents API's
 // 409. GraphQL's answers are believed.
-func TestConsumerIsKeptOffMain(t *testing.T) { //nolint:funlen // one change, step by step
+func TestConsumerIsKeptOffMain(t *testing.T) {
 	t.Parallel()
 	f, _ := newMarkerWriters(t)
 	const bot = "fake-token-shipbot"

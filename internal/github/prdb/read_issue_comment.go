@@ -106,7 +106,7 @@ func (e *env) contentEdits(ctx context.Context, cond string, id int64, page stat
 		ID: `e.id`, Descending: true, Page: page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			var x row
-			return x, scanErr(scan(&x.ID, &x.editor, &x.at))
+			return x, scan(&x.ID, &x.editor, &x.at)
 		},
 	}
 	paged, err := statedb.Paginate(ctx, e.db, spec)
@@ -143,7 +143,7 @@ func (r *Reader) UserIssueComments(ctx context.Context, v Viewer, login string, 
 		Where: conds, Args: args, ID: commentIDColumn, Descending: q.Descending, Page: q.Page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			var x row
-			return x, scanErr(scan(&x.id, &x.repo))
+			return x, scan(&x.id, &x.repo)
 		},
 	}
 	if err := q.key(&spec.Key, &spec.CheckKey, `c.created_at`, `c.updated_at`); err != nil {

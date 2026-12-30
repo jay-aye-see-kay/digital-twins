@@ -25,7 +25,7 @@ func askNPM(t *testing.T, srv *httptest.Server, dir string, steps ...string) (st
 			t.Skipf("%s is not on PATH", tool)
 		}
 	}
-	cmd := exec.CommandContext(t.Context(), "bash", append([]string{"public-npm.sh", npmRun}, steps...)...) //nolint:gosec // G204: the repository's own script
+	cmd := exec.CommandContext(t.Context(), "bash", append([]string{"public-npm.sh", npmRun}, steps...)...)
 	cmd.Env = append(os.Environ(), "PUBLIC_NPM_GO=YES", "PUBLIC_RAW="+filepath.Join(dir, "raw"),
 		"CAPTURE_ROOT="+filepath.Join(dir, "captures"), "CAPTURE_TWIN="+srv.URL, "CAPTURE_GH=false", "NPM_TOKEN=npm_never", "NODE_AUTH_TOKEN=npm_never")
 	out, err := cmd.CombinedOutput()
@@ -149,7 +149,7 @@ func TestPublicNPMEvidence(t *testing.T) {
 // checkNPMFile checks one file, and says whether it is a request.
 func checkNPMFile(t *testing.T, f string) bool {
 	t.Helper()
-	b, err := os.ReadFile(f) //nolint:gosec // G304: the repository's own files
+	b, err := os.ReadFile(f)
 	if err != nil {
 		t.Fatal(err)
 	}

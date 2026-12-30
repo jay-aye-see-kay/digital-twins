@@ -1,7 +1,6 @@
 package pkgdb
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 
@@ -12,36 +11,19 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// npmFeature is what is published to npm's registry, and its dist-tags.
-func npmFeature() statedb.Feature[rule] {
-	believed := func(bumps string, bump func(tx statedb.Tx, w write.Write)) rule {
-		return rule{
-			Bumps: bumps, Status: statedb.Believed, Source: "docs/packages.md, npm's model",
-			bump: bump,
-		}
-	}
-	return statedb.Feature[rule]{
-		Name:   "npm",
-		Tables: npmTables(),
-		Writes: map[write.Type]statedb.Change{
-			pkgdomain.TypeNPMVersionPublished: statedb.Checked(checkNPMPublished, applyNPMPublished),
-			pkgdomain.TypeNPMTagSet: statedb.Checked(checkNPMTagSet, func(_ context.Context, tx statedb.Tx, w write.Write, p pkgdomain.NPMTagSet) error {
-				setTag(tx, w, live(tx.DB, pkgdomain.NPM, p.Package), p.Tag, p.Version)
-				return nil
-			}),
-			pkgdomain.TypeNPMTagRemoved: statedb.Checked(checkNPMTagRemoved, func(_ context.Context, tx statedb.Tx, _ write.Write, p pkgdomain.NPMTagRemoved) error {
-				tx.Exec(`DELETE FROM package_tags WHERE package_id = ? AND name = ?`, live(tx.DB, pkgdomain.NPM, p.Package), p.Tag)
-				return nil
-			}),
-		},
-		Bumps: map[write.Type]rule{
-			pkgdomain.TypeNPMVersionPublished: believed("the package and the version", bumpPublished),
-			pkgdomain.TypeNPMTagSet:           believed("the package and the version, if the tag moved; nothing if it was there (K6)", bumpPublished),
-			pkgdomain.TypeNPMTagRemoved: believed("the package", func(tx statedb.Tx, w write.Write) {
-				p := w.Payload.(pkgdomain.NPMTagRemoved) //nolint:forcetypeassert // it is the type's rule
-				tx.Exec(`UPDATE packages SET updated_at = ? WHERE id = ?`, ts(w), live(tx.DB, pkgdomain.NPM, p.Package))
-			}),
-		},
+// npmWrites are what is published to npm's registry, and its dist-tags.
+func npmWrites() []statedb.Change {
+	return []statedb.Change{
+		statedb.Checked(checkNPMPublished, applyNPMPublished),
+		statedb.Checked(checkNPMTagSet, func(tx statedb.Tx, w write.Write, p pkgdomain.NPMTagSet) {
+			setTag(tx, w, live(tx.DB, pkgdomain.NPM, p.Package), p.Tag, p.Version)
+			bumpPublished(tx, w)
+		}),
+		statedb.Checked(checkNPMTagRemoved, func(tx statedb.Tx, w write.Write, p pkgdomain.NPMTagRemoved) {
+			pkg := live(tx.DB, pkgdomain.NPM, p.Package)
+			tx.Exec(`DELETE FROM package_tags WHERE package_id = ? AND name = ?`, pkg, p.Tag)
+			tx.Exec(`UPDATE packages SET updated_at = ? WHERE id = ?`, ts(w), pkg)
+		}),
 	}
 }
 
@@ -78,16 +60,10 @@ func (t target) checkUnused(db statedb.DB, p pkgdomain.NPMVersionPublished) erro
 	return nil
 }
 
-func applyNPMPublished(_ context.Context, tx statedb.Tx, w write.Write, p pkgdomain.NPMVersionPublished) error {
-	contents, err := pkgdomain.ReadNPM(p.Package, p.Version, p.Manifest)
-	if err != nil {
-		return err
-	}
+func applyNPMPublished(tx statedb.Tx, w write.Write, p pkgdomain.NPMVersionPublished) {
+	contents := statedb.Must(pkgdomain.ReadNPM(p.Package, p.Version, p.Manifest))
 	// Without the client's own spaces.
-	manifest, err := json.Marshal(p.Manifest)
-	if err != nil {
-		return fmt.Errorf("npm manifest: %w", err)
-	}
+	manifest := statedb.Must(json.Marshal(p.Manifest))
 	pkg, _ := insertVersion(tx, w, pkgdomain.NPM, p.Package, p.Version, contents.Description, contents.License)
 	tx.Exec(`INSERT INTO npm_versions (version_id, manifest, digest, size, shasum, integrity) VALUES (?, ?, ?, ?, ?, ?)`,
 		w.Seq, string(manifest), p.Tarball.Digest.String(), p.Tarball.Size, contents.Dist.Shasum, contents.Dist.Integrity)
@@ -96,7 +72,7 @@ func applyNPMPublished(_ context.Context, tx statedb.Tx, w write.Write, p pkgdom
 	}
 	source, _ := contents.SourceRepo()
 	linkPublished(tx, w, pkg, source)
-	return nil
+	bumpPublished(tx, w)
 }
 
 func checkNPMTagSet(db statedb.DB, w write.Write, p pkgdomain.NPMTagSet) error {

@@ -173,7 +173,7 @@ var errSent = errors.New("what was sent isn't an object")
 func compared(is pkgdomain.Piece, sent json.RawMessage, path string) (had, said json.RawMessage, what string, err error) {
 	a, err := npmdoc.ReadObject(json.RawMessage(is.Text))
 	if err != nil {
-		return nil, nil, "", err //nolint:wrapcheck // the caller says of what
+		return nil, nil, "", err
 	}
 	b, err := npmdoc.ReadObject(sent)
 	if err != nil {

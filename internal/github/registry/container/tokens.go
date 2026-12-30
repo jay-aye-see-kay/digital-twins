@@ -61,7 +61,7 @@ func (t *tokens) issue(g grant) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("a registry token: %w", err)
 	}
-	return token, t.twin.UseUp(func(tx statedb.Tx) error { //nolint:wrapcheck // it says what it is
+	return token, t.twin.UseUp(func(tx statedb.Tx) error {
 		tx.Exec(`INSERT OR REPLACE INTO registry_tokens (token, credential, scopes) VALUES (?, ?, ?)`, token, g.credential, string(raw))
 		return nil
 	})
@@ -77,7 +77,7 @@ func (t *tokens) find(ctx context.Context, token string) (g grant, ok bool, err 
 	for _, s := range scopes {
 		g.scopes = append(g.scopes, scope{s.Package, s.Pull, s.Push})
 	}
-	return g, ok, err //nolint:wrapcheck // it says what it is
+	return g, ok, err
 }
 
 // on is what the grant has for a package, from all of its scopes.

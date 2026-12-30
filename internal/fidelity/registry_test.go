@@ -2,7 +2,7 @@ package fidelity
 
 import (
 	"bytes"
-	"crypto/sha1" //nolint:gosec // npm's shasum
+	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base64"
@@ -303,7 +303,7 @@ func takeNPM(k *taker) {
 
 	k.note("publishing")
 	tarball := []byte("a tarball, near enough")
-	one, five := sha1.Sum(tarball), sha512.Sum512(tarball) //nolint:gosec // npm's shasum
+	one, five := sha1.Sum(tarball), sha512.Sum512(tarball)
 	body := fmt.Appendf(nil, `{"_id":"@%[1]s/web","name":"@%[1]s/web","dist-tags":{"latest":"3.0.0"},"versions":{"3.0.0":{"name":"@%[1]s/web","version":"3.0.0","dist":{"shasum":%[2]q,"integrity":%[3]q,"tarball":"http://x/web.tgz"}}},"access":null,"_attachments":{"@%[1]s/web-3.0.0.tgz":{"content_type":"application/octet-stream","data":%[4]q,"length":%[5]d}}}`,
 		lab.Org, hex.EncodeToString(one[:]), "sha512-"+base64.StdEncoding.EncodeToString(five[:]), base64.StdEncoding.EncodeToString(tarball), len(tarball))
 	k.send("anon", "", "", http.MethodPut, web, body, [2]string{"content-type", "application/json"})
@@ -448,7 +448,7 @@ func TestSyntheticIsNoEvidence(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "recordings"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(s.RecordingPath(dir), raw, 0o600); err != nil { //nolint:gosec // G703: a directory of the test's
+	if err := os.WriteFile(s.RecordingPath(dir), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := loadRecording(dir, s); !errors.Is(err, ErrSynthetic) {
@@ -459,7 +459,7 @@ func TestSyntheticIsNoEvidence(t *testing.T) {
 		t.Fatalf("recordings: %v, %d", err, len(files))
 	}
 	for _, f := range files {
-		raw, err := os.ReadFile(f) //nolint:gosec // G304: a recording of the repository
+		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -73,7 +73,7 @@ func (cr commitResolver) File(ctx context.Context, obj *model.Commit, path strin
 	}
 	path = strings.Trim(path, "/")
 	if path == "" {
-		return nil, nil //nolint:nilnil // the empty path names no entry
+		return nil, nil
 	}
 	dir, name := "", path
 	if i := strings.LastIndexByte(path, '/'); i >= 0 {
@@ -96,7 +96,7 @@ func (cr commitResolver) File(ctx context.Context, obj *model.Commit, path strin
 			return e, nil
 		}
 	}
-	return nil, nil //nolint:nilnil // a path that isn't there is null
+	return nil, nil
 }
 
 // Blame is git blame of the file at path, its ranges in line order, each
@@ -194,7 +194,7 @@ func submoduleModel(gc *gitmodel.Commit, s gitmodel.Submodule) *model.Submodule 
 func (cr commitResolver) OnBehalfOf(ctx context.Context, obj *model.Commit) (*model.Organization, error) {
 	paragraphs := strings.Split(strings.TrimRight(obj.Message, "\n"), "\n\n")
 	if len(paragraphs) < 2 {
-		return nil, nil //nolint:nilnil // no trailer, no organisation
+		return nil, nil
 	}
 	for line := range strings.SplitSeq(paragraphs[len(paragraphs)-1], "\n") {
 		key, value, ok := strings.Cut(line, ":")
@@ -208,14 +208,14 @@ func (cr commitResolver) OnBehalfOf(ctx context.Context, obj *model.Commit) (*mo
 		login, _, _ = strings.Cut(login, " ")
 		o, err := cr.r.reader.Org(ctx, viewerOf(ctx), login)
 		if errors.Is(err, orgdb.ErrNotFound) {
-			return nil, nil //nolint:nilnil // an organisation that isn't there is null
+			return nil, nil
 		}
 		if err != nil {
 			return nil, fail(err, "Could not resolve to an Organization.")
 		}
 		return orgModel(o), nil
 	}
-	return nil, nil //nolint:nilnil // no trailer, no organisation
+	return nil, nil
 }
 
 // entryObject is the object a tree entry names, and whether the repository
@@ -257,7 +257,7 @@ const gitlinkMode = 0o160000
 // not implemented.
 func (tr treeEntryResolver) Submodule(_ context.Context, obj *model.TreeEntry) (*model.Submodule, error) {
 	if obj.Mode != gitlinkMode {
-		return nil, nil //nolint:nilnil // an entry that isn't a submodule has none
+		return nil, nil
 	}
 	return nil, notImplementedArg("TreeEntry.submodule of a submodule")
 }

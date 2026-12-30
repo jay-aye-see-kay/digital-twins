@@ -14,7 +14,7 @@ func TestEveryTwinIsReleased(t *testing.T) {
 
 	read := func(path string) string {
 		t.Helper()
-		b, err := os.ReadFile(path) //nolint:gosec // G304: a file of this repository
+		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}

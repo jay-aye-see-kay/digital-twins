@@ -47,12 +47,12 @@ func New(t *testing.T) *World {
 // Tell has somebody do something now.
 func (w *World) Tell(actor string, p write.Payload) error {
 	_, _, err := w.Do(write.Draft{Actor: actor, Payload: p})
-	return err //nolint:wrapcheck // for the test to see
+	return err
 }
 
 // Judge is what Tell would say, and does nothing.
 func (w *World) Judge(actor string, p write.Payload) error {
-	return w.Exclusive(func() error { return w.held.Judge(write.Draft{Actor: actor, Payload: p}) }) //nolint:wrapcheck // for the test to see
+	return w.Exclusive(func() error { return w.held.Judge(write.Draft{Actor: actor, Payload: p}) })
 }
 
 // PackageMade has a package be there, whoever made it, for a test of who has access to it.

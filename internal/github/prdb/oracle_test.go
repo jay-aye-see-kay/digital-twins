@@ -283,7 +283,7 @@ func (o *bumpOracle) repoDeleted(repo string) {
 	}
 }
 
-func (o *bumpOracle) apply(w write.Write) { //nolint:funlen // one case for each kind of event
+func (o *bumpOracle) apply(w write.Write) {
 	at := statedb.FormatTime(w.At)
 	key := func(repo string, n int) string { return fmt.Sprintf("%s#%d", strings.ToLower(repo), n) }
 	pullOf := func() string {

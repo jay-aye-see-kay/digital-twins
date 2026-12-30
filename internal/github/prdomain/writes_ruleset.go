@@ -15,10 +15,6 @@ const (
 	TypeRepositoryRulesetDeleted write.Type = "repository_ruleset_deleted"
 )
 
-func rulesetPayloads() []write.Payload {
-	return []write.Payload{RepositoryRulesetCreated{}, RepositoryRulesetEdited{}, RepositoryRulesetDeleted{}}
-}
-
 // RepositoryRulesetCreated is an admin making a ruleset. Its database ID is this
 // write's sequence.
 type RepositoryRulesetCreated struct {

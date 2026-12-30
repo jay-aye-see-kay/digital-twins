@@ -27,12 +27,12 @@ const MaxLog = 1024 << 20
 // reported is the build and its job, if whoever reports it may, and the job is in one
 // of the states it has to be in. The agent that took a job reports of it, and the
 // harness of any.
-func (d state) reported(w write.Write, r JobRef, what string, from ...jobs.State) (b build, j job, err error) {
-	if b, j, err = r.find(d.DB); err != nil {
+func reported(db statedb.DB, w write.Write, r JobRef, what string, from ...jobs.State) (b build, j job, err error) {
+	if b, j, err = r.find(db); err != nil {
 		return b, j, err
 	}
 	name := AgentName(r.Organization, w.Actor)
-	a, there := agentNamed(d.DB, r.Organization, name)
+	a, there := agentNamed(db, r.Organization, name)
 	switch {
 	case w.Actor == write.HarnessActor:
 	case !strings.HasPrefix(w.Actor, orgdomain.AgentPrefix):
@@ -67,21 +67,21 @@ type JobAccepted struct{ JobRef }
 // WriteType implements write.Payload.
 func (JobAccepted) WriteType() write.Type { return TypeJobAccepted }
 
-func (p JobAccepted) check(d state, w write.Write) error {
-	b, j, err := d.reported(w, p.JobRef, "accepted", jobs.Scheduled)
+func checkJobAccepted(db statedb.DB, w write.Write, p JobAccepted) error {
+	b, j, err := reported(db, w, p.JobRef, "accepted", jobs.Scheduled)
 	if err != nil {
 		return err
 	}
 	if j.paused {
 		return fmt.Errorf("%w: dispatch of queue %q is paused", write.ErrInvalid, j.queueKey)
 	}
-	if a, there := agentNamed(d.DB, p.Organization, AgentName(p.Organization, w.Actor)); there {
+	if a, there := agentNamed(db, p.Organization, AgentName(p.Organization, w.Actor)); there {
 		return a.takes(b, j, w.At)
 	}
 	return nil
 }
 
-func (p JobAccepted) apply(tx statedb.Tx, w write.Write) {
+func applyJobAccepted(tx statedb.Tx, w write.Write, p JobAccepted) {
 	b, j := p.checked(tx)
 	a, there := agentNamed(tx.DB, p.Organization, AgentName(p.Organization, w.Actor))
 	tx.Exec(`UPDATE jobs SET accepted_at = ?, agent_id = iif(?, ?, NULL) WHERE id = ?`, statedb.FormatTime(w.At), there, a.id, j.id)
@@ -99,12 +99,12 @@ type JobStarted struct{ JobRef }
 // WriteType implements write.Payload.
 func (JobStarted) WriteType() write.Type { return TypeJobStarted }
 
-func (p JobStarted) check(d state, w write.Write) error {
-	_, _, err := d.reported(w, p.JobRef, "started", jobs.Accepted)
+func checkJobStarted(db statedb.DB, w write.Write, p JobStarted) error {
+	_, _, err := reported(db, w, p.JobRef, "started", jobs.Accepted)
 	return err
 }
 
-func (p JobStarted) apply(tx statedb.Tx, w write.Write) {
+func applyJobStarted(tx statedb.Tx, w write.Write, p JobStarted) {
 	p.report(tx, w, `started_at = ?, (uploads_env, unblocker_id) = (SELECT uploads_env, unblocker_id FROM builds WHERE id = jobs.build_id)`, statedb.FormatTime(w.At))
 }
 
@@ -123,18 +123,18 @@ func (JobLogWritten) WriteType() write.Type { return TypeJobLogWritten }
 // Blobs implements blob.Namer.
 func (p JobLogWritten) Blobs() []blob.Ref { return []blob.Ref{p.Log.Ref} }
 
-func (p JobLogWritten) check(d state, w write.Write) error {
-	_, j, err := d.reported(w, p.JobRef, "writing a log", working()...)
+func checkJobLogWritten(db statedb.DB, w write.Write, p JobLogWritten) error {
+	_, j, err := reported(db, w, p.JobRef, "writing a log", working()...)
 	if err != nil {
 		return err
 	}
 	if p.Log.Digest == "" {
 		return fmt.Errorf("%w: there is no log", write.ErrInvalid)
 	}
-	return d.checkLog(j.log, p.Log)
+	return checkLog(db, j.log, p.Log)
 }
 
-func (p JobLogWritten) apply(tx statedb.Tx, w write.Write) {
+func applyJobLogWritten(tx statedb.Tx, w write.Write, p JobLogWritten) {
 	_, j := p.checked(tx)
 	addLog(tx, w, j.id, p.Log)
 }
@@ -145,8 +145,8 @@ func addLog(tx statedb.Tx, w write.Write, job int64, log blob.Content) {
 }
 
 // checkLog refuses what a job can't add to its log, of which there are so many bytes.
-func (d state) checkLog(there int64, log blob.Content) error {
-	if err := d.checkContent(log); err != nil {
+func checkLog(db statedb.DB, there int64, log blob.Content) error {
+	if err := checkContent(db, log); err != nil {
 		return err
 	}
 	if there+log.Size > MaxLog { // "Pipelines cancels jobs whose logs exceed the per-job limit"
@@ -180,12 +180,12 @@ func (p JobFinished) Blobs() []blob.Ref {
 	return []blob.Ref{p.Log.Ref}
 }
 
-func (p JobFinished) check(d state, w write.Write) error {
+func checkJobFinished(db statedb.DB, w write.Write, p JobFinished) error {
 	from := working()
 	if p.Ending().neverRan() {
 		from = append(from, jobs.Accepted)
 	}
-	_, j, err := d.reported(w, p.JobRef, "finished", from...)
+	_, j, err := reported(db, w, p.JobRef, "finished", from...)
 	if err != nil {
 		return err
 	}
@@ -193,7 +193,7 @@ func (p JobFinished) check(d state, w write.Write) error {
 		return err
 	}
 	if p.Log != nil {
-		if err := d.checkLog(j.log, *p.Log); err != nil {
+		if err := checkLog(db, j.log, *p.Log); err != nil {
 			return err
 		}
 	}
@@ -209,7 +209,7 @@ func (p JobFinished) Ending() Ending {
 	return Ending{Exit: p.ExitStatus, Signal: p.Signal, Reason: p.SignalReason}
 }
 
-func (p JobFinished) apply(tx statedb.Tx, w write.Write) {
+func applyJobFinished(tx statedb.Tx, w write.Write, p JobFinished) {
 	b, j := p.checked(tx)
 	if p.Log != nil {
 		addLog(tx, w, j.id, *p.Log)

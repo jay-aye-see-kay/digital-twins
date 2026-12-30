@@ -41,7 +41,7 @@ func refusedJob(t *testing.T, w *story.World, d write.Draft) error {
 		d.At = w.Now()
 	}
 	_, err := l.Tell(d)
-	return err //nolint:wrapcheck // the refusal, for the test to read
+	return err
 }
 
 func TestJobTokenIssued(t *testing.T) {

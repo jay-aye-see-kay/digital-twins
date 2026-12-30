@@ -172,18 +172,18 @@ type JobRetried struct {
 // WriteType implements write.Payload.
 func (JobRetried) WriteType() write.Type { return TypeJobRetried }
 
-func (p JobRetried) check(d state, w write.Write) error {
+func checkJobRetried(db statedb.DB, w write.Write, p JobRetried) error {
 	if !p.Auto {
-		if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
-			return err //nolint:wrapcheck // it says what it is
+		if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
+			return err
 		}
 	}
-	b, j, err := p.find(d.DB)
+	b, j, err := p.find(db)
 	switch {
 	case err != nil:
 		return err
 	case !p.Auto:
-		return b.retriable(d.DB, j, w.At, 0)
+		return b.retriable(db, j, w.At, 0)
 	case w.Actor != write.HarnessActor:
 		return ownAlone(w)
 	case !j.retrying:
@@ -192,7 +192,7 @@ func (p JobRetried) check(d state, w write.Write) error {
 	return nil
 }
 
-func (p JobRetried) apply(tx statedb.Tx, w write.Write) {
+func applyJobRetried(tx statedb.Tx, w write.Write, p JobRetried) {
 	b, j := p.checked(tx)
 	b.retry(tx, w, j, p.Auto, 1, settingsOf(tx.DB, p.Organization).Expiry)
 	derive(tx, w, b.id, cause{retried: true})
@@ -234,11 +234,11 @@ type JobsRetried struct {
 // WriteType implements write.Payload.
 func (JobsRetried) WriteType() write.Type { return TypeJobsRetried }
 
-func (p JobsRetried) check(d state, w write.Write) error {
-	if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+func checkJobsRetried(db statedb.DB, w write.Write, p JobsRetried) error {
+	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
+		return err
 	}
-	b, err := p.find(d.DB)
+	b, err := p.find(db)
 	if err != nil {
 		return err
 	}
@@ -249,21 +249,21 @@ func (p JobsRetried) check(d state, w write.Write) error {
 		return why(NothingToRetry, fmt.Sprintf("which jobs of build %d isn't said", p.Build))
 	}
 	for i, number := range p.Jobs {
-		_, j, err := JobRef{BuildRef: p.BuildRef, Job: &number}.find(d.DB)
+		_, j, err := JobRef{BuildRef: p.BuildRef, Job: &number}.find(db)
 		if err != nil {
 			return err
 		}
 		if slices.Contains(p.Jobs[:i], number) {
 			return fmt.Errorf("%w: job %d is named twice", write.ErrInvalid, number)
 		}
-		if err := b.retriable(d.DB, j, w.At, i); err != nil {
+		if err := b.retriable(db, j, w.At, i); err != nil {
 			return fmt.Errorf("job %d: %w", number, err)
 		}
 	}
 	return nil
 }
 
-func (p JobsRetried) apply(tx statedb.Tx, w write.Write) {
+func applyJobsRetried(tx statedb.Tx, w write.Write, p JobsRetried) {
 	b, expiry := p.checked(tx), settingsOf(tx.DB, p.Organization).Expiry
 	for i, number := range p.Jobs {
 		_, j := JobRef{BuildRef: p.BuildRef, Job: &number}.checked(tx)
@@ -305,15 +305,15 @@ type JobCanceled struct{ JobRef }
 // WriteType implements write.Payload.
 func (JobCanceled) WriteType() write.Type { return TypeJobCanceled }
 
-func (p JobCanceled) check(d state, w write.Write) error {
-	if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+func checkJobCanceled(db statedb.DB, w write.Write, p JobCanceled) error {
+	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
+		return err
 	}
-	_, j, err := p.find(d.DB)
+	_, j, err := p.find(db)
 	if err != nil {
 		return err
 	}
 	return j.cancelable()
 }
 
-func (p JobCanceled) apply(tx statedb.Tx, w write.Write) { p.report(tx, w, `canceled = 1`) }
+func applyJobCanceled(tx statedb.Tx, w write.Write, p JobCanceled) { p.report(tx, w, `canceled = 1`) }

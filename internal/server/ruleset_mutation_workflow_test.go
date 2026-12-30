@@ -19,7 +19,7 @@ import (
 //
 // Source: https://docs.github.com/en/graphql/reference/mutations#createrepositoryruleset.
 // Believed: no recording has a ruleset.
-func TestConsumerWritesRulesetsOverGraphQL(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerWritesRulesetsOverGraphQL(t *testing.T) {
 	t.Parallel()
 	admin := newLifecycleClient(t)
 	admin.token = world.Token(world.Owner)
@@ -143,7 +143,7 @@ func rulesetReads(c lifecycleClient, id int64) string {
 // twin and as its mutation to another from the same seed and clock, makes the
 // same write and reads back the same over both APIs, and what one API refuses
 // the other does.
-func TestRulesetWritesAreTheSameOverBoth(t *testing.T) { //nolint:funlen // one table
+func TestRulesetWritesAreTheSameOverBoth(t *testing.T) {
 	t.Parallel()
 	rest, restTwin := newLifecycleTwin(t)
 	gql, gqlTwin := newLifecycleTwin(t)

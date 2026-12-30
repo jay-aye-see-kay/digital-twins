@@ -1,8 +1,6 @@
 package prdb
 
 import (
-	"context"
-	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
@@ -95,7 +93,7 @@ func pushedPullsBump(repo, branch string) bump {
 // state (a renamed label by its new name).
 type rule struct {
 	statedb.BumpRule
-	rows func(ctx context.Context, tx statedb.Tx, p write.Payload) ([]bump, error)
+	rows func(tx statedb.Tx, p write.Payload) []bump
 }
 
 // none is a rule that bumps nothing.
@@ -116,25 +114,17 @@ func pull(delayed bool, row string) rule {
 func issue(source string) rule {
 	return rule{
 		Bumps: "the issue", Status: statedb.Captured, Source: source,
-		rows: func(_ context.Context, _ statedb.Tx, p write.Payload) ([]bump, error) {
-			pe, ok := p.(prdomain.IssueEvent)
-			if !ok {
-				return nil, fmt.Errorf("%w: %T is not on an issue", ErrPayload, p)
-			}
+		rows: rowsOf(func(_ statedb.Tx, pe prdomain.IssueEvent) []bump {
 			repo, number := pe.Issue()
-			return []bump{pullBump(repo, number)}, nil
-		},
+			return []bump{pullBump(repo, number)}
+		}),
 	}
 }
 
-// rowsOf adapts a typed function that needs only the payload.
-func rowsOf[P write.Payload](f func(P) []bump) func(context.Context, statedb.Tx, write.Payload) ([]bump, error) {
-	return func(_ context.Context, _ statedb.Tx, p write.Payload) ([]bump, error) {
-		typed, ok := p.(P)
-		if !ok {
-			return nil, fmt.Errorf("%w: %T", ErrPayload, p)
-		}
-		return f(typed), nil
+// rowsOf is a rule's rows by the payload that its type has.
+func rowsOf[P write.Payload](f func(tx statedb.Tx, p P) []bump) func(statedb.Tx, write.Payload) []bump {
+	return func(tx statedb.Tx, p write.Payload) []bump {
+		return f(tx, p.(P)) //nolint:forcetypeassert // it is found by its type
 	}
 }
 
@@ -142,7 +132,7 @@ func rowsOf[P write.Payload](f func(P) []bump) func(context.Context, statedb.Tx,
 // (card 013): docs/domain-pull-requests.md "updatedAt", row by row, for the
 // pull request and for the children with an updatedAt of their own (labels,
 // milestones, comments and reviews; each child is a separate rule). Every
-// prdomain write type has a row (TestEveryWriteTypeHasABumpRule), and
+// prdomain write type has one (change), and
 // TestUpdatedAtFollowsTheDoc checks this table against a second copy written
 // from the doc.
 //
@@ -157,54 +147,42 @@ func rowsOf[P write.Payload](f func(P) []bump) func(context.Context, statedb.Tx,
 // Each feature declares its own write types' rules, beside their applies; this
 // is all of them, for the tests that observe each rule through the APIs.
 func BumpRules() map[write.Type]statedb.BumpRule {
-	rules := wiring().Bumps
-	out := make(map[write.Type]statedb.BumpRule, len(rules))
-	for t, r := range rules {
-		out[t] = r.BumpRule
+	out := map[write.Type]statedb.BumpRule{}
+	for _, f := range features() {
+		for _, c := range f.writes {
+			out[c.Payload.WriteType()] = c.bumps.BumpRule
+		}
 	}
 	return out
 }
 
 // runBumps returns the updated_at system: it sets updated_at to the write's
 // time on every row the write's rule in the table names.
-func runBumps(table map[write.Type]rule) handler {
-	return func(ctx context.Context, tx statedb.Tx, w write.Write) error {
-		r, ok := table[w.Type()]
-		if !ok || r.rows == nil {
-			return nil // another module's write, or one that bumps nothing
+func runBumps(table map[write.Type]rule) func(statedb.Tx, write.Write) {
+	return func(tx statedb.Tx, w write.Write) {
+		r := table[w.Type()]
+		if r.rows == nil {
+			return // another module's write, or one that bumps nothing
 		}
-		rows, err := r.rows(ctx, tx, w.Payload)
-		if err != nil {
-			return err
-		}
+		rows := r.rows(tx, w.Payload)
 		var delay time.Duration
 		if r.Delayed {
-			s, err := consistency.Load(ctx, tx)
-			if err != nil {
-				return fmt.Errorf("delayed bump: %w", err)
-			}
+			s := statedb.Must(consistency.Load(tx.Context(), tx))
 			delay = time.Duration(s.UpdatedAtDelay) * time.Second
 		}
-		lag, err := pushLag(ctx, tx, w)
-		if err != nil {
-			return err
-		}
-		if err := applyBumps(ctx, tx, w, rows, delay, lag); err != nil {
-			return err
-		}
+		lag := pushLag(tx, w)
+		applyBumps(tx, w, rows, delay, lag)
 		if _, _, _, lands := prdomain.LandedOn(w.Payload); !lands {
-			return nil
+			return
 		}
-		return exec(ctx, tx, bumpReached, ts(w), w.Seq) // merged another way (apply_reached.go)
+		tx.ExecAll(bumpReached, ts(w), w.Seq) // merged another way (apply_reached.go)
 	}
 }
 
 // applyBumps runs the bumps a rule named, delaying the pull requests' by
 // delay if it isn't 0, and sending a push's with it by lag if that isn't 0.
-func applyBumps(ctx context.Context, tx statedb.Tx, w write.Write, rows []bump, delay, lag time.Duration) error {
-	if err := exec(ctx, tx, settlePending, ts(w)); err != nil {
-		return err
-	}
+func applyBumps(tx statedb.Tx, w write.Write, rows []bump, delay, lag time.Duration) {
+	tx.ExecAll(settlePending, ts(w))
 	for _, b := range rows {
 		query, args := b.query, append([]any{ts(w)}, b.args...)
 		switch {
@@ -213,9 +191,6 @@ func applyBumps(ctx context.Context, tx statedb.Tx, w write.Write, rows []bump, 
 		case lag > 0 && b.lagged != "":
 			query, args = b.lagged, append([]any{statedb.FormatTime(w.At.Add(lag))}, b.args...)
 		}
-		if err := exec(ctx, tx, query, args...); err != nil {
-			return err
-		}
+		tx.ExecAll(query, args...)
 	}
-	return nil
 }

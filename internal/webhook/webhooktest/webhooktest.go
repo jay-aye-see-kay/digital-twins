@@ -111,7 +111,7 @@ func isDigits(s string) bool {
 func (c checked) Render(ctx context.Context, w webhook.World, p webhook.Payload) (json.RawMessage, string, error) {
 	body, withheld, err := c.inner.Render(ctx, w, p)
 	if err != nil || withheld != "" {
-		return body, withheld, err //nolint:wrapcheck // the renderer's own error, as without the check
+		return body, withheld, err
 	}
 	name := strings.TrimSpace(p.Event + " " + p.Action)
 	if p.Event == "repository_dispatch" {

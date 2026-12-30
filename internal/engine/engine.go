@@ -139,7 +139,7 @@ func noChange(statedb.Tx) error { return nil }
 func (s *Shell) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.state.Close() //nolint:wrapcheck // it says what it is
+	return s.state.Close()
 }
 
 // Exclusive runs fn holding the twin, so nothing else reads or writes it
@@ -256,9 +256,9 @@ func (s *Shell) ReadClock() ClockState {
 func (s *Shell) Image() (img *statedb.Image, err error) {
 	err = s.asItIs(func() error {
 		img, err = s.state.Image(context.Background())
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	})
-	return img, err //nolint:wrapcheck // as above
+	return img, err
 }
 
 // Save is Image to a file, for the build given alone (statedb.Saved).

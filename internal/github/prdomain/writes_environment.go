@@ -24,13 +24,6 @@ const (
 	TypeDeploymentBranchPolicyDeleted write.Type = "deployment_branch_policy_deleted"
 )
 
-func environmentPayloads() []write.Payload {
-	return []write.Payload{
-		EnvironmentConfigured{}, EnvironmentDeleted{},
-		DeploymentBranchPolicyCreated{}, DeploymentBranchPolicyUpdated{}, DeploymentBranchPolicyDeleted{},
-	}
-}
-
 // What an environment may have (documented: the create-or-update body, and
 // "Environment names are not case sensitive. An environment name may not
 // exceed 255 characters").

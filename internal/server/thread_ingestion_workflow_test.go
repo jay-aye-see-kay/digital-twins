@@ -193,7 +193,7 @@ func TestIngestFailuresAreAttributed(t *testing.T) {
 		return
 	}
 	// Re-execute only this test binary to observe expected fatal subtest failures.
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestIngestFailuresAreAttributed$", "-test.v") //nolint:gosec // os.Args[0] is the running Go test binary, not user input.
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestIngestFailuresAreAttributed$", "-test.v")
 	cmd.Env = append(os.Environ(), "THREAD_INGEST_FAILURE_CHILD=1")
 	output, err := cmd.CombinedOutput()
 	var exitErr *exec.ExitError

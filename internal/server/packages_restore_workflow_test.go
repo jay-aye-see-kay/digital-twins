@@ -23,7 +23,7 @@ import (
 // Source:
 // https://docs.github.com/en/packages/learn-github-packages/deleting-and-restoring-a-package
 // (believed: no capture deletes a package yet).
-func TestConsumerRestoresAVersion(t *testing.T) { //nolint:funlen // one story, each step from the last
+func TestConsumerRestoresAVersion(t *testing.T) {
 	t.Parallel()
 	d := newDeployer(t) // whose token, dana's, only reads
 	const cleaner, repository = "cleaner", "acme/depot/server"
@@ -117,7 +117,7 @@ func TestConsumerRestoresAVersion(t *testing.T) { //nolint:funlen // one story, 
 // with its dist-tag. Then the whole package goes, and comes back.
 //
 // Source: as above (believed).
-func TestConsumerRestoresAnNPMVersion(t *testing.T) { //nolint:funlen // one story, each step from the last
+func TestConsumerRestoresAnNPMVersion(t *testing.T) {
 	t.Parallel()
 	d := newDeployer(t)
 	const cleaner, label = "cleaner", "/orgs/acme/packages/npm/label"

@@ -167,11 +167,11 @@ func (c *packuments) keep(id int64, doc *document) {
 func (h *Handler) document(r *request, p pkgdomain.Package) (*document, error) {
 	people, err := h.twin.Packages().People(r.Context(), p)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	maintainers, err := npmdoc.Encode(pkgdomain.Maintainers(people)) // a change of a team changes them, and no version
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	key := strconv.FormatInt(p.Changed, 10) + string(maintainers)
 	old := h.packuments.byID[p.ID]
@@ -186,14 +186,14 @@ func (h *Handler) document(r *request, p pkgdomain.Package) (*document, error) {
 	}
 	changed, err := h.twin.Packages().Versions(r.Context(), p, after)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	for _, v := range changed {
 		doc.put(shownVersion{id: v.ID, name: v.Name, full: v.Full, short: v.Short, published: npmdoc.Time(v.Published), readme: v.Readme})
 	}
 	tags, err := h.twin.Packages().Tags(r.Context(), p)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	if err := doc.around(p, tags, maintainers); err != nil {
 		return nil, err
@@ -263,11 +263,11 @@ const (
 func split(before, after npmdoc.Object) (head, tail string, err error) {
 	b, err := npmdoc.Encode(append(before, npmdoc.Member{Key: versions, Value: npmdoc.Object{}}))
 	if err != nil {
-		return "", "", err //nolint:wrapcheck // it says what it is
+		return "", "", err
 	}
 	a, err := npmdoc.Encode(after)
 	if err != nil {
-		return "", "", err //nolint:wrapcheck // likewise
+		return "", "", err
 	}
 	return string(b[:len(b)-2]), "}," + string(a[1:]), nil
 }
@@ -331,7 +331,7 @@ func (d *document) write(to io.Writer, f form) error {
 		}
 		address, err := pkgdomain.Inside(tarballAddress(f.at, d.name, v.name))
 		if err != nil {
-			return err //nolint:wrapcheck // it says what it is
+			return err
 		}
 		if i > 0 {
 			_ = out.WriteByte(',')

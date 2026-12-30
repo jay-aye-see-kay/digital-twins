@@ -79,7 +79,7 @@ func New(state *statedb.State, w World, r Renderer, cfg outbox.Config) (*Outbox,
 	cfg.Timeout = Timeout
 	var err error
 	if o.Outbox, err = outbox.New(state, o, cfg); err != nil {
-		return nil, err //nolint:wrapcheck // it names the config
+		return nil, err
 	}
 	return o, nil
 }
@@ -124,7 +124,7 @@ func (o *Outbox) Owes(w write.Write) (after func() ([]outbox.Call, error), err e
 		ctx := context.Background()
 		hooked, err := o.world.Hooks.Any(ctx)
 		if err != nil || !hooked {
-			return nil, err //nolint:wrapcheck // it says what it is
+			return nil, err
 		}
 		owed, err := o.owed(ctx, w)
 		if err != nil {
@@ -145,7 +145,7 @@ func (o *Outbox) owed(ctx context.Context, w write.Write) ([]outbox.Call, error)
 		organization := n.about.Organization.ID
 		if _, read := services[organization]; !read {
 			if services[organization], err = o.world.Hooks.Enabled(ctx, organization); err != nil {
-				return nil, err //nolint:wrapcheck // it says what it is
+				return nil, err
 			}
 		}
 		for _, s := range services[organization] {

@@ -50,7 +50,7 @@ func TestEnvironmentMutationsReadBackAcrossAPIs(t *testing.T) {
 // each read back as the list has it and by itself, in each REST version, as
 // every kind of viewer who can see the repository. The environment entities
 // hold the reads against GraphQL; a name pattern GraphQL hasn't got.
-func TestEnvironmentWritesReadBack(t *testing.T) { //nolint:funlen // the life of an environment, in each version
+func TestEnvironmentWritesReadBack(t *testing.T) {
 	t.Parallel()
 	w := newRefWriter(t)
 	w.en.prepareRESTVersions()

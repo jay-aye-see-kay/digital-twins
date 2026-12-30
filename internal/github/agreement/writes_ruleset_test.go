@@ -10,7 +10,7 @@ import (
 // REST and then by its mutation, reads back as it was meant, over both APIs.
 // That the two make the same events is TestRulesetWritesAreTheSameOverBoth in
 // internal/server.
-func TestRulesetWritesReadBack(t *testing.T) { //nolint:funlen // one ruleset over each API, step by step
+func TestRulesetWritesReadBack(t *testing.T) {
 	t.Parallel()
 	w := newSettingsWriter(t)
 	const path = "/repos/acme/api/rulesets"

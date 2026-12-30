@@ -65,7 +65,7 @@ func (h pipedFixture) seconds(v any) string {
 // has a job that was retried: what each of the two says of the other is put together from
 // the words of the tables, the examples of a retry and the GraphQL schema
 // (https://buildkite.com/docs/pipelines/configure/retry).
-func TestConsumerFindsAFlakyTest(t *testing.T) { //nolint:funlen // one story
+func TestConsumerFindsAFlakyTest(t *testing.T) {
 	t.Parallel()
 	h, at := builtOf(t, "steps: [{command: test, key: test, label: Tests, retry: {automatic: {exit_status: 1, limit: 2}}}, wait, {command: deploy}]")
 	h.does(0, "accepted", "started")
@@ -127,7 +127,7 @@ func TestConsumerFindsAFlakyTest(t *testing.T) { //nolint:funlen // one story
 
 // TestConsumerRetriesAFailure is a backend that retries one job of a build that failed, and
 // then what else did (https://buildkite.com/docs/apis/rest-api/jobs#retry-a-job).
-func TestConsumerRetriesAFailure(t *testing.T) { //nolint:funlen // one story
+func TestConsumerRetriesAFailure(t *testing.T) {
 	t.Parallel()
 	h, at := builtOf(t, `steps:
   - {command: a, key: a}
@@ -242,7 +242,7 @@ func TestCancelAJob(t *testing.T) {
 
 // TestConsumerUnblocksARelease is a backend that opens a block with its fields, which are the
 // build's meta-data from then on (https://buildkite.com/docs/apis/rest-api/jobs#unblock-a-job).
-func TestConsumerUnblocksARelease(t *testing.T) { //nolint:funlen // one story
+func TestConsumerUnblocksARelease(t *testing.T) {
 	t.Parallel()
 	h, at := builtOf(t, `steps:
   - {command: before}
@@ -461,7 +461,7 @@ func (h pipedFixture) twinJob(at string, i int) time.Time {
 		for id := int64(1); ; id++ {
 			j, err := h.twin.Builds().JobByID(h.t.Context(), id)
 			if err != nil {
-				return err //nolint:wrapcheck // the test says it
+				return err
 			}
 			if j.UUID == uuid {
 				out = *j.FinishedAt

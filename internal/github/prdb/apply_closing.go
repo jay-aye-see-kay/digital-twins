@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"regexp"
 	"strconv"
 	"strings"
@@ -93,31 +92,28 @@ func closingRefs(body string) []closingRef {
 
 // closingBody is the body a write sets on a pull request, and the pull
 // request; ok is false for a write that sets none.
-func closingBody(ctx context.Context, tx statedb.Tx, w write.Write) (pull int64, body string, ok bool, err error) {
+func closingBody(tx statedb.Tx, w write.Write) (pull int64, body string, ok bool) {
 	switch p := w.Payload.(type) {
 	case prdomain.PROpened:
-		return w.Seq, p.Body, true, nil
+		return w.Seq, p.Body, true
 	case prdomain.PREdited:
 		if p.Body == nil {
-			return 0, "", false, nil
+			return 0, "", false
 		}
-		pull, err := pullIDOf(ctx, tx, p.Repo, p.Number)
-		return pull, *p.Body, err == nil, err
+		return pullIDOf(tx, p.Repo, p.Number), *p.Body, true
 	}
-	return 0, "", false, nil
+	return 0, "", false
 }
 
 // runClosingRefs is the closing references system: it rewrites a pull
 // request's references from the body a write set. A reference to no issue,
 // or to a pull request, links nothing.
-func runClosingRefs(ctx context.Context, tx statedb.Tx, w write.Write) error {
-	pull, body, ok, err := closingBody(ctx, tx, w)
-	if err != nil || !ok {
-		return err
+func runClosingRefs(tx statedb.Tx, w write.Write) {
+	pull, body, ok := closingBody(tx, w)
+	if !ok {
+		return
 	}
-	if err := exec(ctx, tx, `DELETE FROM closing_refs WHERE pull_id = ?`, pull); err != nil {
-		return err
-	}
+	tx.ExecAll(`DELETE FROM closing_refs WHERE pull_id = ?`, pull)
 	for pos, ref := range closingRefs(body) {
 		repo := `(SELECT repo_id FROM pulls WHERE id = ?)`
 		args := []any{pull, w.Seq, pos, pull, ref.number}
@@ -125,17 +121,14 @@ func runClosingRefs(ctx context.Context, tx statedb.Tx, w write.Write) error {
 			repo = `(SELECT id FROM repos WHERE full_name_key = ?)`
 			args[3] = ref.repo
 		}
-		if err := exec(ctx, tx, `INSERT OR IGNORE INTO closing_refs (pull_id, issue_id, seq, pos)
-			SELECT ?, i.id, ?, ? FROM issues i WHERE i.repo_id = `+repo+` AND i.number = ? AND i.pull_id IS NULL`, args...); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT OR IGNORE INTO closing_refs (pull_id, issue_id, seq, pos)
+			SELECT ?, i.id, ?, ? FROM issues i WHERE i.repo_id = `+repo+` AND i.number = ? AND i.pull_id IS NULL`, args...)
 	}
-	return nil
 }
 
 // closingFeature is card 130b's: the issues a pull request's body closes.
 func closingFeature() feature {
-	return feature{Name: "closing references", Tables: closingTables()}
+	return feature{tables: closingTables()}
 }
 
 // closingTables are the closing references (card 130b): one row per pull

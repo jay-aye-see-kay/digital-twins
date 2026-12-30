@@ -239,7 +239,7 @@ func (o *Outbox) Begin(held engine.Held) { o.held = held }
 func (o *Outbox) Around(tx statedb.Tx, w write.Write) (after func() error, err error) {
 	owes, err := o.rules.Owes(w)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the twin's own rule says what is wrong, and the state which write
+		return nil, err
 	}
 	attempt, ended := w.Payload.(Attempt)
 	if ended {
@@ -345,9 +345,9 @@ func (o *Outbox) readWith(body, where string, args ...any) ([]Call, error) {
 	ctx := context.Background()
 	db, err := o.state.Read(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
-	return statedb.QueryAll(ctx, db, o.scan, `SELECT id, seq, url, insecure_ssl, headers, `+body+`, due, `+stateNow+`, reason, fault, duplicate_of, attempt, goes_to, about FROM calls c `+where, //nolint:wrapcheck // as above
+	return statedb.QueryAll(ctx, db, o.scan, `SELECT id, seq, url, insecure_ssl, headers, `+body+`, due, `+stateNow+`, reason, fault, duplicate_of, attempt, goes_to, about FROM calls c `+where,
 		append([]any{o.inFlight}, args...)...)
 }
 
@@ -444,7 +444,7 @@ func (o *Outbox) Waiting() (n int, err error) {
 		}
 		return nil
 	})
-	return n, err //nolint:wrapcheck // it says what it is
+	return n, err
 }
 
 // Find is the call with the ID.
@@ -457,4 +457,4 @@ func (o *Outbox) Find(id int64) (c Call, ok bool, err error) {
 }
 
 // catchUp is engine.Held.CatchUp. The caller holds the twin.
-func (o *Outbox) catchUp() error { return o.held.CatchUp() } //nolint:wrapcheck // it says what failed
+func (o *Outbox) catchUp() error { return o.held.CatchUp() }

@@ -21,19 +21,14 @@ import (
 func appWebhookFeature() feature {
 	const why = "as captured for the App's permissions (org-apps)"
 	return feature{
-		Name:   "App webhooks",
-		Tables: appWebhookTables(),
-		Writes: map[write.Type]statedb.Change{
-			orgdomain.TypeAppWebhookConfigured: statedb.Checked(checkAppWebhookConfigured, applyAppWebhookConfigured),
-			orgdomain.TypeAppWebhookChanged:    statedb.Checked(checkAppWebhookChanged, applyAppWebhookChanged),
-		},
-		Bumps: map[write.Type]rule{
-			orgdomain.TypeAppWebhookConfigured: on("the App", why, func(p orgdomain.AppWebhookConfigured) bump {
+		tables: appWebhookTables(),
+		writes: []change{
+			{statedb.Checked(checkAppWebhookConfigured, applyAppWebhookConfigured), on("the App", why, func(p orgdomain.AppWebhookConfigured) bump {
 				return bump{tblApps, slugKey, key(p.App)}
-			}),
-			orgdomain.TypeAppWebhookChanged: on("the App", why, func(p orgdomain.AppWebhookChanged) bump {
+			})},
+			{statedb.Checked(checkAppWebhookChanged, applyAppWebhookChanged), on("the App", why, func(p orgdomain.AppWebhookChanged) bump {
 				return bump{tblApps, slugKey, key(p.App)}
-			}),
+			})},
 		},
 	}
 }
@@ -64,57 +59,42 @@ func appWebhookTables() []string {
 const appIDOf = `(SELECT id FROM apps WHERE slug_key = ?)`
 
 // insertAppWebhook writes the webhook an App is registered with, if any.
-func insertAppWebhook(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.AppRegistered) error {
+func insertAppWebhook(tx statedb.Tx, w write.Write, p orgdomain.AppRegistered) {
 	h := p.Webhook
 	if h == nil {
-		return nil
+		return
 	}
-	if err := exec(ctx, tx, `INSERT INTO app_webhooks (app_id, id, url, content_type, secret, insecure_ssl, active) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		w.Seq, orgdomain.AppWebhookID(w.Seq), h.URL, string(h.ContentType), null(h.Secret), b2i(h.InsecureSSL), b2i(h.IsActive())); err != nil {
-		return err
-	}
-	return subscribe(ctx, tx, p.Slug, p.Events)
+	tx.ExecAll(`INSERT INTO app_webhooks (app_id, id, url, content_type, secret, insecure_ssl, active) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		w.Seq, orgdomain.AppWebhookID(w.Seq), h.URL, string(h.ContentType), null(h.Secret), b2i(h.InsecureSSL), b2i(h.IsActive()))
+	subscribe(tx, p.Slug, p.Events)
 }
 
-func subscribe(ctx context.Context, tx statedb.Tx, app string, events []string) error {
+func subscribe(tx statedb.Tx, app string, events []string) {
 	for _, name := range events {
-		if err := exec(ctx, tx, `INSERT INTO app_webhook_events (app_id, name) VALUES (`+appIDOf+`, ?)`, key(app), name); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT INTO app_webhook_events (app_id, name) VALUES (`+appIDOf+`, ?)`, key(app), name)
 	}
-	return nil
 }
 
 // Subscriptions are the events that an App subscribes to, without the automatic ones.
 func Subscriptions(db statedb.DB, app int64) []string {
-	return statedb.All(db, func(r *sql.Rows) (name string, err error) { return name, scanErr(r.Scan(&name)) },
+	return statedb.All(db, statedb.Column[string],
 		`SELECT name FROM app_webhook_events WHERE app_id = ? ORDER BY name`, app)
 }
 
 // dropSubscriptions removes the subscriptions an App's new permissions no
 // longer allow (orgdomain.KeptSubscriptions).
-func dropSubscriptions(ctx context.Context, tx statedb.Tx, p orgdomain.AppPermissionsChanged) error {
-	subscribed, err := queryAll(ctx, tx, func(rows *sql.Rows) (string, error) {
-		var name string
-		err := rows.Scan(&name)
-		return name, scanErr(err)
-	}, `SELECT name FROM app_webhook_events WHERE app_id = `+appIDOf+` ORDER BY name`, key(p.App))
-	if err != nil {
-		return err
-	}
+func dropSubscriptions(tx statedb.Tx, p orgdomain.AppPermissionsChanged) {
+	subscribed := statedb.All(tx.DB, statedb.Column[string], `SELECT name FROM app_webhook_events WHERE app_id = `+appIDOf+` ORDER BY name`, key(p.App))
 	kept := orgdomain.KeptSubscriptions(subscribed, p.Permissions)
 	for _, name := range subscribed {
 		if slices.Contains(kept, name) {
 			continue
 		}
-		if err := execOne(ctx, tx, `DELETE FROM app_webhook_events WHERE app_id = `+appIDOf+` AND name = ?`, key(p.App), name); err != nil {
-			return err
-		}
+		tx.Exec(`DELETE FROM app_webhook_events WHERE app_id = `+appIDOf+` AND name = ?`, key(p.App), name)
 	}
-	return nil
 }
 
-func applyAppWebhookConfigured(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.AppWebhookConfigured) error {
+func applyAppWebhookConfigured(tx statedb.Tx, _ write.Write, p orgdomain.AppWebhookConfigured) {
 	setURL, url := opt(p.URL)
 	setType, contentType := false, ""
 	if p.ContentType != nil {
@@ -122,7 +102,7 @@ func applyAppWebhookConfigured(ctx context.Context, tx statedb.Tx, _ write.Write
 	}
 	setSecret, secret := optStr(p.Secret)
 	setSSL, insecure := optBool(p.InsecureSSL)
-	return execOne(ctx, tx, `UPDATE app_webhooks SET
+	tx.Exec(`UPDATE app_webhooks SET
 			url = CASE WHEN ? THEN ? ELSE url END,
 			content_type = CASE WHEN ? THEN ? ELSE content_type END,
 			secret = CASE WHEN ? THEN ? ELSE secret END,
@@ -131,19 +111,15 @@ func applyAppWebhookConfigured(ctx context.Context, tx statedb.Tx, _ write.Write
 		setURL, url, setType, contentType, setSecret, secret, setSSL, insecure, key(p.App))
 }
 
-func applyAppWebhookChanged(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.AppWebhookChanged) error {
+func applyAppWebhookChanged(tx statedb.Tx, _ write.Write, p orgdomain.AppWebhookChanged) {
 	if p.Active != nil {
-		if err := execOne(ctx, tx, `UPDATE app_webhooks SET active = ? WHERE app_id = `+appIDOf, b2i(*p.Active), key(p.App)); err != nil {
-			return err
-		}
+		tx.Exec(`UPDATE app_webhooks SET active = ? WHERE app_id = `+appIDOf, b2i(*p.Active), key(p.App))
 	}
 	if p.Events == nil {
-		return nil
+		return
 	}
-	if err := exec(ctx, tx, `DELETE FROM app_webhook_events WHERE app_id = `+appIDOf, key(p.App)); err != nil {
-		return err
-	}
-	return subscribe(ctx, tx, p.App, p.Events)
+	tx.ExecAll(`DELETE FROM app_webhook_events WHERE app_id = `+appIDOf, key(p.App))
+	subscribe(tx, p.App, p.Events)
 }
 
 // Webhook is a webhook as the twin holds it, an App's or a repository's or an
@@ -176,7 +152,7 @@ func (r *Reader) AppWebhook(ctx context.Context, slug string) (Webhook, error) {
 		return Webhook{}, fmt.Errorf("%w: a webhook of App %q", ErrNotFound, slug)
 	}
 	if err != nil {
-		return Webhook{}, queryErr(err)
+		return Webhook{}, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
 	}
 	h.Secret = nullable(secret)
 	return h, nil
@@ -203,7 +179,7 @@ func (r *Reader) HookedApps(ctx context.Context) ([]HookedApp, error) {
 		var secret sql.NullString
 		err := rows.Scan(&a.AppID, &a.Slug, &a.Hook.ID, &a.Hook.URL, &a.Hook.ContentType, &secret, &a.Hook.InsecureSSL, &a.Hook.Active)
 		a.Hook.Secret = nullable(secret)
-		return a, scanErr(err)
+		return a, err
 	}, `SELECT `+hookedAppColumns+` ORDER BY ap.id`)
 }
 
@@ -250,7 +226,7 @@ func (r *Reader) InstalledRepos(ctx context.Context, id int64) ([]InstalledRepo,
 		var visibility string
 		err := rows.Scan(&x.ID, &x.Owner, &x.Name, &visibility)
 		x.Private = visibility != string(orgdomain.Public)
-		return x, scanErr(err)
+		return x, err
 	}, `SELECT r.id, o.login, r.name, r.visibility FROM installations i JOIN repos r ON r.owner_id = i.org_id JOIN actors o ON o.id = r.owner_id
 		WHERE i.id = ? AND (i.selection = 'all' OR EXISTS (SELECT 1 FROM installation_repos ir WHERE ir.installation_id = i.id AND ir.repo_id = r.id))
 		ORDER BY r.id`, id)
@@ -263,10 +239,7 @@ func (r *Reader) RepoID(ctx context.Context, fullName string) (int64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("read repository: %w", err)
 	}
-	ids, err := queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, scanErr(rows.Scan(&id))
-	}, `SELECT id FROM repos WHERE full_name_key = ?`, key(fullName))
+	ids, err := queryAll(ctx, db, statedb.Column[int64], `SELECT id FROM repos WHERE full_name_key = ?`, key(fullName))
 	if err != nil {
 		return 0, err
 	}
@@ -296,7 +269,7 @@ func webhookEvents(ctx context.Context, db statedb.Querier, appID int64, permiss
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
 		var name sql.NullString // NULL: a webhook subscribed to nothing
 		err := rows.Scan(&name)
-		return name.String, scanErr(err)
+		return name.String, err
 	}, `SELECT e.name FROM app_webhooks h LEFT JOIN app_webhook_events e ON e.app_id = h.app_id WHERE h.app_id = ? ORDER BY e.name`, appID)
 	if err != nil {
 		return nil, err

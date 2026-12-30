@@ -162,7 +162,7 @@ func (rr repositoryResolver) Ref(ctx context.Context, obj *model.Repository, qua
 			return refModel(refs.RepoID, refs.Refs[i], ""), nil
 		}
 	}
-	return nil, nil //nolint:nilnil // no such ref is null
+	return nil, nil
 }
 
 // Refs are the refs under a prefix, each named after it. A prefix that

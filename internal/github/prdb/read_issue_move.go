@@ -2,8 +2,9 @@ package prdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Card 092's reads: a repository's label and milestone by database ID (what a
@@ -47,10 +48,7 @@ func (r *Reader) RepoMilestoneByID(ctx context.Context, v Viewer, repo string, i
 	if err != nil {
 		return Milestone{}, err
 	}
-	found, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var n int64
-		return n, scanErr(rows.Scan(&n))
-	}, `SELECT id FROM milestones WHERE repo_id = ? AND id = ?`, repoID, id)
+	found, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT id FROM milestones WHERE repo_id = ? AND id = ?`, repoID, id)
 	if err != nil {
 		return Milestone{}, err
 	}

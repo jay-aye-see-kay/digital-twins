@@ -334,7 +334,7 @@ func (h *pullHooks) said(step func(), gone string, issue int) []deliveryJSON {
 // request what its token reads over REST at that moment. Offline and believed,
 // not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request_review
-func TestConversationWebhooks(t *testing.T) { //nolint:funlen // one conversation, step by step
+func TestConversationWebhooks(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/milestones", `{"title":"Close"}`)

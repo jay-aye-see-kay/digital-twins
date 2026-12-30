@@ -105,11 +105,11 @@ func (l *logDownloads) follow(r *http.Request) (*download, error) {
 	if t.Run != 0 {
 		jobs, over, err := l.twin.Pulls().RunLogs(r.Context(), t.Run, t.Attempt)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // answer asks which it is
+			return nil, err
 		}
 		files, err := joblog.Archive(jobs, over, now)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // as above
+			return nil, err
 		}
 		d := &download{contentType: "application/zip", omitted: joblog.Omitted, write: func(w io.Writer) error {
 			return joblog.WriteArchive(w, l.twin.Blobs().Source, files)
@@ -121,7 +121,7 @@ func (l *logDownloads) follow(r *http.Request) (*download, error) {
 	}
 	job, err := l.twin.Pulls().JobLog(r.Context(), t.Job)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
+		return nil, err
 	}
 	var parts []joblog.Part
 	if t.Step != 0 {
@@ -130,7 +130,7 @@ func (l *logDownloads) follow(r *http.Request) (*download, error) {
 		parts, err = joblog.Job(job, now)
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
+		return nil, err
 	}
 	return &download{contentType: "text/plain; charset=utf-8", parts: parts, write: func(w io.Writer) error {
 		return joblog.Write(w, l.twin.Blobs().Source, parts)

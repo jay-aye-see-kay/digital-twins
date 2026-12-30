@@ -199,7 +199,7 @@ func (pr pullRequestResolver) ReviewDecision(ctx context.Context, obj *model.Pul
 		return nil, fail(err, fmt.Sprintf(missingPull, obj.Number))
 	}
 	if decision == nil {
-		return nil, nil //nolint:nilnil // null: no rule requiring reviews and no verdict
+		return nil, nil
 	}
 	if *decision == prdb.DecisionUnmodelled || *decision == prdb.DecisionUnmodelledUnmet {
 		p, err := pr.r.pulls.PullByID(ctx, viewerOf(ctx), id)
@@ -498,7 +498,7 @@ func (ic issueCommentResolver) PullRequest(ctx context.Context, obj *model.Issue
 		return nil, err
 	}
 	if !c.IsPull() {
-		return nil, nil //nolint:nilnil // null: a comment on a plain issue has no pull request
+		return nil, nil
 	}
 	return ic.r.pullByID(ctx, c.PullID)
 }
@@ -674,7 +674,7 @@ func (cr reviewCommentResolver) ReplyTo(ctx context.Context, obj *model.PullRequ
 		return nil, err
 	}
 	if c.ReplyToID == 0 {
-		return nil, nil //nolint:nilnil // the root of a thread replies to nothing
+		return nil, nil
 	}
 	root, err := cr.r.pulls.ReviewCommentByID(ctx, viewerOf(ctx), c.ReplyToID)
 	if err != nil {

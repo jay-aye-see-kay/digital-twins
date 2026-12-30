@@ -2,12 +2,12 @@ package prdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Card 142: a commit's status check rollup, its statuses and check runs
@@ -204,10 +204,7 @@ func (r *Reader) StatusByID(ctx context.Context, v Viewer, repoID, id int64) (St
 	if err != nil {
 		return Status{}, err
 	}
-	shas, err := queryAll(ctx, e.db, func(rows *sql.Rows) (string, error) {
-		var sha string
-		return sha, scanErr(rows.Scan(&sha))
-	}, `SELECT sha FROM commit_statuses WHERE repo_id = ? AND id = ?`, repoID, id)
+	shas, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT sha FROM commit_statuses WHERE repo_id = ? AND id = ?`, repoID, id)
 	if err != nil {
 		return Status{}, err
 	}

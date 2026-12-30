@@ -106,7 +106,7 @@ func scanEvent(scan func(dest ...any) error) (eventRow, error) {
 	var x eventRow
 	err := scan(&x.ID, &x.Seq, &x.Kind, &x.actorID, &x.at, &x.userID, &x.otherID, &x.name, &x.color, &x.prev, &x.typeID, &x.reason, &x.sha, &x.reviewID, &x.refID,
 		&x.Issue.ID, &x.Issue.RepoID, &x.Issue.Repo, &x.Issue.Number, &x.Issue.PullID)
-	return x, scanErr(err)
+	return x, err
 }
 
 // event turns a row into an IssueEvent, reading its actor, user and other

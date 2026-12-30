@@ -78,8 +78,6 @@ func suiteTest(shard, body string, imports ...string) string {
 // TestReuse is what a run promises: that a package runs again on a mutant when
 // the rule, a test of it or a file that a test reads changes, and else doesn't;
 // and that a mutant runs on its own shard alone while that settles its scores.
-//
-//nolint:funlen // one story, each part on what the last left
 func TestReuse(t *testing.T) {
 	dir := t.TempDir()
 	ranAt := filepath.Join(dir, "ran")
@@ -114,7 +112,7 @@ func TestReuse(t *testing.T) {
 		if err := run(t.Context(), o, env); err != nil {
 			t.Fatalf("%s: %v\n%s", why, err, &said)
 		}
-		b, err := os.ReadFile(ranAt) //nolint:gosec // G304: the test's own
+		b, err := os.ReadFile(ranAt)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -165,7 +163,7 @@ func TestReuse(t *testing.T) {
 		if err := run(t.Context(), o, env); !errors.Is(err, errBaseline) {
 			t.Fatalf("a baseline that fails: %v", err)
 		}
-		b, err := os.ReadFile(ranAt) //nolint:gosec // G304: the test's own
+		b, err := os.ReadFile(ranAt)
 		if err != nil || !strings.Contains(string(b), "baseline b") {
 			t.Errorf("a baseline that failed didn't run again: %v %s", err, b)
 		}

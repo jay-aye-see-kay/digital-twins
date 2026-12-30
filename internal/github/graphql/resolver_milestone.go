@@ -148,7 +148,7 @@ func (m milestoneResolver) ViewerCanReopen(ctx context.Context, obj *model.Miles
 // more than one line is not implemented, as a comment's.
 func (m milestoneResolver) DescriptionHTML(_ context.Context, obj *model.Milestone) (*string, error) {
 	if obj.Description == nil || *obj.Description == "" {
-		return nil, nil //nolint:nilnil // no description renders to null
+		return nil, nil
 	}
 	if !render.Plain(*obj.Description) {
 		return nil, notImplementedArg("Milestone.descriptionHTML of a description with Markdown, a mention, a link or more than one line")

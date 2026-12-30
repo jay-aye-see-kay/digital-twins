@@ -1,9 +1,7 @@
 package orgdb
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
@@ -15,43 +13,25 @@ import (
 // repoFeature is repositories and who is given access to them.
 func repoFeature() feature {
 	return feature{
-		Name:   "repositories",
-		Tables: repoTables(),
-		Writes: map[write.Type]statedb.Change{
-			orgdomain.TypeRepoCreated:                   statedb.Checked(checkRepoCreated, applyRepoCreated),
-			orgdomain.TypeRepoForked:                    statedb.Checked(checkRepoForked, applyRepoForked),
-			orgdomain.TypeRepoGenerated:                 statedb.Checked(checkRepoGenerated, applyRepoGenerated),
-			orgdomain.TypeRepoDeleted:                   statedb.Checked(checkRepoDeleted, applyRepoDeleted),
-			orgdomain.TypeRepoSettingsChanged:           statedb.Checked(checkRepoSettingsChanged, applyRepoSettingsChanged),
-			orgdomain.TypeRepoVisibilityChanged:         statedb.Checked(checkRepoVisibilityChanged, applyRepoVisibilityChanged),
-			orgdomain.TypeRepoArchived:                  statedb.Checked(checkRepoArchived, applyRepoArchived),
-			orgdomain.TypeRepoUnarchived:                statedb.Checked(checkRepoUnarchived, applyRepoUnarchived),
-			orgdomain.TypeCollaboratorAdded:             statedb.Checked(checkCollaboratorAdded, applyCollaboratorAdded),
-			orgdomain.TypeCollaboratorPermissionChanged: statedb.Checked(checkCollaboratorPermissionChanged, applyCollaboratorPermissionChanged),
-			orgdomain.TypeCollaboratorRemoved:           statedb.Checked(checkCollaboratorRemoved, applyCollaboratorRemoved),
+		tables: repoTables(),
+		writes: []change{
+			{statedb.Checked(checkRepoCreated, applyRepoCreated), none("creation sets it; whether it bumps the owner is open (domain.md question 8)")},
+			{statedb.Checked(checkRepoForked, applyRepoForked), none("creation sets it")},
+			{statedb.Checked(checkRepoGenerated, applyRepoGenerated), none("creation sets it")},
+			{statedb.Checked(checkRepoDeleted, applyRepoDeleted), none("the repository is gone; whether it bumps the owner is open (domain.md question 8)")},
+			{statedb.Checked(checkRepoSettingsChanged, applyRepoSettingsChanged), on("the repository", "domain.md Repository: settings changed",
+				func(p orgdomain.RepoSettingsChanged) bump { return repoBump(p.Repo) })},
+			// A guess: visibility and archiving are settings in GitHub's UI.
+			{statedb.Checked(checkRepoVisibilityChanged, applyRepoVisibilityChanged), on("the repository", "domain.md Repository (a setting in GitHub's UI)",
+				func(p orgdomain.RepoVisibilityChanged) bump { return repoBump(p.Repo) })},
+			{statedb.Checked(checkRepoArchived, applyRepoArchived), on("the repository", "domain.md Repository (a setting in GitHub's UI)",
+				func(p orgdomain.RepoArchived) bump { return repoBump(p.Repo) })},
+			{statedb.Checked(checkRepoUnarchived, applyRepoUnarchived), on("the repository", "domain.md Repository (a setting in GitHub's UI)",
+				func(p orgdomain.RepoUnarchived) bump { return repoBump(p.Repo) })},
+			{statedb.Checked(checkCollaboratorAdded, applyCollaboratorAdded), none("open: domain.md question 8")},
+			{statedb.Checked(checkCollaboratorPermissionChanged, applyCollaboratorPermissionChanged), none("open: domain.md question 8")},
+			{statedb.Checked(checkCollaboratorRemoved, applyCollaboratorRemoved), none("open: domain.md question 8; the star it takes back bumps nothing either")},
 		},
-		Bumps: repoBumpRules(),
-	}
-}
-
-func repoBumpRules() map[write.Type]rule {
-	return map[write.Type]rule{
-		orgdomain.TypeRepoCreated:   none("creation sets it; whether it bumps the owner is open (domain.md question 8)"),
-		orgdomain.TypeRepoForked:    none("creation sets it"),
-		orgdomain.TypeRepoGenerated: none("creation sets it"),
-		orgdomain.TypeRepoDeleted:   none("the repository is gone; whether it bumps the owner is open (domain.md question 8)"),
-		orgdomain.TypeRepoSettingsChanged: on("the repository", "domain.md Repository: settings changed",
-			func(p orgdomain.RepoSettingsChanged) bump { return repoBump(p.Repo) }),
-		// A guess: visibility and archiving are settings in GitHub's UI.
-		orgdomain.TypeRepoVisibilityChanged: on("the repository", "domain.md Repository (a setting in GitHub's UI)",
-			func(p orgdomain.RepoVisibilityChanged) bump { return repoBump(p.Repo) }),
-		orgdomain.TypeRepoArchived: on("the repository", "domain.md Repository (a setting in GitHub's UI)",
-			func(p orgdomain.RepoArchived) bump { return repoBump(p.Repo) }),
-		orgdomain.TypeRepoUnarchived: on("the repository", "domain.md Repository (a setting in GitHub's UI)",
-			func(p orgdomain.RepoUnarchived) bump { return repoBump(p.Repo) }),
-		orgdomain.TypeCollaboratorAdded:             none("open: domain.md question 8"),
-		orgdomain.TypeCollaboratorPermissionChanged: none("open: domain.md question 8"),
-		orgdomain.TypeCollaboratorRemoved:           none("open: domain.md question 8; the star it takes back bumps nothing either"),
 	}
 }
 
@@ -72,19 +52,13 @@ const (
 //
 // The features start as asked, GitHub's defaults where nothing was, except
 // that a repository that can't have a wiki (noWiki) starts without one.
-func applyRepoCreated(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.RepoCreated) error {
-	delays, err := consistency.Load(ctx, tx)
-	if err != nil {
-		return fmt.Errorf("repository set-up: %w", err)
-	}
+func applyRepoCreated(tx statedb.Tx, w write.Write, p orgdomain.RepoCreated) {
+	delays := statedb.Must(consistency.Load(tx.Context(), tx))
 	setUp := statedb.FormatTime(w.At.Add(time.Duration(delays.RepoSetupDelay) * time.Second))
 	st := orgdomain.DefaultRepoSettings()
 	p.Change(&st)
-	settings, err := settingsJSON(st)
-	if err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `INSERT INTO repos (id, owner_id, name, full_name_key, visibility, description, homepage,
+	settings := settingsJSON(st)
+	tx.Exec(`INSERT INTO repos (id, owner_id, name, full_name_key, visibility, description, homepage,
 			default_branch, is_empty, is_template, has_issues, has_projects, has_discussions, has_wiki,
 			settings, network_id, created_at, updated_at, pushed_at, set_up_at)
 		VALUES (?, `+ownerID+`, ?, ?, ?, ?, ?,
@@ -95,20 +69,16 @@ func applyRepoCreated(ctx context.Context, tx statedb.Tx, w write.Write, p orgdo
 		p.DefaultBranch, key(p.Owner), orgdomain.DefaultBranchName,
 		b2i(!p.AutoInit), b2i(p.IsTemplate), b2i(boolOr(p.HasIssues, true)), b2i(boolOr(p.HasProjects, true)),
 		b2i(boolOr(p.HasDiscussions, false)), b2i(boolOr(p.HasWiki, true)),
-		settings, w.Seq, ts(w), ts(w), ts(w), setUp); err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `UPDATE repos AS r SET has_wiki = 0 WHERE r.id = ? AND `+noWiki, w.Seq); err != nil {
-		return err
-	}
-	return grantCreator(ctx, tx, w, p)
+		settings, w.Seq, ts(w), ts(w), ts(w), setUp)
+	tx.ExecAll(`UPDATE repos AS r SET has_wiki = 0 WHERE r.id = ? AND `+noWiki, w.Seq)
+	grantCreator(tx, w, p)
 }
 
 // grantCreator is orgdomain's rule for who created a repository: a member
 // of the owning organisation who isn't an owner gets orgdomain.CreatorGrant
 // directly. In a user's account, or for an owner, it inserts nothing.
-func grantCreator(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.RepoCreated) error {
-	return exec(ctx, tx, `INSERT INTO collaborations (repo_id, user_id, permission)
+func grantCreator(tx statedb.Tx, w write.Write, p orgdomain.RepoCreated) {
+	tx.ExecAll(`INSERT INTO collaborations (repo_id, user_id, permission)
 		SELECT ?, u.id, ? FROM actors u JOIN orgs o ON o.actor_id = `+ownerID+`
 		WHERE u.login_key = ? AND u.kind = 'User' AND NOT EXISTS (SELECT 1 FROM memberships m
 			WHERE m.org_id = o.actor_id AND m.user_id = u.id AND m.state = 'active' AND m.role = ?)`,
@@ -124,15 +94,9 @@ func boolOr(p *bool, def bool) bool {
 }
 
 // settingsJSON is settings as the settings columns hold them.
-func settingsJSON(settings any) (string, error) {
-	b, err := json.Marshal(settings)
-	if err != nil {
-		return "", fmt.Errorf("%w: settings: %w", statedb.ErrDatabase, err)
-	}
-	return string(b), nil
-}
+func settingsJSON(settings any) string { return string(statedb.Must(json.Marshal(settings))) }
 
-func applyRepoSettingsChanged(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.RepoSettingsChanged) error {
+func applyRepoSettingsChanged(tx statedb.Tx, _ write.Write, p orgdomain.RepoSettingsChanged) {
 	setDesc, desc := optStr(p.Description)
 	// A homepage sent as "" is kept as "", not cleared to null (captured:
 	// org-writes repo-2 098, cap-writes' PATCH answered "").
@@ -144,7 +108,7 @@ func applyRepoSettingsChanged(ctx context.Context, tx statedb.Tx, _ write.Write,
 	setDisc, disc := optBool(p.HasDiscussions)
 	setPRs, prs := optBool(p.HasPullRequests)
 	setTmpl, tmpl := optBool(p.IsTemplate)
-	if err := execOne(ctx, tx, `UPDATE repos SET
+	tx.Exec(`UPDATE repos SET
 			description = CASE WHEN ? THEN ? ELSE description END,
 			homepage = CASE WHEN ? THEN ? ELSE homepage END,
 			default_branch = CASE WHEN ? THEN ? ELSE default_branch END,
@@ -156,31 +120,27 @@ func applyRepoSettingsChanged(ctx context.Context, tx statedb.Tx, _ write.Write,
 			is_template = CASE WHEN ? THEN ? ELSE is_template END
 		WHERE full_name_key = ?`,
 		setDesc, desc, setHome, home, setBranch, branch, setIssues, issues, setWiki, wiki,
-		setProjects, projects, setDisc, disc, setPRs, prs, setTmpl, tmpl, key(p.Repo)); err != nil {
-		return err
-	}
-	return changeJSON(ctx, tx, `repos`, `full_name_key = ?`, key(p.Repo), p.Change)
+		setProjects, projects, setDisc, disc, setPRs, prs, setTmpl, tmpl, key(p.Repo))
+	changeJSON(tx, `repos`, `full_name_key = ?`, key(p.Repo), p.Change)
 }
 
-func applyRepoVisibilityChanged(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.RepoVisibilityChanged) error {
+func applyRepoVisibilityChanged(tx statedb.Tx, _ write.Write, p orgdomain.RepoVisibilityChanged) {
 	if p.Visibility == orgdomain.Private {
-		if err := eraseStars(ctx, tx, p.Repo); err != nil {
-			return err
-		}
+		eraseStars(tx, p.Repo)
 	}
-	return execOne(ctx, tx, `UPDATE repos SET visibility = ? WHERE full_name_key = ?`, string(p.Visibility), key(p.Repo))
+	tx.Exec(`UPDATE repos SET visibility = ? WHERE full_name_key = ?`, string(p.Visibility), key(p.Repo))
 }
 
 // applyRepoArchived records when, GraphQL's archivedAt (believed: the time
 // of the archiving, and null again once unarchived, from the field's
 // description; not recorded).
-func applyRepoArchived(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.RepoArchived) error {
-	return execOne(ctx, tx, `UPDATE repos SET archived = 1, archived_at = ? WHERE full_name_key = ?`,
+func applyRepoArchived(tx statedb.Tx, w write.Write, p orgdomain.RepoArchived) {
+	tx.Exec(`UPDATE repos SET archived = 1, archived_at = ? WHERE full_name_key = ?`,
 		statedb.FormatTime(w.At), key(p.Repo))
 }
 
-func applyRepoUnarchived(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.RepoUnarchived) error {
-	return execOne(ctx, tx, `UPDATE repos SET archived = 0, archived_at = NULL WHERE full_name_key = ?`, key(p.Repo))
+func applyRepoUnarchived(tx statedb.Tx, _ write.Write, p orgdomain.RepoUnarchived) {
+	tx.Exec(`UPDATE repos SET archived = 0, archived_at = NULL WHERE full_name_key = ?`, key(p.Repo))
 }
 
 // applyRepoForked copies what a fork starts with from its source: visibility
@@ -192,12 +152,9 @@ func applyRepoUnarchived(ctx context.Context, tx statedb.Tx, _ write.Write, p or
 //
 // A fork joins its source's fork network, and starts with
 // orgdomain.DefaultRepoSettings (believed: no lab fork changed a setting of its source first).
-func applyRepoForked(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.RepoForked) error {
-	settings, err := settingsJSON(orgdomain.DefaultRepoSettings())
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `INSERT INTO repos (id, owner_id, name, full_name_key, visibility, description,
+func applyRepoForked(tx statedb.Tx, w write.Write, p orgdomain.RepoForked) {
+	settings := settingsJSON((orgdomain.DefaultRepoSettings()))
+	tx.Exec(`INSERT INTO repos (id, owner_id, name, full_name_key, visibility, description,
 			default_branch, is_empty, fork, parent_id, has_issues, settings, network_id, created_at, updated_at, pushed_at)
 		SELECT ?, `+ownerID+`, ?, ?, visibility, description, default_branch, is_empty, 1, id, 0, ?, network_id, ?, ?,
 			CASE WHEN set_up_at <= ? THEN max(pushed_at, set_up_at) ELSE pushed_at END
@@ -210,23 +167,16 @@ func applyRepoForked(ctx context.Context, tx statedb.Tx, w write.Write, p orgdom
 // default settings and features, the template's default branch, and
 // content if the template has any. Its pushed_at is when it was made, with none too, as a
 // new empty repository's is. It isn't a template itself (believed: GitHub's docs).
-func applyRepoGenerated(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.RepoGenerated) error {
-	settings, err := settingsJSON(orgdomain.DefaultRepoSettings())
-	if err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `INSERT INTO repos (id, owner_id, name, full_name_key, visibility, description,
+func applyRepoGenerated(tx statedb.Tx, w write.Write, p orgdomain.RepoGenerated) {
+	settings := settingsJSON((orgdomain.DefaultRepoSettings()))
+	tx.Exec(`INSERT INTO repos (id, owner_id, name, full_name_key, visibility, description,
 			default_branch, is_empty, settings, network_id, created_at, updated_at, pushed_at)
 		SELECT ?, `+ownerID+`, ?, ?, ?, ?, default_branch, is_empty, ?, ?, ?, ?, ?
 		FROM repos WHERE full_name_key = ?`,
 		w.Seq, key(p.Owner), p.Name, key(p.Owner+"/"+p.Name), string(p.Visibility), null(p.Description),
-		settings, w.Seq, ts(w), ts(w), ts(w), key(p.Template)); err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `UPDATE repos AS r SET has_wiki = 0 WHERE r.id = ? AND `+noWiki, w.Seq); err != nil {
-		return err
-	}
-	return exec(ctx, tx, `INSERT INTO collaborations (repo_id, user_id, permission)
+		settings, w.Seq, ts(w), ts(w), ts(w), key(p.Template))
+	tx.ExecAll(`UPDATE repos AS r SET has_wiki = 0 WHERE r.id = ? AND `+noWiki, w.Seq)
+	tx.ExecAll(`INSERT INTO collaborations (repo_id, user_id, permission)
 		SELECT ?, u.id, ? FROM actors u JOIN orgs o ON o.actor_id = `+ownerID+`
 		WHERE u.login_key = ? AND u.kind = 'User' AND NOT EXISTS (SELECT 1 FROM memberships m
 			WHERE m.org_id = o.actor_id AND m.user_id = u.id AND m.state = 'active' AND m.role = ?)`,
@@ -237,37 +187,30 @@ func applyRepoGenerated(ctx context.Context, tx statedb.Tx, w write.Write, p org
 // it, in this module and the others (collaborations, permissions, pull
 // requests, labels, commits), references it ON DELETE CASCADE, so it goes too:
 // a table that references repos must say so, or the delete fails the write.
-func applyRepoDeleted(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.RepoDeleted) error {
-	return execOne(ctx, tx, `DELETE FROM repos WHERE full_name_key = ?`, key(p.Repo))
+func applyRepoDeleted(tx statedb.Tx, _ write.Write, p orgdomain.RepoDeleted) {
+	tx.Exec(`DELETE FROM repos WHERE full_name_key = ?`, key(p.Repo))
 }
 
-func applyCollaboratorAdded(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.CollaboratorAdded) error {
-	return execOne(ctx, tx, `INSERT INTO collaborations (repo_id, user_id, permission) VALUES (`+repoID+`, `+userID+`, ?)`,
+func applyCollaboratorAdded(tx statedb.Tx, _ write.Write, p orgdomain.CollaboratorAdded) {
+	tx.Exec(`INSERT INTO collaborations (repo_id, user_id, permission) VALUES (`+repoID+`, `+userID+`, ?)`,
 		key(p.Repo), key(p.User), string(p.Permission))
 }
 
-func applyCollaboratorPermissionChanged(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.CollaboratorPermissionChanged) error {
-	return execOne(ctx, tx, `UPDATE collaborations SET permission = ? WHERE repo_id = `+repoID+` AND user_id = `+userID,
+func applyCollaboratorPermissionChanged(tx statedb.Tx, _ write.Write, p orgdomain.CollaboratorPermissionChanged) {
+	tx.Exec(`UPDATE collaborations SET permission = ? WHERE repo_id = `+repoID+` AND user_id = `+userID,
 		string(p.Permission), key(p.Repo), key(p.User))
 }
 
 // applyCollaboratorRemoved removes the grant, cancels the invitations to the
 // repository the collaborator sent and takes back their star on it
 // (orgdomain.CollaboratorRemoved).
-func applyCollaboratorRemoved(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.CollaboratorRemoved) error {
-	if err := execOne(ctx, tx, `DELETE FROM collaborations WHERE repo_id = `+repoID+` AND user_id = `+userID,
-		key(p.Repo), key(p.User)); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM repo_invitations WHERE repo_id = `+repoID+` AND inviter_id = `+userID,
-		key(p.Repo), key(p.User)); err != nil {
-		return fmt.Errorf("%w: cancel %s's invitations to %s: %w", statedb.ErrDatabase, p.User, p.Repo, err)
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM stars WHERE repo_id = `+repoID+` AND user_id = `+userID,
-		key(p.Repo), key(p.User)); err != nil {
-		return fmt.Errorf("%w: unstar %s for %s: %w", statedb.ErrDatabase, p.Repo, p.User, err)
-	}
-	return nil
+func applyCollaboratorRemoved(tx statedb.Tx, _ write.Write, p orgdomain.CollaboratorRemoved) {
+	tx.Exec(`DELETE FROM collaborations WHERE repo_id = `+repoID+` AND user_id = `+userID,
+		key(p.Repo), key(p.User))
+	tx.ExecAll(`DELETE FROM repo_invitations WHERE repo_id = `+repoID+` AND inviter_id = `+userID,
+		key(p.Repo), key(p.User))
+	tx.ExecAll(`DELETE FROM stars WHERE repo_id = `+repoID+` AND user_id = `+userID,
+		key(p.Repo), key(p.User))
 }
 
 // RecordPush is what a push does to a repository's own row: it is no longer
@@ -275,14 +218,14 @@ func applyCollaboratorRemoved(ctx context.Context, tx statedb.Tx, _ write.Write,
 // from the apply of commits_pushed (and of a merge, which moves a branch), so
 // the rule stays beside the schema (docs/state.md#deleting-a-repository). Whether a push also bumps updated_at is open
 // (question 4 in docs/domain.md) and would be a bump rule.
-func RecordPush(ctx context.Context, tx statedb.Tx, repoID int64, at time.Time) error {
-	return execOne(ctx, tx, `UPDATE repos SET is_empty = 0, pushed_at = ? WHERE id = ?`, statedb.FormatTime(at), repoID)
+func RecordPush(tx statedb.Tx, repoID int64, at time.Time) {
+	tx.Exec(`UPDATE repos SET is_empty = 0, pushed_at = ? WHERE id = ?`, statedb.FormatTime(at), repoID)
 }
 
 // RecordBranchDeleted is what deleting a branch does to a repository's own
 // row: GitHub's pushed_at moves to it, as for a push (captured 2026-12-02:
 // branches deleted through the git refs API, read by pr-orders). The pull
 // request module calls it from the apply of head_ref_deleted.
-func RecordBranchDeleted(ctx context.Context, tx statedb.Tx, repoID int64, at time.Time) error {
-	return execOne(ctx, tx, `UPDATE repos SET pushed_at = ? WHERE id = ?`, statedb.FormatTime(at), repoID)
+func RecordBranchDeleted(tx statedb.Tx, repoID int64, at time.Time) {
+	tx.Exec(`UPDATE repos SET pushed_at = ? WHERE id = ?`, statedb.FormatTime(at), repoID)
 }

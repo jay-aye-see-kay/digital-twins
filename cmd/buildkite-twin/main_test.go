@@ -127,7 +127,7 @@ func TestTheExampleWorldEnds(t *testing.T) {
 }
 
 // TestAWaitEndsAsTheTwinStops, and doesn't hold it for the five seconds that a request has.
-func TestAWaitEndsAsTheTwinStops(t *testing.T) { //nolint:funlen // one story
+func TestAWaitEndsAsTheTwinStops(t *testing.T) {
 	t.Parallel()
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()

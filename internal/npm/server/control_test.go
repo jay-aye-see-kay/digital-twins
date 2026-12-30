@@ -52,7 +52,7 @@ func TestControlPlane(t *testing.T) {
 
 // TestWorldByRequest: users, organisations and tokens are made or changed, by what is given
 // alone, and all of it or none; and downloads add up.
-func TestWorldByRequest(t *testing.T) { //nolint:funlen // one story
+func TestWorldByRequest(t *testing.T) {
 	t.Parallel()
 	clk, err := clock.NewStep(newYear(), time.Second)
 	if err != nil {

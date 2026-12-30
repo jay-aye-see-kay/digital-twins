@@ -44,11 +44,11 @@ func (rr repositoryResolver) Parent(ctx context.Context, obj *model.Repository) 
 		return nil, fail(err, fmt.Sprintf("Could not resolve to a Repository with the database id of %d.", *obj.DatabaseID))
 	}
 	if repo.ParentID == nil {
-		return nil, nil //nolint:nilnil // not a fork: null
+		return nil, nil
 	}
 	parent, err := rr.r.reader.RepoByID(ctx, v, *repo.ParentID)
 	if errors.Is(err, orgdb.ErrNotFound) {
-		return nil, nil //nolint:nilnil // a source the viewer can't see
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fail(err, fmt.Sprintf("Could not resolve to a Repository with the database id of %d.", *repo.ParentID))

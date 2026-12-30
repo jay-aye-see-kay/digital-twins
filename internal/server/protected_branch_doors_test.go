@@ -181,7 +181,7 @@ type door struct {
 
 // all are the doors, for someone an update answers with these words ("" for
 // one they may make) and a forced one with those.
-func (d *doors) all(update, force string) []door { //nolint:funlen // a table, a row per door
+func (d *doors) all(update, force string) []door {
 	var gone string // the blob of a file to delete
 	return []door{
 		{"update-ref", heldAs("422", "", update), func() func() string {

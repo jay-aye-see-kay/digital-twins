@@ -16,8 +16,7 @@ import (
 func actionsPermissionsFeature() feature {
 	const noBump = "whether Actions is on is a setting of Actions', which no read of the repository or the organisation shows (believed)"
 	return feature{
-		Name: "actions permissions",
-		Tables: []string{
+		tables: []string{
 			// A repository where somebody turned Actions off: no row where it is on.
 			`CREATE TABLE repo_actions_off (
 			repo_id INTEGER PRIMARY KEY REFERENCES repos (id) ON DELETE CASCADE
@@ -34,23 +33,18 @@ func actionsPermissionsFeature() feature {
 			PRIMARY KEY (org_id, repo_id)
 		) STRICT, WITHOUT ROWID`,
 		},
-		Writes: map[write.Type]statedb.Change{
-			orgdomain.TypeActionsPermissionsSet: statedb.Checked(checkActionsPermissionsSet, applyActionsPermissionsSet),
-			orgdomain.TypeActionsRepositoryEnabled: statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsRepositoryEnabled) error {
+		writes: []change{
+			{statedb.Checked(checkActionsPermissionsSet, applyActionsPermissionsSet), none(noBump)},
+			{statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsRepositoryEnabled) error {
 				return checkActionsRepo(db, w, p.Org, p.Repo, true)
-			}, func(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.ActionsRepositoryEnabled) error {
-				return execOne(ctx, tx, `INSERT INTO org_actions_repos (org_id, repo_id) SELECT `+orgIDOf+`, id FROM repos WHERE full_name_key = ?`, key(p.Org), key(p.Repo))
-			}),
-			orgdomain.TypeActionsRepositoryDisabled: statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsRepositoryDisabled) error {
+			}, func(tx statedb.Tx, _ write.Write, p orgdomain.ActionsRepositoryEnabled) {
+				tx.Exec(`INSERT INTO org_actions_repos (org_id, repo_id) SELECT `+orgIDOf+`, id FROM repos WHERE full_name_key = ?`, key(p.Org), key(p.Repo))
+			}), none(noBump)},
+			{statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsRepositoryDisabled) error {
 				return checkActionsRepo(db, w, p.Org, p.Repo, false)
-			}, func(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.ActionsRepositoryDisabled) error {
-				return execOne(ctx, tx, `DELETE FROM org_actions_repos WHERE org_id = `+orgIDOf+` AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, key(p.Org), key(p.Repo))
-			}),
-		},
-		Bumps: map[write.Type]rule{
-			orgdomain.TypeActionsPermissionsSet:     none(noBump),
-			orgdomain.TypeActionsRepositoryEnabled:  none(noBump),
-			orgdomain.TypeActionsRepositoryDisabled: none(noBump),
+			}, func(tx statedb.Tx, _ write.Write, p orgdomain.ActionsRepositoryDisabled) {
+				tx.Exec(`DELETE FROM org_actions_repos WHERE org_id = `+orgIDOf+` AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, key(p.Org), key(p.Repo))
+			}), none(noBump)},
 		},
 	}
 }
@@ -114,32 +108,26 @@ func checkActionsRepo(db statedb.DB, w write.Write, org, repo string, add bool) 
 	return nil
 }
 
-func applyActionsPermissionsSet(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.ActionsPermissionsSet) error {
+func applyActionsPermissionsSet(tx statedb.Tx, _ write.Write, p orgdomain.ActionsPermissionsSet) {
 	if p.Repo != "" {
 		q := `INSERT INTO repo_actions_off (repo_id) SELECT id FROM repos WHERE full_name_key = ? ON CONFLICT DO NOTHING`
 		if *p.Enabled {
 			q = `DELETE FROM repo_actions_off WHERE repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`
 		}
-		return exec(ctx, tx, q, key(p.Repo))
+		tx.ExecAll(q, key(p.Repo))
+		return
 	}
 	if p.EnabledRepositories != "" {
-		if err := execOne(ctx, tx, `INSERT INTO org_actions_policy (org_id, enabled_repositories) VALUES (`+orgIDOf+`, ?2)
-			ON CONFLICT (org_id) DO UPDATE SET enabled_repositories = ?2`, key(p.Org), p.EnabledRepositories); err != nil {
-			return err
-		}
+		tx.Exec(`INSERT INTO org_actions_policy (org_id, enabled_repositories) VALUES (`+orgIDOf+`, ?2)
+			ON CONFLICT (org_id) DO UPDATE SET enabled_repositories = ?2`, key(p.Org), p.EnabledRepositories)
 	}
 	if p.SelectedRepositories == nil {
-		return nil
+		return
 	}
-	if err := exec(ctx, tx, `DELETE FROM org_actions_repos WHERE org_id = `+orgIDOf, key(p.Org)); err != nil {
-		return err
-	}
+	tx.ExecAll(`DELETE FROM org_actions_repos WHERE org_id = `+orgIDOf, key(p.Org))
 	for _, name := range p.SelectedRepositories {
-		if err := exec(ctx, tx, `INSERT INTO org_actions_repos (org_id, repo_id) SELECT `+orgIDOf+`, id FROM repos WHERE full_name_key = ? ON CONFLICT DO NOTHING`, key(p.Org), key(name)); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT INTO org_actions_repos (org_id, repo_id) SELECT `+orgIDOf+`, id FROM repos WHERE full_name_key = ? ON CONFLICT DO NOTHING`, key(p.Org), key(name))
 	}
-	return nil
 }
 
 // ActionsPermissions is whether Actions is on in a repository: Enabled, which is its own
@@ -164,7 +152,7 @@ func actionsPermissionsOf(ctx context.Context, db statedb.ReadDB, repo int64) (A
 			OR COALESCE(p.enabled_repositories, 'all') = 'selected' AND NOT EXISTS (SELECT 1 FROM org_actions_repos s WHERE s.org_id = p.org_id AND s.repo_id = r.id)
 		FROM repos r LEFT JOIN org_actions_policy p ON p.org_id = r.owner_id WHERE r.id = ?`, repo).Scan(&off, &held)
 	if err != nil {
-		return ActionsPermissions{}, fmt.Errorf("read actions permissions: %w", notFoundErr(err))
+		return ActionsPermissions{}, fmt.Errorf("read actions permissions: %w: %w", statedb.ErrDatabase, err)
 	}
 	return ActionsPermissions{Enabled: !off && !held, Held: held}, nil
 }
@@ -185,7 +173,7 @@ func policyOf(ctx context.Context, db statedb.ReadDB, org int64) (string, error)
 	case err == nil, errors.Is(err, sql.ErrNoRows):
 		return policy, nil
 	default:
-		return "", fmt.Errorf("read actions policy: %w", queryErr(err))
+		return "", fmt.Errorf("read actions policy: %w: %w", statedb.ErrDatabase, err)
 	}
 }
 
@@ -196,10 +184,7 @@ func (r *Reader) OrgActionsRepos(ctx context.Context, org int64) ([]int64, error
 	if err != nil {
 		return nil, fmt.Errorf("read actions repositories: %w", err)
 	}
-	ids, err := queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, scanErr(rows.Scan(&id))
-	}, `SELECT repo_id FROM org_actions_repos WHERE org_id = ? ORDER BY repo_id`, org)
+	ids, err := queryAll(ctx, db, statedb.Column[int64], `SELECT repo_id FROM org_actions_repos WHERE org_id = ? ORDER BY repo_id`, org)
 	if err != nil {
 		return nil, fmt.Errorf("read actions repositories: %w", err)
 	}

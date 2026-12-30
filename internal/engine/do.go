@@ -134,9 +134,9 @@ func (s *Shell) timeOf(tx statedb.Tx, d write.Draft, sameSecond bool) (time.Time
 func (s *Shell) write(tx statedb.Tx, at time.Time, d write.Draft) (write.Write, error) {
 	w := s.numbered(at, d)
 	if err := w.Valid(); err != nil {
-		return w, err //nolint:wrapcheck // it says what it is
+		return w, err
 	}
-	return w, s.state.Do(tx, w, s.beside) //nolint:wrapcheck // as above
+	return w, s.state.Do(tx, w, s.beside)
 }
 
 func (s *Shell) numbered(at time.Time, d write.Draft) write.Write {

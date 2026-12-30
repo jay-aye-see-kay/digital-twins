@@ -21,99 +21,68 @@ import (
 // opens it again (card 194).
 
 // runCodeOwners is the code_owners system.
-func runCodeOwners(ctx context.Context, tx statedb.Tx, w write.Write) error {
-	pulls, err := pullsAskingOwners(ctx, tx, w)
-	if err != nil {
-		return err
-	}
-	asker := ownerAsker{ctx: ctx, tx: tx, write: w}
+func runCodeOwners(tx statedb.Tx, w write.Write) {
+	pulls := pullsAskingOwners(tx, w)
+	asker := ownerAsker{tx: tx, write: w}
 	for _, pull := range pulls {
-		if err := asker.ask(pull); err != nil { //nolint:contextcheck,nolintlint // contextcheck reads it here: the DB has the context
-			return err
-		}
+		asker.ask(pull)
 	}
-	return nil
 }
 
 // pullsAskingOwners are the pull requests, by their numbers, whose owners the
 // write may ask: open ones that aren't drafts, opened, marked ready, given a new
 // base, opened again, or whose head the write moved.
-func pullsAskingOwners(ctx context.Context, tx statedb.Tx, w write.Write) ([]int64, error) {
+func pullsAskingOwners(tx statedb.Tx, w write.Write) []int64 {
 	const open = `SELECT id FROM pulls WHERE NOT is_draft AND ` + pullIsOpen + ` AND `
-	named := func(repo string, number int) ([]int64, error) {
-		id := w.Seq // a new pull request's
-		if number != 0 {
-			var err error
-			if id, err = pullIDOf(ctx, tx, repo, number); err != nil {
-				return nil, err
-			}
-		}
-		return queryAll(ctx, tx, scanOne[int64], open+`id = ?`, id)
-	}
+	named := func(id int64) []int64 { return statedb.All(tx.DB, statedb.Column[int64], open+`id = ?`, id) }
 	var repo, branch string
 	switch p := w.Payload.(type) {
 	case prdomain.PROpened:
-		return named(p.Repo, 0)
+		return named(w.Seq)
 	case prdomain.PRReadyForReview:
-		return named(p.Repo, p.Number)
+		return named(pullIDOf(tx, p.Repo, p.Number))
 	case prdomain.PRReopened:
-		return named(p.Repo, p.Number)
+		return named(pullIDOf(tx, p.Repo, p.Number))
 	case prdomain.PREdited:
 		if p.Base == nil {
-			return nil, nil
+			return nil
 		}
-		return named(p.Repo, p.Number)
+		return named(pullIDOf(tx, p.Repo, p.Number))
 	case prdomain.MergeGroupMerged:
 		repo, branch = p.Repo, p.Branch
 	case prdomain.PRMerged: // its base may be another's head
-		var err error
 		repo = p.Repo
-		if branch, err = one[string](ctx, tx, `SELECT base_branch FROM pulls WHERE number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, p.Number, key(p.Repo)); err != nil {
-			return nil, err
-		}
+		branch = statedb.One[string](tx.DB, `SELECT base_branch FROM pulls WHERE number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, p.Number, key(p.Repo))
 	default:
 		var ok bool
 		if repo, branch, ok = prdomain.MovedBranchOf(p); !ok {
-			return nil, nil
+			return nil
 		}
 	}
-	id, err := repoIDOf(ctx, tx, repo)
-	if err != nil {
-		return nil, err
-	}
-	return queryAll(ctx, tx, scanOne[int64], open+`head_repo_id = ? AND head_branch = ? AND NOT head_deleted ORDER BY repo_id, number`, id, branch)
+	id := repoIDOf(tx, repo)
+	return statedb.All(tx.DB, statedb.Column[int64], open+`head_repo_id = ? AND head_branch = ? AND NOT head_deleted ORDER BY repo_id, number`, id, branch)
 }
 
 // ownerAsker asks the owners one write brings in, of every pull request it
 // does. requests is how many it has made: they are the write's children, in
 // order.
 type ownerAsker struct {
-	ctx      context.Context //nolint:containedctx // lives for one write
 	tx       statedb.Tx
 	write    write.Write
 	requests int
 	w        *eventWriter
 }
 
-func (a *ownerAsker) ask(pull int64) error {
-	pr, err := mergingPullBy(a.tx, `p.id = ?`, pull)
-	if err != nil {
-		return err
+func (a *ownerAsker) ask(pull int64) {
+	pr := mergingPullBy(a.tx, `p.id = ?`, pull)
+	owners := ownersToAsk(a.tx, pr)
+	if len(owners) == 0 {
+		return
 	}
-	owners, err := ownersToAsk(a.tx, pr)
-	if err != nil || len(owners) == 0 {
-		return err
-	}
-	issue, err := one[int64](a.ctx, a.tx, `SELECT id FROM issues WHERE pull_id = ?`, pull)
-	if err != nil {
-		return err
-	}
+	issue := statedb.One[int64](a.tx.DB, `SELECT id FROM issues WHERE pull_id = ?`, pull)
 	if a.w == nil { // their writes follow those the cause wrote itself
-		n, err := one[int](a.ctx, a.tx, `SELECT count(*) FROM issue_events WHERE seq = ?`, a.write.Seq)
-		if err != nil {
-			return err
-		}
-		a.w = &eventWriter{ctx: a.ctx, tx: a.tx, write: a.write, n: n}
+		n := statedb.One[int](a.tx.DB, `SELECT count(*) FROM issue_events WHERE seq = ?`, a.write.Seq)
+		a.w = &eventWriter{tx: a.tx, write: a.write, n: n}
 	}
 	for _, o := range owners {
 		row := issueEventRow{issueID: issue, kind: evReviewRequested}
@@ -123,36 +92,20 @@ func (a *ownerAsker) ask(pull int64) error {
 			insert = `INSERT INTO pull_team_review_requests (pull_id, team_id, id, as_code_owner) VALUES (?, ?, ?, 1)`
 		} else {
 			row.user = o.ID
-			if err := subscribeIssue(a.ctx, a.tx, issue, o.ID, a.write); err != nil {
-				return err
-			}
+			subscribeIssue(a.tx, issue, o.ID, a.write)
 		}
 		a.requests++
-		if err := execOne(a.ctx, a.tx, insert, pull, o.ID, ids.Child(a.write.Seq, a.requests)); err != nil {
-			return err
-		}
-		if err := exec(a.ctx, a.tx, `INSERT INTO pull_owners_asked (pull_id, owner_id, team) VALUES (?, ?, ?)`, pull, o.ID, b2i(o.Team)); err != nil {
-			return err
-		}
-		if err := a.w.add(row); err != nil {
-			return err
-		}
+		a.tx.Exec(insert, pull, o.ID, ids.Child(a.write.Seq, a.requests))
+		a.tx.ExecAll(`INSERT INTO pull_owners_asked (pull_id, owner_id, team) VALUES (?, ?, ?)`, pull, o.ID, b2i(o.Team))
+		a.w.add(row)
 	}
-	return nil
 }
 
 // ownersToAsk are the owners that a pull request asks as it is now. Its check, or that of what
 // moved its head, has refused whatever of this isn't known.
-func ownersToAsk(tx statedb.Tx, pr mergingPull) ([]prdomain.CodeOwner, error) {
-	paths, err := changedPaths(tx.Context(), tx, pr.id)
-	if err != nil {
-		return nil, err
-	}
-	ask, err := ownersOf(tx.DB, pr, paths)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", statedb.ErrFault, err)
-	}
-	return ask, nil
+func ownersToAsk(tx statedb.Tx, pr mergingPull) []prdomain.CodeOwner {
+	paths := statedb.Must(changedPaths(tx.Context(), tx, pr.id))
+	return statedb.Must(ownersOf(tx.DB, pr, paths))
 }
 
 // ownersOf are the owners whom a pull request that changes these paths asks to review it, by the
@@ -179,13 +132,8 @@ func ownersOf(db statedb.DB, pr mergingPull, paths []string) ([]prdomain.CodeOwn
 // changedPaths are the paths whose owners a pull request's files have, a renamed
 // file's old one among them (prdomain.ChangedPaths).
 func changedPaths(ctx context.Context, q statedb.Querier, pull int64) ([]string, error) {
-	return queryAll(ctx, q, scanOne[string], `SELECT path FROM pull_files WHERE pull_id = ?1
+	return queryAll(ctx, q, statedb.Column[string], `SELECT path FROM pull_files WHERE pull_id = ?1
 		UNION SELECT previous_path FROM pull_files WHERE pull_id = ?1 AND previous_path <> ''`, pull)
-}
-
-func scanOne[T any](r *sql.Rows) (T, error) {
-	var v T
-	return v, scanErr(r.Scan(&v))
 }
 
 // codeOwnersOf reads the CODEOWNERS file at the tip of a branch: nil where it
@@ -195,7 +143,7 @@ func codeOwnersOf(ctx context.Context, q statedb.Querier, repo int64, branch str
 	places := codeowners.Paths()
 	files, err := queryAll(ctx, q, func(r *sql.Rows) ([3]string, error) {
 		var f [3]string
-		return f, scanErr(r.Scan(&f[0], &f[1], &f[2]))
+		return f, r.Scan(&f[0], &f[1], &f[2])
 	}, `SELECT f.path, b.content, f.mode FROM git_branches g JOIN git_files f ON f.repo_id = g.repo_id AND f.sha = g.tip_sha
 		JOIN git_blobs b ON b.sha = f.blob_sha
 		WHERE g.repo_id = ? AND g.name = ? AND f.path IN (?, ?, ?)`, repo, branch, places[0], places[1], places[2])
@@ -219,7 +167,7 @@ func codeOwnersOf(ctx context.Context, q statedb.Querier, repo int64, branch str
 func ownedRepo(ctx context.Context, q statedb.Querier, repo int64) (orgdomain.RepoInfo, error) {
 	rows, err := queryAll(ctx, q, func(r *sql.Rows) (orgdomain.RepoInfo, error) {
 		info := orgdomain.RepoInfo{ID: repo}
-		return info, scanErr(r.Scan(&info.FullName, &info.Private, &info.OwnerIsOrg, &info.Plan))
+		return info, r.Scan(&info.FullName, &info.Private, &info.OwnerIsOrg, &info.Plan)
 	}, `SELECT a.login || '/' || r.name, r.visibility = 'private', o.actor_id IS NOT NULL, COALESCE(o.plan_name, '')
 		FROM repos r JOIN actors a ON a.id = r.owner_id LEFT JOIN orgs o ON o.actor_id = r.owner_id WHERE r.id = ?`, repo)
 	if err != nil {
@@ -252,7 +200,7 @@ func (d ownerDirectory) OwnerByEmail(email string) (orgdomain.OwnerUser, bool, e
 func (d ownerDirectory) user(where, arg string) (orgdomain.OwnerUser, bool, error) {
 	return first(queryAll(d.ctx, d.q, func(r *sql.Rows) (orgdomain.OwnerUser, error) {
 		var u orgdomain.OwnerUser
-		return u, scanErr(r.Scan(&u.ID, &u.Login, &u.Permission))
+		return u, r.Scan(&u.ID, &u.Login, &u.Permission)
 	}, `SELECT a.id, a.login, COALESCE(rp.permission, 'none') FROM actors a
 		LEFT JOIN repo_permissions rp ON rp.actor_id = a.id AND rp.repo_id = ?1
 		WHERE a.kind = 'User' AND `+where+` ORDER BY a.id LIMIT 1`, d.repo, arg))
@@ -262,7 +210,7 @@ func (d ownerDirectory) user(where, arg string) (orgdomain.OwnerUser, bool, erro
 func (d ownerDirectory) OwnerTeam(org, slug string) (orgdomain.OwnerTeam, bool, error) {
 	t, ok, err := first(queryAll(d.ctx, d.q, func(r *sql.Rows) (orgdomain.OwnerTeam, error) {
 		var t orgdomain.OwnerTeam
-		return t, scanErr(r.Scan(&t.ID, &t.Slug, &t.Privacy, &t.Assigns))
+		return t, r.Scan(&t.ID, &t.Slug, &t.Privacy, &t.Assigns)
 	}, `SELECT t.id, t.slug, t.privacy, t.review_enabled FROM teams t
 		JOIN actors a ON a.id = t.org_id JOIN repos r ON r.owner_id = t.org_id
 		WHERE r.id = ? AND a.login_key = ? AND t.slug_key = ?`, d.repo, key(org), key(slug)))
@@ -275,7 +223,7 @@ func (d ownerDirectory) OwnerTeam(org, slug string) (orgdomain.OwnerTeam, bool, 
 
 // teamRole is the most that a team, or one above it, was given on a repository.
 func teamRole(ctx context.Context, q statedb.Querier, team, repo int64) (orgdomain.Permission, error) {
-	grants, err := queryAll(ctx, q, scanOne[orgdomain.Permission], `WITH RECURSIVE up (id, parent_id) AS (
+	grants, err := queryAll(ctx, q, statedb.Column[orgdomain.Permission], `WITH RECURSIVE up (id, parent_id) AS (
 			SELECT id, parent_id FROM teams WHERE id = ? UNION ALL SELECT t.id, t.parent_id FROM teams t JOIN up ON t.id = up.parent_id)
 		SELECT tr.permission FROM team_repos tr JOIN up ON up.id = tr.team_id WHERE tr.repo_id = ?`, team, repo)
 	most := orgdomain.None
@@ -309,7 +257,7 @@ func (r *Reader) OwnersAsked(ctx context.Context, seq int64) (map[int64][]prdoma
 	}
 	rows, err := queryAll(ctx, db, func(r *sql.Rows) (request, error) {
 		var q request
-		return q, scanErr(r.Scan(&q.pull, &q.owner.ID, &q.owner.Name, &q.owner.Team, &q.id))
+		return q, r.Scan(&q.pull, &q.owner.ID, &q.owner.Name, &q.owner.Team, &q.id)
 	}, `SELECT rr.pull_id, a.id, a.login, 0, rr.id AS request FROM pull_review_requests rr JOIN actors a ON a.id = rr.user_id
 			WHERE rr.as_code_owner AND rr.id BETWEEN ?1 AND ?2
 		UNION ALL SELECT rr.pull_id, t.id, t.slug, 1, rr.id FROM pull_team_review_requests rr JOIN teams t ON t.id = rr.team_id

@@ -55,8 +55,8 @@ const (
 // deletes, whatever the write, found in the refs before it and after, and then those
 // of a merge queue's groups. And a repository's own webhook hears of the latest again
 // when it is tested.
-func push() Family {
-	causes := refCauses(func(p write.Payload, was, now prdb.PushState) []Notice {
+func push(known []write.Payload) Family {
+	causes := refCauses(known, func(p write.Payload, was, now prdb.PushState) []Notice {
 		return pushes(p.WriteType(), prdomain.WrittenTogether(p), was, now)
 	}, groupPushes)
 	causes[orgdomain.TypeRepoWebhookTested] = after(func(ctx context.Context, c *Cause, p orgdomain.RepoWebhookTested) error {
@@ -116,9 +116,9 @@ func movedRefs(was, now prdb.PushState) []string {
 
 // refCauses are the writes that can move a ref, each owing what owes says of
 // the refs before it and after, and what groups says of a merge queue's own.
-func refCauses(owes refRule, groups groupRule) map[write.Type]Rule {
+func refCauses(known []write.Payload, owes refRule, groups groupRule) map[write.Type]Rule {
 	causes := map[write.Type]Rule{}
-	for _, p := range append(prdomain.Payloads(), orgdomain.RepoCreated{}, orgdomain.RepoForked{}, orgdomain.RepoGenerated{}) {
+	for _, p := range append(known, orgdomain.RepoCreated{}, orgdomain.RepoForked{}, orgdomain.RepoGenerated{}) {
 		if prdomain.MovesRefs(p) {
 			causes[p.WriteType()] = refsMoved(owes)
 		}

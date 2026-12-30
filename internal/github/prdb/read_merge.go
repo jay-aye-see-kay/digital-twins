@@ -41,7 +41,7 @@ func (r *Reader) MergeRequest(ctx context.Context, v Viewer, p Pull, uuid string
 	}
 	rows, err := queryAll(ctx, e.db, func(rs *sql.Rows) (row, error) {
 		var x row
-		return x, scanErr(rs.Scan(&x.m.UUID, &x.m.Requester, &x.m.Method, &x.m.Action, &x.m.ExpectedHeadSHA, &x.bypass, &x.m.MergeCommitSHA, &x.at))
+		return x, rs.Scan(&x.m.UUID, &x.m.Requester, &x.m.Method, &x.m.Action, &x.m.ExpectedHeadSHA, &x.bypass, &x.m.MergeCommitSHA, &x.at)
 	}, `SELECT m.uuid, a.login, m.method, m.action, m.expected_head_sha, m.bypass_rules, COALESCE(m.merge_commit_sha, ''), m.at
 		FROM merge_requests m JOIN actors a ON a.id = m.requester_id
 		WHERE m.pull_id = ? AND m.uuid = ?`, p.ID, uuid)

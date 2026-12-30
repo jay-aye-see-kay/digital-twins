@@ -188,7 +188,7 @@ func (b *told) check(t *testing.T, r *builddomain.Reader) {
 }
 
 // happens takes a write of the build, whoever made it.
-func (b *told) happens(t *testing.T, w write.Write) { //nolint:funlen // each event in turn
+func (b *told) happens(t *testing.T, w write.Write) {
 	t.Helper()
 	job := func(r builddomain.JobRef) *toldJob { return b.all[*r.Job] }
 	switch p := w.Payload.(type) {
@@ -312,7 +312,7 @@ func about(p write.Payload) builddomain.BuildRef {
 // TestKeptStatesAreTheFunctions: whatever happens to some builds at once, each row has
 // what jobs.Plan.Derive says of that build's own reports, after every write, and so
 // does a twin of its image.
-func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // one story
+func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit // one story
 	t.Parallel()
 	r := rng.New(1)
 	w := story.New(start()).User(ann, "Ann")
@@ -375,8 +375,8 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 		})
 	}
 	do := func(actor string, p write.Payload) error {
-		if err := tw.Exclusive(func() error { _, err := tw.Writer().Write(actor, p); return err }); err != nil { //nolint:wrapcheck // as above
-			return err //nolint:wrapcheck // as above
+		if err := tw.Exclusive(func() error { _, err := tw.Writer().Write(actor, p); return err }); err != nil {
+			return err
 		}
 		return follow()
 	}
@@ -483,10 +483,7 @@ func TestDeletingScansNothing(t *testing.T) {
 			if k[3] == "CASCADE" && !slices.Contains(deleted, k[0]) {
 				deleted = append(deleted, k[0])
 			}
-			led, err := statedb.QueryAll(t.Context(), db, func(r *sql.Rows) (string, error) {
-				var name string
-				return name, r.Scan(&name)
-			}, `SELECT l.name FROM pragma_index_list(?) l JOIN pragma_index_info(l.name) c WHERE c.seqno = 0 AND c.name = ?`, k[0], k[1])
+			led, err := statedb.QueryAll(t.Context(), db, statedb.Column[string], `SELECT l.name FROM pragma_index_list(?) l JOIN pragma_index_info(l.name) c WHERE c.seqno = 0 AND c.name = ?`, k[0], k[1])
 			if err != nil {
 				t.Fatal(err)
 			}

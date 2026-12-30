@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
@@ -218,7 +219,7 @@ func contentsThatGrow() *story.World {
 
 // whoCounts takes write from those who approved a pull request, and gives it back, in each
 // way there is.
-func whoCounts() *story.World { //nolint:funlen // one story
+func whoCounts() *story.World {
 	w, _, pr := askedWorld(prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}})
 	const repo = "acme/api"
 	write, read := orgdomain.Write, orgdomain.Read
@@ -372,10 +373,7 @@ func gitsPushes() *story.World {
 	by := gitmodel.Signature{Name: "Bob", Email: "bob@example.com", When: w.Now()}
 	pushed := func(kb int, parent string) (sha string, objects []prdomain.PushedObject) {
 		blob := gitmodel.NewObject("blob", bytes.Repeat([]byte("x"), kb<<10))
-		id, err := hex.DecodeString(blob.SHA)
-		if err != nil {
-			panic(err)
-		}
+		id := statedb.Must(hex.DecodeString(blob.SHA))
 		tree := gitmodel.NewObject("tree", append([]byte("100644 big.txt\x00"), id...))
 		c := gitmodel.NewObject("commit", gitmodel.CommitObject{Tree: tree.SHA, Parents: []string{parent}, Author: by, Committer: by, Message: "Big\n"}.Encode())
 		return c.SHA, []prdomain.PushedObject{prdomain.NewPushedObject(blob), prdomain.NewPushedObject(tree), prdomain.NewPushedObject(c)}

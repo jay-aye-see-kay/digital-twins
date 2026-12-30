@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -37,17 +38,18 @@ type After func(ctx context.Context) error
 // (docs/webhooks.md#events: the twin's choice, one GitHub allows). To add an
 // event, add its file and its line.
 func families() []Family {
+	known := prdb.Module().Payloads() // for the families of what any write of that domain may do
 	return []Family{
 		installation(),
 		installationRepositories(),
 		ping(),
-		push(),
-		pullRequest(),
-		mergeGroup(),
-		pullRequestReview(),
+		push(known),
+		pullRequest(known),
+		mergeGroup(known),
+		pullRequestReview(known),
 		pullRequestReviewComment(),
 		pullRequestReviewThread(),
-		issues(),
+		issues(known),
 		subIssues(),
 		issueDependencies(),
 		issueComment(),
@@ -58,7 +60,7 @@ func families() []Family {
 		repositoryDispatch(),
 		workflowJob(),
 		checkRun(),
-		checkSuite(),
+		checkSuite(known),
 		workflowRun(), // after its jobs, and their check runs
 		status(),
 		deployment(),
@@ -71,8 +73,8 @@ func families() []Family {
 		repository(),
 		public(),
 		fork(),
-		create(),
-		deletion(),
+		create(known),
+		deletion(known),
 		release(), // after the push and the create of the tag it made
 		star(),
 		watch(),

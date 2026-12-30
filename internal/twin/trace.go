@@ -47,7 +47,7 @@ func (t *Twin) Verify(ctx context.Context, tr *readtrace.Trace, seen *readtrace.
 	err := t.Exclusive(func() error {
 		var err error
 		miss, err = tr.Verify(verifier{t: t, ctx: ctx, seen: seen})
-		return err //nolint:wrapcheck // wrapped below
+		return err
 	})
 	if err != nil {
 		return "", fmt.Errorf("verify trace: %w", err)
@@ -64,7 +64,7 @@ type verifier struct {
 }
 
 func (v verifier) Rows(query string, args []any) ([]readtrace.Row, error) {
-	return v.seen.Rows(query, args, func() ([]readtrace.Row, error) { //nolint:wrapcheck // the state's own error
+	return v.seen.Rows(query, args, func() ([]readtrace.Row, error) {
 		return v.t.state.Rows(v.ctx, query, args)
 	})
 }
@@ -72,7 +72,7 @@ func (v verifier) Rows(query string, args []any) ([]readtrace.Row, error) {
 func (v verifier) Now() time.Time { return v.t.held.Clock().Now() }
 
 func (v verifier) Covers(b readtrace.Budget) (bool, error) {
-	return v.t.limits().Covers(ratelimit.Subject{Kind: ratelimit.Kind(b.Kind), Key: b.Key}, ratelimit.Resource(b.Resource), b.Cost) //nolint:wrapcheck // it says what it is
+	return v.t.limits().Covers(ratelimit.Subject{Kind: ratelimit.Kind(b.Kind), Key: b.Key}, ratelimit.Resource(b.Resource), b.Cost)
 }
 
 // limits are the budgets at the clock's now, which nothing records.
@@ -94,7 +94,7 @@ func (l Limits) subject(s ratelimit.Subject, r ratelimit.Resource, cost int) rea
 func (l Limits) Covers(s ratelimit.Subject, r ratelimit.Resource, cost int) (bool, error) {
 	ok, err := l.t.limits().Covers(s, r, cost)
 	if err != nil {
-		return false, err //nolint:wrapcheck // it says what it is
+		return false, err
 	}
 	if tr := l.t.held.Trace(); tr != nil {
 		if ok {
@@ -120,20 +120,20 @@ func (l Limits) Spend(s ratelimit.Subject, r ratelimit.Resource, cost int) (rate
 			tr.Covers(l.subject(s, r, cost))
 		}
 	}
-	return b, err //nolint:wrapcheck // the limiter's own answer, as budget wraps it
+	return b, err
 }
 
 // Budget is s's budget of r now. Its numbers depend on every request
 // served, so a request that reads them can't be verified.
 func (l Limits) Budget(s ratelimit.Subject, r ratelimit.Resource) (ratelimit.Budget, error) {
 	l.Reported()
-	return l.t.limits().Budget(s, r) //nolint:wrapcheck // as Spend
+	return l.t.limits().Budget(s, r)
 }
 
 // Overview is every budget s has, for GET /rate_limit: as Budget.
 func (l Limits) Overview(s ratelimit.Subject) ([]ratelimit.Budget, error) {
 	l.Reported()
-	return l.t.limits().Overview(s) //nolint:wrapcheck // as Spend
+	return l.t.limits().Overview(s)
 }
 
 // Limit is a kind of caller's limit for a resource: configuration, the same
@@ -164,7 +164,7 @@ func (d Draws) From(stream string, fn func(from *rng.Source)) error {
 	if tr := d.t.held.Trace(); tr != nil {
 		tr.Incomplete("the response is a random draw")
 	}
-	return d.t.held.Draw(stream, fn) //nolint:wrapcheck // it says what it is
+	return d.t.held.Draw(stream, fn)
 }
 
 // api is the stream of the API's own random answers.

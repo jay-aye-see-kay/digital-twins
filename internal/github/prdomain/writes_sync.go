@@ -12,8 +12,6 @@ import (
 // docs/domain-git.md#syncing-a-fork).
 const TypeForkSynced write.Type = "fork_synced"
 
-func syncPayloads() []write.Payload { return []write.Payload{ForkSynced{}} }
-
 // Sync refusals, each beside package write's sentinel that classifies it. One
 // already up to date is ErrNothingToMerge, and one that conflicts
 // ErrBranchConflict.

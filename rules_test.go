@@ -130,7 +130,7 @@ func TestChildren(t *testing.T) {
 		if !strings.HasSuffix(path, ".go") {
 			return nil
 		}
-		src, err := os.ReadFile(path) //nolint:gosec // G304: this repository's own code
+		src, err := os.ReadFile(path)
 		if err != nil {
 			return err //nolint:wrapcheck // told below
 		}

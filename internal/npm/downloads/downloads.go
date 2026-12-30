@@ -84,7 +84,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.origin.Run(w, r, func(r *http.Request) (answer, error) {
 		asked, err := h.twin.DownloadsAsked()
 		if err != nil {
-			return nil, err //nolint:wrapcheck // it says what it is
+			return nil, err
 		}
 		header, now := everywhere(asked), h.twin.Clock().Now()
 		m, ok := h.routes.Match(r.Method, r.URL.EscapedPath())
@@ -94,7 +94,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		delay, err := h.twin.Counts().Delay(r.Context())
 		if err != nil {
-			return nil, err //nolint:wrapcheck // it says what it is
+			return nil, err
 		}
 		a, err := serve(request{r.Context(), m, momentOf(now, delay)})
 		if err != nil {
@@ -262,7 +262,7 @@ func (h *Handler) of(r request, name string, s span) (*counts, error) {
 		}
 	}
 	if err != nil {
-		return out, err //nolint:wrapcheck // it says what it is
+		return out, err
 	}
 	out.each = append(out.each, make([]int64, s.days()-len(out.each))...)
 	return out, nil
@@ -311,7 +311,7 @@ func (h *Handler) answer(r request, downloads func([]byte, *counts) []byte, firs
 		if one.name != "" {
 			name, err := npmdoc.Encode(one.name)
 			if err != nil {
-				return nil, err //nolint:wrapcheck // it says what it is
+				return nil, err
 			}
 			about = append(append(about, `,"package":`...), name...)
 		}
@@ -330,7 +330,7 @@ func bulk(several []*counts, downloads func([]byte, *counts) []byte) ([]byte, er
 	for i, c := range several {
 		name, err := npmdoc.Encode(c.name)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // it says what it is
+			return nil, err
 		}
 		if i > 0 {
 			b = append(b, ',')
@@ -358,10 +358,10 @@ func (h *Handler) byVersion(r request) (answer, error) {
 	switch s, ok := r.kept(s); {
 	case errors.Is(err, pkgdomain.ErrNotFound):
 	case err != nil:
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	case ok:
 		if of, err = h.twin.Counts().Versions(r, p.ID, s.from, s.to); err != nil {
-			return nil, err //nolint:wrapcheck // likewise
+			return nil, err
 		}
 	}
 	return says(http.StatusOK, func() ([]byte, error) {

@@ -18,38 +18,26 @@ import (
 
 // Module returns the module, after orgdomain's.
 func Module() statedb.Module {
-	all := []payload{
-		ClusterCreated{}, ClusterUpdated{}, QueueCreated{}, QueueDispatchPaused{}, QueueDispatchResumed{},
-		PipelineCreated{}, PipelineUpdated{}, PipelineArchived{}, PipelineUnarchived{}, PipelineDeleted{},
-	}
-	m := statedb.Module{
+	return statedb.Module{
 		Name:   "pipelines",
 		Schema: schema(),
+		// Each is for an administrator of its organisation.
 		Check: func(db statedb.DB, w write.Write) error {
-			p := w.Payload.(payload) //nolint:forcetypeassert // it is one of Payloads
-			if err := orgdomain.RequireAdministrator(db, w, p.organization()); err != nil {
-				return err //nolint:wrapcheck // it says what it is
-			}
-			return p.check(db)
+			return orgdomain.RequireAdministrator(db, w, w.Payload.(interface{ organization() string }).organization()) //nolint:forcetypeassert // each of them has one
 		},
-		Apply: func(tx statedb.Tx, w write.Write) error {
-			w.Payload.(payload).apply(tx, w) //nolint:forcetypeassert // as above
-			return nil
+		Writes: []statedb.Change{
+			statedb.Checked(checkClusterCreated, applyClusterCreated),
+			statedb.Checked(checkClusterUpdated, applyClusterUpdated),
+			statedb.Checked(checkQueueCreated, applyQueueCreated),
+			statedb.Checked(checkQueueDispatchPaused, applyQueueDispatchPaused),
+			statedb.Checked(checkQueueDispatchResumed, applyQueueDispatchResumed),
+			statedb.Checked(checkPipelineCreated, applyPipelineCreated),
+			statedb.Checked(checkPipelineUpdated, applyPipelineUpdated),
+			statedb.Checked(checkPipelineArchived, applyPipelineArchived),
+			statedb.Checked(checkPipelineUnarchived, applyPipelineUnarchived),
+			statedb.Checked(checkPipelineDeleted, applyPipelineDeleted),
 		},
 	}
-	for _, p := range all {
-		m.Payloads = append(m.Payloads, p)
-	}
-	return m
-}
-
-// payload is one of this package: whose administrators may do it, its rules, and what
-// it does.
-type payload interface {
-	write.Payload
-	organization() string
-	check(db statedb.DB) error
-	apply(tx statedb.Tx, w write.Write)
 }
 
 // schema has the tables. The columns that end in _key are the ones before them in lower

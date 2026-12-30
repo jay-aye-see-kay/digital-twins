@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
@@ -13,15 +12,10 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// ErrPayload means a write's payload isn't the type registered for its
-// type, a mistake of ours.
-var ErrPayload = errors.New("unexpected payload type")
-
 // Module returns the fault rules' module.
 func Module() statedb.Module {
 	return statedb.Module{
-		Name:     "faults",
-		Payloads: []write.Payload{FaultScripted{}, FaultsCleared{}},
+		Name: "faults",
 		// A rule is one value, kept as its JSON: nothing queries inside it.
 		Schema: []string{`CREATE TABLE fault_rules (
 			id INTEGER PRIMARY KEY,
@@ -32,32 +26,24 @@ func Module() statedb.Module {
 			matched INTEGER NOT NULL,
 			fired INTEGER NOT NULL
 		) STRICT`},
-		Check: func(_ statedb.DB, w write.Write) error { return Check(w) },
-		Apply: apply,
+		Check: func(_ statedb.DB, w write.Write) error {
+			if w.Actor != write.HarnessActor {
+				return fmt.Errorf("%w: only the harness (%q) scripts faults, not %q", write.ErrNotAllowed, write.HarnessActor, w.Actor)
+			}
+			return nil
+		},
+		Writes: []statedb.Change{
+			statedb.Checked(func(_ statedb.DB, _ write.Write, p FaultScripted) error { return p.Validate() }, applyScripted),
+			statedb.Checked(nil, func(tx statedb.Tx, w write.Write, _ FaultsCleared) {
+				tx.ExecAll(`DELETE FROM fault_rules WHERE id < ?`, w.Seq)
+			}),
+		},
 	}
 }
 
-func apply(tx statedb.Tx, w write.Write) error {
-	ctx := tx.Context()
-	switch p := w.Payload.(type) {
-	case FaultScripted:
-		raw, err := json.Marshal(p.Rule)
-		if err != nil {
-			return fmt.Errorf("%w: encode rule: %w", statedb.ErrFault, err)
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO fault_rules (id, scripted_at, rule) VALUES (?, ?, ?)`,
-			w.Seq, statedb.FormatTime(w.At), string(raw))
-		if err != nil {
-			return fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-		}
-	case FaultsCleared:
-		if _, err := tx.ExecContext(ctx, `DELETE FROM fault_rules WHERE id < ?`, w.Seq); err != nil {
-			return fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-		}
-	default:
-		return fmt.Errorf("%w: %T for %s", ErrPayload, w.Payload, w.Type())
-	}
-	return nil
+func applyScripted(tx statedb.Tx, w write.Write, p FaultScripted) {
+	raw := statedb.Must(json.Marshal(p.Rule))
+	tx.Exec(`INSERT INTO fault_rules (id, scripted_at, rule) VALUES (?, ?, ?)`, w.Seq, statedb.FormatTime(w.At), string(raw))
 }
 
 // InForce is a rule in force.

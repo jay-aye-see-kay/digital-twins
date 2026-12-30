@@ -18,7 +18,7 @@ func TestSnapshots(t *testing.T) {
 	commandtest.GoesOn(t, busy)
 }
 
-func busy(t *testing.T) commandtest.Story { //nolint:funlen // one story
+func busy(t *testing.T) commandtest.Story {
 	t.Helper()
 	const (
 		owen   = "Bearer " + world.OwenToken

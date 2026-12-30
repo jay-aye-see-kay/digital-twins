@@ -141,7 +141,7 @@ func (o *Outbox) nextOrIdle() (*taken, idle, error) {
 	until := idle{changed: o.held.Changes()}
 	due, some, err := o.held.NextDue()
 	if err != nil {
-		return nil, idle{}, err //nolint:wrapcheck // it says what failed
+		return nil, idle{}, err
 	}
 	_, owed, err := o.settled()
 	if err != nil {

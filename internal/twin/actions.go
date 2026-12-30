@@ -29,7 +29,7 @@ func (t *Twin) Actions(ctx context.Context) (out Actions, err error) {
 		out.NotStarted, out.Standing = prdb.NotStarted(db), prdb.StandingDismissals(db)
 		return nil
 	})
-	return out, err //nolint:wrapcheck // it says what it is
+	return out, err
 }
 
 // RunnerRules are the endpoints of control.RunnersPath: rules that run GitHub Actions' jobs

@@ -47,7 +47,7 @@ func TestBody(t *testing.T) {
 
 // A configuration leaves pull requests out, and sorts the rest: each under the
 // first category that takes it, and under none if none does.
-func TestConfig(t *testing.T) { //nolint:funlen // one configuration with every option, then the refusals
+func TestConfig(t *testing.T) {
 	t.Parallel()
 	cfg, err := releasenotes.ParseConfig(`# .github/release.yml
 changelog:

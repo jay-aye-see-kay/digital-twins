@@ -68,7 +68,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	allow := fs.String("webhook-allow", env.Or("WEBHOOK_ALLOW", ""), "comma-separated host[:port] targets that webhooks may be sent to besides loopback, such as app:3000 (env BUILDKITE_TWIN_WEBHOOK_ALLOW)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	if err := o.Parse(fs, args, env); err != nil {
-		return options{}, err //nolint:wrapcheck // ErrUsage, which says what
+		return options{}, err
 	}
 	var err error
 	if o.hookAllow, err = outbox.ParseTargets(*allow); err != nil {
@@ -98,12 +98,12 @@ func (o options) from(cfg *twin.Config) (err error) {
 	cfg.Rand = rng.New(randomSeed)
 	if !o.ExampleWorld {
 		cfg.Clock, err = o.Clock(time.Time{})
-		return err //nolint:wrapcheck // ErrUsage, which says what
+		return err
 	}
 	w := world.Base()
 	told := w.Writes()
 	if cfg.Clock, err = o.Clock(told[len(told)-1].At); err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	if cfg.Clock.Now().After(world.Over()) {
 		world.End(w)
@@ -144,12 +144,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return command.World{Shell: t.Shell, Origins: []http.Handler{handler}, KeepDelivering: t.KeepDelivering}, nil
 	})
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	defer worlds.Close() //nolint:errcheck // shutting down; nothing to do about a failure
 	s, err := worlds.Status()
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	_, _ = fmt.Fprintf(stderr, "buildkite-twin: version %s, listening on http://%s (clock %s, %d writes)\n",
 		engine.Version, ln.Addr(), s.Clock, s.Seq)
@@ -157,5 +157,5 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		ready(ln.Addr().String())
 	}
 	srv := &command.Server{Listener: ln, Handler: worlds.Origin(0), Grace: 5 * time.Second, Interrupts: true} // or a wait for webhooks would use all of it
-	return command.Serve(ctx, "buildkite-twin", []*command.Server{srv}, stderr, worlds.Failed())              //nolint:wrapcheck // it says what it did
+	return command.Serve(ctx, "buildkite-twin", []*command.Server{srv}, stderr, worlds.Failed())
 }

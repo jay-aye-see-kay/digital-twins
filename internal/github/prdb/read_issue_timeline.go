@@ -229,7 +229,7 @@ func (e *env) timelineKeys(ctx context.Context, issueID int64, q TimelineQuery) 
 		` ORDER BY 1`
 	keys, err := statedb.QueryAll(ctx, e.db, func(rows *sql.Rows) (timelineKey, error) {
 		var k timelineKey
-		return k, scanErr(rows.Scan(&k.ord, &k.event, &k.comment))
+		return k, rows.Scan(&k.ord, &k.event, &k.comment)
 	}, query, append(eventArgs, commentArgs...)...)
 	if err != nil {
 		return nil, fmt.Errorf("list the timeline: %w", err)
@@ -324,7 +324,7 @@ func (e *env) commitKeys(ctx context.Context, pullID int64, since string, scaled
 	// then by their place in its list.
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (arrival, error) {
 		var a arrival
-		return a, scanErr(rows.Scan(&a.seq, &a.sha))
+		return a, rows.Scan(&a.seq, &a.sha)
 	}, `SELECT a.seq, a.sha FROM `+commits+` c JOIN pull_commit_arrivals a ON a.pull_id = c.pull_id AND a.sha = c.sha
 		WHERE c.pull_id = ? AND a.created_at >= ? ORDER BY a.seq, c.pos`, pullID, since)
 	if err != nil {
@@ -353,7 +353,7 @@ func (e *env) commitKeys(ctx context.Context, pullID int64, since string, scaled
 func (e *env) reviewKeys(ctx context.Context, pullID int64, since, viewer string, scaled func(int64) int64) ([]timelineKey, error) {
 	reviews, err := queryAll(ctx, e.db, func(rows *sql.Rows) ([2]int64, error) {
 		var x [2]int64
-		return x, scanErr(rows.Scan(&x[0], &x[1]))
+		return x, rows.Scan(&x[0], &x[1])
 	}, `SELECT r.id, coalesce(r.submitted_seq, r.id) FROM reviews r WHERE r.pull_id = ? AND coalesce(r.submitted_at, r.created_at) >= ? AND `+reviewVisible+`
 		ORDER BY 2`, pullID, since, viewer)
 	if err != nil {
@@ -373,7 +373,7 @@ func (e *env) reviewKeys(ctx context.Context, pullID int64, since, viewer string
 func (e *env) threadKeys(ctx context.Context, pullID int64, since, viewer string, scaled func(int64) int64) ([]timelineKey, error) {
 	threads, err := queryAll(ctx, e.db, func(rows *sql.Rows) ([2]int64, error) {
 		var x [2]int64
-		return x, scanErr(rows.Scan(&x[0], &x[1]))
+		return x, rows.Scan(&x[0], &x[1])
 	}, `SELECT t.id, coalesce(r.submitted_seq, r.id) FROM review_threads t JOIN review_comments c ON c.id = t.id JOIN reviews r ON r.id = c.review_id
 		WHERE t.pull_id = ? AND coalesce(r.submitted_at, c.created_at) >= ? AND `+commentVisible+`
 		ORDER BY 2, c.created_at, t.id`, pullID, since, viewer)

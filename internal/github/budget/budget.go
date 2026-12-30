@@ -135,7 +135,7 @@ func (m *Meter) Spend(r ratelimit.Resource, cost int) (ratelimit.Budget, error) 
 
 // Overview is every budget the caller has, for GET /rate_limit.
 func (m *Meter) Overview() ([]ratelimit.Budget, error) {
-	return m.limits.Overview(m.subject) //nolint:wrapcheck // it says what it is
+	return m.limits.Overview(m.subject)
 }
 
 // Reported says the response shows the budget's numbers (GraphQL's

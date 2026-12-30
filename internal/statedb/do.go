@@ -13,7 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// DB is the state as a rule asks it: a module's Check, a follow-up, a deadline, and what a
+// DB is the state as a rule asks it: a check, a follow-up, a deadline, and what a
 // handler shares with those (State.Ask).
 //
 // Get and Has have no error to look at, so that a rule reads as a rule: a query that fails
@@ -55,6 +55,13 @@ func (db DB) Get(query string, args []any, into ...any) bool {
 	return true
 }
 
+// Row is Get of a row that is there: that there is none is a fault, and panics too.
+func (db DB) Row(query string, args []any, into ...any) {
+	if !db.Get(query, args, into...) {
+		panic("no row: " + query)
+	}
+}
+
 // Has is whether a query has a row.
 func (db DB) Has(query string, args ...any) (has bool) {
 	db.Get(`SELECT EXISTS (`+query+`)`, args, &has)
@@ -69,13 +76,28 @@ func All[T any](db DB, scan func(row *sql.Rows) (T, error), query string, args .
 	return all
 }
 
+// One is the one value of a query's first row, as Row has it.
+func One[T any](db DB, query string, args ...any) (v T) {
+	db.Row(query, args, &v)
+	return v
+}
+
+// Must is what a function gave that a change shares with who looks at its error, as the readers
+// do. A change has nobody to tell of one, so it is a fault, and panics as Get does.
+func Must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
 func must(query string, err error) {
 	if err != nil {
 		panic(fmt.Sprintf("%v: %v: %s", ErrDatabase, err, query))
 	}
 }
 
-// Tx is DB for who changes the state: a module's Apply and its systems.
+// Tx is DB for who changes the state: a type's change, and the systems.
 type Tx struct {
 	DB
 
@@ -92,22 +114,17 @@ func (tx Tx) Exec(query string, args ...any) {
 
 // ExecAll runs a statement, and is how many rows it changed.
 func (tx Tx) ExecAll(query string, args ...any) int64 {
-	res, err := tx.ExecContext(tx.ctx, query, args...)
+	tx.p.wrote++
+	res, err := tx.c.conn.ExecContext(tx.ctx, query, args...)
 	must(query, err)
 	n, err := res.RowsAffected()
 	must(query, err)
 	return n
 }
 
-// ExecContext runs a statement, for who looks at its error.
-func (tx Tx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	tx.p.wrote++
-	return tx.c.conn.ExecContext(ctx, query, args...) //nolint:wrapcheck // the database's own answer, as from *sql.DB
-}
-
 // Around sees a write from both sides. It is called once the write is checked, with the
 // state as the write finds it, and what it returns, if not nil, with the state as the
-// write and the systems leave it. An error of the first refuses the write, as Check's
+// write and the systems leave it. An error of the first refuses the write, as a check's
 // does. One of the second is a fault.
 type Around func(tx Tx, w write.Write) (after func() error, err error)
 
@@ -211,71 +228,68 @@ func (p *State) Ask(ctx context.Context, fn func(db DB) error) error {
 	return Caught(func() error { return fn(DB{ctx, p.reads}) })
 }
 
-// Do does one write, which has its time and its number, inside Atomically: its module
-// checks it and changes the rows, and then the systems run. The error is the module's
-// refusal, with nothing written, or ErrFault.
+// Do does one write, which has its time and its number, inside Atomically: it is checked, the
+// rows are changed, and then the systems run. The error is the refusal, with nothing written, or
+// ErrFault.
 func (p *State) Do(tx Tx, w write.Write, around Around) error {
-	m := p.byType[w.Type()]
-	if m == nil {
-		return fmt.Errorf("%w: %s", write.ErrUnknownType, w.Type())
-	}
 	p.at = w.At
-	if err := p.check(tx.DB, m, w); err != nil {
+	if err := p.Check(tx.DB, w); err != nil {
 		return err
 	}
+	named := func(err error) error { return fmt.Errorf("event %d (%s): %w", w.Seq, w.Type(), err) }
 	var after func() error
 	if around != nil {
 		var err error
 		if after, err = around(tx, w); err != nil {
-			return fmt.Errorf("event %d (%s): %w", w.Seq, w.Type(), err)
+			return named(err)
 		}
 	}
-	fault := func(what string, err error) error {
-		return fmt.Errorf("%w: event %d (%s): %s: %s", ErrFault, w.Seq, w.Type(), what, err.Error())
+	if err := Caught(func() error {
+		p.apply(tx, w)
+		return nil
+	}); err != nil {
+		return named(err)
 	}
-	if m.Apply != nil {
-		if err := m.Apply(tx, w); err != nil {
-			return fault(m.Name, err)
-		}
-	}
-	for _, m := range p.modules {
-		for _, s := range m.Systems {
-			if s.Runs != nil && !s.Runs[w.Type()] {
-				continue
-			}
-			if err := s.Run(tx, w); err != nil {
-				return fault(m.Name+"."+s.Name, err)
-			}
-		}
-	}
-	tx.Exec(`UPDATE meta SET applied_seq = ?, last_at = ?`, w.Seq, FormatTime(w.At))
 	p.applied, p.last = w.Seq, w.At
 	p.states++
 	if after != nil {
 		if err := after(); err != nil {
-			return fault("after it", err)
+			return named(fmt.Errorf("%w: after it: %s", ErrFault, err.Error()))
 		}
 	}
 	return nil
 }
 
-// Check is what Do would refuse a write for, inside Ask.
-func (p *State) Check(db DB, w write.Write) error {
-	m := p.byType[w.Type()]
-	if m == nil {
-		return fmt.Errorf("%w: %s", write.ErrUnknownType, w.Type())
+func (p *State) apply(tx Tx, w write.Write) {
+	if change := p.byType[w.Type()].Apply; change != nil {
+		change(tx, w)
 	}
-	return p.check(db, m, w)
+	for _, m := range p.modules {
+		for _, s := range m.Systems {
+			if s.Runs == nil || s.Runs[w.Type()] {
+				s.Run(tx, w)
+			}
+		}
+	}
+	tx.Exec(`UPDATE meta SET applied_seq = ?, last_at = ?`, w.Seq, FormatTime(w.At))
 }
 
-func (p *State) check(db DB, m *Module, w write.Write) error {
-	var err error
-	if m.Check != nil {
-		err = m.Check(db, w)
+// Check is what Do refuses a write for: by its module, by its type, and by what other modules
+// have against it. Outside Do it is for an Ask.
+func (p *State) Check(db DB, w write.Write) (err error) {
+	k, ok := p.byType[w.Type()]
+	if !ok {
+		return fmt.Errorf("%w: %s", write.ErrUnknownType, w.Type())
 	}
-	for _, o := range p.modules {
-		if err == nil && o.Objects != nil {
-			err = o.Objects(db, w)
+	if k.of.Check != nil {
+		err = k.of.Check(db, w)
+	}
+	if err == nil && k.Check != nil {
+		err = k.Check(db, w)
+	}
+	for _, m := range p.modules {
+		if err == nil && m.Objects != nil {
+			err = m.Objects(db, w)
 		}
 	}
 	if err != nil {

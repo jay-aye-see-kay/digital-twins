@@ -275,6 +275,9 @@ func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
 
 	unchecked := prdb.Module()
 	unchecked.Check = nil
+	for i := range unchecked.Writes {
+		unchecked.Writes[i].Check = nil
+	}
 	for _, p := range []write.Payload{
 		prdomain.PRClosed{Repo: "acme/api", Number: 1},
 		prdomain.IssueCommentPosted{Repo: "acme/api", Number: 1, Body: "x"},

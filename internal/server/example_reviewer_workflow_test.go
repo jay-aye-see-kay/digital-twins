@@ -82,7 +82,7 @@ func TestReviewerAppNeedsItsChecks(t *testing.T) {
 	} {
 		t.Run(broken, func(t *testing.T) {
 			t.Parallel()
-			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestReviewerApp$", "-test.v") //nolint:gosec // G204: this very binary
+			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestReviewerApp$", "-test.v")
 			cmd.Env = append(os.Environ(), breakEnv+"="+broken)
 			out, err := cmd.CombinedOutput()
 			if err == nil {

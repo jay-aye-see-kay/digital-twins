@@ -82,7 +82,7 @@ func scanSuiteRow(scan func(dest ...any) error) (checkSuiteRow, error) {
 	var x checkSuiteRow
 	s := &x.suite
 	err := scan(&s.ID, &s.RepoID, &x.appID, &s.TriggerActorID, &s.HeadSHA, &x.branch, &x.before, &x.aftr, &x.rerequested, &x.created, &x.updated)
-	return x, scanErr(err)
+	return x, err
 }
 
 // checkSuites reads the suites a condition on s keeps, newest first (by ID,
@@ -156,7 +156,7 @@ func suiteRuns(ctx context.Context, q statedb.Querier, suites []int64, attempt i
 			conclusion sql.NullString
 		)
 		if err := rows.Scan(&suite, &name, &place, &run.Status, &conclusion, &run.Copied, &run.Unexpanded); err != nil {
-			return struct{}{}, scanErr(err)
+			return struct{}{}, err
 		}
 		run.Conclusion = prdomain.CheckConclusion(conclusion.String)
 		s := out[suite]
@@ -285,6 +285,6 @@ func (r *Reader) CheckSuitePreferences(ctx context.Context, v Viewer, repoID int
 	}
 	return queryAll(ctx, e.db, func(rows *sql.Rows) (AutoTrigger, error) {
 		var t AutoTrigger
-		return t, scanErr(rows.Scan(&t.AppID, &t.Setting))
+		return t, rows.Scan(&t.AppID, &t.Setting)
 	}, `SELECT app_id, setting FROM check_suite_preferences WHERE repo_id = ? ORDER BY app_id`, repoID)
 }

@@ -12,10 +12,6 @@ const (
 	TypeReviewCommentDrafted write.Type = "review_comment_drafted"
 )
 
-func pendingPayloads() []write.Payload {
-	return []write.Payload{ReviewStarted{}, ReviewDeleted{}, ReviewCommentDrafted{}}
-}
-
 // ReviewStarted is someone who can see the repository starting a review
 // without submitting it, as REST's POST .../reviews with no event does: a
 // PENDING review with an optional body and its inline comments, which only its

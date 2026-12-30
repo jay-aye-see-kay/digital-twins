@@ -28,10 +28,6 @@ const (
 	TypeReleaseDeleted   write.Type = "release_deleted"
 )
 
-func releasePayloads() []write.Payload {
-	return []write.Payload{ReleaseCreated{}, ReleaseEdited{}, ReleasePublished{}, ReleaseDeleted{}}
-}
-
 // Release refusals, each wrapped beside package write's sentinel that classifies
 // it, so an operation that words them apart can tell which.
 var (

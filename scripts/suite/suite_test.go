@@ -188,7 +188,7 @@ func (b *bench) write(path, text string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		b.t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(text), 0o700); err != nil { //nolint:gosec // G306: some are run
+	if err := os.WriteFile(path, []byte(text), 0o700); err != nil {
 		b.t.Fatal(err)
 	}
 }
@@ -208,7 +208,7 @@ func (b *bench) ran(root string, o options, env ...string) ([]string, error) {
 	if walkErr := filepath.WalkDir(b.runs, func(path string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && d.Name() != "none" {
 			names = append(names, d.Name())
-			return os.Remove(path) //nolint:gosec // G122: the test's own directory
+			return os.Remove(path)
 		}
 		return err
 	}); walkErr != nil {

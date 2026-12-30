@@ -57,7 +57,7 @@ func TestValidationCaptureExactly(t *testing.T) {
 		}
 		checked := 0
 		for _, file := range files {
-			raw, err := os.ReadFile(file) //nolint:gosec // G304: a capture this repository holds, found by Glob
+			raw, err := os.ReadFile(file)
 			if err != nil {
 				t.Fatal(err)
 			}

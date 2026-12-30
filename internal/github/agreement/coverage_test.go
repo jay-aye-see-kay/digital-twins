@@ -54,7 +54,7 @@ var gqlUnmatched = slices.Concat(
 
 func readList(t *testing.T, path string) []string {
 	t.Helper()
-	f, err := os.Open(path) //nolint:gosec // G304: a fixed path to the twin's own list, from the callers below
+	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -359,7 +359,7 @@ func (c Clocked) Covers(s Subject, r Resource, cost int) (ok bool, err error) {
 		ok = err == nil && (cost <= b.Remaining() || limits.Off(tx.DB))
 		return err
 	})
-	return ok, err //nolint:wrapcheck // it says what it is
+	return ok, err
 }
 
 // Spend is Limiter.Spend now.
@@ -378,7 +378,7 @@ func (c Clocked) Budget(s Subject, r Resource) (b Budget, err error) {
 		b, err = c.l.Budget(tx.DB, s, r, c.c.Now())
 		return err
 	})
-	return b, err //nolint:wrapcheck // it says what it is
+	return b, err
 }
 
 // Overview is Limiter.Overview now.
@@ -387,7 +387,7 @@ func (c Clocked) Overview(s Subject) (all []Budget, err error) {
 		all = c.l.Overview(tx.DB, s, c.c.Now())
 		return nil
 	})
-	return all, err //nolint:wrapcheck // as above
+	return all, err
 }
 
 // Limit is Limiter.Limit.

@@ -50,7 +50,7 @@ func archivedAt(orgdb.Org) *string { return nil }
 
 // templateRepository is the repository a repository was generated from:
 // null, as no write generates a repository from a template (REST's
-// TestConstantsNameTheirLimit; REST leaves template_repository out, as
+// constants.go; REST leaves template_repository out, as
 // GitHub does for a repository not made from one).
 func templateRepository(orgdb.Repo) *model.Repository { return nil }
 
@@ -133,14 +133,14 @@ func viewerCanCreateTeams(o orgdb.Org) bool {
 
 // websiteURL and twitterUsername are an organisation's profile links: no
 // write sets them, so null is the true value for every organisation the model
-// can produce, as REST's blog and twitter_username, whose write list REST's
-// TestConstantsNameTheirLimit guards.
+// can produce, as REST's blog and twitter_username (constants.go says what
+// sees to that).
 func websiteURL(orgdb.Org) *string { return nil }
 
 func twitterUsername(orgdb.Org) *string { return nil }
 
 // isVerified is false: nothing verifies an organisation's domain, as REST's
-// is_verified (REST's TestConstantsNameTheirLimit).
+// is_verified (REST's constants.go).
 func isVerified(orgdb.Org) bool { return false }
 
 // webCommitSignoffRequired is the organisation's setting, which every viewer
@@ -284,8 +284,7 @@ func repoRest(m *model.Repository, r orgdb.Repo) {
 
 // repoConstantValues are a repository's documented constants (card 082):
 // each is the true value for every repository the model can produce,
-// because no write can change it. REST's TestConstantsNameTheirLimit lists
-// the writes reviewed against them (its repository group), and
+// because no write can change it (REST's constants.go), and
 // TestNoRepositoryFieldCause names the settings that would change them.
 type repoConstantValues struct {
 	// customOpenGraphImage: no write uploads a social preview.

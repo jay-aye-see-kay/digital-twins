@@ -132,7 +132,7 @@ func orWebFlow(login string) func(orgdb.Account, error) (orgdb.Account, error) {
 func (q queryResolver) RepositoryOwner(ctx context.Context, login string) (model.RepositoryOwner, error) {
 	a, err := orWebFlow(login)(q.r.reader.Owner(ctx, login))
 	if errors.Is(err, orgdb.ErrNotFound) {
-		return nil, nil //nolint:nilnil // GitHub answers a null owner without an error
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fail(err, "Could not resolve to a RepositoryOwner with the login of '"+login+"'.")

@@ -1,7 +1,7 @@
 package server_test
 
 import (
-	"crypto/md5" //nolint:gosec // G501: npm's ETag
+	"crypto/md5"
 	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
@@ -42,7 +42,7 @@ func TestConsumerPollsAPackage(t *testing.T) {
 	f := serve(t, base().Publish("alice", pack("@acme/web", "1.0.0"), story.Public), manual(t))
 	first, short := f.ask(http.MethodGet, "/@acme%2fweb"), f.ask(http.MethodGet, "/@acme%2fweb", "Accept", shortForm)
 	for _, a := range []answer{first, short} {
-		sum := md5.Sum([]byte(a.raw)) //nolint:gosec // G401: likewise
+		sum := md5.Sum([]byte(a.raw))
 		if want := `"` + hex.EncodeToString(sum[:]) + `"`; a.header.Get("ETag") != want || a.header.Get("Content-Length") != strconv.Itoa(len(a.raw)) {
 			t.Errorf("%v, want %s and %d", a.header, want, len(a.raw))
 		}

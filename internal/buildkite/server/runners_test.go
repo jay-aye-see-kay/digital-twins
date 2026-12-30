@@ -98,7 +98,7 @@ func (h pipedFixture) sameAgain(later time.Duration) {
 // nobody telling the twin what its agents do: a harness has set rules. The build's first job
 // uploads the rest, its tests fail once and are retried by their step, and it leaves a log
 // and an artifact (https://buildkite.com/docs/pipelines/configure/dynamic-pipelines).
-func TestConsumerIsServedByARunnerRule(t *testing.T) { //nolint:funlen // one story
+func TestConsumerIsServedByARunnerRule(t *testing.T) {
 	t.Parallel()
 	h := built(t, func(_ *story.World, acme *story.Organization) {
 		acme.Pipeline("Up", "Linux", repo, "steps: [{label: ':pipeline:', command: buildkite-agent pipeline upload}]")
@@ -218,7 +218,7 @@ func TestRulesStopTheirJobs(t *testing.T) {
 // could take it, and it waits for one. Jobs go by "1. Job priority … 2. Date and time
 // scheduled … 3. Upload order", and of the agents that could take one first those with the
 // highest priority, and then who "most recently completed jobs successfully".
-func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
+func TestRulesAndAgents(t *testing.T) {
 	t.Parallel()
 	h, at := builtOf(t, "steps: [{command: a}, {command: b, priority: 2}, {command: c, agents: {queue: big}}, {command: d, priority: -1}, {command: e, agents: {os: mac}}]")
 	last := h.seq()

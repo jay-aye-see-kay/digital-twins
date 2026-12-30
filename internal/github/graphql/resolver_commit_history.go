@@ -165,7 +165,7 @@ func (rr refResolver) Compare(ctx context.Context, obj *model.Ref, headRef strin
 	base, okB := g.Commit(ref.SHA)
 	head, okH := g.Commit(headRef)
 	if !okB || !okH {
-		return nil, nil //nolint:nilnil // null, as for a ref that isn't there
+		return nil, nil
 	}
 	cmp, ok := g.Compare(base, head)
 	if !ok {

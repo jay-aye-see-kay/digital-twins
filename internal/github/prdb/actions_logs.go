@@ -21,8 +21,7 @@ import (
 
 func actionsLogsFeature() feature {
 	return feature{
-		Name: "Actions logs",
-		Tables: []string{
+		tables: []string{
 			// What a job wrote, whole (step 0) or by its step's number, as its latest
 			// report with one gave it.
 			`CREATE TABLE job_logs (
@@ -37,37 +36,31 @@ func actionsLogsFeature() feature {
 		run_id INTEGER PRIMARY KEY REFERENCES check_runs (id) ON DELETE CASCADE
 	) STRICT`,
 		},
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeWorkflowRunLogsDeleted: statedb.Checked(checkWorkflowRunLogsDeleted, applyWorkflowRunLogsDeleted),
-		},
-		Bumps: map[write.Type]rule{
-			prdomain.TypeWorkflowRunLogsDeleted: none(statedb.Believed, "a run's logs are no part of the run, its suite or a pull request"),
+		writes: []change{
+			{statedb.Checked(checkWorkflowRunLogsDeleted, applyWorkflowRunLogsDeleted), none(statedb.Believed, "a run's logs are no part of the run, its suite or a pull request")},
 		},
 	}
 }
 
 // reportLogs records the logs in a report on a job.
-func reportLogs(ctx context.Context, tx statedb.Tx, p prdomain.CheckRunUpdated) error {
-	put := func(step int, c *blob.Content) error {
+func reportLogs(tx statedb.Tx, p prdomain.CheckRunUpdated) {
+	put := func(step int, c *blob.Content) {
 		if c == nil {
-			return nil
+			return
 		}
-		return exec(ctx, tx, `INSERT INTO job_logs (run_id, step, digest, size) VALUES (?, ?, ?, ?)
+		tx.ExecAll(`INSERT INTO job_logs (run_id, step, digest, size) VALUES (?, ?, ?, ?)
 			ON CONFLICT (run_id, step) DO UPDATE SET digest = excluded.digest, size = excluded.size`, p.Run, step, c.Digest.String(), c.Size)
 	}
-	err := put(0, p.Log)
+	put(0, p.Log)
 	for _, s := range p.Steps {
-		err = errors.Join(err, put(s.Number, s.Log))
+		put(s.Number, s.Log)
 	}
-	return err
 }
 
-func applyWorkflowRunLogsDeleted(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.WorkflowRunLogsDeleted) error {
+func applyWorkflowRunLogsDeleted(tx statedb.Tx, _ write.Write, p prdomain.WorkflowRunLogsDeleted) {
 	const jobs = `SELECT c.id FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id WHERE wr.run_id = ? AND c.job IS NOT NULL`
-	if err := exec(ctx, tx, `DELETE FROM job_logs WHERE run_id IN (`+jobs+`)`, p.Run); err != nil {
-		return err
-	}
-	return exec(ctx, tx, `INSERT OR IGNORE INTO job_logs_deleted (run_id) `+jobs, p.Run)
+	tx.ExecAll(`DELETE FROM job_logs WHERE run_id IN (`+jobs+`)`, p.Run)
+	tx.ExecAll(`INSERT OR IGNORE INTO job_logs_deleted (run_id) `+jobs, p.Run)
 }
 
 // LogBlob is a log, or a step's part of one, in the blob store.
@@ -131,7 +124,7 @@ func (r *Reader) RunLogs(ctx context.Context, run int64, attempt int) (logs []Jo
 		latest int
 	}
 	runs, err := queryAll(ctx, db, func(rows *sql.Rows) (a attempts, err error) {
-		return a, scanErr(rows.Scan(&a.suite, &a.latest))
+		return a, rows.Scan(&a.suite, &a.latest)
 	}, `SELECT suite_id, run_attempt FROM workflow_runs WHERE run_id = ?`, run)
 	if err != nil {
 		return nil, false, err
@@ -181,7 +174,7 @@ func (r *Reader) jobLogs(ctx context.Context, cond string, args ...any) ([]JobLo
 		var ranFor string
 		var repo int64
 		if err := rows.Scan(&j.JobID, &j.Name, &j.Status, &conclusion, &started, &j.Ran, &j.Deleted, &ranFor, &repo); err != nil {
-			return j, scanErr(err)
+			return j, err
 		}
 		repos = append(repos, repo)
 		j.Conclusion = prdomain.CheckConclusion(conclusion.String)
@@ -216,7 +209,7 @@ func (r *Reader) jobLogs(ctx context.Context, cond string, args ...any) ([]JobLo
 	if _, err := queryAll(ctx, db, func(rows *sql.Rows) (struct{}, error) {
 		var k key
 		var b LogBlob
-		err := scanErr(rows.Scan(&k.job, &k.step, &b.Digest, &b.Size))
+		err := rows.Scan(&k.job, &k.step, &b.Digest, &b.Size)
 		told[k] = &b
 		return struct{}{}, err
 	}, `SELECT run_id, step, digest, size FROM job_logs WHERE run_id IN `+inList+` ORDER BY run_id, step`, idList(list)); err != nil {

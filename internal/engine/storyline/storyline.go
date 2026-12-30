@@ -61,14 +61,14 @@ func On(twin *engine.Shell) *Line {
 func (l *Line) open(modules []statedb.Module) error {
 	clk, err := clock.NewManual(l.cursor)
 	if err != nil {
-		return err //nolint:wrapcheck // New says whose it is
+		return err
 	}
 	state, err := engine.NewState(nil, modules...)
 	if err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	if l.twin, _, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(0), State: state}); err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	// Whoever tells a story closes nothing, and SQLite's memory isn't Go's.
 	runtime.AddCleanup(l, func(twin *engine.Shell) { _ = twin.Close() }, l.twin)
@@ -156,7 +156,7 @@ func (l *Line) Ask(fn func(db statedb.DB) error) error {
 	}
 	// With no Exclusive, which would first make what falls due at this very second: a story's own
 	// writes of the second come before that.
-	return l.twin.Ask(context.Background(), fn) //nolint:wrapcheck // fn's own, or it says what it is
+	return l.twin.Ask(context.Background(), fn)
 }
 
 // Image is the world that the story has built, for a twin to go on from.
@@ -164,5 +164,5 @@ func (l *Line) Image() (*statedb.Image, error) {
 	if l.err != nil {
 		return nil, l.err
 	}
-	return l.twin.Image() //nolint:wrapcheck // it says what it is
+	return l.twin.Image()
 }

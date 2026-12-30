@@ -83,7 +83,7 @@ func (s maybeTime) Scan(v any) error {
 		return nil
 	}
 	*s.t = new(time.Time)
-	return orgdomain.Time(*s.t).Scan(v) //nolint:wrapcheck // it says what it is
+	return orgdomain.Time(*s.t).Scan(v)
 }
 
 // MaybeTime scans a time column that may be null, for another state.
@@ -275,7 +275,7 @@ func (r *Reader) ClustersOf(ctx context.Context, organization int64) (map[string
 		var pipeline, cluster string
 		err := r.Scan(&pipeline, &cluster)
 		out[pipeline] = cluster
-		return pipeline, err //nolint:wrapcheck // QueryAll wraps it
+		return pipeline, err
 	}, `SELECT p.uuid, c.uuid FROM pipelines p JOIN clusters c ON c.id = p.cluster_id WHERE p.organization_id = ?`, organization)
 	if err != nil {
 		return nil, fmt.Errorf("the pipelines' clusters: %w", err)

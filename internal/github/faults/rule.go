@@ -295,18 +295,6 @@ func (FaultsCleared) WriteType() write.Type { return TypeFaultsCleared }
 // Unstepped implements write.Unstepped.
 func (FaultsCleared) Unstepped() {}
 
-// Check is why a write of this package's isn't taken: rules are the harness's alone, and depend
-// neither on each other nor on the world.
-func Check(w write.Write) error {
-	if w.Actor != write.HarnessActor {
-		return fmt.Errorf("%w: only the harness (%q) scripts faults, not %q", write.ErrNotAllowed, write.HarnessActor, w.Actor)
-	}
-	if p, ok := w.Payload.(FaultScripted); ok {
-		return p.Validate()
-	}
-	return nil
-}
-
 func methods() []string {
 	return []string{
 		http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
