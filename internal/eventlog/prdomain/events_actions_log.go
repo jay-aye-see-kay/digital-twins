@@ -2,8 +2,6 @@ package prdomain
 
 import (
 	"errors"
-	"fmt"
-	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -63,63 +61,4 @@ func (p CheckRunUpdated) logBlobs() []blob.Ref {
 		}
 	}
 	return out
-}
-
-// jobLogs is what a runner has told of a job's log.
-type jobLogs struct {
-	whole bool
-	steps map[int]bool // those that have told one, by number
-	// last are the job's steps as last told, without their logs.
-	last []CheckStep
-	// deleted is that they were, and that there will be none.
-	deleted bool
-}
-
-func (p CheckRunUpdated) applyLogs(run *checkRun) {
-	if p.Log != nil {
-		run.logs.whole = true
-	}
-	if len(p.Steps) > 0 {
-		run.logs.last = slices.Clone(p.Steps)
-	}
-	for i, s := range p.Steps {
-		run.logs.last[i].Log = nil // the event has it
-		if s.Log == nil {
-			continue
-		}
-		if run.logs.steps == nil {
-			run.logs.steps = map[int]bool{}
-		}
-		run.logs.steps[s.Number] = true
-	}
-}
-
-func (p WorkflowRunLogsDeleted) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.actionsWriter(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	s, err := a.rs.workflowRun(p.Run)
-	if err != nil {
-		return err
-	}
-	cs := a.rs.check
-	if !cs.runOver(s) {
-		return fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, ErrWorkflowRunLogsLater, p.Run)
-	}
-	for _, id := range s.runs {
-		if run := cs.runs[id]; run.job != 0 && !run.logs.deleted {
-			return nil
-		}
-	}
-	return fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, ErrWorkflowRunLogsGone, p.Run)
-}
-
-func (p WorkflowRunLogsDeleted) apply(d *Domain, _ eventlog.Event) {
-	cs := d.state(p.Repo).checks()
-	for _, id := range cs.suite[cs.workflowRuns[p.Run]].runs {
-		if run := cs.runs[id]; run.job != 0 {
-			run.logs = jobLogs{deleted: true}
-		}
-	}
 }

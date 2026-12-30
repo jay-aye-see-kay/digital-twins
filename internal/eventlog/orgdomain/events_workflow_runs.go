@@ -4,16 +4,11 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-// The harness's words on the workflow runs that the twin starts.
-const (
-	// TypeWorkflowRunsSet is whether it does.
-	TypeWorkflowRunsSet eventlog.Type = "workflow_runs_set"
-	// TypeWorkflowRunsDismissed is that some it couldn't start don't matter.
-	TypeWorkflowRunsDismissed eventlog.Type = "workflow_runs_dismissed"
-)
+// TypeWorkflowRunsSet is the harness's word on whether the twin starts workflow runs.
+const TypeWorkflowRunsSet eventlog.Type = "workflow_runs_set"
 
 func workflowRunsPayloads() []eventlog.Payload {
-	return []eventlog.Payload{WorkflowRunsSet{}, WorkflowRunsDismissed{}}
+	return []eventlog.Payload{WorkflowRunsSet{}}
 }
 
 // WorkflowRunsSet is the harness's switch of the runs that the twin starts by itself from a
@@ -24,7 +19,7 @@ func workflowRunsPayloads() []eventlog.Payload {
 //
 // It is about what comes after it: a run that was started goes on. One that somebody tells
 // of (workflow_run_requested) is taken either way. Turned off, it dismisses the runs that
-// couldn't be started where it now is off (WorkflowRunsDismissed).
+// couldn't be started where it now is off (prdomain.WorkflowRunsDismissed).
 type WorkflowRunsSet struct {
 	Repo  string `json:"repo,omitempty"`
 	Start bool   `json:"start"`
@@ -36,77 +31,12 @@ func (WorkflowRunsSet) EventType() eventlog.Type { return TypeWorkflowRunsSet }
 // Unstepped implements eventlog.Unstepped: a setting isn't a GitHub write.
 func (WorkflowRunsSet) Unstepped() {}
 
-func (p WorkflowRunsSet) apply(d *Domain, ev eventlog.Event) {
+func (p WorkflowRunsSet) apply(d *Domain, _ eventlog.Event) {
 	if p.Repo == "" {
 		d.noRuns = !p.Start
 	} else {
 		d.repos[fold(p.Repo)].startsRuns = &p.Start
 	}
-	if !p.Start && d.dismissRuns != nil {
-		d.dismissRuns(ev, WorkflowRunsDismissed{})
-	}
-}
-
-// WorkflowRunsDismissed is the harness saying that workflow runs which the twin couldn't
-// start (docs/actions.md#a-run-that-isnt-started) don't matter to it: nothing says any more
-// that they are missing, and no merge waits for them. They are a repository's, of the event
-// with the sequence Seq unless that is 0, of the workflow file Path unless it is "", and
-// those that weren't started for the reason of the name Reason, and for no other, unless it
-// is "".
-//
-// Standing true is of those to come too, for a Path or a Reason, until the same with
-// Standing false ends it.
-type WorkflowRunsDismissed struct {
-	Repo     string `json:"repo"`
-	Seq      int64  `json:"seq,omitempty"`
-	Path     string `json:"path,omitempty"`
-	Reason   string `json:"reason,omitempty"`
-	Standing *bool  `json:"standing,omitempty"`
-}
-
-// EventType implements eventlog.Payload.
-func (WorkflowRunsDismissed) EventType() eventlog.Type { return TypeWorkflowRunsDismissed }
-
-// Unstepped implements eventlog.Unstepped: it isn't a GitHub write.
-func (WorkflowRunsDismissed) Unstepped() {}
-
-func (p WorkflowRunsDismissed) apply(d *Domain, ev eventlog.Event) {
-	if d.dismissRuns != nil {
-		d.dismissRuns(ev, p)
-	}
-}
-
-// KnowRunsNotStarted gives the domain what it asks of the workflow runs that couldn't be
-// started, which the pull request domain keeps: whether there is what a dismissal is of, and
-// to forget them. One without a repository is of every one that starts none any more.
-func (d *Domain) KnowRunsNotStarted(check func(p WorkflowRunsDismissed) error, dismiss func(ev eventlog.Event, p WorkflowRunsDismissed)) {
-	d.notStarted, d.dismissRuns = check, dismiss
-}
-
-// StartsRuns says whether the twin starts workflow runs in a repository by itself.
-func (d *Domain) StartsRuns(fullName string) bool {
-	r := d.repos[fold(fullName)]
-	switch {
-	case r == nil:
-		return false
-	case r.actionsOff || !d.actionsAllowed(r):
-		return false // GitHub makes none where Actions is off (docs/actions-config.md#whether-actions-is-on)
-	case r.startsRuns != nil:
-		return *r.startsRuns
-	}
-	return !d.noRuns && r.parent == ""
-}
-
-// RunsSwitch is what the harness said of starting runs: for the whole twin, and of the
-// repositories it named, by name.
-func (d *Domain) RunsSwitch() (start bool, repos map[string]bool) {
-	repos = map[string]bool{}
-	for _, r := range d.repos {
-		if r.startsRuns != nil {
-			repos[r.fullName()] = *r.startsRuns
-		}
-	}
-	return !d.noRuns, repos
 }
 
 // runsUnless is what a repository's creation says of the switch.

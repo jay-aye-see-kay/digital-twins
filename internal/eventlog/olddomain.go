@@ -36,13 +36,6 @@ type Taker interface {
 	TakesUntil(ev Event) time.Time
 }
 
-// Omitter left out some of too many deadlines before a time. A projection.Deadline isn't told
-// how far the clock is going: 406 decides whether it has to be.
-type Omitter interface {
-	Waker
-	Omit(before time.Time, skip Skip) (d Draft, ok bool)
-}
-
 // Unscheduled was what couldn't be dated ahead, which nothing can now.
 type Unscheduled interface {
 	Payload

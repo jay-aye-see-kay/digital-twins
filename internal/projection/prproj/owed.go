@@ -3,6 +3,7 @@ package prproj
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -23,6 +24,7 @@ func owedFeature() feature {
 		-- of a run to start: who triggers it, and its prdomain.WorkflowRunRequested, as JSON
 		actor TEXT,
 		run TEXT,
+		hand TEXT, -- and what it is started with (prdomain.RunHand), as JSON
 		-- of a head to delete: the pull request's, by who merged that
 		pull_id INTEGER REFERENCES pulls (id) ON DELETE CASCADE,
 		CHECK ((kind = 'start run') = (run IS NOT NULL AND actor IS NOT NULL) AND (kind = 'delete head') = (pull_id IS NOT NULL))
@@ -31,13 +33,22 @@ func owedFeature() feature {
 }
 
 // oweRun has the twin start a run once those that are owed before it are.
-func oweRun(tx projection.Tx, actor string, p prdomain.WorkflowRunRequested) error {
+func oweRun(tx projection.Tx, actor string, p prdomain.WorkflowRunRequested, with prdomain.RunHand) error {
 	run, err := json.Marshal(p)
-	if err != nil {
+	hand, notHand := json.Marshal(with) //nolint:musttag // the twin's own, read back as it was written
+	if err = errors.Join(err, notHand); err != nil {
 		return fmt.Errorf("%w: a run to start: %w", projection.ErrFault, err)
 	}
-	tx.Exec(`INSERT INTO owed (kind, actor, run) VALUES ('start run', ?, ?)`, actor, string(run))
+	tx.Exec(`INSERT INTO owed (kind, actor, run, hand) VALUES ('start run', ?, ?, ?)`, actor, string(run), string(hand))
 	return nil
+}
+
+// owedRuns are the runs that the twin starts next.
+func owedRuns(db projection.DB) []prdomain.WorkflowRunRequested {
+	return projection.All(db, func(r *sql.Rows) (p prdomain.WorkflowRunRequested, err error) {
+		return p, r.Scan(projection.ScanJSON(&p))
+	},
+		`SELECT run FROM owed WHERE kind = 'start run' ORDER BY id`)
 }
 
 // oweDeletion has the twin delete the head branch of a pull request that has merged.

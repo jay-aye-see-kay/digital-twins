@@ -83,7 +83,7 @@ func TestArtifactsTold(t *testing.T) { //nolint:funlen // one table
 		"too many": {ends(many...), eventlog.ErrInvalid, "999 at most"},
 	} {
 		a := playRun(t, plan("build"))
-		job, _ := a.domain.WorkflowJob("acme/api", a.suite, "build")
+		job, _ := a.domain.WorkflowJob(a.suite, "build")
 		for i, p := range c.reports {
 			p.Repo, p.Run = "acme/api", job
 			_, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: p})
@@ -105,7 +105,7 @@ func TestArtifactNames(t *testing.T) {
 	t.Parallel()
 	a := playRun(t, plan("build", "lint"))
 	report := func(job string, all ...prdomain.JobArtifact) error {
-		id, _ := a.domain.WorkflowJob("acme/api", a.suite, job)
+		id, _ := a.domain.WorkflowJob(a.suite, job)
 		_, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{
 			Repo: "acme/api", Run: id, Conclusion: prdomain.ConclusionFailure, Artifacts: all, Runner: &prdomain.JobRunner{ID: 1, Name: "r", GroupName: "g"},
 		}})
@@ -116,7 +116,7 @@ func TestArtifactNames(t *testing.T) {
 		return err //nolint:wrapcheck // a test's
 	}
 	newest := func(name string) int64 {
-		id, _ := a.domain.WorkflowArtifact("acme/api", a.suite, name)
+		id, _ := a.domain.WorkflowArtifact(a.suite, name)
 		return id
 	}
 	wantErr(t, "the first", report("build", left("report", "a")), nil)

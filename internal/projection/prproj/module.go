@@ -47,8 +47,9 @@ func module(everywhere bool) projection.Module {
 		// merges that waited; then what the merge queues land.
 		FollowUps: []projection.FollowUp{followOwed, followRuns, followAutoMerges, followQueues},
 		// And what time does at one second: a queue's landing, and a report by a rule's runner,
-		// which is in time; then the end of a merge group's time; and last that of a run or a job.
-		Deadlines: []projection.Deadline{landingsDue, rulesDue, groupsDue, runsDue},
+		// which is in time; then the end of a merge group's time; the runs that waited, and those of
+		// schedules; and last the end of a run or a job.
+		Deadlines: []projection.Deadline{landingsDue, rulesDue, groupsDue, heldDue, schedulesDue, runsDue},
 	}
 }
 
@@ -97,6 +98,8 @@ func features() []feature {
 		actionsLogsFeature(),
 		actionsArtifactsFeature(),
 		workflowFileFeature(),
+		deploymentFeature(),
+		environmentFeature(),
 		owedFeature(),
 		runStartFeature(),
 		runStepFeature(),
@@ -105,8 +108,6 @@ func features() []feature {
 		closingFeature(),
 		onBehalfFeature(),
 		latestPushFeature(),
-		deploymentFeature(),
-		environmentFeature(),
 		releaseFeature(),
 		releaseAssetFeature(),
 		releaseReactionFeature(),
@@ -117,6 +118,9 @@ func features() []feature {
 func check(w projection.Wiring[rule], db projection.DB, ev eventlog.Event) error {
 	if _, ok := ev.Payload.(prdomain.ReleaseAssetDownloaded); ok {
 		return w.Check(db, ev) //nolint:wrapcheck // the one write that nobody is known to have caused
+	}
+	if _, ok := ev.Payload.(prdomain.WorkflowRunsDismissed); ok {
+		return w.Check(db, ev) //nolint:wrapcheck // the one write that is the harness's
 	}
 	if ev.Actor == orgdomain.HarnessActor {
 		// Every write here is something an account does, GitHub's own included
@@ -139,6 +143,9 @@ func apply(w projection.Wiring[rule], tx projection.Tx, ev eventlog.Event) error
 	}
 	push, pushed, err := prePush(ctx, tx, ev)
 	if err != nil {
+		return err
+	}
+	if err := noteBefore(tx, ev); err != nil {
 		return err
 	}
 	if err := w.Apply(tx, ev); err != nil {
@@ -199,12 +206,16 @@ func apply(w projection.Wiring[rule], tx projection.Tx, ev eventlog.Event) error
 //     latest_push: the last event that moved a ref of each repository, and
 //     what was there before it (apply_latest_push.go, card 268). It runs for
 //     every event, a new repository's too.
-//     owed: a write that was owed is made (owed.go). run_starts: the workflow
-//     runs that a push starts, owed next, and those that can't be started,
-//     which the gate counts (run_starts.go). landed_heads: the deletion of a
-//     head that auto-merge landed, owed after them (check_merge.go).
-//     run_steps: what comes next of the workflow runs that the write changed
-//     (run_steps.go).
+//     workflow_files: which workflow files each default branch has
+//     (apply_workflow_files.go, card 310), after an event that can move it or
+//     choose another.
+//     owed: a write that was owed is made (owed.go). run_steps: what comes next
+//     of the workflow runs that the write changed (run_steps.go). run_starts:
+//     the workflow runs that the write starts, one that is over with it
+//     included, owed next, and those that can't be started, which the gate
+//     counts (run_starts.go). schedules: those of the default branches that
+//     moved (run_schedules.go). landed_heads: the deletion of a
+//     head that auto-merge landed, owed after the runs (check_merge.go).
 //     checks_gate: the base branch's checks rule's verdict on the head
 //     (gate.go, card 145), and whether its rule holds a merge for an
 //     unresolved review thread (card 170), after a status, a run, a rule, a
@@ -226,9 +237,6 @@ func apply(w projection.Wiring[rule], tx projection.Tx, ev eventlog.Event) error
 //     (card 130b, apply_closing.go), and on_behalf_of: the asked teams a
 //     submitted review was made for, whose requests it ends
 //     (apply_on_behalf.go).
-//  14. workflow_files: which workflow files each default branch has
-//     (apply_workflow_files.go, card 310), after an event that can move it or
-//     choose another.
 //
 // The subscriptions a cause makes (an issue's author, commenters, assignees
 // and mentioned users) are written with the event itself
@@ -273,10 +281,12 @@ func systems(w projection.Wiring[rule], everywhere bool) []projection.System {
 		{Name: "updated_at", Run: all(runBumps(w.Bumps))},
 		{Name: "mergeable", Run: own(runMergeability)},
 		{Name: "latest_push", Run: all(runLatestPush)},
+		{Name: "workflow_files", Run: all(runWorkflowFiles)},
 		{Name: "owed", Run: runOwed},
-		{Name: "run_starts", Run: runRunStarts},
-		{Name: "landed_heads", Run: runLandedHeads},
 		{Name: "run_steps", Run: runRunSteps},
+		{Name: "run_starts", Run: runRunStarts},
+		{Name: "schedules", Run: runSchedules},
+		{Name: "landed_heads", Run: runLandedHeads},
 		{Name: "checks_gate", Runs: types.Runs(func(r typetable.Row) bool { return r.Gate }), Run: all(runChecksGate)},
 		{Name: "deleted_labels", Run: own(runDeletedLabels)},
 		{Name: "deleted_milestones", Run: own(runDeletedMilestones)},
@@ -285,7 +295,6 @@ func systems(w projection.Wiring[rule], everywhere bool) []projection.System {
 		{Name: "mentions", Run: own(runMentions)},
 		{Name: "closing_refs", Run: own(runClosingRefs)},
 		{Name: "on_behalf_of", Run: own(runOnBehalf)},
-		{Name: "workflow_files", Run: all(runWorkflowFiles)},
 	}
 }
 

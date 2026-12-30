@@ -14,7 +14,6 @@ import (
 // card 408.
 type Domain struct {
 	setupDelay    time.Duration // SetSetupDelay
-	runDelay      time.Duration // SetRunDelay
 	users         map[string]*user
 	orgs          map[string]*org
 	repos         map[string]*repo // by lowercase "owner/name"
@@ -23,18 +22,12 @@ type Domain struct {
 	jobTokens     map[int64]*jobToken                   // by job (job_token.go)
 	forked        []func(RepoForked)                    // OnForked
 	generated     []func(RepoGenerated, eventlog.Event) // OnGenerated
-	unassign      []func(repo, user string)             // OnUnassigned
-	applied       []func(eventlog.Event)                // OnApplied
 	teams         map[string]*team                      // by lowercase "org/slug" (events_team.go)
 	verified      map[string]map[string]bool            // an email address, folded, to the logins that verified it (card 178)
-	issueTypes    map[int64]*issueType                  // by ID (events_issue_type.go, card 090)
 
 	// noRuns is that the harness said the twin starts no workflow runs (WorkflowRunsSet).
 	noRuns bool
-	// notStarted and dismissRuns are KnowRunsNotStarted's.
-	notStarted  func(p WorkflowRunsDismissed) error
-	dismissRuns func(ev eventlog.Event, p WorkflowRunsDismissed)
-	last        time.Time // Last
+	last   time.Time // Last
 }
 
 type user struct {
@@ -234,13 +227,6 @@ const SetupTime = 2 * time.Second
 // consistency domain calls it (repo_setup_delay, docs/consistency.md).
 func (d *Domain) SetSetupDelay(delay time.Duration) { d.setupDelay = delay }
 
-// SetRunDelay sets how long after an event the workflow runs come that it starts, from the next
-// event on. The consistency domain calls it (workflow_run_delay).
-func (d *Domain) SetRunDelay(delay time.Duration) { d.runDelay = delay }
-
-// RunDelay is how long after an event the workflow runs come that it starts.
-func (d *Domain) RunDelay() time.Duration { return d.runDelay }
-
 type installation struct {
 	id          int64  // the sequence of its app_installed
 	org, app    string // as told
@@ -262,7 +248,6 @@ func New() *Domain {
 		jobTokens:     map[int64]*jobToken{},
 		teams:         map[string]*team{},
 		verified:      map[string]map[string]bool{},
-		issueTypes:    map[int64]*issueType{},
 	}
 }
 
@@ -336,15 +321,8 @@ func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(applies); ok {
 		d.last = ev.At
 		p.apply(d, ev)
-		for _, f := range d.applied {
-			f(ev)
-		}
 	}
 }
-
-// OnApplied registers f to run once each of the domain's events is applied, for a domain
-// built on this one (prdomain.New) that something of it brings on.
-func (d *Domain) OnApplied(f func(eventlog.Event)) { d.applied = append(d.applied, f) }
 
 // Last is when the domain's last event was.
 func (d *Domain) Last() time.Time { return d.last }

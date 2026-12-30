@@ -61,10 +61,9 @@ const (
 
 // Domain is the package domain. Create one with New.
 type Domain struct {
-	onPublished []func(ev eventlog.Event, repo string)
-	org         *orgdomain.Domain
-	blobs       blob.Source
-	packages    map[packageKey]*pkg
+	org      *orgdomain.Domain
+	blobs    blob.Source
+	packages map[packageKey]*pkg
 	// deleted are the packages that had each name, in the order they were
 	// deleted, those too old to restore included.
 	deleted map[packageKey][]deletedPackage
@@ -149,34 +148,6 @@ func (d *Domain) Check(ev eventlog.Event) error {
 func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
 		p.apply(d, ev)
-		d.tellPublished(ev)
-	}
-}
-
-// OnPublished registers f to run as a new version of a package is published that is linked to
-// a repository, by the repository's name.
-func (d *Domain) OnPublished(f func(ev eventlog.Event, repo string)) *Domain {
-	d.onPublished = append(d.onPublished, f)
-	return d
-}
-
-func (d *Domain) tellPublished(ev eventlog.Event) {
-	var pk *pkg
-	switch p := ev.Payload.(type) {
-	case ContainerManifestPushed:
-		pk = d.find(Container, p.Package)
-	case NPMVersionPublished:
-		pk = d.find(NPM, p.Package)
-	}
-	if pk == nil || pk.repo == "" {
-		return
-	}
-	for _, v := range pk.versions {
-		if v.id == ev.Seq {
-			for _, f := range d.onPublished {
-				f(ev, pk.repo)
-			}
-		}
 	}
 }
 

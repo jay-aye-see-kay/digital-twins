@@ -50,8 +50,8 @@ In a third, alice gives her repository the workflow and pushes a tag. Nothing el
     mkdir -p .github/workflows && cp "$EXAMPLE/release.yml" .github/workflows/ && cp "$EXAMPLE/hello.sh" .
     git add -A && git -c user.name=Alice -c user.email=alice@example.com commit -q -m 'Release by a tag'
     git tag v1.2.0 && git push -q origin main v1.2.0
-    SEQ=$(curl -s localhost:8080/_twin/webhooks/wait -d '{"until":{"type":"release_published","after":0},"timeout":60}' | jq .event.seq)
-    curl -s localhost:8080/_twin/webhooks/wait -d '{"until":{"type":"check_run_updated","after":'$SEQ'},"timeout":60}' | jq -c .event.payload.conclusion
+    ended() { curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/repos/acme/ops/actions/runs | jq -e '.workflow_runs[0].conclusion'; }
+    for _ in $(seq 60); do ended && break; sleep 1; done
     curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/repos/acme/ops/releases/tags/v1.2.0 | jq '{tag_name, author: .author.login, assets: [.assets[].name], body}'
     curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/repos/acme/ops/actions/runs | jq -c '.workflow_runs[] | {name, event, head_branch, conclusion}'
 

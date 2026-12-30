@@ -1,8 +1,6 @@
 package prdomain
 
 import (
-	"slices"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -31,11 +29,6 @@ type IssueDeleted struct {
 // EventType implements eventlog.Payload.
 func (IssueDeleted) EventType() eventlog.Type { return TypeIssueDeleted }
 
-func (p IssueDeleted) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	delete(rs.issues, p.Number)
-}
-
 // Issue implements IssueEvent.
 func (p IssueDeleted) Issue() (string, int) { return p.Repo, p.Number }
 
@@ -58,47 +51,7 @@ type IssueTransferred struct {
 // EventType implements eventlog.Payload.
 func (IssueTransferred) EventType() eventlog.Type { return TypeIssueTransferred }
 
-func (p IssueTransferred) apply(d *Domain, _ eventlog.Event) {
-	rs, target := d.state(p.Repo), d.state(p.To)
-	is := rs.issues[p.Number]
-	delete(rs.issues, p.Number)
-	is.number = target.nextNumber
-	for l := range is.labels {
-		if target.labels[l] == nil {
-			delete(is.labels, l)
-		}
-	}
-	is.milestone = target.milestoneTitled(milestoneTitle(rs, is.milestone))
-	target.issues[is.number] = is
-	target.nextNumber++
-}
+func (p IssueTransferred) apply(d *Domain, _ eventlog.Event) { d.state(p.To).nextNumber++ }
 
 // Issue implements IssueEvent: the issue where it was.
 func (p IssueTransferred) Issue() (string, int) { return p.Repo, p.Number }
-
-// milestoneTitle is the title of milestone number n, "" for none.
-func milestoneTitle(rs *repoState, n int) string {
-	if m := rs.milestones[n]; m != nil {
-		return m.title
-	}
-	return ""
-}
-
-// milestoneTitled is the number of the repository's first milestone with the
-// title, 0 for none (or for the title "").
-func (rs *repoState) milestoneTitled(title string) int {
-	if title == "" {
-		return 0
-	}
-	numbers := make([]int, 0, len(rs.milestones))
-	for n := range rs.milestones {
-		numbers = append(numbers, n)
-	}
-	slices.Sort(numbers)
-	for _, n := range numbers {
-		if rs.milestones[n].title == title {
-			return n
-		}
-	}
-	return 0
-}

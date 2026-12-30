@@ -38,6 +38,7 @@ func reviewAskFeature() feature {
 		same_diff INTEGER NOT NULL,
 		PRIMARY KEY (pull_id, pos)
 	) STRICT, WITHOUT ROWID`,
+		`CREATE INDEX pull_moves_by_write ON pull_moves (seq)`,
 		// Whether the base's rule asks for an approval, and what a decision
 		// that isn't known turns on (prdomain.Unknown), '' for one that is.
 		`ALTER TABLE pulls ADD COLUMN review_asked INTEGER NOT NULL DEFAULT 0`,

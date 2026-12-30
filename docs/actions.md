@@ -14,7 +14,7 @@ It extends [checks](domain-checks.md), where a workflow run is already a check s
 
 **Somebody asks for one** by [a dispatch](#dispatches), of one workflow with its inputs or of an event of their own: a person, an App, or a job with its token.
 
-A run started so, or told by a seed or `/_twin/events`, with its plan, which has [any condition a job can have](#conditions-a-plan-has-no-word-for); its jobs queued and skipped by the twin; the state of the run and its suite. In [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) are the rules of [derived state](#derived-state), as pure functions that the domain and the projection both call: to correct one, change it there. The [event and what it refuses](checks.md#github-actions) are in `events_actions.go` beside it.
+A run started so, or told by a seed or `/_twin/events`, with its plan, which has [any condition a job can have](#conditions-a-plan-has-no-word-for); its jobs queued and skipped by the twin; the state of the run and its suite. In [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) are the rules of [derived state](#derived-state), as pure functions: to correct one, change it there. The [event and what it refuses](checks.md#github-actions) are in `events_actions.go` beside it.
 
 Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by its ID. The same bodies are sent by [webhooks](#webhooks) as a run and its jobs go on.
 
@@ -628,7 +628,7 @@ sequenceDiagram
 
 ### Handing a job to a runner
 
-Built ([`actions_handoff.go`](../internal/eventlog/prdomain/actions_handoff.go), [`control_job_handoff.go`](../internal/server/control_job_handoff.go)). GitHub gives a runner its job with the steps to run and the contexts worked out, inside its own protocol, as it gives the token. The twin's own way (twin) is `GET /_twin/actions/job?job=292`, for whoever plays a runner, such as [the one beside the twin](actions-runner.md):
+Built ([`run_environments.go`](../internal/projection/prproj/run_environments.go), [`control_job_handoff.go`](../internal/server/control_job_handoff.go)). GitHub gives a runner its job with the steps to run and the contexts worked out, inside its own protocol, as it gives the token. The twin's own way (twin) is `GET /_twin/actions/job?job=292`, for whoever plays a runner, such as [the one beside the twin](actions-runner.md):
 
 ```json
 {
@@ -912,7 +912,7 @@ Two jobs of one name are planned, and [refused](#refusals) when the run is reque
 
 ## What a workflow file starts
 
-Built for `push`, `pull_request` and `merge_group`, by the rules here, for [dispatches](#dispatches), and for [the other events](#other-events) ([`actions_starts.go`](../internal/eventlog/prdomain/actions_starts.go), [`actions_triggers.go`](../internal/eventlog/prdomain/actions_triggers.go)). After each event the twin compares the refs, the pull requests and the merge queues with what they were, whatever event it was: a git push, a merge, a file written over the API, auto-merge or a queue's landing. Each trigger that comes of it looks at the workflow files of its commit, and each file that listens is a run: the same `workflow_run_requested`, [made by the twin](event-log.md#an-event-the-twin-makes) right after the event, at its time.
+Built for `push`, `pull_request` and `merge_group`, by the rules here, for [dispatches](#dispatches), and for [the other events](#other-events) ([`run_starts.go`](../internal/projection/prproj/run_starts.go), [`run_triggers.go`](../internal/projection/prproj/run_triggers.go)). After each write the twin asks the rows what it did to refs, pull requests and merge queues, whatever write it was: a git push, a merge, a file written over the API, auto-merge or a queue's landing. Each trigger that comes of it looks at the workflow files of its commit, and each file that listens is a run: the same `workflow_run_requested`, [made by the twin](event-log.md#an-event-the-twin-makes) right after the event, at its time.
 
 | Trigger | The run's commit and branch | The file is read from (P) | Its actor |
 | --- | --- | --- | --- |
@@ -963,7 +963,7 @@ By the pages' words and examples, which are the tests ([`filter.go`](../internal
 
 ### Concurrency
 
-Built, for a run (`concurrency` at the top of its file) and for a job (`jobs.<job_id>.concurrency`), in [`actions_concurrency.go`](../internal/eventlog/prdomain/actions_concurrency.go): `Arrive` says who holds a group and who has to go, and the domain and the projection both ask it.
+Built, for a run (`concurrency` at the top of its file) and for a job (`jobs.<job_id>.concurrency`), in [`actions_concurrency.go`](../internal/eventlog/prdomain/actions_concurrency.go): `Arrive` says who holds a group and who has to go.
 
 **A group is a line.** It is its repository's, and its name is told apart without its case; whatever names it is in it, runs of any workflow and jobs (P). What comes first **holds** it until it is over. What comes after is `pending` until it is first.
 
@@ -1007,7 +1007,7 @@ A name goes in the path escaped, `CI-refs%2Fheads%2Fmain`. The first two are ref
 
 ### What the twin knows of a run
 
-For [the expressions](#planning-a-run-from-a-file) of a file that starts by itself ([`actions_context.go`](../internal/eventlog/prdomain/actions_context.go)). What is left out isn't null but unknown, and a file whose outcome depends on it isn't started, by name.
+For [the expressions](#planning-a-run-from-a-file) of a file that starts by itself ([`run_context.go`](../internal/projection/prproj/run_context.go)). What is left out isn't null but unknown, and a file whose outcome depends on it isn't started, by name.
 
 - **`github`**: `actor`, `actor_id`, `event`, `event_name`, `ref`, `ref_name`, `ref_type`, `repository`, `repository_id`, `repository_owner`, `repository_owner_id`, `repositoryUrl`, `run_id`, `run_number`, `server_url`, `workflow`, `workflow_ref`; `head_ref` and `base_ref`, empty but for a pull request; `sha` and `workflow_sha`, but for an open pull request's, whose test merge the domain doesn't keep; `ref_protected` of a pushed branch. **Not `run_attempt` and `triggering_actor`**: a re-run has the first attempt's plan, where they would be another's.
 - **`github.event`** has the webhook's members (D). Of a push: `ref`, `before`, `after`, `created`, `deleted`, `forced`, `head_commit`, `pusher`, and `commits` for a branch that was there, up to 250. Of a pull request: `action`, `number`, `pull_request` with its title, body, state, `draft`, `merged`, `user`, labels, assignees, milestone, `head` and `base`, and the `label`, `assignee`, `milestone` or reviewer of the activity. Of a merge group: `merge_group`. Of each: `repository`, `organization`, `sender`. The page says that the payload "is empty for merged pull requests and pull requests that come from forked repositories", against its own example of a job for merged ones: the example is followed. A member that the event doesn't have is null, so `github.event.pull_request.number || github.ref` works for a push.
@@ -1057,7 +1057,7 @@ curl localhost:8080/_twin/actions -d '{"repo": "acme/api", "start_runs": true}'
 
 ### Dispatches
 
-Built, over REST in both versions ([`events_actions_dispatch.go`](../internal/eventlog/prdomain/events_actions_dispatch.go)). The request appends one event, and the run is [the next](event-log.md#an-event-the-twin-makes), by whoever asked, in the same second.
+Built, over REST in both versions ([`run_dispatch.go`](../internal/projection/prproj/run_dispatch.go)). The request appends one event, and the run is [the next](event-log.md#an-event-the-twin-makes), by whoever asked, in the same second.
 
 |  | `POST …/actions/workflows/{id or file}/dispatches` | `POST …/dispatches` |
 | --- | --- | --- |
@@ -1123,7 +1123,7 @@ An event of somebody's own refuses nothing for what a workflow is: one that the 
 
 ### Other events
 
-Every event of the page's that the twin has starts its runs ([`actions_triggers_other.go`](../internal/eventlog/prdomain/actions_triggers_other.go)), by what an event did: the same as its [webhook](webhooks.md#events), and by the same open questions. What a job does with [its own token](#job-tokens) starts none.
+Every event of the page's that the twin has starts its runs ([`run_triggers_other.go`](../internal/projection/prproj/run_triggers_other.go)), by what an event did: the same as its [webhook](webhooks.md#events), and by the same open questions. What a job does with [its own token](#job-tokens) starts none.
 
 | Event | The run's commit and branch (P, but where marked) | The file is read from | Its title, without a `run-name` (believed, A76) |
 | --- | --- | --- | --- |
@@ -1141,15 +1141,15 @@ Every event of the page's that the twin has starts its runs ([`actions_triggers_
 - **A review** of a fork's pull request waits for [an approval](#a-run-that-isnt-started) as `pull_request` does (P). Each comment of a review is a `created` of its own (believed). With a conflict there is no test merge, and what runs isn't known: `event-unclear`.
 - **`check_run` and `check_suite`** are another App's, on a commit that no workflow run is of (P: they don't start "if the check suite's head SHA is associated with GitHub Actions"; that this means a run on the commit is believed). A repository with CI on `push` has such a run on every commit, so there they start nothing.
 - **`create` and `delete`** are one for each branch and tag, with `push`'s [limits](#filters) (P for tags). A renamed branch is `event-unclear` (W110), and a new repository's first branches and a merge queue's aren't seen.
-- <a id="releases"></a>**`release`** is for [a release](domain-releases.md) that is published, and never for a draft: "Workflows are not triggered for the `created`, `edited`, or `deleted` activity types for draft releases" (P) ([`actions_triggers_release.go`](../internal/eventlog/prdomain/actions_triggers_release.go)). One made published is `created`, `published`, and `released` or, as a pre-release, `prereleased` (P, by the webhook's words for each: `created` is "a release or pre-release … published without previously being saved as a draft"). A draft that is published is `published` and `released`, and as a pre-release `published` alone: "The `prereleased` type will not trigger for pre-releases published from draft releases" (P). An edit is `edited`, and `released` too for "a pre-release [that] was changed to a release" (P); whether a release changed into a pre-release is `prereleased` isn't said, so that run is `event-unclear` (A78). A deletion is `deleted`, for the tag, which stays. Each activity is a run of its own (believed). **A release that a job makes with its own token starts none** (P, [as all it does](#job-tokens)), which is what keeps a workflow that releases from running the one that announces. `github.event.release` has its `id`, `tag_name`, `draft` and `prerelease`, and the rest isn't known. The activities are those of [the release's webhook](domain-releases.md#webhooks), which is told of a draft too, and sends `edited` alone for a release that becomes a pre-release.
+- <a id="releases"></a>**`release`** is for [a release](domain-releases.md) that is published, and never for a draft: "Workflows are not triggered for the `created`, `edited`, or `deleted` activity types for draft releases" (P) ([`run_triggers_other.go`](../internal/projection/prproj/run_triggers_other.go)). One made published is `created`, `published`, and `released` or, as a pre-release, `prereleased` (P, by the webhook's words for each: `created` is "a release or pre-release … published without previously being saved as a draft"). A draft that is published is `published` and `released`, and as a pre-release `published` alone: "The `prereleased` type will not trigger for pre-releases published from draft releases" (P). An edit is `edited`, and `released` too for "a pre-release [that] was changed to a release" (P); whether a release changed into a pre-release is `prereleased` isn't said, so that run is `event-unclear` (A78). A deletion is `deleted`, for the tag, which stays. Each activity is a run of its own (believed). **A release that a job makes with its own token starts none** (P, [as all it does](#job-tokens)), which is what keeps a workflow that releases from running the one that announces. `github.event.release` has its `id`, `tag_name`, `draft` and `prerelease`, and the rest isn't known. The activities are those of [the release's webhook](domain-releases.md#webhooks), which is told of a draft too, and sends `edited` alone for a release that becomes a pre-release.
 - **`workflow_run`** is `requested` (not of [a re-run](#re-running), P), `in_progress` as a runner takes the first job, and `completed`, whatever the conclusion (P). `workflows` are names, and `branches` the other run's (P). Its actor is who asked for the other run's attempt (believed). **Three in a row** at most (P, "You can't use `workflow_run` to chain together more than three levels of workflows"): `by_run` in `workflow_run_requested` says which run began it, and one told without it counts as the first.
-- **What `github.event` has** is in [`actions_payloads.go`](../internal/eventlog/prdomain/actions_payloads.go), part of the webhook's payload. A member that isn't there is unknown, and [a file that hangs on it](#what-the-twin-knows-of-a-run) isn't started, by name: `author_association`, `changes` but for a status', and the IDs of issues, say. That every member of [the schemas](webhooks.md#payloads) is one or the other is a test's (`TestPayloadsAreWhole`).
+- **What `github.event` has** is in [`run_context.go`](../internal/projection/prproj/run_context.go), part of the webhook's payload. A member that isn't there is unknown, and [a file that hangs on it](#what-the-twin-knows-of-a-run) isn't started, by name: `author_association`, `changes` but for a status', and the IDs of issues, say. That every member of [the schemas](webhooks.md#payloads) is one or the other is a test's (`TestPayloadsAreWhole`).
 
 **Listed by name** as `event-unbuilt`: `registry_package`, whose commit isn't known. **Not seen, so neither started nor listed**, as the twin doesn't have the event itself: `deployment`, `deployment_status`, `discussion`, `discussion_comment`, `gollum`, `image_version` and `page_build`; an issue's `field_added` and `field_removed`; what an assignee loses with [their access](webhooks.md#open-questions) (W205); a pull request whose head branch is deleted, which GitHub closes (W24).
 
 #### Schedules
 
-The clock brings a schedule on, by an event, `workflow_schedule_due`, that the run follows ([`actions_schedules.go`](../internal/eventlog/prdomain/actions_schedules.go), [`cron.go`](../internal/github/workflowfile/cron.go)). `next_due` in `GET /_twin/status` is when the next one is, and [a rule](#rules-that-run-jobs) runs its jobs.
+The clock brings a schedule on, by an event, `workflow_schedule_due`, that the run follows ([`run_schedules.go`](../internal/projection/prproj/run_schedules.go), [`cron.go`](../internal/github/workflowfile/cron.go)). `next_due` in `GET /_twin/status` is when the next one is, and [a rule](#rules-that-run-jobs) runs its jobs.
 
 - **On the minute** (twin). GitHub "can be delayed", and "some queued jobs may be dropped" (P).
 - **Cron** is POSIX's, in UTC or the `timezone` given (P). Where a day of the month and one of the week are both given, either will do (POSIX). In an hour that the clocks skip it "advance[s] to the next valid time" (P); in one that comes twice it is the first (believed). Two times nearer than 5 minutes are one (P, "The shortest interval … is once every 5 minutes"; which is dropped, believed). A zone that the twin doesn't know is `schedule-unclear`, and its runs are missing.

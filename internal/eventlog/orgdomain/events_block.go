@@ -64,11 +64,6 @@ func (UserBlocked) EventType() eventlog.Type { return TypeUserBlocked }
 
 func (p UserBlocked) apply(d *Domain, _ eventlog.Event) {
 	blocker, user := fold(p.Blocker), fold(p.User)
-	for _, r := range d.repos {
-		if fold(r.owner) == blocker {
-			d.unassigned(r.fullName(), user)
-		}
-	}
 	if o := d.orgs[blocker]; o != nil {
 		if m := o.members[user]; m != nil && m.pending {
 			delete(o.members, user)

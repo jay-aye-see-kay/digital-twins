@@ -258,7 +258,7 @@ func (s *started) states(sha string) string {
 			events[ids.Child(ev.Seq, 1)] = p.Event
 		}
 	}
-	suites := domainOf(s.t, s.World).CheckSuites("acme/api")
+	suites := rowsOf(s.t, s.World).CheckSuites("acme/api")
 	var out []string
 	for _, id := range slices.Sorted(maps.Keys(events)) {
 		if c := suites[id]; c.HeadSHA == sha {

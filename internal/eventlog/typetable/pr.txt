@@ -172,6 +172,7 @@ workflow_dispatched                       | safe | no gate | no size | no rules 
 repository_dispatched                     | safe | no gate | no size | no rules | family
 # Card 346: the run that follows is an event of its own.
 workflow_schedule_due                     | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it, but for its run's
+workflow_runs_dismissed                   | safe | no gate | no size | no rules | silent: the harness's own, nothing on GitHub
 workflow_schedules_left_out               | safe | no gate | no size | no rules | silent: it is the twin's own: on GitHub what it left out ran
 workflow_runs_due                         | safe | no gate | no size | no rules | silent: it is the twin's own: GitHub says that the runs themselves are there
 workflow_run_rerequested                  | safe | gate    | no size | no rules | family

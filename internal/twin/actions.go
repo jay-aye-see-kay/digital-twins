@@ -1,11 +1,13 @@
 package twin
 
 import (
-	"fmt"
+	"context"
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -20,10 +22,16 @@ type Actions struct {
 	Standing   []prdomain.StandingDismissal
 }
 
-// Actions reads it. The rows have the first three (run_switches, runs_not_started), and what the
-// harness dismisses of those to come is still to be kept: tasks/ready/406-actions-runs.md.
-func (*Twin) Actions() (Actions, error) {
-	return Actions{}, fmt.Errorf("%w: which workflow runs the twin starts (406)", ErrNotYet)
+// Actions reads it.
+func (t *Twin) Actions(ctx context.Context) (out Actions, err error) {
+	err = t.Exclusive(func() error {
+		return t.state.Ask(ctx, func(db projection.DB) error {
+			out.Starts, out.Repositories = orgproj.RunSwitches(db)
+			out.NotStarted, out.Standing = prproj.NotStarted(db), prproj.StandingDismissals(db)
+			return nil
+		})
+	})
+	return out, err //nolint:wrapcheck // it says what it is
 }
 
 // RunnerRules are the methods of control.RunnersPath: rules that run GitHub Actions' jobs

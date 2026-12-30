@@ -13,15 +13,29 @@ import (
 // What a write to an issue is held to, and to what a pull request has as one: its labels,
 // milestone, assignees and lock (docs/domain-issues.md).
 
-// checkedIssue is an issue, or a pull request as one, as a check finds it.
+// checkedIssue is an issue, or a pull request as one, as a check finds it, and what may start a
+// workflow run.
 type checkedIssue struct {
-	id, author int64
-	number     int
-	pull       int64 // the pull request's ID, 0 for a plain issue
-	state      prdomain.State
-	locked     bool
-	milestone  int   // its number, 0 for none
-	typeID     int64 // 0 for none
+	id, author  int64
+	repo        int64
+	pull        int64 // the pull request's ID, 0 for a plain issue
+	fullName    string
+	number      int
+	title, body string
+	login       string // the author's
+	state       prdomain.State
+	reason      prdomain.StateReason
+	locked      bool
+	milestone   int   // its number, 0 for none
+	typeID      int64 // 0 for none
+	assignees   int
+}
+
+func issueNow(db projection.DB, where string, args ...any) (is checkedIssue, ok bool) {
+	return is, db.Get(`SELECT i.id, i.author_id, i.repo_id, COALESCE(i.pull_id, 0), o.login || '/' || r.name, i.number, i.title, COALESCE(i.body, ''), a.login, i.state, COALESCE(i.state_reason, ''), i.locked,
+			COALESCE((SELECT m.number FROM milestones m WHERE m.id = i.milestone_id), 0), COALESCE(i.type_id, 0), (SELECT count(*) FROM issue_assignees s WHERE s.issue_id = i.id)
+		FROM issues i JOIN repos r ON r.id = i.repo_id JOIN actors o ON o.id = r.owner_id JOIN actors a ON a.id = i.author_id WHERE `+where, args,
+		&is.id, &is.author, &is.repo, &is.pull, &is.fullName, &is.number, &is.title, &is.body, &is.login, &is.state, &is.reason, &is.locked, &is.milestone, &is.typeID, &is.assignees)
 }
 
 // issueIn is repoAccess for a write to an issue or a pull request that is there.
@@ -34,14 +48,12 @@ func issueIn(db projection.DB, ev eventlog.Event, repo string, number int, need 
 	return a, is, err
 }
 
-func issueAt(db projection.DB, a orgproj.RepoAccess, number int) (is checkedIssue, err error) {
-	if !db.Get(`SELECT i.id, i.author_id, COALESCE(i.pull_id, 0), i.state, i.locked, COALESCE(m.number, 0), COALESCE(i.type_id, 0)
-		FROM issues i LEFT JOIN milestones m ON m.id = i.milestone_id WHERE i.repo_id = ? AND i.number = ?`, []any{a.ID, number},
-		&is.id, &is.author, &is.pull, &is.state, &is.locked, &is.milestone, &is.typeID) {
-		err = fmt.Errorf("%w: issue #%d in %s", eventlog.ErrReference, number, a.FullName)
+func issueAt(db projection.DB, a orgproj.RepoAccess, number int) (checkedIssue, error) {
+	is, ok := issueNow(db, `i.repo_id = ? AND i.number = ?`, a.ID, number)
+	if !ok {
+		return is, fmt.Errorf("%w: issue #%d in %s", eventlog.ErrReference, number, a.FullName)
 	}
-	is.number = number
-	return is, err
+	return is, nil
 }
 
 // plainIssueIn is issueIn for what only an issue has: a pull request has writes of its own

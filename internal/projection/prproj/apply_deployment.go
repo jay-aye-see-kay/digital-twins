@@ -82,6 +82,7 @@ func applyDeploymentCreated(ctx context.Context, tx projection.Tx, ev eventlog.E
 	var job sql.NullInt64
 	if p.Job != 0 {
 		job = sql.NullInt64{Int64: p.Job, Valid: true}
+		tx.Exec(`UPDATE check_runs SET deployment_id = ? WHERE id = ?`, ev.Seq, p.Job)
 	}
 	return execOne(ctx, tx, `INSERT INTO deployments
 		(id, repo_id, sha, ref, task, original_environment, environment, description, payload, transient, production, creator_id, created_at, updated_at, job_id, latest_only)
@@ -100,6 +101,10 @@ func applyDeploymentStatusCreated(ctx context.Context, tx projection.Tx, ev even
 	creator, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {
 		return err
+	}
+	// Another's than the twin's own changes nothing of the job's run.
+	if job := jobOfDeployment(tx.DB, p.Deployment); job != 0 && madeForJob(tx.DB, ev, job) {
+		tx.Exec(`UPDATE check_runs SET deployed = ? WHERE id = ?`, string(p.State), job)
 	}
 	if p.Environment != nil {
 		if err := execOne(ctx, tx, `UPDATE deployments SET environment = ? WHERE id = ?`, *p.Environment, p.Deployment); err != nil {
@@ -136,7 +141,7 @@ func deploymentFeature() feature {
 		Name:   "deployments",
 		Tables: deploymentTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeDeploymentCreated:       projection.Unchecked(applyDeploymentCreated),
+			prdomain.TypeDeploymentCreated:       projection.Checked(checkJobsDeployment, applyDeploymentCreated),
 			prdomain.TypeDeploymentStatusCreated: projection.Unchecked(applyDeploymentStatusCreated),
 			prdomain.TypeDeploymentDeleted:       projection.Unchecked(applyDeploymentDeleted),
 		},

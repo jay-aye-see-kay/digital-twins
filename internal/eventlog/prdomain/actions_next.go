@@ -5,25 +5,27 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // What GitHub Actions does of a workflow run by itself, at once and with time (docs/actions.md,
-// "Derived state" and "What the clock does"): it copies the jobs that a new attempt doesn't run
-// again, ends those that are to stop, lets those whose turn has come, and queues, skips or
-// cancels those whose needs are over. A pure function of the run as it is, RunNow, which
-// whoever has the state reads out of it (prproj's run_steps.go).
-//
-// 406: a job's environment and its deployment (actions_environment.go).
+// "Derived state" and "What the clock does"): it says how the deployments of its jobs stand
+// (actions_environment.go), copies the jobs that a new attempt doesn't run again, ends those that
+// are to stop, lets those whose turn has come, and queues, skips or cancels those whose needs are
+// over. A pure function of the run as it is, RunNow, which whoever has the state reads out of it
+// (prproj's run_steps.go).
 
 // RunNow is a workflow run in its latest attempt.
 type RunNow struct {
+	At         time.Time // now
 	Repo       string
 	Suite, Run int64
-	SHA        string
+	SHA, Ref   string // Ref is a branch's or a tag's short name
 	Plan       Plan
 	Attempt    int
-	// Asked is when the attempt was asked for, and Stop whether it was asked to stop.
+	// Asked is when the attempt was asked for, By who did, and Stop whether it was asked to stop.
 	Asked time.Time
+	By    string
 	Stop  Stop
 	// Waits is that its concurrency group is taken, or was when it was asked to stop, and
 	// Evicted that what came into the group is to end it.
@@ -34,6 +36,9 @@ type RunNow struct {
 	// Holds are what holds the concurrency groups of its jobs that something is in, by their
 	// names, case-folded.
 	Holds map[string]GroupMember
+	// Environments are those that its jobs deploy to, by their names, case-folded, without one
+	// that the repository hasn't got yet.
+	Environments map[string]EnvironmentNow
 }
 
 // JobNow is a job of a workflow run.
@@ -47,6 +52,8 @@ type JobNow struct {
 	Queued, Began, Told time.Time
 	// Entered is that it is in its concurrency group, and Evicted that another there is to end it.
 	Entered, Evicted bool
+	JobGate
+	JobDeployment
 }
 
 // jobs are the jobs as the plan asks of them. One that isn't run again and still has to be
@@ -61,8 +68,10 @@ func (r RunNow) jobs() RunJobs {
 	return out
 }
 
-// Over says that the run has completed.
-func (r RunNow) Over() bool {
+// Over says that the run has completed, and that nothing is left to say of its deployments.
+func (r RunNow) Over() bool { return r.completed() && r.deploying() == nil }
+
+func (r RunNow) completed() bool {
 	status, _ := r.Plan.State(r.jobs(), r.Stop, r.Waits)
 	return status == CheckCompleted
 }
@@ -88,9 +97,18 @@ func (r RunNow) Stops() []int {
 	return stops
 }
 
-// Next is what GitHub Actions does of the run now, nil for nothing.
-func (r RunNow) Next() eventlog.Payload {
-	if r.Over() {
+// Next is what GitHub Actions does of the run now, by whom. ok is false for nothing.
+func (r RunNow) Next() (next eventlog.Draft, ok bool) {
+	next = eventlog.Draft{Actor: r.By, Payload: r.deploying()}
+	if next.Payload == nil {
+		next = eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: r.stepping()}
+	}
+	return next, next.Payload != nil
+}
+
+// stepping is what it does next of the run's jobs, nil for nothing.
+func (r RunNow) stepping() eventlog.Payload {
+	if r.completed() {
 		return nil
 	}
 	for i := range r.Plan { // before anything of the new attempt's own (twin)
@@ -108,6 +126,9 @@ func (r RunNow) Next() eventlog.Payload {
 			return r.ending(place)
 		}
 	}
+	if past, _ := r.passing(); past != nil {
+		return past
+	}
 	if let := r.letting(); let != nil {
 		return let
 	}
@@ -124,6 +145,11 @@ func (r RunNow) Due() (at time.Time, p eventlog.Payload, ok bool) {
 		return at, nil, false
 	}
 	at, p = r.Asked.Add(WorkflowRunTimeout), WorkflowRunCancelRequested{Repo: r.Repo, Run: r.Run, Force: true}
+	if past, wait := r.passing(); past != nil {
+		at, p = r.At, past
+	} else if wait.place != 0 && wait.over.Before(at) {
+		at, p = wait.over, r.letGo(wait.place)
+	}
 	for i, planned := range r.Plan {
 		if when, ends := r.Jobs[i+1].ends(planned); ends && when.Before(at) {
 			at, p = when, r.ending(i+1)
@@ -149,6 +175,10 @@ func (r RunNow) making(place int, conclusion CheckConclusion) eventlog.Payload {
 	run := CheckRunCreated{Repo: r.Repo, HeadSHA: r.SHA, Name: r.Plan[place-1].Name, CheckSuite: r.Suite, Job: place}
 	if conclusion == "" {
 		run.Status, run.Concurrency = r.queueing(place)
+		if run.Status != CheckPending && !r.mayDeploy(place) {
+			// Its ref may not deploy to its environment: it fails as it is made, in no group.
+			run.Status, run.Conclusion, run.Concurrency = CheckCompleted, ConclusionFailure, ""
+		}
 		return run
 	}
 	run.Status, run.Conclusion = CheckCompleted, conclusion
@@ -169,7 +199,7 @@ func (r RunNow) queueing(place int) (CheckStatus, string) {
 	if _, taken := r.Holds[fold(name)]; name != "" && taken {
 		return CheckPending, name
 	}
-	return CheckQueued, name
+	return r.gated(place), name
 }
 
 // hasSlot says that fewer of a matrix's jobs than may run at once have been let. One that waits
@@ -197,14 +227,19 @@ func (r RunNow) letting() eventlog.Payload {
 		if !there || j.Status != CheckPending {
 			continue
 		}
-		let := CheckRunUpdated{Repo: r.Repo, Run: j.ID, Status: CheckQueued}
+		let := CheckRunUpdated{Repo: r.Repo, Run: j.ID}
 		switch {
 		case j.Entered && r.Holds[fold(planned.Concurrency.name())] == GroupMember{Suite: r.Suite, Job: j.ID}:
-			return let
+			let.Status = r.gated(i + 1)
 		case !j.Entered && !r.Waits && r.hasSlot(i+1):
 			let.Status, let.Concurrency = r.queueing(i + 1)
-			return let
+		default:
+			continue
 		}
+		if let.Status != CheckPending && !r.mayDeploy(i+1) {
+			return CheckRunUpdated{Repo: r.Repo, Run: j.ID, Conclusion: ConclusionFailure}
+		}
+		return let
 	}
 	return nil
 }

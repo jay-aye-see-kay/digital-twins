@@ -119,18 +119,6 @@ func (ReleasePublished) EventType() eventlog.Type { return TypeReleasePublished 
 // EventType implements eventlog.Payload.
 func (ReleaseDeleted) EventType() eventlog.Type { return TypeReleaseDeleted }
 
-// 406: release's triggers ask the rows, and this goes, with every apply here.
-//
-// release is what the domain knows of one release.
-type release struct {
-	id         int64
-	tag        string
-	target     string // as given: "" for the default branch
-	draft      bool
-	prerelease bool
-	commit     string // the one it is of (ReleaseCommit)
-}
-
 // ReleaseStanding is what decides which release is a repository's latest.
 type ReleaseStanding struct {
 	ID                int64
@@ -307,59 +295,6 @@ func (w ReleaseWrite) LatestFits(latest int64) error {
 		return fmt.Errorf("%w: %w: make_latest \"false\" for a release where the repository has no latest one", eventlog.ErrInvalid, ErrReleaseUnmodelled)
 	}
 	return nil
-}
-
-func (p ReleaseCreated) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	r := &release{id: ev.Seq, tag: p.TagName, target: p.TargetCommitish, draft: p.Draft, prerelease: p.Prerelease}
-	if rs.releases == nil {
-		rs.releases = map[int64]*release{}
-	}
-	rs.releases[r.id] = r
-	d.placeRelease(rs, r)
-}
-
-// placeRelease puts a release on its commit, and makes its tag if it is
-// published and has none.
-func (d *Domain) placeRelease(rs *repoState, r *release) {
-	info, _ := d.org.Repo(rs.fullName)
-	store := d.git(rs)
-	c, tagged, err := ReleaseCommit(store, info.DefaultBranch, r.tag, r.target)
-	if err != nil {
-		return // check passed, so it is there
-	}
-	r.commit = c.SHA
-	if !r.draft && !tagged {
-		store.SetRef(gitmodel.TagsPrefix+r.tag, c.SHA)
-	}
-}
-
-func (p ReleaseEdited) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	r := rs.releases[p.Release]
-	if p.TagName != nil {
-		r.tag = *p.TagName
-	}
-	if p.TargetCommitish != nil {
-		r.target = *p.TargetCommitish
-	}
-	if p.Prerelease != nil {
-		r.prerelease = *p.Prerelease
-	}
-	if r.draft {
-		d.placeRelease(rs, r)
-	}
-}
-
-func (p ReleasePublished) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	r := rs.releases[p.Release]
-	r.draft = false
-	d.placeRelease(rs, r)
-}
-
-func (p ReleaseDeleted) apply(d *Domain, _ eventlog.Event) {
-	delete(d.state(p.Repo).releases, p.Release)
 }
 
 // ReleaseCase is what an ErrReleaseUnmodelled is about, in the words of

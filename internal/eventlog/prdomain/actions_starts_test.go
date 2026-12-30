@@ -532,9 +532,9 @@ jobs:
 		held bool
 	}{
 		"left":      {func(*started) {}, true},
-		"dismissed": {func(s *started) { s.Do(orgdomain.HarnessActor, orgdomain.WorkflowRunsDismissed{Repo: "acme/api"}) }, false},
+		"dismissed": {func(s *started) { s.Do(orgdomain.HarnessActor, prdomain.WorkflowRunsDismissed{Repo: "acme/api"}) }, false},
 		"dismissed, one": {func(s *started) {
-			s.Do(orgdomain.HarnessActor, orgdomain.WorkflowRunsDismissed{Repo: "acme/api", Seq: int64(s.from), Path: ".github/workflows/a.yml"})
+			s.Do(orgdomain.HarnessActor, prdomain.WorkflowRunsDismissed{Repo: "acme/api", Seq: int64(s.from), Path: ".github/workflows/a.yml"})
 		}, false},
 		"turned off":     {func(s *started) { s.api.StartsRuns(false) }, false},
 		"all turned off": {func(s *started) { s.Do(orgdomain.HarnessActor, orgdomain.WorkflowRunsSet{}) }, false},
@@ -569,10 +569,10 @@ jobs:
 			}
 		})
 	}
-	if err := refusedIn(t, startWorld(t).World, orgdomain.HarnessActor, orgdomain.WorkflowRunsDismissed{Repo: "acme/api"}); !errors.Is(err, eventlog.ErrReference) {
+	if err := refusedIn(t, startWorld(t).World, orgdomain.HarnessActor, prdomain.WorkflowRunsDismissed{Repo: "acme/api"}); !errors.Is(err, eventlog.ErrReference) {
 		t.Errorf("none to dismiss: %v", err)
 	}
-	if err := refusedIn(t, startWorld(t).World, "alice", orgdomain.WorkflowRunsDismissed{Repo: "acme/api"}); !errors.Is(err, eventlog.ErrNotAllowed) {
+	if err := refusedIn(t, startWorld(t).World, "alice", prdomain.WorkflowRunsDismissed{Repo: "acme/api"}); !errors.Is(err, eventlog.ErrNotAllowed) {
 		t.Errorf("by a user: %v", err)
 	}
 }

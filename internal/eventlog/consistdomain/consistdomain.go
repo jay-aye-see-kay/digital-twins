@@ -231,7 +231,4 @@ func (d Domain) Apply(ev eventlog.Event) {
 	if ok && p.RepoSetupDelay != nil {
 		d.org.SetSetupDelay(time.Duration(*p.RepoSetupDelay) * time.Second)
 	}
-	if ok && p.WorkflowRunDelay != nil {
-		d.org.SetRunDelay(time.Duration(*p.WorkflowRunDelay) * time.Second)
-	}
 }
