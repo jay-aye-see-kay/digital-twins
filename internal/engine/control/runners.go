@@ -2,10 +2,8 @@ package control
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
@@ -48,43 +46,33 @@ func runnerJob[O any](j runners.Waiting[O], held string) runnerJobJSON {
 	return out
 }
 
-// Runners are the methods of RunnersPath for a twin whose jobs end with an O: the
-// rules in force with the jobs that aren't over, one more, and none. state is the twin's, and
+// Runners are the endpoints of RunnersPath (Rules) for a twin whose jobs end with an O: they
+// answer the rules in force and the jobs that aren't over. state is the twin's, and
 // outcome an example of an O as JSON, for the refusal of a body. why says why the service
 // wouldn't have what is due of a job now (runners.Next's could), "" if it would.
 func Runners[O any](s *engine.Shell, state *projection.Projection, outcome string, why func(db projection.DB, due runners.Due[O]) string) map[string]http.HandlerFunc {
 	want := `a runner rule, such as {"name": "build", "labels": ["linux"], "times": 1, "start_after": 5, "run_for": 30, "outcome": ` + outcome + `}`
-	return map[string]http.HandlerFunc{
-		http.MethodGet: Reads(func(ctx context.Context) (any, error) {
-			out, jobs := []runnerRuleJSON[O]{}, []runnerJobJSON{}
-			err := s.Exclusive(func() error {
-				return state.Ask(ctx, func(db projection.DB) error {
-					for _, r := range runners.Rules[O](db) {
-						out = append(out, runnerRuleJSON[O]{r.ID, projection.FormatTime(r.At), r.Rule, r.Matched, r.Fired})
+	read := func(ctx context.Context) (any, error) {
+		out, jobs := []runnerRuleJSON[O]{}, []runnerJobJSON{}
+		err := s.Exclusive(func() error {
+			return state.Ask(ctx, func(db projection.DB) error {
+				for _, r := range runners.Rules[O](db) {
+					out = append(out, runnerRuleJSON[O]{r.ID, projection.FormatTime(r.At), r.Rule, r.Matched, r.Fired})
+				}
+				for _, j := range runners.Jobs[O](db) {
+					held := ""
+					if j.Next != nil {
+						held = why(db, *j.Next)
 					}
-					for _, j := range runners.Jobs[O](db) {
-						held := ""
-						if j.Next != nil {
-							held = why(db, *j.Next)
-						}
-						jobs = append(jobs, runnerJob(j, held))
-					}
-					return nil
-				})
+					jobs = append(jobs, runnerJob(j, held))
+				}
+				return nil
 			})
-			if err != nil {
-				return nil, fmt.Errorf("list runner rules: %w", err)
-			}
-			return map[string]any{"rules": out, "jobs": jobs}, nil
-		}),
-		http.MethodPost: Causes(s, want, func(body *json.Decoder) (*time.Time, eventlog.Payload, error) {
-			var req struct {
-				At *time.Time `json:"at"`
-				runners.Rule[O]
-			}
-			err := body.Decode(&req)
-			return req.At, runners.Scripted[O]{Rule: req.Rule}, err //nolint:wrapcheck // Causes says what it is
-		}),
-		http.MethodDelete: Clears(s, runners.Cleared{}),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("list runner rules: %w", err)
+		}
+		return map[string]any{"rules": out, "jobs": jobs}, nil
 	}
+	return Rules(s, read, want, func(r runners.Rule[O]) (eventlog.Payload, error) { return runners.Scripted[O]{Rule: r}, nil }, runners.Cleared{})
 }

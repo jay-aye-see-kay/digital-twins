@@ -187,11 +187,11 @@ func TestToyLeavesOut(t *testing.T) {
 	if _, _, err := tw.Do(eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}}, eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "back"}}); err != nil {
 		t.Fatal(err)
 	}
-	c.want(200, `"next_due":"2026-01-01T00:00:10Z","random_seed":7,"refused_own":1}`, "GET", "/_twin/status", "")
+	c.want(200, `"next_due":"2026-01-01T00:00:10Z","refused_follow_ups":1}`, "GET", "/_twin/status", "")
 	c.want(200, ``, "POST", "/_twin/clock", `{"advance":"20s"}`)
-	c.want(200, `"next_due":"2026-01-01T00:01:00Z","random_seed":7,"refused_own":2}`, "GET", "/_twin/status", "")
+	c.want(200, `"next_due":"2026-01-01T00:01:00Z","refused_follow_ups":2}`, "GET", "/_twin/status", "")
 	tw.did(t, "owner", bellAnswered{Door: "front"}) // asked again, and refused again, which is no news
-	c.want(200, `"refused_own":2}`, "GET", "/_twin/status", "")
+	c.want(200, `"refused_follow_ups":2}`, "GET", "/_twin/status", "")
 	if n := strings.Count(log.String(), "a fault of the twin's, please report it"); n != 2 || !strings.Contains(log.String(), "door \\\"gone\\\"") {
 		t.Errorf("it says\n%s", &log)
 	}
@@ -205,7 +205,7 @@ func TestToyLeavesOut(t *testing.T) {
 	// One that panics half way, with rows still open, is undone alone.
 	tw.did(t, "owner", doorAdded{Door: trapdoor}, doorAdded{Door: "last", Relay: trapdoor})
 	tw.did(t, "visitor", bellRung{Door: "last"})
-	c.want(200, `"refused_own":3}`, "GET", "/_twin/status", "")
+	c.want(200, `"refused_follow_ups":3}`, "GET", "/_twin/status", "")
 	if n, err := tw.one(t.Context(), `SELECT rings FROM doors WHERE name = ?`, trapdoor); n != 0 || err != nil {
 		t.Errorf("a follow-up that panicked rang %d times, %v", n, err)
 	}

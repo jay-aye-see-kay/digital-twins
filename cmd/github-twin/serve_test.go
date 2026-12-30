@@ -82,9 +82,9 @@ func TestRunServesTheRegistries(t *testing.T) {
 		args   []string
 	}{
 		{"http", http.DefaultClient, nil},
-		{"https", trusting, []string{"-registry-tls-cert", certFile, "-registry-tls-key", keyFile}},
+		{"https", trusting, []string{"--registry-tls-cert", certFile, "--registry-tls-key", keyFile}},
 	} {
-		at, stderr, stop := runOrigins(t, append(c.args, "-container-addr", "127.0.0.1:0", "-npm-addr", "127.0.0.1:0")...)
+		at, stderr, stop := runOrigins(t, append(c.args, "--container-addr", "127.0.0.1:0", "--npm-addr", "127.0.0.1:0")...)
 		if status, body := fetch(t, c.client, c.scheme+"://"+at.container+"/v2/"); status != http.StatusUnauthorized || !strings.Contains(body, `"UNAUTHORIZED"`) {
 			t.Errorf("%s: the container registry: %d %s", c.scheme, status, body)
 		}
@@ -114,7 +114,7 @@ func TestRegistriesAreOffByDefault(t *testing.T) {
 	if at.container != "" || at.npm != "" {
 		t.Errorf("listening on %+v", at)
 	}
-	for _, want := range []string{"container registry: not served; -container-addr serves it", "npm registry: not served; -npm-addr serves it"} {
+	for _, want := range []string{"container registry: not served; --container-addr serves it", "npm registry: not served; --npm-addr serves it"} {
 		if !strings.Contains(stderr.String(), want) {
 			t.Errorf("no %q at startup:\n%s", want, stderr)
 		}
@@ -124,13 +124,13 @@ func TestRegistriesAreOffByDefault(t *testing.T) {
 func TestRunFailsLoudlyOnABadRegistryFlag(t *testing.T) {
 	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "missing.pem")
-	err := run(t.Context(), []string{"-addr", "127.0.0.1:0", "-registry-tls-cert", missing, "-registry-tls-key", missing}, env(nil), io.Discard, nil)
+	err := run(t.Context(), []string{"--addr", "127.0.0.1:0", "--registry-tls-cert", missing, "--registry-tls-key", missing}, env(nil), io.Discard, nil)
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a missing certificate: %v", err)
 	}
 	at, _, stop := runOrigins(t)
-	err = run(t.Context(), []string{"-addr", "127.0.0.1:0", "-npm-addr", at.api}, env(nil), io.Discard, nil)
-	if err == nil || !strings.Contains(err.Error(), "listen: -npm-addr") {
+	err = run(t.Context(), []string{"--addr", "127.0.0.1:0", "--npm-addr", at.api}, env(nil), io.Discard, nil)
+	if err == nil || !strings.Contains(err.Error(), "listen: --npm-addr") {
 		t.Errorf("an address in use: %v", err)
 	}
 	if err := stop(); err != nil {
@@ -254,7 +254,7 @@ func stopWithTransfers(t *testing.T, o options, scheme string, client *http.Clie
 func transferOrigins(t *testing.T, o options) ([]*command.Server, *transfers) {
 	t.Helper()
 	const free = "127.0.0.1:0"
-	o.addr, o.containerAddr, o.npmAddr, o.ClockMode = free, free, free, "manual"
+	o.addr, o.containerAddr, o.npmAddr = free, free, free
 	cert, err := o.registryTLS()
 	if err != nil {
 		t.Fatal(err)

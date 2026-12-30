@@ -32,7 +32,7 @@ func serveCommand(t *testing.T, args ...string) serving {
 	ctx, stop := context.WithCancel(t.Context())
 	ready, done := make(chan addresses, 1), make(chan error, 1)
 	go func() {
-		done <- run(ctx, append([]string{"-addr", "127.0.0.1:0", "-downloads-addr", "127.0.0.1:0"}, args...), none, io.Discard, func(at addresses) { ready <- at })
+		done <- run(ctx, append([]string{"--addr", "127.0.0.1:0", "--downloads-addr", "127.0.0.1:0"}, args...), none, io.Discard, func(at addresses) { ready <- at })
 	}()
 	s := serving{t: t}
 	select {

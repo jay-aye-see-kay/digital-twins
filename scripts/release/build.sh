@@ -18,7 +18,7 @@ while read -r twin _ <&3; do
     name="${twin}_${version}_${os}_${arch}"
     mkdir -p "dist/$name"
     CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-      -ldflags "-s -w -X main.version=$version" \
+      -ldflags "-s -w -X github.com/jay-aye-see-kay/digital-twins/internal/engine.Version=$version" \
       -o "dist/$name/$twin" "./cmd/$twin"
     cp LICENSE README.md "dist/$name/"
     tar -C dist -czf "dist/$name.tar.gz" "$name"

@@ -246,11 +246,11 @@ func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository,
 		t.Errorf("told, and still there: %+v", is.NotStarted)
 	}
 
-	if r := ask(http.MethodPost, "/_twin/actions", `{"repo":"acme/none","start_runs":false}`, http.StatusUnprocessableEntity); !strings.Contains(r.body, "acme/none") {
+	if r := ask(http.MethodPut, "/_twin/actions", `{"repo":"acme/none","start_runs":false}`, http.StatusUnprocessableEntity); !strings.Contains(r.body, "acme/none") {
 		t.Errorf("%s", r.body)
 	}
-	ask(http.MethodPost, "/_twin/actions", `{"repo":"acme/api"}`, http.StatusBadRequest)
-	ask(http.MethodPost, "/_twin/actions", `{"repo":"acme/api","start_runs":false}`, http.StatusOK)
+	ask(http.MethodPut, "/_twin/actions", `{"repo":"acme/api"}`, http.StatusBadRequest)
+	ask(http.MethodPut, "/_twin/actions", `{"repo":"acme/api","start_runs":false}`, http.StatusOK)
 	count := func() int {
 		t.Helper()
 		var page struct {
@@ -260,7 +260,7 @@ func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository,
 		return page.TotalCount
 	}
 	was := count()
-	ask(http.MethodPost, "/_twin/actions", `{"repo":"acme/api","start_runs":true}`, http.StatusOK)
+	ask(http.MethodPut, "/_twin/actions", `{"repo":"acme/api","start_runs":true}`, http.StatusOK)
 	bad := func(file string) { put(file, "on: push\nnope: 1\n") }
 	lists := func(want int) { t.Helper(); ask(http.MethodGet, repo+"/actions/runs", "", want) }
 	bad("bad1.yml") // and deploy.yml again
@@ -276,13 +276,13 @@ func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository,
 	lists(http.StatusOK)
 	bad("bad3.yml")
 	lists(http.StatusNotImplemented)
-	ask(http.MethodPost, "/_twin/actions", `{"repo":"acme/api","start_runs":false}`, http.StatusOK)
+	ask(http.MethodPut, "/_twin/actions", `{"repo":"acme/api","start_runs":false}`, http.StatusOK)
 	lists(http.StatusOK)
 	put("one.yml", "on: pull_request\n"+job)
 	if count() != was || !maps.Equal(actions().Repositories, map[string]bool{world.RepoAPI: false}) {
 		t.Error("turned off, a push starts a run")
 	}
-	ask(http.MethodPost, "/_twin/actions", `{"repo":"acme/api","start_runs":true}`, http.StatusOK)
+	ask(http.MethodPut, "/_twin/actions", `{"repo":"acme/api","start_runs":true}`, http.StatusOK)
 	put("two.yml", "on: pull_request\n"+job)
 	if got := count(); got != was+2 { // of both files
 		t.Errorf("%d runs, want %d", got, was+2)

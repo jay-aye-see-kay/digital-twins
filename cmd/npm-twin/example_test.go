@@ -63,7 +63,7 @@ func (s serving) between(do func(w http.ResponseWriter, r *http.Request, body []
 // and somebody else deprecates a version as it does.
 func TestConsumerReleasesFromCI(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "-seed-file", exampleWorld)
+	s := serveCommand(t, "--seed-file", exampleWorld)
 	const other, because = "Has a hole: use 2.3.0", "Use 2.2.0 or later"
 	var published, stale, sent atomic.Int64
 	url := s.between(func(w http.ResponseWriter, r *http.Request, body []byte) bool {
@@ -165,7 +165,7 @@ func (s serving) reads2025(year []stats.Report, names []string) {
 // has its downloads once the day is over.
 func TestConsumerWatchesAYear(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
-	s := serveCommand(t, "-seed-file", exampleWorld)
+	s := serveCommand(t, "--seed-file", exampleWorld)
 	client := s.confined()
 	counted := statuses{client.Transport, map[int]int{}}
 	client.Transport = counted

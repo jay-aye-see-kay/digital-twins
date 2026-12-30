@@ -4,7 +4,7 @@
 
 **Being replaced** ([one state](one-state.md)): a twin on the new engine, `github-twin` and `npm-twin` so far, gives no events back, so saving what you did waits for [snapshots](one-state.md#snapshots), and a line can't be ahead of the clock: it moves it.
 
-A twin's world is a list of events, each something that somebody did. A file of them, one JSON object a line, is a **seed**: `-seed-file` loads it, and `GET /_twin/events` gives the whole world back as one. So there are two ways, and they mix.
+A twin's world is a list of events, each something that somebody did. A file of them, one JSON object a line, is a **seed**: `--seed-file` loads it, and `GET /_twin/events` gives the whole world back as one. So there are two ways, and they mix.
 
 - **Do it, and save it.** Start with a small seed or an example world, use the API as your consumer would, and save. Nothing to look up, and the easiest for what is awkward to write, such as a package's tarball.
 - **Write it.** Better for a world that a test's reader should understand, as the file says who did what, and when.
@@ -47,7 +47,7 @@ An organisation with one repository, whose workflow runs its tests, a branch wit
     {"at":"2026-01-06T10:00:00Z","actor":"ben","type":"commits_pushed","payload":{"repo":"initech/web","branch":"hello","from":"main","commits":[{"message":"Say hello","files":[{"path":"hello.txt","content":"Hello\n"}]}]}}
     {"at":"2026-01-06T10:01:00Z","actor":"ben","type":"pr_opened","payload":{"repo":"initech/web","title":"Say hello","base":"main","head":"hello"}}
     END
-    go run ./cmd/github-twin -seed-file world.jsonl
+    go run ./cmd/github-twin --seed-file world.jsonl
 
 A repository's first push comes a few seconds after it was made, as GitHub sets it up first. In another terminal, look at the pull request, let its tests run, and approve and merge it:
 
@@ -77,7 +77,7 @@ A user, a token, a queue and a pipeline, with a rule that every job passes:
     {"at":"2026-01-05T09:00:00Z","actor":"ada@initech.test","type":"pipeline_created","payload":{"organization":"initech","name":"Web","cluster":"Default cluster","repository":"git@github.com:initech/web.git","configuration":"steps:\n  - label: Tests\n    key: tests\n    command: make test\n  - wait\n  - label: Package\n    command: make package\n"}}
     {"at":"2026-01-05T09:00:00Z","actor":"twin","type":"runner_scripted","payload":{"run_for":1,"outcome":{"exit_status":0,"log":"ok\n"}}}
     END
-    go run ./cmd/buildkite-twin -seed-file pipelines.jsonl
+    go run ./cmd/buildkite-twin --seed-file pipelines.jsonl
 
 Ask for a build, and see how it ended. This twin runs on the real time, so its two jobs take a second each:
 
@@ -96,7 +96,7 @@ An organisation, and a token for CI. A package has a tarball, so have npm publis
     {"at":"2026-01-05T09:00:00Z","actor":"ada","type":"org_created","payload":{"name":"initech"}}
     {"at":"2026-01-05T09:00:00Z","actor":"ada","type":"token_issued","payload":{"token":"ci-token","user":"ada","kind":"granular","name":"CI","scopes":["@initech"],"packages_and_scopes_permission":"read-write","bypass_2fa":true}}
     END
-    go run ./cmd/npm-twin -seed-file packages.jsonl
+    go run ./cmd/npm-twin --seed-file packages.jsonl
 
 In another terminal, in the same directory:
 
@@ -118,7 +118,7 @@ A granular token ends, as npm's do: with no `expires_at`, 7 days after it was ma
 - **`github-twin` and `npm-twin` start at the seed's last event**, or where [a saved log](server.md#a-saved-log) says its clock was, and each write moves the clock by a second. A read moves nothing. What takes time (a job, a day's downloads, a merge queue's wait) comes when you move the clock: `POST /_twin/clock` with `{"advance":"2m"}` or `{"set":"2026-02-01T00:00:00Z"}`. The same seed and requests give the same answers and IDs.
 - **`buildkite-twin` runs on the real time**, as its rate limits are of a minute. `-clock step` makes it as the others.
 - **Any of them takes `-clock step`, `manual` or `wall`**, the last being the real time ([the flags](server.md#running-it)).
-- **What is still to come**: a line after the clock's time is kept, and happens when the clock gets there. Start before the seed's end, `-clock-start 2026-01-06T00:00:00Z`, or send an event with a later `at` to `/_twin/events`.
+- **What is still to come**: a line after the clock's time is kept, and happens when the clock gets there. Start before the seed's end, `--clock-start 2026-01-06T00:00:00Z`, or send an event with a later `at` to `/_twin/events`.
 
 ## When a line is wrong
 

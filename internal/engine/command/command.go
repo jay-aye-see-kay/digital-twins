@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strconv"
 	"testing"
 	"time"
 
@@ -52,68 +53,69 @@ func StartWithNoSeed() time.Time {
 
 // Seeded is the flags that say which world a twin starts from, and when.
 type Seeded struct {
-	SeedFile   string        // -seed-file
-	ClockMode  string        // -clock, and before Parse the twin's own default if it isn't step
-	ClockStart string        // -clock-start
-	ClockStep  time.Duration // -clock-step
+	SeedFile   string        // --seed-file
+	ClockStart string        // --clock-start
+	ClockStep  time.Duration // --clock-step
+	ClockRun   bool          // --clock-run, and before Parse the twin's own default
 }
 
 // Parse adds these flags to the command's own, and reads all of them. An error is
 // ErrUsage, with flag.ErrHelp in it if help was asked for.
 func (s *Seeded) Parse(flags *flag.FlagSet, args []string, env Env) error {
 	named := func(name string) string { return " (env " + env.Prefix + name + ")" }
-	if s.ClockMode == "" {
-		s.ClockMode = "step"
+	run, err := strconv.ParseBool(env.Or("CLOCK_RUN", strconv.FormatBool(s.ClockRun)))
+	if err != nil {
+		return fmt.Errorf("%w: %sCLOCK_RUN: %w", ErrUsage, env.Prefix, err)
 	}
-	chosen := env.Or("CLOCK", "") != ""
-	flags.StringVar(&s.SeedFile, "seed-file", env.Or("SEED_FILE", ""), "JSONL events to load at startup"+named("SEED_FILE"))
-	flags.StringVar(&s.ClockMode, "clock", env.Or("CLOCK", s.ClockMode), "clock mode: step, manual or wall"+named("CLOCK"))
-	flags.StringVar(&s.ClockStart, "clock-start", env.Or("CLOCK_START", ""), "start time of a step or manual clock, RFC 3339, whole seconds; default the time of the seed's last event, before which it can't start, or "+startWithNoSeed+" with no seed"+named("CLOCK_START"))
-	step := flags.String("clock-step", env.Or("CLOCK_STEP", "1s"), "how far a step clock moves per write, such as 1s, or 0 for same-second ties"+named("CLOCK_STEP"))
+	flags.StringVar(&s.SeedFile, "seed-file", env.Or("SEED_FILE", ""), "JSONL `file` of events to load at startup"+named("SEED_FILE"))
+	flags.StringVar(&s.ClockStart, "clock-start", env.Or("CLOCK_START", ""), "`time` that the clock starts at, RFC 3339, whole seconds; default the machine's time with --clock-run, else that of the seed's last event, or "+startWithNoSeed+" with no seed"+named("CLOCK_START"))
+	step := flags.String("clock-step", env.Or("CLOCK_STEP", ""), "how far a clock that doesn't run moves for each write, such as 1s, or 0 for writes in the same second; default 1s"+named("CLOCK_STEP"))
+	flags.BoolVar(&s.ClockRun, "clock-run", run, "have the clock run, as real time does, from where it starts; POST /_twin/clock does so later"+named("CLOCK_RUN"))
+	Usage(flags)
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", ErrUsage, err)
 	}
 	if flags.NArg() > 0 {
 		return fmt.Errorf("%w: unexpected argument %q", ErrUsage, flags.Arg(0))
 	}
-	var err error
-	if s.ClockStep, err = time.ParseDuration(*step); err != nil {
-		return fmt.Errorf("%w: -clock-step: %w", ErrUsage, err)
-	}
-	// A wall clock has no use for a start or a step. Whoever gives one and no clock means
-	// another than the twin's own.
-	stepped := env.Or("CLOCK_STEP", "") != ""
-	flags.Visit(func(f *flag.Flag) {
-		chosen = chosen || f.Name == "clock"
-		stepped = stepped || f.Name == "clock-step"
-	})
-	if !chosen && s.ClockMode == "wall" && (s.ClockStart != "" || stepped) {
-		return fmt.Errorf("%w: the clock is the wall's unless you choose another, and that has no -clock-start or -clock-step: add -clock step or -clock manual", ErrUsage)
+	switch {
+	case *step == "":
+		s.ClockStep = clock.DefaultStep
+	case s.ClockRun:
+		return fmt.Errorf("%w: a clock that runs has no --clock-step: add --clock-run=false", ErrUsage)
+	default:
+		if s.ClockStep, err = time.ParseDuration(*step); err != nil {
+			return fmt.Errorf("%w: --clock-step: %w", ErrUsage, err)
+		}
 	}
 	return nil
 }
 
-// Clock is the clock that the flags ask for, which starts at start unless -clock-start
-// says otherwise. A wall clock has no use for either.
-func (s *Seeded) Clock(start time.Time) (*clock.Clock, error) {
-	if s.ClockMode == "wall" {
+// Usage has a command's help write its flags with two hyphens, which Go takes as it does one.
+func Usage(flags *flag.FlagSet) {
+	flags.Usage = func() {
+		out := flags.Output()
+		var help bytes.Buffer
+		flags.SetOutput(&help)
+		flags.PrintDefaults()
+		flags.SetOutput(out)
+		_, _ = fmt.Fprintf(out, "Usage of %s:\n%s", flags.Name(), bytes.ReplaceAll(append([]byte("\n"), help.Bytes()...), []byte("\n  -"), []byte("\n  --"))[1:])
+	}
+}
+
+// Clock is the clock that the flags ask for, of a twin whose world ends at a time.
+func (s *Seeded) Clock(world time.Time) (*clock.Clock, error) {
+	if s.ClockRun && s.ClockStart == "" {
 		return clock.NewWall(), nil
 	}
-	var err error
 	if s.ClockStart != "" {
-		if start, err = time.Parse(time.RFC3339, s.ClockStart); err != nil {
-			return nil, fmt.Errorf("%w: -clock-start: %w", ErrUsage, err)
+		start, err := time.Parse(time.RFC3339, s.ClockStart)
+		if err != nil {
+			return nil, fmt.Errorf("%w: --clock-start: %w", ErrUsage, err)
 		}
+		world = start
 	}
-	var c *clock.Clock
-	switch s.ClockMode {
-	case "step":
-		c, err = clock.NewStep(start, s.ClockStep)
-	case "manual":
-		c, err = clock.NewManual(start)
-	default:
-		return nil, fmt.Errorf("%w: -clock %q (want step, manual or wall)", ErrUsage, s.ClockMode)
-	}
+	c, err := clock.Resume(world, s.ClockStep, s.ClockRun)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUsage, err)
 	}

@@ -68,17 +68,13 @@ func newWallTwinFrom(t *testing.T, seed []byte, now time.Time) *wallTwin {
 
 func waitFor(t *testing.T, f *fixture, body string, status int) waitJSON {
 	t.Helper()
-	var out struct { // Event has no UnmarshalJSON
-		waitJSON
-
-		Event any `json:"event"`
-	}
+	var out waitJSON
 	readerDecode(t, f.do(http.MethodPost, waitPath, "", body), status, &out)
-	return out.waitJSON
+	return out
 }
 
 const (
-	settled = `{"settled":true,"timeout":60}`
+	settled = `{"timeout":60}`
 	// waitTimeout is the timeout of settled, and of every wait on a wallTwin, by
 	// which its timer is told from a delivery's.
 	waitTimeout = 60 * time.Second
@@ -249,7 +245,7 @@ func TestWaitAnswers(t *testing.T) {
 		t.Errorf("with nothing owed: %+v", out)
 	}
 	reinstall(t, f)
-	if out := waitFor(t, f, `{"settled":true,"timeout":1}`, http.StatusRequestTimeout); out.Settled || out.NextDue == nil || !strings.Contains(out.Message, "deliver") {
+	if out := waitFor(t, f, `{"timeout":1}`, http.StatusRequestTimeout); out.Settled || out.NextDue == nil || !strings.Contains(out.Message, "deliver") {
 		t.Errorf("nobody delivers: %+v", out)
 	}
 	if got := app.received(); len(got) != 0 {
@@ -259,9 +255,10 @@ func TestWaitAnswers(t *testing.T) {
 	if out := waitFor(t, f, settled, http.StatusOK); !out.Settled {
 		t.Errorf("once delivered: %+v", out)
 	}
+	waitFor(t, f, "", http.StatusOK)
 	for _, body := range []string{
-		"", "{}", `{"settled":true}`, `{"timeout":1}`, `{"settled":false,"timeout":1}`, `{"settled":true,"timeout":0}`, `{"settled":true,"timeout":3601}`,
-		`{"until":{"type":"app_installed","after":0},"timeout":1}`, `{"settled":true,"timeout":1} {}`, `{"for":1}`,
+		`{"settled":true}`, `{"timeout":0}`, `{"timeout":3601}`,
+		`{"until":{"type":"app_installed","after":0},"timeout":1}`, `{"timeout":1} {}`, `{"for":1}`,
 	} {
 		if r := f.do(http.MethodPost, waitPath, "", body); r.status != http.StatusBadRequest || strings.Contains(r.body, "%!") {
 			t.Errorf("%s: %d %s", body, r.status, r.body)
@@ -270,7 +267,7 @@ func TestWaitAnswers(t *testing.T) {
 	far, _ := newAppReviewer(t, "http://203.0.113.1/")
 	reinstall(t, far)
 	deliver(t, far, "")
-	if r := far.do(http.MethodPost, waitPath, "", settled); r.status != http.StatusConflict || !strings.Contains(r.body, "-webhook-allow 203.0.113.1:80") {
+	if r := far.do(http.MethodPost, waitPath, "", settled); r.status != http.StatusConflict || !strings.Contains(r.body, "--webhook-allow 203.0.113.1:80") {
 		t.Errorf("a target that isn't allowed: %d %s", r.status, r.body)
 	}
 	if got := statusFor(twin.ErrWaitStopped); got != http.StatusServiceUnavailable {

@@ -102,14 +102,14 @@ func TestAPIRootErrors(t *testing.T) {
 		t.Errorf("bad token: status %d, %s", r.Status, r.Raw)
 	}
 
-	// Rooted at -api-url like every other API URL.
+	// Rooted at --api-url like every other API URL.
 	h, err := New(f.tw.Clock(), f.tw.Draws(), f.h.authn, f.h.meters, f.tw.Reader(), f.tw.Pulls(), f.tw.Writer(), "https://ghe.example/api/v3")
 	if err != nil {
 		t.Fatal(err)
 	}
 	g := &fixture{t: t, tw: f.tw, h: h}
 	if r := g.get("alice", "/"); !strings.HasPrefix(r.Raw, `{"current_user_url":"https://ghe.example/api/v3/user",`) {
-		t.Errorf("-api-url: %s", r.Raw)
+		t.Errorf("--api-url: %s", r.Raw)
 	}
 }
 

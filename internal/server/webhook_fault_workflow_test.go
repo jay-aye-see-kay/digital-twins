@@ -297,7 +297,7 @@ func TestWebhookDelay(t *testing.T) {
 	h := newCommentHooks(t)
 	set := func(seconds int) {
 		t.Helper()
-		readerDecode(t, h.f.do(http.MethodPost, "/_twin/consistency", "", fmt.Sprintf(`{"webhook_delay":%d}`, seconds)), http.StatusOK, &struct{}{})
+		readerDecode(t, h.f.do(http.MethodPut, "/_twin/consistency", "", fmt.Sprintf(`{"webhook_delay":%d}`, seconds)), http.StatusOK, &struct{}{})
 	}
 	set(30)
 	h.comment("one")

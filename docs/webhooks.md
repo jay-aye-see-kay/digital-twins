@@ -58,9 +58,9 @@ Until the world has a webhook, a write costs one query. A twin made without a pa
 
 Asking is explicit: `{"from_sequence": N}` on [`deliver`](#driving-it) makes every `past` delivery with no attempt, from an event at or after N, owed again. That is how a run saved halfway carries on, on a manual or step clock; a wall clock has no `deliver`, and nothing else owes a `past` delivery again there. A [redelivery](#the-deliveries-api) of it, by its ID on the control plane, is the other way, on any clock.
 
-An attempt is **checked against the outbox as it loads**: one at a delivery that no event caused, or that couldn't be made, fails the load by name, as does a second at the same delivery. Only the sender records one: `POST /_twin/events` refuses it (422), and so does a load that would schedule it, as with a `-clock-start` before the end of a saved run. A twin with no renderer checks only what the log alone shows. A **redelivery** is checked as it loads too: its delivery is there, is that App's and could be made. That it was young enough and its hook unchanged was checked when it was asked for, and isn't again, so that a log that was recorded always loads. It is `past` until its own attempt.
+An attempt is **checked against the outbox as it loads**: one at a delivery that no event caused, or that couldn't be made, fails the load by name, as does a second at the same delivery. Only the sender records one: `POST /_twin/events` refuses it (422), and so does a load that would schedule it, as with a `--clock-start` before the end of a saved run. A twin with no renderer checks only what the log alone shows. A **redelivery** is checked as it loads too: its delivery is there, is that App's and could be made. That it was young enough and its hook unchanged was checked when it was asked for, and isn't again, so that a log that was recorded always loads. It is `past` until its own attempt.
 
-The same seed, clock moves and requests, with a consumer that answers the same, give the same log. With one that works in the background, the order of its calls is its own, and the **saved log** is what replays exactly. An attempt takes a sequence number, as every event does, so a world with a webhook gives later entities other IDs than one without ([faults](faults.md#rules-are-events) has the same cost). A payload's URLs use the origin the twin was started with, so replaying on another origin renders other URLs. The origin is `-api-url`, or the address the twin listens on (loopback, when that is every address).
+The same seed, clock moves and requests, with a consumer that answers the same, give the same log. With one that works in the background, the order of its calls is its own, and the **saved log** is what replays exactly. An attempt takes a sequence number, as every event does, so a world with a webhook gives later entities other IDs than one without ([faults](faults.md#rules-are-events) has the same cost). A payload's URLs use the origin the twin was started with, so replaying on another origin renders other URLs. The origin is `--api-url`, or the address the twin listens on (loopback, when that is every address).
 
 ## Sending and settling
 
@@ -127,18 +127,18 @@ The [reviewer story](base-world.md#app-reviewer) has an App registered and insta
 
 ```sh
 go run ./cmd/app-key reviewer > reviewer.pem    # the App's private key; its client ID is fake-client-reviewer
-go run ./cmd/github-twin -clock wall -seed-file internal/world/stories/app-reviewer.jsonl
+go run ./cmd/github-twin --clock-run --seed-file internal/world/stories/app-reviewer.jsonl
 ```
 
 Give the App that key and client ID (or its `id` from `GET /app`), the webhook secret `fake-webhook-secret`, and `http://127.0.0.1:8080` as GitHub's API URL. Then act as someone else, and the twin calls it:
 
 ```sh
 curl -H 'Authorization: Bearer fake-token-alice' http://127.0.0.1:8080/repos/acme/ledger/issues/1/comments -d '{"body":"Ready for a look"}'
-curl http://127.0.0.1:8080/_twin/webhooks/wait -d '{"settled":true,"timeout":60}'
+curl http://127.0.0.1:8080/_twin/webhooks/wait -d '{"timeout":60}'
 curl http://127.0.0.1:8080/_twin/webhooks    # every delivery, and what the App answered
 ```
 
-[`examples/reviewer`](#a-worked-example) is such an App, whole. An App listening elsewhere changes its URL as on GitHub (`PATCH /app/hook/config` with its JWT), or in the seed; one that isn't on loopback also needs [`-webhook-allow`](#outbound-access).
+[`examples/reviewer`](#a-worked-example) is such an App, whole. An App listening elsewhere changes its URL as on GitHub (`PATCH /app/hook/config` with its JWT), or in the seed; one that isn't on loopback also needs [`--webhook-allow`](#outbound-access).
 
 ### A worked example
 
@@ -208,7 +208,7 @@ An App that survives all of this handles each GUID once, remembering only those 
 
 ### Outbound access
 
-**Loopback only, unless told otherwise (twin, built).** The address is checked after the name is resolved, at the dial, and the connection is made to the very address checked. `-webhook-allow host[:port]` (`GITHUB_TWIN_WEBHOOK_ALLOW`, comma-separated) adds a target: a name as the hook's URL has it, wherever it resolves, or an IP address, which a name may resolve to. The sender ignores proxy variables, follows no redirect and sends no credential, not even one in the URL. Resolving a name may ask a DNS server; nothing else leaves for a target that isn't allowed. A target not allowed is `blocked`: never sent, and never recorded as if GitHub had failed to reach it. GitHub refuses `localhost` as a webhook URL [S4]; the twin accepts it, as it is the normal case here.
+**Loopback only, unless told otherwise (twin, built).** The address is checked after the name is resolved, at the dial, and the connection is made to the very address checked. `--webhook-allow host[:port]` (`GITHUB_TWIN_WEBHOOK_ALLOW`, comma-separated) adds a target: a name as the hook's URL has it, wherever it resolves, or an IP address, which a name may resolve to. The sender ignores proxy variables, follows no redirect and sends no credential, not even one in the URL. Resolving a name may ask a DNS server; nothing else leaves for a target that isn't allowed. A target not allowed is `blocked`: never sent, and never recorded as if GitHub had failed to reach it. GitHub refuses `localhost` as a webhook URL [S4]; the twin accepts it, as it is the normal case here.
 
 ## The request
 

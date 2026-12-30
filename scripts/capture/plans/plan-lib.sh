@@ -380,7 +380,7 @@ hook() { # <event>...: a webhook of the repository's own, whose deliveries `hear
 
 settle() { # let what was just caused be sent: GitHub's is not said to take any time in particular
   if [ -n "${CAPTURE_TWIN:-}" ]; then
-    curl -sS -o /dev/null -d '{"settled":true,"timeout":20}' "$CAPTURE_TWIN/_twin/webhooks/wait"
+    curl -sS -o /dev/null -d '{"timeout":20}' "$CAPTURE_TWIN/_twin/webhooks/wait"
   else
     sleep "${1:-20}"
   fi

@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
@@ -32,10 +33,6 @@ func main() {
 		os.Exit(1)
 	}
 }
-
-// version is the release this binary was built as, set by a release build with
-// -ldflags "-X main.version=v0.0.N".
-var version = "dev"
 
 // randomSeed is the engine's. Nothing is drawn from it yet, so there is no flag for it.
 const randomSeed = 1
@@ -101,7 +98,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return err
 	}
 	if o.version {
-		_, _ = fmt.Fprintf(stderr, "npm-twin %s\n", version)
+		_, _ = fmt.Fprintf(stderr, "npm-twin %s\n", engine.Version)
 		return nil
 	}
 	t, err := o.newTwin(stderr) //nolint:contextcheck // twin.New takes no context: a write is nobody's to cancel
@@ -132,8 +129,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
-	_, _ = fmt.Fprintf(stderr, "npm-twin: version %s, registry listening on http://%s, downloads API on http://%s (clock %s at %s, %d events)\n",
-		version, at.registry, at.downloads, s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.Seq)
+	_, _ = fmt.Fprintf(stderr, "npm-twin: version %s, registry listening on http://%s, downloads API on http://%s (clock %s, %d events)\n",
+		engine.Version, at.registry, at.downloads, s.Clock, s.Seq)
 	if ready != nil {
 		ready(at)
 	}

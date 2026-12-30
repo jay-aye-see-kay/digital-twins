@@ -48,7 +48,7 @@ To start an App of your own, copy [`examples/reviewer`](webhooks.md#a-worked-exa
 ```sh
 API=localhost:8080
 BIN=$(mktemp -d) && go build -o "$BIN/" ./cmd/github-twin ./cmd/app-key
-"$BIN/github-twin" -addr "$API" -clock wall -seed-file internal/world/stories/app-writers.jsonl &
+"$BIN/github-twin" --addr "$API" --clock-run --seed-file internal/world/stories/app-writers.jsonl &
 TWIN=$!
 curl -s --retry 60 --retry-connrefused --retry-delay 1 -o /dev/null $API/_twin/status
 KEY=$BIN/gate.pem && "$BIN/app-key" gate > "$KEY"

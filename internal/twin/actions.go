@@ -34,7 +34,7 @@ func (t *Twin) Actions(ctx context.Context) (out Actions, err error) {
 	return out, err //nolint:wrapcheck // it says what it is
 }
 
-// RunnerRules are the methods of control.RunnersPath: rules that run GitHub Actions' jobs
+// RunnerRules are the endpoints of control.RunnersPath: rules that run GitHub Actions' jobs
 // (docs/actions.md#rules-that-run-jobs).
 func (t *Twin) RunnerRules() map[string]http.HandlerFunc {
 	return control.Runners(t.Shell, t.state, `{"conclusion": "failure", "log": "FAIL\n"}`, prproj.RuleHeld)

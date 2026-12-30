@@ -19,15 +19,8 @@ func (f *fixture) script(rule string) int64 {
 	if r.status != http.StatusOK {
 		f.t.Fatalf("script %s: %d %s", rule, r.status, r.body)
 	}
-	var out struct {
-		Appended []struct {
-			Seq int64 `json:"seq"`
-		} `json:"appended"`
-	}
-	if err := json.Unmarshal([]byte(r.body), &out); err != nil || len(out.Appended) != 1 {
-		f.t.Fatalf("script answer %s: %v", r.body, err)
-	}
-	return out.Appended[0].Seq
+	rules := f.faults() // which is what the answer has too, the new one last
+	return rules[len(rules)-1].ID
 }
 
 type faultState struct {
@@ -264,7 +257,7 @@ func TestFaultControlErrors(t *testing.T) {
 		`{"path":"/x","effect":"timeout","times":0}`:                   http.StatusUnprocessableEntity,
 		`{"path":"/**/x","effect":"timeout"}`:                          http.StatusUnprocessableEntity,
 		`{"operation":"Q","method":"GET","effect":"timeout"}`:          http.StatusUnprocessableEntity,
-		`{"at":"2025-01-01T00:00:00Z","path":"/x","effect":"timeout"}`: http.StatusUnprocessableEntity,
+		`{"at":"2027-01-01T00:00:00Z","path":"/x","effect":"timeout"}`: http.StatusBadRequest, // nothing is dated ahead
 	} {
 		if r := f.do(http.MethodPost, "/_twin/faults", "", body); r.status != status {
 			t.Errorf("%s: %d %s, want %d", body, r.status, r.body, status)

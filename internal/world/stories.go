@@ -347,7 +347,7 @@ const BaseFile = "../base.jsonl"
 // Tell(name) tells it (a test checks it is current). The committed file,
 // stories/<name>.jsonl, holds the story's own events under a header that
 // extends the base world's (StoryFile, internal/seedfile); this joins the two.
-// The binary does the same for -seed-file internal/world/stories/<name>.jsonl.
+// The binary does the same for --seed-file internal/world/stories/<name>.jsonl.
 func StoryJSONL(name string) ([]byte, error) {
 	file := "stories/" + name + ".jsonl"
 	b, err := storySeeds.ReadFile(file)

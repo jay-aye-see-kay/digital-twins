@@ -112,7 +112,7 @@ The merge queue gives up on a group whose checks [never reported](merge-queue.md
 A follow-up, a deadline or what a runner rule has a job do can turn out to be refused by its own `Check`. That is a fault of the twin's, and never of whoever wrote last, whose write stands and is answered as ever. The twin goes on without the event, and says so:
 
 - **It is in the log**, though it didn't happen (`Log.Refused`). A saved log has a line where it was refused, with why, and with no number of its own: `{"seq":0,"at":"…","refused":"event 8 (job_expired): …","actor":"twin","type":"job_expired","payload":{…}}`.
-- **It is told**: an error in the twin's own output, `refused_own` in `GET /_twin/status` (a count, 0 in a sound twin), and `refused_own` in `GET /_twin/dropped`, each with the event and `after`, the number of the last event before it.
+- **It is told**: an error in the twin's own output, `refused_follow_ups` in `GET /_twin/status` (a count, 0 in a sound twin), and `refused_follow_ups` in `GET /_twin/dropped`, each with the event and `after`, the number of the last event before it.
 - **What is behind it happens.** `Follow` and `Wake` are given `skip`, which says what was refused and still would be, and pass over it.
 - **If the state comes to take it**, and the domain still calls for it, it is made then, and stays in the list. If it is refused again after that, it is listed again.
 - **It brings nothing on for ever.** While something stands refused, the twin doesn't make the very same event twice in one second: the second is refused too. (A run is told to stop, its job's end is refused, and so it still has to be told.) Each later event may bring it on once more.

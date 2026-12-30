@@ -490,7 +490,7 @@ func TestPullRequestWebhookMoment(t *testing.T) {
 
 	set := func(settings string) {
 		t.Helper()
-		if r := h.f.do(http.MethodPost, "/_twin/consistency", "", settings); r.status != http.StatusOK {
+		if r := h.f.do(http.MethodPut, "/_twin/consistency", "", settings); r.status != http.StatusOK {
 			t.Fatalf("consistency: %d %s", r.status, r.body)
 		}
 	}

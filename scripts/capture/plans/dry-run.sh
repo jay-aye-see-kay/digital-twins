@@ -72,7 +72,7 @@ events='["branch_protection_rule","create","delete","issue_comment","issues","la
 
 serve() {
   : >"$1" # or the loop may read it before the background shell makes it
-  "$WORK/github-twin" -addr 127.0.0.1:0 -seed-file "$root/internal/world/base.jsonl" -clock wall 2>"$1" &
+  "$WORK/github-twin" --addr 127.0.0.1:0 --seed-file "$root/internal/world/base.jsonl" --clock-run 2>"$1" &
   TWIN_PID=$!
   local addr=
   for _ in $(seq 1 200); do

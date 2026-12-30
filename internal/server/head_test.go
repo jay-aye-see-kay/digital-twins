@@ -236,7 +236,7 @@ func TestHeadSharedCache(t *testing.T) {
 	t.Parallel()
 	f := newManual(t)
 	const path = "/repos/acme/web"
-	f.do(http.MethodPost, "/_twin/consistency", "", `{"anonymous_cache":60}`)
+	f.do(http.MethodPut, "/_twin/consistency", "", `{"anonymous_cache":60}`)
 	turn := func(visibility string) {
 		t.Helper()
 		if r := f.do(http.MethodPost, "/_twin/events", "", `{"actor":"alice","type":"repo_visibility_changed","payload":{"repo":"acme/web","visibility":"`+visibility+`"}}`); r.status != http.StatusOK {

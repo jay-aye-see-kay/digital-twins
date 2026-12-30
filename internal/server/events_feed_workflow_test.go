@@ -325,9 +325,9 @@ func TestEventsFeedLimits(t *testing.T) {
 	const day = 24 * 60 * 60
 	advance(30*day + 1000)
 	wantFeed(t, "after 30 days", readFeed(t, f, "/events", ""))
-	readerDecode(t, f.do(http.MethodPost, "/_twin/consistency", "", `{"events_delay":21600}`), http.StatusOK, &struct{}{})
+	readerDecode(t, f.do(http.MethodPut, "/_twin/consistency", "", `{"events_delay":21600}`), http.StatusOK, &struct{}{})
 	star(t, f, world.Alice, world.RepoAPI)
-	readerDecode(t, f.do(http.MethodPost, "/_twin/consistency", "", `{"events_delay":0}`), http.StatusOK, &struct{}{})
+	readerDecode(t, f.do(http.MethodPut, "/_twin/consistency", "", `{"events_delay":0}`), http.StatusOK, &struct{}{})
 	advance(21600 - 2) // and a second for the delay's reset
 	wantFeed(t, "just under 6 hours later", readFeed(t, f, "/events", ""))
 	advance(1)

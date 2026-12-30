@@ -19,6 +19,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -35,10 +36,6 @@ func main() {
 	}
 }
 
-// version is the release this binary was built as, set by a release build with
-// -ldflags "-X main.version=v0.0.N".
-var version = "dev"
-
 // ErrUsage means a flag or an environment variable has a bad value.
 var ErrUsage = command.ErrUsage
 
@@ -52,7 +49,7 @@ type options struct {
 
 	addr, apiURL string
 	version      bool
-	// hookAllow is -webhook-allow.
+	// hookAllow is --webhook-allow.
 	hookAllow []outbox.Target
 }
 
@@ -61,9 +58,9 @@ type options struct {
 func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (options, error) {
 	env := command.Env{Prefix: "BUILDKITE_TWIN_", Get: getenv}
 	// Buildkite's limits are of a minute, 50 requests of a user's, and a client that is over
-	// one waits. On a step clock, which no read moves, it would wait for ever.
+	// one waits. On a clock that doesn't run, which no read moves, it would wait for ever.
 	var o options
-	o.ClockMode = "wall"
+	o.ClockRun = true
 	fs := flag.NewFlagSet("buildkite-twin", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&o.addr, "addr", env.Or("ADDR", "127.0.0.1:8081"), "address to listen on (env BUILDKITE_TWIN_ADDR)")
@@ -75,7 +72,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	}
 	var err error
 	if o.hookAllow, err = outbox.ParseTargets(*allow); err != nil {
-		return options{}, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
+		return options{}, fmt.Errorf("%w: --webhook-allow: %w", ErrUsage, err)
 	}
 	return o, nil
 }
@@ -111,7 +108,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return err
 	}
 	if o.version {
-		_, _ = fmt.Fprintf(stderr, "buildkite-twin %s\n", version)
+		_, _ = fmt.Fprintf(stderr, "buildkite-twin %s\n", engine.Version)
 		return nil
 	}
 	// Listen before the twin is built: the webhooks it derives as it loads its seed have
@@ -135,10 +132,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
-	_, _ = fmt.Fprintf(stderr, "buildkite-twin: version %s, listening on http://%s (clock %s at %s, %d events)\n",
-		version, ln.Addr(), s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.Seq)
+	_, _ = fmt.Fprintf(stderr, "buildkite-twin: version %s, listening on http://%s (clock %s, %d events)\n",
+		engine.Version, ln.Addr(), s.Clock, s.Seq)
 	failed := make(chan error, 1) // the sender's
-	stopWebhooks := command.KeepDelivering(ctx, t, failed)
+	stopWebhooks := command.KeepDelivering(ctx, t.KeepDelivering, failed)
 	defer stopWebhooks() // before the twin is closed
 	if ready != nil {
 		ready(ln.Addr().String())

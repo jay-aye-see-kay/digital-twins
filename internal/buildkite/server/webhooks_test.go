@@ -363,7 +363,7 @@ func TestFailures(t *testing.T) {
 	}
 
 	h.hook(`{"url":"http://192.0.2.1/","token":"t","events":["ping"]}`, "")
-	if blocked := h.deliver(); blocked["settled"] != false || !strings.Contains(fmt.Sprint(blocked["blocked"]), "-webhook-allow 192.0.2.1:80") {
+	if blocked := h.deliver(); blocked["settled"] != false || !strings.Contains(fmt.Sprint(blocked["blocked"]), "--webhook-allow 192.0.2.1:80") {
 		t.Errorf("one that isn't allowed: %v", blocked)
 	}
 }
@@ -415,7 +415,7 @@ func TestTimeout(t *testing.T) {
 		t.Errorf("there is %s to answer", d)
 	}
 	close(passed)
-	if got := f.send(http.MethodPost, "/_twin/webhooks/wait", "", `{"settled":true,"timeout":120}`); got.status != http.StatusOK {
+	if got := f.send(http.MethodPost, "/_twin/webhooks/wait", "", `{"timeout":120}`); got.status != http.StatusOK {
 		t.Errorf("%d %s", got.status, got.raw)
 	}
 	if got := mustJSON(t, f.wrote(0)); strings.Count(got, `"type":"webhook_delivery_attempted"`) != 1 || !strings.Contains(got, `"ended":"timed_out"`) {

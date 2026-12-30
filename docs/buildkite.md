@@ -86,7 +86,7 @@ Each was accepted as recommended on 2026-12-26.
 
 ### Running it
 
-    go run ./cmd/buildkite-twin -seed-file internal/buildkite/world/base.jsonl
+    go run ./cmd/buildkite-twin --seed-file internal/buildkite/world/base.jsonl
 
 That is [the example world](#the-example-world). [Binaries and images](releasing.md) are released beside the GitHub twin's, and the [README](../README.md#running-the-buildkite-twin) has commands to try. A seed of your own is a line for each event, and `POST /_twin/events` takes the same lines, with `at` left out for now, and in order of time:
 
@@ -110,7 +110,7 @@ Or they are played by posting what an agent would report ([the events](#builds-a
 
     curl -X POST http://127.0.0.1:8081/_twin/events -d '{"actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"api","build":1,"job":0,"exit_status":0,"log":"--- Tests\nok\n"}}'
 
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `-addr` (default `127.0.0.1:8081`, so that both can run), `-seed-file`, `-clock` (default `wall`, [the real time](#rate-limits)), `-clock-start`, `-clock-step`, `-api-url`, `-webhook-allow` and `-version`. `/_twin` is [the engine's](server.md#the-engine): status, events and the clock. One endpoint is this twin's own, `/_twin/limits` ([below](#rate-limits)). The bytes of logs and artifacts are in the engine's [blob store](packages.md#the-blob-store). [Webhooks](#webhooks) are sent, listed and waited for at `/_twin/webhooks`. There are no fault rules or consistency settings yet, and their endpoints are a 404.
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `--addr` (default `127.0.0.1:8081`, so that both can run), `--seed-file`, `-clock` (default `wall`, [the real time](#rate-limits)), `--clock-start`, `--clock-step`, `--api-url`, `--webhook-allow` and `-version`. `/_twin` is [the engine's](server.md#the-engine): status, events and the clock. One endpoint is this twin's own, `/_twin/limits` ([below](#rate-limits)). The bytes of logs and artifacts are in the engine's [blob store](packages.md#the-blob-store). [Webhooks](#webhooks) are sent, listed and waited for at `/_twin/webhooks`. There are no fault rules or consistency settings yet, and their endpoints are a 404.
 
 | Package | Has |
 | --- | --- |
@@ -573,14 +573,14 @@ A POST of JSON, with `X-Buildkite-Event`, and one of:
 
 - **A pipeline's `provider.webhook_url` is empty**, as REST has it for whoever may not change the pipeline [B4]: its receiver holds no token, and the address is a secret (believed).
 - **Of what a seed tells of** the body is made as somebody lists it or has it sent, from what was read when it happened, and is the same to the byte.
-- **Addresses of the API** are at `-api-url`, or at the address the twin listens on.
+- **Addresses of the API** are at `--api-url`, or at the address the twin listens on.
 
 #### What comes of it
 
 - **Any answer is the end of it**: a 500, a refused connection or no answer is recorded, and nothing is sent again (K7). The page speaks of "the last 20 webhook requests and responses" and of no retry [B18].
 - **10 seconds to answer in (twin)**, on a wall clock. No page of Buildkite's has a time; it is what [GitHub gives](webhooks.md#time-and-failure). On the other clocks a second isn't real, and only the harness ends a wait.
 - **A service is never turned off by failures**, though the page has "any previous disabled or broken state" to clear [B80], and no word of how one breaks (K7).
-- **Redirects aren't followed**, and a target that isn't loopback has to be [allowed](webhooks.md#outbound-access) with `-webhook-allow` (twin).
+- **Redirects aren't followed**, and a target that isn't loopback has to be [allowed](webhooks.md#outbound-access) with `--webhook-allow` (twin).
 
 **Driving it** is as [on GitHub's twin](webhooks.md#driving-it): on a step or manual clock `POST /_twin/webhooks/deliver` sends what is due, on a wall clock the twin does by itself, `POST /_twin/webhooks/wait` waits for quiet, and `GET /_twin/webhooks` lists each webhook with its request and what came of it. A token is shown as `********` there. What a seed tells of is `past`, and announced to nobody unless [asked for](webhooks.md#replay). There are no fault rules for them yet.
 
@@ -628,7 +628,7 @@ To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/ser
 - **A query is read as sent** (`x.query`), once it is known to be one: what can't be read, such as `branch=100%`, and a name that no page has for the operation are a 501 before a method runs (twin, K39). The names are the description's, and `x.page` and `x.link` do the lists that have pages.
 - **A path is taken as asked**: an empty segment is a 404, not a redirect to the path without it (believed).
 - **A write reads its body with `x.body`** ([below](#a-requests-body)) and does one write as the token's user, with `s.append`. The domain alone judges it, by the rules a seed is held to, and `write.go` answers [its refusal](server.md#refusals): a kind of the domain's by its row in `answers`, or in `answersOf` where one operation's differs, and what is wrong with fields as the body's faults are. `s.appendUnless` tells what only the request says together with it, and `s.stands` asks before the body is read, as unblocking does.
-- **Addresses** of the API are at the origin the request reached, or `-api-url`, so that a client that follows one comes back. Those of Buildkite's own pages stay `https://buildkite.com`: `TestAddressesStayOnTheTwin`, which `github-twin` and `npm-twin` have too, says which may lead out.
+- **Addresses** of the API are at the origin the request reached, or `--api-url`, so that a client that follows one comes back. Those of Buildkite's own pages stay `https://buildkite.com`: `TestAddressesStayOnTheTwin`, which `github-twin` and `npm-twin` have too, says which may lead out.
 - **Dates** have milliseconds, always `.000`, but in the access token's body, whose example has none (P).
 - **CORS**: the two headers the overview gives are on every answer. It writes the first as `Access-Controller-Allow-Origin`, taken as a slip for `Access-Control-` (believed).
 

@@ -56,13 +56,13 @@ The workflow runs the same script in the flake's dev shell on Linux, so the rele
 
 - `gate`: installs Nix, then `nix develop -c scripts/release/gate.sh`.
 - `image`: after the gate, publish the versioned image as below.
-- `publish` (after the gate and image): `scripts/release/build.sh` cross-compiles with `CGO_ENABLED=0` for linux and darwin, amd64 and arm64, stamping `-X main.version=<tag>`, into `dist/<twin>_<tag>_<os>_<arch>.tar.gz` (binary, LICENSE, README), with `SHA256SUMS` for `github-twin`'s and `<twin>_SHA256SUMS` for each other twin's, so that `sha256sum -c SHA256SUMS` never asks for another twin's files. Then `gh release create` publishes them with generated notes, below the version's [upgrade note](#upgrade-notes) if it has one. A `v0.*` tag is marked a pre-release.
+- `publish` (after the gate and image): `scripts/release/build.sh` cross-compiles with `CGO_ENABLED=0` for linux and darwin, amd64 and arm64, stamping `-X …/internal/engine.Version=<tag>`, into `dist/<twin>_<tag>_<os>_<arch>.tar.gz` (binary, LICENSE, README), with `SHA256SUMS` for `github-twin`'s and `<twin>_SHA256SUMS` for each other twin's, so that `sha256sum -c SHA256SUMS` never asks for another twin's files. Then `gh release create` publishes them with generated notes, below the version's [upgrade note](#upgrade-notes) if it has one. A `v0.*` tag is marked a pre-release.
 
 A failed gate leaves only the tag: delete it (`git push --delete origin vX.Y.Z && git tag -d vX.Y.Z`), fix, and release again, or release the next number.
 
 ## The binary
 
-`-version` prints the version a twin was built as (`dev` from `go build`), and startup logs it. `buildkite-twin` and `npm-twin` need nothing else. `github-twin` needs `git` on `PATH` at runtime for clones and pushes, and degrades without it ([tools and shipping](tools-and-shipping.md)). Its container includes Git.
+`--version` prints the version a twin was built as (`dev` from `go build`), and startup logs it. `buildkite-twin` and `npm-twin` need nothing else. `github-twin` needs `git` on `PATH` at runtime for clones and pushes, and degrades without it ([tools and shipping](tools-and-shipping.md)). Its container includes Git.
 
 ## Container images
 
@@ -78,9 +78,9 @@ A container runs as UID 10001, listens on all interfaces inside the container an
 | Port | What                                                | Served                              |
 | ---- | --------------------------------------------------- | ----------------------------------- |
 | 8080 | The API, git and the control plane                  | Always                              |
-| 8082 | The [container registry](packages.md#a-real-docker) | With `-container-addr 0.0.0.0:8082` |
-| 8083 | The [npm registry](packages.md#reaching-it)         | With `-npm-addr 0.0.0.0:8083`       |
+| 8082 | The [container registry](packages.md#a-real-docker) | With `--container-addr 0.0.0.0:8082` |
+| 8083 | The [npm registry](packages.md#reaching-it)         | With `--npm-addr 0.0.0.0:8083`       |
 
-    docker run --rm -p 127.0.0.1:8080:8080 -p 127.0.0.1:8082:8082 ghcr.io/jay-aye-see-kay/github-twin:edge -container-addr 0.0.0.0:8082
+    docker run --rm -p 127.0.0.1:8080:8080 -p 127.0.0.1:8082:8082 ghcr.io/jay-aye-see-kay/github-twin:edge --container-addr 0.0.0.0:8082
 
-The host's port may be another: what a client follows has the address it used. The registries' ports are a convention, not a default. Mount seeds read-only and readable by that UID. Pass `-seed-file=` for an empty world. The health check assumes the twin's own port, 8080, 8081 or 8084; override it if changing the internal port.
+The host's port may be another: what a client follows has the address it used. The registries' ports are a convention, not a default. Mount seeds read-only and readable by that UID. Pass `--seed-file=` for an empty world. The health check assumes the twin's own port, 8080, 8081 or 8084; override it if changing the internal port.

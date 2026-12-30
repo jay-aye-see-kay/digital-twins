@@ -25,7 +25,7 @@ func do(t *testing.T, s doccmds.Step, made, dir string) []string {
 	if script == s.Script {
 		t.Fatalf("these aren't the document's commands:\n%s", script)
 	}
-	script = strings.ReplaceAll(script, "examples/buildkite run ", "examples/buildkite run -webhook-url http://"+testaddr.Free(t)+"/webhook ")
+	script = strings.ReplaceAll(script, "examples/buildkite run ", "examples/buildkite run --webhook-url http://"+testaddr.Free(t)+"/webhook ")
 	return strings.Split(strings.TrimSpace(bash(t, script, dir)), "\n")
 }
 

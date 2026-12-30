@@ -12,7 +12,7 @@ buildkite-twin) port=8081 ;;
 npm-twin) port=8084 more=(-p 127.0.0.1::8085) ;;
 *) echo "smoke-image: nothing is known of $twin" >&2 && exit 1 ;;
 esac
-docker run --rm "$image" -version 2>&1 | grep -Fx "$twin $version"
+docker run --rm "$image" --version 2>&1 | grep -Fx "$twin $version"
 id=$(docker run -d -p "127.0.0.1::$port" "${more[@]}" "$image")
 trap 'docker logs "$id"; docker rm -f "$id" >/dev/null' EXIT
 published() { docker inspect -f "{{(index (index .NetworkSettings.Ports \"$1/tcp\") 0).HostPort}}" "$id"; }

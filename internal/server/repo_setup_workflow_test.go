@@ -64,7 +64,7 @@ func TestConsumerWritesToANewRepositoryAtOnce(t *testing.T) {
 	if now := f.twin.ReadClock().Now; !now.Equal(at.Add(3 * time.Second)) {
 		t.Errorf("the clock is at %v: a creation of 2 s and a write of 1 s", now)
 	}
-	if r := f.do(http.MethodPost, "/_twin/consistency", "", `{"repo_setup_delay":7}`); r.status != http.StatusOK {
+	if r := f.do(http.MethodPut, "/_twin/consistency", "", `{"repo_setup_delay":7}`); r.status != http.StatusOK {
 		t.Fatalf("%d %s", r.status, r.body)
 	}
 	c.ask(http.MethodPost, "/orgs/acme/repos", `{"name":"bare"}`, http.StatusCreated)
@@ -86,7 +86,7 @@ func TestConsumerWritesToANewRepositoryAtOnce(t *testing.T) {
 func TestHarnessTurnsRepositorySetUpOff(t *testing.T) {
 	t.Parallel()
 	c := newSetUp(t)
-	if r := c.f.do(http.MethodPost, "/_twin/consistency", "", `{"repo_setup_delay":0}`); r.status != http.StatusOK {
+	if r := c.f.do(http.MethodPut, "/_twin/consistency", "", `{"repo_setup_delay":0}`); r.status != http.StatusOK {
 		t.Fatalf("set: %d %s", r.status, r.body)
 	}
 	if got, want := c.create("instant"), (repoTimes{c.second(0), c.second(0), c.second(0)}); got != want {

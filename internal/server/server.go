@@ -82,6 +82,10 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 		return nil, fmt.Errorf("rest: %w", err)
 	}
 	c := &ownControl{twin: t, artifacts: artifacts}
+	var waiting func() (int, error)
+	if box := t.Outbox(); box != nil {
+		waiting = box.Waiting
+	}
 	in := &injector{twin: t, authn: authn, meters: meters, clock: t.Clock()}
 	linked := func(what string, answer origin.Decide) http.Handler {
 		return &linkServer{twin: t, in: in, what: what, answer: answer}
@@ -90,7 +94,7 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 
 	mux := http.NewServeMux()
 	mux.Handle("/graphql", exclusive(t, gql, true, countOf(t), in, nil))
-	mux.Handle("/_twin/", control.New(t.Shell, c.routes()))
+	mux.Handle("/_twin/", control.New(t.Shell, waiting, c.routes()))
 	mux.Handle(joblog.Path, linked("a log", logs.answer))
 	mux.Handle(artifact.Path, linked("an artifact", files.answer))
 	mux.Handle(releaseasset.Path, linked("a release's asset", assetFiles.answer))

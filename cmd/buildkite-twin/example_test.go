@@ -72,8 +72,8 @@ const uploaded = `steps:
 // artifact read, one that fails for good, one that is held, and several at once.
 func TestConsumerRunsBuildsByWebhook(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
-	s := serveCommand(t, "-seed-file", exampleWorld, "-clock", "wall")
-	s.harness("limits", generous)
+	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-run")
+	s.unlimited()
 	b := s.started()
 	ctx, stop := context.WithTimeout(t.Context(), time.Minute)
 	defer stop()
@@ -97,7 +97,7 @@ func TestConsumerRunsBuildsByWebhook(t *testing.T) { //nolint:funlen // one stor
 		`{"name":"tests","run_for":0,"outcome":{"exit_status":0,"log":"ok\n","artifacts":[{"path":"reports/tests.txt","mime_type":"text/plain","content":"all passed"}]}}`,
 		`{"name":"deploy","run_for":0,"outcome":{"exit_status":0,"log":"deployed\n"}}`,
 	} {
-		s.harness("runners", rule)
+		s.harness(http.MethodPost, "runners", rule)
 	}
 	order := func(branch string) backend.Order {
 		return backend.Order{
@@ -149,8 +149,8 @@ func TestConsumerRunsBuildsByWebhook(t *testing.T) { //nolint:funlen // one stor
 // finds out as it catches up. Nothing is sent again.
 func TestConsumerMissesAWebhook(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "-seed-file", exampleWorld, "-clock", "step")
-	s.harness("limits", generous)
+	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-run=false")
+	s.unlimited()
 	b := s.started()
 	ended := make(chan backend.Result, 1)
 	go func() {
@@ -161,9 +161,9 @@ func TestConsumerMissesAWebhook(t *testing.T) {
 		ended <- got
 	}()
 	// On a step clock a webhook waits for the harness to have it delivered, which it never does.
-	s.harness("runners", `{"run_for":1,"outcome":{"exit_status":0}}`)
+	s.harness(http.MethodPost, "runners", `{"run_for":1,"outcome":{"exit_status":0}}`)
 	for {
-		s.harness("clock", `{"advance":"1s"}`)
+		s.harness(http.MethodPost, "clock", `{"advance":"1s"}`)
 		b.CatchUp()
 		select {
 		case got := <-ended:
@@ -183,8 +183,8 @@ func TestConsumerMissesAWebhook(t *testing.T) {
 // each step took, and how long jobs waited.
 func TestConsumerReportsOnAMonth(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
-	s := serveCommand(t, "-clock", "manual", "-clock-start", "2026-03-01T00:00:00Z")
-	s.harness("events", strings.Join([]string{
+	s := serveCommand(t, "--clock-run=false", "--clock-step", "0", "--clock-start", "2026-03-01T00:00:00Z")
+	s.harness(http.MethodPost, "events", strings.Join([]string{
 		`{"actor":"owen@acme.test","type":"user_created","payload":{"email":"owen@acme.test","name":"Owen"}}`,
 		`{"actor":"owen@acme.test","type":"organization_created","payload":{"slug":"acme","name":"Acme"}}`,
 		`{"actor":"owen@acme.test","type":"cluster_created","payload":{"organization":"acme","name":"CI"}}`,
@@ -193,7 +193,7 @@ func TestConsumerReportsOnAMonth(t *testing.T) { //nolint:funlen // one story
 		`{"actor":"owen@acme.test","type":"queue_created","payload":{"organization":"acme","cluster":"CI","key":"deploy"}}`,
 		`{"actor":"owen@acme.test","type":"queue_created","payload":{"organization":"acme","cluster":"CI","key":"many"}}`,
 	}, "\n"))
-	s.harness("limits", generous)
+	s.unlimited()
 	const shards = 130 // more than a page of jobs
 	many := "steps:\n" + strings.Repeat("  - {label: Shard, command: make shard, agents: [queue=many]}\n", shards)
 	s.tell(world.Owen, "pipeline_created", `{"organization":"acme","name":"Many","cluster":"CI","repository":"git@github.com:acme/many.git","configuration":`+quoted(many)+`}`)
@@ -219,7 +219,7 @@ func TestConsumerReportsOnAMonth(t *testing.T) { //nolint:funlen // one story
 		`{"name":"browser","start_after":3,"run_for":300,"outcome":{"exit_status":0}}`,
 		`{"name":"Shard","run_for":1,"outcome":{"exit_status":0}}`,
 	} {
-		s.harness("runners", rule)
+		s.harness(http.MethodPost, "runners", rule)
 	}
 	client := s.client("read_builds", "write_builds", "read_build_logs", "read_artifacts", "read_clusters")
 	const builds = 217 // more than two pages: seven a day in March
@@ -227,12 +227,12 @@ func TestConsumerReportsOnAMonth(t *testing.T) { //nolint:funlen // one story
 		if _, _, err := client.Builds.Create(t.Context(), world.Org, "app", buildkite.CreateBuild{Commit: "HEAD", Branch: "main", Message: fmt.Sprintf("Change %d", i)}); err != nil {
 			t.Fatal(err)
 		}
-		s.harness("clock", `{"advance":"3h25m"}`)
+		s.harness(http.MethodPost, "clock", `{"advance":"3h25m"}`)
 	}
 	if _, _, err := client.Builds.Create(t.Context(), world.Org, "many", buildkite.CreateBuild{Commit: "HEAD", Branch: "main", Message: "Shards"}); err != nil {
 		t.Fatal(err)
 	}
-	s.harness("clock", `{"advance":"24h"}`)
+	s.harness(http.MethodPost, "clock", `{"advance":"24h"}`)
 	if _, _, err := client.Builds.Create(t.Context(), world.Org, "app", buildkite.CreateBuild{Commit: "HEAD", Branch: "main", Message: "In April"}); err != nil {
 		t.Fatal(err)
 	}

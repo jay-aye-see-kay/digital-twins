@@ -37,10 +37,12 @@ func TestControlPlane(t *testing.T) {
 		`{"actor":"ann","type":"org_created","payload":{"name":"acme"}}
 {"actor":"ann","type":"token_issued","payload":{"token":"t","user":"ann","kind":"granular","name":"T","scopes":["@acme"],"packages_and_scopes_permission":"read-write"}}
 `)
-	want(200, `"seq":3,"now":"2026-01-01T00:00:03Z","clock":{"now":"2026-01-01T00:00:03Z","mode":"step","step_seconds":1},"next_due":null,"random_seed":1,"refused_own":0}`, "GET", "/_twin/status", "")
+	want(200, `"seq":3,"clock":{"now":"2026-01-01T00:00:03Z","running":false,"step_seconds":1},"next_due":null,"refused_follow_ups":0}`, "GET", "/_twin/status", "")
 	f.want("the token", f.send(http.MethodGet, whoami, "Bearer t", ""), http.StatusOK, user("ann"))
 	want(200, `"seq":4,"at":"2026-01-01T01:00:00Z"`, "POST", "/_twin/events", `{"actor":"ann","at":"2026-01-01T01:00:00Z","type":"token_revoked","payload":{"token":"t"}}`)
 	want(200, `"now":"2026-01-01T01:00:00Z"`, "GET", "/_twin/clock", "")
 	f.want("the token, revoked", f.send(http.MethodGet, whoami, "Bearer t", ""), http.StatusUnauthorized, unauthorized)
-	want(404, "no such control endpoint", "GET", "/_twin/faults", "")
+	for _, others := range []string{"faults", "webhooks", "rate-limits"} { // npm has none, or no rule is known
+		want(404, "no such control endpoint", "GET", "/_twin/"+others, "")
+	}
 }

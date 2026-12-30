@@ -13,7 +13,7 @@
 // Leave -api out, and give an API access token with the scopes read_builds, write_builds,
 // read_build_logs, read_artifacts, read_clusters, read_notification_services and
 // write_notification_services, and a secret of your own. Buildkite has to reach -webhook-url, so on your own machine
-// that is a tunnel's address, and -listen where the tunnel leads.
+// that is a tunnel's address, and --listen where the tunnel leads.
 package main
 
 import (
@@ -80,7 +80,7 @@ func command(ctx context.Context, args []string, out io.Writer, log *slog.Logger
 	}
 	token := os.Getenv(tokenEnv)
 	if *org == "" || token == "" || flags.NArg() > 0 {
-		return fmt.Errorf("%w: needs -org, and an API access token in %s", ErrSettings, tokenEnv)
+		return fmt.Errorf("%w: needs --org, and an API access token in %s", ErrSettings, tokenEnv)
 	}
 	client, err := buildkite.NewClient(buildkite.WithBaseURL(*api), buildkite.WithTokenAuth(token), buildkite.WithRateLimitNotify(func(_ int, wait time.Duration) {
 		log.InfoContext(ctx, "over the rate limit", "wait", wait)
@@ -121,7 +121,7 @@ func runFlags(ctx context.Context, flags *flag.FlagSet, out io.Writer, log *slog
 		hookURL, err := url.Parse(*hook)
 		secret := os.Getenv(secretEnv)
 		if err != nil || hookURL.Path == "" || *pipeline == "" || *every <= 0 || secret == "" {
-			return fmt.Errorf("%w: needs -pipeline, a -webhook-url with a path, a -catch-up, and a secret for the webhook in %s", ErrSettings, secretEnv)
+			return fmt.Errorf("%w: needs --pipeline, a --webhook-url with a path, a --catch-up, and a secret for the webhook in %s", ErrSettings, secretEnv)
 		}
 		var ln net.ListenConfig
 		at := *listen

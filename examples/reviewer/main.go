@@ -11,7 +11,7 @@
 // App registered and installed on the private repository acme/ledger
 // (docs/base-world.md#app-reviewer):
 //
-//	go run ./cmd/github-twin -clock wall -seed-file internal/world/stories/app-reviewer.jsonl
+//	go run ./cmd/github-twin --clock-run --seed-file internal/world/stories/app-reviewer.jsonl
 //
 // In a second, the App, with the key and the webhook secret it is registered with
 // there. It reviews the pull request that is open already, says "ready", and
@@ -19,7 +19,7 @@
 //
 //	go run ./cmd/app-key reviewer > /tmp/reviewer.pem
 //	REVIEWER_WEBHOOK_SECRET=fake-webhook-secret go run ./examples/reviewer \
-//		-api http://127.0.0.1:8080 -app fake-client-reviewer -key /tmp/reviewer.pem \
+//		--api http://127.0.0.1:8080 --app fake-client-reviewer --key /tmp/reviewer.pem \
 //		-webhook-url http://127.0.0.1:8181/webhook
 //
 // In a third, the people. Owen, who owns acme, requires the App's check, an
@@ -74,7 +74,7 @@
 // thread and Issue comment; its own checks' events come by themselves. Give it a
 // webhook secret, install it, and start this with its client ID, its key and the
 // secret. GitHub has to reach -webhook-url, so on your own machine that is a
-// tunnel's address, and -listen where the tunnel leads. Contents: write is for an
+// tunnel's address, and --listen where the tunnel leads. Contents: write is for an
 // approval that counts, for resolving threads and for merging.
 package main
 
@@ -130,7 +130,7 @@ func run(ctx context.Context, args []string, log *slog.Logger) error {
 	hookURL, err := url.Parse(*hook)
 	secret := os.Getenv(secretEnv)
 	if err != nil || hookURL.Path == "" || *issuer == "" || *keyFile == "" || secret == "" || *every <= 0 {
-		return fmt.Errorf("%w: needs -app, -key, a -webhook-url with a path, and the webhook's secret in %s", ErrSettings, secretEnv)
+		return fmt.Errorf("%w: needs --app, --key, a --webhook-url with a path, and the webhook's secret in %s", ErrSettings, secretEnv)
 	}
 	if *listen == "" {
 		*listen = hookURL.Host

@@ -18,4 +18,4 @@ export GH_HOST=github.localhost GH_TOKEN=fake-token-alice GH_CONFIG_DIR="\$(mkte
 # Always: gh auth status --hostname github.localhost
 
 EXPORTS
-exec go run ./cmd/github-twin -addr "127.0.0.1:$PORT" -seed-file internal/world/base.jsonl
+exec go run ./cmd/github-twin --addr "127.0.0.1:$PORT" --seed-file internal/world/base.jsonl

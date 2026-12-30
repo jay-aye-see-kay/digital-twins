@@ -375,7 +375,7 @@ func TestDeliveriesThatFail(t *testing.T) {
 			if len(out.Delivered) != 0 || out.Settled || out.NextDue != nil || len(out.Blocked) != 2 || out.Seq != seq {
 				t.Fatalf("%+v", out)
 			}
-			if d := out.Blocked[0]; d.State != "blocked" || d.Attempt != nil || !strings.Contains(d.Reason, "-webhook-allow 203.0.113.1:80") {
+			if d := out.Blocked[0]; d.State != "blocked" || d.Attempt != nil || !strings.Contains(d.Reason, "--webhook-allow 203.0.113.1:80") {
 				t.Errorf("%+v", d)
 			}
 		}
@@ -451,7 +451,7 @@ func TestDeliverRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tw.Close() //nolint:errcheck // nothing was written
-	if _, err := tw.Deliver(t.Context(), twin.DeliverOptions{}); !errors.Is(err, twin.ErrWallClockDelivers) || statusFor(err) != http.StatusConflict {
+	if _, err := tw.Deliver(t.Context(), twin.DeliverOptions{}); !errors.Is(err, twin.ErrDeliversItself) || statusFor(err) != http.StatusConflict {
 		t.Errorf("on a wall clock: %v", err)
 	}
 }

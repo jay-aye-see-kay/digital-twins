@@ -86,7 +86,7 @@ func (tw *filmingToy) handler() http.Handler {
 			tw.origin.Holding(http.HandlerFunc(tw.ring)).ServeHTTP(w, r)
 		}
 	})
-	return control.ReadBody(dated.Handler(tw, control.Beside(api, control.New(tw.Shell, nil))))
+	return control.ReadBody(dated.Handler(tw, control.Beside(api, control.New(tw.Shell, nil, nil))))
 }
 
 func gone(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }

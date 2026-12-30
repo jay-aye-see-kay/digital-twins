@@ -29,8 +29,8 @@ import (
 // the twin, run it with TWIN_GO_BUILDKITE_UPDATE=1 and read what changed.
 func TestGoBuildkite(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "-seed-file", exampleWorld, "-clock", "step")
-	s.harness("limits", generous)
+	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-run=false")
+	s.unlimited()
 	s.tell("owen@acme.test", "agent_connected", `{"organization":"acme","name":"ci-1","cluster":"Default cluster","tags":["os=linux"],"version":"3.1.0","hostname":"ci-1.test"}`)
 	c := newCalls(t, s)
 	c.served()
@@ -471,12 +471,12 @@ func (c *calls) services() {
 // it would try again until it gives up.
 func TestGoBuildkiteWaitsOutALimit(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "-seed-file", exampleWorld, "-clock", "manual", "-clock-start", "2025-07-01T09:00:59Z") // a second of the minute is left
-	s.harness("limits", `{"organization":"acme","rest":2}`)
+	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-run=false", "--clock-step", "0", "--clock-start", "2025-07-01T09:00:59Z") // a second of the minute is left
+	s.tell("twin", "rate_limits_set", `{"organization":"acme","rest":2}`)
 	var waits []time.Duration
 	bk, err := buildkite.NewClient(buildkite.WithBaseURL(s.url), buildkite.WithTokenAuth(world.OwenToken), buildkite.WithRateLimitNotify(func(_ int, wait time.Duration) {
 		waits = append(waits, wait)
-		s.harness("clock", `{"advance":"1s"}`)
+		s.harness(http.MethodPost, "clock", `{"advance":"1s"}`)
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -515,7 +515,7 @@ func TestGoBuildkiteReadsWebhooks(t *testing.T) {
 		}
 	}))
 	defer hook.Close()
-	s := serveCommand(t, "-seed-file", exampleWorld, "-clock", "step")
+	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-run=false")
 	c := newCalls(t, s)
 	want := []string{
 		"agent.connected", "agent.disconnected", "agent.lost", "agent.stopped", "agent.stopping", "build.failing", "build.finished", "build.running", "build.scheduled",
@@ -544,7 +544,7 @@ func TestGoBuildkiteReadsWebhooks(t *testing.T) {
 	s.tell("twin", "job_accepted", api+`0}`)
 	s.tell("twin", "job_started", api+`0}`)
 	s.tell("twin", "job_finished", api+`0,"exit_status":1,"signal":"SIGKILL"}`)
-	s.harness("webhooks/deliver", "")
+	s.harness(http.MethodPost, "webhooks/deliver", "")
 	slices.Sort(heard)
 	if got := slices.Compact(heard); !slices.Equal(got, want) {
 		t.Errorf("heard %v, want %v", got, want)

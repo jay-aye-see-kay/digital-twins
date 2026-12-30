@@ -35,7 +35,7 @@ func startReviewer(t *testing.T, api, hookURL string) (stop func() string) {
 	if err := os.WriteFile(key, []byte(appkey.PrivatePEM(appkey.For(world.Reviewer))), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), binary, "-api", api, "-app", world.WriterClientID(world.Reviewer), "-key", key, "-webhook-url", hookURL) //nolint:gosec // G204: what was just built
+	cmd := exec.CommandContext(t.Context(), binary, "--api", api, "--app", world.WriterClientID(world.Reviewer), "--key", key, "--webhook-url", hookURL) //nolint:gosec // G204: what was just built
 	cmd.Env = append(os.Environ(), "REVIEWER_WEBHOOK_SECRET="+world.ReviewerHookSecret)
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
@@ -83,7 +83,7 @@ func TestReviewerAppOnAWallClock(t *testing.T) { //nolint:funlen // one pull req
 	t.Parallel()
 	gittest.Require(t)
 	hookURL := "http://" + testaddr.Free(t) + "/webhook"
-	addr, _, stopTwin := runInBackground(t, "-seed-file", reviewerSeed(t, hookURL), "-clock", "wall")
+	addr, _, stopTwin := runInBackground(t, "--seed-file", reviewerSeed(t, hookURL), "--clock-run")
 	api := "http://" + addr
 	ledger := api + "/repos/" + world.RepoLedger
 	alice, bob, owen := world.Token(world.Alice), world.Token(world.Bob), world.Token(world.Owner)
@@ -101,7 +101,7 @@ func TestReviewerAppOnAWallClock(t *testing.T) { //nolint:funlen // one pull req
 		t.Helper()
 		do()
 		awaited(t, done)
-		request(t, http.MethodPost, api+"/_twin/webhooks/wait", "", `{"settled":true,"timeout":60}`, http.StatusOK, nil)
+		request(t, http.MethodPost, api+"/_twin/webhooks/wait", "", `{"timeout":60}`, http.StatusOK, nil)
 	}
 	feesChecked := func() bool { return checked(t, ledger, "fees") }
 	// said is what the App says in the conversation, which it edits.

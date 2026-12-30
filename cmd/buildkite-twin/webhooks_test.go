@@ -27,7 +27,7 @@ func TestConsumerHearsTheBinary(t *testing.T) { //nolint:funlen // one story
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
-	cmd := exec.CommandContext(ctx, bin, "-addr", "127.0.0.1:0", "-clock", "wall", "-seed-file", "../../internal/buildkite/world/base.jsonl") //nolint:gosec // G204: as above
+	cmd := exec.CommandContext(ctx, bin, "--addr", "127.0.0.1:0", "--clock-run", "--seed-file", "../../internal/buildkite/world/base.jsonl") //nolint:gosec // G204: as above
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestConsumerHearsTheBinary(t *testing.T) { //nolint:funlen // one story
 		}
 		ask(http.MethodPost, "/_twin/events", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":{"organization":"acme","pipeline":"release","build":%v,"job":0%s}}`, event, build["number"], exit))
 	}
-	if got := ask(http.MethodPost, "/_twin/webhooks/wait", `{"settled":true,"timeout":60}`); got["settled"] != true {
+	if got := ask(http.MethodPost, "/_twin/webhooks/wait", `{"timeout":60}`); got["settled"] != true {
 		t.Errorf("%v", got)
 	}
 	close(heard)

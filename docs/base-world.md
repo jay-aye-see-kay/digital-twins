@@ -4,7 +4,7 @@
 
 `acme` is a small organisation with a handful of people and three repositories, shaped like the [test org](test-org.md) so that recordings and the twin cover the same kinds of viewer, with the twin's own names. It is told with the story builder in Go ([`internal/world`](../internal/world/base.go)), committed as a JSONL seed ([`internal/world/base.jsonl`](../internal/world/base.jsonl)) and loaded like any seed:
 
-    go run ./cmd/github-twin -seed-file internal/world/base.jsonl
+    go run ./cmd/github-twin --seed-file internal/world/base.jsonl
 
 The seed is generated, never edited by hand. `mise run gen` regenerates it (it runs `go generate ./internal/world/...`), and `TestBaseSeedIsCurrent` fails when it is stale. The default clock starts at the seed's last event, so all of it is visible. It has [pull requests](#pull-requests), and [boundary stories](#boundary-stories) are layered on top.
 
@@ -147,7 +147,7 @@ Three plain issues ([`issues.go`](../internal/world/issues.go)), told among the 
 
 Small targeted stories, each layered on the base world, that put a consumer at a boundary where syncs break. Each is told in [`stories.go`](../internal/world/stories.go) in a public repository of its own in `acme` (created by owen, alice and bob given write), dated after the base world and after the story before it, so `world.Tell(names...)` tells the base world and any of them together. Each also has a generated seed file of its own in [`internal/world/stories/`](../internal/world/stories/), which the binary loads as the base world and that story:
 
-    go run ./cmd/github-twin -seed-file internal/world/stories/sync-window.jsonl
+    go run ./cmd/github-twin --seed-file internal/world/stories/sync-window.jsonl
 
 ### How a story file is read
 
@@ -158,7 +158,7 @@ A story's file holds only the story's own events, under a header that names the 
 
 Every reader joins the two into the one seed the story tells ([`internal/seedfile`](../internal/seedfile/seedfile.go)): the base's lines, then the story's, each numbered (`seq`) as the line it now is. That is byte for byte what `world.Tell(name)` saves, so the log, its sequence numbers, IDs and times are the same whichever way it is read (`TestStorySeedsAreCurrent`, `TestStoryFilesLoadToTheLogTheWholeSeedGave`).
 
-- **The binary** reads the file named by `extends`, relative to the story's own file, so `-seed-file` takes a story's path as it takes any seed's. A line number in a load error counts from the base's first line.
+- **The binary** reads the file named by `extends`, relative to the story's own file, so `--seed-file` takes a story's path as it takes any seed's. A line number in a load error counts from the base's first line.
 - **Go code** calls `world.StoryJSONL(name)`, which joins the embedded story to the embedded base world and returns the whole seed.
 - **Anything that reads one file and can't join two** (`POST /_twin/events`, `twin.Config.Seed`, a tool of your own) is refused on the header line, which is no event. `go run ./internal/world/gen -full <directory>` writes each story whole, base world and all, as the files used to be.
 

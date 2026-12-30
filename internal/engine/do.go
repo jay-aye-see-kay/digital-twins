@@ -304,8 +304,8 @@ func (s *Shell) nextDue(before time.Time) (at time.Time, ok bool, err error) {
 	return at, ok, err //nolint:wrapcheck // it says what it is
 }
 
-// catchUp makes what has fallen due by the clock's now: a wall clock moves unannounced, and a
-// step clock after the write that moves it.
+// catchUp makes what has fallen due by the clock's now: one that runs moves unannounced, and one
+// that steps after the write that moves it.
 func (s *Shell) catchUp() error {
 	before := secondAfter(s.clock.Now())
 	if _, ok, err := s.nextDue(before); err != nil || !ok {

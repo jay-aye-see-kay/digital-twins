@@ -43,7 +43,7 @@ None is accepted yet. Each has what is recommended, and why. [The five that most
 **7. Standard limits by default, at the documented floor, on the real clock.** Each method's tier, a minute at a time, for each app in each workspace: 1, 20, 50 and 100 requests, and a 429 with `Retry-After` past it [D2]. No burst above them, since Slack doesn't say how much it allows. Anything else (a limit for abuse, a 429 out of turn, an error of Slack's servers) only by [an injected fault](#faults). And `slack-twin`'s clock is the real time unless `-clock` says otherwise, as [`buildkite-twin`'s](buildkite.md#rate-limits). [The rules](#rate-limits).
 
 - _Why the clock_: Buildkite's lesson, and one more. A consumer told to wait 30 seconds waits by its own clock, and a step or manual clock doesn't move meanwhile. And an app checks that a request of Slack's is signed within five minutes of its own time [D7]: Bolt refuses one that isn't [B]. So on a clock that starts in 2026 and steps, no Bolt app would accept a delivery.
-- _A test that replays_ says `-clock manual` with `-clock-start` at the real time, moves the clock itself, and raises the limits at `/_twin/limits`.
+- _A test that replays_ says `-clock manual` with `--clock-start` at the real time, moves the clock itself, and raises the limits at `/_twin/limits`.
 
 **8. A message's `ts` is its event's time to the microsecond, and one microsecond after the channel's last if that isn't later.** So it is unique in its channel [D23], ordered as the log is, the same on every replay, and unchanged by what a story adds to other channels. [Below](#a-messages-ts).
 
@@ -136,7 +136,7 @@ All [D1] unless said.
 - **An app that isn't on the Marketplace** and is installed outside its own organisation has Tier 1 and at most 15 messages for `conversations.history` and `conversations.replies`, if it was made after 2025-05-29 [D22]. An app has a `distribution` (`internal`, `unlisted`, `marketplace`), `internal` unless its `app_created` says otherwise (twin).
 - **Events sent**: 30,000 an hour for an app in a workspace, and past them `app_rate_limited` each minute [D4]. With [the events](#what-is-sent).
 - **Incoming webhooks**: one a second, as messages are.
-- **The counts aren't in the log**, as [the other twins'](rate-limits.md) aren't. `POST /_twin/limits` raises or lowers a tier or a method for an app, as an event, so a seed can have it.
+- **The counts aren't in the log**, as [the other twins'](rate-limits.md) aren't. `PUT /_twin/limits` raises or lowers a tier or a method for an app, as an event, so a seed can have it.
 
 ### Faults
 

@@ -213,7 +213,7 @@ func TestSearchQueryErrors(t *testing.T) {
 		t.Errorf("too long: %d %s", r.Status, r.Raw)
 	}
 	// What the twin doesn't model is not implemented, never ignored.
-	for _, q := range []string{"language:go", "license:mit", "api AND ops", "in:readme api", "is:internal", "stars:lots", "created:yesterday", "-org:acme", "\"open"} {
+	for _, q := range []string{"language:go", "license:mit", "api AND ops", "in:readme api", "is:internal", "stars:lots", "created:yesterday", "--org:acme", "\"open"} {
 		for _, op := range []string{"repositories", "users"} {
 			r := f.get(alice, "/search/"+op+"?q="+url.QueryEscape(q))
 			if op == "users" && q == "in:readme api" {

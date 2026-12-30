@@ -256,7 +256,7 @@ func newWorkshop(t *testing.T, clk *clock.Clock, from *projection.Image) *worksh
 		}
 	})
 	mux := w.api(held, state)
-	mux.Handle("/_twin/", control.New(w.Shell, control.Routes{control.RunnersPath: control.Runners(w.Shell, state, `{"verdict": "fixed"}`, whyNot)}))
+	mux.Handle("/_twin/", control.New(w.Shell, nil, control.Routes{control.RunnersPath: control.Runners(w.Shell, state, `{"verdict": "fixed"}`, whyNot)}))
 	w.caller = caller{t, mux}
 	return w
 }
@@ -318,7 +318,7 @@ func (w *workshop) post(typ, payload string) {
 
 func (w *workshop) rule(body string) {
 	w.t.Helper()
-	w.want(200, `runner_scripted`, "POST", control.RunnersPath, body)
+	w.want(200, `"rules":[{"id":`, "POST", control.RunnersPath, body)
 }
 
 func (w *workshop) advance(by string) {
@@ -379,7 +379,7 @@ func frontStory() []string {
 // of.
 func askFront(w *workshop) {
 	w.t.Helper()
-	w.want(200, `{"appended":[{"seq":1,"at":"2026-01-01T00:00:00Z","actor":"twin","type":"runner_scripted","payload":`+passes+`}]}`, "POST", control.RunnersPath, passes)
+	w.want(200, `{"jobs":[],"rules":[{"id":1,"at":"2026-01-01T00:00:00Z",`+strings.TrimSuffix(strings.TrimPrefix(passes, "{"), "}")+`,"matched":0,"fired":0}]}`, "POST", control.RunnersPath, passes)
 	w.want(201, `{"id":2}`, "POST", "/repairs/front", "")
 }
 
@@ -537,8 +537,7 @@ func TestRunnerRuleThatMatchesNothing(t *testing.T) {
 }
 
 // TestRunnerRuleSetLater: a rule meets the jobs that wait already, in the order a
-// runner takes them, and its seconds count from then. One with a time
-// of its own moves the clock there.
+// runner takes them, and its seconds count from then.
 func TestRunnerRuleSetLater(t *testing.T) {
 	t.Parallel()
 	w := manualWorkshop(t)
@@ -547,7 +546,8 @@ func TestRunnerRuleSetLater(t *testing.T) {
 	w.post("repair_asked", `{"door":"back","priority":1}`)
 	w.advance("60s")
 	w.rule(`{"times":2,"start_after":5,"run_for":30,"outcome":{"verdict":"fixed"}}`)
-	w.rule(`{"at":"2026-01-01T00:02:00Z","times":3,"start_after":1}`) // to which the clock moves
+	w.advance("60s")
+	w.rule(`{"times":3,"start_after":1}`)
 	w.advance("1h")
 	// The one with a priority first. The later rule finds the side waiting still, and
 	// counts it alone: the others are over.
@@ -567,7 +567,7 @@ func TestRunnersCleared(t *testing.T) {
 	w.advance("6s")
 	w.post("repair_asked", `{"door":"front"}`)
 	w.advance("1s")
-	w.want(200, `runners_cleared`, "DELETE", control.RunnersPath, "")
+	w.want(200, `"rules":[]`, "DELETE", control.RunnersPath, "")
 	w.want(200, `{"jobs":[{"job":"2","names":["front"],"labels":[],"state":"running","rule":1,"next":"2026-01-01T00:00:35Z"},{"job":"4","names":["front"],"labels":[],"state":"waiting"}],"rules":[]}`,
 		"GET", control.RunnersPath, "")
 	w.post("repair_asked", `{"door":"front"}`)

@@ -21,7 +21,7 @@ func TestAddressesStayOnTheTwin(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := load(t, seed, manual(t))
-	if got := f.send(http.MethodPost, "/_twin/limits", "", `{"organization":"acme","rest":100000,"rest_user":100000}`); got.status != http.StatusOK {
+	if got := f.send(http.MethodPut, "/_twin/rate-limits", "", `{"enabled":false}`); got.status != http.StatusOK {
 		t.Fatalf("the limits: %d %s", got.status, got.raw)
 	}
 	h, made := pipedFixture{fixture: f}, http.StatusCreated

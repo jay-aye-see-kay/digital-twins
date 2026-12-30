@@ -35,7 +35,7 @@ func TestConsumerWaitsForChecksToAppear(t *testing.T) {
 	put("main", ".github/workflows/ci.yml", "name: CI\non: pull_request\njobs: {test: {runs-on: x, steps: [{run: make}]}}\n")
 	j.call(alice, http.MethodPost, api+"/git/refs", fmt.Sprintf(`{"ref":"refs/heads/fix","sha":%q}`, j.head(world.RepoOps, "main")), http.StatusCreated)
 	put("fix", "a.txt", "a")
-	j.call("", http.MethodPost, "/_twin/consistency", `{"workflow_run_delay":5}`, http.StatusOK)
+	j.call("", http.MethodPut, "/_twin/consistency", `{"workflow_run_delay":5}`, http.StatusOK)
 	number := fmt.Sprintf("%.0f", j.call(alice, http.MethodPost, api+"/pulls", `{"title":"Fix it","head":"fix","base":"main"}`, http.StatusCreated)["number"])
 
 	counts := func() string {

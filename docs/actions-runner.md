@@ -115,14 +115,14 @@ GitHub hands a runner its job with the contexts worked out: `github`, `needs`, `
 `github-runner` ([`cmd/github-runner`](../cmd/github-runner/main.go)) is started once, beside a twin on a wall clock, and from then on every job that asks for its labels runs by itself:
 
 ```sh
-github-twin -clock wall -seed-file world.jsonl
-github-runner -twin http://127.0.0.1:8080 -labels ubuntu-latest
+github-twin --clock-run --seed-file world.jsonl
+github-runner --twin http://127.0.0.1:8080 --labels ubuntu-latest
 ```
 
 | Flag |  |
 | --- | --- |
 | `-twin` | The twin's address: its API, its git and its control plane |
-| `-labels` | Those it has. It takes a job whose `runs-on` are all among them, without their case (P, of a self-hosted runner). By default `self-hosted` and the machine's system and architecture, so that standing for `ubuntu-latest` is asked for by name |
+| `--labels` | Those it has. It takes a job whose `runs-on` are all among them, without their case (P, of a self-hosted runner). By default `self-hosted` and the machine's system and architecture, so that standing for `ubuntu-latest` is asked for by name |
 | `-name` | Its name in a job, `twin-runner` |
 | `-work` | Where it works: a folder for each job, with the workspace, `RUNNER_TEMP` and the tools' cache |
 | `-https-proxy` | Where a step's HTTPS goes: by default a port that nothing listens on, so that no step reaches GitHub itself by accident. Empty leaves it |

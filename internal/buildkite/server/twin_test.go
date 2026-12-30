@@ -111,8 +111,12 @@ func TestOneLimitKeepsTheOther(t *testing.T) {
 		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(9)}).
 		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "other", REST: new(5)}).
 		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "other", RESTUser: new(3)}), manual(t))
-	f.want(f.send(http.MethodGet, "/_twin/limits", "", ""),
-		`{"limits":[{"organization":"acme","rest":9,"rest_user":7},{"organization":"other","rest":5,"rest_user":3}]}`)
+	for token, want := range map[string]string{"alice-token": "9 7", "bob-elsewhere": "5 3"} {
+		h := f.send(http.MethodGet, "/v2/access-token", "Bearer "+token, "").header
+		if got := h.Get("Ratelimit-Limit") + " " + h.Get("Ratelimit-User-Limit"); got != want {
+			t.Errorf("%s: %s, want %s", token, got, want)
+		}
+	}
 }
 
 // TestABusyWorldGoesOn: a twin with webhooks owed, one that failed, a rule half used, a job that

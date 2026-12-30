@@ -27,8 +27,8 @@ func (o options) listen(ctx context.Context) (listeners, error) {
 	for _, l := range []struct {
 		flag, addr string
 		to         *net.Listener
-	}{{"-addr", o.addr, &ls.api}, {"-container-addr", o.containerAddr, &ls.container}, {"-npm-addr", o.npmAddr, &ls.npm}} {
-		if l.addr == "" && l.flag != "-addr" {
+	}{{"--addr", o.addr, &ls.api}, {"--container-addr", o.containerAddr, &ls.container}, {"--npm-addr", o.npmAddr, &ls.npm}} {
+		if l.addr == "" && l.flag != "--addr" {
 			continue
 		}
 		ln, err := lc.Listen(ctx, "tcp", l.addr)

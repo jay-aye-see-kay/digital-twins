@@ -94,7 +94,7 @@ Slice 2 is what publishing from CI is becoming (staging, trusted publishing, pro
 
 ### Running it
 
-    go run ./cmd/npm-twin -seed-file internal/npm/world/base.jsonl
+    go run ./cmd/npm-twin --seed-file internal/npm/world/base.jsonl
 
 That is [the example world](#the-example-world). A seed of your own is a line for each event, and `POST /_twin/events` takes the same lines, with `at` left out for now:
 
@@ -124,7 +124,7 @@ and a dashboard finds the counts on the other origin, once [the harness has told
 
 `npm install` reads the twin as any registry; a package that nobody published to it isn't there. A `bypass_2fa` of `true` is what lets a job publish [with no code](#who-may-do-what), and a `paid` organisation is what has [restricted packages](#what-a-publish-is-refused-with), which is what npm makes a new scoped package unless it is told `--access=public`.
 
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `-addr` (the registry and `/_twin`, default `127.0.0.1:8084`), `-seed-file`, `-clock`, `-clock-start`, `-clock-step` and `-version`; `-downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are; `-registry-url`, the registry's public origin, where that isn't the one that a request reached (behind a proxy, say): the addresses of tarballs are rooted there. `/_twin` is [the engine's](server.md#the-engine): status, events and the clock. Fault rules aren't there yet, and of consistency settings [one](#when-a-day-lands), as an event.
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `--addr` (the registry and `/_twin`, default `127.0.0.1:8084`), `--seed-file`, `-clock`, `--clock-start`, `--clock-step` and `-version`; `--downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are; `--registry-url`, the registry's public origin, where that isn't the one that a request reached (behind a proxy, say): the addresses of tarballs are rooted there. `/_twin` is [the engine's](server.md#the-engine): status, events and the clock. Fault rules aren't there yet, and of consistency settings [one](#when-a-day-lands), as an event.
 
 **On a wall clock** a granular token of an old seed [has ended](#tokens): issue one through `/_twin/events`, or use a session.
 
@@ -177,7 +177,7 @@ An `.npmrc` as above, in the project or the user's own, or the same by other way
 | Flags | `--registry=http://localhost:8084/ --@acme:registry=http://localhost:8084/` |
 | The environment | `npm_config_registry`. A token has no variable of npm's own, as its key has the host in it: write `${NODE_AUTH_TOKEN}` in an `.npmrc` |
 | The downloads API | npm's client never asks it. A dashboard's own setting for `https://api.npmjs.org` is `http://localhost:8085` |
-| Docker | Publish both ports, on any of the host's: tarballs' addresses have the one that the client used. In a network of containers it is the twin's name there. Behind a proxy that changes the `Host`, [`-registry-url`](#running-it) says it |
+| Docker | Publish both ports, on any of the host's: tarballs' addresses have the one that the client used. In a network of containers it is the twin's name there. Behind a proxy that changes the `Host`, [`--registry-url`](#running-it) says it |
 
 **What a trial must not do is publish to the real npm.** The more special setting wins, and then the nearer one (`TestWhichRegistryNPMAsks`, with npm 11.19.1):
 

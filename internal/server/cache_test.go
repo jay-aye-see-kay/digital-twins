@@ -27,7 +27,7 @@ func TestAnonymousCache(t *testing.T) {
 	}
 	f.do(http.MethodPost, "/_twin/events", "", `{"actor":"alice","type":"repo_visibility_changed","payload":{"repo":"acme/web","visibility":"public"}}`)
 
-	if r := f.do(http.MethodPost, "/_twin/consistency", "", `{"anonymous_cache":60}`); r.status != http.StatusOK {
+	if r := f.do(http.MethodPut, "/_twin/consistency", "", `{"anonymous_cache":60}`); r.status != http.StatusOK {
 		t.Fatalf("set: %d %s", r.status, r.body)
 	}
 	cached := f.do(http.MethodGet, path, "", "")

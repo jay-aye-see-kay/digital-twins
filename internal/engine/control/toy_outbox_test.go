@@ -175,7 +175,7 @@ func newCallingToy(t *testing.T, clk *clock.Clock, base string) *callingToy {
 	}
 	tw := toyOf(t, engine.Config{Clock: clk, State: state, Around: []projection.Around{rules.box.Around}})
 	rules.box.Begin(tw.held)
-	return &callingToy{toy: tw, box: rules.box, rules: rules, h: control.New(tw.Shell, rules.box.Routes(func(c outbox.Call, whole bool) any {
+	return &callingToy{toy: tw, box: rules.box, rules: rules, h: control.New(tw.Shell, rules.box.Waiting, rules.box.Routes(func(c outbox.Call, whole bool) any {
 		shown := map[string]any{"id": c.ID, "state": c.State, "about": c.About}
 		if whole {
 			shown["body"], shown["reason"] = string(c.Body), c.Reason
@@ -284,7 +284,7 @@ func TestToyOutbox(t *testing.T) {
 	c.want(200, ``, "POST", "/_twin/events", ringFront)
 	c.want(200, ``, "POST", "/_twin/webhooks/deliver", "")
 	c.want(200, ``, "POST", "/_twin/clock", `{"advance":"2m"}`)
-	c.want(200, `"withheld":[{`, "POST", "/_twin/webhooks/wait", `{"settled":true,"timeout":1}`)
+	c.want(200, `"withheld":[{`, "POST", "/_twin/webhooks/wait", `{"timeout":1}`)
 	c.want(422, `only the twin records this event`, "POST", "/_twin/events", `{"actor":"twin","type":"phoned","payload":{"call":2001,"ended":"answered"}}`)
 
 	c.want(200, ``, "POST", "/_twin/events", ringFront) // left owed
@@ -430,9 +430,47 @@ func TestToyOutboxOnAWallClock(t *testing.T) {
 		})
 	}
 	ringers.Wait()
-	c.want(200, `"settled":true`, "POST", "/_twin/webhooks/wait", `{"settled":true,"timeout":60}`)
+	c.want(200, `"settled":true`, "POST", "/_twin/webhooks/wait", `{"timeout":60}`)
 	if got := len(they.received()); got != 2*rings {
 		t.Errorf("%d calls, want one for each of %d rings and one for each answer", got, rings)
+	}
+	cancel()
+	if err := <-ended; err != nil {
+		t.Error(err)
+	}
+}
+
+// TestToyIsLetRun: a history is told on a simulated clock, where nothing is sent but on
+// request, and then the clock is let run from there: the toy sends what was owed, and from then
+// on by itself.
+func TestToyIsLetRun(t *testing.T) {
+	t.Parallel()
+	they := newCalled(t)
+	tw := newCallingToy(t, stepFrom(t, start()), they.url)
+	c := caller{t, tw.h}
+	ctx, cancel := context.WithCancel(t.Context())
+	ended := make(chan error, 1)
+	go func() { ended <- tw.box.KeepDelivering(ctx) }()
+
+	c.want(200, ``, "POST", "/_twin/events", frontDoor+"\n"+ringFront)
+	c.want(408, `unless the clock runs, only POST`, "POST", "/_twin/webhooks/wait", `{"timeout":1}`)
+	c.want(200, `"webhooks_waiting":1`, "GET", "/_twin/status", "")
+	c.want(200, ``, "POST", "/_twin/webhooks/deliver", "")
+	c.want(200, ``, "POST", "/_twin/events", ringFront)
+	c.want(200, `{"now":"2026-01-31T00:00:03Z","running":false,"step_seconds":1}`, "POST", "/_twin/clock", `{"advance":"720h"}`)
+	for _, bad := range []string{`{}`, `{"run":false}`, `{"run":true,"advance":"1s"}`, `{"run":"yes"}`} {
+		c.want(400, `want exactly one of`, "POST", "/_twin/clock", bad)
+	}
+	c.want(200, `,"running":true,"step_seconds":0}`, "POST", "/_twin/clock", `{"run":true}`)
+	c.want(200, `"settled":true`, "POST", "/_twin/webhooks/wait", "")
+	c.want(200, `"webhooks_waiting":0`, "GET", "/_twin/status", "")
+	c.want(409, `the clock runs, so the twin sends webhook deliveries by itself`, "POST", "/_twin/webhooks/deliver", "")
+	c.want(200, `"now":"2026-02-01T`, "POST", "/_twin/clock", `{"set":"2026-02-01T00:00:00Z"}`) // it can still be moved
+	c.want(200, ``, "POST", "/_twin/events", openFront)
+	c.want(200, `"settled":true`, "POST", "/_twin/webhooks/wait", "")
+	want := []string{`POST /chime {"door":"front"}`, `POST /chime {"door":"front"}`, `POST /api/doors/front {"state":"answered"}`}
+	if got := they.received(); !slices.Equal(got, want) {
+		t.Errorf("called %q, want %q", got, want)
 	}
 	cancel()
 	if err := <-ended; err != nil {

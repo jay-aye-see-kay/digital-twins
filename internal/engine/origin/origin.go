@@ -101,7 +101,7 @@ func Failure(err error) string {
 }
 
 // URL is the origin that the addresses in an answer are rooted at, as a client that
-// follows one has to come back to the twin: the one a command was told (-api-url), or if
+// follows one has to come back to the twin: the one a command was told (--api-url), or if
 // that is empty the one the request reached.
 func URL(r *http.Request, told string) string {
 	if told != "" {

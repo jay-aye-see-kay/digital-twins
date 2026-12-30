@@ -240,7 +240,7 @@ func TestRulesOverTheControlPlane(t *testing.T) {
 	send(http.MethodPost, `{"run_for":1,"outcome":{"exit_status":0}}`, http.StatusBadRequest, `\"outcome\": {\"conclusion\": \"failure\"`)
 	send(http.MethodPost, `{"run_for":1,"outcome":{"conclusion":"failed"}}`, http.StatusUnprocessableEntity, `no runner ends a job as \"failed\"`)
 	send(http.MethodPost, `{"run_for":1,"outcome":{"conclusion":"success","log":{"digest":"sha256:`+strings.Repeat("0", 64)+`","size":70000}}}`, http.StatusUnprocessableEntity, "blob not found")
-	send(http.MethodPost, `{"name":"build","start_after":3600,"run_for":1,"outcome":{"conclusion":"success"}}`, http.StatusOK, "runner_scripted")
+	send(http.MethodPost, `{"name":"build","start_after":3600,"run_for":1,"outcome":{"conclusion":"success"}}`, http.StatusOK, `"rules":[{"id":`)
 	sha := headOf(t, f, "main")
 	tellEvent(f, world.Alice, "workflow_run_requested", map[string]any{
 		"repo": world.RepoAPI, "path": ".github/workflows/x.yml", "name": "X", "event": "push", "sha": sha, "branch": "main", "title": "X",
@@ -248,7 +248,7 @@ func TestRulesOverTheControlPlane(t *testing.T) {
 	})
 	send(http.MethodGet, "", http.StatusOK, `"names":["lint"],"labels":["x","repo=acme/api","workflow=.github/workflows/x.yml","workflow=x.yml","event=push","branch=main","attempt=1","workflow=X"],"state":"waiting"}`)
 	send(http.MethodGet, "", http.StatusOK, `"state":"taken","rule":`)
-	send(http.MethodDelete, "", http.StatusOK, "runners_cleared")
+	send(http.MethodDelete, "", http.StatusOK, `"rules":[]`)
 	send(http.MethodGet, "", http.StatusOK, `"rules":[]`)
 	if r := f.do(http.MethodGet, "/_twin/runners", ""); strings.Count(r.body, `"state":"waiting"`) != 2 {
 		t.Errorf("once cleared: %s", r.body)
