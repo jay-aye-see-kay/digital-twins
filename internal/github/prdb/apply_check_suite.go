@@ -66,7 +66,6 @@ func insertSuite(tx statedb.Tx, w write.Write, s newSuite) {
 func applyCheckSuiteCreated(tx statedb.Tx, w write.Write, p prdomain.CheckSuiteCreated) {
 	repo := repoIDOf(tx, p.Repo)
 	app := actorIDOf(tx, w.Actor) // an App's bot has its App's ID
-
 	insertSuite(tx, w, newSuite{id: ids.Child(w.Seq, 1), repo: repo, app: app, sha: p.HeadSHA})
 }
 

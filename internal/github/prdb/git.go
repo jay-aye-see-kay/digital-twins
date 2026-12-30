@@ -39,12 +39,11 @@ func insertCommit(tx statedb.Tx, repoID int64, c *gitmodel.Commit) {
 		}
 		insertObject(tx, repoID, gitmodel.Object{Kind: gitmodel.KindCommit, SHA: c.SHA, Body: body})
 	}
-	res := statedb.Must(tx.ExecContext(tx.Context(), `INSERT OR IGNORE INTO git_commits
+	if tx.ExecAll(`INSERT OR IGNORE INTO git_commits
 		(repo_id, sha, tree_sha, message, author_name, author_email, authored_at, committer_name, committer_email, committed_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		repoID, c.SHA, c.Tree, c.Message, c.Author.Name, c.Author.Email, c.Author.When.Format(gitTime),
-		c.Committer.Name, c.Committer.Email, c.Committer.When.Format(gitTime)))
-	if n, _ := res.RowsAffected(); n == 0 {
+		c.Committer.Name, c.Committer.Email, c.Committer.When.Format(gitTime)) == 0 {
 		return
 	}
 	for i, p := range c.Parents {

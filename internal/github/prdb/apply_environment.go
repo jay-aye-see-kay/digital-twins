@@ -99,9 +99,9 @@ func environmentIDOf(tx statedb.Tx, repo, name string) int64 {
 // workflow that references an environment that does not exist will create an
 // environment with the referenced name").
 func deployedTo(tx statedb.Tx, w write.Write, repoID int64, name string) {
-	statedb.Must(tx.ExecContext(tx.Context(), `INSERT INTO environments (id, repo_id, name, name_key, wait_timer, prevent_self_review, policy, rules_seq, created_at, updated_at)
+	tx.ExecAll(`INSERT INTO environments (id, repo_id, name, name_key, wait_timer, prevent_self_review, policy, rules_seq, created_at, updated_at)
 		SELECT ?, ?, ?, ?, 0, 0, '', 0, ?, ? WHERE NOT EXISTS (SELECT 1 FROM environments WHERE repo_id = ? AND name_key = ?)`,
-		ids.Child(w.Seq, 1), repoID, name, key(name), ts(w), ts(w), repoID, key(name)))
+		ids.Child(w.Seq, 1), repoID, name, key(name), ts(w), ts(w), repoID, key(name))
 }
 
 func applyEnvironmentConfigured(tx statedb.Tx, w write.Write, p prdomain.EnvironmentConfigured) {

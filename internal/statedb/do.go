@@ -114,17 +114,12 @@ func (tx Tx) Exec(query string, args ...any) {
 
 // ExecAll runs a statement, and is how many rows it changed.
 func (tx Tx) ExecAll(query string, args ...any) int64 {
-	res, err := tx.ExecContext(tx.ctx, query, args...)
+	tx.p.wrote++
+	res, err := tx.c.conn.ExecContext(tx.ctx, query, args...)
 	must(query, err)
 	n, err := res.RowsAffected()
 	must(query, err)
 	return n
-}
-
-// ExecContext runs a statement, for who looks at its error.
-func (tx Tx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	tx.p.wrote++
-	return tx.c.conn.ExecContext(ctx, query, args...) //nolint:wrapcheck // the database's own answer, as from *sql.DB
 }
 
 // Around sees a write from both sides. It is called once the write is checked, with the

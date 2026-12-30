@@ -34,9 +34,9 @@ func actionsFeature() feature {
 			{statedb.Checked(checkWorkflowRunDeleted, applyWorkflowRunDeleted), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
 			{statedb.Checked(checkJobTokenIssued, applyJobTokenIssued), none(statedb.Believed, "a credential, not something GitHub shows")},
 			// The runs that these start are the run_starts system's.
-			{statedb.Checked(checkWorkflowDispatched, func(statedb.Tx, write.Write, prdomain.WorkflowDispatched) {}), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
-			{statedb.Checked(checkRepositoryDispatched, func(statedb.Tx, write.Write, prdomain.RepositoryDispatched) {}), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
-			{statedb.Checked(checkWorkflowRunsDue, func(statedb.Tx, write.Write, prdomain.WorkflowRunsDue) {}), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkWorkflowDispatched, nil), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkRepositoryDispatched, nil), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkWorkflowRunsDue, nil), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
 			{statedb.Checked(checkWorkflowScheduleDue, applyWorkflowScheduleDue), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
 			{statedb.Checked(checkWorkflowSchedulesLeftOut, applyWorkflowSchedulesLeftOut), none(statedb.Believed, "the twin's own, which changes nothing that GitHub shows")},
 			{statedb.Checked(checkWorkflowRunsDismissed, applyWorkflowRunsDismissed), none(statedb.Believed, "the harness's word, not GitHub's")},

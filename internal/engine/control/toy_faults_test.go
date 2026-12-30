@@ -144,7 +144,7 @@ func cursed() statedb.Module {
 				return nil
 			}, func(tx statedb.Tx, _ write.Write, _ cursedDue) {
 				if tx.Has(`SELECT 1 FROM curses WHERE full`) {
-					statedb.Must(tx.ExecContext(tx.Context(), `ROLLBACK`))
+					tx.ExecAll(`ROLLBACK`)
 					panic("disk full")
 				}
 				tx.Exec(`UPDATE curses SET done = 1`)

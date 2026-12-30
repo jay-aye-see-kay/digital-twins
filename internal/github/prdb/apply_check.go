@@ -143,7 +143,6 @@ func checkAnnotationTables() []string {
 func applyCheckRunCreated(tx statedb.Tx, w write.Write, p prdomain.CheckRunCreated) {
 	repo := repoIDOf(tx, p.Repo)
 	app := actorIDOf(tx, w.Actor) // an App's bot has its App's ID
-
 	suite := suiteOfNew(tx, w, repo, app, p)
 	if p.CopyOf != 0 {
 		copyJob(tx, w, p.CopyOf)
