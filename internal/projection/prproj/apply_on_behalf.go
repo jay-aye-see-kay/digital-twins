@@ -52,8 +52,7 @@ func memberOfAsked(user string) string {
 }
 
 // runOnBehalf is the on_behalf_of system: a review_submitted records the
-// asked teams the reviewer is in, and then ends their requests as the domain
-// does (ReviewSubmitted.apply).
+// asked teams the reviewer is in, and then ends their requests.
 func runOnBehalf(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	p, ok := ev.Payload.(prdomain.ReviewSubmitted)
 	if !ok {

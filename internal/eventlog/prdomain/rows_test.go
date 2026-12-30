@@ -6,8 +6,10 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -31,6 +33,45 @@ type suiteRow struct {
 	Attempt           int
 	Stop              prdomain.Stop
 	Waits             bool
+}
+
+// pullRow is a pull request, and what it spans.
+type pullRow struct {
+	Author               string
+	State                prdomain.State
+	Base, Head, HeadRepo string // HeadRepo "" for its own repository, or none
+	HeadSHA              string
+	Commits, Files       []string
+}
+
+// Pull is a pull request, and whether there is one.
+func (r rows) Pull(repo string, number int) (is pullRow, ok bool) {
+	r.t.Helper()
+	list := func(row *sql.Rows) (x string, err error) { return x, row.Scan(&x) }
+	id, ok := r.id(`SELECT p.id FROM pulls p JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ? AND p.number = ?`, repo, number)
+	if !ok {
+		return is, false
+	}
+	is = allRows(r, func(row *sql.Rows) (x pullRow, err error) {
+		return x, row.Scan(&x.Author, &x.State, &x.Base, &x.Head, &x.HeadRepo, &x.HeadSHA)
+	}, `SELECT a.login, i.state, p.base_branch, p.head_branch, COALESCE((SELECT full_name_key FROM repos WHERE id = p.head_repo_id AND id <> p.repo_id), ''), p.head_sha
+		FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = i.author_id WHERE p.id = ?`, id)[0]
+	is.Commits = allRows(r, list, `SELECT sha FROM pull_commits WHERE pull_id = ? ORDER BY pos`, id)
+	is.Files = allRows(r, list, `SELECT path FROM pull_files WHERE pull_id = ? ORDER BY path`, id)
+	return is, true
+}
+
+// Git is a repository's git store.
+func (r rows) Git(repo string) (store *gitmodel.Store) {
+	r.t.Helper()
+	id, _ := r.id(`SELECT id FROM repos WHERE full_name_key = ?`, repo)
+	if err := r.Proj.Ask(r.t.Context(), func(db projection.DB) (err error) {
+		store, err = prproj.Store(db, id)
+		return err //nolint:wrapcheck // a test
+	}); err != nil {
+		r.t.Fatal(err)
+	}
+	return store
 }
 
 func allRows[T any](r rows, scan func(row *sql.Rows) (T, error), query string, args ...any) []T {

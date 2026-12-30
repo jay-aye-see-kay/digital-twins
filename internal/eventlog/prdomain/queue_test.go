@@ -153,7 +153,7 @@ func TestAutoMergeEnqueues(t *testing.T) {
 	}
 	queue.Enqueue(1)
 	queue.Report(1, "ci", prdomain.StatusSuccess)
-	if pr, _ := domainOf(t, w).Pull("acme/api", 1); pr.State != prdomain.Merged {
+	if pr, _ := rowsOf(t, w).Pull("acme/api", 1); pr.State != prdomain.Merged {
 		t.Errorf("landed: %+v", pr)
 	}
 	w.Check(t)

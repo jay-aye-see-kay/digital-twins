@@ -1,7 +1,6 @@
 package prdomain
 
 import (
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
@@ -54,14 +53,4 @@ func (l Layer) mayDismiss(a RuleActor) (bool, error) {
 		return false, UnmodelledRule("dismissing a review as an admin the rule doesn't name, with admins included (enforce_admins)")
 	}
 	return true, nil
-}
-
-// checkDismissal refuses a dismissal the base's rule doesn't let the event's
-// actor make, by name: no document gives GitHub's answer (B24).
-func (d *Domain) checkDismissal(ev eventlog.Event, a access, pr *pull) error {
-	may, err := MayDismiss(d.ruleActor(ev, a), d.layers(a.rs, pr.base))
-	if err == nil && !may {
-		err = UnmodelledRule("GitHub's answer to dismissing a review without being one of those the rule lets")
-	}
-	return err
 }

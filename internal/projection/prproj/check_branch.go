@@ -211,29 +211,23 @@ func noQueueForAutoMerge(layers []prdomain.Layer) error {
 // checkHeadOwners refuses a move of a branch that is the head of a pull request where whom it
 // asks to review isn't known (ownersOf).
 func checkHeadOwners(db projection.DB, a orgproj.RepoAccess, store *gitmodel.Store, branch, tip string, made ...*gitmodel.Commit) error {
-	type head struct {
-		pull, repo int64
-		base       string
-	}
 	places := codeowners.Paths()
-	heads := projection.All(db, func(r *sql.Rows) (h head, err error) { return h, r.Scan(&h.pull, &h.repo, &h.base) },
-		`SELECT p.id, p.repo_id, p.base_branch FROM pulls p JOIN git_branches b ON b.repo_id = p.repo_id AND b.name = p.base_branch
-		WHERE p.head_repo_id = ? AND p.head_branch = ? AND NOT p.is_draft AND NOT p.head_deleted AND EXISTS (SELECT 1 FROM issues i WHERE i.pull_id = p.id AND i.state = 'open')
-			AND EXISTS (SELECT 1 FROM git_files f WHERE f.repo_id = p.repo_id AND f.sha = b.tip_sha AND f.path IN (?, ?, ?))
-		ORDER BY p.repo_id, p.number`, a.ID, branch, places[0], places[1], places[2])
+	heads := mergingPulls(db, `p.head_repo_id = ? AND p.head_branch = ? AND i.state = 'open' AND NOT p.is_draft AND NOT p.head_deleted
+			AND EXISTS (SELECT 1 FROM git_branches b JOIN git_files f ON f.repo_id = b.repo_id AND f.sha = b.tip_sha
+				WHERE b.repo_id = p.repo_id AND b.name = p.base_branch AND f.path IN (?, ?, ?))`, a.ID, branch, places[0], places[1], places[2])
 	store = prdomain.WithPlanned(store, made)
-	for _, h := range heads {
+	for _, pr := range heads {
 		in := store
-		if h.repo != a.ID { // a fork's branch, into the upstream repository
+		if pr.repoID != a.ID { // a fork's branch, into the upstream repository
 			var err error
-			if in, err = loadStore(db.Context(), db, h.repo); err != nil {
+			if in, err = loadStore(db.Context(), db, pr.repoID); err != nil {
 				return err
 			}
 			in.Fetch(store, tip)
 		}
-		base, _ := in.Tip(h.base)
+		base, _ := in.Tip(pr.base)
 		mergeBase, _ := in.MergeBase(base.SHA, tip)
-		if _, _, err := ownersOf(db.Context(), db, h.pull, "", prdomain.ChangedPaths(in.DiffRange(mergeBase, tip))); err != nil {
+		if _, err := ownersOf(db, pr, prdomain.ChangedPaths(in.DiffRange(mergeBase, tip))); err != nil {
 			return err
 		}
 	}
