@@ -38,7 +38,7 @@ type Twin struct {
 // Domain is a part of the catalogue.
 type Domain struct {
 	Title string
-	eventlog.Domain
+	Payloads []eventlog.Payload
 }
 
 // maxExample is the longest example, in bytes: a push of ten files shows nobody more than
@@ -69,7 +69,7 @@ func Render(root string, t Twin) ([]byte, error) {
 	w.out.WriteString("A line of a seed is `{\"at\", \"actor\", \"type\", \"payload\"}`, and one sent to `POST /_twin/events` may leave `at` out ([how to make a world](your-own-world.md)). For each type: what it says, what its payload has, and, where a seed of this repository has a short one, an example. A member that **may** be left out is said to be; the others are written always, though some may be empty. The name of the source links to the rules that the event is held to.\n")
 	for _, d := range t.Domains {
 		fmt.Fprintf(&w.out, "\n## %s\n", d.Title)
-		for _, p := range d.Payloads() {
+		for _, p := range d.Payloads {
 			if err := w.event(p, examples[p.EventType()]); err != nil {
 				return nil, err
 			}

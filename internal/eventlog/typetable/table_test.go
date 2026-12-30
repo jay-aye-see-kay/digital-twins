@@ -16,7 +16,7 @@ func TestEveryEventTypeHasItsRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := table.Check(domains.All()); err != nil {
+	if err := table.Check(domains.Payloads()); err != nil {
 		t.Error(err)
 	}
 }

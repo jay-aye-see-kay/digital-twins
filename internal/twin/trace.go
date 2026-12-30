@@ -64,7 +64,7 @@ type verifier struct {
 
 func (v verifier) Rows(query string, args []any) ([]readtrace.Row, error) {
 	return v.seen.Rows(query, args, func() ([]readtrace.Row, error) { //nolint:wrapcheck // the projection's own error
-		return v.t.proj.Rows(v.ctx, query, args)
+		return v.t.state.Rows(v.ctx, query, args)
 	})
 }
 

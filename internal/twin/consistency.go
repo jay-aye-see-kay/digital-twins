@@ -13,7 +13,7 @@ import (
 func (t *Twin) Consistency(ctx context.Context) (consistdomain.Settings, error) {
 	t.held.Lock()
 	defer t.held.Unlock()
-	if err := t.healthy(); err != nil {
+	if err := t.held.CatchUp(); err != nil {
 		return consistdomain.Settings{}, err
 	}
 	s, err := t.consistency.Settings(ctx)
@@ -40,7 +40,7 @@ func (t *Twin) Settings(ctx context.Context) (consistdomain.Settings, error) {
 func (t *Twin) InvitationLimits(ctx context.Context) (rateLimit *int, lifetimeSeconds int, err error) {
 	t.held.Lock()
 	defer t.held.Unlock()
-	if err := t.healthy(); err != nil {
+	if err := t.held.CatchUp(); err != nil {
 		return nil, 0, err
 	}
 	rateLimit, lifetimeSeconds, err = t.reader.InvitationLimits(ctx)

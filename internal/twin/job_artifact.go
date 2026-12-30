@@ -39,11 +39,11 @@ func (t *Twin) JobArtifact(ctx context.Context, job int64, a prdomain.JobArtifac
 		if err != nil {
 			return fmt.Errorf("the job's repository: %w", err)
 		}
-		ev, err := t.held.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: repo, Run: job, Artifacts: []prdomain.JobArtifact{a}}})
+		done, _, err := t.held.Do(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: repo, Run: job, Artifacts: []prdomain.JobArtifact{a}}})
 		if err != nil {
 			return err //nolint:wrapcheck // it names the event
 		}
-		if made, err = t.pulls.ArtifactFile(ctx, ids.Child(ev.Seq, 1)); err != nil {
+		if made, err = t.pulls.ArtifactFile(ctx, ids.Child(done[0].Seq, 1)); err != nil {
 			return fmt.Errorf("the artifact just made: %w", err)
 		}
 		return nil

@@ -75,12 +75,11 @@ func (t *Twin) countFault(rules []faultproj.Rule, req faultdomain.Request) *faul
 }
 
 // Faults lists the fault rules in force, oldest first, with what each has
-// done. Scheduled rules aren't listed until the clock reaches them (they are
-// in Status's pending count and in Save).
+// done.
 func (t *Twin) Faults(ctx context.Context) ([]FaultRule, error) {
 	t.held.Lock()
 	defer t.held.Unlock()
-	if err := t.healthy(); err != nil {
+	if err := t.held.CatchUp(); err != nil {
 		return nil, err
 	}
 	rules, err := t.faults.Rules(ctx)

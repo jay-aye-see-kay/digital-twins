@@ -27,17 +27,15 @@ type Announced struct {
 type Stream struct {
 	world World
 	rules map[eventlog.Type][]rule
-	hear  func(ctx context.Context, a Announced) error
-	pass  pass
 }
 
 // NewStream is a stream of the named webhook events.
-func NewStream(proj *projection.Projection, world World, events []string, hear func(ctx context.Context, a Announced) error) (*Stream, error) {
+func NewStream(proj *projection.Projection, world World, events []string) (*Stream, error) {
 	c, err := catalogueOf(proj.EventTypes())
 	if err != nil {
 		return nil, err
 	}
-	s := &Stream{world: world, rules: map[eventlog.Type][]rule{}, hear: hear, pass: pass{proj: proj}}
+	s := &Stream{world: world, rules: map[eventlog.Type][]rule{}}
 	unknown := slices.Clone(events)
 	for typ, rules := range c.rules {
 		for _, r := range rules {
@@ -53,81 +51,43 @@ func NewStream(proj *projection.Projection, world World, events []string, hear f
 	return s, nil
 }
 
-// Before is the observer to subscribe before the projection.
-func (s *Stream) Before() eventlog.Observer {
-	return observer(func(ev eventlog.Event) error {
-		return s.pass.before(&Tick{Event: ev, World: s.world, hear: s.hear}, s.rules[ev.Type()])
-	})
+// Announce tells the listener of what an event announces. It is for engine.Config.Around: call
+// it with the world as the event finds it, and what it returns, nil for nothing, with the
+// world as the event leaves it.
+func (s *Stream) Announce(ev eventlog.Event, hear func(ctx context.Context, a Announced) error) (after func() error, err error) {
+	return (&Tick{Event: ev, World: s.world, hear: hear}).run(s.rules[ev.Type()])
 }
 
-// After is the observer to subscribe after the projection.
-func (s *Stream) After() eventlog.Observer {
-	return observer(func(ev eventlog.Event) error {
-		return s.pass.after(ev, func(context.Context, *Tick) error { return nil })
-	})
-}
-
-// pending is the part of a rule still to run once its event is applied.
-type pending struct {
-	rule rule
-	run  After
-}
-
-// pass runs the rules of one event, on each side of the projection.
-type pass struct {
-	proj   *projection.Projection
-	tick   *Tick
-	afters []pending
-}
-
-// before runs the rules on the old world.
-func (p *pass) before(t *Tick, rules []rule) error {
+// run runs the rules of the event on the world as it finds it, and what it returns, nil for
+// nothing, runs the rest of them on the world as it leaves it.
+func (t *Tick) run(rules []rule) (after func() error, err error) {
+	ctx := context.Background()      // nobody's to cancel, as the write isn't
+	fault := func(err error) error { // a rule reads, and refuses nothing
+		return fmt.Errorf("%w: webhooks of event %d (%s): %s", projection.ErrFault, t.Event.Seq, t.Event.Type(), err.Error())
+	}
+	var afters []func() error
+	for _, r := range rules {
+		t.family, t.event = r.family, r.event
+		run, err := r.run(ctx, t)
+		if err != nil {
+			return nil, fault(err)
+		}
+		if run != nil {
+			afters = append(afters, func() error {
+				t.family, t.event = r.family, r.event
+				return run(ctx)
+			})
+		}
+	}
 	if len(rules) == 0 {
-		return nil
+		return nil, nil //nolint:nilnil // most writes announce nothing
 	}
-	p.tick, p.afters = t, nil
-	return p.pinned(t.Event, func(ctx context.Context) error {
-		for _, r := range rules {
-			t.family, t.event = r.family, r.event
-			run, err := r.run(ctx, t)
-			if err != nil {
-				return err
-			}
-			if run != nil {
-				p.afters = append(p.afters, pending{rule: r, run: run})
+	return func() error {
+		for _, run := range afters {
+			if err := run(); err != nil {
+				return fault(err)
 			}
 		}
 		return nil
-	})
-}
-
-// after runs the rest of them on the new world, and then done.
-func (p *pass) after(ev eventlog.Event, done func(ctx context.Context, t *Tick) error) error {
-	if p.tick == nil {
-		return nil
-	}
-	err := p.pinned(ev, func(ctx context.Context) error {
-		for _, a := range p.afters {
-			p.tick.family, p.tick.event = a.rule.family, a.rule.event
-			if err := a.run(ctx); err != nil {
-				return err
-			}
-		}
-		return done(ctx, p.tick)
-	})
-	if err != nil {
-		return err
-	}
-	p.tick, p.afters = nil, nil
-	return nil
-}
-
-// pinned runs fn reading the world at the event's time.
-func (p *pass) pinned(ev eventlog.Event, fn func(ctx context.Context) error) error {
-	// An eventlog.Observer has no context to take, as the projection's has none.
-	err := p.proj.Pinned(ev.At, func() error { return fn(context.Background()) })
-	if err != nil {
-		return fmt.Errorf("webhooks of event %d (%s): %w", ev.Seq, ev.Type(), err)
-	}
-	return nil
+	}, nil
 }

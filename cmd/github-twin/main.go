@@ -120,7 +120,7 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr, blobs *blob.Store) (*t
 	if err != nil {
 		return nil, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
 	}
-	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: command.Logger(stderr), Refusals: command.Refusals(), Webhooks: rest.NewPayloads(command.Origin(o.apiURL, addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow, Blobs: blobs}
+	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: command.Logger(stderr), LeaveOut: command.LeaveOut(), Webhooks: rest.NewPayloads(command.Origin(o.apiURL, addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow, Blobs: blobs}
 	start := command.StartWithNoSeed()
 	if o.SeedFile != "" {
 		// A seed that extends another (a story's file, over the base world's)
@@ -173,12 +173,11 @@ func (o options) openBlobs() (store *blob.Store, cleanup func(), err error) {
 
 // logStartup says what is running: the version, the git found, where it listens
 // with the clock, random seed and log it starts from, and the registries.
-func (o options) logStartup(ctx context.Context, stderr io.Writer, at addresses, t *twin.Twin) {
+func (o options) logStartup(ctx context.Context, stderr io.Writer, at addresses, s twin.Status) {
 	_, _ = fmt.Fprintf(stderr, "github-twin: version %s\n", version)
 	_, _ = fmt.Fprintf(stderr, "github-twin: git: %s\n", gitserve.Found(ctx))
-	s := t.Status()
-	_, _ = fmt.Fprintf(stderr, "github-twin: listening on http://%s (clock %s at %s, random seed %d, %d events, %d scheduled)\n",
-		at.api, s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.RandomSeed, s.Seq, s.Pending)
+	_, _ = fmt.Fprintf(stderr, "github-twin: listening on http://%s (clock %s at %s, random seed %d, %d events)\n",
+		at.api, s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.RandomSeed, s.Seq)
 	scheme := "http"
 	if o.registryCert != "" {
 		scheme = "https"
@@ -235,7 +234,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return fmt.Errorf("build the server: %w", err)
 	}
 
-	o.logStartup(ctx, stderr, ls.addresses(), t)
+	s, err := t.Status()
+	if err != nil {
+		return err //nolint:wrapcheck // it says what it is
+	}
+	o.logStartup(ctx, stderr, ls.addresses(), s)
 	errc := make(chan error, 1) // the sender's
 	stopWebhooks := command.KeepDelivering(ctx, t, errc)
 	defer stopWebhooks() // before the twin is closed

@@ -25,7 +25,7 @@ var loadTable = sync.OnceValues(func() (optable.Table, error) { //nolint:gocheck
 	for _, op := range operations {
 		methods[op.id] = op.method
 	}
-	if err := errors.Join(t.CheckOperations(methods), t.CheckEvents(domains.All()), checkCredentials(t)); err != nil {
+	if err := errors.Join(t.CheckOperations(methods), t.CheckEvents(domains.Payloads()), checkCredentials(t)); err != nil {
 		return nil, fmt.Errorf("rest: %w", err)
 	}
 	return t, nil

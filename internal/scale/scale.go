@@ -68,12 +68,15 @@ func World(events int) (w *story.World, pulls int, err error) {
 	}
 	repo.Branch("main").Push(first)
 	repo.RequireChecks("main", false, prdomain.RequiredCheck{Context: "test"})
-	log, err := w.Log()
-	if err != nil {
+	if err := w.Err(); err != nil {
 		return nil, 0, fmt.Errorf("begin a large world: %w", err)
 	}
+	told := func() int {
+		all, _ := w.Events() // whose error w has
+		return len(all)
+	}
 	nightly := repo.Workflow(".github/workflows/nightly.yml", "Nightly").On("main").Plans("build", "test", "lint")
-	for push := 1; log.Len() < events; push++ {
+	for push := 1; told() < events; push++ {
 		n := push % (Files - 2)
 		repo.Branch("main").Push(story.Commit(fmt.Sprintf("Change %d", push)).File(File(n), text(n, push)))
 		sha := repo.RefSHA("main")

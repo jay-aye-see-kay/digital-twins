@@ -51,11 +51,10 @@ func AskingOf(actor string, p eventlog.Payload) (a Asking, ok bool) {
 	return Asking{}, false
 }
 
-// Redeliverable refuses, as of now, what can't be sent again: a delivery that
+// redeliverableAt refuses, as of now, what can't be sent again: a delivery that
 // there isn't or that isn't of the webhook asked about, and what no document says
-// GitHub does (ErrUndocumented). Ask before appending the event: the outbox can't
-// refuse one that is being recorded without breaking the twin.
-func (o *Outbox) Redeliverable(ctx context.Context, a Asking, now time.Time) error {
+// GitHub does (ErrUndocumented).
+func (o *Outbox) redeliverableAt(ctx context.Context, a Asking, now time.Time) error {
 	id := a.delivery
 	d, err := o.redeliverable(a)
 	if err != nil {
@@ -87,8 +86,7 @@ func (o *Outbox) Redeliverable(ctx context.Context, a Asking, now time.Time) err
 }
 
 // redeliverable is the delivery, if it is of the webhook asked about and was
-// sent, or would have been before the load. It depends on nothing that changes with time
-// or with the hook, so a log that was once admitted always loads.
+// sent, or would have been before the load.
 func (o *Outbox) redeliverable(a Asking) (*Delivery, error) {
 	id := a.delivery
 	c, ok, err := o.Find(id)
@@ -154,21 +152,17 @@ func (o *Outbox) hookOf(ctx context.Context, d Delivery) (orgproj.Webhook, error
 // redeliver is the delivery that was asked for: the one it names, with an ID and a
 // due time of its own, and the same GUID and request. What went wrong with that one
 // doesn't with this one, but a fault rule may fire again.
-func (o *Outbox) redeliver(ev eventlog.Event, a Asking) ([]outbox.Call, error) {
+func (o *Outbox) redeliver(ctx context.Context, ev eventlog.Event, a Asking) ([]outbox.Call, error) {
 	d, err := o.redeliverable(a)
 	if err != nil {
-		return nil, fmt.Errorf("event %d (%s): %w", ev.Seq, ev.Type(), err)
+		return nil, err
 	}
 	about := d.Details
 	about.RedeliveryOf = d.ID
+	in, err := o.disorder(ctx)
+	if err != nil {
+		return nil, err
+	}
 	again := outbox.Call{URL: d.URL, InsecureSSL: d.InsecureSSL, Headers: d.Headers, Body: d.Body, Due: ev.At, About: about}
-	err = o.pass.pinned(ev, func(ctx context.Context) error {
-		in, err := o.disorder(ctx)
-		if err != nil {
-			return err
-		}
-		again = o.disturb(again, in)
-		return nil
-	})
-	return []outbox.Call{again}, err
+	return []outbox.Call{o.disturb(again, in)}, nil
 }

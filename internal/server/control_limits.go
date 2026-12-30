@@ -1,6 +1,7 @@
 package server
 
 import (
+	"time"
 	"context"
 	"encoding/json"
 
@@ -22,14 +23,14 @@ type limitsJSON struct {
 
 // setLimitsRequest is the limits to change, and optionally when.
 type setLimitsRequest struct {
-	At                  *string `json:"at,omitempty"`
+	At                  *time.Time `json:"at,omitempty"`
 	InvitationRateLimit *int    `json:"invitation_rate_limit,omitempty"`
 	InvitationLifetime  *int    `json:"invitation_lifetime,omitempty"`
 }
 
 const wantLimits = `limits, such as {"invitation_rate_limit": 3, "invitation_lifetime": 60}`
 
-func setLimits(body *json.Decoder) (*string, eventlog.Payload, error) {
+func setLimits(body *json.Decoder) (*time.Time, eventlog.Payload, error) {
 	var req setLimitsRequest
 	err := body.Decode(&req)
 	return req.At, orgdomain.InvitationLimitsSet{RateLimit: req.InvitationRateLimit, Lifetime: req.InvitationLifetime}, err //nolint:wrapcheck // control.Causes says what it is

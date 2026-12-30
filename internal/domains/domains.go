@@ -28,3 +28,12 @@ func Modules(blobs blob.Source) []projection.Module {
 		{Name: "runners", Payloads: []eventlog.Payload{runners.Scripted[prdomain.JobOutcome]{}, runners.Cleared{}}},
 	}
 }
+
+// Payloads have a zero value of the content of each write there is, by its module.
+func Payloads() []eventlog.Payload {
+	var out []eventlog.Payload
+	for _, m := range Modules(blob.InlineOnly{}) {
+		out = append(out, m.Payloads...)
+	}
+	return out
+}
