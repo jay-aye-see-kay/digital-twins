@@ -99,13 +99,13 @@ func (s *service) feedPage(ctx context.Context, x *exchange, f feedView, path, p
 	}
 	args := pg.args()
 	from := min(args.Offset, len(shown))
+	made, err := s.feed.Bodies(ctx, shown[from:min(from+args.Size, len(shown))], string(x.version))
+	if err != nil {
+		return err //nolint:wrapcheck // it says what it is
+	}
 	bodies := []json.RawMessage{}
-	for _, i := range shown[from:min(from+args.Size, len(shown))] {
-		body, err := s.feed.Body(ctx, i.ID, string(x.version))
-		if err == nil {
-			body, err = atOrigin(body, x.api)
-		}
-		if err != nil {
+	for _, body := range made {
+		if body, err = atOrigin(body, x.api); err != nil {
 			return err
 		}
 		bodies = append(bodies, body)

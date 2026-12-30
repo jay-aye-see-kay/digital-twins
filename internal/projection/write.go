@@ -3,6 +3,7 @@ package projection
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"runtime"
@@ -17,10 +18,11 @@ import (
 //
 // Get and Has have no error to look at, so that a rule reads as a rule: a query that fails
 // panics, and who gave the DB makes that ErrFault. Inside a write, a query may run while
-// the rows of another are open; in an Ask it would wait for them for ever.
+// the rows of another are open; in an Ask it would wait for them for ever, and so does the
+// end of a write for rows that nobody closes.
 type DB struct {
 	ctx context.Context //nolint:containedctx // who asked, for the length of one question
-	c   *stmtCache
+	c   *reads
 }
 
 // Context is for a function that takes one beside the DB, as the readers' do.
@@ -100,7 +102,7 @@ func (tx Tx) ExecAll(query string, args ...any) int64 {
 // ExecContext runs a statement, for who looks at its error.
 func (tx Tx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	tx.p.wrote++
-	return tx.c.tx.ExecContext(ctx, query, args...) //nolint:wrapcheck // the database's own answer, as from *sql.Tx
+	return tx.c.conn.ExecContext(ctx, query, args...) //nolint:wrapcheck // the database's own answer, as from *sql.DB
 }
 
 // Around sees a write from both sides. It is called once the write is checked, with the
@@ -116,28 +118,30 @@ type Around func(tx Tx, ev eventlog.Event) (after func() error, err error)
 func (p *Projection) Atomically(fn func(tx Tx) error) error {
 	ctx := context.Background()
 	tx := Tx{DB{ctx, p.reads}, p}
-	if p.reads.tx != nil {
+	if p.reads.conn != nil {
 		return p.nested(ctx, tx, fn)
 	}
-	t, err := p.db.BeginTx(ctx, nil)
+	conn, err := p.db.Conn(ctx)
 	if err != nil {
+		return fmt.Errorf("%w: connection: %w", ErrDatabase, err)
+	}
+	defer conn.Close() //nolint:errcheck // it only gives it back
+	// Not database/sql's own transaction, which starts a goroutine for each query in it.
+	var t driver.Tx
+	if err := conn.Raw(func(c any) (err error) {
+		t, err = c.(driver.ConnBeginTx).BeginTx(ctx, driver.TxOptions{}) //nolint:forcetypeassert // openDB's connections have it
+		return err                                                       //nolint:wrapcheck // below
+	}); err != nil {
 		return fmt.Errorf("%w: begin: %w", ErrDatabase, err)
 	}
-	p.reads.tx = t
-	err = p.attempt(tx, fn, t.Commit, func() error {
-		err := t.Rollback()
-		if errors.Is(err, sql.ErrTxDone) { // the commit failed, which may leave SQLite's open
-			_, err = p.db.ExecContext(ctx, sqlRollback)
-		}
-		return err //nolint:wrapcheck // attempt wraps it
-	})
-	p.reads.tx = nil
-	return err
+	p.reads.conn = conn
+	defer func() { p.reads.conn = nil }()
+	return p.attempt(tx, fn, t.Commit, t.Rollback)
 }
 
 // Joined is Atomically, but that inside another it is part of that one, and fails with it.
 func (p *Projection) Joined(fn func(tx Tx) error) error {
-	if p.reads.tx == nil {
+	if p.reads.conn == nil {
 		return p.Atomically(fn)
 	}
 	return fn(Tx{DB{context.Background(), p.reads}, p})
@@ -156,7 +160,7 @@ func (p *Projection) nested(ctx context.Context, tx Tx, fn func(tx Tx) error) er
 	run := func(queries ...string) func() error {
 		return func() error {
 			for _, q := range queries {
-				if _, err := p.reads.tx.ExecContext(ctx, q); err != nil {
+				if _, err := p.reads.conn.ExecContext(ctx, q); err != nil {
 					return fmt.Errorf("%s: %w", q, err)
 				}
 			}

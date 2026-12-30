@@ -149,7 +149,7 @@ func forgetNotStarted(tx projection.Tx, ev eventlog.Event) error {
 // missingChanged has what the missing runs hold worked out again: the gate of these pull requests,
 // and what the entries of the merge queues wait for, whose groups may be what a run is missing on.
 func missingChanged(ctx context.Context, tx projection.Tx, ev eventlog.Event, in gatePulls) error {
-	if err := runMergeQueues(ctx, tx, ev); err != nil {
+	if err := planQueues(ctx, tx, ev); err != nil {
 		return err
 	}
 	return gateAgain(ctx, tx, ev, in)

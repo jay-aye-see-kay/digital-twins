@@ -5,7 +5,7 @@ package projection
 // database/sql, the rows the request read of it: the driver's rows are
 // wrapped and hash each row as Next returns it, so what is recorded is what
 // the request saw, however it scanned it, and nothing runs twice. The read
-// path is Projection.Read's stmtCache, which marks the context of each
+// path is Projection.Read's reads, which marks the context of each
 // statement it runs; the connection (conn.go) sees every statement, the
 // ticks' included, so anything else that runs while a request is traced
 // makes the trace incomplete instead: a statement outside the read path, or any
@@ -179,36 +179,9 @@ func (r *observedRows) ColumnTypeScanType(i int) reflect.Type {
 	return reflect.TypeFor[any]()
 }
 
-// The wrappers keep what database/sql reads of the driver's (conn_test.go,
+// The wrapper keeps what database/sql reads of the driver's (conn_test.go,
 // TestDriverIsModerncs).
-var (
-	_ innerRows = (*observedRows)(nil)
-	_ innerStmt = (*observedStmt)(nil)
-)
-
-// observedStmt is a statement prepared on the connection (the read path's
-// cache prepares each of its statements once): its runs are observed as the
-// connection's own are.
-type observedStmt struct {
-	innerStmt
-
-	conn  *stmtConn
-	query string
-}
-
-func (s *observedStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
-	r, err := s.innerStmt.QueryContext(ctx, args)
-	if err != nil {
-		s.conn.slot.failed(ctx, s.query, err)
-		return nil, err //nolint:wrapcheck // the driver's own error
-	}
-	return s.conn.slot.observe(ctx, s.query, args, r), nil
-}
-
-func (s *observedStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
-	s.conn.slot.wrote(ctx, s.query)
-	return s.innerStmt.ExecContext(ctx, args) //nolint:wrapcheck // the driver's own answer
-}
+var _ innerRows = (*observedRows)(nil)
 
 // collector gathers every row of one statement, for Rows.
 type collector struct {

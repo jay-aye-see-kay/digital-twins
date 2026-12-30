@@ -97,7 +97,7 @@ func TestJobDeploys(t *testing.T) {
 	s.Check(t)
 
 	// Nobody else makes a job's deployment, and a run isn't made for an environment that has a protection.
-	log := replayed(t, s.World)
+	log := copied(t, s.World)
 	off := false
 	_, err := log.Tell(eventlog.Draft{At: s.Now(), Actor: "alice", Payload: prdomain.DeploymentCreated{Repo: "acme/api", Ref: "main", SHA: s.api.RefSHA("main"), Task: "deploy", Environment: "staging", Job: second.Job("ship").ID(), RequiredContexts: []string{}, AutoMerge: &off}})
 	if err == nil || !strings.Contains(err.Error(), "GitHub Actions' to make") {
@@ -122,7 +122,7 @@ func TestJobsDeploymentDeleted(t *testing.T) {
 	if got := s.deployed(); len(got) != 0 {
 		t.Errorf("of a deployment that is gone: %q", got)
 	}
-	if left := replayed(t, s.World).Strings(`SELECT suite_id FROM running WHERE suite_id = ?`, run.SuiteID()); len(left) != 0 {
+	if left := copied(t, s.World).Strings(`SELECT suite_id FROM running WHERE suite_id = ?`, run.SuiteID()); len(left) != 0 {
 		t.Error("the run isn't over")
 	}
 }
@@ -198,7 +198,7 @@ func TestJobWaitsForItsEnvironment(t *testing.T) { //nolint:funlen // three runs
 
 	// Who may not review: who isn't a reviewer; and nobody twice, or of a job that doesn't wait.
 	third := run("bob", "main", "three")
-	log := replayed(t, s.World)
+	log := copied(t, s.World)
 	for name, c := range map[string]struct {
 		by   string
 		p    prdomain.DeploymentsReviewed

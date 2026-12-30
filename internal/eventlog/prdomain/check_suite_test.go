@@ -15,6 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -49,8 +50,23 @@ func newSuiteWorld() *suiteWorld {
 	return x
 }
 
-// replayed is a state of its own with the story's events, for a write that is to be refused
+// copied is a state of its own as the story's is, for a write that is to be refused
 // and leave the story be.
+func copied(t *testing.T, w *story.World) *domainstest.State {
+	t.Helper()
+	return domainstest.From(t, imageOf(t, w))
+}
+
+func imageOf(t *testing.T, w *story.World) *projection.Image {
+	t.Helper()
+	img, err := w.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return img.Reusing()
+}
+
+// replayed is copied with all that was written.
 func replayed(t *testing.T, w *story.World) *domainstest.State {
 	t.Helper()
 	return domainstest.Told(t, toldOf(t, w))

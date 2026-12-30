@@ -45,7 +45,7 @@ func (a *actionsLog) ran() []string {
 	var out []string
 	names := map[int64]string{}
 	var began time.Time
-	for _, ev := range a.Events()[a.from:] {
+	for _, ev := range a.Events() {
 		at := func(when time.Time) int { return int(when.Sub(began).Seconds()) }
 		switch p := ev.Payload.(type) {
 		case prdomain.WorkflowRunRequested:

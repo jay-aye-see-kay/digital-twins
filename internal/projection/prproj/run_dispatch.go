@@ -174,7 +174,7 @@ func (h happened) dispatches() ([]trigger, error) {
 			return []otherActivity{{event: workflowfile.EventRepoDispatch, activity: p.Type, title: p.Type, payload: []workflowplan.Field{
 				field("branch", workflowplan.Text(a.DefaultBranch)), field("client_payload", sent),
 			}}}
-		}), nil
+		}, workflowfile.EventRepoDispatch), nil
 	}
 	return nil, nil
 }

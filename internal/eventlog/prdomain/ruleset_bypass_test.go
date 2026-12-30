@@ -116,9 +116,9 @@ func TestWhoGetsPastARuleset(t *testing.T) { //nolint:funlen // one table
 				who := l.who
 				who.Mode = mode
 				ship.By("alice").Ruleset("set", set(b.rules, who))
-				d := replayed(t, w)
+				d := copied(t, w)
 				ship.By("alice").Ruleset("second", set(b.rules))
-				worlds = append(worlds[:0], d, replayed(t, w))
+				worlds = append(worlds[:0], d, copied(t, w))
 				ship.By("alice").DeleteRuleset("second")
 				for _, actor := range bypassPeople() {
 					passes := l.past[actor]
@@ -185,7 +185,7 @@ func TestBypassBesideProtection(t *testing.T) {
 		}{{merge, c.merge}, {push, c.push}} {
 			got := answer(t, w, c.actor, x.p)
 			if x.want == needsPull { // protection's alone, which has its own shape
-				err := replayed(t, w).Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: c.actor, Payload: x.p})
+				err := copied(t, w).Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: c.actor, Payload: x.p})
 				if got = prdomain.ProtectionWords(err); prdomain.RulesetRefused(err) {
 					t.Errorf("%s: %v is blamed on the ruleset", c.who, err)
 				}
@@ -241,7 +241,7 @@ func TestWhatABypassLeaves(t *testing.T) { //nolint:funlen // one world, case by
 
 	sets(pullRules(prdomain.PullRequestRule{Reviews: prdomain.ReviewRule{Dismissers: &prdomain.ActorList{Users: []string{"carol"}}}}), prdomain.RulesetRules{Deletion: true})
 	dismissal := prdomain.ReviewDismissed{Repo: bypassRepo, Number: 1, Review: review, Message: "No"}
-	err := replayed(t, w).Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: "bob", Payload: dismissal})
+	err := copied(t, w).Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: "bob", Payload: dismissal})
 	if !errors.Is(err, prdomain.ErrProtectionUnmodelled) || !strings.Contains(fmt.Sprint(err), "(R30)") {
 		t.Errorf("a dismissal by a bypass actor: %v", err)
 	}
@@ -275,7 +275,7 @@ func TestRenamePastRulesets(t *testing.T) {
 	rename := prdomain.BranchRenamed{Repo: bypassRepo, Branch: "aside", NewName: "beside"}
 	free := rename
 	free.NewName = "free"
-	d := replayed(t, w)
+	d := copied(t, w)
 	for _, c := range []struct {
 		actor        string
 		rename, free bool
@@ -288,7 +288,7 @@ func TestRenamePastRulesets(t *testing.T) {
 		}
 	}
 	ship.Ruleset("old", set("aside", prdomain.BypassPullRequest, "bob"))
-	if err := replayed(t, w).Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: "bob", Payload: free}); err == nil {
+	if err := copied(t, w).Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: "bob", Payload: free}); err == nil {
 		t.Error("renamed by someone past it at a merge alone")
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -13,7 +14,7 @@ import (
 )
 
 // accessFeature is who may do what with a package: its settings, and the roles
-// that follow from them (runRoles).
+// that follow from them (rolesOf).
 func accessFeature() projection.Feature[rule] {
 	f := projection.Feature[rule]{
 		Name:   "access",
@@ -61,7 +62,9 @@ func checkVisibility(db projection.DB, ev eventlog.Event, p pkgdomain.PackageVis
 }
 
 func applyVisibility(_ context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageVisibilityChanged) error {
-	tx.Exec(`UPDATE packages SET visibility = ? WHERE id = ?`, string(p.Visibility), live(tx.DB, p.Kind, p.Package))
+	pkg := live(tx.DB, p.Kind, p.Package)
+	tx.Exec(`UPDATE packages SET visibility = ? WHERE id = ?`, string(p.Visibility), pkg)
+	settleRoles(tx, pkg)
 	return nil
 }
 
@@ -84,6 +87,7 @@ func applyInheritance(_ context.Context, tx projection.Tx, _ eventlog.Event, p p
 	tx.ExecAll(`DELETE FROM package_user_grants WHERE package_id = ?`, pkg)
 	tx.ExecAll(`DELETE FROM package_team_grants WHERE package_id = ?`, pkg)
 	tx.Exec(`UPDATE packages SET inherits = ? WHERE id = ?`, p.Inherits, pkg)
+	settleRoles(tx, pkg)
 	return nil
 }
 
@@ -154,7 +158,9 @@ func applyGranted(_ context.Context, tx projection.Tx, _ eventlog.Event, p pkgdo
 	if err != nil {
 		return err
 	}
-	tx.Exec(`INSERT INTO `+g.table+` (package_id, `+g.column+`, role) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET role = excluded.role`, live(tx.DB, p.Kind, p.Package), g.id, string(p.Role))
+	pkg := live(tx.DB, p.Kind, p.Package)
+	tx.Exec(`INSERT INTO `+g.table+` (package_id, `+g.column+`, role) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET role = excluded.role`, pkg, g.id, string(p.Role))
+	settleRoles(tx, pkg)
 	return nil
 }
 
@@ -179,7 +185,9 @@ func applyRemoved(_ context.Context, tx projection.Tx, _ eventlog.Event, p pkgdo
 	if err != nil {
 		return err
 	}
-	tx.Exec(`DELETE FROM `+g.table+` WHERE package_id = ? AND `+g.column+` = ?`, live(tx.DB, p.Kind, p.Package), g.id)
+	pkg := live(tx.DB, p.Kind, p.Package)
+	tx.Exec(`DELETE FROM `+g.table+` WHERE package_id = ? AND `+g.column+` = ?`, pkg, g.id)
+	settleRoles(tx, pkg)
 	return nil
 }
 
@@ -214,8 +222,20 @@ func orgSettings(db projection.DB, owner string) pkgdomain.OrgSettings {
 	return s
 }
 
-// rolesQuery is what pkgdomain.Access reads, of every package and every user.
-const rolesQuery = `WITH RECURSIVE ` + orgproj.TeamAncestry + `
+// packageRole is a user's role on a package.
+type packageRole struct {
+	user, pkg int64
+	role      pkgdomain.Role
+}
+
+// rolesOf are every user's on the packages (p) that a condition holds for, by pkgdomain's rule.
+func rolesOf(db projection.DB, where string, args ...any) []packageRole {
+	all := projection.All(db, func(rows *sql.Rows) (x packageRole, err error) {
+		var a pkgdomain.Access
+		err = rows.Scan(&x.pkg, &x.user, &a.Org, &a.Member, &a.Owner, &a.Visibility, &a.Published, &a.Direct, &a.Team, &a.Inherited)
+		x.role = a.Role()
+		return x, err //nolint:wrapcheck // All says what it is of
+	}, `WITH RECURSIVE `+orgproj.TeamAncestry+`
 	SELECT p.id, u.id, o.kind = 'Organization', m.user_id IS NOT NULL, o.id = u.id OR COALESCE(m.role = 'admin', 0),
 		p.visibility, p.publisher_id = u.id, COALESCE(g.role, ''),
 		COALESCE((SELECT tg.role FROM team_members tm JOIN ancestry a ON a.team_id = tm.team_id
@@ -226,22 +246,25 @@ const rolesQuery = `WITH RECURSIVE ` + orgproj.TeamAncestry + `
 		LEFT JOIN memberships m ON m.org_id = o.id AND m.user_id = u.id AND m.state = 'active'
 		LEFT JOIN package_user_grants g ON g.package_id = p.id AND g.user_id = u.id
 		LEFT JOIN repo_permissions rp ON p.inherits AND rp.repo_id = p.repo_id AND rp.actor_id = u.id
-	ORDER BY p.id, u.id`
+	WHERE `+where+` ORDER BY u.id, p.id`, args...)
+	return slices.DeleteFunc(all, func(x packageRole) bool { return x.role == pkgdomain.RoleNone })
+}
 
-// runRoles recomputes every user's role on every package, by pkgdomain's rule.
-// Brute force, as orgproj's permissions are, which it reads.
+// settleRoles works out who has which role on a package, as the last step of a write that can
+// change it.
+func settleRoles(tx projection.Tx, pkg int64) {
+	tx.ExecAll(`DELETE FROM package_roles WHERE package_id = ?`, pkg)
+	writeRoles(tx, rolesOf(tx.DB, `p.id = ?`, pkg))
+}
+
+// runRoles is the package_roles system: a write of the organisation module's may change any.
 func runRoles(tx projection.Tx) {
-	type row struct {
-		pkg, user int64
-		a         pkgdomain.Access
-	}
-	rows := projection.All(tx.DB, func(rows *sql.Rows) (x row, err error) {
-		return x, rows.Scan(&x.pkg, &x.user, &x.a.Org, &x.a.Member, &x.a.Owner, &x.a.Visibility, &x.a.Published, &x.a.Direct, &x.a.Team, &x.a.Inherited)
-	}, rolesQuery)
 	tx.ExecAll(`DELETE FROM package_roles`)
-	for _, x := range rows {
-		if role := x.a.Role(); role != pkgdomain.RoleNone {
-			tx.Exec(`INSERT INTO package_roles (user_id, package_id, role) VALUES (?, ?, ?)`, x.user, x.pkg, string(role))
-		}
+	writeRoles(tx, rolesOf(tx.DB, `TRUE`))
+}
+
+func writeRoles(tx projection.Tx, roles []packageRole) {
+	for _, x := range roles {
+		tx.Exec(`INSERT INTO package_roles (user_id, package_id, role) VALUES (?, ?, ?)`, x.user, x.pkg, string(x.role))
 	}
 }

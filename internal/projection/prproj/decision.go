@@ -163,10 +163,15 @@ func writeDecisions(ctx context.Context, tx projection.Tx) error {
 	if err != nil {
 		return err
 	}
-	pulls, err := queryAll(ctx, tx, func(r *sql.Rows) (askedPull, error) {
-		var x askedPull
-		return x, scanErr(r.Scan(&x.id, &x.repo, &x.org, &x.base, &x.approvals, &x.codeOwners, &x.lastPush))
-	}, `SELECT p.id, p.repo_id, r.owner_id, p.base_branch, coalesce(ba.approvals, 0), coalesce(ba.code_owners, 0), coalesce(ba.last_push, 0)
+	type decided struct {
+		askedPull
+
+		was prdomain.Decision // as the row has it
+	}
+	pulls, err := queryAll(ctx, tx, func(r *sql.Rows) (x decided, err error) {
+		return x, scanErr(r.Scan(&x.id, &x.repo, &x.org, &x.base, &x.approvals, &x.codeOwners, &x.lastPush, &x.was.Value, &x.was.Asked, &x.was.Unknown))
+	}, `SELECT p.id, p.repo_id, r.owner_id, p.base_branch, coalesce(ba.approvals, 0), coalesce(ba.code_owners, 0), coalesce(ba.last_push, 0),
+			coalesce(p.review_decision, ''), p.review_asked, p.review_unknown
 		FROM pulls p JOIN repos r ON r.id = p.repo_id
 		LEFT JOIN branch_asks ba ON ba.repo_id = p.repo_id AND ba.branch = p.base_branch ORDER BY p.id`)
 	if err != nil {
@@ -178,9 +183,11 @@ func writeDecisions(ctx context.Context, tx projection.Tx) error {
 		if err != nil {
 			return err
 		}
+		if d.Value == p.was.Value && d.Asked == p.was.Asked && d.Unknown == p.was.Unknown {
+			continue
+		}
 		// NULL is GraphQL's null.
-		if err := exec(ctx, tx, `UPDATE pulls SET review_decision = ?1, review_asked = ?2, review_unknown = ?3 WHERE id = ?4
-			AND (review_decision IS NOT ?1 OR review_asked <> ?2 OR review_unknown <> ?3)`,
+		if err := exec(ctx, tx, `UPDATE pulls SET review_decision = ?, review_asked = ?, review_unknown = ? WHERE id = ?`,
 			null(d.Value), b2i(d.Asked), string(d.Unknown), p.id); err != nil {
 			return err
 		}

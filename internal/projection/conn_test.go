@@ -75,8 +75,8 @@ func TestKeptStatementsArePreparedOnce(t *testing.T) {
 		}
 	}
 	connOf(t, db, func(c *stmtConn) {
-		if n := c.prepared - before; n != 2 {
-			t.Errorf("%d statements prepared for 2 texts run 5 times each", n)
+		if n := c.prepared - before; n != 4 {
+			t.Errorf("%d statements prepared for 2 texts and BEGIN and COMMIT, run 5 times each", n)
 		}
 	})
 }
@@ -186,13 +186,6 @@ func TestDriverIsModerncs(t *testing.T) {
 	s, ok := ds.(innerStmt)
 	if !ok {
 		t.Fatalf("%T lacks what stmtConn uses", ds)
-	}
-	// A traced statement (observedStmt, trace.go) forwards only innerStmt.
-	if _, ok := ds.(driver.NamedValueChecker); ok {
-		t.Errorf("%T checks named values; observedStmt must forward that", ds)
-	}
-	if _, ok := ds.(driver.ColumnConverter); ok { //nolint:staticcheck // checking the deprecated interface is absent
-		t.Errorf("%T converts columns; observedStmt must forward that", ds)
 	}
 	r, err := s.QueryContext(context.Background(), nil)
 	if err != nil {

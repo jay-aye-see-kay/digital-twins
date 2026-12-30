@@ -62,7 +62,7 @@ func (h happened) triggers() ([]trigger, error) {
 	var out []trigger
 	pulls := h.pullActivities()
 	for _, of := range []func() ([]trigger, error){
-		h.pushes, func() ([]trigger, error) { return h.pullTriggers(pulls) }, h.groups, h.dispatches, h.schedules, h.runs,
+		h.pushes, func() ([]trigger, error) { return h.pullTriggers(pulls) }, h.groups, h.dispatches, h.schedules, func() ([]trigger, error) { return h.runs(), nil },
 	} {
 		some, err := of()
 		if err != nil {
@@ -81,16 +81,6 @@ func (h happened) triggers() ([]trigger, error) {
 		out = append(out, some...)
 	}
 	return out, nil
-}
-
-// repoAt is a repository by its ID, whoever asks.
-func repoAt(db projection.DB, id int64) (a orgproj.RepoAccess, err error) {
-	var name string
-	db.Get(`SELECT o.login || '/' || r.name FROM repos r JOIN actors o ON o.id = r.owner_id WHERE r.id = ?`, []any{id}, &name)
-	if a, err = orgproj.InRepo(db, eventlog.Event{Actor: orgdomain.HarnessActor}, name); err != nil {
-		return a, fmt.Errorf("what starts in repository %d: %w", id, err)
-	}
-	return a, nil
 }
 
 // refMove is a ref that the write made, moved or deleted.
@@ -175,10 +165,8 @@ func (h happened) pushes() ([]trigger, error) {
 		}
 		if m.repo != repo.ID {
 			out, groups = append(out, groups...), nil
+			repo, _ = orgproj.RepoAt(h.db, m.repo)
 			var err error
-			if repo, err = repoAt(h.db, m.repo); err != nil {
-				return nil, err
-			}
 			if store, err = loadStore(h.db.Context(), h.db, m.repo); err != nil {
 				return nil, err
 			}
@@ -323,10 +311,7 @@ func (h happened) groups() ([]trigger, error) {
 			!h.db.Has(`SELECT 1 FROM ref_moves WHERE seq = ? AND repo_id = ? AND name = ? AND sha = ?`, h.ev.Seq, g.repo, gitmodel.HeadsPrefix+g.name, g.commit) {
 			continue
 		}
-		repo, err := repoAt(h.db, g.repo)
-		if err != nil {
-			return nil, err
-		}
+		repo, _ := orgproj.RepoAt(h.db, g.repo)
 		store, err := loadStore(h.db.Context(), h.db, g.repo)
 		if err != nil {
 			return nil, err
@@ -548,22 +533,19 @@ func (h happened) actorOf(a pullActivity) string {
 // runsOf is a pull request whose activities workflows may run for: those of the repository
 // that it is into. ok is false where the twin starts none, or GitHub none: of a fork of a private
 // one "workflows only run when they are enabled", which they aren't by default.
-func (h happened) runsOf(pull int64) (pr pullNow, repo orgproj.RepoAccess, ok bool, err error) {
+func (h happened) runsOf(pull int64) (pr pullNow, repo orgproj.RepoAccess, ok bool) {
 	if pr, ok = pullAt(h.db, pull); !ok || !orgproj.StartsRuns(h.db, pr.repo) {
-		return pr, repo, false, nil
+		return pr, repo, false
 	}
-	repo, err = repoAt(h.db, pr.repo)
-	return pr, repo, err == nil && (!pr.cross || !repo.Private), err
+	repo, ok = orgproj.RepoAt(h.db, pr.repo)
+	return pr, repo, ok && (!pr.cross || !repo.Private)
 }
 
 // pullTriggers are the write's activities of pull requests whose workflows run.
 func (h happened) pullTriggers(activities []pullActivity) ([]trigger, error) {
 	var out []trigger
 	for _, a := range activities {
-		pr, repo, ok, err := h.runsOf(a.pull)
-		if err != nil {
-			return nil, err
-		}
+		pr, repo, ok := h.runsOf(a.pull)
 		if !ok {
 			continue
 		}
@@ -664,10 +646,7 @@ func (h happened) pullAdmits(pr pullNow) func(workflowfile.Trigger) (bool, error
 func (h happened) targets(activities []pullActivity) ([]trigger, error) {
 	var out []trigger
 	for _, a := range activities {
-		pr, repo, ok, err := h.runsOf(a.pull)
-		if err != nil {
-			return nil, err
-		}
+		pr, repo, ok := h.runsOf(a.pull)
 		var base string
 		if !ok || !h.db.Get(`SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, []any{pr.repo, pr.base}, &base) {
 			continue

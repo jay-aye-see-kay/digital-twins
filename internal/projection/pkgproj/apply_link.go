@@ -58,7 +58,9 @@ func (t target) requireLinked(named string) error {
 // setRepo links a package to a repository, or to none for "". Neither gives it
 // the repository's access.
 func setRepo(tx projection.Tx, kind pkgdomain.Kind, name, repo string) error {
+	pkg := live(tx.DB, kind, name)
 	tx.Exec(`UPDATE packages SET linked = 1, inherits = 0, repo_id = (SELECT id FROM repos WHERE full_name_key = ?) WHERE id = ?`,
-		orgdomain.Fold(repo), live(tx.DB, kind, name))
+		orgdomain.Fold(repo), pkg)
+	settleRoles(tx, pkg)
 	return nil
 }

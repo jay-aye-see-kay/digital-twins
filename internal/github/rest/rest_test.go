@@ -98,7 +98,7 @@ func serveRaw(t *testing.T, h *Handler, f *fixture, method, path string, header 
 type noEvents struct{}
 
 func (noEvents) Seen(context.Context, feed.Of, int64) ([]feed.Item, error) { return nil, nil }
-func (noEvents) Body(context.Context, int64, string) (json.RawMessage, error) {
+func (noEvents) Bodies(context.Context, []feed.Item, string) ([]json.RawMessage, error) {
 	return nil, nil
 }
 

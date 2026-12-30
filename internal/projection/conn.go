@@ -12,13 +12,11 @@ import (
 	"modernc.org/sqlite"
 )
 
-// Writes run their statements through *sql.Tx (ExecContext, QueryContext,
-// QueryRowContext), and modernc's driver parses and plans each one again on
-// every call, then throws it away. That was about a third of building a twin
-// (card 062): a write runs the same few hundred statements, written in the
-// code, over and over. The read side prepares once through its own cache
-// (stmts.go); this is the same for everything else, below database/sql, so
-// the modules keep their *sql.Tx.
+// Modernc's driver parses and plans a statement again on every call, then throws it
+// away. That was about a third of building a twin (card 062): reads and writes run the
+// same few hundred statements, written in the code, over and over. And in modernc's SQLite
+// every allocation the parser makes takes one process-wide lock, so twins in one process
+// (the agreement tests run dozens) queued on it (card 055).
 //
 // openDB opens the projection's database through stmtConnector, whose
 // connections keep each statement they have run, by its text, and run it
@@ -30,8 +28,7 @@ import (
 // A statement whose rows are still open can't be run again until they are
 // closed (running it would reset them), so a connection keeps a list of idle
 // statements per text: one in use is off the list, and a nested query of the
-// same text gets a statement of its own. Explicit prepares (the read cache,
-// tx.PrepareContext) are modernc's, with their runs observed for read traces.
+// same text gets a statement of its own. Nobody prepares one by itself (Prepare).
 //
 // The connection is also where read traces see every statement (trace.go):
 // slot is the projection's trace of the request being served, if any.
@@ -82,7 +79,6 @@ func (c stmtConnector) Driver() driver.Driver { return c.driver }
 type innerConn interface {
 	driver.Conn
 	driver.ConnPrepareContext
-	driver.ConnBeginTx
 	driver.ExecerContext
 	driver.QueryerContext
 	driver.Pinger
@@ -136,14 +132,13 @@ type stmtConn struct {
 }
 
 var (
-	_ driver.Conn               = (*stmtConn)(nil)
-	_ driver.ConnPrepareContext = (*stmtConn)(nil)
-	_ driver.ConnBeginTx        = (*stmtConn)(nil)
-	_ driver.ExecerContext      = (*stmtConn)(nil)
-	_ driver.QueryerContext     = (*stmtConn)(nil)
-	_ driver.Pinger             = (*stmtConn)(nil)
-	_ driver.SessionResetter    = (*stmtConn)(nil)
-	_ driver.Validator          = (*stmtConn)(nil)
+	_ driver.Conn            = (*stmtConn)(nil)
+	_ driver.ConnBeginTx     = (*stmtConn)(nil)
+	_ driver.ExecerContext   = (*stmtConn)(nil)
+	_ driver.QueryerContext  = (*stmtConn)(nil)
+	_ driver.Pinger          = (*stmtConn)(nil)
+	_ driver.SessionResetter = (*stmtConn)(nil)
+	_ driver.Validator       = (*stmtConn)(nil)
 )
 
 // take is an idle statement for query, or a new one.
@@ -212,7 +207,9 @@ func (c *stmtConn) ExecContext(ctx context.Context, query string, args []driver.
 		return nil, err
 	}
 	if c.home != nil {
-		ctx = context.WithoutCancel(ctx) // as keptStmt.ExecContext (reuse.go)
+		// SQLite rolls back the whole transaction of a write it interrupts, and here that is
+		// the test's world.
+		ctx = context.WithoutCancel(ctx)
 	}
 	res, err := s.ExecContext(ctx, args)
 	if err != nil {
@@ -266,44 +263,46 @@ func (c *stmtConn) discard() error {
 	return errors.Join(errs...)
 }
 
-// The rest is modernc's.
-
+// Prepare refuses: the connection keeps the statements it runs, and a read trace wouldn't
+// see the runs of others.
 func (c *stmtConn) Prepare(query string) (driver.Stmt, error) {
-	return c.inner.Prepare(query) //nolint:wrapcheck // forwarded
-}
-
-// PrepareContext is modernc's, with the statement's runs observed for read
-// traces (trace.go). A connection that is used again keeps the statement.
-func (c *stmtConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
-	if c.home != nil {
-		s, err := c.take(ctx, query)
-		if err != nil {
-			return nil, err
-		}
-		return &observedStmt{innerStmt: &keptStmt{innerStmt: s, conn: c, query: query}, conn: c, query: query}, nil
-	}
-	ds, err := c.inner.PrepareContext(ctx, query)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // forwarded
-	}
-	s, ok := ds.(innerStmt)
-	if !ok {
-		return nil, errors.Join(fmt.Errorf("%w: statement %T", ErrDriver, ds), ds.Close())
-	}
-	return &observedStmt{innerStmt: s, conn: c, query: query}, nil
+	return nil, fmt.Errorf("%w: a statement prepared by itself: %s", errors.ErrUnsupported, query)
 }
 
 // Begin is driver.Conn's; database/sql calls BeginTx.
 func (c *stmtConn) Begin() (driver.Tx, error) {
-	return c.inner.Begin() //nolint:wrapcheck // forwarded
+	return c.BeginTx(context.Background(), driver.TxOptions{})
 }
 
-func (c *stmtConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
-	if c.home != nil {
-		return c.beginTick(ctx)
+// BeginTx begins a transaction, or on a held connection a savepoint in the one that it is held in.
+func (c *stmtConn) BeginTx(ctx context.Context, _ driver.TxOptions) (driver.Tx, error) {
+	t, begin := transaction{c, []string{sqlCommit}, []string{sqlRollback}}, sqlBegin
+	if c.home != nil { // a savepoint outlives its rollback
+		t, begin = transaction{c, []string{sqlRelease}, []string{sqlRollbackTo, sqlRelease}}, sqlSavepoint
 	}
-	return c.inner.BeginTx(ctx, opts) //nolint:wrapcheck // forwarded
+	return t, c.run(ctx, begin)
 }
+
+// transaction is what ends one.
+type transaction struct {
+	c                *stmtConn
+	commit, rollback []string
+}
+
+func (t transaction) Commit() error   { return t.end(t.commit) }
+func (t transaction) Rollback() error { return t.end(t.rollback) }
+
+func (t transaction) end(queries []string) error {
+	for _, q := range queries {
+		if err := t.c.run(context.Background(), q); err != nil {
+			t.c.spoiled = true
+			return err
+		}
+	}
+	return nil
+}
+
+// The rest is modernc's.
 
 func (c *stmtConn) Ping(ctx context.Context) error {
 	return c.inner.Ping(ctx) //nolint:wrapcheck // forwarded

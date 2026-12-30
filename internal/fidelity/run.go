@@ -81,8 +81,7 @@ func CheckRecordings(root string) error {
 }
 
 // Run replays every replayed scenario's recording under root against the lab
-// world and explains what it can with the declarations. An error beside a report is
-// of the scenarios that couldn't be replayed to their end, which it leaves out.
+// world and explains what it can with the declarations.
 func Run(ctx context.Context, root string) (*Report, error) {
 	table, err := optable.Load()
 	if err != nil {
@@ -106,7 +105,6 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 	packages := sync.OnceValues(lab.NewPackagesPlan)
 	decls := Declarations()
 	rep := &Report{Declared: decls, Explained: make([][]StepRef, len(decls))}
-	var failed []error
 	for _, s := range Scenarios() {
 		if s.Skip != "" {
 			rep.Skipped = append(rep.Skipped, s)
@@ -141,8 +139,7 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 		skipped := skipSteps(rec, s)
 		results, err := Replay(ctx, rec, world, Area)
 		if err != nil {
-			failed = append(failed, err)
-			continue
+			return nil, err
 		}
 		rep.explain(s.Name, results)
 		rep.Scenarios = append(rep.Scenarios, ScenarioResult{Scenario: s, Steps: results, SkippedReads: skipped})
@@ -151,7 +148,7 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 	if err != nil {
 		return nil, err
 	}
-	return rep, errors.Join(failed...)
+	return rep, nil
 }
 
 // explain explains what the declarations can of one scenario's results, and

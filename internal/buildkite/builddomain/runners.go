@@ -142,51 +142,40 @@ func stopped(r JobRef) JobFinished {
 	return JobFinished{JobRef: r, ExitStatus: new(ExitLost), Signal: "SIGTERM", SignalReason: ReasonCancel}
 }
 
-// ruledJob is a job that a runner rule has, and what names it by now.
-type ruledJob struct {
-	build
-	job
-
-	ref JobRef
-}
-
-func ofRule(db projection.DB, due runners.Due[Outcome]) (r ruledJob) {
+// ofRule is a job that a runner rule has.
+func ofRule(db projection.DB, due runners.Due[Outcome]) job {
 	id, _ := strconv.ParseInt(due.Job, 10, 64) // as runnerJob has it
-	db.Get(`SELECT `+buildName+`, j.number FROM jobs j JOIN builds b ON b.id = j.build_id`+ofBuild+` WHERE j.id = ?`, []any{id}, append(names(&r.ref.BuildRef), &r.ref.Job)...)
-	var err error
-	if r.build, r.job, err = r.ref.find(db); err != nil {
-		panic(err)
-	}
-	return r
+	j, _ := jobWhere(db, `j.id = ?`, id)
+	return j
 }
 
 // could is whether Buildkite would have the runner rules' next write of a job, and from when: a
 // job isn't given out by a paused queue, nor to an agent that can't take it. It is the same
 // for all jobs of a lane (offer).
-func (r ruledJob) could(db projection.DB, due runners.Due[Outcome]) (from time.Time, ok bool) {
+func (j job) could(db projection.DB, due runners.Due[Outcome]) (from time.Time, ok bool) {
 	switch {
-	case due.Ends || r.job.state == jobs.Accepted:
+	case due.Ends || j.state == jobs.Accepted:
 		return from, true
-	case r.job.state != jobs.Scheduled || r.paused:
+	case j.state != jobs.Scheduled || j.paused:
 		return from, false
 	case due.Runner == "":
 		return from, true
 	}
-	_, from, ok = r.pick(db, due)
+	_, from, ok = j.pick(db, due)
 	return from, ok
 }
 
 // WhyNot says why Buildkite wouldn't have what is due of a job now, or nothing.
 func WhyNot(db projection.DB, due runners.Due[Outcome]) string {
-	r := ofRule(db, due)
-	from, ok := r.could(db, due)
+	j := ofRule(db, due)
+	from, ok := j.could(db, due)
 	switch {
 	case ok && !from.After(due.At):
 		return ""
-	case r.job.state != jobs.Scheduled && r.job.state != jobs.Accepted:
-		return "the job is " + string(r.job.state)
-	case r.paused:
-		return fmt.Sprintf("dispatch of queue %q is paused", r.queueKey)
+	case j.state != jobs.Scheduled && j.state != jobs.Accepted:
+		return "the job is " + string(j.state)
+	case j.paused:
+		return fmt.Sprintf("dispatch of queue %q is paused", j.queueKey)
 	case ok:
 		return "every agent that could take it is paused until " + from.Format(time.RFC3339)
 	}
@@ -205,10 +194,10 @@ type idle struct {
 
 // pick is the connected agent that a job is given to, of those whose name the rule has: the
 // one that is free first, and of several the best.
-func (r ruledJob) pick(db projection.DB, due runners.Due[Outcome]) (actor string, from time.Time, ok bool) {
+func (j job) pick(db projection.DB, due runners.Due[Outcome]) (agent string, from time.Time, ok bool) {
 	var before *int64 // who had the last attempt, where its queue has a retry go to another
 	retry := db.Get(`SELECT iif(q.retry_agent_affinity = ?, s.agent_id, NULL) FROM jobs j JOIN jobs s ON s.id = j.retry_of LEFT JOIN queues q ON q.id = j.queue_id WHERE j.id = ?`,
-		[]any{string(pipedomain.PreferDifferent), r.job.id}, &before)
+		[]any{string(pipedomain.PreferDifferent), j.id}, &before)
 	var best *idle
 	for _, a := range projection.All(db, func(row *sql.Rows) (a idle, err error) {
 		var paused *string
@@ -217,15 +206,15 @@ func (r ruledJob) pick(db projection.DB, due runners.Due[Outcome]) (actor string
 			a.from = due.At
 		}
 		return a, err //nolint:wrapcheck // All says what it is of
-	}, `SELECT a.id, a.name, a.tags, a.priority, a.last_finished, a.last_succeeded, a.paused_until FROM agents a WHERE a.queue_id = ? AND `+here+` AND a.stopping_at IS NULL AND NOT `+busy+` ORDER BY a.id`, r.queue) {
-		if runners.Like(due.Runner, a.name) && unmatched(a.tags, r.agents) == "" && (best == nil || a.from.Before(best.from) || a.from.Equal(best.from) && a.before(*best, retry, before)) {
+	}, `SELECT a.id, a.name, a.tags, a.priority, a.last_finished, a.last_succeeded, a.paused_until FROM agents a WHERE a.queue_id = ? AND `+here+` AND a.stopping_at IS NULL AND NOT `+busy+` ORDER BY a.id`, j.queue) {
+		if runners.Like(due.Runner, a.name) && unmatched(a.tags, j.agents) == "" && (best == nil || a.from.Before(best.from) || a.from.Equal(best.from) && a.before(*best, retry, before)) {
 			best = &a
 		}
 	}
 	if best == nil {
 		return "", from, false
 	}
-	return AgentActor(r.ref.Organization, best.name), best.from, true
+	return best.name, best.from, true
 }
 
 // before is that an agent gets a job rather than another that could have it too. "Agent
@@ -263,35 +252,38 @@ func ruled(d state, until time.Time, offer func(time.Time, func() eventlog.Draft
 }
 
 // does is the write that has a job do what is due of it, which it could.
-func (r ruledJob) does(d state, due runners.Due[Outcome]) eventlog.Draft {
+func (j job) does(d state, due runners.Due[Outcome]) eventlog.Draft {
+	var ref JobRef
+	d.Get(`SELECT `+buildName+`, j.number FROM jobs j JOIN builds b ON b.id = j.build_id`+ofBuild+` WHERE j.id = ?`, []any{j.id}, append(names(&ref.BuildRef), &ref.Job)...)
 	draft := eventlog.Draft{Actor: eventlog.HarnessActor}
-	if r.agent != nil {
+	if j.agent != nil {
 		var name string
-		d.Get(`SELECT name FROM agents WHERE id = ?`, []any{*r.agent}, &name)
-		draft.Actor = AgentActor(r.ref.Organization, name)
+		d.Get(`SELECT name FROM agents WHERE id = ?`, []any{*j.agent}, &name)
+		draft.Actor = AgentActor(ref.Organization, name)
 	}
 	switch {
 	case due.Stopped:
-		draft.Payload = stopped(r.ref)
+		draft.Payload = stopped(ref)
 	case due.Ends:
-		end := due.Outcome.finished(r.ref)
-		if end.Log != nil && r.log+end.Log.Size > MaxLog { // with what somebody else told of it
+		end := due.Outcome.finished(ref)
+		if end.Log != nil && j.log+end.Log.Size > MaxLog { // with what somebody else told of it
 			end.Log = nil
 		}
 		draft.Payload = end
-		if next := due.Outcome.leaves(r.left, r.ref); next != nil {
+		if next := due.Outcome.leaves(j.left, ref); next != nil {
 			draft.Payload = next
 			if err := next.check(d, eventlog.Event{At: due.At, Actor: draft.Actor, Payload: next}); err != nil {
-				draft.Payload = due.Outcome.failure(r.ref, err)
+				draft.Payload = due.Outcome.failure(ref, err)
 			}
 		}
-	case r.job.state == jobs.Accepted:
-		draft.Payload = JobStarted{r.ref}
+	case j.state == jobs.Accepted:
+		draft.Payload = JobStarted{ref}
 	default:
 		if due.Runner != "" {
-			draft.Actor, _, _ = r.pick(d.DB, due)
+			agent, _, _ := j.pick(d.DB, due)
+			draft.Actor = AgentActor(ref.Organization, agent)
 		}
-		draft.Payload = JobAccepted{r.ref}
+		draft.Payload = JobAccepted{ref}
 	}
 	return draft
 }

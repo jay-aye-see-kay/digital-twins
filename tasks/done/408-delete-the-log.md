@@ -24,7 +24,7 @@ Until here red was allowed. This card ends that.
 
 ## Out of scope
 
-- What is slow, and how long the tests take: [416](../ready/416-speed.md).
+- What is slow, and how long the tests take: [416](416-speed.md).
 - The control plane.
 
 ## Done when

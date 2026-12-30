@@ -3,6 +3,7 @@ package control_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -34,12 +35,11 @@ func fallReading(tx projection.Tx, door string) error {
 	if door != trapdoor {
 		return nil
 	}
-	rows, err := tx.QueryContext(tx.Context(), `SELECT name FROM doors`) //nolint:sqlclosecheck,rowserrcheck // left open, as the panic finds it
-	if err != nil || !rows.Next() {
-		return err //nolint:wrapcheck // for the test to see
-	}
-	fallAt(door, trapdoor)
-	return nil
+	_, err := projection.QueryAll(tx.Context(), tx, func(*sql.Rows) (int, error) {
+		fallAt(door, trapdoor)
+		return 0, nil
+	}, `SELECT name FROM doors`)
+	return err //nolint:wrapcheck // for the test to see
 }
 
 func dump(t *testing.T, tw *toy) string {

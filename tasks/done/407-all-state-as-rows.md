@@ -58,4 +58,4 @@ An image of a twin is its whole world. `TestABusyWorldGoesOn` of each twin (`int
 - **Memory is measured as the peak of the heap** (`blobtest.Peak`), with 256 MiB where it was 1 GiB, as the state is in memory.
 - The registries' tests start from an image, as they couldn't with a blob store.
 
-**What is slower**: [416's list](../ready/416-speed.md#slow-for-now). SQLite took an index of every `state` for each question that names one, a scan for each write: so `calls` has none.
+**What is slower**: [416's list](416-speed.md#slow-for-now). SQLite took an index of every `state` for each question that names one, a scan for each write: so `calls` has none.

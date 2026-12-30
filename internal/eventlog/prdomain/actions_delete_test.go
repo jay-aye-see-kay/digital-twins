@@ -116,7 +116,7 @@ func TestDisabledWorkflow(t *testing.T) {
 	stopped.Cancel("alice")
 	on.Delete("alice")
 	x.w.Check(t)
-	log := replayed(t, x.w)
+	log := copied(t, x.w)
 	_, err := log.Tell(eventlog.Draft{Actor: "alice", At: x.w.Now(), Payload: actionsRun(x.sha, 0)})
 	wantErr(t, "a run of a workflow that is off", err, prdomain.ErrWorkflowDisabled)
 	ci.Enable("bob")

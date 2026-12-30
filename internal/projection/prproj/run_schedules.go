@@ -131,10 +131,7 @@ func runSchedules(tx projection.Tx, ev eventlog.Event) error {
 func schedulesOf(tx projection.Tx, ev eventlog.Event, repo int64) error {
 	place := 0
 	tx.ExecAll(`UPDATE schedules SET place = 0 WHERE repo_id = ?`, repo) // until it is found again
-	a, err := repoAt(tx.DB, repo)
-	if err != nil {
-		return err
-	}
+	a, _ := orgproj.RepoAt(tx.DB, repo)
 	var tip string
 	var files []workflowAt
 	if tx.Get(`SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, []any{repo, a.DefaultBranch}, &tip) && !a.Archived {
@@ -307,10 +304,7 @@ func (h happened) schedules() ([]trigger, error) {
 	if !ok {
 		return nil, nil
 	}
-	repo, err := repoAt(h.db, s.repo)
-	if err != nil {
-		return nil, err
-	}
+	repo, _ := orgproj.RepoAt(h.db, s.repo)
 	_, unknown, _ := s.timetable()
 	// No page has the payload of this one but for its cron: the rest isn't known.
 	t, ok := h.other(repo, otherActivity{event: workflowfile.EventSchedule, unknown: unknown, payload: []workflowplan.Field{
