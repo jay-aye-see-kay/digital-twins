@@ -37,15 +37,11 @@ func wiring() projection.Wiring[rule] {
 	return w
 }
 
-// systems are package_roles, which reads the
-// organisation module's permissions, so that one is listed first
+// systems are package_roles, after the organisation module's writes, whose permissions it
+// reads, so that one is listed first
 // (projection.New); and updated_at, by the features' bump rules.
 func systems(w projection.Wiring[rule]) []projection.System {
-	// A role may follow from this module's writes and the organisation module's.
 	from := map[eventlog.Type]bool{}
-	for typ := range w.Writes {
-		from[typ] = true
-	}
 	for _, p := range orgdomain.Payloads() {
 		from[p.EventType()] = true
 	}
