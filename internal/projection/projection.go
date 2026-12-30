@@ -102,7 +102,6 @@ type Projection struct {
 	modules []Module
 	file    string // Make
 	byType  map[eventlog.Type]*Module
-	types   eventlog.Types
 	db      *sql.DB
 	reads   *stmtCache // every statement of a read or a rule (stmts.go)
 	slot    *traceSlot // the trace of the request being read, if any (trace.go)
@@ -161,13 +160,14 @@ func Make(file string, from *Image, modules ...Module) (*Projection, error) {
 
 // unopened is a projection of the modules that has no database yet.
 func unopened(modules []Module) (*Projection, error) {
-	p := &Projection{modules: modules, byType: map[eventlog.Type]*Module{}, types: eventlog.Types{}, slot: &traceSlot{}}
+	p := &Projection{modules: modules, byType: map[eventlog.Type]*Module{}, slot: &traceSlot{}}
 	for i, m := range modules {
-		if err := p.types.Add(m.Payloads...); err != nil {
-			return nil, fmt.Errorf("module %s: %w", m.Name, err)
-		}
 		for _, payload := range m.Payloads {
-			p.byType[payload.EventType()] = &modules[i]
+			typ := payload.EventType()
+			if p.byType[typ] != nil {
+				return nil, fmt.Errorf("module %s: %w: %s", m.Name, eventlog.ErrDuplicateType, typ)
+			}
+			p.byType[typ] = &modules[i]
 		}
 	}
 	for _, m := range modules {
@@ -249,11 +249,8 @@ func (p *Projection) open(ctx context.Context) (*sql.DB, error) {
 // Modules are the state's, in order.
 func (p *Projection) Modules() []Module { return p.modules }
 
-// Types are the contents a write can have.
-func (p *Projection) Types() eventlog.Types { return p.types }
-
 // EventTypes lists every type of write, sorted.
-func (p *Projection) EventTypes() []eventlog.Type { return slices.Sorted(maps.Keys(p.types)) }
+func (p *Projection) EventTypes() []eventlog.Type { return slices.Sorted(maps.Keys(p.byType)) }
 
 // Applied is the number of the last write, 0 for none, and Last its time, the zero time for
 // none.

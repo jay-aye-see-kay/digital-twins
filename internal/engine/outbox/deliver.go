@@ -29,15 +29,6 @@ var (
 // told: two consumers that answer each other would never end.
 const DefaultMaxDeliveries = 1000
 
-// DeliverOptions say what Deliver sends.
-type DeliverOptions struct {
-	// Max is how many deliveries it may send, 0 for DefaultMaxDeliveries.
-	Max int
-	// FromSequence, if not 0, first makes the deliveries of the seed's
-	// events from that one on, that had no attempt, owed.
-	FromSequence int64
-}
-
 // Delivered is what Deliver did, and how things stood as it ended.
 type Delivered struct {
 	// Sent are the deliveries attempted, in order.
@@ -65,12 +56,11 @@ type Standing struct {
 // If ctx ends, it stops: the delivery in flight is owed again, with no attempt
 // recorded, though its consumer may have acted on it. The attempts before it
 // stay recorded.
-func (o *Outbox) Deliver(ctx context.Context, opts DeliverOptions) (Delivered, error) {
-	if err := o.startDelivering(opts.FromSequence); err != nil {
+func (o *Outbox) Deliver(ctx context.Context, limit int) (Delivered, error) {
+	if err := o.startDelivering(); err != nil {
 		return Delivered{}, err
 	}
 	defer o.stopDelivering()
-	limit := opts.Max
 	if limit == 0 {
 		limit = DefaultMaxDeliveries
 	}
@@ -180,7 +170,7 @@ func (o *Outbox) sleep(ctx context.Context, until idle) {
 }
 
 // startDelivering makes the caller the one sender.
-func (o *Outbox) startDelivering(from int64) error {
+func (o *Outbox) startDelivering() error {
 	o.held.Lock()
 	defer o.held.Unlock()
 	switch {
@@ -191,11 +181,6 @@ func (o *Outbox) startDelivering(from int64) error {
 	}
 	if err := o.catchUp(); err != nil {
 		return err
-	}
-	if from != 0 {
-		if err := o.oweFrom(from); err != nil {
-			return err
-		}
 	}
 	o.delivering = true
 	return nil

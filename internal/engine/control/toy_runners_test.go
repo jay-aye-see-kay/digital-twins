@@ -3,6 +3,7 @@ package control_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -230,8 +231,9 @@ type workshop struct {
 	caller
 	*engine.Shell
 
-	box    *outbox.Outbox
-	writes controltest.Writes
+	box     *outbox.Outbox
+	writes  controltest.Writes
+	modules []projection.Module
 }
 
 // newWorkshop is one with nothing asked of it, or that goes on from an image.
@@ -242,6 +244,7 @@ func newWorkshop(t *testing.T, clk *clock.Clock, from *projection.Image) *worksh
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.modules = state.Modules()
 	if w.box, err = outbox.New(state, noCalls{}, outbox.Config{Timeout: time.Minute}); err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +316,9 @@ func (w *workshop) last() int64 {
 
 func (w *workshop) post(typ, payload string) {
 	w.t.Helper()
-	w.want(200, ``, "POST", "/__control/events", fmt.Sprintf(`{"actor":"owner","type":%q,"payload":%s}`, typ, payload))
+	if _, _, err := w.Do(eventlog.By("owner", controltest.Payload(w.t, w.modules, typ, payload))); err != nil {
+		w.t.Fatal(err)
+	}
 }
 
 func (w *workshop) rule(body string) {
@@ -491,7 +496,9 @@ func TestRunnerRulesThatMatch(t *testing.T) {
 	w.want(422, `runner rule: give run_for and outcome together`, "POST", control.RunnersPath, `{"run_for":3}`)
 	w.want(422, `verdict \"perfect\"`, "POST", control.RunnersPath, `{"run_for":3,"outcome":{"verdict":"perfect"}}`)
 	w.want(400, `want a runner rule, such as {\"name\": \"build\"`, "POST", control.RunnersPath, `{"run_for":3,"outcome":{"exit":0}}`)
-	w.want(422, `only the harness`, "POST", "/__control/events", `{"actor":"owner","type":"runners_cleared","payload":{}}`)
+	if _, _, err := w.Do(eventlog.By("owner", controltest.Payload(t, w.modules, "runners_cleared", `{}`))); !errors.Is(err, eventlog.ErrNotAllowed) {
+		t.Errorf("rules cleared by the owner: %v", err)
+	}
 
 	// One that fails is tried again as another job, which both rules match again.
 	w.post("repair_asked", `{"door":"front","kind":"wooden","tools":["ladder","saw"],"tries":2}`)

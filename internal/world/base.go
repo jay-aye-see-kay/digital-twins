@@ -2,8 +2,6 @@ package world
 
 import (
 	"crypto/rsa"
-	_ "embed" // the committed seed
-	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
@@ -413,13 +411,6 @@ func issueTokens(w *story.World, app *story.App) {
 		}
 	}
 }
-
-//go:embed base.jsonl
-var baseJSONL []byte
-
-// BaseJSONL is the committed seed of the base world. A test checks it is what
-// Base tells.
-func BaseJSONL() []byte { return slices.Clone(baseJSONL) }
 
 // What the steps of the CI workflow's jobs wrote, made up after a runner's own
 // (docs/actions.md#logs).

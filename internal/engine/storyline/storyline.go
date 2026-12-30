@@ -4,9 +4,7 @@
 package storyline
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"runtime"
@@ -165,20 +163,4 @@ func (l *Line) Image() (*projection.Image, error) {
 		return nil, l.err
 	}
 	return l.twin.Image() //nolint:wrapcheck // it says what it is
-}
-
-// JSONL is the story as a seed, one event a line. The same story always gives the same
-// bytes.
-func (l *Line) JSONL() ([]byte, error) {
-	if l.err != nil {
-		return nil, l.err
-	}
-	var out bytes.Buffer
-	enc := json.NewEncoder(&out)
-	for _, ev := range l.events {
-		if err := enc.Encode(ev); err != nil {
-			return nil, fmt.Errorf("a story's event %d: %w", ev.Seq, err)
-		}
-	}
-	return out.Bytes(), nil
 }

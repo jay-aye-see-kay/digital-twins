@@ -123,7 +123,7 @@ func TestABusyWorldGoesOn(t *testing.T) {
 	ask(first)
 	ask(first)
 	write(first, "one")
-	if sent, err := first.Deliver(ctx, DeliverOptions{Max: 1}); err != nil || len(sent.Sent) != 1 || sent.Settled {
+	if sent, err := first.Deliver(ctx, 1); err != nil || len(sent.Sent) != 1 || sent.Settled {
 		t.Fatalf("%+v, %v", sent, err)
 	}
 
@@ -143,7 +143,7 @@ func TestABusyWorldGoesOn(t *testing.T) {
 	}
 	for _, tw := range []*Twin{first, second} {
 		write(tw, "two")
-		if done, err := tw.Deliver(ctx, DeliverOptions{}); err != nil || !done.Settled || len(done.Sent) == 0 {
+		if done, err := tw.Deliver(ctx, 0); err != nil || !done.Settled || len(done.Sent) == 0 {
 			t.Errorf("%+v, %v", done, err)
 		}
 		if _, err := tw.AdvanceClock(2 * time.Hour); err != nil {

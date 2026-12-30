@@ -6,7 +6,6 @@
 //
 //	GET  /__control/status    the build, the last write's number, the clock, what is due next, the
 //	                      webhooks that wait, and how many writes of its own the twin refused
-//	POST /__control/events    do writes, given as JSONL
 //	GET  /__control/clock     the clock
 //	POST /__control/clock     {"advance": "<duration>"}, {"set": "<time>"} or {"run": true}
 //
@@ -55,7 +54,6 @@ func New(s *engine.Shell, waiting func() (int, error), own Routes) http.Handler 
 	maps.Copy(routes, own)
 	maps.Copy(routes, Routes{
 		"/__control/status": {http.MethodGet: c.status},
-		"/__control/events": {http.MethodPost: c.appendEvents},
 		"/__control/clock":  {http.MethodGet: c.getClock, http.MethodPost: c.moveClock},
 	})
 	for path, methods := range routes {
@@ -233,13 +231,13 @@ func StatusFor(err error) int {
 		return http.StatusRequestEntityTooLarge
 	case errors.Is(err, projection.ErrFault):
 		return http.StatusInternalServerError
-	case errors.Is(err, eventlog.ErrDecode), errors.Is(err, clock.ErrPrecision), errors.Is(err, clock.ErrRange),
+	case errors.Is(err, clock.ErrPrecision), errors.Is(err, clock.ErrRange),
 		errors.Is(err, ErrBadRequest):
 		return http.StatusBadRequest
 	case errors.Is(err, clock.ErrBackwards):
 		return http.StatusConflict
 	case errors.Is(err, projection.ErrImage), errors.Is(err, eventlog.ErrInvalid), errors.Is(err, eventlog.ErrReference), errors.Is(err, eventlog.ErrExists),
-		errors.Is(err, eventlog.ErrNotAllowed), errors.Is(err, eventlog.ErrUnknownType), errors.Is(err, eventlog.ErrTimestamp):
+		errors.Is(err, eventlog.ErrNotAllowed), errors.Is(err, eventlog.ErrTimestamp):
 		return http.StatusUnprocessableEntity
 	}
 	return http.StatusInternalServerError
@@ -287,27 +285,6 @@ func (c *control) status(w http.ResponseWriter, _ *http.Request) {
 		out.WebhooksWaiting = &n
 	}
 	WriteJSON(w, http.StatusOK, out)
-}
-
-type appendJSON struct {
-	Message  string           `json:"message,omitempty"`
-	Line     int              `json:"line,omitempty"`
-	Appended []eventlog.Event `json:"appended"`
-}
-
-func (c *control) appendEvents(w http.ResponseWriter, r *http.Request) {
-	appended, line, err := c.twin.Append(r.Body)
-	if err != nil && line > 0 {
-		err = fmt.Errorf("line %d: %w", line, err)
-	}
-	if appended == nil {
-		appended = []eventlog.Event{}
-	}
-	if err != nil {
-		WriteJSON(w, StatusFor(err), appendJSON{Message: err.Error(), Line: line, Appended: appended})
-		return
-	}
-	WriteJSON(w, http.StatusOK, appendJSON{Appended: appended})
 }
 
 func (c *control) getClock(w http.ResponseWriter, _ *http.Request) {

@@ -132,9 +132,6 @@ func (DeliveryAttempted) EventType() eventlog.Type { return TypeDeliveryAttempte
 // Unstepped implements eventlog.Unstepped: an answer isn't a write on GitHub.
 func (DeliveryAttempted) Unstepped() {}
 
-// SelfRecorded implements eventlog.SelfRecorded: the twin records it as it sends
-// the delivery.
-func (DeliveryAttempted) SelfRecorded() {}
 
 // AttemptOf implements outbox.Attempt.
 func (p DeliveryAttempted) AttemptOf() int64 { return p.Delivery }

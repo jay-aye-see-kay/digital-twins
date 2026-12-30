@@ -9,7 +9,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 )
 
@@ -80,7 +79,7 @@ func ownWebhookReadsBack(t *testing.T, hooks, subscribe string, tests bool) {
 	send(http.MethodPost, one+"/pings", "", http.StatusNoContent)
 	list := func(want int) []listedDelivery {
 		t.Helper()
-		if _, err := en.tw.Deliver(t.Context(), twin.DeliverOptions{}); err != nil {
+		if _, err := en.tw.Deliver(t.Context(), 0); err != nil {
 			t.Fatal(err)
 		}
 		return decodeDeliveries(t, send(http.MethodGet, one+"/deliveries", "", http.StatusOK), want)

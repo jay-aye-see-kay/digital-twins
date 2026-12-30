@@ -3,6 +3,7 @@ package storyline_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -44,14 +45,12 @@ func TestTheCursorSaysWhen(t *testing.T) {
 	l.At(start().Add(time.Hour))
 	l.Step(2 * time.Second)
 	l.Append("bob", knocked{4})
-	got, err := l.JSONL()
-	want := `{"seq":1,"at":"2026-01-01T00:00:00Z","actor":"alice","type":"knocked","payload":{"times":1}}
-{"seq":2,"at":"2026-01-01T00:01:01Z","actor":"alice","type":"knocked","payload":{"times":2}}
-{"seq":3,"at":"2026-01-01T00:01:01Z","actor":"bob","type":"knocked","payload":{"times":3}}
-{"seq":4,"at":"2026-01-01T01:00:00Z","actor":"bob","type":"knocked","payload":{"times":4}}
-`
-	if err != nil || string(got) != want {
-		t.Errorf("%v\n%s\nwant\n%s", err, got, want)
+	at := func(d time.Duration) time.Time { return start().Add(d) }
+	if got, want := l.Events(), []eventlog.Event{
+		{Seq: 1, At: at(0), Actor: "alice", Payload: knocked{1}}, {Seq: 2, At: at(61 * time.Second), Actor: "alice", Payload: knocked{2}},
+		{Seq: 3, At: at(61 * time.Second), Actor: "bob", Payload: knocked{3}}, {Seq: 4, At: at(time.Hour), Actor: "bob", Payload: knocked{4}},
+	}; !slices.Equal(got, want) {
+		t.Errorf("%+v\nwant\n%+v", got, want)
 	}
 	img, err := l.Image()
 	if err != nil {
@@ -85,9 +84,8 @@ func TestTheFirstFailureIsKept(t *testing.T) {
 		if ev := l.Append("alice", knocked{1}); ev.Seq != 0 {
 			t.Errorf("%s: it went on: %+v", name, ev)
 		}
-		_, err := l.JSONL()
-		_, err2 := l.Image()
-		for _, err := range []error{l.Err(), err, err2} {
+		_, err := l.Image()
+		for _, err := range []error{l.Err(), err} {
 			if !errors.Is(err, storyline.ErrStory) || !errors.Is(err, c.is) || !strings.Contains(err.Error(), c.says) {
 				t.Errorf("%s: %v", name, err)
 			}

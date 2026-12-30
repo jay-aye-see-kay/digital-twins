@@ -57,7 +57,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -88,9 +87,6 @@ type Config struct {
 	// State is required (NewState). The twin takes it over, and closes it,
 	// as New does if it fails.
 	State *projection.Projection
-	// Seed is writes to do before anything else, a line of JSON each (eventlog.Types), or
-	// nil. Each has its time.
-	Seed io.Reader
 	// Around are told of every write from both sides, in this order, for what the twin works out
 	// of it beside the modules, such as the webhooks it owes. A nil one is passed over.
 	Around []projection.Around
@@ -124,8 +120,7 @@ type Shell struct {
 	trace atomic.Pointer[readtrace.Trace]
 }
 
-// New builds a twin's shell, and with a clock or a seed given does the seed, all of it or none,
-// and makes what has fallen due by the clock's now. Held is for the package that makes the twin, and isn't to be handed on.
+// New builds a twin's shell, and with a clock given makes what has fallen due by its now. Held is for the package that makes the twin, and isn't to be handed on.
 func New(cfg Config) (*Shell, Held, error) {
 	if cfg.State == nil {
 		return nil, Held{}, fmt.Errorf("%w: a state is required", ErrConfig)
@@ -143,11 +138,9 @@ func New(cfg Config) (*Shell, Held, error) {
 		s.deadlines = append(s.deadlines, m.Deadlines...)
 	}
 	s.state.Bind(func() time.Time { return s.clock.Now() })
-	stood, err := s.stand(cfg.Clock, cfg.Rand)
-	// One that goes on from where the state stood leaves what has fallen due since to who asks
-	// first, so that the webhooks of that are owed, and not past, as a seed's are.
-	if err == nil && (cfg.Clock != nil || cfg.Seed != nil) {
-		err = s.start(cfg.Seed, stood)
+	err := s.stand(cfg.Clock, cfg.Rand)
+	if err == nil && cfg.Clock != nil {
+		err = s.start()
 	}
 	if err != nil {
 		return nil, Held{}, errors.Join(err, s.state.Close())
@@ -155,14 +148,8 @@ func New(cfg Config) (*Shell, Held, error) {
 	return s, Held{s: s}, nil
 }
 
-// start does the seed, on a clock of its own from when the state stood, and has the twin's go on
-// from there.
-func (s *Shell) start(seed io.Reader, stood time.Time) error {
-	if seed != nil {
-		if err := s.load(seed, stood); err != nil {
-			return fmt.Errorf("seed: %w", err)
-		}
-	}
+// start has a new clock go on from where the state stood.
+func (s *Shell) start() error {
 	if err := notBefore(s.clock, s.state.Last()); err != nil {
 		return err
 	}

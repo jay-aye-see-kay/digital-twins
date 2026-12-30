@@ -18,7 +18,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 )
 
-//go:generate go run ./gen base.jsonl
 
 // The cast and the places. The people and the organisation have the names that they
 // have in the GitHub twin's base world.

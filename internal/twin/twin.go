@@ -23,7 +23,6 @@ package twin
 import (
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"time"
 
@@ -73,8 +72,6 @@ type Config struct {
 	// /zen) are drawn from streams of Rand's (Draws).
 	Clock *clock.Clock
 	Rand  *rng.Source
-	// Seed is JSONL events to do at startup, or nil, each of which has its time.
-	Seed io.Reader
 	// RateLimits replaces GitHub's rate limits for some callers and
 	// resources (docs/rate-limits.md). Nil keeps GitHub's.
 	RateLimits []ratelimit.Override
@@ -93,8 +90,8 @@ type Config struct {
 	// background sender's sleep, while the clock runs, and Wait's timeout, always. Nil
 	// is the machine's (clock.RealTimers); a test gives its own.
 	Timers clock.Timers
-	// From is a world built already (Shell.Image, story.World.Image), which Seed goes on
-	// from, or nil. It has the deliveries and the feed's items that its writes caused where it
+	// From is a world built already (Shell.Image, story.World.Image) to go on from,
+	// or nil. It has the deliveries and the feed's items that its writes caused where it
 	// was made: a story's has none, and nor has that of a twin without the renderers.
 	From *Image
 	// DBFile is the file that the database is in, "" for in memory (projection.Make).
@@ -144,7 +141,7 @@ func New(cfg Config) (*Twin, error) {
 		return nil, errors.Join(err, state.Close())
 	}
 	t.Shell, t.held, err = engine.New(engine.Config{
-		Clock: cfg.Clock, Rand: cfg.Rand, State: state, Seed: cfg.Seed, Logger: cfg.Logger, LeaveOut: cfg.LeaveOut, Around: around,
+		Clock: cfg.Clock, Rand: cfg.Rand, State: state, Logger: cfg.Logger, LeaveOut: cfg.LeaveOut, Around: around,
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is

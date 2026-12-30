@@ -124,8 +124,7 @@ var errBody = errors.New("out of range, or trailing data")
 // deliverRequest is the body of POST /__control/webhooks/deliver, which may be
 // empty.
 type deliverRequest struct {
-	Max          *int   `json:"max"`
-	FromSequence *int64 `json:"from_sequence"`
+	Max *int `json:"max"`
 }
 
 // deliverJSON is its answer: what it sent, and how things stand after.
@@ -151,12 +150,12 @@ func (c *routes) standing(s Standing) standingJSON {
 // deliver runs outside exclusive, as all of the control plane does: it must not
 // hold the twin while a consumer handles a delivery (Outbox.Deliver).
 func (c *routes) deliver(w http.ResponseWriter, r *http.Request) {
-	opts, err := deliverOptions(r.Body)
+	limit, err := deliverLimit(r.Body)
 	if err != nil {
-		fail(w, fmt.Errorf("%w: want {\"max\": n, \"from_sequence\": n}, each optional and 1 or more: %w", control.ErrBadRequest, err))
+		fail(w, fmt.Errorf("%w: want {\"max\": n}, which is optional and 1 or more: %w", control.ErrBadRequest, err))
 		return
 	}
-	done, err := c.o.Deliver(r.Context(), opts)
+	done, err := c.o.Deliver(r.Context(), limit)
 	if err != nil {
 		fail(w, err)
 		return
@@ -164,22 +163,18 @@ func (c *routes) deliver(w http.ResponseWriter, r *http.Request) {
 	control.WriteJSON(w, http.StatusOK, deliverJSON{Delivered: c.shown(done.Sent, false), standingJSON: c.standing(done.Standing)})
 }
 
-func deliverOptions(body io.Reader) (DeliverOptions, error) {
-	var opts DeliverOptions
+// deliverLimit is a request's most, 0 for the usual one.
+func deliverLimit(body io.Reader) (int, error) {
 	var req deliverRequest
-	if err := decodeOptional(body, &req); err != nil {
-		return opts, err
+	switch err := decodeOptional(body, &req); {
+	case err != nil:
+		return 0, err
+	case req.Max == nil:
+		return 0, nil
+	case *req.Max < 1:
+		return 0, errBody
 	}
-	if req.Max != nil && *req.Max < 1 || req.FromSequence != nil && *req.FromSequence < 1 {
-		return opts, errBody
-	}
-	if req.Max != nil {
-		opts.Max = *req.Max
-	}
-	if req.FromSequence != nil {
-		opts.FromSequence = *req.FromSequence
-	}
-	return opts, nil
+	return *req.Max, nil
 }
 
 // decodeOptional decodes a body, nothing or one JSON object with no unknown member.

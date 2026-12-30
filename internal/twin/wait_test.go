@@ -122,7 +122,7 @@ func TestOneSender(t *testing.T) {
 		tw := onWall(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		kept := keeping(ctx, tw)
-		if _, err := tw.Deliver(ctx, DeliverOptions{}); !errors.Is(err, ErrDeliversItself) {
+		if _, err := tw.Deliver(ctx, 0); !errors.Is(err, ErrDeliversItself) {
 			t.Errorf("deliver: %v", err)
 		}
 		cancel()

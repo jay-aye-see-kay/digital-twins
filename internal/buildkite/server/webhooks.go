@@ -108,6 +108,6 @@ func attemptAt(c outbox.Call) (p hookdomain.DeliveryAttempted, sent time.Time, o
 	if c.Recorded == nil {
 		return p, sent, false
 	}
-	p, ok = c.Recorded.Payload.(hookdomain.DeliveryAttempted)
-	return p, c.Recorded.At.Add(-time.Duration(p.Duration) * time.Second), ok
+	c.Recorded.Is(&p)
+	return p, c.Recorded.At.Add(-time.Duration(p.Duration) * time.Second), true
 }

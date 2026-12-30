@@ -43,13 +43,6 @@ type Unstepped interface {
 	Unstepped()
 }
 
-// SelfRecorded is a Payload that only the twin writes, as it does what that says (it calls
-// a webhook): nobody can post one (engine.Shell.Append).
-type SelfRecorded interface {
-	Payload
-	SelfRecorded()
-}
-
 // HarnessActor is the actor of what no person of the service caused: the
 // harness's instructions to the twin (a fault rule), and the service's own doings.
 // It is the same in every twin, and a twin lets nobody else have the name.

@@ -2,6 +2,7 @@ package outbox
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -76,34 +77,23 @@ func (o *Outbox) block(reason string) error {
 	})
 }
 
-// oweFrom makes the past calls of the events from seq on owed, but for
-// those attempted and those that can't be made.
-func (o *Outbox) oweFrom(seq int64) error {
-	return o.held.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
-		tx.ExecAll(`UPDATE calls SET state = 'owed' WHERE state = 'past' AND reason = '' AND seq >= ?`, seq)
-		return nil
-	})
-}
-
 // attempted puts an attempt with its call, or refuses one at a call that isn't the one in
-// flight, or in a seed, a past one.
+// flight.
 func (o *Outbox) attempted(tx projection.Tx, ev eventlog.Event, id int64) error {
-	sendable := InFlight
-	if !o.begun {
-		sendable = Past
-	}
 	c, ok, err := o.Find(id)
 	switch {
 	case err != nil:
 		return err
 	case !ok:
 		return fmt.Errorf("%w: event %d (%s) names delivery %d: %w", ErrAttempt, ev.Seq, ev.Type(), id, eventlog.ErrReference)
-	case c.Reason != "":
-		return fmt.Errorf("%w: event %d (%s) names delivery %d, which can't be made: %s", ErrAttempt, ev.Seq, ev.Type(), id, c.Reason)
-	case c.State != sendable:
+	case c.State != InFlight:
 		return fmt.Errorf("%w: event %d (%s) names delivery %d, which is %s", ErrAttempt, ev.Seq, ev.Type(), id, c.State)
 	}
-	raw, err := ev.MarshalJSON()
+	is := Recorded{Seq: ev.Seq, At: ev.At}
+	if is.Payload, err = json.Marshal(ev.Payload); err != nil {
+		return fmt.Errorf("%w: %w", ErrAttempt, err)
+	}
+	raw, err := json.Marshal(is)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrAttempt, err)
 	}

@@ -2,17 +2,14 @@ package control_test
 
 import (
 	"bytes"
-	"context"
 	"errors"
-	"io"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
@@ -60,48 +57,33 @@ func dump(t *testing.T, tw *toy) string {
 func TestToyAllOrNothing(t *testing.T) {
 	t.Parallel()
 	doors := []string{"front", pit, trapdoor}
-	ring := func(door string) string {
-		return `{"actor":"visitor","type":"bell_rung","payload":{"door":"` + door + `"}}` + "\n"
-	}
-	relay := func(to string) string {
-		return `{"actor":"owner","type":"door_added","payload":{"door":"relay","relay":"` + to + `"}}` + "\n"
-	}
+	ring := func(door string) eventlog.Draft { return eventlog.By("visitor", bellRung{Door: door}) }
+	relay := func(to string) eventlog.Draft { return eventlog.By("owner", doorAdded{Door: "relay", Relay: to}) }
 	for name, c := range map[string]struct {
-		status     int
-		says       string
-		path, body string
+		status int
+		says   string
+		does   []eventlog.Draft // nil for a ring at the trapdoor, over HTTP
 	}{
-		"half way":               {422, `line 3: event 8 (bell_rung): unknown reference: door \"nowhere\"`, "/__control/events", ring("front") + ring("front") + ring("nowhere")},
-		"a check":                {500, "fell through the pit (internal/engine/control/toy_faults_test.go:", "/__control/events", ring("front") + ring(pit)},
-		"a change":               {500, "fell through the trapdoor", "/__control/events", ring("front") + ring(trapdoor)},
-		"over the API":           {500, "fell through the trapdoor", "/doors/trapdoor/ring", ""},
-		"a follow-up's check":    {500, "fell through the pit", "/__control/events", relay(pit) + ring("relay")},
-		"a follow-up's change":   {500, "fell through the trapdoor", "/__control/events", relay(trapdoor) + ring("relay")},
-		"a follow-up is refused": {500, `the twin refused what it called for itself, which is a fault of the twin's: event 8 (bell_rung): unknown reference: door \"nowhere\"`, "/__control/events", relay("nowhere") + ring("relay")},
+		"half way":               {422, `event 8 (bell_rung): unknown reference: door "nowhere"`, []eventlog.Draft{ring("front"), ring("front"), ring("nowhere")}},
+		"a check":                {500, "fell through the pit (internal/engine/control/toy_faults_test.go:", []eventlog.Draft{ring("front"), ring(pit)}},
+		"a change":               {500, "fell through the trapdoor", []eventlog.Draft{ring("front"), ring(trapdoor)}},
+		"over the API":           {500, "fell through the trapdoor", nil},
+		"a follow-up's check":    {500, "fell through the pit", []eventlog.Draft{relay(pit), ring("relay")}},
+		"a follow-up's change":   {500, "fell through the trapdoor", []eventlog.Draft{relay(trapdoor), ring("relay")}},
+		"a follow-up is refused": {500, `the twin refused what it called for itself, which is a fault of the twin's: event 8 (bell_rung): unknown reference: door "nowhere"`, []eventlog.Draft{relay("nowhere"), ring("relay")}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			tw := newToy(t, "")
+			tw := newToy(t)
 			for _, door := range doors {
 				tw.did(t, "owner", doorAdded{Door: door})
 			}
 			tw.did(t, "visitor", bellRung{Door: "front"}, bellRung{Door: "front"})
-			srv := httptest.NewServer(tw.handler())
-			defer srv.Close()
 			before, clk := dump(t, tw), tw.ReadClock()
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second) // for a lock that is never let go
-			defer cancel()
-			req, err := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL+c.path, strings.NewReader(c.body))
-			if err != nil {
-				t.Fatal(err)
-			}
-			res, err := srv.Client().Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer res.Body.Close() //nolint:errcheck // a test's
-			if got, err := io.ReadAll(res.Body); err != nil || res.StatusCode != c.status || !strings.Contains(string(got), c.says) {
-				t.Errorf("%d %s, want %d with %s", res.StatusCode, got, c.status, c.says)
+			if c.does == nil {
+				(caller{t, tw.handler()}).want(c.status, c.says, "POST", "/doors/"+trapdoor+"/ring", "")
+			} else if _, _, err := tw.Do(c.does...); err == nil || control.StatusFor(err) != c.status || !strings.Contains(err.Error(), c.says) {
+				t.Errorf("%v, want a %d with %s", err, c.status, c.says)
 			}
 			if after := dump(t, tw); after != before || tw.ReadClock() != clk {
 				t.Errorf("at %+v it left\n%s\nwant\n%s", tw.ReadClock(), after, before)
@@ -214,7 +196,7 @@ func TestToyLeavesOut(t *testing.T) {
 // TestToyWithoutEnd: a chain of follow-ups that never ends is a fault, and no hang.
 func TestToyWithoutEnd(t *testing.T) {
 	t.Parallel()
-	tw := newToy(t, "")
+	tw := newToy(t)
 	tw.did(t, "owner", doorAdded{Door: "front", Relay: "back"}, doorAdded{Door: "back", Relay: "front"})
 	before := dump(t, tw)
 	if _, _, err := tw.Do(eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}}); !errors.Is(err, engine.ErrRefusedOwn) {

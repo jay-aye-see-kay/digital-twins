@@ -12,7 +12,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -146,7 +145,7 @@ func TestAppRedeliveryReadsBack(t *testing.T) {
 	}
 	list := func() []item {
 		t.Helper()
-		if _, err := en.tw.Deliver(t.Context(), twin.DeliverOptions{}); err != nil {
+		if _, err := en.tw.Deliver(t.Context(), 0); err != nil {
 			t.Fatal(err)
 		}
 		var out []item

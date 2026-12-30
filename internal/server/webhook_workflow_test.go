@@ -115,11 +115,6 @@ func selectionOf(repos []string) orgdomain.Selection {
 func TestInstallationWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
 	t.Parallel()
 	f, apps := newAppReviewer(t, "http://127.0.0.1:8181/webhook")
-	for _, d := range owedAfter(t, f, 0) {
-		if d.State != "past" {
-			t.Errorf("caused by the seed, and %s: %s %s", d.State, d.Event, d.Action)
-		}
-	}
 	start := f.twin.Status().Seq
 
 	f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: "courier", Name: "Courier", Owner: "acme", ClientID: world.WriterClientID(courier), URL: "https://acme.test/courier", PublicKey: appkey.PublicPEM(appkey.For(courier)), Permissions: map[string]string{"contents": "write", "metadata": "read"}, Webhook: &orgdomain.Webhook{URL: courierURL, ContentType: orgdomain.HookJSON, Secret: courierSecret}}))

@@ -166,9 +166,3 @@ func (w *World) Image() (*projection.Image, error) {
 	w.settle()
 	return w.line.Image() //nolint:wrapcheck // the story's own failure
 }
-
-// JSONL is the story as seed JSONL.
-func (w *World) JSONL() ([]byte, error) {
-	w.settle()
-	return w.line.JSONL() //nolint:wrapcheck // the story's own failure
-}

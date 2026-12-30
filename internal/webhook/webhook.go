@@ -118,7 +118,6 @@ type State = outbox.State
 // The states (docs/webhooks.md#driving-it).
 const (
 	Owed      = outbox.Owed
-	Past      = outbox.Past
 	Withheld  = outbox.Withheld
 	InFlight  = outbox.InFlight
 	Attempted = outbox.Attempted
@@ -216,9 +215,9 @@ func (d Delivery) Class() string {
 func DeliveryOf(c outbox.Call) Delivery {
 	d := Delivery{Call: c, Details: detailsOf(c)}
 	if c.Recorded != nil {
-		if p, ok := c.Recorded.Payload.(hookdomain.DeliveryAttempted); ok {
-			d.Attempt, d.Reason = &Attempt{Seq: c.Recorded.Seq, At: c.Recorded.At, DeliveryAttempted: p}, unsettled(p)
-		}
+		d.Attempt = &Attempt{Seq: c.Recorded.Seq, At: c.Recorded.At}
+		c.Recorded.Is(&d.Attempt.DeliveryAttempted)
+		d.Reason = unsettled(d.Attempt.DeliveryAttempted)
 	}
 	return d
 }
