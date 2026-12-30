@@ -2,7 +2,7 @@
 
 > How the twin serves `git clone`, `git fetch` and `git push` over smart HTTP at GitHub's paths: real bare repositories written from the state, served by `git http-backend`, with GitHub's answers for who may clone what, and pushes taken as events through a `pre-receive` hook.
 
-A consumer clones from the twin as it would from `github.com`, and the clone agrees with REST and GraphQL on every SHA, parent and date, because all three come from the same commits: the ones [`gitmodel`](pull-request-writes.md#git) hashes the way git does. The twin doesn't emulate git's protocol. Real git serves real repositories.
+A consumer clones from the twin as it would from `github.com`, and the clone agrees with REST and GraphQL on every SHA, parent and date, because all three come from the same commits: the ones [`gitmodel`](domain-git.md#objects) hashes the way git does. The twin doesn't emulate git's protocol. Real git serves real repositories.
 
 ```mermaid
 flowchart LR

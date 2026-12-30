@@ -40,7 +40,7 @@ Everything below was driven on the built binary of main at `7cd7a8e8` as a consu
   1. Start a twin on the base world with the default clock.
   2. `POST /orgs/acme/repos {"name":"fresh","auto_init":true}`.
   3. The same `PUT /repos/acme/fresh/contents/a.txt` twice: 501, 501. A clone, a commit and `git push origin main` twice: declined twice.
-- **Where:** `internal/eventlog/prdomain/events_contents.go:189`, `internal/eventlog/prdomain/events_repo.go:496`, `internal/github/rest/service_contents.go:429`.
+- **Where:** `internal/eventlog/prdomain/writes_contents.go:189`, `internal/eventlog/prdomain/writes_repo.go:496`, `internal/github/rest/service_contents.go:429`.
 - **Fix:** on a step clock, have the creation step past the set-up. At the least, make REST's 501 name the setting as git's message does.
 
 ### 4. Should. A matrix on `runs-on: ${{ matrix.os }}` that is skipped or cancelled before it expands makes its run's jobs unreadable

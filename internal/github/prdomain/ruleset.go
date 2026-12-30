@@ -12,7 +12,7 @@ import (
 )
 
 // What a ruleset says (card 224, docs/rulesets.md), and which of it the twin
-// refuses by name. The events that carry one are in events_ruleset.go, which
+// refuses by name. The events that carry one are in writes_ruleset.go, which
 // branches it matches in ruleset_conditions.go, and what it may say in
 // ruleset_check.go. All of it is believed: nothing about rulesets is captured.
 

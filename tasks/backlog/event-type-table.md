@@ -9,7 +9,7 @@ Whoever adds a write type still decides, each in another file:
 - which the state's feature applies it (`TestEvery...WriteTypeIsHandled`);
 - its `updatedAt` bump rule (`TestEveryWriteTypeHasABumpRule`, in `orgdb` and `prdb`), and the agreement suite's `bump_test.go`;
 - the rule in each webhook family it causes, when its row says `family`;
-- its line in a domain doc ([pull request events](../../docs/pull-request-writes.md)).
+- its line in a domain doc ([pull request events](../../docs/domain-pull-requests.md)).
 
 Each is a decision someone has to make, and the tests that fail on a missing one are the point. The first three are code in the feature's own files (card 160), so a column could only say that the decision was made:
 

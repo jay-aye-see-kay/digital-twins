@@ -132,7 +132,7 @@ The causes are `release_reaction_added{repo, release, content}` and `release_rea
 
 ## Causes
 
-All of them are in `prdomain` ([events_release.go](../internal/github/prdomain/writes_release.go)), as they need the git store. The actor needs push access (D: "Users with push access to the repository can create a release", and the same of an edit and a deletion), an App `contents` at write through its installation, a job's token `contents: write`. An archived repository refuses each.
+All of them are in `prdomain` ([writes_release.go](../internal/github/prdomain/writes_release.go)), as they need the git store. The actor needs push access (D: "Users with push access to the repository can create a release", and the same of an edit and a deletion), an App `contents` at write through its installation, a job's token `contents: write`. An archived repository refuses each.
 
 | Write | Says | Notes |
 | --- | --- | --- |

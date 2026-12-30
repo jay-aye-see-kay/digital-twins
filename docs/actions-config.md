@@ -6,7 +6,7 @@ It is beside [GitHub Actions](actions.md), which has runs, jobs and workflow fil
 
 ## Variables
 
-Built: the 15 operations of a repository's and an organisation's configuration variables, over REST in both versions ([`service_actions_variables.go`](../internal/github/rest/service_actions_variables.go), [`events_actions_variable.go`](../internal/github/orgdomain/writes_actions_variable.go), [`actions_values.go`](../internal/github/orgdb/actions_values.go)). An environment's wait for environments.
+Built: the 15 operations of a repository's and an organisation's configuration variables, over REST in both versions ([`service_actions_variables.go`](../internal/github/rest/service_actions_variables.go), [`writes_actions_variable.go`](../internal/github/orgdomain/writes_actions_variable.go), [`actions_values.go`](../internal/github/orgdb/actions_values.go)). An environment's wait for environments.
 
 | Rule | How sure |
 | --- | --- |
@@ -69,7 +69,7 @@ A run that [somebody tells](actions.md#causes) with its plan has no use for them
 
 ## Secrets
 
-Built: the 15 operations of a repository's and an organisation's secrets, over REST in both versions ([`service_actions_secrets.go`](../internal/github/rest/service_actions_secrets.go), [`events_actions_secret.go`](../internal/github/orgdomain/writes_actions_secret.go), [`sealedbox`](../internal/github/sealedbox/sealedbox.go)). An environment's wait for environments. Dependabot's, Codespaces' and agents' secrets are other categories, and not built.
+Built: the 15 operations of a repository's and an organisation's secrets, over REST in both versions ([`service_actions_secrets.go`](../internal/github/rest/service_actions_secrets.go), [`writes_actions_secret.go`](../internal/github/orgdomain/writes_actions_secret.go), [`sealedbox`](../internal/github/sealedbox/sealedbox.go)). An environment's wait for environments. Dependabot's, Codespaces' and agents' secrets are other categories, and not built.
 
 They are [variables](#variables) in their names, their upper case, the 48 KB, the visibilities, the Free plan, precedence, who may and what each is answered, with `secrets` and `organization_secrets` for an App (D) and `Secret names …` in the words. What differs:
 
@@ -95,7 +95,7 @@ They are [variables](#variables) in their names, their upper case, the 48 KB, th
 
 ## Whether Actions is on
 
-Built: a repository's switch and its organisation's policy, eight operations over REST in both versions ([`service_actions_enabled.go`](../internal/github/rest/service_actions_enabled.go), [`events_actions_permissions.go`](../internal/github/orgdomain/writes_actions_permissions.go)): `GET` and `PUT` of `/repos/{owner}/{repo}/actions/permissions` and of `/orgs/{org}/actions/permissions`, and the organisation's selected repositories, listed, set, and one enabled or disabled. [The default workflow permissions](actions.md#job-tokens) were built before.
+Built: a repository's switch and its organisation's policy, eight operations over REST in both versions ([`service_actions_enabled.go`](../internal/github/rest/service_actions_enabled.go), [`writes_actions_permissions.go`](../internal/github/orgdomain/writes_actions_permissions.go)): `GET` and `PUT` of `/repos/{owner}/{repo}/actions/permissions` and of `/orgs/{org}/actions/permissions`, and the organisation's selected repositories, listed, set, and one enabled or disabled. [The default workflow permissions](actions.md#job-tokens) were built before.
 
 | Rule | How sure |
 | --- | --- |
@@ -123,7 +123,7 @@ Not built for the same reason, and answered "not implemented" as any operation w
 
 ## Retention
 
-Built: `GET` and `PUT` of `…/actions/permissions/artifact-and-log-retention`, of a repository and of an organisation, in both versions ([`service_actions_settings.go`](../internal/github/rest/service_actions_settings.go), [`events_actions_settings.go`](../internal/github/orgdomain/writes_actions_settings.go)).
+Built: `GET` and `PUT` of `…/actions/permissions/artifact-and-log-retention`, of a repository and of an organisation, in both versions ([`service_actions_settings.go`](../internal/github/rest/service_actions_settings.go), [`writes_actions_settings.go`](../internal/github/orgdomain/writes_actions_settings.go)).
 
 | Rule | How sure |
 | --- | --- |

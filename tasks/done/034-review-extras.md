@@ -30,7 +30,7 @@ Events (`review_started`/pending, `review_submitted` for a pending one, `review_
 
 ## Outcome
 
-`review-extras` went from 80.9% to 98.1%, with nothing unexplained (3056 diverged values to 304). The total went from 91.8% to 93.0%, measured on main with 035 in it. The lab tells the capture as it happened: bravo's pending review is started at 04:08:49 and submitted at 04:09:11, admin's file-level comment is posted, and admin's pending review is started and deleted. The stand-in from 029 is gone. What GitHub showed is in [domain-pull-requests](../../docs/domain-pull-requests.md#pending-reviews-file-level-comments-and-dismissals), and the events are in [pull-request-events](../../docs/pull-request-writes.md).
+`review-extras` went from 80.9% to 98.1%, with nothing unexplained (3056 diverged values to 304). The total went from 91.8% to 93.0%, measured on main with 035 in it. The lab tells the capture as it happened: bravo's pending review is started at 04:08:49 and submitted at 04:09:11, admin's file-level comment is posted, and admin's pending review is started and deleted. The stand-in from 029 is gone. What GitHub showed is in [domain-pull-requests](../../docs/domain-pull-requests.md#pending-reviews-file-level-comments-and-dismissals), and the events are in [pull-request-events](../../docs/domain-pull-requests.md).
 
 Built:
 

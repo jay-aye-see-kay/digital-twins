@@ -285,7 +285,7 @@ func refUpdateCause(repo string, u *model.RefUpdate, at map[string]string, seen 
 }
 
 // commandAll is command for several causes, written all or none
-// (Writer.AppendAll), a refusal answered by the refused cause's refusals.
+// (Writer.WriteAll), a refusal answered by the refused cause's refusals.
 func (r *Resolver) commandAll(ctx context.Context, field string, ps []write.Payload, rfs []refusals) error {
 	_, err := r.commandAllWrites(ctx, field, ps, rfs)
 	return err
@@ -305,7 +305,7 @@ func (r *Resolver) commandAllWrites(ctx context.Context, field string, ps []writ
 }
 
 // refused is the mutation field's answer to err, the check's refusal of a write of a
-// batch (commandAllEvents', or a shared command's).
+// batch (commandAllWrites', or a shared command's).
 func (rf refusals) refused(field string, err error) error {
 	if answer := rf.answerTo(err, orgdomain.RefusalOf(err)); answer != nil {
 		return answer()
@@ -314,8 +314,8 @@ func (rf refusals) refused(field string, err error) error {
 }
 
 // writeAll is the one write function for the mutation field, all or none
-// (Writer.AppendAll): commandAllEvents', and a shared command's
-// (pullwrite.AppendAll says what failed and err are).
+// (Writer.WriteAll): commandAllWrites', and a shared command's
+// (pullwrite.WriteAll says what failed and err are).
 func (r *Resolver) writeAll(ctx context.Context, field string) pullwrite.WriteAll {
 	return func(ps ...write.Payload) ([]write.Write, int, error) {
 		if r.writer == nil {
@@ -329,9 +329,9 @@ func (r *Resolver) writeAll(ctx context.Context, field string) pullwrite.WriteAl
 		case err == nil:
 			return writes, -1, nil
 		case errors.Is(err, orgdomain.ErrAppPermission):
-			return nil, -1, integrationForbidden() // as commandEvent
+			return nil, -1, integrationForbidden() // as commandWrite
 		case errors.Is(err, prdomain.ErrOwnersUnmodelled):
-			return nil, -1, notImplementedArg(field + ": " + prdomain.OwnersCase(err)) // as commandEvent
+			return nil, -1, notImplementedArg(field + ": " + prdomain.OwnersCase(err)) // as commandWrite
 		case errors.Is(err, prdomain.ErrQueueUnmodelled):
 			return nil, -1, notImplementedArg(field + ": " + prdomain.QueueCase(err))
 		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):

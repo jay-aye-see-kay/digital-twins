@@ -37,7 +37,7 @@ Depends on: none.
 
 Done when: a table test of the function has needs, `when`, `continue_on_error`, a skipped chain and a mixed failure; the suite stays in progress between two jobs; a run told job by job and one left to the twin give the same state; a saved log loads to the same bytes; the merge gate and the rollup agree with it.
 
-Files: `prdomain` (`events_actions.go`, new files, `Follow`), `prdb` (`apply_actions.go`, `read_actions.go`), `story`, `world`, `internal/scope`, `domain-checks.md`, `checks.md`.
+Files: `prdomain` (`writes_actions.go`, new files, `Follow`), `prdb` (`apply_actions.go`, `read_actions.go`), `story`, `world`, `internal/scope`, `domain-checks.md`, `checks.md`.
 
 ### 2. A run, a job and a workflow over REST
 

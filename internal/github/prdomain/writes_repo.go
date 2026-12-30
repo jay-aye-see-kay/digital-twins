@@ -305,7 +305,7 @@ type CommitsPushed struct {
 	From    string         `json:"from,omitempty"`
 	Force   bool           `json:"force,omitempty"`
 	Commits []PushedCommit `json:"commits"`
-	// SHA and Objects are the verbatim form, a git push's (events_push.go):
+	// SHA and Objects are the verbatim form, a git push's (writes_push.go):
 	// the branch moves to SHA, made from the objects the client sent.
 	SHA     string         `json:"sha,omitempty"`
 	Objects []PushedObject `json:"objects,omitempty"`
@@ -376,7 +376,7 @@ func (p CommitsPushed) Valid() error {
 }
 
 // Lands is the commit that the push puts on its branch, and those that the twin makes for it,
-// none for a push that brings its own (events_push.go), whose objects are then in store. The
+// none for a push that brings its own (writes_push.go), whose objects are then in store. The
 // error is why git wouldn't.
 func (p CommitsPushed) Lands(store *gitmodel.Store, by gitmodel.Identity, at time.Time) (tip string, made []*gitmodel.Commit, err error) {
 	if p.SHA != "" {

@@ -636,7 +636,7 @@ sequenceDiagram
 ```
 
 - **A configuration** is `github`, `gitlab` or `circleci` with claims: for GitHub the `repository`, the workflow's file name and perhaps an `environment`, and what it permits [A]. Up to 10 a package [D4], though the API's description still says one, with a 409 for a second (Q12).
-- **It expires** if nothing is published through it for 2 days after it was made [D4], which is a [deadline](writes.md#a-deadline).
+- **It expires** if nothing is published through it for 2 days after it was made [D4], which is a [deadline](state.md#deadlines).
 - **The audience** is `npm:registry.npmjs.org` [A]. npm's client asks GitHub for one named after the registry it talks to [C], so the twin takes its own host's name too (twin).
 - **From a self-hosted runner** it is refused [D4], which GitHub's token says in `runner_environment` (remembered).
 - **What isn't told apart**: npm answers 401 or 404 for the exchange [A], and its client drops the reason and goes on with no token [C]. The twin's log says why (twin).
@@ -726,7 +726,7 @@ Built: `internal/npmdoc`, which both twins may import, and which a lint rule let
 | `internal/github/pkgdomain/pkgnpm/pkgnpm.go` | The builder of tarballs and manifests | `Publish`, which makes GitHub's event |
 | `internal/github/registry/npm/npmtest/npmtest.go` | All of it | Nothing |
 
-- **Not moved**: `registry/npm/npm.go`, `installs.go`, `publishes.go`, `events_npm.go`, `pkgdomain/apply_npm.go`, `access.go` and `tickets.go`. They are GitHub's scopes, tokens, words and [redirect](packages.md#where-blobs-come-from). npm serves a tarball itself (O078).
+- **Not moved**: `registry/npm/npm.go`, `installs.go`, `publishes.go`, `writes_npm.go`, `pkgdomain/apply_npm.go`, `access.go` and `tickets.go`. They are GitHub's scopes, tokens, words and [redirect](packages.md#where-blobs-come-from). npm serves a tarball itself (O078).
 
 ### What a third twin shares
 

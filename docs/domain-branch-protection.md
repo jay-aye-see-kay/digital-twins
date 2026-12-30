@@ -132,7 +132,7 @@ Three events, which are also the three actions of GitHub's `branch_protection_ru
 }
 ```
 
-**Decision: one whole-rule event, keyed by pattern**, not one for each half of a rule ([events_rule.go](../internal/github/prdomain/writes_rule.go), [protection.go](../internal/github/prdomain/protection.go)).
+**Decision: one whole-rule event, keyed by pattern**, not one for each half of a rule ([writes_rule.go](../internal/github/prdomain/writes_rule.go), [protection.go](../internal/github/prdomain/protection.go)).
 
 - _The settings after, not the fields sent._ A partial write (REST's sub-resources, a GraphQL update) is worked out by the command handler from the rule as it stands, under the writer's lock. A diff event would need three states per field (absent, null, value) in every write, and a reader would have to replay a rule to know it. The change itself is the two rules' difference, which is what a webhook's `changes` needs.
 - _Stories._ `story.RepoRef`'s `Protect(pattern, rule)` sets the whole rule and `Unprotect` deletes it. `RequireReviews` and `RequireChecks` change one half and keep the other: one write, `_created` or `_edited`, or `_deleted` when nothing is left on.

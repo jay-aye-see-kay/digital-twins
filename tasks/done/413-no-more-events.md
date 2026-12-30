@@ -2,7 +2,7 @@
 
 Depends on: 410, 411, 412
 
-Branch: `one-state`. [How to work on it](../../docs/one-state.md#working-on-a-card).
+Branch: `one-state`.
 
 ## Goal
 

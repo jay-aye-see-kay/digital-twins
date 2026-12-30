@@ -402,7 +402,7 @@ Open: [what a capture has to ask](../tasks/backlog/capture-blocked-writes.md).
 
 ### Issue types
 
-An organisation's issue types (`orgdomain.IssueTypeCreated`, `IssueTypeUpdated` and `IssueTypeDeleted`, in `events_issue_type.go`; `orgdb`'s `issue_types`). They belong to the organisation, not to issues: an issue in one of its repositories carries one of its enabled types. A user account has none: GitHub answers `GET /user/issue-types` 403 "Must have admin rights to Repository." (captured), so the user's create, update and delete are `out` ([milestone scopes](milestones-scope.md#milestone-2-issues)).
+An organisation's issue types (`orgdomain.IssueTypeCreated`, `IssueTypeUpdated` and `IssueTypeDeleted`, in `writes_issue_type.go`; `orgdb`'s `issue_types`). They belong to the organisation, not to issues: an issue in one of its repositories carries one of its enabled types. A user account has none: GitHub answers `GET /user/issue-types` 403 "Must have admin rights to Repository." (captured), so the user's create, update and delete are `out` ([milestone scopes](milestones-scope.md#milestone-2-issues)).
 
 | Write | Actor | Refused when |
 | --- | --- | --- |

@@ -8,7 +8,7 @@ A branch can require status checks, and the reads that show it work: `isRequired
 
 ## Context
 
-[Checks domain](../../docs/domain-checks.md#causes): the rule is seeded (story and `/_twin/events`), not written through the API; protection's REST and GraphQL writes are milestone 6 ([scope](../../docs/milestones-scope.md#milestone-5-checks-and-statuses)). It joins `review_rule_set` ([pull request events](../../docs/pull-request-writes.md)) as one branch rule: a `BranchProtectionRule` shows both, and its review fields come from the existing rule. gh's queries are in `cmd/github-twin/gh_test.go` (`pr checks`, `pr status` in `notImplementedCases`); `pr status` also needs the `review-requested:` search qualifier, now declared in `gh_differential_test.go`.
+[Checks domain](../../docs/domain-checks.md#causes): the rule is seeded (story and `/_twin/events`), not written through the API; protection's REST and GraphQL writes are milestone 6 ([scope](../../docs/milestones-scope.md#milestone-5-checks-and-statuses)). It joins `review_rule_set` ([pull request events](../../docs/domain-pull-requests.md)) as one branch rule: a `BranchProtectionRule` shows both, and its review fields come from the existing rule. gh's queries are in `cmd/github-twin/gh_test.go` (`pr checks`, `pr status` in `notImplementedCases`); `pr status` also needs the `review-requested:` search qualifier, now declared in `gh_differential_test.go`.
 
 ## In scope
 

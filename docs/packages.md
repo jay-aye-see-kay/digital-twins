@@ -62,7 +62,7 @@ Names are lowercase ([oci]'s grammar, [npm]) and an owner is matched ignoring ca
 
 ### Deleting and restoring
 
-Built (`pkgdomain/events_delete.go`), over [REST](#over-rest) and by events.
+Built (`pkgdomain/writes_delete.go`), over [REST](#over-rest) and by events.
 
 - A package or a version can be deleted, then restored within **30 days** if its name hasn't been taken again [delete]. The 30 days are the clock's, the last second included (believed): after them no read finds it, by the [read clock](state.md#reads-see-only-what-is-visible).
 - **What is deleted is gone** from every list and lookup, `version_count`, the registry's tags and manifests, and the blobs that only it named (believed). It comes back whole: its ID, times, tags, grants and link (believed). Neither moves `updated_at` (believed).
@@ -435,7 +435,7 @@ A bearer token on each request (`_authToken`), no exchange. `npm login --auth-ty
 
 ### npm's model
 
-Built (`pkgdomain/npm.go`, `events_npm.go`, `pkgdb/apply_npm.go`). The grammars and the reading of a manifest are npm's, and are in [`internal/npmdoc`](npm.md#npms-documents); what GitHub refuses of them, and its words, are in `pkgdomain`.
+Built (`pkgdomain/npm.go`, `writes_npm.go`, `pkgdb/apply_npm.go`). The grammars and the reading of a manifest are npm's, and are in [`internal/npmdoc`](npm.md#npms-documents); what GitHub refuses of them, and its words, are in `pkgdomain`.
 
 | Rule | Evidence |
 | --- | --- |

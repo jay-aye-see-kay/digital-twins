@@ -2,7 +2,7 @@
 
 > How the twin models GitHub Actions, accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md). Built: [runs with their plan and jobs, over REST and in webhooks, cancelling, re-running and deleting them, turning a workflow off, concurrency groups, the token of a job, its logs and its artifacts, the runs that a push, a pull request and a merge group start from a repository's workflow files, and those that somebody dispatches](#what-is-built). The rest is the design. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
 
-It extends [checks](domain-checks.md), where a workflow run is already a check suite of the built-in App's and a job a check run, and uses the engine's [follow-ups and deadlines](writes.md#a-write-the-twin-makes). The cards are [Actions cards](../tasks/backlog/actions-cards.md).
+It extends [checks](domain-checks.md), where a workflow run is already a check suite of the built-in App's and a job a check run, and uses the engine's [follow-ups and deadlines](state.md#what-a-write-brings-on). The cards are [Actions cards](../tasks/backlog/actions-cards.md).
 
 [How sure each rule is](labels.md) is a label beside it. What was observed is of [public repositories](public-ci.md#actions) on 2026-12-26, and a page was read [then or since](#sources).
 
@@ -14,7 +14,7 @@ It extends [checks](domain-checks.md), where a workflow run is already a check s
 
 **Somebody asks for one** by [a dispatch](#dispatches), of one workflow with its inputs or of an event of their own: a person, an App, or a job with its token.
 
-A run started so, or told by a story, with its plan, which has [any condition a job can have](#conditions-a-plan-has-no-word-for); its jobs queued and skipped by the twin; the state of the run and its suite. In [`actions_plan.go`](../internal/github/prdomain/actions_plan.go) are the rules of [derived state](#derived-state), as pure functions: to correct one, change it there. The [event and what it refuses](checks.md#github-actions) are in `events_actions.go` beside it.
+A run started so, or told by a story, with its plan, which has [any condition a job can have](#conditions-a-plan-has-no-word-for); its jobs queued and skipped by the twin; the state of the run and its suite. In [`actions_plan.go`](../internal/github/prdomain/actions_plan.go) are the rules of [derived state](#derived-state), as pure functions: to correct one, change it there. The [event and what it refuses](checks.md#github-actions) are in `writes_actions.go` beside it.
 
 Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by its ID. The same bodies are sent by [webhooks](#webhooks) as a run and its jobs go on.
 
@@ -57,7 +57,7 @@ Each was accepted as recommended on 2026-12-26.
 - _Rejected_: a `workflow_run_completed` event, which states an effect. Keeping `check_suite_created`, whose actor is the bot, so nothing says who triggered the run, which both webhooks need.
 - _Cost_: stories and the base world that tell Actions runs are rewritten, and IDs after them move.
 
-**3. A job stays a check run, and the twin queues it.** `check_run_created` and `check_run_updated` by `github-actions[bot]` remain a job's only events. The twin makes those that are GitHub's doing (queued, skipped, cancelled) as follow-ups, as [auto-merge](writes.md#a-write-the-twin-makes) makes a merge. A runner reports the rest.
+**3. A job stays a check run, and the twin queues it.** `check_run_created` and `check_run_updated` by `github-actions[bot]` remain a job's only events. The twin makes those that are GitHub's doing (queued, skipped, cancelled) as follow-ups, as [auto-merge](state.md#what-a-write-brings-on) makes a merge. A runner reports the rest.
 
 - _Why_: a job and its check run have one ID (D, the job's example), and annotations, the rollup, required checks and the merge queue work on it already. Actions is an App that writes checks, so its service half is an actor like any other.
 - _Rejected_: a second family of job events, which would repeat every rule of a check run. Jobs made silently in the run's tick: their IDs would be [children of a sequence](writes.md#identifiers), far above other Apps' runs, and lists ordered by ID would be wrong.
@@ -159,13 +159,13 @@ flowchart LR
 - **`concurrency`**, in the request beside `jobs` and in a job, is the [group](#concurrency) that the run or the job waits for: `{"group": "ci-main", "cancel_in_progress": true}`, or with `"queue": "max"`. `max_parallel` is the same for each job of a matrix.
 - **`branch`** is a branch or tag of the repository, or the head of a pull request to it. It is the suite's `head_branch` over REST, a tag's name too (believed: the description only calls it a nullable string, and no run of a tag was looked at). GraphQL's `CheckSuite.branch` is a `Ref` that its schema calls "the name of the branch for this check suite" (D), so for a tag, which is no branch, the twin answers null (believed).
 - **The run number is derived**, one more than the workflow's last (P: it begins at 1). An event may give a higher one, to replay a recording (`run_number`).
-- **A told job** is refused unless it is the very one the twin makes, which [is that event](writes.md#a-write-the-twin-makes). `check_run_created` has the job's place in the plan, from 1 (`job`): a job isn't known by its name, which two can share (O, A10).
+- **A told job** is refused unless it is the very one the twin makes, which [is that event](state.md#what-a-write-brings-on). `check_run_created` has the job's place in the plan, from 1 (`job`): a job isn't known by its name, which two can share (O, A10).
 - **A run told** that the twin [has started already](#the-switch) is refused.
 - **No API makes a run** but [a dispatch](#dispatches) and a re-run (D), and none reports a job. A [job's token](#job-tokens) can't do that either.
 
 ### Derived state
 
-**Jobs**, after every event of a run: a job whose needs have all completed is made then, queued if its `when` or [`if`](#conditions-a-plan-has-no-word-for) holds, else skipped, and what needs it is asked in turn. Before that it doesn't exist (O: made in the second its last need completed, or the next). Several at once are made in the plan's order (twin), in the second of what brought them on; the first ones can come later than their event, by [`workflow_run_delay`](consistency.md#workflow-runs). They come before [a merge](writes.md#a-write-the-twin-makes) the same event allows (twin).
+**Jobs**, after every event of a run: a job whose needs have all completed is made then, queued if its `when` or [`if`](#conditions-a-plan-has-no-word-for) holds, else skipped, and what needs it is asked in turn. Before that it doesn't exist (O: made in the second its last need completed, or the next). Several at once are made in the plan's order (twin), in the second of what brought them on; the first ones can come later than their event, by [`workflow_run_delay`](consistency.md#workflow-runs). They come before [a merge](state.md#what-a-write-brings-on) the same event allows (twin).
 
 | `when` | The job runs if |
 | --- | --- |
@@ -249,7 +249,7 @@ Built: [`actions_plan.go`](../internal/github/prdomain/actions_plan.go) says whi
 
 ### What the clock does
 
-Each is a [deadline](writes.md#a-deadline): an event of the twin's at its own second, however far the clock was moved, and moving on can bring on the next. A report in the same second [is in time](writes.md#a-deadline) if it says so; one that comes later is refused, as for any finished job.
+Each is a [deadline](state.md#deadlines): an event of the twin's at its own second, however far the clock was moved, and moving on can bring on the next. A report in the same second [is in time](state.md#deadlines) if it says so; one that comes later is refused, as for any finished job.
 
 | Nobody reports on | GitHub ends it | How sure |
 | --- | --- | --- |
@@ -275,7 +275,7 @@ Built. For who can write (P for a deletion, believed for the switch, whose page 
 
 - **Can be deleted** once it is over, or more than two weeks old (P). Another is refused by name (A11). One that wasn't over has no more jobs, and the clock leaves it alone.
 - **Its artifacts go with it** (P), those of every attempt.
-- **Its jobs go with it**, their check runs and annotations, and its check suite (believed, A11): each is a 404, `node(id:)` finds none, and no list or count has them. So its commit's checks are as if it had never run: a required check it passed is missing again, one it failed no longer holds a merge, which [auto-merge](writes.md#a-write-the-twin-makes) or a [merge queue](merge-queue.md) then acts on.
+- **Its jobs go with it**, their check runs and annotations, and its check suite (believed, A11): each is a 404, `node(id:)` finds none, and no list or count has them. So its commit's checks are as if it had never run: a required check it passed is missing again, one it failed no longer holds a merge, which [auto-merge](state.md#what-a-write-brings-on) or a [merge queue](merge-queue.md) then acts on.
 - **Its workflow stays**, without a run too, and its number isn't given again (believed).
 - **What was sent** of it stands, and can be sent again.
 
@@ -315,7 +315,7 @@ GitHub makes the copies over nine seconds or so, in no order that shows (O). The
 
 **What each attempt has of its own**: whether it was asked to stop, [the time its jobs and it may take](#what-the-clock-does), 35 days from its own request (believed), its `updated_at` and its jobs. The first attempt reads as it did once there is a second (O).
 
-**Checks read the latest attempt.** A check run of an earlier one is in no rollup, meets no required check and isn't in `filter=latest`, from the request on, though the job that replaces it is still to come (believed). So a required check waits again if its job is run again, with [auto-merge](writes.md#a-write-the-twin-makes) and a [merge queue](merge-queue.md#required-checks-on-a-group), and one whose job is copied holds what it held (believed). The suite reads its latest attempt (O).
+**Checks read the latest attempt.** A check run of an earlier one is in no rollup, meets no required check and isn't in `filter=latest`, from the request on, though the job that replaces it is still to come (believed). So a required check waits again if its job is run again, with [auto-merge](state.md#what-a-write-brings-on) and a [merge queue](merge-queue.md#required-checks-on-a-group), and one whose job is copied holds what it held (believed). The suite reads its latest attempt (O).
 
 **Of a workflow's runs on a commit, only the newest counts for a required check**, a pull request's or a merge group's: "required status checks only evaluate the latest check suite for each workflow", and a check run of an older one "doesn't count toward the requirement" (P). So an older run's success doesn't let a pull request merge while the newest is run again, whose check is then expected, and an older failure doesn't hold it. That is what is in the suite, a job's own check run and [one that a job made with its token](#job-tokens) alike: the page says it of the second ("Check runs created with GITHUB_TOKEN stay "Expected"") and of both. A **status** isn't part of a suite, and another App's check run is in that App's: either counts, whichever run it was posted from (P). `isRequired` is false where the gate doesn't read a check run (believed). What the page leaves open (A36), all believed:
 
@@ -363,7 +363,7 @@ Built: `workflow_run` and `workflow_job`, for an App with Actions: read, and for
 - **What REST refuses by name is withheld**, that delivery alone: a run whose head repository isn't known, a run whose workflow has [a name the twin can't tell](#which-workflows-there-are) or a state it doesn't know.
 - **`sender`** is who triggered the attempt, for a job's too (believed, A7; the page says only "a GitHub user"). The [`check_run`](webhooks.md#events) of the same job is still sent by `github-actions[bot]`.
 - **Private repositories** (twin, A24). An App is told of the head repository and the pull requests its installation can read. An own webhook's payload is read as an owner, who may read more than whoever receives it: of a private repository it names only its own, and for an organisation's webhook the organisation's others. A pull request into another private repository is left out of `pull_requests`, and a run from another private repository is withheld. Its jobs, which name no other repository, are sent.
-- **Order** (twin, A23), within one event: `workflow_job`, `check_run`, `check_suite`, `workflow_run`, so a run is over after its jobs. A job's `completed` comes before the `queued` of those that needed it, and all of them before [a merge](writes.md#a-write-the-twin-makes) they allow. All are due in the second of their cause; `webhook_delay` and [fault rules](webhooks.md#faults-and-disorder) change that.
+- **Order** (twin, A23), within one event: `workflow_job`, `check_run`, `check_suite`, `workflow_run`, so a run is over after its jobs. A job's `completed` comes before the `queued` of those that needed it, and all of them before [a merge](state.md#what-a-write-brings-on) they allow. All are due in the second of their cause; `webhook_delay` and [fault rules](webhooks.md#faults-and-disorder) change that.
 
 ## Reading it
 
@@ -530,7 +530,7 @@ sequenceDiagram
 
 ### Artifacts
 
-Built: the five operations, over REST in both versions ([`service_actions_artifacts.go`](../internal/github/rest/service_actions_artifacts.go), [`events_actions_artifact.go`](../internal/github/prdomain/writes_actions_artifact.go)). GraphQL has none (D). An artifact is one archive with a name, that a job uploads as it runs: a test report, a build.
+Built: the five operations, over REST in both versions ([`service_actions_artifacts.go`](../internal/github/rest/service_actions_artifacts.go), [`writes_actions_artifact.go`](../internal/github/prdomain/writes_actions_artifact.go)). GraphQL has none (D). An artifact is one archive with a name, that a job uploads as it runs: a test report, a build.
 
 **A harness gives one in one call** (twin). GitHub's runners upload to a service of its own, which no page describes, so `actions/upload-artifact` itself doesn't run against the twin.
 
@@ -566,7 +566,7 @@ With `retention_days` in each. A story has `.Artifacts(…)`. **A job's runner i
 
 ### Job tokens
 
-Built. "At the start of each workflow job, GitHub automatically creates a unique `GITHUB_TOKEN`" (P), an installation token of the Actions App. In code: [`events_job_token.go`](../internal/github/prdomain/writes_job_token.go) gives one and ends it, [`job_token.go`](../internal/github/orgdomain/job_token.go) has what it may do and holds every domain's events to it.
+Built. "At the start of each workflow job, GitHub automatically creates a unique `GITHUB_TOKEN`" (P), an installation token of the Actions App. In code: [`writes_job_token.go`](../internal/github/prdomain/writes_job_token.go) gives one and ends it, [`job_token.go`](../internal/github/orgdomain/job_token.go) has what it may do and holds every domain's events to it.
 
 ```mermaid
 sequenceDiagram
@@ -910,7 +910,7 @@ Two jobs of one name are planned, and [refused](#refusals) when the run is reque
 
 ## What a workflow file starts
 
-Built for `push`, `pull_request` and `merge_group`, by the rules here, for [dispatches](#dispatches), and for [the other events](#other-events) ([`run_starts.go`](../internal/github/prdb/run_starts.go), [`run_triggers.go`](../internal/github/prdb/run_triggers.go)). After each write the twin asks the rows what it did to refs, pull requests and merge queues, whatever write it was: a git push, a merge, a file written over the API, auto-merge or a queue's landing. Each trigger that comes of it looks at the workflow files of its commit, and each file that listens is a run: the same `workflow_run_requested`, [made by the twin](writes.md#a-write-the-twin-makes) right after the event, at its time.
+Built for `push`, `pull_request` and `merge_group`, by the rules here, for [dispatches](#dispatches), and for [the other events](#other-events) ([`run_starts.go`](../internal/github/prdb/run_starts.go), [`run_triggers.go`](../internal/github/prdb/run_triggers.go)). After each write the twin asks the rows what it did to refs, pull requests and merge queues, whatever write it was: a git push, a merge, a file written over the API, auto-merge or a queue's landing. Each trigger that comes of it looks at the workflow files of its commit, and each file that listens is a run: the same `workflow_run_requested`, [made by the twin](state.md#what-a-write-brings-on) right after the event, at its time.
 
 | Trigger | The run's commit and branch | The file is read from (P) | Its actor |
 | --- | --- | --- | --- |
@@ -920,7 +920,7 @@ Built for `push`, `pull_request` and `merge_group`, by the rules here, for [disp
 
 "GitHub searches the `.github/workflows` directory … for workflow files that are present in the associated commit SHA or Git ref of the event", and "will use the version of the workflow that is present" there (P).
 
-- **Order** (twin): pushes, by the ref's name and a queue's own after, then pull requests by number, then merge groups; the workflows of each in the order of their paths. All of an event's runs are requested before the first job is queued, and before [a merge or a deletion](writes.md#a-write-the-twin-makes) the event also brings on.
+- **Order** (twin): pushes, by the ref's name and a queue's own after, then pull requests by number, then merge groups; the workflows of each in the order of their paths. All of an event's runs are requested before the first job is queued, and before [a merge or a deletion](state.md#what-a-write-brings-on) the event also brings on.
 - **The title** is the `run-name`, else the pull request's title, or the commit message's first line (P for the two; believed that it is the first line, and for a merge group). `name` stays the workflow's (A32), and the run number one more than its last.
 - **One push, several runs**: each ref, and each pull request whose head it moves, has its own. A workflow on `push` and `pull_request` runs twice (P, "multiple workflow runs will be triggered").
 - **A repository made from a template** pushes its default branch (P). One made with a first commit has no workflow file.
@@ -1054,7 +1054,7 @@ curl -X PUT localhost:8080/__control/actions -d '{"repo": "acme/api", "start_run
 
 ### Dispatches
 
-Built, over REST in both versions ([`run_dispatch.go`](../internal/github/prdb/run_dispatch.go)). The request makes one write, and the run is [the next](writes.md#a-write-the-twin-makes), by whoever asked, in the same second.
+Built, over REST in both versions ([`run_dispatch.go`](../internal/github/prdb/run_dispatch.go)). The request makes one write, and the run is [the next](state.md#what-a-write-brings-on), by whoever asked, in the same second.
 
 |  | `POST …/actions/workflows/{id or file}/dispatches` | `POST …/dispatches` |
 | --- | --- | --- |
