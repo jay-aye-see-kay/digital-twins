@@ -15,9 +15,9 @@ func (s *Shell) Traced(tr *readtrace.Trace, fn func() error) error {
 	}
 	return s.Exclusive(func() error {
 		s.trace.Store(tr)
-		s.proj.Trace(tr)
+		s.state.Trace(tr)
 		defer func() {
-			s.proj.Trace(nil)
+			s.state.Trace(nil)
 			s.trace.Store(nil)
 		}()
 		return fn()

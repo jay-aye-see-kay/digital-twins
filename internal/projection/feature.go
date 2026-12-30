@@ -2,7 +2,6 @@ package projection
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"maps"
@@ -15,8 +14,8 @@ import (
 // module's code, not in an event.
 var ErrWiring = errors.New("projection features")
 
-// Handler applies one event type: Module.Apply for that type.
-type Handler func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
+// Handler applies one event type: Module.Apply for that type, with the context of its Tx.
+type Handler func(ctx context.Context, tx Tx, ev eventlog.Event) error
 
 // Feature is one part of a domain as its module wires it up, declared in the
 // feature's own file beside its apply code (card 160). R is the module's

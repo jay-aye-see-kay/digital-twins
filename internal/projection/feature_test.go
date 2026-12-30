@@ -2,7 +2,6 @@ package projection_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"slices"
 	"strings"
@@ -21,7 +20,7 @@ func wired(name string, types ...eventlog.Type) testFeature {
 		Handlers: map[eventlog.Type]projection.Handler{}, Bumps: map[eventlog.Type]projection.BumpRule{},
 	}
 	for _, typ := range types {
-		f.Handlers[typ] = func(context.Context, *sql.Tx, eventlog.Event) error { return nil }
+		f.Handlers[typ] = func(context.Context, projection.Tx, eventlog.Event) error { return nil }
 		f.Bumps[typ] = projection.BumpRule{Bumps: "nothing"}
 	}
 	return f

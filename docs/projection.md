@@ -2,6 +2,8 @@
 
 > How the SQLite projection works: one event per tick, derived state in systems, the organisation schema, how reads see only what is visible, and where later domains plug in.
 
+**Being replaced** by [one state](one-state.md#the-engine): GitHub's twin is still to be ported from what this describes. How the engine is now, its own code says: `internal/engine` (package comment) and `projection.Module`, with the toy twin of `internal/engine/control` as the example.
+
 ## Shape
 
 ```mermaid

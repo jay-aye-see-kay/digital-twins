@@ -16,8 +16,8 @@ func ConnOf(p *Projection) (conn any, err error) {
 	return conn, err
 }
 
-// DB is a projection's database, for a test to do to it what the twin doesn't.
-func DB(p *Projection) *sql.DB { return p.db }
+// Database is a projection's, for a test to do to it what the twin doesn't.
+func Database(p *Projection) *sql.DB { return p.db }
 
 // Beneath runs a statement on the driver's connection, where nothing of this
 // package sees it.

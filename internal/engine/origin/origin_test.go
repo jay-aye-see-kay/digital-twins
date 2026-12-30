@@ -2,14 +2,12 @@ package origin_test
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 )
 
@@ -68,17 +66,14 @@ func TestRunDecidesHoldingTheTwinAndAnswersWithout(t *testing.T) {
 	for want, decide := range map[string]origin.Decide{
 		"twin error: trouble":                       func(*http.Request) (origin.Answer, error) { return nil, errTrouble },
 		"twin error: " + origin.ErrNoAnswer.Error(): func(*http.Request) (origin.Answer, error) { return nil, nil }, //nolint:nilnil // the mistake being tested
-		"twin broken: " + engine.ErrBroken.Error() + ": trouble": func(*http.Request) (origin.Answer, error) {
-			return nil, fmt.Errorf("%w: %w", engine.ErrBroken, errTrouble)
-		},
 	} {
 		if got := ask(t, run(decide), http.MethodGet, ""); got.Code != http.StatusInternalServerError || got.Body.String() != want {
 			t.Errorf("%d %s, want %s", got.Code, got.Body, want)
 		}
 	}
-	tw.broken = engine.ErrBroken
-	if got := ask(t, run(nil), http.MethodGet, ""); !strings.HasPrefix(got.Body.String(), "twin broken: ") {
-		t.Errorf("a broken twin says %s", got.Body)
+	tw.broken = errTrouble
+	if got := ask(t, run(nil), http.MethodGet, ""); got.Body.String() != "twin error: trouble" {
+		t.Errorf("a twin that can't be held says %s", got.Body)
 	}
 }
 

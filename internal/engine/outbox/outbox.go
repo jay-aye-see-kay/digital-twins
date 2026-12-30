@@ -1,14 +1,14 @@
-// Package outbox is the calls a twin owes others because of its events: a webhook
+// Package outbox is the calls a twin owes others because of what is written: a webhook
 // delivered to a consumer, or a request to another service's API. What owes one,
-// where it goes and its bytes are the twin's (Rules). That it is derived in the
-// tick of its cause and frozen, sent once and one at a time with the twin
-// unlocked, recorded as an event, replayed without calling anyone, made to go
+// where it goes and its bytes are the twin's (Rules). That it is worked out in the
+// transaction of its cause and frozen, sent once and one at a time with the twin
+// unlocked, recorded as a write, made to go
 // wrong on request, and driven and waited for under /_twin/webhooks, is here.
 // GitHub's use of it is internal/webhook, whose document is this one's too
 // (docs/webhooks.md).
 //
-// An Outbox is an observer of the log, to subscribe after the projection
-// (engine.Config.Around). Like the projection, it belongs to the twin's single
+// The engine tells it of every write (Outbox.Around). It is kept in memory, and learns of a
+// transaction's calls as that commits. Like the state, it belongs to the twin's single
 // writer. It starts no goroutine: on a wall clock the twin's caller runs one,
 // KeepDelivering.
 package outbox
@@ -23,14 +23,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 var (
-	// ErrRule means a rule of the twin's owes what can't be. It breaks the twin, as a
-	// failed tick does.
+	// ErrRule means a rule of the twin's owes what can't be, which is a fault.
 	ErrRule = errors.New("webhook rule")
 	// ErrAttempt means an attempt is recorded at a call that there isn't, or
-	// that wasn't to be sent. It fails the load of a log that has one.
+	// that wasn't to be sent.
 	ErrAttempt = errors.New("attempt at a webhook delivery")
 	// ErrConfig means a Config is missing something.
 	ErrConfig = errors.New("invalid outbox config")
@@ -38,25 +38,28 @@ var (
 
 // Rules are the twin's half of its outbox. Both are asked holding the twin.
 type Rules interface {
-	// Owes are the calls an event causes, in the order to send them, whole but
-	// for what the outbox says of a Call. It is asked of every event, as the log is
-	// loaded too, once the projection has applied it, and must be a function of the
-	// log: no clock, no random source. An attempt is an event as any other, so what
-	// a failure leads to, if anything, is owed here. It reads the projection inside
-	// Projection.Pinned: another read would release what is due in the middle of a tick.
-	Owes(ev eventlog.Event) ([]Call, error)
-	// Attempt is the event that records what came of the call with the ID, which
+	// Owes says what a write owes. It is asked of every write once that is checked, with
+	// the state as the write finds it, and what it returns is asked once the state is as the
+	// write leaves it, and gives the calls, in the order to send them, whole but
+	// for what the outbox says of a Call: nil for a write that owes none. So a rule reads on
+	// each side what it needs. An error here refuses the write, which is how one that asks
+	// for a call again hears that there is none; one from what it returns is a fault.
+	//
+	// It is asked of a seed's writes too, and must be a function of the state and the
+	// write: no clock, no random source. An attempt is a write as any other, so what
+	// a failure leads to, if anything, is owed here.
+	Owes(ev eventlog.Event) (after func() ([]Call, error), err error)
+	// Attempt is the write that records what came of the call with the ID, which
 	// the harness's actor causes. The outbox knows it again as it comes.
 	Attempt(call int64, o Outcome) Attempt
 }
 
 // Attempt is the payload of the event that a call was attempted, in the twin's
 // own type and words. Only the twin records one, as it happens, and no clock steps
-// for it. The twin's domain checks what the log alone shows of it; that the call
+// for it. Its module checks what the state alone shows of it; that the call
 // is there and was to be sent, the outbox does.
 type Attempt interface {
 	eventlog.SelfRecorded
-	eventlog.Unscheduled
 	eventlog.Unstepped
 	// AttemptOf is the ID of the call.
 	AttemptOf() int64
@@ -69,7 +72,7 @@ type State string
 const (
 	// Owed is to be sent, now or at its due time.
 	Owed State = "owed"
-	// Past was caused by an event of the load, so it isn't owed.
+	// Past was caused by the seed, so it isn't owed.
 	Past State = "past"
 	// Withheld is one the service sends or may send and the twin can't make.
 	Withheld State = "withheld"
@@ -106,7 +109,7 @@ type Call struct {
 	Body        []byte
 	// Make, if not nil, makes the Body, which is nil until then. A call that is owed has it
 	// made at once. One that is past keeps what it is made of, and one that has been sent a
-	// smaller form of it (pack), as few of a long log's are ever looked at: it is made as
+	// smaller form of it (pack), as few of a long seed's are ever looked at: it is made as
 	// somebody lists it (Read) or asks for it (Find), and as it is owed again. It must be a
 	// pure function of what it holds, which nothing may change: it is run without the twin,
 	// and more than once.
@@ -120,7 +123,7 @@ type Call struct {
 	// State is the outbox's.
 	State State
 	// Reason is why the call can't be made, from the rule that owes it: it is then
-	// Withheld, or Past as the log is loaded. For a Blocked one it is the outbox's.
+	// Withheld, or Past as a seed is done. For a Blocked one it is the outbox's.
 	Reason string
 	// Fault is what the harness has go wrong with it, nil for nothing.
 	Fault *Fault
@@ -153,7 +156,7 @@ type Config struct {
 	Allow []Target
 }
 
-// Outbox holds every call the log has caused, and sends them. Its methods that
+// Outbox holds every call that writes have caused, and sends them. Its methods that
 // take the twin (Read, Deliver, KeepDelivering, Wait) are never for inside
 // Exclusive; the others are only for who holds it.
 type Outbox struct {
@@ -178,8 +181,6 @@ type Outbox struct {
 	delivering bool
 }
 
-var _ eventlog.Observer = (*Outbox)(nil)
-
 // New is an empty outbox. Every call is past until Loaded.
 func New(rules Rules, cfg Config) (*Outbox, error) {
 	if cfg.Clock == nil || cfg.Timeout <= 0 {
@@ -192,42 +193,62 @@ func New(rules Rules, cfg Config) (*Outbox, error) {
 	return o, nil
 }
 
-// Loaded says that engine.New has returned, with held: the load of the log is
-// over, and what later events cause is owed.
+// Loaded says that engine.New has returned, with held: the seed is
+// over, and what later writes cause is owed.
 func (o *Outbox) Loaded(held engine.Held) { o.held, o.loading = held, false }
 
-// Observe implements eventlog.Observer.
-func (o *Outbox) Observe(ev eventlog.Event) error {
-	if a, ok := ev.Payload.(Attempt); ok {
-		if err := o.attempted(ev, a.AttemptOf()); err != nil {
+// Around is what the engine tells of every write (engine.Config).
+func (o *Outbox) Around(tx projection.Tx, ev eventlog.Event) (after func() error, err error) {
+	owes, err := o.rules.Owes(ev)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the twin's own rule says what is wrong, and the state which write
+	}
+	attempt, ended := ev.Payload.(Attempt)
+	if owes == nil && !ended {
+		return nil, nil //nolint:nilnil // most writes owe nobody anything
+	}
+	return func() error {
+		if ended {
+			if err := o.attemptable(ev, attempt.AttemptOf()); err != nil {
+				return err
+			}
+			tx.OnCommit(func() { o.attempted(ev, attempt.AttemptOf()) })
+		}
+		if owes == nil {
+			return nil
+		}
+		owed, err := owes()
+		if err != nil {
 			return err
 		}
-	}
-	owed, err := o.rules.Owes(ev)
-	if err != nil {
-		return err //nolint:wrapcheck // the twin's own rule says what failed, and the log which event
-	}
+		made, err := o.numbered(ev, owed)
+		if err != nil {
+			return err
+		}
+		tx.OnCommit(func() { o.calls = append(o.calls, made...) })
+		return nil
+	}, nil
+}
+
+// numbered are the calls that a write owes, in their first state.
+func (o *Outbox) numbered(ev eventlog.Event, owed []Call) ([]Call, error) {
 	var made []Call
 	for i, c := range owed {
 		c.ID, c.Seq = ev.Seq*maxCalls+int64(len(made)+1), ev.Seq
 		more, err := o.put(made, c)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		// The last ID is for the rest, if there are more. How many somebody is owed follows
-		// from what the harness has set up, which mustn't break the twin.
+		// from what the harness has set up, which mustn't be a fault.
 		if left := len(owed) - i; len(more) >= maxCalls || len(more) == maxCalls-1 && left > 1 {
 			rest := Call{ID: c.ID, Seq: c.Seq, URL: c.URL, InsecureSSL: c.InsecureSSL, Due: c.Due, About: c.About}
 			rest.Reason = fmt.Sprintf("%s: this one stands for the last %d of the %d that event %d owes, none of which is sent", PastLimit, left, len(owed), ev.Seq)
-			if made, err = o.put(made, rest); err != nil {
-				return err
-			}
-			break
+			return o.put(made, rest)
 		}
 		made = more
 	}
-	o.calls = append(o.calls, made...)
-	return nil
+	return made, nil
 }
 
 // Calls are all of them, oldest first. Their bodies are the outbox's own: don't
@@ -272,7 +293,7 @@ type Page struct {
 func (o *Outbox) List(q Query) (Page, error) {
 	o.held.Lock()
 	defer o.held.Unlock()
-	if err := o.healthy(); err != nil {
+	if err := o.catchUp(); err != nil {
 		return Page{}, err
 	}
 	var out Page
@@ -338,5 +359,5 @@ func (o *Outbox) find(id int64) *Call {
 	return &o.calls[i]
 }
 
-// healthy is engine.Held.Healthy. The caller holds the twin.
-func (o *Outbox) healthy() error { return o.held.Healthy() } //nolint:wrapcheck // it says what broke
+// catchUp is engine.Held.CatchUp. The caller holds the twin.
+func (o *Outbox) catchUp() error { return o.held.CatchUp() } //nolint:wrapcheck // it says what failed

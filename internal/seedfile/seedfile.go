@@ -35,8 +35,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
 // ErrHeader means a delta's header line can't be understood.
@@ -102,9 +100,6 @@ func Join(name string, seed []byte, open func(extends string) ([]byte, error)) (
 	out := make([]byte, 0, len(base)+len(events)+len(events)/8)
 	n := 0
 	for line := range bytes.Lines(base) {
-		if _, stood := eventlog.Stood(line); stood {
-			continue // where a saved log's clock stood is no event, and the delta goes on from it
-		}
 		out = append(out, line...)
 		if len(bytes.TrimSpace(line)) > 0 {
 			n++

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
 
 const (
@@ -20,7 +20,7 @@ const (
 	acme, web         = "acme", "@acme/web"
 )
 
-func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
+func start() time.Time { return npmtest.Start() }
 
 // step is an event of somebody's.
 type step struct {
@@ -28,18 +28,16 @@ type step struct {
 	p     eventlog.Payload
 }
 
-// tell has a domain follow events, as a log would, and is the last one's refusal.
-func tell(t *testing.T, d *orgdomain.Domain, steps ...step) error {
+// tell has each step be taken, one by one, and is the last one's refusal.
+func tell(t *testing.T, d *npmtest.World, steps ...step) error {
 	t.Helper()
 	for i, s := range steps {
-		ev := eventlog.Event{Seq: int64(i + 1), At: start(), Actor: s.actor, Payload: s.p}
-		if err := d.Check(ev); err != nil {
+		if err := d.Tell(s.actor, s.p); err != nil {
 			if i < len(steps)-1 {
-				t.Fatalf("%s by %s: %v", ev.Type(), s.actor, err)
+				t.Fatalf("%s by %s: %v", s.p.EventType(), s.actor, err)
 			}
 			return err //nolint:wrapcheck // for the test to see
 		}
-		d.Apply(ev)
 	}
 	return nil
 }
@@ -50,12 +48,12 @@ func signUp(name string) step {
 
 // world is acme, with one of each role and the team web, which has olga in it and a
 // package; and empty, which the harness made.
-func world(t *testing.T) *orgdomain.Domain {
+func world(t *testing.T) *npmtest.World {
 	t.Helper()
-	d := orgdomain.New()
-	d.PackageMade(npmdoc.Name{Scope: acme, Name: "web"})
-	d.PackageMade(npmdoc.Name{Scope: acme, Name: "docs"})
-	d.PackageMade(npmdoc.Name{Name: "loose"})
+	d := npmtest.New(t)
+	d.PackageMade(t, 1001, "@acme/web")
+	d.PackageMade(t, 1002, "@acme/docs")
+	d.PackageMade(t, 1003, "loose")
 	if err := tell(
 		t, d, signUp(owner), signUp(admin), signUp(dev), signUp(eve),
 		step{owner, orgdomain.OrgCreated{Name: acme}},

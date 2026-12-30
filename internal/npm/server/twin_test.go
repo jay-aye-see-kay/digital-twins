@@ -51,7 +51,7 @@ func TestDateIsTheClocks(t *testing.T) {
 	t.Parallel()
 	f := at(t)
 	for _, c := range []struct{ method, url string }{
-		{http.MethodGet, f.url + "/_twin/events"},
+		{http.MethodGet, f.url + "/_twin/status"},
 		{http.MethodPost, f.url + "/_twin/clock"},
 		{http.MethodGet, f.url + "/_twin/nothing"},
 		{http.MethodGet, f.url + whoami},
@@ -91,25 +91,6 @@ func TestTheControlPlaneIsOnOneOrigin(t *testing.T) {
 	}
 }
 
-// TestBrokenTwin: once the projection can't follow the log, no request gets an answer from
-// what it held.
-func TestBrokenTwin(t *testing.T) {
-	t.Parallel()
-	f := at(t)
-	if err := f.twin.Close(); err != nil { // the next event finds no database
-		t.Fatal(err)
-	}
-	if got := f.send(http.MethodPost, "/_twin/events", "", `{"actor":"zoe","type":"user_created","payload":{"name":"zoe","email":"z@x.test"}}`); got.status != http.StatusInternalServerError {
-		t.Fatalf("the event: %d %s", got.status, got.raw)
-	}
-	for _, url := range []string{f.url + whoami, f.url + "/", f.url + "/web", f.downloads + "/downloads/point/last-day"} {
-		got := f.via(http.DefaultClient, http.MethodGet, url, "Bearer alice-session", "")
-		if got.status != http.StatusInternalServerError || !strings.HasPrefix(got.raw, `{"error":"twin broken: `) || !strings.Contains(got.raw, `,"message":"twin broken: `) {
-			t.Errorf("%s: %d %s", url, got.status, got.raw)
-		}
-	}
-}
-
 // TestAFailureIsTheTwinsOwn: one while a request is served is in words npm has none of.
 func TestAFailureIsTheTwinsOwn(t *testing.T) {
 	t.Parallel()
@@ -117,8 +98,11 @@ func TestAFailureIsTheTwinsOwn(t *testing.T) {
 	if err := f.twin.Close(); err != nil { // and nothing has told the twin yet
 		t.Fatal(err)
 	}
-	if got := f.send(http.MethodGet, whoami, "Bearer alice-session", ""); got.status != http.StatusInternalServerError || !strings.HasPrefix(got.raw, `{"error":"twin `) {
-		t.Errorf("%d %s", got.status, got.raw)
+	for _, url := range []string{f.url + whoami, f.url + "/", f.url + "/web", f.downloads + "/downloads/point/last-day"} {
+		got := f.via(http.DefaultClient, http.MethodGet, url, "Bearer alice-session", "")
+		if got.status != http.StatusInternalServerError || !strings.HasPrefix(got.raw, `{"error":"twin error: `) || !strings.Contains(got.raw, `,"message":"twin error: `) {
+			t.Errorf("%s: %d %s", url, got.status, got.raw)
+		}
 	}
 }
 

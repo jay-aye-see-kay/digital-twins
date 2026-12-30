@@ -83,19 +83,14 @@ func TestREADME(t *testing.T) {
 func TestAWorldOfYourOwn(t *testing.T) {
 	t.Parallel()
 	steps := doccmds.Read(t, "../../docs/your-own-world.md", "## For the npm twin", "npm-twin")
-	if len(steps) != 2 {
+	if len(steps) != 1 {
 		t.Fatalf("the page starts %d twins", len(steps))
 	}
 	dir := t.TempDir()
-	for i, wanted := range [][]string{
-		{"+ @initech/hello@1.0.0", `{"start":"2026-01-06","end":"2026-01-08","package":"@initech/hello","downloads":[{"downloads":120,"day":"2026-01-06"},`},
-		{`"name":"@initech/hello"`},
-	} {
-		printed := do(t, steps[i], dir, dir)
-		for _, want := range wanted {
-			if !strings.Contains(printed, want) {
-				t.Errorf("step %d: no %s in\n%s", i+1, want, printed)
-			}
+	printed := do(t, steps[0], dir, dir)
+	for _, want := range []string{"+ @initech/hello@1.0.0", `{"start":"2026-01-06","end":"2026-01-08","package":"@initech/hello","downloads":[{"downloads":120,"day":"2026-01-06"},`} {
+		if !strings.Contains(printed, want) {
+			t.Errorf("no %s in\n%s", want, printed)
 		}
 	}
 }

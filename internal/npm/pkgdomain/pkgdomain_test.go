@@ -4,14 +4,15 @@ import (
 	"errors"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 type step struct {
@@ -20,24 +21,17 @@ type step struct {
 }
 
 // world is acme, which pays, with ann who owns it and dev; and eve, who is in nothing.
-func world(t *testing.T, more ...step) *pkgdomain.Domain {
+func world(t *testing.T, more ...step) *npmtest.World {
 	t.Helper()
-	who := orgdomain.New()
-	d := pkgdomain.New(who, pkgdomain.NewTarballs(blob.InlineOnly{}))
+	d := npmtest.New(t)
 	for i, s := range append([]step{
 		{"ann", orgdomain.UserCreated{Name: "ann", Email: "ann@acme.test"}}, {"dev", orgdomain.UserCreated{Name: "dev", Email: "dev@acme.test"}},
 		{"eve", orgdomain.UserCreated{Name: "eve", Email: "eve@acme.test"}}, {"ann", orgdomain.OrgCreated{Name: "acme", Paid: true}},
 		{"ann", orgdomain.OrgMemberSet{Org: "acme", User: "dev", Role: orgdomain.Developer}},
 	}, more...) {
-		ev := eventlog.Event{Seq: int64(i + 1), At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Actor: s.actor, Payload: s.p}
-		var in eventlog.Domain = who
-		if _, ok := s.p.(pkgdomain.VersionPublished); ok {
-			in = d
-		}
-		if err := in.Check(ev); err != nil {
+		if err := d.Tell(s.actor, s.p); err != nil {
 			t.Fatalf("%d: %v", i, err)
 		}
-		in.Apply(ev)
 	}
 	return d
 }
@@ -91,16 +85,12 @@ func TestRefusals(t *testing.T) {
 		"no tarball":                   {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tarball = blob.NewRef([]byte("x")) }), []error{eventlog.ErrInvalid, pkgdomain.ErrTarball}},
 		"no manifest":                  {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Manifest = nil }), []error{eventlog.ErrInvalid, pkgdomain.ErrManifest}},
 	} {
-		err := d.Check(eventlog.Event{Actor: c.by, Payload: c.p})
+		err := d.Judge(c.by, c.p)
 		for _, want := range c.wants {
 			if !errors.Is(err, want) {
 				t.Errorf("%s: %v, want %v", name, err, want)
 			}
 		}
-	}
-	missing := d.Missing(version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tarball = blob.NewRef(large) }))
-	if len(missing) != 1 {
-		t.Errorf("missing: %q", missing)
 	}
 }
 
@@ -113,7 +103,11 @@ func TestSimilar(t *testing.T) {
 		"reactdom": "react-dom", "react.dom": "react-dom", "react_d-om": "react-dom", "react-dom": "", "react-dom2": "", "vuex": "", "@ann/reactdom": "",
 	} {
 		n, ok := npmdoc.ParseName(name)
-		if got := d.Similar(n); !ok || got != want {
+		var got string
+		if err := d.State.Ask(t.Context(), func(db projection.DB) error { got = pkgdomain.Similar(db, n); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if !ok || got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}

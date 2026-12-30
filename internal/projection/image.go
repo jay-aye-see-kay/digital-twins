@@ -2,32 +2,34 @@ package projection
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
-	"strings"
+	"io"
 	"sync"
+	"time"
 )
 
 // ErrImage means an image isn't one of this projection's: it was made by other
 // modules, or isn't what Image returned.
 var ErrImage = errors.New("not an image of this projection")
 
-// Image is a projection's database as it stood, to start another from
-// (FromImage): SQLite's own serialisation, the bytes a backup to a file would
-// hold. It is how a test gets a world that was built once (twin.Config.From)
-// without the ticks that built it. An image is never changed, so any number of
-// projections can be made from one.
+// Image is a whole state as it stood, to start another from (FromImage): the bytes of a
+// SQLite database, whose meta table says of which modules it is, what the last write was,
+// and where the clock stood. An image is never changed, so any number of projections can
+// be made from one.
 type Image struct {
-	db      []byte
-	applied int64
-	schema  string
+	db []byte
 	// reuse is whether the databases made from it are used again (Reusing).
 	reuse bool
 }
 
-// Applied is the sequence number of the last event the image has, 0 for none.
-func (i *Image) Applied() int64 { return i.applied }
+// ImageOf is the image that has these bytes, and Bytes gives them. Whether they are one is
+// FromImage's to say.
+func ImageOf(db []byte) *Image { return &Image{db: db} }
+func (i *Image) Bytes() []byte { return i.db }
 
 // serializer is the part of modernc's connection an image is made and read
 // with.
@@ -69,28 +71,30 @@ func raw(ctx context.Context, db *sql.DB, fn func(serializer) error) error {
 	})
 }
 
-// schemaText is the modules' whole schema, which an image must have been made
+// schemaHash is of the modules' whole schema, which an image must have been made
 // with.
-func (p *Projection) schemaText() string {
-	var text strings.Builder
+func (p *Projection) schemaHash() string {
+	h := sha256.New()
 	for _, m := range p.modules {
-		for _, s := range m.Schema() {
-			text.WriteString(s + ";\n")
+		for _, s := range m.Schema {
+			_, _ = io.WriteString(h, s+";\n")
 		}
 	}
-	return text.String()
+	return hex.EncodeToString(h.Sum(nil))
 }
 
-// Image is the database as it is now: every table, and so the last event
-// applied. The read clock is a temporary table, and not in it. Like every
-// method, it isn't to be called during a tick.
-func (p *Projection) Image(ctx context.Context) (*Image, error) {
-	img := &Image{applied: p.applied, schema: p.schemaText()}
-	var err error
-	if img.db, err = serialise(ctx, p.db); err != nil {
+// Image is the state as it is, for one that goes on from now, the clock's time. It isn't to
+// be called during a write.
+func (p *Projection) Image(ctx context.Context, now time.Time) (*Image, error) {
+	if _, err := p.db.ExecContext(ctx, `UPDATE meta SET last_at = ?`, FormatTime(now)); err != nil {
+		return nil, fmt.Errorf("%w: where the clock stands: %w", ErrDatabase, err)
+	}
+	p.last = now
+	db, err := serialise(ctx, p.db)
+	if err != nil {
 		return nil, err
 	}
-	return img, nil
+	return ImageOf(db), nil
 }
 
 // serialise is the database's bytes.
@@ -106,17 +110,15 @@ func serialise(ctx context.Context, db *sql.DB) ([]byte, error) {
 	return out, err
 }
 
-// FromImage is New with the database an image has in place of an empty one:
-// the projection a rebuild from the image's events would give, without the
-// ticks. The modules must be the image's (ErrImage). Subscribe it to a log that
-// holds exactly the events the image has applied (Image.Applied).
+// FromImage is New with the state that an image has in place of an empty one. The
+// modules must be the image's (ErrImage).
 func FromImage(img *Image, modules ...Module) (*Projection, error) {
 	p, err := unopened(modules)
 	if err != nil {
 		return nil, err
 	}
-	if img == nil || len(img.db) == 0 || img.schema != p.schemaText() {
-		return nil, fmt.Errorf("%w: the modules' schema isn't the image's", ErrImage)
+	if img == nil || len(img.db) == 0 {
+		return nil, fmt.Errorf("%w: it is empty", ErrImage)
 	}
 	open := p.restore
 	if img.reuse {
@@ -126,8 +128,7 @@ func FromImage(img *Image, modules ...Module) (*Projection, error) {
 	if err != nil {
 		return nil, err
 	}
-	p.db, p.reads, p.applied = db, newStmtCache(db, p.slot), img.applied
-	return p, nil
+	return p.opened(db)
 }
 
 // restore opens a database that has what the image has.
@@ -135,19 +136,13 @@ func (p *Projection) restore(ctx context.Context, img *Image) (*sql.DB, error) {
 	db := p.connect()
 	err := raw(ctx, db, func(s serializer) error {
 		if err := s.Deserialize(img.db); err != nil {
-			return fmt.Errorf("%w: deserialise: %w", ErrDatabase, err)
+			return fmt.Errorf("%w: deserialise: %w", ErrImage, err)
 		}
 		return nil
 	})
 	if err == nil {
-		err = readClockTable(ctx, db)
-	}
-	if err == nil {
-		var applied int64
-		if qerr := db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'applied_seq'`).Scan(&applied); qerr != nil {
-			err = fmt.Errorf("%w: applied sequence: %w", ErrImage, qerr)
-		} else if applied != img.applied {
-			err = fmt.Errorf("%w: it holds event %d, and says %d", ErrImage, applied, img.applied)
+		if err = readClockTable(ctx, db); err != nil {
+			err = fmt.Errorf("%w: %w", ErrImage, err) // SQLite looks at the bytes only now
 		}
 	}
 	if err != nil {
@@ -156,19 +151,18 @@ func (p *Projection) restore(ctx context.Context, img *Image) (*sql.DB, error) {
 	return db, nil
 }
 
-// blanks are the images of the empty tables, by the schema's text: one for each
+// blanks are the images of the empty tables, by the schema's hash: one for each
 // set of modules the process has made a projection of, so one in the command.
 var blanks = struct { //nolint:gochecknoglobals // immutable images of what the modules' own text says, made once a process
 	mu sync.Mutex
 	by map[string]*Image
 }{by: map[string]*Image{}}
 
-// empty opens a database with every module's schema and no event, for New and
-// for a rebuild. The first of a process is made table by table, and leaves its
-// image for the ones after: making the tables is most of what a small test's
-// projection, or a short rebuild, costs.
+// empty opens a database with every module's schema and no write, for New. The first of a
+// process is made table by table, and leaves its image for the ones after: making the
+// tables is most of what a small test's projection costs.
 func (p *Projection) empty(ctx context.Context) (*sql.DB, error) {
-	schema := p.schemaText()
+	schema := p.schemaHash()
 	db, blank, err := p.firstEmpty(ctx, schema)
 	if db != nil || err != nil {
 		return db, err
@@ -188,7 +182,7 @@ func (p *Projection) firstEmpty(ctx context.Context, schema string) (*sql.DB, *I
 	if err != nil {
 		return nil, nil, err
 	}
-	blank := &Image{schema: schema}
+	blank := &Image{}
 	if blank.db, err = serialise(ctx, db); err != nil {
 		return nil, nil, errors.Join(err, db.Close())
 	}

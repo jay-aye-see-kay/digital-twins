@@ -12,10 +12,10 @@ import (
 	"modernc.org/sqlite"
 )
 
-// The ticks run their statements through *sql.Tx (ExecContext, QueryContext,
+// Writes run their statements through *sql.Tx (ExecContext, QueryContext,
 // QueryRowContext), and modernc's driver parses and plans each one again on
 // every call, then throws it away. That was about a third of building a twin
-// (card 062): a tick runs the same few hundred statements, written in the
+// (card 062): a write runs the same few hundred statements, written in the
 // code, over and over. The read side prepares once through its own cache
 // (stmts.go); this is the same for everything else, below database/sql, so
 // the modules keep their *sql.Tx.

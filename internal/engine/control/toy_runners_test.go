@@ -1,3 +1,8 @@
+//go:build card397
+
+// Runner rules wait for card 397, which puts them on the one state: nothing here is built
+// until then.
+
 package control_test
 
 import (

@@ -53,12 +53,6 @@ func TestDeltaAndJoinAreInverses(t *testing.T) {
 func TestJoinNumbersOnFromTheBaseAsItIsNow(t *testing.T) {
 	t.Parallel()
 
-	// Where a saved log's clock stood is no event, and what is put behind it goes on from the log.
-	stood := base + `{"seq":0,"at":"2026-01-03T00:00:00Z","actor":"twin","type":"clock_stood","payload":{}}` + "\n"
-	if got, err := seedfile.Join("story.jsonl", []byte(delta), opens(stood)); err != nil || string(got) != whole {
-		t.Errorf("joined to a saved log = %q, %v; want %q", got, err, whole)
-	}
-
 	longer := base + "\n" + `{"seq":3,"at":"2026-01-01T00:00:02Z","type":"x"}`
 	got, err := seedfile.Join("story.jsonl", []byte(delta), opens(longer))
 	want := longer + "\n" + `{"seq":4,"at":"2026-01-02T00:00:00Z","type":"c"}` + "\n" + `{"seq":5,"at":"2026-01-02T00:00:01Z","type":"d"}` + "\n"

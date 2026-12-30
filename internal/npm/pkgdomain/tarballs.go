@@ -19,10 +19,10 @@ import (
 // small file can't keep it busy for ever.
 const maxUnpacked = 4 << 30
 
-// Tarballs are what the log's tarballs have in them. An event names the bytes alone, so
+// Tarballs are what the tarballs of publishes have in them. A publish names the bytes alone, so
 // what follows from them (how many files, their size) is worked out here, once for each
-// digest: before the twin is held, for one that is being published, and as the log is
-// loaded for the rest. It is safe for concurrent use.
+// digest: before the twin is held, for one that is being published, and as a seed is
+// done for the rest. It is safe for concurrent use.
 type Tarballs struct {
 	from blob.Source
 

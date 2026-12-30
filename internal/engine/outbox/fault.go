@@ -7,8 +7,8 @@ import (
 
 // What a harness has go wrong with calls (docs/webhooks.md#faults-and-disorder).
 // The twin says which calls and what (Call.Fault), by rules of its own. All of it
-// is settled in the tick that derives a call, but for whether a reordered one still
-// has another to wait for, so it is a function of the log.
+// is settled in the transaction that owes a call, but for whether a reordered one still
+// has another to wait for.
 
 // Effect is what goes wrong with a call.
 type Effect string

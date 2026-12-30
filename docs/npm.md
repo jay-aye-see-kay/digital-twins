@@ -124,16 +124,16 @@ and a dashboard finds the counts on the other origin, once [the harness has told
 
 `npm install` reads the twin as any registry; a package that nobody published to it isn't there. A `bypass_2fa` of `true` is what lets a job publish [with no code](#who-may-do-what), and a `paid` organisation is what has [restricted packages](#what-a-publish-is-refused-with), which is what npm makes a new scoped package unless it is told `--access=public`.
 
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `-addr` (the registry and `/_twin`, default `127.0.0.1:8084`), `-seed-file`, `-clock`, `-clock-start`, `-clock-step` and `-version`; `-downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are; `-registry-url`, the registry's public origin, where that isn't the one that a request reached (behind a proxy, say): the addresses of tarballs are rooted there; and `-blob-dir`, where the [tarballs of over 64 KiB](packages.md#the-blob-store) are kept, by default a temporary directory that goes with the twin. A saved log names those, so give it the same directory, or move them by `/_twin/blobs`. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock, blobs and what was dropped. Fault rules aren't there yet, and of consistency settings [one](#when-a-day-lands), as an event.
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `-addr` (the registry and `/_twin`, default `127.0.0.1:8084`), `-seed-file`, `-clock`, `-clock-start`, `-clock-step` and `-version`; `-downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are; `-registry-url`, the registry's public origin, where that isn't the one that a request reached (behind a proxy, say): the addresses of tarballs are rooted there; and `-blob-dir`, where the [tarballs of over 64 KiB](packages.md#the-blob-store) are kept, by default a temporary directory that goes with the twin. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock and blobs. Fault rules aren't there yet, and of consistency settings [one](#when-a-day-lands), as an event.
 
 **On a wall clock** a granular token of an old seed [has ended](#tokens): issue one through `/_twin/events`, or use a session.
 
 | Package | Has |
 | --- | --- |
-| `internal/npm/orgdomain`, `orgproj` | Who there is: the events and their rules, and their tables and reads. A later domain is a pair like it, listed in `twin.Domains` and `twin.Modules` |
-| `internal/npm/pkgdomain`, `pkgproj` | Packages: the events of a publish and of what changes later (`changes.go` in each), and their rules, what is in a tarball, and each version as the registry shows it |
-| `internal/npm/countdomain`, `countproj` | Download counts: the events, how a day is shared out, which days there are, and the reads of them |
-| `internal/npm/twin` | The engine with the domains and the readers |
+| `internal/npm/orgdomain`, `orgproj` | Who there is: a module of the [one state](one-state.md) with its tables and its writes, each with its rules (`check`) and what it changes (`apply`), and in `orgproj` the reads. A later domain is a pair like it, listed in `twin.Modules` |
+| `internal/npm/pkgdomain`, `pkgproj` | Packages: a publish and what changes later (`changes.go`), what is in a tarball, and each version as the registry shows it (`manifest.go`); and the reads |
+| `internal/npm/countdomain`, `countproj` | Download counts: the writes, how a day is shared out, which days there are; and the reads |
+| `internal/npm/twin` | The engine with the modules and the readers |
 | `internal/npm/registry` | The registry's API: an operation is served by its ID (`serves`), once its caller is known (`accounts.go`). A publish is `publish.go`, where who may change a package is asked (`enter`) and what a domain refuses is said in one table (`refusal`). `tags.go`, and `deprecate.go` for the packument that is sent back |
 | `internal/npm/downloads` | The downloads API: `period.go` has which days a period is of |
 | `internal/npm/route`, `spec`, `seen` | [The route table](#the-route-table), [the description](#the-description), the evidence |

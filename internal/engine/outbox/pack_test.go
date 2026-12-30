@@ -40,9 +40,10 @@ func TestSentCallsAreSmall(t *testing.T) {
 		if n := int(c.ID - 1); !bytes.Equal(c.Body, body(n)) {
 			t.Fatalf("call %d is sent with %d bytes", c.ID, len(c.Body))
 		}
-		if err := o.attempted(eventlog.Event{Seq: c.ID}, c.ID); err != nil {
+		if err := o.attemptable(eventlog.Event{Seq: c.ID}, c.ID); err != nil {
 			t.Fatal(err)
 		}
+		o.attempted(eventlog.Event{Seq: c.ID}, c.ID)
 	}
 	if settled, due := o.settle(); !settled || due != nil || o.settled != all {
 		t.Errorf("settled %t, due %v, %d walked past", settled, due, o.settled)
@@ -73,9 +74,10 @@ func TestBlockedIsNeverSettled(t *testing.T) {
 	if _, ok := o.take(now); !ok {
 		t.Fatal("what was put back isn't taken")
 	}
-	if err := o.attempted(eventlog.Event{Seq: 2}, 2); err != nil {
+	if err := o.attemptable(eventlog.Event{Seq: 2}, 2); err != nil {
 		t.Fatal(err)
 	}
+	o.attempted(eventlog.Event{Seq: 2}, 2)
 	if settled, due := o.settle(); settled || due != nil {
 		t.Errorf("one blocked: settled %t, due %v", settled, due)
 	}

@@ -56,8 +56,7 @@ func TestKeepDelivering(t *testing.T) {
 	}{
 		"on a step clock": {sender{mode: clock.Step}, false, nil},
 		"on a wall clock": {sender{mode: clock.Wall}, true, nil},
-		"a broken twin":   {sender{mode: clock.Wall, err: engine.ErrBroken}, true, nil},
-		"anything else":   {sender{mode: clock.Wall, err: errSending}, true, errSending},
+		"a failure":       {sender{mode: clock.Wall, err: errSending}, true, errSending},
 	} {
 		failed := make(chan error, 1)
 		command.KeepDelivering(t.Context(), &c.sender, failed)() // which waits for the end

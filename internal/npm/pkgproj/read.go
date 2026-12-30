@@ -1,3 +1,4 @@
+// Package pkgproj is the reads of npm's packages.
 package pkgproj
 
 import (
@@ -13,6 +14,19 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
+
+// What is shown of a version, and of who has a package, is made as it is written.
+type (
+	Piece        = pkgdomain.Piece
+	Person       = pkgdomain.Person
+	Collaborator = pkgdomain.Collaborator
+)
+
+// Maintainers are pkgdomain's.
+func Maintainers(all []Collaborator) []Person { return pkgdomain.Maintainers(all) }
+
+// Inside is pkgdomain's.
+func Inside(text string) (string, error) { return pkgdomain.Inside(text) } //nolint:wrapcheck // its own
 
 // ErrNotFound means there is no such thing, or none that the caller may see.
 var ErrNotFound = errors.New("not found")
@@ -47,24 +61,6 @@ type Version struct {
 
 // Tag is a dist-tag, and the version it is on.
 type Tag struct{ Name, Version string }
-
-// Collaborator is a user with access to a package.
-type Collaborator struct {
-	Person
-
-	Permission orgdomain.Permission // ReadOnly or ReadWrite
-}
-
-// Maintainers are those who may write, as a packument lists them.
-func Maintainers(all []Collaborator) []Person {
-	out := []Person{}
-	for _, c := range all {
-		if c.Permission == orgdomain.ReadWrite {
-			out = append(out, c.Person)
-		}
-	}
-	return out
-}
 
 // Reader reads the projection. Every read is of the state at the clock's now.
 type Reader struct{ p *projection.Projection }
@@ -107,27 +103,13 @@ func (r *Reader) read(ctx context.Context) (querier, error) {
 	return db, nil
 }
 
-// given is who was given what of which package, by name or by a team: a row for each way.
-const given = `(SELECT package_id, user_id, permission FROM package_users
-	UNION ALL SELECT p.id, m.user_id, a.permission FROM team_access a JOIN packages p ON p.name = a.package JOIN team_members m ON m.team_id = a.team_id)`
-
-// most is the greatest of a user's permissions: read-write is after read-only in bytes.
-const most = `MAX(g.permission)`
-
-// peopleOf are those who were given a package, the first to sign up first.
-func peopleOf(ctx context.Context, db querier, id int64) ([]Collaborator, error) {
-	return rowsOf(ctx, db, "a package's people", func(rows *sql.Rows, c *Collaborator) error {
-		return rows.Scan(&c.Name, &c.Email, &c.Permission)
-	}, `SELECT u.name, u.email, `+most+` FROM `+given+` g JOIN users u ON u.id = g.user_id WHERE g.package_id = ? GROUP BY u.id ORDER BY u.id`, id)
-}
-
 // People are those who were given a package, by name or by a team.
 func (r *Reader) People(ctx context.Context, p Package) ([]Collaborator, error) {
 	db, err := r.read(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return peopleOf(ctx, db, p.ID)
+	return pkgdomain.PeopleOf(ctx, db, p.ID) //nolint:wrapcheck // it says what it is
 }
 
 // Package is a package that a user may see, "" being nobody, or ErrNotFound.
@@ -138,7 +120,7 @@ func (r *Reader) Package(ctx context.Context, name, viewer string) (Package, err
 	}
 	var p Package
 	err = db.QueryRowContext(ctx, `SELECT id, name, access, created_at, modified_at, changes, rev, changed FROM packages p WHERE name = ?
-		AND (access = ? OR EXISTS (SELECT 1 FROM `+given+` g JOIN users u ON u.id = g.user_id WHERE g.package_id = p.id AND u.name = ?))`,
+		AND (access = ? OR EXISTS (SELECT 1 FROM `+pkgdomain.Given+` g JOIN users u ON u.id = g.user_id WHERE g.package_id = p.id AND u.name = ?))`,
 		name, string(pkgdomain.Public), viewer).
 		Scan(&p.ID, &p.Name, &p.Access, projection.ScanTime(&p.Created), projection.ScanTime(&p.Modified), &p.Changes, &p.Hash, &p.Changed)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -204,7 +186,7 @@ type Held struct {
 }
 
 // seen is whether a user, a parameter, may see the package p.
-const seen = `(p.access = 'public' OR EXISTS (SELECT 1 FROM ` + given + ` s JOIN users w ON w.id = s.user_id WHERE s.package_id = p.id AND w.name = ?))`
+const seen = `(p.access = 'public' OR EXISTS (SELECT 1 FROM ` + pkgdomain.Given + ` s JOIN users w ON w.id = s.user_id WHERE s.package_id = p.id AND w.name = ?))`
 
 func scanHeld(rows *sql.Rows, h *Held) error { return rows.Scan(&h.Name, &h.Access, &h.Permission) } //nolint:wrapcheck // rowsOf wraps it
 
@@ -215,7 +197,7 @@ func (r *Reader) OfUser(ctx context.Context, user, viewer string) ([]Held, error
 	if err != nil {
 		return nil, err
 	}
-	return rowsOf(ctx, db, "a user's packages", scanHeld, `SELECT p.name, p.access, `+most+` FROM `+given+` g JOIN packages p ON p.id = g.package_id
+	return rowsOf(ctx, db, "a user's packages", scanHeld, `SELECT p.name, p.access, `+pkgdomain.Most+` FROM `+pkgdomain.Given+` g JOIN packages p ON p.id = g.package_id
 		JOIN users u ON u.id = g.user_id WHERE u.name = ? AND `+seen+` GROUP BY p.id ORDER BY p.id`, user, viewer)
 }
 

@@ -55,9 +55,9 @@ func path(name string) string { return "/" + strings.ReplaceAll(name, "/", "%2f"
 // publish sends a version, and is its answer and how many events it made.
 func (f *fixture) publish(token, name, body string) (answer, int64) {
 	f.t.Helper()
-	before := f.twin.Status().Seq
+	before := f.seq()
 	got := f.send(http.MethodPut, path(name), "Bearer "+token, body)
-	return got, f.twin.Status().Seq - before
+	return got, f.seq() - before
 }
 
 // says is an error as npm's registry has it.
@@ -90,7 +90,7 @@ func TestConsumerPublishesToNPMsRegistry(t *testing.T) { //nolint:funlen // one 
 		{"@acme/web", "bob-all", "", []string{"--access=public"}, pkgdomain.Public},
 		{"@paula/web", "paula-ci", "paula-session", nil, pkgdomain.Restricted},
 	} {
-		seq := f.twin.Status().Seq
+		seq := f.seq()
 		ci := npmtest.New(t, f.url, c.token)
 		ci.Write("package.json", `{"name":"`+c.name+`","version":"1.0.0","description":"It works","files":["index.js"],"bin":"index.js"}`)
 		ci.Write("index.js", "#!/usr/bin/env node\n")
@@ -98,7 +98,7 @@ func TestConsumerPublishesToNPMsRegistry(t *testing.T) { //nolint:funlen // one 
 		if out := ci.Must("npm", append([]string{"publish"}, c.args...)...); !strings.Contains(out, "+ "+c.name+"@1.0.0") {
 			t.Errorf("npm publish: %s", out)
 		}
-		events := f.twin.EventsAfter(seq)
+		events := f.writes.After(seq)
 		if len(events) != 1 || events[0].Type() != pkgdomain.TypeVersionPublished || events[0].Actor != strings.TrimSuffix(strings.TrimSuffix(c.token, "-ci"), "-all") {
 			t.Fatalf("%s: %+v", c.name, events)
 		}

@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 )
 
@@ -66,7 +65,7 @@ func TestATokenEnds(t *testing.T) {
 			status int
 			raw    string
 		}{{c.ends.Add(-time.Second), http.StatusOK, user("bob")}, {c.ends, http.StatusUnauthorized, unauthorized}} {
-			if _, _, err := f.twin.SetClock(moment.at); err != nil {
+			if _, err := f.twin.SetClock(moment.at); err != nil {
 				t.Fatal(err)
 			}
 			f.want(c.token+" at "+moment.at.String(), f.send(http.MethodGet, whoami, "Bearer "+c.token, ""), moment.status, moment.raw)
@@ -97,7 +96,7 @@ func TestATokenIsForItsAddresses(t *testing.T) {
 	if got.header.Get("WWW-Authenticate") != "ipaddress" {
 		t.Errorf("a publish from another: %v", got.header)
 	}
-	if _, _, err := f.twin.AdvanceClock(31 * 24 * time.Hour); err != nil {
+	if _, err := f.twin.AdvanceClock(31 * 24 * time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	got = ask("127.0.0.1", "other")
@@ -171,25 +170,5 @@ func TestRefusalsAndTheirOrder(t *testing.T) {
 	}
 	for _, path := range []string{"/", "/-/ping"} {
 		f.want(path, f.send(http.MethodGet, path, "Bearer bob-gone", ""), http.StatusOK, "{}")
-	}
-}
-
-// TestATokenRevokedLater stops as its revocation is due, and one that is scheduled doesn't
-// work before.
-func TestATokenRevokedLater(t *testing.T) {
-	t.Parallel()
-	w := base().At(newYear().Add(2*time.Hour)).Session("bob", "later").At(newYear().Add(3*time.Hour)).Do("bob", orgdomain.TokenRevoked{Token: "later"})
-	clk, err := clock.NewManual(newYear().Add(time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := serve(t, w, clk)
-	for i, status := range []int{http.StatusUnauthorized, http.StatusOK, http.StatusUnauthorized} {
-		if got := f.send(http.MethodGet, whoami, "Bearer later", ""); got.status != status {
-			t.Errorf("after %d hours: %d %s", i+1, got.status, got.raw)
-		}
-		if _, _, err := f.twin.AdvanceClock(time.Hour); err != nil {
-			t.Fatal(err)
-		}
 	}
 }

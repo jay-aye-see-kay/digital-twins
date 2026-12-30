@@ -28,6 +28,10 @@ const maxCachedStatements = 2048
 // request (gqlgen resolves fields concurrently), hence the lock.
 type stmtCache struct {
 	db *sql.DB
+	// tx is the write being made, nil for none. It has the one connection, so every
+	// statement is then its own, and sees what it has written. The connection keeps those
+	// (conn.go).
+	tx *sql.Tx
 	// slot is the trace of the request being served, if any: each statement
 	// this runs is marked as the read path's, so its rows go to the trace
 	// (trace.go).
@@ -76,6 +80,9 @@ func (c *stmtCache) prepared(ctx context.Context, query string) *sql.Stmt {
 // QueryContext runs query as a prepared statement.
 func (c *stmtCache) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
 	ctx = c.traced(ctx)
+	if c.tx != nil {
+		return c.tx.QueryContext(ctx, query, args...) //nolint:wrapcheck // the database's own answer, as from *sql.DB
+	}
 	if s := c.prepared(ctx, query); s != nil { //nolint:sqlclosecheck // the cache owns it (close)
 		return s.QueryContext(ctx, args...) //nolint:wrapcheck // the database's own answer, as from *sql.DB
 	}
@@ -85,20 +92,30 @@ func (c *stmtCache) QueryContext(ctx context.Context, query string, args ...any)
 // QueryRowContext runs query as a prepared statement.
 func (c *stmtCache) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
 	ctx = c.traced(ctx)
+	if c.tx != nil {
+		return c.tx.QueryRowContext(ctx, query, args...)
+	}
 	if s := c.prepared(ctx, query); s != nil { //nolint:sqlclosecheck // the cache owns it (close)
 		return s.QueryRowContext(ctx, args...)
 	}
 	return c.db.QueryRowContext(ctx, query, args...)
 }
 
-// ExecContext runs a statement as a prepared one: the read clock's update,
-// which is the one write a traced request may make.
-func (c *stmtCache) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+// setReadClock writes the moment that reads are made at, which is the one write that a
+// traced request may make.
+func (c *stmtCache) setReadClock(ctx context.Context, at string) error {
 	ctx = context.WithValue(ctx, readClockKey{}, true)
-	if s := c.prepared(ctx, query); s != nil { //nolint:sqlclosecheck // the cache owns it (close)
-		return s.ExecContext(ctx, args...) //nolint:wrapcheck // as QueryContext
+	const query = `UPDATE temp.read_clock SET now = ?`
+	var err error
+	if c.tx != nil {
+		_, err = c.tx.ExecContext(ctx, query, at)
+	} else {
+		_, err = c.db.ExecContext(ctx, query, at)
 	}
-	return c.db.ExecContext(ctx, query, args...) //nolint:wrapcheck // as QueryContext
+	if err != nil {
+		return fmt.Errorf("%w: set the read clock: %w", ErrDatabase, err)
+	}
+	return nil
 }
 
 // close closes every statement, before the database is closed or replaced.

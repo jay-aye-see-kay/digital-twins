@@ -122,6 +122,8 @@ flowchart TD
 
 ## The engine
 
+**Being replaced** by [one state](one-state.md#the-engine): what `internal/engine` is now, its package comment says. The log, the schedule and a twin that is broken are gone from it.
+
 What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-is-built)) is built with. `internal/engine` knows no service: a twin gives it what it needs, and embeds what it gets.
 
 | The engine has | A twin gives (`engine.Config`) |

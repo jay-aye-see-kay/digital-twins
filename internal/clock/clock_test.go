@@ -219,7 +219,7 @@ func TestClockStopsAtTheYear9999(t *testing.T) {
 	}
 }
 
-// TestHold: a held wall clock stays, and so does a copy made meanwhile, until who held it
+// TestHold: a held wall clock stays until who held it
 // first lets go. The others go as they do.
 func TestHold(t *testing.T) {
 	t.Parallel()
@@ -229,8 +229,8 @@ func TestHold(t *testing.T) {
 	start := now
 	now = now.Add(time.Minute)
 	c.Hold()()
-	if got, copied := c.Now(), c.CloneClock().Now(); !got.Equal(start) || !copied.Equal(start) {
-		t.Errorf("held at %s, the clock reads %s and its copy %s", start, got, copied)
+	if got := c.Now(); !got.Equal(start) {
+		t.Errorf("held at %s, the clock reads %s", start, got)
 	}
 	release()
 	if got := c.Now(); !got.Equal(now) {

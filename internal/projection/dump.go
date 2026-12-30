@@ -9,9 +9,8 @@ import (
 )
 
 // Dump returns a canonical text dump of every table, or of those named: tables by name, columns
-// in schema order, rows sorted by all their columns. Two projections of the
-// same events give the same dump however they were built, which is how the
-// tests compare an incremental run with a rebuild.
+// in schema order, rows sorted by all their columns. Two states that
+// are the same give the same dump, which is how the tests compare them.
 func (p *Projection) Dump(ctx context.Context, tables ...string) (string, error) {
 	if len(tables) == 0 {
 		var err error

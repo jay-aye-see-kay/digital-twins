@@ -1,6 +1,7 @@
 package orgdomain
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"regexp"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // tokenPattern is loose on purpose: what matters is that a token is one word a header can
@@ -120,7 +122,7 @@ func (p TokenIssued) Ends(issued time.Time) *time.Time {
 // ScopeName is a scope without its @.
 func ScopeName(s string) string { return strings.TrimPrefix(s, "@") }
 
-func (p TokenIssued) check(d *Domain, ev eventlog.Event) error {
+func (p TokenIssued) check(db projection.DB, ev eventlog.Event) error {
 	if !tokenPattern.MatchString(p.Token) {
 		return fmt.Errorf("%w: a token is 1 to 255 letters, digits, '_', '.' or '-'", eventlog.ErrInvalid)
 	}
@@ -139,22 +141,40 @@ func (p TokenIssued) check(d *Domain, ev eventlog.Event) error {
 	if err := p.checkEnd(ev.At); err != nil {
 		return err
 	}
-	if err := d.requireUser(p.User); err != nil {
+	if err := requireUser(db, p.User); err != nil {
 		return err
 	}
 	if err := requireSelf(ev, p.User, "make a token"); err != nil {
 		return err
 	}
-	if err := d.checkNamed(p); err != nil {
+	if err := checkNamed(db, p); err != nil {
 		return err
 	}
-	if d.tokens[p.Token] != nil {
+	if db.Has(`SELECT 1 FROM tokens WHERE token = ?`, p.Token) {
 		return fmt.Errorf("%w: token %q", eventlog.ErrExists, p.Token)
 	}
 	return nil
 }
 
-func (p TokenIssued) apply(d *Domain, _ eventlog.Event) { d.tokens[p.Token] = &token{user: p.User} }
+func (p TokenIssued) apply(tx projection.Tx, ev eventlog.Event) {
+	scopes := make([]string, len(p.Scopes))
+	for i, s := range p.Scopes {
+		scopes[i] = ScopeName(s)
+	}
+	list := func(all []string) string {
+		raw, _ := json.Marshal(append([]string{}, all...)) //nolint:errchkjson // it is texts
+		return string(raw)
+	}
+	var expires any
+	if ends := p.Ends(ev.At); ends != nil {
+		expires = projection.FormatTime(*ends)
+	}
+	tx.Exec(`INSERT INTO tokens (id, token, user_id, kind, name, description, packages, scopes, orgs, packages_permission, orgs_permission,
+			bypass_2fa, cidr, created_at, expires_at)
+		SELECT ?, ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM users WHERE name = ?`,
+		ev.Seq, p.Token, string(p.Kind), p.Name, p.Description, list(p.Packages), list(scopes), list(p.Orgs), string(p.PackagesPermission()), string(p.OrgsPermission()),
+		p.Bypass2FA, list(p.CIDR), projection.FormatTime(ev.At), expires, p.User)
+}
 
 // granular is whether it says anything that only a granular token has.
 func (p TokenIssued) granular() bool {
@@ -239,18 +259,17 @@ func (p TokenIssued) checkEnd(issued time.Time) error {
 
 // checkNamed refuses a scope that nobody has, and an organisation the user isn't in. A
 // package may be yet to come.
-func (d *Domain) checkNamed(p TokenIssued) error {
+func checkNamed(db projection.DB, p TokenIssued) error {
 	for _, s := range p.Scopes {
-		if name := ScopeName(s); !d.IsUser(name) && !d.IsOrg(name) {
+		if name := ScopeName(s); !IsUser(db, name) && !IsOrg(db, name) {
 			return fmt.Errorf("%w: the scope %q is nobody's", eventlog.ErrReference, s)
 		}
 	}
 	for _, name := range p.Orgs {
-		o, err := d.requireOrg(name)
-		if err != nil {
+		if err := requireOrg(db, name); err != nil {
 			return err
 		}
-		if err := o.requireMember(name, p.User); err != nil {
+		if err := requireMember(db, name, p.User); err != nil {
 			return err
 		}
 	}
@@ -265,15 +284,18 @@ type TokenRevoked struct {
 // EventType implements eventlog.Payload.
 func (TokenRevoked) EventType() eventlog.Type { return TypeTokenRevoked }
 
-func (p TokenRevoked) check(d *Domain, ev eventlog.Event) error {
-	t := d.tokens[p.Token]
-	if t == nil {
+func (p TokenRevoked) check(db projection.DB, ev eventlog.Event) error {
+	var user string
+	var revoked bool
+	if !db.Get(`SELECT u.name, t.revoked_at IS NOT NULL FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token = ?`, []any{p.Token}, &user, &revoked) {
 		return fmt.Errorf("%w: token %q", eventlog.ErrReference, p.Token)
 	}
-	if t.revoked {
+	if revoked {
 		return fmt.Errorf("%w: token %q is already revoked", eventlog.ErrInvalid, p.Token)
 	}
-	return requireSelf(ev, t.user, "revoke a token")
+	return requireSelf(ev, user, "revoke a token")
 }
 
-func (p TokenRevoked) apply(d *Domain, _ eventlog.Event) { d.tokens[p.Token].revoked = true }
+func (p TokenRevoked) apply(tx projection.Tx, ev eventlog.Event) {
+	tx.Exec(`UPDATE tokens SET revoked_at = ? WHERE token = ?`, projection.FormatTime(ev.At), p.Token)
+}

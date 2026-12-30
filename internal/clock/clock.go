@@ -4,7 +4,7 @@
 // There are three modes:
 //
 //   - Manual: time moves only when the harness says so (Set, AdvanceBy).
-//   - Step: like Manual, and each recorded event moves the clock on by a fixed
+//   - Step: like Manual, and each write moves the clock on by a fixed
 //     step. A step of 0 gives same-second ties; 1 s is the usual default.
 //   - Wall: time is the real time, for agents using the twin interactively. It
 //     can't be set or advanced.
@@ -13,8 +13,7 @@
 // and only ever moves forward: setting it backwards is an error, and a wall
 // clock that steps back (an NTP correction) holds still instead.
 //
-// A Clock satisfies eventlog.Clock. Like the log, it is not safe for
-// concurrent use: the server serialises access with the log.
+// It isn't safe for concurrent use: the engine has it behind the twin's lock.
 package clock
 
 import (
@@ -36,7 +35,6 @@ var (
 	// (or a time is the zero time).
 	ErrPrecision = errors.New("must be a whole number of seconds")
 	// ErrRange means a time JSON can't hold: its year in UTC isn't one of 0 to 9999.
-	// An event recorded then couldn't be read back.
 	ErrRange = errors.New("must be in the years 0 to 9999, in UTC")
 	// ErrWallClock means a wall clock was asked to be set or advanced.
 	ErrWallClock = errors.New("a wall clock cannot be set or advanced")
@@ -84,8 +82,8 @@ func NewManual(start time.Time) (*Clock, error) {
 	return &Clock{mode: Manual, now: start}, nil
 }
 
-// NewStep returns a clock at start that moves on by step after every recorded
-// event. A step of 0 leaves every event in the same second.
+// NewStep returns a clock at start that moves on by step after every
+// write. A step of 0 leaves every write in the same second.
 func NewStep(start time.Time, step time.Duration) (*Clock, error) {
 	start, err := wholeSeconds(start)
 	if err != nil {
@@ -107,14 +105,6 @@ func NewWall() *Clock { return NewWallFrom(time.Now) }
 // a test can drive it without waiting.
 func NewWallFrom(src func() time.Time) *Clock { return &Clock{mode: Wall, wall: src} }
 
-// CloneClock returns an independent copy at the same time, so a batch of
-// events can be rehearsed against it (eventlog.Log.AppendBatch) without moving
-// this clock. A wall clock's copy reads the same time source.
-func (c *Clock) CloneClock() eventlog.Clock {
-	cp := *c
-	return &cp
-}
-
 // Mode is how the clock moves.
 func (c *Clock) Mode() Mode { return c.mode }
 
@@ -133,8 +123,8 @@ func (c *Clock) Now() time.Time {
 	return c.now
 }
 
-// Hold keeps a wall clock, and a copy made meanwhile, at the present second until release:
-// what is done as one is done at one time (eventlog.Log.AppendBatch). A clock that is held
+// Hold keeps a wall clock at the present second until release:
+// what is done as one is done at one time. A clock that is held
 // already stays so until who held it first lets go, and one of the other modes stands still anyway.
 func (c *Clock) Hold() (release func()) {
 	if c.mode != Wall || c.held {
@@ -145,9 +135,9 @@ func (c *Clock) Hold() (release func()) {
 	return func() { c.held = false }
 }
 
-// Advance moves a Step clock on by its step. It is what the event log calls
-// after a stamped event was recorded, and does nothing in the other modes. The last
-// second of the year 9999 is as far as it goes: the events after are all then.
+// Advance moves a Step clock on by its step. It is what the engine calls
+// after a write that has no time of its own, and does nothing in the other modes. The last
+// second of the year 9999 is as far as it goes: the writes after are all then.
 func (c *Clock) Advance() {
 	if c.mode != Step {
 		return
@@ -160,9 +150,8 @@ func (c *Clock) Advance() {
 }
 
 // Set moves a Manual or Step clock to t. Setting it to now is allowed;
-// anything earlier fails with ErrBackwards. Events already recorded don't
-// change. Move the clock through eventlog.Log.SetClock, which also releases
-// the scheduled events that became due.
+// anything earlier fails with ErrBackwards. Move a twin's through engine.Shell.SetClock,
+// which also makes what falls due.
 func (c *Clock) Set(t time.Time) error {
 	if c.mode == Wall {
 		return ErrWallClock

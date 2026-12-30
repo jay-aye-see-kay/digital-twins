@@ -10,14 +10,14 @@
 //	w.Publish("bob", npmpack.Package{Name: "@acme/web", Version: "1.0.0"}, story.Public)
 //	seed, err := w.JSONL()
 //
-// It has no rules of its own. Every step appends an event to a real log with the twin's
-// domains, so what the twin would refuse, the story does. The first failure is kept, and
+// It has no rules of its own. Every step is a write to the engine with the twin's
+// modules, so what the twin would refuse, the story does. The first failure is kept, and
 // every later step does nothing: Err and what reads the story out report it.
 //
 // Time is a cursor: it begins at the time given to New and moves one second on after each
 // event. At and Wait move it, and Step changes the second.
 //
-// Each step is caused by who would cause it. Do appends any event as anybody, for what has
+// Each step is caused by who would cause it. Do has anybody do anything, for what has
 // no method here.
 package story
 
@@ -33,18 +33,21 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// ErrStory means the story can't be told. It wraps the log's own error.
+// ErrStory means the story can't be told. It wraps the module's own error.
 var ErrStory = storyline.ErrStory
 
 // World is a story being told. Create one with New.
 type World struct{ line *storyline.Line }
 
 // New begins a story at a time: whole seconds in UTC.
-func New(start time.Time) *World { return &World{storyline.New(start, twin.Domains)} }
+func New(start time.Time) *World {
+	return &World{storyline.New(start, twin.Modules(pkgdomain.NewTarballs(blob.InlineOnly{}))...)}
+}
 
-// Do appends an event as an actor.
+// Do has an actor do something.
 func (w *World) Do(actor string, p eventlog.Payload) *World {
 	w.line.Append(actor, p)
 	return w
@@ -73,6 +76,12 @@ func (w *World) Err() error { return w.line.Err() } //nolint:wrapcheck // the st
 
 // JSONL is the story as a seed.
 func (w *World) JSONL() ([]byte, error) { return w.line.JSONL() } //nolint:wrapcheck // the story's own failure
+
+// Events are what was told so far.
+func (w *World) Events() []eventlog.Event { return w.line.Events() }
+
+// Image is the world that the story comes to, for a twin to go on from.
+func (w *World) Image() (*projection.Image, error) { return w.line.Image() } //nolint:wrapcheck // the story's own failure
 
 // User has a person sign up.
 func (w *World) User(name, email string) *World {

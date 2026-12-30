@@ -73,7 +73,6 @@ func TestRun(t *testing.T) {
 	}{
 		{registry + "/-/whoami", `{"username":"ann"}`, http.StatusOK},
 		{registry + "/_twin/status", `"seq":2,"now":"2026-03-01T00:00:01Z"`, http.StatusOK},
-		{registry + "/_twin/events", seed, http.StatusOK},
 		{downloads + "/downloads/point/last-week/web", `{"error":"package web not found"}`, http.StatusNotFound},
 		{downloads + "/-/whoami", "no endpoint of https://api.npmjs.org", http.StatusNotImplemented},
 	} {
@@ -85,7 +84,7 @@ func TestRun(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Error(err)
 	}
-	if want := "registry listening on " + registry + ", downloads API on " + downloads + " (clock step at 2026-03-01T00:00:01Z, 2 events, 0 scheduled)"; !strings.Contains(log.String(), want) {
+	if want := "registry listening on " + registry + ", downloads API on " + downloads + " (clock step at 2026-03-01T00:00:01Z, 2 events)"; !strings.Contains(log.String(), want) {
 		t.Errorf("it said %s", log.String())
 	}
 }
@@ -181,56 +180,54 @@ func TestTheDesignsExample(t *testing.T) {
 	}
 }
 
-// TestThePublicOriginAndTheBlobs: a tarball too large for the log is kept where the command
-// is told, and a second run of the saved log has it, at the origin it is told.
+// TestThePublicOriginAndTheBlobs: a tarball too large for an event is kept where the command
+// is told, and is at the origin that it is told.
 func TestThePublicOriginAndTheBlobs(t *testing.T) {
 	t.Parallel()
 	dir, file := t.TempDir(), filepath.Join(t.TempDir(), "seed.jsonl")
 	if err := os.WriteFile(file, []byte(seed+`{"at":"2026-03-01T00:00:02Z","actor":"ann","type":"token_issued","payload":{"token":"ci","user":"ann","kind":"granular","name":"CI","packages":["*"],"packages_and_scopes_permission":"read-write","bypass_2fa":true}}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	during := func(do func(url string)) {
-		t.Helper()
-		ctx, stop := context.WithCancel(t.Context())
-		defer stop()
-		ready, done := make(chan addresses, 1), make(chan error, 1)
-		go func() {
-			done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-downloads-addr", "127.0.0.1:0", "-seed-file", file, "-blob-dir", dir, "-registry-url", "https://npm.acme.test"},
-				none, io.Discard, func(at addresses) { ready <- at })
-		}()
-		select {
-		case at := <-ready:
-			do("http://" + at.registry)
-		case err := <-done:
-			t.Fatal(err)
-		}
-		stop()
-		if err := <-done; err != nil {
-			t.Error(err)
-		}
-	}
-	var saved string
-	during(func(url string) {
-		c := npmtest.New(t, url, "ci")
-		c.Write("package.json", `{"name":"web","version":"1.0.0"}`)
-		noise := make([]byte, 200<<10)
-		r := rng.New(1)
-		for i := range noise {
-			noise[i] = byte(r.IntN(256)) //nolint:gosec // G115: under 256
-		}
-		c.Write("noise", string(noise))
-		c.Must("npm", "publish")
-		_, saved = get(t, url+"/_twin/events")
-	})
-	if err := os.WriteFile(file, []byte(saved), 0o600); err != nil {
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	ready, done := make(chan addresses, 1), make(chan error, 1)
+	go func() {
+		done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-downloads-addr", "127.0.0.1:0", "-seed-file", file, "-blob-dir", dir, "-registry-url", "https://npm.acme.test"},
+			none, io.Discard, func(at addresses) { ready <- at })
+	}()
+	var url string
+	select {
+	case at := <-ready:
+		url = "http://" + at.registry
+	case err := <-done:
 		t.Fatal(err)
 	}
-	during(func(url string) {
-		if status, got := get(t, url+"/web/latest"); status != http.StatusOK || !strings.Contains(got, `"tarball":"https://npm.acme.test/web/-/web-1.0.0.tgz"`) {
-			t.Errorf("%d %s", status, got)
+	c := npmtest.New(t, url, "ci")
+	c.Write("package.json", `{"name":"web","version":"1.0.0"}`)
+	noise := make([]byte, 200<<10)
+	r := rng.New(1)
+	for i := range noise {
+		noise[i] = byte(r.IntN(256)) //nolint:gosec // G115: under 256
+	}
+	c.Write("noise", string(noise))
+	c.Must("npm", "publish")
+	if status, got := get(t, url+"/web/latest"); status != http.StatusOK || !strings.Contains(got, `"tarball":"https://npm.acme.test/web/-/web-1.0.0.tgz"`) {
+		t.Errorf("%d %s", status, got)
+	}
+	if status, got := get(t, url+"/web/-/web-1.0.0.tgz"); status != http.StatusOK || len(got) < 200<<10 {
+		t.Errorf("%d, %d bytes", status, len(got))
+	}
+	kept := 0
+	if err := filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			kept++
 		}
-		if status, got := get(t, url+"/web/-/web-1.0.0.tgz"); status != http.StatusOK || len(got) < 200<<10 {
-			t.Errorf("%d, %d bytes", status, len(got))
-		}
-	})
+		return err
+	}); err != nil || kept != 1 {
+		t.Errorf("%d files are kept, %v", kept, err)
+	}
+	stop()
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
 }

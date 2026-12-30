@@ -34,9 +34,9 @@ func line() *story.World {
 // one is the only event that something made.
 func (f *fixture) one(what string, do func()) eventlog.Event {
 	f.t.Helper()
-	before := f.twin.Status().Seq
+	before := f.seq()
 	do()
-	events := f.twin.EventsAfter(before)
+	events := f.writes.After(before)
 	if len(events) != 1 {
 		f.t.Fatalf("%s made %d events: %+v", what, len(events), events)
 	}
@@ -46,9 +46,9 @@ func (f *fixture) one(what string, do func()) eventlog.Event {
 // none has something make no event.
 func (f *fixture) none(what string, do func()) {
 	f.t.Helper()
-	before := f.twin.Status().Seq
+	before := f.seq()
 	do()
-	if events := f.twin.EventsAfter(before); len(events) > 0 {
+	if events := f.writes.After(before); len(events) > 0 {
 		f.t.Errorf("%s made events: %+v", what, events)
 	}
 }
@@ -171,12 +171,12 @@ func TestDistTagsOverHTTP(t *testing.T) { //nolint:funlen // a table
 		{"latest", "DELETE", "/latest", "", 400, says(`must have a "latest" dist-tag`), 0, ""},
 		{"put back, which is last", "PUT", "/next", `"1.0.0"`, 201, tagged, 1, `{"latest":"1.0.0","a!b":"1.0.0","next":"1.0.0"}`},
 	} {
-		before := f.twin.Status().Seq
+		before := f.seq()
 		got := f.send(c.method, tagsOf("@acme/web")+c.path, "Bearer bob-ci", c.body)
 		if got.status != c.status || !strings.Contains(got.raw, c.raw) || strings.HasPrefix(c.raw, "{") && got.raw != c.raw {
 			t.Errorf("%s: %d %s, want %d %s", c.what, got.status, got.raw, c.status, c.raw)
 		}
-		if made := f.twin.Status().Seq - before; made != c.events {
+		if made := f.seq() - before; made != c.events {
 			t.Errorf("%s: %d events, want %d", c.what, made, c.events)
 		}
 		if c.tags != "" {
@@ -249,7 +249,7 @@ func TestWhatAChangeMoves(t *testing.T) { //nolint:funlen // a table
 		{"undone", func() answer { return f.deprecate("bob-ci", "@acme/web", "", "1.0.0") }, true},
 		{"a tag taken off", func() answer { return f.send(http.MethodDelete, tagsOf("@acme/web")+"/lts", "Bearer bob-ci", "") }, true},
 	} {
-		if _, _, err := f.twin.AdvanceClock(time.Hour); err != nil {
+		if _, err := f.twin.AdvanceClock(time.Hour); err != nil {
 			t.Fatal(err)
 		}
 		before := look("@acme/web")

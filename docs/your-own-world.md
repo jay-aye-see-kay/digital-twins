@@ -2,6 +2,8 @@
 
 > How to give a twin the people, repositories, pipelines or packages that your test needs: make them over the API and save the result, or write a file of events by hand. A small world to copy for each twin, how time goes, and what a mistake looks like.
 
+**Being replaced** ([one state](one-state.md)): a twin on the new engine, npm's so far, gives no events back, so saving what you did waits for [snapshots](one-state.md#snapshots), and a line can't be ahead of the clock: it moves it.
+
 A twin's world is a list of events, each something that somebody did. A file of them, one JSON object a line, is a **seed**: `-seed-file` loads it, and `GET /_twin/events` gives the whole world back as one. So there are two ways, and they mix.
 
 - **Do it, and save it.** Start with a small seed or an example world, use the API as your consumer would, and save. Nothing to look up, and the easiest for what is awkward to write, such as a package's tarball.
@@ -116,13 +118,6 @@ Say how often it was downloaded in its first days, move the clock past them, and
     curl -s localhost:8084/_twin/events -d '{"actor":"twin","type":"downloads_counted","payload":{"package":"@initech/hello","from":"2026-01-06","days":[120,95,140],"versions":"1.0.0"}}'
     curl -s localhost:8084/_twin/clock -d '{"advance":"96h"}'
     curl -s localhost:8085/downloads/range/2026-01-06:2026-01-08/@initech/hello
-    curl -s localhost:8084/_twin/events > published.jsonl
-
-And from then on, start with what was published:
-
-    go run ./cmd/npm-twin -seed-file published.jsonl
-
-    curl -s localhost:8084/@initech/hello/latest
 
 A granular token ends, as npm's do: with no `expires_at`, 7 days after it was made, or 30 for one that only reads. [Who there is](npm.md#who-there-is) has the rest.
 

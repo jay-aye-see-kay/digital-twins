@@ -111,14 +111,6 @@ func (s served) read(token, url string, into any) {
 	}
 }
 
-func TestBaseSavesToTheSameBytes(t *testing.T) {
-	t.Parallel()
-	s := serve(t)
-	if status, _, saved := s.get("", s.registry+"/_twin/events"); status != http.StatusOK || !bytes.Equal(saved, committed(t)) {
-		t.Errorf("%d, and other bytes than the seed's", status)
-	}
-}
-
 func packages() []string {
 	return []string{world.Web, world.Charts, world.Billing, world.OldName, world.CLI}
 }

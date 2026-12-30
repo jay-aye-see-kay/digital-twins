@@ -18,7 +18,6 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 )
 
 // ErrBody means a Decide read the request's body, which comes at the client's
@@ -99,9 +98,6 @@ func (o Origin) answer(w http.ResponseWriter, r *http.Request, decide func() (An
 // Failure is what a twin says of an error that is its own, in a 500: words that no
 // service would use.
 func Failure(err error) string {
-	if errors.Is(err, engine.ErrBroken) {
-		return "twin broken: " + err.Error()
-	}
 	return "twin error: " + err.Error()
 }
 

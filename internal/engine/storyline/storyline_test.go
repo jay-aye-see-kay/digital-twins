@@ -9,6 +9,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/storyline"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // knocked is all that happens in the story of a door.
@@ -18,24 +19,20 @@ type knocked struct {
 
 func (knocked) EventType() eventlog.Type { return "knocked" }
 
-type door struct{}
-
-func (door) Payloads() []eventlog.Payload { return []eventlog.Payload{knocked{}} }
-func (door) Apply(eventlog.Event)         {}
-func (door) Check(ev eventlog.Event) error {
-	if p, ok := ev.Payload.(knocked); ok && p.Times < 1 {
-		return fmt.Errorf("%w: a knock of none", eventlog.ErrInvalid)
-	}
-	return nil
+func door() projection.Module {
+	return projection.Module{Name: "door", Payloads: []eventlog.Payload{knocked{}}, Check: func(_ projection.DB, ev eventlog.Event) error {
+		if p, ok := ev.Payload.(knocked); ok && p.Times < 1 {
+			return fmt.Errorf("%w: a knock of none", eventlog.ErrInvalid)
+		}
+		return nil
+	}}
 }
-
-func doors() []eventlog.Domain { return []eventlog.Domain{door{}} }
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
 func TestTheCursorSaysWhen(t *testing.T) {
 	t.Parallel()
-	l := storyline.New(start(), doors)
+	l := storyline.New(start(), door())
 	if ev := l.Append("alice", knocked{1}); ev.Seq != 1 || !ev.At.Equal(start()) {
 		t.Errorf("the first is %+v", ev)
 	}
@@ -55,6 +52,13 @@ func TestTheCursorSaysWhen(t *testing.T) {
 	if err != nil || string(got) != want {
 		t.Errorf("%v\n%s\nwant\n%s", err, got, want)
 	}
+	img, err := l.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if world, err := projection.FromImage(img, door()); err != nil || world.Applied() != 4 || !world.Last().Equal(start().Add(time.Hour)) {
+		t.Errorf("its image: %v", err)
+	}
 	if now := l.Now(); !now.Equal(start().Add(time.Hour + 2*time.Second)) {
 		t.Errorf("the next is at %s", now)
 	}
@@ -73,7 +77,7 @@ func TestTheFirstFailureIsKept(t *testing.T) {
 		"negative step": {func(l *storyline.Line) { l.Step(-time.Second) }, "negative step", storyline.ErrStory},
 		"its own":       {func(l *storyline.Line) { l.Failf("no %s", "door") }, "no door", storyline.ErrStory},
 	} {
-		l := storyline.New(start(), doors)
+		l := storyline.New(start(), door())
 		l.Append("alice", knocked{1})
 		c.tell(l)
 		l.Failf("later")
@@ -81,7 +85,7 @@ func TestTheFirstFailureIsKept(t *testing.T) {
 			t.Errorf("%s: it went on: %+v", name, ev)
 		}
 		_, err := l.JSONL()
-		_, err2 := l.Log()
+		_, err2 := l.Image()
 		for _, err := range []error{l.Err(), err, err2} {
 			if !errors.Is(err, storyline.ErrStory) || !errors.Is(err, c.is) || !strings.Contains(err.Error(), c.says) {
 				t.Errorf("%s: %v", name, err)
@@ -91,11 +95,11 @@ func TestTheFirstFailureIsKept(t *testing.T) {
 			t.Errorf("%s: %d events", name, n)
 		}
 	}
-	twice := storyline.New(start(), func() []eventlog.Domain { return []eventlog.Domain{door{}, door{}} })
+	twice := storyline.New(start(), door(), door())
 	if err := twice.Err(); !errors.Is(err, storyline.ErrStory) || !errors.Is(err, eventlog.ErrDuplicateType) || twice.Events() != nil {
-		t.Errorf("a type in two domains: %v", err)
+		t.Errorf("a type in two modules: %v", err)
 	}
-	if err := storyline.New(time.Time{}, doors).Err(); !errors.Is(err, storyline.ErrStory) {
+	if err := storyline.New(time.Time{}, door()).Err(); !errors.Is(err, storyline.ErrStory) {
 		t.Errorf("no start: %v", err)
 	}
 }

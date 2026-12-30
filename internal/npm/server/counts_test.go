@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -103,7 +104,7 @@ func (f *fixture) setClock(at string) {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	if _, _, err := f.twin.SetClock(moment); err != nil {
+	if _, err := f.twin.SetClock(moment); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -292,7 +293,7 @@ func TestSeveralPackages(t *testing.T) {
 
 // TestATarballIsADownload: one that the twin served whole, of the version and the day, and
 // in no answer until that day is over.
-func TestATarballIsADownload(t *testing.T) { //nolint:funlen // two days, step by step
+func TestATarballIsADownload(t *testing.T) {
 	t.Parallel()
 	w := old().Publish("ann", pack("web", "1.1.0")).Session("ann", "ann-session").Do(harness, told("web", "2026-12-25", countdomain.All("1.0.0"), 20))
 	seed, err := w.JSONL()
@@ -301,11 +302,11 @@ func TestATarballIsADownload(t *testing.T) { //nolint:funlen // two days, step b
 	}
 	f := load(t, seed, on(t, "2026-12-25T23:59:58Z"))
 	const tarball, closed = "/web/-/web-1.1.0.tgz", "/@acme%2fclosed/-/closed-1.0.0.tgz"
-	before := f.twin.Status().Seq
+	before := f.seq()
 	packument := f.ask(http.MethodGet, "/web")
 	whole := f.ask(http.MethodGet, tarball)
-	if whole.status != http.StatusOK || f.twin.Status().Seq != before+1 {
-		t.Fatalf("%d, and %d events", whole.status, f.twin.Status().Seq-before)
+	if whole.status != http.StatusOK || f.seq() != before+1 {
+		t.Fatalf("%d, and %d events", whole.status, f.seq()-before)
 	}
 	for what, got := range map[string]answer{
 		"a HEAD":               f.ask(http.MethodHead, tarball),
@@ -315,15 +316,19 @@ func TestATarballIsADownload(t *testing.T) { //nolint:funlen // two days, step b
 		"none":                 f.ask(http.MethodGet, "/web/-/web-9.9.9.tgz"),
 		"what isn't to be had": f.ask(http.MethodGet, closed),
 	} {
-		if f.twin.Status().Seq != before+1 {
+		if f.seq() != before+1 {
 			t.Fatalf("%s is counted: %d", what, got.status)
 		}
 	}
 	f.ask(http.MethodGet, tarball, "Authorization", "Bearer nobodys")
 	f.ask(http.MethodGet, closed, "Authorization", "Bearer ann-session")
-	want := `{"seq":` + strconv.FormatInt(before+3, 10) + `,"at":"2026-12-25T23:59:58Z","actor":"ann","type":"tarball_downloaded","payload":{"package":"@acme/closed","version":"1.0.0"}}`
-	if saved := f.send(http.MethodGet, "/_twin/events", "", "").raw; strings.Count(saved, `"actor":"anonymous","type":"tarball_downloaded","payload":{"package":"web","version":"1.1.0"}`) != 2 || !strings.Contains(saved, want) {
-		t.Errorf("no %s in %s", want, saved[max(0, len(saved)-900):])
+	at := time.Date(2026, 12, 25, 23, 59, 58, 0, time.UTC)
+	web, private := countdomain.TarballDownloaded{Package: "web", Version: "1.1.0"}, countdomain.TarballDownloaded{Package: "@acme/closed", Version: "1.0.0"}
+	want := []eventlog.Event{
+		{Seq: before + 1, At: at, Actor: orgdomain.Anonymous, Payload: web}, {Seq: before + 2, At: at, Actor: orgdomain.Anonymous, Payload: web}, {Seq: before + 3, At: at, Actor: "ann", Payload: private},
+	}
+	if got := f.writes.After(before); !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v, want %+v", got, want)
 	}
 	if again := f.ask(http.MethodGet, "/web"); again.raw != packument.raw {
 		t.Error("a download changed the packument")
@@ -342,12 +347,8 @@ func TestATarballIsADownload(t *testing.T) { //nolint:funlen // two days, step b
 		f.counts("/versions/web/last-week", http.StatusOK, `{"package":"web","downloads":{"1.0.0":20,"1.1.0":2}}`)
 	}
 	hold(f)
-	saved := f.send(http.MethodGet, "/_twin/events", "", "").raw
-	g := load(t, []byte(saved), on(t, "2026-12-26T00:00:00Z"))
+	g := f.again()
 	hold(g)
-	if again := g.send(http.MethodGet, "/_twin/events", "", "").raw; again != saved {
-		t.Error("a saved log saves otherwise")
-	}
 	g.setClock("2026-12-27T00:00:00Z")
 	g.counts("/versions/web/last-week", http.StatusOK, `{"package":"web","downloads":{"1.0.0":20,"1.1.0":3}}`)
 }

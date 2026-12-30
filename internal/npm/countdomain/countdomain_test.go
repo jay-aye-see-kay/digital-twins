@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
@@ -146,29 +147,27 @@ func TestShares(t *testing.T) {
 }
 
 // world has web: 1.0.0 of noon on 2026-01-01, and 1.1.0 of the 5th.
-func world(t *testing.T) *countdomain.Domain {
+func world(t *testing.T) *npmtest.World {
 	t.Helper()
-	who := orgdomain.New()
-	packages := pkgdomain.New(who, pkgdomain.NewTarballs(blob.InlineOnly{}))
-	apply := func(d eventlog.Domain, at time.Time, p eventlog.Payload) {
-		t.Helper()
-		ev := eventlog.Event{Seq: 1, At: at, Actor: "ann", Payload: p}
-		if err := d.Check(ev); err != nil {
-			t.Fatal(err)
-		}
-		d.Apply(ev)
-	}
-	noon := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	apply(who, noon, orgdomain.UserCreated{Name: "ann", Email: "ann@acme.test"})
-	for version, at := range map[string]time.Time{"1.0.0": noon, "1.1.0": noon.AddDate(0, 0, 4)} {
+	d := npmtest.New(t)
+	noon := npmtest.Start().Add(12 * time.Hour)
+	all := append(make([]eventlog.Draft, 0, 3), eventlog.Draft{At: noon, Actor: "ann", Payload: orgdomain.UserCreated{Name: "ann", Email: "ann@acme.test"}})
+	for i, version := range []string{"1.0.0", "1.1.0"} {
 		packed, err := npmpack.Package{Name: "web", Version: version}.Pack("")
 		if err != nil {
 			t.Fatal(err)
 		}
-		apply(packages, at, pkgdomain.VersionPublished{Package: "web", Version: version, Manifest: packed.Manifest, Tarball: blob.NewRef(packed.Tarball)})
+		all = append(all, eventlog.Draft{At: noon.AddDate(0, 0, 4*i), Actor: "ann", Payload: pkgdomain.VersionPublished{Package: "web", Version: version, Manifest: packed.Manifest, Tarball: blob.NewRef(packed.Tarball)}})
 	}
-	return countdomain.New(who, packages)
+	if _, _, err := d.Do(all...); err != nil {
+		t.Fatal(err)
+	}
+	return d
 }
+
+type nobodys struct{}
+
+func (nobodys) EventType() eventlog.Type { return "nobodys" }
 
 func TestRefusals(t *testing.T) {
 	t.Parallel()
@@ -208,23 +207,23 @@ func TestRefusals(t *testing.T) {
 		"too much weight": {twin, run(func(p *countdomain.DownloadsCounted) {
 			p.Versions = countdomain.Shares{"1.0.0": countdomain.MaxWeight + 1}
 		}), eventlog.ErrInvalid},
-		"no such package":          {twin, run(func(p *countdomain.DownloadsCounted) { p.Package = "nothing" }), eventlog.ErrReference},
-		"no such version":          {twin, run(func(p *countdomain.DownloadsCounted) { p.Versions["2.0.0"] = 1 }), eventlog.ErrReference},
-		"before it was published":  {twin, run(func(p *countdomain.DownloadsCounted) { p.From = "2025-12-31" }), eventlog.ErrInvalid},
-		"before one of two was":    {twin, run(func(p *countdomain.DownloadsCounted) { p.Versions["1.1.0"] = 1 }), eventlog.ErrInvalid},
-		"a download by nobody":     {orgdomain.Anonymous, countdomain.TarballDownloaded{Package: "web", Version: "1.0.0"}, nil},
-		"a download by ann":        {"ann", countdomain.TarballDownloaded{Package: "web", Version: "1.0.0"}, nil},
-		"a download that is told":  {twin, countdomain.TarballDownloaded{Package: "web", Version: "1.0.0"}, nil},
-		"by who isn't there":       {"zed", countdomain.TarballDownloaded{Package: "web", Version: "1.0.0"}, eventlog.ErrReference},
-		"a download of nothing":    {twin, countdomain.TarballDownloaded{Package: "web", Version: "latest"}, eventlog.ErrReference},
-		"a week's delay":           {twin, delay(countdomain.MaxDelay), nil},
-		"a longer one":             {twin, delay(countdomain.MaxDelay + 1), eventlog.ErrInvalid},
-		"a delay below none":       {twin, delay(-1), eventlog.ErrInvalid},
-		"a delay by ann":           {"ann", delay(1), eventlog.ErrNotAllowed},
-		"no setting":               {twin, countdomain.ConsistencySet{}, eventlog.ErrInvalid},
-		"what is another domain's": {"ann", orgdomain.UserCreated{Name: "bob"}, eventlog.ErrUnknownType},
+		"no such package":         {twin, run(func(p *countdomain.DownloadsCounted) { p.Package = "nothing" }), eventlog.ErrReference},
+		"no such version":         {twin, run(func(p *countdomain.DownloadsCounted) { p.Versions["2.0.0"] = 1 }), eventlog.ErrReference},
+		"before it was published": {twin, run(func(p *countdomain.DownloadsCounted) { p.From = "2025-12-31" }), eventlog.ErrInvalid},
+		"before one of two was":   {twin, run(func(p *countdomain.DownloadsCounted) { p.Versions["1.1.0"] = 1 }), eventlog.ErrInvalid},
+		"a download by nobody":    {orgdomain.Anonymous, countdomain.TarballDownloaded{Package: "web", Version: "1.0.0"}, nil},
+		"a download by ann":       {"ann", countdomain.TarballDownloaded{Package: "web", Version: "1.0.0"}, nil},
+		"a download that is told": {twin, countdomain.TarballDownloaded{Package: "web", Version: "1.0.0"}, nil},
+		"by who isn't there":      {"zed", countdomain.TarballDownloaded{Package: "web", Version: "1.0.0"}, eventlog.ErrReference},
+		"a download of nothing":   {twin, countdomain.TarballDownloaded{Package: "web", Version: "latest"}, eventlog.ErrReference},
+		"a week's delay":          {twin, delay(countdomain.MaxDelay), nil},
+		"a longer one":            {twin, delay(countdomain.MaxDelay + 1), eventlog.ErrInvalid},
+		"a delay below none":      {twin, delay(-1), eventlog.ErrInvalid},
+		"a delay by ann":          {"ann", delay(1), eventlog.ErrNotAllowed},
+		"no setting":              {twin, countdomain.ConsistencySet{}, eventlog.ErrInvalid},
+		"what no module has":      {"ann", nobodys{}, eventlog.ErrUnknownType},
 	} {
-		if err := d.Check(eventlog.Event{Actor: c.by, Payload: c.p}); !errors.Is(err, c.want) {
+		if err := d.Judge(c.by, c.p); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}

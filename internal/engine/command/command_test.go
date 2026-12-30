@@ -90,11 +90,6 @@ func TestSeedEnd(t *testing.T) {
 	if got, err = command.SeedEnd(nil); err != nil || !got.Equal(command.StartWithNoSeed()) {
 		t.Errorf("an empty seed ends at %v, %v; want the default start", got, err)
 	}
-	// A saved log says where its clock stood, though what is scheduled comes after it.
-	stood := `{"seq":1,"at":"2026-03-01T00:00:00Z"}` + "\n" + `{"seq":0,"at":"2026-03-02T00:00:00Z","actor":"twin","type":"clock_stood","payload":{}}` + "\n" + `{"seq":2,"at":"2026-04-01T00:00:00Z"}` + "\n"
-	if got, err = command.SeedEnd([]byte(stood)); err != nil || !got.Equal(time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)) {
-		t.Errorf("a saved log goes on at %v, %v; want where its clock stood", got, err)
-	}
 	for _, bad := range []string{"nope\n", `{"at":"yesterday"}` + "\n", "{}\n"} {
 		if _, err := command.SeedEnd([]byte(bad)); err == nil || !strings.Contains(err.Error(), "line 1") {
 			t.Errorf("%q: error = %v, want one naming line 1", bad, err)
@@ -102,10 +97,10 @@ func TestSeedEnd(t *testing.T) {
 	}
 }
 
-// TestATestsTwinDoesntGoOn: a command's twin that a test runs breaks at a fault of its own.
-func TestATestsTwinDoesntGoOn(t *testing.T) {
+// TestATestsTwinLeavesNothingOut: a command's twin that a test runs fails at a fault of its own.
+func TestATestsTwinLeavesNothingOut(t *testing.T) {
 	t.Parallel()
-	if command.Refusals().GoOn {
-		t.Error("a test passes over an event that the twin made and refused")
+	if command.LeaveOut() {
+		t.Error("a test passes over what the twin called for and refused")
 	}
 }
