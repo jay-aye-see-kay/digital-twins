@@ -92,7 +92,7 @@ type trigger struct {
 
 // runRunStarts is the run_starts system. It runs once all that the write did is in the rows.
 func runRunStarts(tx projection.Tx, ev eventlog.Event) error {
-	s := starting{db: tx.DB, ev: ev}
+	s := starting{db: tx.DB, ev: ev, runs: owedRuns(tx.DB)}
 	if p, ok := ev.Payload.(orgdomain.WorkflowRunsSet); ok && !p.Start {
 		return forgetNotStarted(tx, ev)
 	}
@@ -155,7 +155,8 @@ func missingChanged(ctx context.Context, tx projection.Tx, ev eventlog.Event, in
 	return gateAgain(ctx, tx, ev, in)
 }
 
-// starting is the runs that one write starts, and whether it noted one that it can't.
+// starting is the runs that one write starts, after those that are owed still, and whether it noted
+// one that it can't.
 type starting struct {
 	db    projection.DB
 	ev    eventlog.Event

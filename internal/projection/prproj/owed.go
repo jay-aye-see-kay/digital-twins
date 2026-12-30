@@ -43,6 +43,12 @@ func oweRun(tx projection.Tx, actor string, p prdomain.WorkflowRunRequested, wit
 	return nil
 }
 
+// owedRuns are the runs that the twin starts next.
+func owedRuns(db projection.DB) []prdomain.WorkflowRunRequested {
+	return projection.All(db, func(r *sql.Rows) (p prdomain.WorkflowRunRequested, err error) { return p, r.Scan(projection.ScanJSON(&p)) },
+		`SELECT run FROM owed WHERE kind = 'start run' ORDER BY id`)
+}
+
 // oweDeletion has the twin delete the head branch of a pull request that has merged.
 func oweDeletion(tx projection.Tx, pull int64) {
 	tx.Exec(`INSERT INTO owed (kind, pull_id) VALUES ('delete head', ?)`, pull)
