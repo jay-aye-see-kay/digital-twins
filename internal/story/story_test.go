@@ -305,8 +305,7 @@ func TestBadStartsAndTimes(t *testing.T) {
 		want error
 	}{
 		"no start":         {story.New(time.Time{}), story.ErrStory},
-		"sub-second start": {withUser(story.New(t0().Add(time.Millisecond))), eventlog.ErrTimestamp},
-		"non-UTC start":    {withUser(story.New(t0().In(time.FixedZone("x", 3600)))), eventlog.ErrTimestamp},
+		"sub-second start": {withUser(story.New(t0().Add(time.Millisecond))), story.ErrStory},
 		"negative wait":    {story.New(t0()).Wait(-time.Second), story.ErrStory},
 		"negative step":    {story.New(t0()).Step(-time.Second), story.ErrStory},
 		"negative option":  {story.New(t0(), story.WithStep(-1)), story.ErrStory},

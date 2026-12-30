@@ -80,7 +80,7 @@ func TestWorkflowDispatch(t *testing.T) { //nolint:gocognit // a table, in each 
 				for _, details := range []bool{false, true} {
 					body := strings.TrimSuffix(c.body, "}") + fmt.Sprintf(`,"return_run_details":%t}`, details)
 					r := f.send(http.MethodPost, "token:"+c.viewer+"-token", c.path, body, "X-GitHub-Api-Version", version)
-					run := firstOf(t, f.object(t, "/repos/acme/api/actions/runs"), "workflow_runs") //nolint:forcetypeassert // a test's
+					run := firstOf(t, f.object(t, "/repos/acme/api/actions/runs"), "workflow_runs")
 					if details || version == "2026-03-10" {
 						wantStatus(t, r, http.StatusOK, "")
 						got := r.object(t)
@@ -212,7 +212,7 @@ func TestRepositoryDispatch(t *testing.T) {
 					t.Errorf("%s: %d runs, want %d", c.name, got, c.runs)
 				}
 			}
-			run := firstOf(t, f.object(t, "/repos/acme/api/actions/runs"), "workflow_runs")                                                       //nolint:forcetypeassert // a test's
+			run := firstOf(t, f.object(t, "/repos/acme/api/actions/runs"), "workflow_runs")
 			if run["event"] != "repository_dispatch" || run["head_branch"] != "main" || run["actor"].(map[string]any)["login"] != "pusher[bot]" { //nolint:forcetypeassert // a test's
 				t.Errorf("the run: %v", run)
 			}

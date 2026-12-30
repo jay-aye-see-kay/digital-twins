@@ -112,13 +112,13 @@ func TestReviewerAppOnAWallClock(t *testing.T) { //nolint:funlen // one pull req
 			User struct{ Login string }
 		}
 		request(t, http.MethodGet, ledger+"/issues/2/comments", bob, "", http.StatusOK, &comments)
-		var out string
+		var out strings.Builder
 		for _, c := range comments {
 			if c.User.Login == world.Reviewer+"[bot]" {
-				out += c.Body
+				out.WriteString(c.Body)
 			}
 		}
-		return out
+		return out.String()
 	}
 	wantPull := func(state, by string) {
 		t.Helper()

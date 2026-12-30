@@ -388,7 +388,7 @@ func TestDerivedOrgState(t *testing.T) {
 	w := newWorld(t, time.Second).base()
 	counts := func() (pub, priv, seats int) {
 		t.Helper()
-		err := w.DB().QueryRowContext(ctx, `SELECT public_repos, private_repos, filled_seats FROM orgs`).Scan(&pub, &priv, &seats)
+		err := w.DB().QueryRowContext(ctx, `SELECT public_repos, private_repos, filled_seats FROM orgs`).Scan(&pub, &priv, &seats) //nolint:contextcheck // a test
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -417,7 +417,7 @@ func TestUpdatedAtBumps(t *testing.T) {
 	updated := func(table, where, val string) string {
 		t.Helper()
 		var s string
-		if err := w.DB().QueryRowContext(ctx, `SELECT updated_at FROM `+table+` WHERE `+where+` = ?`, val).Scan(&s); err != nil {
+		if err := w.DB().QueryRowContext(ctx, `SELECT updated_at FROM `+table+` WHERE `+where+` = ?`, val).Scan(&s); err != nil { //nolint:contextcheck // a test
 			t.Fatal(err)
 		}
 		return s

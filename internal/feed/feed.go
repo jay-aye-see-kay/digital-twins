@@ -126,7 +126,7 @@ func (f *Feed) Around(tx projection.Tx, ev eventlog.Event) (after func() error, 
 	}
 	return func() error {
 		if err := rest(); err != nil {
-			return err //nolint:wrapcheck // as above
+			return err
 		}
 		tx.OnCommit(func() {
 			for _, i := range made {

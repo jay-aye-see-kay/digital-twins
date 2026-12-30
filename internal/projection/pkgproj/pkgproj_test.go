@@ -103,15 +103,6 @@ func (w *fixture) version(d digest.Digest) pkgproj.Version {
 	return v
 }
 
-func (w *fixture) dump(p *projection.Projection) string {
-	w.t.Helper()
-	s, err := p.Dump(w.t.Context())
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	return s
-}
-
 func container(name string) pkgdomain.Name {
 	return pkgdomain.Name{Kind: pkgdomain.Container, Owner: "acme", Name: name}
 }

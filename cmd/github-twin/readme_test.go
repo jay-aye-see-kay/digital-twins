@@ -48,7 +48,7 @@ func doDocument(t *testing.T, s doccmds.Step, dir string) string {
 func TestREADME(t *testing.T) {
 	t.Parallel()
 	steps := doccmds.Read(t, "../../README.md", "## Running the GitHub twin", "github-twin", "docker ")
-	if len(steps) != 1 { // the second is TestREADMERelease's
+	if len(steps) != 2 { // the second is TestREADMERelease's
 		t.Fatalf("the README starts %d twins", len(steps))
 	}
 	dir := t.TempDir()
@@ -76,7 +76,7 @@ func TestREADMERelease(t *testing.T) {
 	ghTools(t)
 	testinput.Files(t, "../../examples/release")
 	steps := doccmds.Read(t, "../../README.md", "## Running the GitHub twin", "github-twin", "docker ")
-	if len(steps) != 1 {
+	if len(steps) != 2 {
 		t.Fatalf("the README starts %d twins", len(steps))
 	}
 	root, err := filepath.Abs("../..")

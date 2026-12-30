@@ -1,7 +1,6 @@
 package pkgproj_test
 
 import (
-	"database/sql"
 	"errors"
 	"slices"
 	"strings"
@@ -65,24 +64,6 @@ func (a *accessWorld) refused(actor string, p eventlog.Payload, want error) {
 	if _, err := a.Tell(eventlog.Draft{Actor: actor, At: a.now, Payload: p}); !errors.Is(err, want) {
 		a.t.Errorf("%s %+v: %v, want %v", actor, p, err, want)
 	}
-}
-
-func str(rows *sql.Rows) (string, error) {
-	var s string
-	return s, rows.Scan(&s) //nolint:wrapcheck // a test
-}
-
-func (a *accessWorld) query(query string) []string {
-	a.t.Helper()
-	db, err := a.proj.Read(a.t.Context())
-	if err != nil {
-		a.t.Fatal(err)
-	}
-	out, err := projection.QueryAll(a.t.Context(), db, str, query)
-	if err != nil {
-		a.t.Fatal(err)
-	}
-	return out
 }
 
 func mustName(t *testing.T, s string) pkgdomain.Name {

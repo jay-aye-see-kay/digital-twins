@@ -522,7 +522,7 @@ func TestJobTokenChangesNoWorkflow(t *testing.T) { //nolint:funlen // one reposi
 // of it, whatever is done with the run: it is run again, whole, in part or by its suite, is
 // stopped and is deleted, and the log loads as the same world. The token itself can be given
 // up, and what it did after that is refused.
-func TestRunsWithAJobsCheckRun(t *testing.T) { //nolint:gocognit // a case for each thing done with a run
+func TestRunsWithAJobsCheckRun(t *testing.T) {
 	t.Parallel()
 	const api = "/repos/" + world.RepoAPI
 	alice := world.Token(world.Alice)

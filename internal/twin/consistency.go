@@ -14,7 +14,7 @@ func (t *Twin) Consistency(ctx context.Context) (consistdomain.Settings, error) 
 	t.held.Lock()
 	defer t.held.Unlock()
 	if err := t.held.CatchUp(); err != nil {
-		return consistdomain.Settings{}, err
+		return consistdomain.Settings{}, err //nolint:wrapcheck // the twin says what is wrong with it
 	}
 	s, err := t.consistency.Settings(ctx)
 	if err != nil {
@@ -41,7 +41,7 @@ func (t *Twin) InvitationLimits(ctx context.Context) (rateLimit *int, lifetimeSe
 	t.held.Lock()
 	defer t.held.Unlock()
 	if err := t.held.CatchUp(); err != nil {
-		return nil, 0, err
+		return nil, 0, err //nolint:wrapcheck // the twin says what is wrong with it
 	}
 	rateLimit, lifetimeSeconds, err = t.reader.InvitationLimits(ctx)
 	if err != nil {

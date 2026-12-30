@@ -51,7 +51,7 @@ jobs:
 // of docs/actions.md says. No recording.
 // https://docs.github.com/en/actions/concepts/workflows-and-actions/workflows#workflow-triggers
 // https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#merge_group
-func TestRunnerRunsAPushedWorkflow(t *testing.T) { //nolint:funlen,gocognit // one story, step by step
+func TestRunnerRunsAPushedWorkflow(t *testing.T) { //nolint:funlen // one story, step by step
 	t.Parallel()
 	gittest.Require(t)
 	app := newHookApp(t)

@@ -19,9 +19,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// baseNow is after the base world's last event, as the API's tests have it.
-func baseNow() time.Time { return time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC) }
-
 // everything is all that a twin with webhooks and the events feed answers from.
 type everything struct {
 	Rows       string

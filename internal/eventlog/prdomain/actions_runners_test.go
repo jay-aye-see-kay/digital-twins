@@ -37,7 +37,7 @@ func (a *actionsLog) rule(body string) {
 
 // ran is what runners reported since the run was requested: a line for each report, with the
 // seconds since then, the job, and its steps and logs.
-func (a *actionsLog) ran() []string { //nolint:gocognit // a line for all there is in a report
+func (a *actionsLog) ran() []string {
 	a.t.Helper()
 	a.wait(0)
 	var out []string

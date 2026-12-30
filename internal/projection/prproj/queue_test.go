@@ -275,7 +275,7 @@ func headGreen(rs *prdomain.Ruleset) {
 // TestMergeQueueLands: what a queue does by itself, and when. The domain and the
 // projection agree after every event, a rebuild makes the same tables, and the saved
 // log loads to the same bytes.
-func TestMergeQueueLands(t *testing.T) { //nolint:funlen,gocognit // a table, each row replayed and compared in one place
+func TestMergeQueueLands(t *testing.T) { //nolint:funlen // a table, each row replayed and compared in one place
 	t.Parallel()
 	const pass, fail = prdomain.StatusSuccess, prdomain.StatusFailure
 	aside := func(r *story.RepoRef) { // something that has nothing to do with the queue

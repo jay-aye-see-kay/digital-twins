@@ -41,7 +41,7 @@ func TestStandingDismissal(t *testing.T) { //nolint:funlen // one repository, st
 			t.Errorf("dismissing %s: %d %s, want %d", more, r.status, r.body, want)
 		}
 	}
-	standing := func(f jobTokens, want string) {
+	standing := func(want string) {
 		t.Helper()
 		if r := j.f.do(http.MethodGet, "/_twin/actions", "", ""); !strings.Contains(r.body, `"standing_dismissals":[`+want+`]`) {
 			t.Errorf("%s, want %s", r.body, want)
@@ -54,7 +54,7 @@ func TestStandingDismissal(t *testing.T) { //nolint:funlen // one repository, st
 	)
 	put(".github/workflows/deploy.yml", "on: push\njobs: {ship: {runs-on: {group: g}, steps: [{run: a}]}, more: {runs-on: {group: g}, steps: [{run: a}]}}\n")
 	lists(j, "a deployment", http.StatusNotImplemented)
-	standing(j, "")
+	standing("")
 
 	for more, want := range map[string]int{
 		`,"reason":"environment"` + on: http.StatusUnprocessableEntity, on: http.StatusUnprocessableEntity, `,"seq":1` + environment + on: http.StatusUnprocessableEntity,

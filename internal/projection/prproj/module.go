@@ -115,7 +115,7 @@ func apply(w projection.Wiring[rule], tx projection.Tx, ev eventlog.Event) error
 		return err
 	}
 	if err := w.Apply(tx, ev); err != nil {
-		return err
+		return err //nolint:wrapcheck // the feature says what it is
 	}
 	if pushed {
 		// The push system (card 141): in the push's tick, from what the

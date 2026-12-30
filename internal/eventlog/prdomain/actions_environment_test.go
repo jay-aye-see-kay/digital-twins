@@ -48,7 +48,7 @@ jobs:
 // TestJobDeploys: a job with an environment has a deployment as it is queued, by who the
 // run is by, and a status as it starts and as it ends; a later job's success makes it
 // inactive; a job that is skipped, or says `deployment: false`, has none.
-func TestJobDeploys(t *testing.T) { //nolint:funlen // two runs of one workflow, step by step
+func TestJobDeploys(t *testing.T) {
 	t.Parallel()
 	s := startWorld(t, shipText)
 	push := func(by, message string) *story.WorkflowRunRef {

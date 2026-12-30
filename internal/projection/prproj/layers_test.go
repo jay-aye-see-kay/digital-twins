@@ -81,7 +81,7 @@ func TestTwoLayersHoldAPull(t *testing.T) {
 // TestRulesetsHoldAPullAlike: under every pair of rulesets with a pull request or
 // updates among their rules, beside a protection rule, its merge state is BLOCKED whenever nobody
 // may update the base.
-func TestRulesetsHoldAPullAlike(t *testing.T) { //nolint:funlen // one world, event by event
+func TestRulesetsHoldAPullAlike(t *testing.T) {
 	t.Parallel()
 	w, api, pr := askedWorld(asking(2, false, false, false))
 	pr.By("erin").Approve("")

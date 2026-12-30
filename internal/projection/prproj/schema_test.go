@@ -5,7 +5,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -81,7 +80,7 @@ func schemaTables(t *testing.T) []schemaTable {
 			t.Error(err)
 		}
 	})
-	p.Bind(func() time.Time { return prtest.Start() })
+	p.Bind(prtest.Start)
 	ctx := t.Context()
 	db, err := p.Read(ctx)
 	if err != nil {

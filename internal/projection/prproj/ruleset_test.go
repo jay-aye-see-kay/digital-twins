@@ -109,7 +109,7 @@ func TestWholeRulesetIsStored(t *testing.T) { //nolint:funlen // everything a ru
 // Each version of a ruleset stays as its event left it, with the IDs of who it
 // named, whatever they are called now and though they are gone. A ruleset
 // deleted has none, and no other ruleset's are among them.
-func TestRulesetVersions(t *testing.T) { //nolint:funlen // one story, then what each version of it is
+func TestRulesetVersions(t *testing.T) {
 	t.Parallel()
 	w := rulesetWorld()
 	api := w.Repo(rulesetRepo).By("alice")

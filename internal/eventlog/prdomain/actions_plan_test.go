@@ -294,19 +294,6 @@ func TestPlanStatus(t *testing.T) {
 	}
 }
 
-// ciChain has a run of build, then ship, a matrix, and report (always) on main,
-// whose build fails.
-func ciChain(t *testing.T) (x *suiteWorld, suite int64) {
-	t.Helper()
-	x = newSuiteWorld()
-	run := x.w.Repo("acme/api").Workflow(ciPath, "CI").By("alice").
-		PlansJobs(job("build"), job("ship/1: build"), job("ship/2: build"), job("report: ship ?always")).RunTitled(x.sha, "push", "Initial commit")
-	run.Job("build").Starts().Fails()
-	run.Job("report").Starts().Succeeds()
-	x.w.Check(t)
-	return x, run.SuiteID()
-}
-
 // Jobs of two runs keep apart, a deleted repository's are forgotten, and a job
 // is made in the second its needs end.
 func TestRunsFollowed(t *testing.T) {

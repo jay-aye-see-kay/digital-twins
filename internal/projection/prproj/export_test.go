@@ -49,7 +49,7 @@ func CheckStores(ctx context.Context, p *projection.Projection, lastSeq int64) e
 	}
 	for id := range lastSeq + 1 {
 		if !slices.Contains(repos, id) {
-			if err := noneKept(ctx, db, id); err != nil {
+			if err := noneKept(db, id); err != nil {
 				return err
 			}
 			continue
@@ -72,7 +72,7 @@ func CheckStores(ctx context.Context, p *projection.Projection, lastSeq int64) e
 	return nil
 }
 
-func noneKept(ctx context.Context, db projection.Querier, id int64) error {
+func noneKept(db projection.Querier, id int64) error {
 	made := false
 	fresh := func() *keptStore { made = true; return newKeptStore() }
 	err := projection.KeptBy(db, storeKey(id), fresh, func(*keptStore) error { return errStores }) // which keeps none

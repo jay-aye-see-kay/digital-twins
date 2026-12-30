@@ -21,7 +21,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -73,15 +72,14 @@ func loadBlobFixture(t *testing.T, dir, events string) (*fixture, error) {
 	return &fixture{t: t, twin: tw, srv: srv}, nil
 }
 
-// pushLine is a push as a line for /_twin/events, dated at, or now if it is "".
-func pushLine(t *testing.T, at string, p pkgdomain.ContainerManifestPushed) string {
+// pushLine is a push as a line for /_twin/events.
+func pushLine(t *testing.T, p pkgdomain.ContainerManifestPushed) string {
 	t.Helper()
 	line, err := json.Marshal(struct {
-		At      string                            `json:"at,omitempty"`
 		Actor   string                            `json:"actor"`
 		Type    eventlog.Type                     `json:"type"`
 		Payload pkgdomain.ContainerManifestPushed `json:"payload"`
-	}{at, "alice", p.EventType(), p})
+	}{"alice", p.EventType(), p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,19 +93,6 @@ func (f *fixture) put(data []byte) {
 	}
 }
 
-// webTags is how many tags acme/web has.
-func (f *fixture) webTags() int {
-	f.t.Helper()
-	var tags []pkgproj.Tag
-	if err := f.twin.Exclusive(func() (err error) {
-		tags, _, err = f.twin.Packages().Tags(f.t.Context(), "alice", pkgdomain.Name{Kind: pkgdomain.Container, Owner: "acme", Name: "web"}, "", -1)
-		return err //nolint:wrapcheck // for the test to report
-	}); err != nil {
-		f.t.Fatal(err)
-	}
-	return len(tags)
-}
-
 func TestEventsThatNameBlobs(t *testing.T) {
 	t.Parallel()
 	f, _ := newBlobFixture(t)
@@ -118,8 +103,8 @@ func TestEventsThatNameBlobs(t *testing.T) {
 	bad := first
 	bad.Manifest.Digest = "sha512:00"
 	for body, want := range map[string]string{
-		pushLine(t, "", first): "blob not found: " + digest.FromBytes(x).String(),
-		pushLine(t, "", bad):   "invalid digest",
+		pushLine(t, first): "blob not found: " + digest.FromBytes(x).String(),
+		pushLine(t, bad):   "invalid digest",
 	} {
 		if r := f.do(http.MethodPost, "/_twin/events", "", body); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, want) {
 			t.Errorf("%d %s, want %s", r.status, r.body, want)
@@ -128,7 +113,7 @@ func TestEventsThatNameBlobs(t *testing.T) {
 	for _, data := range [][]byte{x, y} {
 		f.put(data)
 	}
-	if r := f.do(http.MethodPost, "/_twin/events", "", pushLine(t, "", first)+pushLine(t, "", second)); r.status != http.StatusOK {
+	if r := f.do(http.MethodPost, "/_twin/events", "", pushLine(t, first)+pushLine(t, second)); r.status != http.StatusOK {
 		t.Fatalf("push: %d %s", r.status, r.body)
 	}
 

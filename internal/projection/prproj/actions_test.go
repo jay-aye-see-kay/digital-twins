@@ -22,7 +22,7 @@ import (
 // the rollup and the merge gate tell one story, and the domain has the same
 // state. In particular the run isn't over between two jobs, when none is queued or
 // running.
-func TestWorkflowRunStates(t *testing.T) { //nolint:funlen // one run, event by event
+func TestWorkflowRunStates(t *testing.T) {
 	t.Parallel()
 	w := gateStory()
 	api := w.Repo("acme/api")

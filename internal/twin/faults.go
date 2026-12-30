@@ -80,7 +80,7 @@ func (t *Twin) Faults(ctx context.Context) ([]FaultRule, error) {
 	t.held.Lock()
 	defer t.held.Unlock()
 	if err := t.held.CatchUp(); err != nil {
-		return nil, err
+		return nil, err //nolint:wrapcheck // the twin says what is wrong with it
 	}
 	rules, err := t.faults.Rules(ctx)
 	if err != nil {
