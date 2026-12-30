@@ -94,7 +94,7 @@ func (a *assetDownloads) page(r *http.Request) (origin.Answer, error) {
 func (a *assetDownloads) named(r *http.Request, full, tag, name string) (prproj.ReleaseAsset, error) {
 	repo, err := a.twin.Reader().Repo(r.Context(), "", full)
 	if err != nil {
-		return prproj.ReleaseAsset{}, err //nolint:wrapcheck // page asks which it is
+		return prproj.ReleaseAsset{}, err
 	}
 	return a.twin.Pulls().ReleaseAssetNamed(r.Context(), "", repo.ID, tag, name) //nolint:wrapcheck // as above
 }

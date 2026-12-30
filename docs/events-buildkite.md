@@ -214,10 +214,6 @@ A job having run for as long as it may. ([source](../internal/buildkite/builddom
 
 Has `organization`, `pipeline`, `build` (a number), `job` (a number).
 
-```json
-{"actor":"twin","type":"job_timed_out","payload":{"organization":"acme","pipeline":"web","build":2,"job":0}}
-```
-
 ### `job_expired`
 
 A job that nobody has taken for so long that Buildkite gives it up. ([source](../internal/buildkite/builddomain/time.go))

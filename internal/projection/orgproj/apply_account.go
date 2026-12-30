@@ -21,15 +21,15 @@ func accountFeature() feature {
 	return feature{
 		Name:   "accounts",
 		Tables: slices.Concat(accountTables(), orgTables()),
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeUserCreated:        handle(applyUserCreated),
-			orgdomain.TypeUserProfileChanged: handle(applyUserProfileChanged),
-			orgdomain.TypeUserTwoFactorSet:   handle(applyUserTwoFactorSet),
-			orgdomain.TypeUserFlagged:        handle(applyUserFlagged),
-			orgdomain.TypeOrgCreated:         handle(applyOrgCreated),
-			orgdomain.TypeOrgProfileChanged:  handle(applyOrgProfileChanged),
-			orgdomain.TypeOrgSettingChanged:  handle(applyOrgSettingChanged),
-			orgdomain.TypeOrgPlanSet:         handle(applyOrgPlanSet),
+		Writes: map[eventlog.Type]projection.Write{
+			orgdomain.TypeUserCreated:        projection.Unchecked(applyUserCreated),
+			orgdomain.TypeUserProfileChanged: projection.Unchecked(applyUserProfileChanged),
+			orgdomain.TypeUserTwoFactorSet:   projection.Unchecked(applyUserTwoFactorSet),
+			orgdomain.TypeUserFlagged:        projection.Unchecked(applyUserFlagged),
+			orgdomain.TypeOrgCreated:         projection.Unchecked(applyOrgCreated),
+			orgdomain.TypeOrgProfileChanged:  projection.Unchecked(applyOrgProfileChanged),
+			orgdomain.TypeOrgSettingChanged:  projection.Unchecked(applyOrgSettingChanged),
+			orgdomain.TypeOrgPlanSet:         projection.Unchecked(applyOrgPlanSet),
 		},
 		Bumps: accountBumpRules(),
 	}

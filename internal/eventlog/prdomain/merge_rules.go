@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 )
 
@@ -15,12 +14,37 @@ import (
 // docs/rulesets.md#what-it-holds). Every other change of a branch is Violations'.
 
 // errMergeUpdate is a merge into a branch that a ruleset lets nobody update. It
-// is only ever one of mergeRules' violations.
+// is only ever one of LayersRefuse's violations.
 var errMergeUpdate = errors.New("the base branch takes no updates")
 
 // ErrMergeQueue is a merge by hand into a branch that has a merge queue. Where a
-// ruleset is among what holds it, it is one of mergeRules' violations.
+// ruleset is among what holds it, it is one of LayersRefuse's violations.
 var ErrMergeQueue = errors.New("the base branch has a merge queue")
+
+// Merging is a pull request as somebody's merge into its base finds it: all that the base's
+// layers are asked of it.
+type Merging struct {
+	Repo   string
+	Number int
+	Base   string
+	Method gitmodel.MergeMethod
+	By     RuleActor
+	// Auto is that GitHub makes the merge, as auto-merge. It gets its enabler past nothing but
+	// the list of who may push: it waits for every requirement ("when all merge requirements
+	// are met", GitHub's docs).
+	Auto bool
+	// Queued is that the pull request is in the base's merge queue already.
+	Queued bool
+	// Behind is that the head doesn't have the base's tip.
+	Behind bool
+	// Unresolved is that a review thread is.
+	Unresolved bool
+	// Signatures are what its commits are (SignaturesOf), if a layer asks.
+	Signatures Signatures
+	// Decisions are what its reviews are to each layer, and Checks what the head's reports are.
+	Decisions map[RuleSource]Decision
+	Checks    map[RuleSource]ChecksGate
+}
 
 // mergeGate is one block of a layer, asked about a merge: refusal is why it holds
 // the merge, whoever makes it, nil where it doesn't.
@@ -29,119 +53,152 @@ type mergeGate struct {
 	refusal error
 }
 
-// mergeGates are a layer's blocks in the order it refuses a merge for them
-// (believed, B7).
-func (d *Domain) mergeGates(ev eventlog.Event, a access, pr *pull, l Layer, p PRMerged) []mergeGate {
-	block, reviews := d.reviewRefusal(a.rs, pr, l, p.Repo)
+// gates are a layer's blocks in the order it refuses a merge for them (believed, B7).
+//
+//   - The review rule names the first alone of a standing change request, fewer approvals than
+//     it requires, or an approval missing from a code owner or since the last push, counted as
+//     reviewDecision counts them (R80). An admin may get past it (WhoPasses; captured: one
+//     squash-merged with no approval, enforce_admins false); the author doesn't (captured:
+//     refused alike). believed: a standing change request refuses with the same answer as a
+//     missing approval. Where the decision turns on something that isn't known, so does the merge.
+//   - Signatures are asked of the head's own commits, whatever the method, though GitHub would
+//     sign a squash of them. What turns on a signature the twin can't check, or rebases
+//     commits which are all verified, is refused by name (B26).
+//   - Only a merge commit is against a linear history. A squash and a rebase make none.
+func (m Merging) gates(l Layer) []mergeGate {
+	into := func(holds bool, why error) error {
+		if !holds {
+			return nil
+		}
+		return fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, why, m.Number, m.Base)
+	}
+	of := func(holds bool, why error) error {
+		if !holds {
+			return nil
+		}
+		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, why, m.Number)
+	}
+	reviews := mergeGate{block: BlockReviews}
+	if d := m.Decisions[l.Source]; d.Asked && d.Value != DecisionApproved {
+		reviews = mergeGate{d.Unmet, fmt.Errorf("%w: %w", eventlog.ErrNotAllowed, d.refusal(m))}
+	}
+	var checks error
+	if message, blocked := ChecksBlocked(m.Checks[l.Source]); blocked {
+		checks = fmt.Errorf("%w: #%d: %w", eventlog.ErrNotAllowed, m.Number, &requiredCheckError{message: message})
+	}
 	return []mergeGate{
-		{BlockMergeQueue, queueRefusal(pr, l)},
-		{BlockLock, lockRefusal(pr, l)},
-		{BlockUpdate, updateRefusal(pr, l)},
-		{BlockRestricted, restrictedRefusal(pr, l)},
-		{block, reviews},
-		{BlockConversations, a.rs.conversationsRefusal(pr, l)},
-		{BlockChecks, d.checksRefusal(a.rs, pr, l, ev.At)},
-		{BlockSignatures, d.signaturesRefusal(a.rs, pr, l, p.Method)},
-		{BlockBehind, d.behindRefusal(a.rs, pr, l)},
-		{BlockLinearHistory, linearRefusal(pr, l, p.Method)},
+		{BlockMergeQueue, into(l.Rule.MergeQueue != nil, ErrMergeQueue)},
+		{BlockLock, into(l.Rule.Lock, ErrBaseLocked)},
+		{BlockUpdate, into(l.Ruleset != nil && l.Ruleset.Update, errMergeUpdate)},
+		{BlockRestricted, m.restricted(l)},
+		reviews,
+		{BlockConversations, of(l.Rule.Conversations && m.Unresolved, ErrConversationsOpen)},
+		{BlockChecks, checks},
+		{BlockSignatures, m.signaturesRefusal(l)},
+		{BlockBehind, of(l.strict() && m.Behind, ErrBehind)},
+		{BlockLinearHistory, into(l.Rule.LinearHistory && m.Method == gitmodel.MergeCommit, ErrMergeCommitRefused)},
 	}
 }
 
-// queueRefusal refuses any merge by hand into a branch the layer gives a merge queue
-// (docs/merge-queue.md#what-the-rule-holds).
-func queueRefusal(pr *pull, l Layer) error {
-	if l.Rule.MergeQueue == nil {
+// restricted refuses a merge into a branch whose rule says who may push: a merge pushes to the
+// base. It says nothing of the pull request, so it moves no merge state (B6).
+func (m Merging) restricted(l Layer) error {
+	if l.Rule.Pushers == nil {
 		return nil
 	}
-	return fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, ErrMergeQueue, pr.number, pr.base)
+	return fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, ErrMergeRestricted, m.Number, m.Base)
 }
 
-// updateRefusal refuses any merge into a branch the layer lets nobody update.
-func updateRefusal(pr *pull, l Layer) error {
-	if l.Ruleset == nil || !l.Ruleset.Update {
+func (m Merging) signaturesRefusal(l Layer) error {
+	if !l.Rule.Signatures || !SignaturesHold(m.Signatures, m.Method) {
 		return nil
 	}
-	return fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, errMergeUpdate, pr.number, pr.base)
-}
-
-// reviewRefusal refuses a merge into a branch whose review rule isn't met: a
-// standing change request, fewer approvals than it requires, or an approval
-// missing from a code owner or since the last push, counted as reviewDecision
-// counts them (decision). It names the first of those alone (R80). An admin may
-// get past it (WhoPasses; captured: one squash-merged with no approval,
-// enforce_admins false); the author doesn't (captured: refused alike). believed: a
-// standing change request refuses with the same answer as a missing approval.
-// Where the decision turns on something that isn't known, so does the merge.
-func (d *Domain) reviewRefusal(rs *repoState, pr *pull, l Layer, repo string) (Block, error) {
-	decision := d.decision(rs, pr, repo, []Layer{l})
-	if !decision.Asked || decision.Value == DecisionApproved {
-		return BlockReviews, nil
+	switch m.Signatures {
+	case SignaturesUnverifiable:
+		return unverifiable()
+	case SignaturesVerified:
+		return unmodelledRule("a rebase merge where signatures are required, as GitHub can't sign the commits it makes")
+	case SignaturesUnsigned:
 	}
-	owner, _, _ := orgdomain.SplitRepo(rs.fullName)
-	return decision.Unmet, fmt.Errorf("%w: %w", eventlog.ErrNotAllowed, decision.refusal(pr, owner))
+	return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrUnsignedCommits, m.Number)
 }
 
-// heldBy are the layer's blocks that hold the event's actor, each with the answer
-// to them (held), which may be a refusal by name.
-func (d *Domain) heldBy(ev eventlog.Event, a access, pr *pull, l Layer, p PRMerged) []mergeGate {
-	var out []mergeGate
-	for _, g := range d.mergeGates(ev, a, pr, l, p) {
-		if err := d.held(ev, a, l, g.block, g.refusal); err != nil {
-			out = append(out, mergeGate{g.block, err})
+// held is what a block of a layer does to the merge by who makes it. refusal
+// is what the block refuses it with, nil where it doesn't hold. The answer is
+// that refusal, nil for one who gets past the layer, or
+// ErrProtectionUnmodelled where that isn't known.
+func (m Merging) held(l Layer, b Block, refusal error) error {
+	if refusal == nil || m.Auto && b != BlockRestricted {
+		return refusal
+	}
+	switch p := WhoPasses(m.By, l, b, true); p {
+	case Skipped:
+		return nil
+	case AdminApp, EnforcedBypasser, HigherRole, RoleApp:
+		return p.unknown(b)
+	case Applies:
+	}
+	return refusal
+}
+
+// PushersRefuse refuses who isn't on the list of who may push to the base, if a layer has one.
+func (m Merging) PushersRefuse(layers []Layer) error {
+	for _, l := range layers {
+		if err := m.held(l, BlockRestricted, m.restricted(l)); err != nil {
+			return err
 		}
 	}
-	return out
+	return nil
 }
 
-// mergeRules refuses a merge the base branch's layers hold. Protection alone names
+// LayersRefuse refuses a merge that the base branch's layers hold. Protection alone names
 // the first block in its order, which is that it is queued already where it is and the
 // queue holds the merger. Where a ruleset is among what holds it, the refusal
 // is ErrBranchProtected with every violation in the layers' order, protection's
 // first (R10), as any other update's is (RulesetWords); and by name where one of
 // them isn't known.
-func (d *Domain) mergeRules(ev eventlog.Event, a access, pr *pull, layers []Layer, p PRMerged) error {
+func (m Merging) LayersRefuse(layers []Layer) error {
 	var held []heldLayer
 	ruleset := false
 	for _, l := range layers {
-		if gates := d.heldBy(ev, a, pr, l, p); len(gates) > 0 {
+		var gates []mergeGate
+		for _, g := range m.gates(l) {
+			if err := m.held(l, g.block, g.refusal); err != nil {
+				gates = append(gates, mergeGate{g.block, err})
+			}
+		}
+		if len(gates) > 0 {
 			held = append(held, heldLayer{l, gates})
 			ruleset = ruleset || l.Ruleset != nil
 		}
 	}
+	inQueue := fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrInMergeQueue, m.Number)
 	if !ruleset {
 		if len(held) == 0 {
 			return nil
 		}
-		if first := held[0].gates[0]; pr.queued == nil || !errors.Is(first.refusal, ErrMergeQueue) {
+		if first := held[0].gates[0]; !m.Queued || !errors.Is(first.refusal, ErrMergeQueue) {
 			return first.refusal
 		}
-		return inMergeQueue(pr)
+		return inQueue
 	}
-	out, err := mergeViolations(held, p.Method, func() (string, error) { return d.mergeChecksWords(ev, a, pr, layers) })
+	out, err := mergeViolations(held, m.Method, func() (string, error) {
+		// What a ruleset's refusal says of the checks that hold who merges, where one hasn't passed.
+		return checksTogether(layers, m.Checks, func(l Layer) (bool, error) {
+			err := m.held(l, BlockChecks, ErrChecksRequired)
+			if errors.Is(err, ErrChecksRequired) {
+				return true, nil
+			}
+			return false, err
+		})
+	})
 	if err != nil {
 		return err
 	}
-	if pr.queued != nil && slices.ContainsFunc(out, func(v Violation) bool { return v.Block == BlockMergeQueue }) {
-		return inMergeQueue(pr)
+	if m.Queued && slices.ContainsFunc(out, func(v Violation) bool { return v.Block == BlockMergeQueue }) {
+		return inQueue
 	}
-	return fmt.Errorf("%w: #%d into %q in %s: %w", eventlog.ErrNotAllowed, pr.number, pr.base, a.rs.fullName, &protectedError{kind: BranchUpdate, violations: out})
-}
-
-func inMergeQueue(pr *pull) error {
-	return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrInMergeQueue, pr.number)
-}
-
-// mergeChecksWords is what a ruleset's refusal of a merge says of the checks the
-// layers that hold the event's actor require, where one hasn't passed.
-func (d *Domain) mergeChecksWords(ev eventlog.Event, a access, pr *pull, layers []Layer) (string, error) {
-	head, _, _ := d.span(a.rs, pr) // there is one: a check of it hasn't passed
-	return checksTogether(layers, d.layerChecks(layers, a.rs.gateReports(head, ev.At)), func(l Layer) (bool, error) {
-		err := d.held(ev, a, l, BlockChecks, ErrChecksRequired)
-		if errors.Is(err, ErrChecksRequired) {
-			return true, nil
-		}
-		return false, err
-	})
+	return fmt.Errorf("%w: #%d into %q in %s: %w", eventlog.ErrNotAllowed, m.Number, m.Base, m.Repo, &protectedError{kind: BranchUpdate, violations: out})
 }
 
 // heldLayer is a layer and what of it holds a merge.

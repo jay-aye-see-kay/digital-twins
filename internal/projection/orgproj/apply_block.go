@@ -13,9 +13,9 @@ func blockFeature() feature {
 	return feature{
 		Name:   "blocks",
 		Tables: blockTables(),
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeUserBlocked:   handle(applyUserBlocked),
-			orgdomain.TypeUserUnblocked: handle(applyUserUnblocked),
+		Writes: map[eventlog.Type]projection.Write{
+			orgdomain.TypeUserBlocked:   projection.Unchecked(applyUserBlocked),
+			orgdomain.TypeUserUnblocked: projection.Unchecked(applyUserUnblocked),
 		},
 		Bumps: blockBumpRules(),
 	}

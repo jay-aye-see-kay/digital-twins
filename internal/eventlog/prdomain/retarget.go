@@ -66,7 +66,7 @@ func (d *Domain) checkRetargetOwners(rs *repoState, pr *pull, to string) error {
 		return err
 	}
 	if len(owners) > 0 {
-		return unmodelledOwners("a retarget that brings in %q, a code owner #%d of %s didn't ask", owners[0].Name, pr.number, rs.fullName)
+		return UnmodelledOwners("a retarget that brings in %q, a code owner #%d of %s didn't ask", owners[0].Name, pr.number, rs.fullName)
 	}
 	return nil
 }

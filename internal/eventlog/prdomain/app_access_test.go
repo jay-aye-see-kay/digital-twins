@@ -70,7 +70,7 @@ func TestAppGrants(t *testing.T) {
 	merge := prdomain.PRMerged{Repo: "acme/api", Number: 1, Method: gitmodel.MergeCommit}
 	update := prdomain.BranchesMerged{Repo: "acme/api", Base: "feature", Head: "main"}
 	remove := prdomain.HeadRefDeleted{Repo: "acme/api", Number: 1}
-	refused := prdomain.ErrAppPermission
+	refused := orgdomain.ErrAppPermission
 
 	for _, c := range []struct {
 		name, actor  string

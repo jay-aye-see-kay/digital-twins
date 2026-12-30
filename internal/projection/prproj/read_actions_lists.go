@@ -44,7 +44,7 @@ func (r *Reader) WorkflowRuns(ctx context.Context, v Viewer, repoID int64, f Wor
 	if err != nil {
 		return none, err
 	}
-	if err := e.checkNoneMissing(ctx, r, repoID, f); err != nil {
+	if err := e.checkNoneMissing(ctx, repoID, f); err != nil {
 		return none, err
 	}
 	conds, args := f.conds(repoID)
@@ -179,7 +179,7 @@ func (r *Reader) Workflows(ctx context.Context, v Viewer, repoID int64) ([]Workf
 	if err != nil {
 		return nil, err
 	}
-	if err := e.checkWorkflowKnown(ctx, r, repoID, ""); err != nil {
+	if err := e.checkWorkflowKnown(ctx, repoID, ""); err != nil {
 		return nil, err
 	}
 	return queryAll(ctx, e.db, scanWorkflow, `SELECT `+workflowColumns+` FROM workflows w`+workflowFileJoin+` WHERE w.repo_id = ? ORDER BY w.id`, repoID)

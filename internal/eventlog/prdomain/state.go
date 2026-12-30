@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -25,9 +24,6 @@ type Domain struct {
 	// running are the workflow runs that aren't over, in the order they were
 	// requested (events_actions.go).
 	running []runningRun
-	// deletions are the head branches still to be deleted after a landing
-	// (queue_landing.go).
-	deletions landedHeads
 	// starting are the workflow runs that the last event started, and that aren't requested
 	// yet (actions_starts.go), and over those whose last job it ended.
 	starting []eventlog.Draft
@@ -43,11 +39,7 @@ type Domain struct {
 	// filesRead each file that was read, by its text.
 	workflowsAt map[string][]workflowAt
 	filesRead   map[string]*readFile
-	// runners are the runner rules, which are told of the jobs in offered until they are over
-	// (actions_runners.go), and last when the domain's last event was.
-	runners *runners.Domain[JobOutcome]
-	offered map[int64]runningRun
-	last    time.Time
+	last        time.Time // when the domain's last event was
 	// inactivating are the deployments that a successful status of a later one
 	// makes inactive, in the order they were made (events_deployment.go).
 	inactivating []inactivation
@@ -265,8 +257,7 @@ type reactionKey struct {
 // repositories have protection rules (orgdomain.KnowRules) and pull requests
 // waiting to be merged (orgdomain.KnowAutoMerges, orgdomain.KnowQueues).
 func New(org *orgdomain.Domain) *Domain {
-	d := (&Domain{org: org, repos: map[string]*repoState{}, workflowsAt: map[string][]workflowAt{}, filesRead: map[string]*readFile{}, onSchedule: map[*repoState]bool{}, offered: map[int64]runningRun{}}).WithBlobs(blob.InlineOnly{})
-	org.OnRepoDeleted(d.repoDeleted)
+	d := (&Domain{org: org, repos: map[string]*repoState{}, workflowsAt: map[string][]workflowAt{}, filesRead: map[string]*readFile{}, onSchedule: map[*repoState]bool{}}).WithBlobs(blob.InlineOnly{})
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
 	org.OnApplied(d.orgApplied)
@@ -395,6 +386,13 @@ type payload interface {
 	apply(d *Domain, ev eventlog.Event)
 }
 
+// applies is a payload that the index is told of. One without a check here has it on the one
+// state (internal/projection/prproj).
+type applies interface {
+	eventlog.Payload
+	apply(d *Domain, ev eventlog.Event)
+}
+
 // Payloads implements eventlog.Domain. Each list is beside its event types.
 func (*Domain) Payloads() []eventlog.Payload {
 	return slices.Concat(
@@ -436,7 +434,9 @@ func (*Domain) Payloads() []eventlog.Payload {
 // Check implements eventlog.Domain.
 func (d *Domain) Check(ev eventlog.Event) error {
 	p, ok := ev.Payload.(payload)
-	if !ok {
+	if _, applies := ev.Payload.(applies); !ok && applies {
+		return nil // whose check is prproj's
+	} else if !ok {
 		return fmt.Errorf("%w: %T is not a pull request event", eventlog.ErrInvalid, ev.Payload)
 	}
 	if dl, ok := p.(ReleaseAssetDownloaded); ok {
@@ -457,7 +457,7 @@ func (d *Domain) Check(ev eventlog.Event) error {
 // (pushSuites), in the same tick, and the merge queues run last; which workflow runs all of it
 // starts is worked out after that (startRuns).
 func (d *Domain) Apply(ev eventlog.Event) {
-	if p, ok := ev.Payload.(payload); ok {
+	if p, ok := ev.Payload.(applies); ok {
 		d.last = ev.At
 		was := d.beforeRuns(ev)
 		d.trackWrite(ev)
@@ -465,7 +465,6 @@ func (d *Domain) Apply(ev eventlog.Event) {
 		d.mergeReached(ev)
 		d.trackHeads(ev)
 		d.autoMergeEnded(ev)
-		d.trackDeletions(ev)
 		d.askMovedOwners(ev)
 		d.pushSuites(ev)
 		d.runQueues(ev)

@@ -22,5 +22,5 @@ func (r *Reader) RulesetBypass(ctx context.Context, v Viewer, repo orgproj.Repo,
 	if err != nil {
 		return "", err
 	}
-	return prdomain.RulesetBypass(a, x.Says.Bypass) //nolint:wrapcheck // the domain's refusal, for the API to name
+	return prdomain.RulesetBypass(a, x.Says.Bypass)
 }

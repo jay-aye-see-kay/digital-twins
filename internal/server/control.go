@@ -30,9 +30,9 @@ import (
 //	GET  /_twin/actions/job  a job of a workflow run as a runner is handed it: its workflow file and its contexts
 //	GET  /_twin/actions/artifacts  what the jobs of a job's run have left, each with a link to its archive
 //	POST /_twin/actions/artifacts  have a running job leave an artifact, whose zip is the body (a check_run_updated event)
-//
-// The runner rules' endpoint (docs/runners.md) comes back with who goes by them
-// (tasks/ready/396-github-thin-path.md).
+//	GET  /_twin/runners   the runner rules in force, what each has done, and the jobs that wait
+//	POST /_twin/runners   script a rule that runs workflows' jobs (a runner_scripted event)
+//	DELETE /_twin/runners clear the rules (a runners_cleared event)
 type ownControl struct {
 	twin *twin.Twin
 	// artifacts makes the links that artifacts are downloaded from, nil without a blob store.
@@ -51,6 +51,7 @@ func (c *ownControl) routes() control.Routes {
 		"/_twin/actions/dismiss": {http.MethodPost: control.Causes(s, wantDismissal, dismissRuns)},
 		"/_twin/limits":          {http.MethodGet: control.Reads(c.limits), http.MethodPost: control.Causes(s, wantLimits, setLimits)},
 	}
+	out[control.RunnersPath] = c.twin.RunnerRules()
 	out["/_twin/actions/token"] = map[string]http.HandlerFunc{http.MethodPost: c.jobToken}
 	out["/_twin/actions/job"] = map[string]http.HandlerFunc{http.MethodGet: c.jobHandOff}
 	out["/_twin/actions/artifacts"] = map[string]http.HandlerFunc{http.MethodPost: c.jobArtifact, http.MethodGet: c.runArtifacts}

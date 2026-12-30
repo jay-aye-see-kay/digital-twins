@@ -268,22 +268,17 @@ func applyCommitsPushed(ctx context.Context, tx projection.Tx, ev eventlog.Event
 	if err != nil {
 		return err
 	}
-	tip := p.SHA
-	if tip != "" {
-		if err := insertPushed(ctx, tx, repoID, store, p.Objects); err != nil {
+	if err := insertPushed(ctx, tx, repoID, store, p.Objects); err != nil {
+		return err
+	}
+	tip, made, err := p.Lands(store, prdomain.ActorIdentity(ev.Actor, actor), ev.At)
+	if err != nil {
+		return fmt.Errorf("%w: %w", projection.ErrFault, err)
+	}
+	for _, c := range made {
+		if err := insertCommit(ctx, tx, repoID, c); err != nil {
 			return err
 		}
-	} else {
-		commits, err := store.PlanPush(p.Branch, p.From, p.Force, p.Specs(prdomain.ActorIdentity(ev.Actor, actor), ev.At))
-		if err != nil {
-			return fmt.Errorf("%w: %w", projection.ErrFault, err)
-		}
-		for _, c := range commits {
-			if err := insertCommit(ctx, tx, repoID, c); err != nil {
-				return err
-			}
-		}
-		tip = commits[len(commits)-1].SHA
 	}
 	if err := moveBranch(ctx, tx, ev, repoID, p.Branch, tip); err != nil {
 		return err
@@ -413,12 +408,12 @@ func gitFeature() feature {
 	return feature{
 		Name:   "git objects",
 		Tables: gitTables(),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeCommitsPushed: handle(applyCommitsPushed),
-			prdomain.TypeBlobCreated:   handle(applyGitObject[prdomain.BlobCreated]),
-			prdomain.TypeTreeCreated:   handle(applyGitObject[prdomain.TreeCreated]),
-			prdomain.TypeCommitCreated: handle(applyGitObject[prdomain.CommitCreated]),
-			prdomain.TypeTagCreated:    handle(applyGitObject[prdomain.TagCreated]),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeCommitsPushed: projection.Checked(checkCommitsPushed, applyCommitsPushed),
+			prdomain.TypeBlobCreated:   projection.Unchecked(applyGitObject[prdomain.BlobCreated]),
+			prdomain.TypeTreeCreated:   projection.Unchecked(applyGitObject[prdomain.TreeCreated]),
+			prdomain.TypeCommitCreated: projection.Unchecked(applyGitObject[prdomain.CommitCreated]),
+			prdomain.TypeTagCreated:    projection.Unchecked(applyGitObject[prdomain.TagCreated]),
 		},
 		Bumps: gitBumpRules(),
 	}

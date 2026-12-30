@@ -225,7 +225,7 @@ func (t *Tick) ownWebhooks(ctx context.Context, a Audience) ([]orgproj.OwnWebhoo
 	var err error
 	if a.repo != 0 && !a.orgs {
 		if own, err = t.Orgs.RepoWebhooks(ctx, a.repo); err != nil {
-			return nil, err //nolint:wrapcheck // recipients wraps it
+			return nil, err
 		}
 	}
 	switch {
@@ -253,9 +253,9 @@ func Subscribed(h orgproj.OwnWebhook, event string) bool {
 
 func (t *Tick) ownerCredential(ctx context.Context, h orgproj.OwnWebhook) (orgproj.Credential, error) {
 	if h.OrgID != 0 {
-		return t.Orgs.OrgOwnerCredential(ctx, h.OrgID) //nolint:wrapcheck // recipients wraps it
+		return t.Orgs.OrgOwnerCredential(ctx, h.OrgID)
 	}
-	return t.Orgs.RepoOwnerCredential(ctx, h.RepoID) //nolint:wrapcheck // recipients wraps it
+	return t.Orgs.RepoOwnerCredential(ctx, h.RepoID)
 }
 
 // appRecipients are the Apps of the audience, by ID.

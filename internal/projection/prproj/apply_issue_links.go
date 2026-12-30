@@ -126,14 +126,14 @@ func issueLinkFeature() feature {
 	return feature{
 		Name:   "issue links",
 		Tables: issueLinkTables(),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeSubIssueAdded:         handle(applySubIssueAdded),
-			prdomain.TypeSubIssueRemoved:       handle(applySubIssueRemoved),
-			prdomain.TypeSubIssueReprioritized: handle(applySubIssueReprioritized),
-			prdomain.TypeBlockedByAdded:        handle(applyBlockedByAdded),
-			prdomain.TypeBlockedByRemoved:      handle(applyBlockedByRemoved),
-			prdomain.TypeIssuePinned:           handle(applyIssuePinned),
-			prdomain.TypeIssueUnpinned:         handle(applyIssueUnpinned),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeSubIssueAdded:         projection.Unchecked(applySubIssueAdded),
+			prdomain.TypeSubIssueRemoved:       projection.Unchecked(applySubIssueRemoved),
+			prdomain.TypeSubIssueReprioritized: projection.Unchecked(applySubIssueReprioritized),
+			prdomain.TypeBlockedByAdded:        projection.Unchecked(applyBlockedByAdded),
+			prdomain.TypeBlockedByRemoved:      projection.Unchecked(applyBlockedByRemoved),
+			prdomain.TypeIssuePinned:           projection.Unchecked(applyIssuePinned),
+			prdomain.TypeIssueUnpinned:         projection.Unchecked(applyIssueUnpinned),
 		},
 		Bumps: linkBumpRules(),
 	}

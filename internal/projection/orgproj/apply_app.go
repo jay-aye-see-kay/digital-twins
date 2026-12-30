@@ -19,14 +19,14 @@ func appFeature() feature {
 	return feature{
 		Name:   "Apps",
 		Tables: slices.Concat(appTables(), appAuthTables()),
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeAppRegistered:              handle(applyAppRegistered),
-			orgdomain.TypeAppInstalled:               handle(applyAppInstalled),
-			orgdomain.TypeAppInstallationChanged:     handle(applyAppInstallationChanged),
-			orgdomain.TypeAppInstallationSuspended:   handle(applyAppInstallationSuspended),
-			orgdomain.TypeAppInstallationUnsuspended: handle(applyAppInstallationUnsuspended),
-			orgdomain.TypeAppUninstalled:             handle(applyAppUninstalled),
-			orgdomain.TypeAppPermissionsChanged:      handle(applyAppPermissionsChanged),
+		Writes: map[eventlog.Type]projection.Write{
+			orgdomain.TypeAppRegistered:              projection.Unchecked(applyAppRegistered),
+			orgdomain.TypeAppInstalled:               projection.Unchecked(applyAppInstalled),
+			orgdomain.TypeAppInstallationChanged:     projection.Unchecked(applyAppInstallationChanged),
+			orgdomain.TypeAppInstallationSuspended:   projection.Unchecked(applyAppInstallationSuspended),
+			orgdomain.TypeAppInstallationUnsuspended: projection.Unchecked(applyAppInstallationUnsuspended),
+			orgdomain.TypeAppUninstalled:             projection.Unchecked(applyAppUninstalled),
+			orgdomain.TypeAppPermissionsChanged:      projection.Unchecked(applyAppPermissionsChanged),
 		},
 		Bumps: appBumpRules(),
 	}

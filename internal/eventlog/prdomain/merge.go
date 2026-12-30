@@ -65,7 +65,7 @@ func GitHubIdentity() gitmodel.Identity {
 // a pull request that isn't open (a merged one answers its first merge again
 // on GitHub, ErrAlreadyMerged) or is a draft; a SHA that isn't the head; a
 // conflict with the base, for everyone, an admin included; and what the base
-// branch's layers hold a merge for (mergeRules): the branch locked, a merger
+// branch's layers hold a merge for (Merging.LayersRefuse): the branch locked, a merger
 // who may not push to it, its reviews missing, a review thread left unresolved, a required check that hasn't
 // passed, an unsigned commit, a head without the base's tip, and a merge commit
 // where the history is to be linear. Who gets past each of those is
@@ -120,84 +120,18 @@ const (
 // EventType implements eventlog.Payload.
 func (PRMerged) EventType() eventlog.Type { return TypePRMerged }
 
-func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
-	a, pr, err := d.pullPushAccess(ev, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
+// Valid is what is wrong with the merge itself.
+func (p PRMerged) Valid() error {
 	if !p.Method.Valid() {
 		return fmt.Errorf("%w: %w: %q (want merge, squash or rebase)", eventlog.ErrInvalid, ErrMergeMethod, p.Method)
 	}
-	if err := p.Async.check(p.Method); err != nil {
-		return err
-	}
-	if p.Auto {
-		if err := p.checkAuto(d, ev, a, pr); err != nil {
-			return err
-		}
-	}
-	return p.ready(d, ev, a, pr)
+	return p.Async.check(p.Method)
 }
 
-// ready refuses a merge that can't be made now by someone who may push to the
-// repository: check's order from the method the settings allow.
-func (p PRMerged) ready(d *Domain, ev eventlog.Event, a access, pr *pull) error {
-	layers := d.layers(a.rs, pr.base)
-	if !p.Auto { // which waits for them all, whoever enabled it (R160)
-		layers, _, _ = Evaluated(d.ruleActor(ev, a), layers)
-	}
-	if err := d.methodRefusal(ev, a, layers, p); err != nil {
-		return err
-	}
-	switch {
-	case pr.state == Merged:
-		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrAlreadyMerged, p.Number)
-	case pr.state != Open:
-		return fmt.Errorf("%w: #%d is %s, not open", eventlog.ErrNotAllowed, p.Number, pr.state)
-	case pr.draft:
-		return fmt.Errorf("%w: #%d is a draft", eventlog.ErrNotAllowed, p.Number)
-	}
-	if err := d.queueHolds(a, pr.base); err != nil {
-		return err // a merge would move it
-	}
-	head, _, ok := d.span(a.rs, pr)
-	if !ok {
-		return fmt.Errorf("%w: head branch %q in %s", eventlog.ErrReference, pr.head, p.Repo)
-	}
-	if p.SHA != "" && p.SHA != head {
-		return fmt.Errorf("%w: %w: #%d's head is %s, not %s", eventlog.ErrNotAllowed, ErrHeadModified, p.Number, head, p.SHA)
-	}
-	conflicts, err := d.conflicts(a.rs, pr)
-	if err != nil {
-		return err
-	}
-	if len(conflicts) > 0 {
-		return fmt.Errorf("%w: %w: #%d: %s", eventlog.ErrNotAllowed, ErrMergeConflicts, p.Number, strings.Join(conflicts, ", "))
-	}
-	if p.Method == gitmodel.Rebase {
-		if err := d.rebaseable(a.rs, pr, p.Number); err != nil {
-			return err
-		}
-	}
-	if err := d.mergeRules(ev, a, pr, layers, p); err != nil {
-		return err
-	}
-	commits, err := d.planMerge(a.rs, pr, p, ev)
-	if err != nil {
-		return err
-	}
-	if err := d.checkJobRef(ev, a, d.git(a.rs), gitmodel.HeadsPrefix+pr.base, commits[len(commits)-1].SHA, commits...); err != nil {
-		return err
-	}
-	// The base may be the head of another pull request.
-	return d.checkHeadOwners(a, d.git(a.rs), pr.base, commits[len(commits)-1].SHA, commits...)
-}
-
-// methodRefusal refuses a merge by a method that the settings or a layer doesn't
+// MethodRefused refuses a merge by a method that the settings or a layer doesn't
 // allow. Where only rulesets the merger gets past are against it, whether their
 // bypass lifts that too isn't known (R7). Auto-merge uses no bypass.
-func (d *Domain) methodRefusal(ev eventlog.Event, a access, layers []Layer, p PRMerged) error {
-	s := a.info.Settings
+func (p PRMerged) MethodRefused(s orgdomain.RepoSettings, by RuleActor, layers []Layer) error {
 	if MethodAllowed(s, layers, p.Method) {
 		return nil
 	}
@@ -205,9 +139,8 @@ func (d *Domain) methodRefusal(ev eventlog.Event, a access, layers []Layer, p PR
 	if p.Auto || !MethodAllowed(s, nil, p.Method) {
 		return refused
 	}
-	actor := d.ruleActor(ev, a)
 	for _, l := range layers {
-		if !MethodAllowed(s, []Layer{l}, p.Method) && WhoPasses(actor, l, BlockUpdate, true) == Applies {
+		if !MethodAllowed(s, []Layer{l}, p.Method) && WhoPasses(by, l, BlockUpdate, true) == Applies {
 			return refused
 		}
 	}
@@ -282,7 +215,7 @@ func MergeRefusal(err error, method gitmodel.MergeMethod, required int) (status 
 		return http.StatusMethodNotAllowed, MethodNotAllowed(method), true
 	case errors.Is(err, ErrHeadModified):
 		return http.StatusConflict, "Head branch was modified. Review and try the merge again.", true
-	case errors.Is(err, ErrBranchProtected): // a ruleset is among what holds it (mergeRules), believed
+	case errors.Is(err, ErrBranchProtected): // a ruleset is among what holds it (Merging.LayersRefuse), believed
 		return http.StatusMethodNotAllowed, RulesetWords(err), true
 	case errors.Is(err, ErrReviewRequired) && required > 1: // believed: the plural
 		return http.StatusMethodNotAllowed, fmt.Sprintf("At least %d approving reviews are required by reviewers with write access.", required), true
@@ -721,7 +654,4 @@ func (p PRMerged) apply(d *Domain, ev eventlog.Event) {
 	g.SetBranch(pr.base, commits[len(commits)-1].SHA)
 	pr.state = Merged
 	d.moveHead(ev, p.Repo, pr.base) // the base may be another pull request's head
-	if info, _ := d.org.Repo(p.Repo); p.Auto && d.deletesHead(info, pr) {
-		d.deletions = landedHeads{seq: ev.Seq, left: []landedHead{{p.Repo, p.Number, ev.Actor}}}
-	}
 }

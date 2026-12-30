@@ -109,33 +109,6 @@ type artifact struct {
 	name    string
 }
 
-// checkArtifacts checks the artifacts in a report of a job, whose other parts are checked.
-func (p CheckRunUpdated) checkArtifacts(d *Domain, cs *checkState, run *checkRun) error {
-	if len(p.Artifacts) == 0 {
-		return nil
-	}
-	invalid := func(format string, args ...any) error {
-		return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrArtifact, fmt.Sprintf(format, args...))
-	}
-	switch {
-	case run.status == CheckQueued && p.Runner == nil:
-		return invalid("job %d has left artifacts, and no runner has started it", p.Run)
-	case len(p.Artifacts) >= ids.ChildrenPerSequence:
-		return invalid("%d in one report, of %d at most", len(p.Artifacts), ids.ChildrenPerSequence-1)
-	}
-	told := map[string]bool{}
-	for _, a := range p.Artifacts {
-		if told[a.Name] || cs.taken[artifact{run.suite, run.attempt, a.Name}] {
-			return invalid("attempt %d of the workflow run has one called %q, which can't be changed: delete it first, or give this another name", run.attempt, a.Name)
-		}
-		told[a.Name] = true
-		if err := a.check(d.blobs); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // badInName are the characters that no artifact's name has, nor a file's path in one but
 // for the slash: those some file system refuses (believed, docs/actions.md#artifacts).
 const badInName = `\":<>|*?`

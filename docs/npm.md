@@ -705,7 +705,7 @@ Built. The GitHub and Buildkite twins stand on each but for `control.Beside`, wh
 | `/_twin` beside an API | `control.Beside` | The registry's origin. `control.ReadBody` holds 32 MB at most and reads all of it first, so it can't be around a publish |
 | Signed addresses | `signed.Key` | None planned: a tarball needs no redirect |
 | Flags of the seed and the clock, and the stop | `command.Seeded`, `command.Serve` ([a twin's command](server.md#a-twins-command)) | Two `Server`s, one for each origin |
-| A handler of one event type, a statement that has to change one row, a stored time read | `projection.On`, `ExecOne`, `ScanTime` | Its projections. Buildkite's use them too, and GitHub's has its own |
+| A statement that has to change one row, a stored time read | `projection.ExecOne`, `ScanTime` | Its projections. Buildkite's use them too, and GitHub's has its own |
 | A story's log and cursor | `storyline.Line` | Under its builder |
 | A description, and bodies held against it | `internal/restdesc` | Both files: npm's, and [ours](#the-description). For npm's it also takes a value of one shape or another, and holds a text to its form |
 

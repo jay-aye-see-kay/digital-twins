@@ -16,9 +16,9 @@ import (
 func issueLifecycleFeature() feature {
 	return feature{
 		Name: "issue reason and type",
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeIssueReasonChanged: handle(applyIssueReasonChanged),
-			prdomain.TypeIssueTypeChanged:   handle(applyIssueTypeChanged),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeIssueReasonChanged: projection.Unchecked(applyIssueReasonChanged),
+			prdomain.TypeIssueTypeChanged:   projection.Unchecked(applyIssueTypeChanged),
 		},
 		Bumps: issueLifecycleBumpRules(),
 	}

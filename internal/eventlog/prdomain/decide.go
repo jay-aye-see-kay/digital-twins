@@ -324,7 +324,7 @@ func (d *Domain) reviewAsks(rs *repoState, pr *pull, layers []Layer) ReviewAsks 
 	if rule.CodeOwners {
 		c, err := d.codeOwners(rs, d.git(rs), pr.base)
 		// The index gives no other error than ErrOwnersUnmodelled.
-		asks.Owned, _ = OwnedFiles(c, err, filePaths(d.diff(rs, pr)))
+		asks.Owned, _ = OwnedFiles(c, err, ChangedPaths(d.diff(rs, pr)))
 	}
 	if rule.LastPush {
 		asks.Pushes = LastPushes(pr.moves, func(was, now HeadMove) bool { return SameDiff(d.git(rs), was, now) })
@@ -333,16 +333,21 @@ func (d *Domain) reviewAsks(rs *repoState, pr *pull, layers []Layer) ReviewAsks 
 }
 
 // refusal is why a merge is held by a decision that isn't an approval.
-func (d Decision) refusal(pr *pull, org string) error {
+func (d Decision) refusal(m Merging) error {
 	switch {
 	case d.Value == DecisionUnmodelled:
 		return fmt.Errorf("%w: %s", ErrReviewUnmodelled, d.Unknown)
 	case d.Unmet == BlockCodeOwners:
-		return fmt.Errorf("%w: %s", ErrOwnerReview, d.Waiting.names(org))
+		return fmt.Errorf("%w: %s", ErrOwnerReview, d.Waiting.names(m.owner()))
 	case d.Unmet == BlockLastPush:
-		return fmt.Errorf("%w: #%d", ErrLastPushApproval, pr.number)
+		return fmt.Errorf("%w: #%d", ErrLastPushApproval, m.Number)
 	}
-	return fmt.Errorf("%w: #%d is %s under %s's rule", ErrReviewRequired, pr.number, d.Value, pr.base)
+	return fmt.Errorf("%w: #%d is %s under %s's rule", ErrReviewRequired, m.Number, d.Value, m.Base)
+}
+
+func (m Merging) owner() string {
+	owner, _, _ := orgdomain.SplitRepo(m.Repo)
+	return owner
 }
 
 // names are the file's owners, as a merge that waits for them names them: a

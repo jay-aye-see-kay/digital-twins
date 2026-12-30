@@ -182,7 +182,7 @@ func workflowPlans(ctx context.Context, q projection.Querier, suites []int64) (m
 		var j prdomain.PlannedJob
 		var raw, labels, needs string
 		var permissions, group sql.NullString
-		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &raw, &labels, &needs, &j.When, &j.If, &j.ContinueOnError, &j.FailFast, &j.TimeoutMinutes, &permissions, &j.MaxParallel, &group); err != nil {
+		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &raw, &labels, &needs, &j.When, &j.If, &j.ContinueOnError, &j.FailFast, &j.TimeoutMinutes, &permissions, &j.MaxParallel, &group, projection.ScanJSON(&j.Environment), projection.ScanJSON(&j.Matrix)); err != nil {
 			return struct{}{}, scanErr(err)
 		}
 		err := errors.Join(unmarshalList(raw, &j.MatrixLabels), unmarshalList(labels, &j.Labels), unmarshalList(needs, &j.Needs))
@@ -194,7 +194,7 @@ func workflowPlans(ctx context.Context, q projection.Querier, suites []int64) (m
 		}
 		out[suite] = append(out[suite], j)
 		return struct{}{}, err
-	}, `SELECT suite_id, job_key, name, matrix_name, matrix_labels, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions, max_parallel, concurrency FROM workflow_plan_jobs
+	}, `SELECT suite_id, job_key, name, matrix_name, matrix_labels, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions, max_parallel, concurrency, environment_says, matrix FROM workflow_plan_jobs
 		WHERE suite_id IN `+inList+` ORDER BY suite_id, pos`, idList(suites))
 	return out, err
 }
@@ -376,7 +376,7 @@ func (r *Reader) WorkflowAt(ctx context.Context, v Viewer, repoID int64, path st
 		if envErr != nil {
 			return w, envErr
 		}
-		if missing := e.checkWorkflowKnown(ctx, r, repoID, path); missing != nil {
+		if missing := e.checkWorkflowKnown(ctx, repoID, path); missing != nil {
 			return w, missing
 		}
 	}

@@ -71,7 +71,7 @@ type foreignKey struct{ parent, from, onDelete string }
 // SQL and their foreign keys.
 func schemaTables(t *testing.T) []schemaTable {
 	t.Helper()
-	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), pkgproj.New(blob.InlineOnly{}))
+	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(blob.InlineOnly{}), faultproj.New(), pkgproj.New(blob.InlineOnly{}), prproj.RunnerRules(blob.InlineOnly{}))
 	if err != nil {
 		t.Fatal(err)
 	}

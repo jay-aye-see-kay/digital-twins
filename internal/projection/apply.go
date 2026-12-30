@@ -6,20 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
-
-// On is a handler of one payload type.
-func On[P eventlog.Payload](apply func(ctx context.Context, tx Tx, ev eventlog.Event, p P) error) Handler {
-	return func(ctx context.Context, tx Tx, ev eventlog.Event) error {
-		p, ok := ev.Payload.(P)
-		if !ok {
-			return fmt.Errorf("%w: a %T for %s", ErrFault, ev.Payload, ev.Type())
-		}
-		return apply(ctx, tx, ev, p)
-	}
-}
 
 // ExecOne runs a statement that has to change one row: an event names what there is, so
 // anything else is the twin's fault.

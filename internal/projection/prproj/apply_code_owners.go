@@ -1,6 +1,7 @@
 package prproj
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -137,20 +138,29 @@ func (a *ownerAsker) ask(pull int64) error {
 // and the pull request's issue. The domain has refused whatever of this isn't known
 // (prdomain's broughtOwners).
 func ownersToAsk(ctx context.Context, tx projection.Tx, pull int64) (ask []prdomain.CodeOwner, issue int64, err error) {
+	paths, err := changedPaths(ctx, tx, pull)
+	if err != nil {
+		return nil, 0, err
+	}
+	if ask, issue, err = ownersOf(ctx, tx, pull, "", paths); err != nil {
+		return nil, 0, fmt.Errorf("%w: %w", projection.ErrFault, err)
+	}
+	return ask, issue, nil
+}
+
+// ownersOf is ownersToAsk of a pull request that changes these paths, on a new base or "", or a
+// refusal by name where who owns one isn't known.
+func ownersOf(ctx context.Context, q projection.ReadDB, pull int64, onto string, paths []string) (ask []prdomain.CodeOwner, issue int64, err error) {
 	var (
 		repo, author int64
 		base         string
 	)
-	if err := tx.QueryRowContext(ctx, `SELECT p.repo_id, p.base_branch, i.author_id, i.id FROM pulls p JOIN issues i ON i.pull_id = p.id WHERE p.id = ?`, pull).
+	if err := q.QueryRowContext(ctx, `SELECT p.repo_id, p.base_branch, i.author_id, i.id FROM pulls p JOIN issues i ON i.pull_id = p.id WHERE p.id = ?`, pull).
 		Scan(&repo, &base, &author, &issue); err != nil {
 		return nil, 0, fmt.Errorf("%w: code owners: %w", projection.ErrFault, err)
 	}
-	owners, err := codeOwnersOf(ctx, tx, repo, base)
+	owners, err := codeOwnersOf(ctx, q, repo, cmp.Or(onto, base))
 	if err != nil || owners == nil {
-		return nil, 0, err
-	}
-	paths, err := changedPaths(ctx, tx, pull)
-	if err != nil {
 		return nil, 0, err
 	}
 	type asked struct {
@@ -158,7 +168,7 @@ func ownersToAsk(ctx context.Context, tx projection.Tx, pull int64) (ask []prdom
 		team bool
 	}
 	already := map[asked]bool{}
-	rows, err := queryAll(ctx, tx, func(r *sql.Rows) (asked, error) {
+	rows, err := queryAll(ctx, q, func(r *sql.Rows) (asked, error) {
 		var a asked
 		return a, scanErr(r.Scan(&a.id, &a.team))
 	}, `SELECT owner_id, team FROM pull_owners_asked WHERE pull_id = ?1
@@ -172,10 +182,7 @@ func ownersToAsk(ctx context.Context, tx projection.Tx, pull int64) (ask []prdom
 		already[a] = true
 	}
 	ask, err = owners.ToAsk(paths, author, func(o prdomain.CodeOwner) bool { return already[asked{o.ID, o.Team}] })
-	if err != nil {
-		return nil, 0, fmt.Errorf("%w: %w", projection.ErrFault, err)
-	}
-	return ask, issue, nil
+	return ask, issue, err
 }
 
 // changedPaths are the paths whose owners a pull request's files have, a renamed
@@ -214,11 +221,7 @@ func codeOwnersOf(ctx context.Context, q projection.Querier, repo int64, branch 
 	if err != nil {
 		return nil, err
 	}
-	owners, err := prdomain.LoadCodeOwners(info, tip, ownerDirectory{ctx, q, repo})
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", projection.ErrFault, err)
-	}
-	return owners, nil
+	return prdomain.LoadCodeOwners(info, tip, ownerDirectory{ctx, q, repo})
 }
 
 // ownedRepo is what the plan's rule reads of a repository (prdomain.CheckPlan).

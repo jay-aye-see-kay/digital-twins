@@ -15,12 +15,6 @@ const (
 	permPulls    = "pull_requests"
 )
 
-// ErrAppPermission is an App's bot whose installation doesn't give it the
-// permission a comment, review or thread write, or a merge, needs on the
-// repository (GitHub: "Resource not accessible by integration"). It wraps
-// eventlog.ErrNotAllowed.
-var ErrAppPermission = fmt.Errorf("%w: the App's installation doesn't grant this", eventlog.ErrNotAllowed)
-
 // appGrant checks that an App's bot holds one of the permissions at write on
 // the repository, through the event's installation (orgdomain.BotGrant). It is
 // asked besides the bot's role, never instead of it: the role comes from
@@ -32,7 +26,7 @@ var ErrAppPermission = fmt.Errorf("%w: the App's installation doesn't grant this
 // person passes, and so does GitHub Actions' bot as a seed tells of it, with no job to
 // say whose token it was; a job's token has its own permissions (orgdomain.BotGrant).
 func (d *Domain) appGrant(ev eventlog.Event, repo string, anyOf ...string) error {
-	if !d.org.IsBot(ev.Actor) || byActions(ev) {
+	if !d.org.IsBot(ev.Actor) || ByActions(ev) {
 		return nil
 	}
 	for _, permission := range anyOf {
@@ -40,7 +34,7 @@ func (d *Domain) appGrant(ev eventlog.Event, repo string, anyOf ...string) error
 			return nil
 		}
 	}
-	return fmt.Errorf("%w: %q needs write on %v on %s", ErrAppPermission, ev.Actor, anyOf, repo)
+	return fmt.Errorf("%w: %q needs write on %v on %s", orgdomain.ErrAppPermission, ev.Actor, anyOf, repo)
 }
 
 // commentAccess is issueAccess for an event on an issue's conversation

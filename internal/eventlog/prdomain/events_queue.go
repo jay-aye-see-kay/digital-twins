@@ -214,10 +214,11 @@ func (d *Domain) readyToQueue(ev eventlog.Event, a access, pr *pull, layers []La
 		return err
 	}
 	var held []heldLayer
+	m := d.merging(ev, a, pr, layers, method)
 	for _, l := range layers {
-		gates := slices.DeleteFunc(d.mergeGates(ev, a, pr, l, PRMerged{Repo: a.rs.fullName, Number: pr.number, Method: method}), func(g mergeGate) bool {
+		gates := slices.DeleteFunc(m.gates(l), func(g mergeGate) bool {
 			if g.block == BlockRestricted {
-				return d.held(ev, a, l, g.block, g.refusal) == nil
+				return m.held(l, g.block, g.refusal) == nil
 			}
 			return g.refusal == nil || g.block == BlockBehind || g.block == BlockMergeQueue
 		})
@@ -236,6 +237,22 @@ func (d *Domain) readyToQueue(ev eventlog.Event, a access, pr *pull, layers []La
 		return err
 	}
 	return fmt.Errorf("%w: #%d into the queue of %q in %s: %w", eventlog.ErrNotAllowed, pr.number, pr.base, a.rs.fullName, &protectedError{kind: BranchUpdate, violations: violations})
+}
+
+// merging is a pull request as a merge finds it, from the maps.
+//
+// 405: a queue's checks read it from the rows (prproj's mergingNow), and this goes.
+func (d *Domain) merging(ev eventlog.Event, a access, pr *pull, layers []Layer, method gitmodel.MergeMethod) Merging {
+	head, _, _ := d.span(a.rs, pr)
+	m := Merging{
+		Repo: a.rs.fullName, Number: pr.number, Base: pr.base, Method: method, By: d.ruleActor(ev, a), Queued: pr.queued != nil,
+		Behind: !d.baseInHead(a.rs, pr), Unresolved: a.rs.conversationsOpen(pr, layers), Signatures: d.pullSignatures(a.rs, pr, layers),
+		Decisions: map[RuleSource]Decision{}, Checks: d.layerChecks(layers, a.rs.gateReports(head, ev.At)),
+	}
+	for _, l := range layers {
+		m.Decisions[l.Source] = d.decision(a.rs, pr, a.rs.fullName, []Layer{l})
+	}
+	return m
 }
 
 // checkJobQueues is checkJobRef for what a job's token would have a queue land, which is
@@ -306,13 +323,13 @@ func (pr *pull) whileQueued(what string) error {
 	if pr.queued == nil {
 		return nil
 	}
-	return unmodelledQueue("%s while it is in a merge queue: #%d (Q13)", what, pr.number)
+	return WhileQueued(what, pr.number)
 }
 
-// queueBranchRefused refuses by name a client's use of a name that is the queue's:
+// QueueBranchRefused refuses by name a client's use of a name that is the queue's:
 // GitHub lets any writer make such a branch, and what the queue does then isn't
 // known.
-func queueBranchRefused(branch string) error {
+func QueueBranchRefused(branch string) error {
 	if !IsQueueBranch(branch) {
 		return nil
 	}
@@ -335,23 +352,34 @@ func (d *Domain) queuedHead(repo, branch string) (rs *repoState, pr *pull) {
 // queueHolds refuses an update of a branch that is a merge queue's own, or the head
 // of a queued pull request.
 func (d *Domain) queueHolds(a access, branch string) error {
-	if err := queueBranchRefused(branch); err != nil {
+	if err := QueueBranchRefused(branch); err != nil {
 		return err
 	}
-	switch rs, pr := d.queuedHead(a.rs.fullName, branch); {
-	case pr == nil:
-		return nil
-	case rs != a.rs:
-		return pr.whileQueued("a push to its head in a fork")
-	default:
-		return fmt.Errorf("%w: %w", ErrHeadQueued, pr.whileQueued("an update of its head"))
+	if rs, pr := d.queuedHead(a.rs.fullName, branch); pr != nil {
+		return HeadQueued(pr.number, rs != a.rs)
 	}
+	return nil
+}
+
+// HeadQueued refuses an update of a branch that is the head of a pull request in a merge queue,
+// of another repository if it is a fork's.
+func HeadQueued(number int, fork bool) error {
+	if fork {
+		return WhileQueued("a push to its head in a fork", number)
+	}
+	return fmt.Errorf("%w: %w", ErrHeadQueued, WhileQueued("an update of its head", number))
+}
+
+// WhileQueued refuses by name something done to a pull request in a queue that no
+// source says the effect of.
+func WhileQueued(what string, number int) error {
+	return unmodelledQueue("%s while it is in a merge queue: #%d (Q13)", what, number)
 }
 
 // queueHoldsDeletion is queueHolds for a branch deleted or renamed, which no source
 // has GitHub's answer to.
 func (d *Domain) queueHoldsDeletion(a access, branch, what string) error {
-	if err := queueBranchRefused(branch); err != nil {
+	if err := QueueBranchRefused(branch); err != nil {
 		return err
 	}
 	if _, pr := d.queuedHead(a.rs.fullName, branch); pr != nil {

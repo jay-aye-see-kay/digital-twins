@@ -41,11 +41,11 @@ func releaseAssetFeature() feature {
 	) STRICT`,
 			`CREATE INDEX release_assets_by_release ON release_assets (release_id, id)`,
 		},
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeReleaseAssetUploaded:   handle(applyReleaseAssetUploaded),
-			prdomain.TypeReleaseAssetEdited:     handle(applyReleaseAssetEdited),
-			prdomain.TypeReleaseAssetDeleted:    handle(applyReleaseAssetDeleted),
-			prdomain.TypeReleaseAssetDownloaded: handle(applyReleaseAssetDownloaded),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeReleaseAssetUploaded:   projection.Unchecked(applyReleaseAssetUploaded),
+			prdomain.TypeReleaseAssetEdited:     projection.Unchecked(applyReleaseAssetEdited),
+			prdomain.TypeReleaseAssetDeleted:    projection.Unchecked(applyReleaseAssetDeleted),
+			prdomain.TypeReleaseAssetDownloaded: projection.Unchecked(applyReleaseAssetDownloaded),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypeReleaseAssetUploaded:   quiet,

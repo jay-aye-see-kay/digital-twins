@@ -312,6 +312,11 @@ func (p Plan) unexpandedName(place int) string {
 	return job.Name
 }
 
+// HasJob says that the plan has a job of the name at a place, from 1: its own, or its matrix's.
+func (p Plan) HasJob(place int, name string) bool {
+	return place >= 1 && place <= len(p) && (name == p[place-1].Name || name == p.unexpandedName(place))
+}
+
 // LabelsOf are the labels the job at a place, from 1, is listed with. A matrix that ended
 // before it was expanded, skipped or cancelled, is one job, known by its name. Where its
 // labels name the matrix they are as the file has them, like its name (believed, A21), and
@@ -383,7 +388,7 @@ func (pj *planJobs) follow(key string, needed keyResult) {
 		case conclusion == "" && len(j.Labels) == 0:
 			doubt = j.needsLabels()
 		case conclusion == ConclusionSkipped && pj.stop == StopNone && whole && j.MatrixName == "" && len(pj.places[key]) > 1:
-			doubt = unmodelled("skipping the matrix %q, which GitHub makes one job, without its matrix_name", key)
+			doubt = Unmodelled("skipping the matrix %q, which GitHub makes one job, without its matrix_name", key)
 		}
 		if pj.doubt == nil {
 			pj.doubt = doubt
@@ -523,7 +528,7 @@ var jobKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
 // isn't known to treat as the twin would.
 func (p Plan) check() error {
 	if len(p) == 0 {
-		return unmodelled("a workflow run without a job")
+		return Unmodelled("a workflow run without a job")
 	}
 	first, names, unexpanded, sizes := map[string]PlannedJob{}, map[string]bool{}, map[string]string{}, map[string]int{}
 	for _, j := range p {
@@ -538,7 +543,7 @@ func (p Plan) check() error {
 		case names[j.Name]:
 			// Both are listed, but what the rollup and a required check make of
 			// them isn't known.
-			return unmodelled("two jobs named %q in one workflow run (A10)", j.Name)
+			return Unmodelled("two jobs named %q in one workflow run (A10)", j.Name)
 		case slices.Contains(j.Labels, ""):
 			return fmt.Errorf("%w: job %q runs on an empty label", eventlog.ErrInvalid, j.Name)
 		case len(j.MatrixLabels) > 0 && (j.MatrixName == "" || slices.Contains(j.MatrixLabels, "")):
@@ -565,7 +570,7 @@ func (p Plan) check() error {
 	for i, j := range p {
 		for _, name := range []string{j.Name, p.unexpandedName(i + 1)} {
 			if key, ok := unexpanded[name]; ok && key != j.Key {
-				return unmodelled("two jobs named %q in one workflow run (A10)", name)
+				return Unmodelled("two jobs named %q in one workflow run (A10)", name)
 			}
 		}
 	}

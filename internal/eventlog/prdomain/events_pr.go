@@ -80,7 +80,7 @@ func (p PROpened) check(d *Domain, ev eventlog.Event) error {
 	if err := validBranch(p.Head); err != nil {
 		return err
 	}
-	if err := errors.Join(queueBranchRefused(p.Base), queueBranchRefused(p.Head)); err != nil {
+	if err := errors.Join(QueueBranchRefused(p.Base), QueueBranchRefused(p.Head)); err != nil {
 		return err
 	}
 	if p.Base == p.Head && !p.Cross() {
@@ -234,7 +234,7 @@ func (d *Domain) checkNewBase(a access, pr *pull, p PREdited) error {
 	if pr.state == Merged {
 		return fmt.Errorf("%w: #%d is merged, so its base can't change", eventlog.ErrNotAllowed, p.Number)
 	}
-	if err := errors.Join(validBranch(*p.Base), queueBranchRefused(*p.Base)); err != nil {
+	if err := errors.Join(validBranch(*p.Base), QueueBranchRefused(*p.Base)); err != nil {
 		return err
 	}
 	if *p.Base == pr.head && !pr.cross() {
@@ -250,7 +250,7 @@ func (d *Domain) checkNewBase(a access, pr *pull, p PREdited) error {
 	if pr.auto != nil && !a.perm.AtLeast(orgdomain.Write) {
 		// GitHub's docs say it disables auto-merge; the reason it gives isn't
 		// known.
-		return unmodelledAutoMerge("a new base, by someone without write, for a pull request with it enabled")
+		return UnmodelledAutoMerge("a new base, by someone without write, for a pull request with it enabled")
 	}
 	if pr.auto != nil {
 		if err := d.noAutoMergeInto(a.rs, *p.Base); err != nil {

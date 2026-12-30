@@ -1,7 +1,6 @@
 package prdomain
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -22,7 +21,7 @@ import (
 // GitHub Actions (cards 146, 296, 308, 309 and 313, docs/actions.md). The twin plays GitHub's
 // half and never a runner's: a workflow run is requested, with its jobs planned
 // in it (WorkflowRunRequested), and the twin queues or skips each job as those it
-// needs finish (followRuns), as a check run in the run's suite made by GitHub
+// needs finish (RunNow.Next), as a check run in the run's suite made by GitHub
 // Actions' bot. A runner, which is a story or a harness, reports the rest with
 // CheckRunUpdated as that bot, through the seed or /_twin/events: no API request
 // can act as it. A run can be asked to stop (WorkflowRunCancelRequested) and run again
@@ -226,26 +225,8 @@ func (d *Domain) actionsAccess(repo string) (access, error) {
 	return access{rs: d.state(repo), info: info}, nil
 }
 
-func (p WorkflowRunRequested) check(d *Domain, ev eventlog.Event) error {
-	if err := p.checkRun(d, ev); err != nil {
-		return err
-	}
-	if d.isStarting(ev) {
-		return nil
-	}
-	return p.checkNotStarted(d, d.state(p.Repo))
-}
-
-// checkRun is the check of a run whoever tells of it, the twin too.
-func (p WorkflowRunRequested) checkRun(d *Domain, ev eventlog.Event) error {
-	if orgdomain.IsActions(ev.Actor) && !isDispatch(p.Event) && !isOfNobody(p.Event) {
-		// What a job does with its own token starts no run, but for the two dispatches.
-		return unmodelled("a workflow run triggered by GitHub Actions itself")
-	}
-	a, err := d.triggerAccess(ev, p.Repo)
-	if err != nil {
-		return err
-	}
+// Valid is what is wrong with the run itself, but for its jobs (ValidJobs).
+func (p WorkflowRunRequested) Valid() error {
 	switch {
 	case !workflowPath.MatchString(p.Path):
 		return fmt.Errorf("%w: workflow path %q is not a file in .github/workflows", eventlog.ErrInvalid, p.Path)
@@ -257,40 +238,29 @@ func (p WorkflowRunRequested) checkRun(d *Domain, ev eventlog.Event) error {
 		return fmt.Errorf("%w: a workflow run needs a title", eventlog.ErrInvalid)
 	case p.RunNumber < 0:
 		return fmt.Errorf("%w: run number %d", eventlog.ErrInvalid, p.RunNumber)
-	case p.ByRun != 0 && (p.Event != eventWorkflowRun || a.rs.checks().workflowRuns[p.ByRun] == 0):
-		return fmt.Errorf("%w: run %d, whose workflow_run is to start one for %s", eventlog.ErrReference, p.ByRun, p.Event)
 	}
-	if _, ok := d.git(a.rs).Commit(p.SHA); !ok {
-		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, p.SHA, p.Repo)
-	}
-	if !d.runsFor(a.rs, p.Branch) {
-		return fmt.Errorf("%w: %q is no branch or tag of %s, nor the head of a pull request to it", eventlog.ErrReference, p.Branch, p.Repo)
-	}
-	if wf := a.rs.checks().workflow(p.Path); wf != nil {
-		if wf.disabled {
-			return fmt.Errorf("%w: %w: %s in %s", eventlog.ErrNotAllowed, ErrWorkflowDisabled, p.Path, p.Repo)
-		}
-		if p.RunNumber != 0 && p.RunNumber <= wf.maxRun {
-			return fmt.Errorf("%w: run number %d of %s, which has run %d", eventlog.ErrInvalid, p.RunNumber, p.Path, wf.maxRun)
-		}
-	}
+	return nil
+}
+
+// ValidJobs is what is wrong with the run's concurrency group and its plan.
+func (p WorkflowRunRequested) ValidJobs() error {
 	if err := p.Concurrency.check("the run"); err != nil {
 		return err
 	}
-	if err := p.Jobs.check(); err != nil {
-		return err
-	}
-	return p.Jobs.checkEnvironments(a.rs, p.Event)
+	return p.Jobs.check()
 }
 
-// triggerAccess is where somebody may trigger a run: whoever can see the repository, and
-// the merge queue's bot and GitHub Actions' own, which GitHub has in every one.
-func (d *Domain) triggerAccess(ev eventlog.Event, repo string) (access, error) {
-	if p, ok := ev.Payload.(WorkflowRunRequested); orgdomain.IsMergeQueue(ev.Actor) || orgdomain.IsActions(ev.Actor) || ok && isOfNobody(p.Event) {
-		return d.actionsAccess(repo)
+// StartedByAJob says that the run is told as GitHub Actions' own doing, which starts none but for
+// the two dispatches ("events triggered by the GITHUB_TOKEN will not create a new workflow run").
+func (p WorkflowRunRequested) StartedByAJob(actor string) error {
+	if orgdomain.IsActions(actor) && !isDispatch(p.Event) && !p.OfNobody() {
+		return Unmodelled("a workflow run triggered by GitHub Actions itself")
 	}
-	return d.repoAccess(ev, repo, orgdomain.Read)
+	return nil
 }
+
+// OfNobody says that nobody does what starts the run as it starts (isOfNobody).
+func (p WorkflowRunRequested) OfNobody() bool { return isOfNobody(p.Event) }
 
 // isOfNobody says that nobody does what starts a run for the event as it starts, so that it
 // doesn't matter what its actor, who did something once, may do now: "removing a user from an
@@ -309,24 +279,6 @@ func (cs *checkState) chainedOf(p WorkflowRunRequested) int {
 		return by.chained + 1
 	}
 	return 1
-}
-
-// runsFor says a workflow can run for a branch or tag: one there is, or the head
-// of a pull request to the repository, which may be a fork's.
-func (d *Domain) runsFor(rs *repoState, branch string) bool {
-	g := d.git(rs)
-	if _, ok := g.Tip(branch); ok {
-		return true
-	}
-	if _, ok := g.Ref(gitmodel.TagsPrefix + branch); ok {
-		return true
-	}
-	for _, pr := range rs.prs {
-		if pr.head == branch {
-			return true
-		}
-	}
-	return false
 }
 
 func (p WorkflowRunRequested) apply(d *Domain, ev eventlog.Event) {
@@ -393,7 +345,7 @@ func (cs *checkState) runOver(s *checkSuite) bool {
 func (p WorkflowRunCancelRequested) check(d *Domain, ev eventlog.Event) error {
 	var a access
 	var err error
-	if byActions(ev) {
+	if ByActions(ev) {
 		a, err = d.actionsAccess(p.Repo)
 	} else {
 		a, err = d.actionsWriter(ev, p.Repo)
@@ -405,7 +357,7 @@ func (p WorkflowRunCancelRequested) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	if byActions(ev) {
+	if ByActions(ev) {
 		if !s.theTwins(a.rs.fullName, ev.At, func(next eventlog.Payload) bool { return next == eventlog.Payload(p) }) {
 			return fmt.Errorf("%w: GitHub Actions cancels workflow run %d once it is out of time, and it isn't", eventlog.ErrInvalid, p.Run)
 		}
@@ -453,7 +405,6 @@ func (p WorkflowRunDeleted) apply(d *Domain, ev eventlog.Event) {
 	suite := cs.workflowRuns[p.Run]
 	d.allLeave(rs, suite, ev.At)
 	for _, id := range cs.suite[suite].runs {
-		d.withdraw(id)
 		delete(cs.names, nameKey{suite, cs.runs[id].name})
 		delete(cs.runs, id)
 	}
@@ -523,24 +474,6 @@ type runningRun struct {
 	suite int64
 }
 
-// followRuns is what GitHub Actions does next of a workflow run by itself, in the order
-// the runs were requested (Domain.Follow): it ends the queued jobs that are to stop, in
-// the plan's order, then queues, skips or cancels those whose needs are over, and those whose
-// turn has come (actions_concurrency.go).
-func (d *Domain) followRuns(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
-	for _, r := range d.running {
-		s := r.rs.check.suite[r.suite]
-		if s.next == nil || !d.reportable(r.rs) {
-			continue // nothing to do, or not now
-		}
-		next := eventlog.Draft{Actor: cmp.Or(s.nextBy, orgdomain.ActionsBot), Payload: s.next(r.rs.fullName)}
-		if !skip(last.At, next) {
-			return next, true
-		}
-	}
-	return eventlog.Draft{}, false
-}
-
 // jobs are the jobs of a workflow run's latest attempt as its events left them, by their
 // place in the plan. One that isn't run again and still has to be copied counts as if it
 // had been.
@@ -560,7 +493,6 @@ func (d *Domain) runChanged(rs *repoState, suite int64, at time.Time) {
 		return
 	}
 	over := rs.check.runChanged(suite, at)
-	d.tellRunners(rs, suite, at)
 	if !over {
 		return
 	}
@@ -573,88 +505,10 @@ func (d *Domain) forgetRun(rs *repoState, suite int64) {
 	d.running = slices.DeleteFunc(d.running, func(r runningRun) bool { return r.rs == rs && r.suite == suite })
 }
 
-// checkJobMade checks a job of a workflow run: the one the twin makes next, as
-// it makes it. A log that has it is that log (docs/event-log.md); nobody else
-// says which jobs a run has.
-func (p CheckRunCreated) checkJobMade(rs *repoState) error {
-	s := rs.checks().suite[p.CheckSuite]
-	if s == nil || !s.isActions() {
-		return fmt.Errorf("%w: GitHub Actions' check suite %d", eventlog.ErrReference, p.CheckSuite)
-	}
-	if p.Job < 1 || p.Job > len(s.plan) || p.Name != s.plan[p.Job-1].Name && p.Name != s.plan.unexpandedName(p.Job) {
-		return fmt.Errorf("%w: job %d, %q, isn't in the plan of the workflow run", eventlog.ErrInvalid, p.Job, p.Name)
-	}
-	p.Repo = rs.fullName
-	if s.next == nil || !reflect.DeepEqual(s.next(rs.fullName), eventlog.Payload(p)) {
-		return fmt.Errorf("%w: GitHub Actions queues and skips a workflow run's jobs itself, and doesn't make %q so now", eventlog.ErrInvalid, p.Name)
-	}
-	return nil
-}
-
-// checkJobReport checks what a runner says of a job: that it started, and on
-// which runner, its steps, and how it ended, once, and with which outputs; and that the
-// twin can make the jobs its end brings on. The twin's own, which ends a job that is to stop or is out of
-// time, looks like a report and isn't held to the last: what it could queue without labels was
-// refused before (Plan.checkFollowing).
-func (p CheckRunUpdated) checkJobReport(cs *checkState, run *checkRun, repo string, at time.Time) error {
-	twins := p.isTwins(cs.suite[run.suite], repo, at)
-	switch {
-	case twins && p.Conclusion == "": // a pending job's turn has come
-		return nil
-	case !twins && (p.Status == CheckPending || p.Status == CheckWaiting || p.Concurrency != ""):
-		return fmt.Errorf("%w: GitHub Actions says itself when a job is pending or waiting, and in which concurrency group", eventlog.ErrInvalid)
-	case !twins && (run.status == CheckPending || run.status == CheckWaiting):
-		return fmt.Errorf("%w: job %d is %s, and no runner gets it before its turn", eventlog.ErrInvalid, p.Run, run.status)
-	}
-	if err := p.checkReported(run); err != nil {
-		return err
-	}
-	if env := cs.suite[run.suite].plan[run.job-1].Environment; p.EnvironmentURL != nil && (twins || env == nil || env.URLExpr == "") {
-		return fmt.Errorf("%w: job %d has no environment whose url its runner works out", eventlog.ErrInvalid, p.Run)
-	}
-	if err := p.checkOutputs(cs, run); err != nil || p.Conclusion == "" {
-		return err
-	}
-	s := cs.suite[run.suite]
-	if twins {
-		return nil
-	}
-	jobs := cs.jobs(s)
-	jobs[run.job] = SuiteRun{Status: CheckCompleted, Conclusion: p.Conclusion, Outputs: p.outputsOf(run), Ended: lastToEnd}
-	return s.plan.checkFollowing(jobs, s.stop)
-}
-
 // isTwins says the report is the one the twin itself makes now of a workflow run.
 func (p CheckRunUpdated) isTwins(s *checkSuite, repo string, at time.Time) bool {
 	p.Repo = repo
 	return s.isActions() && s.theTwins(repo, at, func(next eventlog.Payload) bool { return reflect.DeepEqual(next, eventlog.Payload(p)) })
-}
-
-func (p CheckRunUpdated) checkReported(run *checkRun) error {
-	starts := run.status == CheckQueued && (p.Status == CheckInProgress || p.Conclusion != "")
-	switch {
-	case run.status == CheckCompleted:
-		return unmodelled("a report on job %d, which has finished", p.Run)
-	case p.Name != nil && *p.Name != run.name:
-		return unmodelled("renaming job %d", p.Run)
-	case p.Status == CheckQueued && run.status != CheckQueued:
-		return unmodelled("queuing job %d again", p.Run)
-	case run.status == CheckQueued && !starts && (len(p.Steps) > 0 || p.StartedAt != nil):
-		return fmt.Errorf("%w: job %d has steps or a start in a report that doesn't start it: say %q, and its runner", eventlog.ErrInvalid, p.Run, CheckInProgress)
-	case p.Runner != nil && !starts:
-		return fmt.Errorf("%w: job %d gets its runner as it starts", eventlog.ErrInvalid, p.Run)
-	case p.Runner == nil && starts && p.Conclusion != ConclusionCancelled:
-		return fmt.Errorf("%w: job %d started without saying on which runner", eventlog.ErrInvalid, p.Run)
-	case p.Runner != nil && (p.Runner.Name == "" || p.Runner.GroupName == "" || p.Runner.ID < 0 || p.Runner.GroupID < 0):
-		return fmt.Errorf("%w: a runner needs a name and a group, and IDs that aren't negative", eventlog.ErrInvalid)
-	}
-	switch p.Conclusion { //nolint:exhaustive // the rest are refused below
-	case "", ConclusionSuccess, ConclusionFailure, ConclusionCancelled, ConclusionTimedOut:
-		return nil
-	case ConclusionSkipped:
-		return fmt.Errorf("%w: GitHub skips a job, by its run's plan, and no runner does", eventlog.ErrInvalid)
-	}
-	return unmodelled("a job's conclusion %q", p.Conclusion)
 }
 
 // checkSteps checks a job's steps: given only by GitHub Actions, numbered
@@ -671,7 +525,7 @@ func checkSteps(actor string, steps []CheckStep) error {
 		switch s.Status {
 		case CheckQueued, CheckInProgress, CheckCompleted:
 		case CheckWaiting, CheckRequested, CheckPending:
-			return unmodelled("step %d's status %q", s.Number, s.Status)
+			return Unmodelled("step %d's status %q", s.Number, s.Status)
 		default:
 			return fmt.Errorf("%w: step %d's status %q", eventlog.ErrInvalid, s.Number, s.Status)
 		}

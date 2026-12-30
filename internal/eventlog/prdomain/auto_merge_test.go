@@ -37,12 +37,8 @@ func passes(w *story.World, repo, branch string) {
 // merges are the pull requests merged, in order, by whom, and whether by GitHub.
 func merges(t *testing.T, w *story.World) []string {
 	t.Helper()
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
 	var out []string
-	for _, ev := range events {
+	for _, ev := range eventsOf(t, w) {
 		if m, ok := ev.Payload.(prdomain.PRMerged); ok {
 			by := ev.Actor
 			if m.Auto {
@@ -206,10 +202,7 @@ func TestAutoMergeDeletesHead(t *testing.T) {
 	w.Do("bob", enabling(1, gitmodel.Squash))
 	w.Repo("acme/api").By("alice").Unprotect("main")
 	w.Check(t)
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
+	events := eventsOf(t, w)
 	last := events[len(events)-1]
 	if last.Actor != "bob" || last.Payload != (prdomain.HeadRefDeleted{Repo: "acme/api", Number: 1}) || last.At != events[len(events)-3].At {
 		t.Errorf("after the merge: %+v", last)

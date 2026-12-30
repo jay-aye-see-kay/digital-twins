@@ -17,17 +17,17 @@ func membershipFeature() feature {
 	return feature{
 		Name:   "memberships",
 		Tables: invitationTables(),
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeMemberInvited:                        handle(applyMemberInvited),
-			orgdomain.TypeInvitationAccepted:                   handle(applyInvitationAccepted),
-			orgdomain.TypeMemberRoleChanged:                    handle(applyMemberRoleChanged),
-			orgdomain.TypeMembershipPublicised:                 handle(applyMembershipPublicised),
-			orgdomain.TypeMembershipConcealed:                  handle(applyMembershipConcealed),
-			orgdomain.TypeMemberRemoved:                        handle(applyMemberRemoved),
-			orgdomain.TypeOrgInvitationCancelled:               handle(applyOrgInvitationCancelled),
-			orgdomain.TypeMemberConvertedToOutsideCollaborator: handle(applyMemberConvertedToOutsideCollaborator),
-			orgdomain.TypeOutsideCollaboratorRemoved:           handle(applyOutsideCollaboratorRemoved),
-			orgdomain.TypeInvitationLimitsSet:                  handle(applyInvitationLimitsSet),
+		Writes: map[eventlog.Type]projection.Write{
+			orgdomain.TypeMemberInvited:                        projection.Unchecked(applyMemberInvited),
+			orgdomain.TypeInvitationAccepted:                   projection.Unchecked(applyInvitationAccepted),
+			orgdomain.TypeMemberRoleChanged:                    projection.Unchecked(applyMemberRoleChanged),
+			orgdomain.TypeMembershipPublicised:                 projection.Unchecked(applyMembershipPublicised),
+			orgdomain.TypeMembershipConcealed:                  projection.Unchecked(applyMembershipConcealed),
+			orgdomain.TypeMemberRemoved:                        projection.Unchecked(applyMemberRemoved),
+			orgdomain.TypeOrgInvitationCancelled:               projection.Unchecked(applyOrgInvitationCancelled),
+			orgdomain.TypeMemberConvertedToOutsideCollaborator: projection.Unchecked(applyMemberConvertedToOutsideCollaborator),
+			orgdomain.TypeOutsideCollaboratorRemoved:           projection.Unchecked(applyOutsideCollaboratorRemoved),
+			orgdomain.TypeInvitationLimitsSet:                  projection.Unchecked(applyInvitationLimitsSet),
 		},
 		Bumps: membershipBumpRules(),
 	}

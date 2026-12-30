@@ -16,8 +16,9 @@ import (
 
 // The App permissions that show an issue and a pull request.
 const (
-	permIssues = "issues"
-	permPulls  = "pull_requests"
+	permContents = "contents"
+	permIssues   = "issues"
+	permPulls    = "pull_requests"
 )
 
 const (

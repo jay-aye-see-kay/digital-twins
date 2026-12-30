@@ -374,5 +374,5 @@ Milestone 2's cards run side by side on this shape. So that two cards in flight 
 - Agreement tests in `internal/github/agreement/writes_issue_<thing>_test.go`.
 - Replay declarations in `internal/fidelity/declarations_NNN_<thing>.go`, the function listed in `Declarations()`: the first match wins. Every divergence in milestone 2's scenarios has a cause of its own.
 - Lines in the union-merged lists (the [operations table](../internal/github/optable/optable.go)'s `issues.txt`, both `fields.txt`) as a block of their own with a comment naming the card, and the same for the tables in code (`mutationWrites`, `fieldScopes`, `fieldPermissions` and `typePermissions`), and the reasons nothing compares an operation or field in the domain's own `coverage_<domain>_test.go`.
-- Events in `prdomain/events_issue_<thing>.go`, tables in `prproj/schema_<thing>.go`, applies in `prproj/apply_issue_<thing>.go` with the feature that wires them up ([features](projection.md#features)).
+- Events in `prdomain/events_issue_<thing>.go`, tables in `prproj/schema_<thing>.go`, applies in `prproj/apply_issue_<thing>.go` with the feature that wires them up ([features](projection.md#where-things-are)).
 - Every write follows [the pieces every write uses](event-log.md#the-pieces-every-write-uses), and every new read binds `orgproj.AccessKey`.

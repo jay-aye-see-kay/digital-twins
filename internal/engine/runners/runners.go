@@ -44,7 +44,7 @@ func Module[O any](valid func(db projection.DB, r Rule[O]) error) projection.Mod
 				lane TEXT NOT NULL,
 				held INTEGER NOT NULL DEFAULT 0, -- it has to wait for something else first (Hold)
 				stage TEXT NOT NULL DEFAULT 'waiting', -- or taken, running or stopping
-				rule_id INTEGER REFERENCES runner_rules (id), -- the rule that has it, null while none does
+				rule_id INTEGER REFERENCES runner_rules (id) ON DELETE NO ACTION, -- the rule that has it, null while none does
 				runner TEXT NOT NULL DEFAULT '', -- that rule's
 				due TEXT, -- when that rule starts it, or once it has started, ends it
 				-- Those whose next step the service would have, or wouldn't, all alike (Next).

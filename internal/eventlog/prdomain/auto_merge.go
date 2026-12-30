@@ -15,7 +15,7 @@ import (
 // docs/domain-pull-requests.md#auto-merge): someone with write asks for the
 // merge its base branch's rule holds, and GitHub makes it, as them, once nothing
 // holds it. Asking and withdrawing are causes; so is the merge, which the twin
-// appends itself (Domain.Follow). That a push, a close or a draft ends the
+// makes itself (prproj's followAutoMerges). That a push, a close or a draft ends the
 // asking is an effect of each (autoMergeEnded).
 
 // Event types for auto-merge.
@@ -49,7 +49,8 @@ var (
 	ErrAutoMergeUnmodelled = errors.New("auto-merge not modelled")
 )
 
-func unmodelledAutoMerge(what string) error {
+// UnmodelledAutoMerge refuses a case of auto-merge that no source settles, and says which.
+func UnmodelledAutoMerge(what string) error {
 	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrAutoMergeUnmodelled, what)
 }
 
@@ -104,85 +105,14 @@ type waitingPull struct {
 	pr *pull
 }
 
-func (p AutoMergeEnabled) merge() PRMerged {
+// Merge is the merge asked for, which GitHub makes once nothing holds it.
+func (p AutoMergeEnabled) Merge() PRMerged {
 	return PRMerged{Repo: p.Repo, Number: p.Number, Method: p.Method, CommitTitle: p.CommitTitle, CommitMessage: p.CommitMessage, Auto: true}
 }
 
-func (p AutoMergeEnabled) check(d *Domain, ev eventlog.Event) error {
-	a, pr, err := d.pullPushAccess(ev, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	merge := p.merge()
-	switch {
-	case d.org.IsBot(ev.Actor):
-		return unmodelledAutoMerge("enabling it as an App")
-	case !p.Method.Valid():
-		return fmt.Errorf("%w: %w: %q (want merge, squash or rebase)", eventlog.ErrInvalid, ErrMergeMethod, p.Method)
-	case !a.info.Settings.AllowAutoMerge:
-		return fmt.Errorf("%w: %w: %s", eventlog.ErrNotAllowed, ErrAutoMergeOff, p.Repo)
-	case pr.state != Open:
-		return fmt.Errorf("%w: #%d is %s, not open", eventlog.ErrNotAllowed, p.Number, pr.state)
-	case pr.draft:
-		return fmt.Errorf("%w: #%d is a draft", eventlog.ErrNotAllowed, p.Number)
-	case pr.auto != nil:
-		return fmt.Errorf("%w: %w: #%d, by %s", eventlog.ErrExists, ErrAutoMergeOn, p.Number, pr.auto.enabler)
-	}
-	layers := d.layers(a.rs, pr.base)
-	if len(layers) == 0 {
-		return fmt.Errorf("%w: %w: %q", eventlog.ErrNotAllowed, ErrAutoMergeNoRule, pr.base)
-	}
-	for _, l := range layers {
-		if err := d.held(ev, a, l, BlockRestricted, restrictedRefusal(pr, l)); err != nil {
-			return err
-		}
-	}
-	if ExemptFromMerge(d.ruleActor(ev, a), layers) {
-		return unmodelledAutoMerge(autoMergeExempt)
-	}
-	if queue, err := QueueOf(layers); err != nil || queue != nil {
-		if err == nil {
-			err = d.waitsToQueue(ev, a, pr, layers, queue.Method)
-		}
-		return err
-	}
-	if p.Method == gitmodel.MergeCommit && AsksOf(layers).LinearHistory {
-		return unmodelledAutoMerge("a merge commit where the rule asks for a linear history")
-	}
-	if err := d.autoMergeable(ev, a, pr); err != nil {
-		return err
-	}
-	ev.Payload = merge
-	switch err := merge.ready(d, ev, a, pr); {
-	case err == nil:
-		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrAutoMergeReady, p.Number)
-	case !canWait(err):
-		return err
-	}
-	return nil
-}
-
-// waitsToQueue refuses auto-merge on a branch with a merge queue where there is nothing
-// to wait for, or what is waited for wouldn't let the queue take the pull request.
-func (d *Domain) waitsToQueue(ev eventlog.Event, a access, pr *pull, layers []Layer, method gitmodel.MergeMethod) error {
-	if pr.queued != nil {
-		return unmodelledAutoMerge("enabling it on a pull request in a merge queue (Q82)")
-	}
-	if err := d.landable(ev, a, pr, layers, method); err != nil {
-		return err
-	}
-	switch err := d.readyToQueue(ev, a, pr, layers, method); {
-	case err == nil:
-		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrAutoMergeReady, pr.number)
-	case !canWait(err):
-		return err
-	}
-	return nil
-}
-
-// autoMergeExempt is auto-merge asked for by someone exempt: the merge GitHub makes
+// AutoMergeExempt is auto-merge asked for by someone exempt: the merge GitHub makes
 // is theirs, and whether it waits for rules that aren't run for them isn't known.
-const autoMergeExempt = "enabling it as someone who is, or may be, exempt from a ruleset of the base branch (R160)"
+const AutoMergeExempt = "enabling it as someone who is, or may be, exempt from a ruleset of the base branch (R160)"
 
 // ExemptFromMerge says whether the actor is exempt, or may be, from a layer that can
 // ask something of a merge.
@@ -192,10 +122,10 @@ func ExemptFromMerge(a RuleActor, layers []Layer) bool {
 	return len(atLeast) < len(asking)
 }
 
-// canWait says a merge refused with err is one auto-merge waits for: something
+// CanWait says a merge refused with err is one auto-merge waits for: something
 // the rule holds it for, which a review, a check or a push can meet. ErrBranchProtected
-// is that of a ruleset (mergeRules).
-func canWait(err error) bool {
+// is that of a ruleset (Merging.LayersRefuse).
+func CanWait(err error) bool {
 	return slices.ContainsFunc([]error{
 		ErrBaseLocked, ErrReviewRequired, ErrOwnerReview, ErrLastPushApproval, ErrConversationsOpen, ErrChecksRequired, ErrUnsignedCommits, ErrBehind, ErrBranchProtected,
 	}, func(held error) bool { return errors.Is(err, held) })
@@ -204,62 +134,14 @@ func canWait(err error) bool {
 func (p AutoMergeEnabled) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	pr := rs.prs[p.Number]
-	pr.auto = &autoMerge{enabler: ev.Actor, merge: p.merge()}
+	pr.auto = &autoMerge{enabler: ev.Actor, merge: p.Merge()}
 	d.waiting = append(d.waiting, waitingPull{rs, pr})
-}
-
-func (p AutoMergeDisabled) check(d *Domain, ev eventlog.Event) error {
-	a, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Read)
-	if err != nil {
-		return err
-	}
-	if err := a.authorOrWrite(pr.issue, ev, "disable its auto-merge"); err != nil {
-		return err
-	}
-	switch {
-	case d.org.IsBot(ev.Actor):
-		return unmodelledAutoMerge("disabling it as an App")
-	case pr.auto == nil || pr.state != Open:
-		return fmt.Errorf("%w: %w: #%d", eventlog.ErrInvalid, ErrAutoMergeNone, p.Number)
-	}
-	return nil
 }
 
 func (AutoMergeDisabled) apply(*Domain, eventlog.Event) {} // autoMergeEnded
 
-// checkAuto checks a merge that says it is auto-merge's own: it is the one asked
-// for, by who asked. No API makes one.
-func (p PRMerged) checkAuto(d *Domain, ev eventlog.Event, a access, pr *pull) error {
-	if pr.auto == nil || pr.state != Open {
-		return fmt.Errorf("%w: %w: #%d", eventlog.ErrInvalid, ErrAutoMergeNone, p.Number)
-	}
-	asked := pr.auto.merge
-	message := func(m *string) string {
-		if m == nil {
-			return ""
-		}
-		return "=" + *m
-	}
-	if fold(ev.Actor) != fold(pr.auto.enabler) || p.Method != asked.Method || p.CommitTitle != asked.CommitTitle || message(p.CommitMessage) != message(asked.CommitMessage) || p.SHA != "" || p.Async != nil {
-		return fmt.Errorf("%w: #%d's auto-merge isn't the merge %s asked for", eventlog.ErrInvalid, p.Number, pr.auto.enabler)
-	}
-	return d.autoMergeable(ev, a, pr)
-}
-
-// autoMergeable refuses by name what a merge by hand answers or is refused for,
-// and the twin can't say of one GitHub makes: a head branch that is gone (GitHub
-// closes the pull request, W24), and, where merging deletes it, one its rule keeps
-// or that another open pull request needs (pullwrite.MergeDeletion).
-func (d *Domain) autoMergeable(ev eventlog.Event, a access, pr *pull) error {
-	if _, ok := d.liveHead(a.rs, pr); !ok {
-		return unmodelledAutoMerge("a pull request whose head branch is gone")
-	}
-	if why := d.undeletableHead(ev, a, pr); why != "" {
-		return unmodelledAutoMerge(why)
-	}
-	return nil
-}
-
+// 405: a landing's checks ask prproj's undeletableHead, and this goes.
+//
 // undeletableHead says why merging the pull request couldn't delete its head branch
 // as the repository asks, "" where it could or doesn't have to: a rule keeps it, or
 // another open pull request needs it.
@@ -301,54 +183,13 @@ func (*Domain) deletesHead(info orgdomain.RepoInfo, pr *pull) bool {
 
 var _ eventlog.Follower = (*Domain)(nil)
 
-// Follow implements eventlog.Follower: the merge of the pull request whose
-// auto-merge was enabled first, of those nothing holds any more, by its enabler, or
-// its adding to its base's merge queue; and after such a merge, the deletion of its
-// head branch where the repository
-// asks for it, as after a merge by hand. The workflow runs that the last event starts come
-// before all (startRuns), at the numbers they were planned with. GitHub Actions' jobs come before a merge
-// (followRuns). Who can merge, and what holds it, is
-// PRMerged's check, asked of the enabler; whoever caused last doesn't matter. What
-// the merge queues do comes after (followQueues).
+// Follow implements eventlog.Follower: what the merge queues do by themselves, and then the
+// deployments. The rest of it is prproj's.
 func (d *Domain) Follow(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
-	for _, start := range d.starting {
-		if !skip(last.At, start) {
-			return start, true
-		}
-	}
-	if next, ok := d.landedDeletion(last, skip); ok {
-		return next, true
-	}
-	if next, ok := d.followRuns(last, skip); ok {
-		return next, true
-	}
-	for _, w := range d.waiting {
-		if d.current(w.rs.fullName) != w.rs {
-			continue // deleted
-		}
-		if next, ok := d.allowed(last, w.pr.auto.enabler, d.awaited(w)); ok && !skip(last.At, next) {
-			return next, true
-		}
-	}
 	if next, ok := d.followQueues(last, skip); ok {
 		return next, true
 	}
 	return d.followDeployments(last, skip)
-}
-
-// awaited is what auto-merge does once nothing holds the pull request.
-func (d *Domain) awaited(w waitingPull) eventlog.Payload {
-	merge := w.pr.auto.merge
-	if queue, err := QueueOf(d.layers(w.rs, w.pr.base)); err != nil || queue != nil {
-		return PREnqueued{Repo: merge.Repo, Number: merge.Number, Auto: true}
-	}
-	return merge
-}
-
-// allowed is an event right after the last by an actor, if it can be recorded.
-func (d *Domain) allowed(last eventlog.Event, actor string, p eventlog.Payload) (eventlog.Draft, bool) {
-	err := d.Check(eventlog.Event{Seq: last.Seq + 1, At: last.At, Actor: actor, Payload: p})
-	return eventlog.Draft{Actor: actor, Payload: p}, err == nil
 }
 
 // AutoMergeEnd is why a pull request's auto-merge was disabled, in GitHub's words

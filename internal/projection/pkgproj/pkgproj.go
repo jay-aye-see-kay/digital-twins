@@ -31,6 +31,7 @@ func New(blobs blob.Source) projection.Module {
 		Name:     "packages",
 		Payloads: new(pkgdomain.Domain).Payloads(),
 		Schema:   w.Tables,
+		Check:    w.Check,
 		Apply:    w.Apply,
 		Systems:  systems(w),
 	}
@@ -52,7 +53,7 @@ func wiring(blobs blob.Source) projection.Wiring[rule] {
 func systems(w projection.Wiring[rule]) []projection.System {
 	// A role may follow from this module's writes and the organisation module's.
 	from := map[eventlog.Type]bool{}
-	for typ := range w.Handlers {
+	for typ := range w.Writes {
 		from[typ] = true
 	}
 	for _, p := range new(orgdomain.Domain).Payloads() {
@@ -77,18 +78,7 @@ func systems(w projection.Wiring[rule]) []projection.System {
 type rule struct {
 	projection.BumpRule
 
-	bump projection.Handler
-}
-
-// handle adapts a typed apply function to a handler.
-func handle[P eventlog.Payload](f func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p P) error) projection.Handler {
-	return func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
-		p, ok := ev.Payload.(P)
-		if !ok {
-			return fmt.Errorf("%w: %T for %s", ErrPayload, ev.Payload, ev.Type())
-		}
-		return f(ctx, tx, ev, p)
-	}
+	bump func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error
 }
 
 // exec runs a statement and returns how many rows it changed.

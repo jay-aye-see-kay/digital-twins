@@ -24,8 +24,6 @@ const (
 	// will not be created for tags when more than three tags are pushed at once."
 	maxPushedBranches = 5000
 	maxPushedTags     = 3
-	// "If a push contains more than 1,000 commits, the workflow will always run."
-	maxFilteredCommits = 1000
 	// "If the generated diff contains more than 3,000 files and the files the workflow
 	// filter matches are not in the first 3,000 returned by the filter, the workflow will
 	// not run."
@@ -52,66 +50,9 @@ var errRenameUnclear = errors.New("rename-unclear")
 // run", but for a pull request that it opens, reopens or pushes to.
 func causedByAJob(actor string) bool { return orgdomain.IsActions(actor) }
 
-// pushTriggers are the branches and tags the event pushed: a push, a merge, a write of
-// contents, a ref made or moved, whichever way. One that is deleted starts nothing
-// (believed, A47).
-func (d *Domain) pushTriggers(ev eventlog.Event, was runsBefore) []trigger {
-	if causedByAJob(ev.Actor) || len(was.refs) == 0 {
-		return nil
-	}
-	var out []trigger
-	for _, rs := range byRepo(was.refs) {
-		if d.current(rs.fullName) != rs || !d.org.StartsRuns(rs.fullName) {
-			continue
-		}
-		out = append(out, d.pushesTo(ev, rs, was.refs[rs])...)
-	}
-	return out
-}
-
 // byRepo are the repositories of a map, the oldest first.
 func byRepo[V any](of map[*repoState]V) []*repoState {
 	return slices.SortedFunc(maps.Keys(of), func(a, b *repoState) int { return cmp.Compare(a.repoID, b.repoID) })
-}
-
-func (d *Domain) pushesTo(ev eventlog.Event, rs *repoState, was map[string]string) []trigger {
-	g := d.git(rs)
-	now := g.RefMap()
-	var own, groups []trigger
-	for _, ref := range slices.Sorted(maps.Keys(now)) {
-		if now[ref] == was[ref] {
-			continue
-		}
-		branch, isBranch := strings.CutPrefix(ref, gitmodel.HeadsPrefix)
-		tag, isTag := strings.CutPrefix(ref, gitmodel.TagsPrefix)
-		if !isBranch && !isTag || tooManyTogether(ev.Payload, isTag) {
-			continue
-		}
-		c, ok := commitAt(g, now[ref])
-		if !ok {
-			continue // a tag of something else, which has no files
-		}
-		name := branch
-		if isTag {
-			name = tag
-		}
-		p := pushed{d: d, rs: rs, ref: ref, before: was[ref], after: now[ref], commit: c, was: was, actor: ev.Actor}
-		t := trigger{
-			rs: rs, event: workflowfile.EventPush, actor: ev.Actor, sha: c.SHA, branch: name, message: c.Message, from: c, ref: ref,
-			admits: p.admits, known: p.known, title: subjectOf(c),
-		}
-		if _, renamed := ev.Payload.(BranchRenamed); renamed {
-			t.unknown = unknownRename
-		}
-		if IsQueueBranch(branch) {
-			t.actor, p.actor = orgdomain.MergeQueueBot, orgdomain.MergeQueueBot
-			t.known = p.known
-			groups = append(groups, t)
-			continue
-		}
-		own = append(own, t)
-	}
-	return append(own, groups...)
 }
 
 // tooManyTogether says that a ref came with too many others for its events to be created.
@@ -137,82 +78,11 @@ func subjectOf(c *gitmodel.Commit) string {
 	return subject
 }
 
-// startGenerated starts the runs of a repository made from a template: its default branch
-// is pushed ("or when you create a repository from a template").
-func (d *Domain) startGenerated(ev eventlog.Event, rs *repoState, defaultBranch string) {
-	d.starting = nil
-	if !d.org.StartsRuns(rs.fullName) {
-		return
-	}
-	for _, t := range d.pushesTo(ev, rs, map[string]string{}) {
-		if t.branch != defaultBranch {
-			t.unknown = unknownNewRepo
-		}
-		d.start(ev, t)
-	}
-}
-
-// pushed is one ref that was pushed.
-type pushed struct {
-	d             *Domain
-	rs            *repoState
-	ref           string
-	before, after string // "" for a ref that is made
-	commit        *gitmodel.Commit
-	was           map[string]string // every ref before
-	actor         string
-}
-
-func (p pushed) admits(t workflowfile.Trigger) (bool, error) {
-	if tag, ok := strings.CutPrefix(p.ref, gitmodel.TagsPrefix); ok {
-		return t.Tag(tag) //nolint:wrapcheck // it names the pattern
-	}
-	if ok, err := t.Branch(strings.TrimPrefix(p.ref, gitmodel.HeadsPrefix)); !ok || err != nil || !t.FiltersPaths() {
-		return ok, err //nolint:wrapcheck // as above
-	}
-	g := p.d.git(p.rs)
-	brought := p.brought()
-	if len(brought) > maxFilteredCommits {
-		return true, nil
-	}
-	base := p.before
-	if base == "" {
-		if len(brought) == 0 {
-			return false, nil // nothing was pushed with the branch, so no file changed (believed)
-		}
-		// "Pushes to new branches: A two-dot diff against the parent of the ancestor of
-		// the deepest commit pushed": along the first parents (believed).
-		for sha := p.commit.SHA; brought[sha]; sha = base {
-			if base = ""; len(mustCommit(g, sha).Parents) > 0 {
-				base = mustCommit(g, sha).Parents[0]
-			}
-		}
-	}
-	return changedAdmits(t, g.DiffRange(base, p.commit.SHA))
-}
-
 func mustCommit(g *gitmodel.Store, sha string) *gitmodel.Commit {
 	if c, ok := g.Commit(sha); ok {
 		return c
 	}
 	return &gitmodel.Commit{}
-}
-
-// brought are the commits the push brought: to the branch, or for a new one to the
-// repository.
-func (p pushed) brought() map[string]bool {
-	have := []string{p.before}
-	if p.before == "" {
-		have = nil
-		for _, sha := range p.was {
-			if c, ok := commitAt(p.d.git(p.rs), sha); ok {
-				have = append(have, c.SHA)
-			}
-		}
-		slices.Sort(have)
-		have = slices.Compact(have)
-	}
-	return p.d.git(p.rs).Missing(p.commit.SHA, have)
 }
 
 // changedAdmits asks a trigger's path filters about a change. Whether a renamed file counts

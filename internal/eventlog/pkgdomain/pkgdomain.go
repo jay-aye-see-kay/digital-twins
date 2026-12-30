@@ -142,7 +142,7 @@ func (d *Domain) Check(ev eventlog.Event) error {
 		return fmt.Errorf("%w: actor %q", eventlog.ErrReference, ev.Actor)
 	}
 	if err := d.org.CheckActing(ev); err != nil {
-		return err //nolint:wrapcheck // the organisation domain's refusal, already an event log error
+		return err
 	}
 	return p.check(d, ev)
 }

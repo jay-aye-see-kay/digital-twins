@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -39,7 +40,7 @@ func (w *twin) besideEverywhere(what string) (compare func()) {
 
 func (w *twin) beside(what string, everywhere projection.Module) (compare func()) {
 	w.t.Helper()
-	other := prtest.NewOf(w.t, orgproj.New(), consistproj.New(), everywhere, faultproj.New())
+	other := prtest.NewOf(w.t, orgproj.New(), consistproj.New(), everywhere, faultproj.New(), prproj.RunnerRules(blob.InlineOnly{}))
 	all := other.Proj
 	other.Replay(w.Events(), nil)
 	w.After = func(ev eventlog.Event) {
@@ -205,7 +206,7 @@ func everyCellIsSeen(t *testing.T, seen *prproj.Seen) {
 	t.Helper()
 	table, reasons := typetable.Must(), quiet()
 	here := map[eventlog.Type]bool{} // the types whose events reach the tables that the systems read
-	for _, m := range []projection.Module{orgproj.New(), consistproj.New(), prproj.New(), faultproj.New()} {
+	for _, m := range []projection.Module{orgproj.New(), consistproj.New(), prproj.New(blob.InlineOnly{}), faultproj.New()} {
 		for _, p := range m.Payloads {
 			typ := p.EventType()
 			here[typ] = true
@@ -245,7 +246,7 @@ func everyCellIsSeen(t *testing.T, seen *prproj.Seen) {
 func turnedCellsAreFound(t *testing.T, seen *prproj.Seen, told map[string][]eventlog.Event) {
 	t.Helper()
 	modules := func(pr projection.Module) *prtest.Twin {
-		return prtest.NewOf(t, orgproj.New(), consistproj.New(), pr, faultproj.New())
+		return prtest.NewOf(t, orgproj.New(), consistproj.New(), pr, faultproj.New(), prproj.RunnerRules(blob.InlineOnly{}))
 	}
 	at := map[prproj.Sight][]prproj.Cell{}
 	for cell, sight := range seen.Changed {
@@ -254,7 +255,7 @@ func turnedCellsAreFound(t *testing.T, seen *prproj.Seen, told map[string][]even
 	}
 	turned := 0
 	for name, events := range told {
-		plain := modules(prproj.New())
+		plain := modules(prproj.New(blob.InlineOnly{}))
 		for i, ev := range events {
 			plain.Replay(events[i:i+1], nil)
 			for _, cell := range at[prproj.Sight{World: name, Seq: ev.Seq}] {

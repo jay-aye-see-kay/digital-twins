@@ -129,6 +129,7 @@ func playReviewer(t *testing.T, host *reviewerHost, broken string) string {
 			return "" // the rest start from what this step should have left
 		}
 	}
+	host.down()
 	return f.written()
 }
 

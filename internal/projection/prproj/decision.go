@@ -106,14 +106,17 @@ func dismissStale(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo
 	return nil
 }
 
-// votesOf are the submitted approvals and change requests of every pull
-// request, in ID order, with what their author may do now, which Decide needs.
+// votesOf are the submitted approvals and change requests of a pull request, or with 0 of every
+// one, in ID order, with what their author may do now, which Decide needs.
 // believed: only a reviewer with write counts (domain-pull-requests.md rules 2
 // and 4: the sample's approvals that left it null, and the change request an
 // approval outvoted). A bot has its App's ID; one uninstalled has no permission
 // row.
-func votesOf(ctx context.Context, q projection.Querier) (map[int64][]vote, error) {
-	votes := map[int64][]vote{}
+func votesOf(ctx context.Context, q projection.Querier, pull int64) (map[int64][]vote, error) {
+	votes, where := map[int64][]vote{}, ""
+	if pull != 0 {
+		where = ` AND r.pull_id = ` + strconv.FormatInt(pull, 10)
+	}
 	_, err := queryAll(ctx, q, func(r *sql.Rows) (struct{}, error) {
 		var (
 			x                     vote
@@ -136,7 +139,7 @@ func votesOf(ctx context.Context, q projection.Querier) (map[int64][]vote, error
 		LEFT JOIN installations i ON i.app_id = r.author_id AND i.org_id = rs.owner_id
 			AND (i.selection = 'all' OR EXISTS (SELECT 1 FROM installation_repos ir WHERE ir.installation_id = i.id AND ir.repo_id = p.repo_id))
 		LEFT JOIN installation_permissions ip ON ip.installation_id = i.id AND ip.name = 'contents'
-		WHERE r.state IN ('approved', 'changes_requested')
+		WHERE r.state IN ('approved', 'changes_requested')`+where+`
 		ORDER BY r.pull_id, r.id`, string(orgdomain.None))
 	return votes, err
 }
@@ -157,7 +160,7 @@ func reviewerKey(actor int64) string { return strconv.FormatInt(actor, 10) }
 // that changed, with whether its base's layers ask for an approval at all and,
 // where it isn't known, what it turns on.
 func writeDecisions(ctx context.Context, tx projection.Tx) error {
-	votes, err := votesOf(ctx, tx)
+	votes, err := votesOf(ctx, tx, 0)
 	if err != nil {
 		return err
 	}
@@ -218,13 +221,15 @@ func (r *Reader) LayerDecision(ctx context.Context, v Viewer, p Pull, l prdomain
 // decisionUnder is what the reviews of a pull request are to these layers of its
 // base.
 func (e *env) decisionUnder(ctx context.Context, p Pull, layers []prdomain.Layer) (prdomain.Decision, error) {
-	votes, err := votesOf(ctx, e.db)
+	votes, err := votesOf(ctx, e.db, p.ID)
 	if err != nil {
 		return prdomain.Decision{}, err
 	}
+	return decisionTo(ctx, e.db, p.ID, p.RepoID, p.Repository.Owner.ID, p.BaseBranch, votes[p.ID], layers...)
+}
+
+// decisionTo is that by the IDs, of these votes.
+func decisionTo(ctx context.Context, q projection.Querier, pull, repo, org int64, base string, votes []vote, layers ...prdomain.Layer) (prdomain.Decision, error) {
 	a := prdomain.AsksOf(layers)
-	return askedPull{
-		id: p.ID, repo: p.RepoID, org: p.Repository.Owner.ID, base: p.BaseBranch,
-		approvals: a.Approvals, codeOwners: a.CodeOwners, lastPush: a.LastPush,
-	}.decide(ctx, e.db, votes[p.ID], ownersFiles{})
+	return askedPull{id: pull, repo: repo, org: org, base: base, approvals: a.Approvals, codeOwners: a.CodeOwners, lastPush: a.LastPush}.decide(ctx, q, votes, ownersFiles{})
 }

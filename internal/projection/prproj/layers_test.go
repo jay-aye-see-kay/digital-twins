@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -28,7 +29,7 @@ const secondPattern = "second/*"
 // a layer the second rule as another. branch_layers takes it away each tick, as
 // that rule isn't main's, so the systems below read what this one puts back.
 func twoLayers() projection.Module {
-	m := prproj.New()
+	m := prproj.New(blob.InlineOnly{})
 	i := slices.IndexFunc(m.Systems, func(s projection.System) bool { return s.Name == "branch_layers" })
 	m.Systems = slices.Insert(m.Systems, i+1, projection.System{Name: "second layer", Run: func(tx projection.Tx, _ eventlog.Event) error {
 		tx.ExecAll(`INSERT INTO branch_layers (repo_id, branch, rule_id, approvals, dismiss_stale, code_owners, last_push, checks, strict, conversations, signatures, lock)
@@ -42,7 +43,7 @@ func twoLayers() projection.Module {
 
 func newTwoLayerTwin(t *testing.T) *twin {
 	t.Helper()
-	return named(prtest.NewOf(t, orgproj.New(), consistproj.New(), twoLayers(), faultproj.New()))
+	return named(prtest.NewOf(t, orgproj.New(), consistproj.New(), twoLayers(), faultproj.New(), prproj.RunnerRules(blob.InlineOnly{})))
 }
 
 // TestTwoLayersHoldAPull is what a pull request reads under two layers: the

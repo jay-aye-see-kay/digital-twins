@@ -246,7 +246,11 @@ func attemptedLog(t *testing.T) (f *fixture, jwt string, ids []int64) {
 		reinstall(t, was)
 	}
 	var log strings.Builder
-	log.WriteString(was.written())
+	for line := range strings.Lines(was.written()) {
+		if !strings.Contains(line, `"type":"check_run_created"`) { // the jobs of the seed's runs, which the twin makes itself
+			log.WriteString(line)
+		}
+	}
 	now := was.twin.ReadClock().Now
 	for i, outcome := range []string{
 		`"status":"OK","status_code":200,"duration":0,"response":{"headers":[{"name":"A","value":"1"}],"body":"done"}`,

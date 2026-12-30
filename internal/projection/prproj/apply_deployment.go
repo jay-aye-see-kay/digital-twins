@@ -135,10 +135,10 @@ func deploymentFeature() feature {
 	return feature{
 		Name:   "deployments",
 		Tables: deploymentTables(),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeDeploymentCreated:       handle(applyDeploymentCreated),
-			prdomain.TypeDeploymentStatusCreated: handle(applyDeploymentStatusCreated),
-			prdomain.TypeDeploymentDeleted:       handle(applyDeploymentDeleted),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeDeploymentCreated:       projection.Unchecked(applyDeploymentCreated),
+			prdomain.TypeDeploymentStatusCreated: projection.Unchecked(applyDeploymentStatusCreated),
+			prdomain.TypeDeploymentDeleted:       projection.Unchecked(applyDeploymentDeleted),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypeDeploymentCreated:       moves,

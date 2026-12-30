@@ -1,6 +1,7 @@
 package prdomain
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -160,6 +161,11 @@ func ValidLabelColor(c string) bool { return colorPattern.MatchString(c) }
 // MaxLabelDescription is GitHub's limit on a label's description, in
 // characters (from its docs: "100 characters or fewer").
 const MaxLabelDescription = 100
+
+// ValidBase refuses a name that no pull request's base has.
+func ValidBase(name string) error {
+	return errors.Join(validBranch(name), QueueBranchRefused(name))
+}
 
 func validBranch(name string) error {
 	if !branchPattern.MatchString(name) || strings.HasPrefix(name, "/") || strings.HasSuffix(name, "/") ||

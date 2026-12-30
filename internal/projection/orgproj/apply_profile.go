@@ -15,9 +15,9 @@ func profileFeature() feature {
 	return feature{
 		Name:   "user settings and status",
 		Tables: profileTables(),
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeUserEmailVisibilitySet: handle(applyUserEmailVisibilitySet),
-			orgdomain.TypeUserStatusChanged:      handle(applyUserStatusChanged),
+		Writes: map[eventlog.Type]projection.Write{
+			orgdomain.TypeUserEmailVisibilitySet: projection.Unchecked(applyUserEmailVisibilitySet),
+			orgdomain.TypeUserStatusChanged:      projection.Unchecked(applyUserStatusChanged),
 		},
 		Bumps: profileBumpRules(),
 	}

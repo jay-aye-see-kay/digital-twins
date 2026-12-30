@@ -47,14 +47,14 @@ func TestTracedRecordsEveryInput(t *testing.T) {
 	}{
 		{"a repository, then a new repository", func(tw *Twin) error {
 			_, err := tw.Reader().Repo(ctx, "alice", "acme/api")
-			return err //nolint:wrapcheck // a test
+			return err
 		}, func(t *testing.T, tw *Twin) {
 			t.Helper()
 			appendLines(t, tw, `{"actor":"alice","type":"repo_created","payload":{"owner":"acme","name":"web","visibility":"public"}}`+"\n")
 		}, true, ""},
 		{"a repository, then it goes public", func(tw *Twin) error {
 			_, err := tw.Reader().Repo(ctx, "alice", "acme/api")
-			return err //nolint:wrapcheck // a test
+			return err
 		}, func(t *testing.T, tw *Twin) {
 			t.Helper()
 			appendLines(t, tw, `{"actor":"alice","type":"repo_visibility_changed","payload":{"repo":"acme/api","visibility":"public"}}`+"\n")

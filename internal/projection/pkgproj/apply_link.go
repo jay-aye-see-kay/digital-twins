@@ -13,11 +13,11 @@ import (
 func linkFeature() projection.Feature[rule] {
 	return projection.Feature[rule]{
 		Name: "links",
-		Handlers: map[eventlog.Type]projection.Handler{
-			pkgdomain.TypePackageLinked: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageLinked) error {
+		Writes: map[eventlog.Type]projection.Write{
+			pkgdomain.TypePackageLinked: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageLinked) error {
 				return setRepo(ctx, tx, p.Kind, p.Package, p.Repo)
 			}),
-			pkgdomain.TypePackageUnlinked: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageUnlinked) error {
+			pkgdomain.TypePackageUnlinked: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageUnlinked) error {
 				return setRepo(ctx, tx, p.Kind, p.Package, "")
 			}),
 		},

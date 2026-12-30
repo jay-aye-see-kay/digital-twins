@@ -423,7 +423,7 @@ func (r *Resolver) commandEvent(ctx context.Context, field string, p eventlog.Pa
 	if err == nil {
 		return ev, nil
 	}
-	if errors.Is(err, prdomain.ErrAppPermission) {
+	if errors.Is(err, orgdomain.ErrAppPermission) {
 		return eventlog.Event{}, integrationForbidden() // whatever the mutation says of a person
 	}
 	if errors.Is(err, prdomain.ErrOwnersUnmodelled) {

@@ -732,7 +732,7 @@ func TestPrivateForkAndUserRepoVisibility(t *testing.T) {
 	rd := orgproj.NewReader(w.proj)
 	read := func(v orgproj.Viewer, repo string) error {
 		_, err := rd.Repo(ctx, v, repo)
-		return err //nolint:wrapcheck // a test
+		return err
 	}
 	if err := read("bob", "bob/api"); err != nil {
 		t.Errorf("a fork's owner can't read it: %v", err)

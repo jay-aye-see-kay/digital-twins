@@ -45,8 +45,8 @@ func TestWorkflowRunStates(t *testing.T) {
 	tw := newTwin(t)
 	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
 	events := mustEvents(t, w)
-	tw.replay(events, func(i int, ev eventlog.Event) {
-		if i < first {
+	tw.ReplayEach(events, func(ev eventlog.Event) {
+		if ev.Seq <= int64(first) {
 			return
 		}
 		api := repoID(t, tw, "acme/api")
@@ -120,7 +120,7 @@ func TestCancelledRunStates(t *testing.T) {
 	tw := newTwin(t)
 	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
 	var got []string
-	tw.replay(mustEvents(t, w), func(_ int, ev eventlog.Event) {
+	tw.ReplayEach(mustEvents(t, w), func(ev eventlog.Event) {
 		if ev.Seq < run.SuiteID()/1000 || ev.Type() == orgdomain.TypeUserCreated {
 			return
 		}
@@ -222,7 +222,7 @@ func TestWorkflowJobRead(t *testing.T) {
 	tw := newTwin(t)
 	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
 	id := int64(0)
-	tw.replay(mustEvents(t, w), func(_ int, ev eventlog.Event) {
+	tw.ReplayEach(mustEvents(t, w), func(ev eventlog.Event) {
 		if ev.Seq != build {
 			return
 		}

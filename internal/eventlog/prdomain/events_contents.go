@@ -186,7 +186,7 @@ func (d *Domain) checkFileWrite(ev eventlog.Event, w fileWrite) error {
 	if ev.At.Before(a.info.SetUpAt) {
 		// As for a push (CommitsPushed.check): nothing is written before
 		// GitHub has set the repository up.
-		return notSetUp("a contents write to", w.repo, ev, a)
+		return NotSetUp("a contents write to", w.repo, ev.At, a.info)
 	}
 	id, ok := d.org.AccountID(ev.Actor)
 	if !ok {
@@ -352,4 +352,15 @@ func checkChangedPath(tip *gitmodel.Commit, path string, deleting bool, seen map
 func (p BranchCommitted) apply(d *Domain, ev eventlog.Event) {
 	id, _ := d.org.AccountID(ev.Actor)
 	p.Push(ActorIdentity(ev.Actor, id)).apply(d, ev)
+}
+
+// checkPush checks that a push of commits, by the account with the ID, can be
+// made on its branch, then that the branch's rule lets it.
+func (d *Domain) checkPush(ev eventlog.Event, a access, p CommitsPushed, id int64) error {
+	store := d.git(a.rs)
+	tip, made, err := p.Lands(store.Clone(), ActorIdentity(ev.Actor, id), ev.At)
+	if err != nil {
+		return err
+	}
+	return d.checkMove(ev, a, store, p.Branch, tip, made...)
 }

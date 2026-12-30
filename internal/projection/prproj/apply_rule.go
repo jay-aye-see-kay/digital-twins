@@ -106,10 +106,10 @@ func ruleFeature() feature {
 	return feature{
 		Name:   "branch rules",
 		Tables: ruleTables(),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeBranchProtectionRuleCreated: handle(applyRuleCreated),
-			prdomain.TypeBranchProtectionRuleEdited:  handle(applyRuleEdited),
-			prdomain.TypeBranchProtectionRuleDeleted: handle(applyRuleDeleted),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeBranchProtectionRuleCreated: projection.Unchecked(applyRuleCreated),
+			prdomain.TypeBranchProtectionRuleEdited:  projection.Unchecked(applyRuleEdited),
+			prdomain.TypeBranchProtectionRuleDeleted: projection.Unchecked(applyRuleDeleted),
 		},
 		Bumps: ruleBumpRules(),
 	}
@@ -309,10 +309,6 @@ const ruledBranches = `SELECT name AS branch FROM git_branches WHERE repo_id = ?
 // writeEffectiveRules writes the rows of a repository's branches that
 // changed. rules are all the repository has, in the order they were made.
 func writeEffectiveRules(ctx context.Context, tx projection.Tx, repo int64, rules []ruled) error {
-	patterns := make([]string, len(rules))
-	for i, r := range rules {
-		patterns[i] = r.pattern
-	}
 	type branch struct {
 		name string
 		rule int64 // the one it had, 0 for none
@@ -327,7 +323,7 @@ func writeEffectiveRules(ctx context.Context, tx projection.Tx, repo int64, rule
 	}
 	for _, b := range branches {
 		var now int64
-		if i := prdomain.EffectivePattern(patterns, b.name); i >= 0 {
+		if i := effectiveRule(rules, b.name); i >= 0 {
 			now = rules[i].id
 		}
 		switch now {
