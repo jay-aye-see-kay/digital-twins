@@ -19,6 +19,9 @@ Until here red was allowed. This card ends that.
 - The mutation gate, read traces and agreement suite work again. The main session runs `mise run mutants` once; a mutant whose code is gone goes.
 - `TestStoryCoversEveryEventType` wants a story with the twin's own writes: a merge group merged, refused and timed out, `workflow_runs_due` and `workflow_runs_dismissed`.
 - `prdomain`'s tests take 5 to 8 minutes on a busy machine, near their limit: find out why, against main.
+- GraphQL's `timedOut` once hit a nil response in `cmd/github-twin` on a busy machine (409, seen once in three runs): read the code, and mend it or say why it can't be.
+- `ReactionAdded`'s check can ask an App's grant, as a comment's does, now that no saved world tells one without ([400](../done/400-issues-and-comments.md)): then the APIs needn't.
+- Beside [402](../done/402-checks-and-deployments.md): the old domains are gone, and no write is unchecked. `olddomain.go` has `Unscheduled` left.
 - What is [slow for now](#slow-for-now), mended with a profile in hand.
 
 ## Out of scope
@@ -47,4 +50,4 @@ What the cards before this one left slower than main, and their ideas.
   - **The list of webhooks without bodies** reads the bodies too: 0.3 s for 0.05, of 34,000. All of it with bodies is ten times faster than it was. Idea: select them only if they are asked for.
   - **A page of the events feed** takes 7.5 ms for 2.5. Idea: a column for each API version's body, where one JSON document has both, and one query for a page, where each item is one.
 - **Packages' roles** cost every write of an organisation's or a package's, as on main: 9 to 10 ms with 200 packages and 12 people, as `package_roles` works out each user's role on each package again. Idea: only those of the package that is written, and all only after a write of the organisation's.
-- **A deployment of a commit with many reports** ([402](402-checks-and-deployments.md#outcome)): with 300 statuses and 100 check runs on it, 1.2 ms for 0.4, as it reads them all. Idea: read none if the request requires no context, and the latest of each context in SQL.
+- **A deployment of a commit with many reports** ([402](../done/402-checks-and-deployments.md#outcome)): with 300 statuses and 100 check runs on it, 1.2 ms for 0.4, as it reads them all. Idea: read none if the request requires no context, and the latest of each context in SQL.

@@ -2,7 +2,7 @@
 
 > What is red in GitHub's packages, by the card that makes each green, and what each is waiting for. Made by card 395, and made again after 396. It goes with 408.
 
-`go test` of every package but Buildkite's, npm's and `cmd/catalogue`: 2,867 tests, one red, once every area from 398 to 407 was in. Card 395 left 749. How each was attributed:
+`go test ./...`: 3,206 tests, two red, once every area from 398 to 407 was in: the one below, and `TestBaseHasNoBuildForEver` of Buildkite's example world, which is 413's. Card 395 left 749. How each was attributed:
 
 - **What it waits for.** What every twin and story of a red test wrote was told to main's log, and the line has the first thing that main did otherwise: **refuses** an event that was taken here, or **makes** one that nobody made here. There may be more behind the first. No divergence is unexplained.
 - **After 396.** The first section was 396's and 406's. What was left of it is sorted by what stops each test now, seen in its failure: under 406 by the kind of write, and in the other sections as "since 396".

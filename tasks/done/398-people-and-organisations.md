@@ -10,7 +10,7 @@ Users, organisations, membership, invitations, teams, blocks and issue types are
 
 ## Context
 
-The pattern is [396](../done/396-github-thin-path.md)'s, and [395's list](../done/395-red-tests.md) has the area's red tests. `orgdomain`: `events_account`, `_user`, `_profile`, `_social`, `_membership`, `_invitation`, `_team`, `_team_writes`, `_block`, `_issue_type`.
+The pattern is [396](396-github-thin-path.md)'s, and [395's list](395-red-tests.md) has the area's red tests. `orgdomain`: `events_account`, `_user`, `_profile`, `_social`, `_membership`, `_invitation`, `_team`, `_team_writes`, `_block`, `_issue_type`.
 
 ## In scope
 
