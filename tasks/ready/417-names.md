@@ -28,7 +28,8 @@ No package, type or doc is named for the event log or the projection, which are 
 
 ## Done when
 
-- [ ] `grep` finds 'projection' and 'event log' in history alone, and `mise run verify` passes.
+- [x] `grep` finds 'projection' and 'event log' in history alone.
+- [ ] `mise run verify` passes: by the main session.
 
 ## The names
 
@@ -54,4 +55,32 @@ Settled by a trial of the whole repository with the compiler, before the script 
 
 **Words**: a write is made, or written; never appended. An event is the service's own (a webhook's, a timeline's, the feed's, what starts a workflow).
 
-**What stays**: refusals' words, which are answers (`invalid event`, `unknown event type`, `tell another event first`), and the `… events` that each command says as it starts.
+**What stays**: refusals' words, which are answers (`invalid event`, `unknown event type`, `tell another event first`).
+
+## Outcome
+
+No package, type, file or doc is named for the log or the projection, and nothing that a twin answers has changed. `grep` finds the two words in history, in decisions (`one-state.md`, `initial-brief.md`, `writes-now.md`), and where they mean something else.
+
+**The shape**
+
+- For every twin: `internal/write` is what a write is, `internal/statedb` the state that takes it.
+- For GitHub, in `internal/github`: `orgdomain`, `prdomain`, `pkgdomain` without SQL; `orgdb`, `prdb`, `pkgdb` with it; `faults`, `consistency`, `hooks` as one package each.
+- Buildkite's and npm's domains are one package each. **13 packages fewer.**
+
+**How**: `/home/agent/one-state-compare/rename-417.py`, with a Go program beside it that renames variables by their types, and a file of rules for prose. It takes a tree with the old names and refuses any other. **For a branch from before**: run it there, commit, and merge that. 418 and 419 came in so, with no conflict.
+
+**What shows that nothing changed**: every string literal of the code compared before and after. Only paths, tests' messages and our own faults' words differ (`pull request state: …`). Lint has no issue, the generators make what they made, and each of the 33 mutants is there once and builds.
+
+**What went besides**: `ReleaseAnywhere`, `EnvironmentReviewerAccount` and `ListState` of `prdb`, which nothing called. `command.Seeded` is `command.From`.
+
+**Not done**
+
+- `execOne`, `exec` and `one` of `prdb` and `orgdb`, which are `Tx.Exec`, `ExecAll` and `Get` (433 calls when 408 counted). It is no rename: each caller loses an error.
+- `scope.InScopeFields`, and the columns `reviews.dismissed_by_id` and `gone_issues.to_repo_id`, which nothing reads.
+- `docs/state.md`, `writes.md` and `pull-request-writes.md` are right again and hardly shorter. `actions.md` still says 'event' for a write in places, beside the workflow's own.
+
+**For later cards**
+
+- **'Event' in a comment**: the script left a paragraph alone if it speaks of webhooks, timelines, the feed, triggers or reviews. Some there still mean a write.
+- **`control.FailWith` and `controltest.Plain`** cut the old words out of refusals by a pattern. Whoever changes `write.ErrInvalid`'s text changes both.
+- A variable `write` hides the package. The compiler says so only where both are used.

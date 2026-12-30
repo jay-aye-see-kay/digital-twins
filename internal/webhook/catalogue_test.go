@@ -23,9 +23,9 @@ func writeTypes() []write.Type {
 	return slices.Sorted(maps.Keys(writetypes.Must().Runs(func(writetypes.Row) bool { return true })))
 }
 
-// TestEveryEventTypeHasARow: a type nobody decided about fails here, naming
+// TestEveryWriteTypeHasARow: a type nobody decided about fails here, naming
 // itself, and so does each way of deciding wrongly.
-func TestEveryEventTypeHasARow(t *testing.T) {
+func TestEveryWriteTypeHasARow(t *testing.T) {
 	t.Parallel()
 	if _, err := newCatalogue(families(), quiet(), writeTypes()); err != nil {
 		t.Fatalf("the catalogue is incomplete: %v", err)
@@ -37,8 +37,8 @@ func TestEveryEventTypeHasARow(t *testing.T) {
 		types    []write.Type
 		want     string
 	}{
-		"a new type":                {types: append(writeTypes(), "repo_exploded"), want: "event type repo_exploded has no row"},
-		"a type taken out":          {silent: func(m map[write.Type]string) { delete(m, orgdomain.TypeUserCreated) }, want: "event type user_created has no row"},
+		"a new type":                {types: append(writeTypes(), "repo_exploded"), want: "write type repo_exploded has no row"},
+		"a type taken out":          {silent: func(m map[write.Type]string) { delete(m, orgdomain.TypeUserCreated) }, want: "write type user_created has no row"},
 		"a type in both":            {silent: func(m map[write.Type]string) { m[orgdomain.TypeAppInstalled] = "x" }, want: "app_installed is both"},
 		"no reason":                 {silent: func(m map[write.Type]string) { m[orgdomain.TypeUserCreated] = "" }, want: "user_created is silent without a reason"},
 		"a silent type that's gone": {silent: func(m map[write.Type]string) { m["gone"] = "x" }, want: "gone is silent, and there is none"},
