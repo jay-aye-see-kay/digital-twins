@@ -613,13 +613,11 @@ func splitSeed(seed []byte, start time.Time) ([]byte, []feedLine, error) {
 // twin's state at the step is the lab's and the twin's own writes', in time
 // order. A read sees every line up to its second. A write comes before the
 // lines of its own second: if the twin makes it, it takes the place of its
-// lab act, and what the lab told in that second comes after it.
+// lab act, and what the lab told in that second comes after it. Each line moves the clock
+// to its own time, so they come before the step moves it.
 func (r *replayer) feed(ctx context.Context, s Step) error {
 	at, err := sentAt(s)
 	if err != nil {
-		return err
-	}
-	if err := r.setClock(ctx, at); err != nil {
 		return err
 	}
 	return r.feedUntil(ctx, func(t time.Time) bool {
@@ -627,19 +625,10 @@ func (r *replayer) feed(ctx context.Context, s Step) error {
 	})
 }
 
-// feedRest tells every line left, each as the clock reaches it: one that is refused
+// feedRest tells every line left: one that is refused
 // refers to what a step should have made, and didn't.
 func (r *replayer) feedRest(ctx context.Context) error {
-	for len(r.later) > 0 {
-		at := r.later[0].at
-		if err := r.setClock(ctx, at); err != nil {
-			return err
-		}
-		if err := r.feedUntil(ctx, func(t time.Time) bool { return !t.After(at) }); err != nil {
-			return err
-		}
-	}
-	return nil
+	return r.feedUntil(ctx, func(time.Time) bool { return true })
 }
 
 func (r *replayer) feedUntil(ctx context.Context, due func(time.Time) bool) error {

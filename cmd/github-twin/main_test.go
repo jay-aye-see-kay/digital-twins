@@ -228,7 +228,9 @@ func TestRunFailsLoudlyOnABadSeed(t *testing.T) {
 	if err := os.WriteFile(seed, []byte(`{"at":"2026-01-01T00:00:00Z","actor":"ghost","type":"user_created","payload":{"login":"alice"}}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	err := run(t.Context(), []string{"-addr", "127.0.0.1:0", "-seed-file", seed}, env(nil), io.Discard, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	err := run(ctx, []string{"-addr", "127.0.0.1:0", "-seed-file", seed}, env(nil), io.Discard, func(addresses) { cancel() })
 	if err == nil || !strings.Contains(err.Error(), "line 1") {
 		t.Errorf("error = %v, want one naming line 1", err)
 	}

@@ -121,8 +121,6 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 	git("commit", "--quiet", "--message", "Release by a tag")
 	git("tag", "v1.2.0")
 
-	var status struct{ Seq int64 }
-	request(t, http.MethodGet, api+"/_twin/status", "", "", http.StatusOK, &status)
 	git("push", "--quiet", "origin", "main", "v1.2.0")
 
 	// The run ends by itself: wait for its job's reports, with no sleep.
@@ -137,18 +135,10 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 	var runs struct {
 		WorkflowRuns []run `json:"workflow_runs"`
 	}
-	for after := status.Seq; ; {
-		var came struct{ Event struct{ Seq int64 } }
-		request(t, http.MethodPost, api+"/_twin/webhooks/wait", "", fmt.Sprintf(`{"until":{"type":"check_run_updated","after":%d},"timeout":120}`, after), http.StatusOK, &came)
+	awaited(t, func() bool {
 		request(t, http.MethodGet, ledger+"/actions/runs", alice, "", http.StatusOK, &runs)
-		if t.Failed() || len(runs.WorkflowRuns) == 1 && runs.WorkflowRuns[0].Status == "completed" {
-			break
-		}
-		after = came.Event.Seq
-	}
-	if t.Failed() {
-		t.FailNow()
-	}
+		return len(runs.WorkflowRuns) == 1 && runs.WorkflowRuns[0].Status == "completed"
+	})
 	got := runs.WorkflowRuns[0]
 	if got.Event != "push" || got.Conclusion != "success" || got.HeadBranch != "v1.2.0" || got.Actor.Login != world.Alice || got.Path != ".github/workflows/release.yml" {
 		t.Errorf("the run is %+v", got)

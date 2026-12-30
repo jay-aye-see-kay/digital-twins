@@ -347,6 +347,9 @@ func TestRulesBesideAHand(t *testing.T) { //nolint:gocognit,funlen // one schedu
 			var p, instead eventlog.Payload
 			runID := func() int64 {
 				all := slices.Sorted(maps.Keys(h.runs))
+				if len(all) == 0 {
+					t.Fatal("no push started a run")
+				}
 				return all[r.IntN(len(all))] + 1
 			}
 			switch k := r.IntN(14); {

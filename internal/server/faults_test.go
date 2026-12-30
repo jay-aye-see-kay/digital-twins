@@ -248,24 +248,6 @@ func TestFaultWindowsAndMatching(t *testing.T) {
 	}
 }
 
-// TestScheduledFaultRule checks a rule dated after the clock's now: it isn't
-// in force, or counting, until the clock reaches it.
-func TestScheduledFaultRule(t *testing.T) {
-	t.Parallel()
-	f := newManual(t)
-	f.do(http.MethodPost, "/_twin/faults", "", `{"at":"2026-01-01T00:02:00Z","path":"/repos/acme/web/pulls","times":1,"effect":"bad_gateway"}`)
-	if r := f.do(http.MethodGet, "/repos/acme/web/pulls", "alice-token", ""); r.status != http.StatusOK {
-		t.Errorf("before the rule: %d", r.status)
-	}
-	if fs := f.faults(); len(fs) != 0 {
-		t.Errorf("listed early: %+v", fs)
-	}
-	f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"60s"}`)
-	if r := f.do(http.MethodGet, "/repos/acme/web/pulls", "alice-token", ""); r.status != http.StatusBadGateway {
-		t.Errorf("once due: %d", r.status)
-	}
-}
-
 // TestFaultControlErrors checks the control plane's statuses for rules.
 func TestFaultControlErrors(t *testing.T) {
 	t.Parallel()

@@ -9,7 +9,7 @@ import "testing"
 // runs each package as a process of its own, side by side, and one process
 // can't use more than a few cores (maxProcs). Each shard's package, in
 // shards/<name>, runs TestBaseWorldAgrees, TestAgreementUnderChange,
-// TestAgreementAtTheSameClockTime and TestRESTVersionsAgree on its entities
+// and TestRESTVersionsAgree on its entities
 // alone. This package's own tests are the checks that need every entity
 // (coverage, the memo, read traces) and the tests that compare none.
 //

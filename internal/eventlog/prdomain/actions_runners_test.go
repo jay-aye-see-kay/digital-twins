@@ -277,7 +277,7 @@ func TestRulesHeldUp(t *testing.T) {
 	a = playRun(t, plan("a", "b"))
 	a.rule(`{"run_for":5,"outcome":{"conclusion":"success","steps":[{"name":"One","log":""},{"name":"Two","log":"x\n"}],"artifacts":[{"name":"report","files":{"a":"b"}}]}}`)
 	a.wait(time.Hour)
-	if got := a.ran(); !strings.Contains(got[3], `| One success 0-2 "" | Two failure 2-5 "x\n##[error]The runner`) {
+	if got := a.ran(); len(got) < 4 || !strings.Contains(got[3], `| One success 0-2 "" | Two failure 2-5 "x\n##[error]The runner`) {
 		t.Errorf("a name that is taken, by steps: %q", got)
 	}
 

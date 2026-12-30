@@ -57,6 +57,7 @@ func TestJobDeploys(t *testing.T) { //nolint:funlen // two runs of one workflow,
 	}
 	s.mark()
 	first := push("bob", "one")
+	s.Check(t)
 	sha := s.api.RefSHA("main")[:7]
 	if got := s.deployed(); len(got) != 0 {
 		t.Errorf("before a job that deploys is queued: %q", got)
@@ -156,6 +157,7 @@ func TestJobWaitsForItsEnvironment(t *testing.T) { //nolint:funlen // three runs
 	}
 	s.mark()
 	first := run("bob", "main", "one")
+	s.Check(t)
 	sha := s.api.RefSHA("main")[:7]
 	is("made", "build: queued; job: in_progress; job: success; ship: waiting", "bob: deploys main at "+sha+" to production; bob: waiting")
 	review("alice", first, prdomain.ReviewApproved)

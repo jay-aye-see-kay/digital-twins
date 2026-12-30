@@ -15,7 +15,7 @@ import (
 
 // The tests each shard runs on its entities (shards.go), as its package's
 // tests of the same names: TestBaseWorldAgrees, TestAgreementUnderChange,
-// TestAgreementAtTheSameClockTime and TestRESTVersionsAgree.
+// and TestRESTVersionsAgree.
 
 // BaseWorldAgrees is TestBaseWorldAgrees: it compares each of the shard's
 // entities in the base world, over every variant and page size, and fails on
@@ -33,7 +33,7 @@ func BaseWorldAgrees(t *testing.T) {
 			en, c := pool.borrow(t, 0)
 			defer pool.giveBack(en, 0)
 			en.asked = newAsked(e)
-			e.check(t, en, c, true, true, nil)
+			e.check(t, en, c, true, nil)
 			en.asked.check(t, e.name)
 			en.asked = nil
 		})
@@ -52,12 +52,6 @@ type step struct {
 	late    func(en *env) string
 	advance time.Duration
 	then    func(en *env)
-	// thenOnly says nothing becomes visible at the step, so only its then
-	// checks run after it, not the comparison of the whole world (the
-	// exhaustive matrix still compares it, as verify doesn't: recorder.go).
-	// A step whose every response is byte-identical to the step before's
-	// learns nothing from a comparison that is a function of the responses.
-	thenOnly bool
 }
 
 // make makes the step on a twin.
@@ -77,8 +71,7 @@ func (s step) make(en *env) {
 // -agreement.seed=N to replay it.
 var canarySeed = flag.Uint64("agreement.seed", 1, "the seed of the canary: which cells -short compares after a change although their read traces held")
 
-// checkThrough makes the changes in order and, after each (but a thenOnly
-// step), compares each of the entities (its first variant in pages of 100:
+// checkThrough makes the changes in order and, after each, compares each of the entities (its first variant in pages of 100:
 // entity.check) as every viewer, each entity in its own parallel subtest.
 // What each step must make visible is asserted once, by this package's own
 // change tests (checkThen), not by every shard.
@@ -117,19 +110,10 @@ func checkThrough(t *testing.T, steps []step, entities []entity) {
 				})
 			}
 			for i, s := range steps {
-				if s.thenOnly && !*exhaustive {
-					continue
-				}
 				t.Run(s.name, func(t *testing.T) {
 					en, c := pool.borrow(t, i+1)
 					defer pool.giveBack(en, i+1)
-					if s.thenOnly {
-						// Compared only by the exhaustive matrix, and not by
-						// check, whose records it leaves as they are.
-						ent.check(t, en, c, false, false, ch)
-						return
-					}
-					ent.check(t, en, c, false, true, ch)
+					ent.check(t, en, c, false, ch)
 				})
 			}
 		})
@@ -169,16 +153,6 @@ func AgreementUnderChange(t *testing.T) {
 		steps = append(steps, step{name: "unfinished runs go stale", advance: checkRunStaleAge})
 	}
 	checkThrough(t, steps, shardEntities(t))
-}
-
-// AgreementAtTheSameClockTime is TestAgreementAtTheSameClockTime: an event
-// dated in the future is in neither API until the clock reaches it, and in
-// both the second it does (sameClockSteps), for each of the shard's
-// entities.
-func AgreementAtTheSameClockTime(t *testing.T) {
-	t.Helper()
-	t.Parallel()
-	checkThrough(t, sameClockSteps(), shardEntities(t))
 }
 
 // removedIn20260310 are the columns REST 2026-03-10 removes (docs/domain.md,

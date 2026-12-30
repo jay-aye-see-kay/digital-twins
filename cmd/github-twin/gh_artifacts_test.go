@@ -45,6 +45,9 @@ func TestConsumerDownloadsArtifactsWithGh(t *testing.T) { //nolint:funlen // one
 		t.Helper()
 		var list struct{ Jobs []struct{ ID int64 } }
 		g.restJSON("/repos/"+world.RepoAPI+"/actions/runs/"+id+"/jobs", &list)
+		if len(list.Jobs) == 0 {
+			t.Fatal("the run has no jobs")
+		}
 		g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%d,"conclusion":"failure","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"},"artifacts":[%s]}}`,
 			world.RepoAPI, list.Jobs[0].ID, artifacts))
 	}

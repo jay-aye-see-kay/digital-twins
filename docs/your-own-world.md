@@ -2,7 +2,7 @@
 
 > How to give a twin the people, repositories, pipelines or packages that your test needs: make them over the API and save the result, or write a file of events by hand. A small world to copy for each twin, how time goes, and what a mistake looks like.
 
-**Being replaced** ([one state](one-state.md)): a twin on the new engine, npm's so far, gives no events back, so saving what you did waits for [snapshots](one-state.md#snapshots), and a line can't be ahead of the clock: it moves it.
+**Being replaced** ([one state](one-state.md)): a twin on the new engine, `github-twin` and `npm-twin` so far, gives no events back, so saving what you did waits for [snapshots](one-state.md#snapshots), and a line can't be ahead of the clock: it moves it.
 
 A twin's world is a list of events, each something that somebody did. A file of them, one JSON object a line, is a **seed**: `-seed-file` loads it, and `GET /_twin/events` gives the whole world back as one. So there are two ways, and they mix.
 
@@ -57,13 +57,6 @@ A repository's first push comes a few seconds after it was made, as GitHub sets 
     curl -s -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1/reviews -d '{"event":"APPROVE"}'
     curl -s -X PUT -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1/merge -d '{}'
 
-What you did is in the world now. Save it, and the twin can start from there:
-
-    curl -s localhost:8080/_twin/events > merged.jsonl
-
-Stop it, and start it again:
-
-    go run ./cmd/github-twin -seed-file merged.jsonl
 
 The pull request is merged, by the same IDs and at the same time. The twin's clock [goes on from where it was](server.md#a-saved-log), as the last line says:
 

@@ -15,7 +15,7 @@ import (
 // every team above it, whose grants its members have too.
 const TeamAncestry = `ancestry (team_id, ancestor_id) AS (
 		SELECT id, id FROM teams
-		UNION ALL
+		UNION
 		SELECT a.team_id, t.parent_id FROM ancestry a JOIN teams t ON t.id = a.ancestor_id WHERE t.parent_id IS NOT NULL
 	)`
 

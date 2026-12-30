@@ -436,7 +436,7 @@ func TestActionsWebhookPermission(t *testing.T) {
 		h.plan(world.RepoLedger, "push", h.tip("skip-voided"), "skip-voided", job("a", ""))
 	})
 	if want := []string{"check_run created"}; !slices.Equal(shown(got), want) {
-		t.Errorf("owed %q, want %q", shown(got), want)
+		t.Fatalf("owed %q, want %q", shown(got), want)
 	}
 	if sender := asObject(decodeBody(t, got[0])["sender"])["login"]; sender != orgdomain.ActionsBot {
 		t.Errorf("the job's check run is sent by %v", sender)

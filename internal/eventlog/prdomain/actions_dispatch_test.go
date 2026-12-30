@@ -62,7 +62,7 @@ func TestDispatchesStartRuns(t *testing.T) {
 			jobs = append(jobs, p.Name+" "+string(p.Status))
 		}
 	}
-	if got := strings.Join(jobs[len(jobs)-4:], ", "); got != "try completed, ship queued, try queued, ship completed" {
+	if got := strings.Join(jobs[max(0, len(jobs)-4):], ", "); got != "try completed, ship queued, try queued, ship completed" {
 		t.Errorf("the jobs: %s", got)
 	}
 

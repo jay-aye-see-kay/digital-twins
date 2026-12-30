@@ -140,7 +140,11 @@ func TestActionsRerunsReadBackAcrossAPIs(t *testing.T) {
 		w.send(http.MethodPost, runs+"force-cancel", version, http.StatusAccepted)
 		for _, again := range []string{"rerun", "rerun-failed-jobs", "job"} {
 			if again == "job" {
-				first := obj(list(obj(w.cl.get(w.owen, "/repos/"+world.RepoAPI+"/actions/"+runs+"jobs").body)["jobs"])[0])
+				jobs := list(obj(w.cl.get(w.owen, "/repos/"+world.RepoAPI+"/actions/"+runs+"jobs").body)["jobs"])
+				if len(jobs) == 0 {
+					t.Fatal("the run has no jobs")
+				}
+				first := obj(jobs[0])
 				w.send(http.MethodPost, fmt.Sprintf("jobs/%.0f/rerun", num(first["id"])), version, http.StatusCreated)
 			} else {
 				w.send(http.MethodPost, runs+again, version, http.StatusCreated)

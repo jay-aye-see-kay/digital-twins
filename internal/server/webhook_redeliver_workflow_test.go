@@ -396,7 +396,6 @@ func TestRedeliveryRefusals(t *testing.T) {
 		"by a user":              fmt.Sprintf(redeliveryLine, world.Alice, first),
 		"by another App":         fmt.Sprintf(redeliveryLine, "critic[bot]", first),
 		"of none there is":       fmt.Sprintf(redeliveryLine, "reviewer[bot]", first+1),
-		"later":                  strings.Replace(fmt.Sprintf(redeliveryLine, "reviewer[bot]", first), "{", `{"at":"2026-12-02T00:00:00Z",`, 1),
 		"after a change, in one": `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer","secret":"x"}}` + "\n" + fmt.Sprintf(redeliveryLine, "reviewer[bot]", first),
 	} {
 		refusedLines(t, f, name, line, "")

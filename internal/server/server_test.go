@@ -192,12 +192,13 @@ func TestEndToEnd(t *testing.T) {
 		}
 	}
 
-	// Carol and her token exist only once the clock reaches them.
+	// Carol and her token exist only once they are made.
 	if r := f.do(http.MethodGet, unbuiltPath, "carol-token", ""); r.status != http.StatusUnauthorized {
 		t.Errorf("carol before her time: %d %s, want 401", r.status, r.body)
 	}
-	if r := f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"1h2m"}`); r.status != http.StatusOK {
-		t.Fatalf("advance: %d %s", r.status, r.body)
+	if r := f.do(http.MethodPost, "/_twin/events", "", `{"actor":"carol","type":"user_created","payload":{"login":"carol"}}
+{"actor":"carol","type":"token_issued","payload":{"token":"carol-token","login":"carol","scopes":["repo"]}}`); r.status != http.StatusOK {
+		t.Fatalf("make carol: %d %s", r.status, r.body)
 	}
 	if r := f.do(http.MethodGet, unbuiltPath, "carol-token", ""); r.status != http.StatusNotImplemented || r.body != notImplementedREST {
 		t.Errorf("carol after her time: %d %s, want 501", r.status, r.body)

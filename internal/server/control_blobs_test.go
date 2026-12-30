@@ -191,10 +191,6 @@ func TestBlobEndpoints(t *testing.T) {
 	if r := f.do(http.MethodDelete, path, "", ""); r.status != http.StatusMethodNotAllowed || r.header.Get("Allow") != "GET, PUT" {
 		t.Errorf("delete: %d %s", r.status, r.body)
 	}
-	// The log names none: a blob in the store is not one of the world's.
-	if r := f.do(http.MethodGet, "/_twin/blobs", "", ""); r.status != http.StatusOK || r.body != `{"blobs":[]}` {
-		t.Errorf("list: %d %s", r.status, r.body)
-	}
 }
 
 func TestBlobsWithoutAStore(t *testing.T) {
@@ -204,9 +200,6 @@ func TestBlobsWithoutAStore(t *testing.T) {
 		if r := f.do(method, blobPath+digest.FromString("hello").String(), "", "hello"); r.status != http.StatusNotImplemented {
 			t.Errorf("%s: %d %s", method, r.status, r.body)
 		}
-	}
-	if r := f.do(http.MethodGet, "/_twin/blobs", "", ""); r.status != http.StatusOK || r.body != `{"blobs":[]}` {
-		t.Errorf("list: %d %s", r.status, r.body)
 	}
 }
 

@@ -140,7 +140,11 @@ func (g *gitTwin) jobToken(repo, name, permissions string) string {
 		name, str(g.rest("/repos/"+repo+"/branches/side", bob), "commit", "sha"), permissions))
 	runs := list(g.rest("/repos/"+repo+"/actions/runs", bob), "workflow_runs")
 	run, _ := obj(runs[0], "id").(float64)
-	job, _ := obj(list(g.rest(fmt.Sprintf("/repos/%s/actions/runs/%.0f/jobs", repo, run), bob), "jobs")[0], "id").(float64)
+	jobs := list(g.rest(fmt.Sprintf("/repos/%s/actions/runs/%.0f/jobs", repo, run), bob), "jobs")
+	if len(jobs) == 0 {
+		t.Fatal("the run has no jobs")
+	}
+	job, _ := obj(jobs[0], "id").(float64)
 	tell("github-actions[bot]", "check_run_updated", fmt.Sprintf(`"run":%.0f,"status":"in_progress","runner":{"id":4,"name":"arm-4","group_id":1,"group_name":"Default"}`, job))
 	status, v := g.do(http.MethodPost, "/_twin/actions/token", "", fmt.Appendf(nil, `{"job":%.0f}`, job))
 	if status != http.StatusCreated {

@@ -219,7 +219,6 @@ func TestConcurrentDeliveries(t *testing.T) {
 		group.Go(func() {
 			for n := range each {
 				app.call(http.MethodPost, f.srv.URL+ledgerAPI+"/issues/1/comments", world.Token(world.Alice), fmt.Sprintf(`{"body":"%d-%d"}`, person, n), http.StatusCreated, nil)
-				app.call(http.MethodPost, f.srv.URL+waitPath, "", fmt.Sprintf(`{"until":{"type":"webhook_delivery_attempted","after":%d},"timeout":60}`, start), http.StatusOK, nil)
 				app.call(http.MethodPost, f.srv.URL+waitPath, "", settled, http.StatusOK, nil)
 			}
 		})
@@ -250,10 +249,6 @@ func TestWaitAnswers(t *testing.T) {
 		t.Errorf("with nothing owed: %+v", out)
 	}
 	reinstall(t, f)
-	if r := f.do(http.MethodPost, waitPath, "", fmt.Sprintf(`{"until":{"type":"app_installed","after":%d},"timeout":60}`, start)); r.status != http.StatusOK ||
-		!strings.Contains(r.body, fmt.Sprintf(`"event":{"seq":%d,`, start+2)) || !strings.Contains(r.body, `"settled":false`) {
-		t.Errorf("an event that has come: %d %s", r.status, r.body)
-	}
 	if out := waitFor(t, f, `{"settled":true,"timeout":1}`, http.StatusRequestTimeout); out.Settled || out.NextDue == nil || !strings.Contains(out.Message, "deliver") {
 		t.Errorf("nobody delivers: %+v", out)
 	}
@@ -266,15 +261,11 @@ func TestWaitAnswers(t *testing.T) {
 	}
 	for _, body := range []string{
 		"", "{}", `{"settled":true}`, `{"timeout":1}`, `{"settled":false,"timeout":1}`, `{"settled":true,"timeout":0}`, `{"settled":true,"timeout":3601}`,
-		`{"settled":true,"until":{"type":"app_installed","after":0},"timeout":1}`, `{"until":{"type":"app_installed"},"timeout":1}`,
-		`{"until":{"after":1},"timeout":1}`, `{"until":{"type":"app_installed","after":-1},"timeout":1}`, `{"settled":true,"timeout":1} {}`, `{"for":1}`,
+		`{"until":{"type":"app_installed","after":0},"timeout":1}`, `{"settled":true,"timeout":1} {}`, `{"for":1}`,
 	} {
 		if r := f.do(http.MethodPost, waitPath, "", body); r.status != http.StatusBadRequest || strings.Contains(r.body, "%!") {
 			t.Errorf("%s: %d %s", body, r.status, r.body)
 		}
-	}
-	if r := f.do(http.MethodPost, waitPath, "", `{"until":{"type":"app_instaled","after":0},"timeout":60}`); r.status != http.StatusUnprocessableEntity {
-		t.Errorf("a type there isn't: %d %s", r.status, r.body)
 	}
 	far, _ := newAppReviewer(t, "http://203.0.113.1/")
 	reinstall(t, far)

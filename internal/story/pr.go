@@ -129,10 +129,12 @@ func (r *RepoRef) RequireReviews(branch string, approvals int, dismissStale bool
 			rule.Reviews = nil
 			return
 		}
-		if rule.Reviews == nil {
-			rule.Reviews = &prdomain.ReviewRule{}
+		var reviews prdomain.ReviewRule // its own, as an event has the one before
+		if rule.Reviews != nil {
+			reviews = *rule.Reviews
 		}
-		rule.Reviews.Approvals, rule.Reviews.DismissStale = approvals, dismissStale
+		reviews.Approvals, reviews.DismissStale = approvals, dismissStale
+		rule.Reviews = &reviews
 	})
 }
 
@@ -202,7 +204,10 @@ func (r *RepoRef) rule(pattern string) (rule prdomain.ProtectionRule, there, ok 
 			}
 		case prdomain.BranchProtectionRuleEdited:
 			if sameRepo(p.Repo, r.name) && p.Pattern == pattern {
-				rule = p.Rule
+				rule, there = p.Rule, p.NewPattern == ""
+			}
+			if sameRepo(p.Repo, r.name) && p.NewPattern == pattern {
+				rule, there = p.Rule, true
 			}
 		case prdomain.BranchProtectionRuleDeleted:
 			if sameRepo(p.Repo, r.name) && p.Pattern == pattern {
@@ -210,7 +215,7 @@ func (r *RepoRef) rule(pattern string) (rule prdomain.ProtectionRule, there, ok 
 			}
 		}
 	}
-	return rule, there, r.w.ok()
+	return rule.Kept(), there, r.w.ok()
 }
 
 func sameRepo(a, b string) bool { return orgdomain.Fold(a) == orgdomain.Fold(b) }

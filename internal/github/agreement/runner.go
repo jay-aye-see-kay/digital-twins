@@ -303,17 +303,15 @@ func (e entity) parts(all bool) []part {
 // check compares the entity's parts over both APIs on one twin, for every
 // viewer and subject, and fails on any difference that isn't declared
 // (verdict). With -agreement.exhaustive (the
-// mutation harness) every part is compared after a change too. inVerify
-// says whether verify compares the twin's state at all (not after a thenOnly
-// step), for the cell recorder. ch is the entity's read-trace records
+// mutation harness) every part is compared after a change too. ch is the entity's read-trace records
 // through a change test (traces.go), or nil for none.
-func (e entity) check(t *testing.T, en *env, c cast, all bool, inVerify bool, ch *chain) {
+func (e entity) check(t *testing.T, en *env, c cast, all bool, ch *chain) {
 	t.Helper()
 	parts := e.parts(all || *exhaustive)
 	verified, checked := e.parts(all), e.parts(false)
 	reps := make([]outcomeReport, 0, len(parts))
 	for _, p := range parts {
-		p.verify = inVerify && slices.ContainsFunc(verified, p.same)
+		p.verify = slices.ContainsFunc(verified, p.same)
 		p.checks = slices.ContainsFunc(checked, p.same)
 		reps = append(reps, e.compare(t, en, c, p, ch))
 	}

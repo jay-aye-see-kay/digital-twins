@@ -28,12 +28,6 @@ func TestConsistency(t *testing.T) {
 		t.Errorf("after a search delay: %s", r.body)
 	}
 	f.do(http.MethodPost, "/_twin/consistency", "", `{"search_delay":0}`)
-	// A change scheduled for later isn't in force yet.
-	f.do(http.MethodPost, "/_twin/consistency", "", `{"at":"2026-02-01T00:00:00Z","updated_at_delay":0}`)
-	if r := f.do(http.MethodGet, "/_twin/consistency", "", ""); r.body != `{"updated_at_delay":10,"mergeable_delay":2,"mergeable_push_delay":0,"push_visibility_delay":0,"search_delay":0,"issue_lists_exclude_pulls":false,"anonymous_cache":0,"webhook_delay":0,"events_delay":0,"repo_setup_delay":2,"workflow_run_delay":0}` {
-		t.Errorf("with a later change scheduled: %s", r.body)
-	}
-
 	for body, status := range map[string]int{
 		`{}`:                        http.StatusUnprocessableEntity,
 		`{"updated_at_delay":-1}`:   http.StatusUnprocessableEntity,

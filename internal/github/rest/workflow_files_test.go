@@ -184,7 +184,7 @@ func TestWorkflowNamesOfRuns(t *testing.T) {
 		out := make([]string, 0, len(list))
 		for _, r := range list {
 			r, _ := r.(map[string]any)
-			job, _ := subs(t, f.read(fmt.Sprintf("/repos/acme/api/actions/runs/%d/jobs", num(t, r, "id"))), "jobs")[0].(map[string]any)
+			job := firstOf(t, f.read(fmt.Sprintf("/repos/acme/api/actions/runs/%d/jobs", num(t, r, "id"))), "jobs")
 			if job["workflow_name"] != r["name"] {
 				t.Errorf("a job of %v is of %v", r["name"], job["workflow_name"])
 			}

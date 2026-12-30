@@ -89,7 +89,7 @@ func serveConfig(t *testing.T, cfg twin.Config, gitDir string, withGit bool) *gi
 			t.Error(err)
 		}
 	})
-	return &gitTwin{t: t, srv: srv, gitDir: gitDir}
+	return &gitTwin{t: t, srv: srv, gitDir: gitDir, twin: tw}
 }
 
 // remote is a repository's clone URL with a token as git sends one (Basic,
@@ -749,8 +749,7 @@ func TestGitHubsAnswers(t *testing.T) {
 }
 
 // TestCloneFollowsTheClock checks that a clone shows what is visible at the
-// clock's now: a push scheduled for later appears when the clock reaches it,
-// and a force push and a deleted head branch move and remove refs.
+// clock's now: a push appears when it is made, and a force push and a deleted head branch move and remove refs.
 func TestCloneFollowsTheClock(t *testing.T) {
 	t.Parallel()
 	g := newGitTwin(t)
@@ -765,40 +764,35 @@ func TestCloneFollowsTheClock(t *testing.T) {
 	}
 	n, headRef := fmt.Sprint(open["number"]), str(open, "head", "ref")
 	at := func(h int) string { return afterBase().Add(time.Duration(h) * time.Hour).Format(time.RFC3339) }
-	events := strings.Join([]string{
+	events := []string{
 		`{"at":"` + at(1) + `","actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"later","from":"main","commits":[{"message":"Later","files":[{"path":"later.txt","content":"later\n"}]}]}}`,
 		`{"at":"` + at(2) + `","actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"later","from":"main","force":true,"commits":[{"message":"Rewritten","files":[{"path":"later.txt","content":"rewritten\n"}]}]}}`,
 		`{"at":"` + at(3) + `","actor":"alice","type":"head_ref_deleted","payload":{"repo":"acme/api","number":` + n + `}}`,
-	}, "\n")
-	if status, v := g.do(http.MethodPost, "/_twin/events", "", []byte(events)); status != http.StatusOK {
-		t.Fatalf("schedule events: %d %v", status, v)
 	}
 	dir := g.mirror("acme/api", alice)
 	before := refs(t, dir)
-	if _, ok := before["refs/heads/later"]; ok {
-		t.Fatal("a push scheduled for later is already in the clone")
-	}
-	setClock := func(h int) map[string]string {
+	// tell does the event of an hour, which moves the clock there.
+	tell := func(h int) map[string]string {
 		t.Helper()
-		if status, v := g.do(http.MethodPost, "/_twin/clock", "", []byte(`{"set":"`+at(h)+`"}`)); status != http.StatusOK {
-			t.Fatalf("set the clock: %d %v", status, v)
+		if status, v := g.do(http.MethodPost, "/_twin/events", "", []byte(events[h-1])); status != http.StatusOK {
+			t.Fatalf("tell the event of hour %d: %d %v", h, status, v)
 		}
 		mustGit(t, dir, "fetch", "--quiet", "--prune", "origin")
 		return refs(t, dir)
 	}
 
-	first := setClock(1)["refs/heads/later"]
+	first := tell(1)["refs/heads/later"]
 	if first == "" || readCommit(t, dir, first).message != "Later" {
 		t.Fatalf("after the push, refs/heads/later = %q", first)
 	}
-	second := setClock(2)["refs/heads/later"]
+	second := tell(2)["refs/heads/later"]
 	if second == first || readCommit(t, dir, second).message != "Rewritten" {
 		t.Errorf("after the force push, refs/heads/later = %s (was %s)", second, first)
 	}
 	if mb := strings.TrimSpace(mustGit(t, dir, "merge-base", second, "refs/heads/main")); mb != before["refs/heads/main"] {
 		t.Errorf("the force push isn't on main: merge base %s", mb)
 	}
-	after := setClock(3)
+	after := tell(3)
 	if _, ok := after["refs/heads/"+headRef]; ok {
 		t.Errorf("#%s's head branch %s is still in the clone after it was deleted", n, headRef)
 	}

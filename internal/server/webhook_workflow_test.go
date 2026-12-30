@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -274,42 +273,6 @@ func TestWebhooksThatCantBeMade(t *testing.T) {
 		if !ok {
 			t.Errorf("%s: %+v, want %q", step.name, got, step.want)
 		}
-	}
-}
-
-// TestScheduledEventIsOwed: seeded events that come due after the load are owed,
-// and what the load itself recorded is past. Two come due at once: each one's
-// payload is of its own moment, so rendering the first released nothing.
-func TestScheduledEventIsOwed(t *testing.T) {
-	t.Parallel()
-	w, err := world.AppReviewer("http://127.0.0.1:8181/webhook")
-	if err != nil {
-		t.Fatal(err)
-	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	permissions, err := json.Marshal(world.ReviewerPermissions())
-	if err != nil {
-		t.Fatal(err)
-	}
-	seed = append(seed, []byte(`{"at":"2026-12-01T12:00:00Z","actor":"owen","type":"app_installation_changed","payload":{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":["ledger","api"],"permissions":`+string(permissions)+`}}`+"\n"+
-		`{"at":"2026-12-02T00:00:00Z","actor":"owen","type":"app_uninstalled","payload":{"app":"reviewer","org":"acme"}}`+"\n")...)
-	f := serveEvents(t, seed, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
-	loaded := f.twin.Status().Seq
-	if got := ofEvents(owedAfter(t, f, loaded), installationEvents()); len(got) != 0 {
-		t.Errorf("before it is due: %v", names(got))
-	}
-	if r := f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"48h"}`); r.status != http.StatusOK {
-		t.Fatalf("clock: %d %s", r.status, r.body)
-	}
-	got := ofEvents(owedAfter(t, f, loaded), installationEvents())
-	if want := []string{"reviewer installation_repositories added owed", "reviewer installation deleted owed"}; !slices.Equal(names(got), want) {
-		t.Fatalf("once due: %q, want %q", names(got), want)
-	}
-	if got[0].Due != "2026-12-01T12:00:00Z" || got[1].Due != "2026-12-02T00:00:00Z" {
-		t.Errorf("due at %s and %s", got[0].Due, got[1].Due)
 	}
 }
 
