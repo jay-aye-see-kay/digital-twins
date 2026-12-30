@@ -273,7 +273,7 @@ func tellStatuses(w *story.World) {
 	api.Status(head, "ci/build").Description("Build passed").TargetURL("https://ci.acme.test/builds/41").Success()
 }
 
-// tellCIApp appends the installation after the existing seed events so their
+// tellCIApp appends the installation after the existing events so their
 // IDs stay put. CI workflows use its token to report on acme's commits.
 func tellCIApp(acme *story.Org) {
 	perms := map[string]string{checksGrant: write, "statuses": write, metadata: read}

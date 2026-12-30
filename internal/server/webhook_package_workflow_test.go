@@ -52,12 +52,12 @@ func newPackageHooks(t *testing.T, hookURL string) packageHooks {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed := twintest.Of(t, w)
+	img := twintest.Of(t, w)
 	clk, err := clock.NewStep(time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := packageHooks{t: t, f: serveTwin(t, "", seed, twin.Config{Clock: clk})}
+	h := packageHooks{t: t, f: serveTwin(t, "", img, twin.Config{Clock: clk})}
 	h.registry = httptest.NewServer(container.New(h.f.twin.Twin, ""))
 	t.Cleanup(h.registry.Close)
 	covers(t, h.f, `"ledger"`, "packages")

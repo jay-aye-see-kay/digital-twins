@@ -373,8 +373,8 @@ func TestButtonByRequest(t *testing.T) {
 // newPackages is the packages story, whose bob, dana and owen have a token each.
 func newPackages(t *testing.T) teller {
 	t.Helper()
-	seed := twintest.Stories(t, world.StoryPackages)
-	s := teller{serveEvents(t, seed, start())}
+	img := twintest.Stories(t, world.StoryPackages)
+	s := teller{serveEvents(t, img, start())}
 	for _, name := range []string{"bob", "dana", "owen"} {
 		s.put("users/"+name, fmt.Sprintf(`{"tokens":{"packages-%s":{"scopes":["read:packages","delete:packages","repo"]}}}`, name))
 	}

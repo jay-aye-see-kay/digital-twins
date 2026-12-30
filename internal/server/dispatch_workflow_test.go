@@ -60,12 +60,12 @@ func TestBotStartsCI(t *testing.T) { //nolint:funlen,cyclop // one story, step b
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed := twintest.Of(t, w)
+	img := twintest.Of(t, w)
 	clk, err := clock.NewStep(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", seed, twin.Config{Clock: clk})
+	f := serveTwin(t, "", img, twin.Config{Clock: clk})
 	covers(t, f, `"ledger"`, "actions")
 	permissions := map[string]string{"actions": "write", "checks": "write", "contents": "write", "metadata": "read", "pull_requests": "write"}
 	f.tell(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: permissions}))

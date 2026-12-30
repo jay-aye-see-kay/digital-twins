@@ -19,7 +19,7 @@ import (
 // DELETE /repos/{owner}/{repo}/pulls/comments/{comment_id}, and PUT
 // /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}, as command
 // handlers (write.go) on the domain's review_comment_edited,
-// review_comment_deleted and review_edited (prdomain), the events a seed
+// review_comment_deleted and review_edited (prdomain), the events a story
 // tells and GraphQL's updatePullRequestReviewComment,
 // deletePullRequestReviewComment and updatePullRequestReview append (card
 // 125). The cases the twin doesn't model, or no capture shows GitHub's

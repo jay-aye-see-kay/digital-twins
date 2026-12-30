@@ -19,8 +19,8 @@ const maxUnpacked = 4 << 30
 
 // Tarballs are what the tarballs of publishes have in them. A publish names the bytes alone, so
 // what follows from them (how many files, their size) is worked out here, once for each
-// digest: before the twin is held, for one that is being published, and as a seed is
-// done for the rest. It is safe for concurrent use.
+// digest: before the twin is held, for one that is being published, and as it is
+// written for the rest. It is safe for concurrent use.
 type Tarballs struct {
 	mu   sync.Mutex
 	read map[digest.Digest]npmdoc.Contents

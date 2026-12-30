@@ -73,12 +73,12 @@ type deployClient struct{ *fixture }
 
 func newDeployer(t *testing.T) deployClient {
 	t.Helper()
-	seed := twintest.Stories(t, world.StoryPackages)
+	img := twintest.Stories(t, world.StoryPackages)
 	clk, err := clock.NewManual(start())
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", seed, twin.Config{Clock: clk})
+	f := serveTwin(t, "", img, twin.Config{Clock: clk})
 	f.tell(eventlog.By("dana", orgdomain.TokenIssued{Token: deployer, Login: "dana", Scopes: []string{"read:packages"}}))
 	return deployClient{f}
 }

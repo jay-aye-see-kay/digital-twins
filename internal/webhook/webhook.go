@@ -3,8 +3,8 @@
 //
 // A delivery is an effect, so it isn't an event. The Outbox works each one out
 // in the transaction of the event that causes it, payload included, and has it as a row,
-// frozen: a pure function of the writes, the origin the payloads' URLs have, and
-// where the load of a seed ended. What the consumer answered comes from outside, so
+// frozen: a pure function of the writes and of the origin the payloads' URLs
+// have. What the consumer answered comes from outside, so
 // that is an event (internal/eventlog/hookdomain).
 //
 // How a delivery is kept, sent, recorded and waited for is any twin's

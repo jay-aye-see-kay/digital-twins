@@ -27,8 +27,8 @@ func newAppReviewer(t *testing.T, hookURL string, opts ...Option) (*fixture, app
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed := twintest.Of(t, w)
-	f := serveEvents(t, seed, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), opts...)
+	img := twintest.Of(t, w)
+	f := serveEvents(t, img, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), opts...)
 	// Someone else's App, which has no webhook.
 	other := []eventlog.Draft{eventlog.By("owen", orgdomain.AppRegistered{Slug: world.Critic, Name: "Critic", Owner: "acme", ClientID: world.WriterClientID(world.Critic), PublicKey: appkey.PublicPEM(appkey.For(world.Critic))})}
 	f.tell(other...)

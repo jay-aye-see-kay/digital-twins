@@ -43,8 +43,8 @@ func newDispatchWorld(t *testing.T) filesWorld {
 	for _, name := range []string{"acme/api", "acme/vault"} {
 		w.Repo(name).By("alice").Branch("main").Push(story.Commit("Deploy by hand").File(".github/workflows/deploy.yml", deployFile))
 	}
-	seed := twintest.Of(t, w)
-	f := filesWorld{newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed), t}
+	img := twintest.Of(t, w)
+	f := filesWorld{newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img), t}
 	f.append(actionsApps()...)
 	f.append(eventlog.By("alice", orgdomain.AppRegistered{Slug: "pusher", Name: "pusher", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
 		eventlog.By("alice", orgdomain.AppInstalled{App: "pusher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read"}}),

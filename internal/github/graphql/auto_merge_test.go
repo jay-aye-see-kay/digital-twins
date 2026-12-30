@@ -63,8 +63,8 @@ func autoWorld(t *testing.T) *fixture {
 		api.Status(api.RefSHA(p.branch), "build").By("bob").Success()
 	}
 	api.Status(api.RefSHA("unstable"), "lint").By("bob").Failure()
-	seed := twintest.Of(t, w)
-	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Of(t, w)
+	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 }
 
 // TestEnablePullRequestAutoMergeGraphQL: enabled on a pull request its base's rule

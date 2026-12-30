@@ -33,8 +33,8 @@ const (
 // read:packages, and an App installed on acme with packages: read.
 func newPackages(t *testing.T) *fixture {
 	t.Helper()
-	seed := twintest.Stories(t, world.StoryPackages)
-	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Stories(t, world.StoryPackages)
+	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 	for _, v := range packageUsers() {
 		f.event(v, orgdomain.TokenIssued{Token: v + "-packages", Login: v, Scopes: []string{"read:packages"}})
 	}

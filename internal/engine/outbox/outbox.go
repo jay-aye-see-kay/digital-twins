@@ -48,7 +48,7 @@ type Rules interface {
 	// each side what it needs. An error here refuses the write, which is how one that asks
 	// for a call again hears that there is none; one from what it returns is a fault.
 	//
-	// It is asked of a seed's writes too, and must be a function of the state and the
+	// It is asked of a story's writes too, and must be a function of the state and the
 	// write: no clock, no random source. An attempt is a write as any other, so what
 	// a failure leads to, if anything, is owed here.
 	Owes(ev eventlog.Event) (after func() ([]Call, error), err error)

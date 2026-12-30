@@ -1,6 +1,6 @@
 # Decision: the twin takes writes
 
-> The twin takes writes now, one milestone at a time, reads and writes together. A write is a command handler that appends the same event a seed would. Decided 2026-12-03.
+> The twin takes writes now, one milestone at a time, reads and writes together. A write is a command handler that is the same event a story would tell. Decided 2026-12-03.
 
 ## What changed
 
@@ -22,4 +22,4 @@ Out for now: **webhooks** (writes to the outside world, built on the event strea
 
 ## How a write works
 
-[Event log](event-log.md#writes) and [server](server.md#writes) say what a handler must do. In short: check the caller's permission as GitHub does, validate and answer 422 in GitHub's shape, append one event through the one append function, and answer from the projection. A seeded event and an API-made one are the same event, so the lab story, the `/__control` control plane and a write endpoint can be swapped without changing state.
+[Event log](event-log.md#writes) and [server](server.md#writes) say what a handler must do. In short: check the caller's permission as GitHub does, validate and answer 422 in GitHub's shape, append one event through the one append function, and answer from the projection. A story's event and an API-made one are the same event, so the lab story, the `/__control` control plane and a write endpoint can be swapped without changing state.

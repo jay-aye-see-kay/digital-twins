@@ -37,8 +37,8 @@ func newFilesWorld(t *testing.T) filesWorld {
 	}
 	w.Org("acme", "alice").Repo("api").AutoInit()
 	w.Repo("acme/api").StartsRuns(false)
-	seed := twintest.Of(t, w)
-	return filesWorld{newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed), t}
+	img := twintest.Of(t, w)
+	return filesWorld{newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img), t}
 }
 
 // puts commits a file to a branch, and removes takes one away.

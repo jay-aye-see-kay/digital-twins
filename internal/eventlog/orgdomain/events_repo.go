@@ -184,7 +184,7 @@ func (RepoDeleted) EventType() eventlog.Type { return TypeRepoDeleted }
 
 // CollaboratorAdded is a repository admin granting a user a direct
 // permission. For a user who isn't a member of the organisation this makes
-// them an outside collaborator. The twin seeds the grant directly, without a
+// them an outside collaborator. A story tells the grant directly, without a
 // pending invitation. believed: a user's own repository only has write
 // collaborators (GitHub's docs on permission levels for a personal account).
 type CollaboratorAdded struct {

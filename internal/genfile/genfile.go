@@ -5,7 +5,7 @@
 // its outputs, so a generator that rewrites a file with the same bytes costs a
 // re-run of every test that reads it and of every task that follows it. The
 // repository's own generators (the REST trim and route table, the patched
-// GraphQL schema, the world's seeds and the fidelity recordings) write through
+// GraphQL schema, the fidelity recordings) write through
 // Write instead (card 054, docs/graphql-codegen.md "Inputs").
 package genfile
 

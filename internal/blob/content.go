@@ -9,7 +9,7 @@ import (
 
 // Content is a blob that an event may tell as its text, such as a log. In JSON it is
 // the text itself, or an object that names the blob (Ref). It is written as its text if it
-// has its bytes and they are one, so that a seed can be written, and read, by
+// has its bytes and they are one, so that a rule or a report can be written, and read, by
 // hand.
 type Content struct{ Ref }
 

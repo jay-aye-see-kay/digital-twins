@@ -13,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -20,7 +21,7 @@ import (
 func tell(t *testing.T, api string, drafts ...eventlog.Draft) {
 	t.Helper()
 	commandtest.Tell(t, api, func(from *projection.Image) (*engine.Shell, error) {
-		return shell(twin.Config{From: from, Webhooks: rest.NewPayloads(api)})
+		return shell(twin.Config{From: from, Webhooks: webhooktest.Checked(t, rest.NewPayloads(api))})
 	}, drafts...)
 }
 
@@ -47,7 +48,7 @@ func reviewerWorld(t *testing.T, hookURL string, runs bool) []string {
 			t.Fatal(err)
 		}
 	}
-	tw, err := shell(twin.Config{From: twintest.Of(t, w), Clock: clk, Rand: rng.New(1), Webhooks: rest.NewPayloads("")})
+	tw, err := shell(twin.Config{From: twintest.Of(t, w), Clock: clk, Rand: rng.New(1), Webhooks: webhooktest.Checked(t, rest.NewPayloads(""))})
 	if err != nil {
 		t.Fatal(err)
 	}

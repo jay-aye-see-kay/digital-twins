@@ -21,9 +21,9 @@ import (
 // with f.ask("token:"+tok.Token, ...).
 func newAppWriters(t *testing.T) (*fixture, apptest.Issuer) {
 	t.Helper()
-	seed := twintest.Stories(t, world.StoryAppWriters)
+	img := twintest.Stories(t, world.StoryAppWriters)
 	limits := ratelimit.New(ratelimit.Raised(1 << 30)...)
-	f := newSeeded(t, limits, seed)
+	f := newSeeded(t, limits, img)
 	tw := f.tw
 	h, err := rest.New(tw.Clock(), tw.Draws(), auth.New(tw.Reader(), tw.Clock()), budget.New(tw.Reader(), limits.On(tw, tw.Clock()), tw.Clock()),
 		tw.Reader(), tw.Pulls(), tw.Writer(), "")

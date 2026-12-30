@@ -61,7 +61,7 @@ A fork doesn't get its parent's rulesets (D _organisation_).
 | `workflows`, `required_deployments`, `code_scanning`, `code_quality`, `code_coverage`, `copilot_code_review`, `license_compliance_scanning` | refused | no domain |
 | `file_path_restriction`, `max_file_path_length`, `file_extension_restriction`, `max_file_size` | refused | push rulesets, private and internal repositories only (D _available_) |
 
-**A ruleset with anything refused is refused whole**, by name (`ErrRulesetUnmodelled`, a 501 and `NOT_IMPLEMENTED`), from a seed and `/__control/events`, and from both APIs when they write one. A disabled one too: it could be switched on. An effect no card has built yet is on that same list, as [branch protection](domain-branch-protection.md#how-to-read-this) did it.
+**A ruleset with anything refused is refused whole**, by name (`ErrRulesetUnmodelled`, a 501 and `NOT_IMPLEMENTED`), from a story, and from both APIs when they write one. A disabled one too: it could be switched on. An effect no card has built yet is on that same list, as [branch protection](domain-branch-protection.md#how-to-read-this) did it.
 
 **What a rule leaves out is allowed.** Protection forbids force pushes and deletion until a setting allows them; a ruleset only where it has the rule (T _atrium_: a deletion went through without `deletion`). The translation has to set `ForcePushes` and `Deletions` for a ruleset without those rules.
 
@@ -404,7 +404,7 @@ Built: `repository_ruleset`, with `created`, `edited` and `deleted`, for Apps wi
   - `name` and `enforcement`, each with the old value as `from`.
   - `conditions.updated`, one entry: the `condition` as it now is, and in `changes` the old list, `from`, of `include`, `exclude` or both. A repository's ruleset always has the one condition, `ref_name`, so none is ever `added` or `deleted`. The same patterns in another order are a change, as they read back so (I).
   - `rules`, matched by type, as a ruleset has one of each (R12): `added` as they are now, `deleted` as they were, and `updated`, each a `rule` as it is now. What an updated one was isn't there (R71): compare it with the ruleset as last told.
-- **Withheld**: an edit that leaves `changes` empty, which is one of the bypass actors alone, or of nothing at all, as a seed can write one (R19), as [W62](webhooks.md#open-questions). Changed beside something else, the new bypass actors are in the ruleset and nothing says they changed. So is a delivery whose ruleset REST refuses to that installation by name, as an App (R42), or a team it can't see, among who may dismiss.
+- **Withheld**: an edit that leaves `changes` empty, which is one of the bypass actors alone, or of nothing at all, as a story can write one (R19), as [W62](webhooks.md#open-questions). Changed beside something else, the new bypass actors are in the ruleset and nothing says they changed. So is a delivery whose ruleset REST refuses to that installation by name, as an App (R42), or a team it can't see, among who may dismiss.
 
 A rule reaches it once the domain takes it; until then its changes are tested beneath the refusal, as every type's are, against GitHub's schema (`payload_repository_ruleset_test.go`).
 

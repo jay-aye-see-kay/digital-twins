@@ -37,7 +37,7 @@ func NewStateIn(file string, from *projection.Image, modules ...projection.Modul
 	return projection.Make(file, from, append([]projection.Module{module()}, modules...)...) //nolint:wrapcheck // it says what it is
 }
 
-// standing is a clock and a seed, as their row has them.
+// standing is a clock and a story, as their row has them.
 type standing struct {
 	now  string
 	runs bool

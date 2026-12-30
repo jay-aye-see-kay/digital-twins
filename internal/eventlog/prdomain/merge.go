@@ -75,7 +75,7 @@ func GitHubIdentity() gitmodel.Identity {
 // A merge never deletes the head branch itself. In a repository with
 // delete_branch_on_merge on, the merge's command handlers append the
 // deletion as its own cause, a head_ref_deleted by the merger, right after
-// it in one batch (pullwrite.MergeDeletion, card 133b); a seed tells it the
+// it in one batch (pullwrite.MergeDeletion, card 133b); a story tells it the
 // same way, as two events.
 type PRMerged struct {
 	Repo   string               `json:"repo"`
@@ -94,7 +94,7 @@ type PRMerged struct {
 	Async *AsyncMerge `json:"async,omitempty"`
 	// Auto says GitHub made the merge, as auto-merge (auto_merge.go): the
 	// actor is who enabled it, and nothing of the rule is skipped for them. The
-	// twin makes it itself; a seed may have it too.
+	// twin makes it itself; a story may have it too.
 	Auto bool `json:"auto,omitempty"`
 }
 

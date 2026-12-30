@@ -16,7 +16,7 @@ import (
 // back (milestone 4, docs/rest-pull-requests.md#writes): POST and DELETE
 // /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers as command
 // handlers (write.go) on the domain's pr_review_requested and
-// pr_review_request_removed, the events a seed tells, one per user or team.
+// pr_review_request_removed, the events a story tells, one per user or team.
 // Who may, and who may be asked, is the domain's rule
 // (prdomain.PRReviewRequested): someone with write asks a user who can see
 // the repository and didn't write the pull request, or a team of the

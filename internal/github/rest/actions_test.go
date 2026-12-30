@@ -107,8 +107,8 @@ func newActionsWorld(t *testing.T) actionsWorld { //nolint:funlen // one story
 	vault := w.Repo("acme/vault").By("alice")
 	ran("vault", vault.Workflow(".github/workflows/ci.yml", "CI").Plans("build").Run(vault.RefSHA("main"), "push"), "build")
 
-	seed := twintest.Of(t, w)
-	out.fixture = newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Of(t, w)
+	out.fixture = newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 	return out
 }
 

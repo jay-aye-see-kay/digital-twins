@@ -62,12 +62,12 @@ func TestRunnerRunsAPushedWorkflow(t *testing.T) { //nolint:funlen // one story,
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed := twintest.Of(t, w)
+	img := twintest.Of(t, w)
 	clk, err := clock.NewStep(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", seed, twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
+	f := serveTwin(t, "", img, twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	covers(t, f, `"ledger"`, "actions")
 	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job", "workflow_run"}}))
 	runner := &aRunner{app: app, origin: f.srv.URL, token: issuerOn(t, f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token, labels: []string{"self-hosted", "arm64"}}

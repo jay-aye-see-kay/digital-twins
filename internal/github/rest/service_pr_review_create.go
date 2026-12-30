@@ -21,7 +21,7 @@ import (
 // (write.go) on the review every API shares (pullwrite.Review), which appends the
 // domain's review_submitted with an event, and its review_started without one (a
 // pending review, which only its author sees until pulls/submit-review submits
-// it), the events a seed tells. Who may, and what a review must say, are the
+// it), the events a story tells. Who may, and what a review must say, are the
 // domain's rules (prdomain.ReviewSubmitted): anyone who can see the repository (write on a
 // locked pull request), not the author for a verdict, a body or a comment
 // unless it approves, each comment at a line or range of the pull request's

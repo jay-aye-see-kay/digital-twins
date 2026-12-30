@@ -156,24 +156,14 @@ sources = [
 outputs = [".gen-stamps/npm"]
 run = ["go generate ./internal/npm/route/...", "mkdir -p .gen-stamps && touch .gen-stamps/npm"]
 
-# The seeds and recordings depend on too much Go code to list (the story
-# builder, the events, the normaliser), so these always run; they're quick.
-[tasks."gen:world"]
-run = "go generate ./internal/world/... ./internal/buildkite/world ./internal/npm/world"
-
-# The catalogues of each twin's events (docs/your-own-world.md), from their payloads' Go
-# types and the seeds. Always runs and writes only what changed.
-[tasks."gen:events"]
-depends = ["gen:world"]
-run = "go run ./cmd/catalogue"
-
 # The milestones' scope lists (docs/milestones-scope.md), from the pinned specs
 # and the rules in internal/scope. Always runs and writes only what changed.
 [tasks."gen:scope"]
 depends = ["gen:specs"]
 run = "go run ./cmd/scope"
 
-# Builds the whole twin, so it waits for the generated servers.
+# Builds the whole twin, so it waits for the generated servers. It depends on too much Go code
+# to list, so it always runs; it's quick.
 [tasks."gen:recordings"]
 depends = ["gen:rest", "gen:graphql"]
 run = "go run ./cmd/fidelity record"

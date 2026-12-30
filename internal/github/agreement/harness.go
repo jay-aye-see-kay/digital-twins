@@ -61,7 +61,7 @@ type env struct {
 const origin = "http://127.0.0.1:8090"
 
 // epoch is where the clock starts: after the base world's last event
-// (2025-04-15), so the whole seed is visible and a test's events come later.
+// (2025-04-15), so the whole world is visible and a test's events come later.
 func epoch() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
 func newEnv(t *testing.T) *env {
@@ -121,7 +121,7 @@ func withWebhooks(r webhook.Renderer) func(*twin.Config) {
 
 // twins lends out twins of the base world, each after the first n of a list
 // of steps, so that a comparison borrows a twin instead of building one.
-// Building a twin replays the whole seed, and once there were a twin for
+// Once there was a twin for
 // each entity and each change test that was a fifth of the time (card 055).
 // A comparison only reads, which changes nothing it or a later one compares
 // (budgets are raised, the clock is manual), so a returned twin is as good

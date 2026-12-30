@@ -19,8 +19,8 @@ func TestAddressesStayOnTheTwin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed := twintest.Of(t, w)
-	j := newJobTokens(t, seed, jobTokensStart())
+	img := twintest.Of(t, w)
+	j := newJobTokens(t, img, jobTokensStart())
 	alice, owner := world.Token(world.Alice), world.Token(world.Owner)
 	for _, repo := range []string{world.RepoLedger, world.RepoAPI} {
 		j.call(owner, http.MethodPost, "/repos/"+repo+"/hooks", `{"config":{"url":"http://127.0.0.1:9/","content_type":"json"},"events":["*"]}`, http.StatusCreated)

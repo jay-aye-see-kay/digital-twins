@@ -34,8 +34,8 @@ func newAppWriters(t *testing.T) (*fixture, apptest.Issuer) {
 // appWritersAt is newAppWriters with its clock at now.
 func appWritersAt(t *testing.T, now time.Time, opts ...Option) (*fixture, apptest.Issuer) {
 	t.Helper()
-	seed := twintest.Stories(t, world.StoryAppWriters)
-	f := serveEvents(t, seed, now, opts...)
+	img := twintest.Stories(t, world.StoryAppWriters)
+	f := serveEvents(t, img, now, opts...)
 	return f, issuerOn(t, f)
 }
 

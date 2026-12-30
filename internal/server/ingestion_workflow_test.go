@@ -258,12 +258,12 @@ func newIngestClient(t *testing.T, token string) ingestClient {
 
 func newIngestStoryClient(t *testing.T, token, story string) ingestClient {
 	t.Helper()
-	seed := twintest.Stories(t, story)
+	img := twintest.Stories(t, story)
 	clk, err := clock.NewStep(start(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: seed})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: img})
 	if err != nil {
 		t.Fatal(err)
 	}

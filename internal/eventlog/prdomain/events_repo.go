@@ -230,7 +230,7 @@ type Person struct {
 
 // File is one file a commit writes or deletes. Content is text (UTF-8, which
 // JSON carries exactly); any other bytes, such as an image, go in
-// ContentBase64 instead, so a seed round-trips byte for byte.
+// ContentBase64 instead, so a story round-trips byte for byte.
 type File struct {
 	Path          string `json:"path"`
 	Content       string `json:"content,omitempty"`

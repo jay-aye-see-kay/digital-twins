@@ -19,7 +19,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
-// Twin is a twin that keeps what it writes, its seed too.
+// Twin is a twin that keeps what it writes.
 type Twin struct {
 	*twin.Twin
 

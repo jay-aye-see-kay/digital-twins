@@ -39,7 +39,7 @@ func afterStories() time.Time { return time.Date(2026, time.January, 1, 0, 0, 0,
 
 func newStoryTwin(t *testing.T, name string) *storyTwin {
 	t.Helper()
-	seed := twintest.Stories(t, name)
+	img := twintest.Stories(t, name)
 	clk, err := clock.NewStep(afterStories(), time.Second)
 	if err != nil {
 		t.Fatal(err)

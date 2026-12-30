@@ -446,8 +446,8 @@ func TestRunnerRunsARequiredCheck(t *testing.T) { //nolint:funlen // one story, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed := twintest.Of(t, w)
-	l := newLogTwin(t, seed, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	img := twintest.Of(t, w)
+	l := newLogTwin(t, img, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
 	f := l.f
 	covers(t, f, `"ledger"`, "actions")
 	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job"}}))

@@ -64,8 +64,8 @@ func lineWorld(t *testing.T) *fixture {
 		Checks:     &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "build"}}},
 		MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 2, MinMerge: 1, MinMergeWait: 5, MaxMerge: 4, CheckTimeout: 60},
 	}, Bypass: []prdomain.BypassActor{{OrgAdmins: true, Mode: prdomain.BypassAlways}}})
-	seed := twintest.Of(t, w)
-	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Of(t, w)
+	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 }
 
 // entryOf is acme/api#n's entry as anyone reads it, nil for none.

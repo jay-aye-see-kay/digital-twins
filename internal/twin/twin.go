@@ -24,7 +24,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
@@ -163,11 +162,7 @@ func (t *Twin) around(cfg Config) (all []projection.Around, err error) {
 	t.consistency = consistproj.NewReader(p)
 	world := webhook.World{Orgs: t.reader, Pulls: t.pulls, Packages: t.packages}
 	if cfg.Feed != nil {
-		var now time.Time // or whenever the image is of
-		if cfg.Clock != nil {
-			now = cfg.Clock.Now()
-		}
-		if t.feed, err = feed.New(p, world, cfg.Feed, now); err != nil {
+		if t.feed, err = feed.New(p, world, cfg.Feed); err != nil {
 			return nil, err //nolint:wrapcheck // it says what it is
 		}
 		all = append(all, t.feed.Around)

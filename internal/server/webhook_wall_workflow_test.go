@@ -42,8 +42,8 @@ func newWallTwin(t *testing.T, hookURL string) *wallTwin {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed := twintest.Of(t, w)
-	return newWallTwinFrom(t, seed, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
+	img := twintest.Of(t, w)
+	return newWallTwinFrom(t, img, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
 }
 
 // newWallTwinFrom is newWallTwin with a world of its own, at a moment that stands still.

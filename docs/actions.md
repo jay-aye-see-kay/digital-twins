@@ -14,7 +14,7 @@ It extends [checks](domain-checks.md), where a workflow run is already a check s
 
 **Somebody asks for one** by [a dispatch](#dispatches), of one workflow with its inputs or of an event of their own: a person, an App, or a job with its token.
 
-A run started so, or told by a seed or `/__control/events`, with its plan, which has [any condition a job can have](#conditions-a-plan-has-no-word-for); its jobs queued and skipped by the twin; the state of the run and its suite. In [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) are the rules of [derived state](#derived-state), as pure functions: to correct one, change it there. The [event and what it refuses](checks.md#github-actions) are in `events_actions.go` beside it.
+A run started so, or told by a story, with its plan, which has [any condition a job can have](#conditions-a-plan-has-no-word-for); its jobs queued and skipped by the twin; the state of the run and its suite. In [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) are the rules of [derived state](#derived-state), as pure functions: to correct one, change it there. The [event and what it refuses](checks.md#github-actions) are in `events_actions.go` beside it.
 
 Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by its ID. The same bodies are sent by [webhooks](#webhooks) as a run and its jobs go on.
 
@@ -53,7 +53,7 @@ Each was accepted as recommended on 2026-12-26.
 
 **2. A workflow run is one event, with its jobs planned in it, whoever makes it.** `workflow_run_requested` names the workflow, the commit, the trigger and the jobs with their `needs`. Its actor is the person who triggered it.
 
-- _Why_: without the plan, a run whose first job has finished can't be told from one that is over, so `workflow_run` `completed` would be sent early or twice. With one event, a run told by a seed and a run the twin starts from a file are the same to everything downstream.
+- _Why_: without the plan, a run whose first job has finished can't be told from one that is over, so `workflow_run` `completed` would be sent early or twice. With one event, a run told by a story and a run the twin starts from a file are the same to everything downstream.
 - _Rejected_: a `workflow_run_completed` event, which states an effect. Keeping `check_suite_created`, whose actor is the bot, so nothing says who triggered the run, which both webhooks need.
 - _Cost_: stories and the base world that tell Actions runs are rewritten, and IDs after them move.
 
@@ -107,7 +107,7 @@ The same operations in both REST versions (D). The webhooks' own objects are the
 ```mermaid
 flowchart LR
     T["a push, a pull request,<br/>a merge group"] -->|"the workflow files<br/>of its commit"| R
-    S["seed or /__control/events"] --> R["workflow_run_requested<br/>by who triggered it, with its jobs"]
+    S["a story"] --> R["workflow_run_requested<br/>by who triggered it, with its jobs"]
     R --> Q["the twin queues each job<br/>whose needs are met"]
     Q --> W["workflow_job queued"]
     W --> X["a runner, outside"]
@@ -122,12 +122,12 @@ flowchart LR
 | --- | --- | --- |
 | `workflow_run_requested` | Who triggered it | A run of a workflow on a commit, with its plan |
 | `check_run_created` | `github-actions[bot]`, made by the twin | A job of the plan is queued, `pending` or skipped, and with `concurrency` the [group](#concurrency) it comes into |
-| `check_run_updated` | `github-actions[bot]`: a runner, through the seed or `POST /__control/actions/job` | The job started, on which runner; its steps; its outcome; [its log](#logs); [what it left](#artifacts) |
+| `check_run_updated` | `github-actions[bot]`: a runner, through `POST /__control/actions/job` | The job started, on which runner; its steps; its outcome; [its log](#logs); [what it left](#artifacts) |
 | the same | `github-actions[bot]`, made by the twin | A job is cancelled that no runner has; a pending one's turn has come (`status` `queued`, or `pending` with the `concurrency` it comes into) |
 | `workflow_run_rerequested` (`run`, and `failed` or `job`) | A user with write, or an App with `actions:write` | [A new attempt](#re-running): all jobs, those that failed, or one |
 | `check_run_created` with `copy_of` | `github-actions[bot]`, made by the twin | A job of the last attempt that isn't run again |
 | `workflow_run_cancel_requested` (`run`, `force`) | the same, or `github-actions[bot]`, made by the twin when the run is out of time, or when [another ends it](#concurrency) | Stop it |
-| `job_token_issued` (`job`, `token`) | `github-actions[bot]`: for a runner, through the seed or `/__control` | The job is given [its token](#job-tokens) |
+| `job_token_issued` (`job`, `token`) | `github-actions[bot]`: for a runner, through `/__control` | The job is given [its token](#job-tokens) |
 | Anything a job does with it | `github-actions[bot]`, with the job in the event's `job` | As by any App |
 | `workflow_permissions_set` (`repo` or `org`, `default_workflow_permissions`, `can_approve_pull_request_reviews`) | Who administers it | What such a token [may do by default](#job-tokens) |
 | `workflow_run_logs_deleted` (`run`) | the same | Its [logs](#logs) deleted, and not the run |
@@ -264,7 +264,7 @@ Each is a [deadline](event-log.md#a-deadline): an event of the twin's at its own
 - **Whose runner** a job waits for is read from its labels (twin): GitHub's if one is `ubuntu-…`, `windows-…` or `macos-…` and none is `self-hosted`. A larger runner has whatever label its organisation gave it, which is taken for a self-hosted one's.
 - **`cancelled`, not `failure` or `timed_out`** (believed, A14). Of a job that runs too long, "Workflow syntax" says three times that it is cancelled, and "Actions limits" that it "is terminated and fails". Of one queued for a day, "Actions limits" says cancelled, and "Self-hosted runners" that it "will fail". No run of two large repositories is `timed_out` (O). A runner may [report](#derived-state) `timed_out`.
 - **The 14 days** after which [a check run goes stale](domain-checks.md#derived-state) aren't applied to jobs (I). The page on checks makes no exception. But a job's conclusions have no `stale` (D), a run may last 35 days, and runs two months old still read `queued` (O), so no stale job had ended them. Why 35 days hadn't either isn't known.
-- **A test that doesn't want this** reports on its jobs, has [a rule](#rules-that-run-jobs) that does, or doesn't move the clock past them. `next_due` in `GET /__control/status` says when the next deadline is. A seed's clock starts at its last event, so loading one ends nothing.
+- **A test that doesn't want this** reports on its jobs, has [a rule](#rules-that-run-jobs) that does, or doesn't move the clock past them. `next_due` in `GET /__control/status` says when the next deadline is.
 - **An archived repository's** runs stand still, and what was due comes once it isn't archived (twin).
 
 ### Deleting a run, turning a workflow off
@@ -478,7 +478,7 @@ sequenceDiagram
 ```
 
 - **`log` in each step**, and the job's is theirs, one after the other (believed). Or one **`log` beside `steps`**, for a runner that can't tell them apart: the job then has a text, and no step has. Both is refused, as each would say what the other has.
-- **It is a text** of any size, or names a [blob](packages.md#the-blob-store) that is there, `{"digest", "size"}`. A report that names one that isn't there is refused. A seed has the same fields, and the [story builder](base-world.md#the-story-builder) `.Logs(…)` and `.Log(…)`.
+- **It is a text** of any size, or names a [blob](packages.md#the-blob-store) that is there, `{"digest", "size"}`. A report that names one that isn't there is refused. The [story builder](../internal/story/doc.go) has `.Logs(…)` and `.Log(…)`.
 - **It may come early**: a step that has started may have what it wrote so far, and a later report's replaces it. That is the one way for a job that [the clock](#what-the-clock-does) or a cancel ends to have a log, as nobody reports on it afterwards.
 - **If one step has a log, every step that ran has to**, once the job is over. `""` says that it wrote nothing, and a step that never started is reported as `skipped`. A report that has none of this is refused, as is one that leaves out, or skips, a step whose log was told before.
 - **A log belongs to the job it was reported for**, not to its run, and goes with it into a [copy](#re-running).
@@ -526,7 +526,7 @@ sequenceDiagram
 
 **Deleting them** (`DELETE …/runs/{id}/logs`, 204) is for who can write (P) and an App with `actions` at write (P). It takes the logs of every job the run has had (P, "all logs"), those never told too. The run, its jobs and its `updated_at` stay as they are (believed). Of a run that goes on it is refused by name, and done twice it records nothing (A38). No webhook tells of it (D).
 
-**Debug logging** isn't in anything that reads a run: a run and a job have no field for it (D). `enable_debug_logging` with a [re-run](#re-running) asks its runners to write more, so the request's event has `debug` for a harness to see in `/__control/events`, and what it then tells is its own to choose (twin).
+**Debug logging** isn't in anything that reads a run: a run and a job have no field for it (D). `enable_debug_logging` with a [re-run](#re-running) asks its runners to write more, so the request's event has `debug` for a harness to see in the run, and what it then tells is its own to choose (twin).
 
 ### Artifacts
 
@@ -538,9 +538,9 @@ Built: the five operations, over REST in both versions ([`service_actions_artifa
 | --- | --- |
 | `artifacts` in the job's [report](checks.md#github-actions), with `files`: texts by their paths, `{"name": "junit", "files": {"junit.xml": "<testsuites>…"}}` | Test reports. The twin makes the archive. The same files have the same digest always |
 | `POST /__control/actions/artifacts?job=292&name=junit`, its body the zip, up to 32 MB | Any files, while the job runs. It answers with the artifact's `id` and `digest`, and appends a report with nothing else in it |
-| `"zip": {"digest", "size", "data"}` in the report, in place of `files`, a [blob](packages.md#the-blob-store) with its bytes in base64 | A zip in a seed |
+| `"zip": {"digest", "size", "data"}` in the report, in place of `files`, a [blob](packages.md#the-blob-store) with its bytes in base64 | A zip in a story |
 
-With `retention_days` in each. A story has [`.Artifacts(…)`](base-world.md#the-story-builder). **A job's runner is told what its run's jobs left** (twin) by `GET /__control/actions/artifacts?job=292`: `{"artifacts": […]}`, the newest first, each with `id`, `name`, `size_in_bytes`, `digest`, `expired` and `archive_download_url`, a link as [a download's](#artifacts) that needs no credential. GitHub tells a runner so in its own protocol, whatever the job's token may read; [the runner beside the twin](actions-runner.md#artifacts-between-jobs) downloads by it. Several reports of one job add up, and the one that ends it may have some: so a harness that reports once gives everything in that call. A job that no runner has, or that is over, leaves none.
+With `retention_days` in each. A story has `.Artifacts(…)`. **A job's runner is told what its run's jobs left** (twin) by `GET /__control/actions/artifacts?job=292`: `{"artifacts": […]}`, the newest first, each with `id`, `name`, `size_in_bytes`, `digest`, `expired` and `archive_download_url`, a link as [a download's](#artifacts) that needs no credential. GitHub tells a runner so in its own protocol, whatever the job's token may read; [the runner beside the twin](actions-runner.md#artifacts-between-jobs) downloads by it. Several reports of one job add up, and the one that ends it may have some: so a harness that reports once gives everything in that call. A job that no runner has, or that is over, leaves none.
 
 | Rule | How sure |
 | --- | --- |
@@ -582,7 +582,7 @@ sequenceDiagram
     T-->>H: 401
 ```
 
-**Getting one is the twin's own way** (twin). GitHub hands it to the runner inside its own protocol, and no API of GitHub's gives one or shows that there is one: nor does the twin's, outside `/__control`. A runner in a harness asks for it once its job is in progress. The string is drawn from the seeded source, or is the `token` of the request. A seed tells the same with `{"actor":"github-actions[bot]","type":"job_token_issued","payload":{"repo":"acme/api","job":292,"token":"build-token"}}`, and a story with `.Job("build").Starts().Token("build-token")`. A job has one (P, "unique"), so a second request is refused, and so is one for a job that is queued or over. `github.token` in a file is null when it is [planned](#planning-a-run-from-a-file).
+**Getting one is the twin's own way** (twin). GitHub hands it to the runner inside its own protocol, and no API of GitHub's gives one or shows that there is one: nor does the twin's, outside `/__control`. A runner in a harness asks for it once its job is in progress. The string is drawn from the random source, or is the `token` of the request. A story tells it with `.Job("build").Starts().Token("build-token")`. A job has one (P, "unique"), so a second request is refused, and so is one for a job that is queued or over. `github.token` in a file is null when it is [planned](#planning-a-run-from-a-file).
 
 **In the write** the string is as it is, as [any token's](server.md#tokens): a made-up one, that is good for nothing but this twin. A [job's log](#logs) is served as it was told: hiding a secret in it as `***` is the runner's work.
 
@@ -622,7 +622,7 @@ sequenceDiagram
 
 **A check run it makes** goes in its own run's check suite (believed, A53), and is no job: the jobs API doesn't have it, no `workflow_job` tells of it, its page is `/runs/{id}`, and it doesn't change how the run ends. It stays, as one of an attempt, when the run is [run again](#re-running) (believed), and goes with the run when that is deleted. Asking for it again is refused by name: that resets its check suite, which here is a workflow run. A required check of its name reads it [while its run is its workflow's newest](#re-running) on the commit, which is why GitHub advises a status, a check run by an App of one's own, or a job of the name instead (P). GitHub puts one in "any existing GitHub Actions check suite on the commit" (P); here it is its own run's. One on another commit than its run's is refused by name, and so is changing a job's own check run.
 
-**The mark.** An event that a job caused has the job's ID beside its actor: `{"actor":"github-actions[bot]","job":292,…}`. Whether a job's token did something is read from the actor alone, as on GitHub nobody else is that bot: a push told by a seed as `github-actions[bot]` is a token's, whichever job's. What decides that a run isn't started asks that of each trigger, so that the dispatches can pass.
+**The mark.** An event that a job caused has the job's ID beside its actor: `{"actor":"github-actions[bot]","job":292,…}`. Whether a job's token did something is read from the actor alone, as on GitHub nobody else is that bot: a push told by a story as `github-actions[bot]` is a token's, whichever job's. What decides that a run isn't started asks that of each trigger, so that the dispatches can pass.
 
 **Its rate limit** is [its repository's](rate-limits.md#whose-budget), 1,000 requests an hour (P).
 
@@ -683,7 +683,7 @@ Built ([`run_environments.go`](../internal/projection/prproj/run_environments.go
 
 ### Rules that run jobs
 
-A harness says once at [`/__control/runners`](runners.md) how jobs go, or in a seed, and a push, a dispatch or a re-run then has its whole run by itself, on the twin's clock. The twin tells of each job what a runner would: a `check_run_updated` as it starts and one as it ends, by `github-actions[bot]`. So everything that reads a run, the checks, the merge gate and webhooks among them, is as if a runner had reported. Without a rule a job stays `queued`, as on GitHub with no runner. The rules are the twin's own; what of GitHub's they meet is labelled where it is described.
+A harness says once at [`/__control/runners`](runners.md) how jobs go, and a push, a dispatch or a re-run then has its whole run by itself, on the twin's clock. The twin tells of each job what a runner would: a `check_run_updated` as it starts and one as it ends, by `github-actions[bot]`. So everything that reads a run, the checks, the merge gate and webhooks among them, is as if a runner had reported. Without a rule a job stays `queued`, as on GitHub with no runner. The rules are the twin's own; what of GitHub's they meet is labelled where it is described.
 
 A test that fails the first time and passes when it is run again, and whatever needs it:
 
@@ -1048,7 +1048,7 @@ curl -X PUT localhost:8080/__control/actions -d '{"start_runs": false}'
 curl -X PUT localhost:8080/__control/actions -d '{"repo": "acme/api", "start_runs": true}'
 ```
 
-- **It is an event**, `workflow_runs_set` (`start`, and `repo` or none), by the harness alone, so a seed has it. It is about what comes after it, and turned off it [dismisses](#a-run-that-isnt-started) the runs that are missing.
+- **It is an event**, `workflow_runs_set` (`start`, and `repo` or none), by the harness alone. It is about what comes after it, and turned off it [dismisses](#a-run-that-isnt-started) the runs that are missing.
 - **Runs can be told either way.** While it is on, one that the twin has started, of the same workflow, event, commit and branch, is refused with its ID: a harness that told all runs itself would have each twice.
 - **In a story**, `Repo(…).StartsRuns(false)`, and `Workflow(path, "").Started(sha, event)` is a run that the twin started, to play the runner of.
 

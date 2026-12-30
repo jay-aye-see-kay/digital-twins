@@ -73,12 +73,12 @@ func readers(ctx context.Context, tw *twintest.Twin, kind pkgdomain.Kind, name s
 // packagesTwin is a twin of the story.
 func packagesTwin(t *testing.T) *twintest.Twin {
 	t.Helper()
-	seed := twintest.Stories(t, world.StoryPackages)
+	img := twintest.Stories(t, world.StoryPackages)
 	clk, err := clock.NewStep(afterStories(), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: seed})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: img})
 	if err != nil {
 		t.Fatal(err)
 	}

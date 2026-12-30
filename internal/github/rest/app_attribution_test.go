@@ -261,7 +261,7 @@ func TestAppUnrenderable(t *testing.T) {
 				twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, "token:blank-token", "/repos/acme/"+c.path, c.body) })
 				wantStatus(t, r, c.status, c.message)
 			}
-			// A seed can still tell one: its readers get the same refusal, not a
+			// A story can still tell one: its readers get the same refusal, not a
 			// null that says no App.
 			f.append(eventlog.By("blank[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "x"}))
 			wantStatus(t, f.get(world.Owner, "/repos/acme/shop/issues/1/comments"), http.StatusNotImplemented, refusal)

@@ -55,7 +55,7 @@ func syncQueryAs(t *testing.T, f *fixture, token, query string, variables any, d
 
 func TestConsumerPullRequestSync(t *testing.T) {
 	t.Parallel()
-	seed := twintest.Stories(t, "page-edge-pulls")
+	img := twintest.Stories(t, "page-edge-pulls")
 	clk, err := clock.NewStep(start(), time.Second)
 	if err != nil {
 		t.Fatal(err)

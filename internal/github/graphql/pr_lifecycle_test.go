@@ -37,8 +37,8 @@ func openWorld(t *testing.T) *fixture {
 	api.Branch("draft").From("main").By("alice").Push(story.Commit("Sketch").File("sketch.txt", "sketch\n"))
 	w.Do("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"})
 	w.Repo("dave/api").Branch("fix").From("main").By("dave").Push(story.Commit("Fix").File("fix.txt", "fix\n"))
-	seed := twintest.Of(t, w)
-	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Of(t, w)
+	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 }
 
 const createPR = `mutation { createPullRequest(input: {repositoryId: %q, baseRefName: "main", headRefName: %q, title: %q%s, clientMutationId: "c"}) {

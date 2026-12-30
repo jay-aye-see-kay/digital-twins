@@ -7,7 +7,7 @@ Checks and statuses are an API surface, independent of who produces them: nothin
 ```mermaid
 flowchart LR
   ci["any CI: a user's token,<br/>or an App with statuses:write"] -- "POST /statuses/{sha}" --> cmd[command handler]
-  seed["seed / story builder<br/>w.Repo(..).Status(sha, ctx)"] --> ap[append]
+  seed["story builder<br/>w.Repo(..).Status(sha, ctx)"] --> ap[append]
   cmd --> ap["append status_posted"]
   ap --> proj["prproj: commit_statuses"]
   proj --> comb["prproj.Combine<br/>latest per context, state"]
@@ -18,12 +18,12 @@ flowchart LR
 
 ## GitHub Actions
 
-The twin plays GitHub's half of Actions: a push, a pull request or a merge group [starts the runs](actions.md#what-a-workflow-file-starts) of the repository's workflow files, or a story or a harness says that a workflow ran, and with which jobs, through the seed or `/__control/events`; and the twin queues and skips the jobs. It never runs one: a runner's reports are told too, as the built-in App's bot `github-actions[bot]`. The App is in every world without a registration event; it can't be installed, and the only tokens that act as it are [its jobs' own](actions.md#job-tokens). A harness can have [rules](actions.md#rules-that-run-jobs) run every job, or play CI in real time itself, and card 147's recorded runs can be replayed the same way. No rule here is captured: each is **believed**, from GitHub's docs and the pinned schema, unless [its design](actions.md) says it is documented or observed.
+The twin plays GitHub's half of Actions: a push, a pull request or a merge group [starts the runs](actions.md#what-a-workflow-file-starts) of the repository's workflow files, or a story or a harness says that a workflow ran, and with which jobs; and the twin queues and skips the jobs. It never runs one: a runner's reports are told too, as the built-in App's bot `github-actions[bot]`. The App is in every world without a registration event; it can't be installed, and the only tokens that act as it are [its jobs' own](actions.md#job-tokens). A harness can have [rules](actions.md#rules-that-run-jobs) run every job, or play CI in real time itself, and card 147's recorded runs can be replayed the same way. No rule here is captured: each is **believed**, from GitHub's docs and the pinned schema, unless [its design](actions.md) says it is documented or observed.
 
 ```mermaid
 flowchart LR
   story["story: w.Repo(..).Workflow(path, name)<br/>.Run(sha, event).Job(name).Succeeds()"] --> ap[append]
-  harness["harness: POST /__control/events<br/>as github-actions[bot]"] --> ap
+  harness["harness: POST /__control/actions/job<br/>as github-actions[bot]"] --> ap
   story --> suite["workflow_run_requested<br/>(a workflow run = an Actions suite)"]
   suite -->|"the twin queues and skips"| made["check_run_created (a job)"]
   ap --> job["check_run_updated<br/>+ runner, steps"]
@@ -45,7 +45,7 @@ flowchart LR
 - `workflow_run_logs_deleted` (`repo`, `run`), by who can write: its [logs](actions.md#logs) deleted, and not the run. `workflow_artifact_deleted` (`repo`, `artifact`): one of its [artifacts](actions.md#artifacts).
 - `workflow_run_deleted` (`repo`, `run`), and `workflow_disabled` and `workflow_enabled` (`repo`, `path`), by who can write: what [deleting a run and turning a workflow off](actions.md#deleting-a-run-turning-a-workflow-off) append. A `workflow_run_requested` for one that is off is refused.
 - `job_token_issued` (`repo`, `job`, `token`), by `github-actions[bot]`, gives a running job [its token](actions.md#job-tokens), and what that then does has the job's ID as the event's `job`. A `check_run_created` and `check_run_updated` with it are of a check run that is no job.
-- `check_run_created` by `github-actions[bot]`, a job queued, skipped or cancelled, is the twin's own: `/__control/events` answers a workflow run with the run alone, and the jobs come after it.
+- `check_run_created` by `github-actions[bot]`, a job queued, skipped or cancelled, is the twin's own: whoever tells a workflow run tells the run alone, and the jobs come after it.
 - `check_run_updated` by `github-actions[bot]` is a runner's report on a job: `status` `in_progress` with `runner` (`id`, `name`, `group_id`, `group_name`) as it starts, `steps` (name, number from 1 in order, status, conclusion, times, optional external ID; each report replaces them), and once a `conclusion`, with the [`outputs`](actions.md#outputs-of-a-job) that other jobs read. A `log`, in each step or once beside them, is [what the job wrote](actions.md#logs), and `artifacts` are [what it left](actions.md#artifacts), added to those of the reports before. A job reported finished without having started says its runner then. The job's ID is its check run's, from any read of the commit's check runs. **A job that nobody reports on is ended by [the clock](actions.md#what-the-clock-does)**: one queued for a self-hosted runner after 24 hours, one running after 6, and whatever is left with its run after 35 days.
 
 A run keeps the name it was told; [what its workflow is called](actions.md#which-workflows-there-are) is another matter. The title is told; the builder takes the open pull request's for `pull_request` and `pull_request_target` runs and the commit's subject otherwise (GitHub's rule without a `run-name`). Whether the commit has the workflow file isn't checked, nor whether Actions is on. An archived repository takes neither a run nor a report. The [refusals](actions.md#refusals) are by name. A `check_suite_rerequested` or `check_run_rerequested` of an Actions suite or job is refused: it is told as a re-run.
@@ -73,7 +73,7 @@ A test that asserts on checks should assert that neither is there. **A required 
 
 ## Required checks
 
-**The rule.** What a branch requires of statuses and check runs is the `checks` part of its [branch protection rule](domain-branch-protection.md#the-rule): `{"strict", "required": [{"context", "app_id"}]}`, where a context without an `app_id` may come from any source. It comes from a seed, `/__control/events` ([the events](domain-branch-protection.md#causes)), REST or GraphQL ([writing rules](domain-branch-protection.md#reading-and-writing-rules), which say what App a check given without one is pinned to). In a story: `w.Repo("acme/api").By("owen").RequireChecks("main", true, prdomain.RequiredCheck{Context: "build"})`, or `Protect` for a whole rule. A context named twice, or more than 100, is `ErrProtectionUnmodelled`; an unknown `app_id` is a reference error. Everything below reads the branch's effective rule, whichever pattern it has.
+**The rule.** What a branch requires of statuses and check runs is the `checks` part of its [branch protection rule](domain-branch-protection.md#the-rule): `{"strict", "required": [{"context", "app_id"}]}`, where a context without an `app_id` may come from any source. It comes from a story ([the events](domain-branch-protection.md#causes)), REST or GraphQL ([writing rules](domain-branch-protection.md#reading-and-writing-rules), which say what App a check given without one is pinned to). In a story: `w.Repo("acme/api").By("owen").RequireChecks("main", true, prdomain.RequiredCheck{Context: "build"})`, or `Protect` for a whole rule. A context named twice, or more than 100, is `ErrProtectionUnmodelled`; an unknown `app_id` is a reference error. Everything below reads the branch's effective rule, whichever pattern it has.
 
 **GraphQL** ([resolver_rule.go](../internal/github/graphql/resolver_rule.go)):
 
@@ -113,7 +113,7 @@ What a consumer sees: `mergeStateStatus` and REST's `mergeable_state` follow the
 
 ## Check mutations over GraphQL
 
-An App can report over GraphQL everything it can over REST. Each mutation appends the event of the REST operation beside it, through the same domain rules ([mutation_check.go](../internal/github/graphql/mutation_check.go)). `TestCheckWritesAreTheSameEvent` sends each write both ways to two twins from the same seed and requires identical events: type, actor, payload, sequence and time.
+An App can report over GraphQL everything it can over REST. Each mutation appends the event of the REST operation beside it, through the same domain rules ([mutation_check.go](../internal/github/graphql/mutation_check.go)). `TestCheckWritesAreTheSameEvent` sends each write both ways to two twins of the same world and requires identical events: type, actor, payload, sequence and time.
 
 | Mutation | REST operation | Event | Payload |
 | --- | --- | --- | --- |

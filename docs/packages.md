@@ -163,7 +163,7 @@ Causes only, in a domain of their own (`pkgdomain`), projected by `pkgproj`.
 | `npm_version_published` | `package` (`@acme/web`), `version`, `manifest` (its JSON as sent, with `dist`), `tags`, `tarball` `{digest, size, data?}` | npm's `PUT /@acme%2fweb` |
 | `npm_tag_set`, `npm_tag_removed` | `package`, `tag`, and to set `version` | the dist-tags endpoints |
 | `package_deleted`, `package_restored`, `package_version_deleted`, `package_version_restored` | `type`, `package`; `version` (its name), and to restore `version_id` where two deleted ones have it | REST |
-| `package_visibility_changed`, `package_access_granted`, `package_access_removed`, `package_linked`, `package_unlinked`, `package_inheritance_changed` | the package (`type`, `package`), and what changed: `visibility`; `user` or `team`, with a `role`; `repo`; `inherits` | a package's settings: the seed or `/__control/events`, as GitHub has no API for them |
+| `package_visibility_changed`, `package_access_granted`, `package_access_removed`, `package_linked`, `package_unlinked`, `package_inheritance_changed` | the package (`type`, `package`), and what changed: `visibility`; `user` or `team`, with a `role`; `repo`; `inherits` | a package's settings: [`/__control`](server.md#a-package), as GitHub has no API for them |
 | `org_package_settings_changed` | `org`, and what changed: `members_can_publish_public`, `_private`, `_internal`; `inherit_access`, for new packages | an organisation's settings, likewise |
 | `package_downloads_recorded` | `type`, `package`, `version`, `downloads`: the total, which only rises | the harness (`twin`) alone |
 
@@ -236,7 +236,7 @@ In code, a handler calls `Origin.Run(w, r, decide)`, [the engine's two steps](se
 `docker login`, `push`, `pull`, `manifest` and `buildx imagetools` all work against the twin (`TestRealDockerPushesAndPulls`; [how it is run and required](tools-and-shipping.md#docker)):
 
 ```sh
-github-twin --seed-file world.jsonl --container-addr 127.0.0.1:8082
+github-twin --example-world --container-addr 127.0.0.1:8082
 echo "$TOKEN" | docker login 127.0.0.1:8082 -u alice --password-stdin
 docker tag web 127.0.0.1:8082/acme/web:1 && docker push 127.0.0.1:8082/acme/web:1
 ```
@@ -582,7 +582,7 @@ npm has no Go library worth using. Its server is four JSON shapes. Its versions 
 
 ## Seeding
 
-The [story builder](base-world.md#the-story-builder) pushes container images. Each step is one event.
+The [story builder](../internal/story/doc.go) pushes container images. Each step is one event.
 
 ```go
 web := w.Repo("acme/api").Package("web").By("alice") // acme/api/web, labelled with its source, acme/api

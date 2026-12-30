@@ -394,7 +394,7 @@ func asyncReviews(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p
 // setting is a policy the button and the API follow rather than a rule of
 // the merge, and the domain already models what deleting a head branch does
 // (prdomain.HeadRefDeleted freezes every pull request from the branch).
-// So a seed tells a merge under the setting as two events, and the twin's
+// So a story tells a merge under the setting as two events, and the twin's
 // handlers append both.
 //
 // Believed, from GitHub's docs ("Managing the automatic deletion of

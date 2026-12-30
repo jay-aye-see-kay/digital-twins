@@ -13,8 +13,8 @@ import (
 // newPages is a twin of acme/pages, whose 101 pull requests are "Page edge 1" on.
 func newPages(t *testing.T) *fixture {
 	t.Helper()
-	seed := twintest.Stories(t, "page-edge-pulls")
-	return serveEvents(t, seed, start())
+	img := twintest.Stories(t, "page-edge-pulls")
+	return serveEvents(t, img, start())
 }
 
 // queryTimeoutBody is GraphQL's timeout, in the nth request's answer.

@@ -48,7 +48,7 @@ Built: the 15 operations of a repository's and an organisation's configuration v
 
 **A repository that is deleted** is selected no more, and a new one of its name isn't.
 
-**In a seed**, `actions_variable_created` with `repo` or `org`, `name`, `value`, and for an organisation `visibility` and `selected_repositories` by `owner/name`; `actions_variable_updated` (`new_name`, `value`, `visibility`, `selected_repositories`), `actions_variable_deleted`, `actions_variable_repository_added` and `_removed`: [the catalogue](events-github.md).
+**In a story**, `actions_variable_created` with `repo` or `org`, `name`, `value`, and for an organisation `visibility` and `selected_repositories` by `owner/name`; `actions_variable_updated` (`new_name`, `value`, `visibility`, `selected_repositories`), `actions_variable_deleted`, `actions_variable_repository_added` and `_removed`.
 
 ### The `vars` context
 
@@ -79,7 +79,7 @@ They are [variables](#variables) in their names, their upper case, the 48 KB, th
 | A repository has at most 100 secrets, an organisation 1,000 | P. Past them: refused by name (V1) |
 | `PUT` makes one, 201 `{}`, or gives one that is there a new value, 204 | D. `created_at` stays and `updated_at` moves (believed) |
 | The value is sent sealed: libsodium's sealed box for the public key that `…/secrets/public-key` gives, in base64, with that key's `key_id` | P ("Encrypting secrets for the REST API"), D |
-| **The key is a real Curve25519 key**, one for each repository and each organisation, of the twin's seed and its ID: the same for as long as the twin has its seed. `key_id` is a number as a text, made of the key | (twin). GitHub's keys and when they change aren't documented |
+| **The key is a real Curve25519 key**, one for each repository and each organisation, of the twin's random seed and its ID: the same for as long as the twin has that. `key_id` is a number as a text, made of the key | (twin). GitHub's keys and when they change aren't documented |
 | A repository's key is for "anyone with read access to the repository", with `repo` if it is private; an organisation's for an owner | P; nobody gets a 401 (believed) |
 | A `key_id` that isn't the key's is a 422 | Believed; the words are the twin's (V11) |
 | `encrypted_value` that isn't base64 is a 422 | D, its pattern; the words believed |
@@ -89,9 +89,9 @@ They are [variables](#variables) in their names, their upper case, the 48 KB, th
 | The lists are by name, 30 to a page and 100 at most | D for the page; the order P for what a workflow reads ("sorted alphabetically by secret name"), believed for the list |
 | Listing the selected repositories of one that isn't `selected` is a 409, as setting them and adding or removing one are | D for the three; D has no 409 for the list, which a variable's has (believed, V14) |
 
-**The twin opens what it is sent, at once**, and keeps the value, where GitHub keeps it sealed until a job reads it (twin). That is for [a runner](#what-a-job-has), and nothing else reads it. So an event has the value, as a seed's author writes it: `{"actor":"alice","type":"actions_secret_set","payload":{"repo":"acme/api","name":"DEPLOY_KEY","value":"hunter2"}}`, or `"sealed": true` in its place for one that didn't open. A world is a fixture and its secrets are made up, [as its tokens are](server.md#tokens): **a secret of a real service doesn't belong in a twin**.
+**The twin opens what it is sent, at once**, and keeps the value, where GitHub keeps it sealed until a job reads it (twin). That is for [a runner](#what-a-job-has), and nothing else reads it. So an event has the value, as a story's author writes it, or that it is `sealed` in its place for one that didn't open. A world is a fixture and its secrets are made up, [as its tokens are](server.md#tokens): **a secret of a real service doesn't belong in a twin**.
 
-**In a seed**, beside `actions_secret_set` (with `visibility` and `selected_repositories` for an organisation's): `actions_secret_deleted`, `actions_secret_repositories_set`, `actions_secret_repository_added` and `_removed`.
+**In a story**, beside `actions_secret_set` (with `visibility` and `selected_repositories` for an organisation's): `actions_secret_deleted`, `actions_secret_repositories_set`, `actions_secret_repository_added` and `_removed`.
 
 ## Whether Actions is on
 

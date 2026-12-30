@@ -42,7 +42,7 @@ import (
 //		//    (s.repo, s.fullRepoObj), x.repoAPI for a 201's Location
 //	}
 //
-// The domain's check is the rule (a seed doing the same is refused the same
+// The domain's check is the rule (a story doing the same is refused the same
 // way): what an operation checks before appending is only what GitHub
 // answers differently (a 404 before a 403, a scope, a body), and a rule the
 // domain owns (who may create in an organisation, a name taken) comes back

@@ -260,10 +260,10 @@ func newReviewerStory(t *testing.T, host *reviewerHost, broken string) *reviewer
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed := twintest.Of(t, w)
+	img := twintest.Of(t, w)
 	host.heard = nil
 	s := &reviewerStory{t: t, host: host, broken: broken, dir: t.TempDir()}
-	s.f = serveEvents(t, seed, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), WithGitDir(t.TempDir()))
+	s.f = serveEvents(t, img, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), WithGitDir(t.TempDir()))
 	t.Cleanup(host.down) // before the twin it calls
 	return s
 }

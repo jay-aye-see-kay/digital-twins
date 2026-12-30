@@ -148,7 +148,7 @@ func (o options) seed(cfg *twin.Config) (err error) {
 
 // example is the example world, as a twin of this configuration has it, and when it ends.
 func (o options) example(cfg twin.Config) (img *twin.Image, end time.Time, err error) {
-	cfg.DBFile = "" // the command's own twin's
+	cfg.DBFile, cfg.Webhooks = "", nil // the command's own twin's, and what is history here is announced to nobody
 	if cfg.Clock, err = clock.NewManual(world.Began()); err != nil {
 		return nil, end, err //nolint:wrapcheck // it says what it is
 	}
