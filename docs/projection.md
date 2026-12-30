@@ -96,7 +96,7 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 - **Make "nothing to do" one indexed query.** It is asked on every write of any type. Ours cost 2 to 3 µs each.
 - **Order matters**, and is the list in `module.go`: what is owed (runs, then deletions), jobs, merges, then the queue.
 
-A **deadline** offers what time alone brings on, with when, soonest first: an indexed `due` column and `LIMIT 1`.
+A **deadline** offers what time alone brings on, with when, soonest first: an indexed `due` column and `LIMIT 1`. It is asked on every write too, and has to offer the write itself, however far off that is. So keep cheap what makes it. Of two at one second, the first in `module.go` is first: what a [runner rule](runners.md) has a runner report is in time, and so comes before the end of a job that nobody reports on ([`run_rules.go`](../internal/projection/prproj/run_rules.go)).
 
 ## Systems
 
