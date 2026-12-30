@@ -3,7 +3,6 @@ package prdomain
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -340,27 +339,6 @@ func (rs *repoState) checks() *checkState {
 // appSlug is the App whose bot login is, case-folded.
 func appSlug(login string) string { return fold(strings.TrimSuffix(login, orgdomain.BotSuffix)) }
 
-// checkAccess is who may write a check run (believed from the operations'
-// descriptions): an App's bot, through an installation that gives it checks
-// at write on the repository. A user is refused before anything else
-// (ErrCheckNeedsApp), so the answer says nothing of the repository.
-func (d *Domain) checkAccess(ev eventlog.Event, repo string) (access, error) {
-	if !d.org.ActorExists(ev.Actor) {
-		return access{}, fmt.Errorf("%w: actor %q", eventlog.ErrReference, ev.Actor)
-	}
-	if !d.org.IsBot(ev.Actor) {
-		return access{}, fmt.Errorf("%w: %q is not an App", ErrCheckNeedsApp, ev.Actor)
-	}
-	a, err := d.repoAccess(ev, repo, orgdomain.Read)
-	if err != nil {
-		return access{}, err
-	}
-	if orgdomain.LevelRank(d.org.BotGrant(ev, repo, "checks")) < orgdomain.LevelRank("write") {
-		return access{}, fmt.Errorf("%w: %q on %s", ErrCheckPermission, ev.Actor, repo)
-	}
-	return a, nil
-}
-
 // Unmodelled refuses what the twin has no rule for, and says what that is.
 func Unmodelled(format string, args ...any) error {
 	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrCheckUnmodelled, fmt.Sprintf(format, args...))
@@ -563,29 +541,6 @@ func (p CheckRunUpdated) apply(d *Domain, _ eventlog.Event) {
 		run.actions = p.Actions
 	}
 	cs.suite[run.suite].rerequested = false
-}
-
-func (p CheckRunActionRequested) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Write)
-	if err != nil {
-		return err
-	}
-	if d.org.IsBot(ev.Actor) {
-		return fmt.Errorf("%w: %q is an App, and a person presses a check run's button", eventlog.ErrNotAllowed, ev.Actor)
-	}
-	run := a.rs.checks().runs[p.Run]
-	if run == nil {
-		return fmt.Errorf("%w: check run %d in %s", eventlog.ErrReference, p.Run, p.Repo)
-	}
-	// A run gone stale never completed by its App's word: whether GitHub then
-	// shows its buttons isn't documented, so it is refused with the rest.
-	if run.status != CheckCompleted {
-		return fmt.Errorf("%w: run %d is %s", ErrCheckNoAction, p.Run, run.status)
-	}
-	if !slices.ContainsFunc(run.actions, func(a CheckAction) bool { return a.Identifier == p.Identifier }) {
-		return fmt.Errorf("%w: %q on run %d", ErrCheckNoAction, p.Identifier, p.Run)
-	}
-	return nil
 }
 
 func (CheckRunActionRequested) apply(*Domain, eventlog.Event) {}

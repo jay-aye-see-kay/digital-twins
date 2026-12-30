@@ -109,7 +109,9 @@ func environmentIDOf(ctx context.Context, tx projection.Tx, repo, name string) (
 }
 
 // deployedTo makes the environment a deployment names, if the repository has
-// none of the name (prdomain's deployedTo).
+// none of the name (believed: as a workflow's job does, documented: "Running a
+// workflow that references an environment that does not exist will create an
+// environment with the referenced name").
 func deployedTo(ctx context.Context, tx projection.Tx, ev eventlog.Event, repoID int64, name string) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO environments (id, repo_id, name, name_key, wait_timer, prevent_self_review, policy, rules_seq, created_at, updated_at)
 		SELECT ?, ?, ?, ?, 0, 0, '', 0, ?, ? WHERE NOT EXISTS (SELECT 1 FROM environments WHERE repo_id = ? AND name_key = ?)`,
@@ -193,11 +195,11 @@ func environmentFeature() feature {
 		Name:   "environments",
 		Tables: environmentTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeEnvironmentConfigured:         projection.Unchecked(applyEnvironmentConfigured),
-			prdomain.TypeEnvironmentDeleted:            projection.Unchecked(applyEnvironmentDeleted),
-			prdomain.TypeDeploymentBranchPolicyCreated: projection.Unchecked(applyBranchPolicyCreated),
-			prdomain.TypeDeploymentBranchPolicyUpdated: projection.Unchecked(applyBranchPolicyUpdated),
-			prdomain.TypeDeploymentBranchPolicyDeleted: projection.Unchecked(applyBranchPolicyDeleted),
+			prdomain.TypeEnvironmentConfigured:         projection.Checked(checkEnvironmentConfigured, applyEnvironmentConfigured),
+			prdomain.TypeEnvironmentDeleted:            projection.Checked(checkEnvironmentDeleted, applyEnvironmentDeleted),
+			prdomain.TypeDeploymentBranchPolicyCreated: projection.Checked(checkBranchPolicyCreated, applyBranchPolicyCreated),
+			prdomain.TypeDeploymentBranchPolicyUpdated: projection.Checked(checkBranchPolicyUpdated, applyBranchPolicyUpdated),
+			prdomain.TypeDeploymentBranchPolicyDeleted: projection.Checked(checkBranchPolicyDeleted, applyBranchPolicyDeleted),
 			prdomain.TypeDeploymentsReviewed:           projection.Checked(checkDeploymentsReviewed, applyDeploymentsReviewed),
 		},
 		Bumps: map[eventlog.Type]rule{

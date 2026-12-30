@@ -43,8 +43,9 @@ func module(everywhere bool) projection.Module {
 		Systems:  systems(w, everywhere),
 		// What one write brings on, in this order: what it owes, which are the runs that it starts
 		// and then the head branches that a merge leaves to delete; then the jobs of runs; then the
-		// merges that waited; then what the merge queues land.
-		FollowUps: []projection.FollowUp{followOwed, followRuns, followAutoMerges, followQueues},
+		// merges that waited; then what the merge queues land; and last the deployments that a later one
+		// makes inactive.
+		FollowUps: []projection.FollowUp{followOwed, followRuns, followAutoMerges, followQueues, followDeployments},
 		// And what time does at one second: a queue's landing, and a report by a rule's runner,
 		// which is in time; then the end of a merge group's time; the runs that waited, and those of
 		// schedules; and last the end of a run or a job.

@@ -3,6 +3,7 @@ package prproj
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 	"time"
 
@@ -36,8 +37,33 @@ func statusTables() []string {
 	}
 }
 
-// applyStatusPosted records a status (prdomain.StatusPosted); the domain
-// checked the commit is the repository's.
+// checkStatusPosted: a status is by someone with write, or by an App with statuses at write,
+// whatever its role (believed from GitHub's docs: "Users with push access in a repository can create
+// commit statuses").
+func checkStatusPosted(db projection.DB, ev eventlog.Event, p prdomain.StatusPosted) error {
+	if err := p.Valid(); err != nil {
+		return err
+	}
+	a, err := grantAccess(db, ev, p.Repo, "statuses", fmt.Errorf("%w: %q has no statuses write permission on %s", eventlog.ErrNotAllowed, ev.Actor, p.Repo))
+	if err != nil {
+		return err
+	}
+	if err := hasCommit(db, a, p.SHA, p.Repo); err != nil {
+		return err
+	}
+	same := 0
+	for _, context := range projection.All(db, scanOne[string], `SELECT context FROM commit_statuses WHERE repo_id = ? AND sha = ?`, a.ID, p.SHA) {
+		if key(context) == key(p.Context) {
+			same++
+		}
+	}
+	if same >= prdomain.MaxStatusesPerContext {
+		return fmt.Errorf("%w: %s on %s", prdomain.ErrStatusLimit, p.Context, p.SHA)
+	}
+	return nil
+}
+
+// applyStatusPosted records a status (prdomain.StatusPosted).
 func applyStatusPosted(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.StatusPosted) error {
 	repo, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
@@ -57,7 +83,7 @@ func statusFeature() feature {
 		Name:   "commit statuses",
 		Tables: statusTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeStatusPosted: projection.Unchecked(applyStatusPosted),
+			prdomain.TypeStatusPosted: projection.Checked(checkStatusPosted, applyStatusPosted),
 		},
 		Bumps: statusBumpRules(),
 	}

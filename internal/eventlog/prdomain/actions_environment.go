@@ -55,7 +55,7 @@ func (p Plan) CheckEnvironments(event string, policy func(name string) (string, 
 			continue
 		}
 		if name, policy := policy(j.Environment.Name); policy != BranchPolicyAll {
-			return unmodelledEnvironment("job %q of a run for %s deploys to %q, which has a policy of refs: whether a pull request's merge ref may deploy isn't built", j.Name, event, name)
+			return UnmodelledEnvironment("job %q of a run for %s deploys to %q, which has a policy of refs: whether a pull request's merge ref may deploy isn't built", j.Name, event, name)
 		}
 	}
 	return nil

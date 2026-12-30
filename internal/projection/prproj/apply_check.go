@@ -2,7 +2,6 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,8 +18,8 @@ import (
 // Card 140: check runs, and the suites their first run makes. A run's row
 // holds its state as its events left it (the effective status, the times
 // filled in when not given); whether it reads stale is decided at read time
-// (read_check.go), from stale_at and the read clock. Images and requested
-// actions stay in the events: no API reads them back.
+// (read_check.go), from stale_at and the read clock. Images are not kept: no
+// API reads them back.
 
 func checkTables() []string { //nolint:funlen // tables
 	return []string{
@@ -96,6 +95,9 @@ func checkTables() []string { //nolint:funlen // tables
 		output_summary TEXT,
 		output_text TEXT,
 		annotations_count INTEGER NOT NULL DEFAULT 0,
+		-- the buttons that its App gives it once it is completed ([]prdomain.CheckAction), as
+		-- JSON, which no API reads back
+		actions TEXT NOT NULL DEFAULT '[]',
 		created_at TEXT NOT NULL,
 		-- created_at plus prdomain.CheckRunStaleAfter: from then an
 		-- incomplete run reads completed and stale. NULL for a GitHub Actions
@@ -189,12 +191,16 @@ func applyCheckRunCreated(ctx context.Context, tx projection.Tx, ev eventlog.Eve
 			}
 		}
 	}
+	actions, err := json.Marshal(slices.Concat([]prdomain.CheckAction{}, p.Actions))
+	if err != nil {
+		return fmt.Errorf("%w: the actions of a check run: %w", projection.ErrFault, err)
+	}
 	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, unexpanded, status, conclusion,
-		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at, maker, waiting_since, queued_at, no_outputs, ended_seq)
+		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at, maker, waiting_since, queued_at, no_outputs, ended_seq, actions)
 		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?3 AND ?7 IS NOT NULL), ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, (SELECT job FROM check_runs WHERE id = ?20),
-			CASE WHEN ?9 = 'waiting' THEN ?18 END, ?21, ?22 IS NOT NULL, ?22)`,
+			CASE WHEN ?9 = 'waiting' THEN ?18 END, ?21, ?22 IS NOT NULL, ?22, ?23)`,
 		ev.Seq, repo, suite, app, p.HeadSHA, p.Name, job, b2i(unexpanded), string(status), null(string(conclusion)),
-		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev), stale, ev.Job, queued, ended); err != nil {
+		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev), stale, ev.Job, queued, ended, string(actions)); err != nil {
 		return err
 	}
 	if err := annotate(ctx, tx, ev.Seq, ev.Seq, p.Output); err != nil || p.Job == 0 {
@@ -221,16 +227,10 @@ func suiteOfNew(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo, 
 // suiteFor is the App's suite for the commit, made now, with the event's
 // child ID, if there is none (believed: one per App per head SHA).
 func suiteFor(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo, app int64, sha string) (int64, error) {
-	var id int64
-	err := tx.QueryRowContext(ctx, `SELECT id FROM check_suites WHERE repo_id = ? AND head_sha = ? AND app_id = ? ORDER BY id DESC LIMIT 1`,
-		repo, sha, app).Scan(&id)
-	switch {
-	case err == nil:
+	if id := appSuite(tx.DB, repo, app, sha); id != 0 {
 		return id, execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(ev), id)
-	case !errors.Is(err, sql.ErrNoRows):
-		return 0, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
-	id = ids.Child(ev.Seq, 1)
+	id := ids.Child(ev.Seq, 1)
 	return id, insertSuite(ctx, tx, ev, newSuite{id: id, repo: repo, app: app, sha: sha})
 }
 
@@ -347,6 +347,13 @@ func applyCheckRunUpdated(ctx context.Context, tx projection.Tx, ev eventlog.Eve
 	if p.ExternalID != nil {
 		set["external_id"] = *p.ExternalID
 	}
+	if len(p.Actions) > 0 {
+		actions, err := json.Marshal(p.Actions)
+		if err != nil {
+			return fmt.Errorf("%w: check run %d's actions: %w", projection.ErrFault, p.Run, err)
+		}
+		set["actions"] = string(actions)
+	}
 	setOutput(set, p.Output)
 	if len(set) > 0 {
 		cols := slices.Sorted(maps.Keys(set))
@@ -385,7 +392,7 @@ func checkFeature() feature {
 		Writes: map[eventlog.Type]projection.Write{
 			prdomain.TypeCheckRunCreated:         projection.Checked(checkCheckRunCreated, applyCheckRunCreated),
 			prdomain.TypeCheckRunUpdated:         projection.Checked(checkCheckRunUpdated, applyCheckRunUpdated),
-			prdomain.TypeCheckRunActionRequested: projection.Unchecked(applyCheckRunActionRequested),
+			prdomain.TypeCheckRunActionRequested: projection.Checked(checkCheckRunActionRequested, applyCheckRunActionRequested),
 		},
 		Bumps: checkBumpRules(),
 	}

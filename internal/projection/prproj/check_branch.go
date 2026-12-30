@@ -42,6 +42,23 @@ func pushAccess(db projection.DB, ev eventlog.Event, repo string) (orgproj.RepoA
 	return a, a.Require(orgdomain.Write)
 }
 
+// grantAccess is repoAccess for what takes write of a person, and of an App one permission at write,
+// whatever its role. lacks is the refusal of an App that hasn't it.
+func grantAccess(db projection.DB, ev eventlog.Event, repo, permission string, lacks error) (orgproj.RepoAccess, error) {
+	by, err := orgproj.WriterOf(db, ev)
+	if err != nil {
+		return orgproj.RepoAccess{}, err
+	}
+	if !by.Bot {
+		return repoAccess(db, ev, repo, orgdomain.Write)
+	}
+	a, err := repoAccess(db, ev, repo, orgdomain.Read)
+	if err == nil && orgdomain.LevelRank(a.Grant(db, permission)) < orgdomain.LevelRank("write") {
+		err = lacks
+	}
+	return a, err
+}
+
 // ruleActorIn is the writer as the rules of the repository see them.
 func ruleActorIn(db projection.DB, a orgproj.RepoAccess) (prdomain.RuleActor, error) {
 	return ruleActorOf(db.Context(), db, a.By.Login, a.Role, a.OwnerID)

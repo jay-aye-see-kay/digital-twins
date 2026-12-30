@@ -462,8 +462,8 @@ func mayRun(db projection.DB, ev eventlog.Event, p prdomain.WorkflowRunRequested
 	if p.ByRun != 0 && (p.Event != eventWorkflowRun || !db.Has(`SELECT 1 FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id WHERE r.run_id = ? AND w.repo_id = ?`, p.ByRun, a.ID)) {
 		return fmt.Errorf("%w: run %d, whose workflow_run is to start one for %s", eventlog.ErrReference, p.ByRun, p.Event)
 	}
-	if !db.Has(`SELECT 1 FROM git_commits WHERE repo_id = ? AND sha = ?`, a.ID, p.SHA) {
-		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, p.SHA, p.Repo)
+	if err := hasCommit(db, a, p.SHA, p.Repo); err != nil {
+		return err
 	}
 	if !db.Has(`SELECT 1 FROM git_branches WHERE repo_id = ?1 AND name = ?2 UNION ALL SELECT 1 FROM git_refs WHERE repo_id = ?1 AND name = ?3 UNION ALL SELECT 1 FROM pulls WHERE repo_id = ?1 AND head_branch = ?2`,
 		a.ID, p.Branch, gitmodel.TagsPrefix+p.Branch) {

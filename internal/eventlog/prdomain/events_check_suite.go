@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
@@ -247,128 +246,27 @@ func (cs *checkState) suiteStatus(id int64, at time.Time) CheckStatus {
 	return status
 }
 
-func (p CheckSuiteCreated) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.checkAccess(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	if _, ok := d.git(a.rs).Commit(p.HeadSHA); !ok {
-		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, p.HeadSHA, p.Repo)
-	}
-	if orgdomain.IsActions(ev.Actor) {
-		return fmt.Errorf("%w: a check suite of GitHub Actions' is a workflow run's (%s)", eventlog.ErrInvalid, TypeWorkflowRunRequested)
-	}
-	if id, ok := a.rs.checks().suites[suiteKey{appSlug(ev.Actor), p.HeadSHA}]; ok {
-		return fmt.Errorf("%w: suite %d", ErrCheckSuiteExists, id)
-	}
-	return nil
-}
-
 func (p CheckSuiteCreated) apply(d *Domain, ev eventlog.Event) {
 	d.state(p.Repo).checks().addSuite(suiteKey{appSlug(ev.Actor), p.HeadSHA}, ids.Child(ev.Seq, 1), ev.Actor)
 }
 
-// rerequestAccess is who may rerequest a run or suite of app (believed,
-// docs/domain-checks.md "Causes"): that App, through an installation that
-// gives it checks at write, or a user with write. Another App is
-// ErrCheckRerequestApp.
-func (d *Domain) rerequestAccess(ev eventlog.Event, repo string) (access, error) {
-	if !d.org.IsBot(ev.Actor) {
-		return d.repoAccess(ev, repo, orgdomain.Write)
-	}
-	return d.checkAccess(ev, repo)
-}
-
-// rerequestable refuses to reset a non-completed suite or rerequest a
+// Rerequestable refuses to reset a non-completed suite or rerequest a
 // non-completed run. The docs describe rerequesting completed checks but
 // don't settle which other states GitHub accepts.
-func rerequestable(status CheckStatus, what string, id int64) error {
+func Rerequestable(status CheckStatus, what string, id int64) error {
 	if status != CheckCompleted {
 		return Unmodelled("rerequesting %s %d, which is %s", what, id, status)
 	}
 	return nil
 }
 
-func (p CheckSuiteRerequested) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.rerequestAccess(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	cs := a.rs.checks()
-	s := cs.suite[p.Suite]
-	if s == nil {
-		return fmt.Errorf("%w: check suite %d in %s", eventlog.ErrReference, p.Suite, p.Repo)
-	}
-	if d.org.IsBot(ev.Actor) && s.app != appSlug(ev.Actor) {
-		return fmt.Errorf("%w: suite %d", ErrCheckRerequestApp, p.Suite)
-	}
-	if s.isActions() {
-		return fmt.Errorf("%w: rerequesting a check suite of GitHub Actions' re-runs its workflow run (%s)", eventlog.ErrInvalid, TypeWorkflowRunRerequested)
-	}
-	return rerequestable(cs.suiteStatus(p.Suite, ev.At), "suite", p.Suite)
-}
-
 func (p CheckSuiteRerequested) apply(d *Domain, _ eventlog.Event) {
 	d.state(p.Repo).checks().suite[p.Suite].rerequested = true
-}
-
-func (p CheckRunRerequested) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.rerequestAccess(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	cs := a.rs.checks()
-	run := cs.runs[p.Run]
-	if run == nil {
-		return fmt.Errorf("%w: check run %d in %s", eventlog.ErrReference, p.Run, p.Repo)
-	}
-	if d.org.IsBot(ev.Actor) && run.app != appSlug(ev.Actor) {
-		return fmt.Errorf("%w: run %d", ErrCheckRerequestApp, p.Run)
-	}
-	switch {
-	case !cs.suite[run.suite].isActions():
-	case run.job == 0:
-		return Unmodelled("rerequesting check run %d, which a job of GitHub Actions' made with its token: it would reset its check suite, which is the job's workflow run, and what becomes of that isn't known (A53)", p.Run)
-	default:
-		return Unmodelled("rerequesting check run %d, a job of GitHub Actions': its suite says runs_rerequestable is false, and with which answer GitHub refuses isn't known (A4). Re-run the job", p.Run)
-	}
-	if err := rerequestable(run.runNow(ev.At).Status, "run", p.Run); err != nil {
-		return err
-	}
-	// Only the latest attempt of each name contributes to the suite's state.
-	// The effect of rerequesting an older attempt is unmodelled, even if the
-	// latest attempt is complete. Runs are ordered by creation sequence.
-	for _, id := range slices.Backward(cs.suite[run.suite].runs) {
-		if id == p.Run {
-			break
-		}
-		if cs.runs[id].name == run.name {
-			return Unmodelled("rerequesting run %d, which is superseded by run %d", p.Run, id)
-		}
-	}
-	return rerequestable(cs.suiteStatus(run.suite, ev.At), "suite", run.suite)
 }
 
 func (p CheckRunRerequested) apply(d *Domain, _ eventlog.Event) {
 	cs := d.state(p.Repo).checks()
 	cs.suite[cs.runs[p.Run].suite].rerequested = true
-}
-
-func (p CheckSuitePreferencesSet) check(d *Domain, ev eventlog.Event) error {
-	if _, err := d.repoAccess(ev, p.Repo, orgdomain.Admin); err != nil {
-		return err
-	}
-	seen := map[int64]bool{}
-	for _, t := range p.AutoTriggerChecks {
-		if _, ok := d.org.AppSlug(t.AppID); !ok {
-			return fmt.Errorf("%w: App %d", eventlog.ErrReference, t.AppID)
-		}
-		if seen[t.AppID] {
-			return Unmodelled("App %d named twice in auto_trigger_checks", t.AppID)
-		}
-		seen[t.AppID] = true
-	}
-	return nil
 }
 
 func (p CheckSuitePreferencesSet) apply(d *Domain, _ eventlog.Event) {
