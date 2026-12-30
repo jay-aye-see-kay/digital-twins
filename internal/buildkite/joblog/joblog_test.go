@@ -17,28 +17,25 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
 func at(second int) time.Time { return time.Unix(int64(second), 0) }
 
-// written puts a log in a store in parts, told a second apart.
-func written(tb testing.TB, parts ...string) (*blob.Store, []joblog.Part) {
+// written puts a log in a state in parts, told a second apart.
+func written(tb testing.TB, parts ...string) (blob.Source, []joblog.Part) {
 	tb.Helper()
-	store, err := blob.New(tb.TempDir())
-	if err != nil {
-		tb.Fatal(err)
-	}
-	tb.Cleanup(func() { _ = store.Close() })
+	store := blobtest.New(tb)
 	out := make([]joblog.Part, len(parts))
 	for i, p := range parts {
 		out[i] = joblog.Part{Digest: digest.FromString(p), Size: int64(len(p)), At: at(i + 1)}
-		if err := store.Put(out[i].Digest, out[i].Size, strings.NewReader(p)); err != nil {
+		if err := store.Keep(blob.Text(p).Ref); err != nil {
 			tb.Fatal(err)
 		}
 	}
-	return store, out
+	return store.Source, out
 }
 
 type body struct {
@@ -48,7 +45,7 @@ type body struct {
 	Times   []int64 `json:"header_times"`
 }
 
-func decoded(t *testing.T, store *blob.Store, parts []joblog.Part) body {
+func decoded(t *testing.T, store blob.Source, parts []joblog.Part) body {
 	t.Helper()
 	var out bytes.Buffer
 	if err := joblog.WriteJSON(&out, `http://x/"&`, parts, joblog.NewReader(store, parts, 0)); err != nil {

@@ -32,4 +32,5 @@ Until here red was allowed. This card ends that.
 
 What the cards before this one left slower than main, and their ideas.
 
-- Loading Buildkite's twin (397): about 1.5 times main, and 3 times with runner rules, before any tuning.
+- **Buildkite's twin** ([397](../done/397-buildkite-on-the-engine.md#outcome), with all numbers): 1,000 builds of 10 jobs take 1.6 times main's time, and 3 to 3.5 times with a runner rule. A third of that is the deadlines, asked two or three times a write and making the whole write each time. Idea: tell a `Deadline` until when to look, and have it offer a function that makes the draft.
+- **A build of 4,000 jobs** is quadratic, on main too, as each write reads the whole build. Idea: keep its parsed steps (`KeptBy`), which only an upload changes.

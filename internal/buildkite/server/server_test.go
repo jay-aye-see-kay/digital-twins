@@ -12,12 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/restdesc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
@@ -48,8 +49,10 @@ func base() *story.World {
 type fixture struct {
 	t    *testing.T
 	twin *twin.Twin
-	url  string
-	desc *restdesc.Description
+	// writes are what was written, with what the twin made by itself.
+	writes *controltest.Writes
+	url    string
+	desc   *restdesc.Description
 }
 
 func serve(t *testing.T, w *story.World, clk *clock.Clock) *fixture {
@@ -61,26 +64,26 @@ func serve(t *testing.T, w *story.World, clk *clock.Clock) *fixture {
 	return load(t, seed, clk)
 }
 
-// load is serve of a seed as it is saved.
+// load is serve of a seed as it is written.
 func load(t *testing.T, seed []byte, clk *clock.Clock) *fixture {
 	t.Helper()
-	return loadWith(t, seed, clk, store(t))
+	return loadConfig(t, twin.Config{Clock: clk, Seed: bytes.NewReader(seed)})
 }
 
-func store(tb testing.TB) *blob.Store {
-	tb.Helper()
-	s, err := blob.New(tb.TempDir())
+// seq is the number of the last write, once what is due by now is made.
+func (f *fixture) seq() int64 {
+	f.t.Helper()
+	s, err := f.twin.Status()
 	if err != nil {
-		tb.Fatal(err)
+		f.t.Fatal(err)
 	}
-	tb.Cleanup(func() { _ = s.Close() })
-	return s
+	return s.Seq
 }
 
-// loadWith is load with the logs and artifacts that are in a store.
-func loadWith(t *testing.T, seed []byte, clk *clock.Clock, blobs *blob.Store) *fixture {
-	t.Helper()
-	return loadConfig(t, twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: blobs})
+// wrote are the writes above a number.
+func (f *fixture) wrote(after int64) []eventlog.Event {
+	f.t.Helper()
+	return f.writes.Between(after, f.seq())
 }
 
 // loadConfig is a twin of a config, whose webhooks have the server's address.
@@ -88,7 +91,9 @@ func loadConfig(t *testing.T, cfg twin.Config) *fixture {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(nil)
 	url := "http://" + srv.Listener.Addr().String()
-	cfg.Webhooks = rest.NewWebhookBodies(url)
+	writes := &controltest.Writes{}
+	cfg.Webhooks, cfg.Around = rest.NewWebhookBodies(url), writes.Around
+	cfg.Rand = rng.New(1)
 	tw, err := twin.New(cfg)
 	if err != nil {
 		srv.Close()
@@ -106,7 +111,7 @@ func loadConfig(t *testing.T, cfg twin.Config) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &fixture{t: t, twin: tw, url: url, desc: desc}
+	return &fixture{t: t, twin: tw, writes: writes, url: url, desc: desc}
 }
 
 // at is base on a manual clock, 18 seconds into a minute after the seed.

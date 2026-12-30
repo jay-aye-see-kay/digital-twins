@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	bktwin "github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/catalogue"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
@@ -69,6 +69,8 @@ func render(root string) (map[string][]byte, error) {
 			modules: npmtwin.Modules(nil),
 		},
 	} {
+		// Some have tables and no writes.
+		t.modules = slices.DeleteFunc(t.modules, func(m projection.Module) bool { return len(m.Payloads) == 0 })
 		if len(t.titles) != len(t.modules) {
 			return nil, fmt.Errorf("%w: %s has %d modules and %d titles", catalogue.ErrCatalogue, t.Name, len(t.modules), len(t.titles))
 		}

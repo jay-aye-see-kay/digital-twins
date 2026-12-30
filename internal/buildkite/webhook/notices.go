@@ -181,7 +181,7 @@ func entered(cause eventlog.Type, c buildproj.BuildChange, opened bool) (event, 
 
 // buildNotices are those of the builds that the event changed, and of their jobs.
 func (o *Outbox) buildNotices(ctx context.Context, ev eventlog.Event) ([]notice, error) {
-	changes, err := o.world.Builds.Changes(ctx)
+	changes, err := o.world.Builds.Changes(ctx, ev.Seq)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}

@@ -221,7 +221,7 @@ func does(due runners.Due[fix]) eventlog.Draft {
 // goroutine that works on a wall clock.
 type noCalls struct{}
 
-func (noCalls) Owes(eventlog.Event) (func() ([]outbox.Call, error), error) { return nil, nil }
+func (noCalls) Owes(eventlog.Event) (func() ([]outbox.Call, error), error) { return nil, nil } //nolint:nilnil // nobody is owed anything
 func (noCalls) Attempt(call int64, _ outbox.Outcome) outbox.Attempt        { return phoned{Call: call} }
 func (noCalls) Stamp(outbox.Call, time.Time) []outbox.Header               { return nil }
 func (noCalls) Swaps(_, _ outbox.Call) bool                                { return false }
@@ -246,7 +246,7 @@ func newWorkshop(t *testing.T, clk *clock.Clock, from *projection.Image) *worksh
 		t.Fatal(err)
 	}
 	var held engine.Held
-	if w.Shell, held, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(7), State: state, Around: w.writes.Around}); err != nil {
+	if w.Shell, held, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(7), State: state, Around: []projection.Around{w.writes.Around}}); err != nil {
 		t.Fatal(err)
 	}
 	w.box.Begin(held)

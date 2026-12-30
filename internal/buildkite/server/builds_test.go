@@ -1,8 +1,6 @@
 package server_test
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -131,7 +129,7 @@ func TestConsumerRunsABuild(t *testing.T) {
 	}
 	advance := func() {
 		t.Helper()
-		if _, _, err := h.twin.AdvanceClock(time.Minute); err != nil {
+		if _, err := h.twin.AdvanceClock(time.Minute); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -225,12 +223,7 @@ func TestSameEvent(t *testing.T) {
 	t.Parallel()
 	last := func(h pipedFixture) (string, string) {
 		t.Helper()
-		var log bytes.Buffer
-		if err := h.twin.Save(&log); err != nil {
-			t.Fatal(err)
-		}
-		lines := strings.Split(strings.TrimSpace(log.String()), "\n")
-		return lines[len(lines)-1], strings.ReplaceAll(h.ask("builds/get-build", builds+"/1", all, http.StatusOK).raw, h.url, "")
+		return mustJSON(t, h.wrote(h.seq() - 1)[0]), strings.ReplaceAll(h.ask("builds/get-build", builds+"/1", all, http.StatusOK).raw, h.url, "")
 	}
 	api := built(t, nil)
 	api.tell("builds/create-build", builds, all, `{"commit":"HEAD","branch":"main","message":"Try","clean_checkout":true,"ignore_pipeline_branch_filters":false,"env":{"A":"b"},"meta_data":{}}`, http.StatusCreated)
@@ -259,7 +252,7 @@ func TestBadBuilds(t *testing.T) {
 		}
 		w.Do(alice, pipedomain.PipelineArchived{Organization: "acme", Pipeline: "archived"})
 	})
-	before := h.twin.Status().Seq
+	before := h.seq()
 	invalid := func(errors string) string { return `{"message":"Validation Failed","errors":[` + errors + `]}` }
 	for _, c := range []struct {
 		pipeline, body string
@@ -289,7 +282,7 @@ func TestBadBuilds(t *testing.T) {
 			t.Errorf("%s of %s: %s", c.body, c.pipeline, got.raw)
 		}
 	}
-	if after := h.twin.Status().Seq; after != before {
+	if after := h.seq(); after != before {
 		t.Errorf("refusals made %d events", after-before)
 	}
 	for pipeline, body := range map[string]string{
@@ -553,25 +546,6 @@ func TestDeepPages(t *testing.T) {
 	got := h.send(http.MethodGet, "/v2/organizations/acme/builds?page=34", "Bearer reads", "")
 	if got.header.Get("Ratelimit-Deepbuildslist-Limit") != "2000" || got.header.Get("Ratelimit-Deepbuildslist-Remaining") != "1997" {
 		t.Errorf("its headers: %v", got.header)
-	}
-}
-
-// TestSeedOfBuildsLoads: the log of what the API and the harness did is a seed that
-// gives the same bodies.
-func TestSeedOfBuildsLoads(t *testing.T) {
-	t.Parallel()
-	h := listed(t)
-	h.tell("builds/create-build", builds, all, `{"commit":"HEAD","branch":"new"}`, http.StatusCreated)
-	h.run(4, 0, 1)
-	h.ask("builds/cancel-build", pipelines+"/first/builds/3/cancel", all, http.StatusOK)
-	var log bytes.Buffer
-	if err := h.twin.Save(&log); err != nil {
-		t.Fatal(err)
-	}
-	again := load(t, log.Bytes(), manual(t))
-	was, is := h.send(http.MethodGet, "/v2/builds", "Bearer "+all, ""), again.send(http.MethodGet, "/v2/builds", "Bearer "+all, "")
-	if is.status != http.StatusOK || strings.ReplaceAll(is.raw, again.url, h.url) != was.raw || !json.Valid([]byte(was.raw)) {
-		t.Errorf("%s\nwant\n%s", is.raw, was.raw)
 	}
 }
 

@@ -87,9 +87,9 @@ type Config struct {
 	// Seed is writes to do before anything else, a line of JSON each (eventlog.Types), or
 	// nil. Each has its time.
 	Seed io.Reader
-	// Around is told of every write from both sides, for what the twin works out of it
-	// beside the modules, such as the webhooks it owes, or is nil.
-	Around projection.Around
+	// Around are told of every write from both sides, in this order, for what the twin works out
+	// of it beside the modules, such as the webhooks it owes. A nil one is passed over.
+	Around []projection.Around
 	// LeaveOut has the twin go on without a write of its own that is refused, a follow-up
 	// or a deadline, and say so in its log and its Status. It is a fault of the twin's, so
 	// without LeaveOut it fails what it happens in, for a test to see. A command says
@@ -110,7 +110,7 @@ type Shell struct {
 	state     *projection.Projection
 	followUps []projection.FollowUp
 	deadlines []projection.Deadline
-	around    projection.Around
+	around    []projection.Around
 	own       own
 	// changed is closed at the next change, for who waits for one (Held.Changes).
 	// Nil while nobody does.

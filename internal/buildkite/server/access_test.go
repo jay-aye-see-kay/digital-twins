@@ -77,7 +77,7 @@ func TestTokenExpires(t *testing.T) {
 	if got := f.ask("access-token/get-current-token", "/v2/access-token", "week", http.StatusOK).object(t); got["expires_at"] != "2026-01-08T00:00:00Z" {
 		t.Errorf("it expires at %v", got["expires_at"])
 	}
-	if _, _, err := f.twin.AdvanceClock(time.Second); err != nil {
+	if _, err := f.twin.AdvanceClock(time.Second); err != nil {
 		t.Fatal(err)
 	}
 	f.ask("access-token/get-current-token", "/v2/access-token", "week", http.StatusUnauthorized)
@@ -140,7 +140,7 @@ func TestRateLimits(t *testing.T) {
 	// A refused request does nothing.
 	f.ask("access-token/revoke-current-token", "/v2/access-token", "bob-token", http.StatusTooManyRequests)
 
-	if _, _, err := f.twin.AdvanceClock(42 * time.Second); err != nil {
+	if _, err := f.twin.AdvanceClock(42 * time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if s := standing(get("bob-token", http.StatusOK), user); s != [5]string{"rest_user", "50", "49", "60", ""} {

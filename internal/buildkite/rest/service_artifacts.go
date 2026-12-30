@@ -222,13 +222,10 @@ func (h *Handler) download(ctx context.Context, x *exchange, r *http.Request) er
 	if err != nil {
 		return fmt.Errorf("an artifact: %w", err)
 	}
-	if h.Blobs == nil {
-		return x.notImplemented(noStore)
-	}
-	stream, err := origin.Blob(h.Blobs, a.Digest, http.Header{"Content-Type": {a.MimeType}})
-	if err != nil {
-		return fmt.Errorf("an artifact's bytes: %w", err)
-	}
+	sends := origin.Origin{Fail: func(w http.ResponseWriter, message string) {
+		writeJSON(w, http.StatusInternalServerError, problemBody{Message: message})
+	}}
+	stream := sends.Blob(h.Blobs, a.Digest, http.Header{"Content-Type": {a.MimeType}})
 	x.after = func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Range") != "" {
 			w = &rangeOf{ResponseWriter: w}

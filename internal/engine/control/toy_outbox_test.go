@@ -173,7 +173,7 @@ func newCallingToy(t *testing.T, clk *clock.Clock, base string) *callingToy {
 	if rules.box, err = outbox.New(state, rules, outbox.Config{Timeout: time.Minute}); err != nil {
 		t.Fatal(err)
 	}
-	tw := toyOf(t, engine.Config{Clock: clk, State: state, Around: rules.box.Around})
+	tw := toyOf(t, engine.Config{Clock: clk, State: state, Around: []projection.Around{rules.box.Around}})
 	rules.box.Begin(tw.held)
 	return &callingToy{toy: tw, box: rules.box, rules: rules, h: control.New(tw.Shell, rules.box.Routes(func(c outbox.Call, whole bool) any {
 		shown := map[string]any{"id": c.ID, "state": c.State, "about": c.About}

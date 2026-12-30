@@ -9,10 +9,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // TypeJobUnblocked is the event type of JobUnblocked.
@@ -36,42 +38,58 @@ type JobUnblocked struct {
 // EventType implements eventlog.Payload.
 func (JobUnblocked) EventType() eventlog.Type { return TypeJobUnblocked }
 
-func (p JobUnblocked) check(d *Domain, ev eventlog.Event) error {
-	if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
+func (p JobUnblocked) check(d state, ev eventlog.Event) error {
+	if err := orgdomain.RequireAdministrator(d.DB, ev, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
 	if p.Unblocker != "" {
-		if err := d.org.RequireMember(p.Organization, p.Unblocker); err != nil {
+		if err := orgdomain.RequireMember(d.DB, p.Organization, p.Unblocker); err != nil {
 			return err //nolint:wrapcheck // as above
 		}
 	}
-	b, j, err := d.job(p.JobRef)
+	b, j, err := p.find(d.DB)
 	if err != nil {
 		return err
 	}
 	if err := b.unblockable(j, ev.At); err != nil {
 		return err
 	}
-	_, refusals := FillFields(j.step.Block.Fields, p.Fields)
+	_, refusals := FillFields(j.fields(d.DB), p.Fields)
 	return refusal.Because(refusals...)
 }
 
-func (p JobUnblocked) apply(d *Domain, _ eventlog.Event) {
-	d.report(p.JobRef, func(_ *build, j *job) { j.report.Unblocked = true })
+func (p JobUnblocked) apply(tx projection.Tx, ev eventlog.Event) {
+	b, j := p.checked(tx)
+	metaData, by := map[string]string{}, ev.Actor
+	if p.Unblocker != "" {
+		by = p.Unblocker
+	}
+	tx.Get(`SELECT meta_data FROM builds WHERE id = ?`, []any{b.id}, projection.ScanJSON(&metaData))
+	filled, _ := FillFields(j.fields(tx.DB), p.Fields)
+	maps.Copy(metaData, filled) // "the build retains whichever value was written last"
+	tx.Exec(`UPDATE builds SET meta_data = ?, unblocker_id = (SELECT id FROM users WHERE email_key = ?) WHERE id = ?`, encoded(metaData), orgdomain.Fold(by), b.id)
+	tx.Exec(`UPDATE jobs SET unblocked_at = ?, unblocked_by = (SELECT id FROM users WHERE email_key = ?) WHERE id = ?`, projection.FormatTime(ev.At), orgdomain.Fold(by), j.id)
+	derive(tx, ev, b.id, cause{unblocked: true})
+}
+
+// fields are those of a block or an input.
+func (j job) fields(db projection.DB) (out []steps.Field) {
+	db.Get(`SELECT fields FROM jobs WHERE id = ?`, []any{j.id}, projection.ScanJSON(&out))
+	return out
 }
 
 // unblockable refuses a job that can't be unblocked at a time.
-func (b *build) unblockable(j *job, at time.Time) error {
-	switch now := j.now; {
-	case j.step.Kind != steps.KindBlock && j.step.Kind != steps.KindInput:
+func (b build) unblockable(j job, at time.Time) error {
+	switch {
+	case j.kind != steps.KindBlock && j.kind != steps.KindInput:
 		return why(NotABlock, "This job type cannot be unblocked")
 	case b.past(at):
 		return why(UnblockPast, "This job can't be unblocked because the build has reached its maximum lifetime")
-	case b.told.Canceled:
+	case b.canceled:
 		return why(UnblockCanceled, "Jobs from canceled builds cannot be unblocked")
-	case now.State == jobs.Unblocked || now.State == jobs.UnblockedFailed:
+	case j.state == jobs.Unblocked || j.state == jobs.UnblockedFailed:
 		return why(UnblockedAlready, "This job has already been unblocked")
-	case !now.Unblockable: // "indicates whether it is able to be unblocked"
+	case !j.unblockable: // "indicates whether it is able to be unblocked"
 		return why(UnblockEarly, "This job can't be unblocked yet")
 	}
 	return nil

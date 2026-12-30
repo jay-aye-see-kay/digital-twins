@@ -67,7 +67,7 @@ type pinged struct {
 
 // Render implements webhook.Renderer. A build "does not contain job data", and has no
 // pipeline either, as that is beside it (believed; K67).
-func (p *WebhookBodies) Render(ctx context.Context, w webhook.World, about webhook.Subject, to hookproj.Service) (func() ([]byte, error), error) {
+func (p *WebhookBodies) Render(ctx context.Context, w webhook.World, about webhook.Subject, to hookproj.Service) ([]byte, error) {
 	x := &exchange{op: operation{id: "webhook " + about.Event}, api: p.api, token: orgproj.Token{Organization: about.Organization}, configured: &p.configured}
 	ctx = context.WithValue(ctx, exchangeKey{}, x)
 	s := &service{Config{Read: Readers{Who: w.Who, Pipelines: w.Pipelines, Builds: w.Builds, Hooks: w.Hooks}}}
@@ -78,23 +78,19 @@ func (p *WebhookBodies) Render(ctx context.Context, w webhook.World, about webho
 		if err != nil {
 			return nil, err
 		}
-		return func() ([]byte, error) {
-			agent, err := part[oas.Agent](x.agent(*about.Agent, has))
-			return body{Event: about.Event, Agent: agent, Sender: from}.encode(err)
-		}, nil
+		agent, err := part[oas.Agent](x.agent(*about.Agent, has))
+		return body{Event: about.Event, Agent: agent, Sender: from}.encode(err)
 	case about.Build != nil:
 		return s.buildBody(ctx, about, from)
 	}
 	ping := &pinged{ID: to.UUID, Provider: hookdomain.Provider}
 	ping.Settings.URL = to.URL
-	return func() ([]byte, error) {
-		organization, err := part[oas.Organization](x.organization(about.Organization))
-		return body{Event: about.Event, Service: ping, Organization: organization, Sender: from}.encode(err)
-	}, nil
+	organization, err := part[oas.Organization](x.organization(about.Organization))
+	return body{Event: about.Event, Service: ping, Organization: organization, Sender: from}.encode(err)
 }
 
 // buildBody is the body of a build's webhook, or of one of its jobs'.
-func (s *service) buildBody(ctx context.Context, about webhook.Subject, from sender) (func() ([]byte, error), error) {
+func (s *service) buildBody(ctx context.Context, about webhook.Subject, from sender) ([]byte, error) {
 	x := exchangeFrom(ctx)
 	counts, err := s.Read.Builds.Counts(ctx, []int64{about.Pipeline.ID})
 	if err != nil {
@@ -106,24 +102,22 @@ func (s *service) buildBody(ctx context.Context, about webhook.Subject, from sen
 			return nil, err
 		}
 	}
-	return func() ([]byte, error) {
-		at := x.buildAddress(*about.Pipeline, *about.Build)
-		whole, err := x.pipeline(*about.Pipeline, counts[about.Pipeline.ID])
-		if err != nil {
-			return nil, err
-		}
-		out := body{Event: about.Event, Sender: from}
-		out.Build, err = part[oas.Build](build(at, *about.Build))
-		pipeline, err2 := part[oas.Pipeline](whole)
-		if out.Pipeline = pipeline; about.Job == nil {
-			return out.encode(err, err2)
-		}
-		job, err3 := part[oas.Job](x.job(at, *about.Job, agents))
-		if err3 == nil {
-			out.Job, err3 = withRetriedBy(job, about.Job.Source)
-		}
-		return out.encode(err, err2, err3)
-	}, nil
+	at := x.buildAddress(*about.Pipeline, *about.Build)
+	whole, err := x.pipeline(*about.Pipeline, counts[about.Pipeline.ID])
+	if err != nil {
+		return nil, err
+	}
+	out := body{Event: about.Event, Sender: from}
+	out.Build, err = part[oas.Build](build(at, *about.Build))
+	pipeline, err2 := part[oas.Pipeline](whole)
+	if out.Pipeline = pipeline; about.Job == nil {
+		return out.encode(err, err2)
+	}
+	job, err3 := part[oas.Job](x.job(at, *about.Job, agents))
+	if err3 == nil {
+		out.Job, err3 = withRetriedBy(job, about.Job.Source)
+	}
+	return out.encode(err, err2, err3)
 }
 
 // encode is the body as it is sent, unless making a part of it failed.

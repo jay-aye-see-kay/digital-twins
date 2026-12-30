@@ -34,7 +34,7 @@ func New(tb testing.TB, clk *clock.Clock, modules ...projection.Module) *State {
 		tb.Fatal(err)
 	}
 	s := &State{Proj: p, tb: tb, wrote: &controltest.Writes{}}
-	if s.Shell, _, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(1), State: p, Around: s.around}); err != nil {
+	if s.Shell, _, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(1), State: p, Around: []projection.Around{s.around}}); err != nil {
 		tb.Fatal(err)
 	}
 	tb.Cleanup(func() {

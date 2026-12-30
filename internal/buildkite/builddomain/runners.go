@@ -1,19 +1,19 @@
 package builddomain
 
 import (
-	"cmp"
+	"database/sql"
 	"fmt"
 	"reflect"
-	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Outcome is how a runner rule has a job end, and what the job leaves by then
@@ -67,7 +67,7 @@ func (o Outcome) ending() Ending {
 
 // check refuses what no job can end with, as the rule is scripted. What depends on the
 // build, such as whether a key is free in it, is only known as the job ends (failure).
-func (o Outcome) check(d *Domain) error {
+func (o Outcome) check(d state) error {
 	if err := o.ending().check(); err != nil {
 		return err
 	}
@@ -75,7 +75,7 @@ func (o Outcome) check(d *Domain) error {
 		return fmt.Errorf("%w: a job that never ran, as %s says, uploads nothing", eventlog.ErrInvalid, o.SignalReason)
 	}
 	if o.Log != nil {
-		if err := d.checkLog(&job{}, *o.Log); err != nil {
+		if err := d.checkLog(0, *o.Log); err != nil {
 			return err
 		}
 	}
@@ -106,7 +106,7 @@ func (f OutcomeFile) event(r JobRef) ArtifactUploaded {
 }
 
 // leaves is the nth thing that the job leaves before it ends, or nil.
-func (o Outcome) leaves(n int, r JobRef) eventlog.Payload {
+func (o Outcome) leaves(n int, r JobRef) write {
 	if n < len(o.Uploads) {
 		return StepsUploaded{JobRef: r, Definition: o.Uploads[n].Definition, Replace: o.Uploads[n].Replace}
 	}
@@ -129,7 +129,7 @@ func (o Outcome) failure(r JobRef, why error) JobFinished {
 		o.ExitStatus = new(1)
 	}
 	words := "The runner rule's job could not upload: " + why.Error() + "\n"
-	if o.Log != nil && o.Log.Inline() && o.Log.Size+int64(len(words)) <= blob.InlineMax {
+	if o.Log != nil && o.Log.Brought() {
 		words = string(o.Log.Data) + words
 	}
 	o.Log = new(blob.Text(words))
@@ -142,250 +142,162 @@ func stopped(r JobRef) JobFinished {
 	return JobFinished{JobRef: r, ExitStatus: new(ExitLost), Signal: "SIGTERM", SignalReason: ReasonCancel}
 }
 
-// checkRule refuses a rule whose outcome no job can have.
-func (d *Domain) checkRule(r runners.Rule[Outcome]) error {
-	if r.Outcome == nil {
-		return nil
-	}
-	return r.Outcome.check(d)
+// ruledJob is a job that a runner rule has, and what names it by now.
+type ruledJob struct {
+	build
+	job
+
+	ref JobRef
 }
 
-// whyNot says why Buildkite wouldn't have what is due of a job now (could).
-func (d *Domain) whyNot(due runners.Due[Outcome]) string {
-	from, ok := d.could(due)
-	b, j := d.byID(due.Job)
+func ofRule(db projection.DB, due runners.Due[Outcome]) (r ruledJob) {
+	id, _ := strconv.ParseInt(due.Job, 10, 64) // as runnerJob has it
+	db.Get(`SELECT `+buildName+`, j.number FROM jobs j JOIN builds b ON b.id = j.build_id`+ofBuild+` WHERE j.id = ?`, []any{id}, append(names(&r.ref.BuildRef), &r.ref.Job)...)
+	var err error
+	if r.build, r.job, err = r.ref.find(db); err != nil {
+		panic(err)
+	}
+	return r
+}
+
+// could is whether Buildkite would have the runner rules' next write of a job, and from when: a
+// job isn't given out by a paused queue, nor to an agent that can't take it. It is the same
+// for all jobs of a lane (offer).
+func (r ruledJob) could(db projection.DB, due runners.Due[Outcome]) (from time.Time, ok bool) {
+	switch {
+	case due.Ends || r.job.state == jobs.Accepted:
+		return from, true
+	case r.job.state != jobs.Scheduled || r.paused:
+		return from, false
+	case due.Runner == "":
+		return from, true
+	}
+	_, from, ok = r.pick(db, due)
+	return from, ok
+}
+
+// WhyNot says why Buildkite wouldn't have what is due of a job now, or nothing.
+func WhyNot(db projection.DB, due runners.Due[Outcome]) string {
+	r := ofRule(db, due)
+	from, ok := r.could(db, due)
 	switch {
 	case ok && !from.After(due.At):
 		return ""
-	case j.now.State != jobs.Scheduled && j.now.State != jobs.Accepted:
-		return "the job is " + string(j.now.State)
-	case j.queue != "" && d.pipes.Dispatch(b.cluster).Queues[j.queue]:
-		return fmt.Sprintf("dispatch of queue %q is paused", j.queue)
+	case r.job.state != jobs.Scheduled && r.job.state != jobs.Accepted:
+		return "the job is " + string(r.job.state)
+	case r.paused:
+		return fmt.Sprintf("dispatch of queue %q is paused", r.queueKey)
 	case ok:
 		return "every agent that could take it is paused until " + from.Format(time.RFC3339)
 	}
 	return fmt.Sprintf("no agent %q that could take it is connected and free", due.Runner)
 }
 
-// Runners is the domain of the runner rules, which the log needs beside this one.
-func (d *Domain) Runners() *runners.Domain[Outcome] { return d.rules }
-
-// id is the job's to the runner rules.
-func (b *build) id(j *job) string { return strconv.Itoa(b.order) + "/" + strconv.Itoa(j.number) }
-
-func (d *Domain) byID(id string) (*build, *job) {
-	order, number, _ := strings.Cut(id, "/")
-	at, _ := strconv.Atoi(order)
-	n, _ := strconv.Atoi(number)
-	b := d.all[at-1]
-	return b, b.made[n]
-}
-
-// tell has the runner rules know of a build's jobs that could be run, that run, that are to
-// stop and that are over. One that was scheduled and has to wait again, as an upload can have
-// it, keeps its rule, and is passed over until it is scheduled (could).
-func (d *Domain) tell(b *build) {
-	var wait []runners.Job
-	for _, j := range b.list {
-		switch s := j.now.State; {
-		case s == jobs.Scheduled && !j.offered:
-			j.offered = true
-			wait = append(wait, d.offer(b, j))
-		case !j.offered:
-		case s == jobs.Running:
-			d.rules.Start(d.last, b.id(j))
-		case s == jobs.Canceling || s == jobs.TimingOut:
-			d.rules.Stop(d.last, b.id(j))
-		case s.Over() || s == jobs.WaitingFailed || s == jobs.BlockedFailed:
-			d.withdraw(b, j)
-		}
-	}
-	d.rules.Wait(d.last, wait...)
-}
-
-func (d *Domain) withdraw(b *build, j *job) {
-	if j.offered {
-		j.offered = false
-		d.rules.Over(b.id(j))
-	}
-}
-
-// offer is a job as the runner rules match it. "1. Job priority in descending order … 2. Date
-// and time scheduled … 3. Upload order in pipeline, first to last. 4. Internal id".
-func (d *Domain) offer(b *build, j *job) runners.Job {
-	out := runners.Job{ID: b.id(j), Order: fmt.Sprintf("%020d %012d %s", j.scheduled.Unix(), b.order, j.place)}
-	if j.step.Command.Priority != nil {
-		out.Priority = *j.step.Command.Priority
-	}
-	for _, name := range []string{j.step.Key, j.step.Label} {
-		if name != "" {
-			out.Names = append(out.Names, name)
-		}
-	}
-	for _, rule := range j.step.Command.Agents {
-		if tag, _, _ := strings.Cut(rule, "="); tag != tagQueue || j.queue == "" {
-			out.Labels = append(out.Labels, rule)
-		}
-	}
-	if j.queue != "" {
-		out.Labels = append(out.Labels, tagQueue+"="+j.queue)
-	}
-	organization, slug, _ := d.pipes.Named(b.pipeline)
-	out.Labels = append(out.Labels, "organization="+organization, "pipeline="+slug, "branch="+b.asked.Branch, "retry="+strconv.Itoa(j.attempt))
-	return out
-}
-
-// did notes that a job has left the next of what its rule says, whoever told it.
-func (d *Domain) did(b *build, j *job, r JobRef, p eventlog.Payload) {
-	due, ok := d.rules.Of(b.id(j))
-	if ok && due.Ends && reflect.DeepEqual(due.Outcome.leaves(j.left, r), p) {
-		j.left++
-	}
-}
-
-// now is the time of the last event that has a say in who can run what.
-func (d *Domain) now() time.Time {
-	if at := d.pipes.Last(); at.After(d.last) {
-		return at
-	}
-	return d.last
-}
-
-// could is whether Buildkite would have the runner rules' next event of a job, and when: a
-// job isn't given out by a paused queue, nor to an agent that can't take it.
-func (d *Domain) could(due runners.Due[Outcome]) (time.Time, bool) {
-	b, j := d.byID(due.Job)
-	switch {
-	case due.Ends || j.now.State == jobs.Accepted:
-		return due.At, true
-	case j.now.State != jobs.Scheduled || j.queue != "" && d.pipes.Dispatch(b.cluster).Queues[j.queue]:
-		return time.Time{}, false
-	case due.Runner == "":
-		return due.At, true
-	}
-	a, from := d.pick(b, j, due)
-	return from, a != nil
+// idle is an agent with no job, and what of it decides which of several gets one.
+type idle struct {
+	id                  int64
+	name                string
+	tags                []string
+	priority            *int
+	finished, succeeded int64 // the numbers of the writes by which jobs of its ended last
+	from                time.Time
 }
 
 // pick is the connected agent that a job is given to, of those whose name the rule has: the
 // one that is free first, and of several the best.
-func (d *Domain) pick(b *build, j *job, due runners.Due[Outcome]) (best *agent, from time.Time) {
-	better := d.preference(b, j)
-	for _, a := range d.roster {
-		if d.busy(a) || !runners.Like(due.Runner, a.name) || a.unsuited(b, j) != "" {
-			continue
+func (r ruledJob) pick(db projection.DB, due runners.Due[Outcome]) (actor string, from time.Time, ok bool) {
+	var before *int64 // who had the last attempt, where its queue has a retry go to another
+	retry := db.Get(`SELECT iif(q.retry_agent_affinity = ?, s.agent_id, NULL) FROM jobs j JOIN jobs s ON s.id = j.retry_of LEFT JOIN queues q ON q.id = j.queue_id WHERE j.id = ?`,
+		[]any{string(pipedomain.PreferDifferent), r.job.id}, &before)
+	var best *idle
+	for _, a := range projection.All(db, func(row *sql.Rows) (a idle, err error) {
+		var paused *string
+		err = row.Scan(&a.id, &a.name, projection.ScanJSON(&a.tags), &a.priority, &a.finished, &a.succeeded, &paused)
+		if a.from = maybeTime(paused); a.from.Before(due.At) {
+			a.from = due.At
 		}
-		free := due.At
-		if a.pausedUntil.After(free) {
-			free = a.pausedUntil
-		}
-		if best == nil || free.Before(from) || free.Equal(from) && better(a, best) < 0 {
-			best, from = a, free
+		return a, err //nolint:wrapcheck // All says what it is of
+	}, `SELECT a.id, a.name, a.tags, a.priority, a.last_finished, a.last_succeeded, a.paused_until FROM agents a WHERE a.queue_id = ? AND `+here+` AND a.stopping_at IS NULL AND NOT `+busy+` ORDER BY a.id`, r.queue) {
+		if runners.Like(due.Runner, a.name) && unmatched(a.tags, r.agents) == "" && (best == nil || a.from.Before(best.from) || a.from.Equal(best.from) && a.before(*best, retry, before)) {
+			best = &a
 		}
 	}
-	return best, from
+	if best == nil {
+		return "", from, false
+	}
+	return AgentActor(r.ref.Organization, best.name), best.from, true
 }
 
-// preference orders two agents that could both have a job. "Agent priority is the primary
-// factor", none is last, and then come those "that have most recently completed jobs
-// successfully". A retry goes to "the agent that has most recently finished a job", or first
-// of all to another than the last attempt's if its queue prefers that. How these three go
+// before is that an agent gets a job rather than another that could have it too. "Agent
+// priority is the primary factor", none is last, and then come those "that have most recently
+// completed jobs successfully". A retry goes to "the agent that has most recently finished a
+// job", or first of all to another than had it last, if that is given. How these three go
 // together is believed.
-func (d *Domain) preference(b *build, j *job) func(x, y *agent) int {
-	retry := j.attempt > 0
-	different := retry && j.before != nil && d.pipes.PrefersDifferent(b.cluster, j.queue)
-	first := func(x, y bool) int { // the one of which it is true
-		switch {
-		case x == y:
-			return 0
-		case x:
-			return -1
-		}
-		return 1
+func (a idle) before(b idle, retry bool, had *int64) bool {
+	if had != nil && (a.id == *had) != (b.id == *had) {
+		return b.id == *had
 	}
-	return func(x, y *agent) int {
-		if different && (x == j.before) != (y == j.before) {
-			return first(y == j.before, x == j.before)
-		}
-		if order := first(x.priority != nil, y.priority != nil); order != 0 {
-			return order
-		}
-		if x.priority != nil && *x.priority != *y.priority {
-			return cmp.Compare(*y.priority, *x.priority)
-		}
-		if retry {
-			return cmp.Compare(y.finished, x.finished)
-		}
-		return cmp.Compare(y.succeeded, x.succeeded)
+	if (a.priority != nil) != (b.priority != nil) {
+		return a.priority != nil
 	}
+	if a.priority != nil && *a.priority != *b.priority {
+		return *a.priority > *b.priority
+	}
+	if retry {
+		return a.finished > b.finished
+	}
+	return a.succeeded > b.succeeded
 }
 
-// ruled is the next thing that a runner rule has a job do.
-func (d *Domain) ruled(skip eventlog.Skip) (time.Time, eventlog.Draft, bool) {
-	due, ok := d.rules.Next(d.now(), func(due runners.Due[Outcome]) (time.Time, bool) {
-		from, could := d.could(due)
-		due.At = from
-		return from, could && !skip(from, d.does(due))
-	})
-	if !ok {
-		return time.Time{}, eventlog.Draft{}, false
-	}
-	return due.At, d.does(due), true
+// ruled offers what the runner rules have jobs do, each a write of whoever would report it.
+func ruled(d state, offer func(time.Time, eventlog.Draft) bool) {
+	runners.Next(d.DB, func(due runners.Due[Outcome]) (time.Time, bool) {
+		if due.Ends { // whoever has the job says so
+			return time.Time{}, true
+		}
+		return ofRule(d.DB, due).could(d.DB, due)
+	},
+		func(due runners.Due[Outcome]) bool { return offer(due.At, ofRule(d.DB, due).does(d, due)) })
 }
 
-// does is the event that has a job do what is due of it, which it could.
-func (d *Domain) does(due runners.Due[Outcome]) eventlog.Draft {
-	b, j := d.byID(due.Job)
-	named, _ := d.refOf(b)
-	ref := JobRef{BuildRef: named, Job: &j.number}
-	actor := eventlog.HarnessActor
-	if j.agent != nil {
-		actor = j.agent.actor
+// does is the write that has a job do what is due of it, which it could.
+func (r ruledJob) does(d state, due runners.Due[Outcome]) eventlog.Draft {
+	draft := eventlog.Draft{Actor: eventlog.HarnessActor}
+	if r.agent != nil {
+		var name string
+		d.Get(`SELECT name FROM agents WHERE id = ?`, []any{*r.agent}, &name)
+		draft.Actor = AgentActor(r.ref.Organization, name)
 	}
-	draft := eventlog.Draft{Actor: actor}
 	switch {
 	case due.Stopped:
-		draft.Payload = stopped(ref)
+		draft.Payload = stopped(r.ref)
 	case due.Ends:
-		end := due.Outcome.finished(ref)
-		if end.Log != nil && j.log+end.Log.Size > MaxLog { // with what somebody else told of it
+		end := due.Outcome.finished(r.ref)
+		if end.Log != nil && r.log+end.Log.Size > MaxLog { // with what somebody else told of it
 			end.Log = nil
 		}
 		draft.Payload = end
-		if next := due.Outcome.leaves(j.left, ref); next != nil {
+		if next := due.Outcome.leaves(r.left, r.ref); next != nil {
 			draft.Payload = next
-			if err := d.Check(eventlog.Event{At: due.At, Actor: actor, Payload: next}); err != nil {
-				draft.Payload = due.Outcome.failure(ref, err)
+			if err := next.check(d, eventlog.Event{At: due.At, Actor: draft.Actor, Payload: next}); err != nil {
+				draft.Payload = due.Outcome.failure(r.ref, err)
 			}
 		}
-	case j.now.State == jobs.Accepted:
-		draft.Payload = JobStarted{ref}
+	case r.job.state == jobs.Accepted:
+		draft.Payload = JobStarted{r.ref}
 	default:
 		if due.Runner != "" {
-			a, _ := d.pick(b, j, due)
-			draft.Actor = a.actor
+			draft.Actor, _, _ = r.pick(d.DB, due)
 		}
-		draft.Payload = JobAccepted{ref}
+		draft.Payload = JobAccepted{r.ref}
 	}
 	return draft
 }
 
-// gone is a pipeline that was deleted, with all its jobs.
-func (d *Domain) gone(pipeline int) {
-	for _, b := range d.builds[pipeline] {
-		for _, j := range b.list {
-			d.withdraw(b, j)
-		}
+// leaves notes that the job has left the next of what its rule says, whoever told it.
+func (j job) leaves(tx projection.Tx, r JobRef, p eventlog.Payload) {
+	due, ok := runners.Of[Outcome](tx.DB, runnerJob(j.id))
+	if ok && due.Ends && due.Outcome != nil && reflect.DeepEqual(due.Outcome.leaves(j.left, r), p) {
+		tx.Exec(`UPDATE jobs SET rule_left = rule_left + 1 WHERE id = ?`, j.id)
 	}
-}
-
-// connected puts an agent among those that are, in the order they came.
-func (d *Domain) connected(a *agent) {
-	d.agents[a.actor] = a
-	d.roster = append(d.roster, a)
-}
-
-func (d *Domain) disconnected(a *agent) {
-	delete(d.agents, a.actor)
-	d.roster = slices.DeleteFunc(d.roster, func(o *agent) bool { return o == a })
 }

@@ -48,17 +48,22 @@ func TestEventsThatNameBlobs(t *testing.T) {
 	bad.Manifest.Digest = "sha512:00"
 	forged.Layers = append(forged.Layers[:0:0], forged.Layers...)
 	forged.Layers[1].Data = y
-	for body, want := range map[string]string{
-		pushLine(t, named):  "blob not found: " + whole.Layers[0].Digest.String(),
-		pushLine(t, bad):    "invalid digest",
-		pushLine(t, forged): "blob doesn't match",
-		pushLine(t, whole) + `{"actor":"nobody","type":"token_issued","payload":{"token":"t","login":"bob","scopes":["repo"]}}`: "",
+	for _, c := range [][2]string{
+		{pushLine(t, named), "blob not found: " + whole.Layers[0].Digest.String()},
+		{pushLine(t, bad), "invalid digest"},
+		{pushLine(t, forged), "blob doesn't match"},
+		{pushLine(t, whole) + pushLine(t, bad), "line 2: "},
 	} {
-		if r := f.do(http.MethodPost, "/_twin/events", "", body); r.status == http.StatusOK && want != "" || want != "" && r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, want) {
-			t.Errorf("%d %.300s, want %s", r.status, r.body, want)
+		if r := f.do(http.MethodPost, "/_twin/events", "", c[0]); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, c[1]) {
+			t.Errorf("%d %.300s, want %s", r.status, r.body, c[1])
+		}
+		if n := f.twin.Stored(t); n != before {
+			t.Errorf("%s: %d blobs, and there were %d", c[1], n, before)
 		}
 	}
-	_ = before
+	if r := f.do(http.MethodPost, "/_twin/events", "", pushLine(t, whole)+pushLine(t, named)); r.status != http.StatusOK {
+		t.Errorf("one, and then one that names its blobs: %d %.300s", r.status, r.body)
+	}
 }
 
 // TestArtifactsAreStreamedIn: a client half way through a large artifact holds nothing up, and

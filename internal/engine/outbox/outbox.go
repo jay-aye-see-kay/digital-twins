@@ -227,18 +227,15 @@ func (o *Outbox) Around(tx projection.Tx, ev eventlog.Event) (after func() error
 		return nil, err //nolint:wrapcheck // the twin's own rule says what is wrong, and the state which write
 	}
 	attempt, ended := ev.Payload.(Attempt)
-	if owes == nil && !ended {
+	if ended {
+		if err := o.attempted(tx, ev, attempt.AttemptOf()); err != nil {
+			return nil, err
+		}
+	}
+	if owes == nil {
 		return nil, nil //nolint:nilnil // most writes owe nobody anything
 	}
 	return func() error {
-		if ended {
-			if err := o.attempted(tx, ev, attempt.AttemptOf()); err != nil {
-				return err
-			}
-		}
-		if owes == nil {
-			return nil
-		}
 		owed, err := owes()
 		if err != nil {
 			return err

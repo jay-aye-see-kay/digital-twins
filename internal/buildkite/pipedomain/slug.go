@@ -11,6 +11,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 const (
@@ -25,9 +26,19 @@ var slugPattern = regexp.MustCompile(`^[a-zA-Z0-9]+[a-zA-Z0-9-]*$`)
 // reservedSlugs are those that no pipeline can have.
 func reservedSlugs() []string { return []string{"suites", "test-engine", "test-suites", "tests"} }
 
-// Taken is the names and the slugs of an organisation's pipelines, archived ones
-// among them, but for the one in question.
-type Taken struct{ Names, Slugs map[string]bool }
+// Taken says whether another of an organisation's pipelines, an archived one too, has a name
+// or a slug. The zero value is that none has.
+type Taken struct{ name, slug func(string) bool }
+
+// takenIn is what an organisation's pipelines have, but for the one with a slug.
+func takenIn(db projection.DB, organization, but string) Taken {
+	by := func(column string) func(string) bool {
+		return func(value string) bool {
+			return db.Has(`SELECT 1 FROM pipelines WHERE organization_id = `+organizationID+` AND `+column+` = ? AND slug <> ?`, organization, value, but)
+		}
+	}
+	return Taken{by(`name`), by(`slug`)}
+}
 
 // checkSlug refuses a slug that can't be. field is what the error is about: "the error
 // appears on the pipeline's name, when the derived slug" is one of these.
@@ -54,7 +65,7 @@ func checkSlug(field, slug string) []refusal.Reason {
 func resolveSlug(given *string, name string, taken Taken) (string, []refusal.Reason) {
 	if given != nil {
 		refusals := checkSlug(fieldSlug, *given)
-		if taken.Slugs[*given] {
+		if taken.slug != nil && taken.slug(*given) {
 			refusals = append(refusals, refusal.Reason{Field: fieldSlug, Words: WordsTaken})
 		}
 		return *given, refusals
@@ -64,7 +75,7 @@ func resolveSlug(given *string, name string, taken Taken) (string, []refusal.Rea
 		return "", []refusal.Reason{refusal.Own(fieldName, "the page doesn't settle what slug its "+unclear+" gives: give a slug")}
 	}
 	free := slug
-	for n := 1; taken.Slugs[free]; n++ {
+	for n := 1; taken.slug != nil && taken.slug(free); n++ {
 		free = slug + "-" + strconv.Itoa(n)
 	}
 	return free, checkSlug(fieldName, free)

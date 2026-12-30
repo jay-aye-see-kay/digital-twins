@@ -1,3 +1,4 @@
+// Package orgproj reads who there is on Buildkite, from the tables of orgdomain.
 package orgproj
 
 import (
@@ -103,7 +104,7 @@ func (r *Reader) Token(ctx context.Context, value string) (Token, error) {
 	)
 	dest := slices.Concat([]any{&t.ID, &t.UUID, &t.Description, &scopes, Time(&t.CreatedAt), &expires}, t.User.columns(), t.Organization.columns())
 	err = db.QueryRowContext(ctx, `SELECT t.id, t.uuid, t.description, t.scopes, t.created_at, t.expires_at, `+userColumns+`, `+organizationColumns+`
-		FROM api_tokens t JOIN users u ON u.id = t.user_id JOIN organizations o ON o.id = t.organization_id WHERE t.token = ?`,
+		FROM api_tokens t JOIN users u ON u.id = t.user_id JOIN organizations o ON o.id = t.organization_id WHERE t.token = ? AND NOT t.revoked`,
 		append(defaults(), value)...).Scan(dest...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Token{}, fmt.Errorf("token: %w", ErrNotFound)

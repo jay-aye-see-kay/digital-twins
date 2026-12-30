@@ -133,10 +133,27 @@ func (s *Shell) beside(tx projection.Tx, ev eventlog.Event) (after func() error,
 			}
 		}
 	}
-	if s.around == nil {
-		return nil, nil //nolint:nilnil // nothing to do after it
+	var afters []func() error
+	for _, tell := range s.around {
+		if tell == nil {
+			continue
+		}
+		after, err := tell(tx, ev)
+		if err != nil {
+			return nil, err
+		}
+		if after != nil {
+			afters = append(afters, after)
+		}
 	}
-	return s.around(tx, ev)
+	return func() error {
+		for _, after := range afters {
+			if err := after(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}, nil
 }
 
 // whole does all of fn or none of it, the clock's moves included, on a clock that stands

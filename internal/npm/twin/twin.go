@@ -62,7 +62,7 @@ func New(cfg Config) (*Twin, error) {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
 	t.who, t.packages, t.counts = orgproj.NewReader(t.state), pkgproj.NewReader(t.state), countproj.NewReader(t.state)
-	t.Shell, t.held, err = engine.New(engine.Config{Clock: cfg.Clock, Rand: cfg.Rand, State: t.state, Seed: cfg.Seed, Logger: cfg.Logger, Around: cfg.Around})
+	t.Shell, t.held, err = engine.New(engine.Config{Clock: cfg.Clock, Rand: cfg.Rand, State: t.state, Seed: cfg.Seed, Logger: cfg.Logger, Around: []projection.Around{cfg.Around}})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // as above
 	}

@@ -16,7 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -24,33 +24,13 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
-func domains() []eventlog.Domain { return twin.Domains(blob.InlineOnly{})() }
+func newYear() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
-// TestEveryEventTypeIsApplied: each domain's events have a module that applies them,
-// and no module waits for one that no domain has.
-func TestEveryEventTypeIsApplied(t *testing.T) {
-	t.Parallel()
-	known := map[eventlog.Type]bool{}
-	for _, d := range domains() {
-		for _, p := range d.Payloads() {
-			known[p.EventType()] = true
-		}
-	}
-	var got []eventlog.Type
-	for _, m := range twin.Modules() {
-		got = append(got, m.Types()...)
-	}
-	slices.Sort(got)
-	if want := slices.Sorted(maps.Keys(known)); !slices.Equal(got, want) {
-		t.Errorf("the projection applies %v, and the domains have %v", got, want)
-	}
-}
-
-// everyEvent is a story with an event of every type that can be scheduled, one of them
-// twice in a second.
-func everyEvent(t *testing.T) []byte {
+// everyEvent is a story with an event of every type, of which the twin makes some itself, and
+// two of one type in one second.
+func everyEvent(t *testing.T) *story.World {
 	t.Helper()
-	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	at := newYear()
 	w := story.New(at).Step(0).User("alice@acme.test", "Alice <&> O'Åke").User("bob@acme.test", "Bob").Step(time.Second)
 	w.Organization("acme", "Acme", "alice@acme.test").Admin("bob@acme.test").
 		Token("bob@acme.test", "bobs", "read_user", "graphql").Token("bob@acme.test", "gone")
@@ -60,21 +40,10 @@ func everyEvent(t *testing.T) []byte {
 			Token: "week", User: "alice@acme.test", Organization: "acme", Description: "A week", Scopes: []string{}, ExpiresAt: new(at.AddDate(0, 0, 7)),
 		})
 	tellPipelines(w)
-	seed, err := w.JSONL()
-	if err != nil {
+	if err := w.Err(); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range domains() {
-		for _, p := range d.Payloads() {
-			if _, ok := p.(eventlog.Unscheduled); ok {
-				continue
-			}
-			if !bytes.Contains(seed, []byte(`"type":"`+string(p.EventType())+`"`)) {
-				t.Fatalf("the story has no %s", p.EventType())
-			}
-		}
-	}
-	return seed
+	return w
 }
 
 // tellPipelines has every event of clusters, queues and pipelines, with every option
@@ -152,8 +121,8 @@ func scripted(r runners.Rule[builddomain.Outcome]) runners.Scripted[builddomain.
 	return runners.Scripted[builddomain.Outcome]{Rule: r}
 }
 
-// tellTime has every event of retries, unblocking and time, with every option given. Those
-// that the twin makes itself come among them as they would.
+// tellTime has every event of retries, unblocking and time, with every option given. The twin
+// makes some of them itself.
 func tellTime(w *story.World) {
 	const alice, repository = "alice@acme.test", "git@github.com:acme/api.git"
 	soon := w.Organization("soon", "Soon", alice).Cluster("Linux", "small").
@@ -223,77 +192,58 @@ func tellServices(w *story.World) {
 	w.Do(alice, hookdomain.ServiceDeleted{Organization: "late", Service: 2})
 }
 
-// TestSeedSavesToTheSameBytes: whether all of it is past or most is scheduled, and
-// again once the clock has released that.
-func TestSeedSavesToTheSameBytes(t *testing.T) {
+// TestOneWorldEachWay: a story's world is the same as its seed makes, as its image, and as
+// that is once it is bytes, and it goes on alike from there. Every type of event is in it.
+func TestOneWorldEachWay(t *testing.T) {
 	t.Parallel()
-	seed := everyEvent(t)
-	end := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
-	for _, start := range []time.Time{end, time.Date(2026, 1, 1, 0, 0, 1, 0, time.UTC)} {
-		clk, err := clock.NewManual(start)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer tw.Close() //nolint:errcheck // a test's
-		saves := func() {
-			t.Helper()
-			var saved bytes.Buffer
-			if err := tw.Save(&saved); err != nil {
-				t.Fatal(err)
-			}
-			if now, err := command.SeedEnd(saved.Bytes()); err != nil || !now.Equal(tw.ReadClock().Now) {
-				t.Errorf("from %s: it would go on at %s, %v", start, now, err)
-			}
-			if controltest.Events(saved.String()) != string(seed) {
-				t.Errorf("from %s: saved\n%s\nwant\n%s", start, saved.Bytes(), seed)
-			}
-		}
-		saves()
-		if _, dropped, err := tw.SetClock(end); err != nil || len(dropped) > 0 {
-			t.Fatal(dropped, err)
-		}
-		saves()
-	}
-}
-
-// TestRebuildIsTheSame: a projection fed one event at a time and one rebuilt from the
-// log have the same rows, IDs included.
-func TestRebuildIsTheSame(t *testing.T) {
-	t.Parallel()
-	l, err := eventlog.Load(bytes.NewReader(everyEvent(t)), nil, twin.Domains(blob.InlineOnly{}))
+	w := everyEvent(t)
+	seed, err := w.JSONL()
 	if err != nil {
 		t.Fatal(err)
 	}
-	dump := func(rebuild bool) string {
-		t.Helper()
-		p, err := projection.New(twin.Modules()...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer p.Close() //nolint:errcheck // a test's
-		if rebuild {
-			err = p.Rebuild(l.Events())
-		} else {
-			for _, ev := range l.Events() {
-				if err = p.Observe(ev); err != nil {
-					break
-				}
-			}
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		out, err := p.Dump(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out
+	img, err := w.Image()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if one, all := dump(false), dump(true); one != all {
-		t.Errorf("fed:\n%s\nrebuilt:\n%s", one, all)
+	worlds := map[string]string{}
+	for name, cfg := range map[string]twin.Config{"seed": {Seed: bytes.NewReader(seed)}, "image": {From: img}, "bytes": {From: projection.ImageOf(img.Bytes())}} {
+		if cfg.Clock, err = clock.NewManual(newYear()); err != nil {
+			t.Fatal(err)
+		}
+		var writes controltest.Writes
+		cfg.Rand, cfg.Around = rng.New(1), writes.Around
+		tw, err := twin.New(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.AdvanceClock(60 * 24 * time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		world, err := tw.Image()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = tw.Close()
+		state, err := engine.NewState(world, twin.Modules()...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if worlds[name], err = state.Dump(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		_ = state.Close()
+		if name != "seed" {
+			continue
+		}
+		told := map[eventlog.Type]bool{hookdomain.TypeDeliveryAttempted: true} // which nobody but the outbox makes
+		for _, ev := range writes.Between(0, state.Applied()) {
+			told[ev.Type()] = true
+		}
+		if got, want := slices.Sorted(maps.Keys(told)), state.EventTypes(); !slices.Equal(got, want) {
+			t.Errorf("the story has %v, and there are %v", got, want)
+		}
+	}
+	if worlds["seed"] != worlds["image"] || worlds["seed"] != worlds["bytes"] || !strings.Contains(worlds["seed"], "expired") {
+		t.Errorf("of a seed:\n%s\nof an image:\n%s\nof its bytes:\n%s", worlds["seed"], worlds["image"], worlds["bytes"])
 	}
 }

@@ -174,6 +174,6 @@ May have `downloads_delay` (a number).
 
 ### Ref
 
-How an event names a blob.
+How a write names a blob.
 
 Has `digest`, `size` (a number). May have `data` (bytes, in base64).

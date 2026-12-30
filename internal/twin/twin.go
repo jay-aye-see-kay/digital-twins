@@ -31,7 +31,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
@@ -158,9 +157,9 @@ func New(cfg Config) (*Twin, error) {
 	return t, nil
 }
 
-// around makes the readers of the state, and what is told of every write: the events feed
+// around makes the readers of the state, and who is told of every write: the events feed
 // (internal/feed), the outbox (internal/webhook), and a test's own.
-func (t *Twin) around(cfg Config) (projection.Around, error) {
+func (t *Twin) around(cfg Config) (all []projection.Around, err error) {
 	p := t.state
 	t.reader = orgproj.NewReader(p)
 	t.pulls = prproj.NewReader(p, t.reader)
@@ -168,8 +167,6 @@ func (t *Twin) around(cfg Config) (projection.Around, error) {
 	t.faults = faultproj.NewReader(p)
 	t.consistency = consistproj.NewReader(p)
 	world := webhook.World{Orgs: t.reader, Pulls: t.pulls, Packages: t.packages}
-	var all []projection.Around
-	var err error
 	if cfg.Feed != nil {
 		var now time.Time // or whenever the image is of
 		if cfg.Clock != nil {
@@ -186,29 +183,7 @@ func (t *Twin) around(cfg Config) (projection.Around, error) {
 		}
 		all = append(all, t.outbox.Around)
 	}
-	if cfg.Around != nil {
-		all = append(all, cfg.Around)
-	}
-	return func(tx projection.Tx, ev eventlog.Event) (func() error, error) {
-		var afters []func() error
-		for _, tell := range all {
-			after, err := tell(tx, ev)
-			if err != nil {
-				return nil, err
-			}
-			if after != nil {
-				afters = append(afters, after)
-			}
-		}
-		return func() error {
-			for _, after := range afters {
-				if err := after(); err != nil {
-					return err
-				}
-			}
-			return nil
-		}, nil
-	}, nil
+	return append(all, cfg.Around), nil
 }
 
 // Reader reads the organisation projection. Only use it inside Exclusive.
