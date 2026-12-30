@@ -5,12 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -127,30 +125,5 @@ func TestPackagesStory(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// Every blob is inline, so the story is one file.
-func TestPackagesStoryIsOneFile(t *testing.T) {
-	t.Parallel()
-	w, err := world.Tell(world.StoryPackages)
-	if err != nil {
-		t.Fatal(err)
-	}
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	named := 0
-	for _, ev := range events {
-		if p, ok := ev.Payload.(blob.Namer); ok {
-			named++
-			if slices.ContainsFunc(p.Blobs(), func(r blob.Ref) bool { return len(r.Data) == 0 }) {
-				t.Errorf("event %d names a blob that isn't in it", ev.Seq)
-			}
-		}
-	}
-	if named == 0 {
-		t.Error("no event names a blob")
 	}
 }

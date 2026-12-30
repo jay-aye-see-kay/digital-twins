@@ -19,25 +19,10 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// baseEvents is how many events the base world's story has.
-func baseEvents(t *testing.T) int {
-	t.Helper()
-	w := world.Base()
-	w.Check(t)
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return len(events)
-}
-
 // newTwin is the base world, with its clock at its last write, as the binary has it by default.
 func newTwin(t *testing.T) *twintest.Twin {
 	t.Helper()
-	events, err := world.Base().Events()
-	if err != nil {
-		t.Fatal(err)
-	}
+	events := twintest.Told(t)
 	clk, err := clock.NewManual(events[len(events)-1].At)
 	if err != nil {
 		t.Fatal(err)

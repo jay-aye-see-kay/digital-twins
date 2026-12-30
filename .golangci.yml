@@ -126,7 +126,6 @@ linters:
             - "**/internal/readtrace/**"
             - "**/internal/restdesc/**"
             - "**/internal/rng/**"
-            - "**/internal/seedfile/**"
             - "!**/internal/projection/*_test.go" # tested with GitHub's domains
           allow:
             - github.com/jay-aye-see-kay/digital-twins/internal/blob
@@ -140,7 +139,6 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
             - github.com/jay-aye-see-kay/digital-twins/internal/restdesc
             - github.com/jay-aye-see-kay/digital-twins/internal/rng
-            - github.com/jay-aye-see-kay/digital-twins/internal/seedfile
           deny:
             - pkg: github.com/jay-aye-see-kay/digital-twins
               desc: the engine imports no twin; a twin gives it what it needs (engine.Config)
@@ -165,7 +163,6 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
             - github.com/jay-aye-see-kay/digital-twins/internal/restdesc
             - github.com/jay-aye-see-kay/digital-twins/internal/rng
-            - github.com/jay-aye-see-kay/digital-twins/internal/seedfile
             - github.com/jay-aye-see-kay/digital-twins/internal/testaddr
             - github.com/jay-aye-see-kay/digital-twins/internal/testinput
           deny:
@@ -194,7 +191,6 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
             - github.com/jay-aye-see-kay/digital-twins/internal/restdesc
             - github.com/jay-aye-see-kay/digital-twins/internal/rng
-            - github.com/jay-aye-see-kay/digital-twins/internal/seedfile
             - github.com/jay-aye-see-kay/digital-twins/internal/testinput
           deny:
             - pkg: github.com/jay-aye-see-kay/digital-twins

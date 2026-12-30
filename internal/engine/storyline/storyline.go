@@ -154,7 +154,9 @@ func (l *Line) Ask(fn func(db projection.DB) error) error {
 	if l.err != nil {
 		return l.err
 	}
-	return l.twin.Exclusive(func() error { return l.twin.Ask(context.Background(), fn) }) //nolint:wrapcheck // fn's own, or it says what it is
+	// With no Exclusive, which would first make what falls due at this very second: a story's own
+	// writes of the second come before that.
+	return l.twin.Ask(context.Background(), fn) //nolint:wrapcheck // fn's own, or it says what it is
 }
 
 // Image is the world that the story has built, for a twin to go on from.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -34,25 +35,10 @@ func TestStoriesCompose(t *testing.T) {
 	// All of them at once, in any order of names: each is dated after the
 	// one before, so they layer.
 	slices.Reverse(names)
-	w, err := world.Tell(names...)
-	if err != nil {
-		t.Fatalf("all stories together: %v", err)
-	}
-	all, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	total := baseEvents(t)
+	all, base := twintest.Told(t, names...), len(twintest.Told(t))
+	total := base
 	for _, s := range world.Stories() {
-		one, err := world.Tell(s.Name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		events, err := one.Events()
-		if err != nil {
-			t.Fatal(err)
-		}
-		total += len(events) - baseEvents(t)
+		total += len(twintest.Told(t, s.Name)) - base
 	}
 	if len(all) != total {
 		t.Errorf("all stories together have %d events, want the base world's and each story's: %d", len(all), total)

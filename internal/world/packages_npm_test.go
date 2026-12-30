@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -72,14 +73,7 @@ func TestNPMPackagesStory(t *testing.T) {
 // tarballs writes the story's npm tarballs to files, by name and version.
 func tarballs(t *testing.T) map[string]string {
 	t.Helper()
-	w, err := world.Tell(world.StoryPackages)
-	if err != nil {
-		t.Fatal(err)
-	}
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
+	events := twintest.Told(t, world.StoryPackages)
 	dir, out := t.TempDir(), map[string]string{}
 	for _, ev := range events {
 		if p, ok := ev.Payload.(pkgdomain.NPMVersionPublished); ok {

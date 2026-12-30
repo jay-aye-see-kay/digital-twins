@@ -28,29 +28,51 @@ var worlds = struct { //nolint:gochecknoglobals // images of immutable worlds, m
 func tellOnce(stories []string) (told, error) {
 	worlds.mu.Lock()
 	defer worlds.mu.Unlock()
-	key := strings.Join(stories, " ")
-	if is, ok := worlds.told[key]; ok {
+	base, err := toldAs("", func() (told, error) {
+		return tell(twin.Config{Rand: rng.New(0)}, told{}, func(w *story.World) error { return world.TellIn(w) })
+	})
+	if err != nil || len(stories) == 0 {
+		return base, err
+	}
+	return toldAs(strings.Join(stories, " "), func() (told, error) {
+		return tell(twin.Config{From: base.img}, base, func(w *story.World) error { return world.TellOn(w, stories...) })
+	})
+}
+
+// toldAs is a world by its key, once made. The caller holds the lock.
+func toldAs(key string, fn func() (told, error)) (told, error) {
+	is, ok := worlds.told[key]
+	if ok {
 		return is, nil
 	}
-	clk, err := clock.NewManual(world.Began())
-	if err != nil {
-		return told{}, err //nolint:wrapcheck // it says what it is
+	is, err := fn()
+	if err == nil {
+		worlds.told[key] = is
 	}
-	tw, err := New(twin.Config{Clock: clk, Rand: rng.New(0)})
+	return is, err
+}
+
+// tell has a twin that has what before is go on with a story.
+func tell(cfg twin.Config, before told, fn func(w *story.World) error) (told, error) {
+	if cfg.From == nil {
+		var err error
+		if cfg.Clock, err = clock.NewManual(world.Began()); err != nil {
+			return told{}, err //nolint:wrapcheck // it says what it is
+		}
+	}
+	tw, err := keeping(cfg, before.wrote)
 	if err != nil {
 		return told{}, err
 	}
 	defer tw.Close() //nolint:errcheck // a failure costs memory
-	if err := world.TellIn(story.On(tw.Shell), stories...); err != nil {
-		return told{}, err //nolint:wrapcheck // it says what it is
+	if err := fn(story.On(tw.Shell)); err != nil {
+		return told{}, err
 	}
 	img, err := tw.Image()
 	if err != nil {
 		return told{}, err //nolint:wrapcheck // it says what it is
 	}
-	is := told{img: img.Reusing(), wrote: tw.EventsAfter(0)}
-	worlds.told[key] = is
-	return is, nil
+	return told{img: img.Reusing(), wrote: tw.EventsAfter(0)}, nil
 }
 
 // World is the base world with the stories named, for twin.Config.From. It is told once in a test
