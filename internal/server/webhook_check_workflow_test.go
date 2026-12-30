@@ -207,7 +207,6 @@ func TestCheckWebhooks(t *testing.T) { //nolint:funlen // one head's checks, ste
 		all = append(all, got...)
 	}
 	checkCheckMembers(t, all, first)
-	checkWebhookReplay(t, h.f)
 
 	app.received()
 	out := deliver(t, h.f, "")
@@ -395,7 +394,6 @@ func TestCheckWebhooksWithheld(t *testing.T) {
 			t.Errorf("%s: %q\nwant %q", step.name, got, step.want)
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }
 
 // TestCheckWebhookFork: the checks API doesn't see a fork's pushes, so the

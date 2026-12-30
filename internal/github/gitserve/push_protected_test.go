@@ -25,16 +25,6 @@ const (
 	otherwise = "(pre-receive hook declined)"
 )
 
-// events is the twin's whole log.
-func (g *gitTwin) events() string {
-	g.t.Helper()
-	status, v := g.do(http.MethodGet, "/_twin/events", "", nil)
-	if status != http.StatusOK {
-		g.t.Fatalf("the log: %d", status)
-	}
-	return fmt.Sprint(v)
-}
-
 // protect puts a rule on a branch of acme/api as its owner.
 func (g *gitTwin) protect(branch, body string) {
 	g.t.Helper()
@@ -80,7 +70,7 @@ func (p pusher) commit(name string) string {
 // nothing appended and no ref moved.
 func (p pusher) refused(token string, want []string, args ...string) {
 	p.t.Helper()
-	before, log := refs(p.t, p.mirror("acme/api", token)), p.events()
+	before, log := refs(p.t, p.mirror("acme/api", token)), p.twin.Written()
 	out, err := gitWith(p.t, p.dir, p.env, append([]string{"push", p.remote("acme/api", token)}, args...)...)
 	if err == nil {
 		p.t.Fatalf("push %v was taken: %s", args, out)
@@ -98,7 +88,7 @@ func (p pusher) refused(token string, want []string, args ...string) {
 	if after := refs(p.t, p.mirror("acme/api", token)); !maps.Equal(after, before) {
 		p.t.Errorf("push %v moved refs: %v, were %v", args, after, before)
 	}
-	if p.events() != log {
+	if p.twin.Written() != log {
 		p.t.Errorf("push %v appended", args)
 	}
 }

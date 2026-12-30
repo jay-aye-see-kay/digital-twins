@@ -29,7 +29,7 @@ import (
 // as the server runs them.
 type fixture struct {
 	t  *testing.T
-	tw *twin.Twin
+	tw *twintest.Twin
 	h  *Handler
 }
 
@@ -69,7 +69,7 @@ func newSeeded(t *testing.T, limits *ratelimit.Limiter, seed []byte) *fixture {
 }
 
 // seeded is the twin and handler of newSeeded.
-func seeded(limits *ratelimit.Limiter, seed []byte) (*twin.Twin, *Handler, error) {
+func seeded(limits *ratelimit.Limiter, seed []byte) (*twintest.Twin, *Handler, error) {
 	// A step clock starting after the seed's last event (2025-04-15), so the
 	// whole base world is visible and events a test appends come later. It is
 	// the day the REST behaviour was observed, when both API versions exist.
@@ -114,7 +114,7 @@ func readBase(t *testing.T) *fixture {
 	}
 	was := shared.tw.Status()
 	t.Cleanup(func() {
-		if now := shared.tw.Status(); now.Seq != was.Seq || now.Pending != was.Pending || !now.Clock.Now.Equal(was.Clock.Now) {
+		if now := shared.tw.Status(); now.Seq != was.Seq || !now.Clock.Now.Equal(was.Clock.Now) {
 			t.Errorf("the shared base world changed while this test ran (sequence %d to %d, clock %s to %s): a test that writes takes newBase, not readBase",
 				was.Seq, now.Seq, was.Clock.Now.Format(time.RFC3339), now.Clock.Now.Format(time.RFC3339))
 		}
@@ -244,7 +244,7 @@ func str(t *testing.T, m map[string]any, key string) string {
 // (docs/consistency.md#repository-set-up).
 func (f *fixture) setUp() {
 	f.t.Helper()
-	if _, _, err := f.tw.SetClock(f.tw.ReadClock().Now.Add(orgdomain.SetupTime)); err != nil {
+	if _, err := f.tw.SetClock(f.tw.ReadClock().Now.Add(orgdomain.SetupTime)); err != nil {
 		f.t.Fatal(err)
 	}
 }

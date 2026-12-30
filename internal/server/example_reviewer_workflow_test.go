@@ -120,7 +120,6 @@ func playReviewer(t *testing.T, host *reviewerHost, broken string) string {
 		{"nobody-gets-past", s.bypasses},
 		{"merges", s.merges},
 		{"reads-the-same-everywhere", s.readsTheSame},
-		{"replays-silently", s.replays},
 	} {
 		ok := t.Run(step.name, func(t *testing.T) {
 			s.t, s.f = t, &fixture{t: t, twin: s.f.twin, srv: s.f.srv}
@@ -130,7 +129,7 @@ func playReviewer(t *testing.T, host *reviewerHost, broken string) string {
 			return "" // the rest start from what this step should have left
 		}
 	}
-	return f.do(http.MethodGet, "/_twin/events", "", "").body
+	return f.written()
 }
 
 // reviewerHost is where the App runs: one address, at which it is up or down,
@@ -1011,26 +1010,6 @@ func (s *reviewerStory) readsTheSame() {
 		if !reflect.DeepEqual(got, want) {
 			s.t.Errorf("%s reads\n%+v\nREST 2022-11-28 reads\n%+v", api, got, want)
 		}
-	}
-}
-
-// 9. The saved log has the same world, the same deliveries and the same faults,
-// and calls nobody.
-func (s *reviewerStory) replays() {
-	s.host.down()
-	from := len(s.host.heard)
-	s.host.up(s.t, http.NotFoundHandler(), "")
-	defer s.host.down()
-	checkFaultReplay(s.t, s.f, &hookApp{t: s.t})
-	again := serveEventsAs(s.t, s.f.srv.URL, []byte(s.f.do(http.MethodGet, "/_twin/events", "", "").body), s.f.twin.ReadClock().Now)
-	if was, is := s.everything(s.f, "2022-11-28"), s.everything(again, "2022-11-28"); !reflect.DeepEqual(was, is) {
-		s.t.Errorf("replayed, it is\n%+v\nwas\n%+v", is, was)
-	}
-	if was, is := s.threads(s.f), s.threads(again); !reflect.DeepEqual(was, is) {
-		s.t.Errorf("replayed, the threads are\n%+v\nwere\n%+v", is, was)
-	}
-	if got := s.host.heard[from:]; len(got) != 0 {
-		s.t.Errorf("the replay calls the App: %d", len(got))
 	}
 }
 

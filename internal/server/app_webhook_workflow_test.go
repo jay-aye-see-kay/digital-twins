@@ -82,7 +82,7 @@ func TestAppWebhookConfiguration(t *testing.T) {
 	}
 
 	installation := apps.Token(world.Reviewer, world.Org, apptest.Ask{}).Token // an event
-	log := f.do(http.MethodGet, "/_twin/events", "", "").body
+	log := f.written()
 	for name, bearer := range map[string]string{
 		"an installation token": installation,
 		"the App's owner":       world.Token(world.Owner),
@@ -102,8 +102,7 @@ func TestAppWebhookConfiguration(t *testing.T) {
 			t.Errorf("%s by another App: %d %s", method, r.status, r.body)
 		}
 	}
-	if now := f.do(http.MethodGet, "/_twin/events", "", "").body; now != log {
+	if now := f.written(); now != log {
 		t.Error("a refusal changed the log")
 	}
-	checkReplay(t, f, jwt, []string{hookConfig, "/app", "/repos/" + world.RepoLedger + "/installation"})
 }

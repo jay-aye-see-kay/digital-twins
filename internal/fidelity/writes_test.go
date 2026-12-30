@@ -100,9 +100,9 @@ func replayScenarioWith(name string, claims map[string][]eventlog.Type, wrap fun
 	if err != nil {
 		return nil, err
 	}
-	seed, left := plan.Without(name, claimed(sent(rec, claims, scope.NewMatcher(sf.ops))))
+	seed, _ := plan.Without(name, claimed(sent(rec, claims, scope.NewMatcher(sf.ops))))
 	world := World{
-		Seed: seed, Tokens: personas(rec), JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap, Feed: left,
+		Seed: seed, Tokens: personas(rec), JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap,
 		Implements: func(op string) bool { _, ok := claims[op]; return ok },
 	}
 	return Replay(context.Background(), rec, world, Area)

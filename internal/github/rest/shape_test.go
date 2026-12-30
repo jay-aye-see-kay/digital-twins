@@ -24,13 +24,11 @@ func TestConstantsNameTheirLimit(t *testing.T) {
 	t.Parallel()
 	for group, safe := range map[string][]string{"account": accountSafe(), "repository": repoSafe()} {
 		seen := map[string]bool{}
-		for _, d := range domains.All() {
-			for _, p := range d.Payloads() {
-				typ := string(p.EventType())
-				seen[typ] = true
-				if !slices.Contains(safe, typ) {
-					t.Errorf("event %q has no row in the table of events reviewed against the %s constants (constants.go, internal/eventlog/typetable): decide whether it changes one, and add its row", typ, group)
-				}
+		for _, p := range domains.Payloads() {
+			typ := string(p.EventType())
+			seen[typ] = true
+			if !slices.Contains(safe, typ) {
+				t.Errorf("event %q has no row in the table of events reviewed against the %s constants (constants.go, internal/eventlog/typetable): decide whether it changes one, and add its row", typ, group)
 			}
 		}
 		for _, typ := range safe {

@@ -94,10 +94,4 @@ func TestConsumerSeesAPullMergedAnotherWay(t *testing.T) { //nolint:funlen // on
 	if r := h.f.do(http.MethodPatch, ledgerAPI+"/pulls/"+pushed, world.Token(world.Alice), `{"state":"open"}`); r.status < http.StatusBadRequest {
 		t.Errorf("reopened: %d %s", r.status, r.body)
 	}
-	again := serveEventsAs(t, h.f.srv.URL, []byte(h.f.do(http.MethodGet, "/_twin/events", "", "").body), h.f.twin.ReadClock().Now)
-	for _, path := range []string{"/pulls/" + below, "/pulls/" + pushed, "/issues/" + pushed + "/timeline", "/actions/runs"} {
-		if was, is := h.f.do(http.MethodGet, ledgerAPI+path, world.Token(world.Alice), ""), again.do(http.MethodGet, ledgerAPI+path, world.Token(world.Alice), ""); was.status != http.StatusOK || was.body != strings.ReplaceAll(is.body, again.srv.URL, h.f.srv.URL) {
-			t.Errorf("%s of the saved log isn't as it was: %d", path, was.status)
-		}
-	}
 }

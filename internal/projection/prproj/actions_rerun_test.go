@@ -13,8 +13,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -104,7 +102,7 @@ func TestNewestRunInQueue(t *testing.T) {
 	w, r := queueWorld()
 	r.By("alice").Ruleset("queue", queueRuleset(gitmodel.Squash, 2))
 	r.Queue("main").Enqueue(1)
-	entry := domainQueue(t, w)[0]
+	entry := queueOf(t, w)[0]
 	ci := w.Repo(queueRepo).By("bob").Workflow(ciFile, "CI").PlansJobs(prdomain.PlannedJob{Key: "ci"}).On(prdomain.QueueBranch("main", 1, entry.Group.Parent))
 	want := map[int]string{}
 	then := func(state string) { want[len(mustEvents(t, w))] = "#1 on main " + state }
@@ -176,7 +174,7 @@ func TestTokenCheckInQueue(t *testing.T) {
 	w, r := queueWorld()
 	r.By("alice").Ruleset("queue", queueRuleset(gitmodel.Squash, 2))
 	r.Queue("main").Enqueue(1)
-	group := domainQueue(t, w)[0].Group
+	group := queueOf(t, w)[0].Group
 	ci := w.Repo(queueRepo).By("bob").Workflow(ciFile, "CI").PlansJobs(reporting()).On(prdomain.QueueBranch("main", 1, group.Parent))
 	want := map[int]string{}
 	then := func(state string) { want[len(mustEvents(t, w))] = "#1 on main " + state }
@@ -215,7 +213,7 @@ func TestRerunInQueue(t *testing.T) {
 	r.By("alice").Ruleset("queue", queueRuleset(gitmodel.Squash, 2))
 	r.Queue("main").Enqueue(1)
 	group := w.Repo(queueRepo).By("bob")
-	entry := domainQueue(t, w)[0]
+	entry := queueOf(t, w)[0]
 	run := group.Workflow(ciFile, "CI").Plans("ci").On(prdomain.QueueBranch("main", 1, entry.Group.Parent)).RunTitled(entry.Group.Commit, "merge_group", "Merge #1")
 	run.Job("ci").Succeeds()
 	want := map[int]string{len(mustEvents(t, w)): "#1 on main MERGEABLE"}
@@ -341,67 +339,8 @@ func TestRerunRead(t *testing.T) { //nolint:gocognit,funlen // one run, read thr
 	}
 }
 
-// TestRerunsAgree plays random runs, with random reports, cancels and re-runs, and has the
-// projection, the webhooks' rules and the domain read the same after every event: the run's
-// state, and the jobs of its latest attempt.
-func TestRerunsAgree(t *testing.T) {
-	t.Parallel()
-	for seed := range uint64(12) {
-		w := gateStory()
-		api, r := w.Repo("acme/api"), rng.New(seed)
-		jobs := []prdomain.PlannedJob{
-			{Key: "a"}, {Key: "b", ContinueOnError: r.IntN(2) == 0},
-			{Key: "m", Name: "m 1", MatrixName: "m", Needs: []string{"a"}}, {Key: "m", Name: "m 2", MatrixName: "m", Needs: []string{"a"}},
-			{Key: "c", Needs: []string{"m"}, When: []prdomain.JobWhen{"", prdomain.WhenAlways, prdomain.WhenFailure}[r.IntN(3)]}, {Key: "d", Needs: []string{"b"}},
-			{Key: "e", Needs: []string{"m", "b"}, If: []string{"!failure() && !cancelled()", "always() && needs.m.result != 'success'", "cancelled()"}[r.IntN(3)]},
-		}
-		// An older run whose job passed, which a gate must not take for the newest's.
-		api.By("alice").RequireChecks("main", false, prdomain.RequiredCheck{Context: "d"})
-		api.Workflow(ciFile, "CI").By("bob").Plans("d").Run(api.RefSHA("feature"), "push").Job("d").Succeeds()
-		run := api.Workflow(ciFile, "CI").By("bob").PlansJobs(jobs...).Run(api.RefSHA("feature"), "push")
-		for range 30 {
-			info := randomStep(t, w, run, jobs, r)
-			if info.Attempt > 5 {
-				break
-			}
-		}
-		events := mustEvents(t, w)
-		tw := newTwin(t)
-		reads := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
-		tw.replay(events, func(_ int, ev eventlog.Event) {
-			info, ok := tw.pr.CheckSuites("acme/api")[run.SuiteID()]
-			if !ok {
-				return
-			}
-			repo := repoID(t, tw, "acme/api")
-			suite := mustSuite(t, reads, "bob", repo, run.SuiteID())
-			status, conclusion := info.Plan.State(info.Jobs, info.Stop, info.Waits)
-			state, err := reads.WorkflowRunState(t.Context(), run.SuiteID())
-			if err != nil || suite.Status != status || suite.Conclusion != conclusion || state.Status != status || suite.WorkflowRun.RunAttempt != info.Attempt {
-				t.Errorf("seed %d, event %d (%s): the domain has attempt %d %s %q, the API %d %s %q, webhooks %s (%v)", seed, ev.Seq, ev.Type(),
-					info.Attempt, status, conclusion, suite.WorkflowRun.RunAttempt, suite.Status, suite.Conclusion, state.Status, err)
-			}
-			list, err := reads.WorkflowRunJobs(t.Context(), "bob", repo, run.ID(), prproj.JobFilter{}, projection.PageArgs{Size: 100})
-			if err != nil {
-				t.Fatal(err)
-			}
-			started := false
-			for _, j := range list.Items {
-				started = started || j.Runner != nil && !j.Copied && j.Attempt == info.Attempt
-			}
-			if len(list.Items) != len(info.Jobs) || started != state.Started {
-				t.Errorf("seed %d, event %d (%s): the API lists %d jobs, the domain has %d; started is %v", seed, ev.Seq, ev.Type(), len(list.Items), len(info.Jobs), state.Started)
-			}
-		})
-		if seed < 3 {
-			prtest.CheckDomainAgreement(t, events, []string{"acme/api"})
-		}
-	}
-}
-
 // TestConditionsKept: a plan's if: and a job's outputs are kept as told, a copied job has its
-// job's, and the projection has the state the domain does when jobs of a matrix are run again
-// and skipped beside one that is copied.
+// job's.
 func TestConditionsKept(t *testing.T) {
 	t.Parallel()
 	w := gateStory()
@@ -424,16 +363,7 @@ func TestConditionsKept(t *testing.T) {
 	events := mustEvents(t, w)
 	tw := newTwin(t)
 	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
-	tw.replay(events, func(_ int, ev eventlog.Event) {
-		info, ok := tw.pr.CheckSuites("acme/api")[run.SuiteID()]
-		if !ok {
-			return
-		}
-		suite := mustSuite(t, r, "bob", repoID(t, tw, "acme/api"), run.SuiteID())
-		if status, conclusion := info.Plan.State(info.Jobs, info.Stop, info.Waits); suite.Status != status || suite.Conclusion != conclusion {
-			t.Errorf("event %d (%s): %s %q, and the domain has %s %q", ev.Seq, ev.Type(), suite.Status, suite.Conclusion, status, conclusion)
-		}
-	})
+	tw.replay(events, nil)
 	want := []string{"a {}", `b {"x":"","y":"1"}`, "m 1 -", "m 2 -", "m 3 -", "a {}", `b {"x":"","y":"1"}`, "m 3 -", "m 1 -", "m 2 -"}
 	if got := tw.strings(`SELECT name || ' ' || COALESCE(outputs, '-') FROM check_runs WHERE job IS NOT NULL ORDER BY id`); !slices.Equal(got, want) {
 		t.Errorf("outputs %q, want %q", got, want)
@@ -444,44 +374,4 @@ func TestConditionsKept(t *testing.T) {
 	if suite := mustSuite(t, r, "bob", repoID(t, tw, "acme/api"), run.SuiteID()); suite.Conclusion != prdomain.ConclusionSuccess {
 		t.Errorf("the second attempt is %s %q", suite.Status, suite.Conclusion)
 	}
-}
-
-// randomStep has something happen to the run: a job starts or ends, somebody cancels it, or
-// runs it again.
-func randomStep(t *testing.T, w *story.World, run *story.WorkflowRunRef, jobs []prdomain.PlannedJob, r *rng.Source) prdomain.CheckSuiteInfo {
-	t.Helper()
-	tw := newTwin(t)
-	tw.replay(mustEvents(t, w), nil)
-	info := tw.pr.CheckSuites("acme/api")[run.SuiteID()]
-	status, conclusion := info.Plan.State(info.Jobs, info.Stop, info.Waits)
-	if status == prdomain.CheckCompleted {
-		if conclusion != prdomain.ConclusionSuccess && r.IntN(2) == 0 {
-			run.RerunFailed("alice")
-		} else {
-			run.Rerun("bob")
-		}
-		return info
-	}
-	if info.Stop == prdomain.StopNone && r.IntN(12) == 0 {
-		run.ForceCancel("alice")
-		return info
-	}
-	at := r.IntN(len(jobs))
-	for i := range jobs {
-		place := (at + i) % len(jobs)
-		if j, ok := info.Jobs[place+1]; !ok || j.Status == prdomain.CheckCompleted {
-			continue
-		}
-		job := run.Job(jobs[place].Name)
-		if jobs[place].Name == "" {
-			job = run.Job(jobs[place].Key)
-		}
-		up := prdomain.CheckRunUpdated{Repo: "acme/api", Run: job.ID(), Conclusion: []prdomain.CheckConclusion{prdomain.ConclusionSuccess, prdomain.ConclusionSuccess, prdomain.ConclusionFailure}[r.IntN(3)]}
-		if info.Jobs[place+1].Status == prdomain.CheckQueued {
-			up.Status, up.Conclusion, up.Runner = prdomain.CheckInProgress, "", &prdomain.JobRunner{ID: 1, Name: "r", GroupName: "g"}
-		}
-		w.Do(orgdomain.ActionsBot, up)
-		return info
-	}
-	return info
 }

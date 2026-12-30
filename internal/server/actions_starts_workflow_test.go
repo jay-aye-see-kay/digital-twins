@@ -1,15 +1,12 @@
 package server
 
 import (
-	"bytes"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,16 +14,9 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
-	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -188,20 +178,6 @@ func TestRunnerRunsAPushedWorkflow(t *testing.T) { //nolint:funlen,gocognit // o
 	}
 	if !d.Settled {
 		t.Error("deliveries are left")
-	}
-
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	clk, err = clock.NewStep(clk.Now(), time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	again, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1), Blobs: blobs}, []byte(saved))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var same strings.Builder
-	if err := errors.Join(again.Save(&same), again.Close()); err != nil || same.String() != saved {
-		t.Errorf("the saved log loads as another (%v)", err)
 	}
 }
 
@@ -457,48 +433,5 @@ func TestPushedPermissionsReachTheToken(t *testing.T) {
 	readerDecode(t, j.f.do(http.MethodGet, "/_twin/actions", "", ""), http.StatusOK, &is)
 	if now := len(runs()); now != before || len(is.NotStarted) != 0 {
 		t.Errorf("%d runs, and were %d; missing %v", now, before, is.NotStarted)
-	}
-}
-
-// TestRepairOfALogWithWorkflowFiles: a log that v0.0.8 saved of a repository with a workflow
-// file, where no push started a run, has runs put in as it loads, which moves the IDs of what
-// comes after. The release notes' jq gives the log as it was.
-func TestRepairOfALogWithWorkflowFiles(t *testing.T) {
-	t.Parallel()
-	jq, err := exec.LookPath("jq")
-	if err != nil {
-		t.Skip("jq isn't installed, and the release notes' repair needs it")
-	}
-	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	w := story.New(start)
-	w.User("alice")
-	w.User("bob")
-	w.Do("alice", orgdomain.RepoCreated{Owner: "alice", Name: "site", Visibility: orgdomain.Public, AutoInit: true, NoWorkflowRuns: true})
-	w.Wait(orgdomain.SetupTime)
-	site := w.Repo("alice/site").By("alice")
-	site.Branch("main").Push(story.Commit("Add CI").File(".github/workflows/ci.yml", "on: push\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n"))
-	site.OpenIssue("bob", "It is down")
-	site.Issue(1).By("alice").Comment("Still").Pin()
-	site.Issue(1).By("alice").React(prdomain.Heart)
-	want, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	saved := strings.ReplaceAll(string(want), `,"no_workflow_runs":true`, "")
-	load := func(log []byte) error {
-		_, err := eventlog.Load(bytes.NewReader(log), nil, domains.All)
-		return err //nolint:wrapcheck // for the test to see
-	}
-	if err := load([]byte(saved)); saved == string(want) || err == nil {
-		t.Errorf("the log as v0.0.8 saved it: %v", err)
-	}
-	cmd := exec.CommandContext(t.Context(), jq, "-nc", publishedRepair(t)) //nolint:gosec // the command under test
-	cmd.Stdin = strings.NewReader(saved)
-	repaired, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("jq: %v", err)
-	}
-	if err := load(repaired); err != nil || string(repaired) != string(want) {
-		t.Errorf("%v\n%s\nwant\n%s", err, repaired, want)
 	}
 }

@@ -310,7 +310,7 @@ func TestInvitationCancelAndDecline(t *testing.T) {
 func TestInvitationExpiry(t *testing.T) {
 	f := newBase(t)
 	id := f.inviteErin("acme/ops", "")
-	if _, _, err := f.tw.AdvanceClock(orgdomain.InvitationLifetime); err != nil {
+	if _, err := f.tw.AdvanceClock(orgdomain.InvitationLifetime); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.get("erin", "/user/repository_invitations").list(t); len(got) != 1 || got[0]["expired"] != true {
@@ -363,7 +363,7 @@ func TestRepoInvitationLimit(t *testing.T) {
 	wantStatus(t, f.send(http.MethodPut, world.Owner, "/repos/acme/ops/collaborators/dana", ""), http.StatusNoContent, "")
 	f.inviteErin("acme/api", "")
 	// A day on, the first no longer counts.
-	if _, _, err := f.tw.AdvanceClock(24 * time.Hour); err != nil {
+	if _, err := f.tw.AdvanceClock(24 * time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	f.inviteErin("acme/ops", "")

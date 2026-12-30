@@ -146,7 +146,7 @@ func (c setUp) second(n int) string {
 
 func (c setUp) move(n int) {
 	c.t.Helper()
-	if _, _, err := c.f.twin.SetClock(c.at.Add(time.Duration(n) * time.Second)); err != nil {
+	if _, err := c.f.twin.SetClock(c.at.Add(time.Duration(n) * time.Second)); err != nil {
 		c.t.Fatal(err)
 	}
 }

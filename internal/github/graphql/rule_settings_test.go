@@ -1,25 +1,13 @@
 package graphql
 
 import (
-	"bytes"
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
-	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
 // Card 176's reads: every setting of a rule, who its lists name, the rules it
@@ -184,44 +172,21 @@ func TestRuleAllowanceOfAHiddenTeam(t *testing.T) {
 }
 
 // TestRuleSettingsNoRuleHasYet reads a rule with everything the domain still
-// refuses (card 179), told to a projection alone: its settings and
+// refuses (card 179): its settings and
 // lists are shown the day the domain takes them.
 func TestRuleSettingsNoRuleHasYet(t *testing.T) {
 	t.Parallel()
 	base := newBase(t)
-	log, err := eventlog.Load(bytes.NewReader(world.BaseJSONL()), nil, domains.All)
-	if err != nil {
-		t.Fatal(err)
-	}
-	events := log.Events()
-	at := events[len(events)-1].At.Add(time.Hour)
 	who := prdomain.ActorList{Users: []string{"bob"}, Teams: []string{"platform"}, Apps: []string{"acme-ci"}}
-	events = append(events, eventlog.Event{Seq: int64(len(events) + 1), At: at, Actor: "owen", Payload: prdomain.BranchProtectionRuleEdited{
+	if _, _, err := base.tw.Do(eventlog.Draft{Actor: "owen", Payload: prdomain.BranchProtectionRuleEdited{
 		Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{
 			Reviews: &prdomain.ReviewRule{Approvals: 1, CodeOwners: true, LastPush: true, Dismissers: &who},
 			Pushers: &who, BlockCreations: true,
 		},
-	}})
-	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New())
-	if err != nil {
+	}}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := p.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	p.Bind(func() (time.Time, error) { return at, nil })
-	if err := p.Rebuild(events); err != nil {
-		t.Fatal(err)
-	}
-	reader := orgproj.NewReader(p)
-	clk := base.tw.Clock()
-	h, err := New(auth.New(reader, clk), budget.New(reader, ratelimit.New(ratelimit.Raised(1<<30)...).On(clk), clk), reader, prproj.NewReader(p, reader), base.tw.Writer())
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := &fixture{t: t, tw: base.tw, h: h}
+	f := base
 	rule, update := f.whole("owen")
 	if got, want := on(rule), "blocksCreations requireLastPushApproval requiresCodeOwnerReviews restrictsPushes restrictsReviewDismissals"; got != want {
 		t.Errorf("the rule has %s on, want %s", got, want)

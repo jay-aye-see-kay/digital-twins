@@ -475,29 +475,23 @@ func TestAppMarkerLifecycle(t *testing.T) {
 			if again := app.run(markerTag+" again", func(m marked) []marked { return []marked{human, bob, m} }); again.NodeID == last.NodeID {
 				t.Errorf("a new marker has the deleted one's ID %s", again.NodeID)
 			}
-			checkMarkerReplay(t, f, app.tokens)
+			checkMarkerTokens(t, f, app.tokens)
 		})
 	}
 }
 
-// checkMarkerReplay revokes the tokens that wrote, and replays the log.
-func checkMarkerReplay(t *testing.T, f *fixture, tokens []string) {
+// checkMarkerTokens revokes the tokens that wrote, which no write says.
+func checkMarkerTokens(t *testing.T, f *fixture, tokens []string) {
 	t.Helper()
 	for _, tok := range tokens {
 		if r := f.do(http.MethodDelete, "/installation/token", tok, ""); r.status != http.StatusNoContent {
 			t.Fatalf("revoke: %d %s", r.status, r.body)
 		}
 	}
-	for line := range strings.Lines(f.do(http.MethodGet, "/_twin/events", "", "").body) {
+	for line := range strings.Lines(f.written()) {
 		if strings.Contains(line, `"type":"issue_comment_`) && strings.Contains(line, "ghs_") {
 			t.Errorf("a comment's event holds a token: %s", line)
 		}
-	}
-	owner := world.Token(world.Owner)
-	was := readEverywhere(t, f, owner)
-	again := checkReplay(t, f, owner, []string{shopConversation, shopPull, "/repos/acme/shop/issues/1/timeline"})
-	if got := readEverywhere(t, again, owner); !reflect.DeepEqual(got, was) {
-		t.Errorf("the replay reads %+v\nwant %+v", got, was)
 	}
 }
 

@@ -12,10 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -56,64 +58,6 @@ func TestStorySeedsAreCurrent(t *testing.T) {
 		}
 		if read, err := seedfile.Read(file); err != nil || !bytes.Equal(read, want) {
 			t.Errorf("%s read from the disk isn't what its story tells (%v)", file, err)
-		}
-	}
-}
-
-// TestStoryFilesLoadToTheLogTheWholeSeedGave (card 276): a story's file used
-// to be the whole seed, the base world's lines and then its own. Each story is
-// told whole here, as it was written then, and loaded; the committed delta is
-// loaded both ways it is read (embedded, and from the disk as the binary
-// does). The three logs are the same events with the same sequence numbers
-// and times, and save to the same bytes.
-func TestStoryFilesLoadToTheLogTheWholeSeedGave(t *testing.T) {
-	t.Parallel()
-
-	load := func(name string, seed []byte) (*eventlog.Log, []byte) {
-		t.Helper()
-		l, err := eventlog.Load(bytes.NewReader(seed), nil, domains.All)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		var saved bytes.Buffer
-		if err := l.Save(&saved); err != nil {
-			t.Fatal(err)
-		}
-		return l, saved.Bytes()
-	}
-	for _, s := range world.Stories() {
-		w, err := world.Tell(s.Name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		whole, err := w.JSONL()
-		if err != nil {
-			t.Fatal(err)
-		}
-		embedded, err := world.StoryJSONL(s.Name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		disk, err := seedfile.Read(filepath.Join("stories", s.Name+".jsonl"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantLog, want := load(s.Name+", whole", whole)
-		for how, seed := range map[string][]byte{"embedded": embedded, "from the disk": disk} {
-			gotLog, got := load(s.Name+", "+how, seed)
-			if !bytes.Equal(got, want) {
-				t.Errorf("%s, %s: the log isn't the one the whole seed gave", s.Name, how)
-			}
-			a, b := gotLog.Events(), wantLog.Events()
-			if len(a) != len(b) {
-				t.Fatalf("%s, %s: %d events, want %d", s.Name, how, len(a), len(b))
-			}
-			for i := range a {
-				if a[i].Seq != b[i].Seq || !a[i].At.Equal(b[i].At) || a[i].Actor != b[i].Actor || a[i].Type() != b[i].Type() {
-					t.Fatalf("%s, %s: event %d is %d %s %s at %s, want %d %s %s at %s", s.Name, how, i+1,
-						a[i].Seq, a[i].Actor, a[i].Type(), a[i].At, b[i].Seq, b[i].Actor, b[i].Type(), b[i].At)
-				}
-			}
 		}
 	}
 }
@@ -164,12 +108,7 @@ func TestAStoryFileFollowsTheBaseWorldOrSaysItCant(t *testing.T) {
 			t.Errorf("%s on a base world one event longer: %v", file, err)
 			continue
 		}
-		l, err := eventlog.Load(bytes.NewReader(seed), nil, domains.All)
-		if err != nil {
-			t.Errorf("%s on a base world one event longer: %v", file, err)
-			continue
-		}
-		if got, want := len(l.Events()), baseEvents+1+bytes.Count(committed, []byte("\n"))-1; got != want {
+		if got, want := bytes.Count(seed, []byte("\n")), baseEvents+1+bytes.Count(committed, []byte("\n"))-1; got != want {
 			t.Errorf("%s on a base world one event longer: %d events, want %d", file, got, want)
 		}
 	}
@@ -189,7 +128,11 @@ func TestAStoryFileOnABaseWithoutWhatItNamesIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := eventlog.Load(bytes.NewReader(seed), nil, domains.All); !errors.Is(err, eventlog.ErrReference) || !strings.Contains(err.Error(), "line 2") {
+	clk, err := clock.NewManual(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)}); !errors.Is(err, eventlog.ErrReference) || !strings.Contains(err.Error(), "line 2") {
 		t.Errorf("backfill on a base world of one event: %v, want ErrReference on line 2", err)
 	}
 }

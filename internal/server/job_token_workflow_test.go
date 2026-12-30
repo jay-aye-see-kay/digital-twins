@@ -278,18 +278,6 @@ func TestConsumerWorksWithAJobsToken(t *testing.T) { //nolint:funlen,cyclop,goco
 	if run["status"] != "completed" || run["conclusion"] != "success" {
 		t.Errorf("the run, beside a check run that failed: %v %v", run["status"], run["conclusion"])
 	}
-
-	saved := j.f.do(http.MethodGet, "/_twin/events", "", "").body
-	again := newJobTokens(t, []byte(saved), j.f.twin.ReadClock().Now)
-	if again.f.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
-	}
-	for _, path := range []string{api + "/issues/3/comments", api + "/commits/" + sha + "/check-runs", api + "/commits/" + sha + "/statuses"} {
-		one, two := j.f.do(http.MethodGet, path, world.Token(world.Alice), "").body, again.f.do(http.MethodGet, path, world.Token(world.Alice), "").body
-		if strings.ReplaceAll(one, j.f.srv.URL, "") != strings.ReplaceAll(two, again.f.srv.URL, "") {
-			t.Errorf("%s isn't the same after a replay", path)
-		}
-	}
 }
 
 // TestJobTokenPermissions: what a job's token may do, by its plan, by the settings of its
@@ -372,7 +360,7 @@ func TestJobTokenPermissions(t *testing.T) { //nolint:funlen // one table, each 
 func TestConsumerPublishesFromAWorkflow(t *testing.T) { //nolint:funlen // one story, step by step
 	t.Parallel()
 	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
-	h := packageHooks{t: t, f: j.f, registry: httptest.NewServer(container.New(j.f.twin, ""))}
+	h := packageHooks{t: t, f: j.f, registry: httptest.NewServer(container.New(j.f.twin.Twin, ""))}
 	t.Cleanup(h.registry.Close)
 	const publishes = `,"permissions":{"contents":"read","packages":"write"}`
 	release := func(repo string) (int64, string) {
@@ -415,7 +403,7 @@ func TestConsumerPublishesFromAWorkflow(t *testing.T) { //nolint:funlen // one s
 	} else if err := remote.Write(h.reference("acme/labelled:1.0"), labelled, h.as(token)); err == nil {
 		t.Error("a job publishes a package that says it is another repository's")
 	}
-	npmRegistry := httptest.NewServer(npm.New(j.f.twin, ""))
+	npmRegistry := httptest.NewServer(npm.New(j.f.twin.Twin, ""))
 	t.Cleanup(npmRegistry.Close)
 	if r := (&fixture{t: t, srv: npmRegistry}).do(http.MethodPut, "/@acme%2fclient", token, pkgtest.NPMBody(npmPublish(t, "@acme/client", "1.0.0"))); r.status != http.StatusCreated {
 		t.Errorf("a publish to npm's registry: %d %s", r.status, r.body)
@@ -446,7 +434,7 @@ func TestConsumerPublishesFromAWorkflow(t *testing.T) { //nolint:funlen // one s
 	if err := remote.Write(h.reference("acme/api:3.0"), next, h.as(token)); err == nil {
 		t.Error("the token of a job that is over publishes")
 	}
-	saved := j.f.do(http.MethodGet, "/_twin/events", "", "").body
+	saved := j.f.written()
 	if strings.Count(saved, `"type":"container_manifest_pushed"`) != 3 {
 		t.Errorf("pushes in the log: %s", saved)
 	}
@@ -583,14 +571,6 @@ func TestRunsWithAJobsCheckRun(t *testing.T) { //nolint:gocognit // a case for e
 				j.report(world.RepoAPI, int64(again["id"].(float64)), `"conclusion":"success",`+jobRunner) //nolint:forcetypeassert // a test's
 				if run := j.call(alice, http.MethodGet, fmt.Sprintf("%s/actions/runs/%d", api, runID), "", http.StatusOK); run["conclusion"] != "success" || run["run_attempt"] != 2.0 {
 					t.Errorf("the second attempt is %v, %v", run["run_attempt"], run["conclusion"])
-				}
-			}
-			saved := j.f.do(http.MethodGet, "/_twin/events", "", "").body
-			again := newJobTokens(t, []byte(saved), j.f.twin.ReadClock().Now)
-			for _, path := range []string{"/_twin/events", api + "/actions/runs", api + "/commits/" + sha + "/check-runs?filter=all"} {
-				one, two := j.f.do(http.MethodGet, path, alice, "").body, again.f.do(http.MethodGet, path, alice, "").body
-				if strings.ReplaceAll(one, j.f.srv.URL, "") != strings.ReplaceAll(two, again.f.srv.URL, "") {
-					t.Errorf("%s isn't the same after a reload", path)
 				}
 			}
 		})

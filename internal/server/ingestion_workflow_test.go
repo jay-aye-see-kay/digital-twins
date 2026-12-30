@@ -274,7 +274,7 @@ func newIngestStoryClient(t *testing.T, token, story string) ingestClient {
 			t.Error(err)
 		}
 	})
-	h, err := New(tw)
+	h, err := New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}

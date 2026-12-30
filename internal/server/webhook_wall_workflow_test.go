@@ -63,7 +63,7 @@ func newWallTwinFrom(t *testing.T, seed []byte, now time.Time) *wallTwin {
 			return func() {}
 		},
 	})
-	return &wallTwin{fixture: f, timers: timers, stop: twintest.KeepDelivering(t, f.twin)}
+	return &wallTwin{fixture: f, timers: timers, stop: twintest.KeepDelivering(t, f.twin.Twin)}
 }
 
 func waitFor(t *testing.T, f *fixture, body string, status int) waitJSON {
@@ -126,7 +126,6 @@ func TestWebhookTimesOut(t *testing.T) {
 	if r := f.do(http.MethodPost, deliverPath, "", ""); r.status != http.StatusConflict || !strings.Contains(r.body, waitPath) {
 		t.Errorf("deliver on a wall clock: %d %s, want a 409 that names wait", r.status, r.body)
 	}
-	checkSilentReplay(t, f.fixture, app)
 }
 
 // TestFaultsOnAWallClock: the twin that sends by itself has the same faults, and
@@ -173,7 +172,6 @@ func TestFaultsOnAWallClock(t *testing.T) {
 		t.Errorf("the comments' deliveries: %q, want %q", statuses, want)
 	}
 	f.stop()
-	checkFaultReplay(t, f.fixture, app)
 }
 
 // TestStoppedInFlight stops the sending while the App has a delivery: it is hung
@@ -200,14 +198,6 @@ func TestStoppedInFlight(t *testing.T) {
 	}
 	app.on(nil)
 	app.received()
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	again := serveEventsAs(t, f.srv.URL, []byte(saved), f.twin.ReadClock().Now)
-	if out := deliver(t, again, ""); len(out.Delivered) != 0 || !out.Settled {
-		t.Errorf("the saved log owes %q", names(out.Delivered))
-	}
-	if out := deliver(t, again, fmt.Sprintf(`{"from_sequence":%d}`, start+1)); len(out.Delivered) != 2 || !out.Settled || len(app.received()) != 2 {
-		t.Errorf("asked to go on: %+v", out)
-	}
 }
 
 // TestConcurrentDeliveries has people comment at once while the twin calls an

@@ -31,6 +31,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -127,19 +128,9 @@ func (m *mounts) RoundTrip(r *http.Request) (*http.Response, error) {
 	return res, err //nolint:wrapcheck // a test's own
 }
 
-// saved is the log.
-func saved(t *testing.T, tw *twin.Twin) []byte {
-	t.Helper()
-	var log bytes.Buffer
-	if err := tw.Save(&log); err != nil {
-		t.Fatal(err)
-	}
-	return log.Bytes()
-}
-
 // A real client pushes an index and an image, uploading in parallel, to a name
 // that isn't there, as a member who may make it. What it pulls is what it pushed,
-// and so it is from a twin that loads the log, with a copy of the blobs.
+// and so it is from a twin that goes on from its image, with a copy of the blobs.
 func TestGoContainerRegistryPushes(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)
@@ -187,10 +178,13 @@ func TestGoContainerRegistryPushes(t *testing.T) {
 	}
 }
 
-// reloaded is another twin with the same log and a copy of the blobs.
+// reloaded is another twin that goes on from its image, with a copy of the blobs.
 func reloaded(t *testing.T, f *registryOf) *registryOf {
 	t.Helper()
-	log := saved(t, f.twin)
+	img, err := f.twin.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
 	if err := os.CopyFS(dir, os.DirFS(f.dir)); err != nil {
 		t.Fatal(err)
@@ -203,20 +197,17 @@ func reloaded(t *testing.T, f *registryOf) *registryOf {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(log), Blobs: store})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: img, Blobs: store})
 	if err != nil {
 		t.Fatal(err)
 	}
-	again := &registryOf{t: t, twin: tw, blobs: store, dir: dir, srv: httptest.NewServer(container.New(tw, ""))}
+	again := &registryOf{t: t, twin: tw, blobs: store, dir: dir, srv: httptest.NewServer(container.New(tw.Twin, ""))}
 	t.Cleanup(func() {
 		again.srv.Close()
 		if err := errors.Join(tw.Close(), store.Close()); err != nil {
 			t.Error(err)
 		}
 	})
-	if !bytes.Equal(saved(t, tw), log) {
-		t.Error("the log isn't the same once loaded")
-	}
 	return again
 }
 

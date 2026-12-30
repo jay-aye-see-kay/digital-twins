@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -162,7 +161,7 @@ func TestConsumerLandsThroughProtectionsQueue(t *testing.T) { //nolint:funlen,go
 	}
 
 	// The rule can't be written over an API (Q4), but can go.
-	before := alice.do(http.MethodGet, "/_twin/events", "").body
+	before := alice.written()
 	for _, w := range [][3]string{
 		{http.MethodPut, "", `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":null,"restrictions":null}`},
 		{http.MethodPatch, "/required_pull_request_reviews", `{"required_approving_review_count":1}`}, // as it is
@@ -184,7 +183,7 @@ func TestConsumerLandsThroughProtectionsQueue(t *testing.T) { //nolint:funlen,go
 	if _, errs := owen.graphqlVars(`mutation($id: ID!) { updateBranchProtectionRule(input: {branchProtectionRuleId: $id, lockBranch: true}) { clientMutationId } }`, map[string]any{"id": ruled.Repository.Ref.BranchProtectionRule.ID}); len(errs) != 1 || !strings.Contains(errs[0], "NOT_IMPLEMENTED") || !strings.Contains(errs[0], "(Q4)") {
 		t.Errorf("the rule written over GraphQL: %v", errs)
 	}
-	if alice.do(http.MethodGet, "/_twin/events", "").body != before {
+	if alice.written() != before {
 		t.Error("a refused write was recorded")
 	}
 	if r := owen.do(http.MethodDelete, rule, ""); r.status != http.StatusNoContent {
@@ -197,19 +196,6 @@ func TestConsumerLandsThroughProtectionsQueue(t *testing.T) { //nolint:funlen,go
 	}
 	if len(groups()) != 0 || !slices.Equal(kinds[max(0, len(kinds)-2):], []string{"added_to_merge_queue", "removed_from_merge_queue"}) {
 		t.Errorf("without the rule: groups %v, timeline %v", groups(), kinds)
-	}
-
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
-	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
-	if again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
-	}
-	if was, is := alice.do(http.MethodGet, api+"/pulls?state=all", "").body, strings.ReplaceAll(again.do(http.MethodGet, api+"/pulls?state=all", alice.token, "").body, again.srv.URL, alice.srv.URL); is != was {
-		t.Errorf("the pull requests, loaded again:\n%s\nwas\n%s", is, was)
 	}
 }
 

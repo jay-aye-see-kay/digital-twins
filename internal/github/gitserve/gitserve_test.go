@@ -42,6 +42,7 @@ type gitTwin struct {
 	t      *testing.T
 	srv    *httptest.Server
 	gitDir string
+	twin   *twintest.Twin
 }
 
 // newGitTwin serves the base world, with git, on a manual clock.
@@ -77,7 +78,7 @@ func serveConfig(t *testing.T, cfg twin.Config, gitDir string, withGit bool) *gi
 	if withGit {
 		opts = append(opts, server.WithGitDir(gitDir))
 	}
-	h, err := server.New(tw, opts...)
+	h, err := server.New(tw.Twin, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}

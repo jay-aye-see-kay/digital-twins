@@ -88,7 +88,7 @@ func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 	named := map[string]bool{}     // the workflow files that have run
 	numbers := map[string]int{}    // the last number of each repository: plain issues and pull requests share it
 	milestones := map[string]int{} // the last milestone number of each repository
-	for line := range strings.SplitSeq(e.control("GET", "/_twin/events", "").raw, "\n") {
+	for line := range strings.SplitSeq(e.tw.Written(), "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}

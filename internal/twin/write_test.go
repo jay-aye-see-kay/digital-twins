@@ -5,19 +5,18 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 )
 
-// TestWriterAppends: a write handler's append is the one append function:
+// TestWriterAppends: a write handler's append is the one way in:
 // stamped with the clock's now (a step clock then steps), applied before it
 // returns, and refused by the domain like a seeded event, appending nothing
 // and leaving the clock. A request that writes has an incomplete read trace.
 func TestWriterAppends(t *testing.T) {
-	tw := newTwin(t, clock.Step, nil)
+	tw := newTwin(t)
 	now := tw.ReadClock().Now
 	tr := readtrace.New()
 	var ev eventlog.Event
@@ -38,9 +37,6 @@ func TestWriterAppends(t *testing.T) {
 	if tr.Why() == "" {
 		t.Error("a request that wrote has a complete read trace")
 	}
-	if got := tw.EventsAfter(ev.Seq - 1); len(got) != 1 || got[0].Seq != ev.Seq {
-		t.Errorf("EventsAfter: %v", got)
-	}
 	if err := tw.Exclusive(func() error {
 		if _, err := tw.Reader().Repo(t.Context(), "alice", "acme/web"); err != nil {
 			return fmt.Errorf("read: %w", err)
@@ -50,7 +46,7 @@ func TestWriterAppends(t *testing.T) {
 		t.Errorf("the projection hasn't applied the write: %v", err)
 	}
 
-	seq, at := tw.Status().Seq, tw.ReadClock().Now
+	seq, at := statusOf(t, tw).Seq, tw.ReadClock().Now
 	err = tw.Exclusive(func() error {
 		_, err := tw.Writer().Append(orgproj.Credential{Viewer: "bob"}, orgdomain.RepoCreated{Owner: "acme", Name: "WEB", Visibility: orgdomain.Public})
 		return err
@@ -58,7 +54,31 @@ func TestWriterAppends(t *testing.T) {
 	if !errors.Is(err, eventlog.ErrExists) && !errors.Is(err, eventlog.ErrNotAllowed) {
 		t.Errorf("a refused write: %v, want the domain's refusal", err)
 	}
-	if tw.Status().Seq != seq || !tw.ReadClock().Now.Equal(at) {
+	if statusOf(t, tw).Seq != seq || !tw.ReadClock().Now.Equal(at) {
 		t.Error("a refused write appended or moved the clock")
+	}
+}
+
+// TestARepositoryTakesTime: a clock that steps goes on until GitHub has set a new repository
+// up, whose creation is answered then; the harness's own to move stays.
+func TestARepositoryTakesTime(t *testing.T) {
+	t.Parallel()
+	tw := newTwin(t)
+	began := tw.ReadClock().Now
+	if err := tw.Exclusive(func() error {
+		_, err := tw.Writer().Append(orgproj.Credential{Viewer: "alice"}, orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public})
+		if err != nil {
+			return err
+		}
+		r, err := tw.Reader().Repo(t.Context(), "alice", "acme/web")
+		if err == nil && (r.SetUpAt == nil || tw.Clock().Before(*r.SetUpAt)) {
+			t.Errorf("answered at %s, and set up at %v", tw.Clock().Now(), r.SetUpAt)
+		}
+		return err //nolint:wrapcheck // a test
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if took := tw.ReadClock().Now.Sub(began); took != orgdomain.SetupTime {
+		t.Errorf("it took %s", took)
 	}
 }

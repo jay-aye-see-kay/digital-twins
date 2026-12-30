@@ -3,7 +3,6 @@ package prtest
 import (
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -60,7 +59,7 @@ func tellRenames(w *story.World) {
 // are replied to, resolved and outdated, a file-level one, reactions, and a
 // force push. step is how far the clock moves per event, 0 for same-second ties.
 func Story(step time.Duration) *story.World { //nolint:funlen // one story, step by step
-	w := story.New(Start(), story.WithStep(step), story.WithFactory(domains.All))
+	w := story.New(Start(), story.WithStep(step))
 	for _, u := range []string{"alice", "bob", "carol", "dave", "erin"} {
 		w.User(u)
 	}

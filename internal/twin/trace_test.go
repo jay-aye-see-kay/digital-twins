@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
@@ -83,7 +82,7 @@ func TestTracedRecordsEveryInput(t *testing.T) {
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			t.Parallel()
-			tw := newTwin(t, clock.Manual, nil)
+			tw := newTwin(t)
 			tr := tracedRequest(t, tw, func() error { return x.read(tw) })
 			if why := verify(t, tw, tr); why != "" {
 				t.Fatalf("the trace doesn't hold where it was made: %s (%s)", why, tr)
@@ -100,7 +99,7 @@ func TestTracedRecordsEveryInput(t *testing.T) {
 func advance(d time.Duration) func(*testing.T, *Twin) {
 	return func(t *testing.T, tw *Twin) {
 		t.Helper()
-		if _, _, err := tw.AdvanceClock(d); err != nil {
+		if _, err := tw.AdvanceClock(d); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -136,7 +135,7 @@ func TestTraceIncompleteInputs(t *testing.T) {
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			t.Parallel()
-			tw := newTwin(t, clock.Manual, nil)
+			tw := newTwin(t)
 			appendLines(t, tw, `{"actor":"twin","type":"fault_scripted","payload":{"path":"/x","effect":"timeout"}}`+"\n")
 			tr := tracedRequest(t, tw, func() error { return x.read(tw) })
 			if !strings.Contains(tr.Why(), x.why) {
@@ -150,7 +149,7 @@ func TestTraceIncompleteInputs(t *testing.T) {
 // are read as ever, and the trace of an earlier request is left alone.
 func TestUntracedRequestsRecordNothing(t *testing.T) {
 	t.Parallel()
-	tw := newTwin(t, clock.Manual, nil)
+	tw := newTwin(t)
 	tr := tracedRequest(t, tw, func() error { return nil })
 	if err := tw.Exclusive(func() error {
 		tw.Clock().Now()

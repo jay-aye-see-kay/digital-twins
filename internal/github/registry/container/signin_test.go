@@ -26,6 +26,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -53,7 +54,7 @@ func start() time.Time { return time.Date(2026, time.January, 1, 0, 0, 0, 0, tim
 // packages permission two.
 type registryOf struct {
 	t     *testing.T
-	twin  *twin.Twin
+	twin  *twintest.Twin
 	blobs *blob.Store
 	dir   string // the blobs'
 	srv   *httptest.Server
@@ -74,11 +75,11 @@ func newRegistry(t *testing.T) *registryOf {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &registryOf{t: t, twin: tw, blobs: store, dir: dir, srv: httptest.NewServer(container.New(tw, ""))}
+	f := &registryOf{t: t, twin: tw, blobs: store, dir: dir, srv: httptest.NewServer(container.New(tw.Twin, ""))}
 	t.Cleanup(func() {
 		f.srv.Close()
 		if err := errors.Join(tw.Close(), store.Close()); err != nil {
@@ -250,7 +251,7 @@ func TestTheRealmIsTheOriginsURL(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)
 	w := httptest.NewRecorder()
-	container.New(f.twin, "https://ghcr.io/").ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://127.0.0.1:8082/v2/", nil))
+	container.New(f.twin.Twin, "https://ghcr.io/").ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://127.0.0.1:8082/v2/", nil))
 	if got := w.Header().Get("WWW-Authenticate"); !strings.HasPrefix(got, `Bearer realm="https://ghcr.io/token",`) {
 		t.Errorf("challenge %s", got)
 	}
@@ -464,7 +465,7 @@ func TestSignedInAndStopped(t *testing.T) {
 			f.do(orgdomain.HarnessActor, orgdomain.TokenRevoked{Token: "alice-packages"})
 		}, saysInvalid, http.StatusForbidden},
 		"an expired installation token": {appTok, world.PackageServer, func(f *registryOf) {
-			if _, _, err := f.twin.AdvanceClock(time.Hour); err != nil {
+			if _, err := f.twin.AdvanceClock(time.Hour); err != nil {
 				f.t.Fatal(err)
 			}
 		}, saysInvalid, http.StatusForbidden},

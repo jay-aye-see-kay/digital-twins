@@ -199,7 +199,6 @@ func TestActionsWebhooks(t *testing.T) { //nolint:funlen // one run, step by ste
 		t.Errorf("a consumer reads %q\nwant %q", states, want)
 	}
 
-	checkWebhookReplayStates(t, h.f)
 	out := deliver(t, h.f, "")
 	app := slices.DeleteFunc(h.app.received(), func(name string) bool { return !strings.HasPrefix(name, "workflow_") })
 	if repo, org := h.ci.received(), h.all.received(); !out.Settled || !slices.Equal(app, own) || !slices.Equal(repo, own) || !slices.Equal(org, own) {
@@ -302,7 +301,6 @@ func TestActionsWebhookCounts(t *testing.T) { //nolint:funlen // a table
 			}
 		}
 	}
-	checkWebhookReplayStates(t, h.f)
 }
 
 // TestActionsWebhooksOfOtherChecks: another App's check run is no job, and an App
@@ -422,7 +420,6 @@ func TestActionsWebhooksKeepPrivateRepositories(t *testing.T) { //nolint:funlen 
 	if name := asObject(asObject(decodeBody(t, public[0])["workflow_run"])["head_repository"])["full_name"]; name != "bob/api" {
 		t.Errorf("a run from a public fork has the head repository %v: %s", name, public[0].Reason)
 	}
-	checkWebhookReplayStates(t, h.f)
 }
 
 // TestActionsWebhookPermission: an installation without Actions: read hears of no run,

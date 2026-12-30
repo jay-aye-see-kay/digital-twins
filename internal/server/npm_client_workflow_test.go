@@ -124,7 +124,7 @@ func TestNPMReleaseWithdrawn(t *testing.T) { //nolint:funlen // one story, each 
 	deliver(t, h.f, "") // the App's own events
 	app.received()
 	var published npmPublishes
-	registry := httptest.NewServer(published.keep(t, npm.New(h.f.twin, "")))
+	registry := httptest.NewServer(published.keep(t, npm.New(h.f.twin.Twin, "")))
 	t.Cleanup(registry.Close)
 
 	alice := npmtest.New(t, registry.URL, packager, "@acme")

@@ -116,8 +116,7 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 		}
 		// The lab without the acts of this capture that the twin's own
 		// writes make: the replay sends those, and feeds the rest of the
-		// lab in between (appending costs the twin a rehearsal each, so
-		// a capture with nothing left out keeps the scheduled seed). Only
+		// lab in between. Only
 		// the writes this capture sends claim their events, so a write
 		// implemented in one API doesn't take the acts another capture
 		// tells with the other API's unimplemented write.
@@ -128,9 +127,9 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 			}
 			tokens = lab.PackagesPersonas()
 		}
-		seed, left := plan.Without(s.Name, claimed(sent(rec, effects, matcher)))
+		seed, _ := plan.Without(s.Name, claimed(sent(rec, effects, matcher)))
 		world := World{
-			Seed: seed, Tokens: tokens, JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap, Feed: left,
+			Seed: seed, Tokens: tokens, JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap,
 			Implements: func(op string) bool { _, ok := effects[op]; return ok },
 			Refused:    RefusedWrites[s.Name],
 		}

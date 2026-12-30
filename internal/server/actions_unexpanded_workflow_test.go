@@ -76,8 +76,4 @@ func TestJobsOfAMatrixNeverExpanded(t *testing.T) { //nolint:funlen // one repos
 	if got := shows(heard); got != want {
 		t.Errorf("the webhooks tell of\n%s\nwant\n%s", got, want)
 	}
-	saved := j.f.do(http.MethodGet, "/_twin/events", "", "").body
-	if again := newJobTokens(t, []byte(saved), j.f.twin.ReadClock().Now); again.f.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
-	}
 }

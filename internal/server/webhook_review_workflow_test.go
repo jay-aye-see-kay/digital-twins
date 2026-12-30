@@ -426,7 +426,6 @@ func TestConversationWebhooks(t *testing.T) { //nolint:funlen // one conversatio
 			t.Errorf("on an issue: %q, want %q", got, step.want)
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }
 
 // checkConversationMembers checks what a REST read doesn't say of a payload: a
@@ -589,5 +588,4 @@ func TestConversationWebhooksWithheld(t *testing.T) {
 			t.Errorf("%s: %q, want %q", step.name, got, step.want)
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }

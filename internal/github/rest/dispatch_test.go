@@ -124,7 +124,7 @@ func TestWorkflowDispatchRefused(t *testing.T) {
 	f.puts("main", "env.yml", "on: workflow_dispatch\njobs: {a: {runs-on: {group: g}, steps: [{run: a}]}}\n")
 	f.append(`{"actor":"alice","type":"workflow_disabled","payload":{"repo":"acme/api","path":".github/workflows/off.yml"}}`)
 	f.append(`{"actor":"alice","type":"repo_created","payload":{"owner":"acme","name":"old","visibility":"public","auto_init":true}}`)
-	if _, _, err := f.tw.AdvanceClock(orgdomain.SetupTime); err != nil {
+	if _, err := f.tw.AdvanceClock(orgdomain.SetupTime); err != nil {
 		t.Fatal(err)
 	}
 	f.append(`{"actor":"alice","type":"file_committed","payload":{"repo":"acme/old","branch":"main","path":".github/workflows/deploy.yml","message":"m","content_base64":"` + base64.StdEncoding.EncodeToString([]byte(deployFile)) + `"}}`)

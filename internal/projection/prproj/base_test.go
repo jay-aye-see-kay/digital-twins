@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -24,14 +23,12 @@ func baseRepos() []string {
 }
 
 // The oracles that run against the story run against the base world too,
-// which is what the twin serves: the validation index and the tables agree,
-// counts and updated_at are what the rows and the doc say, after every event. The rebuild of it
-// is in shards/worlds.
+// which is what the twin serves:
+// counts and updated_at are what the rows and the doc say, after every event.
 func TestBaseWorldAgreesWithItsOracles(t *testing.T) {
 	t.Parallel()
 
 	events := baseEvents(t)
-	t.Run("domain and projection", func(t *testing.T) { t.Parallel(); prtest.CheckDomainAgreement(t, events, baseRepos()) })
 	t.Run("counts", func(t *testing.T) { t.Parallel(); checkCounts(t, events) })
 	t.Run("updated_at", func(t *testing.T) { t.Parallel(); checkUpdatedAt(t, events) })
 }

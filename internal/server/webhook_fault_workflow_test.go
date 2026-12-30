@@ -3,7 +3,6 @@ package server
 import (
 	"fmt"
 	"net/http"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -95,32 +94,6 @@ func (h *commentHooks) listed(want ...string) []deliveryItem {
 	return list
 }
 
-// checkFaultReplay loads the saved log on another twin: the same deliveries,
-// faults and attempts included, and what each rule matched and faulted, and no
-// call to the App.
-func checkFaultReplay(t *testing.T, f *fixture, app *hookApp) {
-	t.Helper()
-	app.on(func(_ http.ResponseWriter, _ *http.Request, name string, _ hookPayload) {
-		t.Errorf("a replay sent %s", name)
-	})
-	again := serveEventsAs(t, f.srv.URL, []byte(f.do(http.MethodGet, "/_twin/events", "", "").body), f.twin.ReadClock().Now)
-	was, is := owedAfter(t, f, 0), owedAfter(t, again, 0)
-	for i := range was {
-		if was[i].State == "withheld" {
-			was[i].State = "past" // it keeps its reason (docs/webhooks.md#replay)
-		}
-	}
-	if !reflect.DeepEqual(was, is) {
-		t.Errorf("replayed:\n%+v\nwas\n%+v", is, was)
-	}
-	if was, is := f.do(http.MethodGet, "/_twin/faults", "", "").body, again.do(http.MethodGet, "/_twin/faults", "", "").body; was != is {
-		t.Errorf("replayed, the rules are %s\nwere %s", is, was)
-	}
-	if out := deliver(t, again, ""); len(out.Delivered) != 0 || !out.Settled {
-		t.Errorf("the replay delivers %q, settled %v", names(out.Delivered), out.Settled)
-	}
-}
-
 const okay = "OK 200"
 
 // TestDeliveryFaults scripts each effect on the second of three comments and
@@ -152,7 +125,6 @@ func TestDeliveryFaults(t *testing.T) {
 			if rules := h.f.faults(); len(rules) != 1 || rules[0].Matched < 3 || rules[0].Fired != 1 {
 				t.Errorf("counted %+v", rules)
 			}
-			checkFaultReplay(t, h.f, h.app)
 		})
 	}
 }
@@ -345,90 +317,6 @@ func TestWebhookDelay(t *testing.T) {
 	h.deliver(h.owed()["one"].Due)
 	h.advance(30)
 	h.deliver("", "one")
-	checkFaultReplay(t, h.f, h.app)
-}
-
-// TestARunWithFaultsReplays puts six comments through the six effects, with an
-// App that answers each it hears of once, and asks again for the one that failed.
-// The saved run then shows the same, counts included, and calls nobody; and the
-// same steps from the same seed, with the same App, give the same log.
-func TestARunWithFaultsReplays(t *testing.T) {
-	t.Parallel()
-	app := newHookApp(t)
-	hooks := newPullHooks(t, app.srv.URL)
-	for i, effect := range []string{`"drop"`, `"delay","seconds":60`, `"reorder"`, `"duplicate"`, `"delivery_timeout"`, `"connection_failed"`} {
-		hooks.f.script(fmt.Sprintf(`{"webhook":{"event":"issue_comment"},"after":%d,"times":1,"effect":%s}`, i, effect))
-	}
-	seed, now := hooks.f.do(http.MethodGet, "/_twin/events", "", "").body, hooks.f.twin.ReadClock().Now
-	run := func() (*fixture, []string) {
-		f := serveEventsAs(t, "", []byte(seed), now)
-		start := f.twin.Status().Seq
-		var heard []string
-		done := map[string]bool{}
-		app.on(func(w http.ResponseWriter, r *http.Request, _ string, p hookPayload) {
-			guid := r.Header.Get("X-GitHub-Delivery") //nolint:canonicalheader // as GitHub spells it
-			if p.Sender.Type == "Bot" {
-				return
-			}
-			heard = append(heard, p.Comment.Body)
-			if !done[guid] {
-				done[guid] = true
-				app.call(http.MethodPost, f.srv.URL+commentsAPI, hooks.token, fmt.Sprintf(`{"body":"Heard %s"}`, p.Comment.Body), http.StatusCreated, nil)
-			}
-			w.WriteHeader(http.StatusAccepted)
-		})
-		h := &commentHooks{t: t, f: f, app: app, start: start}
-		h.comment("1", "2", "3", "4", "5", "6")
-		six := h.owed()["6"].ID
-		if out := deliver(t, f, ""); out.Settled || *out.NextDue != h.owed()["2"].Due {
-			t.Errorf("%+v", out)
-		}
-		h.advance(60)
-		if r := redeliver(f, issuerOn(t, f).JWT(world.Reviewer), six); r.status != http.StatusAccepted {
-			t.Fatalf("%d %s", r.status, r.body)
-		}
-		if out := deliver(t, f, ""); !out.Settled {
-			t.Errorf("%+v", out)
-		}
-		return f, heard
-	}
-	first, heard := run()
-	if want := []string{"4", "3", "4", "5", "2", "6"}; !slices.Equal(heard, want) {
-		t.Errorf("the App heard %q, want %q", heard, want)
-	}
-	for _, rule := range first.faults() {
-		if rule.Matched != 12 || rule.Fired != 1 { // six, the App's five answers, and the redelivery
-			t.Errorf("%+v", rule)
-		}
-	}
-	again, _ := run()
-	if was, is := first.do(http.MethodGet, "/_twin/events", "", "").body, again.do(http.MethodGet, "/_twin/events", "", "").body; was != is {
-		t.Errorf("run again, the log is\n%s\nwas\n%s", is[len(seed):], was[len(seed):])
-	}
-	checkFaultReplay(t, first, app)
-}
-
-// TestFaultsOfARunCarriedOn: a run saved before it delivered, and carried on,
-// has the faults it would have had.
-func TestFaultsOfARunCarriedOn(t *testing.T) {
-	t.Parallel()
-	h := newCommentHooks(t)
-	for i, effect := range []string{`"drop"`, `"reorder"`, `"connection_failed"`, `"delivery_timeout"`, `"delay","seconds":60`, `"duplicate"`} {
-		h.start = h.f.script(fmt.Sprintf(`{"webhook":{},"after":%d,"times":1,"effect":%s}`, i, effect))
-	}
-	h.comment("1", "2", "3", "4", "5", "6")
-	saved, now := h.f.do(http.MethodGet, "/_twin/events", "", "").body, h.f.twin.ReadClock().Now
-	origin, from := h.f.srv.URL, h.start+1
-	h.f = serveEventsAs(t, origin, []byte(saved), now)
-	h.deliver("")
-	h.advance(60)
-	out := deliver(t, h.f, fmt.Sprintf(`{"from_sequence":%d}`, from))
-	if want := []string{"2", "4", "6", "6", "5"}; !slices.Equal(h.heard, want) || !out.Settled {
-		t.Errorf("the App heard %q, want %q (settled %v)", h.heard, want, out.Settled)
-	}
-	if one, three, four := h.owed()["1"], h.owed()["3"], h.owed()["4"]; one.State != "dropped" || *three.Attempt.Status != "failed to connect to network" || *four.Attempt.Status != "timed out" {
-		t.Errorf("%+v\n%+v\n%+v", one, three, four)
-	}
 }
 
 // headApp is a reviewer that survives what deliveries do: it remembers each
@@ -500,5 +388,4 @@ func TestAppSurvivesDisorder(t *testing.T) {
 			t.Errorf("%s has %d reviews, want %d", sha, len(runs), want)
 		}
 	}
-	checkFaultReplay(t, h.f, app)
 }

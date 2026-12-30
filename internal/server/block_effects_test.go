@@ -9,12 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -87,11 +83,6 @@ func (s blockScene) hook(admin, repo string) {
 	if r := s.f.do(http.MethodPost, "/repos/"+repo+"/hooks", world.Token(admin), `{"config":{"url":"http://127.0.0.1:1/hook"},"events":["issues","pull_request","member","star"]}`); r.status != http.StatusCreated {
 		s.t.Fatalf("a webhook on %s: %d %s", repo, r.status, r.body)
 	}
-}
-
-func (s blockScene) saved() string {
-	s.t.Helper()
-	return s.f.do(http.MethodGet, "/_twin/events", "", "").body
 }
 
 // blockSeen is what the APIs show of the scene, by what it is.
@@ -252,7 +243,6 @@ func TestBlockEffects(t *testing.T) {
 			if told := withheldFor(owedAfter(t, s.f, seq)); !slices.Equal(told, k.told) {
 				t.Errorf("told %q, want %q", told, k.told)
 			}
-			s.sameHoweverTold(k.actor, k.blocker, want)
 			if k.takes != "" { // the domain has unassigned her too
 				line := fmt.Sprintf(`{"actor":%q,"type":"issue_unassigned","payload":{"repo":"%s/shared","number":1,"user":"erin"}}`, k.actor, k.takes)
 				if r := s.f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusUnprocessableEntity {
@@ -278,23 +268,6 @@ func (s blockScene) wantSeen(when string, want blockSeen) {
 			s.t.Errorf("%s: %s is %q, want %q", when, at, got[at], w)
 		}
 	}
-}
-
-// sameHoweverTold checks that the scene just blocked over REST is what a harness's event makes
-// it, and a seed that ends with the block, to the byte of the log each saves.
-func (s blockScene) sameHoweverTold(actor, blocker string, want blockSeen) {
-	s.t.Helper()
-	saved := s.saved()
-	harness := newBlockScene(s.t)
-	harness.say(actor, "user_blocked", `"blocker":%q,"user":"erin"`, blocker)
-	seed := blockScene{s.t, serveEventsAs(s.t, s.f.srv.URL, []byte(saved), s.f.twin.ReadClock().Now)}
-	for how, other := range map[string]blockScene{"a harness's event": harness, "a seed": seed} {
-		if got := other.saved(); got != saved {
-			s.t.Errorf("%s saves another log", how)
-		}
-		other.wantSeen(how, want)
-	}
-	checkWebhookReplay(s.t, s.f)
 }
 
 // forks checks that erin can fork each of the repositories but the blocker's, whatever she
@@ -326,68 +299,6 @@ func (s blockScene) forks(refused string) {
 		if r := s.f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, orgdomain.ErrBlocked.Error()) {
 			s.t.Errorf("a harness's fork of %s: %d %s", repo, r.status, r.body)
 		}
-	}
-}
-
-// TestLogsWithABlockBefore checks what docs/releases/v0.0.9-blocks.md says of a log saved by v0.0.8:
-// which events after a block stop it from loading, with what error, and that each of its two
-// repairs loads and changes no number.
-func TestLogsWithABlockBefore(t *testing.T) {
-	t.Parallel()
-	s := newBlockScene(t)
-	now := s.f.twin.ReadClock().Now
-	base := strings.TrimSpace(controltest.Events(s.saved()))
-	next := strings.Count(base, "\n") + 2
-	log := func(lines ...string) string {
-		out := append(make([]string, 0, 1+len(lines)), base)
-		for i, l := range lines {
-			out = append(out, fmt.Sprintf(`{"seq":%d,"at":%q,%s}`, next+i, now.Format(time.RFC3339), l))
-		}
-		return strings.Join(out, "\n") + "\n"
-	}
-	load := func(jsonl string) error {
-		clk, err := clock.NewStep(now, time.Second)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(jsonl)})
-		if err != nil {
-			return err //nolint:wrapcheck // the error is what is tested
-		}
-		if got, want := tw.Status().Seq, int64(strings.Count(jsonl, "\n")); got != want {
-			t.Errorf("%d events of %d lines", got, want)
-		}
-		return tw.Close()
-	}
-	const block = `"actor":"frank","type":"user_blocked","payload":{"blocker":"frank","user":"erin"}`
-	harmless := func(token string) string {
-		return fmt.Sprintf(`"actor":"twin","type":"token_issued","payload":{"token":%q,"login":"erin","scopes":[]}`, token)
-	}
-	written := append(make([]string, 0, 6), harmless("first")) // the four lines and the block follow
-	for _, k := range []struct {
-		line, want string
-		done       bool // the block has done it
-	}{
-		{`"actor":"erin","type":"repo_forked","payload":{"source":"frank/shared","owner":"erin","name":"shared"}`, `(repo_forked): invalid event: blocked: frank has blocked "erin"`, false},
-		{`"actor":"frank","type":"issue_unassigned","payload":{"repo":"frank/shared","number":1,"user":"erin"}`, `(issue_unassigned): unknown reference: "erin" is not assigned to #1`, true},
-		{`"actor":"frank","type":"commits_pushed","payload":{"repo":"erin/own","branch":"main","commits":[{"message":"m","files":[{"path":"x.txt","content":"x"}]}]}`, `(commits_pushed): unknown reference: repository "erin/own"`, false},
-		{`"actor":"erin","type":"collaborator_removed","payload":{"repo":"erin/own","user":"frank"}`, `(collaborator_removed): unknown reference: "frank" is not a collaborator on erin/own`, true},
-	} {
-		if err := load(log(block, k.line)); err == nil || !strings.HasSuffix(err.Error(), fmt.Sprintf("line %d: event %d %s", next+1, next+1, k.want)) {
-			t.Errorf("%s: %v, want %s", k.line, err, k.want)
-		}
-		if err := load(log(k.line, block)); err != nil {
-			t.Errorf("%s before the block: %v", k.line, err)
-		}
-		if k.done {
-			if err := load(log(block, harmless("instead"))); err != nil {
-				t.Errorf("another in its place: %v", err)
-			}
-		}
-		written = append(written, k.line)
-	}
-	if err := load(log(append(written, block)...)); err != nil {
-		t.Errorf("all four, and the block last: %v", err)
 	}
 }
 

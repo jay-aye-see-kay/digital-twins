@@ -1,10 +1,10 @@
 package server
 
 import (
-	"time"
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -18,8 +18,8 @@ const wantActions = `whether to start workflow runs, such as {"start_runs": fals
 
 type setActionsRequest struct {
 	At        *time.Time `json:"at,omitempty"`
-	Repo      string  `json:"repo,omitempty"`
-	StartRuns *bool   `json:"start_runs"`
+	Repo      string     `json:"repo,omitempty"`
+	StartRuns *bool      `json:"start_runs"`
 }
 
 func setActions(body *json.Decoder) (*time.Time, eventlog.Payload, error) {

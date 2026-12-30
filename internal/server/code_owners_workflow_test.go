@@ -245,7 +245,6 @@ func TestCodeOwnerWebhooks(t *testing.T) {
 			t.Errorf("%s: told %q, want %q", step.name, told, step.want)
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }
 
 // TestCodeOwnersAskedByAPush is a pull request whose files come to have owners
@@ -335,7 +334,6 @@ func TestCodeOwnersAskedByAPush(t *testing.T) { //nolint:funlen // one workflow,
 		}
 		checkOwnersAsked(t, reader, world.RepoLedger, step.number, step.asked, step.events)
 	}
-	checkWebhookReplay(t, h.f)
 }
 
 // askedIn is a delivery's action and whom it asks, or its open question where

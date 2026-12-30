@@ -43,7 +43,7 @@ func TestStandingDismissal(t *testing.T) { //nolint:funlen // one repository, st
 	}
 	standing := func(f jobTokens, want string) {
 		t.Helper()
-		if r := f.f.do(http.MethodGet, "/_twin/actions", "", ""); !strings.Contains(r.body, `"standing_dismissals":[`+want+`]`) {
+		if r := j.f.do(http.MethodGet, "/_twin/actions", "", ""); !strings.Contains(r.body, `"standing_dismissals":[`+want+`]`) {
 			t.Errorf("%s, want %s", r.body, want)
 		}
 	}
@@ -81,16 +81,12 @@ func TestStandingDismissal(t *testing.T) { //nolint:funlen // one repository, st
 	lists(j, "the file dismissed for good", http.StatusOK)
 
 	told := j.f.twin.Status().Seq
-	saved := newJobTokens(t, []byte(j.f.do(http.MethodGet, "/_twin/events", "", "").body), j.f.twin.ReadClock().Now)
-	for _, f := range []jobTokens{j, saved} {
-		lists(f, "as saved", http.StatusOK)
-		var is struct {
-			Standing []standingDismissalJSON `json:"standing_dismissals"`
-		}
-		readerDecode(t, f.f.do(http.MethodGet, "/_twin/actions", "", ""), http.StatusOK, &is)
-		if len(is.Standing) != 2 || is.Standing[0].Reason != "unplanned-group" || is.Standing[0].Dismissed != 4 || is.Standing[1].Path != ".github/workflows/both.yml" || is.Standing[1].Dismissed != 2 || is.Standing[1].Seq >= told {
-			t.Errorf("standing: %+v", is.Standing)
-		}
+	var is struct {
+		Standing []standingDismissalJSON `json:"standing_dismissals"`
+	}
+	readerDecode(t, j.f.do(http.MethodGet, "/_twin/actions", "", ""), http.StatusOK, &is)
+	if len(is.Standing) != 2 || is.Standing[0].Reason != "unplanned-group" || is.Standing[0].Dismissed != 4 || is.Standing[1].Path != ".github/workflows/both.yml" || is.Standing[1].Dismissed != 2 || is.Standing[1].Seq >= told {
+		t.Errorf("standing: %+v", is.Standing)
 	}
 	dismiss(both+off, http.StatusOK)
 	dismiss(both+off, http.StatusUnprocessableEntity)

@@ -1,7 +1,6 @@
 package prproj_test
 
 import (
-	"bytes"
 	"fmt"
 	"reflect"
 	"slices"
@@ -9,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -53,7 +51,7 @@ func queueWorld() (*story.World, *story.RepoRef) {
 }
 
 // builtOn says what a group is built on: main, or an entry ahead.
-func builtOn(git *gitmodel.Store, ahead []prdomain.QueuedInfo, g *prdomain.QueueGroup) string {
+func builtOn(git *gitmodel.Store, ahead []prproj.QueueEntry, g *prdomain.QueueGroup) string {
 	if g == nil {
 		return "-"
 	}
@@ -99,30 +97,23 @@ func (w *twin) checkQueueReads(what string, reads *prproj.Reader, repo int64, wa
 	}
 }
 
-// checkQueue compares a branch's queue in the domain and the projection, and its
-// groups' branches with what they should be, and says it in short.
+// checkQueue holds the branches of main's queue's groups to what they should be, and says
+// the queue in short.
 func (w *twin) checkQueue(what string) string {
 	w.t.Helper()
-	want := w.pr.MergeQueue(queueRepo, "main")
 	reader := orgproj.NewReader(w.proj)
 	repo, err := reader.Repo(w.t.Context(), "alice", queueRepo)
 	if err != nil {
 		w.t.Fatal(err)
 	}
 	got, err := prproj.NewReader(w.proj, reader).MergeQueue(w.t.Context(), "alice", repo.ID, "main")
-	if err != nil || len(got) != len(want) {
-		w.t.Fatalf("%s: projection %+v (%v)\ndomain %+v", what, got, err, want)
+	if err != nil {
+		w.t.Fatal(err)
 	}
 	w.checkQueueReads(what, prproj.NewReader(w.proj, reader), repo.ID, got)
-	git := w.pr.Git(queueRepo)
-	branches, out := []string{}, make([]string, 0, len(want))
-	for i, e := range want {
-		p := got[i]
-		by, _ := w.org.AccountID(e.By)
-		same := p.Seq == e.Seq && p.At.Equal(e.At) && p.Number == e.Number && p.Position == e.Position && p.State == e.State && p.EnqueuerID == by && (p.Group == nil) == (e.Group == nil)
-		if !same || e.Group != nil && (*p.Group != *e.Group || p.Group.Built.IsZero()) {
-			w.t.Fatalf("%s: #%d: projection %+v\ndomain %+v", what, e.Number, p, e)
-		}
+	git := w.Git(queueRepo)
+	branches, out := []string{}, make([]string, 0, len(got))
+	for i, e := range got {
 		if e.Group != nil {
 			name := prdomain.QueueBranch("main", e.Number, e.Group.Parent)
 			branches = append(branches, name)
@@ -130,14 +121,14 @@ func (w *twin) checkQueue(what string) string {
 				w.t.Fatalf("%s: #%d's group %+v: branch at %+v", what, e.Number, e.Group, tip)
 			}
 		}
-		out = append(out, fmt.Sprintf("#%d on %s %s", e.Number, builtOn(git, want[:i], e.Group), e.State))
+		out = append(out, fmt.Sprintf("#%d on %s %s", e.Number, builtOn(git, got[:i], e.Group), e.State))
 	}
 	slices.Sort(branches)
 	rows := w.strings(`SELECT name || ' ' || tip_sha FROM git_branches WHERE name LIKE 'gh-readonly-queue/%' AND repo_id = ? ORDER BY name`, repo.ID)
 	for i := range rows {
 		name, sha, _ := strings.Cut(rows[i], " ")
 		if tip, _ := git.Tip(name); tip == nil || tip.SHA != sha {
-			w.t.Fatalf("%s: branch %s at %s in the projection, %+v in the domain", what, name, sha, tip)
+			w.t.Fatalf("%s: branch %s at %s in the rows, %+v in the store", what, name, sha, tip)
 		}
 		rows[i] = name
 	}
@@ -163,10 +154,9 @@ func (w *twin) movesQueues() func(ev eventlog.Event) {
 	}
 }
 
-// TestMergeQueueAgrees: pull requests come and go in a queue as checks report and
-// its branch moves. After every event the domain and the projection have the same
-// queue, groups and branches, and a rebuild makes the same tables.
-func TestMergeQueueAgrees(t *testing.T) { //nolint:funlen // one story, step by step
+// TestMergeQueueMoves: pull requests come and go in a queue as checks report and
+// its branch moves.
+func TestMergeQueueMoves(t *testing.T) { //nolint:funlen // one story, step by step
 	t.Parallel()
 	const pass, fail = prdomain.StatusSuccess, prdomain.StatusFailure
 	w, r := queueWorld()
@@ -242,7 +232,7 @@ func TestMergeQueueAgrees(t *testing.T) { //nolint:funlen // one story, step by 
 	moved := tw.movesQueues()
 	tw.replay(events, func(i int, ev eventlog.Event) {
 		moved(ev)
-		if _, there := tw.org.Repo(queueRepo); !there {
+		if len(tw.strings(`SELECT 1 FROM repos WHERE full_name_key = ?`, queueRepo)) == 0 {
 			return
 		}
 		got := tw.checkQueue(fmt.Sprintf("event %d (%s)", i+1, ev.Type()))
@@ -251,9 +241,6 @@ func TestMergeQueueAgrees(t *testing.T) { //nolint:funlen // one story, step by 
 				t.Errorf("after event %d (%s):\n got %s\nwant %s", i+1, ev.Type(), got, marks[0].want)
 			}
 			marks = marks[1:]
-		}
-		if len(tw.pr.MergeQueue(queueRepo, "main")) > 0 && tw.dump() != tw.rebuilt() {
-			t.Fatalf("event %d (%s): a rebuild differs", i+1, ev.Type())
 		}
 	})
 }
@@ -505,7 +492,7 @@ func TestMergeQueueLands(t *testing.T) { //nolint:funlen,gocognit // a table, ea
 				case prdomain.PREnqueued:
 					if since.IsZero() {
 						since = ev.At
-						tip, _ := tw.pr.Git(queueRepo).Tip("main")
+						tip, _ := tw.Git(queueRepo).Tip("main")
 						from = tip.SHA
 					}
 				case prdomain.MergeGroupMerged:
@@ -521,11 +508,8 @@ func TestMergeQueueLands(t *testing.T) { //nolint:funlen,gocognit // a table, ea
 					return
 				}
 				left = tw.checkQueue(fmt.Sprintf("event %d (%s)", i+1, ev.Type()))
-				if (ev.Actor == orgdomain.MergeQueueBot || i == len(events)-1) && tw.dump() != tw.rebuilt() {
-					t.Fatalf("event %d (%s): a rebuild differs", i+1, ev.Type())
-				}
 			})
-			git := tw.pr.Git(queueRepo)
+			git := tw.Git(queueRepo)
 			var gained []string
 			for tip, _ := git.Tip("main"); tip != nil && tip.SHA != from; tip, _ = git.Commit(tip.Parents[0]) {
 				gained = append(gained, strings.SplitN(tip.Message, "\n", 2)[0])
@@ -541,18 +525,6 @@ func TestMergeQueueLands(t *testing.T) { //nolint:funlen,gocognit // a table, ea
 				}
 			}
 
-			saved, err := w.JSONL()
-			if err != nil {
-				t.Fatal(err)
-			}
-			again, err := eventlog.Load(bytes.NewReader(saved), nil, domains.All)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var resaved bytes.Buffer
-			if err := again.Save(&resaved); err != nil || !bytes.Equal(resaved.Bytes(), saved) {
-				t.Errorf("the saved log loads as another (%v)", err)
-			}
 		})
 	}
 }
@@ -584,10 +556,10 @@ func TestQueueGroupCommits(t *testing.T) {
 				tw := newTwin(t)
 				tw.replay(events, nil)
 				if queued {
-					base, _ := tw.pr.Git(queueRepo).Tip("main")
+					base, _ := tw.Git(queueRepo).Tip("main")
 					name = prdomain.QueueBranch("main", 1, base.SHA)
 				}
-				tip, _ := tw.pr.Git(queueRepo).Tip(name)
+				tip, _ := tw.Git(queueRepo).Tip(name)
 				return tip
 			}
 			group, merged := build(true), build(false)

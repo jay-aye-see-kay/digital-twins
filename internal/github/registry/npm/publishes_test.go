@@ -1,7 +1,6 @@
 package npm_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -413,7 +412,7 @@ func TestLargePublishByRoute(t *testing.T) { //nolint:paralleltest // it measure
 	}
 }
 
-// The same requests to the same world make the same log.
+// The same requests to the same world make the same writes.
 func TestPublishesAreDeterministic(t *testing.T) {
 	t.Parallel()
 	logs := make([]string, 0, 2)
@@ -422,13 +421,9 @@ func TestPublishesAreDeterministic(t *testing.T) {
 		f.put(at(world.NPMLabel), "owen-publishes", publishFixture(t))
 		f.put(tagAt(world.NPMLabel, "old"), "owen-publishes", `"1.0.0"`)
 		f.send(http.MethodDelete, tagAt(world.NPMLabel, "stable"), "owen-publishes")
-		var log bytes.Buffer
-		if err := f.twin.Save(&log); err != nil {
-			t.Fatal(err)
-		}
-		logs = append(logs, log.String())
+		logs = append(logs, f.twin.Written())
 	}
 	if logs[0] != logs[1] {
-		t.Error("the same requests made two logs")
+		t.Error("the same requests made other writes")
 	}
 }

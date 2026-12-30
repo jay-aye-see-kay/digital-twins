@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -24,7 +23,7 @@ const (
 
 // ruleset gives a repository an active ruleset on the refs a pattern names, as a
 // harness does.
-func ruleset(t *testing.T, tw *twin.Twin, repo, name, include, rules string) {
+func ruleset(t *testing.T, tw *twintest.Twin, repo, name, include, rules string) {
 	t.Helper()
 	if _, line, err := tw.Append(strings.NewReader(ownerEvent("repository_ruleset_created", fmt.Sprintf(
 		`{"repo":%q,"ruleset":{"name":%q,"enforcement":"active","include":[%q],"rules":%s}}`, repo, name, include, rules)))); err != nil {

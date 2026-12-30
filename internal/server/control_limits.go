@@ -1,9 +1,9 @@
 package server
 
 import (
-	"time"
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -24,8 +24,8 @@ type limitsJSON struct {
 // setLimitsRequest is the limits to change, and optionally when.
 type setLimitsRequest struct {
 	At                  *time.Time `json:"at,omitempty"`
-	InvitationRateLimit *int    `json:"invitation_rate_limit,omitempty"`
-	InvitationLifetime  *int    `json:"invitation_lifetime,omitempty"`
+	InvitationRateLimit *int       `json:"invitation_rate_limit,omitempty"`
+	InvitationLifetime  *int       `json:"invitation_lifetime,omitempty"`
 }
 
 const wantLimits = `limits, such as {"invitation_rate_limit": 3, "invitation_lifetime": 60}`

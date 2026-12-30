@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
@@ -18,6 +19,15 @@ func Everywhere() projection.Module {
 		m.Systems[i].Runs = nil
 	}
 	return m
+}
+
+// HandledTypes are those with a feature's handler.
+func HandledTypes() map[eventlog.Type]bool {
+	out := map[eventlog.Type]bool{}
+	for typ := range wiring().Handlers {
+		out[typ] = true
+	}
+	return out
 }
 
 var errStores = errors.New("a kept store isn't what a load gives")

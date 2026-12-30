@@ -75,7 +75,7 @@ func newLifecycleClient(t *testing.T) lifecycleClient {
 
 // newLifecycleTwin is newLifecycleClient with the twin behind it, for a test
 // that asks what its writes appended.
-func newLifecycleTwin(t *testing.T, opts ...Option) (lifecycleClient, *twin.Twin) {
+func newLifecycleTwin(t *testing.T, opts ...Option) (lifecycleClient, *twintest.Twin) {
 	t.Helper()
 	clk, err := clock.NewStep(time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
@@ -90,20 +90,24 @@ func newLifecycleTwin(t *testing.T, opts ...Option) (lifecycleClient, *twin.Twin
 			t.Error(err)
 		}
 	})
-	h, err := New(tw, opts...)
+	h, err := New(tw.Twin, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return lifecycleClient{t: t, srv: srv, token: world.Token(world.Alice)}, tw
+	return lifecycleClient{t: t, srv: srv, token: world.Token(world.Alice), twin: tw}, tw
 }
 
 type lifecycleClient struct {
 	t     *testing.T
 	srv   *httptest.Server
 	token string
+	twin  *twintest.Twin // of newLifecycleTwin's alone
 }
+
+// written is fixture's.
+func (c lifecycleClient) written() string { return c.twin.Written() }
 
 func (c lifecycleClient) do(method, path, body string, headers ...string) reply {
 	c.t.Helper()

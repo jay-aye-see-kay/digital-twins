@@ -1,9 +1,9 @@
 package server
 
 import (
-	"time"
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"

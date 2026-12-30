@@ -82,12 +82,6 @@ func TestBotVerdictsAgreeWithProjection(t *testing.T) {
 		}
 	}
 	checkRobotDecisions(s, api, pr, change)
-
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	prtest.CheckDomainAgreement(t, events, []string{"acme/api"})
 }
 
 // checkRobotDecisions follows a few of those decisions by name, with GitHub

@@ -1,6 +1,5 @@
-// Package prtest is what the tests of the pull request projection share: a twin of the log and
-// the projection, a story with every event type, and what holds the domain and the projection
-// together. It is test code in files of its own, so that the tests can stand in several
+// Package prtest is what the tests of the pull request projection share: a twin of the
+// modules, and a story with every event type. It is test code in files of its own, so that the tests can stand in several
 // packages: prproj, with all that needs what prproj doesn't export (export_test.go), and those
 // under shards (docs/projection.md#the-tests-in-shards).
 package prtest
@@ -12,15 +11,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
 // Main is the TestMain of every package of these tests. It runs one test at a time on one P,
@@ -38,126 +40,82 @@ func Main(m *testing.M) {
 	m.Run()
 }
 
-// Twin is a log with both domains and a projection of both, subscribed as the
-// server does it, and the log's own domain instances for comparison.
+// Twin is a state of the twin's modules that write here, on the engine with nobody asking it
+// anything, whose clock goes where the writes are.
 type Twin struct {
 	T    *testing.T
-	Log  *eventlog.Log
-	Org  *orgdomain.Domain
-	PR   *prdomain.Domain
 	Proj *projection.Projection
-
-	modules func() []projection.Module
-	scratch *projection.Projection // Rebuilt's
-	// Now is the moment reads are made at, if set; otherwise the time of the
-	// last event (the log has no clock).
+	// Now is the moment reads are made at, if set; otherwise the clock's, which is the time
+	// of the last event.
 	Now time.Time
-	// After is called with each event once it is applied, and before what it brings on
-	// by itself is (watcher).
+	// After is called with each event of Replay once it is done, and what it brought on.
 	After func(ev eventlog.Event)
-}
 
-// watcher is a domain with no events of its own, which tells the twin of every one.
-type watcher struct{ w *Twin }
+	*engine.Shell
 
-func (watcher) Payloads() []eventlog.Payload { return nil }
-func (watcher) Check(eventlog.Event) error   { return nil }
-func (watcher) Apply(eventlog.Event)         {}
-
-// Follow implements eventlog.Follower, and brings on nothing.
-func (o watcher) Follow(last eventlog.Event, _ eventlog.Skip) (eventlog.Draft, bool) {
-	if o.w.After != nil {
-		o.w.After(last)
-	}
-	return eventlog.Draft{}, false
+	wrote *controltest.Writes
 }
 
 // New is a twin with nothing told to it yet.
 func New(t *testing.T) *Twin {
 	t.Helper()
-	return NewOf(t, func() []projection.Module {
-		return []projection.Module{orgproj.New(), consistproj.New(), prproj.New(), faultproj.New()}
-	})
+	return NewOf(t, orgproj.New(), consistproj.New(), prproj.New(), faultproj.New())
 }
 
-// NewOf is New with a projection of other modules.
-func NewOf(t *testing.T, modules func() []projection.Module) *Twin {
+// NewOf is New with other modules.
+func NewOf(t *testing.T, modules ...projection.Module) *Twin {
 	t.Helper()
-	var org *orgdomain.Domain
-	var pr *prdomain.Domain
-	w := &Twin{T: t, modules: modules}
-	l, err := eventlog.New(nil, func() []eventlog.Domain {
-		ds := domains.All()
-		if org == nil { // the log's own; later calls are dry runs
-			var ok1, ok2 bool
-			org, ok1 = ds[0].(*orgdomain.Domain)
-			pr, ok2 = ds[1].(*prdomain.Domain)
-			if !ok1 || !ok2 {
-				t.Fatal("domains.All is not the organisation domain and the pull request domain")
-			}
-			return append([]eventlog.Domain{watcher{w}}, ds...)
-		}
-		return ds
-	})
+	p, err := projection.New(modules...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := projection.New(w.modules()...)
+	clk, err := clock.NewManual(Start().AddDate(-10, 0, 0))
 	if err != nil {
+		t.Fatal(err)
+	}
+	w := &Twin{T: t, Proj: p, wrote: &controltest.Writes{}}
+	if w.Shell, _, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(1), State: p, Around: w.wrote.Around}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := p.Close(); err != nil {
+		if err := w.Close(); err != nil {
 			t.Error(err)
 		}
 	})
-	l.Subscribe(p)
-	w.Log, w.Org, w.PR, w.Proj = l, org, pr, p
-	p.Bind(func() (time.Time, error) {
+	p.Bind(func() time.Time {
 		if !w.Now.IsZero() {
-			return w.Now, nil
+			return w.Now
 		}
-		var last time.Time
-		if evs := l.Events(); len(evs) > 0 {
-			last = evs[len(evs)-1].At
-		}
-		return last, nil
+		return clk.Now()
 	})
 	return w
 }
 
-// Replay appends events (a story's) to the twin one by one, calling after for
-// each, with their own timestamps. It fails if after wasn't, whose comparisons would then
-// have passed unmade.
+// Events are all that was written.
+func (w *Twin) Events() []eventlog.Event { return w.wrote.After(0) }
+
+// Replay does events (a story's) again one by one, calling after for
+// each, with their own timestamps.
 func (w *Twin) Replay(events []eventlog.Event, after func(i int, ev eventlog.Event)) {
 	w.T.Helper()
-	called := 0
-	if after != nil && len(events) > 0 {
-		last := events[0].Seq - 1
-		w.After = func(ev eventlog.Event) {
-			if ev.Seq > last {
-				last = ev.Seq
-				called++
-				after(int(ev.Seq-events[0].Seq), ev)
-			}
-		}
-		defer func() { w.After = nil }()
-	}
-	for _, ev := range events {
-		got, err := w.Log.Append(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload})
+	for i, ev := range events {
+		done, _, err := w.Do(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload})
 		if err != nil {
 			w.T.Fatalf("event %d (%s by %s): %v", ev.Seq, ev.Type(), ev.Actor, err)
 		}
-		if got.Seq != ev.Seq {
-			w.T.Fatalf("event %d got sequence %d", ev.Seq, got.Seq)
+		if done[0].Seq != ev.Seq {
+			w.T.Fatalf("event %d got sequence %d", ev.Seq, done[0].Seq)
 		}
-	}
-	if after != nil && called != len(events) {
-		w.T.Fatalf("what was to be called after each of %d events was after %d", len(events), called)
+		if w.After != nil {
+			w.After(ev)
+		}
+		if after != nil {
+			after(i, ev)
+		}
 	}
 }
 
-// Dump is all that the projection holds.
+// Dump is all that the state holds.
 func (w *Twin) Dump() string {
 	w.T.Helper()
 	s, err := w.Proj.Dump(context.Background())
@@ -167,7 +125,7 @@ func (w *Twin) Dump() string {
 	return s
 }
 
-// DB is the projection, to read.
+// DB is the state, to read.
 func (w *Twin) DB() projection.ReadDB {
 	w.T.Helper()
 	db, err := w.Proj.Read(context.Background())
@@ -177,31 +135,21 @@ func (w *Twin) DB() projection.ReadDB {
 	return db
 }
 
-// Rebuilt is the dump of a fresh projection built from the log's events. It
-// is one projection's Rebuild each time, which makes a database of its own from
-// nothing: a projection apiece would only make every table twice.
-func (w *Twin) Rebuilt() string {
+// Git is a repository's git store.
+func (w *Twin) Git(repo string) (store *gitmodel.Store) {
 	w.T.Helper()
-	if w.scratch == nil {
-		p, err := projection.New(w.modules()...)
-		if err != nil {
-			w.T.Fatal(err)
+	if err := w.Proj.Ask(context.Background(), func(db projection.DB) (err error) {
+		var id int64
+		if !db.Get(`SELECT id FROM repos WHERE full_name_key = ?`, []any{orgdomain.Fold(repo)}, &id) {
+			store = gitmodel.NewStore()
+			return nil
 		}
-		w.T.Cleanup(func() {
-			if err := p.Close(); err != nil {
-				w.T.Error(err)
-			}
-		})
-		w.scratch = p
-	}
-	if err := w.scratch.Rebuild(w.Log.Events()); err != nil {
+		store, err = prproj.Store(db, id)
+		return err //nolint:wrapcheck // a test
+	}); err != nil {
 		w.T.Fatal(err)
 	}
-	s, err := w.scratch.Dump(context.Background())
-	if err != nil {
-		w.T.Fatal(err)
-	}
-	return s
+	return store
 }
 
 // Strings is a query's one text column.

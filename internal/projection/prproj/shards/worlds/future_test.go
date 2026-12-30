@@ -8,20 +8,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/hookproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -76,11 +70,10 @@ func mayBeLater() map[string]string {
 // delayed is the consistency module of a world whose settings start as the
 // ones the lab uses, with no event of its own: one would move the sequence of
 // every later event, which payloads name.
-type delayed struct{ consistproj.Module }
-
-// Schema implements projection.Module.
-func (d delayed) Schema() []string {
-	return append(d.Module.Schema(), `UPDATE consistency SET updated_at_delay = 10, mergeable_delay = 3, mergeable_push_delay = 1, push_visibility_delay = 2, search_delay = 5`)
+func delayed() projection.Module {
+	m := consistproj.New()
+	m.Schema = append(m.Schema, `UPDATE consistency SET updated_at_delay = 10, mergeable_delay = 3, mergeable_push_delay = 1, push_visibility_delay = 2, search_delay = 5`)
+	return m
 }
 
 // TestNoStoredTimeIsLater: after every event of the base world, every story and
@@ -116,35 +109,15 @@ func TestNoStoredTimeIsLater(t *testing.T) {
 
 func checkStoredTimes(t *testing.T, events []eventlog.Event, delays bool) {
 	t.Helper()
-	blobs := blob.InlineOnly{}
-	l, err := eventlog.New(nil, domains.With(blobs))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var settings projection.Module = consistproj.New()
+	modules := domains.Modules(blob.InlineOnly{})
 	if delays {
-		settings = delayed{consistproj.New()}
+		modules[slices.IndexFunc(modules, func(m projection.Module) bool { return m.Name == delayed().Name })] = delayed()
 	}
-	p, err := projection.New(orgproj.New(), settings, prproj.New(), faultproj.New(), hookproj.New(), pkgproj.New(blobs), projection.Tableless("runners", runners.Types()...))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := p.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	l.Subscribe(p)
-	now := events[0].At
-	p.Bind(func() (time.Time, error) { return now, nil })
-	scan := newTimeScan(t, p)
+	w := prtest.NewOf(t, modules...)
+	scan := newTimeScan(t, w.Proj)
 	found := map[string]string{}
 	updated := map[string]string{}
-	for _, ev := range events {
-		if _, err := l.Append(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload}); err != nil {
-			t.Fatalf("event %d (%s): %v", ev.Seq, ev.Type(), err)
-		}
-		now = ev.At
+	w.Replay(events, func(_ int, ev eventlog.Event) {
 		for col, at := range scan.later(projection.FormatTime(ev.At)) {
 			if _, ok := found[col]; !ok {
 				found[col] = fmt.Sprintf("%s after event %d (%s) at %s", at, ev.Seq, ev.Type(), projection.FormatTime(ev.At))
@@ -156,7 +129,7 @@ func checkStoredTimes(t *testing.T, events []eventlog.Event, delays bool) {
 			}
 			updated[row] = at
 		}
-	}
+	})
 	for _, col := range slices.Sorted(maps.Keys(found)) {
 		if _, ok := mayBeLater()[col]; !ok {
 			t.Errorf("%s holds %s", col, found[col])

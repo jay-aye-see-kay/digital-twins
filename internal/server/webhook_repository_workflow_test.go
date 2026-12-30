@@ -161,7 +161,6 @@ func TestRepositoryEventWebhooks(t *testing.T) { //nolint:funlen // one life, st
 			}
 		}
 	}
-	checkWebhookReplay(t, h.f)
 
 	app.received()
 	out := deliver(t, h.f, "")
@@ -270,5 +269,4 @@ func TestRepositoryEventWebhooksWithheld(t *testing.T) {
 			t.Errorf("%s: owed %q, want %q", step.name, got, step.want)
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }

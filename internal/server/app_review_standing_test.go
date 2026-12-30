@@ -262,11 +262,6 @@ func (c verdictCase) run(t *testing.T, w *verdictWorld) {
 			}
 		}
 		check(w.f, "its tokens revoked")
-		again := checkReplay(t, w.f, world.Token(world.Owner), []string{shopPull, shopPull + "/reviews"})
-		if got := check(again, "replayed"); !reflect.DeepEqual(got, was) {
-			t.Errorf("replayed %+v, was %+v", got, was)
-		}
-		worlds = append(worlds, again)
 	}
 	c.merges(t, w, worlds)
 }
@@ -495,7 +490,7 @@ func TestAppVerdictOneBot(t *testing.T) {
 			t.Errorf("%+v after %v", got, nodes)
 		}
 		var events []json.RawMessage
-		for line := range strings.Lines(f.do(http.MethodGet, "/_twin/events", "", "").body) {
+		for line := range strings.Lines(f.written()) {
 			if strings.Contains(line, `"type":"review_submitted"`) && strings.Contains(line, `"mender[bot]"`) {
 				events = append(events, json.RawMessage(line))
 			}

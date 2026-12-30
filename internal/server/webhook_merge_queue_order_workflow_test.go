@@ -90,7 +90,6 @@ func TestMergeQueueJumpWebhooks(t *testing.T) {
 			}
 		}},
 	})
-	checkWebhookReplay(t, h.f)
 }
 
 // TestAutoMergeEnqueuesWebhooks: a pull request that waits by auto-merge is added to
@@ -120,5 +119,4 @@ func TestAutoMergeEnqueuesWebhooks(t *testing.T) {
 			return []string{at("pull_request enqueued #%d by alice", ready), at(asksFor, ready), "check_suite requested W36"}
 		}},
 	})
-	checkWebhookReplay(t, h.f)
 }

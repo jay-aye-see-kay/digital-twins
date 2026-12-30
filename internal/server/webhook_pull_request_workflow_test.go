@@ -294,7 +294,6 @@ func TestPullRequestWebhooks(t *testing.T) { //nolint:funlen // one life, step b
 		all = append(all, got...)
 	}
 	checkPullMembers(t, h, all, moves)
-	checkWebhookReplay(t, h.f)
 
 	app.on(nil)
 	app.received()
@@ -457,7 +456,6 @@ func TestPullRequestFacetWebhooks(t *testing.T) { //nolint:funlen // one pull re
 	user("alice")(decodeBody(t, two[0]))
 	user("bob")(decodeBody(t, two[1]))
 	want = append(want, "pull_request assigned", "pull_request assigned")
-	checkWebhookReplay(t, h.f)
 
 	app.on(nil)
 	app.received()
@@ -653,5 +651,4 @@ func TestPullRequestWebhooksWithheld(t *testing.T) {
 			t.Errorf("%s: %q, want %q", step.name, briefs(t, got), step.want)
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }

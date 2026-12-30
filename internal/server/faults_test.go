@@ -329,7 +329,7 @@ func TestSeedCarryingFaultsReplays(t *testing.T) {
 	} {
 		live.script(rule)
 	}
-	saved := live.do(http.MethodGet, "/_twin/events", "", "").body
+	saved := live.written()
 	if strings.Count(saved, `"type":"fault_scripted"`) != 5 {
 		t.Fatalf("saved events don't carry the rules:\n%s", saved)
 	}

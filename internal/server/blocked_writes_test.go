@@ -13,7 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -308,7 +308,7 @@ var blockedNeedRole = []string{ //nolint:gochecknoglobals // a constant list
 // the IDs of each. erin only reads it, unless she shares it.
 type blockedScene struct {
 	c          lifecycleClient
-	tw         *twin.Twin
+	tw         *twintest.Twin
 	repo       string
 	repoID     int64
 	number     int // the last issue's or pull request's

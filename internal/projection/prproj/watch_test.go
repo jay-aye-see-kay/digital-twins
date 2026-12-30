@@ -125,42 +125,34 @@ func writes(column string) []watch {
 
 // EverywhereSeen is Everywhere, which notes in seen what happens in a world.
 func EverywhereSeen(seen *Seen, world string) projection.Module {
-	return seeing{Everywhere(), seen, world}
+	m, s := Everywhere(), seeing{seen, world}
+	m.Schema, m.Systems = s.schema(m.Schema), s.systems(m.Systems)
+	return m
 }
 
 // Turned is New with one cell of the table that says yes turned to no.
-func Turned(cell Cell) projection.Module { return turned{New(), cell} }
-
-type turned struct {
-	*Module
-
-	cell Cell
-}
-
-func (m turned) Systems() []projection.System {
-	systems := m.Module.Systems()
-	for i, s := range systems {
-		if columnOf(s.Name) == m.cell.Column {
-			systems[i].Runs = maps.Clone(s.Runs)
-			systems[i].Runs[m.cell.Type] = false
+func Turned(cell Cell) projection.Module {
+	m := New()
+	for i, s := range m.Systems {
+		if columnOf(s.Name) == cell.Column {
+			m.Systems[i].Runs = maps.Clone(s.Runs)
+			m.Systems[i].Runs[cell.Type] = false
 		}
 	}
-	return systems
+	return m
 }
 
 func readsOf(column string) string  { return "reads " + column }
 func writesOf(column string) string { return "writes " + column }
 
 type seeing struct {
-	*Module
-
 	seen  *Seen
 	world string
 }
 
-// Schema has a table and triggers beside the module's own: what an event has touched so far.
-func (m seeing) Schema() []string {
-	tables := append(m.Module.Schema(), `CREATE TABLE seen_touched (what TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (what, name)) STRICT, WITHOUT ROWID`)
+// schema has a table and triggers beside the module's own: what an event has touched so far.
+func (seeing) schema(own []string) []string {
+	tables := append(slices.Clone(own), `CREATE TABLE seen_touched (what TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (what, name)) STRICT, WITHOUT ROWID`)
 	for _, column := range slices.Sorted(maps.Keys(Columns())) {
 		for _, w := range reads(column) {
 			tables = append(tables, w.triggers(readsOf(column), column+"_read")...)
@@ -200,16 +192,16 @@ func (w watch) triggers(what, name string) []string {
 	return []string{made("INSERT", "new", ""), made("DELETE", "old", ""), made(update, "new", strings.Join(changed, " OR "))}
 }
 
-// Systems notes what is read of what has changed before each system with a column, and
+// systems notes what is read of what has changed before each system with a column, and
 // whether it changed something.
-func (m seeing) Systems() []projection.System {
-	systems := m.Module.Systems()
+func (m seeing) systems(systems []projection.System) []projection.System {
 	for i, s := range systems {
 		column := columnOf(s.Name)
 		if column == "" {
 			continue
 		}
-		systems[i].Run = func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
+		systems[i].Run = func(tx projection.Tx, ev eventlog.Event) error {
+			ctx := tx.Context()
 			m.seen.Met[ev.Type()] = true
 			if err := m.touched(ctx, tx, ev, column, readsOf(column), m.seen.Moved); err != nil {
 				return err
@@ -217,14 +209,14 @@ func (m seeing) Systems() []projection.System {
 			if err := exec(ctx, tx, `DELETE FROM seen_touched WHERE what = ?`, writesOf(column)); err != nil {
 				return err
 			}
-			if err := s.Run(ctx, tx, ev); err != nil {
+			if err := s.Run(tx, ev); err != nil {
 				return err //nolint:wrapcheck // a system of the module's own
 			}
 			return m.touched(ctx, tx, ev, column, writesOf(column), m.seen.Changed)
 		}
 	}
-	return append(systems, projection.System{Name: "seen", Run: func(ctx context.Context, tx projection.Tx, _ eventlog.Event) error {
-		return exec(ctx, tx, `DELETE FROM seen_touched`)
+	return append(systems, projection.System{Name: "seen", Run: func(tx projection.Tx, _ eventlog.Event) error {
+		return exec(tx.Context(), tx, `DELETE FROM seen_touched`)
 	}})
 }
 

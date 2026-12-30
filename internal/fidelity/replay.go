@@ -48,13 +48,6 @@ type World struct {
 	// Wrap, when set, wraps the twin's handler, so a test can stand in for a
 	// write operation the twin doesn't implement yet (TestWriteMovesToReplay).
 	Wrap func(http.Handler) http.Handler
-	// Feed holds back every line of Seed dated after the first step, and
-	// appends it through the control plane when the clock reaches it, in
-	// between the steps. It is how the twin's own writes and the lab's
-	// events become one stream in time order (docs/fidelity.md#writes):
-	// events refer to what they create by sequence number, so a live write
-	// has to take the place in the order its lab act would have.
-	Feed bool
 	// Implements says whether the twin implements a write operation (REST's
 	// operationId, GraphQL's Mutation.field). A step whose answer is "not
 	// implemented" for one of them fails the replay: the table of
@@ -128,9 +121,6 @@ func Replay(ctx context.Context, rec *Recording, world World, topic func(Step) s
 	if err := r.feedRest(ctx); err != nil {
 		return nil, fmt.Errorf("%s: %w", rec.Header.Recording, err)
 	}
-	if err := r.noDrops(ctx); err != nil {
-		return nil, fmt.Errorf("%s: %w", rec.Header.Recording, err)
-	}
 	return out, nil
 }
 
@@ -151,7 +141,7 @@ type replayer struct {
 	minted     map[string]bool
 	made       string     // the installation token the twin last made (World.Minted)
 	now        time.Time  // the twin's clock, as this replayer last set it
-	later      []feedLine // lab lines held back, in order (World.Feed)
+	later      []feedLine // lab lines held back, in order (splitSeed)
 	implements func(op string) bool
 	refused    map[int]string // World.Refused
 
@@ -190,7 +180,7 @@ func newReplayer(world World, start time.Time, rec *Recording) (*replayer, error
 	if err != nil {
 		return nil, fmt.Errorf("%w: clock: %w", ErrReplay, err)
 	}
-	seed, later, err := splitSeed(world, start)
+	seed, later, err := splitSeed(world.Seed, start)
 	if err != nil {
 		return nil, err
 	}
@@ -588,15 +578,15 @@ func standIn(b *binder, s string) (string, string) {
 }
 
 // splitSeed is the part of the world's seed to load at the start, and the
-// lines to feed later. Without Feed, all of it is loaded, and the twin
-// schedules what is dated after the first step.
-func splitSeed(world World, start time.Time) ([]byte, []feedLine, error) {
-	if !world.Feed {
-		return world.Seed, nil, nil
-	}
+// lines dated after the first step, which are told over the control plane when the clock
+// reaches each, in between the steps. It is how the twin's own writes and the lab's
+// events become one stream in time order (docs/fidelity.md#writes):
+// events refer to what they create by sequence number, so a live write
+// has to take the place in the order its lab act would have.
+func splitSeed(seed []byte, start time.Time) ([]byte, []feedLine, error) {
 	var head bytes.Buffer
 	var later []feedLine
-	for i, line := range bytes.Split(bytes.TrimSuffix(world.Seed, []byte("\n")), []byte("\n")) {
+	for i, line := range bytes.Split(bytes.TrimSuffix(seed, []byte("\n")), []byte("\n")) {
 		var m map[string]json.RawMessage
 		if err := json.Unmarshal(line, &m); err != nil {
 			return nil, nil, fmt.Errorf("%w: seed line %d: %w", ErrReplay, i+1, err)
@@ -637,8 +627,8 @@ func (r *replayer) feed(ctx context.Context, s Step) error {
 	})
 }
 
-// feedRest appends every line left, each as the clock reaches it. Told all at once they
-// would be scheduled, and the log tries the whole of itself again for each that is.
+// feedRest tells every line left, each as the clock reaches it: one that is refused
+// refers to what a step should have made, and didn't.
 func (r *replayer) feedRest(ctx context.Context) error {
 	for len(r.later) > 0 {
 		at := r.later[0].at
@@ -664,29 +654,6 @@ func (r *replayer) feedUntil(ctx context.Context, due func(time.Time) bool) erro
 	}
 	r.later = r.later[n:]
 	return r.control(ctx, "/_twin/events", batch.String())
-}
-
-// noDrops fails if the twin dropped a scheduled event when its time came:
-// something the seed refers to wasn't there, which is how a lab act left out
-// for an operation the twin doesn't make shows.
-func (r *replayer) noDrops(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.srv.URL+"/_twin/dropped", nil)
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrReplay, err)
-	}
-	res, err := r.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrReplay, err)
-	}
-	defer func() { _ = res.Body.Close() }()
-	raw, _ := io.ReadAll(res.Body)
-	var body struct {
-		Dropped []json.RawMessage `json:"dropped"`
-	}
-	if err := json.Unmarshal(raw, &body); err != nil || len(body.Dropped) > 0 {
-		return fmt.Errorf("%w: the twin dropped scheduled events: %s", ErrReplay, clip(string(raw)))
-	}
-	return nil
 }
 
 // checkImplemented fails if the twin answered "not implemented" for a write

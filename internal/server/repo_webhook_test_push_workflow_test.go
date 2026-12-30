@@ -102,7 +102,6 @@ func TestRepositoryWebhookTestPush(t *testing.T) {
 		t.Errorf("the events feed has %q, and had %q", now, fed)
 	}
 
-	checkWebhookReplayStates(t, h.f)
 }
 
 // TestRepositoryWebhookTestPushLater: a test sent after the repository has changed,
@@ -128,7 +127,6 @@ func TestRepositoryWebhookTestPushLater(t *testing.T) {
 	if body := decodeBody(t, h.tested(h.id, "2022-11-28")[0]); body["ref"] != "refs/heads/ci" || body["deleted"] != true || body["after"] != noCommit {
 		t.Errorf("after a deletion: %v", body)
 	}
-	checkWebhookReplayStates(t, h.f)
 }
 
 // TestRepositoryWebhookTestPushRefused: where no document says what the latest push
@@ -179,7 +177,6 @@ func TestRepositoryWebhookTestPushRefused(t *testing.T) {
 			t.Errorf("%s: the harness's owes %+v", c.name, got)
 		}
 	}
-	checkWebhookReplayStates(t, h.f)
 }
 
 // TestRepositoryWebhookTestPushAfterAQueue: a merge queue's branch for a group is

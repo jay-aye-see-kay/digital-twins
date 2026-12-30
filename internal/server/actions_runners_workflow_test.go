@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -12,10 +11,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -98,7 +94,7 @@ func TestConsumerIsServedByRules(t *testing.T) { //nolint:funlen,gocognit // one
 		ask("", http.MethodPost, "/_twin/clock", fmt.Sprintf(`{"advance":%q}`, d), http.StatusOK, nil)
 	}
 	for _, rule := range flakyRules() {
-		ask("", http.MethodPost, control.RunnersPath, rule, http.StatusOK, nil)
+		ask("", http.MethodPost, "/_twin/runners", rule, http.StatusOK, nil)
 	}
 	ask(world.Owner, http.MethodPost, ledgerAPI+"/rulesets", `{"name":"ci","enforcement":"active","conditions":{"ref_name":{"include":["refs/heads/main"],"exclude":[]}},"rules":[
 		{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,"required_status_checks":[{"context":"test (1.26)"},{"context":"deploy"}]}}]}`, http.StatusCreated, nil)
@@ -219,25 +215,13 @@ func TestConsumerIsServedByRules(t *testing.T) { //nolint:funlen,gocognit // one
 	if !slices.Equal(heard, want) {
 		t.Errorf("the App heard\n%s\nwant\n%s", strings.Join(heard, "\n"), strings.Join(want, "\n"))
 	}
-	rules := f.do(http.MethodGet, control.RunnersPath, "", "").body
+	rules := f.do(http.MethodGet, "/_twin/runners", "", "").body
 	for _, did := range []string{`"jobs":[]`, `"matched":1,"fired":1}`, `"matched":3,"fired":2}`, `"matched":4,"fired":1}`} {
 		if !strings.Contains(rules, did) {
 			t.Errorf("no %s in what the rules did: %s", did, rules)
 		}
 	}
 
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	if clk, err = clock.NewStep(clk.Now(), 0); err != nil {
-		t.Fatal(err)
-	}
-	again, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1), Blobs: blobs}, []byte(saved))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var same strings.Builder
-	if err := errors.Join(again.Save(&same), again.Close()); err != nil || same.String() != saved {
-		t.Errorf("the saved log loads as another (%v)", err)
-	}
 }
 
 // TestRulesOverTheControlPlane: a rule is refused with what is wrong with it, a job that no
@@ -247,7 +231,7 @@ func TestRulesOverTheControlPlane(t *testing.T) {
 	f := newLifecycleClient(t)
 	send := func(method, body string, want int, words string) {
 		t.Helper()
-		if r := f.do(method, control.RunnersPath, body); r.status != want || !strings.Contains(r.body, words) {
+		if r := f.do(method, "/_twin/runners", body); r.status != want || !strings.Contains(r.body, words) {
 			t.Errorf("%s %s: %d %s, want %d with %s", method, body, r.status, r.body, want, words)
 		}
 	}
@@ -264,7 +248,7 @@ func TestRulesOverTheControlPlane(t *testing.T) {
 	send(http.MethodGet, "", http.StatusOK, `"state":"taken","rule":`)
 	send(http.MethodDelete, "", http.StatusOK, "runners_cleared")
 	send(http.MethodGet, "", http.StatusOK, `"rules":[]`)
-	if r := f.do(http.MethodGet, control.RunnersPath, ""); strings.Count(r.body, `"state":"waiting"`) != 2 {
+	if r := f.do(http.MethodGet, "/_twin/runners", ""); strings.Count(r.body, `"state":"waiting"`) != 2 {
 		t.Errorf("once cleared: %s", r.body)
 	}
 }
@@ -274,7 +258,7 @@ func TestRulesOverTheControlPlane(t *testing.T) {
 func TestRulesComeAfterTheAnswer(t *testing.T) {
 	t.Parallel()
 	f := newLifecycleClient(t)
-	if r := f.do(http.MethodPost, control.RunnersPath, `{"run_for":0,"outcome":{"conclusion":"success"}}`); r.status != http.StatusOK {
+	if r := f.do(http.MethodPost, "/_twin/runners", `{"run_for":0,"outcome":{"conclusion":"success"}}`); r.status != http.StatusOK {
 		t.Fatalf("%d %s", r.status, r.body)
 	}
 	const ci = "on: push\njobs: {a: {runs-on: x, steps: [{run: a}]}, b: {needs: a, runs-on: x, steps: [{run: b}]}}\n"

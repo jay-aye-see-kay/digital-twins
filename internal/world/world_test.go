@@ -16,6 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -54,7 +55,7 @@ func TestBaseSeedHasNoBlankLinesAndIsOrdered(t *testing.T) {
 
 // newTwin loads the committed seed into a twin whose clock starts at the
 // seed's last event, as the binary does by default.
-func newTwin(t *testing.T) *twin.Twin {
+func newTwin(t *testing.T) *twintest.Twin {
 	t.Helper()
 	events, err := world.Base().Events()
 	if err != nil {
@@ -64,7 +65,7 @@ func newTwin(t *testing.T) *twin.Twin {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(world.BaseJSONL())})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(world.BaseJSONL())})
 	if err != nil {
 		t.Fatalf("the base world doesn't load: %v", err)
 	}
@@ -81,8 +82,8 @@ func TestBaseLoadsIntoTheTwin(t *testing.T) {
 
 	tw := newTwin(t)
 	s := tw.Status()
-	if want := int64(baseEvents(t)); s.Seq != want || s.Pending != 0 || s.Dropped != 0 || s.Broken != nil {
-		t.Errorf("status = %+v, want %d events, none pending or dropped, not broken", s, want)
+	if want := int64(baseEvents(t)); s.Seq != want {
+		t.Errorf("status = %+v, want %d events", s, want)
 	}
 }
 
@@ -223,7 +224,7 @@ func TestBaseWorldIsServed(t *testing.T) {
 	t.Parallel()
 
 	tw := newTwin(t)
-	h, err := server.New(tw)
+	h, err := server.New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}

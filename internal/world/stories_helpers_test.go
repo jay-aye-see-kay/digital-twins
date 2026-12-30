@@ -50,7 +50,7 @@ func newStoryTwin(t *testing.T, name string) *storyTwin {
 	if err != nil {
 		t.Fatalf("story %s doesn't load: %v", name, err)
 	}
-	h, err := server.New(tw)
+	h, err := server.New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}

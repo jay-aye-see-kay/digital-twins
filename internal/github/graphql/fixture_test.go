@@ -27,7 +27,7 @@ import (
 // server runs them.
 type fixture struct {
 	t  *testing.T
-	tw *twin.Twin
+	tw *twintest.Twin
 	h  http.Handler
 }
 
@@ -60,7 +60,7 @@ func newSeeded(t *testing.T, limits *ratelimit.Limiter, seed []byte) *fixture {
 }
 
 // seeded is the twin and handler of newSeeded.
-func seeded(limits *ratelimit.Limiter, seed []byte) (*twin.Twin, http.Handler, error) {
+func seeded(limits *ratelimit.Limiter, seed []byte) (*twintest.Twin, http.Handler, error) {
 	// A step clock starting after the seed's last event (2025-04-15), so the
 	// whole base world is visible and events appended by a test come later.
 	clk, err := clock.NewStep(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Second)
@@ -104,7 +104,7 @@ func readBase(t *testing.T) *fixture {
 	}
 	was := shared.tw.Status()
 	t.Cleanup(func() {
-		if now := shared.tw.Status(); now.Seq != was.Seq || now.Pending != was.Pending || !now.Clock.Now.Equal(was.Clock.Now) {
+		if now := shared.tw.Status(); now.Seq != was.Seq || !now.Clock.Now.Equal(was.Clock.Now) {
 			t.Errorf("the shared base world changed while this test ran (sequence %d to %d, clock %s to %s): a test that writes takes newBase, not readBase",
 				was.Seq, now.Seq, was.Clock.Now.Format(time.RFC3339), now.Clock.Now.Format(time.RFC3339))
 		}

@@ -19,10 +19,12 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
 const seed = `{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"login":"alice"}}
@@ -33,7 +35,7 @@ const seed = `{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created"
 // handler is the test's.
 type fixture struct {
 	t        *testing.T
-	twin     *twin.Twin
+	twin     *twintest.Twin
 	blobs    *blob.Store
 	origin   *registry.Origin
 	api, reg *httptest.Server
@@ -49,11 +51,11 @@ func newFixture(t *testing.T, handler func(f *fixture) http.HandlerFunc) *fixtur
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(seed), Blobs: store})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(seed), Blobs: store})
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := server.New(tw)
+	api, err := server.New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,9 +240,9 @@ func TestADecisionThatFails(t *testing.T) {
 			_, err := io.ReadAll(r.Body)
 			return nil, err //nolint:wrapcheck // a test's own
 		}, "twin error: " + origin.ErrBody.Error()},
-		"a broken twin": {func(*http.Request) (origin.Answer, error) {
-			return nil, fmt.Errorf("%w: %w", twin.ErrBroken, errTrouble)
-		}, "twin broken: "},
+		"a fault": {func(*http.Request) (origin.Answer, error) {
+			return nil, fmt.Errorf("%w: %w", projection.ErrFault, errTrouble)
+		}, "twin error: the twin is at fault: "},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -256,13 +258,13 @@ func TestADecisionThatFails(t *testing.T) {
 	}
 }
 
-// brokenTwin refuses, as a twin whose log is broken does.
+// brokenTwin refuses, as a twin that is at fault does.
 type brokenTwin struct{}
 
-func (brokenTwin) Exclusive(func() error) error { return twin.ErrBroken }
+func (brokenTwin) Exclusive(func() error) error { return projection.ErrFault }
 
 func (brokenTwin) MatchFault(context.Context, faultdomain.Request) (*faultproj.Rule, error) {
-	return nil, twin.ErrBroken
+	return nil, projection.ErrFault
 }
 
 func (brokenTwin) ReadClock() twin.ClockState {
@@ -275,7 +277,7 @@ func TestABrokenTwinAnswersNothing(t *testing.T) {
 	w := httptest.NewRecorder()
 	o.Front(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the handler ran") })).
 		ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
-	if w.Code != http.StatusInternalServerError || !strings.HasPrefix(w.Body.String(), "twin broken: ") {
+	if w.Code != http.StatusInternalServerError || !strings.HasPrefix(w.Body.String(), "twin error: the twin is at fault") {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
 	if got := w.Header().Get("Date"); got != "Thu, 01 Jan 2026 01:00:00 GMT" {

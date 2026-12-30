@@ -60,7 +60,6 @@ func TestMergedHeadDeletedRetargets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prtest.CheckDomainAgreement(t, events, []string{"acme/api"})
 	checkCounts(t, events)
 	checkUpdatedAt(t, events)
 

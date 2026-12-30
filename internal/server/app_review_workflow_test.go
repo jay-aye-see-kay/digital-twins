@@ -522,7 +522,7 @@ func TestAppReviewSubmission(t *testing.T) {
 		if rest, graph := timelineReviews(t, f); !reflect.DeepEqual(rest, want) || !reflect.DeepEqual(graph, want) {
 			t.Errorf("the timeline's reviews: REST %+v\nGraphQL %+v\nwant %+v", rest, graph, want)
 		}
-		checkReviewReplay(t, f, tokens)
+		checkReviewTokens(t, f, tokens)
 	})
 }
 
@@ -555,27 +555,19 @@ func timelineReviews(t *testing.T, f *fixture) (rest, graph []reviewed) {
 	return rest, graph
 }
 
-// checkReviewReplay revokes the tokens that wrote, and replays the log. It
-// returns the replay.
-func checkReviewReplay(t *testing.T, f *fixture, tokens []string) *fixture {
+// checkReviewTokens revokes the tokens that wrote, which no write says.
+func checkReviewTokens(t *testing.T, f *fixture, tokens []string) {
 	t.Helper()
 	for _, tok := range tokens {
 		if r := f.do(http.MethodDelete, "/installation/token", tok, ""); r.status != http.StatusNoContent {
 			t.Fatalf("revoke: %d %s", r.status, r.body)
 		}
 	}
-	for line := range strings.Lines(f.do(http.MethodGet, "/_twin/events", "", "").body) {
+	for line := range strings.Lines(f.written()) {
 		if strings.Contains(line, `"type":"review_`) && strings.Contains(line, "ghs_") {
 			t.Errorf("a review's event holds a token: %s", line)
 		}
 	}
-	owner := world.Token(world.Owner)
-	was := readReviews(t, f, owner)
-	again := checkReplay(t, f, owner, []string{shopPull, shopPull + "/reviews", shopPull + "/comments", "/repos/acme/shop/issues/1/timeline"})
-	if got := readReviews(t, again, owner); !reflect.DeepEqual(got, was) {
-		t.Errorf("the replay reads %+v\nwant %+v", got, was)
-	}
-	return again
 }
 
 // wantHidden asserts nobody but its App reads a pending review: not the other
@@ -758,7 +750,7 @@ func TestAppReviewDismissal(t *testing.T) {
 		}
 		wantStanding(t, f, "", []string{"mender DISMISSED", "owen DISMISSED"}, nil)
 		wantDismissals(t, f, "mender CHANGES_REQUESTED: Fixed", "mender APPROVED: Too soon")
-		checkReviewReplay(t, f, nil)
+		checkReviewTokens(t, f, nil)
 	})
 }
 

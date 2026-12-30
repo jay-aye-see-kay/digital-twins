@@ -9,7 +9,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -245,7 +245,7 @@ func sameRunWrites(t *testing.T, send func(token, method, path, body string, sta
 
 // assertSameEvents fails unless both twins appended the same n events after
 // seq.
-func assertSameEvents(t *testing.T, a, b *twin.Twin, seq int64, n int) {
+func assertSameEvents(t *testing.T, a, b *twintest.Twin, seq int64, n int) {
 	t.Helper()
 	got, want := b.EventsAfter(seq), a.EventsAfter(seq)
 	if len(want) != n || len(got) != len(want) {

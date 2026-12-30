@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -94,23 +93,10 @@ func TestConsumerAutoMerges(t *testing.T) { //nolint:funlen // one workflow, ste
 		t.Errorf("git's main is %s (was %s), REST's merge %v", now, was, merged["merge_commit_sha"])
 	}
 
-	fork := forkedPullLosesAutoMerge(t, bob, dana, status)
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
+	forkedPullLosesAutoMerge(t, bob, dana, status)
+	saved := alice.written()
 	if n := strings.Count(saved, `"type":"pr_merged"`) - strings.Count(string(world.BaseJSONL()), `"type":"pr_merged"`); n != 1 {
 		t.Errorf("%d merges in the saved log, want 1", n)
-	}
-	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
-	if again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
-	}
-	for _, path := range []string{path, fork, "/repos/acme/api/pulls?state=all", "/repos/acme/api/commits"} {
-		if was, is := alice.do(http.MethodGet, path, "").body, strings.ReplaceAll(again.do(http.MethodGet, path, alice.token, "").body, again.srv.URL, alice.srv.URL); is != was {
-			t.Errorf("%s, loaded again:\n%s\nwas\n%s", path, is, was)
-		}
 	}
 }
 
@@ -228,5 +214,4 @@ func TestAutoMergeWebhooks(t *testing.T) {
 			t.Errorf("the merge's delivery: merged %v by %v", pull["merged"], pull["merged_by"])
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }

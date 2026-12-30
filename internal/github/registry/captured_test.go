@@ -60,7 +60,7 @@ func newProbed(t *testing.T, capture *fidelity.Capture) *probed {
 		tokens:  map[string]string{"an invalid token": "nobody-issued-this-one"},
 		bodies:  map[string]string{},
 	}
-	docker, node := httptest.NewServer(container.New(p.twin, ghcr)), httptest.NewServer(npm.New(p.twin, npmGitHub))
+	docker, node := httptest.NewServer(container.New(p.twin.Twin, ghcr)), httptest.NewServer(npm.New(p.twin.Twin, npmGitHub))
 	t.Cleanup(docker.Close)
 	t.Cleanup(node.Close)
 	p.hosts = map[string]string{ghcr: docker.URL, npmGitHub: node.URL}

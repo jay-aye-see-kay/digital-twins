@@ -342,7 +342,6 @@ func TestMergeQueueWebhooks(t *testing.T) { //nolint:funlen // one queue, step b
 			t.Errorf("%s: told\n%s\nwant\n%s", step.name, strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }
 
 // TestMergeQueueWebhookAudience: merge_group is an App's alone, one that may read

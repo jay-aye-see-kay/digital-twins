@@ -116,7 +116,6 @@ func TestConsumerRetriesFlakyJobs(t *testing.T) { //nolint:funlen // one story, 
 	}; !slices.Equal(sent, want) {
 		t.Errorf("sent\n%s\nwant\n%s", strings.Join(sent, "\n"), strings.Join(want, "\n"))
 	}
-	checkWebhookReplayStates(t, h.f)
 }
 
 // TestRerunGatesAutoMerge: main requires a deploy that needs a build. The build fails and
@@ -200,21 +199,6 @@ func TestRerunGatesAutoMerge(t *testing.T) { //nolint:funlen // one pull request
 	}
 	if now := alice.do(http.MethodGet, run+"/attempts/1/jobs", "").body; now != was {
 		t.Errorf("the first attempt's jobs were\n%s\nand are\n%s", was, now)
-	}
-
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
-	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
-	if again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
-	}
-	for _, path := range []string{run, run + "/attempts/1", run + "/jobs?filter=all"} {
-		if got, want := strings.ReplaceAll(again.do(http.MethodGet, path, alice.token, "").body, again.srv.URL, alice.srv.URL), alice.do(http.MethodGet, path, "").body; got != want {
-			t.Errorf("%s of the saved log\n%s\nwant\n%s", path, got, want)
-		}
 	}
 }
 

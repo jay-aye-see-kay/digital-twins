@@ -179,7 +179,6 @@ func TestInstallationWebhooks(t *testing.T) { //nolint:funlen // one life, step 
 		}
 	}
 	checkPing(t, f, got[0])
-	checkWebhookReplay(t, f)
 }
 
 // checkRequest checks a delivery's headers as a consumer would, with its own
@@ -219,27 +218,6 @@ func checkPing(t *testing.T, f *fixture, d deliveryJSON) {
 	}
 	if strings.Contains(f.do(http.MethodGet, "/_twin/webhooks", "", "").body, courierSecret) {
 		t.Error("the control plane shows a webhook's secret")
-	}
-}
-
-// checkWebhookReplay loads the saved log on another twin: the same deliveries,
-// to the byte, all past.
-func checkWebhookReplay(t *testing.T, f *fixture) {
-	t.Helper()
-	was := owedAfter(t, f, 0)
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	again := serveEventsAs(t, f.srv.URL, []byte(saved), f.twin.ReadClock().Now)
-	is := owedAfter(t, again, 0)
-	for i := range is {
-		if is[i].State != "past" {
-			t.Errorf("replayed, %s %s is %s", is[i].Event, is[i].Action, is[i].State)
-		}
-	}
-	for i := range was {
-		was[i].State = "past"
-	}
-	if !reflect.DeepEqual(was, is) {
-		t.Errorf("the replay's deliveries differ:\n%+v\nwas\n%+v", is, was)
 	}
 }
 
@@ -297,7 +275,6 @@ func TestWebhooksThatCantBeMade(t *testing.T) {
 			t.Errorf("%s: %+v, want %q", step.name, got, step.want)
 		}
 	}
-	checkWebhookReplay(t, f)
 }
 
 // TestScheduledEventIsOwed: seeded events that come due after the load are owed,

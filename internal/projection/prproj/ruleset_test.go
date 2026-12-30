@@ -1,10 +1,10 @@
 package prproj_test
 
 import (
-	"errors"
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -31,68 +31,6 @@ func rulesetWorld() *story.World {
 	acme.Repo("api").AutoInit().Collaborator("bob", orgdomain.Write)
 	w.Do("alice", orgdomain.TeamCreated{Org: "acme", Name: "Crew", Privacy: orgdomain.TeamClosed})
 	return w
-}
-
-// checkRulesets compares a repository's rulesets, and those that match each ref,
-// named in full, with the domain's.
-func (w *twin) checkRulesets(step string, repo string, refs ...string) {
-	w.t.Helper()
-	r := prproj.NewReader(w.proj, orgproj.NewReader(w.proj))
-	id := repoID(w.t, w, repo)
-	same := func(what string, got []prproj.Ruleset, err error, want []prdomain.RulesetInfo) {
-		w.t.Helper()
-		infos := make([]prdomain.RulesetInfo, len(got))
-		for i, x := range got {
-			infos[i] = prdomain.RulesetInfo{ID: x.ID, Ruleset: x.Says}
-		}
-		if err != nil || !slices.EqualFunc(infos, want, func(a, b prdomain.RulesetInfo) bool { return reflect.DeepEqual(a, b) }) {
-			w.t.Errorf("%s: %s: %v\nprojection %+v\n    domain %+v", step, what, err, infos, want)
-		}
-	}
-	got, err := r.Rulesets(w.t.Context(), "alice", id)
-	same("the rulesets", got, err, w.pr.Rulesets(repo))
-	for _, b := range refs {
-		got, err := r.MatchingRulesets(w.t.Context(), "alice", id, b)
-		same("those that match "+b, got, err, w.pr.MatchingRulesets(repo, b))
-	}
-}
-
-// The domain and the projection hold the same rulesets as they, their actors and
-// the branches change, and a rebuild makes the same tables.
-func TestRulesetsAgreeWithDomain(t *testing.T) {
-	t.Parallel()
-	w := rulesetWorld()
-	api := w.Repo(rulesetRepo).By("alice")
-	prtest.TellRulesets(api)
-	api.Ruleset("named", prdomain.Ruleset{Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefAll}, Bypass: []prdomain.BypassActor{
-		{Team: "crew", Mode: prdomain.BypassAlways}, {App: "mender", Mode: prdomain.BypassPullRequest},
-	}})
-	api.Ruleset("tags", prdomain.Ruleset{Target: prdomain.TargetTag, Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefAll}, Exclude: []string{"refs/tags/m*"}})
-	night := "Night"
-	w.Do("alice", orgdomain.TeamChanged{Org: "acme", Team: "crew", Name: &night})
-	api.RenameBranch("main", "trunk")
-	w.Do("alice", orgdomain.TeamDeleted{Org: "acme", Team: "night"})
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	tw := newTwin(t)
-	tw.replay(events, func(_ int, ev eventlog.Event) {
-		if _, ok := tw.org.Repo(rulesetRepo); ok {
-			tw.checkRulesets(string(ev.Type()), rulesetRepo, "refs/heads/main", "refs/heads/trunk", "refs/heads/release/1.0", "refs/heads/release/0.1", "refs/tags/main", "refs/tags/v1", "refs/notes/v1")
-		}
-	})
-	got := tw.strings(`SELECT name || ' ' || (updated_at > created_at) FROM rulesets ORDER BY id`)
-	if want := []string{"trunk 1", "named 0", "tags 0"}; !slices.Equal(got, want) {
-		t.Errorf("rulesets: %v, want %v", got, want)
-	}
-	before := tw.dump()
-	if err := tw.proj.Rebuild(tw.log.Events()); err != nil {
-		t.Fatal(err)
-	}
-	if tw.dump() != before {
-		t.Error("a rebuild differs")
-	}
 }
 
 // Everything a ruleset can say is stored and read back, its rules included,
@@ -135,19 +73,10 @@ func TestWholeRulesetIsStored(t *testing.T) { //nolint:funlen // everything a ru
 	seq := int64(len(events))
 	for _, r := range []prdomain.Ruleset{whole, bare} {
 		seq++
-		ev := eventlog.Event{Seq: seq, At: w.Now(), Actor: "alice", Payload: prdomain.RepositoryRulesetCreated{Repo: rulesetRepo, Ruleset: r}}
-		events = append(events, ev)
-		tw.pr.Apply(ev) // beneath Check
+		if _, err := tw.tell("alice", w.Now(), prdomain.RepositoryRulesetCreated{Repo: rulesetRepo, Ruleset: r}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	merges := eventlog.Event{Seq: seq + 1, At: w.Now(), Actor: "alice", Payload: orgdomain.RepoSettingsChanged{Repo: rulesetRepo, AllowSquashMerge: &no, AllowRebaseMerge: &no}}
-	if err := tw.org.Check(merges); !errors.Is(err, orgdomain.ErrLinearHistoryStranded) {
-		t.Errorf("no linear merge under a linear history: %v, want %v", err, orgdomain.ErrLinearHistoryStranded)
-	}
-	if err := tw.proj.Rebuild(events); err != nil {
-		t.Fatal(err)
-	}
-	tw.checkRulesets("whole", rulesetRepo, "refs/heads/main")
-	tw.checkLayers("whole") // what each rule asks, before it can be asked
 	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
 	for id, want := range map[int64]prdomain.Ruleset{seq - 1: whole, seq: bare} {
 		got, ok, err := r.RulesetByID(t.Context(), "alice", repoID(t, tw, rulesetRepo), id)
@@ -155,9 +84,15 @@ func TestWholeRulesetIsStored(t *testing.T) { //nolint:funlen // everything a ru
 			t.Errorf("read back: %v %v\n got %+v\nwant %+v", ok, err, got, want)
 		}
 	}
-	mender, _ := tw.org.AppID("mender")
+	id := func(query string) int64 {
+		n, err := strconv.ParseInt(tw.strings(query)[0], 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	mender, bob := id(`SELECT id FROM apps WHERE slug = 'mender'`), id(`SELECT id FROM actors WHERE login = 'bob'`)
 	version, ok, err := r.RulesetVersion(t.Context(), "alice", repoID(t, tw, rulesetRepo), seq-1, seq-1)
-	bob, _ := tw.org.UserID("bob")
 	crew := tw.strings(`SELECT id FROM teams`)
 	if err != nil || !ok || !reflect.DeepEqual(version.Ruleset.Says, whole) || !slices.Equal(version.Ruleset.BypassIDs, []int64{mender, 0}) ||
 		fmt.Sprint(version.DismisserIDs) != fmt.Sprintf("[%d %d %s]", bob, mender, crew[0]) {
@@ -228,12 +163,5 @@ func TestRulesetVersions(t *testing.T) { //nolint:funlen // one story, then what
 	}
 	if _, ok, err := r.RulesetVersion(t.Context(), "alice", repo, made["named"].Seq, made["brief"].Seq); ok || err != nil {
 		t.Errorf("another ruleset's version: %v %v", ok, err)
-	}
-	before := tw.dump()
-	if err := tw.proj.Rebuild(tw.log.Events()); err != nil {
-		t.Fatal(err)
-	}
-	if tw.dump() != before {
-		t.Error("a rebuild differs")
 	}
 }

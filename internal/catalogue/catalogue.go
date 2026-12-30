@@ -37,7 +37,7 @@ type Twin struct {
 
 // Domain is a part of the catalogue.
 type Domain struct {
-	Title string
+	Title    string
 	Payloads []eventlog.Payload
 }
 

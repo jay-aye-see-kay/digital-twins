@@ -249,7 +249,7 @@ func TestCheckRunRESTRefusalsAndStale(t *testing.T) {
 	wantStatus(t, f.get("", "/repos/acme/api/commits/no-such-ref/check-runs"), http.StatusUnprocessableEntity, msgNoCommitFound+"no-such-ref")
 	wantStatus(t, f.get("", "/repos/acme/api/check-suites/999999/check-runs"), http.StatusNotFound, "Not Found")
 	wantStatus(t, f.get("", checkRunsPath+"/999999/annotations"), http.StatusNotFound, "Not Found")
-	if _, _, err := f.tw.AdvanceClock(14 * 24 * time.Hour); err != nil {
+	if _, err := f.tw.AdvanceClock(14 * 24 * time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	stale := f.get("", path)

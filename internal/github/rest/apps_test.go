@@ -254,7 +254,7 @@ func TestInstallationTokenExpires(t *testing.T) {
 	wantStatus(t, r, http.StatusCreated, "")
 	tok := "token:" + fmt.Sprint(r.object(t)["token"])
 	wantStatus(t, f.get(tok, "/repos/acme/api"), http.StatusOK, "")
-	if _, _, err := f.tw.AdvanceClock(time.Hour); err != nil {
+	if _, err := f.tw.AdvanceClock(time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	wantStatus(t, f.get(tok, "/repos/acme/api"), http.StatusUnauthorized, "Bad credentials")

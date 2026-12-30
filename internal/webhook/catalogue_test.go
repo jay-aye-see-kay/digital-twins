@@ -12,19 +12,11 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/typetable"
 )
 
-func payloads() []eventlog.Payload {
-	var out []eventlog.Payload
-	for _, d := range domains.All() {
-		out = append(out, d.Payloads()...)
-	}
-	return out
-}
-
 // quiet is the table's silent types, in a map of the test's own.
 func quiet() map[eventlog.Type]string { return typetable.Must().Silent() }
 
 func eventTypes() []eventlog.Type {
-	all := payloads()
+	all := domains.Payloads()
 	out := make([]eventlog.Type, 0, len(all))
 	for _, p := range all {
 		out = append(out, p.EventType())
@@ -83,7 +75,7 @@ func TestUnbuiltCausesNameTheirRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range payloads() {
+	for _, p := range domains.Payloads() {
 		for _, r := range c.rules[p.EventType()] {
 			if r.event == "installation" || r.event == "installation_repositories" || r.event == "ping" || r.event == "registry_package" || r.event == "package" ||
 				p.EventType() == orgdomain.TypeIssueTypeDeleted || p.EventType() == orgdomain.TypeUserBlocked || r.event == "star" ||

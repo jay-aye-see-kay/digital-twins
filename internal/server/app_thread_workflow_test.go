@@ -466,7 +466,7 @@ func TestAppThreadLifecycle(t *testing.T) {
 		b.edits(first)
 		b.deletes(human)
 		b.wantReaders(first)
-		b.replays()
+		checkReviewTokens(b.t, b.f, b.tokens)
 	})
 }
 
@@ -598,16 +598,6 @@ func (b *threadBook) wantReaders(id commentID) {
 	}
 }
 
-// replays revokes the tokens that wrote and replays the log, which must read
-// the same.
-func (b *threadBook) replays() {
-	b.t.Helper()
-	again := checkReviewReplay(b.t, b.f, b.tokens)
-	if got, _ := readThreads(b.t, again, world.Token(world.Owner)); !reflect.DeepEqual(got, b.threads) {
-		b.t.Errorf("the replay reads %+v\nwant %+v", got, b.threads)
-	}
-}
-
 // drafts starts mender's pending review of two threads, which only it reads.
 func (b *threadBook) drafts() commentID {
 	t, f, api, owner := b.t, b.f, b.api, world.Token(world.Owner)
@@ -679,7 +669,7 @@ func TestAppDraftThreads(t *testing.T) {
 			if b.threads, _ = readThreads(t, f, owner); len(b.threads) != 4 || b.threads[3].Comments[0].Body != "three" {
 				t.Errorf("approved with a thread, the owner reads %+v", b.threads)
 			}
-			b.replays()
+			checkReviewTokens(b.t, b.f, b.tokens)
 		})
 	}
 }
@@ -749,7 +739,7 @@ func TestAppThreadMutations(t *testing.T) {
 
 	accepted(t, f, world.Gate, b.token(world.Gate), func(token string) (reviewed, answer) { return g.submit(t, f, token, id, justComment, "") })
 	b.wantAllIn(id.id, "one", "two", "three", "four", "five", "six")
-	b.replays()
+	checkReviewTokens(b.t, b.f, b.tokens)
 }
 
 // wantAllIn asserts the comments with the bodies are published in a review.
@@ -905,7 +895,7 @@ func TestAppThreadResolution(t *testing.T) {
 		t.Errorf("edited and answered: %+v", th)
 	}
 	b.wantReaders(menders)
-	b.replays()
+	checkReviewTokens(b.t, b.f, b.tokens)
 
 	tell(t, f, `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`)
 	mender = b.token(world.Mender)

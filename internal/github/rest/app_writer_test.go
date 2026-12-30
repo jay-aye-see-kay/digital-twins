@@ -22,7 +22,7 @@ func newAppWriters(t *testing.T) (*fixture, apptest.Issuer) {
 		t.Fatal(err)
 	}
 	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
-	return f, apptest.New(t, f.tw, func(method, path, bearer, body string) (int, string) {
+	return f, apptest.New(t, f.tw.Twin, func(method, path, bearer, body string) (int, string) {
 		r := f.send(method, "token:"+bearer, path, body)
 		return r.Status, r.Raw
 	})

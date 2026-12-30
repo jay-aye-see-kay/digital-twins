@@ -23,19 +23,8 @@ import (
 // compare after every event, so that "incremental equals rebuilt" can't hide
 // two copies of the same mistake.
 
-// TestDomainAgreesWithProjection asks the story of it, which has every event type.
-func TestDomainAgreesWithProjection(t *testing.T) {
-	t.Parallel()
-
-	events, err := prtest.Story(time.Second).Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	prtest.CheckDomainAgreement(t, events, []string{"acme/api", "acme/ops", "acme/auto"})
-}
-
 // TestStaleApprovals checks the two ways an approval goes stale under a rule
-// that dismisses them, through the same oracle: a push to the pull request's
+// that dismisses them: a push to the pull request's
 // head, and another pull request merged into its head (believed: a head move
 // like a push, as mergeability treats it).
 func TestStaleApprovals(t *testing.T) {
@@ -65,7 +54,6 @@ func TestStaleApprovals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prtest.CheckDomainAgreement(t, events, []string{"acme/api"})
 
 	tw := newTwin(t)
 	tw.replay(events, func(int, eventlog.Event) {})
@@ -82,8 +70,7 @@ func TestStaleApprovals(t *testing.T) {
 // TestForkHeadDeletedInTheFork: a branch of a fork is the head of pull
 // requests upstream and in the fork itself. Deleting it through the fork's
 // pull request freezes the open upstream one at its head and marks every one
-// from the branch, upstream too, as having lost its head, in the domain as in
-// the projection; a push that brings the branch back moves none of them.
+// from the branch, upstream too, as having lost its head; a push that brings the branch back moves none of them.
 func TestForkHeadDeletedInTheFork(t *testing.T) {
 	t.Parallel()
 
@@ -108,7 +95,6 @@ func TestForkHeadDeletedInTheFork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prtest.CheckDomainAgreement(t, events, []string{"acme/api", "dave/api"})
 
 	tw := newTwin(t)
 	tw.replay(events, nil)
@@ -744,8 +730,7 @@ func (o *childOracle) reviewCommentDeleted(comment int64, id func(string, int64)
 }
 
 // TestGeneratedFromTemplate: a repository made from a template has one new
-// root commit per branch it takes, with the tip's files and modes, and the
-// domain and the projection agree on it (orgdomain.RepoGenerated).
+// root commit per branch it takes, with the tip's files and modes (orgdomain.RepoGenerated).
 func TestGeneratedFromTemplate(t *testing.T) {
 	t.Parallel()
 
@@ -762,7 +747,6 @@ func TestGeneratedFromTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prtest.CheckDomainAgreement(t, events, []string{"acme/api", "dave/kit", "dave/all"})
 
 	tw := newTwin(t)
 	tw.replay(events, nil)

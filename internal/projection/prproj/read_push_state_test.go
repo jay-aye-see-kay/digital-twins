@@ -43,16 +43,6 @@ func (w *twin) refsByRepo() map[string]map[string]string {
 	return out
 }
 
-// observer sees each event once the projection has applied it, those the log makes
-// itself one by one too.
-type observer func(ev eventlog.Event)
-
-// Observe implements eventlog.Observer.
-func (o observer) Observe(ev eventlog.Event) error {
-	o(ev)
-	return nil
-}
-
 // commitsOf are every repository's commits, by its name and ID, and whether each was made over
 // the Git Data API.
 func (w *twin) commitsOf(repo string) (id int64, commits map[string]bool) {
@@ -146,12 +136,11 @@ func TestLatestPush(t *testing.T) {
 		}
 		w := newTwin(t)
 		c := &latestPushCheck{t: t, name: name, w: w, reader: prproj.NewReader(w.proj, nil), states: map[string]prproj.PushState{}, latest: map[string]prproj.LatestPush{}, had: map[string]map[string]bool{}}
-		w.log.Subscribe(observer(func(ev eventlog.Event) {
-			if err := w.proj.Pinned(ev.At, func() error { return c.after(ev) }); err != nil {
+		w.replay(events, func(_ int, ev eventlog.Event) {
+			if err := c.after(ev); err != nil {
 				t.Error(err)
 			}
-		}))
-		w.replay(events, nil)
+		})
 		if c.moved == 0 {
 			t.Errorf("%s: no event moved a ref", name)
 		}
@@ -174,7 +163,7 @@ func TestMovesRefs(t *testing.T) {
 		}
 		w := newTwin(t)
 		was, moved := w.refsByRepo(), 0
-		w.log.Subscribe(observer(func(ev eventlog.Event) {
+		w.replay(events, func(_ int, ev eventlog.Event) {
 			now := w.refsByRepo()
 			for _, repo := range slices.Sorted(maps.Keys(now)) {
 				if maps.Equal(was[repo], now[repo]) {
@@ -189,8 +178,7 @@ func TestMovesRefs(t *testing.T) {
 				}
 			}
 			was = now
-		}))
-		w.replay(events, nil)
+		})
 		if moved == 0 {
 			t.Errorf("%s: no event moved a ref", name)
 		}

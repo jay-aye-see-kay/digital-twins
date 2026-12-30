@@ -166,5 +166,4 @@ func wantMergedByMender(t *testing.T, f *fixture, token, first string) {
 	if got := git("rev-parse", "HEAD^2^1"); got != first {
 		t.Errorf("the update was of %s, want %s", got, first)
 	}
-	checkReplay(t, f, world.Token(world.Owner), []string{shopPull, "/repos/acme/shop/commits/" + sha, "/repos/acme/shop/issues/1/events"})
 }

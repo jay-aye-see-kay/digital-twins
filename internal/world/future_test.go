@@ -22,6 +22,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -92,7 +93,7 @@ func finishedLate(p eventlog.Payload) bool {
 // laterReads reads a twin as its events are told.
 type laterReads struct {
 	t       *testing.T
-	tw      *twin.Twin
+	tw      *twintest.Twin
 	api     http.Handler
 	now     time.Time
 	token   func(owner string) string
@@ -106,7 +107,7 @@ func newLaterReads(t *testing.T, start time.Time, token func(string) string) *la
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), RateLimits: ratelimit.Raised(1_000_000)})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), RateLimits: ratelimit.Raised(1_000_000)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +116,7 @@ func newLaterReads(t *testing.T, start time.Time, token func(string) string) *la
 			t.Error(err)
 		}
 	})
-	h, err := server.New(tw)
+	h, err := server.New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +143,7 @@ func (r *laterReads) tell(ev eventlog.Event, line []byte, until time.Time) {
 
 func (r *laterReads) moveTo(at time.Time) {
 	r.t.Helper()
-	if _, _, err := r.tw.SetClock(at); err != nil {
+	if _, err := r.tw.SetClock(at); err != nil {
 		r.t.Fatal(err)
 	}
 	r.now = at

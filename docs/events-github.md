@@ -732,6 +732,14 @@ The harness saying that workflow runs which the twin couldn't start (docs/action
 
 Has `repo`. May have `seq` (a number), `path`, `reason`, `standing` (true or false).
 
+## Consistency
+
+### `consistency_set`
+
+Changes the settings. ([source](../internal/eventlog/consistdomain/consistdomain.go))
+
+May have `updated_at_delay` (a number), `mergeable_delay` (a number), `mergeable_push_delay` (a number), `push_visibility_delay` (a number), `search_delay` (a number), `issue_lists_exclude_pulls` (true or false), `anonymous_cache` (a number), `webhook_delay` (a number), `events_delay` (a number), `repo_setup_delay` (a number), `workflow_run_delay` (a number).
+
 ## Git, issues, pull requests, checks and Actions
 
 ### `label_created`
@@ -1677,14 +1685,6 @@ Has `effect` (`"primary_rate_limit"` or `"secondary_rate_limit"` or `"content_cr
 Removes every rule scripted before it. ([source](../internal/eventlog/faultdomain/faultdomain.go))
 
 Has nothing: `{}`.
-
-## Consistency
-
-### `consistency_set`
-
-Changes the settings. ([source](../internal/eventlog/consistdomain/consistdomain.go))
-
-May have `updated_at_delay` (a number), `mergeable_delay` (a number), `mergeable_push_delay` (a number), `push_visibility_delay` (a number), `search_delay` (a number), `issue_lists_exclude_pulls` (true or false), `anonymous_cache` (a number), `webhook_delay` (a number), `events_delay` (a number), `repo_setup_delay` (a number), `workflow_run_delay` (a number).
 
 ## Webhook deliveries
 

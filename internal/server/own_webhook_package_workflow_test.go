@@ -79,7 +79,7 @@ func takeOnly(t *testing.T, name string, has, lacks map[string]any, members []st
 func TestOwnWebhooksToldOfPackages(t *testing.T) {
 	t.Parallel()
 	h := newOwnPackageHooks(t, `["package"]`)
-	registry := httptest.NewServer(npm.New(h.f.twin, ""))
+	registry := httptest.NewServer(npm.New(h.f.twin.Twin, ""))
 	t.Cleanup(registry.Close)
 	want := []string{"reviewer registry_package published owed", "repo package published owed", "org package published owed"}
 	image := ofLedger(t, "1")
@@ -125,7 +125,6 @@ func TestOwnWebhooksToldOfPackages(t *testing.T) {
 			}
 		}
 	}
-	checkWebhookReplayStates(t, h.f)
 }
 
 // TestOwnWebhooksWithheldPackages: what registry_package can't tell an App by name,
@@ -159,7 +158,6 @@ func TestOwnWebhooksWithheldPackages(t *testing.T) {
 	if r := h.f.do(http.MethodPost, "/_twin/events", "", ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["package"]}`)); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, `an App can't subscribe to the webhook event \"package\"`) {
 		t.Errorf("an App subscribed: %d %s", r.status, r.body)
 	}
-	checkWebhookReplayStates(t, h.f)
 }
 
 // TestWebhookOfEveryEventToldOfPackagesTwice: a webhook subscribed to all events is

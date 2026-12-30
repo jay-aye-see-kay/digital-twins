@@ -370,13 +370,13 @@ func TestSearchIssuesDelay(t *testing.T) {
 		t.Errorf("the list lacks the issue: %s", got)
 	}
 	f.append(`{"actor":"twin","type":"consistency_set","payload":{"search_delay":0}}`)
-	if _, _, err := f.tw.AdvanceClock(26 * time.Second); err != nil {
+	if _, err := f.tw.AdvanceClock(26 * time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if got := find(); len(got) != 0 {
 		t.Errorf("found before the delay, though it was set to 0 since: %v", got)
 	}
-	if _, _, err := f.tw.AdvanceClock(3 * time.Second); err != nil {
+	if _, err := f.tw.AdvanceClock(3 * time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if got := fmt.Sprint(find()); got != fmt.Sprintf("[acme/api#%d]", number) {

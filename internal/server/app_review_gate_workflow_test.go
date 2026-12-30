@@ -333,10 +333,6 @@ func (g *reviewGate) readsTheSame() {
 	if r := g.f.query(world.Token(world.Erin), `{ repository(owner: "acme", name: "shop") { pullRequest(number: 1) { id } } }`); !strings.Contains(r.body, `"NOT_FOUND"`) {
 		g.t.Errorf("an outsider asks GraphQL: %s", r.body)
 	}
-	again := checkReplay(g.t, g.f, world.Token(world.Owner), paths)
-	if got := read(again, world.Token(world.Dana)); !reflect.DeepEqual(got, want) {
-		g.t.Errorf("the replay reads %+v\nwant %+v", got, want)
-	}
 }
 
 // token is a new installation token of an App, from its JWT.

@@ -205,20 +205,9 @@ func TestConsumerReadsTestReports(t *testing.T) { //nolint:funlen // one story, 
 		t.Errorf("the repository lists %v, want %v", names, want)
 	}
 
-	// The same world, from its log and its blobs.
-	saved := l.f.do(http.MethodGet, "/_twin/events", "", "")
-	again := newLogTwin(t, dir, []byte(saved.body), l.f.twin.ReadClock().Now)
-	if got := again.outcomes(run); got != second {
-		t.Errorf("loaded again %q, want %q", got, second)
-	}
-
 	alice(http.MethodDelete, fmt.Sprintf("%s/%d", apiRuns, run), http.StatusNoContent)
 	if left := l.artifacts(apiArtifacts); len(left) != 2 || left[0].Name != world.TestReport {
 		t.Errorf("with the run deleted the repository has %+v", left) // the base world's
-	}
-	again.advance(90 * 24 * time.Hour)
-	if got := again.outcomes(run); got != "" {
-		t.Errorf("after 90 days: %q", got)
 	}
 }
 

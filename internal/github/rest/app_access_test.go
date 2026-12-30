@@ -1,7 +1,6 @@
 package rest
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -12,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
@@ -21,8 +19,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -364,33 +360,8 @@ func TestAppConversationRevoked(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) { wantStatus(t, r, c.status, c.message) })
 	}
 
-	var saved bytes.Buffer
-	if err := f.tw.Save(&saved); err != nil {
-		t.Fatal(err)
-	}
-	events := saved.String()
-	if strings.Contains(eventLines(events, "review_submitted"), gate) {
+	if strings.Contains(eventLines(f.tw.Written(), "review_submitted"), gate) {
 		t.Error("a review's event holds its token")
-	}
-	clk, err := clock.NewManual(f.tw.ReadClock().Now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	again, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: &saved})
-	if err != nil {
-		t.Fatalf("the replay: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := again.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	var resaved bytes.Buffer
-	if err := again.Save(&resaved); err != nil {
-		t.Fatal(err)
-	}
-	if resaved.String() != events {
-		t.Error("the replay's events differ")
 	}
 }
 

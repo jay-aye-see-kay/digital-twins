@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -12,9 +11,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -172,19 +169,6 @@ func TestBotStartsCI(t *testing.T) { //nolint:funlen,cyclop // one story, step b
 	j.call(weak, http.MethodPost, ledgerAPI+"/dispatches", `{"event_type":"deploy"}`, http.StatusForbidden)
 	j.call(weak, http.MethodPost, ledgerAPI+"/actions/workflows/deploy.yml/dispatches", `{"ref":"main","inputs":{"sha":"def"}}`, http.StatusForbidden)
 
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	clk, err = clock.NewStep(clk.Now(), time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	again, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1), Blobs: blobs}, []byte(saved))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var same strings.Builder
-	if err := errors.Join(again.Save(&same), again.Close()); err != nil || same.String() != saved {
-		t.Errorf("the saved log loads as another (%v)", err)
-	}
 }
 
 // TestDispatchesToOtherApps: an App without contents: read hears of neither dispatch, though

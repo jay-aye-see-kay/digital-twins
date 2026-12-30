@@ -3,20 +3,13 @@ package server
 import (
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -193,19 +186,6 @@ func TestConsumerPushesAgain(t *testing.T) { //nolint:funlen,gocognit // one sto
 	commit("run", "success", "SUCCESS", "clean", "CLEAN")
 	ask(http.MethodPut, repo+"/pulls/11/merge", "", http.StatusOK, nil)
 
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
-	clk, err := clock.NewStep(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	again, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1)}, []byte(saved))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var same strings.Builder
-	if err := errors.Join(again.Save(&same), again.Close()); err != nil || controltest.Events(same.String()) != controltest.Events(saved) {
-		t.Errorf("the saved log loads as another (%v)", err)
-	}
 }
 
 // TestPendingWebhooks: what is sent of a run that waits for its group. It is requested, and
@@ -261,5 +241,4 @@ func TestPendingWebhooks(t *testing.T) {
 	}; !slices.Equal(states, want) {
 		t.Errorf("read %q\nwant %q", states, want)
 	}
-	checkWebhookReplayStates(t, h.f)
 }
