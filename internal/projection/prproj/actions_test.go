@@ -293,7 +293,7 @@ func TestWorkflowRunHeadRepository(t *testing.T) {
 	own := ci.RunTitled(shared, "pull_request", "x")
 
 	tw := newTwin(t)
-	tw.replay(mustEvents(t, w), func(int, eventlog.Event) {})
+	tw.replay(mustEvents(t, w), nil)
 	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
 	id := repoID(t, tw, "acme/api")
 	for _, c := range []struct {
@@ -338,7 +338,7 @@ func TestDeletedRunUnreports(t *testing.T) {
 	})
 	third := run()
 	tw := newTwin(t)
-	tw.replay(mustEvents(t, w), func(int, eventlog.Event) {})
+	tw.replay(mustEvents(t, w), nil)
 	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
 	id := repoID(t, tw, "acme/api")
 	if n := mustSuite(t, r, "bob", id, third.SuiteID()).WorkflowRun.RunNumber; n != 3 {
@@ -390,7 +390,7 @@ func TestQueueLosesADeletedRun(t *testing.T) {
 func queueOf(t *testing.T, w *story.World) []prproj.QueueEntry {
 	t.Helper()
 	tw := newTwin(t)
-	tw.replay(mustEvents(t, w), func(int, eventlog.Event) {})
+	tw.replay(mustEvents(t, w), nil)
 	queue, err := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj)).MergeQueue(t.Context(), "alice", repoID(t, tw, queueRepo), "main")
 	if err != nil {
 		t.Fatal(err)
@@ -417,7 +417,7 @@ func TestWorkflowFilesAreMany(t *testing.T) {
 
 	tw := newTwin(t)
 	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
-	tw.replay(mustEvents(t, w), func(int, eventlog.Event) {})
+	tw.replay(mustEvents(t, w), nil)
 	list, err := r.Workflows(t.Context(), prproj.Viewer("bob"), repoID(t, tw, "acme/api"))
 	if err != nil {
 		t.Fatal(err)

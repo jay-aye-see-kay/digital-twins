@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
 )
 
 // script posts a fault rule, which must be accepted, and returns its ID.

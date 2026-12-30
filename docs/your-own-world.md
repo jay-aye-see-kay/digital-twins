@@ -57,7 +57,7 @@ A repository's first push comes a few seconds after it was made, as GitHub sets 
     curl -s -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1/reviews -d '{"event":"APPROVE"}'
     curl -s -X PUT -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1/merge -d '{}'
 
-The pull request is merged, by the same IDs and at the same time. The twin's clock [goes on from where it was](server.md#a-saved-log), as the last line says:
+The pull request is merged:
 
     curl -s -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1
 
@@ -115,7 +115,7 @@ A granular token ends, as npm's do: with no `expires_at`, 7 days after it was ma
 
 ## Time
 
-- **`github-twin` and `npm-twin` start at the seed's last event**, or where [a saved log](server.md#a-saved-log) says its clock was, and each write moves the clock by a second. A read moves nothing. What takes time (a job, a day's downloads, a merge queue's wait) comes when you move the clock: `POST /__control/clock` with `{"advance":"2m"}` or `{"set":"2026-02-01T00:00:00Z"}`. The same seed and requests give the same answers and IDs.
+- **`github-twin` and `npm-twin` start at the seed's last event**, and each write moves the clock by a second. A read moves nothing. What takes time (a job, a day's downloads, a merge queue's wait) comes when you move the clock: `POST /__control/clock` with `{"advance":"2m"}` or `{"set":"2026-02-01T00:00:00Z"}`. The same seed and requests give the same answers and IDs.
 - **`buildkite-twin`'s clock runs**, at the machine's time, as its rate limits are of a minute. `--clock-run=false` makes it as the others.
 - **Any of them can be let run**: `--clock-run` does so from the start, at the machine's time unless `--clock-start` says another, and `{"run":true}` to `/__control/clock` later, from wherever a history left it ([the clock](server.md#the-clock)).
 - **Nothing is dated ahead**: to have something happen later, move the clock and then do it. A line with a later `at` sent to `/__control/events` moves the clock there first.

@@ -2,7 +2,7 @@
 
 > How the twin models GitHub Actions, accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md). Built: [runs with their plan and jobs, over REST and in webhooks, cancelling, re-running and deleting them, turning a workflow off, concurrency groups, the token of a job, its logs and its artifacts, the runs that a push, a pull request and a merge group start from a repository's workflow files, and those that somebody dispatches](#what-is-built). The rest is the design. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
 
-It extends [checks](domain-checks.md), where a workflow run is already a check suite of the built-in App's and a job a check run, and uses the log's [follow-ups and deadlines](event-log.md#an-event-the-twin-makes). The cards are [Actions cards](../tasks/backlog/actions-cards.md).
+It extends [checks](domain-checks.md), where a workflow run is already a check suite of the built-in App's and a job a check run, and uses the engine's [follow-ups and deadlines](event-log.md#an-event-the-twin-makes). The cards are [Actions cards](../tasks/backlog/actions-cards.md).
 
 [How sure each rule is](labels.md) is a label beside it. What was observed is of [public repositories](public-ci.md#actions) on 2026-12-26, and a page was read [then or since](#sources).
 
@@ -159,7 +159,7 @@ flowchart LR
 - **`concurrency`**, in the request beside `jobs` and in a job, is the [group](#concurrency) that the run or the job waits for: `{"group": "ci-main", "cancel_in_progress": true}`, or with `"queue": "max"`. `max_parallel` is the same for each job of a matrix.
 - **`branch`** is a branch or tag of the repository, or the head of a pull request to it. It is the suite's `head_branch` over REST, a tag's name too (believed: the description only calls it a nullable string, and no run of a tag was looked at). GraphQL's `CheckSuite.branch` is a `Ref` that its schema calls "the name of the branch for this check suite" (D), so for a tag, which is no branch, the twin answers null (believed).
 - **The run number is derived**, one more than the workflow's last (P: it begins at 1). An event may give a higher one, to replay a recording (`run_number`).
-- **A told job** is refused unless it is the very one the twin makes, which [is that event](event-log.md#an-event-the-twin-makes). So a saved log loads the same. `check_run_created` has the job's place in the plan, from 1 (`job`): a job isn't known by its name, which two can share (O, A10).
+- **A told job** is refused unless it is the very one the twin makes, which [is that event](event-log.md#an-event-the-twin-makes). `check_run_created` has the job's place in the plan, from 1 (`job`): a job isn't known by its name, which two can share (O, A10).
 - **A run told** that the twin [has started already](#the-switch) is refused.
 - **No API makes a run** but [a dispatch](#dispatches) and a re-run (D), and none reports a job. A [job's token](#job-tokens) can't do that either.
 
@@ -398,7 +398,7 @@ A repository has a workflow for each file that is directly in `.github/workflows
 
 - **A file that only the twin refuses** and that has a `name:` leaves the name unknown: that workflow is "not implemented", with the file, the line and the reason, alone and in the list. Without a `name:` it is called by its path either way.
 - **A fork's workflow that has never run**, nor been turned off or on, is refused by name. "Workflows don't run in forked repositories by default" (P), and what state they are in until somebody turns them on isn't said (A33).
-- **When a file is read**: when somebody asks for the name. The tick of an event that moves or chooses a default branch only notes which blobs its files are (the `workflow_files` system), so no file can fail an event, and a replay does as little. The name is a function of the path and the blob, and one request reads a file once.
+- **When a file is read**: when somebody asks for the name. The tick of an event that moves or chooses a default branch only notes which blobs its files are (the `workflow_files` system), so no file can fail an event. The name is a function of the path and the blob, and one request reads a file once.
 
 ### The lists
 
@@ -510,7 +510,7 @@ sequenceDiagram
 - **In any other, each line gets its step's start** (its job's, if the log was told whole), as `.0000000Z` (twin). The digits then don't tell lines apart, as they do on GitHub.
 - **Groups and levels** are `##[group]Title`, `##[endgroup]`, `##[error]`, `##[warning]`, `##[debug]` and `##[command]` (believed, A39). They come from what a step prints, `::group::Title` and the like (P). Turning one into the other, hiding what was masked and making annotations is a runner's work, so a harness tells the first form. A `::group::` in a log is served as it is.
 
-**The archive** is a zip, whose bytes are the same each time, in a replay too.
+**The archive** is a zip, whose bytes are the same each time.
 
 | File | What | How sure |
 | --- | --- | --- |
@@ -584,7 +584,7 @@ sequenceDiagram
 
 **Getting one is the twin's own way** (twin). GitHub hands it to the runner inside its own protocol, and no API of GitHub's gives one or shows that there is one: nor does the twin's, outside `/__control`. A runner in a harness asks for it once its job is in progress. The string is drawn from the seeded source, or is the `token` of the request. A seed tells the same with `{"actor":"github-actions[bot]","type":"job_token_issued","payload":{"repo":"acme/api","job":292,"token":"build-token"}}`, and a story with `.Job("build").Starts().Token("build-token")`. A job has one (P, "unique"), so a second request is refused, and so is one for a job that is queued or over. `github.token` in a file is null when it is [planned](#planning-a-run-from-a-file).
 
-**In the log** the string is as it is, as [any token's](server.md#tokens): a made-up one, that is good for nothing but this twin. A [job's log](#logs) is served as it was told: hiding a secret in it as `***` is the runner's work.
+**In the write** the string is as it is, as [any token's](server.md#tokens): a made-up one, that is good for nothing but this twin. A [job's log](#logs) is served as it was told: hiding a secret in it as `***` is the runner's work.
 
 **Its permissions** are worked out as it is given, from the job's plan and the settings as they are then:
 
@@ -614,7 +614,7 @@ sequenceDiagram
 | Open a pull request, write to a plain issue and the rest that [no App can](app-writers.md) | By name | (twin) |
 | Read `viewer`, or anything of a person's own | The 403 of any installation token | [As any App's](server.md#apps) |
 
-<a id="workflow-files"></a>**Workflow files.** `checkJobRef` asks it of each ref that a job makes or moves, a tag's and any other's too:
+<a id="workflow-files"></a>**Workflow files.** `prdomain.CheckJobRef` asks it of each ref that a job makes or moves, a tag's and any other's too:
 
 - **A commit that no ref of the repository had** may not write a workflow file: have one that is in none of its parents, or be without one that all have. Each is asked, not only the last, so that none comes in by a tag, on a second ref of the push or under a commit that takes it back.
 - **A branch that is there keeps its workflow files as they are.** A fast-forward of `main` to a branch where somebody else changed one is refused, as a merge of that branch over the API is, and an update of a pull request's branch that brings in its base's change. GitHub may let a job do these, as the commits are there already: no page says, so each is refused by name (A55). Merging a branch that changes none goes through.
@@ -680,7 +680,6 @@ Built ([`run_environments.go`](../internal/projection/prproj/run_environments.go
 - **`stopping`** says that the job's runner was asked to stop it, by [a cancel](#cancelling) or a failure in its matrix, while the job is still its runner's to end.
 - **It is a read**: no event, at any time of the job's life, and of its run's latest attempt only.
 - **A run that somebody told** with its plan has no contexts, as the file and the trigger were theirs: a 422, by name. So has a job of an attempt that isn't the latest.
-- **A saved log** hands the same: the twin works the contexts out again as it loads.
 
 ### Rules that run jobs
 
@@ -871,7 +870,6 @@ A job without needs is asked at once, and has a word always: one that a cancelle
 | `cancelled` | It was cancelled, by its runner, a stop or the clock | One was, and none failed |
 | `skipped` | It was skipped | It was, as one job |
 
-- **Replay**: all it asks about is in the log, so a log replays as it does with `when`. What depended on the run's context was worked out before. To correct a rule here has the price of correcting one of `when`'s: a log whose jobs would now come out otherwise is refused at the first of them, by name.
 - **Its result is never guessed.** One that fails, such as `fromJSON` of an output that isn't JSON, is refused at the report that would have it asked, and nothing is recorded: what GitHub makes of the run isn't known (A44). Where nobody is there to refuse, as when the clock ends the job it reads, it doesn't hold (twin).
 
 ### Outputs of a job
@@ -882,7 +880,7 @@ A job without needs is asked at once, and has a word always: one that a cancelle
 - **One that isn't among those told is empty**, and one told as empty "is not set" (P). A job that was skipped, that no runner took, or that the clock or a stop ended has none (twin).
 - **Of a matrix** they are those of all its jobs together, and "the last matrix job that runs and sets the output" has it (P): the last to end (believed), where one that is run again is later than those copied.
 - **At most** 1 MB a job and 50 MB a run, by their length in UTF-16 (P); that names count, and an MB has 1,024 KB, is believed. More is refused by name, as what GitHub does then isn't said (A46).
-- In `toJSON(needs)` they are in the order of their names (twin): the log doesn't have the file's.
+- In `toJSON(needs)` they are in the order of their names (twin): the plan doesn't have the file's.
 
 ### Why a file isn't planned
 
@@ -1050,7 +1048,7 @@ curl -X PUT localhost:8080/__control/actions -d '{"start_runs": false}'
 curl -X PUT localhost:8080/__control/actions -d '{"repo": "acme/api", "start_runs": true}'
 ```
 
-- **It is an event**, `workflow_runs_set` (`start`, and `repo` or none), by the harness alone, so a seed and a saved log have it. It is about what comes after it, and turned off it [dismisses](#a-run-that-isnt-started) the runs that are missing.
+- **It is an event**, `workflow_runs_set` (`start`, and `repo` or none), by the harness alone, so a seed has it. It is about what comes after it, and turned off it [dismisses](#a-run-that-isnt-started) the runs that are missing.
 - **`no_workflow_runs` in `repo_created` and `repo_generated`** is the same word at a repository's making. It takes no event of its own, so [a log of v0.0.8](releases/v0.0.9.md#saved-logs-and-seeds) is repaired by it without moving an ID.
 - **Runs can be told either way.** While it is on, one that the twin has started, of the same workflow, event, commit and branch, is refused with its ID: a harness that told all runs itself would have each twice.
 - **In a story**, `Repo(…).StartsRuns(false)`, and `Workflow(path, "").Started(sha, event)` is a run that the twin started, to play the runner of.

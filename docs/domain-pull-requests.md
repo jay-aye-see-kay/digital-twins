@@ -61,7 +61,7 @@ All of this is observed 2026-11-29 (decoded from `cli/cli`, `sandbox-a` and `kub
 
 - **Node IDs carry the repository's ID**, so a node ID is no longer a function of kind and database ID alone. The twin derives it from kind, the repository's ID and the entity's ID (and the SHA or subject where the shape has one).
 - **A pull request has two database IDs.** REST `GET /issues/{n}` for a PR returns an issue `id` that is not the pull `id` (6478572522 against 5385641167), and its `node_id` is the PR's. The twin's issue facet has its own ID too ([issues](domain-issues.md#identifiers)); the PR facet's is what every PR route and field shows.
-- **IDs for different kinds are separate sequences on GitHub** (a thread's ID is 3,107,929,511, its first comment's 4,622,141,622). In the twin they all come from the event sequence ([event log](event-log.md#identifiers)), so ordering by ID within a kind is creation order, as on GitHub.
+- **IDs for different kinds are separate sequences on GitHub** (a thread's ID is 3,107,929,511, its first comment's 4,622,141,622). In the twin they all come from the event sequence ([identifiers](event-log.md#identifiers)), so ordering by ID within a kind is creation order, as on GitHub.
 
 Old accounts get legacy user node IDs (`MDQ6VXNlcjQ3Mzk0MjAw`) in both APIs, and the new form from REST with `X-Github-Next-Global-ID: 1` (observed). The test org's accounts all have new-form IDs; the twin gives an account created before 2021 the legacy form, and honours the header in REST (`orgproj.LegacyNodesBefore`), for the lab's telling of GitHub's first users and organisations.
 
@@ -287,7 +287,7 @@ A reviewer's verdict on the PR: a state, an optional body, and the inline commen
 | `review_submitted` (review, state, body) | The pending review's author | Submits it ([below](#pending-reviews-file-level-comments-and-dismissals)), ending the author's own review request as above |
 | `review_deleted` (review) | The pending review's author | Removes it and its comments ([below](#pending-reviews-file-level-comments-and-dismissals)) |
 | `review_comment_drafted` (review, comment) | The pending review's author | Adds one thread or reply to the pending review, pending with it (believed) |
-| Stale approvals dismissed by a push | the projection, when the base branch's [rule](domain-branch-protection.md#the-rule) says so | Same effect as a dismissal, with no message; a system of the tick, not an event in the log, that writes a derived `review_dismissed` timeline event by whoever moved the head (believed) |
+| Stale approvals dismissed by a push | the projection, when the base branch's [rule](domain-branch-protection.md#the-rule) says so | Same effect as a dismissal, with no message; a system, and no write, that makes a derived `review_dismissed` timeline event by whoever moved the head (believed) |
 
 **Pending reviews** (`PENDING`: started, unsubmitted, visible only to their author) are modelled: [below](#pending-reviews-file-level-comments-and-dismissals).
 
@@ -609,7 +609,7 @@ The title and the message are null unless they were given [A10], and then the me
 - The request stays on the merged pull request [A13], with nothing left to disable.
 - A rule deleted, or a base changed by someone with write to a branch without one, leaves nothing to wait for, so it merges at once (inferred).
 
-**What disables it**, as an effect of the event: `autoMergeEnded` in the domain, `runAutoMerge` in the projection. The timeline's `AutoMergeDisabledEvent` has the reason. When nobody asked for it, its actor and `disabler` are the enabler [A14].
+**What disables it**, as an effect of the write: the `auto_merge` system (`runAutoMerge`). The timeline's `AutoMergeDisabledEvent` has the reason. When nobody asked for it, its actor and `disabler` are the enabler [A14].
 
 | Cause | `reason` | `reasonCode` | Source |
 | --- | --- | --- | --- |
@@ -704,7 +704,7 @@ REST: `GET .../pulls` with `sort=created` (default) newest first, `sort=updated`
 
 Only the pull request's current commits are listed (a force push takes the replaced ones out, as `commits` does), and only once its push is visible ([consistency](consistency.md)).
 
-**Events.** The projection writes them as it applies each cause (`apply_issue_events.go`, `apply_pull_timeline.go`), never from the log:
+**Events.** The projection writes them as it applies each cause (`apply_issue_events.go`, `apply_pull_timeline.go`):
 
 | Event | Cause | Evidence |
 | --- | --- | --- |

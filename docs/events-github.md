@@ -380,8 +380,6 @@ Has `repo`, `id` (a number).
 
 An admin asking for one of a webhook's deliveries to be sent again, which makes a new one. ([source](../internal/eventlog/orgdomain/events_repo_webhook.go))
 
-**It can't be scheduled**: its time is no later than the clock's.
-
 Has `repo`, `id` (a number), `delivery` (a number).
 
 ### `organization_webhook_created`
@@ -411,8 +409,6 @@ Has `org`, `id` (a number).
 ### `organization_webhook_redelivery_requested`
 
 An owner asking for one of a webhook's deliveries to be sent again, which makes a new one. ([source](../internal/eventlog/orgdomain/events_org_webhook.go))
-
-**It can't be scheduled**: its time is no later than the clock's.
 
 Has `org`, `id` (a number), `delivery` (a number).
 
@@ -1688,15 +1684,13 @@ Has nothing: `{}`.
 
 The one attempt at a delivery, and what came of it. ([source](../internal/eventlog/hookdomain/hookdomain.go))
 
-**Only the twin records it**, as it does what it says. A saved log has it, and `/__control/events` refuses it.
+**Only the twin records it**, as it does what it says. `/__control/events` refuses it.
 
 Has `delivery` (a number), `duration` (a number). May have `status` (`"OK"` or `"failed to connect to network"` or `"failed to connect to host"` or `"peer certificate cannot be authenticated with given CA certificates"` or `"invalid HTTP response"` or `"timed out"`), `status_code` (a number), `response` ([Response](#response)).
 
 ### `webhook_redelivery_requested`
 
 An App asking, with its JWT and so as its bot, for one of its deliveries to be sent again (POST /app/hook/deliveries/{id}/attempts). ([source](../internal/eventlog/hookdomain/hookdomain.go))
-
-**It can't be scheduled**: its time is no later than the clock's.
 
 Has `delivery` (a number).
 

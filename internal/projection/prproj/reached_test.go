@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -104,7 +103,7 @@ func TestMergedAnotherWay(t *testing.T) { //nolint:funlen // a table of short st
 				t.Fatal(err)
 			}
 			tw := newTwin(t)
-			tw.replay(events, func(int, eventlog.Event) {})
+			tw.replay(events, nil)
 			got := tw.strings(`SELECT i.state || COALESCE(' by ' || a.login || ' at ' || (SELECT MIN(b.name) FROM git_branches b WHERE b.repo_id = p.repo_id AND b.tip_sha = p.merge_commit_sha), '')
 				FROM pulls p JOIN issues i ON i.pull_id = p.id LEFT JOIN actors a ON a.id = p.merged_by_id ORDER BY p.number`)
 			if !slices.Equal(got, c.want) {
@@ -147,7 +146,7 @@ func TestForkMergedAnotherWay(t *testing.T) {
 		t.Fatal(err)
 	}
 	tw := newTwin(t)
-	tw.replay(events, func(int, eventlog.Event) {})
+	tw.replay(events, nil)
 	got := tw.strings(`SELECT r.full_name_key || ' ' || i.state || ' ' || p.commit_count FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repos r ON r.id = p.repo_id ORDER BY 1`)
 	if want := []string{"acme/api merged 1", "dave/api open 1"}; !slices.Equal(got, want) {
 		t.Errorf("%q, want %q", got, want)
@@ -176,7 +175,7 @@ func TestQueueLandsWhatIsMergedWithIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	tw := newTwin(t)
-	tw.replay(events, func(int, eventlog.Event) {})
+	tw.replay(events, nil)
 	got := tw.strings(`SELECT p.number || ' ' || a.login || COALESCE(' ' || (SELECT e.state_reason FROM issue_events e WHERE e.issue_id = i.id AND e.kind = 'removed_from_merge_queue'), '')
 		FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = p.merged_by_id ORDER BY p.number`)
 	if want := []string{"1 github-merge-queue[bot] ALREADY_MERGED", "7 github-merge-queue[bot]", "8 bob MERGE"}; !slices.Equal(got, want) {

@@ -11,7 +11,7 @@ Neither design has a capture behind it. This page adds nothing to either model: 
 | Both have | Verdict | Why |
 | --- | --- | --- |
 | A run or a build made of jobs with dependencies | **Looks alike; separate** | Below |
-| Jobs queued, skipped, cancelled and timed out by the twin | **Shared already** | The log's [follow-ups](event-log.md#an-event-the-twin-makes) and [deadlines](event-log.md#a-deadline). Neither twin needs a change to them |
+| Jobs queued, skipped, cancelled and timed out by the twin | **Shared already** | The engine's [follow-ups](event-log.md#an-event-the-twin-makes) and [deadlines](event-log.md#a-deadline). Neither twin needs a change to them |
 | Somebody outside reporting starts, steps and outcomes | **The events separate; the rule that plays a runner shared** | Seam 3 |
 | Logs and artifacts | **Shared already** | The [blob store](packages.md#the-blob-store), and the expiring links the [registries](packages.md#where-blobs-come-from) have: both services give a link good for a minute. Routes and words are each twin's |
 | A YAML file with conditions, matrices and concurrency | **Looks alike; separate** | Below |
@@ -53,15 +53,15 @@ What is common is "a node is ready when its dependencies are over", some thirty 
 ```mermaid
 flowchart LR
     subgraph P["one process, one simulated clock"]
-        G["GitHub twin<br/>its log, its lock"]
-        B["Buildkite twin<br/>its log, its lock"]
+        G["GitHub twin<br/>its state, its lock"]
+        B["Buildkite twin<br/>its state, its lock"]
     end
     G -->|"HTTP: push, pull_request, merge_group"| B
     B -->|"HTTP: commit status, later a check run"| G
 ```
 
 - **One process and one clock.** A merge queue's timeout and a job's timeout are deadlines in different twins. Two processes can't release them in time order: moving one twin's clock jumps it past the other's deadlines. In one process the clock moves to each next due time in either log.
-- **Two event logs.** One log would put Buildkite's events between GitHub's, and GitHub's IDs are sequence numbers. Each twin replays alone from its own file ([decision 2](buildkite.md#decisions-to-make)).
+- **Two worlds.** One would put Buildkite's events between GitHub's, and GitHub's IDs are sequence numbers. Each twin stands alone ([decision 2](buildkite.md#decisions-to-make)).
 - **Only real HTTP between them**, on loopback. Each then also works against the real other service, and the link is tested as any consumer.
 - **What each needs** is [listed](buildkite.md#what-the-github-twin-must-have-first). GitHub's twin has nearly all of it. New: releasing two logs in order, one call that settles both outboxes, and Buildkite's webhook intake and status sender.
 - **Actions isn't on the path.** A pull request can have a workflow's checks and a Buildkite status at once; they meet only in the rollup and the merge gate, which exist.
@@ -77,7 +77,7 @@ One list. **A*n*** is [Actions' decision](actions.md#decisions-to-make) _n_, **B
 | 3 | An Actions job stays a check run, queued by the twin as an event (A3) | Yes | Actions card 1 | First |
 | 4 | Actions is a milestone of its own, in slices (A7) | Yes | Actions card 1 moves the scope lists | First |
 | 5 | Buildkite in this repository, a binary of its own (B1) | Yes | Where every Buildkite file goes | First |
-| 6 | Two event logs on one clock (B2) | Yes | The engine cards, and whether Buildkite's domains join GitHub's factory | First |
+| 6 | Two worlds on one clock (B2) | Yes | The engine cards, and whether Buildkite's domains join GitHub's factory | First |
 | 7 | The engine is opened by parameter; GitHub's packages stay (B4) | Yes: seams 1 and 2 as two cards | Every Buildkite card; the order of Actions card 3 | First |
 | 8 | Buildkite's REST shape from a description we write from the documentation (B6) | Yes | Buildkite card 1 | First |
 | 9 | The plan of jobs is not shared between the twins | Yes: two honest models | Nothing waits; it removes a line from `actions.md` | First, as it is cheap |

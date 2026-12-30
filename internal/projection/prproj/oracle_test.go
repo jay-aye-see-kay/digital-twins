@@ -55,7 +55,7 @@ func TestStaleApprovals(t *testing.T) {
 	}
 
 	tw := newTwin(t)
-	tw.replay(events, func(int, eventlog.Event) {})
+	tw.replay(events, nil)
 	const where = ` FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = 'acme/api' AND p.number = 1`
 	if got := tw.strings(`SELECT COALESCE(p.review_decision, '')` + where); got[0] != prproj.DecisionReviewRequired {
 		t.Errorf("#1's reviewDecision = %q, want %s", got[0], prproj.DecisionReviewRequired)

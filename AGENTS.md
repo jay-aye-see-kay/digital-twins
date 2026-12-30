@@ -20,34 +20,35 @@ Keep the door open: no decision should block a read-write twin (e.g. an agent po
 
 ## Architecture rules
 
-**Being replaced**: the event log and the second copy of the state go, by [one state](docs/one-state.md) and cards 394 to 415. Where this file or another disagrees with that decision, the decision wins, and so do its rules for working on a card. All other cards wait until 415 is done.
+**Being replaced**: the seed files, and `/__control/events`, go by [one state](docs/one-state.md) and cards 394 to 415. Where this file or another disagrees with that decision, the decision wins, and so do its rules for working on a card. All other cards wait until 415 is done.
 
-The twin is an **event log plus a SQLite projection**, run as a **deterministic simulation**: a single writer and a simulated clock.
+A twin's world is **one SQLite database**, and it runs as a **deterministic simulation**: a single writer and a simulated clock ([projection](docs/projection.md)).
 
-**Events and projection**
+**Writes and state**
 
-- Events record causes, never effects: "comment posted", "review submitted", "commits pushed", "reaction added". Derived fields (`updatedAt`, counts, `reviewDecision`, `mergeable`) are computed by the projection, never stored in events. Otherwise the fixture author is modelling GitHub's rules, not the twin.
-- One append function. Every source of events goes through it: the seed file, the `/__control` control endpoints, API writes and git pushes. Nothing writes to SQLite directly.
-- The projection is SQLite via `modernc.org/sqlite` (pure Go, no cgo). It applies one event at a time; a full rebuild is fine in tests.
-- Not full event sourcing: no aggregates, CQRS framework or snapshots. Events are test fixtures, so a schema change means regenerating fixtures, not migrating them.
-- Validate references when loading events: a comment on a PR that doesn't exist fails loudly.
-- Every event records its actor.
+- A write records a cause, never an effect: "comment posted", "review submitted", "commits pushed", "reaction added". Derived fields (`updatedAt`, counts, `reviewDecision`, `mergeable`) are computed by systems, and no write has them. Otherwise whoever sets a world up is modelling GitHub's rules, not the twin.
+- One way in (`engine.Held.Do`), for the seed file, the `/__control` control endpoints, API writes, git pushes and what the twin does by itself. Nothing else writes to SQLite, but for what requests use up (`UseUp`).
+- A write is one transaction: check, change, systems, follow-ups. It is all done, or rolled back.
+- A check is Go over SQL. One function for each question, whoever asks. Rules of values alone are pure functions, given facts.
+- SQLite is `modernc.org/sqlite` (pure Go, no cgo).
+- References are checked: a comment on a PR that doesn't exist fails loudly.
+- Every write has its actor.
 
-**Ticks, sequence and clock**
+**Sequence and clock**
 
-- One tick per event: apply the event, then run the systems (`updatedAt` bumps, `reviewDecision`, mergeability) in the same tick. No concurrency. Brute-force recalculation is fine at test scale.
-- Every event gets a monotonically increasing **sequence number**. Order and causality always use the sequence, never timestamps. IDs come from the sequence, so ordering by ID matches GitHub's tie-break.
+- No concurrency. Brute-force recalculation is fine at test scale.
+- Every write gets a monotonically increasing **sequence number**. Order and causality always use the sequence, never timestamps. IDs come from the sequence, so ordering by ID matches GitHub's tie-break.
 - Timestamps come from the clock and may repeat, so same-second ties (common on GitHub) can be tested. Assert that timestamps never decrease as the sequence rises.
 - The clock steps by each write (1 s by default, 0 for tie tests) and moves when the harness says so, until it is let run, as real time does, from wherever it is (for agents using the twin interactively, and `buildkite-twin`'s [default](docs/buildkite.md#rate-limits)). It only moves forward.
-- Visibility: the state is every event applied up to the clock's now. Seeded future events appear as the clock reaches them.
-- GitHub's "async" behaviour is a visibility rule, not a background job. For example, `mergeable` is computed in the tick but reads `null` until N seconds later; tests can set N to 0.
+- Nothing is dated ahead: to have something happen later, move the clock and then do it. What time alone brings on (a timeout, a schedule) is a question to the state, a deadline.
+- GitHub's "async" behaviour is a visibility rule, not a background job. For example, `mergeable` is computed with the write but reads `null` until N seconds later; tests can set N to 0.
 
 **Determinism**
 
-- No `time.Now()`, no global `rand`, no map-order or goroutine-order dependence in the twin. The clock and a seeded random source are passed in. Any run replays exactly from its seed and event log, and the [blobs they name by digest](docs/packages.md#the-blob-store). A saved log [says where its clock was](docs/server.md#a-saved-log), and a load goes on from there.
+- No `time.Now()`, no global `rand`, no map-order or goroutine-order dependence in the twin. The clock and a seeded random source are passed in. The same script of requests and clock moves, with the same random seed, gives the same answers.
 - IDs are deterministic: database IDs, node IDs, and commit SHAs (via fixed commit dates) are stable across runs.
 
-**Writes.** A write endpoint is a command handler: check the caller's permission, validate against the projection, append an event stamped with the clock's now, apply it, answer from the projection ([how](docs/event-log.md#writes)). Seeded and API-created events are the same event.
+**Write handlers.** A write endpoint is a command handler: check the caller's permission, make a write stamped with the clock's now, which its check may refuse, and answer from a read ([how](docs/event-log.md#writes)). Seeded and API-made writes are the same.
 
 ## API layer
 
@@ -67,7 +68,7 @@ Don't emulate git: write real repos and serve them with real git.
 - Bare repos are written from the projection with exact author and committer dates, as `gitmodel`'s loose objects, hashed as git does (not go-git).
 - `git http-backend` serves clones, so protocol details (v2, shallow and partial clones) are faithful. sshd only if SSH clones are needed.
 - The `git` binary is a runtime dependency, never linked in ([why](docs/git.md#decisions)).
-- Pushes come in through a `pre-receive` hook that turns ref updates into events, all or nothing, carrying the pushed objects' exact bytes, before any ref moves. They need git 2.31 or later.
+- Pushes come in through a `pre-receive` hook that turns ref updates into writes, all or nothing, carrying the pushed objects' exact bytes, before any ref moves. They need git 2.31 or later.
 - Fidelity check: the clone and the API agree on SHAs and dates.
 
 ## Seeding
@@ -115,7 +116,7 @@ Use deterministic simulation testing (DST) language; the reference points are Fo
 | --- | --- |
 | Deterministic simulation | Single writer, ticks, all nondeterminism injected |
 | Simulated clock, time compression | Twin time is controlled by the harness, not the wall clock |
-| Seed and replay | Any run reproduces exactly from seed + event log (+ the [blobs](docs/packages.md#the-blob-store) it names) |
+| Seed | Any run reproduces exactly from its random seed and its script |
 | Fault injection (BUGGIFY-style) | Scripted faults via the control plane |
 | Invariants, test oracle | Properties that must always hold; how we know it's right |
 | Fidelity test | A scenario verified against real GitHub, replayed against the twin |
@@ -196,7 +197,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 **Engine**
 
 - [your-own-world](docs/your-own-world.md): seeds for each twin, for whoever uses one; the events of [github-twin](docs/events-github.md), [buildkite-twin](docs/events-buildkite.md) and [npm-twin](docs/events-npm.md), generated
-- [event-log](docs/event-log.md): add an event type or a write
+- [event-log](docs/event-log.md): what a write is; add an event type or a write
 - [projection](docs/projection.md): tables, systems, add a feature
 - [pull-request-events](docs/pull-request-events.md): that domain's event types
 - [server](docs/server.md): flags, tokens, Apps, the control plane, the engine under every twin
