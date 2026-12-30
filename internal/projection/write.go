@@ -52,6 +52,14 @@ func (db DB) Has(query string, args ...any) (has bool) {
 	return has
 }
 
+// All are the rows of a query, each as scan has it: QueryAll as a rule asks it, with no error
+// to look at.
+func All[T any](db DB, scan func(row *sql.Rows) (T, error), query string, args ...any) []T {
+	all, err := QueryAll(db.ctx, db.c, scan, query, args...)
+	must(query, err)
+	return all
+}
+
 func must(query string, err error) {
 	if err != nil {
 		panic(fmt.Sprintf("%v: %v: %s", ErrDatabase, err, query))
