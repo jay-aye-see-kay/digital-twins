@@ -275,7 +275,7 @@ func revertable(p prproj.Pull) string {
 
 // EnablePullRequestAutoMerge asks for the pull request to be merged, as the
 // viewer, once its base branch's rule allows it (auto_merge_enabled): the twin
-// makes that merge itself (prdomain.Domain.Follow). mergeMethod is a merge commit
+// makes that merge itself (prproj's followAutoMerges). mergeMethod is a merge commit
 // when it isn't given, and commitHeadline and commitBody are the merge's title and
 // message. Enabling it again changes nothing. pullwrite.EnableAutoMerge says what
 // is refused, in GitHub's words where a source shows them

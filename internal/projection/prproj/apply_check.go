@@ -304,7 +304,7 @@ func applyCheckRunUpdated(ctx context.Context, tx projection.Tx, ev eventlog.Eve
 	if p.Status != "" {
 		set["status"] = string(p.Status)
 	}
-	if err := jobTimes(tx.DB, set, status, p, ev); err != nil { //nolint:contextcheck // the Tx has it
+	if err := jobTimes(tx.DB, set, status, p, ev); err != nil {
 		return err
 	}
 	if p.Conclusion != "" {

@@ -15,7 +15,7 @@ import (
 // docs/domain-pull-requests.md#auto-merge): someone with write asks for the
 // merge its base branch's rule holds, and GitHub makes it, as them, once nothing
 // holds it. Asking and withdrawing are causes; so is the merge, which the twin
-// appends itself (Domain.Follow). That a push, a close or a draft ends the
+// makes itself (prproj's followAutoMerges). That a push, a close or a draft ends the
 // asking is an effect of each (autoMergeEnded).
 
 // Event types for auto-merge.

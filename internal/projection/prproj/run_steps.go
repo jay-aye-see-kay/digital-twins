@@ -46,6 +46,8 @@ func changes(name, what, suite, when string) string {
 }
 
 // runNow is a workflow run as it is, by its check suite; ok is false for one that is gone.
+//
+//nolint:contextcheck,nolintlint // contextcheck reads it here: the DB has the context
 func runNow(db projection.DB, suite int64) (r prdomain.RunNow, ok bool) {
 	r = prdomain.RunNow{Suite: suite, Jobs: map[int]prdomain.JobNow{}, Holds: map[string]prdomain.GroupMember{}}
 	var repo int64

@@ -222,9 +222,9 @@ func (d *Domain) followQueues(last eventlog.Event, skip eventlog.Skip) (eventlog
 var _ eventlog.Waker = (*Domain)(nil)
 
 // Wake implements eventlog.Waker: the first merge queue's wait for its minimum to end,
-// or the first group's time for its checks to; or what a workflow run's time brings on
-// (wakeRuns), or a runner rule (wakeRules). Of those at one time a landing is first, then what a
-// rule has a runner report, which is in time, then the runs that wait (wakeHeld), a schedule's (wakeSchedules), and a run's last.
+// or the first group's time for its checks to; or the runs that wait (wakeHeld), or a schedule's
+// (wakeSchedules). Of what is due at one time a landing is first, then what a runner rule has
+// (prproj's rulesDue), which is in time, then these, and a run's own time last (runsDue).
 func (d *Domain) Wake(skip eventlog.Skip) (at time.Time, next eventlog.Draft, ok bool) {
 	offer := func(when time.Time, d eventlog.Draft) {
 		if (!ok || when.Before(at)) && !skip(when, d) {
