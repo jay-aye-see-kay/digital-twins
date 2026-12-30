@@ -21,7 +21,7 @@ type AboutOrganization struct {
 const memberGone = "which state and role the membership of someone removed has isn't documented (open question W143)"
 
 // organization is the organization event: who is invited to an organisation,
-// joins it and leaves it. No event renames or deletes one.
+// joins it and leaves it. No write renames or deletes one.
 func organization() Family {
 	return Family{Event: "organization", Causes: map[write.Type]Rule{
 		orgdomain.TypeMemberInvited: after(func(ctx context.Context, c *Cause, p orgdomain.MemberInvited) error {

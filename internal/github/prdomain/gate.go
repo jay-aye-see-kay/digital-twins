@@ -14,7 +14,7 @@ import (
 )
 
 // The checks merge gate (card 145, docs/domain-checks.md "Derived state"):
-// what a branch's rule (events_rule.go) asks of the checks on a pull
+// what a branch's rule (writes_rule.go) asks of the checks on a pull
 // request's head before it merges, and what a failing report the rule
 // doesn't ask for does to mergeStateStatus. One rule, Gate, which a
 // merge's check and the gate system both call, as Decide is for reviewDecision.

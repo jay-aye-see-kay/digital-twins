@@ -348,7 +348,7 @@ func fromIssueCursor(s string, sort prdb.PullSort) (string, error) {
 
 // issueObj is an issue as GitHub's issue. Its id is the issue's (a pull
 // request's is its issue facet's, ids.Child(seq, 1):
-// docs/pull-request-writes.md), its node_id I_ for a plain issue and the pull
+// docs/writes.md#identifiers), its node_id I_ for a plain issue and the pull
 // request's PR_ for a pull request's (observed). A pull request's has the
 // pull_request object and draft; a plain issue's has neither, and has
 // sub_issues_summary, issue_dependencies_summary, status and pinned_comment

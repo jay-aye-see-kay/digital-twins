@@ -27,7 +27,7 @@ const (
 // package's registry. A dist-tag that npm moves is in silent.
 func registryPackage() Family { return Family{Event: "registry_package", Causes: packageCauses()} }
 
-// packageCauses are the events that publish a version, for each of the two webhook
+// packageCauses are the writes that publish a version, for each of the two webhook
 // events GitHub has for it.
 func packageCauses() map[write.Type]Rule {
 	return map[write.Type]Rule{

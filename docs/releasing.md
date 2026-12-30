@@ -29,6 +29,7 @@ In `nix develop`, on main, with HEAD pushed:
 
 A release has a note in `docs/releases/<tag>.md` if it breaks something its users have (a script, an answer), or has something new to say to them. Commit it before the tag: the workflow puts it at the top of the release's page, so its links must be absolute. Its reader is whoever uses a twin today, and has five minutes: what is new, what changes under them with what to do, how to repair what no longer loads, and what is refused.
 
+- [v0.0.11](releases/v0.0.11.md): other flags, `/__control` for `/_twin`, and no more seed files or saved logs: a script sets a world up, and a snapshot brings it back.
 - [v0.0.10](releases/v0.0.10.md): releases, deployments and environments, Actions variables and secrets, commit comments, and a runner that really runs a job; a workflow file with an `environment` or a variable now starts its runs, and a log that v0.0.9 saved with such a push loads with other IDs.
 - [v0.0.9](releases/v0.0.9.md): GitHub Actions in `github-twin`, and two new twins; workflow files start runs, and a log that v0.0.8 saved needs [a repair](releases/v0.0.9.md#saved-logs-and-seeds), and perhaps [another](releases/v0.0.9-blocks.md) if somebody is blocked in it.
 - [v0.0.8](releases/v0.0.8.md): a seed that gives a member less than the base permission is refused; some answers changed, and a webhook subscribed to everything is told more.

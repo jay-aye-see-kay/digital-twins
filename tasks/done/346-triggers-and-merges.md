@@ -8,7 +8,7 @@ A workflow on any event that the twin has starts its runs, a schedule too; a pul
 
 ## Context
 
-[The review](../ideas/actions-review-2026-12-27.md), findings 3, 5, 6, 7, 8 and 11; card 13 of [the Actions cards](../backlog/actions-cards.md); [Apps' public reads](../backlog/apps-public-reads.md).
+The review, findings 3, 5, 6, 7, 8 and 11; card 13 of [the Actions cards](../backlog/actions-cards.md); [Apps' public reads](../backlog/apps-public-reads.md).
 
 ## Done when
 

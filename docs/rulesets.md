@@ -38,9 +38,9 @@ A fork doesn't get its parent's rulesets (D _organisation_).
 
 ### The model
 
-- **Domain**: `prdomain.Ruleset` is what one says (`ruleset.go`), its conditions in `ruleset_conditions.go`, its events in `events_ruleset.go`. Who may write one, and what it may say, is [`check_rule.go`](../internal/github/prdb/check_rule.go)'s, with `ruleset_check.go` for what needs no facts.
+- **Domain**: `prdomain.Ruleset` is what one says (`ruleset.go`), its conditions in `ruleset_conditions.go`, its writes in `writes_ruleset.go`. Who may write one, and what it may say, is [`check_rule.go`](../internal/github/prdb/check_rule.go)'s, with `ruleset_check.go` for what needs no facts.
 - **State**: `rulesets`, `ruleset_conditions`, `ruleset_checks`, `ruleset_dismissers` and `ruleset_bypass` hold what the writes say, nothing derived. `prdb.Reader` has `Rulesets`, `RulesetByID` and `MatchingRulesets`, with the bypass actors' IDs. `Ruleset.AppliesTo` is the one rule for which branches and tags, on both sides.
-- **The refused list** is `refusedParts` in `ruleset.go`, one line for each part, and `UnmodelledRuleTypes` for the rules with no model. A card that builds an effect takes its line off.
+- **The refused list** is `refusedParts` in `ruleset.go`, one line for each part, and `RulesetRules.Unmodelled` names the rules with no model. A card that builds an effect takes its line off.
 - **A ruleset without rules** asks nothing of a branch, whoever it lets past, so it is no layer, and none of the refusals below for a branch that a ruleset matches (R9, R18) arise (I).
 
 ## Rules
@@ -254,7 +254,7 @@ A merge asked for with `merge-async` is refused by name with the violations, as 
 | `repository_ruleset_edited{repo, id, ruleset}` | Changed: `ruleset` is all of it as it stands after |
 | `repository_ruleset_deleted{repo, id}` | Removed |
 
-They are the webhook's three actions. Each carries the whole ruleset, for [the reasons a protection rule's do](domain-branch-protection.md#causes); a partial `PUT` is worked out by the command handler. The ID is the `_created` event's sequence, and an edit keeps it and `created_at`. Actors are named in the event by login, slug and role, and kept by ID: one renamed stays, a deleted team leaves, and one who has since lost what listing them takes (an App uninstalled, a team made secret) stays through an edit, as [on protection's lists](domain-branch-protection.md#who-gets-past) (I).
+They are the webhook's three actions. Each carries the whole ruleset, for [the reasons a protection rule's do](domain-branch-protection.md#causes); a partial `PUT` is worked out by the command handler. The ID is the `_created` write's number, and an edit keeps it and `created_at`. Actors are named in the event by login, slug and role, and kept by ID: one renamed stays, a deleted team leaves, and one who has since lost what listing them takes (an App uninstalled, a team made secret) stays through an edit, as [on protection's lists](domain-branch-protection.md#who-gets-past) (I).
 
 ```json
 {
@@ -336,7 +336,7 @@ Built: all four rows over REST, and the first three [over GraphQL](#graphql).
 - **Who may read it.** An App without `administration:write` gets GitHub's 403 (D _permissions_). A person who isn't an admin gets a 404, as for a read of branch protection (I): the description lists a 404 and no 403.
 - **A version an App made** is refused by name, and so is a page with one (R60).
 - **A deleted ruleset** has no history: 404, as the ruleset (I).
-- **Kept in a table**, `ruleset_versions`, a row for each write with the ruleset as JSON and the IDs of who it named. The ruleset's own tables hold only what stands now, and a write's names may be somebody else's later, so the IDs are taken in the write's tick.
+- **Kept in a table**, `ruleset_versions`, a row for each write with the ruleset as JSON and the IDs of who it named. The ruleset's own tables hold only what stands now, and a write's names may be somebody else's later, so the IDs are taken with the write.
 
 ### GraphQL
 

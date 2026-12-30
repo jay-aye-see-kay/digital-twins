@@ -13,7 +13,7 @@ import (
 
 // TestWriterWrites: a write handler's write is the one way in:
 // stamped with the clock's now (a step clock then steps), applied before it
-// returns, and refused by the domain like a seeded write, writing nothing
+// returns, and refused by its check like a story's, writing nothing
 // and leaving the clock. A request that writes has an incomplete read trace.
 func TestWriterWrites(t *testing.T) {
 	tw := newTwin(t)

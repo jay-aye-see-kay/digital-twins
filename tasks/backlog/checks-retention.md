@@ -6,5 +6,5 @@ The twin does it for [logs](../../docs/actions.md#logs) alone, with the default.
 
 - Whether it is so: the pages may be ahead of GitHub. [Public repositories](../../docs/public-ci.md) had runs of two months, and no older one was looked for. One anonymous list of runs `created:<` 100 days ago tells.
 - What a rollup, a required check and a list then read, and what an ID answers: a 404 or a 410.
-- By default or as a setting of the harness: a seed that tells years of runs would lose most of them.
+- By default or as a setting of the harness: a world told over years of runs would lose most of them.
 - The retention as a setting (`actions/get-…-retention-settings…`), which logs and artifacts want too.

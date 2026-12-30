@@ -83,7 +83,7 @@ func (m mutationResolver) DequeuePullRequest(ctx context.Context, input model.De
 }
 
 // queueRefusals are the two mutations' answers to the check's refusals: GitHub's words
-// where they are known. commandEvent names a case of the queue's own.
+// where they are known. commandWrite names a case of the queue's own.
 func queueRefusals(ctx context.Context, mutation, id string) refusals {
 	rf := pullRefusals(ctx, mutation, id)
 	field := "Mutation." + lowerFirst(mutation)

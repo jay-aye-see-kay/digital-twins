@@ -250,7 +250,7 @@ var pullUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant tab
 	}},
 }
 
-// pullUpdateChoices is every choice of writes, each made of the pull request as the seed
+// pullUpdateChoices is every choice of writes, each made of the pull request as the example world
 // left it.
 var pullUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant table
 	{"as it is", []write.Draft{write.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"})}, world.Alice, 11, []updateAsk{

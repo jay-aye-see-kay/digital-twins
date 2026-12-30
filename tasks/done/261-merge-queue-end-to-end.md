@@ -34,5 +34,5 @@ The merge queue works end to end, for a ruleset's queue: all believed, nothing c
 - **Changed**: one thing. When auto-merge enqueues, the `auto_merge_disabled` that GitHub may send is now `withheld` by name (Q83), where nothing said it. One that is ready is queued as auto-merge is enabled, with nothing to end, so it has none.
 - **No defect found** in cards 255 to 260, and no event type missing from `prdomain.MovesQueues`.
 - **Refused or withheld on the way**: W36, W51 and Q70 (what a group's branch sends), W5 (a push that dismisses an approval), W13. None stops either App. No new question.
-- **Docs**: milestone 6's row, the design's "built" statements and the sentences elsewhere that still had rulesets or the queue as not built. Left of the design: [protection's own queue](../backlog/merge-queue-cards.md#9-protections-own-queue).
+- **Docs**: milestone 6's row, the design's "built" statements and the sentences elsewhere that still had rulesets or the queue as not built. Left of the design: [protection's own queue](../backlog/merge-queue-cards.md).
 - **The agreement suite** selects, samples and skips what it did. No new concurrent code; the new tests passed once with `-race`.

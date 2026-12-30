@@ -8,7 +8,7 @@ A push, a check report, a commit's status and a start cost about the same in a w
 
 ## Context
 
-Findings 1, 2, 13 and 15 of [the tech health review](../ideas/tech-health-2026-12-27.md), measured there: a push goes from 3 ms to 50 ms, a commit's status from 2 to 60, a seed of 51,000 events takes a minute to start where Buildkite's twin takes 6 seconds. Analytics over a year of runs is a main use.
+Findings 1, 2, 13 and 15 of the tech health review, measured there: a push goes from 3 ms to 50 ms, a commit's status from 2 to 60, a seed of 51,000 events takes a minute to start where Buildkite's twin takes 6 seconds. Analytics over a year of runs is a main use.
 
 ## In scope
 

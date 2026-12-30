@@ -12,7 +12,7 @@ import (
 )
 
 // How a call's state changes as it is sent. Each of these is called holding the
-// twin, and the sending between take and the attempt's event is not.
+// twin, and the sending between take and the attempt's write is not.
 
 // A reordered call's turn, in SQL. Its next is the first later one that it is swapped with
 // (Rules.Swaps) and that is sent at all, which add finds as that one is owed. If that one is

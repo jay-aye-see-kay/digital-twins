@@ -8,7 +8,7 @@ A follow-up, a deadline or a runner rule's event that turns out refused is dropp
 
 ## Context
 
-Finding 3 of [the tech health review](../ideas/tech-health-2026-12-27.md): `internal/eventlog/log.go:428` breaks the twin for good, and most events of an Actions or a Buildkite world are now made by it. Findings 10 and 11 are the engine's too.
+Finding 3 of the tech health review: `internal/eventlog/log.go:428` breaks the twin for good, and most events of an Actions or a Buildkite world are now made by it. Findings 10 and 11 are the engine's too.
 
 ## In scope
 
@@ -26,7 +26,7 @@ Finding 3 of [the tech health review](../ideas/tech-health-2026-12-27.md): `inte
 
 ## Outcome
 
-**An event the twin makes itself and refuses is dropped, and that it was is a line of the log.** The rule and why are in [the event log](../../docs/writes.md#one-that-is-refused), and what a user does, in [the server doc](../../docs/server.md#when-the-twin-is-at-fault).
+**An event the twin makes itself and refuses is dropped, and that it was is a line of the log.** The rule and why are in [the event log](../../docs/state.md#one-that-is-refused), and what a user does, in [the server doc](../../docs/server.md#when-the-twin-is-at-fault).
 
 **The fault, reproduced first** on main, in the toy and in both real twins' logs with a refusal put in: a job's expiry in Buildkite's, the end of a job that was out of time in GitHub's. Every later append, move of the clock and read was `ErrBroken`. `GET /_twin/events` was a 500 as well, so the world couldn't be had at all. Saved from the log directly it loaded, and broke again at the first read. GitHub's follow-ups were the other way round: its domain asked its own `Check` first, so a workflow run or a job that was refused was left out, and nothing said so.
 

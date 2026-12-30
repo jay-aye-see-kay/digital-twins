@@ -752,7 +752,7 @@ func Price(n, each int) int {
 // the rest are GitHub's refusals of a grant the App hasn't. main has the
 // gate's rule, with bob let dismiss reviews, and gate and mender have both
 // approved.
-func TestAppReviewGateRefusals(t *testing.T) { //nolint:tparallel // its subtests share a world, and each checks nothing was appended
+func TestAppReviewGateRefusals(t *testing.T) { //nolint:tparallel // its subtests share a world, and each checks nothing was written
 	t.Parallel()
 	w := newRefusalWorld(t)
 	for _, c := range slices.Concat(w.pullRefusals(), w.reviewRefusals(), w.ownershipRefusals(), w.ruleRefusals(t)) {

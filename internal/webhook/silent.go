@@ -21,7 +21,7 @@ func silent() (map[write.Type]string, error) {
 }
 
 // catalogueOf is the catalogue of the twin's families and silent types, for a
-// log of these write types.
+// twin with these write types.
 func catalogueOf(types []write.Type) (*catalogue, error) {
 	quiet, err := silent()
 	if err != nil {

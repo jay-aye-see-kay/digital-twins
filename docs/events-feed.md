@@ -8,7 +8,7 @@ All of it is **believed**: no capture has a feed. The sources are the pinned RES
 
 The feed is another view of the causes [webhooks](webhooks.md) are made from (`internal/feed`). It listens to the webhook catalogue's rules with no webhook and no audience (`webhook.Stream`), so the two agree on what happened, and what a webhook [withholds](webhooks.md#open-questions) is not in the feed either.
 
-- **Made in the tick and frozen.** An item is rendered as its cause is applied, and is a row of `feed_items`. An edited comment, a renamed repository or a new title doesn't change it.
+- **Made with its cause and frozen.** An item is rendered as its cause is applied, and is a row of `feed_items`. An edited comment, a renamed repository or a new title doesn't change it.
 - **Kept while a feed can show it.** An item goes once it is 30 days old, or once 300 newer ones can be seen of the same repository, actor and visibility. No feed can have it from then on, so the table follows the world's size and not its writes: about 18 KB an item (a comment's).
 - **Its ID comes from the event's sequence** (`ids.Child`), so newest first by ID is newest first by cause, in the same second too.
 - **`payload` is the feed's own**, from the description's `push-event`, `issues-event` and so on, not a webhook's. The issue and the comment inside are REST's, read as the repository's owner, in the version asked for.

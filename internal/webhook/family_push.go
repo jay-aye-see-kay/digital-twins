@@ -51,8 +51,8 @@ const (
 	testInactive = "whether an inactive webhook is sent a test push isn't documented (open question W202)"
 )
 
-// push is the push event: every branch and tag that an event moves, makes or
-// deletes, whatever the event, found in the refs before it and after, and then those
+// push is the push event: every branch and tag that a write moves, makes or
+// deletes, whatever the write, found in the refs before it and after, and then those
 // of a merge queue's groups. And a repository's own webhook hears of the latest again
 // when it is tested.
 func push() Family {
@@ -114,7 +114,7 @@ func movedRefs(was, now prdb.PushState) []string {
 	return slices.DeleteFunc(slices.Sorted(maps.Keys(all)), func(ref string) bool { return was.Refs[ref] == now.Refs[ref] })
 }
 
-// refCauses are the events that can move a ref, each owing what owes says of
+// refCauses are the writes that can move a ref, each owing what owes says of
 // the refs before it and after, and what groups says of a merge queue's own.
 func refCauses(owes refRule, groups groupRule) map[write.Type]Rule {
 	causes := map[write.Type]Rule{}
@@ -129,7 +129,7 @@ func refCauses(owes refRule, groups groupRule) map[write.Type]Rule {
 	return causes
 }
 
-// refRule is what an event owes, given the repository's refs before it and
+// refRule is what a write owes, given the repository's refs before it and
 // after.
 type refRule func(p write.Payload, was, now prdb.PushState) []Notice
 

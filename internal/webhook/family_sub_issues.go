@@ -130,7 +130,7 @@ func (c *Cause) linksOf(ctx context.Context, l issueLink, repo string, number in
 	return links, nil
 }
 
-// oweLinked owes both ends of a link that an event names.
+// oweLinked owes both ends of a link that a write names.
 func (c *Cause) oweLinked(ctx context.Context, l issueLink, change string, over, under prdomain.IssueKey) error {
 	var ends [2]prdb.IssueEnd
 	for i, k := range []prdomain.IssueKey{over, under} {

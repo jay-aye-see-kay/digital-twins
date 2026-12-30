@@ -6,7 +6,7 @@ Milestone 3 serves a repository's git data through the REST git database, commit
 
 ## Objects
 
-`gitmodel` encodes and parses git's four kinds of object byte for byte, and an object's ID is git's: the SHA-1 of `<kind> <size>\0<body>` (`HashObject`, `NewObject`). `raw_test.go` checks each against `git hash-object`.
+`internal/gitmodel` is one repository's git, pure and unaware of GitHub. A check and a change load it from the repository's rows, plan with it and write what the plan made, so a push, a merge base and a merge are one implementation. It encodes and parses git's four kinds of object byte for byte, and an object's ID is git's: the SHA-1 of `<kind> <size>\0<body>` (`HashObject`, `NewObject`). `raw_test.go` checks each against `git hash-object`.
 
 | Kind | Body | Type |
 | --- | --- | --- |
@@ -34,6 +34,17 @@ flowchart LR
 - **One store.** `Store.Object` finds any object by SHA: a loose one, a commit, or a tree or blob of one of its commits. `Commit.Objects` yields a commit's objects children first, which is what `gitrepo` writes as loose objects.
 
 `Commit` keeps its parsed view (tree, parents, author, committer, message without trailing newlines) and its files (`Files`, path to content, and `Modes` for the paths that aren't regular files). A submodule's content in `Files` is the SHA it pins.
+
+## Commits the twin makes
+
+- **Whose it is.** A commit with no author is the pushing user's, with the address `<id>+<login>@users.noreply.github.com`, at the write's time, and one with no committer its author's. A story gives both, and dates, to model old commits or an address that maps to no account.
+- **The first commit** of an auto-initialised repository is a README with its name and description, by whoever made it, [when GitHub has set it up](consistency.md#repository-set-up). A fork has its source's branches at the source's commits, or only the default one (captured: a fork shares its source's objects).
+- **A pull request from a fork** has the fork branch's commits fetched into the base's store, as GitHub's `refs/pull/N/head`, when it opens, reopens and on each push to that branch. So its commits, merge base and merge are worked out in the base.
+- **A merge commit** has the base and the head as parents, is by the merger and committed by `GitHub <noreply@github.com>`, and is titled `Merge pull request #n from owner/branch` (believed) with the pull request's title as its body.
+- **A squash** is one commit on the base, by the pull request's author and committed by GitHub: the only commit's title with ` (#n)` and its body, or for several the pull request's title with ` (#n)` and each commit as a `* ` item (believed). Then a `Co-authored-by` trailer for each other author, after a `---------` line if there is a body (believed).
+- **A rebase** makes each commit again on the base, with its author and message, committed by the merger.
+- **A title or message given** with the merge takes the place of either. GitHub signs its commits, which the twin can't, so their SHAs are the twin's own.
+- **A merge counts as a push**, and has the open pull requests on that branch test their merges again.
 
 ## Diffs of modes
 
@@ -143,7 +154,7 @@ Served over:
 - **REST** (`service_branch.go`): `repos/list-branches` (`protected=true` or `false`; `protection` and `protection_url` only for an admin of a public repository, as captured; its `Link` names `/repositories/{id}/branches`), `repos/get-branch` (the full commit, `_links`, `protection`; an old name is a 301 to the new one with GitHub's body, Location and OAuth headers, captured in `git-rest` 657; else 404 "Branch not found"), `repos/rename-branch` (201 with the branch; 403 "Must have push access to rename git branch.") and `repos/merge` (201 with the commit and its Location, 204 for nothing to merge, 404 "Base does not exist" or "Head does not exist", 409 "Merge conflict", 403 "Must have admin rights to Repository."). Captured in `git-rest` 298 to 337 and 625 to 664, `merge-ok` and `new-repos`. `protection` is the rule's [summary](checks.md#required-checks). `repos/merge-upstream` is [syncing a fork](#syncing-a-fork).
 - **GraphQL** (`mutation_branch.go`): `mergeBranch`, the same write, answering the merge commit. Not recorded: a missing base or head, nothing to merge, a conflict and `authorEmail` are not implemented.
 
-In `git-rest`'s first pass GitHub read the old name straight after the rename and answered the branch (330); in the second it answered the 301. The twin makes the redirect in the rename's tick (declared as asynchronous in `declarations_110_branches.go`). The agreement suite compares the branch list and a branch against `Repository.refs` and `Repository.ref` (`ref_entities.go`), and reads back renames, merges and syncs through both APIs (`writes_ref_test.go`).
+In `git-rest`'s first pass GitHub read the old name straight after the rename and answered the branch (330); in the second it answered the 301. The twin makes the redirect with the rename (declared as asynchronous in `declarations_110_branches.go`). The agreement suite compares the branch list and a branch against `Repository.refs` and `Repository.ref` (`ref_entities.go`), and reads back renames, merges and syncs through both APIs (`writes_ref_test.go`).
 
 ### Syncing a fork
 
@@ -227,7 +238,7 @@ These answer "not implemented", each with what would bring it:
 
 A comment on a commit of a repository, as a whole: made, edited and deleted over REST, read over REST and GraphQL, announced by the `commit_comment` webhook and in the events feed. **All of it is believed**: no capture has a commit comment. The sources are GitHub's pinned description (**D**, `specs/github`), its docs pages read on 2026-12-28 (**P**: [commit comments](https://docs.github.com/en/rest/commits/comments), [permissions required for GitHub Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps)), and a neighbouring rule of the twin's (**N**).
 
-**Causes** (`prdomain/events_commit_comment.go`): `commit_comment_posted{repo, sha, body}`, whose sequence is the comment's database ID, `commit_comment_edited{repo, comment, body}` and `commit_comment_deleted{repo, comment}`. The state has `commit_comments` (`apply_commit_comment.go`), which go with their repository.
+**Causes** (`prdomain/writes_commit_comment.go`): `commit_comment_posted{repo, sha, body}`, whose sequence is the comment's database ID, `commit_comment_edited{repo, comment, body}` and `commit_comment_deleted{repo, comment}`. The state has `commit_comments` (`apply_commit_comment.go`), which go with their repository.
 
 | Rule | How sure |
 | --- | --- |

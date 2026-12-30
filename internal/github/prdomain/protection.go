@@ -9,7 +9,7 @@ import (
 
 // What a branch protection rule may say, and which of it the twin takes
 // (docs/domain-branch-protection.md#causes). The events that carry a rule
-// are in events_rule.go, and which branch gets it in pattern.go.
+// are in writes_rule.go, and which branch gets it in pattern.go.
 
 // ProtectionRule is a rule's settings: what is on. One left out is off.
 type ProtectionRule struct {

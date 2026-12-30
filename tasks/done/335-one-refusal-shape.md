@@ -8,7 +8,7 @@ A write is judged once, by the domain, and the API says its refusal in the servi
 
 ## Context
 
-Findings 7, 8 and 9 of [the tech health review](../ideas/tech-health-2026-12-27.md): Buildkite's REST checks a write from the projection and the domain checks it again from its own state, so a disagreement is a 500; HTTP statuses stand in the domain; and `Refusal` types sit where npm's twin can't import them. GitHub's `command` maps the domain's refusal instead. npm's writes come next and would copy it.
+Findings 7, 8 and 9 of the tech health review: Buildkite's REST checks a write from the projection and the domain checks it again from its own state, so a disagreement is a 500; HTTP statuses stand in the domain; and `Refusal` types sit where npm's twin can't import them. GitHub's `command` maps the domain's refusal instead. npm's writes come next and would copy it.
 
 ## In scope
 

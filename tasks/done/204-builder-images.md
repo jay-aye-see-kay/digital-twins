@@ -28,7 +28,7 @@ What the design gives to another card.
 
 ## Outcome
 
-The story builder pushes container images, and the `packages` story has one of each kind. The verbs are in [packages](../../docs/packages.md#seeding), the story in [base world](../../docs/base-world.md#packages).
+The story builder pushes container images, and the `packages` story has one of each kind. The verbs are in [packages](../../docs/packages.md#in-a-story), the story in [base world](../../docs/base-world.md#packages).
 
 - `w.Package("acme/web")` and `w.Repo("acme/api").Package("web")` (`acme/api/web`, labelled with its source) take `.Image(tag, parts…)`, `.Index(tag, images…)` and `.Tag(tag, image)`. A part is `File`, `Label` or `Platform`.
 - The images are made by a new package, `pkgdomain/pkgimage`. `pkgtest` keeps its functions and makes its images with it, so its configs now have a date and diff IDs, and two images with different layers no longer share a config.

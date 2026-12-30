@@ -21,9 +21,9 @@ type Family struct {
 	Causes map[write.Type]Rule
 }
 
-// Rule says what one event owes of its family's webhook event. It runs before
+// Rule says what one write owes of its family's webhook event. It runs before
 // the write is applied, so the World it reads is the old one: a rule that
-// announces what the event removes calls Cause.Owe there. It returns what to do
+// announces what the write removes calls Cause.Owe there. It returns what to do
 // once the write is applied, nil for nothing, which can close over what the
 // rule read before.
 //

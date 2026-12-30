@@ -132,7 +132,7 @@ The causes are `release_reaction_added{repo, release, content}` and `release_rea
 
 ## Causes
 
-All of them are in `prdomain` ([events_release.go](../internal/github/prdomain/writes_release.go)), as they need the git store. The actor needs push access (D: "Users with push access to the repository can create a release", and the same of an edit and a deletion), an App `contents` at write through its installation, a job's token `contents: write`. An archived repository refuses each.
+All of them are in `prdomain` ([writes_release.go](../internal/github/prdomain/writes_release.go)), as they need the git store. The actor needs push access (D: "Users with push access to the repository can create a release", and the same of an edit and a deletion), an App `contents` at write through its installation, a job's token `contents: write`. An archived repository refuses each.
 
 | Write | Says | Notes |
 | --- | --- | --- |
@@ -213,7 +213,7 @@ The `release` event ([family_release.go](../internal/webhook/family_release.go))
 
 An edit that gives a release its first `name` or `body` is `withheld`: `from` is a string, and what it says of none isn't documented (RL20). **The [events feed](events-feed.md)** has a `ReleaseEvent` for each `published` (believed: from memory of GitHub's page on event types, which gives that action alone).
 
-**Actions.** A workflow on `push` with `tags` is started by the tag that a release makes. One `on: release` is [the Actions domain's](actions.md#other-events) to start, from these same events.
+**Actions.** A workflow on `push` with `tags` is started by the tag that a release makes. One `on: release` is [the Actions domain's](actions.md#other-events) to start, from these same writes.
 
 ## Who sees what
 

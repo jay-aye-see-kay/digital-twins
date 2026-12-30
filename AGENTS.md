@@ -20,28 +20,25 @@ Keep the door open: no decision should block a read-write twin (e.g. an agent po
 
 ## Architecture rules
 
-**Being replaced**, by [one state](docs/one-state.md) and cards 394 to 415. Where this file or another disagrees with that decision, the decision wins, and so do its rules for working on a card. All other cards wait until 415 is done.
-
-A twin's world is **one SQLite database**, and it runs as a **deterministic simulation**: a single writer and a simulated clock ([state](docs/state.md)).
+A twin's world is **one SQLite database**, and it runs as a **deterministic simulation**: a single writer and a simulated clock. [State](docs/state.md) is how it takes a write, and [one state](docs/one-state.md) why.
 
 **Writes and state**
 
-- A write records a cause, never an effect: "comment posted", "review submitted", "commits pushed", "reaction added". Derived fields (`updatedAt`, counts, `reviewDecision`, `mergeable`) are computed by systems, and no write has them. Otherwise whoever sets a world up is modelling GitHub's rules, not the twin.
-- One way in (`engine.Held.Do`), for the example worlds, the `/__control` control endpoints, API writes, git pushes and what the twin does by itself. Nothing else writes to SQLite, but for what requests use up (`UseUp`).
-- A write is one transaction: check, change, systems, follow-ups. It is all done, or rolled back.
-- A check is Go over SQL. One function for each question, whoever asks. Rules of values alone are pure functions, given facts.
-- A domain's package (`prdomain`) is what can be said without the rows; its `db` (`prdb`) is the rows, with the checks and changes. A small domain is one package.
-- An **event** is the service's own (a webhook's, a timeline's, the feed's). What we make is a **write**.
+- **A write records a cause, never an effect**: "comment posted", "commits pushed". Derived fields (`updatedAt`, counts, `reviewDecision`, `mergeable`) are computed by systems, and no write has them. Otherwise whoever sets a world up is modelling GitHub's rules, not the twin.
+- **One way in** (`engine.Held.Do`), for a story, `/__control`, the API, git pushes and what the twin does by itself. Nothing else writes to SQLite, but for what requests use up (`UseUp`).
+- **One transaction**: check, change, systems, follow-ups. It is all done, or rolled back.
+- **A check is Go over SQL.** One function for each question, whoever asks. Rules of values alone are pure functions, given facts.
+- **A domain's package** (`prdomain`) is what can be said without the rows; its `db` (`prdb`) is the rows, with the checks and changes. A small domain is one package.
+- **An event is the service's own** (a webhook's, a timeline's, the feed's). What we make is a **write**.
+- References are checked: a comment on a PR that doesn't exist fails loudly. Every write has its actor.
 - SQLite is `modernc.org/sqlite` (pure Go, no cgo).
-- References are checked: a comment on a PR that doesn't exist fails loudly.
-- Every write has its actor.
 
 **Sequence and clock**
 
 - No concurrency. Brute-force recalculation is fine at test scale.
-- Every write gets a monotonically increasing **sequence number**. Order and causality always use the sequence, never timestamps. IDs come from the sequence, so ordering by ID matches GitHub's tie-break.
-- Timestamps come from the clock and may repeat, so same-second ties (common on GitHub) can be tested. Assert that timestamps never decrease as the sequence rises.
-- The clock steps by each write (1 s by default, 0 for tie tests) and moves when the harness says so, until it is let run, as real time does, from wherever it is (for agents using the twin interactively, and `buildkite-twin`'s [default](docs/buildkite.md#rate-limits)). It only moves forward.
+- Every write takes the next **number**. Order and causality always use it, never timestamps, and IDs are made of it, so ordering by ID matches GitHub's tie-break.
+- Timestamps come from the clock and may repeat, so same-second ties (common on GitHub) can be tested. They never decrease as the number rises.
+- The clock steps by each write (1 s by default, 0 for tie tests) and moves when the harness says so, until it is let run, as real time does (`buildkite-twin`'s [default](docs/buildkite.md#rate-limits)). It only moves forward.
 - Nothing is dated ahead: to have something happen later, move the clock and then do it. What time alone brings on (a timeout, a schedule) is a question to the state, a deadline.
 - GitHub's "async" behaviour is a visibility rule, not a background job. For example, `mergeable` is computed with the write but reads `null` until N seconds later; tests can set N to 0.
 
@@ -50,7 +47,7 @@ A twin's world is **one SQLite database**, and it runs as a **deterministic simu
 - No `time.Now()`, no global `rand`, no map-order or goroutine-order dependence in the twin. The clock and a seeded random source are passed in. The same script of requests and clock moves, with the same random seed, gives the same answers.
 - IDs are deterministic: database IDs, node IDs, and commit SHAs (via fixed commit dates) are stable across runs.
 
-**Write handlers.** A write endpoint is a command handler: check the caller's permission, make a write stamped with the clock's now, which its check may refuse, and answer from a read ([how](docs/writes.md#writes)). A story's writes and an API's are the same.
+**Write handlers.** A write endpoint is a command handler: who may, one write, and an answer from a read ([how](docs/writes.md#writes)).
 
 ## API layer
 
@@ -139,13 +136,13 @@ The work goes through the domain [milestones](tasks/milestones.md), toward 100% 
     mise run fidelity # the replay's report alone (verify prints it too)
     mise run mutants  # the agreement suite's mutation gate: main session only (below)
 
-Tools come from the Nix flake's dev shell (`nix develop`); mise is only the task runner ([tools and shipping](docs/tools-and-shipping.md)). Run everything inside the dev shell. For a narrow loop: `mise run t -- ./internal/server -run TestName`, which runs `go test` on 2 cores; a bare `go test` uses every core and is no faster ([how the checks run](docs/tools-and-shipping.md#how-the-checks-run)).
+Tools come from the Nix flake's dev shell (`nix develop`); mise is only the task runner ([tools and shipping](docs/tools-and-shipping.md)). Run everything inside the dev shell. From a worktree of your own, `nix develop <the main checkout> -c …`: plain `nix develop` copies a tree with changes into `/nix/store` each time, 210 MB. For a narrow loop: `mise run t -- ./internal/server -run TestName`, which runs `go test` on 2 cores; a bare `go test` uses every core and is no faster ([how the checks run](docs/tools-and-shipping.md#how-the-checks-run)).
 
 `mise run mutants` takes most of the machine, for ten minutes or more, and is never run per card. **A subagent never runs it**, not even `-only`. A card that changes what the agreement suite selects, samples or skips says so in its Outcome; the main session runs the gate every 10 to 20 cards, sooner if several such cards pile up ([the rule](docs/mutation.md#the-rule-for-cards)).
 
 `check` and `verify` don't run a test package again that has passed with the same code, files and environment, in any checkout on the machine: `scripts/test.sh -why` says what would run, and `SUITE_FRESH=1` runs it all ([what is in the key](docs/tools-and-shipping.md#tests-that-passed-arent-run-again)). A test that starts a process names what of the checkout it reads.
 
-Codegen and cold builds take minutes: run long commands in the background and keep working. Don't clear the Go or golangci-lint caches unless you need a cold timing; to time a rebuild, touch one file instead.
+Codegen and cold builds take minutes: run long commands in the background and keep working. Give every wait an end: a loop until a dead server answers holds a card up for hours. Don't clear the Go or golangci-lint caches unless you need a cold timing; to time a rebuild, touch one file instead.
 
 `mise run gen` skips gqlgen and ogen while their inputs are unchanged; `mise run -f gen` regenerates everything. A new input to a generator goes in its task's `sources`.
 
@@ -172,7 +169,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [domain](docs/domain.md): organisations, repositories, users, teams, permissions, visibility
 - [domain-issues](docs/domain-issues.md): issues, and what pull requests share with them
 - [domain-pull-requests](docs/domain-pull-requests.md): reviews, threads, `updatedAt`, `mergeable`
-- [domain-git](docs/domain-git.md): objects, refs, commits, contents
+- [domain-git](docs/domain-git.md): the git model: objects, refs, commits, contents, what a merge makes
 - [domain-checks](docs/domain-checks.md): statuses, check runs, suites, rollup
 - [domain-deployments](docs/domain-deployments.md): deployments and their statuses, what a deployment verifies, inactive deployments
 - [domain-releases](docs/domain-releases.md): releases, their tags, drafts, the latest
@@ -199,9 +196,8 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 **Engine**
 
 - [your-own-world](docs/your-own-world.md): how a script sets each twin's world up, for whoever uses one
-- [writes](docs/writes.md): what a write is; add a write type or a write
-- [state](docs/state.md): tables, systems, add a feature
-- [pull-request-writes](docs/pull-request-writes.md): that domain's write types
+- [state](docs/state.md): how a twin takes a write: checks, changes, systems, follow-ups, deadlines, the clock, reads; add a feature
+- [writes](docs/writes.md): add a write type, or an endpoint that writes; IDs
 - [server](docs/server.md): flags, tokens, Apps, the control plane, the engine under every twin
 - [webhooks](docs/webhooks.md): deliveries to an App
 - [events-feed](docs/events-feed.md): `activity/events`, for consumers that poll
@@ -227,7 +223,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 
 - [milestones-scope](docs/milestones-scope.md): what each milestone covers, and MET
 - [ci-plan](docs/ci-plan.md): a proposal: Actions and the Buildkite twin together, what they share, the decisions, an order
-- [one-state](docs/one-state.md): the decision to drop the event log: one copy of the state, snapshots, `/__control`, and how we get there
+- [one-state](docs/one-state.md): the decision to drop the event log: one copy of the state, snapshots, `/__control`
 - [writes-now](docs/writes-now.md), [organisation-domain-first](docs/organisation-domain-first.md): decisions
 - [tools-and-shipping](docs/tools-and-shipping.md), [releasing](docs/releasing.md)
 - [initial-brief](docs/initial-brief.md): the original intent, partly superseded (holdout scenarios, a one-pipeline v1): this file and later decisions win

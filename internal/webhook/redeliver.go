@@ -38,7 +38,7 @@ type Asking struct {
 	webhook  int64  // the ID of a repository's or an organisation's own, 0 for an App's
 }
 
-// AskingOf is what an event by actor asks for; ok is false for one that asks for
+// AskingOf is what a write by actor asks for; ok is false for one that asks for
 // no redelivery.
 func AskingOf(actor string, p write.Payload) (a Asking, ok bool) {
 	switch p := p.(type) {

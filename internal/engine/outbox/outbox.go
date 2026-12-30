@@ -63,7 +63,7 @@ type Rules interface {
 	Swaps(reordered, next Call) bool
 }
 
-// Attempt is the payload of the event that a call was attempted, in the twin's
+// Attempt is the payload of the write that a call was attempted, in the twin's
 // own type and words. Only the twin records one, as it happens, and no clock steps
 // for it. Its module checks what the state alone shows of it; that the call
 // is there and was to be sent, the outbox does.
@@ -106,8 +106,8 @@ type Header struct {
 
 // Call is one request owed, frozen when it was caused.
 type Call struct {
-	// ID is the outbox's to give: the n'th call (from 1) that the event with
-	// sequence s causes is 1000s+n, so IDs rise in the order calls are owed. Seq is s.
+	// ID is the outbox's to give: the n'th call (from 1) that the write with
+	// number s causes is 1000s+n, so IDs rise in the order calls are owed. Seq is s.
 	ID, Seq int64
 	// URL, Headers and Body are the request, a POST, sent as they are but for its stamp
 	// (Rules.Stamp), with no User-Agent unless Headers has one. InsecureSSL
@@ -151,10 +151,10 @@ func (r *Recorded) Is(attempt any) {
 	}
 }
 
-// maxCalls is one more than an event can cause, so that IDs don't meet.
+// maxCalls is one more than a write can cause, so that IDs don't meet.
 const maxCalls = 1000
 
-// PastLimit begins the Reason of the call that stands for those an event owes past what it
+// PastLimit begins the Reason of the call that stands for those a write owes past what it
 // can have IDs for.
 const PastLimit = "the twin numbers at most 999 deliveries of one event"
 

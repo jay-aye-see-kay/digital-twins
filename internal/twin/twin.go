@@ -3,21 +3,10 @@
 // events feed that writes cause, and what requests use up: the rate-limit budgets, the fault
 // rules' counts and the seeded random streams.
 //
-// The engine's lock is the twin's ("Concurrency" there): an API request runs
-// inside Exclusive, so a handler may use Reader, Clock and Rand freely.
-//
-//   - Deliver and KeepDelivering, which call an App's webhook, take it before
-//     and after each call and never hold it during one (internal/engine/outbox):
-//     the App may use the twin before it answers, and would wait for ever otherwise;
-//   - Wait takes it to look, and not while it waits.
-//
-// The twin starts no goroutine. Its caller runs one,
-// KeepDelivering, which while the clock runs calls the Apps by itself and is a writer like any other:
-// it takes the lock. It is woken by what it might send (engine.Held.Changes), not
-// by a ticker, so an idle twin does nothing.
-//
-// Reader, Clock and Rand are only valid inside Exclusive (or a method of
-// Twin). Don't keep them past it or use them from another goroutine.
+// An API request runs inside Exclusive (docs/server.md#concurrency), so a handler may use Reader,
+// Clock and Draws freely, and only there: don't keep them past it. Deliver, KeepDelivering and
+// Wait, which call an App's webhook or wait for one, never hold the lock meanwhile, as the App may
+// use the twin before it answers. The twin starts no goroutine: its caller runs KeepDelivering.
 package twin
 
 import (

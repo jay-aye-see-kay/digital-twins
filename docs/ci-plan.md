@@ -11,7 +11,7 @@ Neither design has a capture behind it. This page adds nothing to either model: 
 | Both have | Verdict | Why |
 | --- | --- | --- |
 | A run or a build made of jobs with dependencies | **Looks alike; separate** | Below |
-| Jobs queued, skipped, cancelled and timed out by the twin | **Shared already** | The engine's [follow-ups](writes.md#a-write-the-twin-makes) and [deadlines](writes.md#a-deadline). Neither twin needs a change to them |
+| Jobs queued, skipped, cancelled and timed out by the twin | **Shared already** | The engine's [follow-ups](state.md#what-a-write-brings-on) and [deadlines](state.md#deadlines). Neither twin needs a change to them |
 | Somebody outside reporting starts, steps and outcomes | **The events separate; the rule that plays a runner shared** | Seam 3 |
 | Logs and artifacts | **Shared already** | The [blob store](packages.md#the-blob-store), and the expiring links the [registries](packages.md#where-blobs-come-from) have: both services give a link good for a minute. Routes and words are each twin's |
 | A YAML file with conditions, matrices and concurrency | **Looks alike; separate** | Below |
@@ -23,9 +23,9 @@ Neither design has a capture behind it. This page adds nothing to either model: 
 
 **Seam 1: the shell.** Built: [the engine](server.md#the-engine). It takes a factory of domains, their states and the twin's own routes as arguments. The harness's actor is one name for all twins, not a parameter. Buildkite can't start without it; Actions doesn't need it.
 
-**Seam 2: the outbox.** Built: [the engine's outbox](server.md#the-outbox), of which GitHub's [webhooks](webhooks.md#the-decision) are one use: a call owed because of an event, its bytes frozen in that event's tick, sent with the twin unlocked, each attempt recorded as an event, driven and waited for under `/__control`. Each twin supplies which events owe which calls, the body, the headers and signature (`X-Hub-Signature-256`; `X-Buildkite-Token` or `X-Buildkite-Signature`), and what a failure leads to. Buildkite will use it for its own webhooks and for its statuses to GitHub.
+**Seam 2: the outbox.** Built: [the engine's outbox](server.md#the-outbox), of which GitHub's [webhooks](webhooks.md#the-decision) are one use: a call owed because of a write, its bytes frozen in the transaction of that write, sent with the twin unlocked, each attempt recorded as a write, driven and waited for under `/__control`. Each twin supplies which writes owe which calls, the body, the headers and signature (`X-Hub-Signature-256`; `X-Buildkite-Token` or `X-Buildkite-Signature`), and what a failure leads to. Buildkite will use it for its own webhooks and for its statuses to GitHub.
 
-**Seam 3: runner rules.** Built, [for any twin](runners.md); both use it. A rule under `/__control/runners`, kept as an event like a [fault](faults.md): "jobs matching this start after 5 s and end like so after 30 s", for the first match, the next N, or all. The shared part is the rule, its matching on a name and labels, and its two times as deadlines. Each twin supplies the jobs that are waiting, with their labels (`runs-on`; a queue and agent tags), and the events a start and an end are (`check_run_updated` by `github-actions[bot]`; `job_started` and `job_finished` by an agent). The outcome is the twin's own value (a conclusion; an exit status), which the rule carries without reading. It is the twin's invention on both sides, so one shape costs no fidelity. It is asked for, so it is no default.
+**Seam 3: runner rules.** Built, [for any twin](runners.md); both use it. A rule under `/__control/runners`, kept as a write like a [fault](faults.md): "jobs matching this start after 5 s and end like so after 30 s", for the first match, the next N, or all. The shared part is the rule, its matching on a name and labels, and its two times as deadlines. Each twin supplies the jobs that are waiting, with their labels (`runs-on`; a queue and agent tags), and the writes a start and an end are (`check_run_updated` by `github-actions[bot]`; `job_started` and `job_finished` by an agent). The outcome is the twin's own value (a conclusion; an exit status), which the rule carries without reading. It is the twin's invention on both sides, so one shape costs no fidelity. It is asked for, so it is no default.
 
 ### What only looks alike
 
@@ -73,8 +73,8 @@ One list. **A*n*** is [Actions' decision](actions.md#decisions-to-make) _n_, **B
 |  | Decision | Recommended | Depends on it | When |
 | --- | --- | --- | --- | --- |
 | 1 | Each twin plays the service's half and never runs a job (A1, B5) | Yes | Everything | First |
-| 2 | An Actions run is one event with its jobs planned in it (A2) | Yes | Actions card 1; stories and the base world change, and IDs after them | First |
-| 3 | An Actions job stays a check run, queued by the twin as an event (A3) | Yes | Actions card 1 | First |
+| 2 | An Actions run is one write with its jobs planned in it (A2) | Yes | Actions card 1; stories and the base world change, and IDs after them | First |
+| 3 | An Actions job stays a check run, queued by the twin as a write (A3) | Yes | Actions card 1 | First |
 | 4 | Actions is a milestone of its own, in slices (A7) | Yes | Actions card 1 moves the scope lists | First |
 | 5 | Buildkite in this repository, a binary of its own (B1) | Yes | Where every Buildkite file goes | First |
 | 6 | Two worlds on one clock (B2) | Yes | The engine cards, and whether Buildkite's domains join GitHub's factory | First |

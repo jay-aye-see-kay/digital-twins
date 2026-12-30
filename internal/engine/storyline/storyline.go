@@ -96,7 +96,7 @@ func (l *Line) Tell(actor string, p write.Payload) write.Write {
 	return l.TellDraft(write.Draft{Actor: actor, Payload: p})
 }
 
-// TellDraft is Append, of a draft that says more than who and what. Its time is the
+// TellDraft is Tell, of a draft that says more than who and what. Its time is the
 // cursor's.
 func (l *Line) TellDraft(d write.Draft) write.Write {
 	if l.err != nil {

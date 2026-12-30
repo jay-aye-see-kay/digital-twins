@@ -90,7 +90,7 @@ By the priority the twin gives the job, then by an order of the service's own if
 
 ## Decisions
 
-- **Rules are writes**, by the harness (`twin`) alone, for [faults' reasons](faults.md#rules-are-events).
+- **Rules are writes**, by the harness (`twin`) alone, for [faults' reasons](faults.md#rules-are-writes).
 - **Rules and the jobs they have are rows**, `runner_rules` and `runner_jobs`, so what a rule did, and what it is still to do, are in a snapshot. A rule that is cleared keeps its row, for the jobs it still runs.
 - **Names and labels are enough**, with no callback for matching. A twin gives a job several names, and labels of its own beside those the service has: a repository, a workflow, a pipeline.
 - **A share is drawn from the rule itself**, not from the twin's seeded source.

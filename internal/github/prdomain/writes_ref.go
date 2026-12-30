@@ -52,7 +52,7 @@ type RefCreated struct {
 	Repo string `json:"repo"`
 	Ref  string `json:"ref"`
 	SHA  string `json:"sha"`
-	// Objects are what a git push brought with it (events_push.go).
+	// Objects are what a git push brought with it (writes_push.go).
 	Objects []PushedObject `json:"objects,omitempty"`
 	// Together is the write of several refs it came in.
 	Together *RefsTogether `json:"together,omitempty"`
@@ -65,7 +65,7 @@ type RefUpdated struct {
 	Ref   string `json:"ref"`
 	SHA   string `json:"sha"`
 	Force bool   `json:"force,omitempty"`
-	// Objects are what a git push brought with it (events_push.go).
+	// Objects are what a git push brought with it (writes_push.go).
 	Objects []PushedObject `json:"objects,omitempty"`
 	// Together is the write of several refs it came in.
 	Together *RefsTogether `json:"together,omitempty"`

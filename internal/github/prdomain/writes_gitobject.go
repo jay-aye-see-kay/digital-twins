@@ -128,7 +128,7 @@ func (CommitCreated) WriteType() write.Type { return TypeCommitCreated }
 // WriteType implements write.Payload.
 func (TagCreated) WriteType() write.Type { return TypeTagCreated }
 
-// GitObjectEvent is an event that makes git objects in a repository.
+// GitObjectEvent is a write that makes git objects in a repository.
 type GitObjectEvent interface {
 	write.Payload
 	// Build is the objects the write makes in store, the one it answers

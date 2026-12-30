@@ -2,7 +2,7 @@
 
 Depends on: 396
 
-Branch: `one-state`. [How to work on it](../../docs/one-state.md#working-on-a-card).
+Branch: `one-state`.
 
 ## Goal
 
@@ -64,4 +64,4 @@ In ms, main and then now, on a machine with a load of 14: a status 0.4 and 0.6; 
 ### For the later cards
 
 - **408**: nothing of `internal/eventlog` decides or keeps anything. `TestStoryCoversEveryEventType` is the one red test left: it wants five types that the twin or the harness writes (`workflow_runs_due`, `workflow_runs_dismissed` and a merge group's three) in one story, where "every cell is seen" of `TestNarrowSystemsMissNothing` asks every type of all stories. It can go. That test's last part was red behind the others' refusals: it compared after what a write brought on, which hid a wrong no, and now compares after the write itself.
-- **408 and 412**: [event-log.md](../../docs/writes.md) and [pull-request-events.md](../../docs/pull-request-writes.md) still tell of the log. Comments of handlers say "the domain" for the check.
+- **408 and 412**: [event-log.md](../../docs/writes.md) and [pull-request-events.md](../../docs/domain-pull-requests.md) still tell of the log. Comments of handlers say "the domain" for the check.

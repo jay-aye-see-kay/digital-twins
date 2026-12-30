@@ -1,8 +1,8 @@
 # State
 
-> How GitHub's twin takes a write: what checks it, what changes, what follows from it, and what a read then sees.
+> How a twin takes a write: what checks it, what it changes, what it and time bring on, and what a read then sees. The one home of that; [writes](writes.md) is how to add one.
 
-A twin's world is one SQLite database, and a write is one transaction on it ([one state](one-state.md)). Each domain is a `statedb.Module`: `orgdb` (accounts, repositories, Apps), `prdb` (git, issues, pull requests, checks, Actions), `pkgdb` (packages), and the small ones of the harness. [`internal/github/domains`](../internal/github/domains/domains.go) lists them. [`internal/engine`](../internal/engine/do.go) does the writes.
+A twin's world is **one SQLite database, and a write is one transaction on it** ([why](one-state.md)). `internal/engine` does the writes, `internal/statedb` is the state that takes them, and neither knows a service.
 
 ```mermaid
 flowchart LR
@@ -14,6 +14,51 @@ flowchart LR
     follow -->|nothing| done[committed]
     clock[the clock moves] --> deadlines["Deadlines: what does time bring on next?"] --> check
 ```
+
+A **module** (`statedb.Module`) is one domain: its types of write, its tables, and the functions in that picture. GitHub's are [`orgdb`, `prdb`, `pkgdb`](#where-things-are) and the small ones of the harness, listed in [`internal/github/domains`](../internal/github/domains/domains.go). `internal/engine/control/toy_test.go` is a twin with one of everything, and npm's modules (`internal/npm`) are the shortest real ones.
+
+## A write
+
+- **It has a number, a time, an actor and a content** (`write.Write`). The content is a typed struct, and says a cause ("comment posted"), never an effect.
+- **One way in**: `engine.Held.Do` for a handler, and `engine.Shell.Do` for who doesn't hold the twin: `/__control`, a story, a test. So a story's write is held to what an API's is.
+- **All or nothing.** What is refused, fails or panics is rolled back, uses no number and leaves the clock as it was. Several writes of one request are one transaction, and so is [the whole request](server.md#concurrency).
+- **The number** starts at 1 and rises by one, for what the twin makes by itself too. [IDs](writes.md#identifiers) are made of it.
+- **The time** is a whole second in UTC, and never decreases as the number rises. Two may share one.
+- **The actor** is required: a user's login, an App's bot (`slug[bot]`), or `twin` (`write.HarnessActor`) for what no person causes, such as a plan or a fault rule. No user can take that login.
+- **What requests use up is no write**: budgets, a fault rule's counts, random draws, half an upload. Those are rows that `Held.UseUp` changes, with no number and no actor, and no module reads them.
+
+## What a write brings on
+
+Some of what a service does has no caller: auto-merge merges because an approval came, and a workflow's next job is queued because the one before it is over. That is a **follow-up**, a write like any other, by whoever the module says, held to its own check. Webhooks, git and the rest needn't know of it.
+
+**It is asked of the rows after every write, and isn't told which write that was.** The engine makes the first that is offered, then asks all again from the start, until none offers any. It is in the transaction of its cause and has its cause's time, on every clock. `Do` returns what was asked for, not what that brought on.
+
+## Deadlines
+
+What time alone brings on (a job that nobody reports on, a merge group's timeout, a schedule) is a **deadline**: a follow-up with a time. No answer is kept, so there is nothing to cancel: a write before it moves it by changing what the rows say.
+
+- **It is made as the clock gets there**: by a move of the clock, a write, or a request. There is no timer, but that the [background sender](server.md#concurrency) wakes for the next one while the clock runs.
+- **It happens at its own second**, not at the clock's now, and doesn't step the clock. One whose time is past as a write first calls for it happens at once. One jump over several makes each at its own, with what it brings on.
+- **A write at the deadline's own second** comes after it. One that has a time of its own (a story's) is in time, and comes before.
+- **Of two at one second**, the order of the modules' lists holds.
+- **When the next one is** is `next_due` of [`GET /__control/status`](server.md#status), so a harness can move the clock to it.
+
+What GitHub only shows late, such as `mergeable`, is no deadline but [a rule of reads](#reads-see-only-what-is-visible): nothing follows from it.
+
+## One that is refused
+
+A follow-up or a deadline that its own check refuses is a fault of the twin's, never of whoever wrote last. So is one of their questions that fails.
+
+- **In a test** it fails the request that it happens in, and all of that is rolled back.
+- **A command** goes on without it (`engine.Config.LeaveOut`), says so once in its own output, and counts it as `refused_follow_ups` in the status, which is 0 in a sound twin. It is offered again after the next write, if the rows still call for it, as its check may take it by then.
+
+## The clock and randomness
+
+- **`internal/clock` is the one clock**, and the only code that reads the machine's time. It has whole seconds in UTC, to the year 9999, and only moves forward.
+- **A simulated clock steps by each request that writes**, once for several writes of one (1 s by default; 0 for ties), and goes where it is told. A harness's instruction (`write.Unstepped`, such as a fault rule) steps nothing.
+- **Any clock can be let run**: it then goes on from where it is at the speed of real time, and steps for no write.
+- **A write may have a time of its own**, which moves the clock there first. One before the clock's now is refused. So nothing is dated back, nor ahead.
+- **`internal/rng` is the one random source**, seeded. A `Fork` by a name is a stream of its own, so randomness added in one place shifts none elsewhere. What requests draw in turn comes from a stream whose position is a row (`Held.Draw`). What a write has is drawn for its number: a token's string, say.
 
 ## Where things are
 
@@ -80,17 +125,20 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 
 `prdb` has the common pairs: `repoAccess(db, w, repo, role)`, and `pushAccess` for what moves a branch. That the installation or the job may act at all is asked of every write, before its check (`CheckActing`).
 
-## What a write brings on
-
-**A follow-up is asked of the rows after every write, and isn't told which write it was.** It offers writes by the twin itself. The engine makes the first, then asks again from the start. So:
+## Writing a follow-up or a deadline
 
 - **If the rows say it, ask them.** A job is queued because its needs are over. Auto-merge merges because nothing holds the pull request. This is nearly every case.
 - **If only the write can say it, a system owes it**, as a row of `owed` ([`owed.go`](../internal/github/prdb/owed.go)): the runs that a write starts, and the deletion of a head that auto-merge or a merge queue landed. A row goes once its write is made. Don't add a kind if a row says it already.
-- **Offer only what your check takes.** One that is refused is our fault: a test fails, and a command logs it and goes on.
-- **Make "nothing to do" one indexed query.** It is asked on every write of any type. Ours cost 2 to 3 µs each. Join from what waits with `CROSS JOIN`: SQLite keeps no statistics here, and would begin with every issue or pull request. `TestAskedAfterEveryWriteScansLittle` reads the plans.
+- **Offer only what your check takes**: [the rest](#one-that-is-refused) is our fault.
+- **Make "nothing to do" one indexed query.** Join from what waits with `CROSS JOIN`: SQLite keeps no statistics here, and would begin with every issue or pull request. `TestAskedAfterEveryWriteScansLittle` reads the plans.
 - **Order matters**, and is the list in `module.go`: what is owed (runs, then deletions), jobs, merges, the queue, then the deployments that a later one makes inactive.
 
-A **deadline** offers what time alone brings on, with when, soonest first: an indexed `due` column and `LIMIT 1`. It is asked on every write too, so it offers the time and a function that makes the write, which is called only once the write is due. It is told until when to look, for one that has to work out what it offers: past that nothing is made. One that would bring on too much says so first, as [schedules](actions.md#schedules) do. Of two at one second, the first in `module.go` is first: what a [runner rule](runners.md) has a runner report is in time, and so comes before the end of a job that nobody reports on ([`run_rules.go`](../internal/github/prdb/run_rules.go)).
+For a **deadline**, besides:
+
+- **It is an indexed `due` column and `LIMIT 1`**, the soonest first, as it is asked on every write too.
+- **It offers a time and a function** that makes the write, which is called only for one that is made.
+- **It is told until when to look**, for one that has to work out what it offers. One that would bring on too much says so first, as [schedules](actions.md#schedules) do.
+- **Order decides between two at one second**: what a [runner rule](runners.md) has a runner report is in time, so it comes before the end of a job that nobody reports on.
 
 ## Systems
 
@@ -138,7 +186,7 @@ For [the agreement tests](api-agreement.md#read-traces), `State.Trace` records e
 
 `repo_deleted` deletes the `repos` row, and the database does the rest: a table that references a repository, or anything under one, declares `ON DELETE CASCADE`, or `SET NULL` for an optional reference.
 
-`orgdb` owns `repos`. `prdb` writes three of its columns, as their content is in its tables: `pushed_at` with `is_empty` (`orgdb.RecordPush`), `open_issues` and `size`.
+`orgdb` owns `repos`. `prdb` writes the columns that follow from its own tables: `pushed_at` and `is_empty` (`orgdb.RecordPush`), `open_issues`, `size`, and `default_branch` as that branch is renamed.
 
 ## Testing a write
 
