@@ -158,8 +158,6 @@ type IssuePinned struct {
 // EventType implements eventlog.Payload.
 func (IssuePinned) EventType() eventlog.Type { return TypeIssuePinned }
 
-func (IssuePinned) apply(*Domain, eventlog.Event) {}
-
 // Issue implements IssueEvent.
 func (p IssuePinned) Issue() (string, int) { return p.Repo, p.Number }
 
@@ -172,8 +170,6 @@ type IssueUnpinned struct {
 
 // EventType implements eventlog.Payload.
 func (IssueUnpinned) EventType() eventlog.Type { return TypeIssueUnpinned }
-
-func (IssueUnpinned) apply(*Domain, eventlog.Event) {}
 
 // Issue implements IssueEvent.
 func (p IssueUnpinned) Issue() (string, int) { return p.Repo, p.Number }

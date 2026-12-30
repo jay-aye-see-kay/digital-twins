@@ -218,10 +218,8 @@ func (x listed) writes(db projection.DB, a orgproj.RepoAccess) bool {
 		a.By = orgproj.Writer{ID: x.id, Bot: true}
 		return orgdomain.LevelRank(a.Grant(db, permContents)) >= orgdomain.LevelRank("write")
 	case x.Team != "":
-		return slices.ContainsFunc(projection.All(db, scanOne[orgdomain.Permission], `WITH RECURSIVE up (id) AS (
-				SELECT ?1 UNION SELECT t.parent_id FROM teams t JOIN up ON t.id = up.id WHERE t.parent_id IS NOT NULL
-			) SELECT permission FROM team_repos WHERE repo_id = ?2 AND team_id IN (SELECT id FROM up)`, x.id, a.ID),
-			func(p orgdomain.Permission) bool { return p.AtLeast(orgdomain.Write) })
+		role, err := teamRole(db.Context(), db, x.id, a.ID)
+		return err == nil && role.AtLeast(orgdomain.Write)
 	}
 	return db.Has(`SELECT 1 FROM repo_permissions WHERE actor_id = ? AND repo_id = ? AND rank >= ?`, x.id, a.ID, orgdomain.Write.Rank())
 }

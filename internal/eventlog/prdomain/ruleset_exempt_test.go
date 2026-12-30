@@ -83,7 +83,7 @@ func TestAutoMergeByTheExempt(t *testing.T) {
 	w.Do("bob", enable)
 	set("a", noUpdates(), exempt)
 	set("held", countRules(0))
-	if p, ok := domainOf(t, w).Pull(bypassRepo, 1); !ok || p.State != prdomain.Open {
+	if p, ok := rowsOf(t, w).Pull(bypassRepo, 1); !ok || p.State != prdomain.Open {
 		t.Errorf("auto-merge by someone exempt since: %+v, want one that waits", p)
 	}
 	w.Check(t)

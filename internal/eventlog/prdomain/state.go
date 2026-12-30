@@ -61,23 +61,15 @@ type repoState struct {
 	environments []*environment
 }
 
-// issue is what a pull request has as an issue. Plain issues are only counted.
-type issue struct {
-	number int
-	author string
-	state  State
-	locked bool
-	title  string
-	body   string
-}
-
-// pull is one pull request in the index: as an issue, and what only a pull
-// request has.
+// pull is one pull request in the index, as far as the commits of its repository, the merges that
+// wait and the merge queues need it.
 type pull struct {
-	*issue
-	draft bool
-	base  string
-	head  string
+	number      int
+	author      string
+	state       State
+	title, body string
+	base        string
+	head        string
 	// headRepo is the fork the head branch is in, "owner/name" as it was
 	// spelled then, for a pull request from a fork, and "" for one from its
 	// own repository. headRepoID is the fork's ID: the fork is gone once no
@@ -91,8 +83,7 @@ type pull struct {
 	// open or a reopen), which the base repository's store has fetched: the
 	// head a pull request from a fork spans while open, and keeps when the
 	// fork is deleted.
-	crossHead           string
-	maintainerCanModify bool
+	crossHead string
 	// frozenHead and frozenMergeBase pin the commits the pull request spans
 	// once it is closed or its head branch is deleted (gitmodel.PullRange).
 	frozenHead, frozenMergeBase string
@@ -103,44 +94,6 @@ type pull struct {
 	auto *autoMerge
 	// queued is its entry in its base's merge queue, nil for none.
 	queued *queued
-
-	requested map[string]bool
-	// requestedTeams are the teams asked to review, by ID.
-	requestedTeams map[int64]bool
-	// ownerAsked are the users and teams ever asked because they own a file,
-	// asOwner those whose last request was, and withdrawn those whose last
-	// request someone withdrew (codeowners.go).
-	ownerAsked, asOwner, withdrawn map[ownerKey]bool
-
-	reviews    map[int64]*review
-	reviewCmts map[int64]*reviewComment
-	threads    map[int64]*thread
-}
-
-// review is a review; a pending one (review_started, not yet submitted) has
-// no state, and only its author can see it.
-type review struct {
-	author    string
-	state     ReviewState
-	body      string
-	dismissed bool
-	pending   bool
-	// submitted is the sequence of its submission, and commit the commit it is
-	// of.
-	submitted int64
-	commit    string
-}
-
-type reviewComment struct {
-	author string
-	thread int64
-	review int64
-}
-
-type thread struct {
-	path     string
-	comments []int64
-	resolved bool
 }
 
 // New returns an empty pull request domain over org. It copies a fork's
@@ -219,20 +172,6 @@ func (d *Domain) headState(pr *pull) (*repoState, bool) {
 		return nil, false
 	}
 	return d.state(pr.headRepo), true
-}
-
-// liveHead is the commit the pull request's head branch points at now, where
-// the branch is: its own repository's, or its fork's. ok is false if the
-// branch, or the fork, is gone.
-func (d *Domain) liveHead(rs *repoState, pr *pull) (*gitmodel.Commit, bool) {
-	if !pr.cross() {
-		return d.git(rs).Tip(pr.head)
-	}
-	hrs, ok := d.headState(pr)
-	if !ok {
-		return nil, false
-	}
-	return d.git(hrs).Tip(pr.head)
 }
 
 // fetchHead brings a fork head's tip into the base repository's store, as
@@ -330,7 +269,6 @@ func (d *Domain) Apply(ev eventlog.Event) {
 		d.mergeReached(ev)
 		d.trackHeads(ev)
 		d.autoMergeEnded(ev)
-		d.askMovedOwners(ev)
 		d.pushSuites(ev)
 		d.runQueues(ev)
 	}
@@ -344,17 +282,15 @@ func ActorIdentity(login string, accountID int64) gitmodel.Identity {
 	return gitmodel.Identity{Name: login, Email: gitmodel.NoReplyEmail(accountID, login)}
 }
 
-// state returns the index entry for a repository, creating it on first use. An entry left by a
-// repository of the same name that was deleted is replaced. Creating an entry
-// changes nothing the rules can see, so Check may.
+// state returns the index entry for a repository, creating it on first use.
+// An entry left by a repository of the same name that was deleted is replaced.
+// Creating an entry changes nothing the rules can see, so Check may.
 func (d *Domain) state(fullName string) *repoState {
 	key := fold(fullName)
 	info, _ := d.org.Repo(fullName)
 	rs := d.repos[key]
 	if rs == nil || rs.repoID != info.ID {
-		rs = &repoState{
-			fullName: fullName, repoID: info.ID, nextNumber: 1, prs: map[int]*pull{}, movers: map[string]mover{},
-		}
+		rs = &repoState{fullName: fullName, repoID: info.ID, nextNumber: 1, prs: map[int]*pull{}, movers: map[string]mover{}}
 		d.repos[key] = rs
 	}
 	return rs
@@ -421,52 +357,7 @@ func (d *Domain) repoAccess(ev eventlog.Event, repo string, need orgdomain.Permi
 	return access{rs: d.state(repo), perm: perm, info: info}, nil
 }
 
-// pullAccess is repoAccess for an event on a pull request.
-func (d *Domain) pullAccess(ev eventlog.Event, repo string, number int, need orgdomain.Permission) (access, *pull, error) {
-	a, err := d.repoAccess(ev, repo, need)
-	if err != nil {
-		return access{}, nil, err
-	}
-	pr, err := a.rs.pull(number)
-	return a, pr, err
-}
-
-func (rs *repoState) pull(number int) (*pull, error) {
-	pr := rs.prs[number]
-	if pr == nil {
-		return nil, fmt.Errorf("%w: pull request #%d in %s", eventlog.ErrReference, number, rs.fullName)
-	}
-	return pr, nil
-}
-
 // isAuthor reports whether login wrote the issue or pull request.
-func (is *issue) isAuthor(login string) bool { return fold(is.author) == fold(login) }
-
-// authorOrWrite is the common rule for changing a pull request: its author,
-// or someone with write (docs/domain-pull-requests.md, believed).
-func (a access) authorOrWrite(is *issue, ev eventlog.Event, what string) error {
-	if a.standing(is, ev).Edit() {
-		return nil
-	}
-	return fmt.Errorf("%w: %q is neither the author of #%d nor has write, so can't %s", eventlog.ErrNotAllowed, ev.Actor, is.number, what)
-}
-
-// canComment reports whether the actor may add to the conversation: a locked
-// issue or pull request takes comments only from write (believed: the doc's
-// rule for comments, applied to reviews and their comments too).
-func (a access) canComment(is *issue, ev eventlog.Event) error {
-	if !a.standing(is, ev).Comment() {
-		return fmt.Errorf("%w: #%d is locked and %q doesn't have write", eventlog.ErrNotAllowed, is.number, ev.Actor)
-	}
-	return nil
-}
-
-// standing is the acting user's standing for a cause's check: the domain's
-// events are all by a signed-in actor (its logs have no anonymous one) on a
-// repository repoAccess has already checked isn't archived.
-func (a access) standing(is *issue, ev eventlog.Event) Standing {
-	return Standing{Perm: a.perm, Author: is.isAuthor(ev.Actor), SignedIn: true, Archived: false, Locked: is.locked}
-}
 
 // span returns the head and merge base of a pull request now. A head in a
 // fork is the one last fetched (crossHead), which the base's store has.
@@ -478,114 +369,11 @@ func (d *Domain) span(rs *repoState, pr *pull) (head, mergeBase string, ok bool)
 	return d.git(rs).PullRange(pr.base, pr.head, frozen, pr.frozenMergeBase)
 }
 
-// diff is the pull request's changed files now.
-func (d *Domain) diff(rs *repoState, pr *pull) []gitmodel.FileDiff {
-	head, mb, ok := d.span(rs, pr)
-	if !ok {
-		return nil
-	}
-	return d.git(rs).DiffRange(mb, head)
-}
-
-// diffTo is the pull request's changed files as of commit, one of its
-// commits (its head if ""): from its merge base now to that commit.
-func (d *Domain) diffTo(rs *repoState, pr *pull, commit string) []gitmodel.FileDiff {
-	if commit == "" {
-		return d.diff(rs, pr)
-	}
-	_, mb, ok := d.span(rs, pr)
-	if !ok {
-		return nil
-	}
-	return d.git(rs).DiffRange(mb, commit)
-}
-
 // freeze pins a pull request to the commits it spans now.
 func (d *Domain) freeze(rs *repoState, pr *pull) {
 	if head, mb, ok := d.span(rs, pr); ok {
 		pr.frozenHead, pr.frozenMergeBase = head, mb
 	}
-}
-
-// PullInfo is what the index says of a pull request, for tests and tools that
-// compare it with the projection. It is not served.
-type PullInfo struct {
-	Number     int
-	Author     string
-	State      State
-	Draft      bool
-	Locked     bool
-	Base, Head string
-	// HeadRepo is the fork the head is in, "" for the pull request's own
-	// repository.
-	HeadRepo  string
-	Requested []string
-	// RequestedTeams are the teams asked, "@slug", and CodeOwners those of
-	// both asked as code owners.
-	RequestedTeams, CodeOwners []string
-	// Commits are the SHAs between the base and the head, oldest first, and
-	// Files the paths changed.
-	Commits []string
-	Files   []string
-	// HeadSHA is the head commit the pull request spans, and HeadDeleted
-	// whether its head branch was deleted since it was opened.
-	HeadSHA     string
-	HeadDeleted bool
-}
-
-// Pull returns what the index says of pull request number in a repository.
-func (d *Domain) Pull(repo string, number int) (PullInfo, bool) {
-	rs := d.current(repo)
-	if rs == nil || rs.prs[number] == nil {
-		return PullInfo{}, false
-	}
-	pr := rs.prs[number]
-	info := PullInfo{
-		Number: pr.number, Author: pr.author, State: pr.state, Draft: pr.draft, Locked: pr.locked,
-		Base: pr.base, Head: pr.head, HeadRepo: pr.headRepo, HeadDeleted: pr.headDeleted,
-		Requested: sortedKeys(pr.requested),
-	}
-	if head, mb, ok := d.span(rs, pr); ok {
-		info.HeadSHA = head
-		info.Commits = d.git(rs).Between(mb, head)
-		for _, f := range d.git(rs).DiffRange(mb, head) {
-			info.Files = append(info.Files, f.Path)
-		}
-	}
-	info.RequestedTeams, info.CodeOwners = d.requestInfo(pr)
-	return info, true
-}
-
-// PullNumbers lists a repository's pull request numbers, ascending.
-func (d *Domain) PullNumbers(repo string) []int {
-	rs := d.current(repo)
-	if rs == nil {
-		return nil
-	}
-	nums := make([]int, 0, len(rs.prs))
-	for n := range rs.prs {
-		nums = append(nums, n)
-	}
-	slices.Sort(nums)
-	return nums
-}
-
-// Git returns a repository's commits and branches as the index has them. The
-// store must not be changed.
-func (d *Domain) Git(repo string) *gitmodel.Store {
-	if _, ok := d.org.Repo(repo); !ok {
-		return gitmodel.NewStore()
-	}
-	return d.git(d.state(repo))
-}
-
-func sortedKeys(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
 }
 
 // requireWholeSecond checks a time given in an event.

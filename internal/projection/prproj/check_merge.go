@@ -15,15 +15,6 @@ import (
 // What a merge is held to, by hand or by auto-merge, which waits for it; and the deletion of a
 // head branch, which comes after one (docs/domain-pull-requests.md#auto-merge).
 
-// pullIn is a pull request of the repository, or a refusal.
-func pullIn(db projection.DB, a orgproj.RepoAccess, number int) (mergingPull, error) {
-	all := mergingPulls(db, `r.id = ? AND p.number = ?`, a.ID, number)
-	if len(all) == 0 {
-		return mergingPull{}, fmt.Errorf("%w: pull request #%d in %s", eventlog.ErrReference, number, a.FullName)
-	}
-	return all[0], nil
-}
-
 // pullPushAccess is pushAccess for a write to a pull request.
 func pullPushAccess(db projection.DB, ev eventlog.Event, repo string, number int) (orgproj.RepoAccess, mergingPull, error) {
 	a, err := pushAccess(db, ev, repo)
@@ -343,16 +334,10 @@ func somethingToWaitFor(pr mergingPull, refused error) error {
 }
 
 func checkAutoMergeDisabled(db projection.DB, ev eventlog.Event, p prdomain.AutoMergeDisabled) error {
-	a, err := repoAccess(db, ev, p.Repo, orgdomain.Read)
-	if err != nil {
-		return err
-	}
-	pr, err := pullIn(db, a, p.Number)
+	a, pr, err := changedPull(db, ev, p.Repo, p.Number, "disable its auto-merge")
 	switch {
 	case err != nil:
 		return err
-	case pr.author != a.By.ID && !a.Role.AtLeast(orgdomain.Write):
-		return fmt.Errorf("%w: %q is neither the author of #%d nor has write, so can't disable its auto-merge", eventlog.ErrNotAllowed, ev.Actor, p.Number)
 	case a.By.Bot:
 		return prdomain.UnmodelledAutoMerge("disabling it as an App")
 	case pr.enabler == "" || pr.state != prdomain.Open:
@@ -466,78 +451,4 @@ func checkRetarget(db projection.DB, a orgproj.RepoAccess, from, to string) erro
 		}
 	}
 	return nil
-}
-
-// checkNewBase refuses a change of a pull request's base branch, or else says which code owners
-// that asks for a review.
-//
-// 403: a pull request edited asks it too.
-func checkNewBase(db projection.DB, a orgproj.RepoAccess, pr mergingPull, to string) ([]prdomain.CodeOwner, error) {
-	if pr.state == prdomain.Merged {
-		return nil, fmt.Errorf("%w: #%d is merged, so its base can't change", eventlog.ErrNotAllowed, pr.number)
-	}
-	if err := prdomain.ValidBase(to); err != nil {
-		return nil, err
-	}
-	if to == pr.head && !pr.cross {
-		return nil, fmt.Errorf("%w: the base can't be the head %q", eventlog.ErrInvalid, pr.head)
-	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return nil, err
-	}
-	base, ok := store.Tip(to)
-	if !ok {
-		return nil, fmt.Errorf("%w: base branch %q in %s", eventlog.ErrReference, to, a.FullName)
-	}
-	if pr.state != prdomain.Open {
-		return nil, nil
-	}
-	was, err := layersIn(db, a, pr.base)
-	if err != nil {
-		return nil, err
-	}
-	layers, err := layersIn(db, a, to)
-	if err != nil {
-		return nil, err
-	}
-	if pr.enabler != "" {
-		if !a.Role.AtLeast(orgdomain.Write) {
-			// GitHub's docs say it disables auto-merge; the reason it gives isn't
-			// known.
-			return nil, prdomain.UnmodelledAutoMerge("a new base, by someone without write, for a pull request with it enabled")
-		}
-		if err := noQueueForAutoMerge(layers); err != nil {
-			return nil, err
-		}
-	}
-	// The head must still have commits the new base doesn't, as opening
-	// needs (believed: GitHub's "There are no new commits between" refusal).
-	if pr.headSHA == "" {
-		return nil, fmt.Errorf("%w: #%d's head branch %q is gone", eventlog.ErrNotAllowed, pr.number, pr.head)
-	}
-	mergeBase, _ := store.MergeBase(base.SHA, pr.headSHA)
-	if len(store.Between(mergeBase, pr.headSHA)) == 0 {
-		return nil, fmt.Errorf("%w: no commits between %s and %s", eventlog.ErrInvalid, to, pr.head)
-	}
-	// Whether a base change dismisses approvals under a rule that dismisses
-	// stale ones isn't documented or captured, so the case is refused rather
-	// than guessed (card 132).
-	if (prdomain.AsksOf(was).DismissStale || prdomain.AsksOf(layers).DismissStale) && db.Has(`SELECT 1 FROM reviews WHERE pull_id = ? AND state = 'approved' AND NOT dismissed`, pr.id) {
-		return nil, fmt.Errorf("%w: %w: #%d has an approval a stale-approval rule might dismiss", eventlog.ErrInvalid, prdomain.ErrBaseChangeUnmodelled, pr.number)
-	}
-	if err := checkNoOpenPull(db, a.ID, to, pr); err != nil || pr.draft {
-		return nil, err
-	}
-	owners, _, err := ownersOf(db.Context(), db, pr.id, to, prdomain.ChangedPaths(store.DiffRange(mergeBase, pr.headSHA)))
-	return owners, err
-}
-
-// checkNoOpenPull refuses a second open pull request from a head into a base.
-func checkNoOpenPull(db projection.DB, repo int64, base string, pr mergingPull) error {
-	var number int
-	if !db.Get(`SELECT p.number FROM pulls p WHERE `+headPullsOf+` AND p.repo_id = ? AND p.base_branch = ? AND p.id <> ? ORDER BY p.number LIMIT 1`, []any{pr.headRepoID, pr.head, repo, base, pr.id}, &number) {
-		return nil
-	}
-	return fmt.Errorf("%w: pull request #%d from %s into %s is open", eventlog.ErrExists, number, pr.head, base)
 }

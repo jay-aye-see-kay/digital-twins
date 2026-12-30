@@ -14,8 +14,7 @@ import (
 // Card 179: what a base branch's rule asks of a pull request's reviews beyond
 // their number (docs/domain-branch-protection.md#what-a-rule-does-to-a-merge):
 // an approval of the last push by someone who didn't make it, and one by an
-// owner of each owned file. The domain's index keeps the same (prdomain's
-// heads.go and decide.go), and prdomain.Decide judges both.
+// owner of each owned file. prdomain.Decide judges both.
 
 // reviewAskFeature is what the pull_git system keeps of who pushed what, and
 // what the reviews system keeps beside review_decision.

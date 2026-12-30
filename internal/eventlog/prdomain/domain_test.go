@@ -385,8 +385,7 @@ func TestIDsOfWhatAnEventCreates(t *testing.T) {
 	}
 }
 
-// The index answers what the projection is checked against: numbers per
-// repository, state, commits and changed files.
+// A pull request's rows: numbers per repository, state, commits and changed files.
 func TestPullInfo(t *testing.T) {
 	t.Parallel()
 
@@ -394,12 +393,9 @@ func TestPullInfo(t *testing.T) {
 	w.Repo("acme/secret").Branch("s").From("main").By("alice").Push(story.Commit("s").File("s.txt", "s\n"))
 	w.Repo("acme/secret").OpenPR("alice", "Secret").Head("s").Number()
 	w.Repo("acme/api").PR(1).By("alice").Merge(gitmodel.Squash)
-	dom := domainOf(t, w)
-	if got := dom.PullNumbers("ACME/api"); len(got) != 1 || got[0] != 1 {
-		t.Errorf("acme/api numbers: %v", got)
-	}
-	if got := dom.PullNumbers("acme/secret"); len(got) != 1 || got[0] != 1 {
-		t.Errorf("numbers are per repository: %v", got)
+	dom := rowsOf(t, w)
+	if secret, ok := dom.Pull("acme/secret", 1); !ok || secret.Head != "s" {
+		t.Errorf("numbers are per repository: %+v", secret)
 	}
 	info, ok := dom.Pull("acme/api", 1)
 	if !ok || info.State != prdomain.Merged || info.Author != "bob" || info.Base != "main" || info.Head != "feature" ||
