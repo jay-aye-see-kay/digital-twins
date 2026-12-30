@@ -159,6 +159,8 @@ func settleRelease(ctx context.Context, tx projection.Tx, ev eventlog.Event, rep
 			return err
 		}
 	}
+	// One that says "true", or says nothing as it is published ("Defaults to true for
+	// newly published releases"), and is no draft or prerelease.
 	var explicit int64
 	if !draft && !prerelease && (asked == prdomain.LatestTrue || asked == prdomain.LatestUnset && publishes) {
 		explicit = id

@@ -94,8 +94,8 @@ type repoState struct {
 	deployments []*deployment
 	// environments are its environments, in the order they were made (card 371).
 	environments []*environment
-	// releases are its releases (events_release.go), nil until the first.
-	releases *releaseState
+	// releases are its releases, by ID (events_release.go), nil until the first.
+	releases map[int64]*release
 }
 
 type label struct{ name string }

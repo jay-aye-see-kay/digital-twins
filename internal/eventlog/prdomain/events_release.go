@@ -3,7 +3,6 @@ package prdomain
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -120,6 +119,8 @@ func (ReleasePublished) EventType() eventlog.Type { return TypeReleasePublished 
 // EventType implements eventlog.Payload.
 func (ReleaseDeleted) EventType() eventlog.Type { return TypeReleaseDeleted }
 
+// 406: release's triggers ask the rows, and this goes, with every apply here.
+//
 // release is what the domain knows of one release.
 type release struct {
 	id         int64
@@ -127,23 +128,7 @@ type release struct {
 	target     string // as given: "" for the default branch
 	draft      bool
 	prerelease bool
-	// commit is the commit the release is of, and created its date: the
-	// release's created_at (ReleaseCommit).
-	commit  string
-	created time.Time
-}
-
-// releaseState is a repository's releases, and which is its latest (0: none).
-type releaseState struct {
-	all    map[int64]*release
-	latest int64
-}
-
-func (rs *repoState) rel() *releaseState {
-	if rs.releases == nil {
-		rs.releases = &releaseState{all: map[int64]*release{}}
-	}
-	return rs.releases
+	commit     string // the one it is of (ReleaseCommit)
 }
 
 // ReleaseStanding is what decides which release is a repository's latest.
@@ -159,7 +144,7 @@ type ReleaseStanding struct {
 // prerelease. When there is none, or it no longer may be, it is "the most
 // recent non-prerelease, non-draft release, sorted by the created_at
 // attribute" (the page of repos/get-latest-release); the higher ID of two of
-// one second is the twin's choice. The domain and the projection both ask.
+// one second is the twin's choice.
 func LatestRelease(current int64, all []ReleaseStanding) int64 {
 	var best *ReleaseStanding
 	for i, r := range all {
@@ -177,24 +162,6 @@ func LatestRelease(current int64, all []ReleaseStanding) int64 {
 		return 0
 	}
 	return best.ID
-}
-
-func (s *releaseState) standings() []ReleaseStanding {
-	out := make([]ReleaseStanding, 0, len(s.all))
-	for _, id := range slices.Sorted(maps.Keys(s.all)) {
-		r := s.all[id]
-		out = append(out, ReleaseStanding{ID: r.id, Draft: r.draft, Prerelease: r.prerelease, CreatedAt: r.created})
-	}
-	return out
-}
-
-// settle works the latest release out again after a write that named it
-// (explicit, by make_latest) or didn't (0).
-func (s *releaseState) settle(explicit int64) {
-	if explicit != 0 {
-		s.latest = explicit
-	}
-	s.latest = LatestRelease(s.latest, s.standings())
 }
 
 // fullSHA is the shape of a commit's full SHA.
@@ -345,9 +312,11 @@ func (w ReleaseWrite) LatestFits(latest int64) error {
 func (p ReleaseCreated) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	r := &release{id: ev.Seq, tag: p.TagName, target: p.TargetCommitish, draft: p.Draft, prerelease: p.Prerelease}
-	rs.rel().all[r.id] = r
+	if rs.releases == nil {
+		rs.releases = map[int64]*release{}
+	}
+	rs.releases[r.id] = r
 	d.placeRelease(rs, r)
-	rs.rel().settle(explicitLatest(r, p.MakeLatest, !p.Draft))
 }
 
 // placeRelease puts a release on its commit, and makes its tag if it is
@@ -359,28 +328,15 @@ func (d *Domain) placeRelease(rs *repoState, r *release) {
 	if err != nil {
 		return // check passed, so it is there
 	}
-	r.commit, r.created = c.SHA, c.Committer.When
+	r.commit = c.SHA
 	if !r.draft && !tagged {
 		store.SetRef(gitmodel.TagsPrefix+r.tag, c.SHA)
 	}
 }
 
-// explicitLatest is the release a write names as the latest, 0 for none: one
-// that says "true", or says nothing as it is published ("Defaults to true for
-// newly published releases"), and is no draft or prerelease.
-func explicitLatest(r *release, asked ReleaseLatest, publishes bool) int64 {
-	if r.draft || r.prerelease {
-		return 0
-	}
-	if asked == LatestTrue || asked == LatestUnset && publishes {
-		return r.id
-	}
-	return 0
-}
-
 func (p ReleaseEdited) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)
-	r := rs.rel().all[p.Release]
+	r := rs.releases[p.Release]
 	if p.TagName != nil {
 		r.tag = *p.TagName
 	}
@@ -393,21 +349,17 @@ func (p ReleaseEdited) apply(d *Domain, _ eventlog.Event) {
 	if r.draft {
 		d.placeRelease(rs, r)
 	}
-	rs.rel().settle(explicitLatest(r, p.MakeLatest, false))
 }
 
 func (p ReleasePublished) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)
-	r := rs.rel().all[p.Release]
+	r := rs.releases[p.Release]
 	r.draft = false
 	d.placeRelease(rs, r)
-	rs.rel().settle(explicitLatest(r, p.MakeLatest, true))
 }
 
 func (p ReleaseDeleted) apply(d *Domain, _ eventlog.Event) {
-	s := d.state(p.Repo).rel()
-	delete(s.all, p.Release)
-	s.settle(0)
+	delete(d.state(p.Repo).releases, p.Release)
 }
 
 // ReleaseCase is what an ErrReleaseUnmodelled is about, in the words of

@@ -14,9 +14,9 @@
 | 398: people and organisations    | 48  | 46          |
 | 399: repositories, Apps, tokens  | 73  | 60          |
 | 400: issues and comments         | 40  | 39          |
-| 401: git and releases            | 65  | 64          |
+| 401: git and releases            | 6   | 5           |
 | 402: checks and deployments      | 29  | 20          |
-| 403: pull requests and reviews   | 65  | 64          |
+| 403: pull requests and reviews   | 64  | 64          |
 | 404: packages and the harness    | 33  | 29          |
 | 405: rules, merges and the queue | 63  | 36          |
 | 406: Actions' runs               | 84  | 3           |
@@ -198,72 +198,22 @@
 
 ## 401: git and releases
 
+59 of the 65 are green. The rest have their git and releases checked, and wait for another card's write.
+
 `internal/eventlog/prdomain`
 
-- `branch_commit_test.go`: TestBranchCommitted (refuses `branch_committed`)
-- `bypass_test.go`: TestContentsWritesPastProtection (refuses `branch_committed`)
-- `commit_comment_test.go`: TestCommitCommentReactions (refuses `commit_comment_reaction_added`, `commit_comment_reaction_removed`); TestCommitComments (refuses `commit_comment_deleted`, `commit_comment_posted`, `commit_comment_edited`); TestCommitCommentsOnce (refuses `commit_comment_reaction_added`, `commit_comment_deleted`)
-- `contents_protection_test.go`: TestProtectedContentsWrites (refuses `file_committed`)
-- `fork_test.go`: TestPullRequestFromAFork (refuses `commits_pushed`, `pr_reopened`)
-- `pushers_test.go`: TestAPusherWhoLostWrite (refuses `commits_pushed`, `branch_protection_rule_edited`); TestBranchesMadeAskTheRule (refuses `ref_updated`, `commit_reverted`, `commits_pushed`, `branch_renamed`, `ref_created`)
-- `queue_protection_test.go`: TestProtectionsQueueMadeUnder **+** (refuses `ref_created`)
-- `queue_test.go`: TestWhileQueued (refuses `commits_pushed`)
-- `release_reaction_test.go`: TestReleaseReactions (refuses `release_reaction_added`, `release_reaction_removed`)
-- `release_test.go`: TestReleaseAssets (refuses `release_asset_uploaded`, `release_asset_edited`, `release_asset_downloaded`, `release_asset_deleted`); TestReleaseCreated (refuses `release_created`); TestReleaseMakesItsTag (refuses `release_published`, `release_edited`, `release_deleted`, `ref_deleted`)
-- `rule_test.go`: TestDirectBranchMergeAsksForChecks (refuses `branches_merged`); TestRenameProtectedBranchNeedsAdmin (refuses `branch_renamed`)
-- `ruleset_signatures_test.go`: TestBranchesMadeTogether (refuses `ref_created`)
-- `ruleset_test.go`: TestUnderRulesets (refuses `ref_deleted`, `ref_created`, `ref_updated`, `branch_renamed`)
-- `signatures_test.go`: TestBranchEventsUnderLockSignaturesLinear (refuses `branches_merged`, `branch_committed`, `file_deleted`, `file_committed`, `ref_updated`, `commits_pushed`, `ref_deleted`); TestLockHoldsWhatDeletionsAllow (refuses `ref_deleted`, `branch_renamed`)
-- `tag_ruleset_test.go`: TestTagsMadeTogether (refuses `ref_created`)
-- `update_test.go`: TestBranchEventsAskTheRule (refuses `commits_pushed`, `file_deleted`); TestPushingAPullRequestToItsBase (refuses `ref_updated`, `branches_merged`)
-
-`internal/github/agreement`
-
-- `writes_ref_test.go`: TestBranchRESTWritesReadBackAcrossAPIs (refuses `branches_merged`)
-
-`internal/github/gitserve`
-
-- `push_ruleset_test.go`: TestPushTagsUnderRulesets (refuses `ref_created`); TestPushUnderSignedRulesets (refuses `commits_pushed`)
-
-`internal/github/graphql`
-
-- `branch_test.go`: TestMergeBranch (refuses `branches_merged`)
-- `commit_comment_test.go`: TestCommitCommentReactions (refuses `commit_comment_reaction_added`)
-- `commit_on_branch_test.go`: TestCreateCommitOnBranch (refuses `branch_committed`)
-- `pr_merge_mutation_test.go`: TestRevertPullRequestGraphQL (refuses `commit_reverted`); TestUpdatePullRequestBranchGraphQL (refuses `branches_merged`)
+- `fork_test.go`: TestPullRequestFromAFork (403: `pr_reopened`)
+- `pushers_test.go`: TestAPusherWhoLostWrite (405: `branch_protection_rule_edited`)
+- `queue_protection_test.go`: TestProtectionsQueueMadeUnder **+** (405: `branch_protection_rule_edited`)
+- `queue_test.go`: TestWhileQueued (403: `pr_closed`)
 
 `internal/github/rest`
 
-- `branch_test.go`: TestBranchRenameRetargets (refuses `branch_renamed`); TestBranchWrites (refuses `branch_renamed`); TestProtectionHoldsTheRepository (refuses `branch_renamed`)
-- `commit_comment_test.go`: TestCommitCommentWrites (refuses `commit_comment_edited`)
-- `contents_test.go`: TestContentsWrites (refuses `file_committed`)
-- `pr_update_branch_test.go`: TestPullRequestUpdateBranch (refuses `branches_merged`)
-- `release_test.go`: TestCreateRelease (refuses `release_created`); TestDraftRelease (refuses `release_edited`)
-- `service_protection_pushers_test.go`: TestRestrictedDoors (refuses `ref_created`)
+- `branch_test.go`: TestProtectionHoldsTheRepository (399: `repo_visibility_changed`)
 
 `internal/projection/prproj`
 
-- `random_world_test.go`: TestKeptStoresAreAsLoaded (refuses `commits_pushed`)
-- `rule_test.go`: TestBranchRenameOntoDeletedNameWithRule (refuses `branch_renamed`)
-
-`internal/server`
-
-- `admins_included_workflow_test.go`: TestCommitsPastARule (refuses `file_committed`)
-- `audit_protection_workflow_test.go`: TestConsumerAuditsProtection (refuses `file_committed`)
-- `code_owners_workflow_test.go`: TestCodeOwnersNotImplemented (since 396: writes of contents)
-- `kept_off_main_workflow_test.go`: TestConsumerIsKeptOffMain (refuses `file_committed`)
-- `lock_signatures_linear_test.go`: TestDoorsUnderLockSignaturesLinear (refuses `ref_updated`)
-- `protect_releases_workflow_test.go`: TestConsumerProtectsReleases (since 396: writes of contents)
-- `protected_branch_doors_test.go`: TestProtectedBranchDoors (refuses `ref_updated`)
-- `release_assets_workflow_test.go`: TestConsumerPublishesAndDownloadsAssets (refuses `release_asset_uploaded`)
-- `release_branches_workflow_test.go`: TestBranchesMadeUnderARestriction (refuses `ref_created`, `branch_renamed`); TestConsumerReleaseBranchesAreRestricted (refuses `commits_pushed`); TestDoorsUnderARestriction (refuses `ref_updated`)
-- `repo_setup_workflow_test.go`: TestConsumerSeesANewRepositorySetUp (refuses `file_committed`)
-- `repository_extras_workflow_test.go`: TestConsumerSyncsFork (since 396: a sync of a fork)
-- `ruleset_bypass_workflow_test.go`: TestDoorsPastARuleset (refuses `ref_updated`, `branch_renamed`)
-- `ruleset_checks_workflow_test.go`: TestDoorsUnderAChecksRuleset (refuses `ref_updated`); TestNewBranchUnderRequiredChecks (refuses `ref_created`)
-- `ruleset_merges_workflow_test.go`: TestDoorsUnderAPullRequestRuleset (refuses `ref_updated`)
-- `ruleset_refs_workflow_test.go`: TestDoorsUnderARuleset (refuses `ref_created`); TestFirstFileUnderARuleset (refuses `file_committed`); TestRulesetBesideProtection (refuses `ref_updated`)
-- `ruleset_signatures_workflow_test.go`: TestDoorsUnderASignedRuleset (refuses `ref_updated`); TestNewBranchUnderSignedCommits (refuses `ref_created`)
+- `random_world_test.go`: TestKeptStoresAreAsLoaded (405: `pr_enqueued`)
 
 ## 402: checks and deployments
 
@@ -350,7 +300,6 @@
 - `app_review_gate_workflow_test.go`: TestAppReviewGateRefusals (refuses `pr_edited`)
 - `app_review_workflow_test.go`: TestAppPendingReview (refuses `review_started`); TestAppReviewRefusals (refuses `review_submitted`); TestAppVerdictRefusals (refuses `review_dismissed`)
 - `app_thread_workflow_test.go`: TestAppThreadModeration (refuses `review_comment_edited`); TestAppThreadOutdated (refuses `review_submitted`); TestAppThreadRefusals (refuses `review_submitted`); TestAppThreadResolution (refuses `review_thread_unresolved`); TestDeleteUnderHiddenReply (refuses `review_comment_deleted`)
-- `job_token_workflow_test.go`: TestJobTokenChangesNoWorkflow **+** (since 396: an update of a branch)
 - `pr_open_workflow_test.go`: TestConsumerOpensPullRequest (refuses `pr_opened`)
 - `pr_review_answers_test.go`: TestReviewCreateAnswers (refuses `review_submitted`, `review_started`); TestReviewSubmitAnswers (refuses `review_submitted`)
 - `pr_review_comment_workflow_test.go`: TestConsumerPostsReviewComment (refuses `review_submitted`)
@@ -544,4 +493,4 @@
 
 ## Every area
 
-`internal/fidelity`: `TestReplay` has a scenario's divergences in its report. Unexplained now: `org-writes…` (398, 399), `issues-…` (400), `git-rest` (401). `pr-bumps` stops part way (403: an author's approval of its own pull request). The other 27 are as on main.
+`internal/fidelity`: `TestReplay` has a scenario's divergences in its report. Unexplained now: `org-writes…` (398, 399), `issues-…` (400). `pr-bumps` stops part way (403: an author's approval of its own pull request). The other 27 are as on main.
