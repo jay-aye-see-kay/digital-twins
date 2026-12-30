@@ -128,8 +128,6 @@ func (p IssueTypeCreated) ColorOrDefault() IssueTypeColor {
 	return p.Color
 }
 
-func (IssueTypeCreated) apply(*Domain, eventlog.Event) {}
-
 // IssueTypeUpdated is an owner changing the organisation's type with that
 // ID. Only the fields set change; a Description set to "" removes it. The name
 // and colour follow IssueTypeCreated's rules. updated_at moves even when
@@ -147,8 +145,6 @@ type IssueTypeUpdated struct {
 // EventType implements eventlog.Payload.
 func (IssueTypeUpdated) EventType() eventlog.Type { return TypeIssueTypeUpdated }
 
-func (IssueTypeUpdated) apply(*Domain, eventlog.Event) {}
-
 // IssueTypeDeleted is an owner deleting the organisation's type with that
 // ID. The issues that carry it lose it (the issue domain's rule, card 091,
 // keyed on this ID).
@@ -159,8 +155,6 @@ type IssueTypeDeleted struct {
 
 // EventType implements eventlog.Payload.
 func (IssueTypeDeleted) EventType() eventlog.Type { return TypeIssueTypeDeleted }
-
-func (IssueTypeDeleted) apply(*Domain, eventlog.Event) {}
 
 // ValidIssueTypeName refuses an empty name (or only spaces) and one that is too long.
 func ValidIssueTypeName(name string) error {

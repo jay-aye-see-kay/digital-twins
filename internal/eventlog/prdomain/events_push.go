@@ -95,9 +95,9 @@ func (p CommitsPushed) landsObjects(store *gitmodel.Store) error {
 }
 
 // applyPushed is the verbatim form's apply.
-func (p CommitsPushed) applyPushed(d *Domain, ev eventlog.Event) {
+func (p CommitsPushed) applyPushed(d *Domain) {
 	store := d.git(d.state(p.Repo))
 	_ = putPushed(store, p.Objects) // Check passed, so they fit
 	store.SetBranch(p.Branch, p.SHA)
-	d.moveHead(ev, p.Repo, p.Branch)
+	d.moveHead(p.Repo, p.Branch)
 }

@@ -49,27 +49,6 @@ func (d *Domain) TeamID(orgLogin, slug string) (int64, bool) {
 	return t.id, true
 }
 
-// AssignsReviews reports whether the organisation's team has review assignment
-// on, which asks members in the team's place.
-func (d *Domain) AssignsReviews(orgLogin, slug string) bool {
-	t := d.teams[teamKey(orgLogin, slug)]
-	return t != nil && t.assigns
-}
-
-// ReviewsFor reports whether a review by login is the team's with the ID: they
-// are in the team itself. Review assignment, turned on since the team was asked,
-// makes no difference ("once the individual completes their review, the team is
-// removed", GitHub's docs).
-func (d *Domain) ReviewsFor(team int64, login string) bool {
-	for _, t := range d.teams {
-		if t.id == team {
-			_, in := t.members[fold(login)]
-			return in
-		}
-	}
-	return false
-}
-
 // seesTeam reports whether login may see the team: an owner of its
 // organisation, an active member for a closed team, and the team's own
 // members for a secret one.

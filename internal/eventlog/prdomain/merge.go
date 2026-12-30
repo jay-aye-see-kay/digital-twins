@@ -265,15 +265,6 @@ func MethodNotAllowed(method gitmodel.MergeMethod) string {
 	return "Merge commits are not allowed on this repository."
 }
 
-// voter is what a reviewer may do on the repository now, by any installation
-// of a bot's App there: an event's own installation doesn't matter, as the
-// verdict is the bot's.
-func (d *Domain) voter(login, repo string) Voter {
-	perm, _ := d.org.Permission(login, repo)
-	contents := d.org.BotGrant(eventlog.Event{Actor: login}, repo, "contents")
-	return VoterOf(login, d.org.IsBot(login), perm, contents)
-}
-
 // Voter is what a reviewer may do on the repository, as far as it decides
 // whether their verdict counts.
 type Voter string
@@ -610,5 +601,5 @@ func (p PRMerged) apply(d *Domain, ev eventlog.Event) {
 	}
 	g.SetBranch(pr.base, commits[len(commits)-1].SHA)
 	pr.state = Merged
-	d.moveHead(ev, p.Repo, pr.base) // the base may be another pull request's head
+	d.moveHead(p.Repo, pr.base) // the base may be another pull request's head
 }

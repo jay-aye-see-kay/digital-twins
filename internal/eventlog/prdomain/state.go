@@ -18,9 +18,6 @@ type Domain struct {
 	org   *orgdomain.Domain
 	blobs blob.Source           // the logs and artifacts of jobs (events_actions_log.go)
 	repos map[string]*repoState // by lowercase "owner/name"
-	// waiting are the open pull requests with auto-merge enabled, in the order
-	// it was (auto_merge.go).
-	waiting []waitingPull
 	// inactivating are the deployments that a successful status of a later one
 	// makes inactive, in the order they were made (events_deployment.go).
 	inactivating []inactivation
@@ -47,8 +44,6 @@ type repoState struct {
 	// latestStatus is each commit's latest status of each case-folded
 	// context, by SHA, for the checks merge gate (card 145, gate.go).
 	latestStatus map[string]map[string]statusReport
-	// movers are who last moved each branch (heads.go).
-	movers map[string]mover
 	// queue are the pull requests in its merge queues, of every branch, in the
 	// order they were added (queue.go).
 	queue []*pull
@@ -90,8 +85,6 @@ type pull struct {
 	headDeleted                 bool
 	// moves are the commits it has spanned while open, oldest first (heads.go).
 	moves []HeadMove
-	// auto is the auto-merge enabled, nil for none.
-	auto *autoMerge
 	// queued is its entry in its base's merge queue, nil for none.
 	queued *queued
 }
@@ -233,7 +226,6 @@ func (d *Domain) Apply(ev eventlog.Event) {
 		p.apply(d, ev)
 		d.mergeReached(ev)
 		d.trackHeads(ev)
-		d.autoMergeEnded(ev)
 		d.pushSuites(ev)
 		d.runQueues(ev)
 	}
@@ -255,7 +247,7 @@ func (d *Domain) state(fullName string) *repoState {
 	info, _ := d.org.Repo(fullName)
 	rs := d.repos[key]
 	if rs == nil || rs.repoID != info.ID {
-		rs = &repoState{fullName: fullName, repoID: info.ID, nextNumber: 1, prs: map[int]*pull{}, movers: map[string]mover{}}
+		rs = &repoState{fullName: fullName, repoID: info.ID, nextNumber: 1, prs: map[int]*pull{}}
 		d.repos[key] = rs
 	}
 	return rs

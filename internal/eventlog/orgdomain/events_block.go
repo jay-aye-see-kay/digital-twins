@@ -111,5 +111,3 @@ type UserUnblocked struct {
 
 // EventType implements eventlog.Payload.
 func (UserUnblocked) EventType() eventlog.Type { return TypeUserUnblocked }
-
-func (UserUnblocked) apply(*Domain, eventlog.Event) {}

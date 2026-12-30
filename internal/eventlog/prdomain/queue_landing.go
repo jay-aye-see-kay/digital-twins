@@ -91,7 +91,7 @@ func TimesOut(rule MergeQueueRule, entries []PlannedEntry) (number int, at time.
 	return 0, time.Time{}, false
 }
 
-func (p MergeGroupMerged) apply(d *Domain, ev eventlog.Event) {
+func (p MergeGroupMerged) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)
 	g := d.git(rs)
 	for _, n := range p.Numbers {
@@ -104,7 +104,7 @@ func (p MergeGroupMerged) apply(d *Domain, ev eventlog.Event) {
 		pr.state = Merged
 		rs.leaveQueue(pr)
 	}
-	d.moveHead(ev, p.Repo, p.Branch) // the base may be another pull request's head
+	d.moveHead(p.Repo, p.Branch) // the base may be another pull request's head
 }
 
 func (p MergeGroupRefused) apply(d *Domain, _ eventlog.Event) {

@@ -105,9 +105,6 @@ func (p TokenIssued) CheckClientID() error {
 	return nil
 }
 
-// apply records nothing: tokens are in the rows.
-func (TokenIssued) apply(*Domain, eventlog.Event) {}
-
 // TokenRevoked is a token being revoked: it never works again, and its
 // string is never reused. A bot revokes its own installation token (DELETE
 // /installation/token); the harness may revoke any token.

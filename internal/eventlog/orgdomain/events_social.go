@@ -41,8 +41,6 @@ func (UserFollowed) EventType() eventlog.Type { return TypeUserFollowed }
 // GitHub's REST messages have none).
 const FollowSelfMessage = "You can't follow yourself"
 
-func (UserFollowed) apply(*Domain, eventlog.Event) {}
-
 // UserUnfollowed is a user no longer following a user or an organisation.
 type UserUnfollowed struct {
 	Login  string `json:"login"`
@@ -51,8 +49,6 @@ type UserUnfollowed struct {
 
 // EventType implements eventlog.Payload.
 func (UserUnfollowed) EventType() eventlog.Type { return TypeUserUnfollowed }
-
-func (UserUnfollowed) apply(*Domain, eventlog.Event) {}
 
 // SSHKeyUse is what a user's SSH key is for: authenticating git over SSH
 // (GET /user/keys, GraphQL's User.publicKeys) or signing commits
@@ -91,8 +87,6 @@ func (p SSHKeyAdded) Valid() error {
 	return nil
 }
 
-func (SSHKeyAdded) apply(*Domain, eventlog.Event) {}
-
 // SSHKeyRemoved is a user deleting one of their SSH keys: by its database
 // ID, as the API names it, or by its use and key, as a story may (an ID is
 // the sequence number of the event that added the key, and a fidelity
@@ -107,8 +101,6 @@ type SSHKeyRemoved struct {
 
 // EventType implements eventlog.Payload.
 func (SSHKeyRemoved) EventType() eventlog.Type { return TypeSSHKeyRemoved }
-
-func (SSHKeyRemoved) apply(*Domain, eventlog.Event) {}
 
 // SocialAccountAdded is a user adding links to social accounts to their
 // profile: one or more, as REST's POST /user/social_accounts takes a list
@@ -142,8 +134,6 @@ func ValidSocialAccounts(urls []string) error {
 	return nil
 }
 
-func (SocialAccountAdded) apply(*Domain, eventlog.Event) {}
-
 // SocialAccountRemoved is a user taking social accounts off their profile,
 // by their URLs (as GitHub's DELETE /user/social_accounts takes them),
 // matched without regard to case.
@@ -154,5 +144,3 @@ type SocialAccountRemoved struct {
 
 // EventType implements eventlog.Payload.
 func (SocialAccountRemoved) EventType() eventlog.Type { return TypeSocialAccountRemoved }
-
-func (SocialAccountRemoved) apply(*Domain, eventlog.Event) {}

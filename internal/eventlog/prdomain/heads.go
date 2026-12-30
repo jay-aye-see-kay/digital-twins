@@ -12,17 +12,6 @@ import (
 // request has spanned. The projection keeps the same from its tables
 // (prproj's head_moves.go), by NextMoves and SameDiff.
 
-// mover is the event that last moved or made a branch and its actor, zero for
-// one that came with its repository.
-type mover struct {
-	seq int64
-	by  string
-}
-
-func (rs *repoState) movedBy(ev eventlog.Event, branch string) {
-	rs.movers[branch] = mover{ev.Seq, fold(ev.Actor)}
-}
-
 // HeadMove is a change of the commits an open pull request spans: its opening,
 // a move of its head, or a move of its merge base alone.
 type HeadMove struct {
@@ -131,13 +120,5 @@ func (d *Domain) trackHead(ev eventlog.Event, rs *repoState, pr *pull, reopened 
 	if n := len(pr.moves); n > 0 {
 		last = pr.moves[n-1]
 	}
-	from := rs
-	if pr.cross() {
-		from, _ = d.headState(pr)
-	}
-	var m mover
-	if from != nil {
-		m = from.movers[pr.head]
-	}
-	pr.moves = append(pr.moves, NextMoves(last, head, mergeBase, HeadMove{Seq: m.seq, By: m.by}, ev.Seq, reopened)...)
+	pr.moves = append(pr.moves, NextMoves(last, head, mergeBase, HeadMove{Seq: ev.Seq}, ev.Seq, reopened)...)
 }

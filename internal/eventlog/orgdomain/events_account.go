@@ -88,8 +88,6 @@ type UserProfileChanged struct {
 // EventType implements eventlog.Payload.
 func (UserProfileChanged) EventType() eventlog.Type { return TypeUserProfileChanged }
 
-func (UserProfileChanged) apply(*Domain, eventlog.Event) {}
-
 // TwoFactor is how a user signs in with a second factor, as far as GitHub's
 // member filters tell them apart: not at all, by SMS (which GitHub calls
 // insecure: GET /orgs/{org}/members?filter=2fa_insecure), or by a method it
@@ -127,8 +125,6 @@ type UserTwoFactorSet struct {
 // EventType implements eventlog.Payload.
 func (UserTwoFactorSet) EventType() eventlog.Type { return TypeUserTwoFactorSet }
 
-func (UserTwoFactorSet) apply(*Domain, eventlog.Event) {}
-
 // ErrFlagged is a refusal because the acting account is flagged
 // (UserFlagged). It is wrapped beside eventlog.ErrNotAllowed, so an
 // operation that maps ErrNotAllowed answers it, and one that has GitHub's
@@ -152,8 +148,6 @@ type UserFlagged struct {
 
 // EventType implements eventlog.Payload.
 func (UserFlagged) EventType() eventlog.Type { return TypeUserFlagged }
-
-func (UserFlagged) apply(*Domain, eventlog.Event) {}
 
 // OrgCreated is a user creating an organisation, and becoming its first
 // owner. A new organisation has DefaultSettings.
@@ -200,8 +194,6 @@ type OrgProfileChanged struct {
 
 // EventType implements eventlog.Payload.
 func (OrgProfileChanged) EventType() eventlog.Type { return TypeOrgProfileChanged }
-
-func (OrgProfileChanged) apply(*Domain, eventlog.Event) {}
 
 // OrgSettingChanged is an owner changing the organisation's settings. Only
 // set fields change. members_can_create_repositories sets the public,

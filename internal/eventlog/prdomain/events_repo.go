@@ -443,7 +443,7 @@ func checkCommits(commits []PushedCommit) error {
 
 func (p CommitsPushed) apply(d *Domain, ev eventlog.Event) {
 	if p.SHA != "" {
-		p.applyPushed(d, ev)
+		p.applyPushed(d)
 		return
 	}
 	rs := d.state(p.Repo)
@@ -457,14 +457,13 @@ func (p CommitsPushed) apply(d *Domain, ev eventlog.Event) {
 		store.Add(c)
 	}
 	store.SetBranch(p.Branch, commits[len(commits)-1].SHA)
-	d.moveHead(ev, p.Repo, p.Branch)
+	d.moveHead(p.Repo, p.Branch)
 }
 
 // moveHead is what a move of a repository's branch (a push to it, or a merge
-// into it) by the event's actor does: it is the branch's last, and of the open
-// pull requests whose head it is, a fork's head is fetched into the base again.
-func (d *Domain) moveHead(ev eventlog.Event, repo, branch string) {
-	d.state(repo).movedBy(ev, branch)
+// into it) does: of the open pull requests whose head it is, a fork's head is
+// fetched into the base again.
+func (d *Domain) moveHead(repo, branch string) {
 	for base, pr := range d.headPulls(repo, branch) {
 		if pr.cross() {
 			d.fetchHead(base, pr)

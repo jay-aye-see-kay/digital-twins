@@ -40,7 +40,7 @@ func (ForkSynced) EventType() eventlog.Type { return TypeForkSynced }
 // MovedBranch implements BranchMove: the fork's branch, at the upstream's tip.
 func (p ForkSynced) MovedBranch() (repo, branch string) { return p.Repo, p.Branch }
 
-func (p ForkSynced) apply(d *Domain, ev eventlog.Event) {
+func (p ForkSynced) apply(d *Domain, _ eventlog.Event) {
 	parent, _ := d.org.Parent(p.Repo)
 	g := d.git(d.state(p.Repo))
 	tip, err := PlanSync(g, d.git(d.state(parent)), p.Branch)
@@ -48,7 +48,7 @@ func (p ForkSynced) apply(d *Domain, ev eventlog.Event) {
 		return // Check passed, so this does not happen
 	}
 	g.SetBranch(p.Branch, tip)
-	d.moveHead(ev, p.Repo, p.Branch)
+	d.moveHead(p.Repo, p.Branch)
 }
 
 // PlanSync fetches a branch of the upstream into the fork's store and returns

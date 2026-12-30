@@ -41,7 +41,6 @@ func (p RepoGenerated) apply(d *Domain, ev eventlog.Event) {
 	t := d.repos[fold(p.Template)]
 	r := d.addRepo(p.Owner, p.Name, p.Visibility, ev.Seq)
 	r.defaultBranch = t.defaultBranch
-	r.runsUnless(p.NoWorkflowRuns)
 	if r.ownerIsOrg && !d.orgs[fold(p.Owner)].isOwner(ev.Actor) {
 		r.collaborators[fold(ev.Actor)] = CreatorGrant
 	}

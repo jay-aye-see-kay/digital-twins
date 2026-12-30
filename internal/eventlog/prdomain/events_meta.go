@@ -26,7 +26,7 @@ type PRConvertedToDraft struct {
 // EventType implements eventlog.Payload.
 func (PRConvertedToDraft) EventType() eventlog.Type { return TypePRConvertedToDraft }
 
-func (PRConvertedToDraft) apply(*Domain, eventlog.Event) {} // autoMergeEnded
+func (PRConvertedToDraft) apply(*Domain, eventlog.Event) {}
 
 // PRReviewRequested is someone with write asking a user, or a team of the
 // repository's organisation, to review: Reviewer names a user, Team a
@@ -104,7 +104,6 @@ func (p HeadRefDeleted) apply(d *Domain, _ eventlog.Event) {
 		rs.retarget(pr.head, pr.base)
 	}
 	d.git(rs).DeleteBranch(pr.head)
-	delete(rs.movers, pr.head)
 }
 
 // freezeHead pins an open pull request's head commit, leaving its merge base to

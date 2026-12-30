@@ -24,10 +24,6 @@ type Domain struct {
 	generated     []func(RepoGenerated, eventlog.Event) // OnGenerated
 	teams         map[string]*team                      // by lowercase "org/slug" (events_team.go)
 	verified      map[string]map[string]bool            // an email address, folded, to the logins that verified it (card 178)
-
-	// noRuns is that the harness said the twin starts no workflow runs (WorkflowRunsSet).
-	noRuns bool
-	last   time.Time // Last
 }
 
 type user struct {
@@ -50,14 +46,6 @@ type org struct {
 	plan string
 	// workflows is what its workflows' token may do (events_workflow_permissions.go).
 	workflows WorkflowPermissions
-	// variables and secrets are those of GitHub Actions (actions_values.go).
-	variables, secrets actionsValues
-	// actionsRepos is which repositories may have Actions on, "" for all, and
-	// actionsSelected those of "selected", by ID (events_actions_permissions.go).
-	actionsRepos    string
-	actionsSelected map[int64]bool
-	// forkApproval is whose pull requests from forks wait (events_actions_settings.go).
-	forkApproval string
 
 	Settings
 }
@@ -183,15 +171,8 @@ type repo struct {
 	origin        *Origin   // the initial commit's facts, nil if the repository is empty
 	setUpAt       time.Time // when GitHub finished creating it (SetSetupDelay); zero for a fork
 	settings      RepoSettings
-	startsRuns    *bool // what the harness said of it (WorkflowRunsSet), nil for nothing
 	// workflows is what its workflows' token may do, nil until somebody sets it.
 	workflows *WorkflowPermissions
-	// variables and secrets are those of GitHub Actions (actions_values.go).
-	variables, secrets actionsValues
-	// actionsOff is that somebody turned Actions off here (events_actions_permissions.go).
-	actionsOff bool
-	// forkApproval is whose pull requests from forks wait (events_actions_settings.go).
-	forkApproval string
 }
 
 type app struct {
@@ -319,13 +300,9 @@ func (d *Domain) CheckActing(ev eventlog.Event) error {
 // Apply implements eventlog.Domain.
 func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(applies); ok {
-		d.last = ev.At
 		p.apply(d, ev)
 	}
 }
-
-// Last is when the domain's last event was.
-func (d *Domain) Last() time.Time { return d.last }
 
 // AccountID is the database ID of a user, organisation or App's bot: the
 // sequence of the event that created it (internal/ids). The second result is
@@ -482,26 +459,6 @@ func (d *Domain) acting(ev eventlog.Event, r *repo) Permission {
 	return d.effective(ev.Actor, through{ev.Installation, ev.Job}, r)
 }
 
-// Network is the root of a repository's fork network: the repository its
-// chain of parents starts from, itself if it isn't a fork, as "owner/name".
-// Repositories with the same root are one network, which shares its commits
-// on GitHub (a pull request's head may be in any fork of its base's
-// network). ok is false if there is no such repository.
-func (d *Domain) Network(fullName string) (root string, ok bool) {
-	r, found := d.repos[fold(fullName)]
-	if !found {
-		return "", false
-	}
-	for r.parent != "" {
-		p := d.repos[fold(r.parent)]
-		if p == nil {
-			break // a source can't be deleted while it has forks, so this doesn't happen
-		}
-		r = p
-	}
-	return r.fullName(), true
-}
-
 // Parent returns the full name of the repository this one was forked from.
 func (d *Domain) Parent(fullName string) (parent string, ok bool) {
 	r, found := d.repos[fold(fullName)]
@@ -515,13 +472,6 @@ func (d *Domain) Parent(fullName string) (parent string, ok bool) {
 // behind a 404 on REST and NOT_FOUND on GraphQL for private repositories.
 func (d *Domain) CanRead(actor, fullName string) bool {
 	p, ok := d.Permission(actor, fullName)
-	return ok && p.AtLeast(Read)
-}
-
-// CanReadOf is CanRead for the event's actor, through its installation
-// (Event.Installation), if it acted with one.
-func (d *Domain) CanReadOf(ev eventlog.Event, fullName string) bool {
-	p, ok := d.PermissionOf(ev, fullName)
 	return ok && p.AtLeast(Read)
 }
 

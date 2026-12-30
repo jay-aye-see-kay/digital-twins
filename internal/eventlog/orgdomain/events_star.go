@@ -83,9 +83,3 @@ func (p RepoSubscriptionSet) Valid() error {
 	}
 	return fmt.Errorf("%w: subscription state %q (want subscribed, ignored or removed)", eventlog.ErrInvalid, p.State)
 }
-
-// Stars and subscriptions are in the rows: none of these tells the domain anything.
-
-func (RepoStarred) apply(*Domain, eventlog.Event)         {}
-func (RepoUnstarred) apply(*Domain, eventlog.Event)       {}
-func (RepoSubscriptionSet) apply(*Domain, eventlog.Event) {}

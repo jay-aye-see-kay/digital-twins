@@ -127,8 +127,6 @@ type MembershipPublicised struct {
 // EventType implements eventlog.Payload.
 func (MembershipPublicised) EventType() eventlog.Type { return TypeMembershipPublicised }
 
-func (MembershipPublicised) apply(*Domain, eventlog.Event) {}
-
 // MembershipConcealed is a member making their own membership private again.
 type MembershipConcealed struct {
 	Org    string `json:"org"`
@@ -137,8 +135,6 @@ type MembershipConcealed struct {
 
 // EventType implements eventlog.Payload.
 func (MembershipConcealed) EventType() eventlog.Type { return TypeMembershipConcealed }
-
-func (MembershipConcealed) apply(*Domain, eventlog.Event) {}
 
 // MemberRemoved is an owner removing a member or cancelling an invitation, or
 // the member leaving or declining.
@@ -316,8 +312,6 @@ func (p InvitationLimitsSet) Valid() error {
 	}
 	return nil
 }
-
-func (InvitationLimitsSet) apply(*Domain, eventlog.Event) {}
 
 // IsActiveMember reports whether the user is an active member (owners
 // included) of the organisation; false for a user's login or a pending

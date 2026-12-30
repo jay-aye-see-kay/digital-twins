@@ -121,7 +121,6 @@ func (p RepoCreated) apply(d *Domain, ev eventlog.Event) {
 	r.defaultBranch = branch
 	p.Change(&r.settings)
 	r.setUpAt = ev.At.Add(d.setupDelay)
-	r.runsUnless(p.NoWorkflowRuns)
 	if r.ownerIsOrg && !d.orgs[fold(p.Owner)].isOwner(ev.Actor) {
 		r.collaborators[fold(ev.Actor)] = CreatorGrant
 	}
@@ -280,7 +279,6 @@ func (RepoDeleted) EventType() eventlog.Type { return TypeRepoDeleted }
 func (p RepoDeleted) apply(d *Domain, _ eventlog.Event) {
 	r := d.repos[fold(p.Repo)]
 	delete(d.repos, fold(p.Repo))
-	d.forgetSelected(r)
 	if r.ownerIsOrg {
 		for k, inst := range d.installations {
 			if strings.HasPrefix(k, fold(r.owner)+"/") {

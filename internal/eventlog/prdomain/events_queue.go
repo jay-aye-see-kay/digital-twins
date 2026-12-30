@@ -130,7 +130,6 @@ func (p PREnqueued) apply(d *Domain, ev eventlog.Event) {
 	pr := rs.prs[p.Number]
 	pr.queued = &queued{by: ev.Actor}
 	pr.queued.QueueEntry = QueueEntry{Seq: ev.Seq, Jumped: p.Jump, Number: p.Number, At: ev.At}
-	pr.auto = nil                   // autoMergeEnded, in this tick, stops waiting for it
 	rs.queue = append(rs.queue, pr) // runQueues, in this tick, gives it a group
 }
 

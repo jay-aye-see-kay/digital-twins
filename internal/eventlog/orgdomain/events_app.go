@@ -120,9 +120,6 @@ type AppPermissionsChanged struct {
 // EventType implements eventlog.Payload.
 func (AppPermissionsChanged) EventType() eventlog.Type { return TypeAppPermissionsChanged }
 
-// apply records nothing: what an App asks for is in the rows.
-func (AppPermissionsChanged) apply(*Domain, eventlog.Event) {}
-
 // AppInstalled is an organisation owner installing an App on the
 // organisation, on all repositories or a chosen few, with the permissions the
 // installation holds (permission name to "read", "write" or "admin").

@@ -57,28 +57,6 @@ func (p ActionsSecretSet) CheckValue() error {
 	return checkActionsValue(p.Value)
 }
 
-func (p ActionsSecretSet) apply(d *Domain, _ eventlog.Event) {
-	k := secrets
-	at := d.actionsOwnerOf(p.Repo, p.Org)
-	v := (*k.values(at))[ActionsName(p.Name)]
-	if v == nil {
-		v = &actionsValue{selected: map[int64]bool{}}
-		k.put(at, p.Name, v)
-	}
-	v.value, v.sealed = p.Value, p.Sealed
-	if at.org == nil {
-		return
-	}
-	was := v.visibility
-	v.visibility = p.Visibility
-	switch {
-	case p.SelectedRepositories != nil:
-		v.selected = d.selection(p.SelectedRepositories)
-	case v.visibility != was:
-		v.selected = map[int64]bool{}
-	}
-}
-
 // ActionsSecretDeleted deletes a secret.
 type ActionsSecretDeleted struct {
 	Repo string `json:"repo,omitempty"`
@@ -88,10 +66,6 @@ type ActionsSecretDeleted struct {
 
 // EventType implements eventlog.Payload.
 func (ActionsSecretDeleted) EventType() eventlog.Type { return TypeActionsSecretDeleted }
-
-func (p ActionsSecretDeleted) apply(d *Domain, _ eventlog.Event) {
-	delete(*secrets.values(d.actionsOwnerOf(p.Repo, p.Org)), ActionsName(p.Name))
-}
 
 // ActionsSecretRepositoriesSet is an owner choosing the repositories of an organisation's
 // secret whose visibility is "selected", all at once.
@@ -107,11 +81,6 @@ func (ActionsSecretRepositoriesSet) EventType() eventlog.Type {
 	return TypeActionsSecretRepositoriesSet
 }
 
-func (p ActionsSecretRepositoriesSet) apply(d *Domain, _ eventlog.Event) {
-	o := d.orgs[fold(p.Org)]
-	o.secrets[ActionsName(p.Name)].selected = d.selection(p.Repositories)
-}
-
 // ActionsSecretRepositoryAdded is an owner selecting one more repository for an
 // organisation's secret whose visibility is "selected".
 type ActionsSecretRepositoryAdded struct {
@@ -125,10 +94,6 @@ func (ActionsSecretRepositoryAdded) EventType() eventlog.Type {
 	return TypeActionsSecretRepositoryAdded
 }
 
-func (p ActionsSecretRepositoryAdded) apply(d *Domain, _ eventlog.Event) {
-	d.applySelect(secrets, p.Org, p.Name, p.Repo, true)
-}
-
 // ActionsSecretRepositoryRemoved is the reverse.
 type ActionsSecretRepositoryRemoved struct {
 	Org  string `json:"org"`
@@ -139,16 +104,4 @@ type ActionsSecretRepositoryRemoved struct {
 // EventType implements eventlog.Payload.
 func (ActionsSecretRepositoryRemoved) EventType() eventlog.Type {
 	return TypeActionsSecretRepositoryRemoved
-}
-
-func (p ActionsSecretRepositoryRemoved) apply(d *Domain, _ eventlog.Event) {
-	d.applySelect(secrets, p.Org, p.Name, p.Repo, false)
-}
-
-// ActionsSecrets are the secrets that a repository's workflows have, but for
-// GITHUB_TOKEN: the `secrets` context of a job that may have them. Whether a run may is its
-// trigger's to say: one for a fork's pull request has none (documented: "secrets are not
-// passed to the runner when a workflow is triggered from a forked repository").
-func (d *Domain) ActionsSecrets(fullName string) []ActionsValue {
-	return d.actionsFor(secrets, fullName)
 }

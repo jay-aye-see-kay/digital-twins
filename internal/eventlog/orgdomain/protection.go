@@ -2,8 +2,6 @@ package orgdomain
 
 import (
 	"errors"
-	"maps"
-	"slices"
 )
 
 // What branch protection asks of this domain (card 166,
@@ -84,23 +82,6 @@ func (d *Domain) AppID(slug string) (int64, bool) {
 		return 0, false
 	}
 	return a.id, true
-}
-
-// TeamsOf are the slugs of an organisation's teams that login is a member of,
-// in order. A team's members include its child teams' (teams/list-members-in-org
-// in GitHub's description), so a team they are in counts with every team above
-// it.
-func (d *Domain) TeamsOf(orgLogin, login string) []string {
-	in := map[string]bool{}
-	for _, t := range d.orgTeams(orgLogin) {
-		if _, member := t.members[fold(login)]; !member {
-			continue
-		}
-		for a := t; a != nil; a = a.parent {
-			in[a.slug] = true
-		}
-	}
-	return slices.Sorted(maps.Keys(in))
 }
 
 // TeamSlug is the slug of the team with the ID, as it is now.

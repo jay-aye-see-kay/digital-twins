@@ -40,8 +40,6 @@ func (p UserEmailVisibilitySet) Valid() error {
 	return nil
 }
 
-func (UserEmailVisibilitySet) apply(*Domain, eventlog.Event) {}
-
 // UserStatusChanged is a user setting their status (GraphQL's
 // changeUserStatus): an emoji, a message, whether they are of limited
 // availability, when it stops showing (ExpiresAt, a visibility rule on the
@@ -76,5 +74,3 @@ func (p UserStatusChanged) Valid() error {
 	}
 	return nil
 }
-
-func (UserStatusChanged) apply(*Domain, eventlog.Event) {}
