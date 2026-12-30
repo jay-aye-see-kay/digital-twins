@@ -112,6 +112,8 @@ func payloadUnknown(event string) []string {
 		return []string{"after", "base_ref", "before", "commits", "compare", "enterprise", "installation"}
 	case workflowfile.EventPull:
 		return []string{changes, "enterprise", "installation", "reason", "stack"}
+	case workflowfile.EventDispatch, workflowfile.EventRepoDispatch:
+		return []string{"enterprise", "installation"}
 	}
 	return append([]string{"installation", "enterprise"}, map[string][]string{
 		workflowfile.EventMergeGroup: {"reason"},
