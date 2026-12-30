@@ -50,7 +50,6 @@ Events are in `internal/eventlog/prdomain/events_issue.go`, or in a file of thei
 | `issue_pinned`, `issue_unpinned` | Write (believed, GitHub's docs; captured: charlie refused) | A plain issue is pinned to its repository, last among the pinned, at most 3 (believed). Nothing bumps (believed) |
 | `issue_subscription_set` (state) | Read on the issue; the actor a user | The issue's thread subscription: the viewer watching it, ignoring it, or removing their subscription (setting what they already have isn't refused, so `updateSubscription` asks first and writes nothing for it). Nothing bumps (believed, as a repository's watch bumps nothing). The causes' own subscriptions (the author, commenters, assignees, mentioned users, whoever closes, reopens or merges, and on a pull request its reviewers and requested reviewers) are applied with their causes, not events |
 
-
 **Not modelled yet.** Issue fields. `has_issues` off doesn't refuse `issue_opened` yet (open question).
 
 ## Identifiers

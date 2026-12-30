@@ -72,7 +72,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return writeTrees(args[1], args[2]) //nolint:gosec // G602: len(args) == 3 above
 	}
 	if args[0] == "lab-snapshot" && (len(args) == 3 || len(args) == 4 && args[3] == "packages") {
-		return labSnapshot(args[1], args[2], len(args) == 4) //nolint:gosec // G602: there are three or four
+		return labSnapshot(args[1], args[2], len(args) == 4) //nolint:gosec,contextcheck // G602: there are three or four; building a twin takes no context
 	}
 	if args[0] == "coverage" {
 		return coverage(args[1:], out)
@@ -115,7 +115,7 @@ func labSnapshot(executable, file string, packages bool) error {
 	}
 	plan, err := planOf()
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	build, err := command.Build(executable)
 	if err != nil {

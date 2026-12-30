@@ -137,10 +137,10 @@ type Call struct {
 
 // Recorded is the write that says what came of a call.
 type Recorded struct {
-	Seq int64
-	At  time.Time
+	Seq int64     `json:"seq"`
+	At  time.Time `json:"at"`
 	// Payload is the twin's own Attempt, as JSON (Is).
-	Payload json.RawMessage
+	Payload json.RawMessage `json:"payload"`
 }
 
 // Is reads the twin's own Attempt into one.

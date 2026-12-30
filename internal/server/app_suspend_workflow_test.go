@@ -202,7 +202,6 @@ func TestSuspendedInstallationIsRefusedByName(t *testing.T) {
 	heard := deliver(t, f, "").Delivered[0].ID
 
 	wantUndocumented(t, f, "W161", call(http.MethodDelete, path+"/suspended", jwt, ""))
-	const parties = `{"app":"reviewer","org":"acme"}`
 	f.tell(eventlog.By("owen", orgdomain.AppInstallationSuspended{App: "reviewer", Org: "acme"}))
 	if in := suspensionOf(t, f, jwt, token.Installation); in.SuspendedBy == nil || in.SuspendedBy.Login != world.Owner {
 		t.Errorf("suspended by its owner: %+v", in)

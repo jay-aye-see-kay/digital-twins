@@ -348,7 +348,6 @@ func TestWhoWritesRules(t *testing.T) {
 			deleteRule: fmt.Sprintf(`branchProtectionRuleId: %q`, rule),
 		}
 	}
-	const grant = `{"metadata":"read","administration":"write"}`
 	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "keeper", Name: "Keeper", Owner: "acme", URL: "https://acme.test/keeper", Permissions: map[string]string{"administration": "write", "metadata": "read"}}),
 		eventlog.By("owen", orgdomain.AppInstalled{App: "keeper", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read"}}))
 	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "keeper", Login: "keeper[bot]", Installation: f.installationOn("keeper")}))

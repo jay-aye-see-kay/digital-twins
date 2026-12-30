@@ -31,7 +31,7 @@ jobs:
 // auto-merge merges, the head is deleted, a runner rule runs what the merge started, and a webhook
 // is told of it all, in order. Offline and believed, not a recording; each rule's own test has its
 // source.
-func TestPushToMerge(t *testing.T) { //nolint:funlen,gocognit // one change, step by step
+func TestPushToMerge(t *testing.T) { //nolint:funlen // one change, step by step
 	t.Parallel()
 	gittest.Require(t)
 	h := newOrgHooks(t, newHookApp(t), `"push","workflow_job","pull_request"`)

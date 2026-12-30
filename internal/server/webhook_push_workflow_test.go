@@ -509,7 +509,6 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 			h.f.tell(eventlog.By("owen", p))
 		}
 	}
-	const files = `"commits":[{"message":"One","files":[{"path":"a.txt","content":"a"}]},{"message":"Two","files":[{"path":"b.txt","content":"b"}]}]`
 	orphan := func(branch string, commits int) func() {
 		return func() {
 			h.git("checkout", "--quiet", "--orphan", branch)

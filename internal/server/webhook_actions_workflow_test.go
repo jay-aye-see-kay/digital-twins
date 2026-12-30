@@ -18,8 +18,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-const actionsHooks = `["workflow_run","workflow_job","check_run","check_suite"]`
-
 // actionsHook is acme/ledger with the reviewer App, a webhook of the repository's own
 // and one of the organisation's, each told of GitHub Actions' runs and jobs.
 type actionsHook struct {

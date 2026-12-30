@@ -90,9 +90,9 @@ func serveConfig(t *testing.T, cfg twin.Config, gitDir string, withGit bool) *gi
 }
 
 // tell does writes, each now and by itself.
-func (g *gitTwin) tell(drafts ...eventlog.Draft) []eventlog.Event {
+func (g *gitTwin) tell(drafts ...eventlog.Draft) {
 	g.t.Helper()
-	return g.twin.Tell(g.t, drafts...)
+	g.twin.Tell(g.t, drafts...)
 }
 
 // remote is a repository's clone URL with a token as git sends one (Basic,

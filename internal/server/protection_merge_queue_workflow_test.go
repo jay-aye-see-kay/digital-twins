@@ -15,12 +15,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// protectionQueue is the event that turns on "Require merge queue" in the protection
-// rule of acme/api's main, as an owner does on the web page. minutes is its timeout.
-func protectionQueue(minutes int, admins bool) eventlog.Draft {
-	return eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "test"}}}, EnforceAdmins: admins, MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 1, MinMergeWait: 5, MaxMerge: 5, CheckTimeout: minutes}}})
-}
-
 // TestConsumerLandsThroughProtectionsQueue is an ordinary client workflow over the real
 // HTTP server (not a fidelity recording). An owner has turned on "Require merge queue" in
 // main's protection rule, on the web page, so neither API shows it there; a client finds

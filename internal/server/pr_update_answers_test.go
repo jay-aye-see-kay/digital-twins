@@ -29,7 +29,7 @@ func pullUpdateWays() []updateWay {
 // from #11's head into release.
 func pullUpdateSeed() []eventlog.Draft {
 	return []eventlog.Draft{
-		eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", RepoSettingsChange: orgdomain.RepoSettingsChange{AllowAutoMerge: new(true)}}),
+		eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true)}),
 		eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}}),
 		eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "dana", Permission: orgdomain.Write}),
 		eventlog.By("dana", prdomain.CommitsPushed{Repo: "acme/api", Branch: "danas", From: "main", Commits: []prdomain.PushedCommit{{Message: "Dana's", Files: []prdomain.File{{Path: "d.txt", Content: "d\n"}}}}}),

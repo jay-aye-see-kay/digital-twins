@@ -359,6 +359,8 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | `GET actions/artifacts?job=<ID>` | GitHub | What the jobs of the job's run have left, the newest first, each with a link to its archive ([artifacts](actions.md#artifacts)) |
 | `POST actions/artifacts` | GitHub | Have a job that is in progress leave an artifact: `?job=<ID>&name=<name>`, and `retention_days`, with the zip as the body. 201 with `id`, `name`, `digest`, `size_in_bytes`, `expires_at`, `repository` and `job`; 422 for what [can't be one](actions.md#artifacts) |
 
+The five of `actions/token`, `actions/job` and `actions/artifacts` are what `github-runner` talks to the twin with. They change with it, and aren't for others to rely on: say how jobs go with [`runners`](runners.md).
+
 Each is behind `/__control/`. A refusal is `{"message"}`: 400 for a body that can't be understood, 409 for a clock that would go back, 413 over 32 MiB, 422 for a write that the twin's own rules refuse, 500 for a fault of the twin's.
 
 ### Setting a world up

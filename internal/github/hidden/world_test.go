@@ -347,7 +347,7 @@ func (l *lab) repositories() {
 		[]string{"issues", "sub_issues", "issue_dependencies", "issue_comment", "pull_request", "push", "check_run", "status", "label", "milestone"})
 	repo("vault", "private")
 	repo("annex", "private")
-	l.tell("owen", orgdomain.RepoSettingsChanged{Repo: "acme/vault", IsTemplate: new(true), RepoSettingsChange: orgdomain.RepoSettingsChange{AllowForking: new(true)}})
+	l.tell("owen", orgdomain.RepoSettingsChanged{Repo: "acme/vault", IsTemplate: new(true), AllowForking: new(true)})
 	l.tell("owen", orgdomain.RepoGenerated{Template: "acme/vault", Owner: "acme", Name: "made", Visibility: orgdomain.Public})
 	for _, r := range []string{front, vault, annex} {
 		w := word(r)

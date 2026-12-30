@@ -123,7 +123,7 @@ func TestMergeQueueWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen,goco
 		}
 		agree()
 	}
-	w.en.appendEvents(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", RepoSettingsChange: orgdomain.RepoSettingsChange{AllowAutoMerge: new(true)}}))
+	w.en.appendEvents(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true)}))
 	report(behind, "pending") // the clock stands still, so its new group is this very commit
 	async := pullREST(pulls[0], "") + "/merge-async"
 	uuid := obj(w.send("merge async", http.MethodPut, async, `{}`, http.StatusAccepted)["details"])["uuid"]

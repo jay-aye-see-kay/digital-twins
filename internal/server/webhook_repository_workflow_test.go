@@ -247,7 +247,7 @@ func TestRepositoryEventWebhooksWithheld(t *testing.T) {
 		}
 	}
 	event(orgdomain.OrgSettingChanged{Org: "acme", MembersCanForkPrivateRepos: new(true)})()
-	event(orgdomain.RepoSettingsChanged{Repo: "acme/ledger", RepoSettingsChange: orgdomain.RepoSettingsChange{AllowForking: new(true)}})()
+	event(orgdomain.RepoSettingsChanged{Repo: "acme/ledger", AllowForking: new(true)})()
 	for _, step := range []struct {
 		name string
 		do   func()

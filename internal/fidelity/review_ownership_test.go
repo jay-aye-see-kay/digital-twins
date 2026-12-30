@@ -104,8 +104,9 @@ func TestReviewSourceOwnershipMixedChapters(t *testing.T) {
 
 func removedReviewTimes(t *testing.T, full, left []eventlog.Draft) []string {
 	t.Helper()
-	var removed []string
-	for _, is := range removedTypes(t, full, left) {
+	types := removedTypes(t, full, left)
+	removed := make([]string, 0, len(types))
+	for _, is := range types {
 		typ, at, _ := strings.Cut(is, " ")
 		if typ != string(prdomain.TypeReviewSubmitted) {
 			t.Errorf("removed %s", is)

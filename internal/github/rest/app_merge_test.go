@@ -166,7 +166,7 @@ func TestAppMerged(t *testing.T) {
 			t.Run(string(method)+" "+version, func(t *testing.T) {
 				t.Parallel()
 				f, apps := newAppWriters(t)
-				f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/shop", RepoSettingsChange: orgdomain.RepoSettingsChange{DeleteBranchOnMerge: new(true)}}))
+				f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/shop", DeleteBranchOnMerge: new(true)}))
 				token := "token:" + apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 				var r reply
 				twintest.WantAppended(t, f.tw, func() {

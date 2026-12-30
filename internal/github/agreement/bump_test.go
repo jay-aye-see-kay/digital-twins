@@ -61,7 +61,6 @@ type bumpRun struct {
 	ids map[string]int64
 }
 
-
 // lastSeq is the number of the last write.
 func (b *bumpRun) lastSeq() int64 { return b.en.tw.Status().Seq }
 
@@ -338,7 +337,7 @@ func pullCases() []bumpCase {
 		{name: "converted to draft", typ: "pr_converted_to_draft", event: fixed(eventlog.By("alice", prdomain.PRConvertedToDraft{Repo: "acme/api", Number: 3})), want: pr3},
 		{name: "ready for review", typ: "pr_ready_for_review", event: fixed(eventlog.By("alice", prdomain.PRReadyForReview{Repo: "acme/api", Number: 3})), want: pr3},
 		// Believed (card 222).
-		{name: "auto-merge enabled", typ: "auto_merge_enabled", setup: []eventlog.Draft{eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", RepoSettingsChange: orgdomain.RepoSettingsChange{AllowAutoMerge: new(true)}})},
+		{name: "auto-merge enabled", typ: "auto_merge_enabled", setup: []eventlog.Draft{eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true)})},
 			event: fixed(eventlog.By("alice", prdomain.AutoMergeEnabled{Repo: "acme/api", Number: 3, Method: gitmodel.Squash})), want: pr3},
 		{name: "auto-merge disabled", typ: "auto_merge_disabled", event: fixed(eventlog.By("alice", prdomain.AutoMergeDisabled{Repo: "acme/api", Number: 3})), want: pr3},
 		{name: "labelled", typ: "issue_labeled", event: fixed(eventlog.By("alice", prdomain.IssueLabeled{Repo: "acme/api", Number: 3, Label: "bug"})), want: pr3},
@@ -384,7 +383,7 @@ func pullCases() []bumpCase {
 
 // refCases are refs and branches written directly (cards 107 and 110), after
 // pullCases, whose pull requests they move.
-func refCases() []bumpCase {
+func refCases() []bumpCase { //nolint:funlen // a table
 	return []bumpCase{
 		// Refs written directly (card 107): a tag made, moved and deleted
 		// bumps nothing; a pull request's head moved by a ref update is a
@@ -526,10 +525,7 @@ func issueCases() []bumpCase {
 // the sub-issues and the blocked issue read the same updated_at after; pins
 // believed). #19 and #20 are two more plain issues, after the transferred #18.
 func issueLinkCases() []bumpCase {
-	const (
-		p17 = `"repo":"acme/api","number":17`
-		p19 = `"repo":"acme/api","number":19`
-	)
+	const ()
 	return []bumpCase{
 		{name: "a second plain issue opened", typ: "issue_opened", watch: []string{"issue acme/api#19"},
 			event: fixed(eventlog.By("dana", prdomain.IssueOpened{Repo: "acme/api", Title: "A sub-task"})), want: subjects("issue acme/api#19")},
@@ -758,7 +754,7 @@ func actionsBumpCases() []bumpCase {
 		{name: "which is due", typ: "workflow_schedule_due", wait: 30 * time.Minute, want: nothing},
 		{name: "and left out", typ: "workflow_schedules_left_out", event: func(b *bumpRun) []eventlog.Draft {
 			until := b.now.Add(40 * time.Minute)
-			return []eventlog.Draft{eventlog.By("github-actions[bot]", prdomain.WorkflowSchedulesLeftOut{Until: until, Schedules: []prdomain.LeftOutSchedule{{WorkflowScheduleDue: prdomain.WorkflowScheduleDue{Repo: "acme/api", Path: ".github/workflows/often.yml", Cron: "*/30 * * * *"}, From: until}}})}
+			return []eventlog.Draft{eventlog.By("github-actions[bot]", prdomain.WorkflowSchedulesLeftOut{Until: until, Schedules: []prdomain.LeftOutSchedule{{Repo: "acme/api", Path: ".github/workflows/often.yml", Cron: "*/30 * * * *", From: until}}})}
 		}, want: nothing},
 		{name: "and deleted, as a template would give it on", typ: "file_deleted", event: fixed(eventlog.By("owen", prdomain.FileDeleted{Repo: "acme/api", Branch: "main", Path: ".github/workflows/often.yml", SHA: "afb7c7e70704c945a145f0d58c0bfef44465e537", Message: "Often no more"})), want: nothing},
 		{name: "the runs of a push held back", typ: "file_committed", setup: []eventlog.Draft{eventlog.By("twin", consistdomain.ConsistencySet{WorkflowRunDelay: new(60)})}, event: fixed(eventlog.By("owen", prdomain.FileCommitted{Repo: "acme/api", Branch: "main", Path: ".github/workflows/held.yml", ContentBase64: "b246IHB1c2gKam9iczoge2E6IHtydW5zLW9uOiB1YnVudHUtbGF0ZXN0LCBzdGVwczogW3tydW46IGF9XX19Cg==", Message: "Held"})), want: nothing},
@@ -1165,8 +1161,8 @@ func queueBumpCases() []bumpCase {
 			},
 		},
 		{name: "dequeued", typ: "pr_dequeued", event: func(b *bumpRun) []eventlog.Draft {
-				return []eventlog.Draft{eventlog.By("alice", prdomain.PRDequeued{Repo: "acme/api", Number: number(b, "in-line")})}
-			}, want: nothing},
+			return []eventlog.Draft{eventlog.By("alice", prdomain.PRDequeued{Repo: "acme/api", Number: number(b, "in-line")})}
+		}, want: nothing},
 		{name: "enqueued again", typ: "pr_enqueued", event: enqueued("in-line"), want: nothing},
 		{name: "landed by the second", typ: "merge_group_merged", event: enqueued("next"), want: func(b *bumpRun) []string {
 			return []string{fmt.Sprintf("acme/api#%d", number(b, "in-line")), fmt.Sprintf("acme/api#%d", number(b, "next"))}

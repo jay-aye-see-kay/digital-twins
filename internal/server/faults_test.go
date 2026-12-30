@@ -265,7 +265,7 @@ func TestFaultControlErrors(t *testing.T) {
 		}
 	}
 	// Only the harness scripts faults.
-	f.refuses(eventlog.By("alice", faultdomain.FaultScripted{Rule: faultdomain.Rule{Path: "/x", Effect: faultdomain.Timeout}}), "only the harness")
+	f.refuses(eventlog.By("alice", faultdomain.FaultScripted{Path: "/x", Effect: faultdomain.Timeout}), "only the harness")
 	if r := f.do(http.MethodPut, "/__control/faults", "", ""); r.status != http.StatusMethodNotAllowed || r.header.Get("Allow") != "DELETE, GET, POST" {
 		t.Errorf("PUT: %d %q", r.status, r.header.Get("Allow"))
 	}

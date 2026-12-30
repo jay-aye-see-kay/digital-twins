@@ -162,7 +162,7 @@ func (c lifecycleClient) autoMerge(mutation string) autoMergeView {
 func TestAutoMergeWebhooks(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	h.f.tell(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/ledger", RepoSettingsChange: orgdomain.RepoSettingsChange{AllowAutoMerge: new(true)}}),
+	h.f.tell(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/ledger", AllowAutoMerge: new(true)}),
 		eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/ledger", Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci"}}}}}))
 	id := fmt.Sprint(h.pull(world.RepoLedger, 1)["node_id"])
 	enable := func() {

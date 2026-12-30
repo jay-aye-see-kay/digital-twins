@@ -149,12 +149,12 @@ func TestAppReviewViewerCan(t *testing.T) {
 	readOnly := apptest.Ask{Permissions: map[string]string{"pull_requests": "read"}}
 	for _, c := range []struct {
 		name, app, author string
-		typ                    func(repo string) eventlog.Payload
-		ask                    apptest.Ask
-		repo                   string // acme/shop unless it says
-		then                   []eventlog.Draft
-		update, remove         string // the start of what each field says
-		reasons                string // viewerCannotUpdateReasons, "" where it isn't implemented
+		typ               func(repo string) eventlog.Payload
+		ask               apptest.Ask
+		repo              string // acme/shop unless it says
+		then              []eventlog.Draft
+		update, remove    string // the start of what each field says
+		reasons           string // viewerCannotUpdateReasons, "" where it isn't implemented
 	}{
 		{name: "its own", app: world.Gate, author: "gate[bot]", typ: submitted, update: "yes", remove: "no", reasons: `[]`},
 		{name: "its own, pending", app: world.Gate, author: "gate[bot]", typ: started, update: "not implemented: Mutation.updatePullRequestReview", remove: "yes"},

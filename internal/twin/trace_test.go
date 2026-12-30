@@ -138,7 +138,7 @@ func TestTraceIncompleteInputs(t *testing.T) {
 		t.Run(x.name, func(t *testing.T) {
 			t.Parallel()
 			tw := newTwin(t)
-			tell(t, tw, eventlog.By("twin", faultdomain.FaultScripted{Rule: faultdomain.Rule{Path: "/x", Effect: faultdomain.Timeout}}))
+			tell(t, tw, eventlog.By("twin", faultdomain.FaultScripted{Path: "/x", Effect: faultdomain.Timeout}))
 			tr := tracedRequest(t, tw, func() error { return x.read(tw) })
 			if !strings.Contains(tr.Why(), x.why) {
 				t.Errorf("incomplete %q, want it to say %q", tr.Why(), x.why)

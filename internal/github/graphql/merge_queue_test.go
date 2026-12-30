@@ -456,7 +456,7 @@ func TestAutoMergeIntoAQueueGraphQL(t *testing.T) {
 	}
 	f.ask(bobTok, enable(1, "")).wantError(t, typeUnprocessable, `["`+field+`"]`, "Auto merge is not allowed for this repository")
 	can(1, false)
-	f.append(eventlog.By("alice", orgdomain.RepoSettingsChanged{Repo: "acme/api", RepoSettingsChange: orgdomain.RepoSettingsChange{AllowAutoMerge: new(true), AllowMergeCommit: new(false)}}))
+	f.append(eventlog.By("alice", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true), AllowMergeCommit: new(false)}))
 
 	// Ready: straight into the queue.
 	can(1, true)

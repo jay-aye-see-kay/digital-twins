@@ -347,16 +347,14 @@ func TestPackageWebhookAudience(t *testing.T) {
 	h := newPackageHooks(t, world.ReviewerHookURL)
 	const none, read, write = `{"metadata":"read"}`, `{"metadata":"read","packages":"read"}`, `{"metadata":"read","packages":"write"}`
 	const asks = `["registry_package"]`
-	for _, app := range []struct{ slug, events, repo, may, granted string }{
-		{"scanner", asks, "ledger", read, read},
-		{"elsewhere", asks, "api", read, read},
-		{"not-asking", `[]`, "ledger", read, read},
-		{"unable", asks, "ledger", read, none},
-		{"builder", asks, "ledger", write, write},
-	} {
-		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: twintest.JSON[map[string]string](t, app.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](t, app.events)}))
-		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
-	}
+	h.f.listeners(
+		listener{"scanner", asks, "ledger", read, read},
+		listener{"elsewhere", asks, "api", read, read},
+		listener{"not-asking", `[]`, "ledger", read, read},
+		listener{"unable", asks, "ledger", read, none},
+		listener{"builder", asks, "ledger", write, write},
+	)
+
 	h.f.tell(eventlog.By("twin", orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}))
 
 	check := func(step string, got []deliveryJSON, state, reason string, apps ...string) {

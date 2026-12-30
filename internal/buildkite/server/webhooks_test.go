@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 )
 
 const services = "/v2/organizations/acme/services"
@@ -198,7 +198,7 @@ func TestConsumerHearsItsBuilds(t *testing.T) { //nolint:funlen // one story
 // unblocks opens a block of a pipeline's first build.
 func (h pipedFixture) unblocks(pipeline string, job int) {
 	h.t.Helper()
-	if err := h.event(alice, builddomain.JobUnblocked{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: pipeline, Build: 1}, Job: new(job)}}); err != nil {
+	if err := h.event(alice, builddomain.JobUnblocked{Organization: "acme", Pipeline: pipeline, Build: 1, Job: new(job)}); err != nil {
 		h.t.Fatalf("opening job %d of %s: %v", job, pipeline, err)
 	}
 }
@@ -358,15 +358,6 @@ func TestFailures(t *testing.T) {
 	}
 }
 
-func manualAt(t *testing.T, at time.Time) *clock.Clock {
-	t.Helper()
-	clk, err := clock.NewManual(at)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return clk
-}
-
 // TestTimeout: on a wall clock the twin sends by itself, and hangs up on who takes longer
 // than its ten seconds, which leads to nothing but the record of it.
 func TestTimeout(t *testing.T) {
@@ -395,7 +386,7 @@ func TestTimeout(t *testing.T) {
 	}})
 	ended := make(chan error, 1)
 	go func() { ended <- f.twin.Outbox().KeepDelivering(t.Context()) }()
-	if err := f.event(alice, hookdomain.ServiceCreated{Organization: "acme", Provider: "webhook", Options: hookdomain.Options{URL: new(bot.url), Token: new("t"), Events: []string{"ping"}}}); err != nil {
+	if err := f.event(alice, hookdomain.ServiceCreated{Organization: "acme", Provider: "webhook", URL: new(bot.url), Token: new("t"), Events: []string{"ping"}}); err != nil {
 		t.Fatal(err)
 	}
 	<-hung
@@ -665,7 +656,7 @@ func TestBadServices(t *testing.T) {
 			t.Errorf("%s: %v", said, err)
 		}
 	}
-	if err := h.event("twin", hookdomain.ServiceCreated{Organization: "acme", Provider: "webhook", Options: hookdomain.Options{URL: new("http://x/"), Token: new("t"), Events: []string{"ping"}}}); err == nil {
+	if err := h.event("twin", hookdomain.ServiceCreated{Organization: "acme", Provider: "webhook", URL: new("http://x/"), Token: new("t"), Events: []string{"ping"}}); err == nil {
 		t.Error("the harness made one, and a webhook always says who did")
 	}
 }

@@ -24,7 +24,6 @@ curl localhost:8080/__control/runners -d '{"start_after": 5, "run_for": 90, "out
 
 One job in ten that is called `test` fails after a minute, and every other job, of any name, starts after 5 seconds and passes 90 seconds later. This is GitHub's twin. For Buildkite's the outcomes are `{"exit_status": 1, …}` and `{"exit_status": 0, …}`.
 
-
 | Field | Meaning |
 | --- | --- |
 | `name` | One of the names the twin gives the job: its own, or one it shares, as a matrix's jobs share a key. Exact, but that `*` stands for any text: `test (*, 1.26)`. Left out, any |

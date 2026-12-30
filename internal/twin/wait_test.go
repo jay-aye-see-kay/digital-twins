@@ -25,10 +25,6 @@ func farApp() eventlog.Draft {
 	return eventlog.By("alice", orgdomain.AppRegistered{Slug: "far", Name: "Far", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://203.0.113.1/", ContentType: orgdomain.HookJSON}})
 }
 
-func erin() eventlog.Draft {
-	return eventlog.By("erin", orgdomain.UserCreated{Login: "erin"})
-}
-
 // onWall is a twin on a wall clock that begins at start, in a bubble.
 func onWall(t *testing.T) *Twin {
 	t.Helper()

@@ -80,7 +80,7 @@ func TestAutoMergeReadsBackAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	en := newEnv(t)
 	who := []string{"owen", "alice", "erin", "dave", ""}
-	en.appendEvents(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", RepoSettingsChange: orgdomain.RepoSettingsChange{AllowAutoMerge: new(true)}}),
+	en.appendEvents(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true)}),
 		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "auto", From: "main", Commits: []prdomain.PushedCommit{{Message: "Auto", Files: []prdomain.File{{Path: "auto.txt", Content: "x\n"}}}}}),
 		eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Auto", Base: "main", Head: "auto"}))
 	c := readCast(en)

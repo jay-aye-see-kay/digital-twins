@@ -30,7 +30,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
-
 // fixture is a twin, its API's origin and a registry's, whose
 // handler is the test's.
 type fixture struct {

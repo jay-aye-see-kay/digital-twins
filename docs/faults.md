@@ -54,7 +54,6 @@ So the nth call is `{"after": n-1, "times": 1}`, the next N calls `{"times": N}`
 | `GET /__control/faults` | `{"rules": [...]}`: the rules in force, oldest first, each with `id`, `at`, its fields, `matched` (calls or deliveries it matched) and `fired` (those it faulted). |
 | `DELETE /__control/faults` | Clear them all |
 
-
 ## Matching and counting
 
 Which calls a window holds, and which rule wins, is `internal/engine/rules`, shared with [runner rules](runners.md).

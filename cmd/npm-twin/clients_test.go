@@ -20,7 +20,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-
 // errOutside is what whoever asks anybody but the twin gets.
 var errOutside = errors.New("not the twin")
 

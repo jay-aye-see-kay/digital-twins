@@ -193,7 +193,7 @@ func tellServices(w *story.World) {
 
 // TestOneWorldEachWay: a story's world is the same done again, as its image, and as that is once
 // it is bytes, and it goes on alike from there. Every type of event is in it.
-func TestOneWorldEachWay(t *testing.T) {
+func TestOneWorldEachWay(t *testing.T) { //nolint:gocognit // one world, made three ways
 	t.Parallel()
 	w := everyEvent(t)
 	img, err := w.Image()

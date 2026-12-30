@@ -331,10 +331,10 @@ func (c *calls) builds() { //nolint:funlen // a list
 		return bk.Builds.Create(ctx, org, world.Web, buildkite.CreateBuild{Commit: "HEAD", Branch: "main", Message: "By the client", Env: map[string]string{"A": "1"}, MetaData: map[string]string{"ticket": "WEB-7"}})
 	})
 	number := strconv.Itoa(created.Number)
-	c.s.tell("agent:acme/ci-1", builddomain.JobAccepted{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: created.Number}, Job: new(0)}})
-	c.s.tell("agent:acme/ci-1", builddomain.JobStarted{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: created.Number}, Job: new(0)}})
-	c.s.tell("agent:acme/ci-1", builddomain.ArtifactUploaded{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: created.Number}, Job: new(0)}, Path: "logs/junit.xml", MimeType: "text/xml", Content: new(blob.Text("<testsuite/>"))})
-	c.s.tell("agent:acme/ci-1", builddomain.JobFinished{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: created.Number}, Job: new(0)}, ExitStatus: new(0), Log: new(blob.Text("--- Tests\nok\n"))})
+	c.s.tell("agent:acme/ci-1", builddomain.JobAccepted{Organization: "acme", Pipeline: "web", Build: created.Number, Job: new(0)})
+	c.s.tell("agent:acme/ci-1", builddomain.JobStarted{Organization: "acme", Pipeline: "web", Build: created.Number, Job: new(0)})
+	c.s.tell("agent:acme/ci-1", builddomain.ArtifactUploaded{Organization: "acme", Pipeline: "web", Build: created.Number, Job: new(0), Path: "logs/junit.xml", MimeType: "text/xml", Content: new(blob.Text("<testsuite/>"))})
+	c.s.tell("agent:acme/ci-1", builddomain.JobFinished{Organization: "acme", Pipeline: "web", Build: created.Number, Job: new(0), ExitStatus: new(0), Log: new(blob.Text("--- Tests\nok\n"))})
 
 	month := &buildkite.BuildsListOptions{CreatedFrom: time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC), CreatedTo: time.Date(2025, 7, 1, 0, 0, 0, 0, time.UTC), Branch: []string{"main"}, IncludeRetriedJobs: true, MetaData: buildkite.MetaDataFilters{MetaData: map[string]string{"ticket": "WEB-7"}}}
 	for name, call := range map[string]func() ([]buildkite.Build, *buildkite.Response, error){
@@ -532,21 +532,20 @@ func TestGoBuildkiteReadsWebhooks(t *testing.T) {
 	for _, name := range []string{"gone", "lost", "told"} {
 		s.tell(world.Owen, builddomain.AgentConnected{Organization: "acme", Name: name, Cluster: "Default cluster", Tags: []string{"os=linux"}, Priority: new(3)})
 	}
-	s.tell("agent:acme/gone", builddomain.AgentDisconnected{AgentRef: builddomain.AgentRef{Organization: "acme", Agent: "gone"}})
-	s.tell("twin", builddomain.AgentLost{AgentRef: builddomain.AgentRef{Organization: "acme", Agent: "lost"}})
-	const web, api = `{"organization":"acme","pipeline":"web","build":4,"job":`, `{"organization":"acme","pipeline":"api","build":8,"job":`
+	s.tell("agent:acme/gone", builddomain.AgentDisconnected{Organization: "acme", Agent: "gone"})
+	s.tell("twin", builddomain.AgentLost{Organization: "acme", Agent: "lost"})
 	s.tell(world.Alice, builddomain.BuildCreated{Organization: "acme", Pipeline: "web", Commit: "HEAD", Branch: "main"})
-	s.tell("agent:acme/told", builddomain.JobAccepted{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: 4}, Job: new(0)}})
-	s.tell("agent:acme/told", builddomain.JobStarted{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: 4}, Job: new(0)}})
-	s.tell(world.Owen, builddomain.AgentStopping{AgentRef: builddomain.AgentRef{Organization: "acme", Agent: "told"}})
-	s.tell("agent:acme/told", builddomain.JobFinished{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: 4}, Job: new(0)}, ExitStatus: new(0)})
-	s.tell("agent:acme/told", builddomain.AgentDisconnected{AgentRef: builddomain.AgentRef{Organization: "acme", Agent: "told"}})
-	s.tell(world.Bob, builddomain.JobUnblocked{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: 4}, Job: new(1)}, Fields: map[string]string{"version": "2.0.0"}})
+	s.tell("agent:acme/told", builddomain.JobAccepted{Organization: "acme", Pipeline: "web", Build: 4, Job: new(0)})
+	s.tell("agent:acme/told", builddomain.JobStarted{Organization: "acme", Pipeline: "web", Build: 4, Job: new(0)})
+	s.tell(world.Owen, builddomain.AgentStopping{Organization: "acme", Agent: "told"})
+	s.tell("agent:acme/told", builddomain.JobFinished{Organization: "acme", Pipeline: "web", Build: 4, Job: new(0), ExitStatus: new(0)})
+	s.tell("agent:acme/told", builddomain.AgentDisconnected{Organization: "acme", Agent: "told"})
+	s.tell(world.Bob, builddomain.JobUnblocked{Organization: "acme", Pipeline: "web", Build: 4, Job: new(1), Fields: map[string]string{"version": "2.0.0"}})
 	s.tell(world.Alice, builddomain.BuildCreated{Organization: "acme", Pipeline: "api", Commit: "HEAD", Branch: "main"})
-	s.tell("twin", builddomain.JobAccepted{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "api", Build: 8}, Job: new(1)}}) // another of its jobs is with an agent, so it is failing and not failed
-	s.tell("twin", builddomain.JobAccepted{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "api", Build: 8}, Job: new(0)}})
-	s.tell("twin", builddomain.JobStarted{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "api", Build: 8}, Job: new(0)}})
-	s.tell("twin", builddomain.JobFinished{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "api", Build: 8}, Job: new(0)}, ExitStatus: new(1), Signal: "SIGKILL"})
+	s.tell("twin", builddomain.JobAccepted{Organization: "acme", Pipeline: "api", Build: 8, Job: new(1)}) // another of its jobs is with an agent, so it is failing and not failed
+	s.tell("twin", builddomain.JobAccepted{Organization: "acme", Pipeline: "api", Build: 8, Job: new(0)})
+	s.tell("twin", builddomain.JobStarted{Organization: "acme", Pipeline: "api", Build: 8, Job: new(0)})
+	s.tell("twin", builddomain.JobFinished{Organization: "acme", Pipeline: "api", Build: 8, Job: new(0), ExitStatus: new(1), Signal: "SIGKILL"})
 	s.harness(http.MethodPost, "webhooks/deliver", "")
 	slices.Sort(heard)
 	if got := slices.Compact(heard); !slices.Equal(got, want) {

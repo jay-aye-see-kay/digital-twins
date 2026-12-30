@@ -111,13 +111,6 @@ func reviewSeed() []eventlog.Draft {
 // reviewAppPushes push too.
 const ()
 
-func reviewAppMay() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "acme-reader", Permissions: map[string]string{"contents": "write", "members": "read", "metadata": "read", "pull_requests": "write"}}),
-		eventlog.By("owen", orgdomain.AppInstallationChanged{App: "acme-reader", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "read", "members": "read", "metadata": "read", "pull_requests": "write"}}),
-	}
-}
-
 func reviewAppPushes() []eventlog.Draft {
 	return []eventlog.Draft{eventlog.By("owen", orgdomain.AppInstallationChanged{App: "acme-reader", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "members": "read", "metadata": "read", "pull_requests": "write"}})}
 }

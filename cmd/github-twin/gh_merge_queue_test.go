@@ -33,7 +33,7 @@ func TestConsumerMergesIntoAQueueWithGh(t *testing.T) { //nolint:funlen // one w
 	})
 	issueGhTokens(t, addr)
 	g := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Alice})
-	drafts := []eventlog.Draft{eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: world.RepoAPI, RepoSettingsChange: orgdomain.RepoSettingsChange{AllowAutoMerge: new(true)}})}
+	drafts := append(make([]eventlog.Draft, 0, 5), eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: world.RepoAPI, AllowAutoMerge: new(true)}))
 	for _, branch := range []string{"ready", "waits"} {
 		drafts = append(drafts,
 			eventlog.By("alice", prdomain.CommitsPushed{Repo: world.RepoAPI, Branch: branch, From: "main", Commits: []prdomain.PushedCommit{{Message: "Add " + branch, Files: []prdomain.File{{Path: branch + ".txt", Content: "x\n"}}}}}),

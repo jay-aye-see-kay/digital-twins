@@ -17,7 +17,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-
 // twinsRefusal is the body of the twin's own refusal, which Buildkite's have the message of.
 type twinsRefusal struct {
 	Message   string `json:"message"`

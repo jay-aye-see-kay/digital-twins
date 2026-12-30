@@ -527,7 +527,7 @@ func TestPullRequestWebhookForks(t *testing.T) {
 	h := newPullHooks(t, world.ReviewerHookURL)
 	covers(t, h.f, `"api","ledger"`)
 	h.f.tell(eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", MembersCanForkPrivateRepos: new(true)}))
-	h.f.tell(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/ledger", RepoSettingsChange: orgdomain.RepoSettingsChange{AllowForking: new(true)}}))
+	h.f.tell(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/ledger", AllowForking: new(true)}))
 	for _, name := range []string{"api", "ledger"} {
 		readable := name == "api"
 		repo, fork := world.Org+"/"+name, "bob/"+name

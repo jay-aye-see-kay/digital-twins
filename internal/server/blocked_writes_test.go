@@ -328,7 +328,7 @@ func newBlockedScene(t *testing.T, owner, admin string, shared bool, blockers ..
 	s := &blockedScene{c: c, tw: tw, repo: repo, node: map[string]string{}, rest: map[string]string{"repo": repo}}
 	s.repoID = s.say(admin, orgdomain.RepoCreated{Owner: owner, Name: "blocks", Visibility: orgdomain.Public, AutoInit: true})
 	s.node["repo"] = ids.Node(ids.Repository, s.repoID)
-	s.say(admin, orgdomain.RepoSettingsChanged{Repo: repo, RepoSettingsChange: orgdomain.RepoSettingsChange{AllowAutoMerge: new(true)}})
+	s.say(admin, orgdomain.RepoSettingsChanged{Repo: repo, AllowAutoMerge: new(true)})
 	s.say(admin, orgdomain.CollaboratorAdded{Repo: repo, User: "bob", Permission: orgdomain.Write})
 	s.push(world.Bob, repo, "release", "r.txt")
 	s.push(world.Bob, repo, "one", "one.txt")

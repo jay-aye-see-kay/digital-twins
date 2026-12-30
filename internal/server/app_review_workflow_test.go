@@ -813,7 +813,6 @@ func TestAppReviewStale(t *testing.T) {
 const steward = "steward"
 
 func stewardApp() []eventlog.Draft {
-	const grants = `"permissions":{"metadata":"read","contents":"read","administration":"write","pull_requests":"write"}`
 	return []eventlog.Draft{
 		eventlog.By("owen", orgdomain.AppRegistered{Slug: "steward", Name: "Steward", Owner: "acme", ClientID: world.WriterClientID(steward), URL: "https://acme.test/steward", PublicKey: appkey.PublicPEM(appkey.For(steward)), Permissions: map[string]string{"administration": "write", "contents": "read", "metadata": "read", "pull_requests": "write"}}),
 		eventlog.By("owen", orgdomain.AppInstalled{App: "steward", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "contents": "read", "metadata": "read", "pull_requests": "write"}}),

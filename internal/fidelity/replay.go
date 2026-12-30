@@ -143,8 +143,8 @@ type replayer struct {
 	tokens     map[string]string
 	jwts       map[string]func(at time.Time) (string, error)
 	minted     map[string]bool
-	made       string     // the installation token the twin last made (World.Minted)
-	now        time.Time  // the twin's clock, as this replayer last set it
+	made       string           // the installation token the twin last made (World.Minted)
+	now        time.Time        // the twin's clock, as this replayer last set it
 	later      []eventlog.Draft // the lab's writes held back, in order (newReplayer)
 	implements func(op string) bool
 	refused    map[int]string // World.Refused

@@ -168,16 +168,14 @@ func TestRulesetWebhookAudience(t *testing.T) {
 	h := rulesetHooks{newLedgerRules(t, world.ReviewerHookURL)}
 	const none, read, write = `{"metadata":"read"}`, `{"metadata":"read","administration":"read"}`, `{"metadata":"read","administration":"write"}`
 	const asks = `["repository_ruleset"]`
-	for _, app := range []struct{ slug, events, repo, may, granted string }{
-		{"guard", asks, "ledger", read, read},
-		{"elsewhere", asks, "api", read, read},
-		{"not-asking", `[]`, "ledger", read, read},
-		{"unable", asks, "ledger", read, none},
-		{"keeper", asks, "ledger", write, write},
-	} {
-		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: twintest.JSON[map[string]string](t, app.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](t, app.events)}))
-		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
-	}
+	h.f.listeners(
+		listener{"guard", asks, "ledger", read, read},
+		listener{"elsewhere", asks, "api", read, read},
+		listener{"not-asking", `[]`, "ledger", read, read},
+		listener{"unable", asks, "ledger", read, none},
+		listener{"keeper", asks, "ledger", write, write},
+	)
+
 	h.f.tell(eventlog.By("twin", orgdomain.TokenIssued{Token: "keeper-token", Login: "keeper[bot]"}))
 	got := h.toldOf(func() {
 		const body = `{"name":"trunk","enforcement":"disabled","conditions":{"ref_name":{"include":["~ALL"],"exclude":[]}},"bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}]}`
@@ -199,4 +197,19 @@ func TestRulesetWebhookAudience(t *testing.T) {
 	}
 
 	h.f.refuses(eventlog.By("owen", orgdomain.AppRegistered{Slug: "hopeful", Name: "hopeful", Owner: "acme", URL: "https://acme.test/hopeful", Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/hopeful", ContentType: orgdomain.HookJSON}, Events: []string{"repository_ruleset"}}), rulesetEvent)
+}
+
+// listener is an App with a webhook, what that asks to hear, the repository it is installed on,
+// and what it may be granted and is, as JSON.
+type listener struct{ slug, events, repo, may, granted string }
+
+func (f *fixture) listeners(all ...listener) {
+	f.t.Helper()
+	for _, app := range all {
+		f.tell(eventlog.By("owen", orgdomain.AppRegistered{
+			Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: twintest.JSON[map[string]string](f.t, app.may),
+			Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](f.t, app.events),
+		}))
+		f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: twintest.JSON[map[string]string](f.t, app.granted)}))
+	}
 }

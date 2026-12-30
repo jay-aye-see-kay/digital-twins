@@ -27,7 +27,6 @@ func (b *bumpRun) readTeam(out map[string]string, s, name string) {
 // members and repositories don't, and nothing else moves (engineering, the
 // base world's team, is watched for that).
 func teamCases() []bumpCase {
-	const qa = `"org":"acme","team":"qa"`
 	return []bumpCase{
 		{name: "team created", typ: "team_created", watch: []string{"team acme/engineering", "team acme/qa"},
 			event: fixed(eventlog.By("owen", orgdomain.TeamCreated{Org: "acme", Name: "QA", Privacy: orgdomain.TeamClosed})), want: subjects("team acme/qa")},

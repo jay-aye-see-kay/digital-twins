@@ -15,7 +15,6 @@ import (
 func TestCheckMutationsRespectInstallationReach(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	const perms = `{"checks":"write","administration":"write","metadata":"read"}`
 	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "check-admin", Name: "Check Admin", Owner: "acme", URL: "https://example.test", Permissions: map[string]string{"administration": "write", "checks": "write", "metadata": "read"}}),
 		eventlog.By("owen", orgdomain.AppInstalled{App: "check-admin", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "checks": "write", "metadata": "read"}}))
 	in := f.installationOn("check-admin")

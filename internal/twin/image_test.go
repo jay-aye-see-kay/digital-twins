@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/rules"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -101,13 +100,13 @@ func TestAStoryAndItsImage(t *testing.T) {
 // TestABusyWorldGoesOn: a twin with a webhook owed and one tried, a budget half spent, a rule half
 // used and phrases drawn, and one that goes on from its image with nothing given, answer the
 // next requests alike, and draw the same tokens.
-func TestABusyWorldGoesOn(t *testing.T) {
+func TestABusyWorldGoesOn(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
 	ctx := t.Context()
 	renders := Config{Feed: rest.NewFeedItems(), Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test"))}
 	first := stepTwin(t, start(), Config{From: people, Feed: renders.Feed, Webhooks: renders.Webhooks, RateLimits: []ratelimit.Override{{Kind: ratelimit.User, Resource: ratelimit.Core, Limit: 5}}})
-	tell(t, first, eventlog.By("twin", faultdomain.FaultScripted{Rule: faultdomain.Rule{Method: "GET", Path: "/zen", Window: rules.Window{After: 1, Times: new(2)}, Effect: faultdomain.BadGateway}}),
-		eventlog.By("twin", faultdomain.FaultScripted{Rule: faultdomain.Rule{Webhook: &faultdomain.WebhookMatch{Event: "star"}, Window: rules.Window{Times: new(2)}, Effect: faultdomain.Reorder}}),
+	tell(t, first, eventlog.By("twin", faultdomain.FaultScripted{Method: "GET", Path: "/zen", After: 1, Times: new(2), Effect: faultdomain.BadGateway}),
+		eventlog.By("twin", faultdomain.FaultScripted{Webhook: &faultdomain.WebhookMatch{Event: "star"}, Times: new(2), Effect: faultdomain.Reorder}),
 		eventlog.By("alice", orgdomain.OrgWebhookCreated{Org: "acme", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}, Events: []string{"star", "repository"}}))
 	alice := ratelimit.Subject{Kind: ratelimit.User, Key: "alice"}
 	// ask is a request: what it was answered, or refused.

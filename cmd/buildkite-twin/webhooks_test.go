@@ -29,7 +29,7 @@ func TestConsumerHearsTheBinary(t *testing.T) { //nolint:funlen // one story
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	cmd := exec.CommandContext(ctx, bin, "--addr", "127.0.0.1:0", "--clock-run", "--example-world") //nolint:gosec // G204: as above
-	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }                                                                    // so that it leaves nothing
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }                           // so that it leaves nothing
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)

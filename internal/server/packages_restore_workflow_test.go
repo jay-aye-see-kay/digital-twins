@@ -121,7 +121,7 @@ func TestConsumerRestoresAnNPMVersion(t *testing.T) { //nolint:funlen // one sto
 	t.Parallel()
 	d := newDeployer(t)
 	const cleaner, label = "cleaner", "/orgs/acme/packages/npm/label"
-	d.fixture.tell(eventlog.By("owen", orgdomain.TokenIssued{Token: cleaner, Login: "owen", Scopes: []string{"write:packages", "delete:packages"}}))
+	d.tell(eventlog.By("owen", orgdomain.TokenIssued{Token: cleaner, Login: "owen", Scopes: []string{"write:packages", "delete:packages"}}))
 	registry := httptest.NewServer(npm.New(d.twin.Twin, ""))
 	defer registry.Close()
 	ask := func(path string) reply {
