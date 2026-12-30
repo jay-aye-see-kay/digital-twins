@@ -48,7 +48,7 @@ The old checks; `prdomain.Domain` and `orgdomain.Domain` with every `apply`, the
 
 ### How we know
 
-One random stream of writes sent to main's binary and to this one, compared by answer, number, clock and reads, with deployments, their statuses and environments over REST too: 270 runs of 150 writes or fewer, 10,028 taken and 20,787 refused. It found one difference, [mended](#behaves-otherwise-than-main). Hardly reached: name patterns changed and deleted (23 taken) and reviews (3), which the tests have.
+One random stream of writes sent to main's binary and to this one, compared by answer, number, clock and reads, with deployments, their statuses and environments over REST too: 270 runs of 150 writes or fewer, 10,028 taken and 20,787 refused, 61 of the runs with the last build. It found one difference, [mended](#behaves-otherwise-than-main); since then the script deletes no job's deployment, as main goes wrong there. Hardly reached: name patterns changed and deleted (23 taken) and reviews (3), which the tests have.
 
 In ms, main and then now, on a machine with a load of 14: a status 0.4 and 0.6; a deployment, its success and the earlier one made inactive, all three, 0.8 to 1.0 and 1.5; an environment 0.3 and 0.5. A deployment of a commit with 300 statuses and 100 check runs is slower, 0.3 to 0.4 and 1.2: on [408's list](408-delete-the-log.md#slow-for-now).
 
