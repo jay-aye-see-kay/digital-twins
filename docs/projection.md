@@ -8,7 +8,7 @@ A twin's world is one SQLite database, and a write is one transaction on it ([on
 flowchart LR
     ev[a write] --> check
     subgraph tx [one transaction]
-        check["Check: refuse, or not"] --> apply["Apply: change rows"] --> systems["Systems: derive rows"] --> follow{"FollowUps: what is called for now?"}
+        check["Check, Objects: refuse, or not"] --> apply["Apply: change rows"] --> systems["Systems: derive rows"] --> follow{"FollowUps: what is called for now?"}
         follow -->|"a write by the twin itself"| check
     end
     follow -->|nothing| done[committed]
@@ -69,6 +69,7 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 - **Ask rows that are already derived** before you write a query: `repo_permissions` (through [`InRepo`](#who-may-do-what)), a branch's rules (`layersIn`), what reports say of a commit (`layerChecks`), `pulls.conflicting`. If a read answers the question, make it a function of a `projection.Querier` that both call.
 - **`db.Get`, `db.Has` and `projection.All`** have no error to look at: a query that fails is a mistake of ours, and the engine makes the panic a fault of that request. In a change, `tx.Exec` must change one row, and `tx.ExecAll` may change any number.
 - **Git** comes from `loadStore(ctx, db, repo)`, which gives a copy of the repository's store that is yours to change. It is cheap: commits and objects are kept between writes.
+- **A rule about a later module's rows** is that module's, in its `Module.Objects`, which is asked once the write's own check took it. `prproj` so refuses settings, a visibility or a plan that a repository's rules can't live under ([`check_repo.go`](../internal/projection/prproj/check_repo.go)).
 - **No query that reads everything.** A check runs on every write of its type, and a follow-up on every write there is.
 - **The change trusts the check.** It refuses nothing. If it finds the world otherwise, that is a fault (`projection.ErrFault`).
 
@@ -83,6 +84,7 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 | At least a role, of a setting | `a.RequireAdmin()`, which lets an archived one be |
 | An App's own permission | `a.RequireGrant(db, "issues", "pull_requests")`, any of them at write. People pass. `a.Grant` is the level |
 | Who, in which organisation | `orgproj.InOrg(db, ev, p.Org)`, then `a.RequireOwner()` or `a.Grant` |
+| Only a person, whichever | `orgproj.UserOf(db, ev)` |
 
 `prproj` has the common pairs: `repoAccess(db, ev, repo, role)`, and `pushAccess` for what moves a branch. That the installation or the job may act at all is asked of every write, before its check (`CheckActing`).
 
