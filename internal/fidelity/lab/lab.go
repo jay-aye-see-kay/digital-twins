@@ -259,8 +259,7 @@ func (p *Plan) Seed() []byte { return p.seed }
 // to them are refused when the replay feeds them. That is loud, and the fix
 // is the act's time, which should be the step's (the response's Date). The
 // lines have no "seq", as a seed may not. changed says whether anything was
-// left out; if not, the seed is the whole lab's and can be loaded as it is,
-// with the later events scheduled.
+// left out; if not, the seed is the whole lab's.
 func (p *Plan) Without(chapter string, claimed Claimed) (seed []byte, changed bool) {
 	drop := make([]bool, len(p.lines))
 	dropped := false

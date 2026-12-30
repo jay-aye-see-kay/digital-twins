@@ -303,7 +303,8 @@ func (e entity) parts(all bool) []part {
 // check compares the entity's parts over both APIs on one twin, for every
 // viewer and subject, and fails on any difference that isn't declared
 // (verdict). With -agreement.exhaustive (the
-// mutation harness) every part is compared after a change too. ch is the entity's read-trace records
+// mutation harness) every part is compared after a change too. ch is the
+// entity's read-trace records
 // through a change test (traces.go), or nil for none.
 func (e entity) check(t *testing.T, en *env, c cast, all bool, ch *chain) {
 	t.Helper()

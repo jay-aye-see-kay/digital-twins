@@ -181,10 +181,9 @@ func (d Draws) Seed(name string) [32]byte {
 }
 
 // Token draws the string of an installation token that no token has or had. It is drawn for
-// the place in the log of the event that will issue it, and not from the stream, so a twin
-// made of a saved log goes on with others than the log holds, and with the same ones as the
-// twin that saved it. A log whose events have moved, as one repaired by hand, can hold the
-// place's: the next is drawn then.
+// the number of the event that will issue it, and not from the stream, so a twin whose
+// seed has another's tokens goes on with others than those. A seed whose events have moved
+// can hold the number's: the next is drawn then.
 func (d Draws) Token(ctx context.Context) (string, error) {
 	if tr := d.t.held.Trace(); tr != nil {
 		tr.Incomplete("the response is a random draw")

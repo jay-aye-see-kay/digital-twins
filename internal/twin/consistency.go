@@ -8,8 +8,7 @@ import (
 )
 
 // Consistency reports the consistency settings in force at the clock's now
-// (card 023). A setting scheduled for later isn't in force until the clock
-// reaches it.
+// (card 023).
 func (t *Twin) Consistency(ctx context.Context) (consistdomain.Settings, error) {
 	t.held.Lock()
 	defer t.held.Unlock()

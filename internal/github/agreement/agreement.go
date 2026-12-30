@@ -71,8 +71,9 @@ func (s step) make(en *env) {
 // -agreement.seed=N to replay it.
 var canarySeed = flag.Uint64("agreement.seed", 1, "the seed of the canary: which cells -short compares after a change although their read traces held")
 
-// checkThrough makes the changes in order and, after each, compares each of the entities (its first variant in pages of 100:
-// entity.check) as every viewer, each entity in its own parallel subtest.
+// checkThrough makes the changes in order and, after each, compares each of
+// the entities (its first variant in pages of 100: entity.check) as every
+// viewer, each entity in its own parallel subtest.
 // What each step must make visible is asserted once, by this package's own
 // change tests (checkThen), not by every shard.
 //
