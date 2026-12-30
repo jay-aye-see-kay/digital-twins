@@ -445,16 +445,6 @@ func (d *Domain) gateRequirements(layers []Layer) []GateRequirement {
 	return RequiredOnce(out)
 }
 
-// layerChecks is what each layer's required checks make of a commit's reports
-// (BranchChange.Checks).
-func (d *Domain) layerChecks(layers []Layer, reports []GateReport) map[RuleSource]ChecksGate {
-	out := map[RuleSource]ChecksGate{}
-	for _, l := range layers {
-		out[l.Source] = Gate(d.gateRequirements([]Layer{l}), reports)
-	}
-	return out
-}
-
 // GateKind is the checks gate as the projection stores it, for the test
 // that compares the two: "blocked", "unstable" or "" (neither).
 func (g ChecksGate) GateKind() string {

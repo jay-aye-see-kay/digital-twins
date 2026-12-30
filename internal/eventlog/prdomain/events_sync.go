@@ -40,26 +40,6 @@ func (ForkSynced) EventType() eventlog.Type { return TypeForkSynced }
 // MovedBranch implements BranchMove: the fork's branch, at the upstream's tip.
 func (p ForkSynced) MovedBranch() (repo, branch string) { return p.Repo, p.Branch }
 
-func (p ForkSynced) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.pushAccess(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	parent, ok := d.org.Parent(p.Repo)
-	if !ok {
-		return fmt.Errorf("%w: %w: %s is no fork", eventlog.ErrInvalid, ErrNoUpstream, p.Repo)
-	}
-	if !d.org.CanReadOf(ev, parent) {
-		return fmt.Errorf("%w: %w: %q can't read its upstream", eventlog.ErrInvalid, ErrSyncUnmodelled, ev.Actor)
-	}
-	store := d.git(a.rs).Clone()
-	tip, err := PlanSync(store, d.git(d.state(parent)), p.Branch)
-	if err != nil {
-		return err
-	}
-	return d.checkMove(ev, a, store, p.Branch, tip)
-}
-
 func (p ForkSynced) apply(d *Domain, ev eventlog.Event) {
 	parent, _ := d.org.Parent(p.Repo)
 	g := d.git(d.state(p.Repo))

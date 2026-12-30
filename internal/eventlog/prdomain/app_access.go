@@ -1,7 +1,6 @@
 package prdomain
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -71,17 +70,4 @@ func (d *Domain) reviewAccess(ev eventlog.Event, repo string, number int, need o
 		return access{}, nil, err
 	}
 	return a, pr, d.appGrant(ev, repo, permPulls)
-}
-
-// pushAccess is repoAccess for an event that moves or deletes a branch: write,
-// which an App needs as contents (docs/domain-branch-protection.md#an-app-that-merges).
-// Its role won't do: administration raises that too.
-func (d *Domain) pushAccess(ev eventlog.Event, repo string) (access, error) {
-	a, err := d.repoAccess(ev, repo, orgdomain.Write)
-	if err == nil || errors.Is(err, eventlog.ErrNotAllowed) {
-		if grant := d.appGrant(ev, repo, permContents); grant != nil {
-			return access{}, grant
-		}
-	}
-	return a, err
 }

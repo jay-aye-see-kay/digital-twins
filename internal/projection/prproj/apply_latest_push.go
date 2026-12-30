@@ -2,6 +2,7 @@ package prproj
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -53,6 +54,15 @@ func latestPushFeature() feature {
 		touches("git_refs", "", "INSERT", "new"),
 		touches("git_refs", "", "UPDATE", "old", "new"),
 		touches("git_refs", "", "DELETE", "old"),
+		// The last write of several refs of the repository (refsWrite): the
+		// sequence of its first event, and how many of its branches and tags
+		// are still to come.
+		`CREATE TABLE refs_writes (
+		repo_id INTEGER PRIMARY KEY REFERENCES repos (id) ON DELETE CASCADE,
+		write TEXT NOT NULL,
+		first_seq INTEGER NOT NULL,
+		to_come INTEGER NOT NULL
+	) STRICT`,
 		// The last event that moved a ref of the repository: its type, its actor's
 		// login, the write of several refs it came in (prdomain.RefsTogether, 0
 		// for one that came alone), and the default branch's name then.
@@ -82,6 +92,17 @@ func touches(table, prefix, write string, rows ...string) string {
 	return b.String() + `END`
 }
 
+// refsWrite is the write of several refs that an event is of: what tells it from another in the
+// repository, and how many branches and tags it has. ok is false for one that came alone, and for
+// a ref that is neither, which such a write doesn't count.
+func refsWrite(ev eventlog.Event) (write string, refs int, ok bool) {
+	t := prdomain.WrittenTogether(ev.Payload)
+	if _, ref := prdomain.WrittenRef(ev.Payload); t == nil || ref == "" {
+		return "", 0, false
+	}
+	return fmt.Sprintf("%s at %s: %+v", ev.Actor, ts(ev), *t), t.Branches + t.Tags, true
+}
+
 // runLatestPush is the latest_push system. It runs after every system that
 // writes a ref or a commit.
 func runLatestPush(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
@@ -109,6 +130,12 @@ func runLatestPush(ctx context.Context, tx projection.Tx, ev eventlog.Event) err
 	}
 	if err := exec(ctx, tx, `DELETE FROM touched_refs`); err != nil {
 		return err
+	}
+	if write, refs, ok := refsWrite(ev); ok {
+		repo, _ := prdomain.WrittenRef(ev.Payload)
+		tx.Exec(`INSERT INTO refs_writes (repo_id, write, first_seq, to_come) SELECT id, ?2, ?3, ?4 - 1 FROM repos WHERE full_name_key = ?1
+			ON CONFLICT (repo_id) DO UPDATE SET write = excluded.write, first_seq = IIF(write = excluded.write AND to_come > 0, first_seq, excluded.first_seq),
+				to_come = IIF(write = excluded.write AND to_come > 0, to_come - 1, excluded.to_come)`, key(repo), write, ev.Seq, refs)
 	}
 	var together prdomain.RefsTogether
 	if t := prdomain.WrittenTogether(ev.Payload); t != nil {

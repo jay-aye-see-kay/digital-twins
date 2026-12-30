@@ -12,13 +12,13 @@
 | Card                             | Red | Without a + |
 | -------------------------------- | --- | ----------- |
 | 398: people and organisations    | 48  | 46          |
-| 399: repositories, Apps, tokens  | 73  | 60          |
-| 400: issues and comments         | 40  | 39          |
-| 401: git and releases            | 63  | 62          |
+| 399: repositories, Apps, tokens  | 43  | 31          |
+| 400: issues and comments         | 39  | 39          |
+| 401: git and releases            | 4   | 4           |
 | 402: checks and deployments      | 29  | 20          |
-| 403: pull requests and reviews   | 65  | 64          |
-| 404: packages and the harness    | 33  | 29          |
-| 405: rules, merges and the queue | 15  | 9           |
+| 403: pull requests and reviews   | 64  | 64          |
+| 404: packages and the harness    | 32  | 29          |
+| 405: rules, merges and the queue | 13  | 9           |
 | 406: Actions' runs               | 84  | 3           |
 | Every area                       | 1   | 1           |
 
@@ -79,17 +79,11 @@
 `internal/eventlog/orgdomain`
 
 - `block_test.go`: TestUserBlockRules (refuses `collaborator_added`)
-- `domain_test.go`: TestArchivedRepositoriesAreReadOnly (refuses `repo_settings_changed`); TestCollaboratorRules (refuses `collaborator_added`); TestCreatorAdministersTheirRepository (refuses `collaborator_added`); TestMemberGrantsStartAtTheBase (refuses `collaborator_permission_changed`); TestOrgSettingsForRepositories (refuses `repo_created`); TestOrgSettingsGateWhatMembersMayDo (refuses `repo_created`); TestRepoDeleted (refuses `repo_deleted`); TestTokenRules (refuses `token_issued`)
-- `events_app_suspend_test.go`: TestASuspendedInstallationActsForNobody (refuses `token_issued`); TestSuspendingAnInstallation (refuses `app_installation_suspended`)
-- `events_app_webhook_test.go`: TestAppWebhookChangeRefusals (refuses `app_webhook_configured`); TestAppWebhookConfiguredThroughAnInstallation (refuses `app_webhook_configured`); TestAppWebhookRegistrationRefusals (refuses `app_registered`)
-- `events_org_webhook_test.go`: TestAppMakesAnOrgWebhook (refuses `organization_webhook_created`); TestOrgWebhookRefusals (refuses `organization_webhook_created`)
-- `events_repo_webhook_test.go`: TestAppMakesARepoWebhook (refuses `repository_webhook_created`); TestRepoWebhookRefusals (refuses `repository_webhook_created`)
+- `domain_test.go`: TestArchivedRepositoriesAreReadOnly (refuses `repo_settings_changed`); TestCollaboratorRules (refuses `collaborator_added`); TestCreatorAdministersTheirRepository (refuses `collaborator_added`); TestMemberGrantsStartAtTheBase (refuses `collaborator_permission_changed`); TestOrgSettingsForRepositories (refuses `repo_created`); TestOrgSettingsGateWhatMembersMayDo (refuses `repo_created`); TestRepoDeleted (refuses `repo_deleted`)
 - `security_test.go`: TestAnInstallationTokensWriteReachesItsInstallationOnly (refuses `app_installed`)
 - `team_test.go`: TestTeamAdminFollowsOrgSettings (refuses `repo_deleted`, `team_repo_added`)
 
 `internal/eventlog/prdomain`
-
-- `actions_test.go`: TestActionsIsBuiltIn (refuses `token_issued`, `app_installed`, `app_registered`)
 
 `internal/github/graphql`
 
@@ -104,17 +98,12 @@
 - `actions_settings_test.go`: TestActionsRetentionAndApprovals **+** (since 396: Actions' settings)
 - `actions_variables_test.go`: TestOrgVariables **+** (since 396: Actions' settings); TestRepoVariables **+** (since 396: Actions' settings)
 - `actions_write_test.go`: TestWorkflowPermissions **+** (since 396: Actions' settings)
-- `app_webhook_test.go`: TestAppWebhookConfigRefusals (refuses `app_webhook_configured`)
 - `merge_settings_test.go`: TestMergeMethodSettings (refuses `repo_settings_changed`)
-- `org_webhook_test.go`: TestOrgWebhookRefusedByName (refuses `organization_webhook_created`)
 - `repo_git_test.go`: TestCreateFork (refuses `repo_forked`); TestCreateUsingTemplate (refuses `repo_generated`)
-- `repo_webhook_test.go`: TestRepoWebhookRefusedByName (refuses `repository_webhook_created`)
-- `security_test.go`: TestAPrivateAppInstallsOnItsOwnerOnly (refuses `app_installed`)
 - `service_protection_signatures_test.go`: TestProtectionLinearAndLock (refuses `repo_settings_changed`)
 - `settings_write_test.go`: TestCreateWithMergeSettings (refuses `repo_created`); TestRepoUpdateRefusals (refuses `repo_settings_changed`)
 - `social_write_test.go`: TestSocialWriteRefusals (refuses `repo_starred`); TestStarWrites (refuses `repo_starred`); TestSubscriptionWrites (refuses `repo_subscription_set`)
 - `topics_test.go`: TestTopicsReplaceRefusals (refuses `repo_topics_replaced`)
-- `webhook_limit_test.go`: TestWebhookLimit (refuses `repository_webhook_created`, `organization_webhook_created`)
 - `write_test.go`: TestCreateFollowsOrgSettings (refuses `repo_created`); TestCreateInOrg (refuses `repo_created`); TestCreateRefusals (refuses `repo_created`)
 
 `internal/projection/orgproj`
@@ -124,21 +113,8 @@
 `internal/server`
 
 - `actions_dismiss_workflow_test.go`: TestStandingDismissal **+** (refuses `workflow_runs_dismissed`)
-- `app_suspend_workflow_test.go`: TestSuspendedInstallationIsRefusedByName (since 396: a suspension)
 - `block_effects_test.go`: TestBlockEffects (refuses `repo_forked`, `issue_unassigned`)
-- `control_test.go`: TestAppendEventsFailures (refuses `token_issued`)
 - `job_token_workflow_test.go`: TestJobTokenPermissions **+** (since 396: Actions' settings)
-- `own_webhook_package_workflow_test.go`: TestOwnWebhooksWithheldPackages (since 396: an App made or changed: `app_registered`, `app_webhook_changed`)
-- `webhook_actions_workflow_test.go`: TestActionsWebhooksOfOtherChecks (since 396: an App made or changed: `app_registered`, `app_webhook_changed`)
-- `webhook_issue_links_workflow_test.go`: TestIssueLinkWebhookAudience (since 396: an App made or changed: `app_registered`, `app_webhook_changed`)
-- `webhook_issue_workflow_test.go`: TestIssueWebhookAudience (since 396: an App made or changed: `app_registered`, `app_webhook_changed`)
-- `webhook_merge_queue_workflow_test.go`: TestMergeQueueWebhookAudience (since 396: an App made or changed: `app_registered`, `app_webhook_changed`)
-- `webhook_organization_workflow_test.go`: TestOrganizationEventWebhookAudience (since 396: an App made or changed: `app_registered`, `app_webhook_changed`)
-- `webhook_package_workflow_test.go`: TestPackageWebhookAudience (since 396: an App made or changed: `app_registered`, `app_webhook_changed`)
-- `webhook_protection_workflow_test.go`: TestProtectionRuleWebhookAudience (since 396: an App made or changed: `app_registered`, `app_webhook_changed`)
-- `webhook_repository_workflow_test.go`: TestRepositoryEventWebhookAudience (since 396: an App made or changed: `app_registered`, `app_webhook_changed`)
-- `webhook_review_workflow_test.go`: TestConversationWebhookAudience (since 396: an App made or changed: `app_registered`, `app_webhook_changed`)
-- `webhook_ruleset_workflow_test.go`: TestRulesetWebhookAudience (since 396: an App made or changed: `app_registered`, `app_webhook_changed`)
 
 `internal/story`
 
@@ -146,7 +122,6 @@
 
 `internal/twin`
 
-- `twin_test.go`: TestAppendBatchIsAtomic **+** (refuses `token_issued`)
 - `write_test.go`: TestWriterAppends **+** (refuses `repo_created`)
 
 `internal/world`
@@ -190,7 +165,6 @@
 - `app_marker_workflow_test.go`: TestAppMarkerModeration (refuses `issue_comment_edited`); TestAppMarkerRefusals (refuses `issue_comment_edited`, `issue_comment_posted`)
 - `blocked_writes_test.go`: TestBlockedViewerFields (refuses `issue_closed`, `issue_edited`, `pr_closed`); TestBlockedWrites (refuses `issue_edited`, `issue_closed`, `issue_locked`, `pr_edited`, `issue_opened`, `issue_assigned`); TestBlockedWritesArchived (refuses `issue_opened`)
 - `issue_update_answers_test.go`: TestIssueUpdateAnswers (refuses `issue_type_changed`, `issue_reopened`, `issue_unlabeled`, `issue_edited`, `label_created`, `issue_reason_changed`, `issue_closed`, `issue_assigned`)
-- `job_token_workflow_test.go`: TestJobTokenGivenUp **+** (since 396: `issue_comment_posted` with a job's token)
 
 `internal/story`
 
@@ -200,69 +174,16 @@
 
 `internal/eventlog/prdomain`
 
-- `branch_commit_test.go`: TestBranchCommitted (refuses `branch_committed`)
-- `bypass_test.go`: TestContentsWritesPastProtection (refuses `branch_committed`)
-- `commit_comment_test.go`: TestCommitCommentReactions (refuses `commit_comment_reaction_added`, `commit_comment_reaction_removed`); TestCommitComments (refuses `commit_comment_deleted`, `commit_comment_posted`, `commit_comment_edited`); TestCommitCommentsOnce (refuses `commit_comment_reaction_added`, `commit_comment_deleted`)
-- `contents_protection_test.go`: TestProtectedContentsWrites (refuses `file_committed`)
-- `fork_test.go`: TestPullRequestFromAFork (refuses `commits_pushed`, `pr_reopened`)
-- `pushers_test.go`: TestBranchesMadeAskTheRule (refuses `ref_updated`, `commit_reverted`, `commits_pushed`, `branch_renamed`, `ref_created`)
-- `queue_test.go`: TestWhileQueued (refuses `commits_pushed`)
-- `release_reaction_test.go`: TestReleaseReactions (refuses `release_reaction_added`, `release_reaction_removed`)
-- `release_test.go`: TestReleaseAssets (refuses `release_asset_uploaded`, `release_asset_edited`, `release_asset_downloaded`, `release_asset_deleted`); TestReleaseCreated (refuses `release_created`); TestReleaseMakesItsTag (refuses `release_published`, `release_edited`, `release_deleted`, `ref_deleted`)
-- `rule_test.go`: TestDirectBranchMergeAsksForChecks (refuses `branches_merged`); TestRenameProtectedBranchNeedsAdmin (refuses `branch_renamed`)
-- `ruleset_signatures_test.go`: TestBranchesMadeTogether (refuses `ref_created`)
-- `ruleset_test.go`: TestUnderRulesets (refuses `ref_deleted`, `ref_created`, `ref_updated`, `branch_renamed`)
-- `signatures_test.go`: TestBranchEventsUnderLockSignaturesLinear (refuses `branches_merged`, `branch_committed`, `file_deleted`, `file_committed`, `ref_updated`, `commits_pushed`, `ref_deleted`); TestLockHoldsWhatDeletionsAllow (refuses `ref_deleted`, `branch_renamed`)
-- `tag_ruleset_test.go`: TestTagsMadeTogether (refuses `ref_created`)
-- `update_test.go`: TestBranchEventsAskTheRule (refuses `commits_pushed`, `file_deleted`); TestPushingAPullRequestToItsBase (refuses `ref_updated`, `branches_merged`)
-
-`internal/github/agreement`
-
-- `writes_ref_test.go`: TestBranchRESTWritesReadBackAcrossAPIs (refuses `branches_merged`)
-
-`internal/github/gitserve`
-
-- `push_ruleset_test.go`: TestPushTagsUnderRulesets (refuses `ref_created`); TestPushUnderSignedRulesets (refuses `commits_pushed`)
-
-`internal/github/graphql`
-
-- `branch_test.go`: TestMergeBranch (refuses `branches_merged`)
-- `commit_comment_test.go`: TestCommitCommentReactions (refuses `commit_comment_reaction_added`)
-- `commit_on_branch_test.go`: TestCreateCommitOnBranch (refuses `branch_committed`)
-- `pr_merge_mutation_test.go`: TestRevertPullRequestGraphQL (refuses `commit_reverted`); TestUpdatePullRequestBranchGraphQL (refuses `branches_merged`)
+- `fork_test.go`: TestPullRequestFromAFork (403: `pr_reopened`)
+- `queue_test.go`: TestWhileQueued (403: `pr_closed`)
 
 `internal/github/rest`
 
-- `branch_test.go`: TestBranchRenameRetargets (refuses `branch_renamed`); TestBranchWrites (refuses `branch_renamed`); TestProtectionHoldsTheRepository (refuses `branch_renamed`)
-- `commit_comment_test.go`: TestCommitCommentWrites (refuses `commit_comment_edited`)
-- `contents_test.go`: TestContentsWrites (refuses `file_committed`)
-- `pr_update_branch_test.go`: TestPullRequestUpdateBranch (refuses `branches_merged`)
-- `release_test.go`: TestCreateRelease (refuses `release_created`); TestDraftRelease (refuses `release_edited`)
-- `service_protection_pushers_test.go`: TestRestrictedDoors (refuses `ref_created`)
+- `branch_test.go`: TestProtectionHoldsTheRepository (399: `repo_visibility_changed`)
 
 `internal/projection/prproj`
 
-- `random_world_test.go`: TestKeptStoresAreAsLoaded (refuses `commits_pushed`)
-- `rule_test.go`: TestBranchRenameOntoDeletedNameWithRule (refuses `branch_renamed`)
-
-`internal/server`
-
-- `admins_included_workflow_test.go`: TestCommitsPastARule (refuses `file_committed`)
-- `audit_protection_workflow_test.go`: TestConsumerAuditsProtection (refuses `file_committed`)
-- `code_owners_workflow_test.go`: TestCodeOwnersNotImplemented (since 396: writes of contents)
-- `kept_off_main_workflow_test.go`: TestConsumerIsKeptOffMain (refuses `file_committed`)
-- `lock_signatures_linear_test.go`: TestDoorsUnderLockSignaturesLinear (refuses `ref_updated`)
-- `protect_releases_workflow_test.go`: TestConsumerProtectsReleases (since 396: writes of contents)
-- `protected_branch_doors_test.go`: TestProtectedBranchDoors (refuses `ref_updated`)
-- `release_assets_workflow_test.go`: TestConsumerPublishesAndDownloadsAssets (refuses `release_asset_uploaded`)
-- `release_branches_workflow_test.go`: TestBranchesMadeUnderARestriction (refuses `ref_created`, `branch_renamed`); TestConsumerReleaseBranchesAreRestricted (refuses `commits_pushed`); TestDoorsUnderARestriction (refuses `ref_updated`)
-- `repo_setup_workflow_test.go`: TestConsumerSeesANewRepositorySetUp (refuses `file_committed`)
-- `repository_extras_workflow_test.go`: TestConsumerSyncsFork (since 396: a sync of a fork)
-- `ruleset_bypass_workflow_test.go`: TestDoorsPastARuleset (refuses `ref_updated`, `branch_renamed`)
-- `ruleset_checks_workflow_test.go`: TestDoorsUnderAChecksRuleset (refuses `ref_updated`); TestNewBranchUnderRequiredChecks (refuses `ref_created`)
-- `ruleset_merges_workflow_test.go`: TestDoorsUnderAPullRequestRuleset (refuses `ref_updated`)
-- `ruleset_refs_workflow_test.go`: TestDoorsUnderARuleset (refuses `ref_created`); TestFirstFileUnderARuleset (refuses `file_committed`); TestRulesetBesideProtection (refuses `ref_updated`)
-- `ruleset_signatures_workflow_test.go`: TestDoorsUnderASignedRuleset (refuses `ref_updated`); TestNewBranchUnderSignedCommits (refuses `ref_created`)
+- `random_world_test.go`: TestKeptStoresAreAsLoaded (405: `pr_enqueued`)
 
 ## 402: checks and deployments
 
@@ -349,7 +270,6 @@
 - `app_review_gate_workflow_test.go`: TestAppReviewGateRefusals (refuses `pr_edited`)
 - `app_review_workflow_test.go`: TestAppPendingReview (refuses `review_started`); TestAppReviewRefusals (refuses `review_submitted`); TestAppVerdictRefusals (refuses `review_dismissed`)
 - `app_thread_workflow_test.go`: TestAppThreadModeration (refuses `review_comment_edited`); TestAppThreadOutdated (refuses `review_submitted`); TestAppThreadRefusals (refuses `review_submitted`); TestAppThreadResolution (refuses `review_thread_unresolved`); TestDeleteUnderHiddenReply (refuses `review_comment_deleted`)
-- `job_token_workflow_test.go`: TestJobTokenChangesNoWorkflow **+** (since 396: an update of a branch)
 - `pr_open_workflow_test.go`: TestConsumerOpensPullRequest (refuses `pr_opened`)
 - `pr_review_answers_test.go`: TestReviewCreateAnswers (refuses `review_submitted`, `review_started`); TestReviewSubmitAnswers (refuses `review_submitted`)
 - `pr_review_comment_workflow_test.go`: TestConsumerPostsReviewComment (refuses `review_submitted`)
@@ -395,7 +315,6 @@
 
 `internal/server`
 
-- `control_blobs_test.go`: TestEventsThatNameBlobs **+** (refuses `container_manifest_pushed`)
 - `control_consistency_test.go`: TestConsistency (refuses `consistency_set`)
 - `faults_test.go`: TestFaultControlErrors (refuses `fault_scripted`); TestRepositoryCreationLimit (refuses `fault_scripted`)
 - `job_token_workflow_test.go`: TestConsumerPublishesFromAWorkflow **+** (since 396: packages)
@@ -430,8 +349,6 @@ The card is done. What is left waits for other cards' checks:
 `internal/server`
 
 - `actions_starts_workflow_test.go`: TestMissingRunsAreSaid **+** (406: pull requests' runs)
-- `merge_queue_workflow_test.go`: TestConsumerLandsThroughAMergeQueue **+** (401: refuses `branches_merged`)
-- `protection_merge_queue_workflow_test.go`: TestConsumerLandsThroughProtectionsQueue **+** (401: refuses `file_committed`)
 - `strict_reviews_workflow_test.go`: TestConsumerNeedsAnOwner (403: refuses `review_dismissed`)
 
 ## 406: Actions' runs
@@ -511,4 +428,4 @@ The card is done. What is left waits for other cards' checks:
 
 ## Every area
 
-`internal/fidelity`: `TestReplay` has a scenario's divergences in its report. Unexplained now: `org-writes…` (398, 399), `issues-…` (400), `git-rest` (401). `pr-bumps` stops part way (403: an author's approval of its own pull request). The other 27 are as on main.
+`internal/fidelity`: `TestReplay` has a scenario's divergences in its report. Unexplained now: `org-writes…` (398, 399), `issues-…` (400). `pr-bumps` stops part way (403: an author's approval of its own pull request). The other 27 are as on main.

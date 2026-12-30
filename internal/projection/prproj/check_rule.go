@@ -237,7 +237,7 @@ func checkRuleQueue(db projection.DB, a orgproj.RepoAccess, pattern string, now,
 		return err
 	}
 	// The one rule of the branch is this one, whichever it was.
-	return checkQueue(db, a, pattern, now, was, func(s prdomain.RuleSource) bool { return s.Kind == prdomain.SourceProtection })
+	return checkQueue(db, a, pattern, now, was, isProtection)
 }
 
 // checkQueue is prdomain.QueueFits of the branch as it is.
@@ -246,9 +246,8 @@ func checkQueue(db projection.DB, a orgproj.RepoAccess, branch string, now, was 
 	if err != nil {
 		return err
 	}
-	awaited := db.Has(`SELECT 1 FROM auto_merges am JOIN pulls p ON p.id = am.pull_id JOIN issues i ON i.pull_id = p.id WHERE p.repo_id = ? AND p.base_branch = ? AND i.state = 'open'`, a.ID, branch)
 	entries := db.Has(`SELECT 1 FROM merge_queue_entries e JOIN pulls p ON p.id = e.pull_id WHERE p.repo_id = ? AND p.base_branch = ?`, a.ID, branch)
-	return prdomain.QueueFits(branch, layers, now, was, mine, awaited, entries)
+	return prdomain.QueueFits(branch, layers, now, was, mine, awaitsAutoMerge(db, a, branch), entries)
 }
 
 func checkRulesetCreated(db projection.DB, ev eventlog.Event, p prdomain.RepositoryRulesetCreated) error {

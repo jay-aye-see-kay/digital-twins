@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 )
 
@@ -51,32 +50,18 @@ type CommitReverted struct {
 // EventType implements eventlog.Payload.
 func (CommitReverted) EventType() eventlog.Type { return TypeCommitReverted }
 
-func (p CommitReverted) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Write)
-	if err != nil {
-		return err
-	}
+// Fits refuses a new branch whose name is none, or that is there or can't be beside one that is.
+func (p CommitReverted) Fits(store *gitmodel.Store) error {
 	if err := validBranch(p.Branch); err != nil {
 		return err
 	}
-	store := d.git(a.rs)
 	if _, ok := store.Tip(p.Branch); ok {
 		return fmt.Errorf("%w: branch %q in %s", eventlog.ErrExists, p.Branch, p.Repo)
 	}
 	if other, ok := store.RefConflict(gitmodel.HeadsPrefix + p.Branch); ok {
 		return fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, ErrRefConflict, p.Branch, other)
 	}
-	if err := d.unmodelledBranch(a, p.Branch); err != nil {
-		return err
-	}
-	c, err := d.planRevert(a.rs, p, ev)
-	if err != nil {
-		return err
-	}
-	if err := d.checkJobRef(ev, a, store, gitmodel.HeadsPrefix+p.Branch, c.SHA, c); err != nil {
-		return err
-	}
-	return d.checkCreation(ev, a, store, p.Branch, c.SHA, c)
+	return nil
 }
 
 func (p CommitReverted) apply(d *Domain, ev eventlog.Event) {

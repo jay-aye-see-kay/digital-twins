@@ -138,7 +138,7 @@ func (s *service) ReposGetRepoRuleset(ctx context.Context, params oas.ReposGetRe
 	}
 	mode, err := s.pulls.RulesetBypass(ctx, v, who.repo, rs)
 	if errors.Is(err, prdomain.ErrRulesetUnmodelled) {
-		return nil, x.unmodelledRuleset(err)
+		return nil, x.UnmodelledRuleset(err)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("ruleset bypass: %w", err)
@@ -159,8 +159,8 @@ func (s *service) rulesetByID(ctx context.Context, x *exchange, v auth.Viewer, r
 	return rs, nil
 }
 
-// unmodelledRuleset is the named 501 of what the domain refuses about a ruleset.
-func (x *exchange) unmodelledRuleset(err error) error {
+// UnmodelledRuleset is the named 501 of what the domain refuses about a ruleset.
+func (x *exchange) UnmodelledRuleset(err error) error {
 	return x.notImplemented(prdomain.RulesetCase(err))
 }
 

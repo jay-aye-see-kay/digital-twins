@@ -37,10 +37,10 @@ func (d *Domain) releaseBefore(p eventlog.Payload) *release {
 		return nil
 	}
 	rs := d.current(repo)
-	if rs == nil || rs.releases == nil || rs.releases.all[id] == nil {
+	if rs == nil || rs.releases[id] == nil {
 		return nil
 	}
-	was := *rs.releases.all[id]
+	was := *rs.releases[id]
 	return &was
 }
 
@@ -122,7 +122,7 @@ func (d *Domain) releaseTriggers(ev eventlog.Event, was runsBefore) []trigger {
 	if id == 0 {
 		id = ev.Seq
 	}
-	if now := rs.rel().all[id]; now != nil {
+	if now := rs.releases[id]; now != nil {
 		r = now
 	}
 	if r == nil {

@@ -89,7 +89,8 @@ const (
 	Eyes       Content = "eyes"
 )
 
-func (c Content) valid() bool {
+// Valid says whether an issue, or anything on it, and a commit comment take the emoji.
+func (c Content) Valid() bool {
 	switch c {
 	case ThumbsUp, ThumbsDown, Laugh, Hooray, Confused, Heart, Rocket, Eyes:
 		return true
