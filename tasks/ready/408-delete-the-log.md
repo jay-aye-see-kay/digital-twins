@@ -17,6 +17,8 @@ Until here red was allowed. This card ends that.
 - What is left of `internal/eventlog`, the old domains and `internal/domains`; the image and rebuild code that only replay needed; words such as 'projection' and 'event' where they name what isn't there any more, if cheap.
 - Every red test: mended, or listed for Jack with why.
 - The mutation gate, read traces and agreement suite work again. The main session runs `mise run mutants` once; a mutant whose code is gone goes.
+- `TestStoryCoversEveryEventType` wants a story with the twin's own writes: a merge group merged, refused and timed out, `workflow_runs_due` and `workflow_runs_dismissed`.
+- `prdomain`'s tests take 5 to 8 minutes on a busy machine, near their limit: find out why, against main.
 - What is [slow for now](#slow-for-now), mended with a profile in hand.
 
 ## Out of scope
