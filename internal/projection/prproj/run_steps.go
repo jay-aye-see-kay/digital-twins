@@ -78,7 +78,7 @@ func runNow(db projection.DB, suite int64, at time.Time) (r prdomain.RunNow, ok 
 	}
 	for _, j := range projection.All(db, func(row *sql.Rows) (j placed, err error) {
 		var queued, began, told, since, outputs *string
-		if err := row.Scan(&j.place, &j.ID, &j.Attempt, &j.Status, &j.Conclusion, &j.Copied, &j.Unexpanded, &queued, &began, &told, &j.Evicted, &j.Entered, &outputs, &j.Ended, &since, &j.Reviewed, &j.Deployment, &j.Protected, &j.Deployed, &j.EnvironmentURL); err != nil {
+		if err := row.Scan(&j.place, &j.ID, &j.Attempt, &j.Status, &j.Conclusion, &j.Copied, &j.Unexpanded, &queued, &began, &told, &j.Evicted, &j.Entered, &outputs, &j.Ended, &since, &j.Reviewed, &j.Deployment, &j.Deleted, &j.Protected, &j.Deployed, &j.EnvironmentURL); err != nil {
 			return j, err //nolint:wrapcheck // All says what it is of
 		}
 		for text, into := range map[*string]*time.Time{queued: &j.Queued, began: &j.Began, told: &j.Told, since: &j.Since} {
@@ -95,7 +95,7 @@ func runNow(db projection.DB, suite int64, at time.Time) (r prdomain.RunNow, ok 
 		return j, unmarshalList(*outputs, &j.Outputs)
 	}, `SELECT c.job, c.id, c.attempt, c.status, COALESCE(c.conclusion, ''), c.copy_of IS NOT NULL, c.unexpanded, c.queued_at, c.began_at, c.told_at, c.evicted,
 			EXISTS (SELECT 1 FROM concurrency_members m WHERE m.run_id = c.id), COALESCE(c.outputs, IIF(c.no_outputs, '{}', NULL)), COALESCE(c.ended_seq, 0),
-			c.waiting_since, c.reviewed, c.deployment_id, COALESCE((SELECT NOT d.latest_only FROM deployments d WHERE d.id = c.deployment_id), 0), c.deployed, c.environment_url
+			c.waiting_since, c.reviewed, c.deployment_id, c.deployment_id <> 0 AND NOT EXISTS (SELECT 1 FROM deployments d WHERE d.id = c.deployment_id), COALESCE((SELECT NOT d.latest_only FROM deployments d WHERE d.id = c.deployment_id), 0), c.deployed, c.environment_url
 		FROM check_runs c WHERE c.suite_id = ? AND c.superseded = 0 AND c.job IS NOT NULL ORDER BY c.id`, suite) {
 		for name, value := range j.Outputs {
 			if value == "" { // "If an output evaluates to an empty string, the output is not set."

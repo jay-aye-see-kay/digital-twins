@@ -105,6 +105,28 @@ func TestJobDeploys(t *testing.T) {
 	}
 }
 
+// TestJobsDeploymentDeleted: once somebody deletes the deployment of a job, nothing more is said of
+// it, and the run goes on and ends.
+func TestJobsDeploymentDeleted(t *testing.T) {
+	t.Parallel()
+	s := startWorld(t, gatedText)
+	s.api.Branch("main").By("bob").Push(story.Commit("one").File("one.go", "x"))
+	run := s.api.Workflow(".github/workflows/a.yml", "Ship").On("main").Started(s.api.RefSHA("main"), "push")
+	run.Job("build").Starts().Succeeds()
+	ship := run.Job("ship").Starts()
+	s.Do("alice", prdomain.DeploymentDeleted{Repo: "acme/api", Deployment: lastSeq(t, s.World, prdomain.TypeDeploymentCreated)})
+	s.Check(t)
+	s.mark()
+	ship.Succeeds()
+	s.Check(t)
+	if got := s.deployed(); len(got) != 0 {
+		t.Errorf("of a deployment that is gone: %q", got)
+	}
+	if left := replayed(t, s.World).Strings(`SELECT suite_id FROM running WHERE suite_id = ?`, run.SuiteID()); len(left) != 0 {
+		t.Error("the run isn't over")
+	}
+}
+
 // jobs are the events since the mark that are of jobs, each as `name: what`, and for the
 // twin's own of one that waits or is let go `job: what`.
 func (s *started) jobs() []string {
