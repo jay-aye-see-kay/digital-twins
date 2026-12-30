@@ -55,7 +55,7 @@ func checkUserProfileChanged(db projection.DB, ev eventlog.Event, p orgdomain.Us
 	if _, err := self(db, ev, p.Login, "edit their profile"); err != nil {
 		return err
 	}
-	return checkChanges(p)
+	return p.Valid()
 }
 
 // checkChanges refuses a write that sets none of its fields.

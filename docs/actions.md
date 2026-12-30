@@ -68,7 +68,7 @@ Each was accepted as recommended on 2026-12-26.
 - _Rejected_: **never reading files**: dispatching over the API could then never work, as its answer names the run it started. **Off by default**: the commonest behaviour of Actions would be an option nobody finds.
 - _Cost_: a pushed workflow that nobody reports on stays queued, as on GitHub with no runner, so its commit reads pending.
 
-**5. A runner uses GitHub's own ways to find work, and `/__control/events` to report.** It learns of a job from `workflow_job` `queued` or the jobs API. The twin has no runner protocol and bundles no runner. One that really executes, such as `act`, would be a separate program. There is one now, [`github-runner`](actions-runner.md#the-runner).
+**5. A runner uses GitHub's own ways to find work, and `/__control/actions/job` to report.** It learns of a job from `workflow_job` `queued` or the jobs API. The twin has no runner protocol and bundles no runner. One that really executes, such as `act`, would be a separate program. There is one now, [`github-runner`](actions-runner.md#the-runner).
 
 - _Why_: GitHub's own runner protocol isn't in the specs (D: only registration and lists of runners are), so a clone of it would be a guess.
 - _Rejected_: linking or bundling a runner, which ties the binary to Docker. A `/__control/actions` endpoint for claiming jobs: nothing it says isn't in GitHub's API.
@@ -122,7 +122,7 @@ flowchart LR
 | --- | --- | --- |
 | `workflow_run_requested` | Who triggered it | A run of a workflow on a commit, with its plan |
 | `check_run_created` | `github-actions[bot]`, made by the twin | A job of the plan is queued, `pending` or skipped, and with `concurrency` the [group](#concurrency) it comes into |
-| `check_run_updated` | `github-actions[bot]`: a runner, through the seed or `/__control/events` | The job started, on which runner; its steps; its outcome; [its log](#logs); [what it left](#artifacts) |
+| `check_run_updated` | `github-actions[bot]`: a runner, through the seed or `POST /__control/actions/job` | The job started, on which runner; its steps; its outcome; [its log](#logs); [what it left](#artifacts) |
 | the same | `github-actions[bot]`, made by the twin | A job is cancelled that no runner has; a pending one's turn has come (`status` `queued`, or `pending` with the `concurrency` it comes into) |
 | `workflow_run_rerequested` (`run`, and `failed` or `job`) | A user with write, or an App with `actions:write` | [A new attempt](#re-running): all jobs, those that failed, or one |
 | `check_run_created` with `copy_of` | `github-actions[bot]`, made by the twin | A job of the last attempt that isn't run again |
@@ -443,7 +443,7 @@ sequenceDiagram
     participant R as Runner
     participant T as Twin
     participant C as Consumer
-    R->>T: POST /__control/events: check_run_updated, its steps with a log each
+    R->>T: POST /__control/actions/job: its steps with a log each
     C->>T: GET …/actions/jobs/{id}/logs, with a token
     T-->>C: 302, to a link good for a minute
     C->>T: GET /_logs/jobs/{id}/signedlogcontent?…, with none
@@ -572,12 +572,12 @@ Built. "At the start of each workflow job, GitHub automatically creates a unique
 sequenceDiagram
     participant H as Harness, playing a runner
     participant T as Twin
-    H->>T: POST /__control/events: check_run_updated, the job starts
+    H->>T: POST /__control/actions/job: the job starts
     H->>T: POST /__control/actions/token {"job": 292}
     T-->>H: 201 {"token": "ghs_…", "expires_at", "permissions", "repository", "job"}
     H->>T: GitHub's API, git, the registries, with the token
     T-->>H: as github-actions[bot]
-    H->>T: POST /__control/events: check_run_updated, the job ends
+    H->>T: POST /__control/actions/job: the job ends
     H->>T: the API again
     T-->>H: 401
 ```
@@ -1187,7 +1187,7 @@ By name, before anything is recorded, as elsewhere.
 
 ## Where other things meet it
 
-- **A runner** that is [a rule](#rules-that-run-jobs) needs nothing. One that is a program needs five things of the twin: to hear of a queued job (webhooks, or the jobs API), to report (`/__control/events`), a token to act with, somewhere to put logs and artifacts (the [blob store](packages.md#the-blob-store)), and, if it runs the steps, [the job's contexts](#handing-a-job-to-a-runner). All are built, and a [program in a test](../internal/server/actions_starts_workflow_test.go) (`TestRunnerRunsAPushedWorkflow`) uses nothing else but the token. [Another](../internal/server/job_token_workflow_test.go) works with [the token](#job-tokens).
+- **A runner** that is [a rule](#rules-that-run-jobs) needs nothing. One that is a program needs five things of the twin: to hear of a queued job (webhooks, or the jobs API), to report (`POST /__control/actions/job`), a token to act with, somewhere to put logs and artifacts (the [blob store](packages.md#the-blob-store)), and, if it runs the steps, [the job's contexts](#handing-a-job-to-a-runner). All are built, and a [program in a test](../internal/server/actions_starts_workflow_test.go) (`TestRunnerRunsAPushedWorkflow`) uses nothing else but the token. [Another](../internal/server/job_token_workflow_test.go) works with [the token](#job-tokens).
 - **A Buildkite twin** reaches GitHub as any CI does: it hears `push` and `pull_request`, and reports statuses or an App's checks. It never uses anything on this page. [What the two share](ci-plan.md#the-overlap) is in the engine, and the plan of jobs isn't among it.
 - **The merge queue** lands on the checks of a workflow on `merge_group`, which [runs for each group](#what-a-workflow-file-starts).
 
