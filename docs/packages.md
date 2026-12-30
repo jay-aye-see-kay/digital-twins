@@ -241,7 +241,7 @@ echo "$TOKEN" | docker login 127.0.0.1:8082 -u alice --password-stdin
 docker tag web 127.0.0.1:8082/acme/web:1 && docker push 127.0.0.1:8082/acme/web:1
 ```
 
-`$TOKEN` is one the twin issued, with `write:packages`. The base world's tokens have no packages scope: seed one, or post a `token_issued` to `/__control/events`.
+`$TOKEN` is one the twin issued, with `write:packages`. The base world's tokens have no packages scope: give somebody one with [`PUT /__control/users/{login}`](server.md#accounts).
 
 **The daemon signs in, pushes and pulls**, so it is the daemon that has to reach the twin, by the image's name. `docker manifest` and `buildx imagetools` are the command's own requests, so from a container `127.0.0.1` is that container.
 

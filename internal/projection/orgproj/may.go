@@ -277,6 +277,17 @@ func (a OrgAccess) Grant(db projection.DB, permission string) (level string) {
 	return level
 }
 
+// OwnerOf is who speaks for an account where a write needs somebody and nobody is named: the
+// user, or an organisation's first owner, or a refusal if there is nobody.
+func OwnerOf(db projection.DB, login string) (owner string, err error) {
+	if !db.Get(`SELECT u.login FROM actors a LEFT JOIN memberships m ON m.org_id = a.id AND m.role = 'admin' AND m.state = 'active'
+			JOIN actors u ON u.id = IIF(a.kind = 'User', a.id, m.user_id)
+		WHERE a.login_key = ? ORDER BY u.id LIMIT 1`, []any{key(login)}, &owner) {
+		return "", fmt.Errorf("%w: no user %q, nor an organisation that somebody owns", eventlog.ErrReference, login)
+	}
+	return owner, nil
+}
+
 // IsOwner says whether somebody owns an organisation, both by their IDs.
 func IsOwner(db projection.DB, org, user int64) bool {
 	return db.Has(`SELECT 1 FROM memberships WHERE org_id = ? AND user_id = ? AND state = 'active' AND role = 'admin'`, org, user)

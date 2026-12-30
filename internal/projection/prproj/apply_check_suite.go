@@ -110,6 +110,16 @@ func applyCheckSuitePreferencesSet(ctx context.Context, tx projection.Tx, _ even
 	return nil
 }
 
+// PushedCommits are the commits that a push brought to its branch, the oldest first: as many as
+// it had, by the number of its write.
+func PushedCommits(db projection.DB, push int64, count int) []string {
+	return projection.All(db, func(r *sql.Rows) (sha string, err error) {
+		return sha, scanErr(r.Scan(&sha))
+	}, `WITH RECURSIVE pushed (repo_id, sha, back) AS (SELECT repo_id, after_sha, 1 FROM check_pushes WHERE seq = ?
+			UNION ALL SELECT p.repo_id, p.parent_sha, back + 1 FROM pushed JOIN git_parents p ON p.repo_id = pushed.repo_id AND p.sha = pushed.sha AND p.pos = 0 WHERE back < ?)
+		SELECT sha FROM pushed ORDER BY back DESC`, push, count)
+}
+
 // checkSuiteFeature is card 141's: the suites asked for or made by a push, and
 // which Apps get one.
 func checkSuiteFeature() feature {

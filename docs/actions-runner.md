@@ -146,10 +146,10 @@ sequenceDiagram
     R->>T: GET /__control/status: whether anything was written
     R->>T: GET /__control/runners: the jobs that wait
     R->>T: GET /__control/actions/job: the file and the contexts
-    R->>T: POST /__control/events: the job starts, on this runner
+    R->>T: POST /__control/actions/job: the job starts, on this runner
     R->>T: POST /__control/actions/token
     R->>T: git and GitHub's API, as the steps say, with the token
-    R->>T: POST /__control/events: the steps, their logs, the outputs, the conclusion
+    R->>T: POST /__control/actions/job: the steps, their logs, the outputs, the conclusion
 ```
 
 All of it is the twin's own (twin), in place of GitHub's protocol for its runners, and each piece is [described with Actions](actions.md#where-other-things-meet-it). It looks for work five times a second. One job runs at a time.

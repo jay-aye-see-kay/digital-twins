@@ -22,7 +22,7 @@ Has `login`. May have `name`, `email`, `bio`, `time_zone`.
 
 A user editing their own profile. ([source](../internal/eventlog/orgdomain/events_account.go))
 
-Has `login`. May have `name`, `email`, `bio`, `company`, `location`, `blog`, `twitter_username`, `hireable` (true or false), `pronouns`.
+Has `login`. May have `name`, `email`, `bio`, `company`, `location`, `blog`, `twitter_username`, `hireable` (true or false), `pronouns`, `time_zone`.
 
 ```json
 {"actor":"frank","type":"user_profile_changed","payload":{"login":"frank","blog":"https://frank.example","twitter_username":"frankfork"}}
@@ -42,7 +42,7 @@ Has `login`, `method` (`"off"` or `"sms"` or `"secure"`).
 
 GitHub flagging an account as spam, which the harness tells: GitHub's decision, not the user's, and nothing the API does. ([source](../internal/eventlog/orgdomain/events_account.go))
 
-Has `login`.
+Has `login`. May have `lifted` (true or false).
 
 ### `org_created`
 

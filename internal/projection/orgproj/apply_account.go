@@ -70,12 +70,14 @@ func applyUserProfileChanged(ctx context.Context, tx projection.Tx, _ eventlog.E
 	setEmail, email := optStr(p.Email)
 	setBio, bio := optStr(p.Bio)
 	setLoc, loc := optStr(p.Location)
+	setZone, zone := optStr(p.TimeZone)
 	if err := execOne(ctx, tx, `UPDATE actors SET
 			name = CASE WHEN ? THEN ? ELSE name END,
 			email = CASE WHEN ? THEN ? ELSE email END,
 			description = CASE WHEN ? THEN ? ELSE description END,
-			location = CASE WHEN ? THEN ? ELSE location END
-		WHERE login_key = ?`, setName, name, setEmail, email, setBio, bio, setLoc, loc, key(p.Login)); err != nil {
+			location = CASE WHEN ? THEN ? ELSE location END,
+			time_zone = CASE WHEN ? THEN ? ELSE time_zone END
+		WHERE login_key = ?`, setName, name, setEmail, email, setBio, bio, setLoc, loc, setZone, zone, key(p.Login)); err != nil {
 		return err
 	}
 	return applyProfile(ctx, tx, p)
@@ -91,6 +93,9 @@ func applyUserTwoFactorSet(ctx context.Context, tx projection.Tx, _ eventlog.Eve
 // account and refuses its repository searches; it can't accept an invitation
 // (orgdomain.UserFlagged).
 func applyUserFlagged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.UserFlagged) error {
+	if p.Lifted {
+		return exec(ctx, tx, `DELETE FROM flagged WHERE user_id = (SELECT id FROM actors WHERE login_key = ?)`, key(p.Login))
+	}
 	return exec(ctx, tx, `INSERT INTO flagged (user_id)
 		SELECT id FROM actors WHERE login_key = ? AND kind = 'User'
 		ON CONFLICT (user_id) DO NOTHING`, key(p.Login))
