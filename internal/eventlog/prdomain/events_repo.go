@@ -472,12 +472,6 @@ func (p CommitsPushed) Lands(store *gitmodel.Store, by gitmodel.Identity, at tim
 	return made[len(made)-1].SHA, made, nil
 }
 
-// checkPushTime is what any push to a repository must meet: not before GitHub
-// set it up, and an empty one's first push to its default branch.
-func checkPushTime(ev eventlog.Event, a access, empty bool, repo, branch string) error {
-	return CheckPushTime(a.info, repo, branch, ev.At, empty)
-}
-
 // CheckPushTime is that for a push to a repository, which has no commit if it is empty.
 func CheckPushTime(info orgdomain.RepoInfo, repo, branch string, at time.Time, empty bool) error {
 	if at.Before(info.SetUpAt) {
@@ -604,19 +598,6 @@ func (d *Domain) branchPulls(repo, branch string) iter.Seq2[*repoState, *pull] {
 			}
 		}
 	}
-}
-
-// maintainerMayPush reports whether actor may push to a branch of a fork as a
-// maintainer: an open pull request has it as its head, allows maintainers to
-// modify it, and actor has write on its base (believed, from GitHub's docs on
-// allowing changes to a pull request branch created from a fork).
-func (d *Domain) maintainerMayPush(actor, fork, branch string) bool {
-	for base, pr := range d.headPulls(fork, branch) {
-		if perm, _ := d.org.Permission(actor, base.fullName); pr.cross() && pr.maintainerCanModify && perm.AtLeast(orgdomain.Write) {
-			return true
-		}
-	}
-	return false
 }
 
 // planError sorts a git model error into the log's classes.

@@ -46,12 +46,14 @@ func runStartFeature() feature {
 		// Those that GitHub makes, or may make, and the twin couldn't (prdomain.NotStarted).
 		`CREATE TABLE runs_not_started (
 		id INTEGER PRIMARY KEY, -- their order
+		seq INTEGER NOT NULL, -- the write's that would have started it
 		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
 		sha TEXT NOT NULL,
 		none INTEGER NOT NULL, -- no list is refused for it
 		told TEXT NOT NULL -- all of it, as JSON
 	) STRICT`,
 		`CREATE INDEX runs_not_started_by_commit ON runs_not_started (repo_id, sha, id)`,
+		`CREATE INDEX runs_not_started_by_write ON runs_not_started (seq)`,
 	}}
 }
 
@@ -98,14 +100,21 @@ func runRunStarts(tx projection.Tx, ev eventlog.Event) error {
 			}
 		}
 	}
-	return nil
+	if !s.noted {
+		return nil
+	}
+	// A run that couldn't be started is missing on whatever is at its commit.
+	return gateAgain(tx.Context(), tx, ev, gatePulls{
+		where: `id IN (SELECT p.id FROM runs_not_started n JOIN pulls p ON p.repo_id = n.repo_id AND p.head_sha = n.sha WHERE n.seq = ?2)`, args: []any{ev.Seq},
+	})
 }
 
-// starting is the runs that one write starts.
+// starting is the runs that one write starts, and whether it noted one that it can't.
 type starting struct {
-	tx   projection.Tx
-	ev   eventlog.Event
-	runs []prdomain.WorkflowRunRequested
+	tx    projection.Tx
+	ev    eventlog.Event
+	runs  []prdomain.WorkflowRunRequested
+	noted bool
 }
 
 // maxRunsStarted is how many runs one write starts at most: "500 workflow runs / 10
@@ -166,7 +175,7 @@ func (s *starting) startFile(t trigger, f workflowAt) error {
 		return none(workflowfile.Twin, t.unknown)
 	case len(s.runs) == maxRunsStarted:
 		n := t.missing(s.ev, f.path, workflowfile.GitHub, fmt.Sprintf("runs-too-many: GitHub starts %d runs in 10 seconds at most, and this one and those after it are blocked", maxRunsStarted))
-		if n.None = true; s.tx.Has(`SELECT 1 FROM runs_not_started WHERE none AND told ->> 'Seq' = ?`, s.ev.Seq) {
+		if n.None = true; s.tx.Has(`SELECT 1 FROM runs_not_started WHERE seq = ? AND none`, s.ev.Seq) {
 			return nil // said once
 		}
 		return s.note(t.repo.ID, n)
@@ -192,11 +201,12 @@ func (s *starting) startFile(t trigger, f workflowAt) error {
 
 // note keeps a run that isn't started.
 func (s *starting) note(repo int64, n prdomain.NotStarted) error {
-	told, err := json.Marshal(n)
+	told, err := json.Marshal(n) //nolint:musttag // the twin's own, read back as it was written
 	if err != nil {
 		return fmt.Errorf("%w: a run not started: %w", projection.ErrFault, err)
 	}
-	s.tx.Exec(`INSERT INTO runs_not_started (repo_id, sha, none, told) VALUES (?, ?, ?, ?)`, repo, n.SHA, n.None, string(told))
+	s.noted = true
+	s.tx.Exec(`INSERT INTO runs_not_started (seq, repo_id, sha, none, told) VALUES (?, ?, ?, ?, ?)`, s.ev.Seq, repo, n.SHA, n.None, string(told))
 	return nil
 }
 

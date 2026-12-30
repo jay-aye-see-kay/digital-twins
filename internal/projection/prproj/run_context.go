@@ -17,6 +17,9 @@ import (
 // event's payload as the rows have. What is left out isn't known, and a file whose
 // outcome depends on it is refused by name.
 
+// kindUser is a person's account, by its actors.kind.
+const kindUser = "User"
+
 func field(name string, v workflowplan.Value) workflowplan.Field {
 	return workflowplan.Field{Name: name, Value: v}
 }
@@ -78,7 +81,7 @@ func withEvent(db projection.DB, a orgproj.RepoAccess, event, actor string, know
 	if action != "" {
 		payload = append(payload, field("action", text(action)))
 	}
-	organization, kind := workflowplan.Null(), "User"
+	organization, kind := workflowplan.Null(), kindUser
 	if a.OwnerIsOrg {
 		organization, kind = workflowplan.Part(field("login", text(a.Owner))), "Organization"
 	}
@@ -109,7 +112,7 @@ func payloadUnknown(event string) []string {
 }
 
 func accountValue(db projection.DB, login string, by orgproj.Writer) workflowplan.Value {
-	kind := "User"
+	kind := kindUser
 	if by.Bot {
 		kind = "Bot"
 	}

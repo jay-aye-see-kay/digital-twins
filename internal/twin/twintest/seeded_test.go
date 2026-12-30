@@ -92,7 +92,13 @@ func TestSeededOnABase(t *testing.T) {
 			}
 		}
 	}
-	tw, err := twintest.SeededOn(at(t, now), base, world.BaseJSONL())
+}
+
+// TestSeededOnAnother: a seed that doesn't begin with the base is a base of its own.
+func TestSeededOnAnother(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
+	tw, err := twintest.SeededOn(at(t, now), []byte(user("seeded-other")), world.BaseJSONL())
 	if err != nil {
 		t.Fatalf("a seed that doesn't begin with the base: %v", err)
 	}

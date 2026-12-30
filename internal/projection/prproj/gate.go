@@ -169,6 +169,11 @@ func runChecksGate(ctx context.Context, tx projection.Tx, ev eventlog.Event) err
 	if err != nil || !ok {
 		return err
 	}
+	return gateAgain(ctx, tx, ev, in)
+}
+
+// gateAgain works out the gate of these.
+func gateAgain(ctx context.Context, tx projection.Tx, ev eventlog.Event, in gatePulls) error {
 	type openPull struct {
 		id, repoID                   int64
 		base                         string

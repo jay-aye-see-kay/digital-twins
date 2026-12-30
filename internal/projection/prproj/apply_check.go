@@ -249,19 +249,15 @@ func annotate(ctx context.Context, tx projection.Tx, seq, run int64, out *prdoma
 	return execOne(ctx, tx, `UPDATE check_runs SET annotations_count = ? WHERE id = ?`, n+len(out.Annotations), run)
 }
 
-// waitingSince sets when a job began to wait for its environment, as an update says it
-// waits, and clears it as one says it no longer does.
-func waitingSince(set map[string]any, was string, p prdomain.CheckRunUpdated, ev eventlog.Event) {
+// jobTimes sets since when a job waits for its environment, when it is queued after it waited,
+// when a runner takes it and what ends it. One that ended without a runner, or that the twin
+// ended itself, set no outputs.
+func jobTimes(db projection.DB, set map[string]any, was string, p prdomain.CheckRunUpdated, ev eventlog.Event) error {
 	if p.Status == prdomain.CheckWaiting {
 		set["waiting_since"] = ts(ev)
 	} else if was == string(prdomain.CheckWaiting) && (p.Status != "" || p.Conclusion != "") {
 		set["waiting_since"] = nil
 	}
-}
-
-// jobTimes sets when a job is queued after it waited, when a runner takes it and what ends it. One
-// that ended without a runner, or that the twin ended itself, set no outputs.
-func jobTimes(db projection.DB, set map[string]any, was string, p prdomain.CheckRunUpdated, ev eventlog.Event) error {
 	if p.Status == prdomain.CheckQueued && (was == string(prdomain.CheckPending) || was == string(prdomain.CheckWaiting)) {
 		set["queued_at"] = ts(ev)
 	}
@@ -308,8 +304,7 @@ func applyCheckRunUpdated(ctx context.Context, tx projection.Tx, ev eventlog.Eve
 	if p.Status != "" {
 		set["status"] = string(p.Status)
 	}
-	waitingSince(set, status, p, ev)
-	if err := jobTimes(tx.DB, set, status, p, ev); err != nil {
+	if err := jobTimes(tx.DB, set, status, p, ev); err != nil { //nolint:contextcheck // the Tx has it
 		return err
 	}
 	if p.Conclusion != "" {

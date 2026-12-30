@@ -35,7 +35,7 @@ func New() projection.Module {
 			if err := CheckActing(db, ev); err != nil {
 				return err
 			}
-			return w.Check(db, ev) //nolint:wrapcheck // the feature's refusal
+			return w.Check(db, ev)
 		},
 		Apply:   w.Apply,
 		Systems: systems(w),

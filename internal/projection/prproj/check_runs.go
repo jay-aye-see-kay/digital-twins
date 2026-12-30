@@ -57,7 +57,7 @@ func checkCheckRunCreated(db projection.DB, ev eventlog.Event, p prdomain.CheckR
 	if ev.Job == 0 {
 		db.Get(`SELECT id FROM check_suites WHERE repo_id = ? AND head_sha = ? AND app_id = ? ORDER BY id DESC LIMIT 1`, []any{a.ID, p.HeadSHA, a.By.ID}, &suite)
 	} else if !db.Get(`SELECT s.id FROM check_runs c JOIN check_suites s ON s.id = c.suite_id WHERE c.id = ? AND s.head_sha = ?`, []any{ev.Job, p.HeadSHA}, &suite) {
-		return prdomain.Unmodelled("a check run by a job's token on another commit than its run's, %s: which suite GitHub puts it in isn't known (A53)", p.HeadSHA)
+		return prdomain.Unmodelled("a check run by a job's token on another commit than its run's, %s: which suite GitHub puts it in isn't known (A53)", p.HeadSHA) //nolint:wrapcheck // the refusal
 	}
 	return checkRunsNamed(db, suite, p.Name)
 }
@@ -66,7 +66,7 @@ func checkCheckRunCreated(db projection.DB, ev eventlog.Event, p prdomain.CheckR
 func checkRunsNamed(db projection.DB, suite int64, name string) error {
 	var n int
 	if db.Get(`SELECT count(*) FROM check_runs WHERE suite_id = ? AND name = ?`, []any{suite, name}, &n); n >= prdomain.MaxRunsPerName {
-		return prdomain.Unmodelled("the suite already has %d runs named %q", prdomain.MaxRunsPerName, name)
+		return prdomain.Unmodelled("the suite already has %d runs named %q", prdomain.MaxRunsPerName, name) //nolint:wrapcheck // the refusal
 	}
 	return nil
 }
@@ -161,7 +161,7 @@ func checkJobTokenIssued(db projection.DB, ev eventlog.Event, p prdomain.JobToke
 	case db.Has(`SELECT 1 FROM installation_tokens WHERE job_id = ?`, p.Job):
 		return fmt.Errorf("%w: job %d was given its token", eventlog.ErrExists, p.Job)
 	case prdomain.ForkReadOnly(run.Event) && len(headsOfRun(db, a.ID, run)) > 1:
-		return prdomain.Unmodelled("the token of job %d, whose run is of a branch that pull requests of several repositories have: whether it is a fork's, and so read-only, can't be told", p.Job)
+		return prdomain.Unmodelled("the token of job %d, whose run is of a branch that pull requests of several repositories have: whether it is a fork's, and so read-only, can't be told", p.Job) //nolint:wrapcheck // the refusal
 	}
 	return orgproj.CheckTokenFree(db, p.Token) //nolint:wrapcheck // the refusal
 }

@@ -355,12 +355,10 @@ func (d *Domain) queueHolds(a access, branch string) error {
 	if err := QueueBranchRefused(branch); err != nil {
 		return err
 	}
-	switch rs, pr := d.queuedHead(a.rs.fullName, branch); {
-	case pr == nil:
-		return nil
-	default:
+	if rs, pr := d.queuedHead(a.rs.fullName, branch); pr != nil {
 		return HeadQueued(pr.number, rs != a.rs)
 	}
+	return nil
 }
 
 // HeadQueued refuses an update of a branch that is the head of a pull request in a merge queue,

@@ -199,8 +199,8 @@ func repoMoved(p eventlog.Payload) (string, bool) {
 	return "", false
 }
 
-// startRuns works out which runs an event starts, once all it did is done. They are
-// requested next, one after the other (Follow).
+// startRuns works out which runs an event starts, once all it did is done, but for those of a
+// push, which are prproj's (run_starts.go).
 func (d *Domain) startRuns(ev eventlog.Event, was runsBefore) {
 	if p, ok := ev.Payload.(WorkflowRunRequested); ok && d.isStarting(ev) {
 		d.starting = d.starting[d.startingAt(ev)+1:]
@@ -215,7 +215,7 @@ func (d *Domain) startRuns(ev eventlog.Event, was runsBefore) {
 	if p, ok := ev.Payload.(WorkflowRunsDue); ok {
 		d.release(ev, p)
 	}
-	triggers := slices.Concat(d.pushTriggers(ev, was), d.pullTriggers(ev, was), d.groupTriggers(was), d.dispatchTriggers(ev), d.scheduleTriggers(ev), d.otherTriggers(ev, was))
+	triggers := slices.Concat(d.pullTriggers(ev, was), d.groupTriggers(was), d.dispatchTriggers(ev), d.scheduleTriggers(ev), d.otherTriggers(ev, was))
 	for _, t := range triggers {
 		d.start(ev, t)
 	}
@@ -322,6 +322,8 @@ func workflowPaths(c *gitmodel.Commit) []string {
 }
 
 // startFile starts a workflow's run if it listens for the trigger, or notes why it can't.
+//
+//nolint:funlen // it goes with the triggers that still come here (tasks/ready/406-actions-runs.md)
 func (d *Domain) startFile(ev eventlog.Event, t trigger, at workflowAt) {
 	seq, path, w := ev.Seq+int64(len(d.starting))+1, at.path, at.workflow
 	name := cmp.Or(w.Name, path)

@@ -245,7 +245,6 @@ func (d *Domain) Wake(skip eventlog.Skip) (at time.Time, next eventlog.Draft, ok
 	}
 	d.wakeHeld(offer)
 	d.wakeSchedules(offer)
-	d.wakeRuns(offer)
 	return at, next, ok
 }
 
@@ -313,12 +312,10 @@ func (p MergeGroupMerged) apply(d *Domain, ev eventlog.Event) {
 	for _, n := range p.Numbers {
 		d.freeze(rs, rs.prs[n]) // the commits each spans, before the landing moves the base
 	}
-	d.deletions = landedHeads{seq: ev.Seq}
 	for _, n := range p.Numbers {
 		pr := rs.prs[n]
 		pr.queued.deleteBranch(g, p.Branch)
 		g.SetBranch(p.Branch, pr.queued.Group.Commit) // the last is where it stays
-		d.deletions.left = append(d.deletions.left, landedHead{p.Repo, n, pr.queued.by})
 		pr.state = Merged
 		rs.leaveQueue(pr)
 	}
@@ -336,54 +333,8 @@ func (p MergeGroupTimedOut) apply(d *Domain, _ eventlog.Event) {
 	pr.queued.Group = &g // runQueues, in this tick, makes of it what it makes of a failure
 }
 
-// landedHeads are the head branches that a landing, or auto-merge, may still delete. They are deleted right
-// after it, one by one, so any other event ends it: seq is the last of that chain.
-type landedHeads struct {
-	seq  int64
-	left []landedHead
-}
-
-// landedHead is the head of a pull request that landed, and who enqueued it.
-type landedHead struct {
-	repo   string
-	number int
-	by     string
-}
-
-// trackDeletions takes a deletion that follows a landing off those to come.
-func (d *Domain) trackDeletions(ev eventlog.Event) {
-	if d.deletions.seq == ev.Seq {
-		return // the landing itself
-	}
-	if d.deletions.seq == ev.Seq-1 && d.isStarting(ev) {
-		d.deletions.seq = ev.Seq // a workflow run it started, which comes first
-		return
-	}
-	i := -1
-	if p, ok := ev.Payload.(HeadRefDeleted); ok && d.deletions.seq == ev.Seq-1 {
-		i = slices.IndexFunc(d.deletions.left, func(h landedHead) bool { return h.repo == p.Repo && h.number == p.Number })
-	}
-	if i < 0 {
-		d.deletions = landedHeads{}
-		return
-	}
-	d.deletions = landedHeads{seq: ev.Seq, left: d.deletions.left[i+1:]}
-}
-
-// landedDeletion is the next deletion of a head that landed, by who enqueued it (Q51),
-// as after a merge by hand.
-func (d *Domain) landedDeletion(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
-	if d.deletions.seq != last.Seq {
-		return eventlog.Draft{}, false
-	}
-	for _, h := range d.deletions.left {
-		info, _ := d.org.Repo(h.repo)
-		if !d.deletesHead(info, d.state(h.repo).prs[h.number]) {
-			continue
-		}
-		if next, ok := d.allowed(last, h.by, HeadRefDeleted{Repo: h.repo, Number: h.number}); ok && !skip(last.At, next) {
-			return next, true
-		}
-	}
-	return eventlog.Draft{}, false
+// allowed is an event right after the last by an actor, if it can be recorded.
+func (d *Domain) allowed(last eventlog.Event, actor string, p eventlog.Payload) (eventlog.Draft, bool) {
+	err := d.Check(eventlog.Event{Seq: last.Seq + 1, At: last.At, Actor: actor, Payload: p})
+	return eventlog.Draft{Actor: actor, Payload: p}, err == nil
 }

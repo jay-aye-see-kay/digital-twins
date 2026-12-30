@@ -84,13 +84,8 @@ func checkMergeNow(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, pr
 	if err := p.MethodRefused(a.Settings, by, layers); err != nil {
 		return err //nolint:wrapcheck // the refusal
 	}
-	switch {
-	case pr.state == prdomain.Merged:
-		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, prdomain.ErrAlreadyMerged, p.Number)
-	case pr.state != prdomain.Open:
-		return fmt.Errorf("%w: #%d is %s, not open", eventlog.ErrNotAllowed, p.Number, pr.state)
-	case pr.draft:
-		return fmt.Errorf("%w: #%d is a draft", eventlog.ErrNotAllowed, p.Number)
+	if err := pr.ready(); err != nil {
+		return err
 	}
 	if err := queueHolds(db, a, pr.base); err != nil {
 		return err // a merge would move it
@@ -128,6 +123,19 @@ func checkMergeNow(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, pr
 		return err //nolint:wrapcheck // as above
 	}
 	return checkHeadOwners(db, a, store, pr.base, tip, commits...) // the base may be the head of another pull request
+}
+
+// ready refuses a pull request that isn't open, or is a draft.
+func (pr mergingPull) ready() error {
+	switch {
+	case pr.state == prdomain.Merged:
+		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, prdomain.ErrAlreadyMerged, pr.number)
+	case pr.state != prdomain.Open:
+		return fmt.Errorf("%w: #%d is %s, not open", eventlog.ErrNotAllowed, pr.number, pr.state)
+	case pr.draft:
+		return fmt.Errorf("%w: #%d is a draft", eventlog.ErrNotAllowed, pr.number)
+	}
+	return nil
 }
 
 // checkMerges refuses a merge that git can't make, by a rebase after it by any other.
@@ -224,13 +232,13 @@ func undeletableHead(db projection.DB, a orgproj.RepoAccess, pr mergingPull) (wh
 		return "", err
 	}
 	if prdomain.RefuseChange(by, layers, prdomain.BranchChange{Kind: prdomain.BranchDeletion}, pr.head, a.FullName) != nil {
-		return where + "a rule keeps from deletion", nil
+		return where + "a rule keeps from deletion", nil //nolint:nilerr // which is an answer
 	}
 	if db.Has(`SELECT 1 FROM pulls p WHERE `+headPullsOf+` AND NOT p.head_deleted AND p.id <> ?`, a.ID, pr.head, pr.id) {
 		return where + "another open pull request also heads", nil
 	}
 	if checkRetarget(db, a, pr.head, pr.base) != nil {
-		return where + based, nil
+		return where + based, nil //nolint:nilerr // as above
 	}
 	// Once merged, the new base has all of this head's commits.
 	store, err := loadStore(db.Context(), db, a.ID)
@@ -265,11 +273,11 @@ func checkAutoMergeEnabled(db projection.DB, ev eventlog.Event, p prdomain.AutoM
 		return p.Merge().Valid() //nolint:wrapcheck // as above
 	case !a.Settings.AllowAutoMerge:
 		return fmt.Errorf("%w: %w: %s", eventlog.ErrNotAllowed, prdomain.ErrAutoMergeOff, p.Repo)
-	case pr.state != prdomain.Open:
-		return fmt.Errorf("%w: #%d is %s, not open", eventlog.ErrNotAllowed, p.Number, pr.state)
-	case pr.draft:
-		return fmt.Errorf("%w: #%d is a draft", eventlog.ErrNotAllowed, p.Number)
-	case pr.enabler != "":
+	}
+	if err := pr.ready(); err != nil {
+		return err
+	}
+	if pr.enabler != "" {
 		return fmt.Errorf("%w: %w: #%d, by %s", eventlog.ErrExists, prdomain.ErrAutoMergeOn, p.Number, pr.enabler)
 	}
 	layers, err := layersIn(db, a, pr.base)
@@ -351,6 +359,9 @@ func followAutoMerges(db projection.DB, offer func(eventlog.Draft) (goOn bool)) 
 // runLandedHeads is the landed_heads system: after a merge by auto-merge, whose head branch the
 // repository wants deleted, it owes that, after the runs that the merge starts. A merge by hand
 // has it in the request's own writes (pullwrite.MergeDeletion).
+//
+// 405: a merge queue's landing owes one for each pull request too, by who enqueued it, who is
+// its merger.
 func runLandedHeads(tx projection.Tx, ev eventlog.Event) error {
 	p, ok := ev.Payload.(prdomain.PRMerged)
 	if !ok || !p.Auto {

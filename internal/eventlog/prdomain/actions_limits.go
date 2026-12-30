@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // What time does to a workflow run nobody reports on (card 308,
@@ -223,16 +222,6 @@ func (r *checkRun) ends(j PlannedJob) (at time.Time, ok bool) {
 		at = stopped
 	}
 	return at, true
-}
-
-// wakeRuns offers the first thing time does to each workflow run, in the order they
-// were requested (Domain.Wake).
-func (d *Domain) wakeRuns(offer func(time.Time, eventlog.Draft)) {
-	for _, r := range d.running {
-		if s := r.rs.check.suite[r.suite]; d.reportable(r.rs) {
-			offer(s.due.at, eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: s.due.step(r.rs.fullName)})
-		}
-	}
 }
 
 // reportable says GitHub Actions may write to the repository (actionsAccess): not once

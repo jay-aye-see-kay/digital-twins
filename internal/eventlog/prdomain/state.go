@@ -25,9 +25,6 @@ type Domain struct {
 	// running are the workflow runs that aren't over, in the order they were
 	// requested (events_actions.go).
 	running []runningRun
-	// deletions are the head branches still to be deleted after a landing
-	// (queue_landing.go).
-	deletions landedHeads
 	// starting are the workflow runs that the last event started, and that aren't requested
 	// yet (actions_starts.go), and over those whose last job it ended.
 	starting []eventlog.Draft
@@ -474,7 +471,6 @@ func (d *Domain) Apply(ev eventlog.Event) {
 		d.mergeReached(ev)
 		d.trackHeads(ev)
 		d.autoMergeEnded(ev)
-		d.trackDeletions(ev)
 		d.askMovedOwners(ev)
 		d.pushSuites(ev)
 		d.runQueues(ev)

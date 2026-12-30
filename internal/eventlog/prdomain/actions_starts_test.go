@@ -579,11 +579,7 @@ jobs:
 
 func pullGate(t *testing.T, w *story.World) string {
 	t.Helper()
-	pr, ok := domainOf(t, w).Pull("acme/api", 1)
-	if !ok {
-		t.Fatal("no pull request")
-	}
-	return pr.ChecksGate
+	return replayed(t, w).Strings(`SELECT COALESCE(checks_gate, '') FROM pulls WHERE number = 1`)[0]
 }
 
 // TestMissingInTheGate: which of a commit's reports count beside a run that is missing.

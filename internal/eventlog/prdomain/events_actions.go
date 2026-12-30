@@ -1,7 +1,6 @@
 package prdomain
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -263,15 +262,6 @@ func (p WorkflowRunRequested) StartedByAJob(actor string) error {
 // OfNobody says that nobody does what starts the run as it starts (isOfNobody).
 func (p WorkflowRunRequested) OfNobody() bool { return isOfNobody(p.Event) }
 
-// triggerAccess is where somebody may trigger a run: whoever can see the repository, and
-// the merge queue's bot and GitHub Actions' own, which GitHub has in every one.
-func (d *Domain) triggerAccess(ev eventlog.Event, repo string) (access, error) {
-	if p, ok := ev.Payload.(WorkflowRunRequested); orgdomain.IsMergeQueue(ev.Actor) || orgdomain.IsActions(ev.Actor) || ok && isOfNobody(p.Event) {
-		return d.actionsAccess(repo)
-	}
-	return d.repoAccess(ev, repo, orgdomain.Read)
-}
-
 // isOfNobody says that nobody does what starts a run for the event as it starts, so that it
 // doesn't matter what its actor, who did something once, may do now: "removing a user from an
 // organization will not prevent scheduled workflows which had that user as their actor from
@@ -289,24 +279,6 @@ func (cs *checkState) chainedOf(p WorkflowRunRequested) int {
 		return by.chained + 1
 	}
 	return 1
-}
-
-// runsFor says a workflow can run for a branch or tag: one there is, or the head
-// of a pull request to the repository, which may be a fork's.
-func (d *Domain) runsFor(rs *repoState, branch string) bool {
-	g := d.git(rs)
-	if _, ok := g.Tip(branch); ok {
-		return true
-	}
-	if _, ok := g.Ref(gitmodel.TagsPrefix + branch); ok {
-		return true
-	}
-	for _, pr := range rs.prs {
-		if pr.head == branch {
-			return true
-		}
-	}
-	return false
 }
 
 func (p WorkflowRunRequested) apply(d *Domain, ev eventlog.Event) {
@@ -501,24 +473,6 @@ func (cs *checkState) switchWorkflow(path string, off bool) {
 type runningRun struct {
 	rs    *repoState
 	suite int64
-}
-
-// followRuns is what GitHub Actions does next of a workflow run by itself, in the order
-// the runs were requested (Domain.Follow): it ends the queued jobs that are to stop, in
-// the plan's order, then queues, skips or cancels those whose needs are over, and those whose
-// turn has come (actions_concurrency.go).
-func (d *Domain) followRuns(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
-	for _, r := range d.running {
-		s := r.rs.check.suite[r.suite]
-		if s.next == nil || !d.reportable(r.rs) {
-			continue // nothing to do, or not now
-		}
-		next := eventlog.Draft{Actor: cmp.Or(s.nextBy, orgdomain.ActionsBot), Payload: s.next(r.rs.fullName)}
-		if !skip(last.At, next) {
-			return next, true
-		}
-	}
-	return eventlog.Draft{}, false
 }
 
 // jobs are the jobs of a workflow run's latest attempt as its events left them, by their

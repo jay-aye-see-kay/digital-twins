@@ -183,54 +183,13 @@ func (*Domain) deletesHead(info orgdomain.RepoInfo, pr *pull) bool {
 
 var _ eventlog.Follower = (*Domain)(nil)
 
-// Follow implements eventlog.Follower: the merge of the pull request whose
-// auto-merge was enabled first, of those nothing holds any more, by its enabler, or
-// its adding to its base's merge queue; and after such a merge, the deletion of its
-// head branch where the repository
-// asks for it, as after a merge by hand. The workflow runs that the last event starts come
-// before all (startRuns), at the numbers they were planned with. GitHub Actions' jobs come before a merge
-// (followRuns). Who can merge, and what holds it, is
-// PRMerged's check, asked of the enabler; whoever caused last doesn't matter. What
-// the merge queues do comes after (followQueues).
+// Follow implements eventlog.Follower: what the merge queues do by themselves, and then the
+// deployments. The rest of it is prproj's.
 func (d *Domain) Follow(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
-	for _, start := range d.starting {
-		if !skip(last.At, start) {
-			return start, true
-		}
-	}
-	if next, ok := d.landedDeletion(last, skip); ok {
-		return next, true
-	}
-	if next, ok := d.followRuns(last, skip); ok {
-		return next, true
-	}
-	for _, w := range d.waiting {
-		if d.current(w.rs.fullName) != w.rs {
-			continue // deleted
-		}
-		if next, ok := d.allowed(last, w.pr.auto.enabler, d.awaited(w)); ok && !skip(last.At, next) {
-			return next, true
-		}
-	}
 	if next, ok := d.followQueues(last, skip); ok {
 		return next, true
 	}
 	return d.followDeployments(last, skip)
-}
-
-// awaited is what auto-merge does once nothing holds the pull request.
-func (d *Domain) awaited(w waitingPull) eventlog.Payload {
-	merge := w.pr.auto.merge
-	if queue, err := QueueOf(d.layers(w.rs, w.pr.base)); err != nil || queue != nil {
-		return PREnqueued{Repo: merge.Repo, Number: merge.Number, Auto: true}
-	}
-	return merge
-}
-
-// allowed is an event right after the last by an actor, if it can be recorded.
-func (d *Domain) allowed(last eventlog.Event, actor string, p eventlog.Payload) (eventlog.Draft, bool) {
-	err := d.Check(eventlog.Event{Seq: last.Seq + 1, At: last.At, Actor: actor, Payload: p})
-	return eventlog.Draft{Actor: actor, Payload: p}, err == nil
 }
 
 // AutoMergeEnd is why a pull request's auto-merge was disabled, in GitHub's words
