@@ -99,9 +99,31 @@ func TestJobDeploys(t *testing.T) {
 	// Nobody else makes a job's deployment, and a run isn't made for an environment that has a protection.
 	log := replayed(t, s.World)
 	off := false
-	_, err := log.Append(eventlog.Draft{At: s.Now(), Actor: "alice", Payload: prdomain.DeploymentCreated{Repo: "acme/api", Ref: "main", SHA: s.api.RefSHA("main"), Task: "deploy", Environment: "staging", Job: second.Job("ship").ID(), RequiredContexts: []string{}, AutoMerge: &off}})
+	_, err := log.Tell(eventlog.Draft{At: s.Now(), Actor: "alice", Payload: prdomain.DeploymentCreated{Repo: "acme/api", Ref: "main", SHA: s.api.RefSHA("main"), Task: "deploy", Environment: "staging", Job: second.Job("ship").ID(), RequiredContexts: []string{}, AutoMerge: &off}})
 	if err == nil || !strings.Contains(err.Error(), "GitHub Actions' to make") {
 		t.Errorf("a job's deployment by another: %v", err)
+	}
+}
+
+// TestJobsDeploymentDeleted: once somebody deletes the deployment of a job, nothing more is said of
+// it, and the run goes on and ends.
+func TestJobsDeploymentDeleted(t *testing.T) {
+	t.Parallel()
+	s := startWorld(t, gatedText)
+	s.api.Branch("main").By("bob").Push(story.Commit("one").File("one.go", "x"))
+	run := s.api.Workflow(".github/workflows/a.yml", "Ship").On("main").Started(s.api.RefSHA("main"), "push")
+	run.Job("build").Starts().Succeeds()
+	ship := run.Job("ship").Starts()
+	s.Do("alice", prdomain.DeploymentDeleted{Repo: "acme/api", Deployment: lastSeq(t, s.World, prdomain.TypeDeploymentCreated)})
+	s.Check(t)
+	s.mark()
+	ship.Succeeds()
+	s.Check(t)
+	if got := s.deployed(); len(got) != 0 {
+		t.Errorf("of a deployment that is gone: %q", got)
+	}
+	if left := replayed(t, s.World).Strings(`SELECT suite_id FROM running WHERE suite_id = ?`, run.SuiteID()); len(left) != 0 {
+		t.Error("the run isn't over")
 	}
 }
 
@@ -193,13 +215,13 @@ func TestJobWaitsForItsEnvironment(t *testing.T) { //nolint:funlen // three runs
 			p = prdomain.CheckRunUpdated{Repo: "acme/api", Run: third.Job("ship").ID(), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 1, Name: "r"}}
 			c.want = eventlog.ErrInvalid
 		}
-		if _, err := log.Append(eventlog.Draft{At: s.Now(), Actor: c.by, Payload: p}); !errors.Is(err, c.want) {
+		if _, err := log.Tell(eventlog.Draft{At: s.Now(), Actor: c.by, Payload: p}); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}
 	// With self-review prevented the one who pushed can't approve, though a reviewer; a cancelled run ends the wait.
 	s.api.Environment("production").By("alice").Reviewers("alice", "bob").PreventSelfReview().Configure()
-	if _, err := log.Append(eventlog.Draft{At: s.Now(), Actor: "bob", Payload: prdomain.DeploymentsReviewed{Repo: "acme/api", Run: third.ID(), Environments: []string{"production"}, State: prdomain.ReviewApproved}}); !errors.Is(err, prdomain.ErrNotReviewer) {
+	if _, err := log.Tell(eventlog.Draft{At: s.Now(), Actor: "bob", Payload: prdomain.DeploymentsReviewed{Repo: "acme/api", Run: third.ID(), Environments: []string{"production"}, State: prdomain.ReviewApproved}}); !errors.Is(err, prdomain.ErrNotReviewer) {
 		t.Errorf("one's own run: %v", err)
 	}
 	s.mark()

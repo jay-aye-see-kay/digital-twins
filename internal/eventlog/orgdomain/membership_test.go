@@ -82,16 +82,16 @@ func TestOutsideCollaboratorRules(t *testing.T) {
 	refused("alice", orgdomain.OutsideCollaboratorRemoved{Org: "acme", User: "carol"}, eventlog.ErrReference, "removing someone with nothing")
 
 	w.do("alice", orgdomain.MemberConvertedToOutsideCollaborator{Org: "acme", Member: "bob"})
-	if !w.org.IsOutsideCollaborator("acme", "bob") || !w.org.CanRead("bob", "acme/api") {
+	if !w.reads("bob", "acme/api") {
 		t.Error("bob lost his team's grant on conversion")
 	}
-	if w.org.CanRead("bob", "acme/web") && !w.org.CanRead("carol", "acme/web") {
+	if w.reads("bob", "acme/web") && !w.reads("carol", "acme/web") {
 		t.Error("bob reads acme/web other than as anyone does")
 	}
 	refused("alice", orgdomain.TeamMemberAdded{Org: "acme", Team: "ops", Member: "bob", Role: orgdomain.TeamMember}, eventlog.ErrReference, "an outside collaborator joining a team")
 
 	w.do("alice", orgdomain.OutsideCollaboratorRemoved{Org: "acme", User: "bob"})
-	if w.org.IsOutsideCollaborator("acme", "bob") || w.org.CanRead("bob", "acme/api") {
+	if w.reads("bob", "acme/api") {
 		t.Error("bob kept a grant")
 	}
 }

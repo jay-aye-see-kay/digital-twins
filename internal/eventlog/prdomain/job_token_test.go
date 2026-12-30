@@ -40,7 +40,7 @@ func refusedJob(t *testing.T, w *story.World, d eventlog.Draft) error {
 	if d.At.IsZero() {
 		d.At = w.Now()
 	}
-	_, err := l.Append(d)
+	_, err := l.Tell(d)
 	return err //nolint:wrapcheck // the refusal, for the test to read
 }
 
@@ -112,11 +112,11 @@ func TestJobTokenBounds(t *testing.T) {
 		}
 	}
 	job.Does(check("acme/api"))
-	made := domainOf(t, w)
+	made := rowsOf(t, w)
 	w.Check(t)
 	var run int64
 	for candidate := id; candidate < id+20; candidate++ {
-		if info, ok := made.CheckRun("acme/api", candidate); ok && info.Name == "report" {
+		if info, ok := made.CheckRun(candidate); ok && info.Name == "report" {
 			run = candidate
 		}
 	}

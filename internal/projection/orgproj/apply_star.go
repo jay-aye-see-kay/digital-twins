@@ -21,9 +21,9 @@ func starFeature() feature {
 		Name:   "stars",
 		Tables: starTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			orgdomain.TypeRepoStarred:         projection.Unchecked(applyRepoStarred),
-			orgdomain.TypeRepoUnstarred:       projection.Unchecked(applyRepoUnstarred),
-			orgdomain.TypeRepoSubscriptionSet: projection.Unchecked(applyRepoSubscriptionSet),
+			orgdomain.TypeRepoStarred:         projection.Checked(checkRepoStarred, applyRepoStarred),
+			orgdomain.TypeRepoUnstarred:       projection.Checked(checkRepoUnstarred, applyRepoUnstarred),
+			orgdomain.TypeRepoSubscriptionSet: projection.Checked(checkRepoSubscriptionSet, applyRepoSubscriptionSet),
 		},
 		Bumps: starBumpRules(),
 	}

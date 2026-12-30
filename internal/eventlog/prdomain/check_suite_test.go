@@ -49,18 +49,11 @@ func newSuiteWorld() *suiteWorld {
 	return x
 }
 
-// domainOf replays a story's events into a log and returns its pull request
-// domain, for what the index says.
-func domainOf(t *testing.T, w *story.World) *prdomain.Domain {
-	t.Helper()
-	return replayed(t, w).PR
-}
-
 // replayed is a state of its own with the story's events, for a write that is to be refused
 // and leave the story be.
-func replayed(t *testing.T, w *story.World) *domainstest.Old {
+func replayed(t *testing.T, w *story.World) *domainstest.State {
 	t.Helper()
-	return domainstest.NewOld(t, toldOf(t, w))
+	return domainstest.Told(t, toldOf(t, w))
 }
 
 // lastSeq is the sequence of the story's last event of a type.
@@ -137,11 +130,11 @@ func TestCheckSuiteCreatedIDs(t *testing.T) {
 	api := x.w.Repo("acme/api")
 	s := api.App("ci").CheckSuite(x.sha)
 	run := api.App("ci").CheckRun(x.sha, "build").Queues()
-	d := domainOf(t, x.w)
+	d := rowsOf(t, x.w)
 	if s.ID() != ids.Child(lastSeq(t, x.w, prdomain.TypeCheckSuiteCreated), 1) {
 		t.Errorf("suite %d", s.ID())
 	}
-	if info, _ := d.CheckRun("acme/api", run.ID()); info.Suite != s.ID() {
+	if info, _ := d.CheckRun(run.ID()); info.Suite != s.ID() {
 		t.Errorf("the run joined suite %d, want %d", info.Suite, s.ID())
 	}
 }
@@ -221,7 +214,7 @@ func TestCheckRerequestedUntilARunChanges(t *testing.T) {
 
 func wantRerequested(t *testing.T, x *suiteWorld, suite int64, want bool) {
 	t.Helper()
-	s, ok := domainOf(t, x.w).CheckSuites("acme/api")[suite]
+	s, ok := rowsOf(t, x.w).CheckSuites("acme/api")[suite]
 	if !ok || s.Rerequested != want {
 		t.Fatalf("suite %d: %+v (exists %t), want rerequested=%t", suite, s, ok, want)
 	}
@@ -357,14 +350,14 @@ func TestPushMakesSuites(t *testing.T) {
 	api.Branch("feature").From("main").Push(story.Commit("Add a").File("a.go", "package a\n"))
 	push := lastSeq(t, x.w, prdomain.TypeCommitsPushed)
 	head := api.RefSHA("feature")
-	suites := domainOf(t, x.w).CheckSuites("acme/api")
+	suites := rowsOf(t, x.w).CheckSuites("acme/api")
 	if len(suites) != 2 || suites[ids.Child(push, 1)].App != "ci" || suites[ids.Child(push, 2)].App != "other" ||
 		suites[ids.Child(push, 1)].HeadSHA != head || len(suites[ids.Child(push, 1)].Runs) != 0 {
 		t.Fatalf("after a push: %+v", suites)
 	}
 	// ci's run joins the push's suite.
 	run := api.App("ci").CheckRun(head, "build").Queues()
-	if info, _ := domainOf(t, x.w).CheckRun("acme/api", run.ID()); info.Suite != ids.Child(push, 1) {
+	if info, _ := rowsOf(t, x.w).CheckRun(run.ID()); info.Suite != ids.Child(push, 1) {
 		t.Errorf("the run is in suite %d, want the push's %d", info.Suite, ids.Child(push, 1))
 	}
 
@@ -373,7 +366,7 @@ func TestPushMakesSuites(t *testing.T) {
 	api.By("alice").AutoTriggerChecks(x.ci.ID(), false)
 	api.Branch("feature").By("bob").Push(story.Commit("Add b").File("b.go", "package b\n"))
 	push = lastSeq(t, x.w, prdomain.TypeCommitsPushed)
-	suites = domainOf(t, x.w).CheckSuites("acme/api")
+	suites = rowsOf(t, x.w).CheckSuites("acme/api")
 	if _, ok := suites[ids.Child(push, 1)]; ok || suites[ids.Child(push, 2)].App != "other" || len(suites) != 3 {
 		t.Errorf("with ci's off: %+v", suites)
 	}
@@ -400,7 +393,7 @@ func TestPushMakesSuites(t *testing.T) {
 		p.do()
 		x.w.Check(t)
 		seq := lastSeq(t, x.w, p.typ)
-		suites = domainOf(t, x.w).CheckSuites("acme/api")
+		suites = rowsOf(t, x.w).CheckSuites("acme/api")
 		if suites[ids.Child(seq, 1)].App != "ci" || suites[ids.Child(seq, 2)].App != "other" {
 			t.Errorf("%s made no suites: %+v", p.name, suites)
 		}
@@ -409,10 +402,10 @@ func TestPushMakesSuites(t *testing.T) {
 	// A ref made or moved directly is not a push here (believed:
 	// docs/domain-checks.md names commits pushed, merges and contents
 	// writes).
-	before := len(domainOf(t, x.w).CheckSuites("acme/api"))
+	before := len(rowsOf(t, x.w).CheckSuites("acme/api"))
 	api.By("bob").CreateRef("refs/heads/copy", "feature").MoveRef("refs/heads/copy", "main", true)
 	x.w.Check(t)
-	if after := len(domainOf(t, x.w).CheckSuites("acme/api")); after != before {
+	if after := len(rowsOf(t, x.w).CheckSuites("acme/api")); after != before {
 		t.Errorf("%d suites, want %d", after, before)
 	}
 }
@@ -434,7 +427,7 @@ func TestPushSuitesFollowInstallations(t *testing.T) {
 	w.Repo("acme/api").By("alice").Branch("x").From("main").Push(story.Commit("x").File("x", "x\n"))
 	w.Repo("frank/own").By("frank").Branch("x").From("main").Push(story.Commit("x").File("x", "x\n"))
 	w.Repo("acme/web").By("alice").Branch("x").From("main").Push(story.Commit("x").File("x", "x\n"))
-	d := domainOf(t, w)
+	d := rowsOf(t, w)
 	if n, m, o := len(d.CheckSuites("acme/api")), len(d.CheckSuites("frank/own")), len(d.CheckSuites("acme/web")); n != 0 || m != 0 || o != 1 {
 		t.Errorf("suites: api %d, frank/own %d, web %d", n, m, o)
 	}
@@ -510,13 +503,13 @@ func TestCheckRunActionRequested(t *testing.T) {
 			x.w.Do("ci[bot]", p)
 		}
 		x.w.Check(t)
-		before := domainOf(t, x.w).CheckSuites("acme/api")
+		before := rowsOf(t, x.w).CheckSuites("acme/api")
 		x.w.Repo("acme/api").By(tc.actor).RequestAction(cmp.Or(tc.run, run), tc.identifier)
 		wantErr(t, tc.name, x.w.Err(), tc.err)
 		if tc.err != nil {
 			continue
 		}
-		if after := domainOf(t, x.w).CheckSuites("acme/api"); !reflect.DeepEqual(before, after) {
+		if after := rowsOf(t, x.w).CheckSuites("acme/api"); !reflect.DeepEqual(before, after) {
 			t.Errorf("%s: suites %+v, want %+v", tc.name, after, before)
 		}
 	}

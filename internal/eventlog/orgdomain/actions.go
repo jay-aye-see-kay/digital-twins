@@ -37,14 +37,6 @@ const (
 // token. It wraps eventlog.ErrNotAllowed.
 var ErrBuiltinApp = fmt.Errorf("%w: the App is built in", eventlog.ErrNotAllowed)
 
-// builtinApps are the Apps every world has, by slug key.
-func builtinApps() map[string]*app {
-	return map[string]*app{
-		ActionsApp:    {ActionsApp, ActionsAppID},
-		MergeQueueApp: {MergeQueueApp, MergeQueueAppID},
-	}
-}
-
 // IsActions reports whether login is GitHub Actions' bot.
 func IsActions(login string) bool { return fold(login) == ActionsBot }
 
@@ -58,9 +50,9 @@ func IsMergeQueue(login string) bool { return fold(login) == MergeQueueBot }
 func ReservedActorID(ev eventlog.Event) error {
 	switch ev.Payload.(type) {
 	case UserCreated, OrgCreated, AppRegistered:
-		for _, a := range []*app{builtinApps()[ActionsApp], builtinApps()[MergeQueueApp]} {
-			if ev.Seq == a.id {
-				return fmt.Errorf("%w: sequence %d is the ID of the built-in %s App; tell another event first", eventlog.ErrInvalid, ev.Seq, a.slug)
+		for id, slug := range map[int64]string{ActionsAppID: ActionsApp, MergeQueueAppID: MergeQueueApp} {
+			if ev.Seq == id {
+				return fmt.Errorf("%w: sequence %d is the ID of the built-in %s App; tell another event first", eventlog.ErrInvalid, ev.Seq, slug)
 			}
 		}
 	}

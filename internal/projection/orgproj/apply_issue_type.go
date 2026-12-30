@@ -2,6 +2,7 @@ package orgproj
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -15,9 +16,9 @@ func issueTypeFeature() feature {
 		Name:   "issue types",
 		Tables: issueTypeTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			orgdomain.TypeIssueTypeCreated: projection.Unchecked(applyIssueTypeCreated),
-			orgdomain.TypeIssueTypeUpdated: projection.Unchecked(applyIssueTypeUpdated),
-			orgdomain.TypeIssueTypeDeleted: projection.Unchecked(applyIssueTypeDeleted),
+			orgdomain.TypeIssueTypeCreated: projection.Checked(checkIssueTypeCreated, applyIssueTypeCreated),
+			orgdomain.TypeIssueTypeUpdated: projection.Checked(checkIssueTypeUpdated, applyIssueTypeUpdated),
+			orgdomain.TypeIssueTypeDeleted: projection.Checked(checkIssueTypeDeleted, applyIssueTypeDeleted),
 		},
 		Bumps: issueTypeBumpRules(),
 	}
@@ -55,6 +56,63 @@ func insertDefaultIssueTypes(ctx context.Context, tx projection.Tx, ev eventlog.
 }
 
 const orgIDOf = `(SELECT id FROM actors WHERE login_key = ? AND kind = 'Organization')`
+
+func checkIssueTypeCreated(db projection.DB, ev eventlog.Event, p orgdomain.IssueTypeCreated) error {
+	o, err := ownedOrg(db, ev, p.Org)
+	if err != nil {
+		return err
+	}
+	if err := o.checkIssueTypeName(db, p.Name, 0); err != nil {
+		return err
+	}
+	if !p.ColorOrDefault().Valid() {
+		return fmt.Errorf("%w: issue type colour %q", eventlog.ErrInvalid, p.Color)
+	}
+	return nil
+}
+
+// checkIssueTypeName refuses a name that no type can have, or that another of the organisation's
+// has. self is the type that is renamed, 0 for a new one.
+func (o OrgAccess) checkIssueTypeName(db projection.DB, name string, self int64) error {
+	if err := orgdomain.ValidIssueTypeName(name); err != nil {
+		return err
+	}
+	var other string
+	if db.Get(`SELECT name FROM issue_types WHERE org_id = ? AND name_key = ? AND id <> ?`, []any{o.ID, key(name), self}, &other) {
+		return fmt.Errorf("%w: %s already has an issue type %q", eventlog.ErrExists, o.Login, other)
+	}
+	return nil
+}
+
+// ownedIssueType is a write's actor at the organisation, for an owner, and that it has the type.
+func ownedIssueType(db projection.DB, ev eventlog.Event, org string, id int64) (OrgAccess, error) {
+	o, err := ownedOrg(db, ev, org)
+	if err == nil && !db.Has(`SELECT 1 FROM issue_types WHERE id = ? AND org_id = ?`, id, o.ID) {
+		err = fmt.Errorf("%w: %s has no issue type %d", eventlog.ErrReference, o.Login, id)
+	}
+	return o, err
+}
+
+func checkIssueTypeUpdated(db projection.DB, ev eventlog.Event, p orgdomain.IssueTypeUpdated) error {
+	o, err := ownedIssueType(db, ev, p.Org, p.ID)
+	if err != nil {
+		return err
+	}
+	if p.Name != nil {
+		if err := o.checkIssueTypeName(db, *p.Name, p.ID); err != nil {
+			return err
+		}
+	}
+	if p.Color != nil && !p.Color.Valid() {
+		return fmt.Errorf("%w: issue type colour %q", eventlog.ErrInvalid, *p.Color)
+	}
+	return nil
+}
+
+func checkIssueTypeDeleted(db projection.DB, ev eventlog.Event, p orgdomain.IssueTypeDeleted) error {
+	_, err := ownedIssueType(db, ev, p.Org, p.ID)
+	return err
+}
 
 func applyIssueTypeCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.IssueTypeCreated) error {
 	return exec(ctx, tx, `INSERT INTO issue_types (id, org_id, name, name_key, description, color, enabled, created_at, updated_at)

@@ -283,16 +283,6 @@ func (p RefCreated) Lands(store *gitmodel.Store) (*gitmodel.Store, error) {
 	return store, nil
 }
 
-func (p RefCreated) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	store := d.git(rs)
-	_ = putPushed(store, p.Objects) // Check passed, so they fit
-	store.SetRef(p.Ref, p.SHA)
-	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
-		rs.movedBy(ev, b)
-	}
-}
-
 // Lands is RefCreated's for a move of a ref, which is at old before it.
 func (p RefUpdated) Lands(store *gitmodel.Store) (with *gitmodel.Store, old string, err error) {
 	if store, err = withPushed(store, p.Objects); err != nil {
@@ -321,15 +311,6 @@ func (p RefUpdated) Lands(store *gitmodel.Store) (with *gitmodel.Store, old stri
 	return store, old, nil
 }
 
-func (p RefUpdated) apply(d *Domain, ev eventlog.Event) {
-	store := d.git(d.state(p.Repo))
-	_ = putPushed(store, p.Objects) // Check passed, so they fit
-	store.SetRef(p.Ref, p.SHA)
-	if repo, b, ok := MovedBranchOf(p); ok {
-		d.moveHead(ev, repo, b)
-	}
-}
-
 // Goes refuses the deletion of a ref that isn't there, which was at old.
 func (p RefDeleted) Goes(store *gitmodel.Store) (old string, err error) {
 	old, ok := store.Ref(p.Ref)
@@ -337,12 +318,4 @@ func (p RefDeleted) Goes(store *gitmodel.Store) (old string, err error) {
 		return "", fmt.Errorf("%w: %s in %s", eventlog.ErrReference, p.Ref, p.Repo)
 	}
 	return old, p.Together.check(p.Ref)
-}
-
-func (p RefDeleted) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	d.git(rs).DeleteRef(p.Ref)
-	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
-		delete(rs.movers, b)
-	}
 }

@@ -3,15 +3,11 @@ package prdomain
 import (
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
 // Check runs (card 140, docs/domain-checks.md): an App creates a run on a
@@ -286,81 +282,6 @@ type CheckRunActionRequested struct {
 // EventType implements eventlog.Payload.
 func (CheckRunActionRequested) EventType() eventlog.Type { return TypeCheckRunActionRequested }
 
-// checkRun is what the domain knows of a check run, for its rules.
-type checkRun struct {
-	app        string // the App's slug, case-folded
-	suite      int64
-	name       string
-	status     CheckStatus
-	conclusion CheckConclusion
-	created    time.Time
-	actions    []CheckAction
-	// job is a GitHub Actions job's place in its run's plan. maker is that of the job that made
-	// this check run with its token, 0 for a job itself and for another App's, and replaced that
-	// its run runs that job again.
-	job, maker int
-	replaced   bool
-	// The attempt of its run it is of, and what SuiteRun has of it.
-	attempt            int
-	copied, unexpanded bool
-}
-
-// suiteKey is an App's suite for a commit: one per App per head SHA.
-type suiteKey struct{ app, sha string }
-
-// nameKey is a suite's runs of one name, for MaxRunsPerName.
-type nameKey struct {
-	suite int64
-	name  string
-}
-
-// checkState is a repository's check runs and suites, made on first use.
-type checkState struct {
-	runs   map[int64]*checkRun
-	suites map[suiteKey]int64
-	names  map[nameKey]int
-	// suite is each suite by ID (card 141), and prefs the Apps whose
-	// auto-trigger preference was set, by App ID.
-	suite map[int64]*checkSuite
-	prefs map[int64]bool
-	// workflowRuns are the suites workflow runs are, by the run's ID.
-	workflowRuns map[int64]int64
-}
-
-func (rs *repoState) checks() *checkState {
-	if rs.check == nil {
-		rs.check = &checkState{
-			runs: map[int64]*checkRun{}, suites: map[suiteKey]int64{}, names: map[nameKey]int{},
-			suite: map[int64]*checkSuite{}, prefs: map[int64]bool{}, workflowRuns: map[int64]int64{},
-		}
-	}
-	return rs.check
-}
-
-// appSlug is the App whose bot login is, case-folded.
-func appSlug(login string) string { return fold(strings.TrimSuffix(login, orgdomain.BotSuffix)) }
-
-// checkAccess is who may write a check run (believed from the operations'
-// descriptions): an App's bot, through an installation that gives it checks
-// at write on the repository. A user is refused before anything else
-// (ErrCheckNeedsApp), so the answer says nothing of the repository.
-func (d *Domain) checkAccess(ev eventlog.Event, repo string) (access, error) {
-	if !d.org.ActorExists(ev.Actor) {
-		return access{}, fmt.Errorf("%w: actor %q", eventlog.ErrReference, ev.Actor)
-	}
-	if !d.org.IsBot(ev.Actor) {
-		return access{}, fmt.Errorf("%w: %q is not an App", ErrCheckNeedsApp, ev.Actor)
-	}
-	a, err := d.repoAccess(ev, repo, orgdomain.Read)
-	if err != nil {
-		return access{}, err
-	}
-	if orgdomain.LevelRank(d.org.BotGrant(ev, repo, "checks")) < orgdomain.LevelRank("write") {
-		return access{}, fmt.Errorf("%w: %q on %s", ErrCheckPermission, ev.Actor, repo)
-	}
-	return a, nil
-}
-
 // Unmodelled refuses what the twin has no rule for, and says what that is.
 func Unmodelled(format string, args ...any) error {
 	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrCheckUnmodelled, fmt.Sprintf(format, args...))
@@ -498,114 +419,4 @@ func checkRequest(status CheckStatus, conclusion CheckConclusion, started, compl
 		return err
 	}
 	return checkActions(actions)
-}
-
-func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
-	cs := d.state(p.Repo).checks()
-	k := suiteKey{appSlug(ev.Actor), p.HeadSHA}
-	suite, ok := cs.suites[k]
-	switch {
-	case ev.Job != 0:
-		suite, _ = cs.suiteOfJob(ev.Job, p.HeadSHA)
-	case p.CheckSuite != 0:
-		suite = p.CheckSuite
-	case !ok:
-		suite = cs.addSuite(k, ids.Child(ev.Seq, 1), ev.Actor)
-	}
-	status := p.Status
-	if p.Conclusion != "" {
-		status = CheckCompleted
-	} else if status == "" {
-		status = CheckQueued
-	}
-	run := &checkRun{
-		app: k.app, suite: suite, name: p.Name, status: status,
-		conclusion: p.Conclusion, created: ev.At, actions: p.Actions, job: p.Job,
-	}
-	if maker := cs.runs[ev.Job]; maker != nil {
-		run.maker = maker.job
-	}
-	cs.runs[ev.Seq] = run
-	cs.names[nameKey{suite, p.Name}]++
-	s := cs.suite[suite]
-	if p.Job != 0 {
-		run.attempt = s.attempt
-		if p.Conclusion != "" {
-			run.unexpanded = s.plan.Unexpanded(cs.jobs(s), p.Job)
-		}
-		if p.CopyOf != 0 {
-			of := cs.runs[p.CopyOf]
-			run.copied, run.unexpanded = true, of.unexpanded
-		}
-		s.jobs[p.Job] = ev.Seq
-	}
-	s.runs = append(s.runs, ev.Seq)
-	s.rerequested = false
-}
-
-func (p CheckRunUpdated) apply(d *Domain, _ eventlog.Event) {
-	cs := d.state(p.Repo).checks()
-	run := cs.runs[p.Run]
-	if p.Name != nil && *p.Name != run.name {
-		cs.names[nameKey{run.suite, run.name}]--
-		run.name = *p.Name
-		cs.names[nameKey{run.suite, run.name}]++
-	}
-	if p.Conclusion != "" && run.job != 0 {
-		d.org.EndJobToken(p.Run)
-	}
-	if p.Conclusion != "" {
-		run.status, run.conclusion = CheckCompleted, p.Conclusion
-	} else if p.Status != "" {
-		run.status = p.Status
-	}
-	if len(p.Actions) > 0 {
-		run.actions = p.Actions
-	}
-	cs.suite[run.suite].rerequested = false
-}
-
-func (p CheckRunActionRequested) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Write)
-	if err != nil {
-		return err
-	}
-	if d.org.IsBot(ev.Actor) {
-		return fmt.Errorf("%w: %q is an App, and a person presses a check run's button", eventlog.ErrNotAllowed, ev.Actor)
-	}
-	run := a.rs.checks().runs[p.Run]
-	if run == nil {
-		return fmt.Errorf("%w: check run %d in %s", eventlog.ErrReference, p.Run, p.Repo)
-	}
-	// A run gone stale never completed by its App's word: whether GitHub then
-	// shows its buttons isn't documented, so it is refused with the rest.
-	if run.status != CheckCompleted {
-		return fmt.Errorf("%w: run %d is %s", ErrCheckNoAction, p.Run, run.status)
-	}
-	if !slices.ContainsFunc(run.actions, func(a CheckAction) bool { return a.Identifier == p.Identifier }) {
-		return fmt.Errorf("%w: %q on run %d", ErrCheckNoAction, p.Identifier, p.Run)
-	}
-	return nil
-}
-
-func (CheckRunActionRequested) apply(*Domain, eventlog.Event) {}
-
-// CheckRunInfo is what the index says of a check run, for tests that
-// compare it with the projection. It is not served.
-type CheckRunInfo struct {
-	App        string
-	Suite      int64
-	Name       string
-	Completed  bool
-	Conclusion CheckConclusion
-}
-
-// CheckRun returns what the index says of a check run in a repository.
-func (d *Domain) CheckRun(repo string, id int64) (CheckRunInfo, bool) {
-	rs := d.current(repo)
-	if rs == nil || rs.check == nil || rs.check.runs[id] == nil {
-		return CheckRunInfo{}, false
-	}
-	r := rs.check.runs[id]
-	return CheckRunInfo{App: r.app, Suite: r.suite, Name: r.name, Completed: r.status == CheckCompleted, Conclusion: r.conclusion}, true
 }

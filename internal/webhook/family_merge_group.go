@@ -35,7 +35,7 @@ const (
 // Its sender is the queue's bot (open question Q22).
 func mergeGroup() Family {
 	causes := map[eventlog.Type]Rule{}
-	for _, p := range new(prdomain.Domain).Payloads() {
+	for _, p := range prdomain.Payloads() {
 		if prdomain.MovesQueues(p) {
 			causes[p.EventType()] = groupsMoved(func(ctx context.Context, t *Tick, g groupMoves) error {
 				for _, about := range g.destroyed {

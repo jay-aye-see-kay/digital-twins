@@ -365,7 +365,7 @@ func (a *actionsLog) endBeside(m *modelRun, r *rng.Source, place int, name, end 
 		up.Outputs = map[string]string{"y": output, "other": "x"}
 	}
 	before := len(a.Events())
-	if _, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: up}); err != nil {
+	if _, err := a.Tell(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: up}); err != nil {
 		wantErr(a.t, "a report that says no outputs", err, prdomain.ErrCheckUnmodelled)
 		if said || len(a.Events()) != before || !m.readsY(m.jobs[place].key) {
 			a.t.Fatalf("%+v is refused: %v", up, err)
@@ -400,7 +400,7 @@ func (a *actionsLog) rerunBeside(m *modelRun, r *rng.Source, past map[int64]chec
 		what, ask.Job = "rerun-job", a.jobAt(place+1)
 		asked = func(i int, _ *modelJob) bool { return i == place }
 	}
-	_, err := a.Append(eventlog.Draft{Actor: "alice", Payload: ask})
+	_, err := a.Tell(eventlog.Draft{Actor: "alice", Payload: ask})
 	if err != nil && strings.Contains(err.Error(), "no report said") {
 		if !slices.ContainsFunc(m.jobs, func(j *modelJob) bool { return !j.said && m.readsY(j.key) }) {
 			a.t.Fatalf("%s is refused: %v", what, err)

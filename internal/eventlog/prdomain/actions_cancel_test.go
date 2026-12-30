@@ -28,7 +28,7 @@ const (
 
 // actionsLog is one workflow run on a manual clock, played event by event.
 type actionsLog struct {
-	*domainstest.Old
+	*domainstest.State
 	t      *testing.T
 	domain rows
 	from   int // the events before the run
@@ -39,7 +39,7 @@ func playRun(t *testing.T, jobs prdomain.Plan) *actionsLog {
 	t.Helper()
 	x := newSuiteWorld()
 	x.w.Check(t)
-	a := &actionsLog{t: t, Old: replayed(t, x.w)}
+	a := &actionsLog{t: t, State: replayed(t, x.w)}
 	a.domain = rows{t, a.State}
 	if _, err := a.SetClock(x.w.Now()); err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func playRun(t *testing.T, jobs prdomain.Plan) *actionsLog {
 
 func (a *actionsLog) do(actor string, p eventlog.Payload) {
 	a.t.Helper()
-	if _, err := a.Append(eventlog.Draft{Actor: actor, Payload: p}); err != nil {
+	if _, err := a.Tell(eventlog.Draft{Actor: actor, Payload: p}); err != nil {
 		a.t.Fatalf("%s: %v", p.EventType(), err)
 	}
 }
@@ -191,7 +191,7 @@ func TestNoLabelsAfterAStop(t *testing.T) {
 		}
 		before := len(a.Events())
 		id, _ := a.domain.WorkflowJob(a.suite, "m/1")
-		_, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: prdomain.ConclusionFailure}})
+		_, err := a.Tell(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: prdomain.ConclusionFailure}})
 		wantErr(t, "a failure that z runs on", err, eventlog.ErrInvalid)
 		if n := len(a.Events()); n != before || !strings.Contains(fmt.Sprint(err), `job "z" needs the labels`) {
 			t.Errorf("%d events more, and %v", n-before, err)
@@ -214,7 +214,7 @@ func TestForceCancelRun(t *testing.T) {
 		}
 		a.cancel(true)
 		a.want("forced", "completed cancelled: build=cancelled clean=cancelled report=cancelled never=skipped")
-		if _, err := a.Append(eventlog.Draft{Actor: "alice", Payload: prdomain.WorkflowRunCancelRequested{Repo: "acme/api", Run: a.suite + 1}}); err == nil {
+		if _, err := a.Tell(eventlog.Draft{Actor: "alice", Payload: prdomain.WorkflowRunCancelRequested{Repo: "acme/api", Run: a.suite + 1}}); err == nil {
 			t.Error("cancelled a run that is over")
 		} else {
 			wantErr(t, "a run that is over", err, prdomain.ErrWorkflowRunOver)

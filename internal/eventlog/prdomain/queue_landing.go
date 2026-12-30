@@ -90,30 +90,3 @@ func TimesOut(rule MergeQueueRule, entries []PlannedEntry) (number int, at time.
 	}
 	return 0, time.Time{}, false
 }
-
-func (p MergeGroupMerged) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	g := d.git(rs)
-	for _, n := range p.Numbers {
-		d.freeze(rs, rs.prs[n]) // the commits each spans, before the landing moves the base
-	}
-	for _, n := range p.Numbers {
-		pr := rs.prs[n]
-		pr.queued.deleteBranch(g, p.Branch)
-		g.SetBranch(p.Branch, pr.queued.Group.Commit) // the last is where it stays
-		pr.state = Merged
-		rs.leaveQueue(pr)
-	}
-	d.moveHead(ev, p.Repo, p.Branch) // the base may be another pull request's head
-}
-
-func (p MergeGroupRefused) apply(d *Domain, _ eventlog.Event) {
-	PRDequeued(p).apply(d, eventlog.Event{})
-}
-
-func (p MergeGroupTimedOut) apply(d *Domain, _ eventlog.Event) {
-	pr := d.state(p.Repo).prs[p.Number]
-	g := *pr.queued.Group
-	g.TimedOut = true
-	pr.queued.Group = &g // runQueues, in this tick, makes of it what it makes of a failure
-}

@@ -24,7 +24,7 @@ The pattern is [396](396-github-thin-path.md)'s, and [395's list](395-red-tests.
 
 ## Done when
 
-- [x] The area's tests are green, over REST and GraphQL: 32 of 39. The other 7 stop at a write of 403's or 399's ([which](395-red-tests.md#400-issues-and-comments)).
+- [x] The area's tests are green, over REST and GraphQL: 32 of 39. The other 7 stop at a write of 403's or 399's ([which](395-red-tests.md)).
 - [ ] None of its state is left in Go maps, but what the old workflow triggers still read (below), which go with 406.
 
 ## Outcome

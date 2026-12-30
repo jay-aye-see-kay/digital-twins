@@ -62,28 +62,42 @@ func actionsValuesFeature() feature {
 
 func actionsValueWrites() map[eventlog.Type]projection.Write {
 	return map[eventlog.Type]projection.Write{
-		orgdomain.TypeActionsVariableCreated: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableCreated) error {
+		orgdomain.TypeActionsVariableCreated: projection.Checked(checkActionsVariableCreated, func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableCreated) error {
 			return insertActionsValue(ctx, tx, ev, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name, p.Value, false, p.Visibility, p.SelectedRepositories)
 		}),
-		orgdomain.TypeActionsVariableUpdated: projection.Unchecked(applyActionsVariableUpdated),
-		orgdomain.TypeActionsVariableDeleted: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsVariableDeleted) error {
+		orgdomain.TypeActionsVariableUpdated: projection.Checked(checkActionsVariableUpdated, applyActionsVariableUpdated),
+		orgdomain.TypeActionsVariableDeleted: projection.Checked(func(db projection.DB, ev eventlog.Event, p orgdomain.ActionsVariableDeleted) error {
+			_, _, err := actionsValueAt(db, ev, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name)
+			return err
+		}, func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsVariableDeleted) error {
 			return deleteActionsValue(ctx, tx, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name)
 		}),
-		orgdomain.TypeActionsVariableRepositoryAdded: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryAdded) error {
+		orgdomain.TypeActionsVariableRepositoryAdded: projection.Checked(func(db projection.DB, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryAdded) error {
+			return checkActionsSelect(db, ev, ActionsVariables, p.Org, p.Name, p.Repo, true)
+		}, func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryAdded) error {
 			return selectForActionsValue(ctx, tx, ev, ActionsVariables, p.Org, p.Name, p.Repo, true)
 		}),
-		orgdomain.TypeActionsVariableRepositoryRemoved: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryRemoved) error {
+		orgdomain.TypeActionsVariableRepositoryRemoved: projection.Checked(func(db projection.DB, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryRemoved) error {
+			return checkActionsSelect(db, ev, ActionsVariables, p.Org, p.Name, p.Repo, false)
+		}, func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryRemoved) error {
 			return selectForActionsValue(ctx, tx, ev, ActionsVariables, p.Org, p.Name, p.Repo, false)
 		}),
-		orgdomain.TypeActionsSecretSet: projection.Unchecked(applyActionsSecretSet),
-		orgdomain.TypeActionsSecretDeleted: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsSecretDeleted) error {
+		orgdomain.TypeActionsSecretSet: projection.Checked(checkActionsSecretSet, applyActionsSecretSet),
+		orgdomain.TypeActionsSecretDeleted: projection.Checked(func(db projection.DB, ev eventlog.Event, p orgdomain.ActionsSecretDeleted) error {
+			_, _, err := actionsValueAt(db, ev, ActionsSecrets, actionsOf{p.Repo, p.Org}, p.Name)
+			return err
+		}, func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsSecretDeleted) error {
 			return deleteActionsValue(ctx, tx, ActionsSecrets, actionsOf{p.Repo, p.Org}, p.Name)
 		}),
-		orgdomain.TypeActionsSecretRepositoriesSet: projection.Unchecked(applyActionsSecretRepositoriesSet),
-		orgdomain.TypeActionsSecretRepositoryAdded: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryAdded) error {
+		orgdomain.TypeActionsSecretRepositoriesSet: projection.Checked(checkActionsSecretRepositoriesSet, applyActionsSecretRepositoriesSet),
+		orgdomain.TypeActionsSecretRepositoryAdded: projection.Checked(func(db projection.DB, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryAdded) error {
+			return checkActionsSelect(db, ev, ActionsSecrets, p.Org, p.Name, p.Repo, true)
+		}, func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryAdded) error {
 			return selectForActionsValue(ctx, tx, ev, ActionsSecrets, p.Org, p.Name, p.Repo, true)
 		}),
-		orgdomain.TypeActionsSecretRepositoryRemoved: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryRemoved) error {
+		orgdomain.TypeActionsSecretRepositoryRemoved: projection.Checked(func(db projection.DB, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryRemoved) error {
+			return checkActionsSelect(db, ev, ActionsSecrets, p.Org, p.Name, p.Repo, false)
+		}, func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryRemoved) error {
 			return selectForActionsValue(ctx, tx, ev, ActionsSecrets, p.Org, p.Name, p.Repo, false)
 		}),
 	}
@@ -117,6 +131,224 @@ func (of actionsOf) where(kind ActionsKind, name string) (string, []any) {
 	return `kind = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?) AND name = ?`, []any{string(kind), key(of.repo), orgdomain.ActionsName(name)}
 }
 
+// actionsOwner is whose variables or secrets a write is about, by somebody who may write them.
+type actionsOwner struct {
+	actionsOf
+
+	kind ActionsKind
+	name string    // the repository's or the organisation's
+	in   OrgAccess // of an organisation's
+	id   int64     // of a repository's
+	most int       // how many it may have
+}
+
+// actionsWriter refuses who may not write whoever's variables or secrets: a repository's take
+// write access, or being a collaborator of a person's (documented: "To create secrets or
+// variables on GitHub for an organization repository, you must have write access. For a personal
+// account repository, you must be a repository collaborator"), an organisation's an owner
+// ("Organization owners can create secrets or variables at the organization level"), and an App
+// the permission of its kind at write (documented: "Permissions required for GitHub Apps"). An
+// archived repository's are read-only (believed, as its other settings).
+func actionsWriter(db projection.DB, ev eventlog.Event, kind ActionsKind, of actionsOf) (actionsOwner, error) {
+	o := actionsOwner{actionsOf: of, kind: kind}
+	if (of.repo == "") == (of.org == "") {
+		return o, fmt.Errorf("%w: a %s is a repository's or an organisation's, not both or neither", eventlog.ErrInvalid, kind)
+	}
+	permission, ofRepo, ofOrg := "actions_variables", orgdomain.MaxRepoActionsVariables, orgdomain.MaxOrgActionsVariables
+	if kind == ActionsSecrets {
+		permission, ofRepo, ofOrg = "secrets", orgdomain.MaxRepoActionsSecrets, orgdomain.MaxOrgActionsSecrets
+	}
+	var err error
+	if of.org != "" {
+		o.in, err = orgSetting(db, ev, of.org, "organization_"+permission)
+		o.name, o.most = o.in.Login, ofOrg
+		return o, err
+	}
+	a, err := InRepo(db, ev, of.repo)
+	o.name, o.id, o.most = a.FullName, a.ID, ofRepo
+	switch {
+	case err != nil:
+		return o, err
+	case a.By.Bot:
+		err = a.holds(db, permission)
+	case !a.Role.AtLeast(orgdomain.Write):
+		err = fmt.Errorf("%w: %q can't write to %s", eventlog.ErrNotAllowed, ev.Actor, a.FullName)
+	}
+	if err != nil {
+		return o, err
+	}
+	return o, a.RequireLive()
+}
+
+// actionsValue is a variable or a secret as a write finds it.
+type actionsValue struct {
+	id         int64
+	visibility string // "" for a repository's
+}
+
+// value is one of the owner's by name, if it is there.
+func (o actionsOwner) value(db projection.DB, name string) (v actionsValue, ok bool) {
+	cond, args := o.where(o.kind, name)
+	ok = db.Get(`SELECT id, COALESCE(visibility, '') FROM actions_values WHERE `+cond, args, &v.id, &v.visibility)
+	return v, ok
+}
+
+// actionsValueAt is actionsWriter for one that is there.
+func actionsValueAt(db projection.DB, ev eventlog.Event, kind ActionsKind, of actionsOf, name string) (actionsOwner, actionsValue, error) {
+	o, err := actionsWriter(db, ev, kind, of)
+	if err != nil {
+		return o, actionsValue{}, err
+	}
+	v, ok := o.value(db, name)
+	if !ok {
+		return o, v, fmt.Errorf("%w: %s %q of %s", eventlog.ErrReference, kind, name, o.name)
+	}
+	return o, v, nil
+}
+
+// checkNew refuses a name that is no variable's or secret's, or is taken, and one more than
+// GitHub keeps.
+func (o actionsOwner) checkNew(db projection.DB, name string) error {
+	if err := orgdomain.CheckActionsName(name); err != nil {
+		return err
+	}
+	if _, taken := o.value(db, name); taken {
+		return fmt.Errorf("%w: %s %q of %s", eventlog.ErrExists, o.kind, orgdomain.ActionsName(name), o.name)
+	}
+	var have int
+	db.Get(`SELECT count(*) FROM actions_values WHERE kind = ? AND COALESCE(repo_id, 0) = ? AND COALESCE(org_id, 0) = ?`, []any{string(o.kind), o.id, o.in.ID}, &have)
+	if have >= o.most {
+		return fmt.Errorf("%w: %w: %s has %d %ss", eventlog.ErrInvalid, orgdomain.ErrActionsLimit, o.name, have, o.kind)
+	}
+	return nil
+}
+
+// checkVisibility refuses who is to read an organisation's (orgdomain.CheckActionsVisibility)
+// and any that is said of a repository's.
+func (o actionsOwner) checkVisibility(db projection.DB, visibility string, selected []string) error {
+	if o.org == "" {
+		if visibility != "" || selected != nil {
+			return fmt.Errorf("%w: a repository's has no visibility", eventlog.ErrInvalid)
+		}
+		return nil
+	}
+	if err := orgdomain.CheckActionsVisibility(visibility, selected); err != nil {
+		return err
+	}
+	_, err := orgRepos(db, o.in, selected)
+	return err
+}
+
+type namedRepo struct {
+	id       int64
+	fullName string
+}
+
+// orgRepos are the repositories of an organisation that a write names, by "owner/name".
+func orgRepos(db projection.DB, o OrgAccess, names []string) ([]namedRepo, error) {
+	out := make([]namedRepo, len(names))
+	for i, name := range names {
+		var owner int64
+		if !db.Get(`SELECT r.id, a.login || '/' || r.name, r.owner_id FROM repos r JOIN actors a ON a.id = r.owner_id WHERE r.full_name_key = ?`,
+			[]any{key(name)}, &out[i].id, &out[i].fullName, &owner) {
+			return nil, fmt.Errorf("%w: repository %q", eventlog.ErrReference, name)
+		}
+		if owner != o.ID {
+			return nil, fmt.Errorf("%w: %w: %s is not a repository of %s", eventlog.ErrReference, orgdomain.ErrActionsSelection, out[i].fullName, o.Login)
+		}
+	}
+	return out, nil
+}
+
+func checkActionsVariableCreated(db projection.DB, ev eventlog.Event, p orgdomain.ActionsVariableCreated) error {
+	o, err := actionsWriter(db, ev, ActionsVariables, actionsOf{p.Repo, p.Org})
+	if err != nil {
+		return err
+	}
+	if err := o.checkNew(db, p.Name); err != nil {
+		return err
+	}
+	if err := orgdomain.CheckVariableValue(p.Value); err != nil {
+		return err
+	}
+	return o.checkVisibility(db, p.Visibility, p.SelectedRepositories)
+}
+
+func checkActionsVariableUpdated(db projection.DB, ev eventlog.Event, p orgdomain.ActionsVariableUpdated) error {
+	o, v, err := actionsValueAt(db, ev, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name)
+	if err != nil {
+		return err
+	}
+	if p.NewName == nil && p.Value == nil && p.Visibility == nil && p.SelectedRepositories == nil {
+		return fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
+	}
+	if p.NewName != nil && orgdomain.ActionsName(*p.NewName) != orgdomain.ActionsName(p.Name) {
+		if err := o.checkNew(db, *p.NewName); err != nil {
+			return err
+		}
+	}
+	if p.Value != nil {
+		if err := orgdomain.CheckVariableValue(*p.Value); err != nil {
+			return err
+		}
+	}
+	if p.Visibility != nil {
+		v.visibility = *p.Visibility
+	}
+	return o.checkVisibility(db, v.visibility, p.SelectedRepositories)
+}
+
+func checkActionsSecretSet(db projection.DB, ev eventlog.Event, p orgdomain.ActionsSecretSet) error {
+	o, err := actionsWriter(db, ev, ActionsSecrets, actionsOf{p.Repo, p.Org})
+	if err != nil {
+		return err
+	}
+	if _, there := o.value(db, p.Name); !there {
+		if err := o.checkNew(db, p.Name); err != nil {
+			return err
+		}
+	}
+	if err := p.CheckValue(); err != nil {
+		return err
+	}
+	return o.checkVisibility(db, p.Visibility, p.SelectedRepositories)
+}
+
+// checkActionsSelection refuses repositories for an organisation's variable or secret whose
+// visibility isn't "selected".
+func checkActionsSelection(db projection.DB, ev eventlog.Event, kind ActionsKind, org, name string, repos []string) (actionsValue, []namedRepo, error) {
+	o, v, err := actionsValueAt(db, ev, kind, actionsOf{org: org}, name)
+	if err != nil {
+		return v, nil, err
+	}
+	if v.visibility != orgdomain.ActionsVisibilitySelected {
+		return v, nil, fmt.Errorf("%w: %w: %s %q of %s", eventlog.ErrInvalid, orgdomain.ErrActionsNotSelected, kind, name, o.name)
+	}
+	named, err := orgRepos(db, o.in, repos)
+	return v, named, err
+}
+
+func checkActionsSecretRepositoriesSet(db projection.DB, ev eventlog.Event, p orgdomain.ActionsSecretRepositoriesSet) error {
+	_, _, err := checkActionsSelection(db, ev, ActionsSecrets, p.Org, p.Name, p.Repositories)
+	return err
+}
+
+// checkActionsSelect refuses selecting a repository that is selected, and the reverse: an API
+// answers those without an event.
+func checkActionsSelect(db projection.DB, ev eventlog.Event, kind ActionsKind, org, name, repo string, add bool) error {
+	v, named, err := checkActionsSelection(db, ev, kind, org, name, []string{repo})
+	if err != nil {
+		return err
+	}
+	switch selected := db.Has(`SELECT 1 FROM actions_value_repos WHERE value_id = ? AND repo_id = ?`, v.id, named[0].id); {
+	case add && selected:
+		return fmt.Errorf("%w: %s is selected for %s %q", eventlog.ErrExists, named[0].fullName, kind, name)
+	case !add && !selected:
+		return fmt.Errorf("%w: %s is not selected for %s %q", eventlog.ErrReference, named[0].fullName, kind, name)
+	}
+	return nil
+}
+
 func insertActionsValue(ctx context.Context, tx projection.Tx, ev eventlog.Event, kind ActionsKind, of actionsOf, name, value string, sealed bool, visibility string, selected []string) error {
 	if err := exec(ctx, tx, `INSERT INTO actions_values (id, kind, repo_id, org_id, name, value, sealed, visibility, created_at, updated_at)
 		VALUES (?1, ?2, (SELECT id FROM repos WHERE full_name_key = ?3 AND ?3 <> ''), (SELECT id FROM actors WHERE login_key = ?4 AND kind = 'Organization' AND ?4 <> ''), ?5, ?6, ?7, ?8, ?9, ?9)`,
@@ -133,7 +365,7 @@ func selectActionsRepos(ctx context.Context, tx projection.Tx, id int64, selecte
 		return err
 	}
 	for _, name := range selected {
-		if err := execOne(ctx, tx, `INSERT INTO actions_value_repos (value_id, repo_id) SELECT ?, id FROM repos WHERE full_name_key = ?`, id, key(name)); err != nil {
+		if err := exec(ctx, tx, `INSERT INTO actions_value_repos (value_id, repo_id) SELECT ?, id FROM repos WHERE full_name_key = ? ON CONFLICT DO NOTHING`, id, key(name)); err != nil {
 			return err
 		}
 	}
@@ -333,8 +565,10 @@ func (r *Reader) ActionsSelectedRepos(ctx context.Context, valueID int64) ([]int
 }
 
 // OrgActionsValuesFor are an organisation's that a repository of its may read, by name:
-// by their visibility, and none for a private repository of an organisation on the Free
-// plan (orgdomain's actionsFor has the rule and its sources). A person's repository has
+// by their visibility (documented: all, "private" for "only private repositories", or the
+// selected ones), and none for a private repository of an organisation on the Free plan
+// (documented: "Organization-level secrets and variables are not accessible by private
+// repositories for GitHub Free"). A person's repository has
 // none.
 func (r *Reader) OrgActionsValuesFor(ctx context.Context, kind ActionsKind, repoID int64) ([]ActionsEntry, error) {
 	return r.actionsEntries(ctx, heldActionsValues, string(kind), repoID, orgdomain.PlanFree)
@@ -348,7 +582,8 @@ const heldActionsValues = `SELECT ` + actionsColumns + ` FROM repos r JOIN orgs 
 		ORDER BY av.name`
 
 // ActionsFor is what a repository's workflows have: its organisation's that it may read,
-// under its own, by name. For ActionsVariables it is the `vars` context, and for
+// under its own (documented: "the variable at the lowest level takes precedence", and the same
+// of secrets), by name. For ActionsVariables it is the `vars` context, and for
 // ActionsSecrets `secrets`, without GITHUB_TOKEN.
 func (r *Reader) ActionsFor(ctx context.Context, kind ActionsKind, repoID int64) ([]ActionsEntry, error) {
 	db, err := r.p.Read(ctx)

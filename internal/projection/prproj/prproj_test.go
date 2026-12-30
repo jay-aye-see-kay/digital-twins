@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -60,7 +59,7 @@ func TestEveryPullRequestEventTypeIsHandled(t *testing.T) {
 	t.Parallel()
 
 	handled := prproj.HandledTypes()
-	for _, p := range prdomain.New(orgdomain.New()).Payloads() {
+	for _, p := range prdomain.Payloads() {
 		if !handled[p.EventType()] {
 			t.Errorf("no feature handles %s", p.EventType())
 		}
@@ -78,7 +77,7 @@ func TestEveryEventTypeHasABumpRule(t *testing.T) {
 	t.Parallel()
 
 	rules := prproj.BumpRules()
-	for _, p := range prdomain.New(orgdomain.New()).Payloads() {
+	for _, p := range prdomain.Payloads() {
 		r, ok := rules[p.EventType()]
 		switch {
 		case !ok:
@@ -106,7 +105,7 @@ func TestStoryCoversEveryEventType(t *testing.T) {
 	for _, ev := range events {
 		seen[ev.Type()] = true
 	}
-	for _, p := range prdomain.New(orgdomain.New()).Payloads() {
+	for _, p := range prdomain.Payloads() {
 		if !seen[p.EventType()] {
 			t.Errorf("no event of type %s in the story", p.EventType())
 		}

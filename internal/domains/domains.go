@@ -19,9 +19,6 @@ import (
 )
 
 // Modules are the twin's, each after those whose tables it reads.
-//
-// A type of write whose check isn't on the one state yet is a projection.Unchecked where its
-// module declares it (tasks/ready/398 to 406).
 func Modules() []projection.Module {
 	return []projection.Module{
 		orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), hookproj.New(), pkgproj.New(),

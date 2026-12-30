@@ -15,7 +15,7 @@ func userFeature() feature {
 		Name:   "user profiles",
 		Tables: userTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			orgdomain.TypeUserEmailSet: projection.Unchecked(applyUserEmailSet),
+			orgdomain.TypeUserEmailSet: projection.Checked(checkUserEmailSet, applyUserEmailSet),
 		},
 		Bumps: userBumpRules(),
 	}

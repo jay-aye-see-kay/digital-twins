@@ -18,17 +18,17 @@ func repoFeature() feature {
 		Name:   "repositories",
 		Tables: repoTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			orgdomain.TypeRepoCreated:                   projection.Unchecked(applyRepoCreated),
-			orgdomain.TypeRepoForked:                    projection.Unchecked(applyRepoForked),
-			orgdomain.TypeRepoGenerated:                 projection.Unchecked(applyRepoGenerated),
-			orgdomain.TypeRepoDeleted:                   projection.Unchecked(applyRepoDeleted),
-			orgdomain.TypeRepoSettingsChanged:           projection.Unchecked(applyRepoSettingsChanged),
-			orgdomain.TypeRepoVisibilityChanged:         projection.Unchecked(applyRepoVisibilityChanged),
-			orgdomain.TypeRepoArchived:                  projection.Unchecked(applyRepoArchived),
-			orgdomain.TypeRepoUnarchived:                projection.Unchecked(applyRepoUnarchived),
-			orgdomain.TypeCollaboratorAdded:             projection.Unchecked(applyCollaboratorAdded),
-			orgdomain.TypeCollaboratorPermissionChanged: projection.Unchecked(applyCollaboratorPermissionChanged),
-			orgdomain.TypeCollaboratorRemoved:           projection.Unchecked(applyCollaboratorRemoved),
+			orgdomain.TypeRepoCreated:                   projection.Checked(checkRepoCreated, applyRepoCreated),
+			orgdomain.TypeRepoForked:                    projection.Checked(checkRepoForked, applyRepoForked),
+			orgdomain.TypeRepoGenerated:                 projection.Checked(checkRepoGenerated, applyRepoGenerated),
+			orgdomain.TypeRepoDeleted:                   projection.Checked(checkRepoDeleted, applyRepoDeleted),
+			orgdomain.TypeRepoSettingsChanged:           projection.Checked(checkRepoSettingsChanged, applyRepoSettingsChanged),
+			orgdomain.TypeRepoVisibilityChanged:         projection.Checked(checkRepoVisibilityChanged, applyRepoVisibilityChanged),
+			orgdomain.TypeRepoArchived:                  projection.Checked(checkRepoArchived, applyRepoArchived),
+			orgdomain.TypeRepoUnarchived:                projection.Checked(checkRepoUnarchived, applyRepoUnarchived),
+			orgdomain.TypeCollaboratorAdded:             projection.Checked(checkCollaboratorAdded, applyCollaboratorAdded),
+			orgdomain.TypeCollaboratorPermissionChanged: projection.Checked(checkCollaboratorPermissionChanged, applyCollaboratorPermissionChanged),
+			orgdomain.TypeCollaboratorRemoved:           projection.Checked(checkCollaboratorRemoved, applyCollaboratorRemoved),
 		},
 		Bumps: repoBumpRules(),
 	}
@@ -65,10 +65,9 @@ const (
 // repo_setup_delay after created_at (set_up_at), and its updated_at and
 // pushed_at are that moment, with no push for an empty one (captured:
 // docs/domain.md "Repository"), once a read's clock reaches it; created_at
-// until then (repoUpdatedAt). Its default branch is
-// orgdomain.Domain.NewRepoBranch's rule in SQL: the one the event names, else its organisation's
-// default_repository_branch, else orgdomain.DefaultBranchName. Its settings
-// start as orgdomain.DefaultRepoSettings with the event's asked-for changes
+// until then (repoUpdatedAt). Its default branch is the one the event names,
+// else its organisation's default_repository_branch (believed: "main" by
+// default), else orgdomain.DefaultBranchName. Its settings start as orgdomain.DefaultRepoSettings with the event's asked-for changes
 // (card 073), and it is the root of its own fork network.
 //
 // The features start as asked, GitHub's defaults where nothing was, except

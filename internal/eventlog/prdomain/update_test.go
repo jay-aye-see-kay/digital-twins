@@ -175,7 +175,7 @@ func TestBranchEventsAskTheRule(t *testing.T) {
 				}
 				try = replayed(t, w)
 			}
-			_, err := try.Append(eventlog.Draft{Actor: actor, At: w.Now(), Payload: c.p})
+			_, err := try.Tell(eventlog.Draft{Actor: actor, At: w.Now(), Payload: c.p})
 			switch {
 			case want == "" && err != nil:
 				t.Errorf("%s by %s: %v", c.name, actor, err)
@@ -200,7 +200,7 @@ func TestCheckedCommitGoesToTheBranch(t *testing.T) {
 	try := func(want string) {
 		t.Helper()
 		l := replayed(t, w)
-		_, err := l.Append(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: move})
+		_, err := l.Tell(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: move})
 		if want == "" && err != nil || want != "" && (!errors.Is(err, prdomain.ErrBranchProtected) || prdomain.ProtectionWords(err) != want) {
 			t.Fatalf("%v, want %q", err, want)
 		}
@@ -230,12 +230,12 @@ func TestPushingAPullRequestToItsBase(t *testing.T) {
 		prdomain.CommitsPushed{Repo: ship, Branch: "main", SHA: head},
 		prdomain.BranchesMerged{Repo: ship, Base: "main", Head: "feature"},
 	} {
-		_, err := l.Append(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: p})
+		_, err := l.Tell(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: p})
 		if want := "branch protection: an update that brings in the head of open pull request #1"; !errors.Is(err, prdomain.ErrProtectionUnmodelled) || prdomain.ProtectionCase(err) != want {
 			t.Errorf("%s: %v", p.EventType(), err)
 		}
 	}
-	if _, err := l.Append(eventlog.Draft{Actor: "alice", At: w.Now(), Payload: prdomain.RefUpdated{Repo: ship, Ref: gitmodel.HeadsPrefix + "main", SHA: head}}); err != nil {
+	if _, err := l.Tell(eventlog.Draft{Actor: "alice", At: w.Now(), Payload: prdomain.RefUpdated{Repo: ship, Ref: gitmodel.HeadsPrefix + "main", SHA: head}}); err != nil {
 		t.Errorf("an admin: %v", err)
 	}
 }

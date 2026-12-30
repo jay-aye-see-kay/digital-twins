@@ -86,7 +86,7 @@ func TestArtifactsTold(t *testing.T) { //nolint:funlen // one table
 		job, _ := a.domain.WorkflowJob(a.suite, "build")
 		for i, p := range c.reports {
 			p.Repo, p.Run = "acme/api", job
-			_, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: p})
+			_, err := a.Tell(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: p})
 			if i < len(c.reports)-1 {
 				wantErr(t, name+", before", err, nil)
 				continue
@@ -106,13 +106,13 @@ func TestArtifactNames(t *testing.T) {
 	a := playRun(t, plan("build", "lint"))
 	report := func(job string, all ...prdomain.JobArtifact) error {
 		id, _ := a.domain.WorkflowJob(a.suite, job)
-		_, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{
+		_, err := a.Tell(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{
 			Repo: "acme/api", Run: id, Conclusion: prdomain.ConclusionFailure, Artifacts: all, Runner: &prdomain.JobRunner{ID: 1, Name: "r", GroupName: "g"},
 		}})
 		return err //nolint:wrapcheck // a test's
 	}
 	deleted := func(actor string, id int64) error {
-		_, err := a.Append(eventlog.Draft{Actor: actor, Payload: prdomain.WorkflowArtifactDeleted{Repo: "acme/api", Artifact: id}})
+		_, err := a.Tell(eventlog.Draft{Actor: actor, Payload: prdomain.WorkflowArtifactDeleted{Repo: "acme/api", Artifact: id}})
 		return err //nolint:wrapcheck // a test's
 	}
 	newest := func(name string) int64 {

@@ -117,7 +117,7 @@ func TestHeldRunsByTheClock(t *testing.T) {
 		"of nothing":       {eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.WorkflowRunsDue{Of: 1}}, eventlog.ErrReference},
 		"by somebody else": {eventlog.Draft{Actor: "alice", Payload: due}, eventlog.ErrNotAllowed},
 	} {
-		if _, err := log.Append(c.draft); !errors.Is(err, c.want) {
+		if _, err := log.Tell(c.draft); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}

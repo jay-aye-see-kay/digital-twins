@@ -149,7 +149,7 @@ A repository's own policy holds over its organisation's (P, "Modifying this sett
 
 ## What a job has
 
-For whoever [hands a job to a runner](actions.md#handing-a-job-to-a-runner), the domain says what a repository's workflows have, its organisation's under its own, by name: `orgdomain.Domain.ActionsVariables` and `ActionsSecrets`, and the projection the same (`orgproj.Reader.ActionsFor`), held together by a test after every event of a story.
+For whoever [hands a job to a runner](actions.md#handing-a-job-to-a-runner), `orgproj.ActionsFor` says what a repository's workflows have, its organisation's under its own, by name.
 
 | Rule | How sure |
 | --- | --- |

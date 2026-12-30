@@ -20,21 +20,36 @@ import (
 // App's bot, through an installation that gives it checks at write on the repository. A person
 // is refused before anything else, so that the answer says nothing of the repository.
 func checksAccess(db projection.DB, ev eventlog.Event, repo string) (orgproj.RepoAccess, error) {
-	if prdomain.ByActions(ev) {
-		return actionsAccess(db, ev, repo)
-	}
 	by, err := orgproj.WriterOf(db, ev)
+	if err == nil && !by.Bot {
+		err = fmt.Errorf("%w: %q is not an App", prdomain.ErrCheckNeedsApp, ev.Actor)
+	}
 	if err != nil {
 		return orgproj.RepoAccess{}, err
 	}
-	if !by.Bot {
-		return orgproj.RepoAccess{}, fmt.Errorf("%w: %q is not an App", prdomain.ErrCheckNeedsApp, ev.Actor)
+	return checksWriter(db, ev, repo)
+}
+
+// checksWriter is checksAccess for what a person with write may do too.
+func checksWriter(db projection.DB, ev eventlog.Event, repo string) (orgproj.RepoAccess, error) {
+	if prdomain.ByActions(ev) {
+		return actionsAccess(db, ev, repo)
 	}
-	a, err := repoAccess(db, ev, repo, orgdomain.Read)
-	if err == nil && orgdomain.LevelRank(a.Grant(db, "checks")) < orgdomain.LevelRank("write") {
-		err = fmt.Errorf("%w: %q on %s", prdomain.ErrCheckPermission, ev.Actor, repo)
+	return grantAccess(db, ev, repo, "checks", fmt.Errorf("%w: %q on %s", prdomain.ErrCheckPermission, ev.Actor, repo))
+}
+
+// hasCommit refuses a commit that the repository hasn't got.
+func hasCommit(db projection.DB, a orgproj.RepoAccess, sha, named string) error {
+	if !db.Has(`SELECT 1 FROM git_commits WHERE repo_id = ? AND sha = ?`, a.ID, sha) {
+		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, sha, named)
 	}
-	return a, err
+	return nil
+}
+
+// appSuite is an App's one suite for a commit, 0 for none.
+func appSuite(db projection.DB, repo, app int64, sha string) (id int64) {
+	db.Get(`SELECT id FROM check_suites WHERE repo_id = ? AND head_sha = ? AND app_id = ? ORDER BY id DESC LIMIT 1`, []any{repo, sha, app}, &id)
+	return id
 }
 
 func checkCheckRunCreated(db projection.DB, ev eventlog.Event, p prdomain.CheckRunCreated) error {
@@ -45,8 +60,8 @@ func checkCheckRunCreated(db projection.DB, ev eventlog.Event, p prdomain.CheckR
 	if err := p.Valid(prdomain.ByActions(ev)); err != nil {
 		return err
 	}
-	if !db.Has(`SELECT 1 FROM git_commits WHERE repo_id = ? AND sha = ?`, a.ID, p.HeadSHA) {
-		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, p.HeadSHA, p.Repo)
+	if err := hasCommit(db, a, p.HeadSHA, p.Repo); err != nil {
+		return err
 	}
 	if prdomain.ByActions(ev) {
 		return checkJobMade(db, ev, a.FullName, p)
@@ -56,7 +71,7 @@ func checkCheckRunCreated(db projection.DB, ev eventlog.Event, p prdomain.CheckR
 	}
 	var suite int64
 	if ev.Job == 0 {
-		db.Get(`SELECT id FROM check_suites WHERE repo_id = ? AND head_sha = ? AND app_id = ? ORDER BY id DESC LIMIT 1`, []any{a.ID, p.HeadSHA, a.By.ID}, &suite)
+		suite = appSuite(db, a.ID, a.By.ID, p.HeadSHA)
 	} else if !db.Get(`SELECT s.id FROM check_runs c JOIN check_suites s ON s.id = c.suite_id WHERE c.id = ? AND s.head_sha = ?`, []any{ev.Job, p.HeadSHA}, &suite) {
 		return prdomain.Unmodelled("a check run by a job's token on another commit than its run's, %s: which suite GitHub puts it in isn't known (A53)", p.HeadSHA)
 	}
@@ -168,18 +183,7 @@ func checkJobTokenIssued(db projection.DB, ev eventlog.Event, p prdomain.JobToke
 // actionsWriter is who may change a repository's runs and workflows: who can write to
 // it, and an App with actions at write (documented), and not where it is archived.
 func actionsWriter(db projection.DB, ev eventlog.Event, repo string) (orgproj.RepoAccess, error) {
-	by, err := orgproj.WriterOf(db, ev)
-	if err != nil {
-		return orgproj.RepoAccess{}, err
-	}
-	if !by.Bot {
-		return repoAccess(db, ev, repo, orgdomain.Write)
-	}
-	a, err := repoAccess(db, ev, repo, orgdomain.Read)
-	if err == nil && orgdomain.LevelRank(a.Grant(db, "actions")) < orgdomain.LevelRank("write") {
-		err = fmt.Errorf("%w: %q needs actions at write on %s", eventlog.ErrNotAllowed, ev.Actor, repo)
-	}
-	return a, err
+	return grantAccess(db, ev, repo, "actions", fmt.Errorf("%w: %q needs actions at write on %s", eventlog.ErrNotAllowed, ev.Actor, repo))
 }
 
 // workflowRun is a run of the repository as it is, by its ID, or a refusal.

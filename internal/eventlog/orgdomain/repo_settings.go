@@ -75,8 +75,7 @@ type RepoSettingsChange struct {
 	AllowRebaseMerge          *bool                      `json:"allow_rebase_merge,omitempty"`
 }
 
-// Change applies the set fields to s: the domain's index and the projection
-// both apply them through here.
+// Change applies the set fields to s.
 func (c RepoSettingsChange) Change(s *RepoSettings) {
 	setTo(&s.AllowForking, c.AllowForking)
 	setTo(&s.WebCommitSignoffRequired, c.WebCommitSignoffRequired)
@@ -125,12 +124,12 @@ func (s RepoSettings) UseSquashPRTitleAsDefault() bool {
 	return s.SquashMergeCommitTitle == CommitPRTitle
 }
 
-// valid checks the settings as GitHub's repository settings page offers
+// Valid checks the settings as GitHub's repository settings page offers
 // them (believed: its choices, and GitHub's description of PATCH
 // /repos/{owner}/{repo}). A merge commit's MERGE_MESSAGE title goes only with
 // the PR_TITLE message (GitHub's "default message"), and a squash's
 // COMMIT_OR_PR_TITLE only with COMMIT_MESSAGES.
-func (s RepoSettings) valid() error {
+func (s RepoSettings) Valid() error {
 	if !s.AllowMergeCommit && !s.AllowSquashMerge && !s.AllowRebaseMerge {
 		return fmt.Errorf("%w: %w", eventlog.ErrInvalid, ErrNoMergeMethod)
 	}

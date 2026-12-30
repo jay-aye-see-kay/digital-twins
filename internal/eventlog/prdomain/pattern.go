@@ -15,7 +15,7 @@ import (
 // EffectivePattern is the index of the pattern whose rule a branch gets, or
 // -1 for none: the branch's exact name, else the first pattern that matches
 // it. patterns are a repository's rules', in the order the rules were made.
-// It is the one precedence rule, which the domain and the projection share.
+// It is the one precedence rule.
 func EffectivePattern(patterns []string, branch string) int {
 	wildcard := -1
 	for i, p := range patterns {

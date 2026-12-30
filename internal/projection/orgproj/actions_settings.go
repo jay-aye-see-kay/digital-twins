@@ -30,11 +30,38 @@ func actionsSettingsFeature() feature {
 			fork_approval TEXT
 		) STRICT`,
 		},
-		Writes: map[eventlog.Type]projection.Write{orgdomain.TypeActionsSettingsChanged: projection.Unchecked(applyActionsSettingsChanged)},
+		Writes: map[eventlog.Type]projection.Write{orgdomain.TypeActionsSettingsChanged: projection.Checked(checkActionsSettingsChanged, applyActionsSettingsChanged)},
 		Bumps: map[eventlog.Type]rule{
 			orgdomain.TypeActionsSettingsChanged: none("a setting of Actions', which no read of the repository or the organisation shows (believed)"),
 		},
 	}
+}
+
+// orgAdministration is the permission at which an App may change how an organisation uses
+// Actions (documented: "Permissions required for GitHub Apps").
+const orgAdministration = "organization_administration"
+
+func checkActionsSettingsChanged(db projection.DB, ev eventlog.Event, p orgdomain.ActionsSettingsChanged) error {
+	if err := p.Valid(); err != nil {
+		return err
+	}
+	if p.Org != "" {
+		if _, err := orgSetting(db, ev, p.Org, orgAdministration); err != nil {
+			return err
+		}
+		return p.CheckDays(p.Org, 0, orgdomain.MaxPrivateRetention)
+	}
+	a, err := adminOf(db, ev, p.Repo)
+	if err != nil {
+		return err
+	}
+	most := orgdomain.MaxPublicRetention
+	if a.Private {
+		most = orgdomain.MaxPrivateRetention
+	}
+	var held int
+	db.Get(`SELECT COALESCE(retention_days, 0) FROM org_actions_settings WHERE org_id = ?`, []any{a.OwnerID}, &held)
+	return p.CheckDays(a.FullName, held, most)
 }
 
 func applyActionsSettingsChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsSettingsChanged) error {

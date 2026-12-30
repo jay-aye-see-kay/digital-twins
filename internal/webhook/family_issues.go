@@ -113,7 +113,7 @@ func issues() Family { //nolint:funlen // a row an event
 		prdomain.TypePRMerged:         after(issuesMerged),
 		prdomain.TypeMergeGroupMerged: after(issuesMerged),
 	}
-	for _, p := range new(prdomain.Domain).Payloads() {
+	for _, p := range prdomain.Payloads() {
 		if _, moves := p.(prdomain.BranchMove); moves {
 			causes[p.EventType()] = after(issuesMerged)
 		}

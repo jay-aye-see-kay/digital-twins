@@ -11,9 +11,9 @@ import (
 // Concurrency of workflow runs and jobs (card 332, docs/actions.md#concurrency). A run, or a
 // job, comes into its repository's group of a name as an event makes it, or lets it: the
 // first there holds the group, and the others are pending until they are first. Who that is
-// and who has to go is Arrive's to say, which the domain and the projection both ask. What
+// and who has to go is Arrive's to say. What
 // comes of it is the twin's, each an event of its own: a run is asked to stop, a job is
-// cancelled, and one whose turn has come is queued (checkState.runChanged).
+// cancelled, and one whose turn has come is queued.
 
 // MaxPendingInGroup is how many can wait in a group whose newest says `queue: max` ("Up to
 // 100 jobs or workflow runs can be pending in the concurrency group").

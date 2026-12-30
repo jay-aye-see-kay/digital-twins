@@ -2,7 +2,6 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,8 +18,8 @@ import (
 // Card 140: check runs, and the suites their first run makes. A run's row
 // holds its state as its events left it (the effective status, the times
 // filled in when not given); whether it reads stale is decided at read time
-// (read_check.go), from stale_at and the read clock. Images and requested
-// actions stay in the events: no API reads them back.
+// (read_check.go), from stale_at and the read clock. Images are not kept: no
+// API reads them back.
 
 func checkTables() []string { //nolint:funlen // tables
 	return []string{
@@ -96,6 +95,9 @@ func checkTables() []string { //nolint:funlen // tables
 		output_summary TEXT,
 		output_text TEXT,
 		annotations_count INTEGER NOT NULL DEFAULT 0,
+		-- the buttons that its App gives it once it is completed ([]prdomain.CheckAction), as
+		-- JSON, which no API reads back
+		actions TEXT NOT NULL DEFAULT '[]',
 		created_at TEXT NOT NULL,
 		-- created_at plus prdomain.CheckRunStaleAfter: from then an
 		-- incomplete run reads completed and stale. NULL for a GitHub Actions
@@ -197,10 +199,23 @@ func applyCheckRunCreated(ctx context.Context, tx projection.Tx, ev eventlog.Eve
 		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev), stale, ev.Job, queued, ended); err != nil {
 		return err
 	}
-	if err := annotate(ctx, tx, ev.Seq, ev.Seq, p.Output); err != nil || p.Job == 0 {
+	if err := errors.Join(annotate(ctx, tx, ev.Seq, ev.Seq, p.Output), setActions(tx, ev.Seq, p.Actions)); err != nil || p.Job == 0 {
 		return err
 	}
 	return jobInGroup(ctx, tx, ev, suite, ev.Seq, p.Concurrency)
+}
+
+// setActions gives a check run its buttons, in place of any that it had, if a write has some.
+func setActions(tx projection.Tx, run int64, actions []prdomain.CheckAction) error {
+	if len(actions) == 0 {
+		return nil
+	}
+	text, err := json.Marshal(actions)
+	if err != nil {
+		return fmt.Errorf("%w: the actions of check run %d: %w", projection.ErrFault, run, err)
+	}
+	tx.Exec(`UPDATE check_runs SET actions = ? WHERE id = ?`, string(text), run)
+	return nil
 }
 
 // suiteOfNew is the suite a new run is in: the one that a GitHub Actions job names, its
@@ -221,16 +236,10 @@ func suiteOfNew(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo, 
 // suiteFor is the App's suite for the commit, made now, with the event's
 // child ID, if there is none (believed: one per App per head SHA).
 func suiteFor(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo, app int64, sha string) (int64, error) {
-	var id int64
-	err := tx.QueryRowContext(ctx, `SELECT id FROM check_suites WHERE repo_id = ? AND head_sha = ? AND app_id = ? ORDER BY id DESC LIMIT 1`,
-		repo, sha, app).Scan(&id)
-	switch {
-	case err == nil:
+	if id := appSuite(tx.DB, repo, app, sha); id != 0 {
 		return id, execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(ev), id)
-	case !errors.Is(err, sql.ErrNoRows):
-		return 0, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
-	id = ids.Child(ev.Seq, 1)
+	id := ids.Child(ev.Seq, 1)
 	return id, insertSuite(ctx, tx, ev, newSuite{id: id, repo: repo, app: app, sha: sha})
 }
 
@@ -364,6 +373,7 @@ func applyCheckRunUpdated(ctx context.Context, tx projection.Tx, ev eventlog.Eve
 		return err
 	}
 	return errors.Join(
+		setActions(tx, p.Run, p.Actions),
 		reportJob(ctx, tx, ev, p),
 		execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(ev), suite),
 		jobInGroup(ctx, tx, ev, suite, p.Run, p.Concurrency),
@@ -385,7 +395,7 @@ func checkFeature() feature {
 		Writes: map[eventlog.Type]projection.Write{
 			prdomain.TypeCheckRunCreated:         projection.Checked(checkCheckRunCreated, applyCheckRunCreated),
 			prdomain.TypeCheckRunUpdated:         projection.Checked(checkCheckRunUpdated, applyCheckRunUpdated),
-			prdomain.TypeCheckRunActionRequested: projection.Unchecked(applyCheckRunActionRequested),
+			prdomain.TypeCheckRunActionRequested: projection.Checked(checkCheckRunActionRequested, applyCheckRunActionRequested),
 		},
 		Bumps: checkBumpRules(),
 	}
