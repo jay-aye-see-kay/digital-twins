@@ -2,6 +2,7 @@ package orgproj
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -26,14 +27,9 @@ func runSwitchFeature() feature {
 		},
 		Writes: map[eventlog.Type]projection.Write{
 			orgdomain.TypeWorkflowRunsSet: projection.Checked(checkWorkflowRunsSet, applyWorkflowRunsSet),
-			// 406: it takes away what prproj's runs_not_started has.
-			orgdomain.TypeWorkflowRunsDismissed: projection.Unchecked(func(context.Context, projection.Tx, eventlog.Event, orgdomain.WorkflowRunsDismissed) error {
-				return nil
-			}),
 		},
 		Bumps: map[eventlog.Type]rule{
-			orgdomain.TypeWorkflowRunsSet:       none("the harness's setting, not GitHub's"),
-			orgdomain.TypeWorkflowRunsDismissed: none("the harness's word, not GitHub's"),
+			orgdomain.TypeWorkflowRunsSet: none("the harness's setting, not GitHub's"),
 		},
 	}
 }
@@ -72,4 +68,20 @@ func StartsRuns(db projection.DB, repo int64) (starts bool) {
 	}
 	db.Get(`SELECT COALESCE((SELECT starts FROM run_switches WHERE id = r.id), COALESCE((SELECT starts FROM run_switches WHERE id = 0), 1) AND NOT r.fork) FROM repos r WHERE r.id = ?`, []any{repo}, &starts)
 	return starts
+}
+
+// RunSwitches are what the harness said of starting runs: of the whole twin, and of the
+// repositories it named, by name.
+func RunSwitches(db projection.DB) (starts bool, repos map[string]bool) {
+	starts, repos = true, map[string]bool{}
+	db.Get(`SELECT starts FROM run_switches WHERE id = 0`, nil, &starts)
+	type named struct {
+		repo   string
+		starts bool
+	}
+	for _, r := range projection.All(db, func(r *sql.Rows) (n named, err error) { return n, r.Scan(&n.repo, &n.starts) },
+		`SELECT o.login || '/' || r.name, s.starts FROM run_switches s JOIN repos r ON r.id = s.repo_id JOIN actors o ON o.id = r.owner_id ORDER BY s.id`) {
+		repos[r.repo] = r.starts
+	}
+	return starts, repos
 }

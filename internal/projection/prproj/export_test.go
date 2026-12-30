@@ -153,3 +153,6 @@ func plain(c *gitmodel.Commit) []any {
 	raw, objects := c.Raw()
 	return []any{c.SHA, c.Tree, c.Parents, c.Author, c.Committer, c.Message, c.Files, c.Modes, raw, objects}
 }
+
+// PayloadUnknown are the members of `github.event` that nobody here knows, for an event.
+func PayloadUnknown(event string) []string { return payloadUnknown(event) }

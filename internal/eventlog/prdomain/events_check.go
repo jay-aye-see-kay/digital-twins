@@ -295,35 +295,14 @@ type checkRun struct {
 	conclusion CheckConclusion
 	created    time.Time
 	actions    []CheckAction
-	// A GitHub Actions job's place in its run's plan, when a runner took it, and when it
-	// was told to stop, by a cancelled run or by a failure in its matrix.
-	job               int
-	started, stopping time.Time
-	// maker is the place of the job that made this check run with its token, 0 for a job
-	// itself and for another App's, and replaced that its run runs that job again.
-	maker    int
-	replaced bool
-	// queued is when it was, after it was pending perhaps. entered is that it came into its
-	// concurrency group, and superseded that another there is to end it.
-	queued              time.Time
-	entered, superseded bool
-	logs                jobLogs
+	// job is a GitHub Actions job's place in its run's plan. maker is that of the job that made
+	// this check run with its token, 0 for a job itself and for another App's, and replaced that
+	// its run runs that job again.
+	job, maker int
+	replaced   bool
 	// The attempt of its run it is of, and what SuiteRun has of it.
 	attempt            int
 	copied, unexpanded bool
-	outputs            map[string]string
-	ended              int64
-	// deployment is the deployment of a job that deploys to an environment, 0 until it is
-	// made, and deployed the state of the last status the twin gave it (actions_environment.go).
-	deployment int64
-	deployed   DeploymentStatusState
-	// gate is what a job that waits for its environment waits for, nil for any other.
-	gate *jobGate
-	// gated says its deployment was made for an environment that had a protection: it has
-	// a status as the job waits and is let go, and all of them are shown.
-	gated bool
-	// environmentURL is what its runner said its environment's url came to, "" for nothing.
-	environmentURL string
 }
 
 // suiteKey is an App's suite for a commit: one per App per head SHA.
@@ -337,8 +316,6 @@ type nameKey struct {
 
 // checkState is a repository's check runs and suites, made on first use.
 type checkState struct {
-	// of is the repository they are of, whose environments hold its jobs.
-	of     *repoState
 	runs   map[int64]*checkRun
 	suites map[suiteKey]int64
 	names  map[nameKey]int
@@ -346,28 +323,15 @@ type checkState struct {
 	// auto-trigger preference was set, by App ID.
 	suite map[int64]*checkSuite
 	prefs map[int64]bool
-	// workflows are GitHub Actions' workflows (card 146), by path.
-	workflows map[string]*workflow
-	// started are the workflow runs that the twin started itself, deleted ones too, by the
-	// run's ID.
-	started map[runKey]int64
 	// workflowRuns are the suites workflow runs are, by the run's ID.
 	workflowRuns map[int64]int64
-	// groups are the concurrency groups that something is in, by their names, case-folded:
-	// what came first holds it (actions_concurrency.go).
-	groups map[string][]GroupMember
-	// artifacts are those that workflow runs' jobs left, by ID, and taken the names they have:
-	// one is of one artifact.
-	artifacts map[int64]artifact
-	taken     map[artifact]bool
 }
 
 func (rs *repoState) checks() *checkState {
 	if rs.check == nil {
 		rs.check = &checkState{
-			of:   rs,
 			runs: map[int64]*checkRun{}, suites: map[suiteKey]int64{}, names: map[nameKey]int{},
-			suite: map[int64]*checkSuite{}, prefs: map[int64]bool{}, workflowRuns: map[int64]int64{}, started: map[runKey]int64{}, groups: map[string][]GroupMember{}, artifacts: map[int64]artifact{}, taken: map[artifact]bool{},
+			suite: map[int64]*checkSuite{}, prefs: map[int64]bool{}, workflowRuns: map[int64]int64{},
 		}
 	}
 	return rs.check
@@ -383,9 +347,6 @@ func appSlug(login string) string { return fold(strings.TrimSuffix(login, orgdom
 func (d *Domain) checkAccess(ev eventlog.Event, repo string) (access, error) {
 	if !d.org.ActorExists(ev.Actor) {
 		return access{}, fmt.Errorf("%w: actor %q", eventlog.ErrReference, ev.Actor)
-	}
-	if ByActions(ev) {
-		return d.actionsAccess(repo)
 	}
 	if !d.org.IsBot(ev.Actor) {
 		return access{}, fmt.Errorf("%w: %q is not an App", ErrCheckNeedsApp, ev.Actor)
@@ -559,13 +520,10 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	}
 	run := &checkRun{
 		app: k.app, suite: suite, name: p.Name, status: status,
-		conclusion: p.Conclusion, created: ev.At, queued: ev.At, actions: p.Actions, job: p.Job,
+		conclusion: p.Conclusion, created: ev.At, actions: p.Actions, job: p.Job,
 	}
 	if maker := cs.runs[ev.Job]; maker != nil {
 		run.maker = maker.job
-	}
-	if status == CheckWaiting {
-		run.gate = &jobGate{since: ev.At}
 	}
 	cs.runs[ev.Seq] = run
 	cs.names[nameKey{suite, p.Name}]++
@@ -574,18 +532,15 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 		run.attempt = s.attempt
 		if p.Conclusion != "" {
 			run.unexpanded = s.plan.Unexpanded(cs.jobs(s), p.Job)
-			run.outputs, run.ended = map[string]string{}, ev.Seq
 		}
 		if p.CopyOf != 0 {
 			of := cs.runs[p.CopyOf]
-			run.copied, run.unexpanded, run.logs, run.outputs, run.ended = true, of.unexpanded, of.logs, of.outputs, of.ended
+			run.copied, run.unexpanded = true, of.unexpanded
 		}
 		s.jobs[p.Job] = ev.Seq
 	}
 	s.runs = append(s.runs, ev.Seq)
 	s.rerequested = false
-	d.jobComes(d.state(p.Repo), ev.Seq, p.Concurrency, ev.At)
-	d.runChanged(d.state(p.Repo), suite, ev.At)
 }
 
 func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
@@ -596,40 +551,18 @@ func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
 		run.name = *p.Name
 		cs.names[nameKey{run.suite, run.name}]++
 	}
-	if p.EnvironmentURL != nil {
-		run.environmentURL = *p.EnvironmentURL
-	}
-	switch {
-	case p.Conclusion != "" && run.job != 0:
-		run.ended, run.outputs = ev.Seq, p.outputsOf(ReportedRun{Status: run.status})
+	if p.Conclusion != "" && run.job != 0 {
 		d.org.EndJobToken(p.Run)
-		if p.isTwins(cs.suite[run.suite], d.state(p.Repo).fullName, ev.At) {
-			run.outputs = map[string]string{}
-		}
-	case p.Status == CheckQueued && (run.status == CheckPending || run.status == CheckWaiting):
-		run.queued, run.gate = ev.At, nil
-	case p.Status == CheckWaiting:
-		run.gate = &jobGate{since: ev.At}
 	}
 	if p.Conclusion != "" {
 		run.status, run.conclusion = CheckCompleted, p.Conclusion
 	} else if p.Status != "" {
 		run.status = p.Status
 	}
-	if p.Runner != nil {
-		run.started = ev.At
-	}
 	if len(p.Actions) > 0 {
 		run.actions = p.Actions
 	}
-	p.applyLogs(run)
-	p.applyArtifacts(cs, run, ev.Seq)
 	cs.suite[run.suite].rerequested = false
-	d.jobComes(d.state(p.Repo), p.Run, p.Concurrency, ev.At)
-	if p.Conclusion != "" && run.entered {
-		d.leaves(d.state(p.Repo), GroupMember{run.suite, p.Run}, cs.suite[run.suite].plan[run.job-1].Concurrency.name(), ev.At)
-	}
-	d.runChanged(d.state(p.Repo), run.suite, ev.At)
 }
 
 func (p CheckRunActionRequested) check(d *Domain, ev eventlog.Event) error {

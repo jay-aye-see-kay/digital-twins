@@ -30,7 +30,7 @@ const (
 type actionsLog struct {
 	*domainstest.Old
 	t      *testing.T
-	domain *prdomain.Domain
+	domain rows
 	from   int // the events before the run
 	suite  int64
 }
@@ -40,7 +40,7 @@ func playRun(t *testing.T, jobs prdomain.Plan) *actionsLog {
 	x := newSuiteWorld()
 	x.w.Check(t)
 	a := &actionsLog{t: t, Old: replayed(t, x.w)}
-	a.domain = a.PR
+	a.domain = rows{t, a.State}
 	if _, err := a.SetClock(x.w.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func (a *actionsLog) cancel(force bool) {
 // report has a runner report on the job with the name: start, or a conclusion.
 func (a *actionsLog) report(name, what string) {
 	a.t.Helper()
-	id, ok := a.domain.WorkflowJob("acme/api", a.suite, name)
+	id, ok := a.domain.WorkflowJob(a.suite, name)
 	if !ok {
 		a.t.Fatalf("no job %s", name)
 	}
@@ -190,7 +190,7 @@ func TestNoLabelsAfterAStop(t *testing.T) {
 			a.cancel(false)
 		}
 		before := len(a.Events())
-		id, _ := a.domain.WorkflowJob("acme/api", a.suite, "m/1")
+		id, _ := a.domain.WorkflowJob(a.suite, "m/1")
 		_, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: prdomain.ConclusionFailure}})
 		wantErr(t, "a failure that z runs on", err, eventlog.ErrInvalid)
 		if n := len(a.Events()); n != before || !strings.Contains(fmt.Sprint(err), `job "z" needs the labels`) {

@@ -181,17 +181,6 @@ func (*Domain) deletesHead(info orgdomain.RepoInfo, pr *pull) bool {
 	return info.Settings.DeleteBranchOnMerge && !pr.cross() && !pr.headDeleted && pr.head != info.DefaultBranch
 }
 
-var _ eventlog.Follower = (*Domain)(nil)
-
-// Follow implements eventlog.Follower: what the merge queues do by themselves, and then the
-// deployments. The rest of it is prproj's.
-func (d *Domain) Follow(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
-	if next, ok := d.followQueues(last, skip); ok {
-		return next, true
-	}
-	return d.followDeployments(last, skip)
-}
-
 // AutoMergeEnd is why a pull request's auto-merge was disabled, in GitHub's words
 // (AutoMergeDisabledEvent's reasonCode and reason). Code is "" where no source
 // shows it.

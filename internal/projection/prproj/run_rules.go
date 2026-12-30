@@ -89,7 +89,7 @@ func ruledReport(db projection.DB, due runners.Due[prdomain.JobOutcome]) (prdoma
 	var suite int64
 	r := prdomain.Ruled{Due: due}
 	db.Get(`SELECT suite_id, name FROM check_runs WHERE id = ?`, []any{due.Job}, &suite, &r.Name)
-	run, _ := runNow(db, suite)
+	run, _ := runNow(db, suite, due.At)
 	for place, j := range run.Jobs {
 		if ruleJob(j.ID) == due.Job {
 			r.JobNow, r.Planned = j, run.Plan[place-1]

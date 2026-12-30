@@ -48,7 +48,7 @@ func (p JobTokenIssued) apply(d *Domain, ev eventlog.Event) {
 	run := rs.checks().runs[p.Job]
 	s := rs.check.suite[run.suite]
 	d.org.IssueJobToken(p.Token, p.Job, p.Repo,
-		JobTokenPermissions(s.plan[run.job-1], d.org.WorkflowPermissions(p.Repo), s.from == fromFork), ev.At)
+		JobTokenPermissions(s.plan[run.job-1], d.org.WorkflowPermissions(p.Repo), false), ev.At)
 }
 
 // JobTokenPermissions are what a job's token may do (orgdomain.JobPermissions): what its
@@ -58,51 +58,10 @@ func JobTokenPermissions(j PlannedJob, w orgdomain.WorkflowPermissions, fork boo
 	return orgdomain.JobPermissions(j.Permissions, w.Write, fork)
 }
 
-// runOrigin is whose branch a workflow run is of, for its jobs' token.
-type runOrigin int
-
-const (
-	fromOwn     runOrigin = iota // the repository's own, or no pull request's
-	fromFork                     // a fork's, by a pull request
-	fromUnknown                  // a pull request's, of several repositories
-)
-
 // ForkReadOnly says a run for the event has a read-only token where its pull request is
 // from a fork: "a pull request event other than pull_request_target".
 func ForkReadOnly(event string) bool {
 	return strings.HasPrefix(event, "pull_request") && event != "pull_request_target"
-}
-
-// originOf is whose branch a run that is requested is of: that of the pull request it is
-// for, which the event doesn't name, so the one whose head is its commit, or else that has
-// its branch, as the run's head repository is found (prproj's headRepoOfRun).
-func (d *Domain) originOf(rs *repoState, p WorkflowRunRequested) runOrigin {
-	if !ForkReadOnly(p.Event) {
-		return fromOwn
-	}
-	var atCommit, onBranch []int64
-	for _, pr := range rs.prs {
-		if pr.head != p.Branch {
-			continue
-		}
-		onBranch = append(onBranch, pr.headRepoID)
-		if d.headSHA(rs, pr) == p.SHA {
-			atCommit = append(atCommit, pr.headRepoID)
-		}
-	}
-	if len(atCommit) == 0 {
-		atCommit = onBranch
-	}
-	out := fromOwn
-	for i, repo := range atCommit {
-		switch {
-		case repo != atCommit[0]:
-			return fromUnknown
-		case i == 0 && repo != 0:
-			out = fromFork
-		}
-	}
-	return out
 }
 
 // headSHA is a pull request's head commit, "" if it isn't known.

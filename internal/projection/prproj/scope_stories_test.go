@@ -342,7 +342,7 @@ func theOrganisations() *story.World {
 	w.Do(orgdomain.HarnessActor, orgdomain.WorkflowRunsSet{Repo: repo, Start: true})
 	w.Wait(orgdomain.SetupTime)
 	w.Repo(repo).By("alice").Branch("main").Push(story.Commit("CI").File(".github/workflows/ci.yml", "on: push\njobs: {odd: {name: \"${{ github.triggering_actor }}\", runs-on: x, steps: [{run: make}]}}\n"))
-	w.Do(orgdomain.HarnessActor, orgdomain.WorkflowRunsDismissed{Repo: repo})
+	w.Do(orgdomain.HarnessActor, prdomain.WorkflowRunsDismissed{Repo: repo})
 	return w
 }
 

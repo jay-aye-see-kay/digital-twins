@@ -18,6 +18,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
@@ -286,11 +287,15 @@ func (h *hand) plays(t *testing.T, before time.Time) {
 	for {
 		h.reads()
 		j, at := h.next()
-		is, err := h.log.Status()
-		if err != nil {
-			t.Fatal(err)
+		var own *time.Time // what the twin does by itself next, which a Status would have it do
+		for _, due := range h.log.Strings(`SELECT due FROM running WHERE due IS NOT NULL ORDER BY due LIMIT 1`) {
+			is, err := projection.ParseTime(due)
+			if err != nil {
+				t.Fatal(err)
+			}
+			own = &is
 		}
-		switch own := is.NextDue; {
+		switch {
 		case own != nil && own.Before(before) && (j == nil || own.Before(at)):
 			if _, err := h.log.SetClock(*own); err != nil {
 				t.Fatal(err)
@@ -367,6 +372,14 @@ func TestRulesBesideAHand(t *testing.T) { //nolint:gocognit,funlen // one schedu
 				actor, p = "alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: []string{"main", "dev"}[r.IntN(2)], Commits: []prdomain.PushedCommit{story.Commit("Push").File("a.txt", strconv.Itoa(step)).Pushed()}}
 			}
 			said = append(said, fmt.Sprintf("%s %+v", now.Format(time.TimeOnly), p))
+			// First what is due before it, which a write that is refused would take back with it.
+			for _, log := range []*domainstest.Old{ruled, byHand} {
+				if before := now.Add(-time.Second); before.After(log.ReadClock().Now) {
+					if _, err := log.SetClock(before); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
 			_, err := ruled.Append(eventlog.Draft{Actor: actor, At: now, Payload: p})
 			if instead != nil {
 				p, instead = instead, p

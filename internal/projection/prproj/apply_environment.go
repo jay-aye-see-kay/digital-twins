@@ -75,7 +75,7 @@ func environmentTables() []string {
 }
 
 // applyDeploymentsReviewed records a review of the jobs that wait for environments. What
-// it does to the jobs their own events say.
+// it does to the jobs their own writes say.
 func applyDeploymentsReviewed(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.DeploymentsReviewed) error {
 	repo, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
@@ -98,6 +98,7 @@ func applyDeploymentsReviewed(ctx context.Context, tx projection.Tx, ev eventlog
 			return err
 		}
 	}
+	letJobsGo(tx, p)
 	return nil
 }
 
@@ -197,7 +198,7 @@ func environmentFeature() feature {
 			prdomain.TypeDeploymentBranchPolicyCreated: projection.Unchecked(applyBranchPolicyCreated),
 			prdomain.TypeDeploymentBranchPolicyUpdated: projection.Unchecked(applyBranchPolicyUpdated),
 			prdomain.TypeDeploymentBranchPolicyDeleted: projection.Unchecked(applyBranchPolicyDeleted),
-			prdomain.TypeDeploymentsReviewed:           projection.Unchecked(applyDeploymentsReviewed),
+			prdomain.TypeDeploymentsReviewed:           projection.Checked(checkDeploymentsReviewed, applyDeploymentsReviewed),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypeEnvironmentConfigured:         moves,

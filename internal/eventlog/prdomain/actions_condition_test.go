@@ -24,7 +24,7 @@ import (
 // ends has a runner end the job, saying its outputs unless they are nil.
 func (a *actionsLog) ends(name string, how prdomain.CheckConclusion, outputs map[string]string) error {
 	a.t.Helper()
-	id, ok := a.domain.WorkflowJob("acme/api", a.suite, name)
+	id, ok := a.domain.WorkflowJob(a.suite, name)
 	if !ok {
 		a.t.Fatalf("no job %s", name)
 	}
@@ -255,7 +255,7 @@ func TestOutputsUntold(t *testing.T) { //nolint:funlen // one table
 			return a.ends("a", "success", map[string]string{"x": "true"})
 		}, ""},
 		{"before the job's end", "always()", func(a *actionsLog) error {
-			id, _ := a.domain.WorkflowJob("acme/api", a.suite, "a")
+			id, _ := a.domain.WorkflowJob(a.suite, "a")
 			_, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Outputs: map[string]string{}}})
 			return err //nolint:wrapcheck // the error is what is tested
 		}, "doesn't end it"},

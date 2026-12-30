@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -22,10 +24,91 @@ var ErrRunNotStarted = errors.New("a workflow run that the twin couldn't start")
 // runsNotStarted are those of a repository on a commit that a list, or a check, would have
 // (NotStarted.None), and on any commit if it is "", oldest first.
 func runsNotStarted(ctx context.Context, q projection.Querier, repo int64, sha string) ([]prdomain.NotStarted, error) {
-	return queryAll(ctx, q, func(rows *sql.Rows) (prdomain.NotStarted, error) {
-		var n prdomain.NotStarted
-		return n, scanErr(rows.Scan(projection.ScanJSON(&n)))
-	}, `SELECT told FROM runs_not_started WHERE repo_id = ?1 AND (?2 = '' OR sha = ?2) AND NOT none ORDER BY id`, repo, sha)
+	return queryAll(ctx, q, scanNotStarted, `SELECT told FROM runs_not_started WHERE repo_id = ?1 AND (?2 = '' OR sha = ?2) AND NOT none ORDER BY id`, repo, sha)
+}
+
+// NotStarted are those of every repository, by the write that would have started them.
+func NotStarted(db projection.DB) []prdomain.NotStarted {
+	return projection.All(db, scanNotStarted, `SELECT n.told FROM runs_not_started n JOIN repos r ON r.id = n.repo_id ORDER BY n.seq, r.full_name_key, n.id`)
+}
+
+func scanNotStarted(rows *sql.Rows) (n prdomain.NotStarted, err error) {
+	return n, rows.Scan(projection.ScanJSON(&n))
+}
+
+// StandingDismissals are what the harness dismisses of the runs to come of every repository, in the
+// order they were told.
+func StandingDismissals(db projection.DB) []prdomain.StandingDismissal {
+	return standingDismissals(db, 0)
+}
+
+func standingDismissals(db projection.DB, repo int64) []prdomain.StandingDismissal {
+	return projection.All(db, func(rows *sql.Rows) (d prdomain.StandingDismissal, err error) {
+		return d, rows.Scan(&d.Repo, &d.Path, &d.Reason, &d.Since, &d.Dismissed)
+	}, `SELECT o.login || '/' || r.name, d.path, d.reason, d.seq, d.dismissed FROM run_dismissals d JOIN repos r ON r.id = d.repo_id JOIN actors o ON o.id = r.owner_id
+		WHERE ?1 = 0 OR d.repo_id = ?1 ORDER BY d.seq`, repo)
+}
+
+func checkWorkflowRunsDismissed(db projection.DB, ev eventlog.Event, p prdomain.WorkflowRunsDismissed) error {
+	if ev.Actor != orgdomain.HarnessActor {
+		return fmt.Errorf("%w: only the harness (%q) dismisses workflow runs that weren't started, not %q", eventlog.ErrNotAllowed, orgdomain.HarnessActor, ev.Actor)
+	}
+	a, err := orgproj.InRepo(db, ev, p.Repo)
+	if err != nil {
+		return err //nolint:wrapcheck // the refusal
+	}
+	if err := p.Valid(); err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	if p.Standing == nil {
+		if len(dismissedBy(db, a.ID, p)) > 0 {
+			return nil
+		}
+		return fmt.Errorf("%w: a workflow run of %s that wasn't started, of event %d (0 for any), file %q and reason %q (none for any)", eventlog.ErrReference, p.Repo, p.Seq, p.Path, p.Reason)
+	}
+	kind, there := eventlog.ErrExists, db.Has(`SELECT 1 FROM run_dismissals WHERE repo_id = ? AND path = ? AND reason = ?`, a.ID, p.Path, p.Reason)
+	switch {
+	case *p.Standing != there:
+		return nil
+	case !there:
+		kind = eventlog.ErrReference
+	}
+	return fmt.Errorf("%w: a standing dismissal in %s of the file %q and the reason %q", kind, p.Repo, p.Path, p.Reason)
+}
+
+// dismissedBy are the runs of a repository that a dismissal is of, by their rows.
+func dismissedBy(db projection.DB, repo int64, p prdomain.WorkflowRunsDismissed) (ids []int64) {
+	type row struct {
+		id int64
+		n  prdomain.NotStarted
+	}
+	for _, r := range projection.All(db, func(rows *sql.Rows) (r row, err error) { return r, rows.Scan(&r.id, projection.ScanJSON(&r.n)) },
+		`SELECT id, told FROM runs_not_started WHERE repo_id = ? ORDER BY id`, repo) {
+		if p.Of(r.n) {
+			ids = append(ids, r.id)
+		}
+	}
+	return ids
+}
+
+// applyWorkflowRunsDismissed forgets the runs, and asks what they held again.
+func applyWorkflowRunsDismissed(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.WorkflowRunsDismissed) error {
+	repo, err := repoIDOf(ctx, tx, p.Repo)
+	if err != nil {
+		return err
+	}
+	if p.Standing != nil && !*p.Standing {
+		tx.Exec(`DELETE FROM run_dismissals WHERE repo_id = ? AND path = ? AND reason = ?`, repo, p.Path, p.Reason)
+		return nil
+	}
+	gone := dismissedBy(tx.DB, repo, p)
+	for _, id := range gone {
+		tx.Exec(`DELETE FROM runs_not_started WHERE id = ?`, id)
+	}
+	if p.Standing != nil {
+		tx.Exec(`INSERT INTO run_dismissals (seq, repo_id, path, reason, dismissed) VALUES (?, ?, ?, ?, ?)`, ev.Seq, repo, p.Path, p.Reason, len(gone))
+	}
+	return nil
 }
 
 // MissingRuns are the workflow runs that an answer lacks: those that couldn't be started on

@@ -219,34 +219,6 @@ func (d *Domain) followQueues(last eventlog.Event, skip eventlog.Skip) (eventlog
 	return eventlog.Draft{}, false
 }
 
-var _ eventlog.Waker = (*Domain)(nil)
-
-// Wake implements eventlog.Waker: the first merge queue's wait for its minimum to end,
-// or the first group's time for its checks to; or the runs that wait (wakeHeld), or a schedule's
-// (wakeSchedules). Of what is due at one time a landing is first, then what a runner rule has
-// (prproj's rulesDue), which is in time, then these, and a run's own time last (runsDue).
-func (d *Domain) Wake(skip eventlog.Skip) (at time.Time, next eventlog.Draft, ok bool) {
-	offer := func(when time.Time, d eventlog.Draft) {
-		if (!ok || when.Before(at)) && !skip(when, d) {
-			at, next, ok = when, d, true
-		}
-	}
-	queues := d.standingQueues()
-	for _, q := range queues {
-		if p, from, ready := d.landing(q); ready {
-			offer(from, queueDraft(p))
-		}
-	}
-	for _, q := range queues {
-		if number, when, waits := TimesOut(q.rule, q.entries); waits {
-			offer(when, queueDraft(MergeGroupTimedOut{Repo: q.rs.fullName, Number: number}))
-		}
-	}
-	d.wakeHeld(offer)
-	d.wakeSchedules(offer)
-	return at, next, ok
-}
-
 // checkOwn checks an event the twin makes itself, which a saved log or a seed has too:
 // it is the bot's, and the very one the twin would make then.
 func checkOwn(ev eventlog.Event, next eventlog.Payload, from time.Time, ok bool) error {

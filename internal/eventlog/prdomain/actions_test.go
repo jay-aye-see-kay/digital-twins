@@ -305,20 +305,20 @@ func TestActionsBuilder(t *testing.T) {
 			t.Errorf("suite %d: %+v", id, s)
 		}
 	}
-	if title, _ := d.DefaultDisplayTitle("acme/api", head, "pull_request"); title != "The feature" {
-		t.Errorf("a pull request run's title %q", title)
+	titles := map[string]string{}
+	for _, ev := range eventsOf(t, x.w) {
+		if p, ok := ev.Payload.(prdomain.WorkflowRunRequested); ok && p.SHA == head {
+			titles[p.Event] = p.Title
+		}
 	}
-	if title, _ := d.DefaultDisplayTitle("acme/api", head, "push"); title != "Add a feature" {
-		t.Errorf("a push run's title %q", title)
-	}
-	if _, ok := d.DefaultDisplayTitle("acme/api", x.sha, "pull_request"); ok {
-		t.Error("a pull request run on a commit no open pull request has")
+	if titles["pull_request"] != "The feature" || titles["push"] != "Add a feature" {
+		t.Errorf("titles %q", titles)
 	}
 }
 
 // The harness is no account: every event of this domain shows who did it, so none
-// takes the harness as its actor, whatever else is wrong with it. But one: a
-// download of a release's asset, which nobody is known to have made, and which
+// takes the harness as its actor, whatever else is wrong with it. But two: that runs that weren't
+// started don't matter, and a download of a release's asset, which nobody is known to have made, and which
 // only the harness tells.
 func TestHarnessIsNoActor(t *testing.T) {
 	t.Parallel()
@@ -329,6 +329,9 @@ func TestHarnessIsNoActor(t *testing.T) {
 				t.Errorf("%s by somebody: %v", p.EventType(), err)
 			}
 			continue
+		}
+		if _, dismissal := p.(prdomain.WorkflowRunsDismissed); dismissal {
+			continue // the harness's own word
 		}
 		if err := d.Refusal(eventlog.Event{Seq: 1, At: t0(), Actor: orgdomain.HarnessActor, Payload: p}); !errors.Is(err, eventlog.ErrNotAllowed) || !strings.Contains(err.Error(), "harness") {
 			t.Errorf("%s by the harness: %v", p.EventType(), err)

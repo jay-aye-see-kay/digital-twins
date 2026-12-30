@@ -54,7 +54,7 @@ func TestDeleteRun(t *testing.T) {
 	t.Parallel()
 	a := playRun(t, plan("build", "ship: build"))
 	gone := prdomain.WorkflowRunDeleted{Repo: "acme/api", Run: a.suite + 1}
-	build, _ := a.domain.WorkflowJob("acme/api", a.suite, "build")
+	build, _ := a.domain.WorkflowJob(a.suite, "build")
 	for _, wait := range []time.Duration{0, prdomain.WorkflowRunDeletable} {
 		a.wait(wait)
 		_, err := a.Append(eventlog.Draft{Actor: "alice", Payload: gone})
@@ -65,7 +65,7 @@ func TestDeleteRun(t *testing.T) {
 	if len(a.domain.CheckSuites("acme/api")) != 0 {
 		t.Errorf("suites left: %+v", a.domain.CheckSuites("acme/api"))
 	}
-	if _, ok := a.domain.CheckRun("acme/api", build); ok {
+	if _, ok := a.domain.CheckRun(build); ok {
 		t.Error("its job is still a check run")
 	}
 	events := len(a.Events())

@@ -49,7 +49,7 @@ func checkCheckRunCreated(db projection.DB, ev eventlog.Event, p prdomain.CheckR
 		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, p.HeadSHA, p.Repo)
 	}
 	if prdomain.ByActions(ev) {
-		return checkJobMade(db, a.FullName, p)
+		return checkJobMade(db, ev, a.FullName, p)
 	}
 	if p.CheckSuite != 0 || p.Job != 0 || p.CopyOf != 0 || p.Concurrency != "" {
 		return fmt.Errorf("%w: only GitHub Actions names a check run's suite and job", eventlog.ErrInvalid)
@@ -116,7 +116,7 @@ func checkCheckRunUpdated(db projection.DB, ev eventlog.Event, p prdomain.CheckR
 
 // checkJobReport refuses what a job's runner can't say of it now, and reads what it said before.
 func checkJobReport(db projection.DB, ev eventlog.Event, p prdomain.CheckRunUpdated, suite int64, was *prdomain.ReportedRun) error {
-	run, _ := runNow(db, suite)
+	run, _ := runNow(db, suite, ev.At)
 	was.Twins = ownStep(run, ev.At, p)
 	if err := p.ReportsJob(*was, run); err != nil {
 		return err
@@ -182,27 +182,130 @@ func actionsWriter(db projection.DB, ev eventlog.Event, repo string) (orgproj.Re
 	return a, err
 }
 
+// workflowRun is a run of the repository as it is, by its ID, or a refusal.
+func workflowRun(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, id int64) (r prdomain.RunNow, err error) {
+	var suite int64
+	db.Get(`SELECT r.suite_id FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id WHERE r.run_id = ? AND w.repo_id = ?`, []any{id, a.ID}, &suite)
+	r, ok := runNow(db, suite, ev.At)
+	if !ok {
+		return r, fmt.Errorf("%w: workflow run %d in %s", eventlog.ErrReference, id, a.FullName)
+	}
+	return r, nil
+}
+
+// writersRun is a run that somebody wants to change.
+func writersRun(db projection.DB, ev eventlog.Event, repo string, id int64) (r prdomain.RunNow, a orgproj.RepoAccess, err error) {
+	if a, err = actionsWriter(db, ev, repo); err == nil {
+		r, err = workflowRun(db, ev, a, id)
+	}
+	return r, a, err
+}
+
 // checkWorkflowRunCancelRequested: a run that isn't over is asked to stop, by GitHub Actions only
 // when the twin does so itself.
 func checkWorkflowRunCancelRequested(db projection.DB, ev eventlog.Event, p prdomain.WorkflowRunCancelRequested) error {
-	access := actionsWriter
 	if prdomain.ByActions(ev) {
-		access = actionsAccess
+		a, err := actionsAccess(db, ev, p.Repo)
+		if err != nil {
+			return err
+		}
+		run, err := workflowRun(db, ev, a, p.Run)
+		if err == nil && !ownStep(run, ev.At, p) {
+			err = fmt.Errorf("%w: GitHub Actions cancels workflow run %d once it is out of time, and it isn't", eventlog.ErrInvalid, p.Run)
+		}
+		return err
 	}
-	a, err := access(db, ev, p.Repo)
+	run, _, err := writersRun(db, ev, p.Repo, p.Run)
+	if err == nil && run.Over() {
+		err = fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, prdomain.ErrWorkflowRunOver, p.Run)
+	}
+	return err
+}
+
+// askedFirst is when a run was requested, whichever attempt it is in.
+func askedFirst(db projection.DB, r prdomain.RunNow) (at time.Time) {
+	db.Get(`SELECT started_at FROM workflow_attempts WHERE suite_id = ? AND attempt = 1`, []any{r.Suite}, projection.ScanTime(&at))
+	return at
+}
+
+func checkWorkflowRunRerequested(db projection.DB, ev eventlog.Event, p prdomain.WorkflowRunRerequested) error {
+	run, a, err := writersRun(db, ev, p.Repo, p.Run)
 	if err != nil {
 		return err
 	}
-	var suite int64
-	db.Get(`SELECT r.suite_id FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id WHERE r.run_id = ? AND w.repo_id = ?`, []any{p.Run, a.ID}, &suite)
-	run, ok := runNow(db, suite)
+	place := 0
+	if p.Job != 0 {
+		var latest bool
+		switch there := db.Get(`SELECT job, NOT superseded FROM check_runs WHERE id = ? AND suite_id = ? AND job IS NOT NULL`, []any{p.Job, run.Suite}, &place, &latest); {
+		case p.Failed:
+			return fmt.Errorf("%w: re-running the failed jobs of a run, or job %d of it: say one", eventlog.ErrInvalid, p.Job)
+		case !there:
+			return fmt.Errorf("%w: job %d of workflow run %d", eventlog.ErrReference, p.Job, p.Run)
+		case !latest:
+			return prdomain.Unmodelled("re-running job %d, which is of an attempt of its run before the latest", p.Job)
+		}
+	}
+	var path string
+	db.Get(`SELECT w.path FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id WHERE r.suite_id = ?`, []any{run.Suite}, &path)
+	if workflowOff(db, a.ID, path) {
+		return fmt.Errorf("%w: %w: %s in %s", eventlog.ErrNotAllowed, prdomain.ErrWorkflowDisabled, path, p.Repo)
+	}
+	return p.Refuses(run, askedFirst(db, run), place) //nolint:wrapcheck // the refusal
+}
+
+func checkWorkflowRunDeleted(db projection.DB, ev eventlog.Event, p prdomain.WorkflowRunDeleted) error {
+	run, _, err := writersRun(db, ev, p.Repo, p.Run)
+	if err == nil && !run.Over() && ev.At.Sub(askedFirst(db, run)) <= prdomain.WorkflowRunDeletable {
+		err = fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, prdomain.ErrWorkflowRunYoung, p.Run)
+	}
+	return err
+}
+
+func checkWorkflowRunLogsDeleted(db projection.DB, ev eventlog.Event, p prdomain.WorkflowRunLogsDeleted) error {
+	run, _, err := writersRun(db, ev, p.Repo, p.Run)
 	switch {
-	case !ok:
-		return fmt.Errorf("%w: workflow run %d in %s", eventlog.ErrReference, p.Run, a.FullName)
-	case prdomain.ByActions(ev) && !ownStep(run, ev.At, p):
-		return fmt.Errorf("%w: GitHub Actions cancels workflow run %d once it is out of time, and it isn't", eventlog.ErrInvalid, p.Run)
-	case !prdomain.ByActions(ev) && run.Over():
-		return fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, prdomain.ErrWorkflowRunOver, p.Run)
+	case err != nil:
+		return err
+	case !run.Over():
+		return fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, prdomain.ErrWorkflowRunLogsLater, p.Run)
+	case !db.Has(`SELECT 1 FROM check_runs c WHERE c.suite_id = ? AND c.job IS NOT NULL AND NOT EXISTS (SELECT 1 FROM job_logs_deleted d WHERE d.run_id = c.id)`, run.Suite):
+		return fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, prdomain.ErrWorkflowRunLogsGone, p.Run)
 	}
 	return nil
+}
+
+func checkWorkflowArtifactDeleted(db projection.DB, ev eventlog.Event, p prdomain.WorkflowArtifactDeleted) error {
+	a, err := actionsWriter(db, ev, p.Repo)
+	if err == nil && !db.Has(`SELECT 1 FROM workflow_artifacts WHERE id = ? AND repo_id = ?`, p.Artifact, a.ID) {
+		err = fmt.Errorf("%w: artifact %d in %s", eventlog.ErrReference, p.Artifact, p.Repo)
+	}
+	return err
+}
+
+// checkWorkflowSwitch checks turning a workflow off or on.
+func checkWorkflowSwitch(db projection.DB, ev eventlog.Event, repo, path string, off bool) error {
+	a, err := actionsWriter(db, ev, repo)
+	if err != nil {
+		return err
+	}
+	// Known is one that a run named, or that was switched: of a file that is only there nobody has
+	// said anything yet.
+	known := db.Has(`SELECT 1 FROM workflows WHERE repo_id = ? AND path = ? AND (last_run_number > 0 OR switched_at IS NOT NULL)`, a.ID, path)
+	switch {
+	case !known && !hasWorkflowFile(db, a, path):
+		return fmt.Errorf("%w: workflow %q in %s, whose default branch hasn't the file, and which no run has named", eventlog.ErrReference, path, repo)
+	case !known && a.Fork:
+		return nil // what state it was in isn't known (A33), and what it is in then is
+	case off == workflowOff(db, a.ID, path):
+		return fmt.Errorf("%w: %w: %s in %s", eventlog.ErrInvalid, prdomain.ErrWorkflowAsIs, path, repo)
+	}
+	return nil
+}
+
+func checkWorkflowDisabled(db projection.DB, ev eventlog.Event, p prdomain.WorkflowDisabled) error {
+	return checkWorkflowSwitch(db, ev, p.Repo, p.Path, true)
+}
+
+func checkWorkflowEnabled(db projection.DB, ev eventlog.Event, p prdomain.WorkflowEnabled) error {
+	return checkWorkflowSwitch(db, ev, p.Repo, p.Path, false)
 }

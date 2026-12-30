@@ -109,8 +109,7 @@ func evict(ctx context.Context, tx projection.Tx, m prdomain.GroupMember) error 
 	return execOne(ctx, tx, `UPDATE workflow_attempts SET evicted = 1 WHERE suite_id = ?1 AND attempt = (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?1)`, m.Suite)
 }
 
-// jobInGroup has a job come into its group, if the event of it names one, and it and its run
-// leave theirs, if they are over with it.
+// jobInGroup has a job come into its group, if the write names one, and leave it, if it is over.
 func jobInGroup(ctx context.Context, tx projection.Tx, ev eventlog.Event, suite, job int64, group string) error {
 	if group != "" {
 		column, err := one[sql.NullString](ctx, tx, `SELECT p.concurrency FROM check_runs c JOIN workflow_plan_jobs p ON p.suite_id = c.suite_id AND p.pos = c.job WHERE c.id = ?`, job)
@@ -125,36 +124,24 @@ func jobInGroup(ctx context.Context, tx projection.Tx, ev eventlog.Event, suite,
 			return err
 		}
 	}
-	return leaveGroups(ctx, tx, ev, suite, job)
+	if tx.ExecAll(`DELETE FROM concurrency_members WHERE run_id = ? AND (SELECT status FROM check_runs WHERE id = run_id) = 'completed'`, job) == 0 {
+		return nil
+	}
+	return turnsOf(tx, ev, suite)
 }
 
-// leaveGroups has the workflow run a suite is, and the job of it that an event was of, 0 for
-// none, leave their groups if they are over.
-func leaveGroups(ctx context.Context, tx projection.Tx, ev eventlog.Event, suite, job int64) error {
-	in, err := queryAll(ctx, tx, func(rows *sql.Rows) (sql.NullInt64, error) {
-		var run sql.NullInt64
-		return run, scanErr(rows.Scan(&run))
-	}, `SELECT run_id FROM concurrency_members WHERE suite_id = ?1 AND (run_id IS NULL OR run_id = ?2)`, suite, job)
-	if err != nil || len(in) == 0 {
-		return err
+// leaveGroup has a workflow run that is over leave its group.
+func leaveGroup(tx projection.Tx, ev eventlog.Event, suite int64) error {
+	if tx.ExecAll(`DELETE FROM concurrency_members WHERE suite_id = ? AND run_id IS NULL`, suite) == 0 {
+		return nil
 	}
-	if err := exec(ctx, tx, `DELETE FROM concurrency_members WHERE run_id = ? AND (SELECT status FROM check_runs WHERE id = run_id) = 'completed'`, job); err != nil {
-		return err
-	}
-	state, err := runStateNow(ctx, tx, suite)
-	if err != nil {
-		return err
-	}
-	if state == prdomain.CheckCompleted {
-		if err := exec(ctx, tx, `DELETE FROM concurrency_members WHERE suite_id = ? AND run_id IS NULL`, suite); err != nil {
-			return err
-		}
-	}
-	repo, err := one[int64](ctx, tx, `SELECT repo_id FROM check_suites WHERE id = ?`, suite)
-	if err != nil {
-		return err
-	}
-	return takeTurns(ctx, tx, ev, repo)
+	return turnsOf(tx, ev, suite)
+}
+
+func turnsOf(tx projection.Tx, ev eventlog.Event, suite int64) error {
+	var repo int64
+	tx.Get(`SELECT repo_id FROM check_suites WHERE id = ?`, []any{suite}, &repo)
+	return takeTurns(tx.Context(), tx, ev, repo)
 }
 
 // takeTurns gives each group of a repository that nothing holds to the first that waits.
