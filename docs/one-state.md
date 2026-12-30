@@ -1,6 +1,6 @@
 # Decision: one state, no event log
 
-> Each twin keeps one copy of its world, in SQLite. A write is one transaction that checks, changes and derives, or is rolled back. The event log, its replay and everything built to protect it go. Decided 2026-12-30; the cards are [394](../tasks/ready/394-engine-and-npm.md) to [414](../tasks/ready/414-one-state-check.md), and until 414 is done this file wins over any other that disagrees.
+> Each twin keeps one copy of its world, in SQLite. A write is one transaction that checks, changes and derives, or is rolled back. The event log, its replay and everything built to protect it go. Decided 2026-12-30; the cards are [394](../tasks/done/394-engine-and-npm.md) to [414](../tasks/ready/414-one-state-check.md), and until 414 is done this file wins over any other that disagrees.
 
 ## Why
 
@@ -43,7 +43,7 @@ flowchart LR
 - **A deadline** is a question to the state: what does time alone bring on next, and when? Moving the clock makes each at its own second.
 - **A refused follow-up or deadline** is a bug of ours. In a test it fails loudly; in a command it is logged, counted in the status, and left out.
 
-**In the code** (since [394](../tasks/ready/394-engine-and-npm.md)): a domain is a `projection.Module`, a struct with its payloads, tables, `Check`, `Apply`, systems, follow-ups and deadlines; `engine.Held.Do` is the way in for a handler, and `engine.Shell.Do` for who doesn't hold the twin; `engine.Config.Around` sees each write before and after. The toy twin in `internal/engine/control` has one of everything, and npm's twin (`internal/npm`) is the pattern for a domain.
+**In the code** (since [394](../tasks/done/394-engine-and-npm.md)): a domain is a `projection.Module`, a struct with its payloads, tables, `Check`, `Apply`, systems, follow-ups and deadlines; `engine.Held.Do` is the way in for a handler, and `engine.Shell.Do` for who doesn't hold the twin; `engine.Config.Around` sees each write before and after. The toy twin in `internal/engine/control` has one of everything, and npm's twin (`internal/npm`) is the pattern for a domain.
 
 ## Time
 

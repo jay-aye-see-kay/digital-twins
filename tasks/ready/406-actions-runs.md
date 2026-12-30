@@ -19,6 +19,9 @@ The pattern is [396](396-github-thin-path.md)'s, and 395's Outcome lists the are
 - A handler that works out again what the check decides may ask the check's own function instead, where that is less code.
 - The order of what one write brings on stays: runs, deletions of merged heads, jobs, merges, then the queue.
 
+- A long move of the clock leaves out surplus schedules, which `Omit` did. A `Deadline` isn't told how far the clock goes: find a rule of the state alone if there is a simple one, else pass it.
+- The example worlds without the lines of the twin's own that this area now makes, in the same order, so that no ID moves.
+
 ## Out of scope
 
 - Another area's writes: where a check needs one's facts, read its rows.

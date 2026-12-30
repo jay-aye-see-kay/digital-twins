@@ -19,6 +19,8 @@ The pattern is [396](396-github-thin-path.md)'s, and 395's Outcome lists the are
 - A handler that works out again what the check decides may ask the check's own function instead, where that is less code.
 - One gate, not one for the check and one for the read.
 
+- The example worlds without the lines of the twin's own that this area now makes, in the same order, so that no ID moves.
+
 ## Out of scope
 
 - Another area's writes: where a check needs one's facts, read its rows.

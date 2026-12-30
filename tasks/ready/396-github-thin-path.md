@@ -20,6 +20,9 @@ npm's twin has no follow-ups, git, or permission from many sources, so this is t
 - The pattern, in `docs/projection.md` or its successor: where a feature's content, check, change, follow-up and reads live. One package for a domain, if that comes out simplest.
 - Measured against main: a load of the example world, 3,000 issues and 3,000 comments over REST (main: 4.7 and 2.5 ms each on an 8-core machine).
 
+- The example worlds without the twin's own lines that this path now makes by itself (runs, jobs, merges), in the same order, so that no ID moves.
+- What asking every follow-up and deadline costs a write, measured, as the areas will add more. A follow-up gets no event ([394](../done/394-engine-and-npm.md#outcome)): if a push's runs come out clumsy as rows that are owed, say so here, before the areas copy it.
+
 ## Out of scope
 
 - The rest of any area.

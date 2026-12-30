@@ -20,6 +20,9 @@ The applies and systems of `orgproj`, `prproj` and `pkgproj` already write every
 - Webhooks and the events feed on the engine's before and after.
 - Tests that need the log to exist: deleted, or moved to the engine.
 
+- The twin's own lines in the worlds (a run started, a merge by auto-merge) stay for now, as nothing follows here. The card that brings a follow-up back takes its lines out.
+- A new repository's creation takes time, for which a step clock waited (`TakesUntil`): the handler moves the clock after its write, still holding the twin, by the smallest addition to `Held`.
+
 ## Out of scope
 
 - Any check, follow-up or deadline of GitHub's.

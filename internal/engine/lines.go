@@ -12,7 +12,7 @@ import (
 )
 
 // Writes as lines of JSON: a seed, and what is posted to /_twin/events, for as long as there
-// are those (tasks/ready/413-the-end-of-events.md).
+// are those (tasks/ready/413-no-more-events.md).
 
 // ErrRecordedOnly means a write was posted that only the twin makes (eventlog.SelfRecorded).
 var ErrRecordedOnly = errors.New("only the twin records this event, as it does what the event says")

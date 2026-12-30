@@ -18,6 +18,9 @@ Branch: `one-state`. [How to work on it](../../docs/one-state.md#working-on-a-ca
 - Follow-ups (`builddomain/retries.go`), deadlines (`time.go`) and the runner rules, over the state.
 - Its webhooks and story builder.
 
+- The runner rules as rows: their endpoint and the toy's tests of them wait behind the build tag `card397`, which goes.
+- Its example world without the lines that the twin now makes by itself, in the same order, so that no ID moves.
+
 ## Out of scope
 
 - Its control endpoints (412).

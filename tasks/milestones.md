@@ -18,7 +18,7 @@ A milestone is at 100% when its block in `mise run fidelity` reads MET ([how it 
 | 8 | [Packages](../docs/milestones-scope.md#milestone-8-packages): REST and the registries, container first, then npm | [Implemented](../docs/packages.md) for containers and npm, mostly believed, not MET | A replay of the registries, and captures | [218](done/218-probe-public-registries.md) to [220](ready/220-milestone-eight-check.md), [280](done/280-registry-replay.md); backlog [package registries](backlog/package-registries.md) |
 | 9 | [Actions](../docs/milestones-scope.md#milestone-9-actions): runs and jobs, webhooks, writes, workflow files, then logs, tokens and artifacts | Built from the documentation, not MET: [what is built](../docs/actions.md#what-is-built) is believed until captured | Captures, and [what is refused by name](../docs/actions.md#refusals) | [Actions cards](backlog/actions-cards.md); done [296](done/296-actions-run-plans.md) |
 | 10 | [Releases](../docs/milestones-scope.md#milestone-10-releases): a repository's releases, their tags, then assets, webhooks and GraphQL | Built from the documentation, [all believed](../docs/domain-releases.md), not MET | Assets, webhooks, GraphQL, and [captures](backlog/capture-releases.md) | done [357](done/357-release-model-rest.md) |
-| 11 | [One state](../docs/one-state.md): the event log goes, then snapshots and `/__control` | Planned | All of it | [394](ready/394-engine-and-npm.md) to [414](ready/414-one-state-check.md) |
+| 11 | [One state](../docs/one-state.md): the event log goes, then snapshots and `/__control` | Planned | All of it | [394](done/394-engine-and-npm.md) to [414](ready/414-one-state-check.md) |
 
 Later, not planned yet: Copilot data. The Buildkite twin is planned [with Actions](../docs/ci-plan.md).
 
@@ -26,7 +26,7 @@ Later, not planned yet: Copilot data. The Buildkite twin is planned [with Action
 
 | Step | Cards | At once |
 | --- | --- | --- |
-| The engine | [394](ready/394-engine-and-npm.md) with npm's twin | 1 |
+| The engine | [394](done/394-engine-and-npm.md) with npm's twin | 1 |
 | GitHub's twin on it, then one thin path whole; Buildkite's beside them | [395](ready/395-github-on-the-engine.md), then [396](ready/396-github-thin-path.md); [397](ready/397-buildkite-on-the-engine.md) | 2 |
 | GitHub's areas | [398](ready/398-people-and-organisations.md), [399](ready/399-repositories-apps-tokens.md), [400](ready/400-issues-and-comments.md), [401](ready/401-git-and-releases.md), [402](ready/402-checks-and-deployments.md), [403](ready/403-pull-requests-and-reviews.md), [404](ready/404-packages-and-harness.md); beside them [407](ready/407-all-state-as-rows.md), all state as rows | up to 3 |
 | The areas that need those | [405](ready/405-rules-merges-queue.md) merging, [406](ready/406-actions-runs.md) Actions | 2 |
