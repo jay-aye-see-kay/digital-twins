@@ -148,7 +148,7 @@ type answer struct {
 // npm's has to be one that its description has.
 func (f *fixture) send(method, path, authorization, body string) answer {
 	f.t.Helper()
-	got := f.via(http.DefaultClient, method, f.url+path, authorization, body)
+	got := f.via(own, method, f.url+path, authorization, body)
 	if op, ok := route.New(route.Registry).Match(method, path); ok && !strings.HasPrefix(path, "/__control") && method != http.MethodHead && got.status < http.StatusInternalServerError {
 		f.described(op.ID, got)
 	}
@@ -198,7 +198,11 @@ func (f *fixture) via(client *http.Client, method, url, authorization, body stri
 	return f.by(client, req)
 }
 
-func (f *fixture) do(req *http.Request) answer { f.t.Helper(); return f.by(http.DefaultClient, req) }
+// own is not http.DefaultClient, whose connections every httptest.Server closes as it ends, those of
+// other tests too.
+var own = &http.Client{Transport: &http.Transport{}} //nolint:gochecknoglobals // as http.DefaultClient is
+
+func (f *fixture) do(req *http.Request) answer { f.t.Helper(); return f.by(own, req) }
 
 func (f *fixture) by(client *http.Client, req *http.Request) answer {
 	f.t.Helper()

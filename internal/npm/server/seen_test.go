@@ -27,7 +27,7 @@ func TestAnswersAsNpmWasSeenTo(t *testing.T) {
 		if slices.Contains(ofPackages(), a.Number) || a.URL.Host == "api.npmjs.org" {
 			continue // TestPackagesAsNpmWasSeenToHaveThem has the packages, and TestCountsAsNpmWasSeenToHaveThem the counts
 		}
-		got := f.via(http.DefaultClient, a.Method, f.url+a.URL.RequestURI(), "", "")
+		got := f.via(own, a.Method, f.url+a.URL.RequestURI(), "", "")
 		if got.status == http.StatusNotImplemented {
 			continue
 		}

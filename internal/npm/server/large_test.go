@@ -94,7 +94,7 @@ func TestALargePublishIsStreamed(t *testing.T) { //nolint:paralleltest // it mea
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := own.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}

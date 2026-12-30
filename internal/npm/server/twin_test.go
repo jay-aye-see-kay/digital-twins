@@ -66,7 +66,7 @@ func TestDateIsTheClocks(t *testing.T) {
 		{http.MethodGet, f.url + "/web"},
 		{http.MethodGet, f.downloads + "/downloads/point/last-day/web"},
 	} {
-		got := f.via(http.DefaultClient, c.method, c.url, "Bearer alice-session", `{"advance":"1h"}`)
+		got := f.via(own, c.method, c.url, "Bearer alice-session", `{"advance":"1h"}`)
 		if date, want := got.header.Get("Date"), f.twin.ReadClock().Now.Format(http.TimeFormat); date != want {
 			t.Errorf("%s %s, %d: Date %q, want %q", c.method, c.url, got.status, date, want)
 		}
@@ -93,7 +93,7 @@ func TestTheControlPlaneIsOnOneOrigin(t *testing.T) {
 	if got := f.send(http.MethodGet, "/__control/status", "", ""); got.status != http.StatusOK {
 		t.Errorf("the registry's: %d %s", got.status, got.raw)
 	}
-	if got := f.via(http.DefaultClient, http.MethodGet, f.downloads+"/__control/status", "", ""); got.status != http.StatusNotImplemented {
+	if got := f.via(own, http.MethodGet, f.downloads+"/__control/status", "", ""); got.status != http.StatusNotImplemented {
 		t.Errorf("the downloads API's: %d %s", got.status, got.raw)
 	}
 }
@@ -106,7 +106,7 @@ func TestAFailureIsTheTwinsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, url := range []string{f.url + whoami, f.url + "/", f.url + "/web", f.downloads + "/downloads/point/last-day"} {
-		got := f.via(http.DefaultClient, http.MethodGet, url, "Bearer alice-session", "")
+		got := f.via(own, http.MethodGet, url, "Bearer alice-session", "")
 		if got.status != http.StatusInternalServerError || !strings.HasPrefix(got.raw, `{"error":"twin error: `) || !strings.Contains(got.raw, `,"message":"twin error: `) {
 			t.Errorf("%s: %d %s", url, got.status, got.raw)
 		}
@@ -137,7 +137,7 @@ func TestABusyWorldGoesOn(t *testing.T) {
 		t.Fatalf("%d %s", got.status, got.raw)
 	}
 	first.send(http.MethodGet, tarball, "", "")
-	first.via(http.DefaultClient, http.MethodGet, first.downloads+"/downloads/point/last-day", "", "") // which numbers the answers after it
+	first.via(own, http.MethodGet, first.downloads+"/downloads/point/last-day", "", "") // which numbers the answers after it
 	img, err := first.twin.Image()
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +163,7 @@ func TestABusyWorldGoesOn(t *testing.T) {
 			if strings.HasPrefix(s.path, "/downloads/") || strings.HasPrefix(s.path, "/versions/") {
 				url = f.downloads
 			}
-			got := f.via(http.DefaultClient, s.method, url+s.path, "Bearer ann-ci", s.body)
+			got := f.via(own, s.method, url+s.path, "Bearer ann-ci", s.body)
 			got.header.Del("ETag") // which is of a body with the server's address
 			return strings.ReplaceAll(fmt.Sprintf("%d %v %s", got.status, got.header, got.raw), f.url, "http://twin")
 		}

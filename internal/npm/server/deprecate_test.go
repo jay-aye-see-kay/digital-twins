@@ -435,7 +435,7 @@ func (f *fixture) download(name, version string) answer {
 	if err := json.Unmarshal([]byte(f.ask(http.MethodGet, path(name)+"/"+version).raw), &v); err != nil {
 		f.t.Fatal(err)
 	}
-	return f.via(http.DefaultClient, http.MethodGet, v.Dist.Tarball, "", "")
+	return f.via(own, http.MethodGet, v.Dist.Tarball, "", "")
 }
 
 // lastWeek holds the downloads of @acme/web, by version and by day, to what they were.

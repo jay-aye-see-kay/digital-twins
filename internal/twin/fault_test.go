@@ -49,10 +49,13 @@ func TestReorderedOnAWallClock(t *testing.T) {
 		tw := onWall(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		kept := keeping(ctx, tw)
-		tell(t, tw, write.By("twin", faults.FaultScripted{Webhook: &faults.WebhookMatch{}, Times: new(1), Effect: faults.Reorder}),
+		// At once, or the sender could take the ping before there is one to swap it with.
+		if _, _, err := tw.Do(write.By("twin", faults.FaultScripted{Webhook: &faults.WebhookMatch{}, Times: new(1), Effect: faults.Reorder}),
 			write.By("twin", faults.FaultScripted{Webhook: &faults.WebhookMatch{Event: "installation"}, Effect: faults.Delay, Seconds: 60}),
 			write.By("alice", orgdomain.AppRegistered{Slug: "far", Name: "Far", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://203.0.113.1/", ContentType: orgdomain.HookJSON}}),
-			write.By("alice", orgdomain.AppInstalled{App: "far", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}}))
+			write.By("alice", orgdomain.AppInstalled{App: "far", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}})); err != nil {
+			t.Fatal(err)
+		}
 		if o := <-waiting(ctx, tw, time.Hour); !errors.Is(o.err, ErrNeverSettles) || o.after != time.Minute {
 			t.Errorf("%+v", o)
 		}

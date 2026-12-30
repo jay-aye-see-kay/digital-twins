@@ -38,7 +38,7 @@ const (
 // count asks the downloads API, as nobody. What it answers has to be described.
 func (f *fixture) count(path string) answer {
 	f.t.Helper()
-	got := f.via(http.DefaultClient, http.MethodGet, f.downloads+path, "", "")
+	got := f.via(own, http.MethodGet, f.downloads+path, "", "")
 	if op, ok := route.New(route.Downloads).Match(http.MethodGet, path); ok && got.status < http.StatusInternalServerError {
 		got.header.Set("Content-Type", strings.TrimSuffix(got.header.Get("Content-Type"), "; charset=utf-8"))
 		f.described(op.ID, got)
@@ -241,14 +241,14 @@ func TestWhatIsAskedOf(t *testing.T) {
 		}
 	}
 	// It asks nobody who they are: not even who may read a package sees its counts.
-	f.want("by its owner", f.via(http.DefaultClient, http.MethodGet, f.downloads+"/downloads/point/last-day/@acme%2fclosed", "Bearer ann-session", ""), http.StatusNotFound, missing("@acme/closed"))
+	f.want("by its owner", f.via(own, http.MethodGet, f.downloads+"/downloads/point/last-day/@acme%2fclosed", "Bearer ann-session", ""), http.StatusNotFound, missing("@acme/closed"))
 	for _, period := range []string{"last-day", "last-month", "last-year", day, "x"} {
 		f.counts("/versions/web/"+period, http.StatusNotFound, `{"error":"Not Found","statusCode":404}`)
 	}
 	if got := f.count("/versions/@acme/web/last-week"); got.status != http.StatusNotImplemented {
 		t.Errorf("a slash as it is: %d %s", got.status, got.raw)
 	}
-	head := f.via(http.DefaultClient, http.MethodHead, f.downloads+"/downloads/point/last-day/web", "", "")
+	head := f.via(own, http.MethodHead, f.downloads+"/downloads/point/last-day/web", "", "")
 	if want := strconv.Itoa(len(point(4, day, day, "web"))); head.status != http.StatusOK || head.raw != "" || head.header.Get("Content-Length") != want {
 		t.Errorf("a HEAD: %d %q %v", head.status, head.raw, head.header)
 	}
@@ -477,7 +477,7 @@ func TestCountsAsNpmWasSeenToHaveThem(t *testing.T) {
 	ids := map[string]bool{}
 	for _, a := range answers {
 		f.setClock(when(a).UTC().Format(time.RFC3339))
-		got := f.via(http.DefaultClient, a.Method, f.downloads+a.URL.RequestURI(), "", "")
+		got := f.via(own, a.Method, f.downloads+a.URL.RequestURI(), "", "")
 		want, cut := body(t, a.Number), got.raw
 		if strings.Contains(want, `"count":`) {
 			cut = ends(t, got.raw)
@@ -694,7 +694,7 @@ func BenchmarkCounts(b *testing.B) {
 	} {
 		b.Run(name, func(b *testing.B) {
 			for b.Loop() {
-				if got := f.via(http.DefaultClient, http.MethodGet, f.downloads+path, "", ""); got.status != http.StatusOK {
+				if got := f.via(own, http.MethodGet, f.downloads+path, "", ""); got.status != http.StatusOK {
 					b.Fatal(got.status)
 				}
 			}
@@ -703,7 +703,7 @@ func BenchmarkCounts(b *testing.B) {
 	b.Run("a hundred ranges, one by one", func(b *testing.B) {
 		for b.Loop() {
 			for _, name := range names {
-				f.via(http.DefaultClient, http.MethodGet, f.downloads+"/downloads/range/last-year/"+name, "", "")
+				f.via(own, http.MethodGet, f.downloads+"/downloads/range/last-year/"+name, "", "")
 			}
 		}
 	})
