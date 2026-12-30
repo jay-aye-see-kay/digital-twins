@@ -22,7 +22,6 @@ func TestProtectedContentsWrites(t *testing.T) {
 			w := base()
 			w.Do("alice", orgdomain.CollaboratorAdded{Repo: repo, User: "carol", Permission: orgdomain.Maintain})
 			w.Do("alice", protect(repo, branch, rule))
-			l := replayed(t, w)
 			api := w.Repo(repo)
 			for _, command := range []func(string) eventlog.Payload{
 				func(string) eventlog.Payload {
@@ -36,6 +35,7 @@ func TestProtectedContentsWrites(t *testing.T) {
 						Additions: []prdomain.File{{Path: "other.md", ContentBase64: "aGkK"}}}
 				},
 			} {
+				l := replayed(t, w)
 				tip := api.RefSHA(branch)
 				payload := command(tip)
 				for _, actor := range []string{"bob", "carol"} { // write, maintain

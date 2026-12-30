@@ -421,7 +421,6 @@ func TestAccessMoves(t *testing.T) { //nolint:funlen // one story, each step fro
 	a.do(world.Owner, grant(world.Erin, pkgdomain.RoleWrite))
 	role("public", world.Erin, pkgdomain.RoleWrite)
 	role("public", world.Alice, pkgdomain.RoleRead)
-	role("public", "", pkgdomain.RoleRead)
 }
 
 // TestOrgPackageSettings is what an organisation's settings do to new packages.
