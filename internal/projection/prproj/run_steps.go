@@ -148,11 +148,15 @@ func followRuns(db projection.DB, offer func(eventlog.Draft) (goOn bool)) {
 }
 
 // runsDue offers what time brings on of the runs that nobody reports on.
-func runsDue(db projection.DB, offer func(time.Time, eventlog.Draft) (goOn bool)) {
+func runsDue(db projection.DB, _ time.Time, offer func(time.Time, func() eventlog.Draft) (goOn bool)) {
 	var suite int64
-	for i := 0; db.Get(`SELECT r.suite_id FROM running r WHERE r.due IS NOT NULL AND `+live+` ORDER BY r.due, r.id LIMIT 1 OFFSET ?`, []any{i}, &suite); i++ {
-		r, _ := runNow(db, suite)
-		if at, p, ok := r.Due(); ok && !offer(at, eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: p}) {
+	var at time.Time
+	for i := 0; db.Get(`SELECT r.suite_id, r.due FROM running r WHERE r.due IS NOT NULL AND `+live+` ORDER BY r.due, r.id LIMIT 1 OFFSET ?`, []any{i}, &suite, projection.ScanTime(&at)); i++ {
+		if !offer(at, func() eventlog.Draft {
+			r, _ := runNow(db, suite)
+			_, p, _ := r.Due()
+			return eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: p}
+		}) {
 			return
 		}
 	}

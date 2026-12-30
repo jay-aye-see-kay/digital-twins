@@ -66,32 +66,24 @@ type AppRegistered struct {
 // EventType implements eventlog.Payload.
 func (AppRegistered) EventType() eventlog.Type { return TypeAppRegistered }
 
-func (p AppRegistered) check(d *Domain, ev eventlog.Event) error {
+// CheckNames refuses an App's slug and name.
+func (p AppRegistered) CheckNames() error {
 	if !slugPattern.MatchString(p.Slug) {
 		return fmt.Errorf("%w: slug %q", eventlog.ErrInvalid, p.Slug)
 	}
 	if p.Name == "" {
 		return fmt.Errorf("%w: an App needs a name", eventlog.ErrInvalid)
 	}
-	if err := d.requireUserActor(ev); err != nil {
-		return err
-	}
-	if o := d.orgs[fold(p.Owner)]; o != nil {
-		if !o.isOwner(ev.Actor) {
-			return fmt.Errorf("%w: %q is not an owner of %s", eventlog.ErrNotAllowed, ev.Actor, o.login)
-		}
-	} else if u, err := d.user(p.Owner); err != nil {
-		return fmt.Errorf("owner of the App: %w", err)
-	} else if fold(u.login) != fold(ev.Actor) {
-		return fmt.Errorf("%w: %q can't register an App for %q", eventlog.ErrNotAllowed, ev.Actor, u.login)
-	}
-	if d.apps[fold(p.Slug)] != nil {
-		return fmt.Errorf("%w: App %q", eventlog.ErrExists, p.Slug)
-	}
+	return nil
+}
+
+// CheckSettings refuses the rest of what an App is registered with, given whether another has
+// its client ID.
+func (p AppRegistered) CheckSettings(clientIDTaken bool) error {
 	if p.ClientID != "" && !clientIDPattern.MatchString(p.ClientID) {
 		return fmt.Errorf("%w: an App's client ID is one word", eventlog.ErrInvalid)
 	}
-	if p.ClientID != "" && d.appByClientID(p.ClientID) != nil {
+	if clientIDTaken {
 		return fmt.Errorf("%w: client ID %q", eventlog.ErrExists, p.ClientID)
 	}
 	if p.URL != "" && !strings.HasPrefix(p.URL, "http://") && !strings.HasPrefix(p.URL, "https://") {
@@ -103,7 +95,7 @@ func (p AppRegistered) check(d *Domain, ev eventlog.Event) error {
 		}
 	}
 	if p.Permissions != nil {
-		if err := checkLevels(p.Permissions); err != nil {
+		if err := CheckLevels(p.Permissions); err != nil {
 			return err
 		}
 	}
@@ -111,11 +103,7 @@ func (p AppRegistered) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p AppRegistered) apply(d *Domain, ev eventlog.Event) {
-	a := &app{slug: p.Slug, owner: p.Owner, id: ev.Seq, clientID: p.ClientID, public: p.Public, hasWebhook: p.Webhook != nil, subscribed: slices.Clone(p.Events)}
-	if p.Permissions != nil {
-		a.permissions = maps.Clone(p.Permissions)
-	}
-	d.apps[fold(p.Slug)] = a
+	d.apps[fold(p.Slug)] = &app{p.Slug, ev.Seq}
 }
 
 // AppPermissionsChanged is the App's owner replacing the permissions it
@@ -132,65 +120,8 @@ type AppPermissionsChanged struct {
 // EventType implements eventlog.Payload.
 func (AppPermissionsChanged) EventType() eventlog.Type { return TypeAppPermissionsChanged }
 
-func (p AppPermissionsChanged) check(d *Domain, ev eventlog.Event) error {
-	if _, err := d.ownedApp(p.App, ev); err != nil {
-		return err
-	}
-	if p.Permissions == nil {
-		return fmt.Errorf("%w: the App's permissions are given, an empty map for none", eventlog.ErrInvalid)
-	}
-	return checkLevels(p.Permissions)
-}
-
-func (p AppPermissionsChanged) apply(d *Domain, _ eventlog.Event) {
-	a := d.apps[fold(p.App)]
-	a.permissions = maps.Clone(p.Permissions)
-	a.subscribed = KeptSubscriptions(a.subscribed, a.permissions)
-}
-
-// registeredApp is the App with the slug, which a world registered: not one of
-// GitHub's own.
-func (d *Domain) registeredApp(slug string) (*app, error) {
-	a := d.apps[fold(slug)]
-	if a == nil {
-		return nil, fmt.Errorf("%w: App %q", eventlog.ErrReference, slug)
-	}
-	if err := d.refuseBuiltin(slug); err != nil {
-		return nil, err
-	}
-	return a, nil
-}
-
-// ownedApp is the registered App with the slug, when the event's actor may
-// change its settings: the user who owns it, or an owner of the organisation
-// that does.
-func (d *Domain) ownedApp(slug string, ev eventlog.Event) (*app, error) {
-	a, err := d.registeredApp(slug)
-	if err != nil {
-		return nil, err
-	}
-	if err := d.requireUserActor(ev); err != nil {
-		return nil, err
-	}
-	if o := d.orgs[fold(a.owner)]; o != nil {
-		if !o.isOwner(ev.Actor) {
-			return nil, fmt.Errorf("%w: %q is not an owner of %s", eventlog.ErrNotAllowed, ev.Actor, o.login)
-		}
-	} else if fold(a.owner) != fold(ev.Actor) {
-		return nil, fmt.Errorf("%w: %q can't change %s, %s's App", eventlog.ErrNotAllowed, ev.Actor, a.slug, a.owner)
-	}
-	return a, nil
-}
-
-// appByClientID is the App with the client ID, or nil.
-func (d *Domain) appByClientID(clientID string) *app {
-	for _, slug := range slices.Sorted(maps.Keys(d.apps)) {
-		if a := d.apps[slug]; a.clientID == clientID {
-			return a
-		}
-	}
-	return nil
-}
+// apply records nothing: what an App asks for is in the rows.
+func (AppPermissionsChanged) apply(*Domain, eventlog.Event) {}
 
 // AppInstalled is an organisation owner installing an App on the
 // organisation, on all repositories or a chosen few, with the permissions the
@@ -205,26 +136,6 @@ type AppInstalled struct {
 
 // EventType implements eventlog.Payload.
 func (AppInstalled) EventType() eventlog.Type { return TypeAppInstalled }
-
-func (p AppInstalled) check(d *Domain, ev eventlog.Event) error {
-	if _, err := d.requireOwner(p.Org, ev); err != nil {
-		return err
-	}
-	a := d.apps[fold(p.App)]
-	if a == nil {
-		return fmt.Errorf("%w: App %q", eventlog.ErrReference, p.App)
-	}
-	if err := d.refuseBuiltin(p.App); err != nil {
-		return err
-	}
-	if !a.public && fold(a.owner) != fold(p.Org) {
-		return fmt.Errorf("%w: %s is a private App of %s, which only its owner may install", eventlog.ErrNotAllowed, a.slug, a.owner)
-	}
-	if d.installations[installKey(p.Org, p.App)] != nil {
-		return fmt.Errorf("%w: %s is already installed on %s", eventlog.ErrExists, p.App, p.Org)
-	}
-	return checkInstallation(d, p.Org, p.App, p.Selection, p.Repos, p.Permissions)
-}
 
 func (p AppInstalled) apply(d *Domain, ev eventlog.Event) {
 	in := d.newInstallation(p.Org, p.Selection, p.Repos, p.Permissions)
@@ -245,16 +156,6 @@ type AppInstallationChanged struct {
 // EventType implements eventlog.Payload.
 func (AppInstallationChanged) EventType() eventlog.Type { return TypeAppInstallationChanged }
 
-func (p AppInstallationChanged) check(d *Domain, ev eventlog.Event) error {
-	if _, err := d.requireOwner(p.Org, ev); err != nil {
-		return err
-	}
-	if d.installations[installKey(p.Org, p.App)] == nil {
-		return fmt.Errorf("%w: %s is not installed on %s", eventlog.ErrReference, p.App, p.Org)
-	}
-	return checkInstallation(d, p.Org, p.App, p.Selection, p.Repos, p.Permissions)
-}
-
 func (p AppInstallationChanged) apply(d *Domain, _ eventlog.Event) {
 	old := d.installations[installKey(p.Org, p.App)]
 	in := d.newInstallation(p.Org, p.Selection, p.Repos, p.Permissions)
@@ -271,21 +172,12 @@ type AppUninstalled struct {
 // EventType implements eventlog.Payload.
 func (AppUninstalled) EventType() eventlog.Type { return TypeAppUninstalled }
 
-func (p AppUninstalled) check(d *Domain, ev eventlog.Event) error {
-	if _, err := d.requireOwner(p.Org, ev); err != nil {
-		return err
-	}
-	if d.installations[installKey(p.Org, p.App)] == nil {
-		return fmt.Errorf("%w: %s is not installed on %s", eventlog.ErrReference, p.App, p.Org)
-	}
-	return nil
-}
-
 func (p AppUninstalled) apply(d *Domain, _ eventlog.Event) {
 	delete(d.installations, installKey(p.Org, p.App))
 }
 
-func checkInstallation(d *Domain, orgLogin, slug string, sel Selection, repos []string, perms map[string]string) error {
+// CheckSelection refuses an installation's repositories, as told, with its selection.
+func CheckSelection(sel Selection, repos []string) error {
 	if !sel.valid() {
 		return fmt.Errorf("%w: repository selection %q (want all or selected)", eventlog.ErrInvalid, sel)
 	}
@@ -295,31 +187,11 @@ func checkInstallation(d *Domain, orgLogin, slug string, sel Selection, repos []
 	if sel == SelectionSelected && len(repos) == 0 {
 		return fmt.Errorf("%w: selection selected needs repositories", eventlog.ErrInvalid)
 	}
-	seen := map[string]bool{}
-	for _, name := range repos {
-		if seen[fold(name)] {
-			return fmt.Errorf("%w: repository %q listed twice", eventlog.ErrInvalid, name)
-		}
-		seen[fold(name)] = true
-		if !d.RepoExists(orgLogin + "/" + name) {
-			return fmt.Errorf("%w: repository %s/%s", eventlog.ErrReference, orgLogin, name)
-		}
-	}
-	if len(perms) == 0 {
-		return fmt.Errorf("%w: an installation needs permissions", eventlog.ErrInvalid)
-	}
-	if err := checkLevels(perms); err != nil {
-		return err
-	}
-	if a := d.apps[fold(slug)]; a != nil && a.permissions != nil {
-		if name, ok := Within(perms, a.permissions); !ok {
-			return fmt.Errorf("%w: the installation's %s is more than %s asks for", eventlog.ErrInvalid, name, a.slug)
-		}
-	}
 	return nil
 }
 
-func checkLevels(perms map[string]string) error {
+// CheckLevels refuses permissions of an App's that have no name, or no level there is.
+func CheckLevels(perms map[string]string) error {
 	for _, name := range slices.Sorted(maps.Keys(perms)) {
 		if name == "" || LevelRank(perms[name]) == 0 {
 			return fmt.Errorf("%w: permission %q: %q (want read, write or admin)", eventlog.ErrInvalid, name, perms[name])

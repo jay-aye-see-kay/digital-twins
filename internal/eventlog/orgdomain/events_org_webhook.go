@@ -1,8 +1,6 @@
 package orgdomain
 
 import (
-	"fmt"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
@@ -26,9 +24,6 @@ const (
 func orgWebhookPayloads() []eventlog.Payload {
 	return []eventlog.Payload{OrgWebhookCreated{}, OrgWebhookEdited{}, OrgWebhookDeleted{}, OrgWebhookPinged{}, OrgWebhookRedeliveryRequested{}}
 }
-
-// orgWebhookKind is what its refusals call one.
-const orgWebhookKind = "an organisation's webhook"
 
 // OrgWebhookID is the database ID of the organisation webhook made at sequence
 // seq: a child, as every webhook's is, so that no two share an ID.
@@ -94,82 +89,8 @@ func (OrgWebhookRedeliveryRequested) EventType() eventlog.Type {
 // Unscheduled implements eventlog.Unscheduled, as for a repository's.
 func (OrgWebhookRedeliveryRequested) Unscheduled() {}
 
-func (p OrgWebhookCreated) check(d *Domain, ev eventlog.Event) error {
-	o, err := d.requireOrgWebhooks(p.Org, ev)
-	if err != nil {
-		return err
-	}
-	return o.webhooks.check(orgWebhookKind, 0, p.Webhook, p.Events)
-}
-
-func (p OrgWebhookCreated) apply(d *Domain, ev eventlog.Event) {
-	d.orgs[fold(p.Org)].webhooks.set(OrgWebhookID(ev.Seq), p.Webhook, p.Events)
-}
-
-func (p OrgWebhookEdited) check(d *Domain, ev eventlog.Event) error {
-	o, err := d.requireOrgWebhook(p.Org, p.ID, ev)
-	if err != nil {
-		return err
-	}
-	return o.webhooks.check(orgWebhookKind, p.ID, p.Webhook, p.Events)
-}
-
-func (p OrgWebhookEdited) apply(d *Domain, _ eventlog.Event) {
-	d.orgs[fold(p.Org)].webhooks.set(p.ID, p.Webhook, p.Events)
-}
-
-func (p OrgWebhookDeleted) check(d *Domain, ev eventlog.Event) error {
-	_, err := d.requireOrgWebhook(p.Org, p.ID, ev)
-	return err
-}
-
-func (p OrgWebhookDeleted) apply(d *Domain, _ eventlog.Event) {
-	delete(d.orgs[fold(p.Org)].webhooks, p.ID)
-}
-
-func (p OrgWebhookPinged) check(d *Domain, ev eventlog.Event) error {
-	_, err := d.requireOrgWebhook(p.Org, p.ID, ev)
-	return err
-}
-
-// apply records nothing: no rule of the domain reads a ping.
-func (OrgWebhookPinged) apply(*Domain, eventlog.Event) {}
-
-func (p OrgWebhookRedeliveryRequested) check(d *Domain, ev eventlog.Event) error {
-	if _, err := d.requireOrgWebhook(p.Org, p.ID, ev); err != nil {
-		return err
-	}
-	return CausedBefore(p.Delivery, ev)
-}
-
-// apply records nothing: the webhook outbox makes the delivery.
+func (OrgWebhookCreated) apply(*Domain, eventlog.Event)             {}
+func (OrgWebhookEdited) apply(*Domain, eventlog.Event)              {}
+func (OrgWebhookDeleted) apply(*Domain, eventlog.Event)             {}
+func (OrgWebhookPinged) apply(*Domain, eventlog.Event)              {}
 func (OrgWebhookRedeliveryRequested) apply(*Domain, eventlog.Event) {}
-
-// requireOrgWebhooks returns the organisation, if ev's actor may change its
-// webhooks: an owner (documented), or an App whose installation there has
-// organization_hooks: write (believed).
-func (d *Domain) requireOrgWebhooks(orgLogin string, ev eventlog.Event) (*org, error) {
-	if !d.isBot(ev.Actor) {
-		return d.requireOwner(orgLogin, ev)
-	}
-	o, err := d.org(orgLogin)
-	if err != nil {
-		return nil, err
-	}
-	if LevelRank(d.OrgGrant(ev, orgLogin, "organization_hooks")) < LevelRank("write") {
-		return nil, fmt.Errorf("%w: %q has no organization_hooks: write on %s", eventlog.ErrNotAllowed, ev.Actor, o.login)
-	}
-	return o, nil
-}
-
-// requireOrgWebhook is requireOrgWebhooks for the webhook with the ID.
-func (d *Domain) requireOrgWebhook(orgLogin string, id int64, ev eventlog.Event) (*org, error) {
-	o, err := d.requireOrgWebhooks(orgLogin, ev)
-	if err != nil {
-		return nil, err
-	}
-	if _, ok := o.webhooks[id]; !ok {
-		return nil, fmt.Errorf("%w: webhook %d of %s", eventlog.ErrReference, id, o.login)
-	}
-	return o, nil
-}

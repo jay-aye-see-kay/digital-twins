@@ -107,13 +107,13 @@ func ruledReport(db projection.DB, due runners.Due[prdomain.JobOutcome]) (prdoma
 }
 
 // rulesDue offers what the runner rules have due.
-func rulesDue(db projection.DB, offer func(time.Time, eventlog.Draft) (goOn bool)) {
+func rulesDue(db projection.DB, until time.Time, offer func(time.Time, func() eventlog.Draft) (goOn bool)) {
 	live := func(due runners.Due[prdomain.JobOutcome]) (from time.Time, ok bool) {
 		return from, !db.Has(`SELECT 1 FROM check_runs c JOIN repos r ON r.id = c.repo_id WHERE c.id = ? AND r.archived`, due.Job)
 	}
-	runners.Next(db, live, func(due runners.Due[prdomain.JobOutcome]) (goOn bool) {
+	runners.Next(db, until, live, func(due runners.Due[prdomain.JobOutcome]) (goOn bool) {
 		up, err := ruledReport(db, due)
-		return err != nil || offer(due.At, eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: up})
+		return err != nil || offer(due.At, func() eventlog.Draft { return eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: up} })
 	})
 }
 

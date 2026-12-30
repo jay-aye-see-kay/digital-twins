@@ -123,25 +123,10 @@ func ValidToken(token string) error {
 	return nil
 }
 
-// CheckTokenFree checks a token's string: one word that no token has or had.
-func (d *Domain) CheckTokenFree(token string) error {
-	if err := ValidToken(token); err != nil {
-		return err
-	}
-	if _, taken := d.tokens[token]; taken {
-		return fmt.Errorf("%w: token %q", eventlog.ErrExists, token)
-	}
-	return nil
-}
-
-// HasJobToken says whether a job was ever given its token: each has one.
-func (d *Domain) HasJobToken(job int64) bool { return d.jobTokens[job] != nil }
-
 // IssueJobToken records the token of a job of a repository's, made at a time, with its
 // permissions (JobPermissions).
 func (d *Domain) IssueJobToken(token string, job int64, repo string, permissions map[string]string, at time.Time) {
 	r := d.repos[fold(repo)]
-	d.tokens[token] = ActionsBot
 	d.jobTokens[job] = &jobToken{token: token, repo: r.id, permissions: permissions, expires: at.Add(JobTokenLifetime)}
 }
 

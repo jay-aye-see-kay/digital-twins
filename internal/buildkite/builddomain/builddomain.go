@@ -48,7 +48,9 @@ func New() (builds, rules projection.Module) {
 		// What a runner rule has a job do at a second comes before what time brings on at it: a
 		// job that ends as its timeout does has made it (twin).
 		Deadlines: []projection.Deadline{
-			func(db projection.DB, offer func(time.Time, eventlog.Draft) bool) { ruled(state{db}, offer) },
+			func(db projection.DB, until time.Time, offer func(time.Time, func() eventlog.Draft) bool) {
+				ruled(state{db}, until, offer)
+			},
 			deadlines,
 		},
 	}

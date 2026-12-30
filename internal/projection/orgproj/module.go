@@ -35,6 +35,9 @@ func New() projection.Module {
 			if err := CheckActing(db, ev); err != nil {
 				return err
 			}
+			if err := orgdomain.ReservedActorID(ev); err != nil {
+				return err
+			}
 			return w.Check(db, ev)
 		},
 		Apply:   w.Apply,
