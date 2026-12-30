@@ -61,7 +61,7 @@ func (w *world) at(login, repo string) (a orgproj.RepoAccess, err error) {
 	w.t.Helper()
 	err = w.log.Proj.Ask(w.t.Context(), func(db projection.DB) (err error) {
 		a, err = orgproj.InRepo(db, eventlog.Event{Actor: login}, repo)
-		return err //nolint:wrapcheck // the test's own
+		return err
 	})
 	return a, err //nolint:wrapcheck // the test's own
 }

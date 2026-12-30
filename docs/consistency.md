@@ -64,7 +64,7 @@ GitHub answers a repository's creation only once it has set it up, so on GitHub 
 | The ten default labels | Five a second after the set-up, five a second later (captured twice: 1 to 3 s after `pushed_at`, new-repos) | The repository's `created_at`, for all ten until the last is made, so they keep their order |
 | A push or a contents write | From the set-up on | Refused, with the setting and the way on in the message: a 501 of the contents API and of `createCommitOnBranch`, a declined push |
 
-**A clock that steps waits for it.** On the default clock, and on any that steps with each write, the creation's own write steps until the set-up is over (`eventlog.Taker`), as GitHub's answer comes then. So the next write is taken: with steps of a second and the default 2 s, it is 2 s later, not 1. It has no part in the other rows of this section: they are for a clock that stands still or runs by itself, steps of 0 among them, and for a creation told with a time of its own (`at`).
+**A clock that steps waits for it.** On the default clock, and on any that steps with each write, a creation over the API steps until the set-up is over (`twin.Writer`), as GitHub's answer comes then. So the next write is taken: with steps of a second and the default 2 s, it is 2 s later, not 1. It has no part in the other rows of this section: they are for a clock that stands still or runs by itself, steps of 0 among them, and for a creation told with a time of its own (`at`).
 
 With 0 all of them have `created_at`, and a push can come in the same second. A copy of a template is made at once whatever the setting; its labels follow as above, from its creation. A fork has neither a set-up nor labels.
 
