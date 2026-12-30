@@ -238,7 +238,7 @@ func TestAppNarrowedToNothing(t *testing.T) {
 	check(f, "live")
 }
 
-// TestAppWriterAttribution: a seeded comment, review, thread and reply by two
+// TestAppWriterAttribution: a comment, review, thread and reply by two
 // Apps and a person, each the same resource by the same author over REST and
 // GraphQL, to a fresh token as to the first. Believed (docs/app-writers.md#who-wrote-it).
 func TestAppWriterAttribution(t *testing.T) {

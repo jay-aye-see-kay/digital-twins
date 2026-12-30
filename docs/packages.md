@@ -18,7 +18,7 @@ flowchart LR
     docker["docker, crane"] -->|"/v2/, /token"| co["container origin"]
     npm --> no["npm origin"]
     rest["REST client"] --> api["API origin"]
-    co --> lock["Twin.Exclusive: who, what, append"]
+    co --> lock["Twin.Exclusive: who, what, one write"]
     no --> lock
     api --> lock
     lock --> state[(state)]
@@ -167,9 +167,9 @@ Causes only, in a domain of their own (`pkgdomain`), projected by `pkgdb`.
 | `org_package_settings_changed` | `org`, and what changed: `members_can_publish_public`, `_private`, `_internal`; `inherit_access`, for new packages | an organisation's settings, likewise |
 | `package_downloads_recorded` | `type`, `package`, `version`, `downloads`: the total, which only rises | the harness (`twin`) alone |
 
-- **The manifest `PUT` is the cause**, not the uploads before it: until then the registry has only bytes. The event names every blob the manifest does, so one whose bytes aren't there is refused. An index names manifests, not blobs: each has to be a version of the package already, of the size the index says, so the event has no `blobs`.
+- **The manifest `PUT` is the cause**, not the uploads before it: until then the registry has only bytes. The event names every blob the manifest does, so one whose bytes aren't there is refused. An index names manifests, not blobs: each has to be a version of the package already, of the size the index says, so the write has no `blobs`.
 - **What a manifest may be**: an OCI or Docker schema 2 image manifest or index, with the members of its type and the `mediaType` it was pushed as (OCI's may leave it out). A manifest or an image's config over 4 MiB is refused by name, as the twin reads them whole (twin). A refusal wraps `pkgdomain.ErrManifest` (malformed), `ErrManifestUnknown` or `blob.ErrMissing` (something it names isn't there), or `ErrDeclined` (the twin's own "not implemented").
-- **The state derives** the package (its first publish makes it, by that actor), versions, tags, link, description, licence, counts and times. It reads labels from the config blob in the tick.
+- **The state derives** the package (its first publish makes it, by that actor), versions, tags, link, description, licence, counts and times. It reads labels from the config blob with the write.
 - **Publishing the same manifest again** under a tag that has it is recorded, as GitHub is asked again; it makes no version. Whether it moves `updated_at` is [K6](#open-questions).
 - **Uploads, mounts and registry tokens are no writes** but rows that requests use up (`internal/github/served`): they have no number and no actor. A layer that was uploaded or mounted, and that no manifest has named yet, is there for `HEAD` in that repository, as a client expects between its uploads and its `PUT`.
 
@@ -457,7 +457,7 @@ A publish moves the package's and the version's `updated_at`. So does a tag that
 
 **To read**, `Reader.Packument(ctx, viewer, name)` is the package, its tags and every version, oldest first: its manifest, tarball, publisher and time. The full and the abbreviated packument are both made from that. A manifest's `dist.tarball` is what the client made up, so what is served has to say its own. `Version.NPM` has the tarball too, without the manifest.
 
-**The body of a publish**, `npm.ReadPublish(body, store, name)` (`registry/npm/body.go`), is one JSON document with the tarball in it as base64. The reader (`npmdoc.Read`) finds that by the document's structure, wherever it is, and decodes it into an upload of the [blob store](#the-blob-store)'s as it comes. The rest is held, up to a little over 4 MiB (twin). `ReadPublish` checks both hashes and that the package is the one named, and gives the write to append. Without the tarball (`deprecate`, `unpublish`: K15), or with two attachments (provenance) or two versions, it is refused by name. A body that is refused leaves nothing in the store.
+**The body of a publish**, `npm.ReadPublish(body, store, name)` (`registry/npm/body.go`), is one JSON document with the tarball in it as base64. The reader (`npmdoc.Read`) finds that by the document's structure, wherever it is, and decodes it into an upload of the [blob store](#the-blob-store)'s as it comes. The rest is held, up to a little over 4 MiB (twin). `ReadPublish` checks both hashes and that the package is the one named, and gives the write to make. Without the tarball (`deprecate`, `unpublish`: K15), or with two attachments (provenance) or two versions, it is refused by name. A body that is refused leaves nothing in the store.
 
 ### Installing
 
@@ -580,7 +580,7 @@ So the server is the twin's own, over `net/http`: about ten routes, on types and
 
 npm has no Go library worth using. Its server is four JSON shapes. Its versions need only their grammar checked, which is node-semver's as a regular expression: `golang.org/x/mod/semver` wants a `v` in front, and nothing here compares two.
 
-## Seeding
+## In a story
 
 The [story builder](../internal/story/doc.go) pushes container images. Each step is one write.
 

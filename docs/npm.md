@@ -14,7 +14,7 @@
 
 The owner accepted the direction. These are taken as recommended, but for the [three that are his](#what-is-the-owners).
 
-**1. In this repository, a binary of its own, a log of its own.** `npm-twin` beside the other two, its packages under `internal/npm`, on [the engine](server.md#the-engine). As [Buildkite's first two decisions](buildkite.md#decisions-to-make), for the same reasons. The lint rule that keeps twins apart has a third.
+**1. In this repository, a binary of its own, a world of its own.** `npm-twin` beside the other two, its packages under `internal/npm`, on [the engine](server.md#the-engine). As [Buildkite's first two decisions](buildkite.md#decisions-to-make), for the same reasons. The lint rule that keeps twins apart has a third.
 
 **2. Two origins, as npm has.** `registry.npmjs.org` and `api.npmjs.org` are two listeners with an address flag each, since a client is told each host by itself. `/__control` is on the registry's: no package's name starts with `_` [C].
 
@@ -723,10 +723,10 @@ Built: `internal/npmdoc`, which both twins may import, and which a lint rule let
 | `internal/github/pkgdomain/npm.go` | The grammars of names, versions, tags and ranges; `Dist`, `DistHash`; the reading of a manifest and its `dist` | That a name must have a scope; 256 MB; `SourceRepo`, which links a repository; which gaps are K15 or K37 |
 | `internal/github/registry/npm/body.go` | The stream reader: one JSON document, its attachments decoded to the store as they come. It gives what the document says, with any second attachment | `publish`: one version, one attachment, the package of the URL, and the write |
 | `internal/github/registry/npm/packument.go` | The object that keeps its order, `wantsShort`, the media types, the times' form, a manifest with its tarball's address replaced, the list of members an install needs, `hasInstallScript` | `full` and `abbreviated`: which members the top has |
-| `internal/github/pkgdomain/pkgnpm/pkgnpm.go` | The builder of tarballs and manifests | `Publish`, which makes GitHub's event |
+| `internal/github/pkgdomain/pkgnpm/pkgnpm.go` | The builder of tarballs and manifests | `Publish`, which makes GitHub's write |
 | `internal/github/registry/npm/npmtest/npmtest.go` | All of it | Nothing |
 
-- **Not moved**: `registry/npm/npm.go`, `installs.go`, `publishes.go`, `writes_npm.go`, `pkgdomain/apply_npm.go`, `access.go` and `tickets.go`. They are GitHub's scopes, tokens, words and [redirect](packages.md#where-blobs-come-from). npm serves a tarball itself (O078).
+- **Not moved**: `registry/npm/npm.go`, `installs.go`, `publishes.go`, `writes_npm.go`, `pkgdb/apply_npm.go`, `access.go` and `tickets.go`. They are GitHub's scopes, tokens, words and [redirect](packages.md#where-blobs-come-from). npm serves a tarball itself (O078).
 
 ### What a third twin shares
 
@@ -738,9 +738,9 @@ Built. The GitHub and Buildkite twins stand on each but for `control.Beside`, wh
 | An answer held in memory | `origin.Origin.Holding`, `origin.Buffer` | Everything small, on both origins |
 | `/__control` beside an API | `control.Beside` | The registry's origin. `control.ReadBody` holds 32 MB at most and reads all of it first, so it can't be around a publish |
 | Signed addresses | `signed.Key` | None planned: a tarball needs no redirect |
-| Flags of the world and the clock, and the stop | `command.Seeded`, `command.Serve` ([a twin's command](server.md#a-twins-command)) | Two `Server`s, one for each origin |
-| A statement that has to change one row, a stored time read | `statedb.ExecOne`, `ScanTime` | Its states. Buildkite's use them too, and GitHub's has its own |
-| A story's log and cursor | `storyline.Line` | Under its builder |
+| Flags of the world and the clock, and the stop | `command.From`, `command.Serve` ([a twin's command](server.md#a-twins-command)) | Two `Server`s, one for each origin |
+| A statement that has to change one row, a stored time read | `statedb.Tx.Exec`, `statedb.ScanTime` | Its states |
+| A story's twin and cursor | `storyline.Line` | Under its builder |
 | A description, and bodies held against it | `internal/restdesc` | Both files: npm's, and [ours](#the-description). For npm's it also takes a value of one shape or another, and holds a text to its form |
 
 - **The lint rule** lets `internal/npm` and `cmd/npm-twin` import the engine, `npmdoc` and `restdesc`, and no twin.

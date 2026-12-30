@@ -1,6 +1,6 @@
 # GitHub deployments domain
 
-> What the twin models of GitHub's deployments, their statuses and environments, and of a workflow job that deploys to one: the causes as events and who may cause them, what a deployment verifies of its commit, how a success makes earlier deployments inactive, the state GraphQL derives, an environment's protections and which plan has them, REST against GraphQL, webhooks, what is refused by name, and the open questions.
+> What the twin models of GitHub's deployments, their statuses and environments, and of a workflow job that deploys to one: the causes as writes and who may cause them, what a deployment verifies of its commit, how a success makes earlier deployments inactive, the state GraphQL derives, an environment's protections and which plan has them, REST against GraphQL, webhooks, what is refused by name, and the open questions.
 
 ## How to read this
 

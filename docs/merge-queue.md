@@ -90,7 +90,7 @@ A bypass actor of that ruleset gets past in the modes [any rule](rulesets.md#who
 | `merge_group_timed_out{repo, number}` | `github-merge-queue[bot]`, made by the twin | The entry's checks didn't report in time |
 | `merge_group_refused{repo, number}` | `github-merge-queue[bot]`, made by the twin | The entry was to land, but [its requirements](#which-entries-land) aren't met any more |
 
-Everything else is **derived**, in the tick, by one pure function of the queue's parameters, its entries, the base's tip and what has been reported (`prdomain.PlanQueue`), which the `merge_queue` system calls: which entries have a group, the group's commit and branch, each entry's state and position, and who is removed and why. A removal for a failed check or a conflict is an effect of the write that decided it, as [the end of an auto-merge](domain-pull-requests.md#auto-merge) is, and no write of its own.
+Everything else is **derived**, with the write, by one pure function of the queue's parameters, its entries, the base's tip and what has been reported (`prdomain.PlanQueue`), which the `merge_queue` system calls: which entries have a group, the group's commit and branch, each entry's state and position, and who is removed and why. A removal for a failed check or a conflict is an effect of the write that decided it, as [the end of an auto-merge](domain-pull-requests.md#auto-merge) is, and no write of its own.
 
 - **One write lands several entries.** GitHub moves the base once, to the commit of the last group that lands, and sends one push (T _buildkite_). A write for each would send a `push` for each, and a deployment that runs on pushes to `main` would run too often. Each entry's effects are those of a `pr_merged`, by the same code, in the queue's order; IDs come from the write's sequence and the entry's place in it.
 - **A refusal at the landing is a write**, unlike other removals: what is asked then can change by anything, or by time alone, so no one write decides it.
@@ -126,7 +126,7 @@ So entries land first in, first out (D _managing_), and only the front entries a
 **The twin runs no CI, and simulates none.** A group's checks are statuses and check runs that somebody reports on its commit, by the APIs or, for GitHub Actions, [a harness](domain-checks.md#causes), as for any commit. A workflow on `merge_group` [has its run started](actions.md#what-a-workflow-file-starts), whose jobs wait for a runner's reports. That is what a consumer under test does on `merge_group`, and answering for it would hide the mistake the docs warn of: CI that doesn't run on the write, so the check never reports (D _managing_).
 
 - Which contexts, from which App, and what passes are [the merge gate's](domain-checks.md#derived-state) rule. The checks of the pull request's own head don't count for its group, which is another commit.
-- **Without any required check** there is nothing to wait for: an entry lands in the tick that enqueued it, unless the minimum holds it (I).
+- **Without any required check** there is nothing to wait for: an entry lands with the write that enqueued it, unless the minimum holds it (I).
 - A context that isn't required changes nothing.
 - A check run isn't read [stale](domain-checks.md) on a group: the queue's own timeout, 6 hours at most, comes long before the 14 days (twin).
 

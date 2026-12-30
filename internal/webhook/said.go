@@ -35,7 +35,7 @@ func (c *Cause) oweIn(ctx context.Context, repo string, n Notice) error {
 	return c.Owe(ctx, n)
 }
 
-// said is a rule that owes one notice, about what the event leaves.
+// said is a rule that owes one notice, about what the write leaves.
 func said[P write.Payload](action string, of func(P) (repo string, id int64)) Rule {
 	return after(func(ctx context.Context, c *Cause, p P) error {
 		repo, id := of(p)

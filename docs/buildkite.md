@@ -255,7 +255,7 @@ Each has the `organization` too, and names a pipeline by the slug it has by then
 
 | Write | Payload | Rules |
 | --- | --- | --- |
-| `build_created` | `commit`, `branch`, `message`, `source`, `author`, `env`, `meta_data`, `clean_checkout`, `ignore_pipeline_branch_filters` | By a member, never the harness, as a build's creator is a user with an ID. `source` is `api` unless it says `ui`, `webhook` or `schedule`, so a build made over REST and a told one are the same event. `author` is a member's address, shown as the creator |
+| `build_created` | `commit`, `branch`, `message`, `source`, `author`, `env`, `meta_data`, `clean_checkout`, `ignore_pipeline_branch_filters` | By a member, never the harness, as a build's creator is a user with an ID. `source` is `api` unless it says `ui`, `webhook` or `schedule`, so a build made over REST and a told one are the same write. `author` is a member's address, shown as the creator |
 | `build_canceled` | `reason` | By a member, while REST shows the build as `scheduled`, `running` or `failing` [B2]. `user_canceled_via_api`, or `user_canceled_via_ui` [B38] |
 | `job_accepted`, `job_started` | `job` | By the [agent](#agents) that takes the job or by the harness, which then says of no agent that it did. In that order, of a job that is `scheduled` in a queue that isn't paused. Whether the job was the next in line isn't checked |
 | `job_finished` | `job`, `exit_status`, `signal`, `signal_reason`, `log` | By the agent that has the job or by the harness. A status from -1 to 255 [B31]. `log` is what [the log](#a-jobs-log) had that wasn't told before. One that was taken and not begun can end with a `signal_reason` that says it never ran (`agent_refused`, `agent_incompatible`, `signature_rejected`, `stack_error`, `process_run_error` [B31]) |
@@ -574,7 +574,7 @@ Each has the `organization` too. **A `service` is its number**: how many the org
 | `build.skipped`, `job.promised_exit_status`, `agent.blocked`, `cluster_token.registration_blocked` | They can be asked for, and nothing the twin models causes them | [B18] |
 
 - **They come from what a write changed**, which is noted as a build is derived (`state_changes`, `builddomain.Changes`), and not from its type or from the build's state alone: whatever changes a job tells of it, and two blocks in a row are two writes though the build is `blocked` before and after.
-- **Several of one event**: an agent's; then that a new build is scheduled; the jobs that were opened, began or ended, in the build's order; what the build has come to; and the jobs that can now run (twin). In the page's words a webhook "may represent a later version of the object than the one that triggered the event" [B18], and here every body is as the event left things.
+- **Several of one write**: an agent's; then that a new build is scheduled; the jobs that were opened, began or ended, in the build's order; what the build has come to; and the jobs that can now run (twin). In the page's words a webhook "may represent a later version of the object than the one that triggered the event" [B18], and here every body is as the event left things.
 - **Withheld**, which [`/__control/webhooks`](webhooks.md#driving-it) lists with the question: a wait that is over (K62), a build that goes on without having ended (K61), enabling (K65), agents for a webhook of some pipelines (K66), and a job that can be run once more (K68).
 - **At most 999 of one write are sent (twin)**, such as `job.scheduled` of a build's 100 jobs to 10 services. The last then stands for the rest, `withheld`, and says how many.
 - **A blocked build that its lifetime ends** sends nothing [B19] [B37], and one that it cancels what any cancelled one does.
@@ -665,7 +665,7 @@ To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/ser
 - **An answer that isn't one JSON body** is served by hand: ` by hand` after its name in `served.txt`, and its function in `rest.go`'s `hands`. It decides holding the twin, and leaves in `x.after` what writes the answer once the twin is let go, for as long as the client takes ([`origin.Later`](server.md#answering)).
 - **A query is read as sent** (`x.query`), once it is known to be one: what can't be read, such as `branch=100%`, and a name that no page has for the operation are a 501 before a method runs (twin, K39). The names are the description's, and `x.page` and `x.link` do the lists that have pages.
 - **A path is taken as asked**: an empty segment is a 404, not a redirect to the path without it (believed).
-- **A write reads its body with `x.body`** ([below](#a-requests-body)) and does one write as the token's user, with `s.append`. The domain alone judges it, by the rules a story is held to, and `write.go` answers [its refusal](server.md#refusals): a kind of the domain's by its row in `answers`, or in `answersOf` where one operation's differs, and what is wrong with fields as the body's faults are. `s.appendUnless` tells what only the request says together with it, and `s.stands` asks before the body is read, as unblocking does.
+- **A write reads its body with `x.body`** ([below](#a-requests-body)) and does one write as the token's user, with `s.write`. Its check alone judges it, by the rules a story is held to, and `write.go` answers [its refusal](server.md#refusals): a kind of the domain's by its row in `answers`, or in `answersOf` where one operation's differs, and what is wrong with fields as the body's faults are. `s.writeUnless` tells what only the request says together with it, and `s.stands` asks before the body is read, as unblocking does.
 - **Addresses** of the API are at the origin the request reached, or `--api-url`, so that a client that follows one comes back. Those of Buildkite's own pages stay `https://buildkite.com`: `TestAddressesStayOnTheTwin`, which `github-twin` and `npm-twin` have too, says which may lead out.
 - **Dates** have milliseconds, always `.000`, but in the access token's body, whose example has none (P).
 - **CORS**: the two headers the overview gives are on every answer. It writes the first as `Access-Controller-Allow-Origin`, taken as a slip for `Access-Control-` (believed).
@@ -835,7 +835,7 @@ A finished build goes back to a state that isn't final when one of its jobs is r
 
 As [follow-ups](state.md#what-a-write-brings-on) and [deadlines](state.md#deadlines), which need no change in the engine.
 
-**In the same tick**, derived and not recorded: the jobs of new steps, their states, the build's state, which webhooks are owed.
+**With the same write**, derived and not recorded: the jobs of new steps, their states, the build's state, which webhooks are owed.
 
 **As a follow-up**, a write of its own, because it is a new thing with its own life:
 

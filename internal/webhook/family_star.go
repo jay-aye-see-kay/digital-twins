@@ -46,7 +46,7 @@ func starsErased() Rule {
 	})
 }
 
-// starsLost withholds deleted for each star of the user's that the event takes.
+// starsLost withholds deleted for each star of the user's that the write takes.
 func starsLost[P write.Payload](user func(P) string) Rule {
 	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
 		was, err := c.Orgs.StarredBy(ctx, user(p))

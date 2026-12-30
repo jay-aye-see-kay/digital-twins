@@ -51,14 +51,14 @@ func NewStream(state *statedb.State, world World, events []string) (*Stream, err
 	return s, nil
 }
 
-// Announce tells the listener of what an event announces. It is for engine.Config.Around: call
-// it with the world as the event finds it, and what it returns, nil for nothing, with the
-// world as the event leaves it.
+// Announce tells the listener of what a write announces. It is for engine.Config.Around: call
+// it with the world as the write finds it, and what it returns, nil for nothing, with the
+// world as the write leaves it.
 func (s *Stream) Announce(w write.Write, hear func(ctx context.Context, a Announced) error) (after func() error, err error) {
 	return (&Cause{Write: w, World: s.world, hear: hear}).run(s.rules[w.Type()])
 }
 
-// run runs the rules of the event on the world as it finds it, and what it returns, nil for
+// run runs the rules of the write on the world as it finds it, and what it returns, nil for
 // nothing, runs the rest of them on the world as it leaves it.
 func (c *Cause) run(rules []rule) (after func() error, err error) {
 	ctx := context.Background()      // nobody's to cancel, as the write isn't

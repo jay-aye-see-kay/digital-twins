@@ -186,7 +186,7 @@ For [the agreement tests](api-agreement.md#read-traces), `State.Trace` records e
 
 `repo_deleted` deletes the `repos` row, and the database does the rest: a table that references a repository, or anything under one, declares `ON DELETE CASCADE`, or `SET NULL` for an optional reference.
 
-`orgdb` owns `repos`. `prdb` writes three of its columns, as their content is in its tables: `pushed_at` with `is_empty` (`orgdb.RecordPush`), `open_issues` and `size`.
+`orgdb` owns `repos`. `prdb` writes the columns that follow from its own tables: `pushed_at` and `is_empty` (`orgdb.RecordPush`), `open_issues`, `size`, and `default_branch` as that branch is renamed.
 
 ## Testing a write
 

@@ -11,30 +11,30 @@
 //
 //	type | constants | gate | size | rules | webhook
 //
-// The type is the event's, as its payload's WriteType has it, and the file is
+// The type is the write's, as its payload's WriteType has it, and the file is
 // its domain's: orgdomain's are in org.txt. No cell is ever empty.
 //
 // Constants is safe: the type was reviewed and changes none of the documented
 // constants of REST's and GraphQL's bodies, for an account or a repository
 // (rest/constants.go, which says what each constant is and why). There is no
-// other value: an event that would change one makes it a field that reads the
+// other value: a write that would change one makes it a field that reads the
 // state, and is then safe.
 //
-// Gate is whether the state's checks_gate runs after such an event (gate), or not
+// Gate is whether the state's checks_gate runs after such a write (gate), or not
 // (no gate): the type can change what the checks, threads, commits or rules of a base branch
 // say of an open pull request. Size is the same of repo_size (size, or no size): the type can
 // give a repository a file version it hadn't. A type that has one of those two needs its case in
-// prdb, gate.go or size.go, which fails the event without. A system that decides by itself
-// what to do with every event has no column.
+// prdb, gate.go or size.go, which fails the write without. A system that decides by itself
+// what to do with every write has no column.
 //
 // Rules is whether effective_rules, branch_layers and reviews run (rules), or not (no rules):
 // the type can move, make or delete a branch, change a rule, a ruleset or the default branch,
 // open a pull request or change its base, files or reviews, or change who may write to a
 // repository, who is in a team, or whom a CODEOWNERS file means by a name.
 //
-// A yes that nothing needs costs time after each such event, and a wrong no leaves a wrong
+// A yes that nothing needs costs time after each such write, and a wrong no leaves a wrong
 // answer. TestNarrowSystemsMissNothing of prdb finds both: each yes must be seen to matter
-// in a story, and each no is of events that touch nothing the systems read, or has its reason
+// in a story, and each no is of writes that touch nothing the systems read, or has its reason
 // there. When in doubt, say yes and tell the story it asks for. A domain that isn't
 // orgdomain or prdomain has tables of its own, which none of these systems read, so its types
 // say no.

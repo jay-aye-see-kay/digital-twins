@@ -47,7 +47,7 @@ func (c ingestClient) next(p ingestPage, seen map[string]bool) *string {
 	return p.EndCursor
 }
 
-// discover uses only the API, rather than a list of repositories from the seed.
+// discover uses only the API, rather than a list of repositories from the story.
 func (c ingestClient) discover() map[string]string {
 	c.t.Helper()
 	const q = `query($after: String) { organization(login: "acme") { repositories(first: 2, after: $after) { pageInfo { hasNextPage endCursor } nodes { id nameWithOwner } } } }`

@@ -273,8 +273,7 @@ func applyCollaboratorRemoved(ctx context.Context, tx statedb.Tx, _ write.Write,
 // RecordPush is what a push does to a repository's own row: it is no longer
 // empty, and it was pushed at the given time. The pull request module calls it
 // from the apply of commits_pushed (and of a merge, which moves a branch), so
-// the rule stays beside the schema (docs/state.md "Who owns
-// repos.pushed_at and is_empty"). Whether a push also bumps updated_at is open
+// the rule stays beside the schema (docs/state.md#deleting-a-repository). Whether a push also bumps updated_at is open
 // (question 4 in docs/domain.md) and would be a bump rule.
 func RecordPush(ctx context.Context, tx statedb.Tx, repoID int64, at time.Time) error {
 	return execOne(ctx, tx, `UPDATE repos SET is_empty = 0, pushed_at = ? WHERE id = ?`, statedb.FormatTime(at), repoID)

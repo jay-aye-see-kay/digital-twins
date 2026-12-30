@@ -195,7 +195,7 @@ const (
 	unauthorizedBody      = `{"message":"Bad credentials","documentation_url":"https://docs.github.com/rest","status":"401"}`
 )
 
-// The card's end-to-end test: seed, advance the clock, call as different
+// The card's end-to-end test: a world, advance the clock, call as different
 // viewers, and get "not implemented" from both APIs.
 func TestEndToEnd(t *testing.T) {
 	t.Parallel()

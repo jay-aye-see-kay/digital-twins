@@ -102,7 +102,7 @@ An account that owns repositories and has members.
 | Field | Rule |
 | --- | --- |
 | `updated_at` / `updatedAt` | Believed: bumps on profile and setting changes. Whether membership or repository changes bump it is open |
-| `public_repos`, `total_private_repos`, `owned_private_repos` | Counts of repositories by visibility, computed in the tick. The private counts are owner-only |
+| `public_repos`, `total_private_repos`, `owned_private_repos` | Counts of repositories by visibility, computed with the write. The private counts are owner-only |
 | `archivedAt` | Null until archived. Archiving an organisation isn't a modelled cause, so it's always null: GraphQL derives it in one place (`archivedAt` in `convert.go`) and a test fails if a cause appears. `User.isSiteAdmin` is always false likewise (no site-admin cause) |
 
 **Core fields.** Present on both sides unless noted.
@@ -451,7 +451,7 @@ The spec says there is "presently not a way to differentiate between an organiza
 
 | Write | Actor | Effect |
 | --- | --- | --- |
-| Collaborator added (with level) | Repo admin, or org owner | A direct grant. For a member, GitHub's `PUT repos/<repo>/collaborators/<login>` grants at once; the twin also takes it for a non-member, as a seeding shortcut for an accepted invitation. A member can't be given less than the organisation's base permission ([GitHub's description](https://docs.github.com/en/rest/collaborators/collaborators#add-a-repository-collaborator); believed); a grant they have stays when the base goes above it |
+| Collaborator added (with level) | Repo admin, or org owner | A direct grant. For a member, GitHub's `PUT repos/<repo>/collaborators/<login>` grants at once; the twin also takes it for a non-member, as a story's shortcut for an accepted invitation. A member can't be given less than the organisation's base permission ([GitHub's description](https://docs.github.com/en/rest/collaborators/collaborators#add-a-repository-collaborator); believed); a grant they have stays when the base goes above it |
 | Collaborator invited (`collaborator_invited`) | Repo admin | For a non-member, `PUT .../collaborators/<login>` is a 201 with a pending invitation, not a grant (captured: `org-reads`). Refused for an active member (that is collaborator added), a collaborator or someone already invited |
 | Invitation accepted (`collaborator_invitation_accepted`) | The invitee | The invitation becomes the direct grant at its level, which makes a non-member an outside collaborator (captured). Refused once it has expired, 7 days after (believed) |
 | Invitation changed (`collaborator_invitation_changed`) | Repo admin | The permission it will grant, by the rules of a grant; its ID, time and expiry stay (believed) |

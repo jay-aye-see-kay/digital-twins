@@ -1,14 +1,11 @@
-// Package prdb is the pull request domain's part of the SQLite state
-// (card 017): the tables for pull requests, their labels and milestones,
-// comments, reviews, threads and reactions, and the commits they are made of;
-// the code that applies each of prdomain's write types to them; and the
-// systems that compute derived state (changed files, commits, counts,
-// outdated threads, stale approvals, reviewDecision, updatedAt).
+// Package prdb is the rows of the pull request domain, which has git, issues, checks, Actions and
+// releases too (docs/state.md#where-things-are): its tables, what checks and applies each of
+// prdomain's writes, the systems that derive state, what a write and time bring on, and the reads
+// that both APIs build on.
 //
-// It runs beside orgdb and reads its tables (repositories, actors). It
-// writes none of them, except through orgdb.RecordPush, which records what a
-// push does to a repository (docs/state.md "Who owns repos.pushed_at and
-// is_empty").
+// It runs beside orgdb and reads its tables. Of repos it writes what follows from its own:
+// pushed_at and is_empty (orgdb.RecordPush), open_issues, size, and the default branch's name as that
+// is renamed.
 package prdb
 
 import (
@@ -172,8 +169,8 @@ func apply(w statedb.Wiring[rule], tx statedb.Tx, wr write.Write) error {
 //     go too (store.go). initial_commits: a new auto-initialised repository (or a fork of one)
 //     gets its initial commit and default branch, and default_labels: a new
 //     repository (not a fork) gets GitHub's default labels. They react to the
-//     organisation domain's events, so they run for those; the rest run only
-//     for this module's events. repo_size: the size of a repository an event
+//     organisation domain's writes, so they run for those; the rest run only
+//     for this module's writes. repo_size: the size of a repository a write
 //     added commits to (size.go). effective_rules: the protection rule each
 //     branch gets (apply_rule.go, card 166). branch_layers: what holds each
 //     branch, by where it comes from (apply_layers.go, card 225), which reviews
@@ -186,16 +183,16 @@ func apply(w statedb.Wiring[rule], tx statedb.Tx, wr write.Write) error {
 //     (head_moves.go, card 179). code_owners: the owners of
 //     those files asked to review one just opened or marked ready, or that a
 //     push, a new base or a reopening brings in (apply_code_owners.go, cards
-//     178 and 194). auto_merge: the auto-merges the event ends
+//     178 and 194). auto_merge: the auto-merges the write ends
 //     (apply_auto_merge.go, card 222).
 //  3. threads: whether each open pull request's review threads are outdated,
 //     and the lines they sit on now.
 //  4. counts: comment and review counts.
-//  5. total_comments: totalCommentsCount, recounted only by the events that
+//  5. total_comments: totalCommentsCount, recounted only by the writes that
 //     recount it on GitHub (systems.go).
 //  6. reviews: the approvals a push makes stale, and every pull request's
 //     reviewDecision (decision.go). It runs after the organisation domain's
-//     events that the table says too, because a
+//     writes that the table says too, because a
 //     reviewer's permission, which the organisation domain changes, decides
 //     whether their review counts, as their teams and the base's CODEOWNERS
 //     file decide which files it counts for.
@@ -204,11 +201,11 @@ func apply(w statedb.Wiring[rule], tx statedb.Tx, wr write.Write) error {
 //  8. mergeable: the test merge, made again after an open, reopen, base
 //     change or a head or base move, and when mergeable reads null after it
 //     (mergeable.go).
-//     latest_push: the last event that moved a ref of each repository, and
+//     latest_push: the last write that moved a ref of each repository, and
 //     what was there before it (apply_latest_push.go, card 268). It runs for
-//     every event, a new repository's too.
+//     every write, a new repository's too.
 //     workflow_files: which workflow files each default branch has
-//     (apply_workflow_files.go, card 310), after an event that can move it or
+//     (apply_workflow_files.go, card 310), after a write that can move it or
 //     choose another.
 //     owed: a write that was owed is made (owed.go). run_steps: what comes next
 //     of the workflow runs that the write changed (run_steps.go). run_starts:
@@ -220,7 +217,7 @@ func apply(w statedb.Wiring[rule], tx statedb.Tx, wr write.Write) error {
 //     checks_gate: the base branch's checks rule's verdict on the head
 //     (gate.go, card 145), and whether its rule holds a merge for an
 //     unresolved review thread (card 170), after a status, a run, a rule, a
-//     branch move, a thread's changes and the pull request events the test
+//     branch move, a thread's changes and the pull request writes that the test
 //     merge follows.
 //  9. deleted_labels: removes a label label_deleted marked, after the
 //     updated_at system has bumped the pull requests that carried it.
@@ -240,7 +237,7 @@ func apply(w statedb.Wiring[rule], tx statedb.Tx, wr write.Write) error {
 //     (apply_on_behalf.go).
 //
 // The subscriptions a cause makes (an issue's author, commenters, assignees
-// and mentioned users) are written with the event itself
+// and mentioned users) are written with the write itself
 // (apply_issue_subscription.go), as its issue events are.
 //
 // everywhere has them skip nothing, for the test of what they skip (scope.go).

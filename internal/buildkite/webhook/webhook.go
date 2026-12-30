@@ -4,7 +4,7 @@
 // A webhook is an effect, so it is no write: Owes works each one out in the transaction of the
 // write that causes it, body included. How it is kept, sent, recorded and waited for is
 // any twin's (internal/engine/outbox). What is here is what of it is Buildkite's: which
-// webhook events an event is told as (notices.go), to which services, the request and
+// webhook events a write is told as (notices.go), to which services, the request and
 // its token or signature, and that a failure leads to nothing.
 //
 // The bodies are internal/buildkite/rest's, behind Renderer, so that the objects in them

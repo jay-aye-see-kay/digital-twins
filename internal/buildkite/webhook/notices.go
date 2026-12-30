@@ -37,8 +37,8 @@ func (n notice) clusters(s hookdomain.NotificationService) []string {
 	return out
 }
 
-// noticesOf are the webhook events that an event is told as, in the order they are sent.
-// Those of builds and jobs come from what the event changed, and so whatever event it was.
+// noticesOf are the webhook events that a write is told as, in the order they are sent.
+// Those of builds and jobs come from what the write changed, and so whatever write it was.
 func (o *Outbox) noticesOf(ctx context.Context, w write.Write) ([]notice, error) {
 	if ref, event := agentOf(w.Payload); event != "" {
 		first, err := o.agentNotice(ctx, ref.Organization, ref.Agent, event)
@@ -115,7 +115,7 @@ type told struct {
 	withheld string
 }
 
-// told is what an event of a type did to a build, as webhook events, each once: first that
+// told is what a write of a type did to a build, as webhook events, each once: first that
 // a new build is scheduled, then the jobs that were opened, began or ended, then what the
 // build has come to, then the jobs that can now be run (twin).
 func tellings(cause write.Type, c builddomain.BuildChange) []told {

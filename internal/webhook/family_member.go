@@ -94,7 +94,7 @@ func grantOn(grants []orgdb.GrantState, repo int64) orgdomain.Permission {
 	return orgdomain.None
 }
 
-// grantsMoved withholds a notice for each repository on which the event gives
+// grantsMoved withholds a notice for each repository on which the write gives
 // the user access of their own, or takes it, besides doing something else.
 func grantsMoved[P write.Payload](user func(*Cause, P) string) Rule {
 	return before(func(ctx context.Context, c *Cause, p P) (After, error) {

@@ -30,7 +30,7 @@ const (
 )
 
 // repository is the repository event. A deletion is an organisation's own webhooks'
-// alone: "GitHub Apps and repository webhooks will not receive this event". No event renames a repository or transfers one.
+// alone: "GitHub Apps and repository webhooks will not receive this event". No write renames a repository or transfers one.
 func repository() Family {
 	return Family{Event: "repository", Causes: map[write.Type]Rule{
 		orgdomain.TypeRepoCreated:    onRepo(created),

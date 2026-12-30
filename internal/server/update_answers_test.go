@@ -47,7 +47,7 @@ type updateRung struct {
 	asks   []updateAsk
 }
 
-// climb sends every rung each way to a twin of its own, which has the seed and
+// climb sends every rung each way to a twin of its own, which has the world and
 // all that has been mended so far: so what one way writes is never what the next
 // starts from. One write is one request: whatever it writes, a step clock steps once,
 // and not at all for nothing.

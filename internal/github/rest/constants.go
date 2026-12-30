@@ -49,7 +49,7 @@ func accountSafe() []string { return tableSafe() }
 // An auto-initialised repository stands in for a push without content, so
 // language stays null.
 //
-// The pull request domain's events are on it too, with two reviewed
+// The pull request domain's writes are on it too, with two reviewed
 // decisions: issues and pull requests opened, closed, reopened and merged
 // change open_issues, which reads the state (Repo.OpenIssues) and so isn't a
 // constant; and commits_pushed gives the repository content, but language is
