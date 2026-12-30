@@ -33,29 +33,29 @@ Branch: `one-state`.
 
 **The tests take less than main's time**, by a sixth to a fifth. In turn, with nothing else at work (31 December, 8 cores), and `check` and `verify` with empty caches of their own, for builds, lint and results; processor time in brackets:
 
-|  | main | here |
-| --- | --- | --- |
-| `mise run check`, from cold | 6 min 38 s (35 min) | 5 min 24 s (29 min) |
-| `mise run verify`, from cold | 8 min 27 s (43 min) | 7 min 4 s (36 min) |
-| `go test ./...` | 5 min 11 s (37 min) | 4 min 15 s (29 min) |
+|                              | main                | here                |
+| ---------------------------- | ------------------- | ------------------- |
+| `mise run check`, from cold  | 6 min 38 s (35 min) | 5 min 24 s (29 min) |
+| `mise run verify`, from cold | 8 min 27 s (43 min) | 7 min 4 s (36 min)  |
+| `go test ./...`              | 5 min 11 s (37 min) | 4 min 15 s (29 min) |
 
 One run of each. Before this card `go test ./...` was already no slower: 4 min 34 s for main's 4 min 54 s, beside two other agents. The 613 s in the context are from before 416's last mends.
 
 What the mends gave, a package alone at the suite's settings, one run each beside `one-state`, but `fidelity` two each while others worked:
 
-|  | before | after |
-| --- | --- | --- |
-| `prdomain` | 105 s (100) | 66 s (62) |
-| `fidelity` | 98 s (102) | 58 s (67) |
-| `internal/server` | 84 s (168) | 61 s (123) |
-| `prdb` | 56 s (55) | 45 s (45) |
+|                   | before      | after      |
+| ----------------- | ----------- | ---------- |
+| `prdomain`        | 105 s (100) | 66 s (62)  |
+| `fidelity`        | 98 s (102)  | 58 s (67)  |
+| `internal/server` | 84 s (168)  | 61 s (123) |
+| `prdb`            | 56 s (55)   | 45 s (45)  |
 
 ### What changed
 
 - **A story knows all of its writes** (`story.World.All`), those that the twin made by itself too. So `prdomain` tells none a second time to learn them: `redone` and `domainstest.Told` are gone, `copied` has the writes.
 - **A story can be copied** (`story.World.Copy`): one of its own that goes on from where another has come to. `world.Base` is told once a process, which was a quarter of `internal/server`'s time, and `prdomain`'s common worlds once a binary (`begun`).
 - **An empty state's database is used again** (`statedb.ReusingEmpty`), for stories and `domainstest.New`. It helps where a test closes its state. A story is closed by the garbage collector, mostly too late for the next.
-- **A recording is normalised once a process**, where a report did it three times and the freshness test a fourth.
+- **A recording is normalised once a process**, where a report did it twice, and the package's tests three times more.
 
 No test went, and none runs fewer random schedules. New: `TestCopiesGoOnApart`, `TestAnEmptyStateIsUsedAgain`.
 

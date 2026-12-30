@@ -67,8 +67,8 @@ func recordingBytes(root string, s Scenario) ([]byte, error) {
 	return raw, err
 }
 
-// normalised are recordingBytes by the recording's path: a report reads each recording three
-// times, normalising one takes most of that, and no capture changes meanwhile.
+// normalised are recordingBytes by the recording's path: a report reads each recording twice
+// and the tests more often, normalising one takes most of that, and no capture changes meanwhile.
 var normalised sync.Map //nolint:gochecknoglobals // what files say that nobody writes
 
 // CheckRecordings fails if any committed recording differs from what its
