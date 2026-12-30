@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -130,14 +133,12 @@ func TestActionsPrivateNodes(t *testing.T) {
 	t.Parallel()
 	f := rollupPermissionsFixture(t)
 	in := f.installationOn("rollup-reader")
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"ops-checks","login":"rollup-reader[bot]","installation":%d,"repositories":["ops"],"permissions":{"checks":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"ops-metadata","login":"rollup-reader[bot]","installation":%d,"repositories":["ops"],"permissions":{"metadata":"read"}}}`, in, in))
+	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "ops-checks", Login: "rollup-reader[bot]", Installation: in, Repositories: []string{"ops"}, Permissions: map[string]string{"checks": "read"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "ops-metadata", Login: "rollup-reader[bot]", Installation: in, Repositories: []string{"ops"}, Permissions: map[string]string{"metadata": "read"}}))
 	const ops = `repository(owner: "acme", name: "ops")`
 	ref := f.ask(world.Alice, `{ `+ops+` { ref(qualifiedName: "main") { target { oid } } } }`)
 	sha := str(lookup(ref.Data, "repository", "ref", "target", "oid"))
-	f.append(fmt.Sprintf(`{"actor":%q,"type":"workflow_run_requested","payload":{"repo":"acme/ops","sha":%q,"branch":"main",`+
-		`"path":%q,"name":"Operations CI","event":"push","title":"Initialize ops","jobs":[{"key":"check","name":"check","labels":["ubuntu-latest"]}]}}`,
-		world.Alice, sha, ".github/workflows/ci #100%?.yaml"))
+	f.append(eventlog.By(world.Alice, prdomain.WorkflowRunRequested{Repo: "acme/ops", Path: ".github/workflows/ci #100%?.yaml", Name: "Operations CI", Event: "push", SHA: sha, Branch: "main", Title: "Initialize ops", Jobs: prdomain.Plan{{Key: "check", Name: "check", Labels: []string{"ubuntu-latest"}}}}))
 	r := f.ask(world.Alice, fmt.Sprintf(`{ %s { object(oid: %q) { ... on Commit {
 		checkSuites(first: 1) { nodes { workflowRun { id workflow { id } } } }
 	} } } }`, ops, sha))
@@ -247,12 +248,11 @@ func TestActionsRerequestSuite(t *testing.T) {
 	f := newBase(t)
 	const api = `repository(owner: "acme", name: "api")`
 	main := str(lookup(f.ask(world.Alice, `{ `+api+` { ref(qualifiedName: "main") { target { oid } } } }`).Data, "repository", "ref", "target", "oid"))
-	f.append(fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","sha":%q,"branch":"main","path":".github/workflows/ci.yml","name":"CI","event":"push","title":"CI",`+
-		`"jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]},{"key":"lint","name":"lint","labels":["ubuntu-latest"]}]}}`, main))
+	f.append(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: main, Branch: "main", Title: "CI", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"ubuntu-latest"}}, {Key: "lint", Name: "lint", Labels: []string{"ubuntu-latest"}}}}))
 	r := f.ask(world.Alice, fmt.Sprintf(`{ %s { id object(oid: %q) { ... on Commit { checkSuites(first: 1) { nodes { id workflowRun { databaseId } } } } } } }`, api, main))
 	node := lookup(r.Data, "repository", "object", "checkSuites", "nodes", 0)
 	suite := str(lookup(node, "id"))
-	f.append(fmt.Sprintf(`{"actor":"alice","type":"workflow_run_cancel_requested","payload":{"repo":"acme/api","run":%.0f}}`, num(lookup(node, "workflowRun", "databaseId"))))
+	f.append(eventlog.By("alice", prdomain.WorkflowRunCancelRequested{Repo: "acme/api", Run: int64(num(lookup(node, "workflowRun", "databaseId")))}))
 	input := fmt.Sprintf(`repositoryId: %q, checkSuiteId: %q`, str(lookup(r.Data, "repository", "id")), suite)
 	got := mutate(f, world.Alice, "rerequestCheckSuite", input, `checkSuite { id status conclusion checkRuns(first: 5) { totalCount } workflowRun { runAttempt } }`)
 	reply{Data: got}.wantData(t, fmt.Sprintf(`{"checkSuite":{"id":%q,"status":"QUEUED","conclusion":null,"checkRuns":{"totalCount":2},"workflowRun":{"runAttempt":2}}}`, suite))

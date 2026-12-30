@@ -1,7 +1,6 @@
 package rest
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -15,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
@@ -136,20 +136,16 @@ func TestInstallationReadsItsOwnReach(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var seed bytes.Buffer
-	for _, line := range []string{
-		`"alice","type":"user_created","payload":{"login":"alice"}`,
-		`"alice","type":"org_created","payload":{"login":"one"}`,
-		`"alice","type":"org_created","payload":{"login":"two"}`,
-		`"alice","type":"repo_created","payload":{"owner":"one","name":"a","visibility":"private"}`,
-		`"alice","type":"repo_created","payload":{"owner":"two","name":"b","visibility":"private"}`,
-		`"alice","type":"app_registered","payload":{"slug":"both","name":"Both","owner":"one","public":true,"permissions":{"metadata":"read"},"webhook":{"url":"http://127.0.0.1:1/","content_type":"json"}}`,
-		`"alice","type":"app_installed","payload":{"app":"both","org":"one","repository_selection":"all","permissions":{"metadata":"read"}}`,
-		`"alice","type":"app_installed","payload":{"app":"both","org":"two","repository_selection":"all","permissions":{"metadata":"read"}}`,
-	} {
-		seed.WriteString(`{"at":"2026-01-01T00:00:00Z","actor":` + line + "}\n")
+	w := story.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), story.WithStep(0))
+	w.User("alice")
+	w.Org("one", "alice").Repo("a").Private()
+	w.Org("two", "alice").Repo("b").Private()
+	metadata := map[string]string{"metadata": "read"}
+	w.Do("alice", orgdomain.AppRegistered{Slug: "both", Name: "Both", Owner: "one", Public: true, Permissions: metadata, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: "json"}})
+	for _, org := range []string{"one", "two"} {
+		w.Do("alice", orgdomain.AppInstalled{App: "both", Org: org, Selection: orgdomain.SelectionAll, Permissions: metadata})
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: &seed, Webhooks: webhooktest.Checked(t, NewPayloads("http://twin.test"))})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: twintest.Of(t, w), Webhooks: webhooktest.Checked(t, NewPayloads("http://twin.test"))})
 	if err != nil {
 		t.Fatal(err)
 	}

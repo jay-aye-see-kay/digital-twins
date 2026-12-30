@@ -12,6 +12,9 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -31,11 +34,8 @@ func newAppWriters(t *testing.T) (*fixture, apptest.Issuer) {
 // appWritersAt is newAppWriters with its clock at now.
 func appWritersAt(t *testing.T, now time.Time, opts ...Option) (*fixture, apptest.Issuer) {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryAppWriters)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := serveEvents(t, seed, now, opts...)
+	img := twintest.Stories(t, world.StoryAppWriters)
+	f := serveEvents(t, img, now, opts...)
 	return f, issuerOn(t, f)
 }
 
@@ -48,26 +48,26 @@ func issuerOn(t *testing.T, f *fixture) apptest.Issuer {
 	})
 }
 
-// serveEvents serves a twin made from saved events, its clock at now and
+// serveEvents serves a twin that goes on from a world, its clock at now and
 // stepping a second per write.
-func serveEvents(t *testing.T, events []byte, now time.Time, opts ...Option) *fixture {
+func serveEvents(t *testing.T, from *twin.Image, now time.Time, opts ...Option) *fixture {
 	t.Helper()
-	return serveEventsAs(t, "", events, now, opts...)
+	return serveEventsAs(t, "", from, now, opts...)
 }
 
 // serveEventsAs is serveEvents with webhook payloads whose URLs have the
 // origin, "" for the server's own.
-func serveEventsAs(t *testing.T, origin string, events []byte, now time.Time, opts ...Option) *fixture {
+func serveEventsAs(t *testing.T, origin string, from *twin.Image, now time.Time, opts ...Option) *fixture {
 	t.Helper()
 	clk, err := clock.NewStep(now, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return serveTwin(t, origin, events, twin.Config{Clock: clk}, opts...)
+	return serveTwin(t, origin, from, twin.Config{Clock: clk}, opts...)
 }
 
 // serveTwin is serveEventsAs with the clock, and timers if any, of cfg.
-func serveTwin(t *testing.T, origin string, events []byte, cfg twin.Config, opts ...Option) *fixture {
+func serveTwin(t *testing.T, origin string, from *twin.Image, cfg twin.Config, opts ...Option) *fixture {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(nil) // it has its address, which the payloads need
 	if origin == "" {
@@ -75,8 +75,8 @@ func serveTwin(t *testing.T, origin string, events []byte, cfg twin.Config, opts
 	}
 	cfg.Rand, cfg.Webhooks = rng.New(1), webhooktest.Checked(t, rest.NewPayloads(origin), webhooktest.At(origin))
 	cfg.Feed = rest.NewFeedItems()
-	// Most stories begin with the base world, and are loaded from there.
-	tw, err := twintest.SeededOn(cfg, world.BaseJSONL(), events)
+	cfg.From = from
+	tw, err := twintest.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func shopCheck(f *fixture, token, sha, name string) workflowCheckRun {
 func TestAppNarrowedToNothing(t *testing.T) {
 	t.Parallel()
 	f, apps := newMarkerWriters(t)
-	tell(t, f, `{"actor":"owen","type":"app_registered","payload":{"slug":"bare","name":"Bare","owner":"acme","url":"https://acme.test/bare","permissions":{}}}`)
+	f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: "bare", Name: "Bare", Owner: "acme", URL: "https://acme.test/bare", Permissions: map[string]string{}}))
 	asks := map[string]struct {
 		ask  apptest.Ask
 		kind string
@@ -244,20 +244,14 @@ func TestAppNarrowedToNothing(t *testing.T) {
 func TestAppWriterAttribution(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppWriters(t)
-	add := func(actor, typ, payload string) {
-		r := f.do(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/shop","number":1,%s}}`, actor, typ, payload))
-		if r.status != http.StatusOK && r.status != http.StatusCreated {
-			t.Fatalf("append: %d %s", r.status, r.body)
-		}
-	}
-	add("gate[bot]", "issue_comment_posted", `"body":"from gate"`)
-	add("critic[bot]", "issue_comment_posted", `"body":"from critic"`)
-	add(world.Bob, "issue_comment_posted", `"body":"from bob"`)
-	add("gate[bot]", "review_submitted", `"state":"commented","body":"a review","comments":[{"path":"price.go","line":5,"body":"a thread"}]`)
+	f.tell(eventlog.By("gate[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "from gate"}))
+	f.tell(eventlog.By("critic[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "from critic"}))
+	f.tell(eventlog.By(world.Bob, prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "from bob"}))
+	f.tell(eventlog.By("gate[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Commented, Body: "a review", Comments: []prdomain.InlineComment{{Path: "price.go", Line: 5, Body: "a thread"}}}))
 	first := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
 	thread := inlineComments(f, first)
 	root := thread[len(thread)-1].ID
-	add("critic[bot]", "review_submitted", fmt.Sprintf(`"state":"commented","comments":[{"reply_to":%d,"body":"a reply"}]`, root))
+	f.tell(eventlog.By("critic[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Commented, Comments: []prdomain.InlineComment{{Body: "a reply", ReplyTo: root}}}))
 
 	rest, graph := restAuthors(f, first), graphAuthors(f, first)
 	if !reflect.DeepEqual(rest, graph) {

@@ -3,6 +3,9 @@ package graphql
 import (
 	"fmt"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 const sourcesQuery = `{ repository(owner: "%s", name: "%s") { collaborators(first: 10) { edges { node { login }
@@ -41,7 +44,7 @@ func TestPermissionSources(t *testing.T) {
 		{"node":{"login":"tom"},"permissionSources":[{"permission":"READ","source":`+org+`}]}]}}}`)
 
 	// A user's repository (believed): its owner holds the repository's admin.
-	f.append(`{"actor":"frank","type":"token_issued","payload":{"token":"frank-admin","login":"frank","scopes":["admin:org","repo"]}}`)
+	f.append(eventlog.By("frank", orgdomain.TokenIssued{Token: "frank-admin", Login: "frank", Scopes: []string{"admin:org", "repo"}}))
 	notes := `{"__typename":"Repository","nameWithOwner":"frank/notes"}`
 	f.ask("token:frank-admin", fmt.Sprintf(sourcesQuery, "frank", "notes")).want(t, `{"repository":{"collaborators":{"edges":[
 		{"node":{"login":"frank"},"permissionSources":[{"permission":"ADMIN","source":`+notes+`}]},

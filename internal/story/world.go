@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/storyline"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -50,6 +51,9 @@ func New(start time.Time, opts ...Option) *World {
 	}
 	return w
 }
+
+// On starts a story that is told to a twin there is, from its clock's now.
+func On(twin *engine.Shell) *World { return &World{line: storyline.On(twin)} }
 
 // Err is the first failure of the story, or nil. It settles a held-back
 // creation first, so it includes that event's refusal.
@@ -161,10 +165,4 @@ func (w *World) Events() ([]eventlog.Event, error) {
 func (w *World) Image() (*projection.Image, error) {
 	w.settle()
 	return w.line.Image() //nolint:wrapcheck // the story's own failure
-}
-
-// JSONL is the story as seed JSONL.
-func (w *World) JSONL() ([]byte, error) {
-	w.settle()
-	return w.line.JSONL() //nolint:wrapcheck // the story's own failure
 }

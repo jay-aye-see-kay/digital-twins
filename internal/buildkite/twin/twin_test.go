@@ -1,7 +1,6 @@
 package twin_test
 
 import (
-	"bytes"
 	"maps"
 	"slices"
 	"strings"
@@ -192,21 +191,17 @@ func tellServices(w *story.World) {
 	w.Do(alice, hookdomain.ServiceDeleted{Organization: "late", Service: 2})
 }
 
-// TestOneWorldEachWay: a story's world is the same as its seed makes, as its image, and as
-// that is once it is bytes, and it goes on alike from there. Every type of event is in it.
-func TestOneWorldEachWay(t *testing.T) {
+// TestOneWorldEachWay: a story's world is the same done again, as its image, and as that is once
+// it is bytes, and it goes on alike from there. Every type of event is in it.
+func TestOneWorldEachWay(t *testing.T) { //nolint:gocognit // one world, made three ways
 	t.Parallel()
 	w := everyEvent(t)
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
 	img, err := w.Image()
 	if err != nil {
 		t.Fatal(err)
 	}
 	worlds := map[string]string{}
-	for name, cfg := range map[string]twin.Config{"seed": {Seed: bytes.NewReader(seed)}, "image": {From: img}, "bytes": {From: projection.ImageOf(img.Bytes())}} {
+	for name, cfg := range map[string]twin.Config{"again": {}, "image": {From: img}, "bytes": {From: projection.ImageOf(img.Bytes())}} {
 		if cfg.Clock, err = clock.NewManual(newYear()); err != nil {
 			t.Fatal(err)
 		}
@@ -215,6 +210,13 @@ func TestOneWorldEachWay(t *testing.T) {
 		tw, err := twin.New(cfg)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if cfg.From == nil {
+			for _, ev := range w.Events() {
+				if _, _, err := tw.Do(ev.Draft()); err != nil {
+					t.Fatal(err)
+				}
+			}
 		}
 		if _, err := tw.AdvanceClock(60 * 24 * time.Hour); err != nil {
 			t.Fatal(err)
@@ -232,7 +234,7 @@ func TestOneWorldEachWay(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = state.Close()
-		if name != "seed" {
+		if name != "again" {
 			continue
 		}
 		told := map[eventlog.Type]bool{hookdomain.TypeDeliveryAttempted: true} // which nobody but the outbox makes
@@ -243,7 +245,7 @@ func TestOneWorldEachWay(t *testing.T) {
 			t.Errorf("the story has %v, and there are %v", got, want)
 		}
 	}
-	if worlds["seed"] != worlds["image"] || worlds["seed"] != worlds["bytes"] || !strings.Contains(worlds["seed"], "expired") {
-		t.Errorf("of a seed:\n%s\nof an image:\n%s\nof its bytes:\n%s", worlds["seed"], worlds["image"], worlds["bytes"])
+	if worlds["again"] != worlds["image"] || worlds["again"] != worlds["bytes"] || !strings.Contains(worlds["again"], "expired") {
+		t.Errorf("done again:\n%s\nof an image:\n%s\nof its bytes:\n%s", worlds["again"], worlds["image"], worlds["bytes"])
 	}
 }

@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
@@ -69,7 +72,7 @@ func (f *fixture) shopThread() string {
 func (f *fixture) threadBy(slug string) string {
 	f.t.Helper()
 	evs := twintest.Appended(f.t, f.tw, func() {
-		f.append(fmt.Sprintf(`{"actor":"%s[bot]","type":"review_submitted","payload":{"repo":"acme/shop","number":1,"state":"commented","comments":[{"path":"price.go","line":5,"body":"x"}]}}`, slug))
+		f.append(eventlog.By(slug+"[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Commented, Comments: []prdomain.InlineComment{{Path: "price.go", Line: 5, Body: "x"}}}))
 	})
 	_, repoID, _, err := ids.ParseRepoNode(f.subjectID(world.Owner, world.RepoShop, world.ShopPull))
 	if err != nil {
@@ -79,9 +82,13 @@ func (f *fixture) threadBy(slug string) string {
 }
 
 // filer is an App with issues:write and no pull_requests, on acme/shop.
-const filer = `{"actor":"owen","type":"app_registered","payload":{"slug":"filer","name":"Filer","owner":"acme","url":"https://acme.test/filer","permissions":{"issues":"write","metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":"filer","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"issues":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"filer-token","login":"filer[bot]"}}`
+func filer() []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.By("owen", orgdomain.AppRegistered{Slug: "filer", Name: "Filer", Owner: "acme", URL: "https://acme.test/filer", Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "filer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "filer-token", Login: "filer[bot]"}),
+	}
+}
 
 // TestAppConversationAccessGraphQL is the REST package's
 // TestAppConversationAccess over addComment and addPullRequestReview, and who
@@ -89,7 +96,7 @@ const filer = `{"actor":"owen","type":"app_registered","payload":{"slug":"filer"
 // #refusals; believed).
 func TestAppConversationAccessGraphQL(t *testing.T) {
 	f, apps := newAppWriters(t)
-	f.append(filer)
+	f.append(filer()...)
 	full := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
 	critic := apps.Token(world.Critic, world.Org, apptest.Ask{}).Token
 	mender := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
@@ -184,9 +191,9 @@ func wantAuthoredNode(t *testing.T, f *fixture, r reply, field, reader, slug str
 func TestAppUnrenderableGraphQL(t *testing.T) {
 	t.Parallel()
 	f, _ := newAppWriters(t)
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"blank","name":"Blank","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"blank","org":"acme","repository_selection":"all","permissions":{"contents":"write","pull_requests":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"blank-token","login":"blank[bot]"}}`)
+	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "blank", Name: "Blank", Owner: "acme"}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "blank", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "blank-token", Login: "blank[bot]"}))
 	pull := f.subjectID(world.Owner, world.RepoShop, world.ShopPull)
 	for field, in := range map[string]string{
 		"addComment":           fmt.Sprintf(`subjectId: %q, body: "x"`, pull),
@@ -208,20 +215,15 @@ func (f *fixture) conversationWrites() []conversationCall {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	wrote := func(typ, payload string) int64 {
-		evs := twintest.Appended(f.t, f.tw, func() {
-			f.append(fmt.Sprintf(`{"actor":"mender[bot]","type":%q,"payload":{"repo":"acme/api","number":3,%s}}`, typ, payload))
-		})
-		return evs[0].Seq
-	}
+	wrote := func(p eventlog.Payload) int64 { return f.append(eventlog.By("mender[bot]", p))[0].Seq }
 	node := func(kind ids.Kind, id int64) string { return ids.NodeInRepo(kind, repoID, id) }
-	comment := node(ids.IssueComment, wrote("issue_comment_posted", `"body":"x"`))
-	const at = `{"path":"config.go","line":17,"body":"x"}`
-	seq := wrote("review_submitted", `"state":"changes_requested","body":"x","comments":[`+at+","+at+"]")
+	comment := node(ids.IssueComment, wrote(prdomain.IssueCommentPosted{Repo: world.RepoAPI, Number: 3, Body: "x"}))
+	at := prdomain.InlineComment{Path: "config.go", Line: 17, Body: "x"}
+	seq := wrote(prdomain.ReviewSubmitted{Repo: world.RepoAPI, Number: 3, State: prdomain.ChangesRequested, Body: "x", Comments: []prdomain.InlineComment{at, at}})
 	review, thread, done := node(ids.PullRequestReview, seq), ids.Child(seq, 1), ids.Child(seq, 2)
-	wrote("review_thread_resolved", fmt.Sprintf(`"thread":%d`, done))
-	reply := ids.Child(wrote("review_submitted", fmt.Sprintf(`"state":"commented","comments":[{"reply_to":%d,"body":"x"}]`, thread)), 1)
-	draft := wrote("review_started", `"body":"x","comments":[`+at+"]")
+	wrote(prdomain.ReviewThreadResolved{Repo: world.RepoAPI, Number: 3, Thread: done})
+	reply := ids.Child(wrote(prdomain.ReviewSubmitted{Repo: world.RepoAPI, Number: 3, State: prdomain.Commented, Comments: []prdomain.InlineComment{{ReplyTo: thread, Body: "x"}}}), 1)
+	draft := wrote(prdomain.ReviewStarted{Repo: world.RepoAPI, Number: 3, Body: "x", Comments: []prdomain.InlineComment{at}})
 	pending := node(ids.PullRequestReview, draft)
 	open, resolved := node(ids.ReviewThread, thread), node(ids.ReviewThread, done)
 
@@ -257,7 +259,9 @@ const conversationMutations = 15
 
 type conversationCall struct{ field, input string }
 
-const lockAPI = `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/api","number":3}}`
+func lockAPI() []eventlog.Draft {
+	return []eventlog.Draft{eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/api", Number: 3})}
+}
 
 // TestAppConversationReachGraphQL: every comment, review and thread mutation
 // is FORBIDDEN on a public repository the token was narrowed away from,
@@ -275,9 +279,9 @@ func TestAppConversationReachGraphQL(t *testing.T) {
 		}
 	}
 	t.Run("open", refused)
-	f.append(lockAPI)
+	f.append(lockAPI()...)
 	t.Run("locked", refused)
-	f.append(`{"actor":"owen","type":"issue_unlocked","payload":{"repo":"acme/api","number":3}}`)
+	f.append(eventlog.By("owen", prdomain.IssueUnlocked{Repo: "acme/api", Number: 3}))
 
 	whole := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 	for _, c := range calls[:conversationMutations] {
@@ -302,7 +306,7 @@ func TestAppConversationUnsupportedGraphQL(t *testing.T) {
 	}
 	pr := obj(obj(obj(r.Data)["repository"])["pullRequest"])
 	daves, danas := str(first(pr, "comments")["id"]), str(first(first(pr, "reviews"), "comments")["id"])
-	f.append(lockAPI)
+	f.append(lockAPI()...)
 	for name, ask := range map[string]apptest.Ask{
 		"whole":    {},
 		"narrowed": {Permissions: map[string]string{"pull_requests": "write", "contents": "read"}},
@@ -377,9 +381,9 @@ func TestAppConversationRevokedGraphQL(t *testing.T) {
 	for _, token := range []string{gate, critic} {
 		mutate(f, "token:"+token, "addPullRequestReview", shop, `pullRequestReview { state }`)
 	}
-	f.append(`{"actor":"owen","type":"app_installation_changed","payload":{"app":"gate","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"metadata":"read","contents":"read","pull_requests":"read"}}}
-{"actor":"owen","type":"app_installation_changed","payload":{"app":"mender","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"metadata":"read","contents":"read","pull_requests":"write"}}}
-{"actor":"twin","type":"token_revoked","payload":{"token":"` + critic + `"}}`)
+	f.append(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "gate", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"contents": "read", "metadata": "read", "pull_requests": "read"}}),
+		eventlog.By("owen", orgdomain.AppInstallationChanged{App: "mender", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"contents": "read", "metadata": "read", "pull_requests": "write"}}),
+		eventlog.By("twin", orgdomain.TokenRevoked{Token: critic}))
 
 	const noGrant = "Resource not accessible by integration"
 	wantRefused(t, f, "token:"+gate, "addPullRequestReview", shop, typeForbidden, noGrant)

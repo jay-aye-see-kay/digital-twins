@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
@@ -21,17 +23,20 @@ const (
 func rollupPermissionsFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"rollup-reader","name":"Rollup Reader","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"rollup-reader","org":"acme","repository_selection":"all","permissions":{"metadata":"read","contents":"read","pull_requests":"read","checks":"read","statuses":"read"}}}`)
+	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "rollup-reader", Name: "Rollup Reader", Owner: "acme"}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "rollup-reader", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": "read", "contents": "read", "metadata": "read", "pull_requests": "read", "statuses": "read"}}))
 	f.makeAPIPrivate() // a public one asks for none of these (TestAppsReadPublicRepositories)
 	in := f.installationOn("rollup-reader")
-	for _, tc := range []struct{ token, extra string }{
-		{"both", `,"checks":"read","statuses":"read"`},
-		{"checks-only", `,"checks":"read"`},
-		{"statuses-only", `,"statuses":"read"`},
-		{"neither", ""},
+	for _, tc := range []struct {
+		token       string
+		permissions map[string]string
+	}{
+		{"both", map[string]string{"checks": "read", "contents": "read", "pull_requests": "read", "statuses": "read"}},
+		{"checks-only", map[string]string{"checks": "read", "contents": "read", "pull_requests": "read"}},
+		{"statuses-only", map[string]string{"contents": "read", "pull_requests": "read", "statuses": "read"}},
+		{"neither", map[string]string{"contents": "read", "pull_requests": "read"}},
 	} {
-		f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":%q,"login":"rollup-reader[bot]","installation":%d,"repositories":["api"],"permissions":{"contents":"read","pull_requests":"read"%s}}}`, tc.token, in, tc.extra))
+		f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: tc.token, Login: "rollup-reader[bot]", Installation: in, Repositories: []string{"api"}, Permissions: tc.permissions}))
 	}
 	return f
 }

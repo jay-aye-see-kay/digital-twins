@@ -29,8 +29,6 @@ func (lw linkWorld) open(title string) (subject string, number, id any) {
 	return fmt.Sprintf("acme/api#%v", is["number"]), is["number"], is["id"]
 }
 
-func numberOf(subject string) string { return subject[len("acme/api#"):] }
-
 func issuePath(n any) string { return fmt.Sprintf("/repos/acme/api/issues/%v", n) }
 
 // TestSubIssueWritesReadBackAcrossAPIs (card 097): REST's sub-issue and
@@ -58,7 +56,7 @@ func TestSubIssueWritesReadBackAcrossAPIs(t *testing.T) {
 // another parent, and the parent read both ways.
 func (lw linkWorld) restSubIssues(parent, first, second string, parentNumber, firstID, secondID any) {
 	t, w := lw.t, lw.w
-	w.send("close the second", http.MethodPatch, issuePath(numberOf(second)), `{"state":"closed"}`, http.StatusOK)
+	w.send("close the second", http.MethodPatch, issuePath(numberOf(t, second)), `{"state":"closed"}`, http.StatusOK)
 	w.send("add first", http.MethodPost, issuePath(parentNumber)+"/sub_issues", fmt.Sprintf(`{"sub_issue_id":%v}`, firstID), http.StatusCreated)
 	w.send("add second", http.MethodPost, issuePath(parentNumber)+"/sub_issues", fmt.Sprintf(`{"sub_issue_id":%v}`, secondID), http.StatusCreated)
 	lw.agree(parent, first, second)
@@ -70,9 +68,9 @@ func (lw linkWorld) restSubIssues(parent, first, second string, parentNumber, fi
 	w.send("move first", http.MethodPost, issuePath(otherNumber)+"/sub_issues", fmt.Sprintf(`{"sub_issue_id":%v,"replace_parent":true}`, firstID), http.StatusCreated)
 	lw.agree(parent, other, first, second)
 
-	number := numberOf(first)
+	number := numberOf(t, first)
 	rest := w.send("parent", http.MethodGet, issuePath(number)+"/parent", "", http.StatusOK)
-	g := w.cl.graphql(w.alice, `{ repository(owner: "acme", name: "api") { issue(number: `+number+`) { parent { number } } } }`)
+	g := w.cl.graphql(w.alice, fmt.Sprintf(`{ repository(owner: "acme", name: "api") { issue(number: %d) { parent { number } } } }`, number))
 	if got := obj(obj(obj(g.data["repository"])["issue"])["parent"])["number"]; fmt.Sprint(got) != fmt.Sprint(rest["number"]) || fmt.Sprint(got) != fmt.Sprint(otherNumber) {
 		t.Errorf("the parent: REST %v, GraphQL %v, want %v", rest["number"], got, otherNumber)
 	}
@@ -83,7 +81,7 @@ func (lw linkWorld) restSubIssues(parent, first, second string, parentNumber, fi
 // first, then taken off, twice.
 func (lw linkWorld) restDependencies(first, second string, firstID any) {
 	w := lw.w
-	blocked := issuePath(numberOf(second)) + "/dependencies/blocked_by"
+	blocked := issuePath(numberOf(w.en.t, second)) + "/dependencies/blocked_by"
 	w.send("block", http.MethodPost, blocked, fmt.Sprintf(`{"issue_id":%v}`, firstID), http.StatusCreated)
 	w.send("block again", http.MethodPost, blocked, fmt.Sprintf(`{"issue_id":%v}`, firstID), http.StatusUnprocessableEntity)
 	lw.agree(first, second)
@@ -94,7 +92,7 @@ func (lw linkWorld) restDependencies(first, second string, firstID any) {
 
 // node is an issue's node ID.
 func (lw linkWorld) node(subject string) string {
-	g := lw.w.cl.graphql(lw.w.alice, `{ repository(owner: "acme", name: "api") { issue(number: `+numberOf(subject)+`) { id } } }`)
+	g := lw.w.cl.graphql(lw.w.alice, fmt.Sprintf(`{ repository(owner: "acme", name: "api") { issue(number: %d) { id } } }`, numberOf(lw.w.en.t, subject)))
 	return str(obj(obj(g.data["repository"])["issue"])["id"])
 }
 

@@ -9,12 +9,11 @@
 # CAPTURE_TWIN, sends every request there (gh's too), sends HTTPS to a closed
 # port, never reads a gh login or 1Password, and refuses any other origin.
 #
-# The world is the lab's (`fidelity lab-seed`) whose clock runs, so it is the
+# The world is the lab's (`fidelity lab-snapshot`) whose clock runs, so it is the
 # org as the recordings left it, a week on (charlie's invitation has expired,
 # as GitHub's do after 7 days). On top of it the dry run issues each persona a
-# token with the scopes the runbook asks for (gho_dry_<persona>), gives the
-# reader App a key (the twin's fixture for its slug: the lab tells it without
-# one) and registers and installs ghtwin-app-writer, which card 046 will make.
+# token with the scopes the runbook asks for (gho_dry_<persona>), and registers
+# and installs ghtwin-app-writer, which card 046 will make.
 #
 # Each script's capture goes to DRY_RUN_DIR/captures (default: a temporary
 # directory, kept and printed), with the twin's log. Per script it prints
@@ -48,25 +47,16 @@ trap stop EXIT
 
 GH_BIN=${CAPTURE_GH:-$(command -v gh)}
 (cd "$root" && go build -o "$WORK/github-twin" ./cmd/github-twin && go build -o "$WORK/app-key" ./cmd/app-key)
-(cd "$root" && go run ./cmd/fidelity lab-seed "$WORK/lab.jsonl" ${DRY_PACKAGES:+packages})
+(cd "$root" && go run ./cmd/fidelity lab-snapshot "$WORK/github-twin" "$WORK/lab.db" ${DRY_PACKAGES:+packages})
 
 # The Apps' keys: the twin's fixtures, made from each slug.
 for slug in ghtwin-app-reader ghtwin-app-writer; do
   "$WORK/app-key" "$slug" >"$WORK/keys/$slug.pem"
-  openssl rsa -in "$WORK/keys/$slug.pem" -pubout -out "$WORK/keys/$slug.pub" 2>/dev/null
 done
 echo "client_id=Iv23liUPkZscxJs1XdUs" >"$WORK/keys/ghtwin-app-reader.env"
-echo "client_id=Iv23dryrunwriter0000" >"$WORK/keys/ghtwin-app-writer.env"
-# The lab doesn't know the reader App's homepage or App-level permissions
-# (GET /app isn't recorded), so the dry run gives it a placeholder homepage
-# and its installation's permissions, for GET /app to answer.
-perms=$(jq -c 'select(.type == "app_installation_changed" and .payload.app == "ghtwin-app-reader") | .payload.permissions' "$WORK/lab.jsonl" | tail -n1)
-jq -c --rawfile k "$WORK/keys/ghtwin-app-reader.pub" --argjson p "$perms" \
-  'if .type == "app_registered" and .payload.slug == "ghtwin-app-reader" then .payload.public_key = $k | .payload.url = "https://example.com/ghtwin-app-reader" | .payload.permissions = $p else . end' \
-  "$WORK/lab.jsonl" >"$WORK/seed.jsonl"
 
 : >"$WORK/twin.log" # or a loop may read it before the background shell makes it
-"$WORK/github-twin" --addr 127.0.0.1:0 --container-addr 127.0.0.1:0 --npm-addr 127.0.0.1:0 --seed-file "$WORK/seed.jsonl" --clock-run 2>"$WORK/twin.log" &
+"$WORK/github-twin" --addr 127.0.0.1:0 --container-addr 127.0.0.1:0 --npm-addr 127.0.0.1:0 --from-snapshot "$WORK/lab.db" 2>"$WORK/twin.log" &
 TWIN_PID=$!
 ADDR=
 for _ in $(seq 1 200); do
@@ -110,21 +100,19 @@ scopes() {
   charlie) echo '["gist","read:org","repo"]' ;;
   esac
 }
-{
-  for p in admin alpha bravo charlie; do
-    jq -nc --arg t "gho_dry_$p" --arg l "ghtwin-$p" --argjson s "$(scopes $p)" \
-      '{actor: "twin", type: "token_issued", payload: {token: $t, login: $l, scopes: $s, oauth_client_id: "178c6fc778ccc68e1d6a"}}'
-  done
-  jq -nc --rawfile k "$WORK/keys/ghtwin-app-writer.pub" \
-    '{actor: "ghtwin-admin", type: "app_registered", payload: {slug: "ghtwin-app-writer", name: "ghtwin-app-writer", owner: "ghtwin-lab", client_id: "Iv23dryrunwriter0000", public_key: $k,
-      url: "https://example.com/ghtwin-app-writer", permissions: {checks: "write", contents: "write", issues: "write", metadata: "read", pull_requests: "write"}}}'
-  # An index that anybody may pull.
-  [ -z "${DRY_PACKAGES:-}" ] ||
-    jq -nc '{actor: "ghtwin-admin", type: "package_visibility_changed", payload: {type: "container", package: "ghtwin-lab/sandbox-a/web", visibility: "public"}}'
-  jq -nc '{actor: "ghtwin-admin", type: "app_installed", payload: {app: "ghtwin-app-writer", org: "ghtwin-lab", repository_selection: "all",
-    permissions: {checks: "write", contents: "write", issues: "write", metadata: "read", pull_requests: "write"}}}'
-} | curl -sSf -o /dev/null --data-binary @- "$TWIN/__control/events"
-curl -sSf -X PUT -o /dev/null -d "{\"invitation_rate_limit\": ${DRY_INVITE_LIMIT:-50}}" "$TWIN/__control/limits"
+put() { curl -sSf -X PUT -d "$2" "$TWIN/__control/$1"; } # <path> <body>
+for p in admin alpha bravo charlie; do
+  put "users/ghtwin-$p" "{\"tokens\": {\"gho_dry_$p\": {\"scopes\": $(scopes $p)}}}" >"$WORK/put.json"
+done
+writes='"permissions": {"checks": "write", "contents": "write", "issues": "write", "metadata": "read", "pull_requests": "write"}'
+put apps/ghtwin-app-writer "{\"owner\": \"ghtwin-lab\", \"name\": \"ghtwin-app-writer\", \"external_url\": \"https://example.com/ghtwin-app-writer\", $writes}" |
+  jq -r '"client_id=\(.client_id)"' >"$WORK/keys/ghtwin-app-writer.env"
+# An index that anybody may pull.
+[ -z "${DRY_PACKAGES:-}" ] || put packages/container/ghtwin-lab/sandbox-a/web '{"visibility": "public"}'
+put apps/ghtwin-app-writer/installations/ghtwin-lab "{$writes}" >"$WORK/put.json"
+put limits "{\"invitation_rate_limit\": ${DRY_INVITE_LIMIT:-50}}" >"$WORK/put.json"
+curl -sSf -o "$WORK/put.json" -d "{\"set\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" "$TWIN/__control/clock"
+curl -sSf -o "$WORK/put.json" -d '{"run": true}' "$TWIN/__control/clock"
 
 invitation_changes() {
   find "$WORK/captures" -name '*.json' -print0 | xargs -0 -r jq -r 'select(.kind == "exchange" and .response.status < 300) | .request | "\(.method) \(.url)"' |

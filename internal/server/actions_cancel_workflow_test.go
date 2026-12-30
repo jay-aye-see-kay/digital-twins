@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -10,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -20,12 +21,8 @@ func newCancelHook(t *testing.T) *actionsHook {
 	h := newActionsHook(t)
 	all := world.ReviewerPermissions()
 	all["actions"] = "write"
-	permissions, err := json.Marshal(all)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tell(t, h.f, ownerEvent("app_permissions_changed", `{"app":"reviewer","permissions":`+string(permissions)+`}`))
-	tell(t, h.f, ownerEvent("app_installation_changed", `{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":["ledger"],"permissions":`+string(permissions)+`}`))
+	h.f.tell(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: all}))
+	h.f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: all}))
 	h.token = issuerOn(t, h.f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 	h.settle()
 	return h

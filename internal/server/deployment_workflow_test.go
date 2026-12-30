@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -27,7 +28,7 @@ import (
 // capture has a deployment; docs/domain-deployments.md).
 func TestConsumerDeploysBehindAGate(t *testing.T) {
 	t.Parallel()
-	f := serveEvents(t, world.BaseJSONL(), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
+	f := serveEvents(t, twintest.Base(t), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
 	d := deployTool{t: t, f: f}
 	d.as(world.Owner, http.MethodPost, "/hooks", `{"config":{"url":"http://127.0.0.1:9/","content_type":"json"},"events":["deployment","deployment_status"]}`, http.StatusCreated)
 	main := fmt.Sprint(asObject(d.as(world.Alice, http.MethodGet, "/git/ref/heads/main", "", http.StatusOK)["object"])["sha"])

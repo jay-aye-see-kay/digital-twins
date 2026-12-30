@@ -11,8 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
@@ -121,13 +126,10 @@ func (l *lab) send(method, path, token, body string) answer {
 	return answer{rec.Code, rec.Header(), rec.Body.String()}
 }
 
-// tell appends events.
-func (l *lab) tell(actor, kind, payload string) {
+// tell does a write.
+func (l *lab) tell(actor string, p eventlog.Payload) {
 	l.t.Helper()
-	line := fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, actor, kind, payload)
-	if r := l.send(http.MethodPost, "/__control/events", "", line); r.status != http.StatusOK {
-		l.t.Fatalf("%s: %d %s", line, r.status, r.body)
-	}
+	l.tw.Tell(l.t, eventlog.By(actor, p))
 }
 
 // act is one of owen's writes, or reads, over REST.
@@ -182,6 +184,16 @@ func items(v any, path ...string) []any {
 	return list
 }
 
+// number is an ID or a number of an answer's (at).
+func (l *lab) number(text string) int64 {
+	l.t.Helper()
+	n, err := strconv.ParseInt(text, 10, 64)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	return n
+}
+
 // value notes values of a parameter.
 func (l *lab) value(name string, of ...string) {
 	for _, v := range of {
@@ -197,10 +209,10 @@ func newLab(t *testing.T) *lab {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.Seeded(twin.Config{
+	tw, err := twintest.New(twin.Config{
 		Clock: clk, Rand: rng.New(1), RateLimits: ratelimit.Raised(100_000_000),
 		Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test"), webhooktest.At("http://twin.test")), Feed: rest.NewFeedItems(),
-	}, nil)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,30 +240,29 @@ func newLab(t *testing.T) *lab {
 
 func (l *lab) people() {
 	for _, login := range []string{"owen", "bob"} {
-		l.tell(login, "user_created", fmt.Sprintf(`{"login":%q}`, login))
-		l.tell(login, "token_issued", fmt.Sprintf(`{"token":"%s-token","login":%[1]q,"scopes":["repo","read:org","admin:org","read:packages","read:user"]}`, login))
+		l.tell(login, orgdomain.UserCreated{Login: login})
+		l.tell(login, orgdomain.TokenIssued{Token: login + "-token", Login: login, Scopes: []string{"repo", "read:org", "admin:org", "read:packages", "read:user"}})
 	}
 	for _, org := range []string{"acme", "globex"} {
-		l.tell("owen", "org_created", fmt.Sprintf(`{"login":%q}`, org))
-		l.tell("twin", "org_plan_set", fmt.Sprintf(`{"org":%q,"name":"enterprise","space":976562499,"private_repos":999999,"seats":10}`, org))
-		l.tell("owen", "org_setting_changed", fmt.Sprintf(`{"org":%q,"members_can_fork_private_repositories":true}`, org))
+		l.tell("owen", orgdomain.OrgCreated{Login: org})
+		l.tell("twin", orgdomain.OrgPlanSet{Org: org, Name: "enterprise", Space: 976562499, PrivateRepos: 999999, Seats: 10})
+		l.tell("owen", orgdomain.OrgSettingChanged{Org: org, MembersCanForkPrivateRepos: new(true)})
 	}
-	l.tell("owen", "member_invited", `{"org":"acme","invitee":"bob","role":"member"}`)
-	l.tell("bob", "invitation_accepted", `{"org":"acme","invitee":"bob"}`)
+	l.tell("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "bob", Role: orgdomain.RoleMember})
+	l.tell("bob", orgdomain.InvitationAccepted{Org: "acme", Invitee: "bob"})
 	for _, g := range grants() {
 		l.app(g)
 	}
-	l.tell("owen", "team_created", `{"org":"acme","name":"crew","privacy":"closed"}`)
-	l.tell("owen", "team_member_added", `{"org":"acme","team":"crew","member":"bob","role":"member"}`)
+	l.tell("owen", orgdomain.TeamCreated{Org: "acme", Name: "crew", Privacy: orgdomain.TeamClosed})
+	l.tell("owen", orgdomain.TeamMemberAdded{Org: "acme", Team: "crew", Member: "bob", Role: orgdomain.TeamMember})
 	l.value("team_slug", "crew")
 	// Of what no App here may read, one is enough.
 	for _, name := range []string{"role_id", "hook_id", "delivery_id", "invitation_id", "uuid", "version_id", "key_id", "ssh_signing_key_id", "secret_name"} {
 		l.value(name, "1")
 	}
 	// The one that tells of checks.
-	const writes = `"permissions":{"checks":"write","metadata":"read"}`
-	l.tell("owen", "app_registered", `{"slug":"ci","name":"ci","owner":"acme","url":"https://acme.test",`+writes+`}`)
-	l.tell("owen", "app_installed", `{"app":"ci","org":"acme","repository_selection":"all",`+writes+`}`)
+	l.tell("owen", orgdomain.AppRegistered{Slug: "ci", Name: "ci", Owner: "acme", URL: "https://acme.test", Permissions: map[string]string{"checks": "write", "metadata": "read"}})
+	l.tell("owen", orgdomain.AppInstalled{App: "ci", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": "write", "metadata": "read"}})
 	l.value("org", "acme", "globex")
 	l.value("username", "owen", "bob", "acme")
 	l.value("assignee", "owen")
@@ -278,21 +289,18 @@ func (l *lab) app(grant string) {
 		administration: {"branch_protection_rule", "repository_ruleset"},
 		members:        {"member", "organization", "team", "team_add", "membership"},
 	}[grant])
-	l.install(appOf(grant), `"repository_selection":"all"`, permissions, events)
+	l.install(appOf(grant), nil, permissions, events)
 }
 
-func (l *lab) install(slug, selection string, permissions map[string]string, events []string) {
+// install registers an App and has it on some repositories, or for nil on all.
+func (l *lab) install(slug string, repos []string, permissions map[string]string, events []string) {
 	l.t.Helper()
-	p, err := json.Marshal(permissions)
-	if err != nil {
-		l.t.Fatal(err)
+	l.tell("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", ClientID: "client-" + slug, URL: "https://acme.test", Permissions: permissions, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}, Events: events})
+	selection := orgdomain.SelectionAll
+	if repos != nil {
+		selection = orgdomain.SelectionSelected
 	}
-	e, err := json.Marshal(events)
-	if err != nil {
-		l.t.Fatal(err)
-	}
-	l.tell("owen", "app_registered", fmt.Sprintf(`{"slug":%q,"name":%[1]q,"owner":"acme","url":"https://acme.test","client_id":"client-%[1]s","permissions":%s,"webhook":{"url":"http://127.0.0.1:1/","content_type":"json"},"events":%s}`, slug, p, e))
-	l.tell("owen", "app_installed", fmt.Sprintf(`{"app":%q,"org":"acme",%s,"permissions":%s}`, slug, selection, p))
+	l.tell("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: selection, Repos: repos, Permissions: permissions})
 }
 
 // appOf is the App with a permission. Its slug has no word of its own in it.
@@ -306,14 +314,10 @@ func (l *lab) tokens() {
 	for i, r := range all {
 		public[i] = at(r, "name")
 	}
-	only, err := json.Marshal(public)
-	if err != nil {
-		l.t.Fatal(err)
-	}
 	for _, g := range grants() {
 		installation := l.installation(appOf(g))
-		for token, narrowed := range map[string]string{reaching(g): "", blind(g): `,"repositories":` + string(only)} {
-			l.tell("twin", "token_issued", fmt.Sprintf(`{"token":%q,"login":"%s[bot]","installation":%s%s}`, token, appOf(g), installation, narrowed))
+		for token, narrowed := range map[string][]string{reaching(g): nil, blind(g): public} {
+			l.tell("twin", orgdomain.TokenIssued{Token: token, Login: appOf(g) + "[bot]", Installation: installation, Repositories: narrowed})
 		}
 	}
 }
@@ -321,15 +325,15 @@ func (l *lab) tokens() {
 func reaching(grant string) string { return "reaching-" + grant }
 func blind(grant string) string    { return "blind-" + grant }
 
-func (l *lab) installation(slug string) string {
+func (l *lab) installation(slug string) int64 {
 	l.t.Helper()
 	for _, in := range items(l.act(http.MethodGet, "/orgs/acme/installations", ""), "installations") {
 		if at(in, "app_slug") == slug {
-			return at(in, "id")
+			return l.number(at(in, "id"))
 		}
 	}
 	l.t.Fatalf("no installation of %s", slug)
-	return ""
+	return 0
 }
 
 func (l *lab) repositories() {
@@ -338,13 +342,13 @@ func (l *lab) repositories() {
 	}
 	repo("front", "public")
 	// One that is on the public repositories alone, and may read all there.
-	l.install("front-only", `"repository_selection":"selected","repositories":["front"]`,
+	l.install("front-only", []string{"front"},
 		map[string]string{"metadata": "read", issues: "read", pulls: "read", contents: "read", checks: "read", statuses: "read"},
 		[]string{"issues", "sub_issues", "issue_dependencies", "issue_comment", "pull_request", "push", "check_run", "status", "label", "milestone"})
 	repo("vault", "private")
 	repo("annex", "private")
-	l.tell("owen", "repo_settings_changed", `{"repo":"acme/vault","allow_forking":true,"is_template":true}`)
-	l.tell("owen", "repo_generated", `{"template":"acme/vault","owner":"acme","name":"made","visibility":"public"}`)
+	l.tell("owen", orgdomain.RepoSettingsChanged{Repo: "acme/vault", IsTemplate: new(true), AllowForking: new(true)})
+	l.tell("owen", orgdomain.RepoGenerated{Template: "acme/vault", Owner: "acme", Name: "made", Visibility: orgdomain.Public})
 	for _, r := range []string{front, vault, annex} {
 		w := word(r)
 		l.act(http.MethodPost, "/repos/"+r+"/labels", fmt.Sprintf(`{"name":%q,"description":%[1]q,"color":"ff0000"}`, w("label")))
@@ -398,15 +402,14 @@ func (l *lab) issues() {
 		l.act(http.MethodPatch, "/repos/"+r+"/issues/2", fmt.Sprintf(`{"title":"%s again"}`, w("issuetitle")))
 		l.act(http.MethodPatch, "/repos/"+r+"/issues/3", `{"state":"closed"}`)
 		l.act(http.MethodPut, "/repos/"+r+"/issues/4/lock", `{}`)
-		l.tell("owen", "issue_pinned", fmt.Sprintf(`{"repo":%q,"number":1}`, r))
+		l.tell("owen", prdomain.IssuePinned{Repo: r, Number: 1})
 	}
-	l.tell("owen", "issue_type_changed", `{"repo":"acme/vault","number":8,"type":"Bug"}`)
+	l.tell("owen", prdomain.IssueTypeChanged{Repo: "acme/vault", Number: 8, Type: "Bug"})
 }
 
 func (l *lab) commit(repo, branch, path, text, message string) {
 	l.t.Helper()
-	l.tell("owen", "commits_pushed", fmt.Sprintf(`{"repo":%q,"branch":%q,"from":"main","commits":[{"message":%q,"files":[{"path":%q,"content":%q}]}]}`,
-		repo, branch, message, path, text))
+	l.tell("owen", prdomain.CommitsPushed{Repo: repo, Branch: branch, From: "main", Commits: []prdomain.PushedCommit{{Message: message, Files: []prdomain.File{{Path: path, Content: text}}}}})
 	l.value("sha", at(l.act(http.MethodGet, "/repos/"+repo+"/branches/"+branch, ""), "commit", "sha"))
 }
 
@@ -445,22 +448,21 @@ func (l *lab) pulls() {
 		// (tasks/backlog/milestoned-label-schema.md).
 		l.act(http.MethodPatch, "/repos/"+r+"/issues/"+n, `{"milestone":1}`)
 		l.act(http.MethodPost, "/repos/"+r+"/issues/"+n+"/labels", fmt.Sprintf(`{"labels":[%q]}`, w("label")))
-		l.tell("ci[bot]", "check_run_created", fmt.Sprintf(`{"repo":%q,"head_sha":%q,"name":%q,"conclusion":"failure","output":{"title":%q,"summary":%[4]q,"text":%[4]q,"annotations":[{"path":"a.txt","start_line":1,"end_line":1,"annotation_level":"notice","message":%[4]q}]}}`,
-			r, sha, w("check"), w("output")))
+		l.tell("ci[bot]", prdomain.CheckRunCreated{Repo: r, HeadSHA: sha, Name: w("check"), Conclusion: prdomain.ConclusionFailure, Output: &prdomain.CheckOutput{Title: new(w("output")), Summary: new(w("output")), Text: new(w("output")), Annotations: []prdomain.CheckAnnotation{{Path: "a.txt", StartLine: 1, EndLine: 1, Level: prdomain.AnnotationNotice, Message: w("output")}}}})
 		// One that is merged.
 		m := l.pull(r, "main", "merged", "")
 		l.act(http.MethodPut, "/repos/"+r+"/pulls/"+m+"/merge", fmt.Sprintf(`{"commit_title":%q,"commit_message":""}`, w("commit")))
-		l.tell("owen", "team_repo_added", fmt.Sprintf(`{"org":"acme","team":"crew","repo":%q,"permission":"write"}`, r))
+		l.tell("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "crew", Repo: r, Permission: orgdomain.Write})
 		tag := l.act(http.MethodPost, "/repos/"+r+"/git/tags", fmt.Sprintf(`{"tag":"v1","message":%q,"object":%q,"type":"commit"}`, w("commit"), sha))
 		l.act(http.MethodPost, "/repos/"+r+"/git/refs", fmt.Sprintf(`{"ref":"refs/tags/v1","sha":%q}`, at(tag, "sha")))
 		l.value("sha", at(tag, "sha"))
 		l.act(http.MethodPost, "/repos/"+r+"/rulesets", fmt.Sprintf(`{"name":%q,"enforcement":"active","conditions":{"ref_name":{"include":["refs/heads/kept"],"exclude":[]}},"rules":[{"type":"deletion"}]}`, w("rule")))
-		l.tell("owen", "branch_protection_rule_created", fmt.Sprintf(`{"repo":%q,"pattern":"%s*","rule":{"linear_history":true}}`, r, w("pattern")))
+		l.tell("owen", prdomain.BranchProtectionRuleCreated{Repo: r, Pattern: w("pattern") + "*", Rule: prdomain.ProtectionRule{LinearHistory: true}})
 	}
 	for _, r := range []string{front, vault} {
 		l.queue(r)
 	}
-	l.tell("owen", "repo_forked", `{"source":"acme/vault","owner":"globex","name":"attic"}`)
+	l.tell("owen", orgdomain.RepoForked{Source: "acme/vault", Owner: "globex", Name: "attic"})
 	l.commit(attic, "from-fork", "zqfile-fork.txt", "zqtext\n", "zqcommit")
 	l.pull(vault, "main", "globex:from-fork", `,"maintainer_can_modify":false`)
 	l.same()
@@ -470,8 +472,8 @@ func (l *lab) pulls() {
 func (l *lab) queue(repo string) {
 	branch := word(repo)("queue")
 	l.commit(repo, branch, "queue.txt", "q\n", "Start a queue")
-	l.tell("owen", "branch_protection_rule_created", fmt.Sprintf(`{"repo":%q,"pattern":%q,"rule":{"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":5,"min_merge_wait":300,"max_merge":5,"check_timeout":60}}}`, repo, branch))
-	l.tell("owen", "pr_enqueued", fmt.Sprintf(`{"repo":%q,"number":%s}`, repo, l.pull(repo, branch, "waits", "")))
+	l.tell("owen", prdomain.BranchProtectionRuleCreated{Repo: repo, Pattern: branch, Rule: prdomain.ProtectionRule{MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 5, MinMergeWait: 300, MaxMerge: 5, CheckTimeout: 60}}})
+	l.tell("owen", prdomain.PREnqueued{Repo: repo, Number: int(l.number(l.pull(repo, branch, "waits", "")))})
 }
 
 // same is one commit in a public and in a private repository, where a pull request, a
@@ -491,7 +493,7 @@ func (l *lab) same() {
 		l.value("sha", sha, tree, blob)
 	}
 	l.act(http.MethodPost, "/repos/"+vault+"/statuses/"+sha, `{"state":"success","context":"zqstatus"}`)
-	l.tell("ci[bot]", "check_run_created", fmt.Sprintf(`{"repo":%q,"head_sha":%q,"name":"zqcheck"}`, vault, sha))
+	l.tell("ci[bot]", prdomain.CheckRunCreated{Repo: vault, HeadSHA: sha, Name: "zqcheck"})
 	l.act(http.MethodPost, "/repos/"+vault+"/git/refs", fmt.Sprintf(`{"ref":"refs/heads/base-same","sha":%q}`, sha))
 	l.commit(vault, "on-same", "zqfile-x.txt", "zqtext", "zqcommit")
 }
@@ -516,8 +518,7 @@ func (l *lab) releases() {
 		draft := l.act(http.MethodPost, "/repos/"+r+"/releases", fmt.Sprintf(`{"tag_name":"v2","name":%q,"draft":true}`, "zqrelease"))
 		// Each has an asset: "a", by a name that says whose it is.
 		for _, a := range [][2]string{{at(made, "id"), w("asset")}, {at(draft, "id"), "zqasset-draft"}} {
-			l.tell("owen", "release_asset_uploaded", fmt.Sprintf(`{"repo":%q,"release":%s,"name":%q,"label":%[3]q,"content_type":"text/plain","file":{"digest":"sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb","size":1,"data":"YQ=="}}`,
-				r, a[0], a[1]))
+			l.tell("owen", prdomain.ReleaseAssetUploaded{Repo: r, Release: l.number(a[0]), Name: a[1], Label: new(a[1]), ContentType: "text/plain", File: blob.NewRef([]byte("a"))})
 		}
 	}
 	l.value("tag", "v1", "v2")
@@ -570,8 +571,8 @@ func (l *lab) links() {
 
 	// The original of a duplicate, and an issue of its own, move into the private one; and
 	// a private one that was linked to another comes out.
-	l.tell("owen", "issue_closed", `{"repo":"acme/front","number":9,"reason":"duplicate","duplicate_of":10}`)
-	l.tell("owen", "issue_transferred", `{"repo":"acme/front","number":10,"to":"acme/annex"}`)
+	l.tell("owen", prdomain.IssueClosed{Repo: "acme/front", Number: 9, Reason: prdomain.Duplicate, DuplicateOf: 10})
+	l.tell("owen", prdomain.IssueTransferred{Repo: "acme/front", Number: 10, To: "acme/annex"})
 	l.act(http.MethodPatch, "/repos/"+annex+"/issues/11", `{"title":"zqissuetitle moved","body":"zqissuebody"}`)
 }
 

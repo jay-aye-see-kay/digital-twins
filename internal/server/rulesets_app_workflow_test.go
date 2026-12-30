@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -37,7 +39,7 @@ func TestAppUnderRulesets(t *testing.T) { //nolint:tparallel // its subtests are
 	host := newHookApp(t)
 	f, apps := newAppReviewer(t, host.srv.URL, WithGitDir(t.TempDir()))
 	covers(t, f, `"ledger"`, "administration", "statuses")
-	tell(t, f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["repository_ruleset","pull_request","push"]}`))
+	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"repository_ruleset", "pull_request", "push"}}))
 	s := &ruledStory{f: f, host: host, token: apps.Token(world.Reviewer, world.Org, apptest.Ask{}).Token, dir: t.TempDir()}
 	for _, step := range []struct {
 		name string

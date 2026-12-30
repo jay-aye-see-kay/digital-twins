@@ -6,7 +6,7 @@ It extends [branch protection](domain-branch-protection.md) and [rulesets](rules
 
 ## What is built
 
-- A branch's queue, by a ruleset or by [branch protection](#turning-it-on), `ALLGREEN` or `HEADGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. Enqueuing is GraphQL's mutation, with `jump` too, REST's [`merge-async`](#refusals), [auto-merge](#getting-in-and-out), a seed's or `/__control/events`'; dequeuing, GraphQL's, a seed's or `/__control/events`'.
+- A branch's queue, by a ruleset or by [branch protection](#turning-it-on), `ALLGREEN` or `HEADGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. Enqueuing is GraphQL's mutation, with `jump` too, REST's [`merge-async`](#refusals), [auto-merge](#getting-in-and-out), a story's; dequeuing, GraphQL's or a story's.
 - What the rule [holds](#what-the-rule-holds) of a merge or a push, over every API and git.
 - The [reads](#reading-it) of both APIs, but for the two estimates.
 - Its [webhooks](#webhooks), and with them [a CI and a merge bot](#a-worked-example) that run a queue by themselves.
@@ -47,7 +47,7 @@ Two layers that ask for a queue on one branch, with different parameters, are re
 
 A repository can't be made private, nor its organisation moved to a plan without private queues, while it has a queue of either kind and would lose the right to it, as for [protection's rules](domain-branch-protection.md): by name. Nor can it be given another default branch while pull requests are queued (Q40), or one that would then have two queues that differ (Q3).
 
-**By branch protection**, "Require merge queue" is a setting of GitHub's web page only: no request or response of either API has it (D spec, schema). So only a seed or `/__control/events` can say it, as `merge_queue` in a [protection rule's event](domain-branch-protection.md#causes), with the shape a ruleset's event has:
+**By branch protection**, "Require merge queue" is a setting of GitHub's web page only: no request or response of either API has it (D spec, schema). So only a story can say it, as `merge_queue` in a [protection rule's event](domain-branch-protection.md#causes), with the shape a ruleset's event has:
 
 ```json
 {
@@ -94,7 +94,7 @@ Everything else is **derived**, in the tick, by one pure function of the queue's
 
 - **One event lands several entries.** GitHub moves the base once, to the commit of the last group that lands, and sends one push (T _buildkite_). An event for each would send a `push` for each, and a deployment that runs on pushes to `main` would run too often. Each entry's effects are those of a `pr_merged`, by the same code, in the queue's order; IDs come from the event's sequence and the entry's place in it.
 - **A refusal at the landing is an event**, unlike other removals: what is asked then can change by anything, or by time alone, so no one event decides it.
-- **No API can make the last three**, nor `auto`. A seed may have them, and they are then checked to be the bot's, what the twin would have made, and not before their time.
+- **No API can make the last three**, nor `auto`. A story may have them, and they are then checked to be the bot's, what the twin would have made, and not before their time.
 - **The head branches** are deleted right after the landing, where the repository says so, by a `head_ref_deleted` each, as whoever enqueued it.
 - **The bot** is a built-in App, as [GitHub Actions](domain-checks.md#identifiers) is: slug `github-merge-queue` (D _bot_). Its ID, name and date are the twin's own (Q6), and what it says of itself or is allowed is refused by name.
 
@@ -123,7 +123,7 @@ So entries land first in, first out (D _managing_), and only the front entries a
 
 ### Required checks on a group
 
-**The twin runs no CI, and simulates none.** A group's checks are statuses and check runs that somebody reports on its commit, by the APIs or, for GitHub Actions, [a seed or `/__control/events`](domain-checks.md#causes), as for any commit. A workflow on `merge_group` [has its run started](actions.md#what-a-workflow-file-starts), whose jobs wait for a runner's reports. That is what a consumer under test does on `merge_group`, and answering for it would hide the mistake the docs warn of: CI that doesn't run on the event, so the check never reports (D _managing_).
+**The twin runs no CI, and simulates none.** A group's checks are statuses and check runs that somebody reports on its commit, by the APIs or, for GitHub Actions, [a harness](domain-checks.md#causes), as for any commit. A workflow on `merge_group` [has its run started](actions.md#what-a-workflow-file-starts), whose jobs wait for a runner's reports. That is what a consumer under test does on `merge_group`, and answering for it would hide the mistake the docs warn of: CI that doesn't run on the event, so the check never reports (D _managing_).
 
 - Which contexts, from which App, and what passes are [the merge gate's](domain-checks.md#derived-state) rule. The checks of the pull request's own head don't count for its group, which is another commit.
 - **Without any required check** there is nothing to wait for: an entry lands in the tick that enqueued it, unless the minimum holds it (I).

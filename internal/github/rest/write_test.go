@@ -1,7 +1,6 @@
 package rest
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -157,7 +157,7 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 		t.Run(op.id, func(t *testing.T) {
 			body := gateBody(op)
 			tok := fmt.Sprintf("gate-%d", i)
-			f.append(`{"actor":"twin","type":"token_issued","payload":{"token":"` + tok + `","login":"` + world.AppBot + `"}}`)
+			f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: tok, Login: world.AppBot}))
 			var r reply
 			switch {
 			case op.id == revokeTokenOp:
@@ -287,13 +287,9 @@ func (f *fixture) writeAsEverything(t *testing.T, params *strings.Replacer) {
 			}
 		}
 	}
-	perms, err := json.Marshal(all)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"everything","name":"Everything","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"everything","org":"acme","repository_selection":"all","permissions":` + string(perms) + `}}
-{"actor":"twin","type":"token_issued","payload":{"token":"everything-token","login":"everything[bot]"}}`)
+	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "everything", Name: "Everything", Owner: "acme"}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "everything", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: all}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "everything-token", Login: "everything[bot]"}))
 	for _, op := range operations {
 		app := f.h.table[op.id].App
 		if app != optable.AppUnmodelled && app != optable.AppRefused {
@@ -314,8 +310,8 @@ func (f *fixture) writeAsEverything(t *testing.T, params *strings.Replacer) {
 // TestCreateRefusals: every refusal appends nothing and leaves the clock.
 func TestCreateRefusals(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"alice","type":"token_issued","payload":{"token":"alice-gist","login":"alice","scopes":["gist"]}}
-{"actor":"owen","type":"token_issued","payload":{"token":"owen-public","login":"owen","scopes":["public_repo"]}}`)
+	f.append(eventlog.By("alice", orgdomain.TokenIssued{Token: "alice-gist", Login: "alice", Scopes: []string{"gist"}}),
+		eventlog.By("owen", orgdomain.TokenIssued{Token: "owen-public", Login: "owen", Scopes: []string{"public_repo"}}))
 	cases := []struct {
 		name, login, path, body string
 		status                  int
@@ -354,7 +350,7 @@ func TestCreateRefusals(t *testing.T) {
 // default_repository_branch with the default repository settings.
 func TestCreateFollowsOrgSettings(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"org_setting_changed","payload":{"org":"acme","default_repository_branch":"trunk","members_can_create_private_repositories":true}}`)
+	f.append(eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", MembersCanCreatePrivateRepositories: new(true), DefaultRepositoryBranch: new("trunk")}))
 	var r reply
 	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, "alice", "/orgs/acme/repos", `{"name":"site"}`) })
 	wantStatus(t, r, http.StatusForbidden, msgNeedOrgAdmin)
@@ -378,8 +374,8 @@ func TestCreateFollowsOrgSettings(t *testing.T) {
 // counts toward the organisation's collaborators.
 func TestCreatorIsAdmin(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"org_setting_changed","payload":{"org":"acme","default_repository_permission":"none","members_can_create_private_repositories":true}}
-{"actor":"dana","type":"token_issued","payload":{"token":"dana-delete","login":"dana","scopes":["repo","delete_repo"]}}`)
+	f.append(eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.None), MembersCanCreatePrivateRepositories: new(true)}),
+		eventlog.By("dana", orgdomain.TokenIssued{Token: "dana-delete", Login: "dana", Scopes: []string{"repo", "delete_repo"}}))
 	collaborators := func() float64 {
 		n, _ := f.get(world.Owner, "/orgs/acme").object(t)["collaborators"].(float64)
 		return n
@@ -466,7 +462,7 @@ func TestDelete(t *testing.T) {
 // TestDeleteRefusals: who may not delete, and what each is told.
 func TestDeleteRefusals(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"alice","type":"repo_forked","payload":{"source":"acme/api","owner":"alice","name":"api"}}`)
+	f.append(eventlog.By("alice", orgdomain.RepoForked{Source: "acme/api", Owner: "alice", Name: "api"}))
 	cases := []struct {
 		name, login, repo string
 		status            int
@@ -502,19 +498,19 @@ func TestWikiFollowsPlanAndVisibility(t *testing.T) {
 	if got := wiki(); got != false {
 		t.Errorf("private on Free: has_wiki %v", got)
 	}
-	f.append(`{"actor":"owen","type":"repo_visibility_changed","payload":{"repo":"acme/web","visibility":"public"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Public}))
 	if got := wiki(); got != false {
 		t.Errorf("made public: has_wiki %v", got)
 	}
-	f.append(`{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/web","has_wiki":true}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/web", HasWiki: new(true)}))
 	if got := wiki(); got != true {
 		t.Errorf("asked for once public: has_wiki %v", got)
 	}
-	f.append(`{"actor":"owen","type":"repo_visibility_changed","payload":{"repo":"acme/web","visibility":"private"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Private}))
 	if got := wiki(); got != false {
 		t.Errorf("private again: has_wiki %v", got)
 	}
-	f.append(`{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"team","space":976562499,"private_repos":10000,"seats":10}}`)
+	f.append(eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10}))
 	if got := wiki(); got != true {
 		t.Errorf("on Team: has_wiki %v", got)
 	}

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -29,7 +30,7 @@ import (
 
 // env is the base world behind the real HTTP server, on a manual clock so a
 // test decides when time moves. Everything the tests do to it, they do over
-// HTTP: reads over REST and GraphQL, writes through the /__control control plane.
+// HTTP: reads over REST and GraphQL, writes too, but for those that a test tells the twin (appendEvents).
 //
 // The requests go to the server's handler in process, not over a socket: the
 // handler (routing, authentication, faults, rate limits, both APIs) is the
@@ -60,7 +61,7 @@ type env struct {
 const origin = "http://127.0.0.1:8090"
 
 // epoch is where the clock starts: after the base world's last event
-// (2025-04-15), so the whole seed is visible and a test's events come later.
+// (2025-04-15), so the whole world is visible and a test's events come later.
 func epoch() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
 func newEnv(t *testing.T) *env {
@@ -87,8 +88,8 @@ func newEnvFor(t, owner *testing.T, changes ...func(*twin.Config)) *env {
 	for _, change := range changes {
 		change(&cfg)
 	}
-	base := world.BaseJSONL()
-	tw, err := twintest.SeededOn(cfg, base, base) // the same twin as from the seed, from an image
+	cfg.From = twintest.Base(t)
+	tw, err := twintest.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +121,7 @@ func withWebhooks(r webhook.Renderer) func(*twin.Config) {
 
 // twins lends out twins of the base world, each after the first n of a list
 // of steps, so that a comparison borrows a twin instead of building one.
-// Building a twin replays the whole seed, and once there were a twin for
+// Once there was a twin for
 // each entity and each change test that was a fifth of the time (card 055).
 // A comparison only reads, which changes nothing it or a later one compares
 // (budgets are raised, the clock is manual), so a returned twin is as good
@@ -310,11 +311,10 @@ func (e *env) control(method, path, body string) response {
 	return r
 }
 
-// appendEvents appends JSONL events through POST /__control/events. The clock
-// stamps any line that has no "at".
-func (e *env) appendEvents(jsonl string) {
+// appendEvents does writes, each now and by itself.
+func (e *env) appendEvents(drafts ...eventlog.Draft) {
 	e.t.Helper()
-	e.control(http.MethodPost, "/__control/events", jsonl)
+	e.tw.Tell(e.t, drafts...)
 }
 
 // advance moves the clock forward by d (whole seconds).

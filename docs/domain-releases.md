@@ -88,7 +88,7 @@ An **asset** is a file of a release: a binary, a checksum list. Who can push upl
 | `url` | The asset in the API, the twin's | D |
 | `browser_download_url` | `/{owner}/{repo}/releases/download/{tag}/{name}`, github.com's path, **on the twin's own origin** (twin) | [below](#downloads) |
 
-**Limits** (P: "Up to 1000 release assets may be associated with a single release. Each file included in a release must be under 2 GiB"). The twin's API reads 32 MiB of a request and no more, so a larger upload is [refused by name](#refused); a seed can bring one of any size.
+**Limits** (P: "Up to 1000 release assets may be associated with a single release. Each file included in a release must be under 2 GiB"). The twin's API reads 32 MiB of a request and no more, so a larger upload is [refused by name](#refused); a story can bring one of any size.
 
 **Names.** GitHub "renames asset filenames that have special characters, non-alphanumeric characters, and leading or trailing periods" (D), to what it doesn't say. A name of letters, digits, `.`, `_` and `-` that neither starts nor ends with a period is kept; any other is refused by name (RL16).
 
@@ -145,7 +145,7 @@ All of them are in `prdomain` ([events_release.go](../internal/eventlog/prdomain
 | `release_asset_deleted` | `repo`, `asset` | Its name is free again |
 | `release_asset_downloaded` | `repo`, `asset` | The twin's own, by the harness: nobody is known to have followed a link. It steps no clock |
 
-What the domain refuses, a seed's event as an API's:
+What the domain refuses, a story's event as an API's:
 
 | Refusal | When | REST answers |
 | --- | --- | --- |

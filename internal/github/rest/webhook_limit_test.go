@@ -20,7 +20,7 @@ func TestWebhookLimit(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newBase(t)
-			f.append(hookScope)
+			f.append(hookScope()...)
 			n := 0
 			try := func(events string) reply {
 				n++

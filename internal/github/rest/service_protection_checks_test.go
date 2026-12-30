@@ -1,11 +1,11 @@
 package rest
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -25,11 +25,7 @@ func checksFixture(t *testing.T, required ...prdomain.RequiredCheck) (f *fixture
 	sha := f.branchSHA(world.Owner, "acme/api", "main")
 	wantStatus(t, f.send(http.MethodPost, "token:"+world.CIAppToken, "/repos/acme/api/check-runs", fmt.Sprintf(`{"name":"ran","head_sha":%q}`, sha)), http.StatusCreated, "")
 	ciID = int64(num(t, f.get(world.Owner, "/apps/"+world.CIApp).object(t), "id"))
-	raw, err := json.Marshal(map[string]any{"actor": world.Owner, "type": "branch_protection_rule_edited", "payload": rulePayload(required...)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.append(string(raw))
+	f.append(eventlog.By(world.Owner, rulePayload(required...)))
 	return f, ciID
 }
 

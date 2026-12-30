@@ -48,7 +48,7 @@ type Rules interface {
 	// each side what it needs. An error here refuses the write, which is how one that asks
 	// for a call again hears that there is none; one from what it returns is a fault.
 	//
-	// It is asked of a seed's writes too, and must be a function of the state and the
+	// It is asked of a story's writes too, and must be a function of the state and the
 	// write: no clock, no random source. An attempt is a write as any other, so what
 	// a failure leads to, if anything, is owed here.
 	Owes(ev eventlog.Event) (after func() ([]Call, error), err error)
@@ -68,7 +68,6 @@ type Rules interface {
 // for it. Its module checks what the state alone shows of it; that the call
 // is there and was to be sent, the outbox does.
 type Attempt interface {
-	eventlog.SelfRecorded
 	eventlog.Unstepped
 	// AttemptOf is the ID of the call.
 	AttemptOf() int64
@@ -81,8 +80,6 @@ type State string
 const (
 	// Owed is to be sent, now or at its due time.
 	Owed State = "owed"
-	// Past was caused by the seed, so it isn't owed.
-	Past State = "past"
 	// Withheld is one the service sends or may send and the twin can't make.
 	Withheld State = "withheld"
 	// InFlight is being posted. At most one call is.
@@ -97,7 +94,7 @@ const (
 
 // states are all of them.
 func states() []State {
-	return []State{Owed, Past, Withheld, InFlight, Attempted, Blocked, Dropped}
+	return []State{Owed, Withheld, InFlight, Attempted, Blocked, Dropped}
 }
 
 // Header is one header of a call's request, spelt as it is sent.
@@ -123,19 +120,34 @@ type Call struct {
 	// State is the outbox's.
 	State State
 	// Reason is why the call can't be made, from the rule that owes it: it is then
-	// Withheld, or Past as a seed is done. For a Blocked one it is the outbox's.
+	// Withheld. For a Blocked one it is the outbox's.
 	Reason string
 	// Fault is what the harness has go wrong with it, nil for nothing.
 	Fault *Fault
 	// DuplicateOf is the ID of the call that a fault had this one repeat, 0 for one
 	// that isn't a duplicate. The outbox makes it.
 	DuplicateOf int64
-	// Recorded is the event that says what came of sending it, nil until then.
-	Recorded *eventlog.Event
+	// Recorded is what came of sending it, nil until then.
+	Recorded *Recorded
 	// To is who it is for, by the twin's own number of them (Outbox.CallsTo).
 	To int64
 	// About is what the twin knows it by, in JSON of the twin's.
 	About json.RawMessage
+}
+
+// Recorded is the write that says what came of a call.
+type Recorded struct {
+	Seq int64     `json:"seq"`
+	At  time.Time `json:"at"`
+	// Payload is the twin's own Attempt, as JSON (Is).
+	Payload json.RawMessage `json:"payload"`
+}
+
+// Is reads the twin's own Attempt into one.
+func (r *Recorded) Is(attempt any) {
+	if err := json.Unmarshal(r.Payload, attempt); err != nil {
+		panic(fmt.Errorf("%w: what was recorded as %d: %w", ErrAttempt, r.Seq, err)) // it was made of one
+	}
 }
 
 // maxCalls is one more than an event can cause, so that IDs don't meet.
@@ -161,7 +173,7 @@ func Module() projection.Module {
 			duplicate_of INTEGER NOT NULL,
 			-- Of a reordered one alone: the call that goes before it, 0 while there is none.
 			swapped INTEGER,
-			attempt TEXT, -- the event, as JSON
+			attempt TEXT, -- Recorded, as JSON
 			goes_to INTEGER NOT NULL,
 			about TEXT NOT NULL, -- JSON
 			body BLOB -- null for one that can't be made; last, as SQLite reads past it for what comes after
@@ -198,9 +210,8 @@ type Outbox struct {
 	// sender is used without the lock.
 	sender *Sender
 
-	// held is the engine's inside, and begun whether there is one yet (Begin).
-	held  engine.Held
-	begun bool
+	// held is the engine's inside (Begin).
+	held engine.Held
 	// inFlight is the call that is being posted, 0 for none.
 	inFlight int64
 	// delivering is whether Deliver is running: it is the one that sends, and KeepDelivering
@@ -220,9 +231,8 @@ func New(state *projection.Projection, rules Rules, cfg Config) (*Outbox, error)
 	return o, nil
 }
 
-// Begin is for once engine.New has returned, with what it held. What was written before, by a
-// seed, caused calls that are past, and what is from now on causes ones that are owed.
-func (o *Outbox) Begin(held engine.Held) { o.held, o.begun = held, true }
+// Begin is for once engine.New has returned, with what it held.
+func (o *Outbox) Begin(held engine.Held) { o.held = held }
 
 // Around is what the engine tells of every write (engine.Config).
 func (o *Outbox) Around(tx projection.Tx, ev eventlog.Event) (after func() error, err error) {
@@ -253,7 +263,7 @@ func (o *Outbox) owe(tx projection.Tx, ev eventlog.Event, owed []Call) error {
 	n := 0 // so many have an ID
 	for i, c := range owed {
 		c.ID, c.Seq = ev.Seq*maxCalls+int64(n+1), ev.Seq
-		made, err := o.first(c)
+		made, err := first(c)
 		if err != nil {
 			return err
 		}
@@ -264,7 +274,7 @@ func (o *Outbox) owe(tx projection.Tx, ev eventlog.Event, owed []Call) error {
 		if last {
 			rest := Call{ID: c.ID, Seq: c.Seq, URL: c.URL, InsecureSSL: c.InsecureSSL, Due: c.Due, To: c.To, About: c.About}
 			rest.Reason = fmt.Sprintf("%s: this one stands for the last %d of the %d that event %d owes, none of which is sent", PastLimit, left, len(owed), ev.Seq)
-			if made, err = o.first(rest); err != nil {
+			if made, err = first(rest); err != nil {
 				return err
 			}
 		}
@@ -302,7 +312,7 @@ func (o *Outbox) add(tx projection.Tx, c Call) error {
 		c.About = json.RawMessage("null")
 	}
 	if c.Reason == "" && c.State != Dropped { // or it is never sent
-		waiting, err := o.read(`WHERE swapped = 0 AND state IN ('owed', 'past') ORDER BY id`)
+		waiting, err := o.read(`WHERE swapped = 0 AND state = 'owed' ORDER BY id`)
 		if err != nil {
 			return err
 		}
@@ -348,11 +358,9 @@ func (o *Outbox) scan(r *sql.Rows) (c Call, err error) {
 	}
 	c.About = json.RawMessage(about)
 	if attempt.Valid {
-		ev, err := o.state.Types().Decode([]byte(attempt.String))
-		if err != nil {
+		if err := json.Unmarshal([]byte(attempt.String), &c.Recorded); err != nil {
 			return c, fmt.Errorf("the attempt at delivery %d: %w", c.ID, err)
 		}
-		c.Recorded = &ev
 	}
 	return c, nil
 }

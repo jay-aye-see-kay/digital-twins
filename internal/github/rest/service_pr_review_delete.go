@@ -13,7 +13,7 @@ import (
 // docs/rest-pull-requests.md#writes): DELETE
 // /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id} as a
 // command handler (write.go) on the domain's review_deleted
-// (prdomain.ReviewDeleted), the event a seed tells. Who may is the domain's
+// (prdomain.ReviewDeleted), the event a story tells. Who may is the domain's
 // rule: the pending review's author. The review goes, with its comments and
 // the threads they started; nobody else had seen any of it, so no other
 // viewer's read changes, and the pull request's updatedAt doesn't move

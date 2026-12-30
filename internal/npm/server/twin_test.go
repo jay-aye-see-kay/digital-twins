@@ -21,8 +21,7 @@ import (
 func TestASlowBodyHoldsNothing(t *testing.T) {
 	t.Parallel()
 	f := at(t)
-	const event = `{"actor":"zoe","type":"user_created","payload":{"name":"zoe","email":"z@x.test"}}`
-	if status, answer := controltest.SlowBody(t, f.url, http.MethodPost, "/__control/events", "", event); status != http.StatusOK || !strings.Contains(answer, `"name":"zoe"`) {
+	if status, answer := controltest.SlowBody(t, f.url, http.MethodPost, "/__control/clock", "", `{"advance":"1h"}`); status != http.StatusOK || !strings.Contains(answer, `"now":"2026-01-01T02:00:00Z"`) {
 		t.Errorf("%d %s", status, answer)
 	}
 	if status, answer := controltest.SlowBody(t, f.url, http.MethodPut, "/web", "Bearer bob-gone", "nothing asks for this"); status != http.StatusNotFound || answer != `{"error":"Not found"}` {
@@ -49,7 +48,7 @@ func TestALargePublishHearsItsRefusal(t *testing.T) {
 	if got := f.send(http.MethodPut, "/@acme%2fweb", "Bearer bob-ci", large); got.status != http.StatusBadRequest || got.raw != `{"error":"Bad Request: malformed JSON"}` {
 		t.Errorf("by bob: %d %s", got.status, got.raw)
 	}
-	if got := f.send(http.MethodPost, "/__control/events", "", large); got.status != http.StatusRequestEntityTooLarge {
+	if got := f.send(http.MethodPost, "/__control/clock", "", `"`+large); got.status != http.StatusRequestEntityTooLarge {
 		t.Errorf("to the control plane: %d", got.status)
 	}
 }

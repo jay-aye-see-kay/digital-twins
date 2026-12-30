@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -67,7 +69,7 @@ type forkSync struct{ *pullHooks }
 func newForkSync(t *testing.T) forkSync {
 	t.Helper()
 	h := forkSync{newPullHooks(t, world.ReviewerHookURL)}
-	tell(t, h.f, ownerEvent("repo_forked", `{"source":"frank/dotfiles","owner":"acme","name":"dotfiles"}`))
+	h.f.tell(eventlog.By("owen", orgdomain.RepoForked{Source: "frank/dotfiles", Owner: "acme", Name: "dotfiles"}))
 	h.rest(world.Owner, http.MethodPost, forkAPI+"/hooks", `{"config":{"url":"http://127.0.0.1:9/fork","content_type":"json"},"events":["push"]}`)
 	return h
 }
@@ -192,10 +194,10 @@ func TestConsumerSeesWhoCommitted(t *testing.T) {
 func TestConsumerReadsInvitationInItsZone(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	tell(t, h.f, `{"actor":"zed","type":"user_created","payload":{"login":"zed","time_zone":"America/New_York"}}`)
-	tell(t, h.f, `{"actor":"zed","type":"token_issued","payload":{"token":"zed-token","login":"zed","scopes":["admin:org"]}}`)
-	tell(t, h.f, ownerEvent("member_invited", `{"org":"acme","invitee":"zed","role":"admin"}`))
-	tell(t, h.f, `{"actor":"zed","type":"invitation_accepted","payload":{"org":"acme","invitee":"zed"}}`)
+	h.f.tell(eventlog.By("zed", orgdomain.UserCreated{Login: "zed", TimeZone: "America/New_York"}))
+	h.f.tell(eventlog.By("zed", orgdomain.TokenIssued{Token: "zed-token", Login: "zed", Scopes: []string{"admin:org"}}))
+	h.f.tell(eventlog.By("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "zed", Role: orgdomain.RoleAdmin}))
+	h.f.tell(eventlog.By("zed", orgdomain.InvitationAccepted{Org: "acme", Invitee: "zed"}))
 	read := func(token string) string {
 		t.Helper()
 		var list []map[string]any

@@ -19,7 +19,7 @@ func TestASlowBodyHoldsNothing(t *testing.T) {
 	}{
 		{"/user/repos", `{"name":"slow"}`, `"full_name":"alice/slow"`, http.StatusCreated},
 		{"/graphql", `{"query":"{viewer{login}}"}`, `"login":"alice"`, http.StatusOK},
-		{"/__control/events", `{"actor":"zoe","type":"user_created","payload":{"login":"zoe"}}`, `"login":"zoe"`, http.StatusOK},
+		{"/__control/clock", `{"advance":"1s"}`, `"now":"2026-01-01T`, http.StatusOK},
 	} {
 		status, answer := controltest.SlowBody(t, f.srv.URL, http.MethodPost, c.path, "Bearer alice-token", c.body)
 		if status != c.status || !strings.Contains(answer, c.want) {

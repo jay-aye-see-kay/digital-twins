@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -20,32 +22,31 @@ import (
 
 // moreWriters gives alice write, a team without children write (movers), and
 // installs an App that may push (shipper).
-const moreWriters = `{"actor":"owen","type":"collaborator_permission_changed","payload":{"repo":"acme/api","user":"alice","permission":"write"}}
-{"actor":"owen","type":"team_created","payload":{"org":"acme","name":"Movers","privacy":"closed"}}
-{"actor":"owen","type":"team_repo_added","payload":{"org":"acme","team":"movers","repo":"acme/api","permission":"write"}}
-{"actor":"owen","type":"app_registered","payload":{"slug":"shipper","name":"Shipper","owner":"acme","url":"https://acme.test/shipper","permissions":{"contents":"write","metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":"shipper","org":"acme","repository_selection":"all","permissions":{"contents":"write","metadata":"read"}}}`
+func moreWriters() []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.By("owen", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "alice", Permission: orgdomain.Write}),
+		eventlog.By("owen", orgdomain.TeamCreated{Org: "acme", Name: "Movers", Privacy: orgdomain.TeamClosed}),
+		eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "movers", Repo: "acme/api", Permission: orgdomain.Write}),
+		eventlog.By("owen", orgdomain.AppRegistered{Slug: "shipper", Name: "Shipper", Owner: "acme", URL: "https://acme.test/shipper", Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "shipper", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
+	}
+}
 
 // pushersFixture is the base world with main's rule restricting pushes to who.
 func pushersFixture(t *testing.T, who prdomain.ActorList) *fixture {
 	t.Helper()
 	f := newBase(t)
-	f.append(moreWriters)
-	f.append(pushersEvent(t, "main", who))
+	f.append(moreWriters()...)
+	f.append(pushersEvent("main", who))
 	return f
 }
 
-func pushersEvent(t *testing.T, pattern string, who prdomain.ActorList) string {
-	t.Helper()
-	typ := "created"
+func pushersEvent(pattern string, who prdomain.ActorList) eventlog.Draft {
+	rule := prdomain.ProtectionRule{Pushers: &who}
 	if pattern == "main" { // the base world's
-		typ = "edited"
+		return eventlog.By(world.Owner, prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: pattern, Rule: rule})
 	}
-	raw, err := json.Marshal(prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: pattern, Rule: prdomain.ProtectionRule{Pushers: &who}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return `{"actor":"owen","type":"branch_protection_rule_` + typ + `","payload":` + string(raw) + `}`
+	return eventlog.By(world.Owner, prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: pattern, Rule: rule})
 }
 
 // named are a list's logins or slugs.
@@ -73,7 +74,7 @@ func restricting(who string) string {
 func TestProtectionRestrictions(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(moreWriters)
+	f.append(moreWriters()...)
 	main := protectionPath("acme/api", "main")
 	off := func(when string) {
 		t.Helper()
@@ -208,8 +209,8 @@ func TestRestrictionLists(t *testing.T) {
 func TestRestrictionListsRefused(t *testing.T) {
 	t.Parallel()
 	f := pushersFixture(t, prdomain.ActorList{Users: []string{"bob"}, Teams: []string{"movers"}, Apps: []string{"shipper"}})
-	f.append(`{"actor":"owen","type":"collaborator_permission_changed","payload":{"repo":"acme/api","user":"alice","permission":"admin"}}
-{"actor":"owen","type":"team_repo_added","payload":{"org":"acme","team":"security","repo":"acme/api","permission":"write"}}`)
+	f.append(eventlog.By("owen", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "alice", Permission: orgdomain.CreatorGrant}),
+		eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "security", Repo: "acme/api", Permission: orgdomain.Write}))
 	path := protectionPath("acme/api", "main")
 	const unprocessable, named = http.StatusUnprocessableEntity, http.StatusNotImplemented
 	const cantWrite = `, who can't write to acme/api`
@@ -255,13 +256,12 @@ func TestRestrictionListsRefused(t *testing.T) {
 func TestTooManyPushers(t *testing.T) {
 	t.Parallel()
 	f := pushersFixture(t, prdomain.ActorList{Teams: []string{"movers"}, Apps: []string{"shipper"}})
-	lines, many := make([]string, 0, prdomain.MaxPushers), make([]string, 0, prdomain.MaxPushers)
+	many := make([]string, 0, prdomain.MaxPushers)
 	for i := range prdomain.MaxPushers - 1 {
 		login := fmt.Sprintf("crowd-%d", i)
 		many = append(many, login)
-		lines = append(lines, fmt.Sprintf(`{"actor":%[1]q,"type":"user_created","payload":{"login":%[1]q}}`, login))
+		f.append(eventlog.By(login, orgdomain.UserCreated{Login: login}))
 	}
-	f.append(strings.Join(lines, "\n"))
 	raw, err := json.Marshal(many)
 	if err != nil {
 		t.Fatal(err)
@@ -294,7 +294,7 @@ func TestRestrictionsUnderAWildcard(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	path := protectionPath("acme/api", "fix-typo") + pushersPart
-	f.append(pushersEvent(t, "fix-*", prdomain.ActorList{Users: []string{"bob"}}))
+	f.append(pushersEvent("fix-*", prdomain.ActorList{Users: []string{"bob"}}))
 	r := f.get(world.Owner, path)
 	wantStatus(t, r, http.StatusOK, "")
 	if r.object(t)["users_url"] != "http://twin.test"+path+"/users" || len(subs(t, r.object(t), "users")) != 1 {
@@ -311,7 +311,7 @@ func TestRestrictionsUnderAWildcard(t *testing.T) {
 func TestRestrictedDoors(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(moreWriters)
+	f.append(moreWriters()...)
 	const refs = "/repos/acme/api/git/refs"
 	tip := str(t, sub(t, f.get(world.Bob, "/repos/acme/api/git/ref/heads/main").object(t), "object"), "sha")
 	parent, ok := subs(t, f.get(world.Bob, "/repos/acme/api/commits/main").object(t), "parents")[0].(map[string]any)
@@ -323,13 +323,9 @@ func TestRestrictedDoors(t *testing.T) {
 	}
 	wantStatus(t, create(world.Bob, "rel/1"), http.StatusCreated, "")
 	wantStatus(t, create(world.Bob, "spare"), http.StatusCreated, "")
-	raw, err := json.Marshal(prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "rel/*", Rule: prdomain.ProtectionRule{
+	f.append(eventlog.By(world.Owner, prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "rel/*", Rule: prdomain.ProtectionRule{
 		Pushers: &prdomain.ActorList{Users: []string{"alice"}}, BlockCreations: true,
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.append(`{"actor":"owen","type":"branch_protection_rule_created","payload":` + string(raw) + `}`)
+	}}))
 	const words = "You're not authorized to push to this branch."
 	contents := func(branch string) string {
 		return fmt.Sprintf(`{"message":"Add z","content":"aGkK","branch":%q}`, branch)

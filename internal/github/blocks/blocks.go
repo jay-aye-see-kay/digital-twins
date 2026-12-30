@@ -11,7 +11,7 @@
 // what a role is missing for is refused as it is to anyone, and only of what the viewer has
 // been found to see.
 //
-// Opening an issue asks the domain (prdomain.IssueOpened), which a seed asks too. A seed or
+// Opening an issue asks the domain (prdomain.IssueOpened), which a story asks too. A story or
 // the control plane may tell every other write of somebody blocked.
 package blocks
 

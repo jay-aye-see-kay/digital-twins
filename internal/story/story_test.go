@@ -76,9 +76,6 @@ func TestStoriesAreValidatedByTheLogsOwnRules(t *testing.T) {
 				t.Errorf("error = %v, want ErrStory wrapping %v", err, tc.want)
 			}
 			// Everything that reads the story out refuses it.
-			if _, err := w.JSONL(); !errors.Is(err, tc.want) {
-				t.Errorf("JSONL error = %v, want %v", err, tc.want)
-			}
 			if _, err := w.Events(); err == nil {
 				t.Error("Events accepted a failed story")
 			}
@@ -317,26 +314,31 @@ func TestBadStartsAndTimes(t *testing.T) {
 	}
 }
 
-func TestJSONLIsDeterministic(t *testing.T) {
+func TestAStoryIsDeterministic(t *testing.T) {
 	t.Parallel()
 
-	tell := func() []byte {
+	tell := func() ([]eventlog.Event, []byte) {
 		w := story.New(t0())
 		w.User("alice")
 		w.User("bob")
 		w.Org("acme", "alice").Member("bob").Public()
-		out, err := w.JSONL()
+		img, err := w.Image()
 		if err != nil {
 			t.Fatal(err)
 		}
-		return out
+		told, err := w.Events()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return told, img.Bytes()
 	}
-	a, b := tell(), tell()
-	if !bytes.Equal(a, b) {
-		t.Error("the same story gave different bytes")
+	a, img := tell()
+	b, again := tell()
+	if !reflect.DeepEqual(a, b) || !bytes.Equal(img, again) {
+		t.Error("the same story gave different events, or another world")
 	}
-	if n := bytes.Count(a, []byte("\n")); n != 6 {
-		t.Errorf("%d events, want 6", n)
+	if len(a) != 6 {
+		t.Errorf("%d events, want 6", len(a))
 	}
 }
 

@@ -2,9 +2,10 @@ package graphql
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -14,13 +15,12 @@ import (
 func TestCheckMutationsRespectInstallationReach(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	const perms = `{"checks":"write","administration":"write","metadata":"read"}`
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"check-admin","name":"Check Admin","owner":"acme","url":"https://example.test","permissions":` + perms + `}}
-{"actor":"owen","type":"app_installed","payload":{"app":"check-admin","org":"acme","repository_selection":"all","permissions":` + perms + `}}`)
+	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "check-admin", Name: "Check Admin", Owner: "acme", URL: "https://example.test", Permissions: map[string]string{"administration": "write", "checks": "write", "metadata": "read"}}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "check-admin", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "checks": "write", "metadata": "read"}}))
 	in := f.installationOn("check-admin")
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"check-api","login":"check-admin[bot]","installation":%d,"repositories":["api"]}}
-{"actor":"twin","type":"token_issued","payload":{"token":"check-ops","login":"check-admin[bot]","installation":%d,"repositories":["ops"]}}
-{"actor":"twin","type":"token_issued","payload":{"token":"check-all","login":"check-admin[bot]","installation":%d}}`, in, in, in))
+	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "check-api", Login: "check-admin[bot]", Installation: in, Repositories: []string{"api"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "check-ops", Login: "check-admin[bot]", Installation: in, Repositories: []string{"ops"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "check-all", Login: "check-admin[bot]", Installation: in}))
 	api, ops, head := repoNodeID(f, "api"), repoNodeID(f, "ops"), shaOf(f, "head")
 	create := fmt.Sprintf(`repositoryId: %q, headSha: %q, name: "build", conclusion: SUCCESS`, api, head)
 	run := obj(mutate(f, "token:check-api", "createCheckRun", create, `checkRun { id checkSuite { id } }`)["checkRun"])
@@ -46,36 +46,38 @@ func TestCheckMutationsRespectInstallationReach(t *testing.T) {
 	}
 
 	// The full token doesn't bypass a selected installation's repository list.
-	f.append(`{"actor":"owen","type":"app_installation_changed","payload":{"app":"check-admin","org":"acme","repository_selection":"selected","repositories":["ops"],"permissions":` + perms + `}}`)
+	f.append(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "check-admin", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ops"}, Permissions: map[string]string{"administration": "write", "checks": "write", "metadata": "read"}}))
 	suiteInput := fmt.Sprintf(`repositoryId: %q, headSha: %q`, api, head)
 	wantRefused(t, f, "token:check-all", "createCheckSuite", suiteInput, "FORBIDDEN", "Resource not accessible by integration")
 	twintest.WantNothingAppended(t, f.tw, func() {
 		mutate(f, "token:check-all", "updateCheckSuitePreferences", fmt.Sprintf(`repositoryId: %q, autoTriggerPreferences: []`, ops), `repository { id }`)
 	})
 	// Even an archived repository must not disclose its state to the token.
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
 	wantRefused(t, f, "token:check-ops", "createCheckSuite", suiteInput, "FORBIDDEN", "Resource not accessible by integration")
 }
 
 func TestCheckMutationsPreflightAppMetadata(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, metadata string }{
-		{"no-homepage", `"permissions":{"checks":"write","metadata":"read"}`},
-		{"no-permissions", `"url":"https://example.test"`},
+	for _, tc := range []struct {
+		name string
+		app  orgdomain.AppRegistered
+	}{
+		{"no-homepage", orgdomain.AppRegistered{Permissions: map[string]string{"checks": "write", "metadata": "read"}}},
+		{"no-permissions", orgdomain.AppRegistered{URL: "https://example.test"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newBase(t)
 			slug := tc.name
-			f.append(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%q,"name":%q,"owner":"acme",%s}}
-{"actor":"owen","type":"app_installed","payload":{"app":%q,"org":"acme","repository_selection":"all","permissions":{"checks":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":%q,"login":%q}}`, slug, slug, tc.metadata, slug, slug, slug+"[bot]"))
+			app := tc.app
+			app.Slug, app.Name, app.Owner = slug, slug, world.Org
+			f.append(eventlog.By("owen", app),
+				eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": "write", "metadata": "read"}}),
+				eventlog.By("twin", orgdomain.TokenIssued{Token: slug, Login: slug + "[bot]"}))
 			repo, head, main := repoNodeID(f, "api"), shaOf(f, "head"), shaOf(f, "main")
 			// Seeding can still describe a run for this App, to exercise update and an existing suite.
-			events, _, err := f.tw.Append(strings.NewReader(fmt.Sprintf(`{"actor":%q,"type":"check_run_created","payload":{"repo":"acme/api","head_sha":%q,"name":"seeded"}}`, slug+"[bot]", head)))
-			if err != nil {
-				t.Fatal(err)
-			}
+			events := f.append(eventlog.By(slug+"[bot]", prdomain.CheckRunCreated{Repo: "acme/api", HeadSHA: head, Name: "seeded"}))
 			run := ids.NodeInRepo(ids.CheckRun, repoDatabaseID(f, "api"), ids.Database(events[0].Seq))
 			for _, check := range []struct{ field, tail string }{
 				{"createCheckRun", fmt.Sprintf(`headSha: %q, name: "build"`, main)},
@@ -97,7 +99,7 @@ func TestRerequestCheckSuiteChecksWriteBeforeArchived(t *testing.T) {
 	run := obj(mutate(f, ciTok, "createCheckRun", fmt.Sprintf(`repositoryId: %q, headSha: %q, name: "build", conclusion: SUCCESS`, repo, head),
 		`checkRun { checkSuite { id } }`)["checkRun"])
 	input := fmt.Sprintf(`repositoryId: %q, checkSuiteId: %q`, repo, obj(run["checkSuite"])["id"])
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
 	wantRefused(t, f, world.Dana, "rerequestCheckSuite", input, "FORBIDDEN", "dana does not have the correct permissions to execute `RerequestCheckSuite`")
 	wantRefused(t, f, world.Alice, "rerequestCheckSuite", input, "NOT_IMPLEMENTED", "not implemented: Mutation.rerequestCheckSuite in an archived repository")
 }
@@ -106,9 +108,9 @@ func TestCheckSuitePreferencesRequireAppVisibility(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	repo := repoNodeID(f, "api")
-	f.append(`{"actor":"owen","type":"collaborator_added","payload":{"repo":"acme/api","user":"dave","permission":"admin"}}
-{"actor":"frank","type":"app_registered","payload":{"slug":"frank-private","name":"Private App","owner":"frank","url":"https://example.test"}}
-{"actor":"frank","type":"app_registered","payload":{"slug":"frank-public","name":"Public App","owner":"frank","url":"https://example.test","public":true}}`)
+	f.append(eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "dave", Permission: orgdomain.CreatorGrant}),
+		eventlog.By("frank", orgdomain.AppRegistered{Slug: "frank-private", Name: "Private App", Owner: "frank", URL: "https://example.test"}),
+		eventlog.By("frank", orgdomain.AppRegistered{Slug: "frank-public", Name: "Public App", Owner: "frank", URL: "https://example.test", Public: true}))
 	installed, private, public := appDatabaseID(f, world.CIApp), appDatabaseID(f, "frank-private"), appDatabaseID(f, "frank-public")
 	prefs := func(id int64) string {
 		return fmt.Sprintf(`repositoryId: %q, autoTriggerPreferences: [{appId: %q, setting: false}]`, repo, ids.Node(ids.App, id))

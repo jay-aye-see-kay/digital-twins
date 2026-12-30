@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/server"
@@ -89,12 +90,6 @@ func TestConsumerPollsAPackage(t *testing.T) {
 func TestWhatIsKeptIsWhatThereIs(t *testing.T) {
 	t.Parallel()
 	f := serve(t, base().Do("alice", ci("alice", "*")), manual(t))
-	event := func(line string) {
-		t.Helper()
-		if got := f.send(http.MethodPost, "/__control/events", "", line); got.status != 200 {
-			t.Fatal(got)
-		}
-	}
 	release := func(version string, access any, tags map[string]string) {
 		t.Helper()
 		p := npmpack.Package{Name: "@acme/web", Version: version, Fields: []npmdoc.Member{
@@ -108,11 +103,11 @@ func TestWhatIsKeptIsWhatThereIs(t *testing.T) {
 	for i, change := range []func(){
 		func() { release("1.0.0", "public", map[string]string{"next": "1.0.0"}) },
 		func() { release("2.0.0-rc.1", nil, map[string]string{"next": "2.0.0-rc.1"}) },
-		func() { event(`{"actor":"alice","type":"org_member_removed","payload":{"org":"acme","user":"bob"}}`) },
+		func() { f.tell(eventlog.By("alice", orgdomain.OrgMemberRemoved{Org: "acme", User: "bob"})) },
 		func() { release("0.9.0", nil, map[string]string{"latest": "0.9.0", "old": "0.9.0"}) },
-		func() { event(`{"actor":"zed","type":"user_created","payload":{"name":"zed","email":"z@acme.test"}}`) },
+		func() { f.tell(eventlog.By("zed", orgdomain.UserCreated{Name: "zed", Email: "z@acme.test"})) },
 		func() {
-			event(`{"actor":"alice","type":"org_member_set","payload":{"org":"acme","user":"zed","role":"owner"}}`)
+			f.tell(eventlog.By("alice", orgdomain.OrgMemberSet{Org: "acme", User: "zed", Role: orgdomain.Owner}))
 		},
 	} {
 		change()
@@ -237,8 +232,8 @@ func TestWhoHasWhat(t *testing.T) {
 	}
 }
 
-// TestASeedsPublishesAreJudged as a request's are.
-func TestASeedsPublishesAreJudged(t *testing.T) {
+// TestAStorysPublishesAreJudged as a request's are.
+func TestAStorysPublishesAreJudged(t *testing.T) {
 	t.Parallel()
 	for name, w := range map[string]*story.World{
 		"a version twice":    base().Publish("alice", pack("web", "1.0.0")).Publish("alice", pack("web", "1.0.0")),
@@ -248,7 +243,7 @@ func TestASeedsPublishesAreJudged(t *testing.T) {
 		"a tarball changed":  base().Publish("alice", pack("web", "1.0.0"), func(p *pkgdomain.VersionPublished) { p.Tarball.Data = []byte("x") }),
 		"two-factor of none": base().Do("eve", orgdomain.UserCreated{Name: "eve", Email: "e@acme.test", TwoFactor: "sms"}),
 	} {
-		if _, err := w.JSONL(); err == nil {
+		if w.Err() == nil {
 			t.Errorf("%s: no refusal", name)
 		}
 	}

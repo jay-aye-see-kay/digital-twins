@@ -1,8 +1,6 @@
 package prdomain_test
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -410,49 +408,5 @@ func TestConditionsRefused(t *testing.T) {
 		if err := x.w.Err(); c.want == "" && err != nil || !strings.Contains(fmt.Sprint(err), c.want) {
 			t.Errorf("%s: %v, want %q", c.name, err, c.want)
 		}
-	}
-}
-
-// The two fields as JSON, as a seed has them: left out if they aren't told, so that a plan without
-// them is saved as it was, and {} kept, as it says something. A story tells both.
-func TestConditionsSaved(t *testing.T) {
-	t.Parallel()
-	x := newSuiteWorld()
-	run := x.w.Repo("acme/api").Workflow(ciPath, "CI").By("alice").PlansJobs(
-		prdomain.PlannedJob{Key: "changes"}, prdomain.PlannedJob{Key: "none"}, prdomain.PlannedJob{Key: "plain"},
-		prdomain.PlannedJob{Key: "ship", Needs: []string{"changes", "none"}, If: "needs.changes.outputs.src == 'true' && !needs.none.outputs.x"},
-	).RunTitled(x.sha, "push", "Initial commit")
-	run.Job("changes").Steps("diff").Outputs(map[string]string{"src": "true", "docs": ""}).Starts().Succeeds()
-	run.Job("none").Outputs(nil).Succeeds()
-	run.Job("plain").Succeeds()
-	run.Job("ship").Succeeds()
-	x.w.Check(t)
-	saved, err := x.w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var told []string
-	for line := range strings.Lines(string(saved)) {
-		var ev struct {
-			Type    string `json:"type"`
-			Payload struct {
-				Outputs *json.RawMessage `json:"outputs"`
-			} `json:"payload"`
-		}
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			t.Fatal(err)
-		}
-		if ev.Type == string(prdomain.TypeCheckRunUpdated) {
-			told = append(told, "-")
-			if ev.Payload.Outputs != nil {
-				told[len(told)-1] = string(*ev.Payload.Outputs)
-			}
-		}
-	}
-	if want := []string{"-", `{"docs":"","src":"true"}`, "{}", "-", "-"}; !slices.Equal(told, want) {
-		t.Errorf("outputs %q, want %q", told, want)
-	}
-	if n := bytes.Count(saved, []byte(`"if":`)); n != 1 {
-		t.Errorf("%d jobs with an if", n)
 	}
 }

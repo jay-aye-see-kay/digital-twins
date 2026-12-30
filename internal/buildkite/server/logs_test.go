@@ -126,7 +126,7 @@ func TestUnfinishedLogs(t *testing.T) {
 	}
 	tell := func(kind, more string) {
 		t.Helper()
-		h.tellEvent("twin", kind, `{"organization":"acme","pipeline":"one","build":1,"job":0`+more+`}`, http.StatusOK)
+		h.tellEvent("twin", kind, `{"organization":"acme","pipeline":"one","build":1,"job":0`+more+`}`)
 	}
 	tell("job_accepted", "")
 	tell("job_started", "")
@@ -180,7 +180,7 @@ func TestLargeLogs(t *testing.T) { //nolint:funlen // one story
 	h.report(2, 0, "accepted")
 	h.report(2, 0, "started")
 	finish := fmt.Sprintf(`{"organization":"acme","pipeline":"ci","build":2,"job":0,"exit_status":0,"log":{"digest":%q,"size":%d}}`, hash.Digest(), lines*each)
-	if got := h.tellEvent("twin", "job_finished", finish, http.StatusUnprocessableEntity); !strings.Contains(got, string(hash.Digest())) {
+	if got := h.refusedEvent("twin", "job_finished", finish); !strings.Contains(got, string(hash.Digest())) {
 		t.Errorf("before its bytes are there: %s", got)
 	}
 	var text strings.Builder
@@ -191,7 +191,7 @@ func TestLargeLogs(t *testing.T) { //nolint:funlen // one story
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.tellEvent("twin", "job_finished", fmt.Sprintf(`{"organization":"acme","pipeline":"ci","build":2,"job":0,"exit_status":0,"log":%s}`, told), http.StatusOK)
+	h.tellEvent("twin", "job_finished", fmt.Sprintf(`{"organization":"acme","pipeline":"ci","build":2,"job":0,"exit_status":0,"log":%s}`, told))
 	id := h.jobs(2)[0]
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, h.url+orgJobs+id+"/log", nil)
@@ -257,7 +257,7 @@ func TestArtifacts(t *testing.T) { //nolint:funlen // one story
 	const sum = "884c4ad3f2545c85c69d0d0ef50c5d4f5266f0b7"
 	upload := func(more string) {
 		t.Helper()
-		h.tellEvent("twin", "artifact_uploaded", `{"organization":"acme","pipeline":"ci","build":2,"job":0,"mime_type":"application/x-gzip",`+more+`}`, http.StatusOK)
+		h.tellEvent("twin", "artifact_uploaded", `{"organization":"acme","pipeline":"ci","build":2,"job":0,"mime_type":"application/x-gzip",`+more+`}`)
 	}
 	upload(`"path":"app.tar.gz","state":"new","file_size":529371,"sha1sum":"` + sum + `"`)
 	upload(`"path":"dist/b","state":"error","file_size":1,"sha1sum":"` + sum + `"`)

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -17,13 +19,15 @@ import (
 // commitCommentsSeed tells of commit comments in the base world: erin's on the
 // tip of acme/api's main, alice's answer, erin's edit of hers, one of dana's on
 // rework-config that bob, with write, deletes, and bob's on the private acme/ops.
-func commitCommentsSeed(apiMain, apiOther, opsMain string, first int64) string {
-	return fmt.Sprintf(`{"actor":"erin","type":"commit_comment_posted","payload":{"repo":"acme/api","sha":%[1]q,"body":"Does this change the default timeout?"}}
-{"actor":"alice","type":"commit_comment_posted","payload":{"repo":"acme/api","sha":%[1]q,"body":"It doesn't: the default is in config.go."}}
-{"actor":"erin","type":"commit_comment_edited","payload":{"repo":"acme/api","comment":%[4]d,"body":"Does this change the default timeout for retries?"}}
-{"actor":"dana","type":"commit_comment_posted","payload":{"repo":"acme/api","sha":%[2]q,"body":"Wrong commit, sorry."}}
-{"actor":"bob","type":"commit_comment_deleted","payload":{"repo":"acme/api","comment":%[5]d}}
-{"actor":"bob","type":"commit_comment_posted","payload":{"repo":"acme/ops","sha":%[3]q,"body":"Rolled out on Tuesday."}}`, apiMain, apiOther, opsMain, first, first+3)
+func commitCommentsSeed(apiMain, apiOther, opsMain string, first int64) []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.By("erin", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: apiMain, Body: "Does this change the default timeout?"}),
+		eventlog.By("alice", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: apiMain, Body: "It doesn't: the default is in config.go."}),
+		eventlog.By("erin", prdomain.CommitCommentEdited{Repo: "acme/api", Comment: first, Body: "Does this change the default timeout for retries?"}),
+		eventlog.By("dana", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: apiOther, Body: "Wrong commit, sorry."}),
+		eventlog.By("bob", prdomain.CommitCommentDeleted{Repo: "acme/api", Comment: first + 3}),
+		eventlog.By("bob", prdomain.CommitCommentPosted{Repo: "acme/ops", SHA: opsMain, Body: "Rolled out on Tuesday."}),
+	}
 }
 
 // withCommitComments is the base world with commitCommentsSeed.
@@ -31,7 +35,7 @@ func withCommitComments(t *testing.T) *fixture {
 	t.Helper()
 	f := newBase(t)
 	f.append(commitCommentsSeed(f.branchSHA(world.Owner, world.RepoAPI, "main"), f.branchSHA(world.Owner, world.RepoAPI, "rework-config"),
-		f.branchSHA(world.Owner, world.RepoOps, "main"), f.tw.Status().Seq+1))
+		f.branchSHA(world.Owner, world.RepoOps, "main"), f.tw.Status().Seq+1)...)
 	return f
 }
 
@@ -152,7 +156,7 @@ func TestCommitCommentWrites(t *testing.T) {
 	}
 	deleteCommitComments(t, f, one, int64(num(t, made, "id")))
 	// An archived repository takes none.
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
 	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Erin, create, `{"body":"x"}`) })
 	if r.Status != http.StatusForbidden {
 		t.Errorf("in an archived repository: %d %s", r.Status, r.Raw)

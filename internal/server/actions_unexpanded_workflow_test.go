@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -25,7 +26,7 @@ jobs:
 // the labels believed (A21). Of all that, no delivery is withheld.
 func TestJobsOfAMatrixNeverExpanded(t *testing.T) {
 	t.Parallel()
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	const api = "/repos/" + world.RepoAPI
 	alice := world.Token(world.Alice)
 	j.call(world.Token(world.Owner), http.MethodPost, api+"/hooks", `{"config":{"url":"http://127.0.0.1:9/","content_type":"json"},"events":["check_run","check_suite","workflow_job","workflow_run"]}`, http.StatusCreated)

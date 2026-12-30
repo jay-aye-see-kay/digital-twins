@@ -9,8 +9,11 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -57,7 +60,7 @@ func TestConsumerWritesToANewRepositoryAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
+	f := serveTwin(t, "", twintest.Base(t), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	c := setUp{t: t, f: f, at: at}
 	c.create("fresh")
 	c.ask(http.MethodPut, "/repos/acme/fresh/contents/a.txt", oneFile, http.StatusCreated)
@@ -103,7 +106,7 @@ func TestHarnessTurnsRepositorySetUpOff(t *testing.T) {
 func TestDefaultIssueTypesAreDatedOnceMade(t *testing.T) {
 	t.Parallel()
 	c := newSetUp(t)
-	tell(t, c.f, `{"actor":"owen","type":"org_created","payload":{"login":"young"}}`)
+	c.f.tell(eventlog.By("owen", orgdomain.OrgCreated{Login: "young"}))
 	for now, want := range []int{0, 0, 2, 2} {
 		c.move(now)
 		var types []repoTimes
@@ -137,7 +140,7 @@ func newSetUp(t *testing.T) setUp {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return setUp{t: t, f: newFixtureOf(t, clk, world.BaseJSONL()), at: at}
+	return setUp{t: t, f: newFixtureOf(t, clk, twintest.Base(t)), at: at}
 }
 
 func (c setUp) second(n int) string {

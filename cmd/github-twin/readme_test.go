@@ -1,8 +1,6 @@
 package main
 
 import (
-	"io"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -27,10 +25,7 @@ func doDocument(t *testing.T, s doccmds.Step, dir string) string {
 		}
 		return string(out)
 	}
-	if s.Before != "" {
-		bash(s.Before)
-	}
-	addr, _, stop := runInBackground(t, s.In(dir, "../..")...)
+	addr, _, stop := runInBackground(t, s.Args...)
 	defer func() {
 		if err := stop(); err != nil {
 			t.Error(err)
@@ -107,38 +102,17 @@ func TestREADMERelease(t *testing.T) {
 	}
 }
 
-// TestAWorldOfYourOwn runs the commands of docs/your-own-world.md for this twin, and looks at
-// what it says of a wrong line.
+// TestAWorldOfYourOwn runs the commands of docs/your-own-world.md for this twin.
 func TestAWorldOfYourOwn(t *testing.T) {
 	t.Parallel()
-	const page = "../../docs/your-own-world.md"
-	steps := doccmds.Read(t, page, "## For the GitHub twin", "github-twin")
+	steps := doccmds.Read(t, "../../docs/your-own-world.md", "## For the GitHub twin", "github-twin")
 	if len(steps) != 1 {
 		t.Fatalf("the page starts %d twins", len(steps))
 	}
-	dir := t.TempDir()
-	printed := doDocument(t, steps[0], dir)
+	printed := doDocument(t, steps[0], t.TempDir())
 	for _, want := range []string{`"title":"Say hello"`, `"status":"completed"`, `"conclusion":"success"`, `"state":"APPROVED"`, `"merged":true`} {
 		if !strings.Contains(printed, want) {
 			t.Errorf("no %s in\n%s", want, printed)
 		}
-	}
-
-	text, err := os.ReadFile(page)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seed, err := os.ReadFile(filepath.Join(dir, "world.jsonl")) //nolint:gosec // G304: made above
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.SplitAfter(string(seed), "\n")
-	wrong := filepath.Join(dir, "wrong.jsonl")
-	if err := os.WriteFile(wrong, []byte(strings.Join(append(lines[:3:3], lines[4:]...), "")), 0o600); err != nil { //nolint:gosec // G703: a directory of the test's; the line that is out makes the organisation
-		t.Fatal(err)
-	}
-	err = run(t.Context(), []string{"--seed-file", wrong, "--addr", "127.0.0.1:0"}, env(nil), io.Discard, nil)
-	if err == nil || !strings.Contains(string(text), "\ngithub-twin: "+err.Error()+"\n") {
-		t.Errorf("the page doesn't have what a wrong line is told: %v", err)
 	}
 }

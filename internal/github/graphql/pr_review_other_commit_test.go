@@ -1,11 +1,11 @@
 package graphql
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -31,11 +31,8 @@ func pushOver11(t *testing.T, f *fixture) string {
 	if !strings.Contains(text, metrics) {
 		t.Fatalf("routes.go at #11's head: %s", r.Raw)
 	}
-	content, err := json.Marshal(strings.Replace(text, metrics, "\tmux.Handle(\"/metrics\", Metrics(prometheus.DefaultRegisterer))\n\tmux.Handle(\"/debug\", Debug())\n", 1))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"rework-routes","commits":[{"message":"Register metrics, serve /debug","files":[{"path":"routes.go","content":` + string(content) + `}]}]}}`)
+	content := strings.Replace(text, metrics, "\tmux.Handle(\"/metrics\", Metrics(prometheus.DefaultRegisterer))\n\tmux.Handle(\"/debug\", Debug())\n", 1)
+	f.append(eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "rework-routes", Commits: []prdomain.PushedCommit{{Message: "Register metrics, serve /debug", Files: []prdomain.File{{Path: "routes.go", Content: content}}}}}))
 	if head() == first {
 		t.Fatal("the push didn't move #11's head")
 	}

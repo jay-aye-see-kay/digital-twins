@@ -66,9 +66,6 @@ func (DeliveryAttempted) EventType() eventlog.Type { return TypeDeliveryAttempte
 // Unstepped implements eventlog.Unstepped: an answer is nothing done on Buildkite.
 func (DeliveryAttempted) Unstepped() {}
 
-// SelfRecorded implements eventlog.SelfRecorded.
-func (DeliveryAttempted) SelfRecorded() {}
-
 // AttemptOf implements outbox.Attempt.
 func (p DeliveryAttempted) AttemptOf() int64 { return p.Delivery }
 

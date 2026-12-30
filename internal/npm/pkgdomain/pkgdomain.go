@@ -2,7 +2,7 @@
 // and which are deprecated, who may publish one, and who may read them. Its rules are in
 // docs/npm.md, "Publishing", "Dist-tags", "Deprecating" and "Who may do what".
 //
-// It judges a change once, for an event of a seed and for a request alike: a refusal
+// It judges a change once, for an event of a story and for a request alike: a refusal
 // wraps one of the errors below beside eventlog's own, and the registry's API has npm's
 // words for each.
 package pkgdomain

@@ -3,6 +3,9 @@ package server
 import (
 	"net/http"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 )
 
 func TestConsistency(t *testing.T) {
@@ -42,8 +45,5 @@ func TestConsistency(t *testing.T) {
 		}
 	}
 	// Only the harness sets consistency.
-	r = f.do(http.MethodPost, "/__control/events", "", `{"actor":"bob","type":"consistency_set","payload":{"updated_at_delay":1}}`)
-	if r.status != http.StatusUnprocessableEntity {
-		t.Errorf("bob setting consistency: %d %s", r.status, r.body)
-	}
+	f.refusal(eventlog.By("bob", consistdomain.ConsistencySet{UpdatedAtDelay: new(1)}))
 }

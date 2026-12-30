@@ -5,16 +5,13 @@ package doccmds
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// Step is a twin that the reader starts, by its arguments, what comes before it, and the
-// script of what is then asked of it.
+// Step is a twin that the reader starts, by its arguments, and the script of what is then
+// asked of it.
 type Step struct {
-	// Before is for the first step alone: the commands before any twin is started.
-	Before string
 	Args   []string
 	Script string
 }
@@ -37,15 +34,14 @@ func Read(t *testing.T, path, heading, twin string, skip ...string) []Step {
 	}
 	part, _, _ = strings.Cut(part, "\n"+level+" ")
 	var steps []Step
-	var before strings.Builder
 	for line := range strings.Lines(part) {
 		command, indented := strings.CutPrefix(line, "    ")
-		switch run, starts := strings.CutPrefix(command, "go run ./cmd/"+twin+" "); {
+		switch run, starts := strings.CutPrefix(strings.TrimSpace(command)+" ", "go run ./cmd/"+twin+" "); {
 		case !indented || skipped(command, skip):
 		case starts:
 			steps = append(steps, Step{Args: strings.Fields(run)})
 		case len(steps) == 0:
-			before.WriteString(command)
+			t.Fatalf("%s has %q before it starts a %s", path, command, twin)
 		default:
 			steps[len(steps)-1].Script += command
 		}
@@ -53,7 +49,6 @@ func Read(t *testing.T, path, heading, twin string, skip ...string) []Step {
 	if len(steps) == 0 {
 		t.Fatalf("%s starts no %s under %q", path, twin, heading)
 	}
-	steps[0].Before = before.String()
 	return steps
 }
 
@@ -64,22 +59,4 @@ func skipped(command string, skip []string) bool {
 		}
 	}
 	return false
-}
-
-// In is the step's arguments with each seed file as a path that a test can open: the one
-// that a script made in dir, or else the repository's, whose root is root.
-func (s Step) In(dir, root string) []string {
-	args := append([]string(nil), s.Args...)
-	for i, arg := range args {
-		if !strings.HasSuffix(arg, ".jsonl") {
-			continue
-		}
-		args[i] = filepath.Join(root, arg)
-		if made := filepath.Join(dir, arg); dir != "" {
-			if _, err := os.Stat(made); err == nil {
-				args[i] = made
-			}
-		}
-	}
-	return args
 }

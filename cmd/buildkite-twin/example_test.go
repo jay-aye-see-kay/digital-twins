@@ -15,6 +15,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/examples/buildkite/backend"
 	"github.com/jay-aye-see-kay/digital-twins/examples/buildkite/report"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/world"
 )
 
@@ -22,7 +24,7 @@ import (
 func (s serving) client(scopes ...string) *buildkite.Client {
 	s.t.Helper()
 	const token = "fake-token-of-an-example"
-	s.tell(world.Owen, "api_token_issued", fmt.Sprintf(`{"token":%q,"user":%q,"organization":"acme","description":"An example","scopes":["%s"]}`, token, world.Owen, strings.Join(scopes, `","`)))
+	s.tell(world.Owen, orgdomain.APITokenIssued{Token: token, User: world.Owen, Organization: "acme", Description: "An example", Scopes: scopes})
 	c, err := buildkite.NewClient(buildkite.WithBaseURL(s.url), buildkite.WithTokenAuth(token), buildkite.WithMaxRetries(0))
 	if err != nil {
 		s.t.Fatal(err)
@@ -72,7 +74,7 @@ const uploaded = `steps:
 // artifact read, one that fails for good, one that is held, and several at once.
 func TestConsumerRunsBuildsByWebhook(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
-	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-run")
+	s := serveCommand(t, "--example-world", "--clock-run")
 	s.unlimited()
 	b := s.started()
 	ctx, stop := context.WithTimeout(t.Context(), time.Minute)
@@ -149,7 +151,7 @@ func TestConsumerRunsBuildsByWebhook(t *testing.T) { //nolint:funlen // one stor
 // finds out as it catches up. Nothing is sent again.
 func TestConsumerMissesAWebhook(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-run=false")
+	s := serveCommand(t, "--example-world", "--clock-run=false")
 	s.unlimited()
 	b := s.started()
 	ended := make(chan backend.Result, 1)
@@ -184,26 +186,22 @@ func TestConsumerMissesAWebhook(t *testing.T) {
 func TestConsumerReportsOnAMonth(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
 	s := serveCommand(t, "--clock-run=false", "--clock-step", "0", "--clock-start", "2026-03-01T00:00:00Z")
-	s.harness(http.MethodPost, "events", strings.Join([]string{
-		`{"actor":"owen@acme.test","type":"user_created","payload":{"email":"owen@acme.test","name":"Owen"}}`,
-		`{"actor":"owen@acme.test","type":"organization_created","payload":{"slug":"acme","name":"Acme"}}`,
-		`{"actor":"owen@acme.test","type":"cluster_created","payload":{"organization":"acme","name":"CI"}}`,
-		`{"actor":"owen@acme.test","type":"queue_created","payload":{"organization":"acme","cluster":"CI","key":"default"}}`,
-		`{"actor":"owen@acme.test","type":"cluster_updated","payload":{"organization":"acme","cluster":"CI","default_queue":"default"}}`,
-		`{"actor":"owen@acme.test","type":"queue_created","payload":{"organization":"acme","cluster":"CI","key":"deploy"}}`,
-		`{"actor":"owen@acme.test","type":"queue_created","payload":{"organization":"acme","cluster":"CI","key":"many"}}`,
-	}, "\n"))
+	s.harness(http.MethodPut, "users/"+world.Owen, `{"name":"Owen"}`)
+	s.harness(http.MethodPut, "orgs/acme", `{"owner":"`+world.Owen+`","name":"Acme","clusters":{"CI":{"default_queue":"default"}}}`)
+	for _, key := range []string{"deploy", "many"} {
+		s.tell(world.Owen, pipedomain.QueueCreated{Organization: "acme", Cluster: "CI", Key: key})
+	}
 	s.unlimited()
 	const shards = 130 // more than a page of jobs
 	many := "steps:\n" + strings.Repeat("  - {label: Shard, command: make shard, agents: [queue=many]}\n", shards)
-	s.tell(world.Owen, "pipeline_created", `{"organization":"acme","name":"Many","cluster":"CI","repository":"git@github.com:acme/many.git","configuration":`+quoted(many)+`}`)
-	s.tell(world.Owen, "pipeline_created", `{"organization":"acme","name":"App","cluster":"CI","repository":"git@github.com:acme/app.git","configuration":`+quoted(`steps:
+	s.tell(world.Owen, pipedomain.PipelineCreated{Organization: "acme", Name: "Many", Cluster: "CI", Repository: "git@github.com:acme/many.git", Configuration: many})
+	s.tell(world.Owen, pipedomain.PipelineCreated{Organization: "acme", Name: "App", Cluster: "CI", Repository: "git@github.com:acme/app.git", Configuration: `steps:
   - {label: Unit, key: unit, command: make unit}
   - {label: Browser, key: browser, command: make browser, retry: {automatic: [{exit_status: 1, limit: 2}]}}
   - {label: Lint, command: make lint, soft_fail: true}
   - wait
   - {label: Deploy, key: deploy, command: make deploy, agents: [queue=deploy]}
-`)+`}`)
+`})
 	for _, rule := range []string{
 		// Of the first tries of the browser's tests, 7 fail, and 3 of those again; and one, of
 		// another test, whose log alone says so.

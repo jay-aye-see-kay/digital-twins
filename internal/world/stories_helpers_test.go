@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -22,12 +23,13 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// storyTwin is a boundary story's committed seed loaded into the binary's
+// storyTwin is a boundary story in the binary's
 // handler and served over HTTP, asked as a consumer would ask: REST and
 // GraphQL with alice's token, and the control plane to change things.
 type storyTwin struct {
-	t   *testing.T
-	srv *httptest.Server
+	t    *testing.T
+	twin *twintest.Twin
+	srv  *httptest.Server
 }
 
 // afterStories is when the tests' clock starts: after every story, so the
@@ -37,16 +39,12 @@ func afterStories() time.Time { return time.Date(2026, time.January, 1, 0, 0, 0,
 
 func newStoryTwin(t *testing.T, name string) *storyTwin {
 	t.Helper()
-	seed, err := world.StoryJSONL(name)
-	if err != nil {
-		t.Fatal(err)
-	}
+	img := twintest.Stories(t, name)
 	clk, err := clock.NewStep(afterStories(), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A story begins with the base world, whose image the binary keeps.
-	tw, err := twintest.SeededOn(twin.Config{Clock: clk, Rand: rng.New(1)}, world.BaseJSONL(), seed)
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: img})
 	if err != nil {
 		t.Fatalf("story %s doesn't load: %v", name, err)
 	}
@@ -61,7 +59,7 @@ func newStoryTwin(t *testing.T, name string) *storyTwin {
 			t.Error(err)
 		}
 	})
-	return &storyTwin{t: t, srv: srv}
+	return &storyTwin{t: t, twin: tw, srv: srv}
 }
 
 // do sends one request as alice (or to the control plane, which ignores the
@@ -277,15 +275,8 @@ func nodes(pages []conn) []map[string]any {
 	return out
 }
 
-// appendEvents appends JSONL events through the control plane, stamped by
-// the clock, as a harness changes the world between a consumer's requests.
-func (s *storyTwin) appendEvents(jsonl string) {
-	s.t.Helper()
-	status, body, _ := s.do(http.MethodPost, "/__control/events", []byte(jsonl))
-	if status != http.StatusOK {
-		s.t.Fatalf("POST /__control/events: %d %s", status, body)
-	}
-}
+// tell does writes, each now and by itself, as others change the world between a consumer's requests.
+func (s *storyTwin) tell(drafts ...eventlog.Draft) { s.t.Helper(); s.twin.Tell(s.t, drafts...) }
 
 // field is one field of each item as a string (a number as its digits), for
 // comparing orders.

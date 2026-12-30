@@ -423,8 +423,8 @@ func TestWhatATokenChanges(t *testing.T) {
 	}
 }
 
-// TestASeedsChangesAreJudged as a request's are, and the harness may do what anybody may.
-func TestASeedsChangesAreJudged(t *testing.T) {
+// TestAStorysChangesAreJudged as a request's are, and the harness may do what anybody may.
+func TestAStorysChangesAreJudged(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		w     *story.World
@@ -442,12 +442,12 @@ func TestASeedsChangesAreJudged(t *testing.T) {
 		"of one that isn't there":    {line().Deprecate("bob", "@acme/web", "x", "1.0.0", "9.0.0"), pkgdomain.ErrNoVersion},
 		"one that changes nothing":   {line().Deprecate("bob", "@acme/web", "", "1.0.0"), pkgdomain.ErrUnchanged},
 	} {
-		if _, err := c.w.JSONL(); !errors.Is(err, c.wants) {
+		if err := c.w.Err(); !errors.Is(err, c.wants) {
 			t.Errorf("%s: %v, want %v", name, err, c.wants)
 		}
 	}
 	w := line().Tag("twin", "@acme/web", "beta", "1.0.0").Deprecate("twin", "@acme/web", "x", "1.0.0", "1.1.0").Deprecate("twin", "@acme/web", "x", "1.0.0", "2.0.0").Untag("twin", "@acme/web", "beta")
-	if _, err := w.JSONL(); err != nil {
+	if err := w.Err(); err != nil {
 		t.Errorf("by the harness: %v", err)
 	}
 }

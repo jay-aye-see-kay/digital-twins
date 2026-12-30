@@ -5,7 +5,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -16,8 +15,11 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
+	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
@@ -26,9 +28,10 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
-	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
 func main() {
@@ -54,6 +57,8 @@ type options struct {
 	addr       string
 	randomSeed uint64
 	apiURL     string
+	// stories are told after the example world, separated by commas (world.Stories).
+	stories string
 	// hookAllow is --webhook-allow, checked by parseOptions.
 	hookAllow string
 	// The registries' origins (docs/packages.md#origins). One with no address
@@ -65,9 +70,9 @@ type options struct {
 }
 
 // parseOptions reads flags, each defaulting to its environment variable
-// (GITHUB_TWIN_ADDR, GITHUB_TWIN_SEED_FILE,
+// (GITHUB_TWIN_ADDR, GITHUB_TWIN_EXAMPLE_WORLD,
 // GITHUB_TWIN_CLOCK_START, GITHUB_TWIN_CLOCK_STEP, GITHUB_TWIN_CLOCK_RUN, GITHUB_TWIN_RANDOM_SEED,
-// GITHUB_TWIN_API_URL,
+// GITHUB_TWIN_API_URL, GITHUB_TWIN_STORIES,
 // GITHUB_TWIN_WEBHOOK_ALLOW, and registryFlags') when set. A flag beats the environment.
 func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (options, error) {
 	env := command.Env{Prefix: "GITHUB_TWIN_", Get: getenv}
@@ -76,6 +81,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.SetOutput(stderr)
 	fs.StringVar(&o.addr, "addr", env.Or("ADDR", "127.0.0.1:8080"), "address to listen on (env GITHUB_TWIN_ADDR)")
 	fs.StringVar(&o.apiURL, "api-url", env.Or("API_URL", ""), "origin API URLs in REST bodies and Link headers are rooted at, such as http://twin:8080, for a twin behind a proxy that rewrites the host; default the origin each request reached, and in webhook payloads the address listened on (env GITHUB_TWIN_API_URL)")
+	fs.StringVar(&o.stories, "stories", env.Or("STORIES", ""), "comma-separated `names` of stories to tell after the example world, such as app-reviewer,sync-window (docs/base-world.md; env GITHUB_TWIN_STORIES)")
 	fs.StringVar(&o.hookAllow, "webhook-allow", env.Or("WEBHOOK_ALLOW", ""), "comma-separated host[:port] targets webhook deliveries may be sent to besides loopback, such as app:3000 (env GITHUB_TWIN_WEBHOOK_ALLOW)")
 	registryFlags(fs, env, &o)
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
@@ -107,7 +113,7 @@ func registryFlags(fs *flag.FlagSet, env command.Env, o *options) {
 }
 
 // newTwin builds the twin of a snapshot, or from the options: the clock, the random source and
-// the seed file, if any. Webhook payloads have the origin of the twin, which is
+// the example world, if asked for. Webhook payloads have the origin of the twin, which is
 // listening on addr.
 func (o options) newTwin(stderr io.Writer, addr net.Addr, at command.Place) (*twin.Twin, error) {
 	allow, err := outbox.ParseTargets(o.hookAllow)
@@ -128,25 +134,34 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr, at command.Place) (*tw
 }
 
 // seed has a twin start as the options say.
-func (o options) seed(cfg *twin.Config) error {
+func (o options) seed(cfg *twin.Config) (err error) {
 	cfg.Rand = rng.New(o.randomSeed)
-	start := command.StartWithNoSeed()
-	if o.SeedFile != "" {
-		// A seed that extends another (a story's file, over the base world's)
-		// is read with it, as one seed: line numbers count from the base's
-		// first line.
-		seed, err := seedfile.Read(o.SeedFile)
-		if err != nil {
-			return err //nolint:wrapcheck // seedfile names the file
+	var end time.Time
+	if o.ExampleWorld || o.stories != "" {
+		if cfg.From, end, err = o.example(*cfg); err != nil {
+			return err
 		}
-		if start, err = command.SeedEnd(seed); err != nil {
-			return err //nolint:wrapcheck // it names the line
-		}
-		cfg.Seed = bytes.NewReader(seed)
 	}
-	var err error
-	cfg.Clock, err = o.Clock(start)
+	cfg.Clock, err = o.Clock(end)
 	return err //nolint:wrapcheck // ErrUsage, which says what
+}
+
+// example is the example world, as a twin of this configuration has it, and when it ends.
+func (o options) example(cfg twin.Config) (img *twin.Image, end time.Time, err error) {
+	cfg.DBFile, cfg.Webhooks = "", nil // the command's own twin's, and what is history here is announced to nobody
+	if cfg.Clock, err = clock.NewManual(world.Began()); err != nil {
+		return nil, end, err //nolint:wrapcheck // it says what it is
+	}
+	t, err := twin.New(cfg)
+	if err != nil {
+		return nil, end, fmt.Errorf("the example world: %w", err)
+	}
+	defer t.Close() //nolint:errcheck // a failure costs memory
+	if err := world.TellIn(story.On(t.Shell), strings.FieldsFunc(o.stories, func(r rune) bool { return r == ',' })...); err != nil {
+		return nil, end, err //nolint:wrapcheck // it says what it is
+	}
+	img, err = t.Image()
+	return img, t.ReadClock().Now, err //nolint:wrapcheck // as above
 }
 
 // logStartup says what is running: the version, the git found, where it listens
@@ -185,8 +200,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return err
 	}
-	// Listen before the twin is built: the payloads it renders as it loads its
-	// seed have the address in their URLs. Nothing is accepted until it serves.
+	// Listen before the twin is built: the payloads it renders have the address in their URLs. Nothing is accepted until it serves.
 	ls, err := o.listen(ctx)
 	if err != nil {
 		return err

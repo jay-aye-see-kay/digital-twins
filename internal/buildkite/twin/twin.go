@@ -6,7 +6,6 @@ package twin
 import (
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 
@@ -36,9 +35,7 @@ type Config struct {
 	// download links are drawn from Rand.
 	Clock *clock.Clock
 	Rand  *rng.Source
-	// Seed is JSONL events to do at startup, or nil, and From the world to go on from
-	// (engine.Shell.Image), nil for an empty one.
-	Seed io.Reader
+	// From is the world to go on from (engine.Shell.Image), nil for an empty one.
 	From *projection.Image
 	// DBFile is the file that the database is in, "" for in memory (projection.Make).
 	DBFile string
@@ -94,7 +91,7 @@ func New(cfg Config) (*Twin, error) {
 		around = append(around, t.outbox.Around)
 	}
 	t.Shell, t.held, err = engine.New(engine.Config{
-		Clock: cfg.Clock, Rand: cfg.Rand, State: t.state, Seed: cfg.Seed, Logger: cfg.Logger, LeaveOut: cfg.LeaveOut, Around: around,
+		Clock: cfg.Clock, Rand: cfg.Rand, State: t.state, Logger: cfg.Logger, LeaveOut: cfg.LeaveOut, Around: around,
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is

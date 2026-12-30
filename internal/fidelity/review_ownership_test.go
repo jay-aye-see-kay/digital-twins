@@ -1,7 +1,6 @@
 package fidelity
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -89,11 +88,11 @@ func TestReviewSourceOwnershipMixedChapters(t *testing.T) {
 		{"diffs", []string{"2026-12-01T08:21:23Z"}},
 	} {
 		t.Run(tc.chapter, func(t *testing.T) {
-			seed, changed := plan.Without(tc.chapter, claim)
+			left, changed := plan.Without(tc.chapter, claim)
 			if !changed {
 				t.Fatal("nothing moved")
 			}
-			removed := removedReviewTimes(t, plan.Seed(), seed)
+			removed := removedReviewTimes(t, plan.Writes(), left)
 			slices.Sort(removed)
 			slices.Sort(tc.at)
 			if !slices.Equal(removed, tc.at) {
@@ -103,48 +102,16 @@ func TestReviewSourceOwnershipMixedChapters(t *testing.T) {
 	}
 }
 
-// Compare whole events, not just counts, ignoring only the sequence.
-func canonicalEvents(t *testing.T, seed []byte) map[string]int {
+func removedReviewTimes(t *testing.T, full, left []eventlog.Draft) []string {
 	t.Helper()
-	out := map[string]int{}
-	for line := range bytes.SplitSeq(bytes.TrimSpace(seed), []byte("\n")) {
-		var ev map[string]any
-		if err := json.Unmarshal(line, &ev); err != nil {
-			t.Fatal(err)
+	types := removedTypes(t, full, left)
+	removed := make([]string, 0, len(types))
+	for _, is := range types {
+		typ, at, _ := strings.Cut(is, " ")
+		if typ != string(prdomain.TypeReviewSubmitted) {
+			t.Errorf("removed %s", is)
 		}
-		delete(ev, "seq")
-		b, err := json.Marshal(ev)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out[string(b)]++
-	}
-	return out
-}
-
-func removedReviewTimes(t *testing.T, full, seed []byte) []string {
-	t.Helper()
-	before, after := canonicalEvents(t, full), canonicalEvents(t, seed)
-	for event, n := range after {
-		if n > before[event] {
-			t.Fatalf("unexpected added event %s", event)
-		}
-	}
-	var removed []string
-	for event, n := range before {
-		for i := after[event]; i < n; i++ {
-			var ev struct {
-				Type eventlog.Type `json:"type"`
-				At   string        `json:"at"`
-			}
-			if err := json.Unmarshal([]byte(event), &ev); err != nil {
-				t.Fatal(err)
-			}
-			if ev.Type != prdomain.TypeReviewSubmitted {
-				t.Errorf("removed %s", event)
-			}
-			removed = append(removed, ev.At)
-		}
+		removed = append(removed, at)
 	}
 	return removed
 }
@@ -223,11 +190,11 @@ func TestReviewSubmitOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, changed := plan.Without(scReviewExtras, claimed(map[string][]eventlog.Type{"pulls/submit-review": {prdomain.TypeReviewSubmitted}}))
+	left, changed := plan.Without(scReviewExtras, claimed(map[string][]eventlog.Type{"pulls/submit-review": {prdomain.TypeReviewSubmitted}}))
 	if !changed {
 		t.Fatal("nothing moved")
 	}
-	if removed := removedReviewTimes(t, plan.Seed(), seed); !slices.Equal(removed, []string{"2026-12-02T04:09:11Z"}) {
+	if removed := removedReviewTimes(t, plan.Writes(), left); !slices.Equal(removed, []string{"2026-12-02T04:09:11Z"}) {
 		t.Errorf("removed %v, want only the submission at 04:09:11", removed)
 	}
 }

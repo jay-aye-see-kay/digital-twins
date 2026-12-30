@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -53,7 +54,7 @@ func TestProfileUpdate(t *testing.T) {
 	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, "/user", "") })
 	wantStatus(t, r, http.StatusOK, "")
 
-	f.append(`{"actor":"frank","type":"token_issued","payload":{"token":"frank-repo","login":"frank","scopes":["repo"]}}`)
+	f.append(eventlog.By("frank", orgdomain.TokenIssued{Token: "frank-repo", Login: "frank", Scopes: []string{"repo"}}))
 	for _, c := range []struct {
 		name, login, body string
 		status            int
@@ -101,8 +102,8 @@ func TestEmailVisibilityWrite(t *testing.T) {
 // title are refused (card 080).
 func TestKeyWrites(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"erin","type":"token_issued","payload":{"token":"erin-keys","login":"erin","scopes":["admin:public_key","admin:ssh_signing_key"]}}
-{"actor":"erin","type":"token_issued","payload":{"token":"erin-write","login":"erin","scopes":["write:public_key","write:ssh_signing_key"]}}`)
+	f.append(eventlog.By("erin", orgdomain.TokenIssued{Token: "erin-keys", Login: "erin", Scopes: []string{"admin:public_key", "admin:ssh_signing_key"}}),
+		eventlog.By("erin", orgdomain.TokenIssued{Token: "erin-write", Login: "erin", Scopes: []string{"write:public_key", "write:ssh_signing_key"}}))
 	var r reply
 	twintest.WantAppended(t, f.tw, func() {
 		r = f.send(http.MethodPost, "token:erin-write", "/user/keys", `{"title":"New laptop","key":"`+newKey+`"}`)

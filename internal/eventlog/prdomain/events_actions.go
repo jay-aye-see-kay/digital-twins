@@ -17,7 +17,7 @@ import (
 // in it (WorkflowRunRequested), and the twin queues or skips each job as those it
 // needs finish (RunNow.Next), as a check run in the run's suite made by GitHub
 // Actions' bot. A runner, which is a story or a harness, reports the rest with
-// CheckRunUpdated as that bot, through the seed or /__control/events: no API request
+// CheckRunUpdated as that bot: no API request
 // can act as it. A run can be asked to stop (WorkflowRunCancelRequested) and run again
 // (WorkflowRunRerequested, in events_actions_rerun.go), and time ends what nobody reports
 // on (actions_limits.go). How sure each rule is stands in the design doc; none is captured

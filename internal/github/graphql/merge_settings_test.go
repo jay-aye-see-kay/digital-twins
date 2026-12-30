@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -31,7 +33,7 @@ func TestMergeTextFollowsSettings(t *testing.T) {
 		t.Run(tc.method, func(t *testing.T) {
 			t.Parallel()
 			f := newBase(t)
-			f.append(`{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/api","merge_commit_title":"PR_TITLE","merge_commit_message":"PR_BODY","squash_merge_commit_title":"PR_TITLE","squash_merge_commit_message":"PR_BODY"}}`)
+			f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", SquashMergeCommitTitle: new("PR_TITLE"), SquashMergeCommitMessage: new("PR_BODY"), MergeCommitTitle: new("PR_TITLE"), MergeCommitMessage: new("PR_BODY")}))
 			r := f.ask(world.Owner, fmt.Sprintf(mergeTextQuery, tc.number, tc.method, tc.method))
 			pr := obj(obj(obj(r.Data)["repository"])["pullRequest"])
 			if len(r.Errors) != 0 || pr["viewerMergeHeadlineText"] != fmt.Sprintf("%s (#%d)", str(pr["title"]), tc.number) || pr["viewerMergeBodyText"] != pr["body"] {
@@ -53,7 +55,7 @@ func TestMergeTextFollowsSettings(t *testing.T) {
 func TestMergeMethodNotAllowedOverGraphQL(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/api","allow_squash_merge":false}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowSquashMerge: new(false)}))
 	f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed } }`).
 		want(t, `{"repository":{"mergeCommitAllowed":true,"squashMergeAllowed":false,"rebaseMergeAllowed":true}}`)
 	wantFieldNI(t, f, world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { viewerMergeHeadlineText(mergeType: SQUASH) } } }`, "repository", "squash off")
@@ -74,7 +76,7 @@ func TestMergeMethodNotAllowedOverGraphQL(t *testing.T) {
 func TestMergeDeletesHeadBranchOverGraphQL(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/api","delete_branch_on_merge":true}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", DeleteBranchOnMerge: new(true)}))
 	id := str(obj(obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { id } } }`).Data)["repository"])["pullRequest"])["id"])
 	var r reply
 	twintest.WantAppended(t, f.tw, func() {
@@ -103,10 +105,10 @@ func TestMergeRetargetsStackedPullOverGraphQL(t *testing.T) {
 	stack := func(t *testing.T) (*fixture, string, string, string) {
 		t.Helper()
 		f := newBase(t)
-		f.append(`{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/api","delete_branch_on_merge":true}}`)
+		f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", DeleteBranchOnMerge: new(true)}))
 		pr := obj(obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { id headRefName baseRefName } } }`).Data)["repository"])["pullRequest"])
 		head, base := str(pr["headRefName"]), str(pr["baseRefName"])
-		f.append(`{"actor":"owen","type":"pr_edited","payload":{"repo":"acme/api","number":4,"base":"` + head + `"}}`)
+		f.append(eventlog.By("owen", prdomain.PREdited{Repo: "acme/api", Number: 4, Base: new(head)}))
 		return f, str(pr["id"]), head, base
 	}
 	t.Run("retargeted", func(t *testing.T) {
@@ -127,7 +129,7 @@ func TestMergeRetargetsStackedPullOverGraphQL(t *testing.T) {
 		t.Parallel()
 		f, id, _, base := stack(t)
 		head4 := str(obj(obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 4) { headRefName } } }`).Data)["repository"])["pullRequest"])["headRefName"])
-		f.append(`{"actor":"owen","type":"pr_opened","payload":{"repo":"acme/api","title":"Into the base","head":"` + head4 + `","base":"` + base + `"}}`)
+		f.append(eventlog.By("owen", prdomain.PROpened{Repo: "acme/api", Title: "Into the base", Base: base, Head: head4}))
 		var r reply
 		twintest.WantNothingAppended(t, f.tw, func() {
 			r = f.ask(world.Owner, fmt.Sprintf(`mutation { mergePullRequest(input: {pullRequestId: %q}) { clientMutationId } }`, id))

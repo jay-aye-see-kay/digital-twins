@@ -18,7 +18,7 @@ import (
 // docs/rest-pull-requests.md#writes): PUT
 // /repos/{owner}/{repo}/pulls/{pull_number}/merge as a command handler
 // (write.go) on the merge every API shares (pullwrite.Merge, card 162),
-// which appends the domain's pr_merged (prdomain.PRMerged), the event a seed
+// which appends the domain's pr_merged (prdomain.PRMerged), the event a story
 // tells: here are only REST's input and answers. What may be merged, and
 // how the merge commit, squash or rebase is made, are the domain's: someone
 // with write, an open pull request that isn't a draft, its head the sha

@@ -23,7 +23,7 @@ import (
 // The review then ends the request of each of those teams its author is in
 // directly (card 195, docs/domain-pull-requests.md#a-teams-request), with no
 // event of its own. The cases whose effect isn't known (P24) leave the team
-// asked: only a seed makes them, as the API refuses them
+// asked: only a story makes them, as the API refuses them
 // (reviewwrite.TeamAsked).
 
 // onBehalfFeature is card 130b's: the teams a review was made for.

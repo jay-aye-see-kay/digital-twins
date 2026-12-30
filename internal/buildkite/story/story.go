@@ -1,5 +1,5 @@
 // Package story is a fluent builder of stories about Buildkite: the small worlds
-// that tests and seeds are made of.
+// that tests and the example world are made of.
 //
 //	w := story.New(t0)
 //	w.User("alice@acme.test", "Alice")
@@ -8,7 +8,7 @@
 //	acme.Cluster("Default cluster", "default", "deploy")
 //	acme.Pipeline("API", "Default cluster", "git@github.com:acme/api.git", "steps: [{command: make}]")
 //	acme.Build("api", "main", "HEAD", "Try it").Run(0, 1)
-//	seed, err := w.JSONL()
+//	img, err := w.Image()
 //
 // An agent that is named takes a job and leaves a log and more:
 //
@@ -85,9 +85,6 @@ func (w *World) Step(d time.Duration) *World {
 
 // Err is the first failure, or nil.
 func (w *World) Err() error { return w.line.Err() } //nolint:wrapcheck // the story's own failure
-
-// JSONL is the story as a seed.
-func (w *World) JSONL() ([]byte, error) { return w.line.JSONL() } //nolint:wrapcheck // the story's own failure
 
 // Image is the world that the story comes to, for a twin to go on from.
 func (w *World) Image() (*projection.Image, error) { return w.line.Image() } //nolint:wrapcheck // the story's own failure

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -23,7 +25,7 @@ import (
 func TestConsumerReadsLogsWithGh(t *testing.T) { //nolint:funlen // one story, step by step
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "--seed-file", "../../internal/world/base.jsonl", "--clock-step", "0")
+	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)
@@ -33,14 +35,13 @@ func TestConsumerReadsLogsWithGh(t *testing.T) { //nolint:funlen // one story, s
 	g := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Alice})
 	var main struct{ Object struct{ SHA string } }
 	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
-	g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":%q,"name":"CI","event":"push","sha":%q,"branch":"main","title":"Nightly","jobs":[`+
-		`{"key":"test","name":"unit / linux (1)","labels":["x"]},{"key":"lint","name":"lint","labels":["x"]},{"key":"ship","name":"ship","labels":["x"],"needs":["test"]}]}}`, world.RepoAPI, world.CIWorkflow, main.Object.SHA))
+	g.tell(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "push", SHA: main.Object.SHA, Branch: "main", Title: "Nightly", Jobs: prdomain.Plan{{Key: "test", Name: "unit / linux (1)", Labels: []string{"x"}}, {Key: "lint", Name: "lint", Labels: []string{"x"}}, {Key: "ship", Name: "ship", Labels: []string{"x"}, Needs: []string{"test"}}}}))
 	var runs struct {
 		WorkflowRuns []struct{ ID int64 } `json:"workflow_runs"`
 	}
 	g.restJSON("/repos/"+world.RepoAPI+"/actions/runs", &runs)
 	id := strconv.FormatInt(runs.WorkflowRuns[0].ID, 10)
-	jobs := map[string]string{}
+	jobs := map[string]int64{}
 	for _, name := range []string{"unit / linux (1)", "lint"} {
 		var list struct {
 			Jobs []struct {
@@ -51,13 +52,13 @@ func TestConsumerReadsLogsWithGh(t *testing.T) { //nolint:funlen // one story, s
 		g.restJSON("/repos/"+world.RepoAPI+"/actions/runs/"+id+"/jobs", &list)
 		for _, j := range list.Jobs {
 			if j.Name == name {
-				jobs[name] = strconv.FormatInt(j.ID, 10)
+				jobs[name] = j.ID
 			}
 		}
 	}
-	report := func(job, members string) {
+	report := func(job int64, members string) {
 		t.Helper()
-		g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%s,"conclusion":"failure","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"},%s}}`, world.RepoAPI, job, members))
+		g.jobEnds(job, prdomain.ConclusionFailure, members)
 	}
 	in := func(args ...string) []string {
 		return append(append([]string{"run", "view"}, args...), "-R", world.RepoAPI)
@@ -84,8 +85,8 @@ func TestConsumerReadsLogsWithGh(t *testing.T) { //nolint:funlen // one story, s
 		"unit / linux (1)|Run go/test|##[group]go test\nunit / linux (1)|Run go/test|##[endgroup]\nunit / linux (1)|Run go/test|FAIL", "\nlint|UNKNOWN STEP|2 issues"
 	prints(setUp+failed+lint, id, "--log")
 	prints(failed+lint, id, "--log-failed")
-	prints(failed, "--job", jobs["unit / linux (1)"], "--log-failed")
-	prints(strings.TrimPrefix(lint, "\n"), "--job", jobs["lint"], "--log")
+	prints(failed, "--job", strconv.FormatInt(jobs["unit / linux (1)"], 10), "--log-failed")
+	prints(strings.TrimPrefix(lint, "\n"), "--job", strconv.FormatInt(jobs["lint"], 10), "--log")
 
 	// All of it is run again, later: gh keeps an archive by when its attempt started.
 	g.postFixture("/__control/clock", http.StatusOK, `{"advance":"1m"}`)
@@ -99,13 +100,13 @@ func TestConsumerReadsLogsWithGh(t *testing.T) { //nolint:funlen // one story, s
 	}
 	g.restJSON("/repos/"+world.RepoAPI+"/actions/runs/"+id+"/jobs", &again)
 	for _, j := range again.Jobs {
-		report(strconv.FormatInt(j.ID, 10), fmt.Sprintf(`"log":"##[debug]%s\n"`, j.Name))
+		report(j.ID, fmt.Sprintf(`"log":"##[debug]%s\n"`, j.Name))
 	}
 	const debugged = "unit / linux (1)|UNKNOWN STEP|##[debug]unit / linux (1)\nlint|UNKNOWN STEP|##[debug]lint"
 	prints(debugged, id, "--log", "--attempt", "2")
 	prints(debugged, id, "--log")
 
-	g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_logs_deleted","payload":{"repo":%q,"run":%s}}`, world.RepoAPI, id))
+	g.tell(eventlog.By("alice", prdomain.WorkflowRunLogsDeleted{Repo: world.RepoAPI, Run: runs.WorkflowRuns[0].ID}))
 	other := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Bob}) // whose gh has kept no archive
 	ghCase{args: in(id, "--log"), fails: "failed to get run log: log not found"}.verify(other)
 }

@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -19,9 +22,9 @@ const checkWriter = "token:rest-checks-token"
 // CI App (or any GitHub credentials).
 func addCheckApp(f *fixture, slug, permission string) {
 	f.t.Helper()
-	f.append(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%q,"name":"REST Checks","owner":"acme","url":"https://checks.example.test/","permissions":{"checks":%q,"metadata":"read","contents":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":%q,"org":"acme","repository_selection":"all","permissions":{"checks":%q,"metadata":"read","contents":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":%q,"login":%q}}`, slug, permission, slug, permission, slug+"-token", slug+"[bot]"))
+	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: "REST Checks", Owner: "acme", URL: "https://checks.example.test/", Permissions: map[string]string{"checks": permission, "contents": "read", "metadata": "read"}}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": permission, "contents": "read", "metadata": "read"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}))
 }
 
 func createCheck(t *testing.T, f *fixture, version, fields string) map[string]any {
@@ -191,7 +194,7 @@ func TestCheckRunRESTRefusesUnrenderableAnnotations(t *testing.T) {
 			t.Parallel()
 			f := newBase(t)
 			addCheckApp(f, "rest-checks", "write")
-			f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"rework-config","commits":[{"message":"Add CI configuration","files":[{"path":"ci/config.yml","content":"jobs: []"}]}]}}`)
+			f.append(eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "rework-config", Commits: []prdomain.PushedCommit{{Message: "Add CI configuration", Files: []prdomain.File{{Path: "ci/config.yml", Content: "jobs: []"}}}}}))
 			const annotation = `{"path":%q,"start_line":1,"end_line":1,"annotation_level":"failure","message":"failed"}`
 			valid := fmt.Sprintf(annotation, "ci/config.yml")
 			fields := `,"output":{"title":"CI","summary":"Failed","annotations":[` + valid + `]}`

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -25,7 +26,7 @@ import (
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#release
 func TestConsumerHearsOfReleases(t *testing.T) { //nolint:funlen // one story, step by step
 	t.Parallel()
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	alice, owner := world.Token(world.Alice), world.Token(world.Owner)
 	const api = "/repos/" + world.RepoAPI
 	type delivery struct {

@@ -1,7 +1,6 @@
 package rest
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -13,6 +12,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -33,11 +33,8 @@ const (
 // read:packages, and an App installed on acme with packages: read.
 func newPackages(t *testing.T) *fixture {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryPackages)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Stories(t, world.StoryPackages)
+	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 	for _, v := range packageUsers() {
 		f.event(v, orgdomain.TokenIssued{Token: v + "-packages", Login: v, Scopes: []string{"read:packages"}})
 	}
@@ -51,15 +48,7 @@ func newPackages(t *testing.T) *fixture {
 // event appends one, and returns its sequence number.
 func (f *fixture) event(actor string, p eventlog.Payload) int64 {
 	f.t.Helper()
-	line, err := json.Marshal(map[string]any{"actor": actor, "type": p.EventType(), "payload": p})
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	events, _, err := f.tw.Append(strings.NewReader(string(line)))
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	return events[0].Seq
+	return f.append(eventlog.By(actor, p))[0].Seq
 }
 
 // packageUsers are the base world's viewers who are users.
@@ -428,7 +417,7 @@ func TestUserPackagePages(t *testing.T) {
 // copyImage pushes every manifest of a package again, as another's.
 func (f *fixture) copyImage(from, to, by string) {
 	f.t.Helper()
-	for _, ev := range f.tw.EventsAfter(0) {
+	for _, ev := range twintest.Told(f.t, world.StoryPackages) {
 		if p, ok := ev.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Package == from {
 			p.Package = to
 			f.event(by, p)

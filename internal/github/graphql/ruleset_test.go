@@ -11,6 +11,8 @@ import (
 	gqlgen "github.com/99designs/gqlgen/graphql"
 	"github.com/vektah/gqlparser/v2/ast"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
@@ -18,6 +20,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -32,7 +35,7 @@ const (
 // ruleset makes one of a repository, and returns its database ID.
 func (f *fixture) ruleset(repo, name, says string) int64 {
 	f.t.Helper()
-	f.append(fmt.Sprintf(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":%q,"ruleset":{"name":%q,%s}}}`, repo, name, says))
+	f.append(eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: repo, Ruleset: twintest.JSON[prdomain.Ruleset](f.t, `{"name":"`+name+`",`+says+`}`)}))
 	r, err := f.tw.Reader().Repo(f.t.Context(), auth.Viewer(world.Owner), repo)
 	if err != nil {
 		f.t.Fatal(err)
@@ -47,7 +50,7 @@ func (f *fixture) ruleset(repo, name, says string) int64 {
 // editRuleset sets all that one of acme/api's says.
 func (f *fixture) editRuleset(id int64, says string) {
 	f.t.Helper()
-	f.append(fmt.Sprintf(`{"actor":"owen","type":"repository_ruleset_edited","payload":{"repo":"acme/api","id":%d,"ruleset":{%s}}}`, id, says))
+	f.append(eventlog.By("owen", prdomain.RepositoryRulesetEdited{Repo: "acme/api", ID: id, Ruleset: twintest.JSON[prdomain.Ruleset](f.t, "{"+says+"}")}))
 }
 
 // wantUnder wants one error of a type that says what is in message.
@@ -107,7 +110,7 @@ func TestRulesetBypassActors(t *testing.T) {
 	keeper := f.ruleReader("keeper", `,"administration":"write","members":"read"`)
 	teamless := f.ruleReader("teamless", `,"administration":"write"`)
 	looker := f.ruleReader("looker", `,"administration":"read"`)
-	f.append(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-gist","login":"owen","scopes":["gist"]}}`)
+	f.append(eventlog.By("owen", orgdomain.TokenIssued{Token: "owen-gist", Login: "owen", Scopes: []string{"gist"}}))
 	id := f.ruleset("acme/api", "trunk", `"enforcement":"active",`+onMain+`,"rules":{},"bypass":[{"role":"admin","mode":"always"},{"role":"maintain","mode":"always"},{"role":"write","mode":"pull_request"},`+
 		`{"org_admins":true,"mode":"always"},{"team":"platform","mode":"pull_request"},{"app":"acme-ci","mode":"always"},{"user":"bob","mode":"always"}]`)
 	one := fmt.Sprintf(`{ %s ruleset(databaseId: %d) { %s } } }`, apiRepo, id, past)
@@ -161,7 +164,7 @@ func TestRulesetBypassActors(t *testing.T) {
 func TestRulesetViewers(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(fmt.Sprintf(acmeOn, "team"))
+	f.append(eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10}))
 	keeper, looker := f.ruleReader("keeper", `,"administration":"write"`), f.ruleReader("looker", `,"administration":"read"`)
 	const (
 		off    = `"enforcement":"disabled",` + onMain + `,"rules":{"deletion":true}`
@@ -228,7 +231,7 @@ func TestRulesetPlan(t *testing.T) {
 	const ops = `{ repository(owner: "acme", name: "ops") { %s } }`
 	for _, c := range []struct{ plan, typ, message string }{{"", typeForbidden, msgProtectionPlan}, {"bronze", typeNotImplemented, `plan is "bronze"`}} {
 		if c.plan != "" { // the base world has it on Free
-			f.append(fmt.Sprintf(acmeOn, c.plan))
+			f.append(eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: c.plan, Space: 976562499, PrivateRepos: 10000, Seats: 10}))
 		}
 		for _, field := range []string{`ruleset(databaseId: 1) { id }`, `rulesets(first: 1) { totalCount }`, `ref(qualifiedName: "main") { rules(first: 1) { totalCount } }`} {
 			wantUnder(t, f.ask("owen", fmt.Sprintf(ops, field)), c.typ, c.message)
@@ -279,13 +282,13 @@ func TestRefRules(t *testing.T) {
 		want(t, `{"repository":{"ref":{"rules":{"totalCount":3,"nodes":[{"type":"DELETION","parameters":null}]}}}}`)
 	wantUnder(t, f.ask(world.AppBot, `{ `+mainRef+`rules(first: 1) { nodes { repositoryRuleset { name } } } } } }`), typeNotImplemented, "R13")
 
-	f.append(`{"actor":"owen","type":"ref_created","payload":{"repo":"acme/api","ref":"refs/tags/v9","sha":"` + f.mainOf() + `"}}`)
+	f.append(eventlog.By("owen", prdomain.RefCreated{Repo: "acme/api", Ref: "refs/tags/v9", SHA: f.mainOf()}))
 	f.ask("erin", `{ `+apiRepo+`tag: ref(qualifiedName: "refs/tags/v9") { rules(first: 5) { totalCount } } rework: ref(qualifiedName: "rework-config") { rules(first: 5) { nodes { type } } } } }`).
 		want(t, `{"repository":{"tag":{"rules":{"totalCount":0}},"rework":{"rules":{"nodes":[{"type":"CREATION"}]}}}}`)
 	// Until a ruleset is about it.
 	rule := `{ ` + apiRepo + `tag: ref(qualifiedName: "refs/tags/v9") { refUpdateRule { pattern } } } }`
 	f.ask("erin", rule).want(t, `{"repository":{"tag":{"refUpdateRule":null}}}`)
-	f.append(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":"tags","target":"tag","enforcement":"active","include":["refs/tags/v*"],"rules":{"update":{}}}}}`)
+	f.append(eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "tags", Target: prdomain.TargetTag, Enforcement: prdomain.EnforcementActive, Include: []string{"refs/tags/v*"}, Rules: prdomain.RulesetRules{Update: &prdomain.UpdateRule{}}}}))
 	f.ask("erin", `{ `+apiRepo+`tag: ref(qualifiedName: "refs/tags/v9") { rules(first: 5) { nodes { type repositoryRuleset { target } } } } } }`).
 		want(t, `{"repository":{"tag":{"rules":{"nodes":[{"type":"UPDATE","repositoryRuleset":{"target":"TAG"}}]}}}}`)
 	wantUnder(t, f.ask("erin", rule), typeNotImplemented, "R18")

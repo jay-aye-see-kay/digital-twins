@@ -13,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -48,7 +49,7 @@ func built(t *testing.T, tell func(w *story.World, acme *story.Organization)) pi
 	return pipedFixture{fixture: serve(t, w, manual(t))}
 }
 
-// report tells the harness's events of a job, over /__control/events.
+// report has a job of ci be accepted, started, or over with an exit status.
 func (h pipedFixture) report(build, job int, what string) {
 	h.t.Helper()
 	exit := ""
@@ -56,10 +57,7 @@ func (h pipedFixture) report(build, job int, what string) {
 	if kind == "" {
 		kind, exit = "job_finished", `,"exit_status":`+what
 	}
-	got := h.send(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":{"organization":"acme","pipeline":"ci","build":%d,"job":%d%s}}`, kind, build, job, exit))
-	if got.status != http.StatusOK {
-		h.t.Fatalf("%s of job %d: %d %s", what, job, got.status, got.raw)
-	}
+	h.tellEvent("twin", kind, fmt.Sprintf(`{"organization":"acme","pipeline":"ci","build":%d,"job":%d%s}`, build, job, exit))
 }
 
 func (h pipedFixture) run(build, job, exit int) {
@@ -217,24 +215,25 @@ func TestCancelingABuild(t *testing.T) {
 	}
 }
 
-// TestSameEvent: a build made over REST and one from a seed are one event, to the
+// TestSameEvent: a build made over REST and one of no request are one event, to the
 // letter, and give the same build.
 func TestSameEvent(t *testing.T) {
 	t.Parallel()
 	last := func(h pipedFixture) (string, string) {
 		t.Helper()
-		return mustJSON(t, h.wrote(h.seq() - 1)[0]), strings.ReplaceAll(h.ask("builds/get-build", builds+"/1", all, http.StatusOK).raw, h.url, "")
+		return controltest.Lines(h.wrote(h.seq() - 1)...), strings.ReplaceAll(h.ask("builds/get-build", builds+"/1", all, http.StatusOK).raw, h.url, "")
 	}
 	api := built(t, nil)
 	api.tell("builds/create-build", builds, all, `{"commit":"HEAD","branch":"main","message":"Try","clean_checkout":true,"ignore_pipeline_branch_filters":false,"env":{"A":"b"},"meta_data":{}}`, http.StatusCreated)
-	seeded := built(t, func(w *story.World, _ *story.Organization) {
-		w.At(newYear().Add(time.Hour+18*time.Second)).Do(alice, builddomain.BuildCreated{
-			Organization: "acme", Pipeline: "ci", Commit: "HEAD", Branch: "main", Message: new("Try"), CleanCheckout: true, Env: map[string]string{"A": "b"},
-		})
-	})
+	told := built(t, nil)
+	if err := told.event(alice, builddomain.BuildCreated{
+		Organization: "acme", Pipeline: "ci", Commit: "HEAD", Branch: "main", Message: new("Try"), CleanCheckout: true, Env: map[string]string{"A": "b"},
+	}); err != nil {
+		t.Fatal(err)
+	}
 	event, shown := last(api)
-	if e, s := last(seeded); e != event || s != shown || !strings.Contains(event, `"type":"build_created"`) {
-		t.Errorf("over REST\n%s\n%s\nfrom a seed\n%s\n%s", event, shown, e, s)
+	if e, s := last(told); e != event || s != shown || !strings.Contains(event, " build_created ") {
+		t.Errorf("over REST\n%s\n%s\nfrom no request\n%s\n%s", event, shown, e, s)
 	}
 }
 
@@ -399,8 +398,8 @@ func TestListBuilds(t *testing.T) { //nolint:funlen // a table
 			t.Errorf("deleting %s: %s", pipeline, got.raw)
 		}
 	}
-	if got := h.event(alice, "pipeline_deleted", `{"organization":"acme","pipeline":"first"}`); got.status != http.StatusOK {
-		t.Fatalf("%d %s", got.status, got.raw)
+	if err := h.event(alice, pipedomain.PipelineDeleted{Organization: "acme", Pipeline: "first"}); err != nil {
+		t.Fatal(err)
 	}
 	h.tell("pipelines/update-pipeline", ci, all, `{"name":"Checks"}`, http.StatusOK)
 	if got := h.names("builds/list-builds", "/v2/builds"); got != "checks#3 checks#2 checks#1" {

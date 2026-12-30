@@ -37,7 +37,7 @@ func NewStateIn(file string, from *projection.Image, modules ...projection.Modul
 	return projection.Make(file, from, append([]projection.Module{module()}, modules...)...) //nolint:wrapcheck // it says what it is
 }
 
-// standing is a clock and a seed, as their row has them.
+// standing is a clock and a story, as their row has them.
 type standing struct {
 	now  string
 	runs bool
@@ -47,8 +47,8 @@ type standing struct {
 
 // stand has the twin's clock and random source be those given, or for a nil one as the state has
 // it. A given clock that is before the state's is moved to there. A given source begins its
-// streams anew. at is when the state stood, the zero time for one that never did.
-func (s *Shell) stand(clk *clock.Clock, random *rng.Source) (at time.Time, err error) {
+// streams anew.
+func (s *Shell) stand(clk *clock.Clock, random *rng.Source) error {
 	var row standing
 	there := false
 	if err := s.state.Atomically(func(tx projection.Tx) error {
@@ -58,34 +58,35 @@ func (s *Shell) stand(clk *clock.Clock, random *rng.Source) (at time.Time, err e
 		}
 		return nil
 	}); err != nil {
-		return at, err //nolint:wrapcheck // it says what it is
+		return err //nolint:wrapcheck // it says what it is
 	}
 	if !there && (clk == nil || random == nil) {
-		return at, fmt.Errorf("%w: a clock and a random source are required, as the state has none", ErrConfig)
+		return fmt.Errorf("%w: a clock and a random source are required, as the state has none", ErrConfig)
 	}
 	if random == nil {
 		seed, err := strconv.ParseUint(row.seed, 10, 64)
 		if err != nil {
-			return at, fmt.Errorf("%w: a random seed: %w", projection.ErrDatabase, err)
+			return fmt.Errorf("%w: a random seed: %w", projection.ErrDatabase, err)
 		}
 		random = rng.New(seed)
 	}
 	s.random, s.stood = random, standing{}
 	if err := s.readRefused(); err != nil {
-		return at, err
+		return err
 	}
 	if s.clock = clk; !there {
-		return at, nil
+		return nil
 	}
-	if at, err = projection.ParseTime(row.now); err != nil {
-		return at, err //nolint:wrapcheck // it says what it is
+	at, err := projection.ParseTime(row.now)
+	if err != nil {
+		return err //nolint:wrapcheck // it says what it is
 	}
 	if clk == nil {
 		if s.clock, err = clock.Resume(at, time.Duration(row.step), row.runs); err != nil {
-			return at, fmt.Errorf("the state's clock: %w", err)
+			return fmt.Errorf("the state's clock: %w", err)
 		}
 	}
-	return at, notBefore(s.clock, at)
+	return notBefore(s.clock, at)
 }
 
 // notBefore has a clock be no earlier than what the state has seen.

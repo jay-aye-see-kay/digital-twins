@@ -6,6 +6,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 const checkSuitesPath = "/repos/acme/api/check-suites"
@@ -73,9 +76,9 @@ func checkSuitePRAndFlags(t *testing.T, suite map[string]any) {
 func testSuiteCreateRefusals(t *testing.T, f *fixture, headers []string, valid string) {
 	t.Helper()
 	addCheckApp(f, "rest-checks-reader", "read")
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"metadata-missing","name":"No homepage","owner":"acme","permissions":{"checks":"write"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":"metadata-missing","org":"acme","repository_selection":"all","permissions":{"checks":"write"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"metadata-missing-token","login":"metadata-missing[bot]"}}`)
+	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "metadata-missing", Name: "No homepage", Owner: "acme", Permissions: map[string]string{"checks": "write"}}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "metadata-missing", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": "write"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "metadata-missing-token", Login: "metadata-missing[bot]"}))
 	before := len(f.tw.EventsAfter(0))
 	for _, tc := range []struct {
 		actor, body string

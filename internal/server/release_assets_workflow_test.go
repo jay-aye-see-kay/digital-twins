@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -87,7 +88,7 @@ func (c assetClient) object(r assetReply, want int) map[string]any {
 // https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases
 func TestConsumerPublishesAndDownloadsAssets(t *testing.T) { //nolint:funlen,cyclop,gocognit // one story, step by step
 	t.Parallel()
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	c := assetClient{t, j.f}
 	alice, bob := world.Token(world.Alice), world.Token(world.Bob)
 	const api = "/repos/" + world.RepoAPI

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -63,11 +64,8 @@ func lineWorld(t *testing.T) *fixture {
 		Checks:     &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "build"}}},
 		MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 2, MinMerge: 1, MinMergeWait: 5, MaxMerge: 4, CheckTimeout: 60},
 	}, Bypass: []prdomain.BypassActor{{OrgAdmins: true, Mode: prdomain.BypassAlways}}})
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Of(t, w)
+	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 }
 
 // entryOf is acme/api#n's entry as anyone reads it, nil for none.
@@ -83,8 +81,7 @@ func (f *fixture) entryOf(number int) map[string]any {
 // reported posts build on the group of acme/api#n.
 func (f *fixture) reported(number int, state string) {
 	f.t.Helper()
-	f.append(fmt.Sprintf(`{"actor":"bob","type":"status_posted","payload":{"repo":"acme/api","sha":%q,"state":%q,"context":"build"}}`,
-		str(obj(f.entryOf(number)["headCommit"])["oid"]), state))
+	f.append(eventlog.By("bob", prdomain.StatusPosted{Repo: "acme/api", SHA: str(obj(f.entryOf(number)["headCommit"])["oid"]), State: prdomain.StatusState(state), Context: "build"}))
 }
 
 // enqueued asks as login for acme/api#n to be queued, which it is.
@@ -298,8 +295,8 @@ func TestMergeQueueRefusalsGraphQL(t *testing.T) { //nolint:funlen // one refusa
 	named(ritaTok, dequeue(8), dequeueOp, "Q15")
 
 	// An App without contents:write; and with it, the queue is its bot's to use.
-	apps := installed("looker", `{"contents":"read","pull_requests":"write","metadata":"read"}`) + "\n" + installed("lander", `{"contents":"write","pull_requests":"read","metadata":"read"}`)
-	f.append(strings.ReplaceAll(apps, `"actor":"owen"`, `"actor":"alice"`))
+	f.append(installedBy("alice", "looker", map[string]string{"contents": "read", "metadata": "read", "pull_requests": "write"})...)
+	f.append(installedBy("alice", "lander", map[string]string{"contents": "write", "metadata": "read", "pull_requests": "read"})...)
 	for field, query := range map[string]string{enqueueOp: enqueue(2, ""), dequeueOp: dequeue(1)} {
 		var r reply
 		twintest.WantNothingAppended(t, f.tw, func() { r = f.ask("token:looker-token", query) })
@@ -363,7 +360,7 @@ func TestMergeQueueTimelineGraphQL(t *testing.T) { //nolint:funlen // one queue,
 
 	// Merged by a bypass, then with the queue gone.
 	f.enqueued(bobTok, 3)
-	f.append(`{"actor":"alice","type":"pr_merged","payload":{"repo":"acme/api","number":3,"method":"merge"}}`)
+	f.append(eventlog.By("alice", prdomain.PRMerged{Repo: "acme/api", Number: 3, Method: gitmodel.MergeCommit}))
 	if r := items(3, "id", "reason"); len(r.Errors) != 1 || r.Errors[0]["type"] != typeNotImplemented || !strings.Contains(r.Raw, "Q12") {
 		t.Errorf("merged by a bypass: %s", r.Raw)
 	}
@@ -383,7 +380,7 @@ func TestMergeQueueTimelineGraphQL(t *testing.T) { //nolint:funlen // one queue,
 func TestMergeQueueByAnAppGraphQL(t *testing.T) {
 	t.Parallel()
 	f := lineWorld(t)
-	f.append(strings.ReplaceAll(installed("lander", `{"contents":"write","pull_requests":"read","metadata":"read"}`), `"actor":"owen"`, `"actor":"alice"`))
+	f.append(installedBy("alice", "lander", map[string]string{"contents": "write", "metadata": "read", "pull_requests": "read"})...)
 	f.enqueued("token:lander-token", 1)
 	f.ask("token:lander-token", fmt.Sprintf(dequeueMut, mergeNodeID(f, 1)))
 	r := f.ask(ritaTok, fmt.Sprintf(queueTimeline, 1, "actor { login }", ""))
@@ -459,7 +456,7 @@ func TestAutoMergeIntoAQueueGraphQL(t *testing.T) {
 	}
 	f.ask(bobTok, enable(1, "")).wantError(t, typeUnprocessable, `["`+field+`"]`, "Auto merge is not allowed for this repository")
 	can(1, false)
-	f.append(`{"actor":"alice","type":"repo_settings_changed","payload":{"repo":"acme/api","allow_auto_merge":true,"allow_merge_commit":false}}`)
+	f.append(eventlog.By("alice", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true), AllowMergeCommit: new(false)}))
 
 	// Ready: straight into the queue.
 	can(1, true)
@@ -486,7 +483,7 @@ func TestAutoMergeIntoAQueueGraphQL(t *testing.T) {
 	f.ask(bobTok, fmt.Sprintf(enqueueMut, mergeNodeID(f, 4), "")).wantError(t, typeUnprocessable, `["enqueuePullRequest"]`, `Pull request Required status check "build" is expected.`)
 	head := str(lookup(f.ask(ritaTok, fmt.Sprintf(headOid, 4)).Data, "repository", "pullRequest", "headRefOid"))
 	twintest.WantAppended(t, f.tw, func() {
-		f.append(`{"actor":"bob","type":"status_posted","payload":{"repo":"acme/api","sha":"` + head + `","state":"success","context":"build"}}`)
+		f.append(eventlog.By("bob", prdomain.StatusPosted{Repo: "acme/api", SHA: head, State: prdomain.StatusSuccess, Context: "build"}))
 	}, twintest.Want{Actor: "bob", Payload: prdomain.StatusPosted{Repo: "acme/api", SHA: head, State: prdomain.StatusSuccess, Context: "build"}},
 		twintest.Want{Actor: "alice", Payload: prdomain.PREnqueued{Repo: "acme/api", Number: 4, Auto: true}})
 	f.ask(ritaTok, `{ repository(owner: "acme", name: "api") { pullRequest(number: 4) { autoMergeRequest { mergeMethod } isInMergeQueue mergeQueueEntry { enqueuer { login } }

@@ -18,7 +18,7 @@ import (
 //
 //	story.Daily(1200).Weekends(0.3).Growing(1.5).Noise(7).Spike("2025-06-03", 8).Flood("2025-09-01", 3, 40000)
 //
-// The numbers it makes are what the seed has: nothing is drawn as one is loaded.
+// The numbers it makes are what the write has: nothing is drawn as it is done.
 type Shape struct {
 	daily, weekend, grows float64
 	noise                 *uint64
@@ -48,7 +48,7 @@ func (s Shape) Growing(times float64) Shape {
 	return s
 }
 
-// Noise moves each day by up to a tenth, either way, as a seed has it.
+// Noise moves each day by up to a tenth, either way, drawn from a seed.
 func (s Shape) Noise(seed uint64) Shape {
 	s.noise = &seed
 	return s

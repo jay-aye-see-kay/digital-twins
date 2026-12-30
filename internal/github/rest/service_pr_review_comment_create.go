@@ -18,7 +18,7 @@ import (
 // docs/rest-pull-requests.md#writes): POST
 // /repos/{owner}/{repo}/pulls/{pull_number}/comments as a command handler
 // (write.go) on the domain's review_submitted with one comment and no body,
-// the event a seed tells: GitHub makes a comment on its own a one-comment
+// the event a story tells: GitHub makes a comment on its own a one-comment
 // COMMENTED review (captured: each 201 names a pull_request_review_id of
 // its own). Who may, and where a comment may go, are the domain's rules
 // (prdomain.ReviewSubmitted): anyone who can see the repository (write on

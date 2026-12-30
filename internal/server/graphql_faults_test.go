@@ -6,17 +6,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
 // newPages is a twin of acme/pages, whose 101 pull requests are "Page edge 1" on.
 func newPages(t *testing.T) *fixture {
 	t.Helper()
-	seed, err := world.StoryJSONL("page-edge-pulls")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return serveEvents(t, seed, start())
+	img := twintest.Stories(t, "page-edge-pulls")
+	return serveEvents(t, img, start())
 }
 
 // queryTimeoutBody is GraphQL's timeout, in the nth request's answer.

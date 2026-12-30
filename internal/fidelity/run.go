@@ -127,9 +127,9 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 			}
 			tokens = lab.PackagesPersonas()
 		}
-		seed, _ := plan.Without(s.Name, claimed(sent(rec, effects, matcher)))
+		writes, _ := plan.Without(s.Name, claimed(sent(rec, effects, matcher)))
 		world := World{
-			Seed: seed, Tokens: tokens, JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap,
+			Writes: writes, Tokens: tokens, JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap,
 			Implements: func(op string) bool { _, ok := effects[op]; return ok },
 			Refused:    RefusedWrites[s.Name],
 		}

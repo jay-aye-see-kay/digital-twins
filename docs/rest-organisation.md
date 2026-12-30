@@ -234,7 +234,7 @@ Believed until [`org-writes.sh`](../scripts/capture/org-writes.sh)'s topics bloc
 
 ### Collaborators and invitations
 
-In [`service_collab_write.go`](../internal/github/rest/service_collab_write.go), the same shape. Who may is the domain's rule (an admin of the repository; the invitee for their own invitation; a collaborator removing themselves), so a seed is refused the same way.
+In [`service_collab_write.go`](../internal/github/rest/service_collab_write.go), the same shape. Who may is the domain's rule (an admin of the repository; the invitee for their own invitation; a collaborator removing themselves), so a story is refused the same way.
 
 | Operation | Event | Answers |
 | --- | --- | --- |

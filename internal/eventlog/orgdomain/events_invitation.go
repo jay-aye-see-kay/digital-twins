@@ -38,7 +38,7 @@ const InvitationLifetime = 7 * 24 * time.Hour
 // the invitee accepts (captured: org-reads, admin's PUT collaborators for
 // ghtwin-charlie is a 201 with the invitation). An active member is added
 // directly, with no invitation, so for one this is refused: tell it as
-// collaborator_added. collaborator_added also seeds an outside collaborator
+// collaborator_added. collaborator_added also makes an outside collaborator
 // without the invitation, as a shortcut. The invitation's ID is this event's
 // sequence, its time the event's, its inviter the event's actor.
 type CollaboratorInvited struct {

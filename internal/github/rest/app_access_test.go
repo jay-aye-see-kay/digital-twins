@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -48,16 +49,20 @@ func (f *fixture) openToApps(ops ...string) {
 }
 
 // filer is an App with issues:write and no pull_requests, on acme/shop.
-const filer = `{"actor":"owen","type":"app_registered","payload":{"slug":"filer","name":"Filer","owner":"acme","url":"https://acme.test/filer","permissions":{"issues":"write","metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":"filer","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"issues":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"filer-token","login":"filer[bot]"}}`
+func filer() []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.By("owen", orgdomain.AppRegistered{Slug: "filer", Name: "Filer", Owner: "acme", URL: "https://acme.test/filer", Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "filer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "filer-token", Login: "filer[bot]"}),
+	}
+}
 
 // TestAppConversationAccess: which tokens may comment on and review which
 // pull requests (docs/app-writers.md#grants and #refusals; believed). An accepted write is
 // judged by its event and its answer, which a later read by a person repeats.
 func TestAppConversationAccess(t *testing.T) {
 	f, apps := newAppWriters(t)
-	f.append(filer)
+	f.append(filer()...)
 	full := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
 	critic := apps.Token(world.Critic, world.Org, apptest.Ask{}).Token
 	watcher := apps.Token(world.Watcher, world.Org, apptest.Ask{}).Token
@@ -261,8 +266,8 @@ func TestAppConversationReach(t *testing.T) {
 func TestAppConversationUnsupported(t *testing.T) {
 	f, apps := newAppWriters(t)
 	f.openToApps(closedConversationOps()...)
-	comment := f.appended(`{"actor":"mender[bot]","type":"issue_comment_posted","payload":{"repo":"acme/shop","number":1,"body":"x"}}`)
-	review := f.appended(`{"actor":"mender[bot]","type":"review_submitted","payload":{"repo":"acme/shop","number":1,"state":"changes_requested","body":"x","comments":[{"path":"price.go","line":5,"body":"x"}]}}`)
+	comment := f.appended(eventlog.By("mender[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "x"}))
+	review := f.appended(eventlog.By("mender[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.ChangesRequested, Body: "x", Comments: []prdomain.InlineComment{{Path: "price.go", Line: 5, Body: "x"}}}))
 	daves := num(t, f.get(world.Owner, "/repos/acme/shop/issues/1/comments").list(t)[0], "id")
 	danas := num(t, f.get(world.Owner, "/repos/acme/shop/pulls/1/comments").list(t)[0], "id")
 	tokens := map[string]string{}
@@ -297,7 +302,7 @@ func TestAppConversationUnsupported(t *testing.T) {
 			}
 		}
 	}
-	f.append(`{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`)
+	f.append(eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
 	for name, token := range tokens {
 		for _, op := range conversationOps() {
 			t.Run(name+" locked "+op.id, func(t *testing.T) {
@@ -339,11 +344,11 @@ func TestAppConversationRevoked(t *testing.T) {
 	for _, token := range []string{gate, critic} {
 		wantStatus(t, review(token, world.RepoShop), http.StatusOK, "")
 	}
-	changed := func(app, repos, pulls string) {
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"app_installation_changed","payload":{"app":%q,"org":"acme","repository_selection":"selected","repositories":[%s],"permissions":{"metadata":"read","contents":"read","pull_requests":%q}}}`, app, repos, pulls))
+	changed := func(app, pulls string) {
+		f.append(eventlog.By("owen", orgdomain.AppInstallationChanged{App: app, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"metadata": "read", "contents": "read", "pull_requests": pulls}}))
 	}
-	changed(world.Gate, `"shop"`, "read")
-	changed(world.Mender, `"shop"`, "write") // no longer on acme/api, which its token names
+	changed(world.Gate, "read")
+	changed(world.Mender, "write") // no longer on acme/api, which its token names
 	wantStatus(t, f.send(http.MethodDelete, "token:"+critic, "/installation/token", ""), http.StatusNoContent, "")
 
 	for _, c := range []struct {
@@ -360,17 +365,17 @@ func TestAppConversationRevoked(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) { wantStatus(t, r, c.status, c.message) })
 	}
 
-	if strings.Contains(eventLines(f.tw.Written(), "review_submitted"), gate) {
+	if strings.Contains(eventLines(f.tw, prdomain.TypeReviewSubmitted), gate) {
 		t.Error("a review's event holds its token")
 	}
 }
 
-// eventLines are the saved events of a type.
-func eventLines(saved, typ string) string {
+// eventLines are what the twin wrote of a type since it was made.
+func eventLines(tw *twintest.Twin, typ eventlog.Type) string {
 	var out strings.Builder
-	for line := range strings.Lines(saved) {
-		if strings.Contains(line, `"type":"`+typ+`"`) {
-			out.WriteString(line)
+	for _, ev := range tw.EventsAfter(0) {
+		if ev.Type() == typ {
+			_, _ = fmt.Fprintf(&out, "%+v\n", ev)
 		}
 	}
 	return out.String()

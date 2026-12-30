@@ -43,11 +43,8 @@ func mergeWorld(t *testing.T) *fixture {
 	api.OpenPR("bob", "Sketch").Head("draft").AsDraft()
 	api.OpenPR("bob", "Other").Head("other")
 	pr1.By("alice").Approve("")
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Of(t, w)
+	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 }
 
 const (

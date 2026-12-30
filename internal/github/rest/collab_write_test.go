@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -204,7 +205,7 @@ func TestRemoveCollaborator(t *testing.T) {
 // removing a collaborator cancels the invitations they sent (believed).
 func TestRemovingAnInviterCancelsTheirInvitations(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"collaborator_added","payload":{"repo":"acme/billing","user":"bob","permission":"admin"}}`)
+	f.append(eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/billing", User: "bob", Permission: orgdomain.CreatorGrant}))
 	r := f.send(http.MethodPut, "bob", "/repos/acme/billing/collaborators/erin", `{"permission":"pull"}`)
 	wantStatus(t, r, http.StatusCreated, "")
 	if got := f.get(world.Owner, "/repos/acme/billing/invitations").list(t); len(got) != 1 {
@@ -334,7 +335,7 @@ func TestInvitationExpiry(t *testing.T) {
 func TestMemberBelowBasePermission(t *testing.T) {
 	f := newBase(t)
 	const path = "/repos/acme/ops/collaborators/"
-	f.append(`{"actor":"owen","type":"org_setting_changed","payload":{"org":"acme","default_repository_permission":"write"}}`)
+	f.append(eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.Write)}))
 	for user, body := range map[string]string{
 		world.Dana: `{"permission":"pull"}`,   // no grant of her own yet
 		world.Bob:  `{"permission":"triage"}`, // a collaborator
@@ -398,9 +399,9 @@ func TestRemovedCollaboratorIsUnassigned(t *testing.T) {
 // of a private repository, which isn't modelled; a public one's stays.
 func TestRemoveCollaboratorWithFork(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"org_setting_changed","payload":{"org":"acme","members_can_fork_private_repositories":true}}`)
-	f.append(`{"actor":"bob","type":"repo_forked","payload":{"source":"acme/ops","owner":"bob","name":"ops"}}`)
-	f.append(`{"actor":"alice","type":"repo_forked","payload":{"source":"acme/api","owner":"alice","name":"api"}}`)
+	f.append(eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", MembersCanForkPrivateRepos: new(true)}))
+	f.append(eventlog.By("bob", orgdomain.RepoForked{Source: "acme/ops", Owner: "bob", Name: "ops"}))
+	f.append(eventlog.By("alice", orgdomain.RepoForked{Source: "acme/api", Owner: "alice", Name: "api"}))
 	var r reply
 	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/repos/acme/ops/collaborators/bob", "") })
 	wantStatus(t, r, http.StatusNotImplemented, "")

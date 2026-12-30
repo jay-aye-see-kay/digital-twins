@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -72,7 +73,7 @@ func TestIssueTypesGraphQL(t *testing.T) {
 func TestIssueTypesScopes(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"alice","type":"token_issued","payload":{"token":"alice-repo","login":"alice","scopes":["repo"]}}`)
+	f.append(eventlog.By("alice", orgdomain.TokenIssued{Token: "alice-repo", Login: "alice", Scopes: []string{"repo"}}))
 	const q = `{ organization(login: "acme") { issueTypes(first: 1) { totalCount } } }`
 	r := f.ask("token:alice-repo", q)
 	r.wantData(t, `null`)

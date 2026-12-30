@@ -11,9 +11,9 @@
 //	fidelity trees SCENARIO DIR
 //	                  write a diff capture's two trees (diffs, diff-lines) to
 //	                  DIR/base and DIR/head (scripts/capture/diffs.sh)
-//	fidelity lab-seed FILE [packages]
-//	                  write the lab world's seed, the JSONL the replay starts
-//	                  from, for a twin to serve (scripts/gh-differential.sh);
+//	fidelity lab-snapshot GITHUB_TWIN FILE [packages]
+//	                  write the lab's world as a snapshot, for that very
+//	                  executable to start from (scripts/gh-differential.sh);
 //	                  "packages" adds those that the registries are replayed with
 //	fidelity coverage [CAPTURE_DIR...]
 //	                  list milestone 1's REST operations without a recorded
@@ -38,13 +38,18 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
 var (
-	errUsage  = errors.New("usage: fidelity record | report | diff SCENARIO|all [STEP] | trees SCENARIO DIR | lab-seed FILE [packages] | coverage [CAPTURE_DIR...] | graphql-coverage | unsupported | declarations")
+	errUsage  = errors.New("usage: fidelity record | report | diff SCENARIO|all [STEP] | trees SCENARIO DIR | lab-snapshot GITHUB_TWIN FILE [packages] | coverage [CAPTURE_DIR...] | graphql-coverage | unsupported | declarations")
 	errFailed = errors.New("unexplained divergences or stale declarations")
 	errGaps   = errors.New("operations neither recorded nor planned in a version")
 )
@@ -66,17 +71,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	if args[0] == "trees" && len(args) == 3 {
 		return writeTrees(args[1], args[2]) //nolint:gosec // G602: len(args) == 3 above
 	}
-	if args[0] == "lab-seed" && (len(args) == 2 || len(args) == 3 && args[2] == "packages") {
-		seedOf := lab.NewPlan
-		if len(args) == 3 {
-			seedOf = lab.NewPackagesPlan
-		}
-		plan, err := seedOf()
-		if err != nil {
-			return err
-		}
-		seed := plan.Seed()
-		return os.WriteFile(args[1], seed, 0o600) //nolint:gosec,wrapcheck // G703: the path is the operator's own argument; the error names it
+	if args[0] == "lab-snapshot" && (len(args) == 3 || len(args) == 4 && args[3] == "packages") {
+		return labSnapshot(args[1], args[2], len(args) == 4) //nolint:gosec,contextcheck // G602: there are three or four; building a twin takes no context
 	}
 	if args[0] == "coverage" {
 		return coverage(args[1:], out)
@@ -110,6 +106,34 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return nil
 	}
 	return errUsage
+}
+
+func labSnapshot(executable, file string, packages bool) error {
+	planOf := lab.NewPlan
+	if packages {
+		planOf = lab.NewPackagesPlan
+	}
+	plan, err := planOf()
+	if err != nil {
+		return err
+	}
+	build, err := command.Build(executable)
+	if err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	clk, err := clock.NewManual(plan.Writes()[0].At)
+	if err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Feed: rest.NewFeedItems()})
+	if err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	defer tw.Close() //nolint:errcheck // the process ends
+	if _, _, err := tw.Do(plan.Writes()...); err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	return tw.Save(file, build) //nolint:wrapcheck // as above
 }
 
 // coverage prints a milestone's unrecorded operations and what the captures

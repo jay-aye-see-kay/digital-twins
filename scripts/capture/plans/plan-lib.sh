@@ -116,19 +116,12 @@ step() { # <label> <questions> <cause>
   echo "-- $1 [$2] $3" >&2
 }
 
-# by_hand <questions> <what a person does> [actor, type, payload]: waits for
-# them. A dry run leaves it out, unless it is told the event that a twin is
-# given instead.
+# by_hand <questions> <what a person does>: waits for them. A dry run leaves it
+# out.
 by_hand() {
   note "by hand (${1:-no question}): $2"
   echo "-- by hand [$1] $2" >&2
-  if [ -n "${CAPTURE_TWIN:-}" ]; then
-    [ $# = 5 ] || return 1
-    j --arg a "$3" --arg t "$4" --argjson p "$5" '{actor: $a, type: $t, payload: $p}' |
-      curl -sS --fail-with-body -o "$CAPTURE_TMP/by_hand" --data-binary @- "$CAPTURE_TWIN/__control/events" && return 0
-    cat "$CAPTURE_TMP/by_hand" >&2
-    exit 1
-  fi
+  [ -z "${CAPTURE_TWIN:-}" ] || return 1
   local reply
   read -r -p "   done? (y, or n to leave it out) " reply </dev/tty
   [ "$reply" = y ]

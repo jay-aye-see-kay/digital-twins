@@ -1,7 +1,6 @@
 package builddomain_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -28,31 +27,36 @@ func jobRef(job int) builddomain.JobRef {
 
 // line is a write of a story's.
 type line struct {
-	At      time.Time `json:"at"`
-	Actor   string    `json:"actor"`
-	Type    string    `json:"type"`
+	At      time.Time
+	Actor   string
+	Type    string
 	Payload struct {
 		Job  int  `json:"job"`
 		Auto bool `json:"auto"`
-	} `json:"payload"`
+	}
 }
 
 // lines are a story's writes after the first of a type, with those that the twin makes of it
 // by itself.
 func lines(t *testing.T, w *story.World, after eventlog.Type) []line {
 	t.Helper()
-	seed, err := w.JSONL()
-	if err != nil {
+	told := w.Events()
+	if err := w.Err(); err != nil {
 		t.Fatal(err)
 	}
-	clk, err := clock.NewManual(w.Events()[0].At)
+	clk, err := clock.NewManual(told[0].At)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var writes controltest.Writes
-	tw, err := buildkite.New(buildkite.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Around: writes.Around})
+	tw, err := buildkite.New(buildkite.Config{Clock: clk, Rand: rng.New(1), Around: writes.Around})
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, ev := range told {
+		if _, _, err := tw.Do(ev.Draft()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	_ = tw.Close()
 	var (
@@ -60,12 +64,12 @@ func lines(t *testing.T, w *story.World, after eventlog.Type) []line {
 		begun bool
 	)
 	for _, ev := range writes.Between(0, math.MaxInt64) {
-		text, err := json.Marshal(ev)
+		text, err := json.Marshal(ev.Payload)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var l line
-		if err := json.Unmarshal(text, &l); err != nil {
+		l := line{At: ev.At, Actor: ev.Actor, Type: string(ev.Type())}
+		if err := json.Unmarshal(text, &l.Payload); err != nil {
 			t.Fatal(err)
 		}
 		if begun {

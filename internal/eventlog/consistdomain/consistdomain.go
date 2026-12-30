@@ -19,7 +19,7 @@ import (
 const TypeConsistencySet eventlog.Type = "consistency_set"
 
 // MaxDelay is the longest delay a setting takes, in seconds: an hour, far
-// beyond anything observed (about 10 s), so a typo in a seed fails loudly
+// beyond anything observed (about 10 s), so a typo in a story fails loudly
 // rather than hiding a pull request's updates for a day.
 const MaxDelay = 3600
 

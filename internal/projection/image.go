@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"os"
 	"sync"
 
 	"modernc.org/sqlite"
@@ -168,13 +169,18 @@ func FromImage(img *Image, modules ...Module) (*Projection, error) {
 
 // restore opens a database that has what the image has.
 func (p *Projection) restore(ctx context.Context, img *Image) (*sql.DB, error) {
+	if p.file != "" && img.file == "" { // SQLite takes bytes into memory alone
+		written := Saved(p.file+".from", "")
+		defer os.Remove(written.file) //nolint:errcheck // its directory goes too
+		if err := os.WriteFile(written.file, img.db, 0o600); err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrImage, err)
+		}
+		img = written
+	}
 	db := p.connect()
 	err := raw(ctx, db, func(s serializer) error {
 		if img.file != "" {
 			return copyIn(s, img.file)
-		}
-		if p.file != "" {
-			return fmt.Errorf("%w: SQLite takes bytes into memory alone, so save them first", ErrImage)
 		}
 		if err := s.Deserialize(img.db); err != nil {
 			return fmt.Errorf("%w: deserialise: %w", ErrImage, err)

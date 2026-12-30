@@ -12,9 +12,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -33,17 +36,9 @@ func newPushHooks(t *testing.T, hookURL string) *pushHooks {
 	h := &pushHooks{pullHooks: newPullHooks(t, hookURL, WithGitDir(t.TempDir())), dir: t.TempDir()}
 	permissions := world.ReviewerPermissions()
 	permissions["statuses"] = "write"
-	granted, err := json.Marshal(permissions)
-	if err != nil {
-		t.Fatal(err)
-	}
-	events, err := json.Marshal(orgdomain.SubscribableEvents(permissions))
-	if err != nil {
-		t.Fatal(err)
-	}
-	tell(t, h.f, ownerEvent("app_permissions_changed", fmt.Sprintf(`{"app":"reviewer","permissions":%s}`, granted)))
-	tell(t, h.f, ownerEvent("app_installation_changed", fmt.Sprintf(`{"app":"reviewer","org":"acme","repository_selection":%q,"permissions":%s}`, "all", granted)))
-	tell(t, h.f, ownerEvent("app_webhook_changed", fmt.Sprintf(`{"app":"reviewer","events":%s}`, events)))
+	h.f.tell(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: permissions}))
+	h.f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: "all", Permissions: permissions}))
+	h.f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: orgdomain.SubscribableEvents(permissions)}))
 	h.token = issuerOn(t, h.f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 	h.git("clone", "--quiet", h.remote(world.Token(world.Alice)), ".")
 	return h
@@ -502,19 +497,18 @@ func (h *pushHooks) checkPushMembers(all []deliveryJSON) {
 }
 
 // TestPushWebhooksAtTheEdges: a push of every shape the documents settle in part,
-// or not at all, over /__control/events, GraphQL and git. What isn't settled is owed
+// or not at all, told the twin, and over GraphQL and git. What isn't settled is owed
 // by name; a push over GitHub's caps owes nothing. Offline and believed, not a
 // recording: https://docs.github.com/en/webhooks/webhook-events-and-payloads#push
 func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 	t.Parallel()
 	h := newPushHooks(t, world.ReviewerHookURL)
-	event := func(typ, payload string) func() {
+	event := func(p eventlog.Payload) func() {
 		return func() {
 			h.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"5s"}`) // a new repository is set up by then
-			tell(t, h.f, fmt.Sprintf(`{"actor":"owen","type":%q,"payload":{%s}}`, typ, payload))
+			h.f.tell(eventlog.By("owen", p))
 		}
 	}
-	const files = `"commits":[{"message":"One","files":[{"path":"a.txt","content":"a"}]},{"message":"Two","files":[{"path":"b.txt","content":"b"}]}]`
 	orphan := func(branch string, commits int) func() {
 		return func() {
 			h.git("checkout", "--quiet", "--orphan", branch)
@@ -538,19 +532,19 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 		// its commits', as distincts has them.
 		compare, distinct string
 	}{
-		{"a repository without a commit", event("repo_created", `"owner":"acme","name":"bare","visibility":"private"`), []string{newRepo, labels, repo}, "", ""},
-		{"its first push", event("commits_pushed", `"repo":"acme/bare","branch":"main",`+files), []string{"push refs/heads/main created", suite, "create branch main"}, "<nil>", "++"},
-		{"a repository with one", event("repo_created", `"owner":"acme","name":"ready","visibility":"private","auto_init":true`), []string{newRepo, "push W55", labels, repo, firsts}, "", ""},
+		{"a repository without a commit", event(orgdomain.RepoCreated{Owner: "acme", Name: "bare", Visibility: orgdomain.Private}), []string{newRepo, labels, repo}, "", ""},
+		{"its first push", event(prdomain.CommitsPushed{Repo: "acme/bare", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "One", Files: []prdomain.File{{Path: "a.txt", Content: "a"}}}, {Message: "Two", Files: []prdomain.File{{Path: "b.txt", Content: "b"}}}}}), []string{"push refs/heads/main created", suite, "create branch main"}, "<nil>", "++"},
+		{"a repository with one", event(orgdomain.RepoCreated{Owner: "acme", Name: "ready", Visibility: orgdomain.Private, AutoInit: true}), []string{newRepo, "push W55", labels, repo, firsts}, "", ""},
 		{"a template", func() {
-			event("repo_settings_changed", `"repo":"acme/bare","is_template":true`)()
+			event(orgdomain.RepoSettingsChanged{Repo: "acme/bare", IsTemplate: new(true)})()
 		}, nil, "", ""},
-		{"a repository made from it", event("repo_generated", `"template":"acme/bare","owner":"acme","name":"made","visibility":"private"`),
+		{"a repository made from it", event(orgdomain.RepoGenerated{Template: "acme/bare", Owner: "acme", Name: "made", Visibility: orgdomain.Private}),
 			[]string{newRepo, "push refs/heads/main created", labels, repo, firsts}, "/commit/", "+"},
-		{"another branch in it", event("commits_pushed", `"repo":"acme/bare","branch":"next","from":"main","commits":[{"message":"Next","files":[{"path":"n.txt","content":"n"}]}]`),
+		{"another branch in it", event(prdomain.CommitsPushed{Repo: "acme/bare", Branch: "next", From: "main", Commits: []prdomain.PushedCommit{{Message: "Next", Files: []prdomain.File{{Path: "n.txt", Content: "n"}}}}}),
 			[]string{"push refs/heads/next created", suite, "create branch next"}, "/compare/next", "+"},
-		{"every branch from it", event("repo_generated", `"template":"acme/bare","owner":"acme","name":"whole","visibility":"private","include_all_branches":true`),
+		{"every branch from it", event(orgdomain.RepoGenerated{Template: "acme/bare", Owner: "acme", Name: "whole", Visibility: orgdomain.Private, IncludeAllBranches: true}),
 			[]string{newRepo, "push refs/heads/main created", "push W55", labels, repo, firsts}, "/commit/", "+"},
-		{"a branch renamed", event("branch_renamed", `"repo":"acme/bare","branch":"next","new_name":"later"`), []string{"push W54", "create W110", "delete W110"}, "", ""},
+		{"a branch renamed", event(prdomain.BranchRenamed{Repo: "acme/bare", Branch: "next", NewName: "later"}), []string{"push W54", "create W110", "delete W110"}, "", ""},
 		{"a branch from another branch", func() {
 			h.branch("stacked", "skip-voided")
 		}, []string{"push W51", "create branch stacked"}, "", ""},
@@ -589,9 +583,9 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 			main := h.tip("main")
 			h.mutate(fmt.Sprintf(`updateRefs(input: {repositoryId: %q, refUpdates: [%s, %s, %s, %s]})`, h.as(ledgerAPI)["node_id"], tag("h", main), tag("i", main), tag("j", main), tag("k", main)))
 		}, []string{"push W58", four, "push W58", four, "push W58", four, "push W58", four}, "", ""},
-		{"among 5000 branches", event("ref_created", fmt.Sprintf(`"repo":"acme/ledger","ref":"refs/heads/most","sha":%q,"together":{"branches":5000}`, h.tip("main"))),
+		{"among 5000 branches", event(prdomain.RefCreated{Repo: "acme/ledger", Ref: "refs/heads/most", SHA: h.tip("main"), Together: &prdomain.RefsTogether{Branches: 5000}}),
 			[]string{"push refs/heads/most created", "create branch most"}, "/compare/most", ""},
-		{"among 5001", event("ref_created", fmt.Sprintf(`"repo":"acme/ledger","ref":"refs/heads/more","sha":%q,"together":{"branches":5001}`, h.tip("main"))), []string{four}, "", ""},
+		{"among 5001", event(prdomain.RefCreated{Repo: "acme/ledger", Ref: "refs/heads/more", SHA: h.tip("main"), Together: &prdomain.RefsTogether{Branches: 5001}}), []string{four}, "", ""},
 	}
 	watched := map[string]bool{}
 	for _, step := range steps {
@@ -622,9 +616,7 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 			t.Errorf("%s: compare %q, distinct %q, want %q, %q", step.name, compare, distinct, step.compare, step.distinct)
 		}
 	}
-	if r := h.f.do(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":"owen","type":"ref_created","payload":{"repo":"acme/ledger","ref":"refs/tags/z","sha":%q,"together":{"branches":2}}}`, h.tip("main"))); r.status != http.StatusUnprocessableEntity {
-		t.Errorf("a tag that isn't among the refs written with it: %d %s", r.status, r.body)
-	}
+	h.f.refuses(eventlog.By("owen", prdomain.RefCreated{Repo: "acme/ledger", Ref: "refs/tags/z", SHA: h.tip("main"), Together: &prdomain.RefsTogether{Branches: 2}}), "isn't among")
 }
 
 // TestStatusWebhookBranches: a status names ten of the branches that have its
@@ -662,8 +654,8 @@ func TestPushWebhookAudience(t *testing.T) {
 	h := newPullHooks(t, world.ReviewerHookURL)
 	app := func(slug, events, repo, may, granted string) {
 		t.Helper()
-		tell(t, h.f, ownerEvent("app_registered", fmt.Sprintf(`{"slug":%q,"name":%q,"owner":"acme","url":"https://acme.test/%s","permissions":%s,"webhook":{"url":"http://127.0.0.1:9/%s","content_type":"json"},"events":%s}`, slug, slug, slug, may, slug, events)))
-		tell(t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme","repository_selection":"selected","repositories":[%q],"permissions":%s}`, slug, repo, granted)))
+		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: twintest.JSON[map[string]string](t, may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](t, events)}))
+		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{repo}, Permissions: twintest.JSON[map[string]string](t, granted)}))
 	}
 	const contents, statuses, both = `{"metadata":"read","contents":"read"}`, `{"metadata":"read","statuses":"read"}`, `{"metadata":"read","contents":"read","statuses":"read"}`
 	app("pushes", `["push"]`, "ledger", contents, contents)

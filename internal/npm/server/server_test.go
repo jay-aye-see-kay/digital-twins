@@ -1,7 +1,6 @@
 package server_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -70,18 +69,24 @@ type fixture struct {
 	writes         *controltest.Writes
 }
 
+// serve is a twin that goes on from where a story ends.
 func serve(tb testing.TB, w *story.World, clk *clock.Clock) *fixture {
 	tb.Helper()
-	seed, err := w.JSONL()
+	img, err := w.Image()
 	if err != nil {
 		tb.Fatal(err)
 	}
-	return load(tb, seed, clk)
+	return serveTwin(tb, twin.Config{Clock: clk, From: img})
 }
 
-func load(tb testing.TB, seed []byte, clk *clock.Clock) *fixture {
-	tb.Helper()
-	return serveTwin(tb, twin.Config{Clock: clk, Seed: bytes.NewReader(seed)})
+// tell does what has no request.
+func (f *fixture) tell(drafts ...eventlog.Draft) {
+	f.t.Helper()
+	for _, d := range drafts {
+		if _, _, err := f.twin.Do(d); err != nil {
+			f.t.Fatal(err)
+		}
+	}
 }
 
 // again is a twin of the same world as it is, that has kept nothing of it in memory.
@@ -97,7 +102,7 @@ func (f *fixture) again() *fixture {
 func serveTwin(tb testing.TB, cfg twin.Config) *fixture {
 	tb.Helper()
 	writes := &controltest.Writes{}
-	if cfg.Around = writes.Around; cfg.From == nil {
+	if cfg.Around = writes.Around; cfg.Clock != nil { // or both are the snapshot's
 		cfg.Rand = rng.New(1)
 	}
 	tw, err := twin.New(cfg)

@@ -1,132 +1,94 @@
 # A world of your own
 
-> How to give a twin the people, repositories, pipelines or packages that your test needs: write a file of events by hand, or make them over the API. A small world to copy for each twin, how time goes, and what a mistake looks like.
+> How to give a twin the people, repositories, pipelines or packages that your test needs: a script asks for them, and a snapshot brings them back before each test.
 
-**Being replaced** ([one state](one-state.md#setting-a-world-up)): seeds go, for scripts over the API and `/__control`, and [snapshots](one-state.md#snapshots) of what they made.
+Two kinds of request set a world up, from any language:
 
-A twin's world is a list of events, each something that somebody did. A file of them, one JSON object a line, is a **seed**, which `--seed-file` loads. It says who did what, and when. The rest, such as a package's tarball, is easier done over the API once the twin runs, as your consumer would.
+- **The service's own API**, for all that it can do: a repository, a pull request, a build, a publish.
+- **`/__control`**, for what people do on the service's pages, what the service does itself, and the harness's rules: users and their tokens, organisations, Apps, a push with no git, how jobs end. [GitHub's](server.md#setting-a-world-up), [Buildkite's](buildkite.md#setting-a-world-up) and [npm's](npm.md#setting-a-world-up) have the whole list.
 
-Each twin has a catalogue of its events, with what each may have and an example of many: [`github-twin`'s](events-github.md), [`buildkite-twin`'s](events-buildkite.md) and [`npm-twin`'s](events-npm.md).
+What the service itself would refuse, such as a merge that branch protection holds, is refused with the reason. A token is any word: `ada-token`. Use nothing real.
 
-The commands below run from the root of this repository, as written. With a [released binary](https://github.com/jay-aye-see-kay/digital-twins/releases), say `github-twin` for `go run ./cmd/github-twin`. In a container, [mount the file](../README.md#running-the-github-twin).
+**Set up once, start each test from there.** `GET /__control/snapshot` is the whole world as a file, and a `PUT` of it puts the twin back in milliseconds ([snapshots](server.md#snapshots)). [`examples/review-bot`](../examples/review-bot/bot.test.ts) does so: a review bot's tests in TypeScript, with nothing installed but Node.
 
-## A line of a seed
+Or start with [the example world](base-world.md): `--example-world`, in each twin.
 
-```json
-{
-  "at": "2026-01-05T09:00:00Z",
-  "actor": "ada",
-  "type": "org_created",
-  "payload": { "login": "initech" }
-}
-```
-
-- **`at`**: whole seconds, in UTC, and never before the line above. Several may share a second.
-- **`actor`**: who did it. On GitHub and npm it is a login, on Buildkite an email address. `twin` is you, the harness, for what nobody there does: the rules of runners, a plan, a limit.
-- **`type`** and **`payload`**: from the catalogue. What an event needs has to be there by then: the user before their organisation, the repository before its push.
-- **`seq`**, the line's number, is in the example worlds' files. Leave it out of one that you write. IDs are made from it, so a line put in the middle changes the IDs of what comes after.
-
-A token is an event too, and any word will do: `ada-token`. Use nothing real.
+The commands below run from the root of this repository, as written. With a [released binary](https://github.com/jay-aye-see-kay/digital-twins/releases), say `github-twin` for `go run ./cmd/github-twin`.
 
 ## For the GitHub twin
 
-An organisation with one repository, whose workflow runs its tests, a branch with a change, and a pull request:
+    go run ./cmd/github-twin
 
-    cat > world.jsonl <<'END'
-    {"at":"2026-01-05T09:00:00Z","actor":"ada","type":"user_created","payload":{"login":"ada"}}
-    {"at":"2026-01-05T09:00:00Z","actor":"ben","type":"user_created","payload":{"login":"ben"}}
-    {"at":"2026-01-05T09:00:00Z","actor":"ada","type":"token_issued","payload":{"token":"ada-token","login":"ada","scopes":["repo","admin:org"]}}
-    {"at":"2026-01-05T09:00:00Z","actor":"ada","type":"org_created","payload":{"login":"initech"}}
-    {"at":"2026-01-05T09:00:00Z","actor":"ada","type":"repo_created","payload":{"owner":"initech","name":"web","visibility":"public","auto_init":true}}
-    {"at":"2026-01-05T09:00:00Z","actor":"ada","type":"collaborator_added","payload":{"repo":"initech/web","user":"ben","permission":"write"}}
-    {"at":"2026-01-05T09:00:00Z","actor":"twin","type":"runner_scripted","payload":{"run_for":60,"outcome":{"conclusion":"success","log":"ok\n"}}}
-    {"at":"2026-01-05T09:05:00Z","actor":"ada","type":"commits_pushed","payload":{"repo":"initech/web","branch":"main","commits":[{"message":"Add CI","files":[{"path":".github/workflows/ci.yml","content":"name: CI\non: [push, pull_request]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make test\n"}]}]}}
-    {"at":"2026-01-06T10:00:00Z","actor":"ben","type":"commits_pushed","payload":{"repo":"initech/web","branch":"hello","from":"main","commits":[{"message":"Say hello","files":[{"path":"hello.txt","content":"Hello\n"}]}]}}
-    {"at":"2026-01-06T10:01:00Z","actor":"ben","type":"pr_opened","payload":{"repo":"initech/web","title":"Say hello","base":"main","head":"hello"}}
-    END
-    go run ./cmd/github-twin --seed-file world.jsonl
+An organisation with one repository, whose workflow runs its tests, a branch with a change, and a pull request. In another terminal:
 
-A repository's first push comes a few seconds after it was made, as GitHub sets it up first. In another terminal, look at the pull request, let its tests run, and approve and merge it:
+    put() { curl -sSf -X PUT "localhost:8080/__control/$1" -d "$2"; }
+    push() { curl -sSf localhost:8080/__control/repos/initech/web/push -d "$1"; }
+    api() { curl -sSf -H "Authorization: Bearer $1" "localhost:8080/$2" "${@:3}"; }
+    put users/ada '{"tokens":{"ada-token":{"scopes":["repo","admin:org"]}}}'
+    put users/ben '{"tokens":{"ben-token":{"scopes":["repo"]}}}'
+    put orgs/initech '{"owner":"ada"}'
+    api ada-token orgs/initech/repos -d '{"name":"web","auto_init":true}'
+    api ada-token repos/initech/web/collaborators/ben -X PUT -d '{"permission":"push"}'
+    api ben-token user/repository_invitations/$(api ben-token user/repository_invitations | jq '.[0].id') -X PATCH
+    push '{"as":"ada","branch":"main","commits":[{"message":"Add CI","files":{".github/workflows/ci.yml":"name: CI\non: pull_request\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make test\n"}}]}'
+    push '{"as":"ben","branch":"hello","from":"main","commits":[{"message":"Say hello","files":{"hello.txt":"Hello\n"}}]}'
+    curl -s localhost:8080/__control/runners -d '{"run_for":60,"outcome":{"conclusion":"success","log":"ok\n"}}'
+    api ben-token repos/initech/web/pulls -d '{"title":"Say hello","head":"hello","base":"main"}'
 
-    curl -s -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1
+Let its tests run, and approve and merge it:
+
     curl -s localhost:8080/__control/clock -d '{"advance":"2m"}'
-    curl -s -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/commits/hello/check-runs
-    curl -s -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1/reviews -d '{"event":"APPROVE"}'
-    curl -s -X PUT -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1/merge -d '{}'
-
-The pull request is merged:
-
-    curl -s -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1
-
-More: [the example world](base-world.md), its people and their tokens, [stories](base-world.md#boundary-stories) for pages, ties and merge conflicts, and [Apps](server.md#apps).
+    api ada-token repos/initech/web/commits/hello/check-runs
+    api ada-token repos/initech/web/pulls/1/reviews -d '{"event":"APPROVE"}'
+    api ada-token repos/initech/web/pulls/1/merge -X PUT -d '{}'
+    api ada-token repos/initech/web/pulls/1
 
 ## For the Buildkite twin
 
-A user, a token, a queue and a pipeline, with a rule that every job passes:
+    go run ./cmd/buildkite-twin
 
-    cat > pipelines.jsonl <<'END'
-    {"at":"2026-01-05T09:00:00Z","actor":"ada@initech.test","type":"user_created","payload":{"email":"ada@initech.test","name":"Ada"}}
-    {"at":"2026-01-05T09:00:00Z","actor":"ada@initech.test","type":"organization_created","payload":{"slug":"initech","name":"Initech"}}
-    {"at":"2026-01-05T09:00:00Z","actor":"ada@initech.test","type":"api_token_issued","payload":{"token":"ada-token","user":"ada@initech.test","organization":"initech","description":"A test's","scopes":["read_builds","write_builds","read_pipelines","read_build_logs"]}}
-    {"at":"2026-01-05T09:00:00Z","actor":"ada@initech.test","type":"cluster_created","payload":{"organization":"initech","name":"Default cluster"}}
-    {"at":"2026-01-05T09:00:00Z","actor":"ada@initech.test","type":"queue_created","payload":{"organization":"initech","cluster":"Default cluster","key":"default"}}
-    {"at":"2026-01-05T09:00:00Z","actor":"ada@initech.test","type":"cluster_updated","payload":{"organization":"initech","cluster":"Default cluster","default_queue":"default"}}
-    {"at":"2026-01-05T09:00:00Z","actor":"ada@initech.test","type":"pipeline_created","payload":{"organization":"initech","name":"Web","cluster":"Default cluster","repository":"git@github.com:initech/web.git","configuration":"steps:\n  - label: Tests\n    key: tests\n    command: make test\n  - wait\n  - label: Package\n    command: make package\n"}}
-    {"at":"2026-01-05T09:00:00Z","actor":"twin","type":"runner_scripted","payload":{"run_for":1,"outcome":{"exit_status":0,"log":"ok\n"}}}
-    END
-    go run ./cmd/buildkite-twin --seed-file pipelines.jsonl
+A user, a token, a queue and a pipeline, with a rule that every job passes. In another terminal:
+
+    put() { curl -sSf -X PUT "localhost:8081/__control/$1" -d "$2"; }
+    api() { curl -sSf -H 'Authorization: Bearer ada-token' "localhost:8081/v2/organizations/initech/$1" "${@:2}"; }
+    put users/ada@initech.test '{"name":"Ada"}'
+    put orgs/initech '{"owner":"ada@initech.test","name":"Initech","clusters":{"Default cluster":{"default_queue":"default"}}}'
+    put users/ada@initech.test '{"tokens":{"ada-token":{"organization":"initech","description":"A test","scopes":["read_clusters","read_pipelines","write_pipelines","read_builds","write_builds"]}}}'
+    api pipelines -d '{"name":"Web","cluster_id":'$(api clusters | jq '.[0].id')',"repository":"git@github.com:initech/web.git","configuration":"steps:\n  - {label: Tests, command: make test}\n  - wait\n  - {label: Package, command: make package}\n"}'
+    curl -s localhost:8081/__control/runners -d '{"run_for":1,"outcome":{"exit_status":0,"log":"ok\n"}}'
 
 Ask for a build, and see how it ended. This twin runs on the real time, so its two jobs take a second each:
 
-    curl -s -H 'Authorization: Bearer ada-token' localhost:8081/v2/organizations/initech/pipelines/web/builds -d '{"commit":"HEAD","branch":"main","message":"Try it"}'
+    api pipelines/web/builds -d '{"commit":"HEAD","branch":"main","message":"Try it"}'
     sleep 4
-    curl -s -H 'Authorization: Bearer ada-token' localhost:8081/v2/organizations/initech/pipelines/web/builds/1
+    api pipelines/web/builds/1
 
-Builds of the past are events too, `build_created`, `job_accepted`, `job_started` and `job_finished`: [the example world](buildkite.md#the-example-world) has a month of them, for reports. A build that is still open 30 days after it was made is ended by the twin, as by Buildkite. On the real time that is every old one, so a test that needs one says `--clock-run=false`.
+[A month of builds](buildkite.md#setting-a-world-up), for a report, is a loop that asks for one and moves the clock.
 
 ## For the npm twin
 
-An organisation, and a token for CI. A package has a tarball, so have npm publish it rather than write it:
+    go run ./cmd/npm-twin
 
-    cat > packages.jsonl <<'END'
-    {"at":"2026-01-05T09:00:00Z","actor":"ada","type":"user_created","payload":{"name":"ada","email":"ada@initech.test"}}
-    {"at":"2026-01-05T09:00:00Z","actor":"ada","type":"org_created","payload":{"name":"initech"}}
-    {"at":"2026-01-05T09:00:00Z","actor":"ada","type":"token_issued","payload":{"token":"ci-token","user":"ada","kind":"granular","name":"CI","scopes":["@initech"],"packages_and_scopes_permission":"read-write","bypass_2fa":true}}
-    END
-    go run ./cmd/npm-twin --seed-file packages.jsonl
+An organisation, a token for CI, and a package, which npm publishes from a directory of its own. In another terminal:
 
-In another terminal, in the same directory:
-
-    mkdir hello
-    printf '%s\n' registry=http://localhost:8084/ //localhost:8084/:_authToken=ci-token fetch-retries=0 > hello/.npmrc
-    echo '{"name":"@initech/hello","version":"1.0.0"}' > hello/package.json
-    (cd hello && npm publish --access=public)
+    put() { curl -sSf -X PUT "localhost:8084/__control/$1" -d "$2"; }
+    put users/ada '{"email":"ada@initech.test"}'
+    put orgs/initech '{"owner":"ada"}'
+    put users/ada '{"tokens":{"ci-token":{"name":"CI","scopes":["@initech"],"packages_and_scopes_permission":"read-write","bypass_2fa":true}}}'
+    cd "$(mktemp -d)"
+    printf '%s\n' registry=http://localhost:8084/ //localhost:8084/:_authToken=ci-token fetch-retries=0 > .npmrc
+    echo '{"name":"@initech/hello","version":"1.0.0"}' > package.json
+    npm publish --access=public
 
 Say how often it was downloaded in its first days, move the clock past them, and ask:
 
-    curl -s localhost:8084/__control/events -d '{"actor":"twin","type":"downloads_counted","payload":{"package":"@initech/hello","from":"2026-01-06","days":[120,95,140],"versions":"1.0.0"}}'
+    curl -s localhost:8084/__control/downloads -d '{"package":"@initech/hello","from":"2026-01-01","days":[120,95,140],"versions":"1.0.0"}'
     curl -s localhost:8084/__control/clock -d '{"advance":"96h"}'
-    curl -s localhost:8085/downloads/range/2026-01-06:2026-01-08/@initech/hello
-
-A granular token ends, as npm's do: with no `expires_at`, 7 days after it was made, or 30 for one that only reads. [Who there is](npm.md#who-there-is) has the rest.
+    curl -s localhost:8085/downloads/range/2026-01-01:2026-01-03/@initech/hello
 
 ## Time
 
-- **`github-twin` and `npm-twin` start at the seed's last event**, and each write moves the clock by a second. A read moves nothing. What takes time (a job, a day's downloads, a merge queue's wait) comes when you move the clock: `POST /__control/clock` with `{"advance":"2m"}` or `{"set":"2026-02-01T00:00:00Z"}`. The same seed and requests give the same answers and IDs.
+- **`github-twin` and `npm-twin` start on 1 January 2026**, or at the end of their example world, and each write moves the clock by a second. A read moves nothing. What takes time (a job, a day's downloads, a merge queue's wait) comes when you move the clock: `POST /__control/clock` with `{"advance":"2m"}` or `{"set":"2026-02-01T00:00:00Z"}`. The same requests give the same answers and IDs.
 - **`buildkite-twin`'s clock runs**, at the machine's time, as its rate limits are of a minute. `--clock-run=false` makes it as the others.
 - **Any of them can be let run**: `--clock-run` does so from the start, at the machine's time unless `--clock-start` says another, and `{"run":true}` to `/__control/clock` later, from wherever a history left it ([the clock](server.md#the-clock)).
-- **Nothing is dated ahead**: to have something happen later, move the clock and then do it. A line with a later `at` sent to `/__control/events` moves the clock there first.
-
-## When a line is wrong
-
-The twin doesn't start, and names the line and why:
-
-```text
-github-twin: start the twin: seed: line 4: event 4 (repo_created): owner of the repository: unknown reference: organisation "initech"
-```
-
-- An unknown `type`, or a member that the payload doesn't have, is refused, so a slip of the pen isn't lost in silence.
-- What the service itself would refuse is refused too: a push by somebody who can't write, a merge that branch protection holds.
-- `POST /__control/events` takes the same lines into a twin that runs, several at once, all or none, and answers a 400 or a 422 with the same words.
-
-A world of thousands of events is better told by a program, which is a loop that prints such lines. This repository's own is in Go and [not yet for others to import](base-world.md).
+- **Nothing is dated ahead**, nor back: a history is told from its beginning. Start the clock there (`--clock-start`), and move it on between one thing and the next.

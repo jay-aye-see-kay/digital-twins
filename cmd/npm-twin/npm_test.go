@@ -190,7 +190,7 @@ func (s serving) outcome(cmd typed) string {
 // publishes to, when a package or an .npmrc names another registry than the twin.
 func TestWhichRegistryNPMAsks(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "--seed-file", exampleWorld)
+	s := serveCommand(t, "--example-world")
 	const (
 		other      = "http://127.0.0.1:1/"
 		plain      = `{"registry":"` + other + `"}`
@@ -234,7 +234,7 @@ func TestWhichRegistryNPMAsks(t *testing.T) {
 // has. The registry is the environment's, which a package's own would beat.
 func TestNPMInActions(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "--seed-file", exampleWorld)
+	s := serveCommand(t, "--example-world")
 	identity := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, `{"value":"an-identity-token"}`)
 	}))
@@ -264,7 +264,7 @@ const npmList = "testdata/npm.txt"
 func TestNPM(t *testing.T) {
 	t.Parallel()
 	npmtest.New(t, "http://127.0.0.1:1", "") // skips, or fails, without the pinned npm
-	s := serveCommand(t, "--seed-file", exampleWorld)
+	s := serveCommand(t, "--example-world")
 	all, changing := reads(), writes()
 	outcomes := make([]string, len(all)+len(changing))
 	var running sync.WaitGroup

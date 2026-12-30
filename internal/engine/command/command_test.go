@@ -49,6 +49,10 @@ func TestClock(t *testing.T) {
 			t.Errorf("%+v: it starts at %s", c, got.Now())
 		}
 	}
+	empty, _, _ := parsed(false, "", "")
+	if got, err := empty.Clock(time.Time{}); err != nil || !got.Now().Equal(explicit) {
+		t.Errorf("with no world: %v, %v", got, err)
+	}
 	for _, bad := range []struct{ args, env string }{
 		{"--clock-run --clock-step 1s", ""}, {"--clock-run", "CLOCK_STEP=0s"}, {"--clock-run=perhaps", ""}, {"", "CLOCK_RUN=perhaps"}, {"--clock-step x", ""},
 		{"--clock-step 1500ms", ""}, {"--clock-step -1s", ""}, {"--clock-start yesterday", ""}, {"--clock-start 2026-01-01T00:00:00.5Z", ""},
@@ -86,23 +90,6 @@ func TestHelp(t *testing.T) {
 	_, says, err := parsed(true, "--help", "")
 	if !errors.Is(err, flag.ErrHelp) || !strings.HasPrefix(says, "Usage of a-twin:\n  --clock-run\n") || strings.Count(says, "\n  --") != 7 || strings.Contains(says, "\n  -c") {
 		t.Errorf("%v\n%s", err, says)
-	}
-}
-
-func TestSeedEnd(t *testing.T) {
-	t.Parallel()
-
-	got, err := command.SeedEnd([]byte(`{"at":"2026-03-01T00:00:00Z"}` + "\n\n" + `{"at":"2026-02-01T00:00:00Z"}` + "\n"))
-	if want := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC); err != nil || !got.Equal(want) {
-		t.Errorf("seed end = %v, %v; want the latest at, %v", got, err, want)
-	}
-	if got, err = command.SeedEnd(nil); err != nil || !got.Equal(command.StartWithNoSeed()) {
-		t.Errorf("an empty seed ends at %v, %v; want the default start", got, err)
-	}
-	for _, bad := range []string{"nope\n", `{"at":"yesterday"}` + "\n", "{}\n"} {
-		if _, err := command.SeedEnd([]byte(bad)); err == nil || !strings.Contains(err.Error(), "line 1") {
-			t.Errorf("%q: error = %v, want one naming line 1", bad, err)
-		}
 	}
 }
 

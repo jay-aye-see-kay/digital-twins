@@ -5,6 +5,9 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
 func TestCheckAnnotationFullDatabaseID(t *testing.T) {
@@ -43,7 +46,7 @@ func TestCheckAnnotationFullDatabaseID(t *testing.T) {
 	if len(before) != 2 {
 		t.Fatalf("initial build annotations: %v", before)
 	}
-	f.append(fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,%s}}`, build, report))
+	f.append(eventlog.By("acme-ci[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: build, Output: &prdomain.CheckOutput{Title: new("CI"), Summary: new("Review"), Annotations: []prdomain.CheckAnnotation{{Path: "config.yml", StartLine: 1, EndLine: 1, Level: prdomain.AnnotationNotice, Message: "Review config"}, {Path: "config.yml", StartLine: 1, EndLine: 1, Level: prdomain.AnnotationNotice, Message: "Review config"}}}}))
 	checkRun(f, "acme/api", head, "lint", ","+report)
 	after := read()
 	if len(after["build"]) != 4 || len(after["lint"]) != 2 {

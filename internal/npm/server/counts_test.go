@@ -193,9 +193,7 @@ func TestADayLandsLate(t *testing.T) {
 	f.counts("/downloads/point/last-day/web", http.StatusOK, point(16, "2026-12-24", "2026-12-24", "web"))
 	// As npm runs late, a harness may say so as it goes; and that it has caught up.
 	for delay, want := range map[int64]string{2 * 86400: point(4, "2026-12-22", "2026-12-22", "web"), 0: point(16, "2026-12-24", "2026-12-24", "web")} {
-		if got := f.send(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":"twin","type":"consistency_set","payload":{"downloads_delay":%d}}`, delay)); got.status != http.StatusOK {
-			t.Fatal(got)
-		}
+		f.tell(eventlog.By("twin", countdomain.ConsistencySet{DownloadsDelay: new(delay)}))
 		f.counts("/downloads/point/last-day/web", http.StatusOK, want)
 	}
 }
@@ -296,11 +294,7 @@ func TestSeveralPackages(t *testing.T) {
 func TestATarballIsADownload(t *testing.T) {
 	t.Parallel()
 	w := old().Publish("ann", pack("web", "1.1.0")).Session("ann", "ann-session").Do(harness, told("web", "2026-12-25", countdomain.All("1.0.0"), 20))
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := load(t, seed, on(t, "2026-12-25T23:59:58Z"))
+	f := serve(t, w, on(t, "2026-12-25T23:59:58Z"))
 	const tarball, closed = "/web/-/web-1.1.0.tgz", "/@acme%2fclosed/-/closed-1.0.0.tgz"
 	before := f.seq()
 	packument := f.ask(http.MethodGet, "/web")
@@ -658,44 +652,33 @@ func years(packages int) *story.World {
 // TestAYearIsAnEvent for each package.
 func TestAYearIsAnEvent(t *testing.T) {
 	t.Parallel()
-	seed, err := years(100).JSONL()
-	if err != nil {
+	w := years(100)
+	if err := w.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if lines, runs := strings.Count(string(seed), "\n"), strings.Count(string(seed), `"type":"downloads_counted"`); lines != 201 || runs != 100 {
-		t.Errorf("%d lines, %d of them runs", lines, runs)
+	told, runs := w.Events(), 0
+	for _, ev := range told {
+		if _, ok := ev.Payload.(countdomain.DownloadsCounted); ok {
+			runs++
+		}
+	}
+	if len(told) != 201 || runs != 100 {
+		t.Errorf("%d events, %d of them runs", len(told), runs)
 	}
 }
 
-// BenchmarkCounts is how long a seed with a year of a hundred packages takes to load, and
+// BenchmarkCounts is how long a story with a year of a hundred packages takes to tell, and
 // each way that a dashboard has to ask for it over HTTP.
 func BenchmarkCounts(b *testing.B) {
 	const packages = 100
-	seed, err := years(packages).JSONL()
-	if err != nil {
-		b.Fatal(err)
-	}
-	size, without := 0, []string{}
-	for line := range strings.Lines(string(seed)) {
-		if strings.Contains(line, `"downloads_counted"`) {
-			size += len(line)
-		} else {
-			without = append(without, line)
-		}
-	}
-	b.Logf("a seed of %d bytes, %d of them downloads", len(seed), size)
-	at := func() *clock.Clock { return on(b, "2026-01-01T00:00:00Z") }
-	b.Run("load", func(b *testing.B) {
+	b.Run("tell", func(b *testing.B) {
 		for b.Loop() {
-			load(b, seed, at())
+			if err := years(packages).Err(); err != nil {
+				b.Fatal(err)
+			}
 		}
 	})
-	b.Run("load without the downloads", func(b *testing.B) {
-		for b.Loop() {
-			load(b, []byte(strings.Join(without, "")), at())
-		}
-	})
-	f := load(b, seed, at())
+	f := serve(b, years(packages), on(b, "2026-01-01T00:00:00Z"))
 	names := make([]string, packages)
 	for i := range names {
 		names[i] = "p" + strconv.Itoa(i)

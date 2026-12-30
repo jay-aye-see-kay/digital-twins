@@ -6,7 +6,6 @@ package twintest
 import (
 	"io"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -20,7 +19,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
-// Twin is a twin that keeps what it writes, its seed too.
+// Twin is a twin that keeps what it writes.
 type Twin struct {
 	*twin.Twin
 
@@ -41,21 +40,26 @@ func keeping(cfg twin.Config, before []eventlog.Event) (*Twin, error) {
 	return t, nil
 }
 
+// Tell does writes one after another, each now, as somebody who makes each in a request of its
+// own. A test that wants one refused asks Do.
+func (t *Twin) Tell(tb testing.TB, drafts ...eventlog.Draft) []eventlog.Event {
+	tb.Helper()
+	var all []eventlog.Event
+	for i, d := range drafts {
+		done, _, err := t.Do(d)
+		if err != nil {
+			tb.Fatalf("write %d (%s by %s): %v", i+1, d.Payload.EventType(), d.Actor, err)
+		}
+		all = append(all, done...)
+	}
+	return all
+}
+
 // EventsAfter are the writes with a number above seq.
 func (t *Twin) EventsAfter(seq int64) []eventlog.Event { return t.wrote.Between(seq, t.Status().Seq) }
 
-// Written is every write as a line of JSON.
-func (t *Twin) Written() string {
-	var out strings.Builder
-	for _, ev := range t.EventsAfter(0) {
-		line, err := ev.MarshalJSON()
-		if err != nil {
-			panic(err)
-		}
-		out.Write(append(line, '\n'))
-	}
-	return out.String()
-}
+// Written is every write as a line, to compare.
+func (t *Twin) Written() string { return controltest.Lines(t.EventsAfter(0)...) }
 
 // Status is the twin's, which only fails for a fault of the twin's.
 func (t *Twin) Status() twin.Status {

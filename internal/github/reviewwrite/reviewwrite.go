@@ -267,7 +267,7 @@ func (c Place) Comment(at PositionAt) (prdomain.InlineComment, *Unsupported, err
 		ic.StartLine = c.StartLine
 	}
 	// A range on one side says no start side: the event names one only
-	// across the sides, as a seed would.
+	// across the sides, as a story would.
 	if s := prdomain.Side(c.StartSide); s != "" && s != ic.SideOrDefault() {
 		ic.StartSide = s
 	}

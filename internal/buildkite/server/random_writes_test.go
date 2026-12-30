@@ -72,7 +72,7 @@ func (s *soup) ids(path, field string) []string {
 
 // event has the harness tell something, which may be refused.
 func (s *soup) event(kind, format string, args ...any) bool {
-	return s.send(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":{"organization":"acme",%s}}`, kind, fmt.Sprintf(format, args...))).status == http.StatusOK
+	return s.fixture.event("twin", payload(s.t, kind, `{"organization":"acme",`+fmt.Sprintf(format, args...)+`}`)) == nil
 }
 
 // often is one of the first, and now and then the other.

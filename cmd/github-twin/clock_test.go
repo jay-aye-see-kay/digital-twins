@@ -19,7 +19,7 @@ func TestAMonthAndThenRealTime(t *testing.T) {
 	heard := make(chan string, 100)
 	app := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { heard <- r.Header.Get("X-Github-Event") }))
 	defer app.Close()
-	addr, _, stop := runInBackground(t, "--seed-file", reviewerSeed(t, app.URL))
+	addr, _, stop := runInBackground(t, reviewerWorld(t, app.URL, false)...)
 	twin, comments := "http://"+addr+"/__control/", "http://"+addr+"/repos/"+world.RepoLedger+"/issues/1/comments"
 	type clock struct {
 		Now     time.Time

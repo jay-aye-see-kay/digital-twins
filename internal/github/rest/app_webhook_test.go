@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
@@ -22,11 +23,8 @@ const hookConfigPath = "/app/hook/config"
 // behind the REST handler, and an issuer of its App's credentials.
 func newAppReviewer(t *testing.T) (*fixture, apptest.Issuer) {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryAppReviewer)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Stories(t, world.StoryAppReviewer)
+	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 	return f, apptest.New(t, f.tw.Twin, func(method, path, bearer, body string) (int, string) {
 		r := f.send(method, "token:"+bearer, path, body)
 		return r.Status, r.Raw
@@ -37,11 +35,11 @@ func newAppReviewer(t *testing.T) (*fixture, apptest.Issuer) {
 // webhook given as JSON ("" for none).
 func (f *fixture) registerApp(slug, webhook string) {
 	f.t.Helper()
+	app := orgdomain.AppRegistered{Slug: slug, Name: "Hooked", Owner: "acme", URL: "https://acme.test/hooked", ClientID: world.WriterClientID(slug), PublicKey: publicPEM(slug), Permissions: map[string]string{"checks": "write", "metadata": "read"}}
 	if webhook != "" {
-		webhook = `,"webhook":` + webhook
+		app.Webhook = twintest.JSON[*orgdomain.Webhook](f.t, webhook)
 	}
-	f.append(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%q,"name":"Hooked","owner":"acme","url":"https://acme.test/hooked","client_id":%q,"public_key":%q,"permissions":{"checks":"write","metadata":"read"}%s}}`,
-		slug, world.WriterClientID(slug), publicPEM(slug), webhook))
+	f.append(eventlog.By("owen", app))
 }
 
 // TestAppWebhookConfig: what each field given changes, in the App's own
@@ -166,10 +164,10 @@ func TestAppWebhookEvents(t *testing.T) {
 		}
 	}
 	check("seeded", all, all)
-	f.append(`{"actor":"owen","type":"app_webhook_changed","payload":{"app":"reviewer","events":["pull_request","push"]}}`)
+	f.append(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"pull_request", "push"}}))
 	two := []string{"check_run", "check_suite", "pull_request", "push"}
 	check("subscribed to two", two, two)
-	f.append(`{"actor":"owen","type":"app_installation_changed","payload":{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":["ledger"],"permissions":{"metadata":"read","contents":"read"}}}`)
+	f.append(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"contents": "read", "metadata": "read"}}))
 	check("the installation holds contents alone", two, []string{"push"})
 
 	f.registerApp("hookless", "")

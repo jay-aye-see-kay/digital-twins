@@ -11,7 +11,7 @@
 // App registered and installed on the private repository acme/ledger
 // (docs/base-world.md#app-reviewer):
 //
-//	go run ./cmd/github-twin --clock-run --seed-file internal/world/stories/app-reviewer.jsonl
+//	go run ./cmd/github-twin --clock-run --stories app-reviewer
 //
 // In a second, the App, with the key and the webhook secret it is registered with
 // there. It reviews the pull request that is open already, says "ready", and

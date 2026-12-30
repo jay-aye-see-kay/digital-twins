@@ -2,8 +2,6 @@ package world
 
 import (
 	"crypto/rsa"
-	_ "embed" // the committed seed
-	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
@@ -127,9 +125,17 @@ func date(month time.Month, day, hour, minute int) time.Time {
 	return time.Date(2025, month, day, hour, minute, 0, 0, time.UTC)
 }
 
+// Began is when the base world begins.
+func Began() time.Time { return date(time.January, 20, 10, 0) }
+
 // Base tells the base world. It is deterministic: the same story every time.
 func Base() *story.World {
-	w := story.New(date(time.January, 20, 10, 0))
+	w := story.New(Began())
+	tellBase(w)
+	return w
+}
+
+func tellBase(w *story.World) {
 
 	// Accounts, and frank's own repositories.
 	frank := w.User(Frank).Name("Frank Fork")
@@ -191,7 +197,6 @@ func Base() *story.World {
 	tellCIApp(acme)
 	tellActions(w)
 	tellReaderNarrowed(w)
-	return w
 }
 
 // readerPerms are the reader App's permissions, with pull_requests at a level.
@@ -268,7 +273,7 @@ func tellStatuses(w *story.World) {
 	api.Status(head, "ci/build").Description("Build passed").TargetURL("https://ci.acme.test/builds/41").Success()
 }
 
-// tellCIApp appends the installation after the existing seed events so their
+// tellCIApp appends the installation after the existing events so their
 // IDs stay put. CI workflows use its token to report on acme's commits.
 func tellCIApp(acme *story.Org) {
 	perms := map[string]string{checksGrant: write, "statuses": write, metadata: read}
@@ -406,13 +411,6 @@ func issueTokens(w *story.World, app *story.App) {
 		}
 	}
 }
-
-//go:embed base.jsonl
-var baseJSONL []byte
-
-// BaseJSONL is the committed seed of the base world. A test checks it is what
-// Base tells.
-func BaseJSONL() []byte { return slices.Clone(baseJSONL) }
 
 // What the steps of the CI workflow's jobs wrote, made up after a runner's own
 // (docs/actions.md#logs).

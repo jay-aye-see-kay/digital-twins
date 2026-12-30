@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
@@ -63,7 +66,7 @@ func TestBranchProtectionRule(t *testing.T) {
 		t.Errorf("branchProtectionRules %v", list)
 	}
 
-	f.append(fmt.Sprintf(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"strict":true,"required":[{"context":"ci/build"},{"context":"build","app_id":%d}]}}}}`, app))
+	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Strict: true, Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "build", AppID: new(app)}}}}}))
 	rule = obj(obj(ask()["ref"])["branchProtectionRule"])
 	if str(rule["id"]) != id || !flag(rule["requiresStatusChecks"]) || !flag(rule["requiresStrictStatusChecks"]) ||
 		jsonString(t, rule["requiredStatusCheckContexts"]) != `["ci/build","build"]` ||
@@ -82,7 +85,7 @@ func TestBranchProtectionRule(t *testing.T) {
 	r.wantError(t, "NOT_FOUND", `["node"]`, fmt.Sprintf("Could not resolve to a node with the global id of '%s'.", zeroID))
 	r.wantData(t, `{"node":null}`)
 
-	f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true}}}}`)
+	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}}}))
 	rule = obj(obj(ask()["ref"])["branchProtectionRule"])
 	if str(rule["id"]) != id || flag(rule["requiresStatusChecks"]) || len(arr(rule["requiredStatusChecks"])) != 0 {
 		t.Errorf("cleared: %v", rule)
@@ -136,7 +139,7 @@ func TestIsRequired(t *testing.T) {
 	head := shaOf(f, "head")
 	checkRun(f, "acme/api", head, "build", `,"conclusion":"success"`)
 	checkRun(f, "acme/api", head, "test", `,"status":"in_progress"`)
-	f.append(fmt.Sprintf(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"ci/build"},{"context":"build","app_id":%[1]d},{"context":"ci/lint","app_id":%[1]d}]}}}}`, app))
+	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "build", AppID: new(app)}, {Context: "ci/lint", AppID: new(app)}}}}}))
 	pr := f.ask("alice", `{ `+rollupOf3+`id } } }`)
 	prID := str(obj(obj(obj(pr.Data)["repository"])["pullRequest"])["id"])
 
@@ -160,9 +163,9 @@ func TestIsRequired(t *testing.T) {
 		}
 	}
 	required("the rule", "ci/build=true/true/false ci/lint=false/false/false test=false/false/false build=true/true/false")
-	f.append(fmt.Sprintf(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":"checks","enforcement":"active","include":["~DEFAULT_BRANCH"],"rules":{"checks":{"required":[{"context":"CI/lint"},{"context":"test","app_id":%d}]}}}}}`, app))
+	f.append(eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "checks", Enforcement: prdomain.EnforcementActive, Include: []string{"~DEFAULT_BRANCH"}, Rules: prdomain.RulesetRules{Checks: &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "CI/lint"}, {Context: "test", AppID: new(app)}}}}}}))
 	required("both", "ci/build=true/true/false ci/lint=true/true/false test=true/true/false build=true/true/false")
-	f.append(`{"actor":"owen","type":"branch_protection_rule_deleted","payload":{"repo":"acme/api","pattern":"main"}}`)
+	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleDeleted{Repo: "acme/api", Pattern: "main"}))
 	required("the ruleset", "ci/build=false/false/false ci/lint=true/true/false test=true/true/false build=false/false/false")
 
 	for _, tc := range []struct{ name, args, want string }{
@@ -184,9 +187,9 @@ func TestIsRequiredPullRequestAccess(t *testing.T) {
 	// Both repositories have matching requirements, so reading the wrong
 	// branch would disclose a positive result. acme/ops is private, which
 	// needs a paid plan.
-	f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"ci/build"},{"context":"build"}]}}}}
-{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"team","space":976562499,"private_repos":10000,"seats":10}}
-{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/ops","pattern":"main","rule":{"checks":{"required":[{"context":"ci/build"},{"context":"build"}]}}}}`)
+	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "build"}}}}}),
+		eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10}),
+		eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/ops", Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "build"}}}}}))
 	pr := f.ask("alice", `{ `+rollupOf3+`id } } other: repository(owner: "acme", name: "ops") { pullRequest(number: 2) { id } } }`)
 	prID := str(lookup(pr.Data, "repository", "pullRequest", "id"))
 	otherID := str(lookup(pr.Data, "other", "pullRequest", "id"))

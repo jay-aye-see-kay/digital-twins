@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -113,7 +114,7 @@ func TestPullUpdateOthersPullRequest(t *testing.T) {
 
 // forkWorld is acme/api forked to dave/api, and acme/api#1 from dave:fix,
 // which lets maintainers push; alice owns acme.
-func forkWorld(t *testing.T) []byte {
+func forkWorld(t *testing.T) *twin.Image {
 	t.Helper()
 	w := story.New(time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC))
 	w.User("alice").Token("alice-token", "repo", "read:org")
@@ -122,11 +123,7 @@ func forkWorld(t *testing.T) []byte {
 	w.Do("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"})
 	w.Repo("dave/api").Branch("fix").From("main").By("dave").Push(story.Commit("Fix").File("fix.txt", "fix\n"))
 	w.Repo("acme/api").OpenPR("dave", "Fix").Head("fix").HeadIn("dave/api").MaintainerCanModify().Number()
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return seed
+	return twintest.Of(t, w)
 }
 
 // TestPullUpdateForkHead: a fork's pull request that lets maintainers push

@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -20,12 +21,9 @@ import (
 // with f.ask("token:"+tok.Token, ...).
 func newAppWriters(t *testing.T) (*fixture, apptest.Issuer) {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryAppWriters)
-	if err != nil {
-		t.Fatal(err)
-	}
+	img := twintest.Stories(t, world.StoryAppWriters)
 	limits := ratelimit.New(ratelimit.Raised(1 << 30)...)
-	f := newSeeded(t, limits, seed)
+	f := newSeeded(t, limits, img)
 	tw := f.tw
 	h, err := rest.New(tw.Clock(), tw.Draws(), auth.New(tw.Reader(), tw.Clock()), budget.New(tw.Reader(), limits.On(tw, tw.Clock()), tw.Clock()),
 		tw.Reader(), tw.Pulls(), tw.Writer(), "")

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -75,7 +77,7 @@ func TestSocialWritesReadBackAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	en := newEnv(t)
 	for _, login := range []string{"bob", "erin"} {
-		en.appendEvents(fmt.Sprintf(`{"actor":%q,"type":"token_issued","payload":{"token":"%s-notifications","login":%q,"scopes":["gist","notifications","read:org","repo","user"]}}`, login, login, login))
+		en.appendEvents(eventlog.By(login, orgdomain.TokenIssued{Token: login + "-notifications", Login: login, Scopes: []string{"gist", "notifications", "read:org", "repo", "user"}}))
 	}
 	w := socialWriter{t: t, en: en, cl: en.client(t, "", 100)}
 	who := []string{"erin", "bob", "owen"}

@@ -20,14 +20,14 @@ Keep the door open: no decision should block a read-write twin (e.g. an agent po
 
 ## Architecture rules
 
-**Being replaced**: the seed files, and `/__control/events`, go by [one state](docs/one-state.md) and cards 394 to 415. Where this file or another disagrees with that decision, the decision wins, and so do its rules for working on a card. All other cards wait until 415 is done.
+**Being replaced**, by [one state](docs/one-state.md) and cards 394 to 415. Where this file or another disagrees with that decision, the decision wins, and so do its rules for working on a card. All other cards wait until 415 is done.
 
 A twin's world is **one SQLite database**, and it runs as a **deterministic simulation**: a single writer and a simulated clock ([projection](docs/projection.md)).
 
 **Writes and state**
 
 - A write records a cause, never an effect: "comment posted", "review submitted", "commits pushed", "reaction added". Derived fields (`updatedAt`, counts, `reviewDecision`, `mergeable`) are computed by systems, and no write has them. Otherwise whoever sets a world up is modelling GitHub's rules, not the twin.
-- One way in (`engine.Held.Do`), for the seed file, the `/__control` control endpoints, API writes, git pushes and what the twin does by itself. Nothing else writes to SQLite, but for what requests use up (`UseUp`).
+- One way in (`engine.Held.Do`), for the example worlds, the `/__control` control endpoints, API writes, git pushes and what the twin does by itself. Nothing else writes to SQLite, but for what requests use up (`UseUp`).
 - A write is one transaction: check, change, systems, follow-ups. It is all done, or rolled back.
 - A check is Go over SQL. One function for each question, whoever asks. Rules of values alone are pure functions, given facts.
 - SQLite is `modernc.org/sqlite` (pure Go, no cgo).
@@ -48,7 +48,7 @@ A twin's world is **one SQLite database**, and it runs as a **deterministic simu
 - No `time.Now()`, no global `rand`, no map-order or goroutine-order dependence in the twin. The clock and a seeded random source are passed in. The same script of requests and clock moves, with the same random seed, gives the same answers.
 - IDs are deterministic: database IDs, node IDs, and commit SHAs (via fixed commit dates) are stable across runs.
 
-**Write handlers.** A write endpoint is a command handler: check the caller's permission, make a write stamped with the clock's now, which its check may refuse, and answer from a read ([how](docs/event-log.md#writes)). Seeded and API-made writes are the same.
+**Write handlers.** A write endpoint is a command handler: check the caller's permission, make a write stamped with the clock's now, which its check may refuse, and answer from a read ([how](docs/event-log.md#writes)). A story's writes and an API's are the same.
 
 ## API layer
 
@@ -71,11 +71,11 @@ Don't emulate git: write real repos and serve them with real git.
 - Pushes come in through a `pre-receive` hook that turns ref updates into writes, all or nothing, carrying the pushed objects' exact bytes, before any ref moves. They need git 2.31 or later.
 - Fidelity check: the clone and the API agree on SHAs and dates.
 
-## Seeding
+## Setting a world up
 
-- A JSONL seed file loaded at startup, and control endpoints (`/__control/events`, `/__control/clock`, `/__control/runners`, `/__control/faults`, `/__control/consistency`): [how to make a world](docs/your-own-world.md).
-- Stories are written with a Go fluent builder, e.g. `w.Repo("acme/api").PR(42).By("alice").At(t0).Review(...)`, serialised to JSONL. A seeded random generator for volume comes later.
-- A small, curated base world you can talk about (2–3 repos, about 20 PRs, a few named users, fixed dates), plus small targeted stories layered on top for [boundaries](docs/base-world.md#boundary-stories).
+- A script does it, over the service's API and `/__control`, which has only what no reasonable call of the API can do. Then it takes a snapshot, and each test starts from that: [how to make a world](docs/your-own-world.md).
+- Our own Go tests tell stories with a fluent builder, e.g. `w.Repo("acme/api").PR(42).By("alice").At(t0).Review(...)`, and start twins from their images.
+- A small, curated example world you can talk about (`--example-world`: 2–3 repos, about 20 PRs, a few named users, fixed dates), plus small targeted stories layered on top for [boundaries](docs/base-world.md#boundary-stories).
 
 ## Fidelity
 
@@ -196,7 +196,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 
 **Engine**
 
-- [your-own-world](docs/your-own-world.md): seeds for each twin, for whoever uses one; the events of [github-twin](docs/events-github.md), [buildkite-twin](docs/events-buildkite.md) and [npm-twin](docs/events-npm.md), generated
+- [your-own-world](docs/your-own-world.md): how a script sets each twin's world up, for whoever uses one
 - [event-log](docs/event-log.md): what a write is; add an event type or a write
 - [projection](docs/projection.md): tables, systems, add a feature
 - [pull-request-events](docs/pull-request-events.md): that domain's event types

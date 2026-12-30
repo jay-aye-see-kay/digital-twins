@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -10,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -24,7 +25,7 @@ import (
 func TestConsumerDownloadsArtifactsWithGh(t *testing.T) { //nolint:funlen // one story, step by step
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "--seed-file", "../../internal/world/base.jsonl", "--clock-step", "0")
+	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)
@@ -34,8 +35,7 @@ func TestConsumerDownloadsArtifactsWithGh(t *testing.T) { //nolint:funlen // one
 	g := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Alice})
 	var main struct{ Object struct{ SHA string } }
 	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
-	g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":%q,"name":"CI","event":"push","sha":%q,"branch":"main","title":"Nightly","jobs":[{"key":"test","name":"test","labels":["x"]}]}}`,
-		world.RepoAPI, world.CIWorkflow, main.Object.SHA))
+	g.tell(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "push", SHA: main.Object.SHA, Branch: "main", Title: "Nightly", Jobs: prdomain.Plan{{Key: "test", Name: "test", Labels: []string{"x"}}}}))
 	var runs struct {
 		WorkflowRuns []struct{ ID int64 } `json:"workflow_runs"`
 	}
@@ -48,8 +48,7 @@ func TestConsumerDownloadsArtifactsWithGh(t *testing.T) { //nolint:funlen // one
 		if len(list.Jobs) == 0 {
 			t.Fatal("the run has no jobs")
 		}
-		g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%d,"conclusion":"failure","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"},"artifacts":[%s]}}`,
-			world.RepoAPI, list.Jobs[0].ID, artifacts))
+		g.jobEnds(list.Jobs[0].ID, prdomain.ConclusionFailure, `"artifacts":[`+artifacts+`]`)
 	}
 	// downloads runs gh run download into a new directory, and wants these files there.
 	downloads := func(want string, args ...string) {

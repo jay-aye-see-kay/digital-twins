@@ -1,17 +1,14 @@
 package world_test
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -71,18 +68,15 @@ func readers(ctx context.Context, tw *twintest.Twin, kind pkgdomain.Kind, name s
 	return strings.Join(out, " "), nil
 }
 
-// packagesTwin is a twin of the committed seed alone, with no blobs beside it.
+// packagesTwin is a twin of the story.
 func packagesTwin(t *testing.T) *twintest.Twin {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryPackages)
-	if err != nil {
-		t.Fatal(err)
-	}
+	img := twintest.Stories(t, world.StoryPackages)
 	clk, err := clock.NewStep(afterStories(), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: img})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +89,7 @@ func packagesTwin(t *testing.T) *twintest.Twin {
 }
 
 // TestPackagesStory is what the packages story holds, as each package's owner
-// reads it, and who else can, from the committed seed alone: every blob is in it.
+// reads it, and who else can, from the story alone: every blob is in it.
 func TestPackagesStory(t *testing.T) {
 	t.Parallel()
 	tw := packagesTwin(t)
@@ -131,30 +125,5 @@ func TestPackagesStory(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// Every blob is inline, so the story is one file.
-func TestPackagesStoryIsOneFile(t *testing.T) {
-	t.Parallel()
-	w, err := world.Tell(world.StoryPackages)
-	if err != nil {
-		t.Fatal(err)
-	}
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	named := 0
-	for _, ev := range events {
-		if p, ok := ev.Payload.(blob.Namer); ok {
-			named++
-			if slices.ContainsFunc(p.Blobs(), func(r blob.Ref) bool { return len(r.Data) == 0 }) {
-				t.Errorf("event %d names a blob that isn't in it", ev.Seq)
-			}
-		}
-	}
-	if named == 0 {
-		t.Error("no event names a blob")
 	}
 }

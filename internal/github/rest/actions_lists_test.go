@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
@@ -220,7 +222,7 @@ func TestActionsRunsAreTheirOwn(t *testing.T) {
 		}
 	}
 
-	f.append(`{"actor":"dave","type":"repo_deleted","payload":{"repo":"dave/api"}}`)
+	f.append(eventlog.By("dave", orgdomain.RepoDeleted{Repo: "dave/api"}))
 	refused := fmt.Sprintf("which is workflow run %d of this page", f.run["fork"])
 	for _, query := range []string{"", "per_page=3", "status=queued"} {
 		r := f.get("", runsPath+"?"+query)
@@ -243,11 +245,9 @@ func TestActionsRunsCounted(t *testing.T) {
 	f := newBase(t)
 	head := statusHead(t, f)
 	const more = 2600
-	var lines strings.Builder
 	for range more {
-		fmt.Fprintf(&lines, `{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","path":".github/workflows/many.yml","name":"Many","event":"schedule","sha":%q,"branch":"rework-config","title":"T","jobs":[{"key":"a","name":"a","labels":["x"]}]}}`+"\n", head)
+		f.append(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/many.yml", Name: "Many", Event: "schedule", SHA: head, Branch: "rework-config", Title: "T", Jobs: []prdomain.PlannedJob{{Key: "a", Name: "a", Labels: []string{"x"}}}}))
 	}
-	f.append(lines.String())
 	for _, c := range []struct {
 		path        string
 		rows, total int

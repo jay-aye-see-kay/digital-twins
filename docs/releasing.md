@@ -4,7 +4,7 @@
 
 Checks run locally while working (`mise run check`, `verify`). Only version tags run the full release gate in Actions. Not every commit to main is released: you choose which, by tagging it.
 
-**Which twins**: [`scripts/release/twins.txt`](../scripts/release/twins.txt), a line for each with its command and the seed in its image. The scripts and both workflows read it, and nothing else lists them. For another twin add its line, a `docker/<twin>/Dockerfile`, and its port and requests in `smoke-image.sh`; `TestEveryTwinIsReleased` fails until all are there, and for a `cmd/*-twin` that has no line.
+**Which twins**: [`scripts/release/twins.txt`](../scripts/release/twins.txt), a line for each. The scripts and both workflows read it, and nothing else lists them. For another twin add its line, a `docker/<twin>/Dockerfile`, and its port and requests in `smoke-image.sh`; `TestEveryTwinIsReleased` fails until all are there, and for a `cmd/*-twin` that has no line.
 
 ```mermaid
 flowchart LR
@@ -27,7 +27,7 @@ In `nix develop`, on main, with HEAD pushed:
 
 ## Upgrade notes
 
-A release has a note in `docs/releases/<tag>.md` if it breaks something its users have (a seed, an answer), or has something new to say to them. Commit it before the tag: the workflow puts it at the top of the release's page, so its links must be absolute. Its reader is whoever uses a twin today, and has five minutes: what is new, what changes under them with what to do, how to repair what no longer loads, and what is refused.
+A release has a note in `docs/releases/<tag>.md` if it breaks something its users have (a script, an answer), or has something new to say to them. Commit it before the tag: the workflow puts it at the top of the release's page, so its links must be absolute. Its reader is whoever uses a twin today, and has five minutes: what is new, what changes under them with what to do, how to repair what no longer loads, and what is refused.
 
 - [v0.0.10](releases/v0.0.10.md): releases, deployments and environments, Actions variables and secrets, commit comments, and a runner that really runs a job; a workflow file with an `environment` or a variable now starts its runs, and a log that v0.0.9 saved with such a push loads with other IDs.
 - [v0.0.9](releases/v0.0.9.md): GitHub Actions in `github-twin`, and two new twins; workflow files start runs, and a log that v0.0.8 saved needs [a repair](releases/v0.0.9.md#saved-logs-and-seeds), and perhaps [another](releases/v0.0.9-blocks.md) if somebody is blocked in it.
@@ -40,7 +40,7 @@ A release has a note in `docs/releases/<tag>.md` if it breaks something its user
 
 `scripts/release/gate.sh` (`mise run release:gate`), report only:
 
-1. `mise run gen` must leave the tree unchanged: generated code, seeds and recordings are up to date.
+1. `mise run gen` must leave the tree unchanged: generated code and recordings are up to date.
 2. golangci-lint, its format check, and oxfmt, as in `check`.
 3. Every test in full ([`scripts/test.sh`](../scripts/test.sh)), not `check`'s `-short`, with `TWIN_GH_REQUIRED=1` so the gh CLI and npm tests run against the flake's gh and npm. Git gets no identity or settings from the machine, as on the workflow's runner, so a test that commits without naming who fails locally too. The fidelity replay is one of them, and its report is printed ([how the checks run](tools-and-shipping.md#how-the-checks-run)).
 
@@ -83,4 +83,4 @@ A container runs as UID 10001, listens on all interfaces inside the container an
 
     docker run --rm -p 127.0.0.1:8080:8080 -p 127.0.0.1:8082:8082 ghcr.io/jay-aye-see-kay/github-twin:edge --container-addr 0.0.0.0:8082
 
-The host's port may be another: what a client follows has the address it used. The registries' ports are a convention, not a default. Mount seeds read-only and readable by that UID. Pass `--seed-file=` for an empty world. The health check assumes the twin's own port, 8080, 8081 or 8084; override it if changing the internal port.
+The host's port may be another: what a client follows has the address it used. The registries' ports are a convention, not a default. Pass `--example-world=false` for an empty world. The health check assumes the twin's own port, 8080, 8081 or 8084; override it if changing the internal port.

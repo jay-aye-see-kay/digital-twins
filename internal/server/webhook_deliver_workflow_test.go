@@ -18,7 +18,9 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -189,19 +191,11 @@ func deliver(t *testing.T, f *fixture, body string) deliverJSON {
 	return out
 }
 
-func installedOn(repos string) string {
-	return fmt.Sprintf(`{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":[%s],"permissions":{"metadata":"read"}}`, repos)
-}
-
-func ownerEvent(typ, payload string) string {
-	return fmt.Sprintf(`{"actor":"owen","type":%q,"payload":%s}`, typ, payload)
-}
-
 // reinstall uninstalls the reviewer App and installs it again: two deliveries.
 func reinstall(t *testing.T, f *fixture) {
 	t.Helper()
-	tell(t, f, ownerEvent("app_uninstalled", `{"app":"reviewer","org":"acme"}`))
-	tell(t, f, ownerEvent("app_installed", installedOn(`"ledger"`)))
+	f.tell(eventlog.By("owen", orgdomain.AppUninstalled{App: "reviewer", Org: "acme"}))
+	f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"metadata": "read"}}))
 }
 
 // TestAppCalledBack is an App that, inside its webhook's handler and before it
@@ -281,7 +275,7 @@ func TestDeliveriesCauseDeliveries(t *testing.T) {
 	app := newHookApp(t)
 	f, _ := newAppReviewer(t, app.srv.URL)
 	cause := func(repos string) {
-		app.call(http.MethodPost, f.srv.URL+"/__control/events", "", ownerEvent("app_installation_changed", installedOn(repos)), http.StatusOK, nil)
+		app.call(http.MethodPut, f.srv.URL+"/__control/apps/reviewer/installations/acme", "", `{"repositories":[`+repos+`]}`, http.StatusOK, nil)
 	}
 	reinstall(t, f)
 	app.on(func(_ http.ResponseWriter, _ *http.Request, name string, _ hookPayload) {
@@ -303,7 +297,7 @@ func TestDeliveriesCauseDeliveries(t *testing.T) {
 			cause(`"ledger","api"`)
 		}
 	})
-	tell(t, f, ownerEvent("app_installation_changed", installedOn(`"ledger"`)))
+	f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"metadata": "read"}}))
 	out := deliver(t, f, `{"max":5}`)
 	if len(out.Delivered) != 5 || out.Settled || out.NextDue == nil || len(app.received()) != 5 {
 		t.Errorf("an App that never ends: %q, settled %v, next due %v", names(out.Delivered), out.Settled, out.NextDue)
@@ -435,10 +429,7 @@ func TestDeliverRefusals(t *testing.T) {
 		}
 	}
 	owed := owedAfter(t, f, 0)
-	forged := fmt.Sprintf(`{"actor":"twin","type":"webhook_delivery_attempted","payload":{"delivery":%d,"duration":0}}`, owed[len(owed)-1].ID)
-	if r := f.do(http.MethodPost, "/__control/events", "", forged); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "only the twin records") {
-		t.Errorf("an attempt appended: %d %s", r.status, r.body)
-	}
+	f.refusal(eventlog.By("twin", hookdomain.DeliveryAttempted{Delivery: owed[len(owed)-1].ID}))
 	if now := f.written(); now != log {
 		t.Error("a refusal is written")
 	}
@@ -450,7 +441,7 @@ func TestDeliverRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tw.Close() //nolint:errcheck // nothing was written
-	if _, err := tw.Deliver(t.Context(), twin.DeliverOptions{}); !errors.Is(err, twin.ErrDeliversItself) || statusFor(err) != http.StatusConflict {
+	if _, err := tw.Deliver(t.Context(), 0); !errors.Is(err, twin.ErrDeliversItself) || statusFor(err) != http.StatusConflict {
 		t.Errorf("on a wall clock: %v", err)
 	}
 }

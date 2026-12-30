@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -46,7 +48,7 @@ func TestFollowFlags(t *testing.T) {
 func TestBlockedViewerCannotFollow(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"alice","type":"user_blocked","payload":{"blocker":"alice","user":"bob"}}`)
+	f.append(eventlog.By("alice", orgdomain.UserBlocked{Blocker: "alice", User: "bob"}))
 	const q = `{ user(login: "alice") { viewerIsFollowing viewerCanFollow } }`
 	f.ask("bob", q).want(t, `{"user":{"viewerIsFollowing":false,"viewerCanFollow":false}}`)
 	f.ask("erin", q).want(t, `{"user":{"viewerIsFollowing":true,"viewerCanFollow":true}}`)

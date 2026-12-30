@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -17,12 +19,12 @@ import (
 // a keyword in code; it returns the issue's and the pull request's numbers.
 func closingWorld(t *testing.T, f *fixture) (issue, pull int) {
 	t.Helper()
-	f.append(`{"actor":"alice","type":"issue_opened","payload":{"repo":"acme/api","title":"Broken"}}`)
+	f.append(eventlog.By("alice", prdomain.IssueOpened{Repo: "acme/api", Title: "Broken"}))
 	issue = int(num(lookup(f.ask("alice", `{ repository(owner: "acme", name: "api") { issues(last: 1) { nodes { number } } } }`).Data,
 		"repository", "issues", "nodes", 0, "number")))
-	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"closing-base","from":"main","commits":[{"message":"Base","files":[{"path":"base.txt","content":"x\n"}]}]}}
-{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"closing","from":"main","commits":[{"message":"Fix it","files":[{"path":"fix.txt","content":"x\n"}]}]}}
-` + fmt.Sprintf(`{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Fix it","base":"main","head":"closing","body":"Fixes #%d, closes: acme/ops#4\nRESOLVES https://github.com/acme/api/issues/14 and fixes #3; `+"`fixes #%d`"+`"}}`, issue, issue))
+	f.append(eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "closing-base", From: "main", Commits: []prdomain.PushedCommit{{Message: "Base", Files: []prdomain.File{{Path: "base.txt", Content: "x\n"}}}}}),
+		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "closing", From: "main", Commits: []prdomain.PushedCommit{{Message: "Fix it", Files: []prdomain.File{{Path: "fix.txt", Content: "x\n"}}}}}),
+		eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Fix it", Body: fmt.Sprintf("Fixes #%d, closes: acme/ops#4\nRESOLVES https://github.com/acme/api/issues/14 and fixes #3; `fixes #%d`", issue, issue), Base: "main", Head: "closing"}))
 	pull = int(num(lookup(f.ask("alice", `{ repository(owner: "acme", name: "api") { pullRequests(last: 1) { nodes { number } } } }`).Data,
 		"repository", "pullRequests", "nodes", 0, "number")))
 	return issue, pull
@@ -57,7 +59,7 @@ func TestClosingReferences(t *testing.T) {
 	if got, want := byPulls(""), fmt.Sprintf("[%d]", pull); got != want {
 		t.Errorf("closedByPullRequestsReferences = %s, want %s", got, want)
 	}
-	f.append(fmt.Sprintf(`{"actor":"alice","type":"pr_closed","payload":{"repo":"acme/api","number":%d}}`, pull))
+	f.append(eventlog.By("alice", prdomain.PRClosed{Repo: "acme/api", Number: pull}))
 	if got := byPulls(""); got != "[]" {
 		t.Errorf("a closed pull request: closedByPullRequestsReferences = %s, want []", got)
 	}
@@ -65,13 +67,13 @@ func TestClosingReferences(t *testing.T) {
 		t.Errorf("includeClosedPrs: closedByPullRequestsReferences = %s, want %s", got, want)
 	}
 	// Against another base it closes nothing; back on main, it does again.
-	f.append(fmt.Sprintf(`{"actor":"alice","type":"pr_reopened","payload":{"repo":"acme/api","number":%d}}
-{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/api","number":%d,"base":"closing-base"}}`, pull, pull))
+	f.append(eventlog.By("alice", prdomain.PRReopened{Repo: "acme/api", Number: pull}),
+		eventlog.By("alice", prdomain.PREdited{Repo: "acme/api", Number: pull, Base: new("closing-base")}))
 	if got := refs(world.Alice); got != "[]" {
 		t.Errorf("against closing-base: closingIssuesReferences = %s, want []", got)
 	}
 	// An edited body is read again.
-	f.append(fmt.Sprintf(`{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/api","number":%d,"base":"main","body":"fixed #14"}}`, pull))
+	f.append(eventlog.By("alice", prdomain.PREdited{Repo: "acme/api", Number: pull, Body: new("fixed #14"), Base: new("main")}))
 	if got := refs(world.Alice); got != "[14]" {
 		t.Errorf("after the edit: closingIssuesReferences = %s, want [14]", got)
 	}
@@ -90,13 +92,10 @@ func TestReviewOnBehalfOf(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	_, pull := closingWorld(t, f)
-	ev := func(actor, typ, payload string) string {
-		return fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/api","number":%d%s}}`+"\n", actor, typ, pull, payload)
-	}
-	f.append(ev("owen", "review_submitted", `,"state":"commented","body":"before"`) +
-		ev("alice", "pr_review_requested", `,"team":"engineering"`) +
-		ev("mia", "review_submitted", `,"state":"commented","body":"platform"`) +
-		ev("dana", "review_submitted", `,"state":"commented","body":"outside"`))
+	f.append(eventlog.By("owen", prdomain.ReviewSubmitted{Repo: "acme/api", Number: pull, State: prdomain.Commented, Body: "before"}),
+		eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: pull, Team: "engineering"}),
+		eventlog.By("mia", prdomain.ReviewSubmitted{Repo: "acme/api", Number: pull, State: prdomain.Commented, Body: "platform"}),
+		eventlog.By("dana", prdomain.ReviewSubmitted{Repo: "acme/api", Number: pull, State: prdomain.Commented, Body: "outside"}))
 	r := f.ask(world.Mia, fmt.Sprintf(`{ repository(owner: "acme", name: "api") { pullRequest(number: %d) {
 		reviews(first: 10) { nodes { author { login } onBehalfOf(first: 5) { totalCount nodes { slug } } } } } } }`, pull))
 	r.want(t, `{"repository":{"pullRequest":{"reviews":{"nodes":[

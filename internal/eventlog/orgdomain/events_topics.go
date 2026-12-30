@@ -28,7 +28,7 @@ const (
 // topics with Names, in order: the whole list, as both APIs replace it (REST's
 // PUT /repos/{owner}/{repo}/topics, GraphQL's updateTopics). An empty list
 // clears them. Names are as GitHub saves them (TopicNames: lowercase, each
-// once); a name that isn't is refused, so a seed says what GitHub would
+// once); a name that isn't is refused, so a story says what GitHub would
 // keep.
 //
 // believed: maintain is enough (GitHub's table of repository roles gives
