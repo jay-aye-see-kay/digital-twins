@@ -1,7 +1,6 @@
 package prdomain
 
 import (
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
