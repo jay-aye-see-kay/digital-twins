@@ -24,8 +24,8 @@ func appWebhookFeature() feature {
 		Name:   "App webhooks",
 		Tables: appWebhookTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			orgdomain.TypeAppWebhookConfigured: projection.Unchecked(applyAppWebhookConfigured),
-			orgdomain.TypeAppWebhookChanged:    projection.Unchecked(applyAppWebhookChanged),
+			orgdomain.TypeAppWebhookConfigured: projection.Checked(checkAppWebhookConfigured, applyAppWebhookConfigured),
+			orgdomain.TypeAppWebhookChanged:    projection.Checked(checkAppWebhookChanged, applyAppWebhookChanged),
 		},
 		Bumps: map[eventlog.Type]rule{
 			orgdomain.TypeAppWebhookConfigured: on("the App", why, func(p orgdomain.AppWebhookConfigured) bump {

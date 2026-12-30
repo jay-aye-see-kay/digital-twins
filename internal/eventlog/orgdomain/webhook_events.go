@@ -145,9 +145,9 @@ func KeptSubscriptions(subscribed []string, permissions map[string]string) []str
 	return slices.DeleteFunc(slices.Clone(subscribed), func(name string) bool { return !slices.Contains(allowed, name) })
 }
 
-// checkSubscriptions refuses, by name, an event an App asking for the
+// CheckSubscriptions refuses, by name, an event an App asking for the
 // permissions can't subscribe to.
-func checkSubscriptions(events []string, permissions map[string]string) error {
+func CheckSubscriptions(events []string, permissions map[string]string) error {
 	table, seen := WebhookEvents(), map[string]bool{}
 	for _, name := range events {
 		if seen[name] {
