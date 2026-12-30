@@ -20,6 +20,8 @@ Keep the door open: no decision should block a read-write twin (e.g. an agent po
 
 ## Architecture rules
 
+**Being replaced**: the event log and the second copy of the state go, by [one state](docs/one-state.md) and cards 394 to 414. Where this file or another disagrees with that decision, the decision wins, and so do its rules for working on a card. All other cards wait until 414 is done.
+
 The twin is an **event log plus a SQLite projection**, run as a **deterministic simulation**: a single writer and a simulated clock.
 
 **Events and projection**
@@ -222,6 +224,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 
 - [milestones-scope](docs/milestones-scope.md): what each milestone covers, and MET
 - [ci-plan](docs/ci-plan.md): a proposal: Actions and the Buildkite twin together, what they share, the decisions, an order
+- [one-state](docs/one-state.md): the decision to drop the event log: one copy of the state, snapshots, `/__control`, and how we get there
 - [writes-now](docs/writes-now.md), [organisation-domain-first](docs/organisation-domain-first.md): decisions
 - [tools-and-shipping](docs/tools-and-shipping.md), [releasing](docs/releasing.md)
 - [initial-brief](docs/initial-brief.md): the original intent, partly superseded (holdout scenarios, a one-pipeline v1): this file and later decisions win
