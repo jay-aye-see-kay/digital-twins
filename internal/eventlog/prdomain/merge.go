@@ -270,7 +270,7 @@ func MethodNotAllowed(method gitmodel.MergeMethod) string {
 // verdict is the bot's.
 func (d *Domain) voter(login, repo string) Voter {
 	perm, _ := d.org.Permission(login, repo)
-	contents := d.org.BotGrant(eventlog.Event{Actor: login}, repo, permContents)
+	contents := d.org.BotGrant(eventlog.Event{Actor: login}, repo, "contents")
 	return VoterOf(login, d.org.IsBot(login), perm, contents)
 }
 
@@ -372,8 +372,8 @@ func (d *Domain) settings(rs *repoState) orgdomain.RepoSettings {
 }
 
 // MergeInput is everything a merge needs beyond the repository's commits. The
-// domain builds it from its index and the projection from its tables, and both
-// call PlanMerge, so a merge makes the same commits in each.
+// check of a merge and its change both call PlanMerge with it, so that they make the same
+// commits.
 type MergeInput struct {
 	Method     gitmodel.MergeMethod
 	Base, Head string // tips

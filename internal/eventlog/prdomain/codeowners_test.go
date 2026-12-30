@@ -2,7 +2,6 @@ package prdomain_test
 
 import (
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 
@@ -59,12 +58,17 @@ func opened(w *story.World, repo string, draft bool, files ...string) *story.PR 
 // askedOf is who the repository's #1 asks, and which of them as code owners.
 func askedOf(t *testing.T, w *story.World, repo string) (all, owners string) {
 	t.Helper()
-	d := domainOf(t, w)
-	p, ok := d.Pull(repo, 1)
-	if !ok {
+	r := rowsOf(t, w)
+	if _, ok := r.Pull(repo, 1); !ok {
 		t.Fatalf("no %s#1", repo)
 	}
-	return strings.Join(slices.Concat(p.Requested, p.RequestedTeams), " "), strings.Join(p.CodeOwners, " ")
+	names := func(as string) string {
+		return strings.Join(r.Strings(`SELECT name FROM (
+				SELECT rr.pull_id, a.login_key AS name, rr.as_code_owner, 0 AS team FROM pull_review_requests rr JOIN actors a ON a.id = rr.user_id
+				UNION ALL SELECT rr.pull_id, '@' || t.slug, rr.as_code_owner, 1 FROM pull_team_review_requests rr JOIN teams t ON t.id = rr.team_id)
+			WHERE pull_id = (SELECT p.id FROM pulls p JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ? AND p.number = 1) `+as+` ORDER BY team, name`, repo), " ")
+	}
+	return names(""), names("AND as_code_owner")
 }
 
 // TestWhoCounts is who an owner must be, one line at a time.

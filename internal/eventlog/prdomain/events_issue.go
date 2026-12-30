@@ -216,12 +216,6 @@ type IssueLocked struct {
 // EventType implements eventlog.Payload.
 func (IssueLocked) EventType() eventlog.Type { return TypeIssueLocked }
 
-func (p IssueLocked) apply(d *Domain, _ eventlog.Event) {
-	if pr := d.state(p.Repo).prs[p.Number]; pr != nil {
-		pr.locked = true
-	}
-}
-
 // IssueUnlocked is someone with write unlocking an issue or a pull request.
 type IssueUnlocked struct {
 	Repo   string `json:"repo"`
@@ -230,9 +224,3 @@ type IssueUnlocked struct {
 
 // EventType implements eventlog.Payload.
 func (IssueUnlocked) EventType() eventlog.Type { return TypeIssueUnlocked }
-
-func (p IssueUnlocked) apply(d *Domain, _ eventlog.Event) {
-	if pr := d.state(p.Repo).prs[p.Number]; pr != nil {
-		pr.locked = false
-	}
-}

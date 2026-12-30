@@ -156,13 +156,3 @@ func QueueFits(branch string, layers []Layer, now, was *MergeQueueRule, mine fun
 	}
 	return nil
 }
-
-// noAutoMergeInto refuses by name to bring a pull request that has auto-merge enabled
-// to a branch with a merge queue. One enabled there is added to the queue
-// (Domain.Follow); whether one enabled before is too isn't known.
-func (d *Domain) noAutoMergeInto(rs *repoState, branch string) error {
-	if q, err := QueueOf(d.layers(rs, branch)); err != nil || q != nil {
-		return UnmodelledAutoMerge("moving a pull request that has it enabled onto a branch with a merge queue (Q52)")
-	}
-	return nil
-}

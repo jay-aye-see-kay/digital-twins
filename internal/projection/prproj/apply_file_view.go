@@ -57,7 +57,7 @@ func applyFileViewed(ctx context.Context, tx projection.Tx, ev eventlog.Event, p
 }
 
 // applyFileUnviewed takes the actor's mark on the file away
-// (prdomain.PRFileUnviewed); there may be none (the domain keeps no marks).
+// (prdomain.PRFileUnviewed); there may be none.
 func applyFileUnviewed(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.PRFileUnviewed) error {
 	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
@@ -76,8 +76,8 @@ func fileViewFeature() feature {
 		Name:   "file views",
 		Tables: fileViewTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypePRFileViewed:   projection.Unchecked(applyFileViewed),
-			prdomain.TypePRFileUnviewed: projection.Unchecked(applyFileUnviewed),
+			prdomain.TypePRFileViewed:   projection.Checked(checkPRFileViewed, applyFileViewed),
+			prdomain.TypePRFileUnviewed: projection.Checked(checkPRFileUnviewed, applyFileUnviewed),
 		},
 		Bumps: fileViewBumpRules(),
 	}

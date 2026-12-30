@@ -462,23 +462,12 @@ func (p CommitsPushed) apply(d *Domain, ev eventlog.Event) {
 
 // moveHead is what a move of a repository's branch (a push to it, or a merge
 // into it) by the event's actor does: it is the branch's last, and of the open
-// pull requests whose head it is, a fork's head is
-// fetched into the base again, and the approvals the move makes stale are
-// dismissed, as the projection's reviews system dismisses them, so a
-// review_dismissed of one is refused.
+// pull requests whose head it is, a fork's head is fetched into the base again.
 func (d *Domain) moveHead(ev eventlog.Event, repo, branch string) {
 	d.state(repo).movedBy(ev, branch)
 	for base, pr := range d.headPulls(repo, branch) {
 		if pr.cross() {
 			d.fetchHead(base, pr)
-		}
-		if !AsksOf(d.layers(base, pr.base)).DismissStale {
-			continue
-		}
-		for _, r := range pr.reviews {
-			if r.state == Approved {
-				r.dismissed = true
-			}
 		}
 	}
 }
