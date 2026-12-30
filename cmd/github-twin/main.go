@@ -178,8 +178,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return err
 	}
-	defer ls.close() // for a return before serve, which closes them itself
-	t, err := o.newTwin(stderr, ls.api.Addr())
+	defer ls.close()                           // for a return before serve, which closes them itself
+	t, err := o.newTwin(stderr, ls.api.Addr()) //nolint:contextcheck // a twin is made whole or not at all, and is for no request
 	if err != nil {
 		return err
 	}

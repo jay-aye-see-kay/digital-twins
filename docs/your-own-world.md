@@ -1,15 +1,12 @@
 # A world of your own
 
-> How to give a twin the people, repositories, pipelines or packages that your test needs: make them over the API and save the result, or write a file of events by hand. A small world to copy for each twin, how time goes, and what a mistake looks like.
+> How to give a twin the people, repositories, pipelines or packages that your test needs: write a file of events by hand, or make them over the API. A small world to copy for each twin, how time goes, and what a mistake looks like.
 
-**Being replaced** ([one state](one-state.md)): a twin on the new engine, `github-twin` and `npm-twin` so far, gives no events back, so saving what you did waits for [snapshots](one-state.md#snapshots), and a line can't be ahead of the clock: it moves it.
+**Being replaced** ([one state](one-state.md#setting-a-world-up)): seeds go, for scripts over the API and `/__control`, and [snapshots](one-state.md#snapshots) of what they made.
 
-A twin's world is a list of events, each something that somebody did. A file of them, one JSON object a line, is a **seed**: `--seed-file` loads it, and `GET /__control/events` gives the whole world back as one. So there are two ways, and they mix.
+A twin's world is a list of events, each something that somebody did. A file of them, one JSON object a line, is a **seed**, which `--seed-file` loads. It says who did what, and when. The rest, such as a package's tarball, is easier done over the API once the twin runs, as your consumer would.
 
-- **Do it, and save it.** Start with a small seed or an example world, use the API as your consumer would, and save. Nothing to look up, and the easiest for what is awkward to write, such as a package's tarball.
-- **Write it.** Better for a world that a test's reader should understand, as the file says who did what, and when.
-
-Each twin has a catalogue of its events, with what each may have and an example of many: [`github-twin`'s](events-github.md), [`buildkite-twin`'s](events-buildkite.md) and [`npm-twin`'s](events-npm.md). To see how the twin would write something, do it over the API and look at the end of `GET /__control/events`.
+Each twin has a catalogue of its events, with what each may have and an example of many: [`github-twin`'s](events-github.md), [`buildkite-twin`'s](events-buildkite.md) and [`npm-twin`'s](events-npm.md).
 
 The commands below run from the root of this repository, as written. With a [released binary](https://github.com/jay-aye-see-kay/digital-twins/releases), say `github-twin` for `go run ./cmd/github-twin`. In a container, [mount the file](../README.md#running-the-github-twin).
 
@@ -27,7 +24,7 @@ The commands below run from the root of this repository, as written. With a [rel
 - **`at`**: whole seconds, in UTC, and never before the line above. Several may share a second.
 - **`actor`**: who did it. On GitHub and npm it is a login, on Buildkite an email address. `twin` is you, the harness, for what nobody there does: the rules of runners, a plan, a limit.
 - **`type`** and **`payload`**: from the catalogue. What an event needs has to be there by then: the user before their organisation, the repository before its push.
-- **`seq`**, the line's number, is in a file that the twin saved. Leave it out of one that you write. IDs are made from it, so a line put in the middle changes the IDs of what comes after.
+- **`seq`**, the line's number, is in the example worlds' files. Leave it out of one that you write. IDs are made from it, so a line put in the middle changes the IDs of what comes after.
 
 A token is an event too, and any word will do: `ada-token`. Use nothing real.
 

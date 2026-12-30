@@ -86,7 +86,7 @@ func (a *actionsLog) ran() []string {
 func (a *actionsLog) tells(what string, want ...string) {
 	a.t.Helper()
 	if got := a.ran(); !slices.Equal(got, want) {
-		a.t.Errorf("%s: the log tells\n\t%s\nwant\n\t%s", what, strings.Join(got, "\n\t"), strings.Join(want, "\n\t"))
+		a.t.Errorf("%s: the writes are\n\t%s\nwant\n\t%s", what, strings.Join(got, "\n\t"), strings.Join(want, "\n\t"))
 	}
 }
 

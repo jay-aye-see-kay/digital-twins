@@ -327,7 +327,7 @@ func TestCommandAllRefusesUnrenderableApp(t *testing.T) {
 }
 
 // TestAppConversationRevoked: a grant taken away stops the tokens already
-// made, and what they wrote before replays without them.
+// made, and what they wrote before stays.
 func TestAppConversationRevoked(t *testing.T) {
 	f, apps := newAppWriters(t)
 	gate := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token

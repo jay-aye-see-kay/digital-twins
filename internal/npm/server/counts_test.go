@@ -683,7 +683,7 @@ func BenchmarkCounts(b *testing.B) {
 			without = append(without, line)
 		}
 	}
-	b.Logf("a log of %d bytes, %d of them downloads", len(seed), size)
+	b.Logf("a seed of %d bytes, %d of them downloads", len(seed), size)
 	at := func() *clock.Clock { return on(b, "2026-01-01T00:00:00Z") }
 	b.Run("load", func(b *testing.B) {
 		for b.Loop() {

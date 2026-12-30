@@ -79,11 +79,11 @@ linters:
             - "!**/internal/rng/**"
           deny:
             - pkg: math/rand
-              desc: use the seeded random source passed in (internal/rng); runs must replay from their seed
+              desc: use the seeded random source passed in (internal/rng); the same seed must give the same run
             - pkg: math/rand/v2
-              desc: use the seeded random source passed in (internal/rng); runs must replay from their seed
+              desc: use the seeded random source passed in (internal/rng); the same seed must give the same run
             - pkg: crypto/rand
-              desc: use the seeded random source passed in (internal/rng); runs must replay from their seed
+              desc: use the seeded random source passed in (internal/rng); the same seed must give the same run
 
         # A registry client, the tests' oracle. It brings eight modules with it
         # (docker/cli among them) that the binary has no use for.

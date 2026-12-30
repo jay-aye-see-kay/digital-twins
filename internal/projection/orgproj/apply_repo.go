@@ -101,9 +101,6 @@ func applyRepoCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, 
 	if err := exec(ctx, tx, `UPDATE repos AS r SET has_wiki = 0 WHERE r.id = ? AND `+noWiki, ev.Seq); err != nil {
 		return err
 	}
-	if p.NoWorkflowRuns {
-		switchRuns(tx, p.Owner+"/"+p.Name, false)
-	}
 	return grantCreator(ctx, tx, ev, p)
 }
 
@@ -228,9 +225,6 @@ func applyRepoGenerated(ctx context.Context, tx projection.Tx, ev eventlog.Event
 	}
 	if err := exec(ctx, tx, `UPDATE repos AS r SET has_wiki = 0 WHERE r.id = ? AND `+noWiki, ev.Seq); err != nil {
 		return err
-	}
-	if p.NoWorkflowRuns {
-		switchRuns(tx, p.Owner+"/"+p.Name, false)
 	}
 	return exec(ctx, tx, `INSERT INTO collaborations (repo_id, user_id, permission)
 		SELECT ?, u.id, ? FROM actors u JOIN orgs o ON o.actor_id = `+ownerID+`

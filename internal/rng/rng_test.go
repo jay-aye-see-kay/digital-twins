@@ -28,7 +28,7 @@ func TestSameSeedSameStream(t *testing.T) {
 	}
 }
 
-func TestIntNAndShuffleReplay(t *testing.T) {
+func TestIntNAndShuffleRepeat(t *testing.T) {
 	run := func() ([]int, []int) {
 		s := rng.New(7)
 		ns := make([]int, 0, 10)
@@ -46,7 +46,7 @@ func TestIntNAndShuffleReplay(t *testing.T) {
 	n1, x1 := run()
 	n2, x2 := run()
 	if !slices.Equal(n1, n2) || !slices.Equal(x1, x2) {
-		t.Fatal("a replay from the same seed differed")
+		t.Fatal("a second source of the same seed differed")
 	}
 }
 

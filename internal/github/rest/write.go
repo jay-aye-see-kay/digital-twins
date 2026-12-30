@@ -266,10 +266,6 @@ func (s *service) appender(x *exchange, v auth.Viewer) pullwrite.AppendAll {
 		switch {
 		case err == nil:
 			return evs, -1, nil
-		case len(evs) > 0:
-			// Part of the batch was appended after its rehearsal passed (review
-			// fixes for 091): not a refusal, which would say nothing happened.
-			return evs, -1, fmt.Errorf("write: %d of %d causes appended: %w", len(evs), len(ps), err)
 		case errors.Is(err, orgdomain.ErrAppPermission):
 			return nil, -1, x.bot()
 		case errors.Is(err, prdomain.ErrOwnersUnmodelled):

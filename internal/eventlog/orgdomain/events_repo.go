@@ -63,11 +63,6 @@ type RepoCreated struct {
 	HasDiscussions *bool  `json:"has_discussions,omitempty"`
 	IsTemplate     bool   `json:"is_template,omitempty"`
 
-	// NoWorkflowRuns is the harness's word, and no API's: the twin starts no workflow runs in
-	// the repository, as if a WorkflowRunsSet said so right after. A log saved before the twin
-	// started any is repaired by it, as it moves no other event's ID.
-	NoWorkflowRuns bool `json:"no_workflow_runs,omitempty"`
-
 	// The settings asked for at creation (REST's create body, card 073),
 	// on top of DefaultRepoSettings: unset is GitHub's default.
 	RepoSettingsChange

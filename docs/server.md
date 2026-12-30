@@ -23,7 +23,6 @@
 
 A flag beats the environment, which beats the default. Nothing reads the machine's time but a clock that runs, as [`buildkite-twin`'s does by default](buildkite.md#rate-limits): the default start is derived from the seed, never from the machine, so the same seed file, flags and requests give the same answers and IDs. The binary is `github-twin` (`cmd/github-twin`), named for the service, as `buildkite-twin` and `npm-twin` are.
 
-
 ## Pointing gh at the twin
 
 The [gh CLI](https://cli.github.com) works against the twin unchanged. gh treats the host `github.localhost` as plain HTTP to `api.github.localhost` on port 80 (REST at `/`, GraphQL at `/graphql`), and Go's HTTP client sends `api.github.localhost` through `HTTP_PROXY`, since Go bypasses the proxy only for a literal `localhost` or a loopback IP. So with the twin on any port, and no root access or `/etc/hosts` change:

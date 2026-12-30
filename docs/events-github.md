@@ -170,7 +170,7 @@ May have `rate_limit` (a number), `lifetime` (a number).
 
 A user creating a repository, in their own account or an organisation's. ([source](../internal/eventlog/orgdomain/events_repo.go))
 
-Has `owner`, `name`, `visibility` (`"public"` or `"private"`). May have `auto_init` (true or false), `default_branch`, `description`, `homepage`, `has_issues` (true or false), `has_projects` (true or false), `has_wiki` (true or false), `has_discussions` (true or false), `is_template` (true or false), `no_workflow_runs` (true or false), `allow_forking` (true or false), `web_commit_signoff_required` (true or false), `pull_request_creation_policy` (`"all"` or `"collaborators_only"`), `allow_auto_merge` (true or false), `delete_branch_on_merge` (true or false), `allow_update_branch` (true or false), `squash_merge_commit_title`, `squash_merge_commit_message`, `merge_commit_title`, `merge_commit_message`, `allow_merge_commit` (true or false), `allow_squash_merge` (true or false), `allow_rebase_merge` (true or false).
+Has `owner`, `name`, `visibility` (`"public"` or `"private"`). May have `auto_init` (true or false), `default_branch`, `description`, `homepage`, `has_issues` (true or false), `has_projects` (true or false), `has_wiki` (true or false), `has_discussions` (true or false), `is_template` (true or false), `allow_forking` (true or false), `web_commit_signoff_required` (true or false), `pull_request_creation_policy` (`"all"` or `"collaborators_only"`), `allow_auto_merge` (true or false), `delete_branch_on_merge` (true or false), `allow_update_branch` (true or false), `squash_merge_commit_title`, `squash_merge_commit_message`, `merge_commit_title`, `merge_commit_message`, `allow_merge_commit` (true or false), `allow_squash_merge` (true or false), `allow_rebase_merge` (true or false).
 
 ```json
 {"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"api","visibility":"public","auto_init":true,"description":"The public API"}}
@@ -216,7 +216,7 @@ Has `repo`.
 
 A user making a new repository from a template repository they can read, in an account they can create repositories in: unlike a fork, its owner may be the template's own. ([source](../internal/eventlog/orgdomain/events_template.go))
 
-Has `template`, `owner`, `name`, `visibility` (`"public"` or `"private"`). May have `description`, `include_all_branches` (true or false), `no_workflow_runs` (true or false).
+Has `template`, `owner`, `name`, `visibility` (`"public"` or `"private"`). May have `description`, `include_all_branches` (true or false).
 
 ### `collaborator_added`
 
