@@ -155,8 +155,9 @@ func TestABusyWorldGoesOn(t *testing.T) {
 	for _, s := range steps {
 		ask := func(f *fixture) string {
 			got := f.send(s.method, s.path, "Bearer "+all, s.body)
-			said := []string{fmt.Sprintf("%d %v %s", got.status, got.header, got.raw)}
-			for _, one := range bot.heard() {
+			sent := bot.heard()
+			said := append(make([]string, 0, 1+len(sent)), fmt.Sprintf("%d %v %s", got.status, got.header, got.raw))
+			for _, one := range sent {
 				one.header.Del("Content-Length") // the two servers' addresses may not be as long
 				said = append(said, fmt.Sprintf("sent %v %s", one.header, one.raw))
 			}
