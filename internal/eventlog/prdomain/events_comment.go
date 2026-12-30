@@ -48,20 +48,6 @@ type IssueCommentPosted struct {
 // EventType implements eventlog.Payload.
 func (IssueCommentPosted) EventType() eventlog.Type { return TypeIssueCommentPosted }
 
-func (p IssueCommentPosted) check(d *Domain, ev eventlog.Event) error {
-	a, is, err := d.commentAccess(ev, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	if err := a.canComment(is, ev); err != nil {
-		return err
-	}
-	if p.Body == "" {
-		return fmt.Errorf("%w: a comment with no body", eventlog.ErrInvalid)
-	}
-	return nil
-}
-
 func (p IssueCommentPosted) apply(d *Domain, ev eventlog.Event) {
 	d.state(p.Repo).issues[p.Number].issueCmts[ev.Seq] = &issueComment{author: ev.Actor}
 }
@@ -77,24 +63,6 @@ type IssueCommentEdited struct {
 // EventType implements eventlog.Payload.
 func (IssueCommentEdited) EventType() eventlog.Type { return TypeIssueCommentEdited }
 
-func (p IssueCommentEdited) check(d *Domain, ev eventlog.Event) error {
-	a, is, err := d.commentAccess(ev, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	c := is.issueCmts[p.Comment]
-	if c == nil {
-		return fmt.Errorf("%w: comment %d on #%d", eventlog.ErrReference, p.Comment, p.Number)
-	}
-	if fold(c.author) != fold(ev.Actor) && !a.perm.AtLeast(orgdomain.Admin) {
-		return fmt.Errorf("%w: %q didn't write comment %d and isn't an admin", eventlog.ErrNotAllowed, ev.Actor, p.Comment)
-	}
-	if p.Body == "" {
-		return fmt.Errorf("%w: a comment with no body", eventlog.ErrInvalid)
-	}
-	return nil
-}
-
 func (IssueCommentEdited) apply(*Domain, eventlog.Event) {}
 
 // IssueCommentDeleted is the comment's author, or someone with write,
@@ -108,32 +76,8 @@ type IssueCommentDeleted struct {
 // EventType implements eventlog.Payload.
 func (IssueCommentDeleted) EventType() eventlog.Type { return TypeIssueCommentDeleted }
 
-func (p IssueCommentDeleted) check(d *Domain, ev eventlog.Event) error {
-	a, is, err := d.commentAccess(ev, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	c := is.issueCmts[p.Comment]
-	if c == nil {
-		return fmt.Errorf("%w: comment %d on #%d", eventlog.ErrReference, p.Comment, p.Number)
-	}
-	if fold(c.author) != fold(ev.Actor) && !a.perm.AtLeast(orgdomain.Write) {
-		return fmt.Errorf("%w: %q didn't write comment %d and doesn't have write", eventlog.ErrNotAllowed, ev.Actor, p.Comment)
-	}
-	return nil
-}
-
 func (p IssueCommentDeleted) apply(d *Domain, _ eventlog.Event) {
-	is := d.state(p.Repo).issues[p.Number]
-	delete(is.issueCmts, p.Comment)
-	if is.pinned == p.Comment {
-		is.pinned = 0
-	}
-	for k := range is.reactions { // a comment's reactions go with it
-		if k.subject == OnIssueComment && k.id == p.Comment {
-			delete(is.reactions, k)
-		}
-	}
+	delete(d.state(p.Repo).issues[p.Number].issueCmts, p.Comment)
 }
 
 // ErrOwnPull is the refusal of a verdict on the reviewer's own pull request
@@ -704,18 +648,8 @@ func (p ReviewCommentDeleted) apply(d *Domain, _ eventlog.Event) {
 		delete(pr.threads, c.thread)
 	}
 	delete(pr.reviewCmts, p.Comment)
-	for k := range pr.reactions {
-		if k.subject == OnReviewComment && k.id == p.Comment {
-			delete(pr.reactions, k)
-		}
-	}
 	if r := pr.reviews[c.review]; r != nil && emptied(pr, c.review, r) {
 		delete(pr.reviews, c.review)
-		for k := range pr.reactions {
-			if k.subject == OnReview && k.id == c.review {
-				delete(pr.reactions, k)
-			}
-		}
 	}
 }
 
@@ -761,59 +695,10 @@ type ReactionAdded struct {
 // EventType implements eventlog.Payload.
 func (ReactionAdded) EventType() eventlog.Type { return TypeReactionAdded }
 
-// hasSubject says whether the issue has the thing a reaction is on: itself,
-// one of its comments, or, on a pull request, a review or review comment.
-func (is *issue) hasSubject(s Subject, id int64) bool {
-	pr := is.pull
-	switch s {
-	case OnIssue:
-		return id == 0
-	case OnIssueComment:
-		return is.issueCmts[id] != nil
-	case OnReview: // believed: nothing pending can be reacted to, not even by its author
-		return pr != nil && pr.reviews[id] != nil && !pr.reviews[id].pending
-	case OnReviewComment:
-		return pr != nil && pr.reviewCmts[id] != nil && !pr.pendingComment(id)
-	case OnCommitComment, OnRelease: // on no issue: their reactions are events of their own
-	}
-	return false
-}
-
 // pendingComment says whether a review comment belongs to a pending review.
 func (pr *pull) pendingComment(id int64) bool {
 	c := pr.reviewCmts[id]
 	return c != nil && pr.reviews[c.review] != nil && pr.reviews[c.review].pending
-}
-
-func checkReaction(pr *issue, s Subject, id int64, content Content) error {
-	if !s.valid() {
-		return fmt.Errorf("%w: reaction subject %q", eventlog.ErrInvalid, s)
-	}
-	if !content.Valid() {
-		return fmt.Errorf("%w: reaction %q (want +1, -1, laugh, hooray, confused, heart, rocket or eyes)", eventlog.ErrInvalid, content)
-	}
-	if !pr.hasSubject(s, id) {
-		return fmt.Errorf("%w: %s %d on #%d", eventlog.ErrReference, s, id, pr.number)
-	}
-	return nil
-}
-
-func (p ReactionAdded) check(d *Domain, ev eventlog.Event) error {
-	pr, err := d.reactionAccess(ev, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	if err := checkReaction(pr, p.Subject, p.ID, p.Content); err != nil {
-		return err
-	}
-	if pr.reactions[reactionKey{fold(ev.Actor), p.Subject, p.ID, p.Content}] {
-		return fmt.Errorf("%w: %q already reacted %s", eventlog.ErrExists, ev.Actor, p.Content)
-	}
-	return nil
-}
-
-func (p ReactionAdded) apply(d *Domain, ev eventlog.Event) {
-	d.state(p.Repo).issues[p.Number].reactions[reactionKey{fold(ev.Actor), p.Subject, p.ID, p.Content}] = true
 }
 
 // ReactionRemoved is an actor taking back their own reaction.
@@ -827,21 +712,3 @@ type ReactionRemoved struct {
 
 // EventType implements eventlog.Payload.
 func (ReactionRemoved) EventType() eventlog.Type { return TypeReactionRemoved }
-
-func (p ReactionRemoved) check(d *Domain, ev eventlog.Event) error {
-	pr, err := d.reactionAccess(ev, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	if err := checkReaction(pr, p.Subject, p.ID, p.Content); err != nil {
-		return err
-	}
-	if !pr.reactions[reactionKey{fold(ev.Actor), p.Subject, p.ID, p.Content}] {
-		return fmt.Errorf("%w: %q has no %s reaction there", eventlog.ErrReference, ev.Actor, p.Content)
-	}
-	return nil
-}
-
-func (p ReactionRemoved) apply(d *Domain, ev eventlog.Event) {
-	delete(d.state(p.Repo).issues[p.Number].reactions, reactionKey{fold(ev.Actor), p.Subject, p.ID, p.Content})
-}

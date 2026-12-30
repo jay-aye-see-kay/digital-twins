@@ -35,7 +35,7 @@ func applyIssueDeleted(ctx context.Context, tx projection.Tx, ev eventlog.Event,
 }
 
 // applyIssueTransferred moves the issue's row to the target with its next
-// number, as the domain does: the labels the target has by name are its
+// number: the labels the target has by name are its
 // labels there, the milestone the target's first of the same title, and
 // the rest are dropped.
 func applyIssueTransferred(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.IssueTransferred) error {
@@ -79,8 +79,8 @@ func issueMoveFeature() feature {
 		Name:   "issue moves",
 		Tables: goneIssueTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeIssueDeleted:     projection.Unchecked(applyIssueDeleted),
-			prdomain.TypeIssueTransferred: projection.Unchecked(applyIssueTransferred),
+			prdomain.TypeIssueDeleted:     projection.Checked(checkIssueDeleted, applyIssueDeleted),
+			prdomain.TypeIssueTransferred: projection.Checked(checkIssueTransferred, applyIssueTransferred),
 		},
 		Bumps: issueMoveBumpRules(),
 	}

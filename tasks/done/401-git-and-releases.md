@@ -44,7 +44,7 @@ The old checks of the area; the maps of commit comments, their reactions, releas
 
 ### How we know
 
-One random stream of writes sent to main's binary and to this one, with the answers, numbers and reads compared: 96 runs, about 4,000 writes taken and 10,400 refused, `updateRefs` over GraphQL among them. No difference, but one that is [407](../ready/407-all-state-as-rows.md)'s: an asset whose bytes nobody has is refused in other words, as a small blob need no longer be in its event. No API can send one. No expected answer was changed in a test.
+One random stream of writes sent to main's binary and to this one, with the answers, numbers and reads compared: 96 runs, about 4,000 writes taken and 10,400 refused, `updateRefs` over GraphQL among them. No difference, but one that is [407](407-all-state-as-rows.md)'s: an asset whose bytes nobody has is refused in other words, as a small blob need no longer be in its event. No API can send one. No expected answer was changed in a test.
 
 Against main, in ms, on a machine with a load of 16: a file written 4.0 for 4.2, a rename 4.0 for 3.6, a ref 4.9 for 4.4, a commit comment 1.05 for 0.85, a release 3.5 for 2.8.
 

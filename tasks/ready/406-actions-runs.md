@@ -16,6 +16,7 @@ The pattern is [396](../done/396-github-thin-path.md)'s, and [395's list](../don
 
 - Every check, follow-up and deadline of the area over SQL, with the same refusals in the same order, folded with its change.
 - From [405](../done/405-rules-merges-queue.md#for-the-later-cards): call `missingChanged` wherever `runs_not_started` changes. The old `standingQueue`, `releases` and `movers` are for your triggers alone, and go with them.
+- From [400](../done/400-issues-and-comments.md): once the old triggers go, the labels, milestones, assignees, comments, reasons and types in the Go maps go, with `OnUnassigned`. Its `checkedIssue` and your `issueNow` read one row: keep one.
 - What it kept in the Go maps, deleted, with the callbacks between domains (`On…`, `Know…`) that it no longer needs.
 - A handler that works out again what the check decides may ask the check's own function instead, where that is less code.
 - The order of what one write brings on stays: runs, deletions of merged heads, jobs, merges, then the queue.
