@@ -1,7 +1,6 @@
 package twin_test
 
 import (
-	"bytes"
 	"fmt"
 	"reflect"
 	"strconv"
@@ -72,7 +71,7 @@ func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit,funlen // one st
   - {command: e}
 `)
 		w.Do("ann@acme.test", builddomain.TimeoutsSet{Organization: "acme", Default: new(600), Expiry: new(10 * 24 * 60)})
-		seed, err := w.JSONL()
+		world, err := w.Image()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +82,7 @@ func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit,funlen // one st
 				t.Fatal(err)
 			}
 			m := &mover{writes: &controltest.Writes{}}
-			m.Twin, err = twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Around: m.writes.Around})
+			m.Twin, err = twin.New(twin.Config{Clock: clk, Rand: rng.New(1), From: world, Around: m.writes.Around})
 			if err != nil {
 				t.Fatal(err)
 			}

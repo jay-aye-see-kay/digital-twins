@@ -1,7 +1,6 @@
 package server_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -19,6 +18,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/restdesc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
@@ -55,19 +55,19 @@ type fixture struct {
 	desc   *restdesc.Description
 }
 
+// serve is a twin that goes on from where a story ends.
 func serve(t *testing.T, w *story.World, clk *clock.Clock) *fixture {
 	t.Helper()
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return load(t, seed, clk)
+	return loadConfig(t, twin.Config{Clock: clk, From: imageOf(t, w)}, w.Events()...)
 }
 
-// load is serve of a seed as it is written.
-func load(t *testing.T, seed []byte, clk *clock.Clock) *fixture {
-	t.Helper()
-	return loadConfig(t, twin.Config{Clock: clk, Seed: bytes.NewReader(seed)})
+func imageOf(tb testing.TB, w *story.World) *projection.Image {
+	tb.Helper()
+	img, err := w.Image()
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return img
 }
 
 // seq is the number of the last write, once what is due by now is made.
@@ -86,14 +86,26 @@ func (f *fixture) wrote(after int64) []eventlog.Event {
 	return f.writes.Between(after, f.seq())
 }
 
-// loadConfig is a twin of a config, whose webhooks have the server's address.
-func loadConfig(t *testing.T, cfg twin.Config) *fixture {
+// event does what has no request, and gives why it is refused.
+func (f *fixture) event(actor string, p eventlog.Payload) error {
+	_, _, err := f.twin.Do(eventlog.By(actor, p))
+	return err //nolint:wrapcheck // for the test to see
+}
+
+func payload(t *testing.T, kind, text string) eventlog.Payload {
+	t.Helper()
+	return controltest.Payload(t, twin.Modules(), kind, text)
+}
+
+// loadConfig is a twin of a config, whose webhooks have the server's address. before is what was
+// written of its image.
+func loadConfig(t *testing.T, cfg twin.Config, before ...eventlog.Event) *fixture {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(nil)
 	url := "http://" + srv.Listener.Addr().String()
-	writes := &controltest.Writes{}
+	writes := controltest.Wrote(before)
 	cfg.Webhooks, cfg.Around = rest.NewWebhookBodies(url), writes.Around
-	if cfg.From == nil {
+	if cfg.Clock != nil { // or both are the snapshot's
 		cfg.Rand = rng.New(1)
 	}
 	tw, err := twin.New(cfg)
@@ -116,7 +128,7 @@ func loadConfig(t *testing.T, cfg twin.Config) *fixture {
 	return &fixture{t: t, twin: tw, writes: writes, url: url, desc: desc}
 }
 
-// at is base on a manual clock, 18 seconds into a minute after the seed.
+// at is base on a manual clock, 18 seconds into a minute after the story.
 func at(t *testing.T) *fixture {
 	t.Helper()
 	return serve(t, base(), manual(t))

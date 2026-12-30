@@ -16,8 +16,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // ErrUsage means a flag or an environment variable has a bad value.
@@ -147,19 +145,6 @@ func (s *Seeded) Clock(world time.Time) (*clock.Clock, error) {
 		return nil, fmt.Errorf("%w: %w", ErrUsage, err)
 	}
 	return c, nil
-}
-
-// Told is the world that a twin has once tell has told it, for the command's own to start from
-// (--example-world), and when it ends. It closes the twin.
-func Told(twin *engine.Shell, tell func() error) (img *projection.Image, end time.Time, err error) {
-	defer twin.Close() //nolint:errcheck // a failure costs memory
-	if err := tell(); err != nil {
-		return nil, end, fmt.Errorf("the example world: %w", err)
-	}
-	if img, err = twin.Image(); err != nil {
-		return nil, end, fmt.Errorf("the example world: %w", err)
-	}
-	return img, twin.ReadClock().Now, nil
 }
 
 // Logger writes a twin's diagnostics without the machine's time: it is no part of the

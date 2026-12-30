@@ -1,15 +1,12 @@
 package server_test
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
 // TestABuildKeepsItsCluster: a job is given out by the queue that it was made with,
@@ -23,9 +20,8 @@ func TestABuildKeepsItsCluster(t *testing.T) {
 			Do(alice, pipedomain.QueueDispatchPaused{Organization: "acme", Cluster: "Linux", Queue: "small"}).
 			Do(alice, pipedomain.QueueDispatchPaused{Organization: "acme", Cluster: "Mac", Queue: "big"})
 	})
-	accept := []eventlog.Draft{eventlog.By("twin", builddomain.JobAccepted{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "ci", Build: 1}, Job: new(0)}})}
-	if got := h.tell(accept...)f: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "ci", Build: 1}, Job: new(0)}})); got.status == http.StatusOK || !strings.Contains(got.raw, "paused") {
-		t.Errorf("a job of the paused queue: %d %s", got.status, got.raw)
+	if got := h.refusedEvent("twin", "job_accepted", `{"organization":"acme","pipeline":"ci","build":1,"job":0}`); !strings.Contains(got, "paused") {
+		t.Errorf("a job of the paused queue: %s", got)
 	}
 	h.report(1, 1, "accepted") // of Linux's big, though Mac's is paused
 }
@@ -46,9 +42,8 @@ func TestCodeBeforeTheTwinsRefusals(t *testing.T) {
 		if got := h.tell("builds/create-build", builds, all, body, http.StatusUnprocessableEntity).object(t); got["code"] != want {
 			t.Errorf("%s: %v, want %q", body, got, want)
 		}
-		event := fmt.Sprintf(`{"actor":%q,"type":"build_created","payload":{"organization":"acme","pipeline":"ci",%s}`, alice, body[1:]) + "}"
-		if got := h.send(http.MethodPost, "/__control/events", "", event); !strings.Contains(got.raw, want+": ") {
-			t.Errorf("as an event: %d %s", got.status, got.raw)
+		if got := h.refusedEvent(alice, "build_created", `{"organization":"acme","pipeline":"ci",`+body[1:]); !strings.Contains(got, want+": ") {
+			t.Errorf("with no request: %s", got)
 		}
 	}
 	code(`{"commit":"HEAD","branch":"main","message":"[skip ci]"}`, "ci_skip")
@@ -111,20 +106,19 @@ func TestEventsThatNameTooLittle(t *testing.T) {
 	t.Parallel()
 	h := built(t, func(_ *story.World, acme *story.Organization) { acme.Build("ci", "main", "HEAD", "Try") })
 	before := h.seq()
-	for _, event := range []string{
-		`"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"ci","build":1}`,
-		`"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"ci","build":1,"job":null}`,
-		`"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"ci","job":0}`,
-		`"actor":"twin","type":"job_accepted","payload":{"organization":"acme","build":1,"job":0}`,
-		`"actor":"twin","type":"job_accepted","payload":{"pipeline":"ci","build":1,"job":0}`,
-		`"actor":"` + alice + `","type":"build_canceled","payload":{"organization":"acme","pipeline":"ci"}`,
-		`"actor":"` + alice + `","type":"build_created","payload":{"organization":"acme","pipeline":"ci","commit":"HEAD"}`,
-		`"actor":"` + alice + `","type":"build_created","payload":{"organization":"acme","commit":"HEAD","branch":"main"}`,
+	for _, c := range []struct{ actor, kind, payload string }{
+		{"twin", "job_accepted", `{"organization":"acme","pipeline":"ci","build":1}`},
+		{"twin", "job_accepted", `{"organization":"acme","pipeline":"ci","build":1,"job":null}`},
+		{"twin", "job_accepted", `{"organization":"acme","pipeline":"ci","job":0}`},
+		{"twin", "job_accepted", `{"organization":"acme","build":1,"job":0}`},
+		{"twin", "job_accepted", `{"pipeline":"ci","build":1,"job":0}`},
+		{alice, "build_canceled", `{"organization":"acme","pipeline":"ci"}`},
+		{alice, "build_created", `{"organization":"acme","pipeline":"ci","commit":"HEAD"}`},
+		{alice, "build_created", `{"organization":"acme","commit":"HEAD","branch":"main"}`},
 	} {
-		if got := h.send(http.MethodPost, "/__control/events", "", "{"+event+"}"); got.status == http.StatusOK {
-			t.Errorf("taken: %s", event)
-		}
+		h.refusedEvent(c.actor, c.kind, c.payload)
 	}
+
 	if after := h.seq(); after != before {
 		t.Errorf("%d events", after-before)
 	}

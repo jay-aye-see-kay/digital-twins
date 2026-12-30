@@ -1,7 +1,6 @@
 package buildproj_test
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"database/sql"
@@ -324,7 +323,7 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 	r := rng.New(1)
 	w := story.New(start()).User(ann, "Ann")
 	acme := w.Organization("acme", "Acme", ann).Cluster("Linux", "small")
-	// Days pass between the seed and the first build, and a retry's job lives as long as
+	// Days pass between the story and the first build, and a retry's job lives as long as
 	// any: some expire, and some don't before their build's lifetime ends.
 	w.Do(ann, builddomain.TimeoutsSet{Organization: "acme", Default: new(90), Maximum: new(120), Expiry: new(12 * 60)}).
 		Do(eventlog.HarnessActor, builddomain.TimeoutsSet{Organization: "acme", Lifetime: new(14 * 24 * 60)})
@@ -334,7 +333,7 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 		configurations[slug] = randomConfiguration(r, "s")
 		acme.Pipeline("P"+slug[1:], "Linux", repo, configurations[slug])
 	}
-	seed, err := w.JSONL()
+	world, err := w.Image()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +342,7 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 		t.Fatal(err)
 	}
 	var writes controltest.Writes
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: r, Seed: bytes.NewReader(seed), Around: writes.Around})
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: r, From: world, Around: writes.Around})
 	if err != nil {
 		t.Fatal(err)
 	}

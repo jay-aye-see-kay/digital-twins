@@ -4,11 +4,8 @@
 package twintest
 
 import (
-	"encoding/json"
-	"fmt"
 	"io"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -61,18 +58,8 @@ func (t *Twin) Tell(tb testing.TB, drafts ...eventlog.Draft) []eventlog.Event {
 // EventsAfter are the writes with a number above seq.
 func (t *Twin) EventsAfter(seq int64) []eventlog.Event { return t.wrote.Between(seq, t.Status().Seq) }
 
-// Written is every write as a line of JSON, to compare.
-func (t *Twin) Written() string {
-	var out strings.Builder
-	for _, ev := range t.EventsAfter(0) {
-		line, err := json.Marshal(ev.Payload)
-		if err != nil {
-			panic(err)
-		}
-		_, _ = fmt.Fprintf(&out, "%d %s %s %s %d %d %s\n", ev.Seq, ev.At.Format(time.RFC3339), ev.Actor, ev.Type(), ev.Installation, ev.Job, line)
-	}
-	return out.String()
-}
+// Written is every write as a line, to compare.
+func (t *Twin) Written() string { return controltest.Lines(t.EventsAfter(0)...) }
 
 // Status is the twin's, which only fails for a fault of the twin's.
 func (t *Twin) Status() twin.Status {

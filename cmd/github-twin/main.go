@@ -156,8 +156,12 @@ func (o options) example(cfg twin.Config) (img *twin.Image, end time.Time, err e
 	if err != nil {
 		return nil, end, fmt.Errorf("the example world: %w", err)
 	}
-	stories := strings.FieldsFunc(o.stories, func(r rune) bool { return r == ',' })
-	return command.Told(t.Shell, func() error { return world.TellIn(story.On(t.Shell), stories...) }) //nolint:wrapcheck // it says what it is
+	defer t.Close() //nolint:errcheck // a failure costs memory
+	if err := world.TellIn(story.On(t.Shell), strings.FieldsFunc(o.stories, func(r rune) bool { return r == ',' })...); err != nil {
+		return nil, end, err //nolint:wrapcheck // it says what it is
+	}
+	img, err = t.Image()
+	return img, t.ReadClock().Now, err //nolint:wrapcheck // as above
 }
 
 // logStartup says what is running: the version, the git found, where it listens

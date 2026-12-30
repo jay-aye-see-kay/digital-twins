@@ -9,7 +9,6 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
 const unauthorized = `{"message":"Authentication required. Please supply a valid API Access Token: https://buildkite.com/docs/apis/rest-api#authentication"}`
@@ -149,9 +148,8 @@ func TestRateLimits(t *testing.T) {
 	}
 
 	// An organisation's own limits, and both run out at once.
-	set := f.event("twin", orgdomain.RateLimitsSet{Organization: "acme", REST: new(3), RESTUser: new(2)})
-	if set.status != http.StatusOK {
-		t.Fatal(set)
+	if err := f.event("twin", orgdomain.RateLimitsSet{Organization: "acme", REST: new(3), RESTUser: new(2)}); err != nil {
+		t.Fatal(err)
 	}
 	get("bob-token", http.StatusOK)
 	get("alice-token", http.StatusOK)

@@ -21,8 +21,7 @@ import (
 func TestASlowBodyHoldsNothing(t *testing.T) {
 	t.Parallel()
 	f := at(t)
-	event := []eventlog.Draft{eventlog.By("z@x", orgdomain.UserCreated{Email: "z@x", Name: "Z"})}
-	if status, answer := controltest.tell(event...)Z"})); status != http.StatusOK || !strings.Contains(answer, `"email":"z@x"`) {
+	if status, answer := controltest.SlowBody(t, f.url, http.MethodPost, "/__control/clock", "", `{"advance":"1h"}`); status != http.StatusOK || !strings.Contains(answer, `"now":"2026-01-01T02:00:18Z"`) {
 		t.Errorf("%d %s", status, answer)
 	}
 	const queue = `{"key":"slow"}`
@@ -41,7 +40,6 @@ func TestDateIsTheClocks(t *testing.T) {
 	t.Parallel()
 	f := at(t)
 	for _, c := range []struct{ method, path string }{
-		{http.MethodGet, "/__control/events"},
 		{http.MethodGet, "/__control/status"},
 		{http.MethodPost, "/__control/clock"},
 		{http.MethodGet, "/__control/nothing"},

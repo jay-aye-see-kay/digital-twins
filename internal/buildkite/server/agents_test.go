@@ -47,14 +47,22 @@ func (h pipedFixture) jobs(build int) []string {
 	return out
 }
 
-// tellEvent tells an event over /__control/events, and gives the answer.
-func (h pipedFixture) tellEvent(actor, kind, payload string, status int) string {
+// tellEvent does what has no request, given as JSON.
+func (h pipedFixture) tellEvent(actor, kind, text string) {
 	h.t.Helper()
-	got := h.send(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, actor, kind, payload))
-	if got.status != status {
-		h.t.Fatalf("%s: %d %s", kind, got.status, got.raw)
+	if err := h.event(actor, payload(h.t, kind, text)); err != nil {
+		h.t.Fatalf("%s: %v", kind, err)
 	}
-	return got.raw
+}
+
+// refusedEvent is why the twin refuses what has no request.
+func (h pipedFixture) refusedEvent(actor, kind, text string) string {
+	h.t.Helper()
+	err := h.event(actor, payload(h.t, kind, text))
+	if err == nil {
+		h.t.Fatalf("%s: it is taken", kind)
+	}
+	return err.Error()
 }
 
 // TestAgents: an agent as the page's example has it, before, while and after it has a
@@ -94,10 +102,10 @@ func TestAgents(t *testing.T) { //nolint:funlen // one story
 
 	// At work.
 	h.tell("builds/create-build", builds, all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
-	h.tellEvent("agent:acme/ci-1", "job_accepted", `{"organization":"acme","pipeline":"ci","build":2,"job":0}`, http.StatusOK)
-	h.tellEvent("agent:acme/ci-2", "job_started", `{"organization":"acme","pipeline":"ci","build":2,"job":0}`, http.StatusUnprocessableEntity)
-	h.tellEvent("agent:acme/ci-1", "job_started", `{"organization":"acme","pipeline":"ci","build":2,"job":0}`, http.StatusOK)
-	h.tellEvent("agent:acme/ci-1", "job_started", `{"organization":"acme","pipeline":"ci","build":2}`, http.StatusUnprocessableEntity)
+	h.tellEvent("agent:acme/ci-1", "job_accepted", `{"organization":"acme","pipeline":"ci","build":2,"job":0}`)
+	h.refusedEvent("agent:acme/ci-2", "job_started", `{"organization":"acme","pipeline":"ci","build":2,"job":0}`)
+	h.tellEvent("agent:acme/ci-1", "job_started", `{"organization":"acme","pipeline":"ci","build":2,"job":0}`)
+	h.refusedEvent("agent:acme/ci-1", "job_started", `{"organization":"acme","pipeline":"ci","build":2}`)
 	busy := h.ask("agents/get-agent", agents+"/"+id, "reads", http.StatusOK).object(t)
 	job, _ := busy["job"].(map[string]any)
 	if v, there := job["agent"]; job["state"] != "running" || !there || v != nil || job["build_url"] != h.url+builds+"/2" {
@@ -129,8 +137,8 @@ func TestAgents(t *testing.T) { //nolint:funlen // one story
 		t.Errorf("they are %s", got)
 	}
 	h.report(2, 0, "0")
-	h.tellEvent("agent:acme/ci-1", "agent_disconnected", `{"organization":"acme","agent":"ci-1"}`, http.StatusOK)
-	h.tellEvent("twin", "agent_lost", `{"organization":"acme","agent":"ci-2"}`, http.StatusOK)
+	h.tellEvent("agent:acme/ci-1", "agent_disconnected", `{"organization":"acme","agent":"ci-1"}`)
+	h.tellEvent("twin", "agent_lost", `{"organization":"acme","agent":"ci-2"}`)
 	if got := h.ask("agents/list-agents", agents, "reads", http.StatusOK).raw; state() != "stopped" || strings.TrimSpace(got) != "[]" {
 		t.Errorf("it is %v, and in the list %s", state(), got)
 	}
@@ -151,9 +159,9 @@ func TestALostAgent(t *testing.T) {
 	t.Parallel()
 	h := withAgents(t)
 	h.tell("builds/create-build", builds, all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
-	h.tellEvent("agent:acme/ci-1", "job_accepted", `{"organization":"acme","pipeline":"ci","build":2,"job":0}`, http.StatusOK)
-	h.tellEvent("agent:acme/ci-1", "job_started", `{"organization":"acme","pipeline":"ci","build":2,"job":0}`, http.StatusOK)
-	h.tellEvent("twin", "agent_lost", `{"organization":"acme","agent":"ci-1"}`, http.StatusOK)
+	h.tellEvent("agent:acme/ci-1", "job_accepted", `{"organization":"acme","pipeline":"ci","build":2,"job":0}`)
+	h.tellEvent("agent:acme/ci-1", "job_started", `{"organization":"acme","pipeline":"ci","build":2,"job":0}`)
+	h.tellEvent("twin", "agent_lost", `{"organization":"acme","agent":"ci-1"}`)
 	b := h.ask("builds/get-build", builds+"/2", "reads", http.StatusOK).object(t)
 	job := jobsOf(t, b)[0]
 	agent, _ := job["agent"].(map[string]any)
@@ -173,7 +181,7 @@ func TestConsumerFollowsADynamicPipeline(t *testing.T) { //nolint:funlen // one 
 	h.tell("builds/create-build", pipelines+"/up/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
 	tell := func(job int, kind, more string) {
 		t.Helper()
-		h.tellEvent("agent:acme/ci-1", kind, fmt.Sprintf(`{"organization":"acme","pipeline":"up","build":1,"job":%d%s}`, job, more), http.StatusOK)
+		h.tellEvent("agent:acme/ci-1", kind, fmt.Sprintf(`{"organization":"acme","pipeline":"up","build":1,"job":%d%s}`, job, more))
 	}
 	is := func(want string) {
 		t.Helper()
@@ -189,8 +197,8 @@ func TestConsumerFollowsADynamicPipeline(t *testing.T) { //nolint:funlen // one 
 		}
 	}
 	is("scheduled up=scheduled last=scheduled")
-	tell(0, builddomain.JobAccepted{})
-	tell(0, builddomain.JobStarted{})
+	tell(0, "job_accepted", "")
+	tell(0, "job_started", "")
 	tell(0, "steps_uploaded", `,"definition":"{\"steps\":[{\"command\":\"test\",\"key\":\"test\"},{\"wait\":null},{\"command\":\"deploy\"}]}"`)
 	is("running up=running test=waiting <nil>=waiting deploy=waiting last=waiting") // the wait comes before last
 	// Of two uploads by one step "the later uploads are inserted earlier".
@@ -209,8 +217,8 @@ func TestConsumerFollowsADynamicPipeline(t *testing.T) { //nolint:funlen // one 
 	tell(0, "job_finished", `,"exit_status":0,"log":"--- :pipeline: Uploaded\n"`)
 	is("running up=passed new=scheduled lint=scheduled test=scheduled <nil>=waiting deploy=waiting last=waiting")
 	for i, job := range []int{6, 5, 2, 4, 1} { // the numbers are in the order that the jobs were made in
-		tell(job, builddomain.JobAccepted{})
-		tell(job, builddomain.JobStarted{})
+		tell(job, "job_accepted", "")
+		tell(job, "job_started", "")
 		tell(job, "job_finished", fmt.Sprintf(`,"exit_status":0,"log":"job %d"`, job))
 		if i == 0 {
 			is("running up=passed new=passed lint=scheduled test=scheduled <nil>=waiting deploy=waiting last=waiting")
@@ -252,17 +260,17 @@ func TestAnUploadThatReplaces(t *testing.T) {
 	})
 	const at = pipelines + "/up/builds/1"
 	gone := fmt.Sprint(jobsOf(t, h.ask("builds/get-build", at, "reads", http.StatusOK).object(t))[4]["id"])
-	h.tellEvent("twin", "steps_uploaded", `{"organization":"acme","pipeline":"up","build":1,"job":1,"definition":"[{command: new, key: k}]","replace":true}`, http.StatusOK)
+	h.tellEvent("twin", "steps_uploaded", `{"organization":"acme","pipeline":"up","build":1,"job":1,"definition":"[{command: new, key: k}]","replace":true}`)
 	h.want(h.ask("jobs/get-job", "/v2/organizations/acme/jobs/"+gone, "reads", http.StatusNotFound), `{"message":"No job found"}`)
 	for _, job := range []string{"1", "2", "3", "9"} {
 		if job == "3" {
-			h.tellEvent("twin", "job_started", `{"organization":"acme","pipeline":"up","build":1,"job":3}`, http.StatusOK)
+			h.tellEvent("twin", "job_started", `{"organization":"acme","pipeline":"up","build":1,"job":3}`)
 		}
 		if job == "9" {
-			h.tellEvent("twin", "job_accepted", `{"organization":"acme","pipeline":"up","build":1,"job":9}`, http.StatusOK)
-			h.tellEvent("twin", "job_started", `{"organization":"acme","pipeline":"up","build":1,"job":9}`, http.StatusOK)
+			h.tellEvent("twin", "job_accepted", `{"organization":"acme","pipeline":"up","build":1,"job":9}`)
+			h.tellEvent("twin", "job_started", `{"organization":"acme","pipeline":"up","build":1,"job":9}`)
 		}
-		h.tellEvent("twin", "job_finished", `{"organization":"acme","pipeline":"up","build":1,"exit_status":0,"job":`+job+`}`, http.StatusOK)
+		h.tellEvent("twin", "job_finished", `{"organization":"acme","pipeline":"up","build":1,"exit_status":0,"job":`+job+`}`)
 	}
 	b := h.ask("builds/get-build", at, "reads", http.StatusOK).object(t)
 	if got, _ := h.page(at + "/jobs"); b["state"] != "passed" || got != "done up runs taken skipped new" {
@@ -330,7 +338,7 @@ func (h pipedFixture) tellUploads(started any) {
 	was := h.ask("jobs/get-job-env", orgJobs+fmt.Sprint(started)+"/env", "reads", http.StatusOK).raw
 	tell := func(job int, kind, more string) {
 		t.Helper()
-		h.tellEvent("twin", kind, fmt.Sprintf(`{"organization":"acme","pipeline":"spread","build":1,"job":%d%s}`, job, more), http.StatusOK)
+		h.tellEvent("twin", kind, fmt.Sprintf(`{"organization":"acme","pipeline":"spread","build":1,"job":%d%s}`, job, more))
 	}
 	is := func(when string, want map[string]string) { // each job's X and Y, by its command
 		t.Helper()
@@ -342,12 +350,12 @@ func (h pipedFixture) tellUploads(started any) {
 		}
 	}
 	is("at first", map[string]string{"up": "build build", "taken": "build build", "own": "step build"})
-	tell(0, builddomain.JobAccepted{})
-	tell(0, builddomain.JobStarted{})
-	tell(1, builddomain.JobAccepted{})
+	tell(0, "job_accepted", "")
+	tell(0, "job_started", "")
+	tell(1, "job_accepted", "")
 	tell(0, "steps_uploaded", `,"definition":"{env: {X: one}, steps: [{command: first}]}"`)
 	is("after an upload", map[string]string{"up": "build build", "taken": "one build", "own": "step build", "first": "one build"})
-	tell(1, builddomain.JobStarted{})
+	tell(1, "job_started", "")
 	tell(0, "steps_uploaded", `,"definition":"{env: {X: two, Y: two}, steps: [{command: second, env: {Y: step}}]}"`)
 	is("after another", map[string]string{"up": "build build", "taken": "one build", "own": "step two", "first": "two two", "second": "two step"})
 	tell(0, "steps_uploaded", `,"definition":"[{command: third}]"`)

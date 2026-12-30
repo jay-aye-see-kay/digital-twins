@@ -1,5 +1,5 @@
 // Package story is a fluent builder of stories about npm: the small worlds that tests and
-// seeds are made of.
+// the example world are made of.
 //
 //	w := story.New(t0)
 //	w.User("alice", "alice@acme.test").User("bob", "bob@acme.test")
@@ -8,7 +8,7 @@
 //	w.Session("alice", "alice-session")
 //	w.Granular("bob", "bob-ci", orgdomain.ReadWrite, "@acme")
 //	w.Publish("bob", npmpack.Package{Name: "@acme/web", Version: "1.0.0"}, story.Public)
-//	seed, err := w.JSONL()
+//	img, err := w.Image()
 //
 // It has no rules of its own. Every step is a write to the engine with the twin's
 // modules, so what the twin would refuse, the story does. The first failure is kept, and
@@ -73,9 +73,6 @@ func (w *World) Step(d time.Duration) *World {
 
 // Err is the first failure, or nil.
 func (w *World) Err() error { return w.line.Err() } //nolint:wrapcheck // the story's own failure
-
-// JSONL is the story as a seed.
-func (w *World) JSONL() ([]byte, error) { return w.line.JSONL() } //nolint:wrapcheck // the story's own failure
 
 // Events are what was told so far.
 func (w *World) Events() []eventlog.Event { return w.line.Events() }
