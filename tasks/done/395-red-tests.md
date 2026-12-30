@@ -16,7 +16,7 @@
 | 401: git and releases            | 3   | 3           |
 | 402: checks and deployments      | 32  | 20          |
 | 403: pull requests and reviews   | 0   | 0           |
-| 404: packages and the harness    | 32  | 29          |
+| 404: packages and the harness    | 0   | 0           |
 | 405: rules, merges and the queue | 9   | 7           |
 | Every area                       | 1   | 1           |
 
@@ -139,51 +139,7 @@ None.
 
 ## 404: packages and the harness
 
-`internal/eventlog/hookdomain`
-
-- `hookdomain_test.go`: TestWhatAnAttemptMayBe (refuses `webhook_delivery_attempted`); TestWhoMayAskForARedelivery (refuses `webhook_redelivery_requested`)
-
-`internal/eventlog/pkgdomain`
-
-- `delete_test.go`: TestDeletesAndRestores (refuses `package_version_deleted`, `package_deleted`); TestPackageNamesAreFreed (refuses `package_restored`, `package_visibility_changed`)
-- `npm_test.go`: TestNPMDeletedVersions (refuses `package_version_deleted`); TestNPMPublishRefusals (refuses `npm_version_published`); TestNPMTags (refuses `npm_tag_set`, `npm_tag_removed`)
-- `pkgdomain_test.go`: TestLinkRefusals (refuses `package_unlinked`, `package_linked`); TestPushRefusals (refuses `container_manifest_pushed`)
-
-`internal/github/gitserve`
-
-- `faults_test.go`: TestGitAndAPIRulesApart (refuses `fault_scripted`)
-
-`internal/github/registry/container`
-
-- `pushes_test.go`: TestManifestsRefused **+** (refuses `container_manifest_pushed`)
-
-`internal/github/registry/npm`
-
-- `client_test.go`: TestNPMPublishes (refuses `npm_tag_removed`, `npm_version_published`)
-- `publishes_test.go`: TestConsumerPublishesToNPM (refuses `npm_version_published`); TestDistTags (refuses `npm_tag_set`, `npm_tag_removed`); TestPublishRefusals (refuses `npm_version_published`); TestPublishesAtOnce (refuses `npm_version_published`)
-
-`internal/github/rest`
-
-- `package_write_test.go`: TestDeletedNPMVersions (refuses `package_version_deleted`); TestDeletedVersions (refuses `package_version_deleted`); TestWhoDeletesPackages (refuses `package_version_deleted`)
-
-`internal/projection/pkgproj`
-
-- `access_test.go`: TestAccessMoves (since 396: packages); TestOrgPackageSettings (since 396: packages); TestWhoMayDoWhat **+** (since 396: packages)
-- `delete_test.go`: TestDeletedAndRestored (since 396: packages)
-
-`internal/server`
-
-- `control_consistency_test.go`: TestConsistency (refuses `consistency_set`)
-- `faults_test.go`: TestFaultControlErrors (refuses `fault_scripted`); TestRepositoryCreationLimit (refuses `fault_scripted`)
-- `job_token_workflow_test.go`: TestConsumerPublishesFromAWorkflow **+** (since 396: packages)
-- `packages_restore_workflow_test.go`: TestConsumerRestoresAVersion (refuses `package_version_restored`)
-- `webhook_fault_workflow_test.go`: TestDeliveryRulesOverlap (since 396: `fault_scripted`)
-- `webhook_npm_workflow_test.go`: TestAppToldOfAnNPMPublish (since 396: an npm publish)
-
-`internal/story`
-
-- `package_npm_test.go`: TestNPMRefusals (refuses `npm_version_published`)
-- `package_test.go`: TestImageRefusals (refuses `container_manifest_pushed`)
+None.
 
 ## 405: rules, merges and the queue
 

@@ -1,15 +1,12 @@
-// Package hookdomain is the event-log domain of webhook deliveries (cards 183
-// and 189): what a consumer answered when the twin called it, and an App asking
-// for a delivery again (a repository's admin does with
-// orgdomain.RepoWebhookRedeliveryRequested, and an organisation's owner with
-// orgdomain.OrgWebhookRedeliveryRequested). That a delivery is owed is derived (internal/webhook), but
-// these come from outside, so they are causes, and are recorded here. The answer
-// is the harness's event, not GitHub's; the asking is the App's.
+// Package hookdomain is what is written of webhook deliveries (cards 183 and 189): what a
+// consumer answered when the twin called it, and an App asking for a delivery again (a
+// repository's admin does with orgdomain.RepoWebhookRedeliveryRequested, and an organisation's
+// owner with orgdomain.OrgWebhookRedeliveryRequested). That a delivery is owed is derived
+// (internal/webhook), but these come from outside, so they are causes. The answer
+// is the harness's to say, not GitHub's; the asking is the App's.
 //
-// The domain knows the log, not the deliveries, which need the projection and
-// a renderer: whether the delivery an event names exists, and whose it is, is
-// checked by the webhook outbox, as the log is loaded and before a redelivery is
-// appended.
+// Whether the delivery that one names exists, whose it is, and whether it was to be sent, the
+// webhook outbox says, which has them.
 package hookdomain
 
 import (
@@ -164,24 +161,8 @@ func (RedeliveryRequested) EventType() eventlog.Type { return TypeRedeliveryRequ
 // again depends on what has become of it by then, which the log can't say.
 func (RedeliveryRequested) Unscheduled() {}
 
-// Domain implements eventlog.Domain.
-type Domain struct {
-	// attempted holds the deliveries that have had their one attempt.
-	attempted map[int64]bool
-}
-
-var _ eventlog.Domain = (*Domain)(nil)
-
-// New returns the domain.
-func New() *Domain { return &Domain{attempted: map[int64]bool{}} }
-
-// Payloads implements eventlog.Domain.
-func (*Domain) Payloads() []eventlog.Payload {
-	return []eventlog.Payload{DeliveryAttempted{}, RedeliveryRequested{}}
-}
-
-// Check implements eventlog.Domain.
-func (d *Domain) Check(ev eventlog.Event) error {
+// Check is why a write of this package's isn't taken, by what it says itself.
+func Check(ev eventlog.Event) error {
 	switch p := ev.Payload.(type) {
 	case DeliveryAttempted:
 		if ev.Actor != eventlog.HarnessActor {
@@ -189,9 +170,6 @@ func (d *Domain) Check(ev eventlog.Event) error {
 		}
 		if err := orgdomain.CausedBefore(p.Delivery, ev); err != nil {
 			return err
-		}
-		if d.attempted[p.Delivery] {
-			return fmt.Errorf("%w: webhook delivery %d has had its one attempt", eventlog.ErrExists, p.Delivery)
 		}
 		return p.validate()
 	case RedeliveryRequested:
@@ -204,13 +182,6 @@ func (d *Domain) Check(ev eventlog.Event) error {
 		return orgdomain.CausedBefore(p.Delivery, ev)
 	}
 	return nil
-}
-
-// Apply implements eventlog.Domain.
-func (d *Domain) Apply(ev eventlog.Event) {
-	if p, ok := ev.Payload.(DeliveryAttempted); ok {
-		d.attempted[p.Delivery] = true
-	}
 }
 
 // validate checks that the status, the code and the response agree.

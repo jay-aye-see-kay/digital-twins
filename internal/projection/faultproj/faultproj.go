@@ -26,8 +26,7 @@ import (
 // type, which the log prevents.
 var ErrPayload = errors.New("unexpected payload type")
 
-// New returns the fault rules' module, which takes every write: its checks come back in
-// tasks/ready/404-packages-and-harness.md.
+// New returns the fault rules' module.
 func New() projection.Module {
 	return projection.Module{
 		Name:     "faults",
@@ -42,6 +41,7 @@ func New() projection.Module {
 			matched INTEGER NOT NULL,
 			fired INTEGER NOT NULL
 		) STRICT`},
+		Check: func(_ projection.DB, ev eventlog.Event) error { return faultdomain.Check(ev) },
 		Apply: apply,
 	}
 }
