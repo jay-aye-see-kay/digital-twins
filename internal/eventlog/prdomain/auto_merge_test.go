@@ -90,6 +90,12 @@ func TestAutoMergeWaits(t *testing.T) {
 	}
 }
 
+// autoMerges are who has auto-merge enabled on a pull request, in the story's world.
+func autoMerges(t *testing.T, w *story.World) []string {
+	t.Helper()
+	return replayed(t, w).Strings(`SELECT a.login FROM auto_merges am JOIN actors a ON a.id = am.enabler_id ORDER BY am.enabled_seq`)
+}
+
 // TestAutoMergeEnds: what disables it, and what doesn't.
 func TestAutoMergeEnds(t *testing.T) {
 	t.Parallel()
@@ -118,9 +124,8 @@ func TestAutoMergeEnds(t *testing.T) {
 			w.Do("bob", enabling(2, gitmodel.MergeCommit))
 			c.step(w)
 			w.Check(t)
-			got, _ := domainOf(t, w).Pull("acme/api", 2)
-			if on := got.AutoMerge != ""; on != c.on {
-				t.Errorf("auto-merge %q, want it enabled: %v", got.AutoMerge, c.on)
+			if on := len(autoMerges(t, w)) > 0; on != c.on {
+				t.Errorf("auto-merge enabled: %v, want %v", on, c.on)
 			}
 		})
 	}

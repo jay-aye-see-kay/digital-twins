@@ -14,8 +14,7 @@ import (
 
 // How a merge queue runs (card 255, docs/merge-queue.md#how-it-runs): which entries
 // have a group, on which commit, in what state, and which are removed. PlanQueue
-// decides it, for the index here and for the projection's tables (prproj's
-// merge_queue system). All of it is believed.
+// decides it, for prproj's merge_queue system. All of it is believed.
 
 // QueueBranches is where the groups' branches live.
 const QueueBranches = "gh-readonly-queue"

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -107,9 +106,9 @@ func ruleFeature() feature {
 		Name:   "branch rules",
 		Tables: ruleTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeBranchProtectionRuleCreated: projection.Unchecked(applyRuleCreated),
-			prdomain.TypeBranchProtectionRuleEdited:  projection.Unchecked(applyRuleEdited),
-			prdomain.TypeBranchProtectionRuleDeleted: projection.Unchecked(applyRuleDeleted),
+			prdomain.TypeBranchProtectionRuleCreated: projection.Checked(checkRuleCreated, applyRuleCreated),
+			prdomain.TypeBranchProtectionRuleEdited:  projection.Checked(checkRuleEdited, applyRuleEdited),
+			prdomain.TypeBranchProtectionRuleDeleted: projection.Checked(checkRuleDeleted, applyRuleDeleted),
 		},
 		Bumps: ruleBumpRules(),
 	}
@@ -217,46 +216,19 @@ func writeRule(ctx context.Context, tx projection.Tx, row ruleRow, repo string, 
 		return fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	for _, l := range r.ActorLists() {
-		if l.Who == nil {
-			continue
-		}
-		if err := writeRuleActors(ctx, tx, row.id, owner, l); err != nil {
-			return err
+		if l.Who != nil {
+			writeRuleActors(tx, row.id, owner, l)
 		}
 	}
 	return nil
 }
 
 // writeRuleActors writes who one list names: users, then Apps, then teams.
-func writeRuleActors(ctx context.Context, tx projection.Tx, ruleID int64, owner string, l prdomain.NamedList) error {
-	position := 0
-	add := func(column string, id int64) error {
-		position++
-		return execOne(ctx, tx, `INSERT INTO branch_rule_actors (rule_id, list, position, `+column+`) VALUES (?, ?, ?, ?)`, ruleID, l.Name, position, id)
+func writeRuleActors(tx projection.Tx, ruleID int64, owner string, l prdomain.NamedList) {
+	for i, b := range listedActors(*l.Who) {
+		actor, team := namedIDs(tx.DB, owner, b)
+		tx.Exec(`INSERT INTO branch_rule_actors (rule_id, list, position, actor_id, team_id) VALUES (?, ?, ?, ?, ?)`, ruleID, l.Name, i+1, actor, team)
 	}
-	actors := slices.Clone(l.Who.Users)
-	for _, slug := range l.Who.Apps {
-		actors = append(actors, slug+orgdomain.BotSuffix)
-	}
-	for _, login := range actors {
-		id, err := actorIDOf(ctx, tx, login)
-		if err != nil {
-			return err
-		}
-		if err := add("actor_id", id); err != nil {
-			return err
-		}
-	}
-	for _, slug := range l.Who.Teams {
-		id, err := one[int64](ctx, tx, `SELECT t.id FROM teams t JOIN actors o ON o.id = t.org_id WHERE o.login_key = ? AND t.slug_key = ?`, key(owner), key(slug))
-		if err != nil {
-			return err
-		}
-		if err := add("team_id", id); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // renameRules moves a branch's exact-name rule to its new name

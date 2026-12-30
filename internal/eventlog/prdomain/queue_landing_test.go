@@ -47,7 +47,7 @@ func TestQueuesOwnEvents(t *testing.T) {
 		}
 	}
 	w := queuedOne()
-	group := domainOf(t, w).MergeQueue("acme/api", "main")[0].Group
+	group := queued(t, w)[0].Group
 	w.At(group.Built.Add(time.Hour)).Do(orgdomain.MergeQueueBot, out) // a saved log has it so
 	if err := refusedIn(t, w, orgdomain.MergeQueueBot, out); !errors.Is(err, eventlog.ErrInvalid) {
 		t.Errorf("a second timeout: %v", err)
@@ -61,7 +61,7 @@ func TestQueueStandsStill(t *testing.T) {
 	t.Parallel()
 	w := queuedOne()
 	set := func(c orgdomain.RepoSettingsChange) { w.Do("alice", settings(c)) }
-	left := func() int { return len(domainOf(t, w).MergeQueue("acme/api", "main")) }
+	left := func() int { return len(queued(t, w)) }
 	set(orgdomain.RepoSettingsChange{AllowSquashMerge: new(false)})
 	w.Repo("acme/api").By("bob").Queue("main").Report(1, "ci", prdomain.StatusSuccess)
 	if left() != 1 {

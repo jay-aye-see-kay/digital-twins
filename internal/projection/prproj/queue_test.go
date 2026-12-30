@@ -272,9 +272,7 @@ func headGreen(rs *prdomain.Ruleset) {
 	rs.Rules.MergeQueue.Grouping, rs.Rules.MergeQueue.MaxMerge = prdomain.HeadGreen, 2
 }
 
-// TestMergeQueueLands: what a queue does by itself, and when. The domain and the
-// projection agree after every event, a rebuild makes the same tables, and the saved
-// log loads to the same bytes.
+// TestMergeQueueLands: what a queue does by itself, and when.
 func TestMergeQueueLands(t *testing.T) { //nolint:funlen // a table, each row replayed and compared in one place
 	t.Parallel()
 	const pass, fail = prdomain.StatusSuccess, prdomain.StatusFailure
@@ -485,7 +483,7 @@ func TestMergeQueueLands(t *testing.T) { //nolint:funlen // a table, each row re
 			)
 			defer tw.besideEverywhere(c.name)()
 			moved := tw.movesQueues()
-			tw.replay(events, func(i int, ev eventlog.Event) {
+			tw.ReplayEach(events, func(ev eventlog.Event) {
 				moved(ev)
 				after := func(p any) string { return fmt.Sprintf("%v %s", p, ev.At.Sub(since)) }
 				switch p := ev.Payload.(type) {
@@ -507,7 +505,7 @@ func TestMergeQueueLands(t *testing.T) { //nolint:funlen // a table, each row re
 				if since.IsZero() {
 					return
 				}
-				left = tw.checkQueue(fmt.Sprintf("event %d (%s)", i+1, ev.Type()))
+				left = tw.checkQueue(fmt.Sprintf("event %d (%s)", ev.Seq, ev.Type()))
 			})
 			git := tw.Git(queueRepo)
 			var gained []string

@@ -238,8 +238,8 @@ func TestEmptyBypassList(t *testing.T) {
 	rule := reviewing(1)
 	rule.Reviews.Bypassers = &prdomain.ActorList{}
 	w.Do("alice", protect("acme/api", "main", rule))
-	info, ok := domainOf(t, w).EffectiveRule("acme/api", "main")
-	if !ok || info.Rule.Reviews.Bypassers != nil {
-		t.Errorf("%t %+v", ok, info.Rule)
+	info := readsOf(t, replayed(t, w)).layers("main")[0]
+	if info.Rule.Reviews.Bypassers != nil {
+		t.Errorf("%+v", info.Rule)
 	}
 }

@@ -320,7 +320,7 @@ func (e *environment) pattern(id int64) *namePattern {
 // File.fnmatch can match a ref's name with, which it hasn't got for that
 // target (GitHub's 303 for one it has).
 func (e *environment) checkPattern(name string, target PolicyTarget, but int64) error {
-	if err := validPattern(name); err != nil {
+	if err := ValidPattern(name); err != nil {
 		return err
 	}
 	if slices.ContainsFunc(e.patterns, func(n *namePattern) bool { return n.name == name && n.target == target && n.id != but }) {

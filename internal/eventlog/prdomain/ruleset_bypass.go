@@ -126,9 +126,9 @@ func RulesetBypass(a RuleActor, list []BypassActor) (BypassMode, error) {
 	case m.Maybe.rank() <= m.Known.rank():
 		return m.Known, nil
 	case a.Bot:
-		return "", unmodelledRuleset("whether a bypass actor that is the role %s is an App with as much access (R40)", m.Role)
+		return "", UnmodelledRuleset("whether a bypass actor that is the role %s is an App with as much access (R40)", m.Role)
 	}
-	return "", unmodelledRuleset("whether a bypass actor that is the role %s is someone with a higher one (R4)", m.Role)
+	return "", UnmodelledRuleset("whether a bypass actor that is the role %s is someone with a higher one (R4)", m.Role)
 }
 
 // RulesetRole is a role as a ruleset's bypass list may name it: its ID in
@@ -149,7 +149,7 @@ func RulesetRoles() []RulesetRole {
 // refusals of a ruleset too (CheckPlan's).
 func RulesetCase(err error) string {
 	if errors.Is(err, ErrProtectionUnmodelled) {
-		err = asRuleset(err)
+		err = AsRuleset(err)
 	}
 	what := err.Error()
 	if _, named, ok := strings.Cut(what, ErrRulesetUnmodelled.Error()+": "); ok {

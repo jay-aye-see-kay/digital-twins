@@ -37,6 +37,7 @@ What the cards before this one left slower than main, and their ideas.
   - **`run_starts`** costs a push 0.19 ms where nothing listens, as it loads the git store and works out the push first. Idea: ask `git_files` for a workflow file at the tip before that.
   - **A push loads the store three times**, each reading every branch. Idea: keep it for the transaction.
   - **`run_steps`** costs a report 0.09 ms, as `runNow` reads the run's plan, which never changes. Idea: keep it by run (`KeptBy`).
+- **A merge queue with entries** costs every write, a comment too, as on main: 25 ms with 30 queued. The `merge_queue` system works out all queues and every branch's rules again after each. Idea: `System.Runs`, by the types of `prdomain.MovesQueues`, with what `run_starts` calls beside it.
 - **A build of 4,000 jobs** is quadratic, on main too, as each write reads the whole build. Idea: keep its parsed steps (`KeptBy`), which only an upload changes.
 - **All that affects an answer as rows** ([407](../done/407-all-state-as-rows.md#outcome)). None of it grows with the world.
   - **A request** costs 0.1 to 0.2 ms more: its transaction, and the rows of its count and its budget. `GET /zen` takes 0.13 ms for 0.04, a repository 0.7 for 0.5, a comment 3.6 for 2.9. Idea: write the count with the budget, once a request.

@@ -195,7 +195,7 @@ func (c BranchChange) doubt(b Block) error {
 	case b == BlockSignatures && c.Signatures == SignaturesUnverifiable:
 		return unverifiable()
 	case b == BlockForcePush && c.MaybeForced:
-		return unmodelledRule("an annotated tag moved forward where force pushes are forbidden (R153)")
+		return UnmodelledRule("an annotated tag moved forward where force pushes are forbidden (R153)")
 	}
 	return nil
 }
@@ -237,7 +237,7 @@ func (c BranchChange) refusedBy(a RuleActor, l Layer) ([]Violation, error) {
 			}
 		}
 		if v.Block == BlockMergeQueue && c.Kind == BranchCreation && l.Ruleset == nil {
-			return nil, unmodelledRule("making a branch whose own rule has a merge queue (Q110)")
+			return nil, UnmodelledRule("making a branch whose own rule has a merge queue (Q110)")
 		}
 		if err := c.doubt(v.Block); err != nil {
 			return nil, err
@@ -302,7 +302,7 @@ func (c BranchChange) against(l Layer) []Violation {
 func (c BranchChange) landsPull() error {
 	for _, sha := range c.Commits {
 		if n, ok := c.Pulls[sha]; ok {
-			return unmodelledRule("an update that brings in the head of open pull request #%d", n)
+			return UnmodelledRule("an update that brings in the head of open pull request #%d", n)
 		}
 	}
 	return nil

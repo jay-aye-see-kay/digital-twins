@@ -137,16 +137,6 @@ func (d *Domain) rulesetLayersWith(rs *repoState, defaultBranch, ref string) []L
 	return out
 }
 
-// Layers are the layers of a branch of a repository, existing or not, for tests
-// that compare them with the projection's.
-func (d *Domain) Layers(repo, branch string) []Layer {
-	rs := d.current(repo)
-	if rs == nil {
-		return nil
-	}
-	return d.layers(rs, branch)
-}
-
 // Asks is what several layers ask of a merge together, the strictest of each.
 // The projection's view branch_asks is the same in SQL. The required checks are
 // beside it (RequiredOnce), and what holds only some actors is WhoPasses'.

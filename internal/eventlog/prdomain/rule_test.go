@@ -186,11 +186,14 @@ func TestEffectiveRule(t *testing.T) {
 	api := w.Repo(repo).By("alice")
 	want := func(step string, branches map[string]string) {
 		t.Helper()
-		pd := domainOf(t, w)
+		rows := readsOf(t, replayed(t, w))
 		for branch, pattern := range branches {
-			got, ok := pd.EffectiveRule(repo, branch)
-			if ok != (pattern != "") || got.Pattern != pattern {
-				t.Errorf("%s: %s gets %q, want %q", step, branch, got.Pattern, pattern)
+			got := ""
+			for _, l := range rows.layers(branch) {
+				got = l.Source.Name
+			}
+			if got != pattern {
+				t.Errorf("%s: %s gets %q, want %q", step, branch, got, pattern)
 			}
 		}
 	}

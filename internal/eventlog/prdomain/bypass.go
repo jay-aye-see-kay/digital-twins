@@ -74,13 +74,13 @@ const (
 func (p Passage) unknown(b Block) error {
 	switch p {
 	case AdminApp:
-		return unmodelledRule("getting past a rule as an App with administration:write (%s)", b)
+		return UnmodelledRule("getting past a rule as an App with administration:write (%s)", b)
 	case EnforcedBypasser:
-		return unmodelledRule("getting past a rule by its bypass list with admins included (enforce_admins) (%s)", b)
+		return UnmodelledRule("getting past a rule by its bypass list with admins included (enforce_admins) (%s)", b)
 	case HigherRole:
-		return unmodelledRule("getting past a ruleset whose bypass actor is a role below theirs (%s, R4)", b)
+		return UnmodelledRule("getting past a ruleset whose bypass actor is a role below theirs (%s, R4)", b)
 	case RoleApp:
-		return unmodelledRule("getting past a ruleset whose bypass actor is a role, as an App with as much access (%s, R40)", b)
+		return UnmodelledRule("getting past a ruleset whose bypass actor is a role, as an App with as much access (%s, R40)", b)
 	case Applies, Skipped:
 	}
 	return nil
@@ -167,14 +167,6 @@ func (d *Domain) ruleActor(ev eventlog.Event, a access) RuleActor {
 	owner, _, _ := orgdomain.SplitRepo(a.info.FullName)
 	slug, _ := strings.CutSuffix(ev.Actor, orgdomain.BotSuffix)
 	return RuleActor{Login: slug, Bot: d.org.IsBot(ev.Actor), Role: a.perm, OrgOwner: d.org.IsOwner(owner, ev.Actor), Teams: d.org.TeamsOf(owner, ev.Actor)}
-}
-
-// RuleActor is an actor as the rules of a repository see them, for tests that
-// compare them with the projection's.
-func (d *Domain) RuleActor(repo, login string) RuleActor {
-	info, _ := d.org.Repo(repo)
-	perm, _ := d.org.Permission(login, repo)
-	return d.ruleActor(eventlog.Event{Actor: login}, access{info: info, perm: perm})
 }
 
 // ProtectionCase is what an ErrProtectionUnmodelled is about, in the words of

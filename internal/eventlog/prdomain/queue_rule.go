@@ -58,20 +58,20 @@ var (
 	ErrQueueUnavailable = errors.New("a merge queue where the repository can't have one")
 )
 
-// checkMergeQueue checks the merge_queue rule: its parameters, the repository and
+// ValidQueue is what is wrong with the merge_queue rule: its parameters, the repository and
 // the condition.
-func (r Ruleset) checkMergeQueue(info orgdomain.RepoInfo) error {
+func (r Ruleset) ValidQueue(info orgdomain.RepoInfo) error {
 	q := r.Rules.MergeQueue
 	if q == nil {
 		return nil
 	}
-	if err := q.check(info); err != nil {
-		return asRuleset(err)
+	if err := q.Valid(info); err != nil {
+		return AsRuleset(err)
 	}
 	for _, p := range r.Include {
 		switch {
 		case p == RefAll:
-			return unmodelledRuleset("the rule merge_queue for %s (Q2)", RefAll)
+			return UnmodelledRuleset("the rule merge_queue for %s (Q2)", RefAll)
 		case p != RefDefaultBranch && strings.ContainsAny(p, "*?["):
 			return fmt.Errorf("%w: %w: %q", eventlog.ErrInvalid, ErrQueueWildcard, p)
 		}
@@ -79,9 +79,9 @@ func (r Ruleset) checkMergeQueue(info orgdomain.RepoInfo) error {
 	return nil
 }
 
-// check checks a queue's parameters, and that the repository can have one. What isn't
-// modelled is ErrProtectionUnmodelled, which a ruleset says as its own (asRuleset).
-func (q MergeQueueRule) check(info orgdomain.RepoInfo) error {
+// Valid is what is wrong with a queue's parameters, or that the repository can't have one. What
+// isn't modelled is ErrProtectionUnmodelled, which a ruleset says as its own (AsRuleset).
+func (q MergeQueueRule) Valid(info orgdomain.RepoInfo) error {
 	if !q.Method.Valid() {
 		return fmt.Errorf("%w: a merge queue's merge method %q", eventlog.ErrInvalid, q.Method)
 	}
@@ -103,7 +103,7 @@ func (q MergeQueueRule) check(info orgdomain.RepoInfo) error {
 		}
 	}
 	if q.MaxBuild == 0 || q.MaxMerge == 0 {
-		return unmodelledRule("the rule merge_queue with a maximum of 0 (Q1)")
+		return UnmodelledRule("the rule merge_queue with a maximum of 0 (Q1)")
 	}
 	if !info.OwnerIsOrg || info.Private && !orgdomain.PlanQueuesPrivate(info.Plan) {
 		return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrQueueUnavailable, info.FullName)
@@ -120,70 +120,54 @@ func QueueOf(layers []Layer) (*MergeQueueRule, error) {
 			continue
 		}
 		if out != nil && *out != *l.Rule.MergeQueue {
-			return nil, unmodelledQueue("two queues with different parameters on one branch (Q3)")
+			return nil, UnmodelledQueue("two queues with different parameters on one branch (Q3)")
 		}
 		out = l.Rule.MergeQueue
 	}
 	return out, nil
 }
 
-// checkQueues is checkQueue for each branch a ruleset names. was is the ruleset it
-// changes, nil for a new one. A queue's condition names each of its branches, for a
-// wildcard is refused.
-func (d *Domain) checkQueues(rs *repoState, info orgdomain.RepoInfo, r Ruleset, was *ruleset) error {
-	queue := func(set Ruleset, branch string) *MergeQueueRule {
-		if !set.Holds(info.DefaultBranch, gitmodel.HeadsPrefix+branch) {
-			return nil
-		}
-		return set.Rules.MergeQueue
-	}
-	for _, name := range r.Include {
-		branch := strings.TrimPrefix(name, gitmodel.HeadsPrefix)
-		if name == RefDefaultBranch {
-			branch = info.DefaultBranch
-		}
-		var had *MergeQueueRule
-		if was != nil {
-			had = queue(was.set, branch)
-		}
-		mine := func(s RuleSource) bool { return was != nil && s.Kind == SourceRuleset && s.ID == was.id }
-		if err := d.checkQueue(rs, branch, queue(r, branch), had, mine); err != nil {
-			return asRuleset(err)
-		}
+// ValidQueuePattern refuses a protection rule's merge queue on a pattern that could name several
+// branches.
+func ValidQueuePattern(pattern string) error {
+	if validBranch(pattern) != nil {
+		return fmt.Errorf("%w: %w: %q", eventlog.ErrInvalid, ErrQueueWildcard, pattern)
 	}
 	return nil
 }
 
 // checkRuleQueue checks the merge queue that a protection rule gives the branch its
-// pattern names, nil for none: a pattern that could name several has none. was is the
+// pattern names, nil for none. was is the
 // queue the rule gave that branch until now.
 func (d *Domain) checkRuleQueue(rs *repoState, pattern string, now, was *MergeQueueRule) error {
-	if now != nil && validBranch(pattern) != nil {
-		return fmt.Errorf("%w: %w: %q", eventlog.ErrInvalid, ErrQueueWildcard, pattern)
-	}
 	// The one rule of the branch is this one, whichever it was.
 	return d.checkQueue(rs, pattern, now, was, func(s RuleSource) bool { return s.Kind == SourceProtection })
 }
 
-// checkQueue refuses by name to give a branch a second queue, or one to a branch that
-// auto-merge waits to merge into, or to change the parameters of one with entries. now
-// is the queue a rule is to ask for there and was the one it did, nil for none; mine
-// says which of the branch's layers is that rule's.
+// checkQueue is QueueFits of the branch as it is.
 func (d *Domain) checkQueue(rs *repoState, branch string, now, was *MergeQueueRule, mine func(RuleSource) bool) error {
+	entries := slices.ContainsFunc(rs.queue, func(pr *pull) bool { return pr.base == branch })
+	return QueueFits(branch, d.layers(rs, branch), now, was, mine, d.awaitsAutoMerge(rs, branch), entries)
+}
+
+// QueueFits refuses by name to give a branch, whose layers these are, a second queue, or one to
+// a branch that auto-merge waits to merge into (awaited), or to change the parameters of one
+// with entries. now is the queue a rule is to ask for there and was the one it did, nil for
+// none; mine says which of the layers is that rule's.
+func QueueFits(branch string, layers []Layer, now, was *MergeQueueRule, mine func(RuleSource) bool, awaited, entries bool) error {
 	if now == nil {
 		return nil
 	}
-	layers := d.layers(rs, branch)
 	for _, l := range layers {
 		if q := l.Rule.MergeQueue; !mine(l.Source) && q != nil && *q != *now {
-			return unmodelledRule("the rule merge_queue on %q, which the %s %q gives a queue with other parameters (Q3)", branch, l.Source.Kind, l.Source.Name)
+			return UnmodelledRule("the rule merge_queue on %q, which the %s %q gives a queue with other parameters (Q3)", branch, l.Source.Kind, l.Source.Name)
 		}
 	}
-	if had, _ := QueueOf(layers); had == nil && d.awaitsAutoMerge(rs, branch) {
-		return unmodelledRule("the rule merge_queue on %q while a pull request into it has auto-merge enabled (Q52)", branch)
+	if had, _ := QueueOf(layers); had == nil && awaited {
+		return UnmodelledRule("the rule merge_queue on %q while a pull request into it has auto-merge enabled (Q52)", branch)
 	}
-	if was != nil && *was != *now && slices.ContainsFunc(rs.queue, func(pr *pull) bool { return pr.base == branch }) {
-		return unmodelledRule("other parameters for the merge queue of %q while pull requests are in it (Q13)", branch)
+	if was != nil && *was != *now && entries {
+		return UnmodelledRule("other parameters for the merge queue of %q while pull requests are in it (Q13)", branch)
 	}
 	return nil
 }

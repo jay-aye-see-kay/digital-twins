@@ -91,7 +91,7 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 **A follow-up is asked of the rows after every write, and isn't told which write it was.** It offers writes by the twin itself. The engine makes the first, then asks again from the start. So:
 
 - **If the rows say it, ask them.** A job is queued because its needs are over. Auto-merge merges because nothing holds the pull request. This is nearly every case.
-- **If only the write can say it, a system owes it**, as a row of `owed` ([`owed.go`](../internal/projection/prproj/owed.go)): the runs that a push starts, and the deletion of a head that auto-merge landed. A row goes once its write is made. Don't add a kind if a row says it already.
+- **If only the write can say it, a system owes it**, as a row of `owed` ([`owed.go`](../internal/projection/prproj/owed.go)): the runs that a push starts, and the deletion of a head that auto-merge or a merge queue landed. A row goes once its write is made. Don't add a kind if a row says it already.
 - **Offer only what your check takes.** One that is refused is our fault: a test fails, and a command logs it and goes on.
 - **Make "nothing to do" one indexed query.** It is asked on every write of any type. Ours cost 2 to 3 µs each.
 - **Order matters**, and is the list in `module.go`: what is owed (runs, then deletions), jobs, merges, then the queue.

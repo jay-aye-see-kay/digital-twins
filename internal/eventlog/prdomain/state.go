@@ -682,45 +682,14 @@ type PullInfo struct {
 	// Files the paths changed.
 	Commits []string
 	Files   []string
-	// AutoMerge is who enabled auto-merge and the method asked for, "" for none.
-	AutoMerge string
 	// HeadSHA is the head commit the pull request spans, and HeadDeleted
 	// whether its head branch was deleted since it was opened.
 	HeadSHA     string
 	HeadDeleted bool
-	// Decision is reviewDecision as the merge gate counts it (one of the
-	// Decision constants, "" for null), and Conflicts the paths its test
-	// merge into the base's tip conflicts on now (merge.go), or
-	// TestMergeErr why that test merge failed.
-	Decision     Decision
-	Conflicts    []string
-	TestMergeErr error
-	// ChecksGate is the checks merge gate's verdict on the head (gate.go,
-	// ChecksGate.GateKind: "blocked", "unstable" or ""), and BaseInHead
-	// whether the head contains the base branch's tip (card 145).
-	ChecksGate string
-	BaseInHead bool
-	// ConversationsOpen is whether the conversations block holds a merge
-	// (conversations.go).
-	ConversationsOpen bool
-	// BaseLocked is whether the base is locked, or a ruleset lets nobody update
-	// it, and Signatures what the
-	// commits are to a base that asks for verified ones (signatures.go).
-	BaseLocked bool
-	Signatures Signatures
 }
 
 // Pull returns what the index says of pull request number in a repository.
 func (d *Domain) Pull(repo string, number int) (PullInfo, bool) {
-	rs := d.current(repo)
-	if rs == nil || rs.prs[number] == nil {
-		return PullInfo{}, false
-	}
-	return d.PullUnder(repo, number, d.layers(rs, rs.prs[number].base))
-}
-
-// PullUnder is Pull with other layers on the base than it has.
-func (d *Domain) PullUnder(repo string, number int, layers []Layer) (PullInfo, bool) {
 	rs := d.current(repo)
 	if rs == nil || rs.prs[number] == nil {
 		return PullInfo{}, false
@@ -731,9 +700,6 @@ func (d *Domain) PullUnder(repo string, number int, layers []Layer) (PullInfo, b
 		Base: pr.base, Head: pr.head, HeadRepo: pr.headRepo, HeadDeleted: pr.headDeleted, Milestone: pr.milestone,
 		Labels: sortedKeys(pr.labels), Assignees: sortedKeys(pr.assignees), Requested: sortedKeys(pr.requested),
 	}
-	if pr.auto != nil {
-		info.AutoMerge = pr.auto.enabler + " " + string(pr.auto.merge.Method)
-	}
 	if head, mb, ok := d.span(rs, pr); ok {
 		info.HeadSHA = head
 		info.Commits = d.git(rs).Between(mb, head)
@@ -742,15 +708,6 @@ func (d *Domain) PullUnder(repo string, number int, layers []Layer) (PullInfo, b
 		}
 	}
 	info.RequestedTeams, info.CodeOwners = d.requestInfo(pr)
-	info.Decision = d.decision(rs, pr, repo, layers)
-	info.Conflicts, info.TestMergeErr = d.conflicts(rs, pr)
-	// Read with no run stale: a stale run fails where an incomplete one
-	// waits, which doesn't change the kind (RunGateState).
-	info.ChecksGate = d.checksGate(rs, pr, layers, time.Time{}).GateKind()
-	info.BaseInHead = d.baseInHead(rs, pr)
-	info.ConversationsOpen = rs.conversationsOpen(pr, layers)
-	asks := AsksOf(layers)
-	info.BaseLocked, info.Signatures = asks.Lock || asks.Update, d.pullSignatures(rs, pr, layers)
 	return info, true
 }
 
