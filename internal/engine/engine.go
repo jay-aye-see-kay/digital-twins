@@ -221,7 +221,7 @@ func (s *Shell) Status() (Status, error) {
 		return Status{}, err
 	}
 	out := Status{RandomSeed: s.random.Seed(), Seq: s.state.Applied(), Clock: s.clockState(), RefusedOwn: len(s.own.refused)}
-	at, ok, err := s.nextDue()
+	at, ok, err := s.nextDue(time.Time{})
 	if ok {
 		out.NextDue = &at
 	}

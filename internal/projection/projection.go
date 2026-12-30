@@ -74,8 +74,10 @@ type Module struct {
 type FollowUp func(db DB, offer func(d eventlog.Draft) (goOn bool))
 
 // Deadline is FollowUp for what happens at a time, the soonest first. A time already past
-// means at once.
-type Deadline func(db DB, offer func(at time.Time, d eventlog.Draft) (goOn bool))
+// means at once. The clock is on its way to until: what isn't before that is offered in vain,
+// and needn't be. Until is the zero time where all that is asked is when something is next. It
+// offers the time and what makes the write, which is called only for one that is to be made.
+type Deadline func(db DB, until time.Time, offer func(at time.Time, draft func() eventlog.Draft) (goOn bool))
 
 // System computes derived state after a write, in the same transaction: counts, effective
 // permissions, timestamps. It sees every write, other modules' too, and does nothing for

@@ -166,10 +166,10 @@ func cursed() projection.Module {
 			}
 			return nil
 		},
-		Deadlines: []projection.Deadline{func(db projection.DB, offer func(time.Time, eventlog.Draft) bool) {
+		Deadlines: []projection.Deadline{func(db projection.DB, _ time.Time, offer func(time.Time, func() eventlog.Draft) bool) {
 			var due time.Time
 			if db.Get(`SELECT due FROM curses WHERE NOT done`, nil, projection.ScanTime(&due)) {
-				offer(due, twins(cursedDue{}))
+				offer(due, func() eventlog.Draft { return twins(cursedDue{}) })
 			}
 		}},
 	}
