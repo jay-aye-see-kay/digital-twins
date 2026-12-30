@@ -30,12 +30,11 @@ const secondPattern = "second/*"
 func twoLayers() statedb.Module {
 	m := prdb.Module()
 	i := slices.IndexFunc(m.Systems, func(s statedb.System) bool { return s.Name == "branch_layers" })
-	m.Systems = slices.Insert(m.Systems, i+1, statedb.System{Name: "second layer", Run: func(tx statedb.Tx, _ write.Write) error {
+	m.Systems = slices.Insert(m.Systems, i+1, statedb.System{Name: "second layer", Run: func(tx statedb.Tx, _ write.Write) {
 		tx.ExecAll(`INSERT INTO branch_layers (repo_id, branch, rule_id, approvals, dismiss_stale, code_owners, last_push, checks, strict, conversations, signatures, lock)
 			SELECT l.repo_id, l.branch, r.id, r.approvals, r.dismiss_stale, r.code_owners, r.last_push, r.checks, r.strict, r.conversations, r.signatures, r.lock
 			FROM branch_layers l JOIN branch_rules r ON r.repo_id = l.repo_id AND r.pattern = ?1 WHERE l.branch = 'main'
 			ON CONFLICT DO NOTHING`, secondPattern)
-		return nil
 	}})
 	return m
 }

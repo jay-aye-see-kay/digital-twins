@@ -64,7 +64,7 @@ func (r *Reader) Follows(ctx context.Context, follower, target string) (bool, er
 	}
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
 		var n int
-		return n, scanErr(rows.Scan(&n))
+		return n, rows.Scan(&n)
 	}, `SELECT COUNT(*) FROM follows WHERE follower_id = `+userByLogin+` AND target_id = `+accountByLogin, key(follower), key(target))
 	if err != nil {
 		return false, fmt.Errorf("read follow: %w", err)
@@ -82,7 +82,7 @@ func (r *Reader) FollowCounts(ctx context.Context, id int64) (followers, followi
 	}
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) ([2]int, error) {
 		var n [2]int
-		return n, scanErr(rows.Scan(&n[0], &n[1]))
+		return n, rows.Scan(&n[0], &n[1])
 	}, `SELECT (SELECT COUNT(*) FROM follows WHERE target_id = ?),
 		(SELECT COUNT(*) FROM follows f JOIN actors a ON a.id = f.target_id AND a.kind = 'User' WHERE f.follower_id = ?)`, id, id)
 	if err != nil {
@@ -111,7 +111,7 @@ func scanSSHKey(scan func(dest ...any) error) (SSHKey, error) {
 		readOnly         int
 	)
 	if err := scan(&k.ID, &k.Owner.ID, &k.Owner.Kind, &k.Owner.Login, &k.Owner.Legacy, &use, &k.Title, &text, &readOnly, &added); err != nil {
-		return SSHKey{}, scanErr(err)
+		return SSHKey{}, err
 	}
 	k.Use, k.Key, k.ReadOnly = orgdomain.SSHKeyUse(use), orgdomain.SSHKey(text), readOnly != 0
 	var err error
@@ -181,7 +181,7 @@ func (r *Reader) SocialAccounts(ctx context.Context, login string, page statedb.
 		Scan: func(scan func(dest ...any) error) (SocialAccount, error) {
 			var s SocialAccount
 			if err := scan(&s.URL); err != nil {
-				return SocialAccount{}, scanErr(err)
+				return SocialAccount{}, err
 			}
 			s.Provider = orgdomain.SocialProviderOf(s.URL)
 			return s, nil

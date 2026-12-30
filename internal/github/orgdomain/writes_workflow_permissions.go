@@ -11,10 +11,6 @@ import (
 // where the workflow doesn't say.
 const TypeWorkflowPermissionsSet write.Type = "workflow_permissions_set"
 
-func workflowPermissionsPayloads() []write.Payload {
-	return []write.Payload{WorkflowPermissionsSet{}}
-}
-
 // ErrWorkflowPermissionsHeld means a repository asked for more than its organisation
 // lets its repositories have ("Conflict response when changing a setting is prevented by
 // the owning organization").

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -183,4 +184,20 @@ func wholeSeconds(t time.Time, what string) error {
 		return fmt.Errorf("%w: %s %s must be whole seconds", write.ErrInvalid, what, t.Format(time.RFC3339Nano))
 	}
 	return nil
+}
+
+// ActorIdentity is the git identity of an account that pushes without naming
+// an author: its login and its noreply address, which carries its database ID
+// (docs/test-org.md "Actors"). The state uses it too, so both compute the
+// same commit SHAs.
+func ActorIdentity(login string, accountID int64) gitmodel.Identity {
+	return gitmodel.Identity{Name: login, Email: gitmodel.NoReplyEmail(accountID, login)}
+}
+
+// requireWholeSecond checks a time given in a write.
+func requireWholeSecond(t *time.Time, what string) error {
+	if t == nil {
+		return nil
+	}
+	return wholeSeconds(*t, what)
 }

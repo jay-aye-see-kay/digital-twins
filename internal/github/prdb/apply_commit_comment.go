@@ -48,49 +48,31 @@ func commitCommentTables() []string {
 
 // commitCommentFeature is card 354's: commit comments.
 func commitCommentFeature() feature {
-	return feature{
-		Name:   "commit comments",
-		Tables: commitCommentTables(),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeCommitCommentPosted:  statedb.Checked(checkCommitCommentPosted, applyCommitCommentPosted),
-			prdomain.TypeCommitCommentEdited:  statedb.Checked(checkCommitCommentEdited, applyCommitCommentEdited),
-			prdomain.TypeCommitCommentDeleted: statedb.Checked(checkCommitCommentDeleted, applyCommitCommentDeleted),
-			prdomain.TypeCommitCommentReactionAdded: statedb.Checked(func(db statedb.DB, w write.Write, p prdomain.CommitCommentReactionAdded) error {
-				return checkCommitCommentReaction(db, w, p.Repo, p.Comment, p.Content, true)
-			}, func(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.CommitCommentReactionAdded) error {
-				user, err := actorIDOf(ctx, tx, w.Actor)
-				if err != nil {
-					return err
-				}
-				return execOne(ctx, tx, `INSERT INTO commit_comment_reactions (id, comment_id, user_id, content, created_at) VALUES (?, ?, ?, ?, ?)`,
-					w.Seq, p.Comment, user, string(p.Content), ts(w))
-			}),
-			prdomain.TypeCommitCommentReactionRemoved: statedb.Checked(func(db statedb.DB, w write.Write, p prdomain.CommitCommentReactionRemoved) error {
-				return checkCommitCommentReaction(db, w, p.Repo, p.Comment, p.Content, false)
-			}, func(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.CommitCommentReactionRemoved) error {
-				user, err := actorIDOf(ctx, tx, w.Actor)
-				if err != nil {
-					return err
-				}
-				return execOne(ctx, tx, `DELETE FROM commit_comment_reactions WHERE comment_id = ? AND user_id = ? AND content = ?`, p.Comment, user, string(p.Content))
-			}),
-		},
-		Bumps: commitCommentBumpRules(),
-	}
-}
-
-// commitCommentBumpRules: a commit comment is the commit's, on no issue or
-// pull request, and moves none (believed); an edit moves the comment's own
-// updated_at, which its handler sets.
-func commitCommentBumpRules() map[write.Type]rule {
 	const why = "domain-git.md commit comments: a commit comment is on a commit, not on a pull request"
-	return map[write.Type]rule{
-		prdomain.TypeCommitCommentPosted:  none(statedb.Believed, why),
-		prdomain.TypeCommitCommentEdited:  none(statedb.Believed, why),
-		prdomain.TypeCommitCommentDeleted: none(statedb.Believed, why),
-		// A reaction moves nothing, on any subject (captured for an issue's; believed here).
-		prdomain.TypeCommitCommentReactionAdded:   none(statedb.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own"),
-		prdomain.TypeCommitCommentReactionRemoved: none(statedb.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own"),
+	return feature{
+		tables: commitCommentTables(),
+		// commitCommentBumpRules: a commit comment is the commit's, on no issue or
+		// pull request, and moves none (believed); an edit moves the comment's own
+		// updated_at, which its handler sets.
+		writes: []change{
+			{statedb.Checked(checkCommitCommentPosted, applyCommitCommentPosted), none(statedb.Believed, why)},
+			{statedb.Checked(checkCommitCommentEdited, applyCommitCommentEdited), none(statedb.Believed, why)},
+			{statedb.Checked(checkCommitCommentDeleted, applyCommitCommentDeleted), none(statedb.Believed, why)},
+			// A reaction moves nothing, on any subject (captured for an issue's; believed here).
+			{statedb.Checked(func(db statedb.DB, w write.Write, p prdomain.CommitCommentReactionAdded) error {
+				return checkCommitCommentReaction(db, w, p.Repo, p.Comment, p.Content, true)
+			}, func(tx statedb.Tx, w write.Write, p prdomain.CommitCommentReactionAdded) {
+				user := actorIDOf(tx, w.Actor)
+				tx.Exec(`INSERT INTO commit_comment_reactions (id, comment_id, user_id, content, created_at) VALUES (?, ?, ?, ?, ?)`,
+					w.Seq, p.Comment, user, string(p.Content), ts(w))
+			}), none(statedb.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own")},
+			{statedb.Checked(func(db statedb.DB, w write.Write, p prdomain.CommitCommentReactionRemoved) error {
+				return checkCommitCommentReaction(db, w, p.Repo, p.Comment, p.Content, false)
+			}, func(tx statedb.Tx, w write.Write, p prdomain.CommitCommentReactionRemoved) {
+				user := actorIDOf(tx, w.Actor)
+				tx.Exec(`DELETE FROM commit_comment_reactions WHERE comment_id = ? AND user_id = ? AND content = ?`, p.Comment, user, string(p.Content))
+			}), none(statedb.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own")},
+		},
 	}
 }
 
@@ -167,30 +149,21 @@ func reactsOnce(w write.Write, content prdomain.Content, adds, has bool) error {
 	return nil
 }
 
-func applyCommitCommentPosted(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.CommitCommentPosted) error {
-	repo, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	author, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `INSERT INTO commit_comments (id, repo_id, sha, author_id, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+func applyCommitCommentPosted(tx statedb.Tx, w write.Write, p prdomain.CommitCommentPosted) {
+	repo := repoIDOf(tx, p.Repo)
+	author := actorIDOf(tx, w.Actor)
+	tx.Exec(`INSERT INTO commit_comments (id, repo_id, sha, author_id, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		w.Seq, repo, p.SHA, author, p.Body, ts(w), ts(w))
 }
 
-func applyCommitCommentEdited(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.CommitCommentEdited) error {
-	editor, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE commit_comments SET body = ?, updated_at = ?, last_edited_at = ?, editor_id = ? WHERE id = ?`,
+func applyCommitCommentEdited(tx statedb.Tx, w write.Write, p prdomain.CommitCommentEdited) {
+	editor := actorIDOf(tx, w.Actor)
+	tx.Exec(`UPDATE commit_comments SET body = ?, updated_at = ?, last_edited_at = ?, editor_id = ? WHERE id = ?`,
 		p.Body, ts(w), ts(w), editor, p.Comment)
 }
 
-func applyCommitCommentDeleted(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.CommitCommentDeleted) error {
-	return execOne(ctx, tx, `DELETE FROM commit_comments WHERE id = ?`, p.Comment)
+func applyCommitCommentDeleted(tx statedb.Tx, _ write.Write, p prdomain.CommitCommentDeleted) {
+	tx.Exec(`DELETE FROM commit_comments WHERE id = ?`, p.Comment)
 }
 
 // CommitComment is a comment on a commit: GraphQL's CommitComment, REST's
@@ -239,7 +212,7 @@ func (r *Reader) CommitCommentByID(ctx context.Context, v Viewer, id int64) (Com
 	}
 	repos, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
 		var n int64
-		return n, scanErr(rows.Scan(&n))
+		return n, rows.Scan(&n)
 	}, `SELECT repo_id FROM commit_comments WHERE id = ?`, id)
 	if err != nil {
 		return CommitComment{}, err
@@ -274,7 +247,7 @@ func (e *env) commitComments(ctx context.Context, repoID int64, conds []string, 
 		From:   `FROM commit_comments c`, Where: conds, Args: args, ID: `c.id`, Page: page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			x := row{c: CommitComment{RepoID: repoID, Repo: repo.FullName()}}
-			return x, scanErr(scan(&x.c.ID, &x.c.SHA, &x.author, &x.c.Body, &x.created, &x.updated, &x.edited, &x.editor))
+			return x, scan(&x.c.ID, &x.c.SHA, &x.author, &x.c.Body, &x.created, &x.updated, &x.edited, &x.editor)
 		},
 	})
 	if err != nil {
@@ -348,7 +321,7 @@ func (e *env) reactedTo(ctx context.Context, issueID int64, subject prdomain.Sub
 func (e *env) commitCommentRepo(ctx context.Context, id int64) (IssueRef, error) {
 	repos, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
 		var n int64
-		return n, scanErr(rows.Scan(&n))
+		return n, rows.Scan(&n)
 	}, `SELECT repo_id FROM commit_comments WHERE id = ?`, id)
 	if err != nil {
 		return IssueRef{}, err
@@ -371,7 +344,7 @@ func (e *env) commitCommentReaction(ctx context.Context, id int64) (Reaction, er
 	}
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
 		var x row
-		return x, scanErr(rows.Scan(&x.comment, &x.user, &x.content, &x.created))
+		return x, rows.Scan(&x.comment, &x.user, &x.content, &x.created)
 	}, `SELECT comment_id, user_id, content, created_at FROM commit_comment_reactions WHERE id = ?`, id)
 	if err != nil {
 		return Reaction{}, err

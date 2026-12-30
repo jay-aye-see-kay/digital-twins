@@ -32,7 +32,7 @@ func (r *Reader) IsBlocked(ctx context.Context, blockerID int64, login string) (
 	}
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
 		var id int64
-		return id, scanErr(rows.Scan(&id))
+		return id, rows.Scan(&id)
 	}, `SELECT b.user_id FROM blocks b JOIN actors a ON a.id = b.user_id WHERE b.blocker_id = ? AND a.login_key = ?`,
 		blockerID, key(login))
 	if err != nil {

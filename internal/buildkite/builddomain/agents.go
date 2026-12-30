@@ -191,9 +191,9 @@ type AgentConnected struct {
 // WriteType implements write.Payload.
 func (AgentConnected) WriteType() write.Type { return TypeAgentConnected }
 
-func (p AgentConnected) check(d state, w write.Write) error {
+func checkAgentConnected(db statedb.DB, w write.Write, p AgentConnected) error {
 	if w.Actor != write.HarnessActor {
-		if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
+		if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
 			return err //nolint:wrapcheck // it says what it is
 		}
 	}
@@ -209,10 +209,10 @@ func (p AgentConnected) check(d state, w write.Write) error {
 			return fmt.Errorf("%w: %w: an agent with two tags called %s", write.ErrInvalid, orgdomain.ErrNotImplemented, name)
 		}
 	}
-	if _, err := p.queue(d.DB); err != nil {
+	if _, err := p.queue(db); err != nil {
 		return err
 	}
-	if _, there := agentNamed(d.DB, p.Organization, p.Name); there {
+	if _, there := agentNamed(db, p.Organization, p.Name); there {
 		return fmt.Errorf("%w: agent %q of %s is connected", write.ErrExists, p.Name, p.Organization)
 	}
 	return nil
@@ -235,7 +235,7 @@ func (p AgentConnected) queue(db statedb.DB) (id int64, err error) {
 	return pipedomain.QueueID(db, p.Organization, p.Cluster, key) //nolint:wrapcheck // it says what it is
 }
 
-func (p AgentConnected) apply(tx statedb.Tx, w write.Write) {
+func applyAgentConnected(tx statedb.Tx, w write.Write, p AgentConnected) {
 	queue, err := p.queue(tx.DB)
 	if err != nil {
 		panic(err)
@@ -255,8 +255,8 @@ type AgentDisconnected struct{ AgentRef }
 // WriteType implements write.Payload.
 func (AgentDisconnected) WriteType() write.Type { return TypeAgentDisconnected }
 
-func (p AgentDisconnected) check(d state, w write.Write) error {
-	a, err := p.find(d.DB)
+func checkAgentDisconnected(db statedb.DB, w write.Write, p AgentDisconnected) error {
+	a, err := p.find(db)
 	if err != nil {
 		return err
 	}
@@ -269,7 +269,7 @@ func (p AgentDisconnected) check(d state, w write.Write) error {
 	return nil
 }
 
-func (p AgentDisconnected) apply(tx statedb.Tx, w write.Write) {
+func applyAgentDisconnected(tx statedb.Tx, w write.Write, p AgentDisconnected) {
 	tx.Exec(`UPDATE agents SET disconnected_at = ? WHERE id = ?`, statedb.FormatTime(w.At), p.checked(tx).id)
 }
 
@@ -280,15 +280,15 @@ type AgentLost struct{ AgentRef }
 // WriteType implements write.Payload.
 func (AgentLost) WriteType() write.Type { return TypeAgentLost }
 
-func (p AgentLost) check(d state, w write.Write) error {
+func checkAgentLost(db statedb.DB, w write.Write, p AgentLost) error {
 	if w.Actor != write.HarnessActor {
 		return fmt.Errorf("%w: the harness says that an agent is lost, as told agents have no heartbeat", write.ErrNotAllowed)
 	}
-	_, err := p.find(d.DB)
+	_, err := p.find(db)
 	return err
 }
 
-func (p AgentLost) apply(tx statedb.Tx, w write.Write) {
+func applyAgentLost(tx statedb.Tx, w write.Write, p AgentLost) {
 	a := p.checked(tx)
 	b, j, busy := a.job(tx.DB)
 	tx.Exec(`UPDATE agents SET lost_at = ? WHERE id = ?`, statedb.FormatTime(w.At), a.id)
@@ -309,11 +309,11 @@ type AgentStopping struct {
 // WriteType implements write.Payload.
 func (AgentStopping) WriteType() write.Type { return TypeAgentStopping }
 
-func (p AgentStopping) check(d state, w write.Write) error {
-	if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
+func checkAgentStopping(db statedb.DB, w write.Write, p AgentStopping) error {
+	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
-	a, err := p.find(d.DB)
+	a, err := p.find(db)
 	if err != nil {
 		return err
 	}
@@ -323,7 +323,7 @@ func (p AgentStopping) check(d state, w write.Write) error {
 	return nil
 }
 
-func (p AgentStopping) apply(tx statedb.Tx, w write.Write) {
+func applyAgentStopping(tx statedb.Tx, w write.Write, p AgentStopping) {
 	a, at := p.checked(tx), statedb.FormatTime(w.At)
 	tx.Exec(`UPDATE agents SET stopping_at = ? WHERE id = ?`, at, a.id)
 	if b, _, busy := a.job(tx.DB); busy && p.Force { // "the job and the build will be canceled"
@@ -347,8 +347,8 @@ type AgentPaused struct {
 // WriteType implements write.Payload.
 func (AgentPaused) WriteType() write.Type { return TypeAgentPaused }
 
-func (p AgentPaused) check(d state, w write.Write) error {
-	if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
+func checkAgentPaused(db statedb.DB, w write.Write, p AgentPaused) error {
+	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
 	const field = "timeout_in_minutes"
@@ -358,7 +358,7 @@ func (p AgentPaused) check(d state, w write.Write) error {
 	case t != nil && *t < 1:
 		return refusal.Because(refusal.Own(field, "no page says what a pause of no time is"))
 	}
-	a, err := p.find(d.DB)
+	a, err := p.find(db)
 	switch {
 	case err != nil:
 		return err
@@ -370,7 +370,7 @@ func (p AgentPaused) check(d state, w write.Write) error {
 	return nil
 }
 
-func (p AgentPaused) apply(tx statedb.Tx, w write.Write) {
+func applyAgentPaused(tx statedb.Tx, w write.Write, p AgentPaused) {
 	a := p.checked(tx)
 	tx.Exec(`UPDATE agents SET pause_note = ?, pause_timeout = coalesce(?, pause_timeout) WHERE id = ?`, p.Note, p.TimeoutInMinutes, a.id)
 	var minutes int
@@ -384,11 +384,11 @@ type AgentResumed struct{ AgentRef }
 // WriteType implements write.Payload.
 func (AgentResumed) WriteType() write.Type { return TypeAgentResumed }
 
-func (p AgentResumed) check(d state, w write.Write) error {
-	if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
+func checkAgentResumed(db statedb.DB, w write.Write, p AgentResumed) error {
+	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
-	a, err := p.find(d.DB)
+	a, err := p.find(db)
 	if err != nil {
 		return err
 	}
@@ -398,6 +398,6 @@ func (p AgentResumed) check(d state, w write.Write) error {
 	return nil
 }
 
-func (p AgentResumed) apply(tx statedb.Tx, _ write.Write) {
+func applyAgentResumed(tx statedb.Tx, _ write.Write, p AgentResumed) {
 	tx.Exec(`UPDATE agents SET paused_until = NULL, pause_note = NULL WHERE id = ?`, p.checked(tx).id)
 }

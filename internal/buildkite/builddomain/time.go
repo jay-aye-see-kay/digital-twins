@@ -68,12 +68,12 @@ type TimeoutsSet struct {
 // WriteType implements write.Payload.
 func (TimeoutsSet) WriteType() write.Type { return TypeTimeoutsSet }
 
-func (p TimeoutsSet) check(d state, w write.Write) error {
+func checkTimeoutsSet(db statedb.DB, w write.Write, p TimeoutsSet) error {
 	if w.Actor == write.HarnessActor {
-		if err := orgdomain.RequireOrganization(d.DB, p.Organization); err != nil {
+		if err := orgdomain.RequireOrganization(db, p.Organization); err != nil {
 			return err //nolint:wrapcheck // it says what it is
 		}
-	} else if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
+	} else if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
 		return err //nolint:wrapcheck // as above
 	} else if p.Lifetime != nil {
 		return fmt.Errorf("%w: only the harness sets a lifetime, as Buildkite's support does", write.ErrNotAllowed)
@@ -101,7 +101,7 @@ func (p TimeoutsSet) check(d state, w write.Write) error {
 	return nil
 }
 
-func (p TimeoutsSet) apply(tx statedb.Tx, _ write.Write) {
+func applyTimeoutsSet(tx statedb.Tx, _ write.Write, p TimeoutsSet) {
 	s := p.over(settingsOf(tx.DB, p.Organization))
 	tx.Exec(`INSERT OR REPLACE INTO timeouts (organization_id, default_timeout, maximum_timeout, expiry, lifetime) SELECT id, ?, ?, ?, ? FROM organizations WHERE slug = ?`,
 		s.Timeouts.Default, s.Timeouts.Maximum, s.Expiry, s.Lifetime, p.Organization)
@@ -230,15 +230,15 @@ type JobTimedOut struct{ JobRef }
 // WriteType implements write.Payload.
 func (JobTimedOut) WriteType() write.Type { return TypeJobTimedOut }
 
-func (p JobTimedOut) check(d state, w write.Write) error {
-	_, j, err := p.find(d.DB)
+func checkJobTimedOut(db statedb.DB, w write.Write, p JobTimedOut) error {
+	_, j, err := p.find(db)
 	if err != nil {
 		return err
 	}
 	return comes(w, MinutesAfter(j.started, j.timeout), j.state == jobs.Running && j.timeout > 0)
 }
 
-func (p JobTimedOut) apply(tx statedb.Tx, w write.Write) {
+func applyJobTimedOut(tx statedb.Tx, w write.Write, p JobTimedOut) {
 	p.report(tx, w, `timed_out_at = ?`, statedb.FormatTime(w.At))
 }
 
@@ -248,15 +248,15 @@ type JobExpired struct{ JobRef }
 // WriteType implements write.Payload.
 func (JobExpired) WriteType() write.Type { return TypeJobExpired }
 
-func (p JobExpired) check(d state, w write.Write) error {
-	_, j, err := p.find(d.DB)
+func checkJobExpired(db statedb.DB, w write.Write, p JobExpired) error {
+	_, j, err := p.find(db)
 	if err != nil {
 		return err
 	}
 	return comes(w, j.expires, j.state == jobs.Scheduled)
 }
 
-func (p JobExpired) apply(tx statedb.Tx, w write.Write) { p.report(tx, w, `expired = 1`) }
+func applyJobExpired(tx statedb.Tx, w write.Write, p JobExpired) { p.report(tx, w, `expired = 1`) }
 
 // BuildLifetimeReached is a build that isn't over reaching its maximum lifetime.
 type BuildLifetimeReached struct{ BuildRef }
@@ -264,15 +264,15 @@ type BuildLifetimeReached struct{ BuildRef }
 // WriteType implements write.Payload.
 func (BuildLifetimeReached) WriteType() write.Type { return TypeBuildLifetimeReached }
 
-func (p BuildLifetimeReached) check(d state, w write.Write) error {
-	b, err := p.find(d.DB)
+func checkBuildLifetimeReached(db statedb.DB, w write.Write, p BuildLifetimeReached) error {
+	b, err := p.find(db)
 	if err != nil {
 		return err
 	}
 	return comes(w, b.lifetime, ages(b.state))
 }
 
-func (p BuildLifetimeReached) apply(tx statedb.Tx, w write.Write) {
+func applyBuildLifetimeReached(tx statedb.Tx, w write.Write, p BuildLifetimeReached) {
 	b := p.checked(tx)
 	if Closes(b.state, b.rest) {
 		tx.Exec(`UPDATE builds SET closed = 1 WHERE id = ?`, b.id)

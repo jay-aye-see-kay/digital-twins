@@ -33,9 +33,9 @@ const (
 // destroyed and then every one it has built, whatever the event, found in the queues
 // before it and after. A group that comes and goes within one event is in neither.
 // Its sender is the queue's bot (open question Q22).
-func mergeGroup() Family {
+func mergeGroup(known []write.Payload) Family {
 	causes := map[write.Type]Rule{}
-	for _, p := range prdomain.Payloads() {
+	for _, p := range known {
 		if prdomain.MovesQueues(p) {
 			causes[p.WriteType()] = groupsMoved(func(ctx context.Context, c *Cause, g groupMoves) error {
 				for _, about := range g.destroyed {

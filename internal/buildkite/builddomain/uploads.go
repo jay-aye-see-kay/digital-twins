@@ -35,8 +35,8 @@ type StepsUploaded struct {
 // WriteType implements write.Payload.
 func (StepsUploaded) WriteType() write.Type { return TypeStepsUploaded }
 
-func (p StepsUploaded) check(d state, w write.Write) error {
-	b, j, err := d.reported(w, p.JobRef, "uploading steps", working()...)
+func checkStepsUploaded(db statedb.DB, w write.Write, p StepsUploaded) error {
+	b, j, err := reported(db, w, p.JobRef, "uploading steps", working()...)
 	if err != nil {
 		return err
 	}
@@ -49,7 +49,7 @@ func (p StepsUploaded) check(d state, w write.Write) error {
 	if b.uploads >= MaxUploads {
 		return fmt.Errorf("%w: a build has %d uploads at most", write.ErrInvalid, MaxUploads)
 	}
-	planned, refusals := PlanUpload(pipedomain.DispatchIn(d.DB, b.cluster), p.Definition, j.step, b.made)
+	planned, refusals := PlanUpload(pipedomain.DispatchIn(db, b.cluster), p.Definition, j.step, b.made)
 	if err := refusal.Because(refusals...); err != nil {
 		return err
 	}
@@ -57,7 +57,7 @@ func (p StepsUploaded) check(d state, w write.Write) error {
 		return fmt.Errorf("%w: %d jobs: an upload makes %d at most, and a build has %d", write.ErrInvalid, n, MaxJobsOfUpload, MaxJobs)
 	}
 	var rules []jobs.Step
-	for _, one := range jobsOf(d.DB, b.id) {
+	for _, one := range jobsOf(db, b.id) {
 		if !p.Replace || !one.was.State.Pending() {
 			rules = append(rules, one.rule)
 		}
@@ -74,7 +74,7 @@ func (p StepsUploaded) check(d state, w write.Write) error {
 	return nil
 }
 
-func (p StepsUploaded) apply(tx statedb.Tx, w write.Write) {
+func applyStepsUploaded(tx statedb.Tx, w write.Write, p StepsUploaded) {
 	b, j := p.checked(tx)
 	planned, _ := PlanUpload(pipedomain.DispatchIn(tx.DB, b.cluster), p.Definition, j.step, b.made)
 	settings := settingsOf(tx.DB, p.Organization)

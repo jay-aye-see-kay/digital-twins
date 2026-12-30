@@ -98,7 +98,7 @@ func Lines(writes ...write.Write) string {
 func Payload(t *testing.T, modules []statedb.Module, typ, text string) write.Payload {
 	t.Helper()
 	for _, m := range modules {
-		for _, p := range m.Payloads {
+		for _, p := range m.Payloads() {
 			if string(p.WriteType()) != typ {
 				continue
 			}

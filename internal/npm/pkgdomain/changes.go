@@ -31,7 +31,7 @@ type DistTagSet struct {
 // WriteType implements write.Payload.
 func (DistTagSet) WriteType() write.Type { return TypeDistTagSet }
 
-func (p DistTagSet) check(db statedb.DB, w write.Write) error {
+func checkDistTagSet(db statedb.DB, w write.Write, p DistTagSet) error {
 	if err := mayChange(db, w, p.Package); err != nil {
 		return err
 	}
@@ -48,9 +48,8 @@ func (p DistTagSet) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-func (p DistTagSet) apply(tx statedb.Tx, w write.Write) error {
+func applyDistTagSet(tx statedb.Tx, w write.Write, p DistTagSet) {
 	putTag(tx, touch(tx, w, p.Package), p.Tag, p.Version)
-	return nil
 }
 
 func putTag(tx statedb.Tx, id int64, tag, version string) {
@@ -93,7 +92,7 @@ type DistTagRemoved struct {
 // WriteType implements write.Payload.
 func (DistTagRemoved) WriteType() write.Type { return TypeDistTagRemoved }
 
-func (p DistTagRemoved) check(db statedb.DB, w write.Write) error {
+func checkDistTagRemoved(db statedb.DB, w write.Write, p DistTagRemoved) error {
 	if err := mayChange(db, w, p.Package); err != nil {
 		return err
 	}
@@ -106,9 +105,8 @@ func (p DistTagRemoved) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-func (p DistTagRemoved) apply(tx statedb.Tx, w write.Write) error {
+func applyDistTagRemoved(tx statedb.Tx, w write.Write, p DistTagRemoved) {
 	tx.Exec(`DELETE FROM dist_tags WHERE package_id = ? AND name = ?`, touch(tx, w, p.Package), p.Tag)
-	return nil
 }
 
 func checkTag(tag string) error {
@@ -129,7 +127,7 @@ type VersionsDeprecated struct {
 // WriteType implements write.Payload.
 func (VersionsDeprecated) WriteType() write.Type { return TypeVersionsDeprecated }
 
-func (p VersionsDeprecated) check(db statedb.DB, w write.Write) error {
+func checkVersionsDeprecated(db statedb.DB, w write.Write, p VersionsDeprecated) error {
 	if err := mayChange(db, w, p.Package); err != nil {
 		return err
 	}
@@ -147,24 +145,16 @@ func (p VersionsDeprecated) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-// apply writes again the versions that are deprecated, or no longer are, in both forms.
-func (p VersionsDeprecated) apply(tx statedb.Tx, w write.Write) error {
+// applyVersionsDeprecated writes again the versions that are deprecated, or no longer are, in both forms.
+func applyVersionsDeprecated(tx statedb.Tx, w write.Write, p VersionsDeprecated) {
 	id := touch(tx, w, p.Package)
 	for _, number := range slices.Sorted(maps.Keys(p.Versions)) {
 		var text string
 		tx.Get(`SELECT full_text FROM versions WHERE package_id = ? AND version = ?`, []any{id, number}, &text)
-		manifest, err := npmdoc.ReadObject(json.RawMessage(text))
-		if err != nil {
-			return fmt.Errorf("version %s of %s: %w", number, p.Package, err)
-		}
-		full, short, err := pieces(saying(manifest, p.Versions[number]))
-		if err != nil {
-			return err
-		}
+		full, short := pieces(saying(statedb.Must(npmdoc.ReadObject(json.RawMessage(text))), p.Versions[number]))
 		tx.Exec(`UPDATE versions SET changed = ?, full_text = ?, full_at = ?, short_text = ?, short_at = ?, deprecated = ? WHERE package_id = ? AND version = ?`,
 			w.Seq, full.Text, full.At, short.Text, short.At, p.Versions[number], id, number)
 	}
-	return nil
 }
 
 // deprecation is what a version says of itself as it is published: its package.json may

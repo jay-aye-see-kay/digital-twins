@@ -189,7 +189,7 @@ func standingOf(ctx context.Context, db statedb.Querier, repoID, user int64) (St
 		err := rows.Scan(&direct, &s.Invitation, &s.Base)
 		s.Direct = orgdomain.Permission(direct)
 		s.Member = s.Base != ""
-		return s, scanErr(err)
+		return s, err
 	}, `SELECT
 		coalesce((SELECT permission FROM collaborations WHERE repo_id = ?1 AND user_id = ?2), ''),
 		coalesce((SELECT id FROM repo_invitations WHERE repo_id = ?1 AND invitee_id = ?2), 0),

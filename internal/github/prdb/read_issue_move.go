@@ -49,7 +49,7 @@ func (r *Reader) RepoMilestoneByID(ctx context.Context, v Viewer, repo string, i
 	}
 	found, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
 		var n int64
-		return n, scanErr(rows.Scan(&n))
+		return n, rows.Scan(&n)
 	}, `SELECT id FROM milestones WHERE repo_id = ? AND id = ?`, repoID, id)
 	if err != nil {
 		return Milestone{}, err

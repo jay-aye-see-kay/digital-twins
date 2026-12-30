@@ -23,10 +23,6 @@ const (
 	TypeAutoMergeDisabled write.Type = "auto_merge_disabled"
 )
 
-func autoMergePayloads() []write.Payload {
-	return []write.Payload{AutoMergeEnabled{}, AutoMergeDisabled{}}
-}
-
 // Why auto-merge can't be enabled or disabled, each wrapped with one of
 // write's kinds. A pull request that conflicts, a method the settings turn off or the
 // branch's list of who may push have the merge's own reasons.

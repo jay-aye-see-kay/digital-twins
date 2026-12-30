@@ -17,71 +17,53 @@ const tblOwnWebhooks table = "own_webhooks"
 // ownWebhookFeature is the webhooks a repository or an organisation has of its own
 // (cards 251 and 263, docs/webhooks.md#a-repositorys-own-webhooks).
 func ownWebhookFeature() feature {
-	return feature{
-		Name:   "own webhooks",
-		Tables: ownWebhookTables(),
-		Writes: map[write.Type]statedb.Change{
-			orgdomain.TypeRepoWebhookCreated: statedb.Checked(checkHook(func(p orgdomain.RepoWebhookCreated) hookWrite {
-				return hookWrite{repo: p.Repo, to: &orgdomain.OwnWebhook{Webhook: p.Webhook, Events: p.Events}}
-			}), func(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.RepoWebhookCreated) error {
-				return insertOwnWebhook(ctx, tx, w, orgdomain.RepoWebhookID(w.Seq), p.Webhook, p.Events,
-					`id, NULL FROM repos WHERE full_name_key = ?`, p.Repo)
-			}),
-			orgdomain.TypeRepoWebhookEdited: statedb.Checked(checkHook(func(p orgdomain.RepoWebhookEdited) hookWrite {
-				return hookWrite{repo: p.Repo, id: &p.ID, to: &orgdomain.OwnWebhook{Webhook: p.Webhook, Events: p.Events}}
-			}), func(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.RepoWebhookEdited) error {
-				return updateOwnWebhook(ctx, tx, p.ID, p.Webhook, p.Events)
-			}),
-			orgdomain.TypeRepoWebhookDeleted: statedb.Checked(checkHook(func(p orgdomain.RepoWebhookDeleted) hookWrite { return hookWrite{repo: p.Repo, id: &p.ID} }), func(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.RepoWebhookDeleted) error {
-				return deleteOwnWebhook(ctx, tx, p.ID)
-			}),
-			orgdomain.TypeOrgWebhookCreated: statedb.Checked(checkHook(func(p orgdomain.OrgWebhookCreated) hookWrite {
-				return hookWrite{org: p.Org, to: &orgdomain.OwnWebhook{Webhook: p.Webhook, Events: p.Events}}
-			}), func(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.OrgWebhookCreated) error {
-				return insertOwnWebhook(ctx, tx, w, orgdomain.OrgWebhookID(w.Seq), p.Webhook, p.Events,
-					`NULL, id FROM actors WHERE login_key = ?`, p.Org)
-			}),
-			orgdomain.TypeOrgWebhookEdited: statedb.Checked(checkHook(func(p orgdomain.OrgWebhookEdited) hookWrite {
-				return hookWrite{org: p.Org, id: &p.ID, to: &orgdomain.OwnWebhook{Webhook: p.Webhook, Events: p.Events}}
-			}), func(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.OrgWebhookEdited) error {
-				return updateOwnWebhook(ctx, tx, p.ID, p.Webhook, p.Events)
-			}),
-			orgdomain.TypeOrgWebhookDeleted: statedb.Checked(checkHook(func(p orgdomain.OrgWebhookDeleted) hookWrite { return hookWrite{org: p.Org, id: &p.ID} }), func(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.OrgWebhookDeleted) error {
-				return deleteOwnWebhook(ctx, tx, p.ID)
-			}),
-			// The deliveries these cause are the webhook outbox's.
-			orgdomain.TypeRepoWebhookPinged: statedb.Checked(checkHook(func(p orgdomain.RepoWebhookPinged) hookWrite { return hookWrite{repo: p.Repo, id: &p.ID} }), changesNothing[orgdomain.RepoWebhookPinged]),
-			orgdomain.TypeRepoWebhookTested: statedb.Checked(checkHook(func(p orgdomain.RepoWebhookTested) hookWrite { return hookWrite{repo: p.Repo, id: &p.ID} }), changesNothing[orgdomain.RepoWebhookTested]),
-			orgdomain.TypeRepoWebhookRedeliveryRequested: statedb.Checked(checkHook(func(p orgdomain.RepoWebhookRedeliveryRequested) hookWrite {
-				return hookWrite{repo: p.Repo, id: &p.ID, delivery: &p.Delivery}
-			}), changesNothing[orgdomain.RepoWebhookRedeliveryRequested]),
-			orgdomain.TypeOrgWebhookPinged: statedb.Checked(checkHook(func(p orgdomain.OrgWebhookPinged) hookWrite { return hookWrite{org: p.Org, id: &p.ID} }), changesNothing[orgdomain.OrgWebhookPinged]),
-			orgdomain.TypeOrgWebhookRedeliveryRequested: statedb.Checked(checkHook(func(p orgdomain.OrgWebhookRedeliveryRequested) hookWrite {
-				return hookWrite{org: p.Org, id: &p.ID, delivery: &p.Delivery}
-			}), changesNothing[orgdomain.OrgWebhookRedeliveryRequested]),
-		},
-		Bumps: ownWebhookBumps(),
-	}
-}
-
-func ownWebhookBumps() map[write.Type]rule {
 	const means = "what updated_at means"
-	return map[write.Type]rule{
-		orgdomain.TypeRepoWebhookCreated: none("no document says a webhook moves its repository's updated_at"),
-		orgdomain.TypeRepoWebhookEdited: on("the webhook", means, func(p orgdomain.RepoWebhookEdited) bump {
-			return bump{tblOwnWebhooks, idColumn, p.ID}
-		}),
-		orgdomain.TypeRepoWebhookDeleted:             none("the webhook is gone"),
-		orgdomain.TypeRepoWebhookPinged:              none("a ping changes nothing"),
-		orgdomain.TypeRepoWebhookTested:              none("a test changes nothing"),
-		orgdomain.TypeRepoWebhookRedeliveryRequested: none("a redelivery changes nothing"),
-		orgdomain.TypeOrgWebhookCreated:              none("no document says a webhook moves its organisation's updated_at"),
-		orgdomain.TypeOrgWebhookEdited: on("the webhook", means, func(p orgdomain.OrgWebhookEdited) bump {
-			return bump{tblOwnWebhooks, idColumn, p.ID}
-		}),
-		orgdomain.TypeOrgWebhookDeleted:             none("the webhook is gone"),
-		orgdomain.TypeOrgWebhookPinged:              none("a ping changes nothing"),
-		orgdomain.TypeOrgWebhookRedeliveryRequested: none("a redelivery changes nothing"),
+	return feature{
+		tables: ownWebhookTables(),
+		writes: []change{
+			{statedb.Checked(checkHook(func(p orgdomain.RepoWebhookCreated) hookWrite {
+				return hookWrite{repo: p.Repo, to: &orgdomain.OwnWebhook{Webhook: p.Webhook, Events: p.Events}}
+			}), func(tx statedb.Tx, w write.Write, p orgdomain.RepoWebhookCreated) {
+				insertOwnWebhook(tx, w, orgdomain.RepoWebhookID(w.Seq), p.Webhook, p.Events,
+					`id, NULL FROM repos WHERE full_name_key = ?`, p.Repo)
+			}), none("no document says a webhook moves its repository's updated_at")},
+			{statedb.Checked(checkHook(func(p orgdomain.RepoWebhookEdited) hookWrite {
+				return hookWrite{repo: p.Repo, id: &p.ID, to: &orgdomain.OwnWebhook{Webhook: p.Webhook, Events: p.Events}}
+			}), func(tx statedb.Tx, _ write.Write, p orgdomain.RepoWebhookEdited) {
+				updateOwnWebhook(tx, p.ID, p.Webhook, p.Events)
+			}), on("the webhook", means, func(p orgdomain.RepoWebhookEdited) bump {
+				return bump{tblOwnWebhooks, idColumn, p.ID}
+			})},
+			{statedb.Checked(checkHook(func(p orgdomain.RepoWebhookDeleted) hookWrite { return hookWrite{repo: p.Repo, id: &p.ID} }), func(tx statedb.Tx, _ write.Write, p orgdomain.RepoWebhookDeleted) {
+				deleteOwnWebhook(tx, p.ID)
+			}), none("the webhook is gone")},
+			{statedb.Checked(checkHook(func(p orgdomain.OrgWebhookCreated) hookWrite {
+				return hookWrite{org: p.Org, to: &orgdomain.OwnWebhook{Webhook: p.Webhook, Events: p.Events}}
+			}), func(tx statedb.Tx, w write.Write, p orgdomain.OrgWebhookCreated) {
+				insertOwnWebhook(tx, w, orgdomain.OrgWebhookID(w.Seq), p.Webhook, p.Events,
+					`NULL, id FROM actors WHERE login_key = ?`, p.Org)
+			}), none("no document says a webhook moves its organisation's updated_at")},
+			{statedb.Checked(checkHook(func(p orgdomain.OrgWebhookEdited) hookWrite {
+				return hookWrite{org: p.Org, id: &p.ID, to: &orgdomain.OwnWebhook{Webhook: p.Webhook, Events: p.Events}}
+			}), func(tx statedb.Tx, _ write.Write, p orgdomain.OrgWebhookEdited) {
+				updateOwnWebhook(tx, p.ID, p.Webhook, p.Events)
+			}), on("the webhook", means, func(p orgdomain.OrgWebhookEdited) bump {
+				return bump{tblOwnWebhooks, idColumn, p.ID}
+			})},
+			{statedb.Checked(checkHook(func(p orgdomain.OrgWebhookDeleted) hookWrite { return hookWrite{org: p.Org, id: &p.ID} }), func(tx statedb.Tx, _ write.Write, p orgdomain.OrgWebhookDeleted) {
+				deleteOwnWebhook(tx, p.ID)
+			}), none("the webhook is gone")},
+			// The deliveries these cause are the webhook outbox's.
+			{statedb.Checked(checkHook(func(p orgdomain.RepoWebhookPinged) hookWrite { return hookWrite{repo: p.Repo, id: &p.ID} }), nil), none("a ping changes nothing")},
+			{statedb.Checked(checkHook(func(p orgdomain.RepoWebhookTested) hookWrite { return hookWrite{repo: p.Repo, id: &p.ID} }), nil), none("a test changes nothing")},
+			{statedb.Checked(checkHook(func(p orgdomain.RepoWebhookRedeliveryRequested) hookWrite {
+				return hookWrite{repo: p.Repo, id: &p.ID, delivery: &p.Delivery}
+			}), nil), none("a redelivery changes nothing")},
+			{statedb.Checked(checkHook(func(p orgdomain.OrgWebhookPinged) hookWrite { return hookWrite{org: p.Org, id: &p.ID} }), nil), none("a ping changes nothing")},
+			{statedb.Checked(checkHook(func(p orgdomain.OrgWebhookRedeliveryRequested) hookWrite {
+				return hookWrite{org: p.Org, id: &p.ID, delivery: &p.Delivery}
+			}), nil), none("a redelivery changes nothing")},
+		},
 	}
 }
 
@@ -151,10 +133,6 @@ func (w hookWrite) writable(db statedb.DB, wr write.Write) (where string, owner 
 	return `repo_id = ?`, a.ID, a.FullName, err
 }
 
-func changesNothing[P write.Payload](context.Context, statedb.Tx, write.Write, P) error {
-	return nil
-}
-
 func ownWebhookTables() []string {
 	return []string{
 		// One of repo_id and org_id is whose it is. secret is NULL for none.
@@ -185,37 +163,28 @@ func ownWebhookTables() []string {
 
 // insertOwnWebhook writes a new webhook: owner is the end of a SELECT of its
 // repo_id and org_id, by the owner's key.
-func insertOwnWebhook(ctx context.Context, tx statedb.Tx, w write.Write, id int64, h orgdomain.Webhook, events []string, owner, name string) error {
-	if err := execOne(ctx, tx, `INSERT INTO own_webhooks (id, url, content_type, secret, insecure_ssl, active, created_at, updated_at, repo_id, org_id)
+func insertOwnWebhook(tx statedb.Tx, w write.Write, id int64, h orgdomain.Webhook, events []string, owner, name string) {
+	tx.Exec(`INSERT INTO own_webhooks (id, url, content_type, secret, insecure_ssl, active, created_at, updated_at, repo_id, org_id)
 		SELECT ?, ?, ?, ?, ?, ?, ?, ?, `+owner,
-		id, h.URL, string(h.ContentType), null(h.Secret), b2i(h.InsecureSSL), b2i(h.IsActive()), ts(w), ts(w), key(name)); err != nil {
-		return err
-	}
-	return subscribeOwnWebhook(ctx, tx, id, events)
+		id, h.URL, string(h.ContentType), null(h.Secret), b2i(h.InsecureSSL), b2i(h.IsActive()), ts(w), ts(w), key(name))
+	subscribeOwnWebhook(tx, id, events)
 }
 
-func updateOwnWebhook(ctx context.Context, tx statedb.Tx, id int64, h orgdomain.Webhook, events []string) error {
-	if err := execOne(ctx, tx, `UPDATE own_webhooks SET url = ?, content_type = ?, secret = ?, insecure_ssl = ?, active = ? WHERE id = ?`,
-		h.URL, string(h.ContentType), null(h.Secret), b2i(h.InsecureSSL), b2i(h.IsActive()), id); err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `DELETE FROM own_webhook_events WHERE webhook_id = ?`, id); err != nil {
-		return err
-	}
-	return subscribeOwnWebhook(ctx, tx, id, events)
+func updateOwnWebhook(tx statedb.Tx, id int64, h orgdomain.Webhook, events []string) {
+	tx.Exec(`UPDATE own_webhooks SET url = ?, content_type = ?, secret = ?, insecure_ssl = ?, active = ? WHERE id = ?`,
+		h.URL, string(h.ContentType), null(h.Secret), b2i(h.InsecureSSL), b2i(h.IsActive()), id)
+	tx.ExecAll(`DELETE FROM own_webhook_events WHERE webhook_id = ?`, id)
+	subscribeOwnWebhook(tx, id, events)
 }
 
-func deleteOwnWebhook(ctx context.Context, tx statedb.Tx, id int64) error {
-	return execOne(ctx, tx, `DELETE FROM own_webhooks WHERE id = ?`, id)
+func deleteOwnWebhook(tx statedb.Tx, id int64) {
+	tx.Exec(`DELETE FROM own_webhooks WHERE id = ?`, id)
 }
 
-func subscribeOwnWebhook(ctx context.Context, tx statedb.Tx, id int64, events []string) error {
+func subscribeOwnWebhook(tx statedb.Tx, id int64, events []string) {
 	for place, name := range events {
-		if err := exec(ctx, tx, `INSERT INTO own_webhook_events (webhook_id, place, name) VALUES (?, ?, ?)`, id, place, name); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT INTO own_webhook_events (webhook_id, place, name) VALUES (?, ?, ?)`, id, place, name)
 	}
-	return nil
 }
 
 // OwnWebhook is a webhook of a repository's or an organisation's own.
@@ -278,15 +247,15 @@ func ownWebhooks(ctx context.Context, db statedb.Querier, where string, arg any)
 		var secret sql.NullString
 		var created, updated string
 		if err := rows.Scan(&h.ID, &repo, &org, &h.URL, &h.ContentType, &secret, &h.InsecureSSL, &h.Active, &created, &updated); err != nil {
-			return h, scanErr(err)
+			return h, err
 		}
 		h.RepoID, h.OrgID, h.Secret = repo.Int64, org.Int64, nullable(secret)
 		var err error
 		if h.CreatedAt, err = statedb.ParseTime(created); err != nil {
-			return h, scanErr(err)
+			return h, err
 		}
 		h.UpdatedAt, err = statedb.ParseTime(updated)
-		return h, scanErr(err)
+		return h, err
 	}, `SELECT id, repo_id, org_id, url, content_type, secret, insecure_ssl, active, created_at, updated_at FROM own_webhooks WHERE `+where+` ORDER BY id`, arg)
 	if err != nil {
 		return nil, err
@@ -294,7 +263,7 @@ func ownWebhooks(ctx context.Context, db statedb.Querier, where string, arg any)
 	for i := range out {
 		if out[i].Events, err = queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
 			var name string
-			return name, scanErr(rows.Scan(&name))
+			return name, rows.Scan(&name)
 		}, `SELECT name FROM own_webhook_events WHERE webhook_id = ? ORDER BY place`, out[i].ID); err != nil {
 			return nil, err
 		}
@@ -348,7 +317,7 @@ func (r *Reader) ownerCredential(ctx context.Context, account string, arg int64)
 	}
 	logins, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
 		var login string
-		return login, scanErr(rows.Scan(&login))
+		return login, rows.Scan(&login)
 	}, `SELECT login FROM actors WHERE id = `+account+` AND kind = 'User'
 		UNION ALL SELECT login FROM (SELECT a.login FROM memberships m
 			JOIN actors a ON a.id = m.user_id

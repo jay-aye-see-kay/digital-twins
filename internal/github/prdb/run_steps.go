@@ -18,7 +18,7 @@ import (
 // asked of the state when it is done, as what another run did meanwhile may matter.
 
 func runStepFeature() feature {
-	return feature{Name: "run steps", Tables: []string{
+	return feature{tables: []string{
 		`CREATE TABLE running (
 		id INTEGER PRIMARY KEY, -- the order in which their attempts were asked for
 		suite_id INTEGER NOT NULL UNIQUE REFERENCES workflow_runs (suite_id) ON DELETE CASCADE,
@@ -119,7 +119,7 @@ func runNow(db statedb.DB, suite int64, at time.Time) (r prdomain.RunNow, ok boo
 
 // runRunSteps is the run_steps system: it looks at the runs that the write changed, and tells the
 // runner rules of their jobs. One that is over leaves its concurrency group, which changes the next.
-func runRunSteps(tx statedb.Tx, w write.Write) error {
+func runRunSteps(tx statedb.Tx, w write.Write) {
 	switch w.Payload.(type) {
 	case prdomain.WorkflowRunDeleted, orgdomain.RepoDeleted:
 		forgetGoneJobs(tx)
@@ -130,9 +130,7 @@ func runRunSteps(tx statedb.Tx, w write.Write) error {
 		tellRunners(tx, w, r)
 		if !ok || r.Over() {
 			tx.Exec(`UPDATE running SET changed = 0, acts = 0, due = NULL, over = 1 WHERE suite_id = ?`, suite)
-			if err := leaveGroup(tx, w, suite); err != nil {
-				return err
-			}
+			leaveGroup(tx, w, suite)
 			continue
 		}
 		for _, place := range r.Stops() {
@@ -147,7 +145,6 @@ func runRunSteps(tx statedb.Tx, w write.Write) error {
 		_, acts := r.Next()
 		tx.Exec(`UPDATE running SET changed = 0, acts = ?, due = ? WHERE suite_id = ?`, acts, statedb.FormatTime(at), suite)
 	}
-	return nil
 }
 
 // live is that a run's repository isn't archived: GitHub Actions writes to none that is, and

@@ -104,7 +104,7 @@ func (e *env) runsInState(ctx context.Context, f WorkflowRunFilter, conds []stri
 		var j prdomain.PlannedJob // as much of it as its run's state hangs on
 		var stop prdomain.Stop
 		var wait bool
-		err := scanErr(rows.Scan(&suite, &j.Key, &j.ContinueOnError, &stop, &wait))
+		err := rows.Scan(&suite, &j.Key, &j.ContinueOnError, &stop, &wait)
 		plans[suite], stops[suite], waits[suite] = append(plans[suite], j), stop, wait
 		return struct{}{}, err
 	}, `SELECT p.suite_id, p.job_key, p.continue_on_error, wa.stop, wa.waits FROM workflow_plan_jobs p JOIN workflow_runs wr ON wr.suite_id = p.suite_id
@@ -227,7 +227,7 @@ func (e *env) commitsBySHA(ctx context.Context, repoID int64, suites []CheckSuit
 	parents := map[string][]string{}
 	if _, err := queryAll(ctx, e.db, func(rows *sql.Rows) (struct{}, error) {
 		var sha, parent string
-		err := scanErr(rows.Scan(&sha, &parent))
+		err := rows.Scan(&sha, &parent)
 		parents[sha] = append(parents[sha], parent)
 		return struct{}{}, err
 	}, `SELECT sha, parent_sha FROM git_parents WHERE repo_id = ? AND sha IN `+inList+` ORDER BY sha, pos`, repoID, string(list)); err != nil {

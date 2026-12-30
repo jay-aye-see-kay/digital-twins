@@ -37,7 +37,7 @@ func (r *Reader) IssueLinkStates(ctx context.Context, kind IssueLinkKind, repo s
 	}
 	return queryAll(ctx, db, func(rows *sql.Rows) (IssueLinkState, error) {
 		var s IssueLinkState
-		return s, scanErr(rows.Scan(&s.Over.ID, &s.Over.RepoID, &s.Under.ID, &s.Under.RepoID))
+		return s, rows.Scan(&s.Over.ID, &s.Over.RepoID, &s.Under.ID, &s.Under.RepoID)
 	}, `WITH named AS (
 			SELECT i.id FROM issues i JOIN repos r ON r.id = i.repo_id WHERE r.full_name_key = ?1 AND (?2 = 0 OR i.number = ?2)
 		)

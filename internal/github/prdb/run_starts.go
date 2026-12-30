@@ -2,7 +2,6 @@ package prdb
 
 import (
 	"cmp"
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -30,7 +29,7 @@ import (
 // (runs_not_started). Nothing here refuses a write.
 
 func runStartFeature() feature {
-	return feature{Name: "run starts", Tables: slices.Concat([]string{
+	return feature{tables: slices.Concat([]string{
 		// The workflow runs that the twin started by itself, deleted ones too: the last for each
 		// that somebody could tell again (prdomain.WorkflowRunRequested).
 		`CREATE TABLE started_runs (
@@ -91,68 +90,53 @@ type trigger struct {
 }
 
 // runRunStarts is the run_starts system. It runs once all that the write did is in the rows.
-func runRunStarts(tx statedb.Tx, w write.Write) error {
+func runRunStarts(tx statedb.Tx, w write.Write) {
 	s := starting{db: tx.DB, write: w, runs: owedRuns(tx.DB)}
 	if p, ok := w.Payload.(orgdomain.WorkflowRunsSet); ok && !p.Start {
-		return forgetNotStarted(tx, w)
+		forgetNotStarted(tx, w)
+		return
 	}
 	if p, ok := w.Payload.(prdomain.WorkflowRunsDismissed); ok { // which its change forgot
-		return missingChanged(tx.Context(), tx, w, gatePulls{where: `repo_id = (SELECT id FROM repos WHERE full_name_key = ?2)`, args: []any{key(p.Repo)}})
+		missingChanged(tx, w, gatePulls{where: `repo_id = (SELECT id FROM repos WHERE full_name_key = ?2)`, args: []any{key(p.Repo)}})
+		return
 	}
 	if p, ok := w.Payload.(prdomain.WorkflowRunsDue); ok {
-		if err := s.release(tx, p); err != nil {
-			return err
-		}
+		s.release(tx, p)
 	}
-	happened, err := whatHappened(tx, w)
-	if err != nil {
-		return err
-	}
-	triggers, err := happened.triggers()
-	if err != nil {
-		return err
-	}
+	happened := whatHappened(tx, w)
+	triggers := statedb.Must(happened.triggers())
 	for _, t := range triggers {
-		if err := s.start(tx, t); err != nil {
-			return err
-		}
+		s.start(tx, t)
 	}
 	if p, ok := w.Payload.(prdomain.WorkflowSchedulesLeftOut); ok {
-		if err := s.leftOut(tx, p); err != nil {
-			return err
-		}
+		s.leftOut(tx, p)
 	}
 	if !s.noted {
-		return nil
+		return
 	}
 	// A run that couldn't be started is missing on whatever is at its commit.
-	return missingChanged(tx.Context(), tx, w, gatePulls{
+	missingChanged(tx, w, gatePulls{
 		where: `id IN (SELECT p.id FROM runs_not_started n JOIN pulls p ON p.repo_id = n.repo_id AND p.head_sha = n.sha WHERE n.seq = ?2)`, args: []any{w.Seq},
 	})
 }
 
 // forgetNotStarted forgets the runs that couldn't be started where the harness has turned that
 // off: nothing says any more that they are missing, and no merge waits for them.
-func forgetNotStarted(tx statedb.Tx, w write.Write) error {
+func forgetNotStarted(tx statedb.Tx, w write.Write) {
 	for _, repo := range statedb.All(tx.DB, scanOne[int64], `SELECT DISTINCT repo_id FROM runs_not_started ORDER BY repo_id`) {
 		if orgdb.StartsRuns(tx.DB, repo) {
 			continue
 		}
 		tx.ExecAll(`DELETE FROM runs_not_started WHERE repo_id = ?`, repo)
-		if err := missingChanged(tx.Context(), tx, w, gatePulls{where: `repo_id = ?2`, args: []any{repo}}); err != nil {
-			return err
-		}
+		missingChanged(tx, w, gatePulls{where: `repo_id = ?2`, args: []any{repo}})
 	}
-	return nil
 }
 
 // missingChanged has what the missing runs hold worked out again: the gate of these pull requests,
 // and what the entries of the merge queues wait for, whose groups may be what a run is missing on.
-func missingChanged(ctx context.Context, tx statedb.Tx, w write.Write, in gatePulls) error {
-	if err := planQueues(ctx, tx, w); err != nil {
-		return err
-	}
-	return gateAgain(ctx, tx, w, in)
+func missingChanged(tx statedb.Tx, w write.Write, in gatePulls) {
+	planQueues(tx, w)
+	gateAgain(tx, w, in)
 }
 
 // starting is the runs that one write starts, after those that are owed still, and whether it noted
@@ -172,23 +156,18 @@ const maxRunsStarted = 500
 
 // start owes a run of each workflow that listens for a trigger, in the order of their paths
 // (twin), or has it wait for its time.
-func (s *starting) start(tx statedb.Tx, t trigger) error {
+func (s *starting) start(tx statedb.Tx, t trigger) {
 	if (t.event == workflowfile.EventPush || t.event == workflowfile.EventPull) && workflowfile.Skips(t.message) {
-		return nil
+		return
 	}
 	for _, f := range t.files {
 		if t.path != "" && f.path != t.path || !f.mayListenFor(t.event) || workflowOff(s.db, t.repo.ID, f.path) {
 			continue // "A disabled workflow does not respond to its triggers."
 		}
-		held, err := s.hold(tx, t, f)
-		if err == nil && !held {
-			err = s.startFile(tx, t, f)
-		}
-		if err != nil {
-			return err
+		if !s.hold(tx, t, f) {
+			s.startFile(tx, t, f)
 		}
 	}
-	return nil
 }
 
 func workflowOff(db statedb.DB, repo int64, path string) bool {
@@ -196,21 +175,22 @@ func workflowOff(db statedb.DB, repo int64, path string) bool {
 }
 
 // startFile owes a workflow's run if its file listens for the trigger, or notes why it can't.
-func (s *starting) startFile(tx statedb.Tx, t trigger, f workflowAt) error {
+func (s *starting) startFile(tx statedb.Tx, t trigger, f workflowAt) {
 	is, err := s.plan(t, f)
 	switch {
 	case err != nil:
-		return err
+		panic(err)
 	case is.missing != nil:
 		if is.missing.None && tx.Has(`SELECT 1 FROM runs_not_started WHERE seq = ? AND none`, s.write.Seq) {
-			return nil // that there are too many is said once
+			return // that there are too many is said once
 		}
-		return s.note(tx, t.repo.ID, *is.missing)
+		s.note(tx, t.repo.ID, *is.missing)
+		return
 	case is.run == nil:
-		return nil
+		return
 	}
 	s.runs = append(s.runs, *is.run)
-	return oweRun(tx, t.actor, *is.run, is.hand)
+	oweRun(tx, t.actor, *is.run, is.hand)
 }
 
 // planned is what a trigger comes to for one workflow: a run with what a runner of its jobs is
@@ -273,20 +253,16 @@ func (s *starting) plan(t trigger, f workflowAt) (is planned, err error) {
 }
 
 // note keeps a run that isn't started, unless a standing dismissal is of it.
-func (s *starting) note(tx statedb.Tx, repo int64, n prdomain.NotStarted) error {
+func (s *starting) note(tx statedb.Tx, repo int64, n prdomain.NotStarted) {
 	for _, d := range standingDismissals(tx.DB, repo) {
 		if (prdomain.WorkflowRunsDismissed{Path: d.Path, Reason: d.Reason}).Of(n) {
 			tx.Exec(`UPDATE run_dismissals SET dismissed = dismissed + 1 WHERE seq = ?`, d.Since)
-			return nil
+			return
 		}
 	}
-	told, err := json.Marshal(n) //nolint:musttag // the twin's own, read back as it was written
-	if err != nil {
-		return fmt.Errorf("%w: a run not started: %w", statedb.ErrFault, err)
-	}
+	told := statedb.Must(json.Marshal(n)) //nolint:musttag // the twin's own, read back as it was written
 	s.noted = true
 	tx.Exec(`INSERT INTO runs_not_started (seq, repo_id, sha, none, told) VALUES (?, ?, ?, ?, ?)`, s.write.Seq, repo, n.SHA, n.None, string(told))
-	return nil
 }
 
 // missing is a run of a workflow that isn't started for the trigger.
@@ -521,14 +497,15 @@ func checkWorkflowRunRequested(db statedb.DB, w write.Write, p prdomain.Workflow
 
 // noteRun keeps that the twin started a run itself, whose hand it then is, or if somebody tells of
 // one that it couldn't start, or that it was to start later, forgets that.
-func noteRun(tx statedb.Tx, w write.Write, repo int64, p prdomain.WorkflowRunRequested) (hand *string, err error) {
+func noteRun(tx statedb.Tx, w write.Write, repo int64, p prdomain.WorkflowRunRequested) (hand *string) {
 	if id, owed := owedID(tx.DB, w); owed {
 		tx.Exec(`INSERT INTO started_runs (repo_id, path, event, sha, branch, run_id) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET run_id = excluded.run_id`,
 			repo, p.Path, p.Event, p.SHA, p.Branch, ids.Child(w.Seq, 2))
 		tx.Get(`SELECT hand FROM owed WHERE id = ?`, []any{id}, &hand)
-		return hand, nil
+		return hand
 	}
 	tx.ExecAll(`DELETE FROM runs_not_started WHERE id = (SELECT id FROM runs_not_started WHERE repo_id = ? AND sha = ? AND NOT none
 		AND told ->> 'Path' = ? AND told ->> 'Event' = ? AND told ->> 'Branch' = ? ORDER BY id LIMIT 1)`, repo, p.SHA, p.Path, p.Event, p.Branch)
-	return nil, toldHeld(tx, repo, p)
+	toldHeld(tx, repo, p)
+	return nil
 }

@@ -174,9 +174,7 @@ func queuesNow(db statedb.DB, where string, args ...any) []queueNow {
 			continue // neither happens: a second queue is refused, and one whose rule goes is emptied
 		}
 		q := queueNow{repo: x.name, base: x.base, rule: *rule}
-		if q.pulls, err = queuedPulls(db.Context(), db, `p.repo_id = ? AND p.base_branch = ?`, x.repo, x.base); err != nil {
-			panic(err) // as DB's own do
-		}
+		q.pulls = queuedPulls(db, `p.repo_id = ? AND p.base_branch = ?`, x.repo, x.base)
 		slices.SortFunc(q.pulls, func(a, b queuedPull) int { return cmp.Compare(a.Position, b.Position) })
 		for _, e := range q.pulls {
 			q.entries = append(q.entries, e.PlannedEntry)

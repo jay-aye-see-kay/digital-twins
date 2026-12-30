@@ -30,7 +30,7 @@ const (
 // permissions and teams. It runs after what the write type table says, the organisation domain's writes too,
 // because a reviewer losing write or leaving a team, or an App's installation
 // changing, changes what their review counts for.
-func runReviews(ctx context.Context, tx statedb.Tx, w write.Write) error {
+func runReviews(tx statedb.Tx, w write.Write) {
 	var repo, branch string
 	switch p := w.Payload.(type) {
 	case prdomain.BranchMove: // a push, or a branch's ref moved
@@ -38,18 +38,13 @@ func runReviews(ctx context.Context, tx statedb.Tx, w write.Write) error {
 	case prdomain.MergeGroupMerged:
 		repo, branch = p.Repo, p.Branch
 	case prdomain.PRMerged: // the base it moves may be another pull request's head
-		base, err := one[string](ctx, tx, `SELECT base_branch FROM pulls WHERE number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, p.Number, key(p.Repo))
-		if err != nil {
-			return err
-		}
+		base := statedb.One[string](tx.DB, `SELECT base_branch FROM pulls WHERE number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, p.Number, key(p.Repo))
 		repo, branch = p.Repo, base
 	}
 	if branch != "" {
-		if err := dismissStale(ctx, tx, w, repo, branch); err != nil {
-			return err
-		}
+		dismissStale(tx, w, repo, branch)
 	}
-	return writeDecisions(ctx, tx)
+	writeDecisions(tx)
 }
 
 // dismissStale is rule 7: under a layer that dismisses stale approvals, a move
@@ -63,46 +58,32 @@ func runReviews(ctx context.Context, tx statedb.Tx, w write.Write) error {
 // isn't lagged (pushLag is 0 for it). believed: a push to the base branch
 // dismisses nothing, nor does a push to the head of a closed pull request.
 // A later review_dismissed of one is refused.
-func dismissStale(ctx context.Context, tx statedb.Tx, wr write.Write, repo, branch string) error {
-	lag, err := pushLag(ctx, tx, wr)
-	if err != nil {
-		return err
-	}
+func dismissStale(tx statedb.Tx, wr write.Write, repo, branch string) {
+	lag := pushLag(tx, wr)
 	at := statedb.FormatTime(movedAt(wr, lag))
 	type stale struct{ review, issue int64 }
-	reviews, err := queryAll(ctx, tx, func(r *sql.Rows) (stale, error) {
+	reviews := statedb.All(tx.DB, func(r *sql.Rows) (stale, error) {
 		var x stale
-		return x, scanErr(r.Scan(&x.review, &x.issue))
+		return x, r.Scan(&x.review, &x.issue)
 	}, `SELECT r.id, i.id FROM reviews r JOIN pulls p ON p.id = r.pull_id JOIN issues i ON i.pull_id = p.id
 		JOIN branch_asks ba ON ba.repo_id = p.repo_id AND ba.branch = p.base_branch
 		WHERE r.state = 'approved' AND r.dismissed = 0 AND i.state = 'open' AND p.head_branch = ? AND ba.dismiss_stale = 1
 			AND p.head_repo_id = (SELECT id FROM repos WHERE full_name_key = ?)
 		ORDER BY r.id`, branch, key(repo))
-	if err != nil || len(reviews) == 0 {
-		return err
+	if len(reviews) == 0 {
+		return
 	}
-	tip, err := one[string](ctx, tx, `SELECT tip_sha FROM git_branches WHERE name = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, branch, key(repo))
-	if err != nil {
-		return err
-	}
+	tip := statedb.One[string](tx.DB, `SELECT tip_sha FROM git_branches WHERE name = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, branch, key(repo))
 	// The writes go after those the cause made already.
-	made, err := one[int](ctx, tx, `SELECT count(*) FROM issue_events WHERE seq = ?`, wr.Seq)
-	if err != nil {
-		return err
-	}
-	w := &eventWriter{ctx: ctx, tx: tx, write: wr, n: made}
+	made := statedb.One[int](tx.DB, `SELECT count(*) FROM issue_events WHERE seq = ?`, wr.Seq)
+	w := &eventWriter{tx: tx, write: wr, n: made}
 	for _, rv := range reviews {
-		if err := execOne(ctx, tx, `UPDATE reviews SET dismissed = 1, dismissed_at = ?, updated_at = ? WHERE id = ?`, at, ts(wr), rv.review); err != nil {
-			return err
-		}
+		tx.Exec(`UPDATE reviews SET dismissed = 1, dismissed_at = ?, updated_at = ? WHERE id = ?`, at, ts(wr), rv.review)
 		// Card 128b, believed: GitHub shows "dismissed X's stale review via
 		// <commit>", so the write's actor is who moved the head, with no
 		// message, and the commit it was dismissed by.
-		if err := w.add(issueEventRow{issueID: rv.issue, kind: evReviewDismissed, review: rv.review, reason: string(prdomain.Approved), sha: tip, lands: at}); err != nil {
-			return err
-		}
+		w.add(issueEventRow{issueID: rv.issue, kind: evReviewDismissed, review: rv.review, reason: string(prdomain.Approved), sha: tip, lands: at})
 	}
-	return nil
 }
 
 // votesOf are the submitted approvals and change requests of a pull request, or with 0 of every
@@ -127,7 +108,7 @@ func votesOf(ctx context.Context, q statedb.Querier, pull int64) (map[int64][]vo
 		x.Reviewer, x.State = reviewerKey(x.ID), prdomain.ReviewState(state)
 		x.By = prdomain.VoterOf(x.login, bot, orgdomain.Permission(role), contents)
 		votes[pull] = append(votes[pull], x)
-		return struct{}{}, scanErr(err)
+		return struct{}{}, err
 	}, `SELECT r.pull_id, r.author_id, r.state, r.dismissed, r.submitted_seq, r.commit_sha,
 			a.login, a.kind = 'Bot', coalesce(rp.permission, ?), coalesce(ip.level, '')
 		FROM reviews r
@@ -158,41 +139,29 @@ func reviewerKey(actor int64) string { return strconv.FormatInt(actor, 10) }
 // force: the twin runs at test scale) by prdomain.Decide, and writes the ones
 // that changed, with whether its base's layers ask for an approval at all and,
 // where it isn't known, what it turns on.
-func writeDecisions(ctx context.Context, tx statedb.Tx) error {
-	votes, err := votesOf(ctx, tx, 0)
-	if err != nil {
-		return err
-	}
+func writeDecisions(tx statedb.Tx) {
+	votes := statedb.Must(votesOf(tx.Context(), tx, 0))
 	type decided struct {
 		askedPull
 
 		was prdomain.Decision // as the row has it
 	}
-	pulls, err := queryAll(ctx, tx, func(r *sql.Rows) (x decided, err error) {
-		return x, scanErr(r.Scan(&x.id, &x.repo, &x.org, &x.base, &x.approvals, &x.codeOwners, &x.lastPush, &x.was.Value, &x.was.Asked, &x.was.Unknown))
+	pulls := statedb.All(tx.DB, func(r *sql.Rows) (x decided, err error) {
+		return x, r.Scan(&x.id, &x.repo, &x.org, &x.base, &x.approvals, &x.codeOwners, &x.lastPush, &x.was.Value, &x.was.Asked, &x.was.Unknown)
 	}, `SELECT p.id, p.repo_id, r.owner_id, p.base_branch, coalesce(ba.approvals, 0), coalesce(ba.code_owners, 0), coalesce(ba.last_push, 0),
 			coalesce(p.review_decision, ''), p.review_asked, p.review_unknown
 		FROM pulls p JOIN repos r ON r.id = p.repo_id
 		LEFT JOIN branch_asks ba ON ba.repo_id = p.repo_id AND ba.branch = p.base_branch ORDER BY p.id`)
-	if err != nil {
-		return err
-	}
 	files := ownersFiles{}
 	for _, p := range pulls {
-		d, err := p.decide(ctx, tx, votes[p.id], files)
-		if err != nil {
-			return err
-		}
+		d := statedb.Must(p.decide(tx.Context(), tx, votes[p.id], files))
 		if d.Value == p.was.Value && d.Asked == p.was.Asked && d.Unknown == p.was.Unknown {
 			continue
 		}
 		// NULL is GraphQL's null.
-		if err := exec(ctx, tx, `UPDATE pulls SET review_decision = ?, review_asked = ?, review_unknown = ? WHERE id = ?`,
-			null(d.Value), b2i(d.Asked), string(d.Unknown), p.id); err != nil {
-			return err
-		}
+		tx.ExecAll(`UPDATE pulls SET review_decision = ?, review_asked = ?, review_unknown = ? WHERE id = ?`,
+			null(d.Value), b2i(d.Asked), string(d.Unknown), p.id)
 	}
-	return nil
 }
 
 // decide is prdomain.Decide of what is asked and the reviews of the pull request.

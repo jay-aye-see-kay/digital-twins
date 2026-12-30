@@ -57,7 +57,7 @@ func (r *Reader) HasFile(ctx context.Context, repoID int64, sha, path string) (b
 	}
 	found, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
 		var mode string
-		return mode, scanErr(rows.Scan(&mode))
+		return mode, rows.Scan(&mode)
 	}, `SELECT mode FROM git_files WHERE repo_id = ? AND sha = ? AND path = ? AND mode IN (?, ?)`,
 		repoID, sha, path, string(gitmodel.ModeFile), string(gitmodel.ModeExec))
 	return len(found) > 0, err

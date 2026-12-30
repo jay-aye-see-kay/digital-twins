@@ -24,10 +24,6 @@ const (
 	TypeFileDeleted   write.Type = "file_deleted"
 )
 
-func contentsPayloads() []write.Payload {
-	return []write.Payload{FileCommitted{}, FileDeleted{}, BranchCommitted{}}
-}
-
 // Contents refusals, each wrapped beside package write's sentinel that
 // classifies it.
 var (

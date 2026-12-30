@@ -19,13 +19,6 @@ const (
 	TypeCollaboratorInvitationDeclined write.Type = "collaborator_invitation_declined"
 )
 
-func invitationPayloads() []write.Payload {
-	return []write.Payload{
-		CollaboratorInvited{}, CollaboratorInvitationAccepted{}, CollaboratorInvitationRemoved{}, CollaboratorInvitationChanged{},
-		CollaboratorInvitationDeclined{},
-	}
-}
-
 // InvitationLifetime is how long a repository invitation can be accepted:
 // after it, the invitation reads as expired and can't be (believed: GitHub's
 // docs on inviting collaborators say invitations expire after seven days; the

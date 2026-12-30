@@ -37,7 +37,7 @@ func loadStore(ctx context.Context, q statedb.Querier, repoID int64) (*gitmodel.
 	}
 	refs, err := queryAll(ctx, q, func(r *sql.Rows) ([2]string, error) {
 		var x [2]string
-		return x, scanErr(r.Scan(&x[0], &x[1]))
+		return x, r.Scan(&x[0], &x[1])
 	}, `SELECT '`+gitmodel.HeadsPrefix+`' || name, tip_sha FROM git_branches WHERE repo_id = ?1 UNION ALL SELECT name, sha FROM git_refs WHERE repo_id = ?1`, repoID)
 	if err != nil {
 		return nil, err
@@ -71,13 +71,12 @@ func newKeptStore() *keptStore {
 }
 
 // runForgetStores drops the stores of repositories that are no more.
-func runForgetStores(ctx context.Context, tx statedb.Tx, w write.Write) error {
+func runForgetStores(tx statedb.Tx, w write.Write) {
 	if _, ok := w.Payload.(orgdomain.RepoDeleted); !ok {
-		return nil
+		return
 	}
-	repos, err := queryAll(ctx, tx, scanOne[int64], `SELECT id FROM repos ORDER BY id`)
+	repos := statedb.All(tx.DB, scanOne[int64], `SELECT id FROM repos ORDER BY id`)
 	statedb.Forget(tx, func(k storeKey) bool { return !slices.Contains(repos, int64(k)) })
-	return err
 }
 
 // newCommits are the commits of the repository in ?1 that a store may lack, which has those
@@ -91,7 +90,7 @@ func (k *keptStore) catchUp(ctx context.Context, q statedb.Querier, repoID int64
 	since := k.seq
 	commits, err := queryAll(ctx, q, func(r *sql.Rows) (commitRow, error) {
 		var x commitRow
-		return x, scanErr(r.Scan(&x.sha, &x.tree, &x.message, &x.an, &x.ae, &x.ad, &x.cn, &x.ce, &x.cd, &x.seq, &x.object))
+		return x, r.Scan(&x.sha, &x.tree, &x.message, &x.an, &x.ae, &x.ad, &x.cn, &x.ce, &x.cd, &x.seq, &x.object)
 	}, `SELECT c.sha, c.tree_sha, c.message, c.author_name, c.author_email, c.authored_at, c.committer_name, c.committer_email, c.committed_at,
 			coalesce(c.seq, 0), EXISTS (SELECT 1 FROM git_objects o WHERE o.repo_id = c.repo_id AND o.sha = c.sha)
 		FROM `+newCommits+` n CROSS JOIN git_commits c ON c.repo_id = ?1 AND c.sha = n.sha ORDER BY c.sha`, repoID, since)
@@ -132,7 +131,7 @@ type commitRow struct {
 func (k *keptStore) addCommits(ctx context.Context, q statedb.Querier, repoID, since int64, commits []commitRow) error {
 	parents, err := queryAll(ctx, q, func(r *sql.Rows) ([2]string, error) {
 		var x [2]string
-		return x, scanErr(r.Scan(&x[0], &x[1]))
+		return x, r.Scan(&x[0], &x[1])
 	}, `SELECT p.sha, p.parent_sha FROM `+newCommits+` n CROSS JOIN git_parents p ON p.repo_id = ?1 AND p.sha = n.sha ORDER BY p.sha, p.pos`, repoID, since)
 	if err != nil {
 		return err
@@ -177,7 +176,7 @@ func (k *keptStore) treesOf(ctx context.Context, q statedb.Querier, repoID, sinc
 	type file struct{ sha, path, blob, mode string }
 	files, err := queryAll(ctx, q, func(r *sql.Rows) (file, error) {
 		var x file
-		return x, scanErr(r.Scan(&x.sha, &x.path, &x.blob, &x.mode))
+		return x, r.Scan(&x.sha, &x.path, &x.blob, &x.mode)
 	}, `SELECT f.sha, f.path, f.blob_sha, f.mode FROM `+newCommits+` n CROSS JOIN git_files f ON f.repo_id = ?1 AND f.sha = n.sha`, repoID, since)
 	if err != nil {
 		return nil, err
@@ -220,7 +219,7 @@ func (k *keptStore) addBlobs(ctx context.Context, q statedb.Querier, shas []stri
 	}
 	blobs, err := queryAll(ctx, q, func(r *sql.Rows) ([2]string, error) {
 		var x [2]string
-		return x, scanErr(r.Scan(&x[0], &x[1]))
+		return x, r.Scan(&x[0], &x[1])
 	}, `SELECT b.sha, b.content FROM json_each(?) j CROSS JOIN git_blobs b ON b.sha = j.value`, string(list))
 	if err != nil {
 		return err
@@ -237,7 +236,7 @@ func (k *keptStore) addBlobs(ctx context.Context, q statedb.Querier, shas []stri
 func (k *keptStore) addObjects(ctx context.Context, q statedb.Querier, repoID int64) error {
 	objs, err := queryAll(ctx, q, func(r *sql.Rows) (gitmodel.Object, error) {
 		var o gitmodel.Object
-		return o, scanErr(r.Scan(&k.pos, &o.Kind, &o.SHA, &o.Body))
+		return o, r.Scan(&k.pos, &o.Kind, &o.SHA, &o.Body)
 	}, `SELECT pos, kind, sha, body FROM git_objects WHERE repo_id = ? AND pos > ? ORDER BY pos`, repoID, k.pos)
 	if err != nil {
 		return err

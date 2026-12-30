@@ -1,8 +1,6 @@
 package orgdb
 
 import (
-	"context"
-	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
@@ -18,30 +16,20 @@ import (
 // starFeature is card 069's: stars and subscriptions.
 func starFeature() feature {
 	return feature{
-		Name:   "stars",
-		Tables: starTables(),
-		Writes: map[write.Type]statedb.Change{
-			orgdomain.TypeRepoStarred:         statedb.Checked(checkRepoStarred, applyRepoStarred),
-			orgdomain.TypeRepoUnstarred:       statedb.Checked(checkRepoUnstarred, applyRepoUnstarred),
-			orgdomain.TypeRepoSubscriptionSet: statedb.Checked(checkRepoSubscriptionSet, applyRepoSubscriptionSet),
+		tables: starTables(),
+		// starBumpRules are card 069's. A star moves the repository's updated_at,
+		// and so does watching it (captured: org-writes repo-2, cap-writes'
+		// updated_at a second after alpha starred it, 080 to 083, and a second
+		// after alpha watched it, 073 to 076). Believed: unstarring and every other
+		// subscription change do too, as the counts are the repository's own.
+		writes: []change{
+			{statedb.Checked(checkRepoStarred, applyRepoStarred), on("the repository", "org-writes repo-2 080 to 083",
+				func(p orgdomain.RepoStarred) bump { return repoBump(p.Repo) })},
+			{statedb.Checked(checkRepoUnstarred, applyRepoUnstarred), on("the repository", "domain.md Stars and watching (believed)",
+				func(p orgdomain.RepoUnstarred) bump { return repoBump(p.Repo) })},
+			{statedb.Checked(checkRepoSubscriptionSet, applyRepoSubscriptionSet), on("the repository", "org-writes repo-2 073 to 076",
+				func(p orgdomain.RepoSubscriptionSet) bump { return repoBump(p.Repo) })},
 		},
-		Bumps: starBumpRules(),
-	}
-}
-
-// starBumpRules are card 069's. A star moves the repository's updated_at,
-// and so does watching it (captured: org-writes repo-2, cap-writes'
-// updated_at a second after alpha starred it, 080 to 083, and a second
-// after alpha watched it, 073 to 076). Believed: unstarring and every other
-// subscription change do too, as the counts are the repository's own.
-func starBumpRules() map[write.Type]rule {
-	return map[write.Type]rule{
-		orgdomain.TypeRepoStarred: on("the repository", "org-writes repo-2 080 to 083",
-			func(p orgdomain.RepoStarred) bump { return repoBump(p.Repo) }),
-		orgdomain.TypeRepoUnstarred: on("the repository", "domain.md Stars and watching (believed)",
-			func(p orgdomain.RepoUnstarred) bump { return repoBump(p.Repo) }),
-		orgdomain.TypeRepoSubscriptionSet: on("the repository", "org-writes repo-2 073 to 076",
-			func(p orgdomain.RepoSubscriptionSet) bump { return repoBump(p.Repo) }),
 	}
 }
 
@@ -98,22 +86,23 @@ const (
 	userIDOf = `(SELECT id FROM actors WHERE login_key = ? AND kind = 'User')`
 )
 
-func applyRepoStarred(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.RepoStarred) error {
-	return execOne(ctx, tx, `INSERT INTO stars (id, repo_id, user_id, starred_at)
+func applyRepoStarred(tx statedb.Tx, w write.Write, p orgdomain.RepoStarred) {
+	tx.Exec(`INSERT INTO stars (id, repo_id, user_id, starred_at)
 		VALUES (?, `+repoIDOf+`, `+userIDOf+`, ?)`, w.Seq, key(p.Repo), key(w.Actor), ts(w))
 }
 
-func applyRepoUnstarred(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.RepoUnstarred) error {
-	return execOne(ctx, tx, `DELETE FROM stars WHERE repo_id = `+repoIDOf+` AND user_id = `+userIDOf,
+func applyRepoUnstarred(tx statedb.Tx, w write.Write, p orgdomain.RepoUnstarred) {
+	tx.Exec(`DELETE FROM stars WHERE repo_id = `+repoIDOf+` AND user_id = `+userIDOf,
 		key(p.Repo), key(w.Actor))
 }
 
-func applyRepoSubscriptionSet(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.RepoSubscriptionSet) error {
+func applyRepoSubscriptionSet(tx statedb.Tx, w write.Write, p orgdomain.RepoSubscriptionSet) {
 	if p.State == orgdomain.Unsubscribed {
-		return execOne(ctx, tx, `DELETE FROM subscriptions WHERE repo_id = `+repoIDOf+` AND user_id = `+userIDOf,
+		tx.Exec(`DELETE FROM subscriptions WHERE repo_id = `+repoIDOf+` AND user_id = `+userIDOf,
 			key(p.Repo), key(w.Actor))
+		return
 	}
-	return execOne(ctx, tx, `INSERT INTO subscriptions (id, repo_id, user_id, state, created_at)
+	tx.Exec(`INSERT INTO subscriptions (id, repo_id, user_id, state, created_at)
 		VALUES (?, `+repoIDOf+`, `+userIDOf+`, ?, ?)
 		ON CONFLICT (repo_id, user_id) DO UPDATE SET id = excluded.id, state = excluded.state, created_at = excluded.created_at`,
 		w.Seq, key(p.Repo), key(w.Actor), string(p.State), ts(w))
@@ -121,11 +110,9 @@ func applyRepoSubscriptionSet(ctx context.Context, tx statedb.Tx, w write.Write,
 
 // eraseStars takes a repository's stars and watchers as it goes private; its ignored subscriptions
 // stay.
-func eraseStars(ctx context.Context, tx statedb.Tx, repo string) error {
-	if err := exec(ctx, tx, `DELETE FROM stars WHERE repo_id = `+repoIDOf, key(repo)); err != nil {
-		return err
-	}
-	return exec(ctx, tx, `DELETE FROM subscriptions WHERE state = 'subscribed' AND repo_id = `+repoIDOf, key(repo))
+func eraseStars(tx statedb.Tx, repo string) {
+	tx.ExecAll(`DELETE FROM stars WHERE repo_id = `+repoIDOf, key(repo))
+	tx.ExecAll(`DELETE FROM subscriptions WHERE state = 'subscribed' AND repo_id = `+repoIDOf, key(repo))
 }
 
 // runStarIndex gives every repository whose star count no longer matches the
@@ -136,13 +123,10 @@ func eraseStars(ctx context.Context, tx statedb.Tx, repo string) error {
 // stargazers_count already 0, and one 31 s later didn't). Brute force over
 // every repository, so a star that goes any way (an unstar, a block, lost
 // access, a deleted repository) reaches the index the same way.
-func runStarIndex(ctx context.Context, tx statedb.Tx, w write.Write) error {
-	settings, err := consistency.Load(ctx, tx)
-	if err != nil {
-		return fmt.Errorf("star index: %w", err)
-	}
+func runStarIndex(tx statedb.Tx, w write.Write) {
+	settings := statedb.Must(consistency.Load(tx.Context(), tx))
 	indexed := statedb.FormatTime(w.At.Add(time.Duration(settings.SearchDelay) * time.Second))
-	return exec(ctx, tx, `INSERT INTO star_index (repo_id, seq, stars, indexed_at)
+	tx.ExecAll(`INSERT INTO star_index (repo_id, seq, stars, indexed_at)
 		SELECT id, ?, live, ? FROM (SELECT r.id AS id,
 			(SELECT count(*) FROM stars s WHERE s.repo_id = r.id) AS live,
 			COALESCE((SELECT i.stars FROM star_index i WHERE i.repo_id = r.id ORDER BY i.seq DESC LIMIT 1), 0) AS last

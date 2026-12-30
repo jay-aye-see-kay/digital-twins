@@ -74,7 +74,7 @@ func TestUnbuiltCausesNameTheirRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range slices.Concat(orgdb.Module().Payloads, prdb.Module().Payloads, pkgdb.Module().Payloads) {
+	for _, p := range slices.Concat(orgdb.Module().Payloads(), prdb.Module().Payloads(), pkgdb.Module().Payloads()) {
 		for _, r := range c.rules[p.WriteType()] {
 			if r.event == "installation" || r.event == "installation_repositories" || r.event == "ping" || r.event == "registry_package" || r.event == "package" ||
 				p.WriteType() == orgdomain.TypeIssueTypeDeleted || p.WriteType() == orgdomain.TypeUserBlocked || r.event == "star" ||

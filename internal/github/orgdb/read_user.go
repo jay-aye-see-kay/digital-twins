@@ -37,7 +37,7 @@ func (r *Reader) Profile(ctx context.Context, id int64) (Profile, error) {
 			hireable                         sql.NullInt64
 		)
 		if err := rows.Scan(&company, &blog, &twitter, &hireable, &pronouns); err != nil {
-			return Profile{}, scanErr(err)
+			return Profile{}, err
 		}
 		p.Company, p.Blog, p.TwitterUsername, p.Pronouns = nullable(company), nullable(blog), nullable(twitter), nullable(pronouns)
 		if hireable.Valid {
@@ -110,7 +110,7 @@ func (r *Reader) Emails(ctx context.Context, a Account) ([]Email, error) {
 			vis               sql.NullString
 		)
 		if err := rows.Scan(&e.Email, &primary, &verified, &vis); err != nil {
-			return Email{}, scanErr(err)
+			return Email{}, err
 		}
 		e.Primary, e.Verified, e.Visibility = primary != 0, verified != 0, nullable(vis)
 		return e, nil
@@ -196,7 +196,7 @@ func (r *Reader) UserPrivate(ctx context.Context, id int64) (UserPrivate, error)
 			tf string
 		)
 		if err := rows.Scan(&u.PrivateRepos, &u.Collaborators, &u.DiskUsage, &tf); err != nil {
-			return UserPrivate{}, scanErr(err)
+			return UserPrivate{}, err
 		}
 		u.TwoFactor = tf != string(orgdomain.TwoFactorOff)
 		return u, nil

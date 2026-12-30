@@ -15,8 +15,7 @@ import (
 
 func actionsSettingsFeature() feature {
 	return feature{
-		Name: "actions settings",
-		Tables: []string{
+		tables: []string{
 			// As somebody chose them: no row where nobody has, and NULL for the one of the
 			// two that nobody chose.
 			`CREATE TABLE repo_actions_settings (
@@ -30,9 +29,8 @@ func actionsSettingsFeature() feature {
 			fork_approval TEXT
 		) STRICT`,
 		},
-		Writes: map[write.Type]statedb.Change{orgdomain.TypeActionsSettingsChanged: statedb.Checked(checkActionsSettingsChanged, applyActionsSettingsChanged)},
-		Bumps: map[write.Type]rule{
-			orgdomain.TypeActionsSettingsChanged: none("a setting of Actions', which no read of the repository or the organisation shows (believed)"),
+		writes: []change{
+			{statedb.Checked(checkActionsSettingsChanged, applyActionsSettingsChanged), none("a setting of Actions', which no read of the repository or the organisation shows (believed)")},
 		},
 	}
 }
@@ -64,14 +62,15 @@ func checkActionsSettingsChanged(db statedb.DB, w write.Write, p orgdomain.Actio
 	return p.CheckDays(a.FullName, held, most)
 }
 
-func applyActionsSettingsChanged(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.ActionsSettingsChanged) error {
+func applyActionsSettingsChanged(tx statedb.Tx, _ write.Write, p orgdomain.ActionsSettingsChanged) {
 	_, days := opt(p.RetentionDays)
 	_, approval := opt(p.ForkApproval)
 	if p.Org != "" {
-		return execOne(ctx, tx, `INSERT INTO org_actions_settings (org_id, retention_days, fork_approval) VALUES (`+orgIDOf+`, ?2, ?3)
+		tx.Exec(`INSERT INTO org_actions_settings (org_id, retention_days, fork_approval) VALUES (`+orgIDOf+`, ?2, ?3)
 			ON CONFLICT (org_id) DO UPDATE SET retention_days = COALESCE(?2, retention_days), fork_approval = COALESCE(?3, fork_approval)`, key(p.Org), days, approval)
+		return
 	}
-	return execOne(ctx, tx, `INSERT INTO repo_actions_settings (repo_id, retention_days, fork_approval) VALUES ((SELECT id FROM repos WHERE full_name_key = ?1), ?2, ?3)
+	tx.Exec(`INSERT INTO repo_actions_settings (repo_id, retention_days, fork_approval) VALUES ((SELECT id FROM repos WHERE full_name_key = ?1), ?2, ?3)
 		ON CONFLICT (repo_id) DO UPDATE SET retention_days = COALESCE(?2, retention_days), fork_approval = COALESCE(?3, fork_approval)`, key(p.Repo), days, approval)
 }
 
@@ -94,7 +93,7 @@ func ActionsSettingsOf(ctx context.Context, q statedb.Querier, repo int64) (Acti
 	}
 	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (row, error) {
 		var x row
-		return x, scanErr(rows.Scan(&x.public, &x.own, &x.held, &x.ownApproval, &x.heldApproval))
+		return x, rows.Scan(&x.public, &x.own, &x.held, &x.ownApproval, &x.heldApproval)
 	}, `SELECT r.visibility = 'public', rs.retention_days, os.retention_days, rs.fork_approval, os.fork_approval
 		FROM repos r LEFT JOIN repo_actions_settings rs ON rs.repo_id = r.id LEFT JOIN org_actions_settings os ON os.org_id = r.owner_id
 		WHERE r.id = ?`, repo)
@@ -132,7 +131,7 @@ func (r *Reader) OrgActionsSettings(ctx context.Context, org int64) (ActionsSett
 	var approval sql.NullString
 	err = db.QueryRowContext(ctx, `SELECT s.retention_days, s.fork_approval FROM orgs o LEFT JOIN org_actions_settings s ON s.org_id = o.actor_id WHERE o.actor_id = ?`, org).Scan(&days, &approval)
 	if err != nil {
-		return ActionsSettings{}, fmt.Errorf("actions settings of organisation %d: %w", org, notFoundErr(err))
+		return ActionsSettings{}, fmt.Errorf("actions settings of organisation %d: %w: %w", org, statedb.ErrDatabase, err)
 	}
 	out := ActionsSettings{RetentionDays: orgdomain.DefaultRetentionDays, MaxRetentionDays: orgdomain.MaxPrivateRetention, ForkApproval: orgdomain.ForkApprovalOf("", approval.String)}
 	if days.Valid {

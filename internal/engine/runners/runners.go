@@ -22,8 +22,7 @@ import (
 // write.ErrInvalid.
 func Module[O any](valid func(db statedb.DB, r Rule[O]) error) statedb.Module {
 	return statedb.Module{
-		Name:     "runners",
-		Payloads: []write.Payload{Scripted[O]{}, Cleared{}},
+		Name: "runners",
 		Schema: []string{
 			`CREATE TABLE runner_rules (
 				id INTEGER PRIMARY KEY, -- the number of the write that scripted it
@@ -53,33 +52,27 @@ func Module[O any](valid func(db statedb.DB, r Rule[O]) error) statedb.Module {
 			`CREATE INDEX runner_jobs_due ON runner_jobs (line, due, priority DESC, place, told) WHERE line IS NOT NULL`,
 			`CREATE INDEX runner_jobs_rank ON runner_jobs (line, priority DESC, place, told, due) WHERE line IS NOT NULL`,
 		},
-		Check: func(db statedb.DB, w write.Write) error {
+		Check: func(_ statedb.DB, w write.Write) error {
 			if w.Actor != write.HarnessActor {
 				return fmt.Errorf("%w: only the harness (%q) scripts runners, not %q", write.ErrNotAllowed, write.HarnessActor, w.Actor)
 			}
-			p, ok := w.Payload.(Scripted[O])
-			if !ok {
-				return nil
-			}
-			if err := p.Validate(); err != nil {
-				return err
-			}
-			return valid(db, p.Rule)
+			return nil
 		},
-		Apply: func(tx statedb.Tx, w write.Write) error {
-			p, ok := w.Payload.(Scripted[O])
-			if !ok {
+		Writes: []statedb.Change{
+			statedb.Checked(func(db statedb.DB, _ write.Write, p Scripted[O]) error {
+				if err := p.Validate(); err != nil {
+					return err
+				}
+				return valid(db, p.Rule)
+			}, func(tx statedb.Tx, w write.Write, p Scripted[O]) {
+				said := statedb.Must(json.Marshal(p.Rule))
+				tx.Exec(`INSERT INTO runner_rules (id, at, rule) VALUES (?, ?, ?)`, w.Seq, statedb.FormatTime(w.At), string(said))
+				meet(tx, w.At, inForce(tx.DB, w.Seq), statedb.All(tx.DB, scanJob, `SELECT `+jobColumns+`, rule_id IS NOT NULL FROM runner_jobs j WHERE stage = 'waiting' ORDER BY told`))
+			}),
+			statedb.Checked(nil, func(tx statedb.Tx, _ write.Write, _ Cleared) {
 				tx.ExecAll(`UPDATE runner_rules SET cleared = 1`)
 				tx.ExecAll(`UPDATE runner_jobs SET rule_id = NULL, runner = '', due = NULL WHERE stage = 'waiting'`)
-				return nil
-			}
-			said, err := json.Marshal(p.Rule)
-			if err != nil {
-				return err //nolint:wrapcheck // the state says whose fault it is
-			}
-			tx.Exec(`INSERT INTO runner_rules (id, at, rule) VALUES (?, ?, ?)`, w.Seq, statedb.FormatTime(w.At), string(said))
-			meet(tx, w.At, inForce(tx.DB, w.Seq), statedb.All(tx.DB, scanJob, `SELECT `+jobColumns+`, rule_id IS NOT NULL FROM runner_jobs j WHERE stage = 'waiting' ORDER BY told`))
-			return nil
+			}),
 		},
 	}
 }

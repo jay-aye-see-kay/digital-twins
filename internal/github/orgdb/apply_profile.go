@@ -1,8 +1,6 @@
 package orgdb
 
 import (
-	"context"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -13,34 +11,34 @@ import (
 // emails, and a user's status.
 func profileFeature() feature {
 	return feature{
-		Name:   "user settings and status",
-		Tables: profileTables(),
-		Writes: map[write.Type]statedb.Change{
-			orgdomain.TypeUserEmailVisibilitySet: statedb.Checked(checkUserEmailVisibilitySet, applyUserEmailVisibilitySet),
-			orgdomain.TypeUserStatusChanged:      statedb.Checked(checkUserStatusChanged, applyUserStatusChanged),
+		tables: profileTables(),
+		// profileBumpRules are card 080's rules. Believed: the email
+		// visibility is a setting of the account, as its addresses are
+		// (user_email_set), and a status has times of its own (UserStatus's
+		// createdAt and updatedAt), not the profile's.
+		writes: []change{
+			{statedb.Checked(checkUserEmailVisibilitySet, applyUserEmailVisibilitySet), none("the addresses are the account's settings, not its profile (believed)")},
+			{statedb.Checked(checkUserStatusChanged, applyUserStatusChanged), none("a status has its own updatedAt, not the profile's (believed)")},
 		},
-		Bumps: profileBumpRules(),
 	}
 }
 
 // applyUserEmailVisibilitySet sets the primary address's visibility (the
 // domain checked there is one).
-func applyUserEmailVisibilitySet(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.UserEmailVisibilitySet) error {
-	return execOne(ctx, tx, `UPDATE emails SET visibility = ? WHERE is_primary = 1 AND user_id = `+userByLogin,
+func applyUserEmailVisibilitySet(tx statedb.Tx, _ write.Write, p orgdomain.UserEmailVisibilitySet) {
+	tx.Exec(`UPDATE emails SET visibility = ? WHERE is_primary = 1 AND user_id = `+userByLogin,
 		string(p.Visibility), key(p.Login))
 }
 
 // applyUserStatusChanged sets, changes or clears the user's status. A
 // status that has expired by the write's time is gone: the new one starts
 // afresh, with the write's ID and creation time.
-func applyUserStatusChanged(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.UserStatusChanged) error {
+func applyUserStatusChanged(tx statedb.Tx, w write.Write, p orgdomain.UserStatusChanged) {
 	at := ts(w)
-	if err := exec(ctx, tx, `DELETE FROM user_statuses WHERE user_id = `+userByLogin+`
-		AND (? OR (expires_at IS NOT NULL AND expires_at <= ?))`, key(p.Login), p.Clears(), at); err != nil {
-		return err
-	}
+	tx.ExecAll(`DELETE FROM user_statuses WHERE user_id = `+userByLogin+`
+		AND (? OR (expires_at IS NOT NULL AND expires_at <= ?))`, key(p.Login), p.Clears(), at)
 	if p.Clears() {
-		return nil
+		return
 	}
 	var expires any
 	if p.ExpiresAt != nil {
@@ -50,7 +48,7 @@ func applyUserStatusChanged(ctx context.Context, tx statedb.Tx, w write.Write, p
 	if p.Org != "" {
 		org = key(p.Org)
 	}
-	return execOne(ctx, tx, `INSERT INTO user_statuses (user_id, id, emoji, message, limited, expires_at, org_id, created_at, updated_at)
+	tx.Exec(`INSERT INTO user_statuses (user_id, id, emoji, message, limited, expires_at, org_id, created_at, updated_at)
 		SELECT u.id, ?, ?, ?, ?, ?, (SELECT id FROM actors WHERE login_key = ? AND kind = 'Organization'), ?, ?
 		FROM actors u WHERE u.login_key = ? AND u.kind = 'User'
 		ON CONFLICT (user_id) DO UPDATE SET emoji = excluded.emoji, message = excluded.message, limited = excluded.limited,

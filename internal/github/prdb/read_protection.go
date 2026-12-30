@@ -66,12 +66,12 @@ func protectionOf(ctx context.Context, q statedb.Querier, repoID int64, from str
 	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (row, error) {
 		var x row
 		p := &x.Rule
-		return x, scanErr(rows.Scan(&x.ID, &x.Pattern,
+		return x, rows.Scan(&x.ID, &x.Pattern,
 			&x.reviews, &x.review.Approvals, &x.review.DismissStale, &x.review.CodeOwners, &x.review.LastPush, &x.dismissals,
 			&x.checks, &x.check.Strict,
 			&p.Conversations, &p.Signatures, &p.LinearHistory, &p.EnforceAdmins, &p.Lock, &p.ForkSyncing,
 			&x.pushes, &p.BlockCreations, &p.ForcePushes, &p.Deletions,
-			&x.queueMethod, &x.queue.Grouping, &x.queue.MaxBuild, &x.queue.MinMerge, &x.queue.MinMergeWait, &x.queue.MaxMerge, &x.queue.CheckTimeout))
+			&x.queueMethod, &x.queue.Grouping, &x.queue.MaxBuild, &x.queue.MinMerge, &x.queue.MinMergeWait, &x.queue.MaxMerge, &x.queue.CheckTimeout)
 	}, `SELECT id, pattern, reviews, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals, checks, strict,
 			conversations, signatures, linear_history, enforce_admins, lock, fork_syncing,
 			restrict_pushes, block_creations, force_pushes, deletions,
@@ -125,7 +125,7 @@ func teamsOf(ctx context.Context, q statedb.Querier, org int64, loginKey string)
 func requiredContexts(ctx context.Context, q statedb.Querier, ruleID int64) ([]prdomain.RequiredCheck, error) {
 	return queryAll(ctx, q, func(rows *sql.Rows) (prdomain.RequiredCheck, error) {
 		var c prdomain.RequiredCheck
-		return c, scanErr(rows.Scan(&c.Context, &c.AppID))
+		return c, rows.Scan(&c.Context, &c.AppID)
 	}, `SELECT context, app_id FROM required_checks WHERE rule_id = ? ORDER BY position`, ruleID)
 }
 
@@ -138,7 +138,7 @@ func ruleActors(ctx context.Context, q statedb.Querier, ruleID int64) (map[strin
 	}
 	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (row, error) {
 		var x row
-		return x, scanErr(rows.Scan(&x.list, &x.name, &x.team))
+		return x, rows.Scan(&x.list, &x.name, &x.team)
 	}, `SELECT l.list, COALESCE(a.login, t.slug), l.team_id IS NOT NULL FROM branch_rule_actors l
 		LEFT JOIN actors a ON a.id = l.actor_id LEFT JOIN teams t ON t.id = l.team_id
 		WHERE l.rule_id = ? ORDER BY l.list, l.position`, ruleID)
@@ -221,7 +221,7 @@ func (e *env) pin(ctx context.Context, repoID int64, name string) (*int64, error
 			latest sql.NullString
 			now    string
 		)
-		if err := scanErr(rows.Scan(&x.app, &latest, &now)); err != nil || !latest.Valid {
+		if err := rows.Scan(&x.app, &latest, &now); err != nil || !latest.Valid {
 			return x, err
 		}
 		at, err := statedb.ParseTime(latest.String)

@@ -43,14 +43,14 @@ func (r *Reader) GitRefs(ctx context.Context, v Viewer, repo string) (GitRefs, e
 	}
 	branches, err := queryAll(ctx, e.db, func(rows *sql.Rows) (GitRef, error) {
 		g := GitRef{Kind: KindCommit}
-		return g, scanErr(rows.Scan(&g.Name, &g.SHA))
+		return g, rows.Scan(&g.Name, &g.SHA)
 	}, `SELECT 'refs/heads/' || name, tip_sha FROM git_branches WHERE repo_id = ?`, repoID)
 	if err != nil {
 		return GitRefs{}, err
 	}
 	direct, err := queryAll(ctx, e.db, func(rows *sql.Rows) (GitRef, error) {
 		var g GitRef
-		return g, scanErr(rows.Scan(&g.Name, &g.SHA, &g.Kind))
+		return g, rows.Scan(&g.Name, &g.SHA, &g.Kind)
 	}, `SELECT name, sha, kind FROM git_refs WHERE repo_id = ?`, repoID)
 	if err != nil {
 		return GitRefs{}, err
@@ -105,7 +105,7 @@ func (r *Reader) RefDeletion(ctx context.Context, v Viewer, repo, full string) (
 	}
 	pulls, err := queryAll(ctx, e.db, func(rows *sql.Rows) (headPull, error) {
 		var p headPull
-		return p, scanErr(rows.Scan(&p.number, &p.open))
+		return p, rows.Scan(&p.number, &p.open)
 	}, `SELECT p.number, i.state = 'open' FROM pulls p JOIN issues i ON i.pull_id = p.id
 		WHERE p.repo_id = ? AND p.head_repo_id = p.repo_id AND p.head_branch = ? AND p.head_deleted = 0
 		ORDER BY p.number`, repoID, branch)

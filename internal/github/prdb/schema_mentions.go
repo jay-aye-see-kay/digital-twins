@@ -2,7 +2,7 @@ package prdb
 
 // mentionFeature is card 093's: whom a text mentioned (apply_mentions.go).
 func mentionFeature() feature {
-	return feature{Name: "mentions", Tables: mentionTables()}
+	return feature{tables: mentionTables()}
 }
 
 // mentionTables are the users issues and pull requests have mentioned (card

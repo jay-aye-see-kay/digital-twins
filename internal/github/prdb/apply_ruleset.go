@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"fmt"
 	"strings"
 
@@ -109,60 +108,40 @@ func rulesetActorTables() []string {
 func rulesetFeature() feature {
 	const source = "rulesets.md causes: a ruleset changes no updatedAt but its own"
 	return feature{
-		Name:   "rulesets",
-		Tables: rulesetTables(),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeRepositoryRulesetCreated: statedb.Checked(checkRulesetCreated, applyRulesetCreated),
-			prdomain.TypeRepositoryRulesetEdited:  statedb.Checked(checkRulesetEdited, applyRulesetEdited),
-			prdomain.TypeRepositoryRulesetDeleted: statedb.Checked(checkRulesetDeleted, applyRulesetDeleted),
-		},
-		Bumps: map[write.Type]rule{
-			prdomain.TypeRepositoryRulesetCreated: none(statedb.Believed, source),
-			prdomain.TypeRepositoryRulesetEdited:  none(statedb.Believed, source),
-			prdomain.TypeRepositoryRulesetDeleted: none(statedb.Believed, source),
+		tables: rulesetTables(),
+		writes: []change{
+			{statedb.Checked(checkRulesetCreated, applyRulesetCreated), none(statedb.Believed, source)},
+			{statedb.Checked(checkRulesetEdited, applyRulesetEdited), none(statedb.Believed, source)},
+			{statedb.Checked(checkRulesetDeleted, applyRulesetDeleted), none(statedb.Believed, source)},
 		},
 	}
 }
 
-func applyRulesetCreated(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.RepositoryRulesetCreated) error {
-	if err := writeRuleset(ctx, tx, w.Seq, p.Repo, ts(w), ts(w), p.Ruleset); err != nil {
-		return err
-	}
-	return writeRulesetVersion(ctx, tx, w, w.Seq, p.Repo, p.Ruleset)
+func applyRulesetCreated(tx statedb.Tx, w write.Write, p prdomain.RepositoryRulesetCreated) {
+	writeRuleset(tx, w.Seq, p.Repo, ts(w), ts(w), p.Ruleset)
+	writeRulesetVersion(tx, w, w.Seq, p.Repo, p.Ruleset)
 }
 
-func applyRulesetEdited(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.RepositoryRulesetEdited) error {
-	created, err := one[string](ctx, tx, `SELECT created_at FROM rulesets WHERE id = ?`, p.ID)
-	if err != nil {
-		return err
-	}
+func applyRulesetEdited(tx statedb.Tx, w write.Write, p prdomain.RepositoryRulesetEdited) {
+	created := statedb.One[string](tx.DB, `SELECT created_at FROM rulesets WHERE id = ?`, p.ID)
 	// The write is the whole ruleset, so the row is made again: only its ID and
 	// when it was made stay.
-	if err := execOne(ctx, tx, `DELETE FROM rulesets WHERE id = ?`, p.ID); err != nil {
-		return err
-	}
-	if err := writeRuleset(ctx, tx, p.ID, p.Repo, created, ts(w), p.Ruleset); err != nil {
-		return err
-	}
-	return writeRulesetVersion(ctx, tx, w, p.ID, p.Repo, p.Ruleset)
+	tx.Exec(`DELETE FROM rulesets WHERE id = ?`, p.ID)
+	writeRuleset(tx, p.ID, p.Repo, created, ts(w), p.Ruleset)
+	writeRulesetVersion(tx, w, p.ID, p.Repo, p.Ruleset)
 }
 
-func applyRulesetDeleted(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.RepositoryRulesetDeleted) error {
-	if err := execOne(ctx, tx, `DELETE FROM rulesets WHERE id = ?`, p.ID); err != nil {
-		return err
-	}
-	return exec(ctx, tx, `DELETE FROM ruleset_versions WHERE ruleset_id = ?`, p.ID)
+func applyRulesetDeleted(tx statedb.Tx, _ write.Write, p prdomain.RepositoryRulesetDeleted) {
+	tx.Exec(`DELETE FROM rulesets WHERE id = ?`, p.ID)
+	tx.ExecAll(`DELETE FROM ruleset_versions WHERE ruleset_id = ?`, p.ID)
 }
 
 // writeRuleset writes a ruleset, what it lists and who it names.
-func writeRuleset(ctx context.Context, tx statedb.Tx, id int64, repo, created, updated string, r prdomain.Ruleset) error {
-	repoID, err := repoIDOf(ctx, tx, repo)
-	if err != nil {
-		return err
-	}
+func writeRuleset(tx statedb.Tx, id int64, repo, created, updated string, r prdomain.Ruleset) {
+	repoID := repoIDOf(tx, repo)
 	owner, _, err := orgdomain.SplitRepo(repo)
 	if err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrFault, err)
+		panic(fmt.Sprintf("%v", err))
 	}
 	r = r.Kept()
 	pull, checks, update, queue := orZero(r.Rules.PullRequest), orZero(r.Rules.Checks), orZero(r.Rules.Update), orZero(r.Rules.MergeQueue)
@@ -171,7 +150,7 @@ func writeRuleset(ctx context.Context, tx statedb.Tx, id int64, repo, created, u
 		methods[i] = string(m)
 	}
 	rv := pull.Reviews
-	if err := execOne(ctx, tx, `INSERT INTO rulesets (id, repo_id, name, target, enforcement, created_at, updated_at,
+	tx.Exec(`INSERT INTO rulesets (id, repo_id, name, target, enforcement, created_at, updated_at,
 			pull_request, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals, conversations, methods, extra_approval,
 			checks, strict, not_on_create, deletion, non_fast_forward, linear_history, signatures, creation, updates, fetch_and_merge,
 			queue_method, queue_grouping, queue_max_build, queue_min_merge, queue_min_merge_wait, queue_max_merge, queue_check_timeout)
@@ -182,25 +161,17 @@ func writeRuleset(ctx context.Context, tx statedb.Tx, id int64, repo, created, u
 		b2i(r.Rules.Checks != nil), b2i(checks.Strict), sent(checks.NotOnCreate),
 		b2i(r.Rules.Deletion), b2i(r.Rules.NonFastForward), b2i(r.Rules.LinearHistory), b2i(r.Rules.Signatures), b2i(r.Rules.Creation),
 		b2i(r.Rules.Update != nil), sent(update.FetchAndMerge),
-		null(string(queue.Method)), string(queue.Grouping), queue.MaxBuild, queue.MinMerge, queue.MinMergeWait, queue.MaxMerge, queue.CheckTimeout); err != nil {
-		return err
-	}
+		null(string(queue.Method)), string(queue.Grouping), queue.MaxBuild, queue.MinMerge, queue.MinMergeWait, queue.MaxMerge, queue.CheckTimeout)
 	for exclude, patterns := range [][]string{r.Include, r.Exclude} {
 		for i, p := range patterns {
-			if err := execOne(ctx, tx, `INSERT INTO ruleset_conditions (ruleset_id, exclude, position, pattern) VALUES (?, ?, ?, ?)`, id, exclude, i, p); err != nil {
-				return err
-			}
+			tx.Exec(`INSERT INTO ruleset_conditions (ruleset_id, exclude, position, pattern) VALUES (?, ?, ?, ?)`, id, exclude, i, p)
 		}
 	}
 	for i, c := range checks.Required {
-		if err := execOne(ctx, tx, `INSERT INTO ruleset_checks (ruleset_id, position, context, app_id) VALUES (?, ?, ?, ?)`, id, i, c.Context, c.AppID); err != nil {
-			return err
-		}
+		tx.Exec(`INSERT INTO ruleset_checks (ruleset_id, position, context, app_id) VALUES (?, ?, ?, ?)`, id, i, c.Context, c.AppID)
 	}
-	if err := writeRulesetDismissers(ctx, tx, id, owner, rv.Dismissers); err != nil {
-		return err
-	}
-	return writeRulesetBypass(ctx, tx, id, owner, r.Bypass)
+	writeRulesetDismissers(tx, id, owner, rv.Dismissers)
+	writeRulesetBypass(tx, id, owner, r.Bypass)
 }
 
 // orZero is what a pointer has, the zero value for nil.
@@ -214,17 +185,14 @@ func orZero[T any](p *T) T {
 
 // writeRulesetDismissers writes who may dismiss a review: users, then Apps,
 // then teams.
-func writeRulesetDismissers(ctx context.Context, tx statedb.Tx, id int64, owner string, who *prdomain.ActorList) error {
+func writeRulesetDismissers(tx statedb.Tx, id int64, owner string, who *prdomain.ActorList) {
 	if who == nil {
-		return nil
+		return
 	}
 	for i, a := range listedActors(*who) {
 		actor, team := namedIDs(tx.DB, owner, a)
-		if err := execOne(ctx, tx, `INSERT INTO ruleset_dismissers (ruleset_id, position, actor_id, team_id) VALUES (?, ?, ?, ?)`, id, i, actor, team); err != nil {
-			return err
-		}
+		tx.Exec(`INSERT INTO ruleset_dismissers (ruleset_id, position, actor_id, team_id) VALUES (?, ?, ?, ?)`, id, i, actor, team)
 	}
-	return nil
 }
 
 // listedActors are who a list names: users, then Apps, then teams.
@@ -242,15 +210,12 @@ func listedActors(who prdomain.ActorList) []prdomain.BypassActor {
 	return out
 }
 
-func writeRulesetBypass(ctx context.Context, tx statedb.Tx, id int64, owner string, actors []prdomain.BypassActor) error {
+func writeRulesetBypass(tx statedb.Tx, id int64, owner string, actors []prdomain.BypassActor) {
 	for i, b := range actors {
 		actor, team := namedIDs(tx.DB, owner, b)
-		if err := execOne(ctx, tx, `INSERT INTO ruleset_bypass (ruleset_id, position, role, actor_id, team_id, mode) VALUES (?, ?, ?, ?, ?, ?)`,
-			id, i, null(string(b.Role)), actor, team, string(b.Mode)); err != nil {
-			return err
-		}
+		tx.Exec(`INSERT INTO ruleset_bypass (ruleset_id, position, role, actor_id, team_id, mode) VALUES (?, ?, ?, ?, ?, ?)`,
+			id, i, null(string(b.Role)), actor, team, string(b.Mode))
 	}
-	return nil
 }
 
 // namedIDs are the IDs of the actor (a user, or an App's bot) and of the team

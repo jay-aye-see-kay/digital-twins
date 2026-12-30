@@ -86,7 +86,7 @@ func scanIssueType(rows *sql.Rows) (IssueType, error) {
 	var desc sql.NullString
 	var color, created, updated string
 	if err := rows.Scan(&t.ID, &t.OrgID, &t.Name, &desc, &color, &t.Enabled, &created, &updated); err != nil {
-		return t, scanErr(err)
+		return t, err
 	}
 	t.Description, t.Color = nullable(desc), orgdomain.IssueTypeColor(color)
 	var err error

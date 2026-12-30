@@ -44,12 +44,11 @@ type happened struct {
 }
 
 // whatHappened takes what the rows say of the write alone, until the next.
-func whatHappened(tx statedb.Tx, w write.Write) (happened, error) {
+func whatHappened(tx statedb.Tx, w write.Write) happened {
 	h := happened{db: tx.DB, write: w, was: takeBefore(tx)}
-	var err error
-	h.over, err = queryAll(tx.Context(), tx, scanOne[int64], `DELETE FROM running WHERE over RETURNING suite_id`)
+	h.over = statedb.All(tx.DB, scanOne[int64], `DELETE FROM running WHERE over RETURNING suite_id`)
 	slices.Sort(h.over)
-	return h, err
+	return h
 }
 
 // byAJob says that what the write did, a job did with its own token, which acts as

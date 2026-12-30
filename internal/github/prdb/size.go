@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
@@ -26,10 +25,11 @@ import (
 // (its source's history), a repository made from a template (its new history), a push (fetched into the base of each pull request
 // from the branch), a ref that git pushes, a commit made as an object, a contents write, a merge of branches, a fork's sync, a revert, an opened or reopened pull request (its head fetched into
 // its base) and a merge.
-func runRepoSize(ctx context.Context, tx statedb.Tx, w write.Write) error {
+func runRepoSize(tx statedb.Tx, w write.Write, everywhere bool) {
 	const size = `UPDATE repos SET size = (SELECT (COALESCE(SUM(bytes), 0) + 1023) / 1024 FROM (`
-	if everywhere(ctx) {
-		return exec(ctx, tx, size+`SELECT length(CAST(content AS BLOB)) AS bytes FROM git_blobs WHERE sha IN (SELECT blob_sha FROM git_files WHERE repo_id = repos.id)))`)
+	if everywhere {
+		tx.ExecAll(size + `SELECT length(CAST(content AS BLOB)) AS bytes FROM git_blobs WHERE sha IN (SELECT blob_sha FROM git_files WHERE repo_id = repos.id)))`)
+		return
 	}
 	var repo string
 	switch p := w.Payload.(type) {
@@ -60,8 +60,8 @@ func runRepoSize(ctx context.Context, tx statedb.Tx, w write.Write) error {
 	case prdomain.PROpened, prdomain.PRReopened, prdomain.PRMerged, prdomain.MergeGroupMerged:
 		repo, _ = repoOf(w)
 	default:
-		return fmt.Errorf("%w: the write type table has the size worked out after %s, and runRepoSize doesn't say of which repository", ErrPayload, w.Type())
+		panic(fmt.Sprintf("the write type table has the size worked out after %s, and runRepoSize doesn't say of which repository", w.Type()))
 	}
-	return exec(ctx, tx, size+`SELECT bytes FROM repo_blobs WHERE repo_id = repos.id))
+	tx.ExecAll(size+`SELECT bytes FROM repo_blobs WHERE repo_id = repos.id))
 		WHERE network_id = (SELECT network_id FROM repos WHERE full_name_key = ?)`, key(repo))
 }

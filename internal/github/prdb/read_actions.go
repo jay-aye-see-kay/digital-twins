@@ -120,7 +120,7 @@ func scanWorkflowRun(rows *sql.Rows) (WorkflowRun, error) {
 	var started string
 	var updated, group sql.NullString
 	if err := rows.Scan(append([]any{&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Stop, &x.Waits, &group, &started, &updated, &x.TriggeringActorID, &x.Name, &x.Event, &x.DisplayTitle, &x.headRepoID}, w.into()...)...); err != nil {
-		return x, scanErr(err)
+		return x, err
 	}
 	x.RepoID = w.RepoID
 	var err [4]error
@@ -201,7 +201,7 @@ func workflowPlans(ctx context.Context, q statedb.Querier, suites []int64) (map[
 		var raw, labels, needs string
 		var permissions, group sql.NullString
 		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &raw, &labels, &needs, &j.When, &j.If, &j.ContinueOnError, &j.FailFast, &j.TimeoutMinutes, &permissions, &j.MaxParallel, &group, statedb.ScanJSON(&j.Environment), statedb.ScanJSON(&j.Matrix)); err != nil {
-			return struct{}{}, scanErr(err)
+			return struct{}{}, err
 		}
 		err := errors.Join(unmarshalList(raw, &j.MatrixLabels), unmarshalList(labels, &j.Labels), unmarshalList(needs, &j.Needs))
 		var groupErr error
@@ -305,7 +305,7 @@ func (e *env) workflowJobs(ctx context.Context, suite int64, checks []CheckRun) 
 			copied      bool
 		)
 		if err := rows.Scan(&check, &place, &attempt, &copied, &branch, &id, &name, &groupID, &group); err != nil {
-			return struct{}{}, scanErr(err)
+			return struct{}{}, err
 		}
 		j := at[check]
 		j.HeadBranch, j.Attempt, j.Copied = optional(branch), attempt, copied
@@ -419,7 +419,7 @@ func (r *Reader) oneWorkflow(ctx context.Context, v Viewer, repoID int64, what, 
 func scanWorkflow(rows *sql.Rows) (Workflow, error) {
 	var x workflowRow
 	if err := rows.Scan(x.into()...); err != nil {
-		return x.Workflow, scanErr(err)
+		return x.Workflow, err
 	}
 	return x.finish()
 }
@@ -457,7 +457,7 @@ func checkSteps(ctx context.Context, q statedb.Querier, runs []int64) (map[int64
 		var status string
 		var conclusion, started, completed, external sql.NullString
 		if err := rows.Scan(&run, &s.Name, &s.Number, &status, &conclusion, &started, &completed, &external); err != nil {
-			return struct{}{}, scanErr(err)
+			return struct{}{}, err
 		}
 		s.Status, s.Conclusion, s.ExternalID = prdomain.CheckStatus(status), prdomain.CheckConclusion(conclusion.String), optional(external)
 		var err error

@@ -1,7 +1,6 @@
 package orgdb
 
 import (
-	"context"
 	"fmt"
 	"time"
 
@@ -13,24 +12,14 @@ import (
 // issueTypeFeature is card 090's: an organisation's issue types.
 func issueTypeFeature() feature {
 	return feature{
-		Name:   "issue types",
-		Tables: issueTypeTables(),
-		Writes: map[write.Type]statedb.Change{
-			orgdomain.TypeIssueTypeCreated: statedb.Checked(checkIssueTypeCreated, applyIssueTypeCreated),
-			orgdomain.TypeIssueTypeUpdated: statedb.Checked(checkIssueTypeUpdated, applyIssueTypeUpdated),
-			orgdomain.TypeIssueTypeDeleted: statedb.Checked(checkIssueTypeDeleted, applyIssueTypeDeleted),
+		tables: issueTypeTables(),
+		// issueTypeBumpRules: card 090's. An organisation's issue types are rows of
+		// their own (believed: nothing captured read the organisation after one).
+		writes: []change{
+			{statedb.Checked(checkIssueTypeCreated, applyIssueTypeCreated), none("an issue type has its own updated_at, not the organisation's (card 090)")},
+			{statedb.Checked(checkIssueTypeUpdated, applyIssueTypeUpdated), none("an issue type has its own updated_at (card 090)")},
+			{statedb.Checked(checkIssueTypeDeleted, applyIssueTypeDeleted), none("an issue type is not the organisation's profile (card 090)")},
 		},
-		Bumps: issueTypeBumpRules(),
-	}
-}
-
-// issueTypeBumpRules: card 090's. An organisation's issue types are rows of
-// their own (believed: nothing captured read the organisation after one).
-func issueTypeBumpRules() map[write.Type]rule {
-	return map[write.Type]rule{
-		orgdomain.TypeIssueTypeCreated: none("an issue type has its own updated_at, not the organisation's (card 090)"),
-		orgdomain.TypeIssueTypeUpdated: none("an issue type has its own updated_at (card 090)"),
-		orgdomain.TypeIssueTypeDeleted: none("an issue type is not the organisation's profile (card 090)"),
 	}
 }
 
@@ -44,15 +33,12 @@ const defaultIssueTypesAfter = 2 * time.Second
 
 // insertDefaultIssueTypes gives an organisation created by w its default
 // types (orgdomain.DefaultIssueTypes), with the domain's IDs.
-func insertDefaultIssueTypes(ctx context.Context, tx statedb.Tx, w write.Write) error {
+func insertDefaultIssueTypes(tx statedb.Tx, w write.Write) {
 	made := statedb.FormatTime(w.At.Add(defaultIssueTypesAfter))
 	for i, t := range orgdomain.DefaultIssueTypes() {
-		if err := exec(ctx, tx, `INSERT INTO issue_types (id, org_id, name, name_key, description, color, enabled, created_at, updated_at, made_at)
-			VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`, orgdomain.DefaultIssueTypeID(w.Seq, i), w.Seq, t.Name, key(t.Name), t.Description, string(t.Color), ts(w), ts(w), made); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT INTO issue_types (id, org_id, name, name_key, description, color, enabled, created_at, updated_at, made_at)
+			VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`, orgdomain.DefaultIssueTypeID(w.Seq, i), w.Seq, t.Name, key(t.Name), t.Description, string(t.Color), ts(w), ts(w), made)
 	}
-	return nil
 }
 
 const orgIDOf = `(SELECT id FROM actors WHERE login_key = ? AND kind = 'Organization')`
@@ -114,15 +100,15 @@ func checkIssueTypeDeleted(db statedb.DB, w write.Write, p orgdomain.IssueTypeDe
 	return err
 }
 
-func applyIssueTypeCreated(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.IssueTypeCreated) error {
-	return exec(ctx, tx, `INSERT INTO issue_types (id, org_id, name, name_key, description, color, enabled, created_at, updated_at)
+func applyIssueTypeCreated(tx statedb.Tx, w write.Write, p orgdomain.IssueTypeCreated) {
+	tx.ExecAll(`INSERT INTO issue_types (id, org_id, name, name_key, description, color, enabled, created_at, updated_at)
 		VALUES (?, `+orgIDOf+`, ?, ?, ?, ?, ?, ?, ?)`, orgdomain.IssueTypeID(w.Seq), key(p.Org), p.Name, key(p.Name),
 		null(p.Description), string(p.ColorOrDefault()), p.Enabled, ts(w), ts(w))
 }
 
 // applyIssueTypeUpdated changes the fields set of the type with the write's
 // ID, and moves updated_at.
-func applyIssueTypeUpdated(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.IssueTypeUpdated) error {
+func applyIssueTypeUpdated(tx statedb.Tx, w write.Write, p orgdomain.IssueTypeUpdated) {
 	setName, name := opt(p.Name)
 	var nameKey string
 	if p.Name != nil {
@@ -134,7 +120,7 @@ func applyIssueTypeUpdated(ctx context.Context, tx statedb.Tx, w write.Write, p 
 		color = string(*p.Color)
 	}
 	setEnabled, enabled := opt(p.Enabled)
-	return execOne(ctx, tx, `UPDATE issue_types SET
+	tx.Exec(`UPDATE issue_types SET
 		name = CASE WHEN ? THEN ? ELSE name END,
 		name_key = CASE WHEN ? THEN ? ELSE name_key END,
 		description = CASE WHEN ? THEN ? ELSE description END,
@@ -145,6 +131,6 @@ func applyIssueTypeUpdated(ctx context.Context, tx statedb.Tx, w write.Write, p 
 		setName, name, setName, nameKey, setDesc, desc, color, setEnabled, enabled, ts(w), p.ID, key(p.Org))
 }
 
-func applyIssueTypeDeleted(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.IssueTypeDeleted) error {
-	return execOne(ctx, tx, `DELETE FROM issue_types WHERE id = ? AND org_id = `+orgIDOf, p.ID, key(p.Org))
+func applyIssueTypeDeleted(tx statedb.Tx, _ write.Write, p orgdomain.IssueTypeDeleted) {
+	tx.Exec(`DELETE FROM issue_types WHERE id = ? AND org_id = `+orgIDOf, p.ID, key(p.Org))
 }

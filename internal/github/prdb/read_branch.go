@@ -46,7 +46,7 @@ func (r *Reader) Branches(ctx context.Context, v Viewer, repo string) (Branches,
 	}
 	renames, err := queryAll(ctx, e.db, func(rows *sql.Rows) (pair, error) {
 		var p pair
-		return p, scanErr(rows.Scan(&p.a, &p.b))
+		return p, rows.Scan(&p.a, &p.b)
 	}, `SELECT old_name, new_name FROM renamed_branches WHERE repo_id = ?`, g.RepoID)
 	if err != nil {
 		return Branches{}, err
@@ -67,7 +67,7 @@ func (r *Reader) RequiredApprovals(ctx context.Context, v Viewer, p Pull) (int, 
 	}
 	n, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int, error) {
 		var n int
-		return n, scanErr(rows.Scan(&n))
+		return n, rows.Scan(&n)
 	}, `SELECT approvals FROM branch_asks WHERE repo_id = ? AND branch = ?`, p.RepoID, p.BaseBranch)
 	if err != nil || len(n) == 0 {
 		return 0, err

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
@@ -323,7 +324,7 @@ func TestActionsBuilder(t *testing.T) {
 func TestHarnessIsNoActor(t *testing.T) {
 	t.Parallel()
 	d := domainstest.Told(t, nil)
-	for _, p := range prdomain.Payloads() {
+	for _, p := range prdb.Module().Payloads() {
 		if _, download := p.(prdomain.ReleaseAssetDownloaded); download {
 			if err := d.Refusal(write.Write{Seq: 1, At: t0(), Actor: "alice", Payload: p}); !errors.Is(err, write.ErrNotAllowed) {
 				t.Errorf("%s by somebody: %v", p.WriteType(), err)

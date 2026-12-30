@@ -155,7 +155,7 @@ func (e *env) owner(ctx context.Context, repoID int64) (id int64, isUser bool, e
 	}
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
 		var x row
-		return x, scanErr(rows.Scan(&x.id, &x.kind))
+		return x, rows.Scan(&x.id, &x.kind)
 	}, `SELECT o.id, o.kind FROM repos r JOIN actors o ON o.id = r.owner_id WHERE r.id = ?`, repoID)
 	if err != nil {
 		return 0, false, err
@@ -169,7 +169,7 @@ func (e *env) owner(ctx context.Context, repoID int64) (id int64, isUser bool, e
 func (e *env) idSet(ctx context.Context, query string, args ...any) (map[int64]bool, error) {
 	ids, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
 		var id int64
-		return id, scanErr(rows.Scan(&id))
+		return id, rows.Scan(&id)
 	}, query, args...)
 	if err != nil {
 		return nil, err

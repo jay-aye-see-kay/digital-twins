@@ -1,8 +1,6 @@
 package orgdb
 
 import (
-	"context"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -12,21 +10,13 @@ import (
 // topicFeature is card 074's: repositories' topics.
 func topicFeature() feature {
 	return feature{
-		Name:   "topics",
-		Tables: topicTables(),
-		Writes: map[write.Type]statedb.Change{
-			orgdomain.TypeRepoTopicsReplaced: statedb.Checked(checkRepoTopicsReplaced, applyRepoTopicsReplaced),
+		tables: topicTables(),
+		writes: []change{
+			// A guess, like the settings: topics are edited beside the
+			// description in GitHub's UI.
+			{statedb.Checked(checkRepoTopicsReplaced, applyRepoTopicsReplaced), on("the repository", "domain.md Repository (topics, beside the description in GitHub's UI)",
+				func(p orgdomain.RepoTopicsReplaced) bump { return repoBump(p.Repo) })},
 		},
-		Bumps: topicBumpRules(),
-	}
-}
-
-func topicBumpRules() map[write.Type]rule {
-	return map[write.Type]rule{
-		// A guess, like the settings: topics are edited beside the
-		// description in GitHub's UI.
-		orgdomain.TypeRepoTopicsReplaced: on("the repository", "domain.md Repository (topics, beside the description in GitHub's UI)",
-			func(p orgdomain.RepoTopicsReplaced) bump { return repoBump(p.Repo) }),
 	}
 }
 
@@ -38,27 +28,17 @@ func topicBumpRules() map[write.Type]rule {
 // repository still has keeps its RepositoryTopic row and ID, moved to its new
 // position (believed); one it gains gets a row whose ID is the write's
 // child; one it loses is deleted.
-func applyRepoTopicsReplaced(ctx context.Context, tx statedb.Tx, w write.Write, p orgdomain.RepoTopicsReplaced) error {
-	names, err := settingsJSON(p.Names)
-	if err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `DELETE FROM repo_topics WHERE repo_id = `+repoID+`
+func applyRepoTopicsReplaced(tx statedb.Tx, w write.Write, p orgdomain.RepoTopicsReplaced) {
+	names := settingsJSON(p.Names)
+	tx.ExecAll(`DELETE FROM repo_topics WHERE repo_id = `+repoID+`
 		AND topic_id NOT IN (SELECT t.id FROM topics t JOIN json_each(?) j ON j.value = t.name)`,
-		key(p.Repo), names); err != nil {
-		return err
-	}
+		key(p.Repo), names)
 	for i, name := range p.Names {
 		id := ids.Child(w.Seq, i+1)
-		if err := exec(ctx, tx, `INSERT INTO topics (id, name) VALUES (?, ?) ON CONFLICT (name) DO NOTHING`, id, name); err != nil {
-			return err
-		}
-		if err := execOne(ctx, tx, `INSERT INTO repo_topics (id, repo_id, topic_id, position)
+		tx.ExecAll(`INSERT INTO topics (id, name) VALUES (?, ?) ON CONFLICT (name) DO NOTHING`, id, name)
+		tx.Exec(`INSERT INTO repo_topics (id, repo_id, topic_id, position)
 			VALUES (?, `+repoID+`, (SELECT id FROM topics WHERE name = ?), ?)
 			ON CONFLICT (repo_id, topic_id) DO UPDATE SET position = excluded.position`,
-			id, key(p.Repo), name, i+1); err != nil {
-			return err
-		}
+			id, key(p.Repo), name, i+1)
 	}
-	return nil
 }

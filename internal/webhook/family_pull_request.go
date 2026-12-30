@@ -64,7 +64,7 @@ const (
 // pullRequest is the pull_request event: what an event does to the pull request
 // it names, and what it does to others by moving a branch (pullsMoved) or by having
 // a merge queue remove them (dequeued).
-func pullRequest() Family {
+func pullRequest(known []write.Payload) Family {
 	causes := map[write.Type]Rule{
 		prdomain.TypePROpened: onPull(func(_ prdomain.PROpened, _, now prdb.PullState) []Notice {
 			return []Notice{pullNotice("opened", AboutPull{Pull: now.ID})}
@@ -115,7 +115,7 @@ func pullRequest() Family {
 		prdomain.TypeBranchRenamed:        pullsMoved(),
 	}
 	// Whatever moves a branch may move a head, a type added later included.
-	for _, p := range prdomain.Payloads() {
+	for _, p := range known {
 		if _, moves := p.(prdomain.BranchMove); moves {
 			causes[p.WriteType()] = pullsMoved()
 		}

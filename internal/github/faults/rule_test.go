@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -100,17 +101,29 @@ func by(actor string, p write.Payload) write.Write {
 	return write.Write{Seq: 1, At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Actor: actor, Payload: p}
 }
 
+// refusal is why the state doesn't take a write.
+func refusal(t *testing.T, w write.Write) error {
+	t.Helper()
+	p, err := statedb.New(faults.Module())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close() //nolint:errcheck // a test
+	p.Bind(func() time.Time { return w.At })
+	return p.Ask(t.Context(), func(db statedb.DB) error { return p.Check(db, w) }) //nolint:wrapcheck // for the test to see
+}
+
 func TestCheck(t *testing.T) {
 	t.Parallel()
 	ok := faults.FaultScripted{Path: "/user", Effect: faults.Timeout}
-	if err := faults.Check(by("twin", ok)); err != nil {
+	if err := refusal(t, by("twin", ok)); err != nil {
 		t.Errorf("valid rule: %v", err)
 	}
-	if err := faults.Check(by("twin", faults.FaultsCleared{})); err != nil {
+	if err := refusal(t, by("twin", faults.FaultsCleared{})); err != nil {
 		t.Errorf("clear: %v", err)
 	}
 	for _, p := range []write.Payload{ok, faults.FaultsCleared{}} {
-		if err := faults.Check(by("alice", p)); !errors.Is(err, write.ErrNotAllowed) {
+		if err := refusal(t, by("alice", p)); !errors.Is(err, write.ErrNotAllowed) {
 			t.Errorf("%T by a user: %v", p, err)
 		}
 	}
@@ -132,7 +145,7 @@ func TestCheck(t *testing.T) {
 		"reset on secondary":  {Path: "/user", ResetAfter: &zero, Effect: faults.SecondaryRateLimit},
 		"** not last":         {Path: "/**/user", Effect: faults.Timeout},
 	} {
-		if err := faults.Check(by("twin", faults.FaultScripted{Rule: r})); !errors.Is(err, write.ErrInvalid) {
+		if err := refusal(t, by("twin", faults.FaultScripted{Rule: r})); !errors.Is(err, write.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -152,7 +165,7 @@ func TestCheckWebhookRules(t *testing.T) {
 		{Webhook: every, Effect: faults.DeliveryTimeout},
 		{Webhook: every, Effect: faults.ConnectionFailed},
 	} {
-		if err := faults.Check(by("twin", faults.FaultScripted{Rule: r})); err != nil {
+		if err := refusal(t, by("twin", faults.FaultScripted{Rule: r})); err != nil {
 			t.Errorf("%s: %v", r.Effect, err)
 		}
 	}
@@ -172,7 +185,7 @@ func TestCheckWebhookRules(t *testing.T) {
 		"seconds of a drop":          {Webhook: every, Effect: faults.Drop, Seconds: 1},
 		"seconds of a call's":        {Path: "/user", Effect: faults.Timeout, Seconds: 1},
 	} {
-		if err := faults.Check(by("twin", faults.FaultScripted{Rule: r})); !errors.Is(err, write.ErrInvalid) {
+		if err := refusal(t, by("twin", faults.FaultScripted{Rule: r})); !errors.Is(err, write.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -190,7 +203,7 @@ func TestCheckRegistryRules(t *testing.T) {
 		{Registry: docker, Path: "/_blobs/*", Effect: faults.ServiceUnavailable, After: 2},
 		{Registry: docker, Path: "/_blobs/*", Effect: faults.CutOff, Bytes: &none},
 	} {
-		if err := faults.Check(by("twin", faults.FaultScripted{Rule: r})); err != nil {
+		if err := refusal(t, by("twin", faults.FaultScripted{Rule: r})); err != nil {
 			t.Errorf("%s: %v", r.Effect, err)
 		}
 	}
@@ -209,7 +222,7 @@ func TestCheckRegistryRules(t *testing.T) {
 		"cut off with a retry":       {Registry: docker, Path: "/**", Effect: faults.CutOff, Bytes: &none, RetryAfter: &zero},
 		"too many, a negative retry": {Registry: docker, Path: "/**", Effect: faults.TooManyRequests, RetryAfter: &neg},
 	} {
-		if err := faults.Check(by("twin", faults.FaultScripted{Rule: r})); !errors.Is(err, write.ErrInvalid) {
+		if err := refusal(t, by("twin", faults.FaultScripted{Rule: r})); !errors.Is(err, write.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -237,7 +250,7 @@ func TestCheckGitRules(t *testing.T) {
 		{Git: pack, Effect: faults.Timeout, Status: http.StatusGatewayTimeout},
 		{Git: &faults.GitMatch{Repo: "acme/*"}, Effect: faults.CutOff, Bytes: &none},
 	} {
-		if err := faults.Check(by("twin", faults.FaultScripted{Rule: r})); err != nil {
+		if err := refusal(t, by("twin", faults.FaultScripted{Rule: r})); err != nil {
 			t.Errorf("%s: %v", r.Effect, err)
 		}
 	}
@@ -260,7 +273,7 @@ func TestCheckGitRules(t *testing.T) {
 		"the API on a pack":        {Path: "/{owner}/{repo}/git-upload-pack", Effect: faults.BadGateway},
 		"the API on a push's pack": {Path: "/acme/api/git-receive-pack", Effect: faults.BadGateway},
 	} {
-		if err := faults.Check(by("twin", faults.FaultScripted{Rule: r})); !errors.Is(err, write.ErrInvalid) {
+		if err := refusal(t, by("twin", faults.FaultScripted{Rule: r})); !errors.Is(err, write.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -304,7 +317,7 @@ func TestCheckGraphQLRules(t *testing.T) {
 		{Operation: "Q", Effect: timeout, Status: http.StatusBadGateway},
 		{Path: "/graphql", Effect: timeout, OverNodes: &none},
 	} {
-		if err := faults.Check(by("twin", faults.FaultScripted{Rule: r})); err != nil {
+		if err := refusal(t, by("twin", faults.FaultScripted{Rule: r})); err != nil {
 			t.Errorf("%+v: %v", r, err)
 		}
 	}
@@ -328,7 +341,7 @@ func TestCheckGraphQLRules(t *testing.T) {
 		"a size of another effect":    {Operation: "Q", Effect: faults.Timeout, OverNodes: &none},
 		"a size of a registry's rule": {Registry: faults.RegistryNPM, Path: "/**", Effect: faults.BadGateway, OverNodes: &none},
 	} {
-		if err := faults.Check(by("twin", faults.FaultScripted{Rule: r})); !errors.Is(err, write.ErrInvalid) {
+		if err := refusal(t, by("twin", faults.FaultScripted{Rule: r})); !errors.Is(err, write.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

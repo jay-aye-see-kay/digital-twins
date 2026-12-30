@@ -48,7 +48,7 @@ func (r *Reader) RuleBranches(ctx context.Context, v Viewer, b BranchRule) (map[
 	}
 	names, err := queryAll(ctx, e.db, func(rows *sql.Rows) (string, error) {
 		var s string
-		return s, scanErr(rows.Scan(&s))
+		return s, rows.Scan(&s)
 	}, `SELECT branch FROM effective_rules WHERE rule_id = ?`, b.ID)
 	if err != nil {
 		return nil, err
@@ -92,10 +92,10 @@ func (e *env) rules(ctx context.Context, where string, args ...any) ([]BranchRul
 			b                BranchRule
 			created, updated string
 		)
-		if err := scanErr(rows.Scan(&b.ID, &b.RepoID, &b.Pattern, &b.Creator.ID, &created, &updated,
+		if err := rows.Scan(&b.ID, &b.RepoID, &b.Pattern, &b.Creator.ID, &created, &updated,
 			&b.Reviews, &b.RequiredApprovals, &b.DismissStale, &b.CodeOwners, &b.LastPush, &b.RestrictDismissals,
 			&b.Checks, &b.Strict, &b.EnforceAdmins, &b.Conversations, &b.Signatures, &b.LinearHistory, &b.Lock, &b.ForkSyncing,
-			&b.RestrictPushes, &b.BlockCreations, &b.ForcePushes, &b.Deletions, &b.MergeQueue)); err != nil {
+			&b.RestrictPushes, &b.BlockCreations, &b.ForcePushes, &b.Deletions, &b.MergeQueue); err != nil {
 			return b, err
 		}
 		var err error
@@ -170,7 +170,7 @@ func (r *Reader) RuleAllowances(ctx context.Context, v Viewer, b BranchRule, lis
 	}
 	return queryAll(ctx, e.db, func(rows *sql.Rows) (RuleAllowance, error) {
 		x := RuleAllowance{RepoID: b.RepoID, RuleID: b.ID, List: list}
-		return x, scanErr(rows.Scan(&x.ID, &x.Kind))
+		return x, rows.Scan(&x.ID, &x.Kind)
 	}, `SELECT COALESCE(l.actor_id, l.team_id), CASE WHEN l.team_id IS NOT NULL THEN 'team' WHEN a.kind = 'Bot' THEN 'App' ELSE 'user' END
 		FROM branch_rule_actors l LEFT JOIN actors a ON a.id = l.actor_id
 		WHERE l.rule_id = ? AND l.list = ? ORDER BY l.position`, b.ID, list)
@@ -185,7 +185,7 @@ func (e *env) requiredChecks(ctx context.Context, apps map[int64]orgdb.App, from
 	}
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
 		var x row
-		return x, scanErr(rows.Scan(&x.context, &x.app))
+		return x, rows.Scan(&x.context, &x.app)
 	}, `SELECT context, app_id FROM `+from, args...)
 	if err != nil {
 		return nil, err

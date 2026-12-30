@@ -206,7 +206,7 @@ func (r *Reader) StatusByID(ctx context.Context, v Viewer, repoID, id int64) (St
 	}
 	shas, err := queryAll(ctx, e.db, func(rows *sql.Rows) (string, error) {
 		var sha string
-		return sha, scanErr(rows.Scan(&sha))
+		return sha, rows.Scan(&sha)
 	}, `SELECT sha FROM commit_statuses WHERE repo_id = ? AND id = ?`, repoID, id)
 	if err != nil {
 		return Status{}, err

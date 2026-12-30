@@ -107,7 +107,7 @@ func (e *env) visibleIssues(ctx context.Context, issueIDs []int64) ([]Issue, err
 func (e *env) linkedIssues(ctx context.Context, issueID int64, query string) ([]Issue, error) {
 	linked, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
 		var id int64
-		return id, scanErr(rows.Scan(&id))
+		return id, rows.Scan(&id)
 	}, query, issueID)
 	if err != nil {
 		return nil, err
@@ -218,7 +218,7 @@ type pinRow struct {
 func (e *env) pinned(ctx context.Context, cond string, args ...any) ([]PinnedIssue, error) {
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (pinRow, error) {
 		var p pinRow
-		return p, scanErr(rows.Scan(&p.id, &p.issueID, &p.by, &p.at))
+		return p, rows.Scan(&p.id, &p.issueID, &p.by, &p.at)
 	}, `SELECT p.id, p.issue_id, p.pinned_by, p.pinned_at FROM pinned_issues p JOIN issues i ON i.id = p.issue_id WHERE `+cond+` ORDER BY p.id`, args...)
 	if err != nil {
 		return nil, err

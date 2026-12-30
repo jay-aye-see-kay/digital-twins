@@ -3,8 +3,6 @@ package prdb
 import (
 	"context"
 	"database/sql"
-	"errors"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -56,8 +54,8 @@ type newSuite struct {
 // suite's, if it names one) to the commit, if any. Its triggering actor is from
 // the creation event, independent of that push metadata and the App that owns
 // the suite.
-func insertSuite(ctx context.Context, tx statedb.Tx, w write.Write, s newSuite) error {
-	return execOne(ctx, tx, `INSERT INTO check_suites (id, repo_id, app_id, trigger_actor_id, head_sha, head_branch, before_sha, after_sha, created_at, updated_at)
+func insertSuite(tx statedb.Tx, w write.Write, s newSuite) {
+	tx.Exec(`INSERT INTO check_suites (id, repo_id, app_id, trigger_actor_id, head_sha, head_branch, before_sha, after_sha, created_at, updated_at)
 		SELECT ?, ?, ?, a.id, ?, COALESCE(?, p.branch), p.before_sha, p.after_sha, ?, ?
 		FROM actors a LEFT JOIN (SELECT branch, before_sha, after_sha FROM check_pushes
 			WHERE repo_id = ? AND after_sha = ? AND seq <= ? AND branch = COALESCE(?, branch) ORDER BY seq DESC LIMIT 1) p ON TRUE
@@ -65,56 +63,42 @@ func insertSuite(ctx context.Context, tx statedb.Tx, w write.Write, s newSuite) 
 		s.id, s.repo, s.app, s.sha, null(s.branch), ts(w), ts(w), s.repo, s.sha, w.Seq, null(s.branch), key(w.Actor))
 }
 
-func applyCheckSuiteCreated(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.CheckSuiteCreated) error {
-	repo, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	app, err := actorIDOf(ctx, tx, w.Actor) // an App's bot has its App's ID
-	if err != nil {
-		return err
-	}
-	return insertSuite(ctx, tx, w, newSuite{id: ids.Child(w.Seq, 1), repo: repo, app: app, sha: p.HeadSHA})
+func applyCheckSuiteCreated(tx statedb.Tx, w write.Write, p prdomain.CheckSuiteCreated) {
+	repo := repoIDOf(tx, p.Repo)
+	app := actorIDOf(tx, w.Actor) // an App's bot has its App's ID
+
+	insertSuite(tx, w, newSuite{id: ids.Child(w.Seq, 1), repo: repo, app: app, sha: p.HeadSHA})
 }
 
 // rerequest marks a suite as rerequested: it reads queued, with no
 // conclusion, until a run in it is created or updated. Its updated_at moves
 // (believed: its status changed).
-func rerequest(ctx context.Context, tx statedb.Tx, w write.Write, suite int64) error {
-	return execOne(ctx, tx, `UPDATE check_suites SET rerequested = 1, updated_at = ? WHERE id = ?`, ts(w), suite)
+func rerequest(tx statedb.Tx, w write.Write, suite int64) {
+	tx.Exec(`UPDATE check_suites SET rerequested = 1, updated_at = ? WHERE id = ?`, ts(w), suite)
 }
 
-func applyCheckSuiteRerequested(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.CheckSuiteRerequested) error {
-	return rerequest(ctx, tx, w, p.Suite)
+func applyCheckSuiteRerequested(tx statedb.Tx, w write.Write, p prdomain.CheckSuiteRerequested) {
+	rerequest(tx, w, p.Suite)
 }
 
-func applyCheckRunRerequested(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.CheckRunRerequested) error {
-	suite, err := one[int64](ctx, tx, `SELECT suite_id FROM check_runs WHERE id = ?`, p.Run)
-	if err != nil {
-		return err
-	}
-	return rerequest(ctx, tx, w, suite)
+func applyCheckRunRerequested(tx statedb.Tx, w write.Write, p prdomain.CheckRunRerequested) {
+	suite := statedb.One[int64](tx.DB, `SELECT suite_id FROM check_runs WHERE id = ?`, p.Run)
+	rerequest(tx, w, suite)
 }
 
-func applyCheckSuitePreferencesSet(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.CheckSuitePreferencesSet) error {
-	repo, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
+func applyCheckSuitePreferencesSet(tx statedb.Tx, _ write.Write, p prdomain.CheckSuitePreferencesSet) {
+	repo := repoIDOf(tx, p.Repo)
 	for _, t := range p.AutoTriggerChecks {
-		if err := exec(ctx, tx, `INSERT INTO check_suite_preferences (repo_id, app_id, setting) VALUES (?, ?, ?)
-			ON CONFLICT (repo_id, app_id) DO UPDATE SET setting = excluded.setting`, repo, t.AppID, b2i(t.Setting)); err != nil {
-			return err
-		}
+		tx.ExecAll(`INSERT INTO check_suite_preferences (repo_id, app_id, setting) VALUES (?, ?, ?)
+			ON CONFLICT (repo_id, app_id) DO UPDATE SET setting = excluded.setting`, repo, t.AppID, b2i(t.Setting))
 	}
-	return nil
 }
 
 // PushedCommits are the commits that a push brought to its branch, the oldest first: as many as
 // it had, by the number of its write.
 func PushedCommits(db statedb.DB, push int64, count int) []string {
 	return statedb.All(db, func(r *sql.Rows) (sha string, err error) {
-		return sha, scanErr(r.Scan(&sha))
+		return sha, r.Scan(&sha)
 	}, `WITH RECURSIVE pushed (repo_id, sha, back) AS (SELECT repo_id, after_sha, 1 FROM check_pushes WHERE seq = ?
 			UNION ALL SELECT p.repo_id, p.parent_sha, back + 1 FROM pushed JOIN git_parents p ON p.repo_id = pushed.repo_id AND p.sha = pushed.sha AND p.pos = 0 WHERE back < ?)
 		SELECT sha FROM pushed ORDER BY back DESC`, push, count)
@@ -123,29 +107,18 @@ func PushedCommits(db statedb.DB, push int64, count int) []string {
 // checkSuiteFeature is card 141's: the suites asked for or made by a push, and
 // which Apps get one.
 func checkSuiteFeature() feature {
-	return feature{
-		Name:   "check suites",
-		Tables: checkSuiteTables(),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeCheckSuiteCreated:        statedb.Checked(checkCheckSuiteCreated, applyCheckSuiteCreated),
-			prdomain.TypeCheckSuiteRerequested:    statedb.Checked(checkCheckSuiteRerequested, applyCheckSuiteRerequested),
-			prdomain.TypeCheckRunRerequested:      statedb.Checked(checkCheckRunRerequested, applyCheckRunRerequested),
-			prdomain.TypeCheckSuitePreferencesSet: statedb.Checked(checkCheckSuitePreferencesSet, applyCheckSuitePreferencesSet),
-		},
-		Bumps: checkSuiteBumpRules(),
-	}
-}
-
-// checkSuiteBumpRules are card 141's rules: suites and
-// preferences are a commit's and a repository's, not a pull request's
-// (believed: docs/domain-checks.md C9).
-func checkSuiteBumpRules() map[write.Type]rule {
 	why := "domain-checks.md updatedAt: a check suite is the commit's (C9)"
-	return map[write.Type]rule{
-		prdomain.TypeCheckSuiteCreated:        none(statedb.Believed, why),
-		prdomain.TypeCheckSuiteRerequested:    none(statedb.Believed, why),
-		prdomain.TypeCheckRunRerequested:      none(statedb.Believed, why),
-		prdomain.TypeCheckSuitePreferencesSet: none(statedb.Believed, "a repository's check settings move no pull request"),
+	return feature{
+		tables: checkSuiteTables(),
+		// checkSuiteBumpRules are card 141's rules: suites and
+		// preferences are a commit's and a repository's, not a pull request's
+		// (believed: docs/domain-checks.md C9).
+		writes: []change{
+			{statedb.Checked(checkCheckSuiteCreated, applyCheckSuiteCreated), none(statedb.Believed, why)},
+			{statedb.Checked(checkCheckSuiteRerequested, applyCheckSuiteRerequested), none(statedb.Believed, why)},
+			{statedb.Checked(checkCheckRunRerequested, applyCheckRunRerequested), none(statedb.Believed, why)},
+			{statedb.Checked(checkCheckSuitePreferencesSet, applyCheckSuitePreferencesSet), none(statedb.Believed, "a repository's check settings move no pull request")},
+		},
 	}
 }
 
@@ -159,25 +132,18 @@ type pushPre struct {
 
 // prePush reads, for a push (prdomain.PushOf), the branch it moves and its
 // tip before; ok is false for any other write.
-func prePush(ctx context.Context, tx statedb.Tx, w write.Write) (pre pushPre, ok bool, err error) {
+func prePush(tx statedb.Tx, w write.Write) (pre pushPre, ok bool) {
 	repo, branch, number, ok := prdomain.PushOf(w.Payload)
 	if !ok {
-		return pushPre{}, false, nil
+		return pushPre{}, false
 	}
-	if pre.repo, err = repoIDOf(ctx, tx, repo); err != nil {
-		return pushPre{}, false, err
-	}
+	pre.repo = repoIDOf(tx, repo)
 	if number != 0 {
-		if branch, err = one[string](ctx, tx, `SELECT base_branch FROM pulls WHERE repo_id = ? AND number = ?`, pre.repo, number); err != nil {
-			return pushPre{}, false, err
-		}
+		branch = statedb.One[string](tx.DB, `SELECT base_branch FROM pulls WHERE repo_id = ? AND number = ?`, pre.repo, number)
 	}
 	pre.branch = branch
-	err = tx.QueryRowContext(ctx, `SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, pre.repo, branch).Scan(&pre.before)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return pushPre{}, false, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
-	return pre, true, nil
+	pre.before = tipOf(tx.DB, pre.repo, branch)
+	return pre, true
 }
 
 // runPushSuites is the push system (believed, docs/domain-checks.md "Causes"): it records the
@@ -185,28 +151,17 @@ func prePush(ctx context.Context, tx statedb.Tx, w write.Write) (pre pushPre, ok
 // or admin, by App ID, a queued suite on the branch's new tip, the i'th
 // (from 0) with ids.Child(sequence, i+1), leaving out an App whose
 // auto-trigger preference is off or that has a suite for the commit already.
-func runPushSuites(ctx context.Context, tx statedb.Tx, w write.Write, pre pushPre) error {
-	after, err := one[string](ctx, tx, `SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, pre.repo, pre.branch)
-	if err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `INSERT INTO check_pushes (seq, repo_id, branch, before_sha, after_sha) VALUES (?, ?, ?, ?, ?)`,
-		w.Seq, pre.repo, pre.branch, null(pre.before), after); err != nil {
-		return err
-	}
-	apps, err := checkWriters(ctx, tx, pre.repo, after)
-	if err != nil {
-		return err
-	}
+func runPushSuites(tx statedb.Tx, w write.Write, pre pushPre) {
+	after := statedb.One[string](tx.DB, `SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, pre.repo, pre.branch)
+	tx.ExecAll(`INSERT INTO check_pushes (seq, repo_id, branch, before_sha, after_sha) VALUES (?, ?, ?, ?, ?)`,
+		w.Seq, pre.repo, pre.branch, null(pre.before), after)
+	apps := statedb.Must(checkWriters(tx.Context(), tx, pre.repo, after))
 	for i, g := range apps {
 		if g.off || g.has {
 			continue
 		}
-		if err := insertSuite(ctx, tx, w, newSuite{id: ids.Child(w.Seq, i+1), repo: pre.repo, app: g.app, sha: after}); err != nil {
-			return err
-		}
+		insertSuite(tx, w, newSuite{id: ids.Child(w.Seq, i+1), repo: pre.repo, app: g.app, sha: after})
 	}
-	return nil
 }
 
 // checkWriter is an App a push to a repository may make a suite for: whether
@@ -221,7 +176,7 @@ type checkWriter struct {
 func checkWriters(ctx context.Context, q statedb.Querier, repo int64, sha string) ([]checkWriter, error) {
 	return queryAll(ctx, q, func(r *sql.Rows) (checkWriter, error) {
 		var g checkWriter
-		return g, scanErr(r.Scan(&g.app, &g.off, &g.has))
+		return g, r.Scan(&g.app, &g.off, &g.has)
 	}, `SELECT i.app_id,
 			EXISTS (SELECT 1 FROM check_suite_preferences sp WHERE sp.repo_id = r.id AND sp.app_id = i.app_id AND sp.setting = 0),
 			EXISTS (SELECT 1 FROM check_suites s WHERE s.repo_id = r.id AND s.app_id = i.app_id AND s.head_sha = ?)

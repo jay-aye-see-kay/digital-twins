@@ -30,7 +30,7 @@ func (r *Reader) HeadBranchUse(ctx context.Context, v Viewer, p Pull) (HeadBranc
 	count := func(query string, args ...any) (int, error) {
 		n, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int, error) {
 			var n int
-			return n, scanErr(rows.Scan(&n))
+			return n, rows.Scan(&n)
 		}, query, args...)
 		if err != nil || len(n) == 0 {
 			return 0, err

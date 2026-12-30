@@ -1,9 +1,7 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
@@ -32,64 +30,42 @@ const countReached = `UPDATE repos SET open_issues = (SELECT COUNT(*) FROM issue
 
 // mergeReached merges the open pull requests whose head the write, which is applied, brought
 // into their base, each with a merge's two writes after those the cause made.
-func mergeReached(ctx context.Context, tx statedb.Tx, w write.Write) error {
+func mergeReached(tx statedb.Tx, w write.Write) {
 	name, branch, number, ok := prdomain.LandedOn(w.Payload)
 	if !ok {
-		return nil
+		return
 	}
-	repo, err := repoIDOf(ctx, tx, name)
-	if err != nil {
-		return err
-	}
+	repo := repoIDOf(tx, name)
 	if number != 0 {
-		if branch, err = one[string](ctx, tx, `SELECT base_branch FROM pulls WHERE repo_id = ? AND number = ?`, repo, number); err != nil {
-			return err
-		}
+		branch = statedb.One[string](tx.DB, `SELECT base_branch FROM pulls WHERE repo_id = ? AND number = ?`, repo, number)
 	}
 	type spanned struct {
 		id   int64
 		head string
 	}
-	pulls, err := queryAll(ctx, tx, func(rows *sql.Rows) (spanned, error) {
+	pulls := statedb.All(tx.DB, func(rows *sql.Rows) (spanned, error) {
 		var p spanned
-		return p, scanErr(rows.Scan(&p.id, &p.head))
+		return p, rows.Scan(&p.id, &p.head)
 	}, `SELECT id, head_sha FROM pulls WHERE repo_id = ? AND base_branch = ? AND `+pullIsOpen+` AND head_sha IS NOT merge_base_sha ORDER BY number`, repo, branch)
-	if err != nil || len(pulls) == 0 {
-		return err
+	if len(pulls) == 0 {
+		return
 	}
-	store, err := loadStore(ctx, tx, repo)
-	if err != nil {
-		return err
-	}
+	store := statedb.Must(loadStore(tx.Context(), tx, repo))
 	tip, ok := store.Tip(branch)
 	if !ok {
-		return fmt.Errorf("%w: branch %q that moved has no tip", statedb.ErrFault, branch)
+		panic(fmt.Sprintf("branch %q that moved has no tip", branch))
 	}
-	by, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
+	by := actorIDOf(tx, w.Actor)
 	for _, p := range pulls {
 		sha, reached := prdomain.ReachedBy(store, tip.SHA, p.head)
 		if !reached {
 			continue
 		}
-		if err := errors.Join(freeze(ctx, tx, p.id), markMerged(ctx, tx, w, p.id, by, sha, "")); err != nil {
-			return err
-		}
-		if err := addPullEvent(ctx, tx, w, p.id, issueEventRow{kind: evMerged, sha: sha}); err != nil {
-			return err
-		}
-		if err := addPullEvent(ctx, tx, w, p.id, issueEventRow{kind: evClosed}); err != nil {
-			return err
-		}
-		issue, err := one[int64](ctx, tx, `SELECT id FROM issues WHERE pull_id = ?`, p.id)
-		if err != nil {
-			return err
-		}
-		if err := subscribeIssue(ctx, tx, issue, by, w); err != nil { // as a merge by hand does
-			return err
-		}
+		freeze(tx, p.id)
+		markMerged(tx, w, p.id, by, sha, "")
+		addPullEvent(tx, w, p.id, issueEventRow{kind: evMerged, sha: sha})
+		addPullEvent(tx, w, p.id, issueEventRow{kind: evClosed})
+		issue := statedb.One[int64](tx.DB, `SELECT id FROM issues WHERE pull_id = ?`, p.id)
+		subscribeIssue(tx, issue, by, w) // as a merge by hand does
 	}
-	return nil
 }

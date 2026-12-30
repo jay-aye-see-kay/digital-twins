@@ -70,34 +70,17 @@ const (
 // tarballs.
 func Module(tarballs *Tarballs) statedb.Module {
 	return statedb.Module{
-		Name:     "packages",
-		Payloads: []write.Payload{VersionPublished{}, DistTagSet{}, DistTagRemoved{}, VersionsDeprecated{}},
-		Schema:   schema(),
-		Check: func(db statedb.DB, w write.Write) error {
-			switch p := w.Payload.(type) {
-			case VersionPublished:
-				return p.check(db, w, tarballs)
-			case DistTagSet:
-				return p.check(db, w)
-			case DistTagRemoved:
-				return p.check(db, w)
-			case VersionsDeprecated:
-				return p.check(db, w)
-			}
-			return nil
-		},
-		Apply: func(tx statedb.Tx, w write.Write) error {
-			switch p := w.Payload.(type) {
-			case VersionPublished:
-				return p.apply(tx, w, tarballs)
-			case DistTagSet:
-				return p.apply(tx, w)
-			case DistTagRemoved:
-				return p.apply(tx, w)
-			case VersionsDeprecated:
-				return p.apply(tx, w)
-			}
-			return nil
+		Name:   "packages",
+		Schema: schema(),
+		Writes: []statedb.Change{
+			statedb.Checked(func(db statedb.DB, w write.Write, p VersionPublished) error {
+				return checkVersionPublished(db, w, p, tarballs)
+			}, func(tx statedb.Tx, w write.Write, p VersionPublished) {
+				applyVersionPublished(tx, w, p, tarballs)
+			}),
+			statedb.Checked(checkDistTagSet, applyDistTagSet),
+			statedb.Checked(checkDistTagRemoved, applyDistTagRemoved),
+			statedb.Checked(checkVersionsDeprecated, applyVersionsDeprecated),
 		},
 	}
 }

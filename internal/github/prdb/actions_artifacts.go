@@ -22,8 +22,7 @@ import (
 
 func actionsArtifactsFeature() feature {
 	return feature{
-		Name: "Actions artifacts",
-		Tables: []string{
+		tables: []string{
 			// What a run's jobs left, in any attempt, until it is deleted. id is
 			// ids.Child(sequence, i) of the report that told it. One that has expired
 			// stays, and is read as expired.
@@ -41,43 +40,32 @@ func actionsArtifactsFeature() feature {
 			`CREATE INDEX workflow_artifacts_by_suite ON workflow_artifacts (suite_id, id)`,
 			`CREATE INDEX workflow_artifacts_by_repo ON workflow_artifacts (repo_id, id)`,
 		},
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeWorkflowArtifactDeleted: statedb.Checked(checkWorkflowArtifactDeleted, applyWorkflowArtifactDeleted),
-		},
-		Bumps: map[write.Type]rule{
-			prdomain.TypeWorkflowArtifactDeleted: none(statedb.Believed, "an artifact is no part of the run, its suite or a pull request"),
+		writes: []change{
+			{statedb.Checked(checkWorkflowArtifactDeleted, applyWorkflowArtifactDeleted), none(statedb.Believed, "an artifact is no part of the run, its suite or a pull request")},
 		},
 	}
 }
 
 // reportArtifacts records the artifacts in a report on a job.
-func reportArtifacts(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.CheckRunUpdated) error {
+func reportArtifacts(tx statedb.Tx, w write.Write, p prdomain.CheckRunUpdated) {
 	if len(p.Artifacts) == 0 {
-		return nil
+		return
 	}
 	// The days are the repository's as the artifact is uploaded: a later change of the
 	// setting is for later artifacts (believed, V16).
 	var repo int64
-	if err := tx.QueryRowContext(ctx, `SELECT s.repo_id FROM check_runs c JOIN check_suites s ON s.id = c.suite_id WHERE c.id = ?`, p.Run).Scan(&repo); err != nil {
-		return fmt.Errorf("the repository of job %d: %w", p.Run, err)
-	}
-	settings, err := orgdb.ActionsSettingsOf(ctx, tx, repo)
-	if err != nil {
-		return err
-	}
+	tx.Row(`SELECT s.repo_id FROM check_runs c JOIN check_suites s ON s.id = c.suite_id WHERE c.id = ?`, []any{p.Run}, &repo)
+	settings := statedb.Must(orgdb.ActionsSettingsOf(tx.Context(), tx, repo))
 	for i, a := range p.Artifacts {
 		ref := a.Ref()
-		if err := execOne(ctx, tx, `INSERT INTO workflow_artifacts (id, suite_id, repo_id, attempt, name, digest, size, created_at, expires_at)
+		tx.Exec(`INSERT INTO workflow_artifacts (id, suite_id, repo_id, attempt, name, digest, size, created_at, expires_at)
 			SELECT ?, s.id, s.repo_id, c.attempt, ?, ?, ?, ?, ? FROM check_runs c JOIN check_suites s ON s.id = c.suite_id WHERE c.id = ?`,
-			ids.Child(w.Seq, i+1), a.Name, ref.Digest.String(), ref.Size, ts(w), statedb.FormatTime(w.At.Add(a.Kept(settings.RetentionDays))), p.Run); err != nil {
-			return err
-		}
+			ids.Child(w.Seq, i+1), a.Name, ref.Digest.String(), ref.Size, ts(w), statedb.FormatTime(w.At.Add(a.Kept(settings.RetentionDays))), p.Run)
 	}
-	return nil
 }
 
-func applyWorkflowArtifactDeleted(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.WorkflowArtifactDeleted) error {
-	return execOne(ctx, tx, `DELETE FROM workflow_artifacts WHERE id = ?`, p.Artifact)
+func applyWorkflowArtifactDeleted(tx statedb.Tx, _ write.Write, p prdomain.WorkflowArtifactDeleted) {
+	tx.Exec(`DELETE FROM workflow_artifacts WHERE id = ?`, p.Artifact)
 }
 
 // Artifact is an artifact of a workflow run.
@@ -121,7 +109,7 @@ func scanArtifact(scan func(dest ...any) error) (Artifact, error) {
 	var created, expires string
 	var branch sql.NullString
 	if err := scan(&a.ID, &a.suite, &a.Name, &a.Digest, &a.Size, &created, &expires, &a.HeadSHA, &branch); err != nil {
-		return a, scanErr(err)
+		return a, err
 	}
 	a.HeadBranch = optional(branch)
 	var err [2]error

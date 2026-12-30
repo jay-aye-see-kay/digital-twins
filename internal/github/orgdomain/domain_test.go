@@ -306,7 +306,7 @@ func TestEveryWriteTypeAppliesAndRoundTrips(t *testing.T) {
 	for _, wr := range w.state.Writes() {
 		seen[wr.Type()] = true
 	}
-	for _, p := range orgdomain.Payloads() {
+	for _, p := range orgdb.Module().Payloads() {
 		if !seen[p.WriteType()] {
 			t.Errorf("no write of type %s in the story", p.WriteType())
 		}

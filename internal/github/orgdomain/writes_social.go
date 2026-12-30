@@ -19,10 +19,6 @@ const (
 	TypeSocialAccountRemoved write.Type = "social_account_removed"
 )
 
-func socialPayloads() []write.Payload {
-	return []write.Payload{UserFollowed{}, UserUnfollowed{}, SSHKeyAdded{}, SSHKeyRemoved{}, SocialAccountAdded{}, SocialAccountRemoved{}}
-}
-
 // UserFollowed is a user following a user or an organisation (GitHub lets
 // a user follow an organisation: GraphQL's followOrganization). The actor
 // is the follower.

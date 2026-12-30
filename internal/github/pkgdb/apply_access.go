@@ -1,7 +1,6 @@
 package pkgdb
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"slices"
@@ -13,31 +12,16 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// accessFeature is who may do what with a package: its settings, and the roles
-// that follow from them (rolesOf).
-func accessFeature() statedb.Feature[rule] {
-	f := statedb.Feature[rule]{
-		Name:   "access",
-		Tables: accessTables(),
-		Writes: map[write.Type]statedb.Change{
-			pkgdomain.TypePackageVisibilityChanged:  statedb.Checked(checkVisibility, applyVisibility),
-			pkgdomain.TypePackageInheritanceChanged: statedb.Checked(checkInheritance, applyInheritance),
-			pkgdomain.TypePackageAccessGranted:      statedb.Checked(checkGranted, applyGranted),
-			pkgdomain.TypePackageAccessRemoved:      statedb.Checked(checkRemoved, applyRemoved),
-			pkgdomain.TypeOrgPackageSettingsChanged: statedb.Checked(checkOrgSettings, applyOrgSettings),
-		},
-		Bumps: map[write.Type]rule{},
+// accessWrites are of who may do what with a package: its settings, and the roles
+// that follow from them (rolesOf). None moves updated_at, nor does deleting or restoring.
+func accessWrites() []statedb.Change {
+	return []statedb.Change{
+		statedb.Checked(checkVisibility, applyVisibility),
+		statedb.Checked(checkInheritance, applyInheritance),
+		statedb.Checked(checkGranted, applyGranted),
+		statedb.Checked(checkRemoved, applyRemoved),
+		statedb.Checked(checkOrgSettings, applyOrgSettings),
 	}
-	for typ := range f.Writes {
-		f.Bumps[typ] = bumpsNothing()
-	}
-	return f
-}
-
-// bumpsNothing is the rule of a package's settings.
-func bumpsNothing() rule {
-	return rule{
-		Bumps: "nothing", Status: statedb.Believed, Source: "docs/packages.md: a publish or a tag moves updated_at"}
 }
 
 func checkVisibility(db statedb.DB, w write.Write, p pkgdomain.PackageVisibilityChanged) error {
@@ -61,11 +45,10 @@ func checkVisibility(db statedb.DB, w write.Write, p pkgdomain.PackageVisibility
 	return nil
 }
 
-func applyVisibility(_ context.Context, tx statedb.Tx, _ write.Write, p pkgdomain.PackageVisibilityChanged) error {
+func applyVisibility(tx statedb.Tx, _ write.Write, p pkgdomain.PackageVisibilityChanged) {
 	pkg := live(tx.DB, p.Kind, p.Package)
 	tx.Exec(`UPDATE packages SET visibility = ? WHERE id = ?`, string(p.Visibility), pkg)
 	settleRoles(tx, pkg)
-	return nil
 }
 
 func checkInheritance(db statedb.DB, w write.Write, p pkgdomain.PackageInheritanceChanged) error {
@@ -82,13 +65,12 @@ func checkInheritance(db statedb.DB, w write.Write, p pkgdomain.PackageInheritan
 	return nil
 }
 
-func applyInheritance(_ context.Context, tx statedb.Tx, _ write.Write, p pkgdomain.PackageInheritanceChanged) error {
+func applyInheritance(tx statedb.Tx, _ write.Write, p pkgdomain.PackageInheritanceChanged) {
 	pkg := live(tx.DB, p.Kind, p.Package)
 	tx.ExecAll(`DELETE FROM package_user_grants WHERE package_id = ?`, pkg)
 	tx.ExecAll(`DELETE FROM package_team_grants WHERE package_id = ?`, pkg)
 	tx.Exec(`UPDATE packages SET inherits = ? WHERE id = ?`, p.Inherits, pkg)
 	settleRoles(tx, pkg)
-	return nil
 }
 
 // grantee is a user or a team that is given a role on a package: the table and the column of
@@ -152,16 +134,12 @@ func checkGranted(db statedb.DB, w write.Write, p pkgdomain.PackageAccessGranted
 	return nil
 }
 
-func applyGranted(_ context.Context, tx statedb.Tx, _ write.Write, p pkgdomain.PackageAccessGranted) error {
+func applyGranted(tx statedb.Tx, _ write.Write, p pkgdomain.PackageAccessGranted) {
 	n, _ := pkgdomain.ParseName(p.Kind, p.Package)
-	g, err := granteeOf(tx.DB, n, p.User, p.Team)
-	if err != nil {
-		return err
-	}
+	g := statedb.Must(granteeOf(tx.DB, n, p.User, p.Team))
 	pkg := live(tx.DB, p.Kind, p.Package)
 	tx.Exec(`INSERT INTO `+g.table+` (package_id, `+g.column+`, role) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET role = excluded.role`, pkg, g.id, string(p.Role))
 	settleRoles(tx, pkg)
-	return nil
 }
 
 func checkRemoved(db statedb.DB, w write.Write, p pkgdomain.PackageAccessRemoved) error {
@@ -179,16 +157,12 @@ func checkRemoved(db statedb.DB, w write.Write, p pkgdomain.PackageAccessRemoved
 	return nil
 }
 
-func applyRemoved(_ context.Context, tx statedb.Tx, _ write.Write, p pkgdomain.PackageAccessRemoved) error {
+func applyRemoved(tx statedb.Tx, _ write.Write, p pkgdomain.PackageAccessRemoved) {
 	n, _ := pkgdomain.ParseName(p.Kind, p.Package)
-	g, err := granteeOf(tx.DB, n, p.User, p.Team)
-	if err != nil {
-		return err
-	}
+	g := statedb.Must(granteeOf(tx.DB, n, p.User, p.Team))
 	pkg := live(tx.DB, p.Kind, p.Package)
 	tx.Exec(`DELETE FROM `+g.table+` WHERE package_id = ? AND `+g.column+` = ?`, pkg, g.id)
 	settleRoles(tx, pkg)
-	return nil
 }
 
 func checkOrgSettings(db statedb.DB, w write.Write, p pkgdomain.OrgPackageSettingsChanged) error {
@@ -204,12 +178,11 @@ func checkOrgSettings(db statedb.DB, w write.Write, p pkgdomain.OrgPackageSettin
 	return nil
 }
 
-func applyOrgSettings(_ context.Context, tx statedb.Tx, _ write.Write, p pkgdomain.OrgPackageSettingsChanged) error {
+func applyOrgSettings(tx statedb.Tx, _ write.Write, p pkgdomain.OrgPackageSettingsChanged) {
 	s := p.Change(orgSettings(tx.DB, p.Org))
 	tx.Exec(`INSERT OR REPLACE INTO org_package_settings (org_id, publish_public, publish_private, publish_internal, inherit_access)
 		VALUES ((SELECT id FROM actors WHERE login_key = ?), ?, ?, ?, ?)`,
 		orgdomain.Fold(p.Org), s.PublicPackages, s.PrivatePackages, s.InternalPackages, s.InheritAccess)
-	return nil
 }
 
 // orgSettings are an account's settings for its packages: an organisation's, or the defaults

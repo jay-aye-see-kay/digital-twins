@@ -412,7 +412,7 @@ func scanRepo(scan func(dest ...any) error) (Repo, error) {
 		&issues, &wiki, &projects, &discussions, &pullRequests,
 		&created, &updated, &pushed, &setUp, &r.OpenIssues, &perm,
 		&settings, &orgSettings, &r.Size, &r.NetworkCount, &topics, &archivedAt, &inOrg); err != nil {
-		return Repo{}, scanErr(err)
+		return Repo{}, err
 	}
 	if err := scanTopics(topics, &r); err != nil {
 		return Repo{}, err

@@ -256,10 +256,9 @@ func offer(tx statedb.Tx, at time.Time, waits []int64) {
 }
 
 // forgetJobs has the runner rules say no more of jobs that went with their pipeline.
-func forgetJobs(tx statedb.Tx, w write.Write) error {
+func forgetJobs(tx statedb.Tx, w write.Write) {
 	if w.Type() == pipedomain.TypePipelineDeleted {
 		runners.Over(tx, statedb.All(tx.DB, func(r *sql.Rows) (id string, err error) { return id, r.Scan(&id) },
 			`SELECT r.id FROM runner_jobs r WHERE NOT EXISTS (SELECT 1 FROM jobs WHERE id = CAST(r.id AS INTEGER))`)...)
 	}
-	return nil
 }

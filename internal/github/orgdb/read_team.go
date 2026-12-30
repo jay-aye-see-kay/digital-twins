@@ -132,7 +132,7 @@ func scanTeam(scan func(dest ...any) error, extra ...any) (Team, error) {
 		&parent, &created, &updated, &t.Review.Enabled, &algorithm, &t.Review.MemberCount, &t.Review.NotifyTeam,
 		&t.MembersCount, &t.ReposCount, &role, &owner}, extra...)
 	if err := scan(dest...); err != nil {
-		return Team{}, scanErr(err)
+		return Team{}, err
 	}
 	t.Description = nullable(desc)
 	t.Privacy, t.Notifications = orgdomain.TeamPrivacy(privacy), orgdomain.TeamNotifications(notify)
@@ -457,7 +457,7 @@ func (r *Reader) isOwner(ctx context.Context, orgID, userID int64) (bool, error)
 	}
 	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
 		var n int
-		return n, scanErr(rows.Scan(&n))
+		return n, rows.Scan(&n)
 	}, `SELECT COUNT(*) FROM memberships WHERE org_id = ? AND user_id = ? AND state = 'active' AND role = 'admin'`, orgID, userID)
 	if err != nil {
 		return false, err
@@ -515,7 +515,7 @@ func (r *Reader) TeamRepoPermission(ctx context.Context, v Viewer, t Team, fullN
 	}
 	perms, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
 		var p string
-		return p, scanErr(rows.Scan(&p))
+		return p, rows.Scan(&p)
 	}, `SELECT permission FROM team_repos WHERE repo_id = ? AND team_id IN `+ancestors, repo.ID, t.ID)
 	if err != nil {
 		return orgdomain.None, err
@@ -584,7 +584,7 @@ func (r *Reader) TeamGrant(ctx context.Context, t Team, repoID int64) (orgdomain
 	}
 	perms, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
 		var p string
-		return p, scanErr(rows.Scan(&p))
+		return p, rows.Scan(&p)
 	}, `SELECT permission FROM team_repos WHERE team_id = ? AND repo_id = ?`, t.ID, repoID)
 	if err != nil || len(perms) == 0 {
 		return orgdomain.None, err
@@ -607,7 +607,7 @@ func (r *Reader) TeamReviewAssignment(ctx context.Context, t Team) (orgdomain.Te
 		err := rows.Scan(&s.Enabled, &algorithm, &s.MemberCount, &s.NotifyTeam, &s.CountMembersAlreadyRequested,
 			&s.IncludeChildTeamMembers, &s.RemoveTeamRequest)
 		s.Algorithm = orgdomain.TeamReviewAlgorithm(algorithm)
-		return s, scanErr(err)
+		return s, err
 	}, `SELECT review_enabled, review_algorithm, review_member_count, review_notify_team, review_count_requested,
 		review_include_children, review_remove_request FROM teams WHERE id = ?`, t.ID)
 	if err != nil {
@@ -618,7 +618,7 @@ func (r *Reader) TeamReviewAssignment(ctx context.Context, t Team) (orgdomain.Te
 	}
 	excluded, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
 		var login string
-		return login, scanErr(rows.Scan(&login))
+		return login, rows.Scan(&login)
 	}, `SELECT a.login_key FROM team_review_excluded x JOIN actors a ON a.id = x.user_id WHERE x.team_id = ? ORDER BY a.login_key`, t.ID)
 	if err != nil {
 		return orgdomain.TeamReviewSettings{}, nil, err

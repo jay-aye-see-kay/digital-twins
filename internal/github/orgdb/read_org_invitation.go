@@ -123,7 +123,7 @@ func (r *Reader) OrgInvitation(ctx context.Context, orgID, id int64) (in Invitat
 	}
 	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
 		var n int
-		return n, scanErr(rows.Scan(&n))
+		return n, rows.Scan(&n)
 	}, `SELECT COUNT(*) FROM cancelled_org_invitations WHERE org_id = ? AND id = ?`, orgID, id)
 	if err != nil {
 		return Invitation{}, false, err
@@ -263,7 +263,7 @@ func (r *Reader) InvitationBudget(ctx context.Context, orgID int64) (used, limit
 	type budget struct{ used, limit int }
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (budget, error) {
 		var b budget
-		return b, scanErr(rows.Scan(&b.used, &b.limit))
+		return b, rows.Scan(&b.used, &b.limit)
 	}, `SELECT (SELECT COUNT(*) FROM invitation_changes c WHERE c.org_id = o.actor_id AND c.ends_at > `+statedb.ReadNow+`),
 		`+invitationLimit()+` FROM orgs o WHERE o.actor_id = ?`, orgID)
 	if err != nil {
@@ -285,7 +285,7 @@ func (r *Reader) RepoInvitationsSent(ctx context.Context, repoID int64) (int, er
 	}
 	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
 		var n int
-		return n, scanErr(rows.Scan(&n))
+		return n, rows.Scan(&n)
 	}, `SELECT COUNT(*) FROM repo_invitations_sent WHERE repo_id = ? AND ends_at > `+statedb.ReadNow, repoID)
 	if err != nil {
 		return 0, err
@@ -307,7 +307,7 @@ func (r *Reader) InvitationLimits(ctx context.Context) (rateLimit *int, lifetime
 	}
 	n, err := queryAll(ctx, db, func(rows *sql.Rows) (limits, error) {
 		var l limits
-		return l, scanErr(rows.Scan(&l.rate, &l.life))
+		return l, rows.Scan(&l.rate, &l.life)
 	}, `SELECT (SELECT rate_limit FROM invitation_settings), `+lifetime)
 	if err != nil {
 		return nil, 0, err
@@ -325,7 +325,7 @@ func (r *Reader) HasPrivateForkOf(ctx context.Context, orgID, userID int64) (boo
 	}
 	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
 		var n int
-		return n, scanErr(rows.Scan(&n))
+		return n, rows.Scan(&n)
 	}, `SELECT EXISTS (SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
 		WHERE f.owner_id = ? AND s.owner_id = ? AND s.visibility = 'private')`, userID, orgID)
 	if err != nil {
@@ -344,7 +344,7 @@ func (r *Reader) HasForkOfPrivate(ctx context.Context, repoID, userID int64) (bo
 	}
 	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
 		var n int
-		return n, scanErr(rows.Scan(&n))
+		return n, rows.Scan(&n)
 	}, `SELECT EXISTS (SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
 		WHERE f.owner_id = ? AND s.id = ? AND s.visibility = 'private')`, userID, repoID)
 	if err != nil {
@@ -367,7 +367,7 @@ func (r *Reader) HasOrgRepoAccess(ctx context.Context, orgID, userID int64) (boo
 	}
 	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
 		var n int
-		return n, scanErr(rows.Scan(&n))
+		return n, rows.Scan(&n)
 	}, `SELECT EXISTS (`+onOrgRepos+`)`, orgID, userID)
 	if err != nil {
 		return false, err

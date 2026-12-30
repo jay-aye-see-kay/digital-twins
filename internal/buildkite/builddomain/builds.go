@@ -95,16 +95,16 @@ func (p BuildCreated) resolve(db statedb.DB) (whole BuildCreated, pipeline int64
 // WriteType implements write.Payload.
 func (BuildCreated) WriteType() write.Type { return TypeBuildCreated }
 
-func (p BuildCreated) check(d state, w write.Write) error {
-	if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
+func checkBuildCreated(db statedb.DB, w write.Write, p BuildCreated) error {
+	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
-	p, id, b, err := p.resolve(d.DB)
+	p, id, b, err := p.resolve(db)
 	if err != nil {
 		return err
 	}
 	if p.Author != "" {
-		if err := orgdomain.RequireMember(d.DB, p.Organization, p.Author); err != nil {
+		if err := orgdomain.RequireMember(db, p.Organization, p.Author); err != nil {
 			return err //nolint:wrapcheck // as above
 		}
 	}
@@ -118,7 +118,7 @@ func (p BuildCreated) check(d state, w write.Write) error {
 	var earlier []string
 	if b.Replaces() {
 		// Those that are over are never asked about.
-		earlier = statedb.All(d.DB, func(r *sql.Rows) (rest string, err error) { return rest, r.Scan(&rest) },
+		earlier = statedb.All(db, func(r *sql.Rows) (rest string, err error) { return rest, r.Scan(&rest) },
 			`SELECT DISTINCT rest_state FROM builds WHERE pipeline_id = ? AND state IN ('scheduled', 'running', 'failing', 'blocked') AND branch = ?`, id, p.Branch)
 	}
 	refusals := p.refusals(b, earlier)
@@ -131,7 +131,7 @@ func (p BuildCreated) check(d state, w write.Write) error {
 	return refusal.Because(refusals...)
 }
 
-func (p BuildCreated) apply(tx statedb.Tx, w write.Write) {
+func applyBuildCreated(tx statedb.Tx, w write.Write, p BuildCreated) {
 	p, pipeline, b, err := p.resolve(tx.DB)
 	if err != nil {
 		panic(err)
@@ -247,11 +247,11 @@ type BuildCanceled struct {
 // WriteType implements write.Payload.
 func (BuildCanceled) WriteType() write.Type { return TypeBuildCanceled }
 
-func (p BuildCanceled) check(d state, w write.Write) error {
-	if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
+func checkBuildCanceled(db statedb.DB, w write.Write, p BuildCanceled) error {
+	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
-	b, err := p.find(d.DB)
+	b, err := p.find(db)
 	if err != nil {
 		return err
 	}
@@ -268,7 +268,7 @@ func (p BuildCanceled) check(d state, w write.Write) error {
 	return nil
 }
 
-func (p BuildCanceled) apply(tx statedb.Tx, w write.Write) {
+func applyBuildCanceled(tx statedb.Tx, w write.Write, p BuildCanceled) {
 	b, reason := p.checked(tx), p.Reason
 	if reason == "" {
 		reason = ReasonAPI

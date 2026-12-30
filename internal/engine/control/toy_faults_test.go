@@ -29,15 +29,13 @@ func fallAt(door, at string) {
 	}
 }
 
-func fallReading(tx statedb.Tx, door string) error {
-	if door != trapdoor {
-		return nil
+func fallReading(tx statedb.Tx, door string) {
+	if door == trapdoor {
+		statedb.All(tx.DB, func(*sql.Rows) (int, error) {
+			fallAt(door, trapdoor)
+			return 0, nil
+		}, `SELECT name FROM doors`)
 	}
-	_, err := statedb.QueryAll(tx.Context(), tx, func(*sql.Rows) (int, error) {
-		fallAt(door, trapdoor)
-		return 0, nil
-	}, `SELECT name FROM doors`)
-	return err //nolint:wrapcheck // for the test to see
 }
 
 func dump(t *testing.T, tw *toy) string {
@@ -132,31 +130,25 @@ func (cursedDue) WriteType() write.Type   { return "cursed_due" }
 
 func cursed() statedb.Module {
 	return statedb.Module{
-		Name:     "cursed",
-		Payloads: []write.Payload{curse{}, curseLifted{}, cursedDue{}},
-		Schema:   []string{`CREATE TABLE curses (due TEXT NOT NULL, refused INTEGER NOT NULL, done INTEGER NOT NULL, full INTEGER NOT NULL) STRICT`},
-		Check: func(db statedb.DB, w write.Write) error {
-			if _, ok := w.Payload.(cursedDue); ok && db.Has(`SELECT 1 FROM curses WHERE refused`) {
-				return write.ErrNotAllowed
-			}
-			return nil
-		},
-		Apply: func(tx statedb.Tx, w write.Write) error {
-			switch p := w.Payload.(type) {
-			case curse:
+		Name:   "cursed",
+		Schema: []string{`CREATE TABLE curses (due TEXT NOT NULL, refused INTEGER NOT NULL, done INTEGER NOT NULL, full INTEGER NOT NULL) STRICT`},
+		Writes: []statedb.Change{
+			statedb.Checked(nil, func(tx statedb.Tx, w write.Write, p curse) {
 				tx.Exec(`INSERT INTO curses VALUES (?, ?, 0, ?)`, statedb.FormatTime(w.At.Add(time.Duration(p.At)*time.Second)), !p.Full, p.Full)
-			case curseLifted:
-				tx.Exec(`UPDATE curses SET refused = 0`)
-			case cursedDue:
+			}),
+			statedb.Checked(nil, func(tx statedb.Tx, _ write.Write, _ curseLifted) { tx.Exec(`UPDATE curses SET refused = 0`) }),
+			statedb.Checked(func(db statedb.DB, _ write.Write, _ cursedDue) error {
+				if db.Has(`SELECT 1 FROM curses WHERE refused`) {
+					return write.ErrNotAllowed
+				}
+				return nil
+			}, func(tx statedb.Tx, _ write.Write, _ cursedDue) {
 				if tx.Has(`SELECT 1 FROM curses WHERE full`) {
-					if _, err := tx.ExecContext(tx.Context(), `ROLLBACK`); err != nil {
-						return err //nolint:wrapcheck // for the test to see
-					}
+					statedb.Must(tx.ExecContext(tx.Context(), `ROLLBACK`))
 					panic("disk full")
 				}
 				tx.Exec(`UPDATE curses SET done = 1`)
-			}
-			return nil
+			}),
 		},
 		Deadlines: []statedb.Deadline{func(db statedb.DB, _ time.Time, offer func(time.Time, func() write.Draft) bool) {
 			var due time.Time
@@ -251,15 +243,11 @@ func sick() statedb.Module {
 		return twins(bellRung{Door: "front"})
 	}
 	return statedb.Module{
-		Name:     "sick",
-		Payloads: []write.Payload{fell{}},
-		Schema:   []string{`CREATE TABLE sick (what TEXT PRIMARY KEY, asked INTEGER NOT NULL, said INTEGER NOT NULL) STRICT`},
-		Apply: func(tx statedb.Tx, w write.Write) error {
-			if p, ok := w.Payload.(fell); ok {
-				tx.Exec(`INSERT OR REPLACE INTO sick VALUES (?, ?, ?)`, p.What, p.Asked, p.Said)
-			}
-			return nil
-		},
+		Name:   "sick",
+		Schema: []string{`CREATE TABLE sick (what TEXT PRIMARY KEY, asked INTEGER NOT NULL, said INTEGER NOT NULL) STRICT`},
+		Writes: []statedb.Change{statedb.Checked(nil, func(tx statedb.Tx, _ write.Write, p fell) {
+			tx.Exec(`INSERT OR REPLACE INTO sick VALUES (?, ?, ?)`, p.What, p.Asked, p.Said)
+		})},
 		FollowUps: []statedb.FollowUp{func(db statedb.DB, offer func(write.Draft) bool) {
 			if a := is(db, "follow-up"); a.said {
 				offer(ring(a))

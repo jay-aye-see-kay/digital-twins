@@ -197,14 +197,3 @@ func (c ConsistencySet) Validate() error {
 	}
 	return nil
 }
-
-// Check is why a write of this package's isn't taken: the settings are the harness's alone.
-func Check(w write.Write) error {
-	if w.Actor != write.HarnessActor {
-		return fmt.Errorf("%w: only the harness (%q) sets consistency, not %q", write.ErrNotAllowed, write.HarnessActor, w.Actor)
-	}
-	if p, ok := w.Payload.(ConsistencySet); ok {
-		return p.Validate()
-	}
-	return nil
-}

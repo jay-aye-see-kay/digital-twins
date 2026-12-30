@@ -67,7 +67,7 @@ func (o Outcome) ending() Ending {
 
 // check refuses what no job can end with, as the rule is scripted. What depends on the
 // build, such as whether a key is free in it, is only known as the job ends (failure).
-func (o Outcome) check(d state) error {
+func (o Outcome) check(db statedb.DB) error {
 	if err := o.ending().check(); err != nil {
 		return err
 	}
@@ -75,7 +75,7 @@ func (o Outcome) check(d state) error {
 		return fmt.Errorf("%w: a job that never ran, as %s says, uploads nothing", write.ErrInvalid, o.SignalReason)
 	}
 	if o.Log != nil {
-		if err := d.checkLog(0, *o.Log); err != nil {
+		if err := checkLog(db, 0, *o.Log); err != nil {
 			return err
 		}
 	}
@@ -94,7 +94,7 @@ func (o Outcome) check(d state) error {
 		if f.Content == nil {
 			return fmt.Errorf("%w: artifacts[%d] has no content", write.ErrInvalid, i)
 		}
-		if err := f.uploaded(JobRef{}).checkFile(d); err != nil {
+		if err := f.uploaded(JobRef{}).checkFile(db); err != nil {
 			return err
 		}
 	}
@@ -106,7 +106,7 @@ func (f OutcomeFile) uploaded(r JobRef) ArtifactUploaded {
 }
 
 // leaves is the nth thing that the job leaves before it ends, or nil.
-func (o Outcome) leaves(n int, r JobRef) payload {
+func (o Outcome) leaves(n int, r JobRef) write.Payload {
 	if n < len(o.Uploads) {
 		return StepsUploaded{JobRef: r, Definition: o.Uploads[n].Definition, Replace: o.Uploads[n].Replace}
 	}
@@ -239,26 +239,26 @@ func (a idle) before(b idle, retry bool, had *int64) bool {
 }
 
 // ruled offers what the runner rules have jobs do, each a write of whoever would report it.
-func ruled(d state, until time.Time, offer func(time.Time, func() write.Draft) bool) {
-	runners.Next(d.DB, until, func(due runners.Due[Outcome]) (time.Time, bool) {
+func ruled(db statedb.DB, until time.Time, offer func(time.Time, func() write.Draft) bool) {
+	runners.Next(db, until, func(due runners.Due[Outcome]) (time.Time, bool) {
 		if due.Ends { // whoever has the job says so
 			return time.Time{}, true
 		}
-		return ofRule(d.DB, due).could(d.DB, due)
+		return ofRule(db, due).could(db, due)
 	},
 		func(due runners.Due[Outcome]) bool {
-			return offer(due.At, func() write.Draft { return ofRule(d.DB, due).does(d, due) })
+			return offer(due.At, func() write.Draft { return ofRule(db, due).does(db, due) })
 		})
 }
 
 // does is the write that has a job do what is due of it, which it could.
-func (j job) does(d state, due runners.Due[Outcome]) write.Draft {
+func (j job) does(db statedb.DB, due runners.Due[Outcome]) write.Draft {
 	var ref JobRef
-	d.Get(`SELECT `+buildName+`, j.number FROM jobs j JOIN builds b ON b.id = j.build_id`+ofBuild+` WHERE j.id = ?`, []any{j.id}, append(names(&ref.BuildRef), &ref.Job)...)
+	db.Get(`SELECT `+buildName+`, j.number FROM jobs j JOIN builds b ON b.id = j.build_id`+ofBuild+` WHERE j.id = ?`, []any{j.id}, append(names(&ref.BuildRef), &ref.Job)...)
 	draft := write.Draft{Actor: write.HarnessActor}
 	if j.agent != nil {
 		var name string
-		d.Get(`SELECT name FROM agents WHERE id = ?`, []any{*j.agent}, &name)
+		db.Get(`SELECT name FROM agents WHERE id = ?`, []any{*j.agent}, &name)
 		draft.Actor = AgentActor(ref.Organization, name)
 	}
 	switch {
@@ -272,7 +272,15 @@ func (j job) does(d state, due runners.Due[Outcome]) write.Draft {
 		draft.Payload = end
 		if next := due.Outcome.leaves(j.left, ref); next != nil {
 			draft.Payload = next
-			if err := next.check(d, write.Write{At: due.At, Actor: draft.Actor, Payload: next}); err != nil {
+			w := write.Write{At: due.At, Actor: draft.Actor, Payload: next}
+			var err error
+			switch p := next.(type) {
+			case StepsUploaded:
+				err = checkStepsUploaded(db, w, p)
+			case ArtifactUploaded:
+				err = checkArtifactUploaded(db, w, p)
+			}
+			if err != nil {
 				draft.Payload = due.Outcome.failure(ref, err)
 			}
 		}
@@ -280,7 +288,7 @@ func (j job) does(d state, due runners.Due[Outcome]) write.Draft {
 		draft.Payload = JobStarted{ref}
 	default:
 		if due.Runner != "" {
-			agent, _, _ := j.pick(d.DB, due)
+			agent, _, _ := j.pick(db, due)
 			draft.Actor = AgentActor(ref.Organization, agent)
 		}
 		draft.Payload = JobAccepted{ref}

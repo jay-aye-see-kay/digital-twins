@@ -171,7 +171,7 @@ func newCallingToy(t *testing.T, clk *clock.Clock, base string) *callingToy {
 // callingToyOf is one that goes on from an image, with a clock or, if that is nil, the image's.
 func callingToyOf(t *testing.T, from *statedb.Image, clk *clock.Clock, base string) *callingToy {
 	t.Helper()
-	state, err := engine.NewState(from, doorbells(), statedb.Module{Name: "phones", Payloads: []write.Payload{phoned{}}}, outbox.Module())
+	state, err := engine.NewState(from, doorbells(), statedb.Module{Name: "phones", Writes: []statedb.Change{statedb.Checked[phoned](nil, nil)}}, outbox.Module())
 	if err != nil {
 		t.Fatal(err)
 	}

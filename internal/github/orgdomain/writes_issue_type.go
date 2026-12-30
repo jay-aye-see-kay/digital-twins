@@ -42,10 +42,6 @@ const (
 	TypeIssueTypeDeleted write.Type = "issue_type_deleted"
 )
 
-func issueTypePayloads() []write.Payload {
-	return []write.Payload{IssueTypeCreated{}, IssueTypeUpdated{}, IssueTypeDeleted{}}
-}
-
 // IssueTypeColor is an issue type's colour, in lower case as REST spells it
 // (GraphQL's IssueTypeColor in upper case).
 type IssueTypeColor string

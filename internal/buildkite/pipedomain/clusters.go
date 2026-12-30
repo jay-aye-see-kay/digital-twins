@@ -45,7 +45,7 @@ func (ClusterCreated) WriteType() write.Type { return TypeClusterCreated }
 
 func (p ClusterCreated) organization() string { return p.Organization }
 
-func (p ClusterCreated) check(db statedb.DB) error {
+func checkClusterCreated(db statedb.DB, _ write.Write, p ClusterCreated) error {
 	if strings.TrimSpace(p.Name) == "" {
 		return fmt.Errorf("%w: a cluster has a name", write.ErrInvalid)
 	}
@@ -55,7 +55,7 @@ func (p ClusterCreated) check(db statedb.DB) error {
 	return refusal.Because(checkColor(p.Color)...)
 }
 
-func (p ClusterCreated) apply(tx statedb.Tx, w write.Write) {
+func applyClusterCreated(tx statedb.Tx, w write.Write, p ClusterCreated) {
 	tx.Exec(`INSERT INTO clusters (id, uuid, organization_id, name, name_key, description, emoji, color, created_at, created_by)
 		VALUES (?, ?, `+organizationID+`, ?, ?, ?, ?, ?, ?, `+userID+`)`,
 		w.Seq, ids.UUID(w.At, w.Seq, 0), p.Organization, p.Name, strings.ToLower(p.Name), p.Description, p.Emoji, p.Color,
@@ -85,12 +85,12 @@ func (ClusterUpdated) WriteType() write.Type { return TypeClusterUpdated }
 
 func (p ClusterUpdated) organization() string { return p.Organization }
 
-func (p ClusterUpdated) check(db statedb.DB) error {
+func checkClusterUpdated(db statedb.DB, _ write.Write, p ClusterUpdated) error {
 	_, _, err := queue(db, p.Organization, p.Cluster, p.DefaultQueue)
 	return err
 }
 
-func (p ClusterUpdated) apply(tx statedb.Tx, _ write.Write) {
+func applyClusterUpdated(tx statedb.Tx, _ write.Write, p ClusterUpdated) {
 	tx.Exec(`UPDATE clusters SET default_queue_id = (SELECT q.id FROM queues q WHERE q.cluster_id = clusters.id AND q.key = ?) WHERE id = `+clusterID,
 		p.DefaultQueue, p.Organization, p.Cluster)
 }
@@ -136,7 +136,7 @@ func (QueueCreated) WriteType() write.Type { return TypeQueueCreated }
 
 func (p QueueCreated) organization() string { return p.Organization }
 
-func (p QueueCreated) check(db statedb.DB) error {
+func checkQueueCreated(db statedb.DB, _ write.Write, p QueueCreated) error {
 	cluster, err := ClusterID(db, p.Organization, p.Cluster)
 	if err != nil {
 		return err
@@ -144,7 +144,7 @@ func (p QueueCreated) check(db statedb.DB) error {
 	return refusal.Because(p.refusals(db.Has(`SELECT 1 FROM queues WHERE cluster_id = ? AND key = ?`, cluster, p.Key))...)
 }
 
-func (p QueueCreated) apply(tx statedb.Tx, w write.Write) {
+func applyQueueCreated(tx statedb.Tx, w write.Write, p QueueCreated) {
 	affinity := p.RetryAgentAffinity
 	if affinity == "" {
 		affinity = PreferWarmest
@@ -199,7 +199,7 @@ func (QueueDispatchPaused) WriteType() write.Type { return TypeQueueDispatchPaus
 
 func (p QueueDispatchPaused) organization() string { return p.Organization }
 
-func (p QueueDispatchPaused) check(db statedb.DB) error {
+func checkQueueDispatchPaused(db statedb.DB, _ write.Write, p QueueDispatchPaused) error {
 	_, paused, err := queue(db, p.Organization, p.Cluster, p.Queue)
 	if err == nil && paused {
 		return refusal.Because(refusal.Reason{Kind: QueuePaused, Words: fmt.Sprintf("queue %q is already paused", p.Queue)})
@@ -207,7 +207,7 @@ func (p QueueDispatchPaused) check(db statedb.DB) error {
 	return err
 }
 
-func (p QueueDispatchPaused) apply(tx statedb.Tx, w write.Write) {
+func applyQueueDispatchPaused(tx statedb.Tx, w write.Write, p QueueDispatchPaused) {
 	tx.Exec(`UPDATE queues SET paused_at = ?, paused_by = `+userID+`, paused_note = ? WHERE cluster_id = `+clusterID+` AND key = ?`,
 		statedb.FormatTime(w.At), orgdomain.Fold(w.Actor), p.Note, p.Organization, p.Cluster, p.Queue)
 }
@@ -224,7 +224,7 @@ func (QueueDispatchResumed) WriteType() write.Type { return TypeQueueDispatchRes
 
 func (p QueueDispatchResumed) organization() string { return p.Organization }
 
-func (p QueueDispatchResumed) check(db statedb.DB) error {
+func checkQueueDispatchResumed(db statedb.DB, _ write.Write, p QueueDispatchResumed) error {
 	_, paused, err := queue(db, p.Organization, p.Cluster, p.Queue)
 	if err == nil && !paused {
 		return refusal.Because(refusal.Reason{Kind: QueueNotPaused, Words: fmt.Sprintf("queue %q is not paused", p.Queue)})
@@ -232,7 +232,7 @@ func (p QueueDispatchResumed) check(db statedb.DB) error {
 	return err
 }
 
-func (p QueueDispatchResumed) apply(tx statedb.Tx, _ write.Write) {
+func applyQueueDispatchResumed(tx statedb.Tx, _ write.Write, p QueueDispatchResumed) {
 	tx.Exec(`UPDATE queues SET paused_at = NULL, paused_by = NULL, paused_note = NULL WHERE cluster_id = `+clusterID+` AND key = ?`,
 		p.Organization, p.Cluster, p.Queue)
 }

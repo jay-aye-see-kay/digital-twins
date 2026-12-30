@@ -151,7 +151,7 @@ func (e *env) namesByIssue(ctx context.Context, query string, args ...any) (map[
 	}
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (pair, error) {
 		var p pair
-		return p, scanErr(rows.Scan(&p.issue, &p.text))
+		return p, rows.Scan(&p.issue, &p.text)
 	}, query, args...)
 	if err != nil {
 		return nil, err
@@ -173,7 +173,7 @@ func (r *Reader) SearchableLabels(ctx context.Context, v Viewer, repoID int64) (
 	}
 	visible, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
 		var id int64
-		return id, scanErr(rows.Scan(&id))
+		return id, rows.Scan(&id)
 	}, `SELECT r.id FROM repos r JOIN actors o ON o.id = r.owner_id`+orgdb.ViewerJoin+` WHERE `+orgdb.RepoVisible+` AND r.id = ?`,
 		orgdb.AccessKey(ctx, v), repoID)
 	if err != nil {

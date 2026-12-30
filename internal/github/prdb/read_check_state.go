@@ -31,7 +31,7 @@ func (r *Reader) CheckRunState(ctx context.Context, id int64) (CheckRunState, er
 	}
 	runs, err := queryAll(ctx, db, func(rows *sql.Rows) (CheckRunState, error) {
 		var s CheckRunState
-		return s, scanErr(rows.Scan(&s.ID, &s.RepoID, &s.SuiteID, &s.AppID, &s.HeadSHA, &s.Status, &s.Job))
+		return s, rows.Scan(&s.ID, &s.RepoID, &s.SuiteID, &s.AppID, &s.HeadSHA, &s.Status, &s.Job)
 	}, `SELECT c.id, c.repo_id, c.suite_id, c.app_id, c.head_sha, CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END, c.job IS NOT NULL
 		FROM check_runs c WHERE c.id = ?`, id)
 	if err != nil {
@@ -88,7 +88,7 @@ func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]C
 	}
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (row, error) {
 		var x row
-		return x, scanErr(rows.Scan(&x.ID, &x.RepoID, &x.AppID, &x.rerequested))
+		return x, rows.Scan(&x.ID, &x.RepoID, &x.AppID, &x.rerequested)
 	}, `SELECT s.id, s.repo_id, s.app_id, s.rerequested FROM check_suites s WHERE `+cond+` ORDER BY s.id`, args...)
 	if err != nil {
 		return nil, err
@@ -125,7 +125,7 @@ func planStateNow(ctx context.Context, q statedb.Querier, suite int64, plan prdo
 	}
 	var stop prdomain.Stop
 	var waits bool
-	if _, err := queryAll(ctx, q, func(rows *sql.Rows) (struct{}, error) { return struct{}{}, scanErr(rows.Scan(&stop, &waits)) },
+	if _, err := queryAll(ctx, q, func(rows *sql.Rows) (struct{}, error) { return struct{}{}, rows.Scan(&stop, &waits) },
 		`SELECT wa.stop, wa.waits FROM workflow_runs wr JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = wr.run_attempt WHERE wr.suite_id = ?`, suite); err != nil {
 		return "", err
 	}
@@ -157,7 +157,7 @@ func (r *Reader) WorkflowRunState(ctx context.Context, suite int64) (WorkflowRun
 	}
 	runs, err := queryAll(ctx, db, func(rows *sql.Rows) (WorkflowRunState, error) {
 		s := WorkflowRunState{RepoID: state.RepoID, SuiteID: suite, Status: state.Status}
-		return s, scanErr(rows.Scan(&s.ID, &s.TriggeredBy, &s.Started))
+		return s, rows.Scan(&s.ID, &s.TriggeredBy, &s.Started)
 	}, `SELECT wr.run_id, a.login, EXISTS (SELECT 1 FROM check_runs c JOIN job_runners j ON j.run_id = c.id WHERE c.suite_id = wr.suite_id AND c.attempt = wr.run_attempt AND c.copy_of IS NULL)
 		FROM workflow_runs wr JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = wr.run_attempt JOIN actors a ON a.id = wa.actor_id WHERE wr.suite_id = ?`, suite)
 	if err != nil {
@@ -178,7 +178,7 @@ func (r *Reader) AppsWithoutSuite(ctx context.Context, repoID int64, branch stri
 	}
 	tips, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
 		var sha string
-		return sha, scanErr(rows.Scan(&sha))
+		return sha, rows.Scan(&sha)
 	}, `SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, repoID, branch)
 	if err != nil {
 		return nil, err

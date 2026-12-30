@@ -54,12 +54,3 @@ const (
 	TypePackageVersionRestored   write.Type = "package_version_restored"
 	TypePackageDownloadsRecorded write.Type = "package_downloads_recorded"
 )
-
-// Payloads are the content of every type of write of the package domain.
-func Payloads() []write.Payload {
-	return []write.Payload{
-		ContainerManifestPushed{}, NPMVersionPublished{}, NPMTagSet{}, NPMTagRemoved{}, PackageLinked{}, PackageUnlinked{},
-		PackageVisibilityChanged{}, PackageAccessGranted{}, PackageAccessRemoved{}, PackageInheritanceChanged{}, OrgPackageSettingsChanged{},
-		PackageDeleted{}, PackageRestored{}, PackageVersionDeleted{}, PackageVersionRestored{}, PackageDownloadsRecorded{},
-	}
-}

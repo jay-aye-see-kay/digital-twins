@@ -14,10 +14,6 @@ const (
 	TypeAppWebhookChanged    write.Type = "app_webhook_changed"    //nolint:gosec // G101: a write type, not a credential
 )
 
-func appWebhookPayloads() []write.Payload {
-	return []write.Payload{AppWebhookConfigured{}, AppWebhookChanged{}}
-}
-
 // HookContentType is how a webhook's payloads are sent.
 type HookContentType string
 

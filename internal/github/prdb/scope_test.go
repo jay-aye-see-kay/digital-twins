@@ -205,7 +205,7 @@ func everyCellIsSeen(t *testing.T, seen *prdb.Seen) {
 	table, reasons := writetypes.Must(), quiet()
 	here := map[write.Type]bool{} // the types whose writes reach the tables that the systems read
 	for _, m := range []statedb.Module{orgdb.Module(), consistency.Module(), prdb.Module(), faults.Module()} {
-		for _, p := range m.Payloads {
+		for _, p := range m.Payloads() {
 			typ := p.WriteType()
 			here[typ] = true
 			if !seen.Met[typ] {

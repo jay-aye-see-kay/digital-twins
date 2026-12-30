@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // What npm's registry shows of a manifest beside what was sent, and in which order:
@@ -40,10 +41,10 @@ type facts struct {
 // shown is a version's manifest as the registry has it from then on: its members, and
 // theirs, in the registry's order, without those it takes off and with those it adds. Its
 // dist has no address. The second is its readme, which is the package's.
-func shown(p VersionPublished, f facts) (npmdoc.Object, string, error) {
+func shown(p VersionPublished, f facts) (npmdoc.Object, string) {
 	var sent map[string]any
 	if err := decode(p.Manifest, &sent); err != nil {
-		return nil, "", err
+		panic(err)
 	}
 	readme, _ := sent["readme"].(string)
 	delete(sent, "readme")
@@ -67,16 +68,12 @@ func shown(p VersionPublished, f facts) (npmdoc.Object, string, error) {
 	}
 	o, ok := ordered(sent).(npmdoc.Object)
 	if !ok {
-		return nil, "", fmt.Errorf("a manifest: %w", npmdoc.ErrNotObject)
+		panic(npmdoc.ErrNotObject)
 	}
 	for i := range o {
-		raw, err := npmdoc.Encode(o[i].Value)
-		if err != nil {
-			return nil, "", fmt.Errorf("a manifest's %s: %w", o[i].Key, err)
-		}
-		o[i].Value = json.RawMessage(raw)
+		o[i].Value = json.RawMessage(statedb.Must(npmdoc.Encode(o[i].Value)))
 	}
-	return arranged(o), readme, nil
+	return arranged(o), readme
 }
 
 // arranged is a manifest's members in the order that a packument has them.
@@ -157,16 +154,12 @@ func installed(full npmdoc.Object) npmdoc.Object {
 }
 
 // pieces are a manifest in each form of the packument.
-func pieces(manifest npmdoc.Object) (full, short Piece, err error) {
-	if full, err = piece(manifest); err != nil {
-		return full, short, err
-	}
-	short, err = piece(installed(manifest))
-	return full, short, err
+func pieces(manifest npmdoc.Object) (full, short Piece) {
+	return piece(manifest), piece(installed(manifest))
 }
 
 // piece writes a manifest, and finds where its address goes.
-func piece(o npmdoc.Object) (Piece, error) {
+func piece(o npmdoc.Object) Piece {
 	const mark = `"tarball":"`
 	var out strings.Builder
 	at := -1
@@ -175,10 +168,7 @@ func piece(o npmdoc.Object) (Piece, error) {
 		if i > 0 {
 			out.WriteByte(',')
 		}
-		member, err := npmdoc.Encode(npmdoc.Object{m})
-		if err != nil {
-			return Piece{}, fmt.Errorf("a manifest's %s: %w", m.Key, err)
-		}
+		member := statedb.Must(npmdoc.Encode(npmdoc.Object{m}))
 		if m.Key == "dist" {
 			// Nothing before it in a dist has a quote or a colon of its own.
 			at = out.Len() - 1 + strings.Index(string(member), mark) + len(mark)
@@ -187,9 +177,9 @@ func piece(o npmdoc.Object) (Piece, error) {
 	}
 	out.WriteByte('}')
 	if at < 0 {
-		return Piece{}, fmt.Errorf("a manifest's dist: %w", npmdoc.ErrNotObject)
+		panic(npmdoc.ErrNotObject)
 	}
-	return Piece{Text: out.String(), At: at}, nil
+	return Piece{Text: out.String(), At: at}
 }
 
 // ByItself is a version as the registry answers for it alone: with its _id and its version

@@ -64,7 +64,7 @@ func (p VersionPublished) Becomes(had Access) Access {
 	return cmp.Or(p.Access, had, Restricted)
 }
 
-func (p VersionPublished) check(db statedb.DB, w write.Write, tarballs *Tarballs) error {
+func checkVersionPublished(db statedb.DB, w write.Write, p VersionPublished, tarballs *Tarballs) error {
 	if !orgdomain.IsUser(db, w.Actor) {
 		return fmt.Errorf("%w: a version is published by a user, and %q is none", write.ErrReference, w.Actor)
 	}
@@ -186,12 +186,9 @@ func manifestRefusal(r npmdoc.ManifestRefusal) error {
 	return bad("%v", r.Err)
 }
 
-// apply writes the version, and the package if it is the first.
-func (p VersionPublished) apply(tx statedb.Tx, w write.Write, tarballs *Tarballs) error {
-	contents, err := tarballs.Read(blob.In(tx.DB), p.Tarball)
-	if err != nil {
-		return err
-	}
+// applyVersionPublished writes the version, and the package if it is the first.
+func applyVersionPublished(tx statedb.Tx, w write.Write, p VersionPublished, tarballs *Tarballs) {
+	contents := statedb.Must(tarballs.Read(blob.In(tx.DB), p.Tarball))
 	had, id := accessOf(tx.DB, p.Package), w.Seq
 	if had == "" {
 		p.newPackage(tx, w)
@@ -202,26 +199,15 @@ func (p VersionPublished) apply(tx statedb.Tx, w write.Write, tarballs *Tarballs
 	tags := p.Under(had == "")
 	f := facts{contents: contents, latest: slices.Contains(tags, npmdoc.LatestTag)}
 	tx.Get(`SELECT name, email FROM users WHERE name = ?`, []any{w.Actor}, &f.publisher.Name, &f.publisher.Email)
-	people, err := PeopleOf(tx.Context(), tx, id)
-	if err != nil {
-		return err
-	}
-	f.maintainers = Maintainers(people)
-	manifest, readme, err := shown(p, f)
-	if err != nil {
-		return err
-	}
-	full, short, err := pieces(manifest)
-	if err != nil {
-		return err
-	}
+	f.maintainers = Maintainers(statedb.Must(PeopleOf(tx.Context(), tx, id)))
+	manifest, readme := shown(p, f)
+	full, short := pieces(manifest)
 	tx.Exec(`INSERT INTO versions (id, package_id, version, published_at, changed, full_text, full_at, short_text, short_at, readme, deprecated, digest, md5)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		w.Seq, id, p.Version, statedb.FormatTime(w.At), w.Seq, full.Text, full.At, short.Text, short.At, readme, deprecation(p.Manifest), p.Tarball.Digest.String(), contents.MD5)
 	for _, tag := range tags {
 		putTag(tx, id, tag, p.Version)
 	}
-	return nil
 }
 
 func (p VersionPublished) newPackage(tx statedb.Tx, w write.Write) {

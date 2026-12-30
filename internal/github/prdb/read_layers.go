@@ -40,7 +40,7 @@ func (r *Reader) LayersFor(ctx context.Context, v Viewer, repo orgdb.Repo, branc
 func layersOf(ctx context.Context, q statedb.Querier, repo int64, defaultBranch, branch string) ([]prdomain.Layer, error) {
 	rules, err := queryAll(ctx, q, func(r *sql.Rows) (ruled, error) {
 		x := ruled{repo: repo}
-		return x, scanErr(r.Scan(&x.id, &x.pattern))
+		return x, r.Scan(&x.id, &x.pattern)
 	}, `SELECT id, pattern FROM branch_rules WHERE repo_id = ? ORDER BY id`, repo)
 	if err != nil {
 		return nil, err

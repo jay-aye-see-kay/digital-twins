@@ -31,10 +31,6 @@ const (
 	TypeCheckSuitePreferencesSet write.Type = "check_suite_preferences_set"
 )
 
-func checkSuitePayloads() []write.Payload {
-	return []write.Payload{CheckSuiteCreated{}, CheckSuiteRerequested{}, CheckRunRerequested{}, CheckSuitePreferencesSet{}}
-}
-
 var (
 	// ErrCheckSuiteExists is a suite created for a commit its App already
 	// has one for: one suite per App per head SHA (the operation answers

@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"slices"
@@ -99,7 +98,7 @@ func nextOf(times workflowfile.Timetable, after time.Time) any {
 
 // runSchedules is the schedules system: it keeps those of each repository as its default branch has
 // them, after a write that may have changed that.
-func runSchedules(tx statedb.Tx, w write.Write) error {
+func runSchedules(tx statedb.Tx, w write.Write) {
 	const named = `SELECT id FROM repos WHERE full_name_key = ?`
 	where, args := `SELECT r.id FROM ref_moves m JOIN repos r ON r.id = m.repo_id AND m.name = '`+gitmodel.HeadsPrefix+`' || r.default_branch WHERE m.seq = ?`, []any{w.Seq}
 	switch p := w.Payload.(type) {
@@ -117,18 +116,15 @@ func runSchedules(tx statedb.Tx, w write.Write) error {
 		where, args = `SELECT DISTINCT repo_id FROM workflows ORDER BY repo_id`, nil
 	default:
 		if !prdomain.MovesRefs(w.Payload) {
-			return nil
+			return
 		}
 	}
 	for _, repo := range statedb.All(tx.DB, scanOne[int64], where, args...) {
-		if err := schedulesOf(tx, w, repo); err != nil {
-			return err
-		}
+		schedulesOf(tx, w, repo)
 	}
-	return nil
 }
 
-func schedulesOf(tx statedb.Tx, w write.Write, repo int64) error {
+func schedulesOf(tx statedb.Tx, w write.Write, repo int64) {
 	place := 0
 	tx.ExecAll(`UPDATE schedules SET place = 0 WHERE repo_id = ?`, repo) // until it is found again
 	a, _ := orgdb.RepoAt(tx.DB, repo)
@@ -160,7 +156,6 @@ func schedulesOf(tx statedb.Tx, w write.Write, repo int64) error {
 		}
 	}
 	tx.ExecAll(`DELETE FROM schedules WHERE repo_id = ? AND place = 0`, repo)
-	return nil
 }
 
 // scheduler is who a schedule's runs are by: who changed its cron, or the default branch
@@ -244,10 +239,9 @@ func checkWorkflowScheduleDue(db statedb.DB, w write.Write, p prdomain.WorkflowS
 	return nil
 }
 
-func applyWorkflowScheduleDue(_ context.Context, tx statedb.Tx, w write.Write, p prdomain.WorkflowScheduleDue) error {
+func applyWorkflowScheduleDue(tx statedb.Tx, w write.Write, p prdomain.WorkflowScheduleDue) {
 	s, _ := scheduleOf(tx.DB, p)
 	s.moveOn(tx, w.At)
-	return nil
 }
 
 func checkWorkflowSchedulesLeftOut(db statedb.DB, w write.Write, p prdomain.WorkflowSchedulesLeftOut) error {
@@ -266,18 +260,17 @@ func checkWorkflowSchedulesLeftOut(db statedb.DB, w write.Write, p prdomain.Work
 }
 
 // applyWorkflowSchedulesLeftOut passes over the times.
-func applyWorkflowSchedulesLeftOut(_ context.Context, tx statedb.Tx, _ write.Write, p prdomain.WorkflowSchedulesLeftOut) error {
+func applyWorkflowSchedulesLeftOut(tx statedb.Tx, _ write.Write, p prdomain.WorkflowSchedulesLeftOut) {
 	for _, l := range p.Schedules {
 		if s, _ := scheduleOf(tx.DB, l.WorkflowScheduleDue); p.Until.After(s.since) {
 			s.moveOn(tx, p.Until)
 		}
 	}
-	return nil
 }
 
 // leftOut has each of those schedules seen where the runs are that weren't started. No list is
 // refused for them: they are as many as a clock was moved past.
-func (s *starting) leftOut(tx statedb.Tx, p prdomain.WorkflowSchedulesLeftOut) error {
+func (s *starting) leftOut(tx statedb.Tx, p prdomain.WorkflowSchedulesLeftOut) {
 	for _, l := range p.Schedules {
 		is, _ := scheduleOf(tx.DB, l.WorkflowScheduleDue)
 		n := prdomain.NotStarted{
@@ -286,11 +279,8 @@ func (s *starting) leftOut(tx statedb.Tx, p prdomain.WorkflowSchedulesLeftOut) e
 				prdomain.MaxSchedulesDue, l.Cron, l.From.Format(time.RFC3339), p.Until.Format(time.RFC3339))},
 		}
 		tx.Get(`SELECT r.default_branch, COALESCE(b.tip_sha, '') FROM repos r LEFT JOIN git_branches b ON b.repo_id = r.id AND b.name = r.default_branch WHERE r.id = ?`, []any{is.repo}, &n.Branch, &n.SHA)
-		if err := s.note(tx, is.repo, n); err != nil {
-			return err
-		}
+		s.note(tx, is.repo, n)
 	}
-	return nil
 }
 
 // schedules are what a schedule that is due starts: that one workflow, at the default

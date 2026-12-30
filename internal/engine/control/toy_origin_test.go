@@ -39,21 +39,16 @@ func (p bellFilmed) Blobs() []blob.Ref   { return []blob.Ref{p.Film} }
 // films is the module, whose films the engine keeps.
 func films() statedb.Module {
 	return statedb.Module{
-		Name:     "films",
-		Payloads: []write.Payload{bellFilmed{}},
-		Schema:   []string{`CREATE TABLE films (door TEXT PRIMARY KEY, digest TEXT NOT NULL) STRICT`},
-		Check: func(_ statedb.DB, w write.Write) error {
-			if p, ok := w.Payload.(bellFilmed); ok && p.Film.Size == 0 {
+		Name:   "films",
+		Schema: []string{`CREATE TABLE films (door TEXT PRIMARY KEY, digest TEXT NOT NULL) STRICT`},
+		Writes: []statedb.Change{statedb.Checked(func(_ statedb.DB, _ write.Write, p bellFilmed) error {
+			if p.Film.Size == 0 {
 				return fmt.Errorf("%w: nothing is on the film", write.ErrInvalid)
 			}
 			return nil
-		},
-		Apply: func(tx statedb.Tx, w write.Write) error {
-			if p, ok := w.Payload.(bellFilmed); ok {
-				tx.Exec(`INSERT OR REPLACE INTO films VALUES (?, ?)`, p.Door, string(p.Film.Digest))
-			}
-			return nil
-		},
+		}, func(tx statedb.Tx, _ write.Write, p bellFilmed) {
+			tx.Exec(`INSERT OR REPLACE INTO films VALUES (?, ?)`, p.Door, string(p.Film.Digest))
+		})},
 	}
 }
 

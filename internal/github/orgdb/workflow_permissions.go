@@ -14,8 +14,7 @@ import (
 // workflow doesn't say (card 325, docs/actions.md#job-tokens).
 func workflowPermissionsFeature() feature {
 	return feature{
-		Name: "workflow permissions",
-		Tables: []string{
+		tables: []string{
 			// As somebody chose them, of an organisation or of a repository: no row for
 			// one where nobody has.
 			`CREATE TABLE org_workflow_permissions (
@@ -29,9 +28,8 @@ func workflowPermissionsFeature() feature {
 			approves INTEGER NOT NULL CHECK (approves IN (0, 1))
 		) STRICT`,
 		},
-		Writes: map[write.Type]statedb.Change{orgdomain.TypeWorkflowPermissionsSet: statedb.Checked(checkWorkflowPermissionsSet, applyWorkflowPermissionsSet)},
-		Bumps: map[write.Type]rule{
-			orgdomain.TypeWorkflowPermissionsSet: none("a setting of Actions', which no read of the repository or the organisation shows (believed)"),
+		writes: []change{
+			{statedb.Checked(checkWorkflowPermissionsSet, applyWorkflowPermissionsSet), none("a setting of Actions', which no read of the repository or the organisation shows (believed)")},
 		},
 	}
 }
@@ -55,26 +53,20 @@ func checkWorkflowPermissionsSet(db statedb.DB, w write.Write, p orgdomain.Workf
 	return err
 }
 
-func applyWorkflowPermissionsSet(ctx context.Context, tx statedb.Tx, _ write.Write, p orgdomain.WorkflowPermissionsSet) error {
+func applyWorkflowPermissionsSet(tx statedb.Tx, _ write.Write, p orgdomain.WorkflowPermissionsSet) {
 	if p.Org != "" {
-		id, now, err := orgWorkflowPermissions(ctx, tx, `o.login_key = ?`, key(p.Org))
+		id, now, err := orgWorkflowPermissions(tx.Context(), tx, `o.login_key = ?`, key(p.Org))
 		if err != nil {
-			return err
+			panic(err)
 		}
 		now = p.Change(now)
-		return execOne(ctx, tx, `INSERT INTO org_workflow_permissions (org_id, writes, approves) VALUES (?1, ?2, ?3)
+		tx.Exec(`INSERT INTO org_workflow_permissions (org_id, writes, approves) VALUES (?1, ?2, ?3)
 			ON CONFLICT (org_id) DO UPDATE SET writes = ?2, approves = ?3`, id, b2i(now.Write), b2i(now.Approve))
+		return
 	}
-	var id int64
-	if err := tx.QueryRowContext(ctx, `SELECT id FROM repos WHERE full_name_key = ?`, key(p.Repo)).Scan(&id); err != nil {
-		return notFoundErr(err)
-	}
-	now, err := WorkflowPermissionsOf(ctx, tx, id)
-	if err != nil {
-		return err
-	}
-	now = p.Change(now)
-	return execOne(ctx, tx, `INSERT INTO repo_workflow_permissions (repo_id, writes, approves) VALUES (?1, ?2, ?3)
+	id := statedb.One[int64](tx.DB, `SELECT id FROM repos WHERE full_name_key = ?`, key(p.Repo))
+	now := p.Change(statedb.Must(WorkflowPermissionsOf(tx.Context(), tx, id)))
+	tx.Exec(`INSERT INTO repo_workflow_permissions (repo_id, writes, approves) VALUES (?1, ?2, ?3)
 		ON CONFLICT (repo_id) DO UPDATE SET writes = ?2, approves = ?3`, id, b2i(now.Write), b2i(now.Approve))
 }
 
@@ -85,7 +77,7 @@ func orgWorkflowPermissions(ctx context.Context, q statedb.Querier, cond string,
 	}
 	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (row, error) {
 		var x row
-		return x, scanErr(rows.Scan(&x.id, &x.now.Write, &x.now.Approve))
+		return x, rows.Scan(&x.id, &x.now.Write, &x.now.Approve)
 	}, `SELECT o.id, COALESCE(wp.writes, 0), COALESCE(wp.approves, 0) FROM actors o LEFT JOIN org_workflow_permissions wp ON wp.org_id = o.id
 		WHERE o.kind = 'Organization' AND `+cond, arg)
 	if err != nil {
@@ -107,7 +99,7 @@ func WorkflowPermissionsOf(ctx context.Context, q statedb.Querier, repo int64) (
 	}
 	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (row, error) {
 		var x row
-		return x, scanErr(rows.Scan(&x.org, &x.held.Write, &x.held.Approve, &x.writes, &x.approve))
+		return x, rows.Scan(&x.org, &x.held.Write, &x.held.Approve, &x.writes, &x.approve)
 	}, `SELECT o.kind = 'Organization', COALESCE(wp.writes, 0), COALESCE(wp.approves, 0), rp.writes, rp.approves
 		FROM repos r JOIN actors o ON o.id = r.owner_id LEFT JOIN org_workflow_permissions wp ON wp.org_id = o.id
 		LEFT JOIN repo_workflow_permissions rp ON rp.repo_id = r.id WHERE r.id = ?`, repo)

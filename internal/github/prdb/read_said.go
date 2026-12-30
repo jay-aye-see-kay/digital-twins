@@ -29,7 +29,7 @@ func (r *Reader) SaidBody(ctx context.Context, on prdomain.Subject, id int64) (s
 	}
 	bodies, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
 		var body string
-		return body, scanErr(rows.Scan(&body))
+		return body, rows.Scan(&body)
 	}, query, id)
 	if err != nil {
 		return "", err
@@ -49,7 +49,7 @@ func (r *Reader) CommentsOfReview(ctx context.Context, review int64) ([]int64, e
 	}
 	return queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
 		var id int64
-		return id, scanErr(rows.Scan(&id))
+		return id, rows.Scan(&id)
 	}, `SELECT id FROM review_comments WHERE review_id = ? ORDER BY id`, review)
 }
 
@@ -65,7 +65,7 @@ func (r *Reader) StandingVerdicts(ctx context.Context) ([]StandingVerdict, error
 	}
 	return queryAll(ctx, db, func(rows *sql.Rows) (StandingVerdict, error) {
 		var v StandingVerdict
-		return v, scanErr(rows.Scan(&v.Review, &v.Repo))
+		return v, rows.Scan(&v.Review, &v.Repo)
 	}, `SELECT v.id, p.repo_id FROM reviews v JOIN pulls p ON p.id = v.pull_id
 		WHERE v.state IN ('approved', 'changes_requested') AND v.dismissed = 0 ORDER BY v.id`)
 }

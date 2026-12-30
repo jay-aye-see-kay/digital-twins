@@ -107,7 +107,7 @@ func (r *Reader) IssueStates(ctx context.Context, f IssueStateFilter) ([]IssueSt
 			state, reason string
 		)
 		if err := rows.Scan(&s.ID, &s.RepoID, &s.Number, &s.Title, &body, &state, &reason, &s.Assignees, &s.Milestone, &s.TypeID); err != nil {
-			return s, scanErr(err)
+			return s, err
 		}
 		s.Body, s.State, s.StateReason = optional(body), prdomain.State(state), prdomain.StateReason(reason)
 		return s, nil
@@ -146,7 +146,7 @@ func (r *Reader) MilestoneState(ctx context.Context, repo string, number int) (M
 	type row struct{ repo, id int64 }
 	found, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
 		var x row
-		return x, scanErr(rows.Scan(&x.repo, &x.id))
+		return x, rows.Scan(&x.repo, &x.id)
 	}, `SELECT m.repo_id, m.id FROM milestones m JOIN repos r ON r.id = m.repo_id WHERE r.full_name_key = ? AND m.number = ?`, key(repo), number)
 	if err != nil {
 		return Milestone{}, err

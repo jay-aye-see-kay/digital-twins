@@ -123,11 +123,11 @@ func scanRuleset(rows *sql.Rows) (Ruleset, error) {
 		queue                            prdomain.MergeQueueRule
 	)
 	s, rv := &x.Says, &pull.Reviews
-	if err := scanErr(rows.Scan(&x.ID, &x.RepoID, &s.Name, &s.Target, &s.Enforcement, &created, &updated,
+	if err := rows.Scan(&x.ID, &x.RepoID, &s.Name, &s.Target, &s.Enforcement, &created, &updated,
 		&isPull, &rv.Approvals, &rv.DismissStale, &rv.CodeOwners, &rv.LastPush, &only, &pull.Conversations, &methods, &pull.ExtraApproval,
 		&isChecks, &checks.Strict, &checks.NotOnCreate, &s.Rules.Deletion, &s.Rules.NonFastForward, &s.Rules.LinearHistory, &s.Rules.Signatures, &s.Rules.Creation,
 		&isUpdate, &update.FetchAndMerge,
-		&queueMethod, &queue.Grouping, &queue.MaxBuild, &queue.MinMerge, &queue.MinMergeWait, &queue.MaxMerge, &queue.CheckTimeout)); err != nil {
+		&queueMethod, &queue.Grouping, &queue.MaxBuild, &queue.MinMerge, &queue.MinMergeWait, &queue.MaxMerge, &queue.CheckTimeout); err != nil {
 		return x, err
 	}
 	if methods.Valid {
@@ -175,7 +175,7 @@ func rulesetLists(ctx context.Context, q statedb.Querier, x *Ruleset) error {
 	if c := s.Rules.Checks; c != nil {
 		c.Required, err = queryAll(ctx, q, func(rows *sql.Rows) (prdomain.RequiredCheck, error) {
 			var c prdomain.RequiredCheck
-			return c, scanErr(rows.Scan(&c.Context, &c.AppID))
+			return c, rows.Scan(&c.Context, &c.AppID)
 		}, `SELECT context, app_id FROM ruleset_checks WHERE ruleset_id = ? ORDER BY position`, x.ID)
 		if err != nil {
 			return err
@@ -219,7 +219,7 @@ func rulesetActors(ctx context.Context, q statedb.Querier, query string, id int6
 			x                 rulesetActor
 			role, login, team sql.NullString
 		)
-		if err := scanErr(rows.Scan(&role, &login, &team, &x.id, &x.Mode)); err != nil {
+		if err := rows.Scan(&role, &login, &team, &x.id, &x.Mode); err != nil {
 			return x, err
 		}
 		slug, bot := strings.CutSuffix(login.String, orgdomain.BotSuffix)

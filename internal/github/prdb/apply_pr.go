@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"slices"
@@ -18,112 +17,65 @@ import (
 // pullFeature is what is done to the pull request itself.
 func pullFeature() feature {
 	return feature{
-		Name:   "pull requests",
-		Tables: slices.Concat(pullTables(), pullChildTables()),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypePROpened:               statedb.Checked(checkPROpened, applyPROpened),
-			prdomain.TypePREdited:               statedb.Checked(checkPREdited, applyPREdited),
-			prdomain.TypePRClosed:               statedb.Checked(checkPRClosed, applyPRClosed),
-			prdomain.TypePRReopened:             statedb.Checked(checkPRReopened, applyPRReopened),
-			prdomain.TypePRMerged:               statedb.Checked(checkPRMerged, applyPRMerged),
-			prdomain.TypePRReadyForReview:       statedb.Checked(checkPRReadyForReview, applyPRReady),
-			prdomain.TypePRConvertedToDraft:     statedb.Checked(checkPRConvertedToDraft, applyPRDraft),
-			prdomain.TypePRReviewRequested:      statedb.Checked(checkPRReviewRequested, applyPRReviewRequested),
-			prdomain.TypePRReviewRequestRemoved: statedb.Checked(checkPRReviewRequestRemoved, applyPRReviewRequestRemoved),
-			prdomain.TypeHeadRefDeleted:         statedb.Checked(checkHeadRefDeleted, applyHeadRefDeleted),
-		},
-		Bumps: pullBumpRules(),
-	}
-}
-
-// pullBumpRules are the rules for what is done to the pull request itself.
-func pullBumpRules() map[write.Type]rule {
-	return map[write.Type]rule{
-		prdomain.TypePROpened:   none(statedb.Captured, "domain-pull-requests.md updatedAt: pr_opened sets it to createdAt"),
-		prdomain.TypePREdited:   pull(false, "pr_edited (title, body; a base change is believed)"),
-		prdomain.TypePRClosed:   pull(false, "pr_closed"),
-		prdomain.TypePRReopened: pull(false, "pr_reopened"),
-		prdomain.TypePRMerged: {
-			Bumps: "the pull request; and the open pull requests whose head is its base, as a merge is a push to the base", Status: statedb.Captured,
-			Source: "domain-pull-requests.md updatedAt: pr_merged (squash, captured); the pull requests headed at its base are believed, as for commits_pushed",
-			rows: func(ctx context.Context, tx statedb.Tx, p write.Payload) ([]bump, error) {
-				m, ok := p.(prdomain.PRMerged)
-				if !ok {
-					return nil, fmt.Errorf("%w: %T", ErrPayload, p)
-				}
-				repoID, err := repoIDOf(ctx, tx, m.Repo)
-				if err != nil {
-					return nil, err
-				}
-				base, err := one[string](ctx, tx, `SELECT base_branch FROM pulls WHERE repo_id = ? AND number = ?`, repoID, m.Number)
-				if err != nil {
-					return nil, err
-				}
-				return []bump{pullBump(m.Repo, m.Number), headPullsBump(m.Repo, base)}, nil
-			},
-		},
-		prdomain.TypePRReadyForReview:       pull(false, "pr_ready_for_review"),
-		prdomain.TypePRConvertedToDraft:     pull(false, "pr_converted_to_draft"),
-		prdomain.TypePRReviewRequested:      pull(false, "pr_review_requested"),
-		prdomain.TypePRReviewRequestRemoved: pull(false, "pr_review_request_removed"),
-		prdomain.TypeHeadRefDeleted: {
-			Bumps: "the pull request; and the open pull requests it retargeted onto its base", Status: statedb.Captured,
-			Source: "domain-pull-requests.md updatedAt: head_ref_deleted (captured); the pull requests retargeted are believed, as for a base change",
-			rows: rowsOf(func(d prdomain.HeadRefDeleted) []bump {
-				return []bump{pullBump(d.Repo, d.Number), {query: bumpRetargeted, args: []any{d.Number, key(d.Repo)}}}
-			}),
+		tables: slices.Concat(pullTables(), pullChildTables()),
+		// pullBumpRules are the rules for what is done to the pull request itself.
+		writes: []change{
+			{statedb.Checked(checkPROpened, applyPROpened), none(statedb.Captured, "domain-pull-requests.md updatedAt: pr_opened sets it to createdAt")},
+			{statedb.Checked(checkPREdited, applyPREdited), pull(false, "pr_edited (title, body; a base change is believed)")},
+			{statedb.Checked(checkPRClosed, applyPRClosed), pull(false, "pr_closed")},
+			{statedb.Checked(checkPRReopened, applyPRReopened), pull(false, "pr_reopened")},
+			{statedb.Checked(checkPRMerged, applyPRMerged), rule{
+				Bumps: "the pull request; and the open pull requests whose head is its base, as a merge is a push to the base", Status: statedb.Captured,
+				Source: "domain-pull-requests.md updatedAt: pr_merged (squash, captured); the pull requests headed at its base are believed, as for commits_pushed",
+				rows: rowsOf(func(tx statedb.Tx, m prdomain.PRMerged) []bump {
+					repoID := repoIDOf(tx, m.Repo)
+					base := statedb.One[string](tx.DB, `SELECT base_branch FROM pulls WHERE repo_id = ? AND number = ?`, repoID, m.Number)
+					return []bump{pullBump(m.Repo, m.Number), headPullsBump(m.Repo, base)}
+				}),
+			}},
+			{statedb.Checked(checkPRReadyForReview, applyPRReady), pull(false, "pr_ready_for_review")},
+			{statedb.Checked(checkPRConvertedToDraft, applyPRDraft), pull(false, "pr_converted_to_draft")},
+			{statedb.Checked(checkPRReviewRequested, applyPRReviewRequested), pull(false, "pr_review_requested")},
+			{statedb.Checked(checkPRReviewRequestRemoved, applyPRReviewRequestRemoved), pull(false, "pr_review_request_removed")},
+			{statedb.Checked(checkHeadRefDeleted, applyHeadRefDeleted), rule{
+				Bumps: "the pull request; and the open pull requests it retargeted onto its base", Status: statedb.Captured,
+				Source: "domain-pull-requests.md updatedAt: head_ref_deleted (captured); the pull requests retargeted are believed, as for a base change",
+				rows: rowsOf(func(_ statedb.Tx, d prdomain.HeadRefDeleted) []bump {
+					return []bump{pullBump(d.Repo, d.Number), {query: bumpRetargeted, args: []any{d.Number, key(d.Repo)}}}
+				}),
+			}},
 		},
 	}
 }
 
 // pullIDOf finds a pull request by repository and number.
-func pullIDOf(ctx context.Context, tx statedb.Tx, repo string, number int) (int64, error) {
-	return one[int64](ctx, tx, `SELECT p.id FROM pulls p JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ? AND p.number = ?`, key(repo), number)
+func pullIDOf(tx statedb.Tx, repo string, number int) int64 {
+	return statedb.One[int64](tx.DB, `SELECT p.id FROM pulls p JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ? AND p.number = ?`, key(repo), number)
 }
 
-func applyPROpened(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.PROpened) error {
-	repoID, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	author, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
+func applyPROpened(tx statedb.Tx, w write.Write, p prdomain.PROpened) {
+	repoID := repoIDOf(tx, p.Repo)
+	author := actorIDOf(tx, w.Actor)
 	headRepoID := repoID
 	if p.Cross() {
-		if headRepoID, err = repoIDOf(ctx, tx, p.HeadRepo); err != nil {
-			return err
-		}
-		if err := fetchHead(ctx, tx, repoID, headRepoID, p.Head); err != nil {
-			return err
-		}
+		headRepoID = repoIDOf(tx, p.HeadRepo)
+		fetchHead(tx, repoID, headRepoID, p.Head)
 	}
-	number, err := nextNumber(ctx, tx, repoID)
-	if err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `INSERT INTO pulls (id, repo_id, number, is_draft, base_branch, head_branch,
+	number := nextNumber(tx, repoID)
+	tx.Exec(`INSERT INTO pulls (id, repo_id, number, is_draft, base_branch, head_branch,
 			head_repo_id, head_owner_id, maintainer_can_modify)
 		VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT owner_id FROM repos WHERE id = ?), ?)`,
-		w.Seq, repoID, number, b2i(p.Draft), p.Base, p.Head, headRepoID, headRepoID, b2i(p.MaintainerCanModify)); err != nil {
-		return err
-	}
-	if err := insertIssue(ctx, tx, w, repoID, number, w.Seq, author, p.Title, p.Body); err != nil {
-		return err
-	}
-	return subscribeCause(ctx, tx, w, ids.Child(w.Seq, 1), author)
+		w.Seq, repoID, number, b2i(p.Draft), p.Base, p.Head, headRepoID, headRepoID, b2i(p.MaintainerCanModify))
+	insertIssue(tx, w, repoID, number, w.Seq, author, p.Title, p.Body)
+	subscribeCause(tx, w, ids.Child(w.Seq, 1), author)
 }
 
 // pullOfIssue is the condition that an issues row is pull request id's
 // facet, for an UPDATE of issues.
 const pullOfIssue = `pull_id = ?`
 
-func applyPREdited(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.PREdited) error {
-	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
+func applyPREdited(tx statedb.Tx, w write.Write, p prdomain.PREdited) {
+	id := pullIDOf(tx, p.Repo, p.Number)
 	var title, base any
 	if p.Title != nil {
 		title = *p.Title
@@ -137,76 +89,47 @@ func applyPREdited(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain
 	}
 	// A new base is a new base_sha (believed): pull_git takes the base's tip. A closed pull request
 	// keeps the commits it was closed with.
-	if err := execOne(ctx, tx, `UPDATE pulls SET base_branch = COALESCE(?, base_branch),
-			base_sha = CASE WHEN ? IS NULL OR NOT `+pullIsOpen+` THEN base_sha END WHERE id = ?`, base, base, id); err != nil {
-		return err
-	}
-	if err := editIssue(ctx, tx, w, pullOfIssue, id, title, p.Body != nil, body); err != nil {
-		return err
-	}
+	tx.Exec(`UPDATE pulls SET base_branch = COALESCE(?, base_branch),
+			base_sha = CASE WHEN ? IS NULL OR NOT `+pullIsOpen+` THEN base_sha END WHERE id = ?`, base, base, id)
+	editIssue(tx, w, pullOfIssue, id, title, p.Body != nil, body)
 	if p.Body == nil {
-		return nil
+		return
 	}
-	editor, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `UPDATE issues SET editor_id = ? WHERE pull_id = ?`, editor, id); err != nil {
-		return err
-	}
+	editor := actorIDOf(tx, w.Actor)
+	tx.Exec(`UPDATE issues SET editor_id = ? WHERE pull_id = ?`, editor, id)
 	// The edit goes in the body's history, as a plain issue's (card 130).
-	issue, err := one[int64](ctx, tx, `SELECT id FROM issues WHERE pull_id = ?`, id)
-	if err != nil {
-		return err
-	}
-	return recordEdit(ctx, tx, w, issue, nil)
+	issue := statedb.One[int64](tx.DB, `SELECT id FROM issues WHERE pull_id = ?`, id)
+	recordEdit(tx, w, issue, nil)
 }
 
 // freeze pins a pull request to the commits it spans now, which the
 // pull_git system computed after the last write that could move them.
-func freeze(ctx context.Context, tx statedb.Tx, id int64) error {
-	return execOne(ctx, tx, `UPDATE pulls SET frozen_head_sha = head_sha, frozen_merge_base_sha = merge_base_sha WHERE id = ?`, id)
+func freeze(tx statedb.Tx, id int64) {
+	tx.Exec(`UPDATE pulls SET frozen_head_sha = head_sha, frozen_merge_base_sha = merge_base_sha WHERE id = ?`, id)
 }
 
-func applyPRClosed(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.PRClosed) error {
-	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	if err := freeze(ctx, tx, id); err != nil {
-		return err
-	}
-	closer, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE issues SET state = 'closed', closed_at = ?, closed_by_id = ? WHERE `+pullOfIssue, ts(w), closer, id)
+func applyPRClosed(tx statedb.Tx, w write.Write, p prdomain.PRClosed) {
+	id := pullIDOf(tx, p.Repo, p.Number)
+	freeze(tx, id)
+	closer := actorIDOf(tx, w.Actor)
+	tx.Exec(`UPDATE issues SET state = 'closed', closed_at = ?, closed_by_id = ? WHERE `+pullOfIssue, ts(w), closer, id)
 }
 
 // applyPRReopened opens the pull request again, following its branches; a
 // head in a fork is fetched again first.
-func applyPRReopened(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.PRReopened) error {
-	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
+func applyPRReopened(tx statedb.Tx, _ write.Write, p prdomain.PRReopened) {
+	id := pullIDOf(tx, p.Repo, p.Number)
 	var (
 		repoID   int64
 		headRepo sql.NullInt64
 		head     string
 	)
-	if err := tx.QueryRowContext(ctx, `SELECT repo_id, head_repo_id, head_branch FROM pulls WHERE id = ?`, id).Scan(&repoID, &headRepo, &head); err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrFault, err)
-	}
+	tx.Row(`SELECT repo_id, head_repo_id, head_branch FROM pulls WHERE id = ?`, []any{id}, &repoID, &headRepo, &head)
 	if headRepo.Valid && headRepo.Int64 != repoID {
-		if err := fetchHead(ctx, tx, repoID, headRepo.Int64, head); err != nil {
-			return err
-		}
+		fetchHead(tx, repoID, headRepo.Int64, head)
 	}
-	if err := execOne(ctx, tx, `UPDATE issues SET state = 'open', closed_at = NULL, closed_by_id = NULL WHERE `+pullOfIssue, id); err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE pulls SET frozen_head_sha = NULL, frozen_merge_base_sha = NULL,
+	tx.Exec(`UPDATE issues SET state = 'open', closed_at = NULL, closed_by_id = NULL WHERE `+pullOfIssue, id)
+	tx.Exec(`UPDATE pulls SET frozen_head_sha = NULL, frozen_merge_base_sha = NULL,
 		base_sha = NULL WHERE id = ?`, id) // believed: a reopen takes the base's tip again
 }
 
@@ -238,18 +161,18 @@ type mergingPull struct {
 	enabler string
 }
 
-func findMergingPull(tx statedb.Tx, p prdomain.PRMerged) (mergingPull, error) {
+func findMergingPull(tx statedb.Tx, p prdomain.PRMerged) mergingPull {
 	return mergingPullBy(tx, `r.full_name_key = ? AND p.number = ?`, key(p.Repo), p.Number)
 }
 
 // mergingPullBy is the one pull request, p of the repository r, that meets a
 // condition.
-func mergingPullBy(tx statedb.Tx, where string, args ...any) (mergingPull, error) {
+func mergingPullBy(tx statedb.Tx, where string, args ...any) mergingPull {
 	all := mergingPulls(tx.DB, where, args...)
 	if len(all) != 1 {
-		return mergingPull{}, fmt.Errorf("%w: find the pull request: there are %d", statedb.ErrFault, len(all))
+		panic(fmt.Sprintf("find the pull request: there are %d", len(all)))
 	}
-	return all[0], nil
+	return all[0]
 }
 
 // mergingPulls are those, by number.
@@ -281,190 +204,128 @@ func (pr mergingPull) input(p prdomain.PRMerged, merger gitmodel.Identity, w wri
 // applyPRMerged makes the merge in git, with prdomain.PlanMerge, as its check
 // did, and moves the base branch to what it made. The
 // pull request is frozen at the commits it spanned before the merge.
-func applyPRMerged(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.PRMerged) error {
-	pr, err := findMergingPull(tx, p)
-	if err != nil {
-		return err
-	}
-	merger, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	store, err := loadStore(ctx, tx, pr.repoID)
-	if err != nil {
-		return err
-	}
+func applyPRMerged(tx statedb.Tx, w write.Write, p prdomain.PRMerged) {
+	pr := findMergingPull(tx, p)
+	merger := actorIDOf(tx, w.Actor)
+	store := statedb.Must(loadStore(tx.Context(), tx, pr.repoID))
 	base, ok := store.Tip(pr.base)
 	if !ok {
-		return fmt.Errorf("%w: base branch %q has no tip", statedb.ErrFault, pr.base)
+		panic(fmt.Sprintf("base branch %q has no tip", pr.base))
 	}
 	in := pr.input(p, prdomain.ActorIdentity(w.Actor, merger), w)
 	in.Base = base.SHA
-	commits, err := prdomain.PlanMerge(store, in)
-	if err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrFault, err)
-	}
-	if err := freeze(ctx, tx, pr.id); err != nil {
-		return err
-	}
+	commits := statedb.Must(prdomain.PlanMerge(store, in))
+	freeze(tx, pr.id)
 	for _, c := range commits {
-		if err := insertCommit(ctx, tx, pr.repoID, c); err != nil {
-			return err
-		}
+		insertCommit(tx, pr.repoID, c)
 	}
 	tip := commits[len(commits)-1].SHA
-	if err := moveBranch(ctx, tx, w, pr.repoID, pr.base, tip); err != nil {
-		return err
-	}
-	if err := fetchForkHeads(ctx, tx, pr.repoID, pr.base); err != nil {
-		return err
-	}
-	if err := markMerged(ctx, tx, w, pr.id, merger, tip, p.Method); err != nil {
-		return err
-	}
-	if err := recordMergeRequest(ctx, tx, w, p.Async, pr.id, merger, pr.headSHA, tip); err != nil {
-		return err
-	}
+	moveBranch(tx, w, pr.repoID, pr.base, tip)
+	fetchForkHeads(tx, pr.repoID, pr.base)
+	markMerged(tx, w, pr.id, merger, tip, p.Method)
+	recordMergeRequest(tx, w, p.Async, pr.id, merger, pr.headSHA, tip)
 	// believed: a merge counts as a push to the base (GitHub's pushed_at moves
 	// when the merge button is used).
-	return recordPush(ctx, tx, pr.repoID, w)
+	recordPush(tx, pr.repoID, w)
 }
 
 // recordMergeRequest keeps an asynchronous merge's request (card 121) under
 // the UUID its write's sequence gives, for pulls/get-merge-async-result; a
 // merge that isn't one (a nil a) keeps nothing. tip is "" for one that only added
 // the pull request to a merge queue.
-func recordMergeRequest(ctx context.Context, tx statedb.Tx, w write.Write, a *prdomain.AsyncMerge, pullID, requester int64, head, tip string) error {
+func recordMergeRequest(tx statedb.Tx, w write.Write, a *prdomain.AsyncMerge, pullID, requester int64, head, tip string) {
 	if a == nil {
-		return nil
+		return
 	}
-	return execOne(ctx, tx, `INSERT INTO merge_requests (uuid, pull_id, requester_id, method, action, expected_head_sha, bypass_rules, merge_commit_sha, at)
+	tx.Exec(`INSERT INTO merge_requests (uuid, pull_id, requester_id, method, action, expected_head_sha, bypass_rules, merge_commit_sha, at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?)`, ids.MergeRequestUUID(w.Seq), pullID, requester, a.Method, a.Action, head, b2i(a.BypassRules), tip, ts(w))
 }
 
 // markMerged records the merge on the pull request and closes its issue as
 // merged.
-func markMerged(ctx context.Context, tx statedb.Tx, w write.Write, pullID, merger int64, tip string, method gitmodel.MergeMethod) error {
-	if err := execOne(ctx, tx, `UPDATE pulls SET merged_at = ?, merged_by_id = ?, merge_commit_sha = ?, merge_method = ? WHERE id = ?`,
-		ts(w), merger, tip, null(string(method)), pullID); err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE issues SET state = 'merged', closed_at = ?, closed_by_id = ? WHERE `+pullOfIssue, ts(w), merger, pullID)
+func markMerged(tx statedb.Tx, w write.Write, pullID, merger int64, tip string, method gitmodel.MergeMethod) {
+	tx.Exec(`UPDATE pulls SET merged_at = ?, merged_by_id = ?, merge_commit_sha = ?, merge_method = ? WHERE id = ?`,
+		ts(w), merger, tip, null(string(method)), pullID)
+	tx.Exec(`UPDATE issues SET state = 'merged', closed_at = ?, closed_by_id = ? WHERE `+pullOfIssue, ts(w), merger, pullID)
 }
 
-func applyPRReady(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.PRReadyForReview) error {
-	return setDraft(ctx, tx, p.Repo, p.Number, false)
+func applyPRReady(tx statedb.Tx, _ write.Write, p prdomain.PRReadyForReview) {
+	setDraft(tx, p.Repo, p.Number, false)
 }
 
-func applyPRDraft(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.PRConvertedToDraft) error {
-	return setDraft(ctx, tx, p.Repo, p.Number, true)
+func applyPRDraft(tx statedb.Tx, _ write.Write, p prdomain.PRConvertedToDraft) {
+	setDraft(tx, p.Repo, p.Number, true)
 }
 
-func setDraft(ctx context.Context, tx statedb.Tx, repo string, number int, draft bool) error {
-	id, err := pullIDOf(ctx, tx, repo, number)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE pulls SET is_draft = ? WHERE id = ?`, b2i(draft), id)
+func setDraft(tx statedb.Tx, repo string, number int, draft bool) {
+	id := pullIDOf(tx, repo, number)
+	tx.Exec(`UPDATE pulls SET is_draft = ? WHERE id = ?`, b2i(draft), id)
 }
 
-func labelIDOf(ctx context.Context, tx statedb.Tx, repo, name string) (int64, error) {
-	return one[int64](ctx, tx, `SELECT l.id FROM labels l JOIN repos r ON r.id = l.repo_id WHERE r.full_name_key = ? AND l.name_key = ?`, key(repo), key(name))
+func labelIDOf(tx statedb.Tx, repo, name string) int64 {
+	return statedb.One[int64](tx.DB, `SELECT l.id FROM labels l JOIN repos r ON r.id = l.repo_id WHERE r.full_name_key = ? AND l.name_key = ?`, key(repo), key(name))
 }
 
-func applyPRReviewRequested(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.PRReviewRequested) error {
+func applyPRReviewRequested(tx statedb.Tx, w write.Write, p prdomain.PRReviewRequested) {
 	if p.Team != "" {
-		return requestTeamReview(ctx, tx, w, p.Repo, p.Number, p.Team)
+		requestTeamReview(tx, w, p.Repo, p.Number, p.Team)
+		return
 	}
-	return requestReview(ctx, tx, w, p.Repo, p.Number, p.Reviewer)
+	requestReview(tx, w, p.Repo, p.Number, p.Reviewer)
 }
 
-func applyPRReviewRequestRemoved(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.PRReviewRequestRemoved) error {
+func applyPRReviewRequestRemoved(tx statedb.Tx, _ write.Write, p prdomain.PRReviewRequestRemoved) {
 	if p.Team != "" {
-		return withdrawTeamReviewRequest(ctx, tx, p.Repo, p.Number, p.Team)
+		withdrawTeamReviewRequest(tx, p.Repo, p.Number, p.Team)
+		return
 	}
-	return withdrawReviewRequest(ctx, tx, p.Repo, p.Number, p.Reviewer)
+	withdrawReviewRequest(tx, p.Repo, p.Number, p.Reviewer)
 }
 
 // teamIDOf is the ID of the team with the slug in the organisation that owns
 // the repository.
-func teamIDOf(ctx context.Context, tx statedb.Tx, repo, slug string) (int64, error) {
-	return one[int64](ctx, tx, `SELECT t.id FROM teams t JOIN repos r ON r.owner_id = t.org_id WHERE r.full_name_key = ? AND t.slug_key = ?`, key(repo), key(slug))
+func teamIDOf(tx statedb.Tx, repo, slug string) int64 {
+	return statedb.One[int64](tx.DB, `SELECT t.id FROM teams t JOIN repos r ON r.owner_id = t.org_id WHERE r.full_name_key = ? AND t.slug_key = ?`, key(repo), key(slug))
 }
 
 // requestID is the ID of the request the write makes by itself: its sequence,
 // or, where the pull request's code owners were asked, whose requests are
 // children of an earlier write's and so have higher IDs, its child 0. Either
 // way IDs keep the order of asking.
-func requestID(ctx context.Context, tx statedb.Tx, w write.Write, pull int64) (int64, error) {
-	last, err := one[int64](ctx, tx, `SELECT COALESCE(max(id), 0) FROM (SELECT id FROM pull_review_requests WHERE pull_id = ?1
+func requestID(tx statedb.Tx, w write.Write, pull int64) int64 {
+	last := statedb.One[int64](tx.DB, `SELECT COALESCE(max(id), 0) FROM (SELECT id FROM pull_review_requests WHERE pull_id = ?1
 		UNION ALL SELECT id FROM pull_team_review_requests WHERE pull_id = ?1)`, pull)
-	if err != nil {
-		return 0, err
-	}
 	if last > w.Seq {
-		return ids.Child(w.Seq, 0), nil
+		return ids.Child(w.Seq, 0)
 	}
-	return ids.Database(w.Seq), nil
+	return ids.Database(w.Seq)
 }
 
-func requestTeamReview(ctx context.Context, tx statedb.Tx, w write.Write, repo string, number int, slug string) error {
-	id, err := pullIDOf(ctx, tx, repo, number)
-	if err != nil {
-		return err
-	}
-	team, err := teamIDOf(ctx, tx, repo, slug)
-	if err != nil {
-		return err
-	}
-	request, err := requestID(ctx, tx, w, id)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `INSERT INTO pull_team_review_requests (pull_id, team_id, id, as_code_owner) VALUES (?, ?, ?, 0)`, id, team, request)
+func requestTeamReview(tx statedb.Tx, w write.Write, repo string, number int, slug string) {
+	id := pullIDOf(tx, repo, number)
+	team := teamIDOf(tx, repo, slug)
+	request := requestID(tx, w, id)
+	tx.Exec(`INSERT INTO pull_team_review_requests (pull_id, team_id, id, as_code_owner) VALUES (?, ?, ?, 0)`, id, team, request)
 }
 
-func withdrawTeamReviewRequest(ctx context.Context, tx statedb.Tx, repo string, number int, slug string) error {
-	id, err := pullIDOf(ctx, tx, repo, number)
-	if err != nil {
-		return err
-	}
-	team, err := teamIDOf(ctx, tx, repo, slug)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `DELETE FROM pull_team_review_requests WHERE pull_id = ? AND team_id = ?`, id, team)
+func withdrawTeamReviewRequest(tx statedb.Tx, repo string, number int, slug string) {
+	id := pullIDOf(tx, repo, number)
+	team := teamIDOf(tx, repo, slug)
+	tx.Exec(`DELETE FROM pull_team_review_requests WHERE pull_id = ? AND team_id = ?`, id, team)
 }
 
-func requestReview(ctx context.Context, tx statedb.Tx, w write.Write, repo string, number int, login string) error {
-	id, err := pullIDOf(ctx, tx, repo, number)
-	if err != nil {
-		return err
-	}
-	user, err := actorIDOf(ctx, tx, login)
-	if err != nil {
-		return err
-	}
-	request, err := requestID(ctx, tx, w, id)
-	if err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `INSERT INTO pull_review_requests (pull_id, user_id, id, as_code_owner) VALUES (?, ?, ?, 0)`, id, user, request); err != nil {
-		return err
-	}
-	return subscribeLogin(ctx, tx, w, repo, number, login)
+func requestReview(tx statedb.Tx, w write.Write, repo string, number int, login string) {
+	id := pullIDOf(tx, repo, number)
+	user := actorIDOf(tx, login)
+	request := requestID(tx, w, id)
+	tx.Exec(`INSERT INTO pull_review_requests (pull_id, user_id, id, as_code_owner) VALUES (?, ?, ?, 0)`, id, user, request)
+	subscribeLogin(tx, w, repo, number, login)
 }
 
-func withdrawReviewRequest(ctx context.Context, tx statedb.Tx, repo string, number int, login string) error {
-	id, err := pullIDOf(ctx, tx, repo, number)
-	if err != nil {
-		return err
-	}
-	user, err := actorIDOf(ctx, tx, login)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `DELETE FROM pull_review_requests WHERE pull_id = ? AND user_id = ?`, id, user)
+func withdrawReviewRequest(tx statedb.Tx, repo string, number int, login string) {
+	id := pullIDOf(tx, repo, number)
+	user := actorIDOf(tx, login)
+	tx.Exec(`DELETE FROM pull_review_requests WHERE pull_id = ? AND user_id = ?`, id, user)
 }
 
 // applyHeadRefDeleted deletes the branch, and freezes every open pull request
@@ -472,38 +333,19 @@ func withdrawReviewRequest(ctx context.Context, tx statedb.Tx, repo string, numb
 // branch is a push of the ref to GitHub: it moves the repository's pushed_at
 // (captured 2026-12-02: sandbox-a's moved to push-lag's and review-extras'
 // branch deletions, read by pr-orders).
-func applyHeadRefDeleted(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.HeadRefDeleted) error {
-	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
+func applyHeadRefDeleted(tx statedb.Tx, w write.Write, p prdomain.HeadRefDeleted) {
+	id := pullIDOf(tx, p.Repo, p.Number)
 	var repoID int64
 	var head string
-	if err := tx.QueryRowContext(ctx, `SELECT repo_id, head_branch FROM pulls WHERE id = ?`, id).Scan(&repoID, &head); err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrFault, err)
-	}
+	tx.Row(`SELECT repo_id, head_branch FROM pulls WHERE id = ?`, []any{id}, &repoID, &head)
 	// A merged pull request's head deleted moves the open pull requests
 	// based on it onto its base (apply_retarget.go).
-	rts, err := retargetsOf(ctx, tx, w)
-	if err != nil {
-		return err
-	}
-	if err := applyRetargets(ctx, tx, rts); err != nil {
-		return err
-	}
+	rts := retargetsOf(tx, w)
+	applyRetargets(tx, rts)
 	// The pull requests from this branch of this repository (a head
 	// in a fork isn't deleted so).
-	if err := exec(ctx, tx, `UPDATE pulls SET frozen_head_sha = head_sha WHERE head_repo_id = ? AND head_branch = ? AND head_deleted = 0 AND `+pullIsOpen, repoID, head); err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `UPDATE pulls SET head_deleted = 1 WHERE head_repo_id = ? AND head_branch = ? AND head_deleted = 0`, repoID, head); err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `DELETE FROM git_branches WHERE repo_id = ? AND name = ?`, repoID, head); err != nil {
-		return err
-	}
-	if err := orgdb.RecordBranchDeleted(ctx, tx, repoID, w.At); err != nil {
-		return fmt.Errorf("record the branch deletion: %w", err)
-	}
-	return nil
+	tx.ExecAll(`UPDATE pulls SET frozen_head_sha = head_sha WHERE head_repo_id = ? AND head_branch = ? AND head_deleted = 0 AND `+pullIsOpen, repoID, head)
+	tx.ExecAll(`UPDATE pulls SET head_deleted = 1 WHERE head_repo_id = ? AND head_branch = ? AND head_deleted = 0`, repoID, head)
+	tx.Exec(`DELETE FROM git_branches WHERE repo_id = ? AND name = ?`, repoID, head)
+	orgdb.RecordBranchDeleted(tx, repoID, w.At)
 }

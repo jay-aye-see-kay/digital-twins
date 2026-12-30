@@ -61,7 +61,7 @@ const (
 // WriteType implements write.Payload.
 func (UserCreated) WriteType() write.Type { return TypeUserCreated }
 
-func (p UserCreated) check(db statedb.DB, w write.Write) error {
+func checkUserCreated(db statedb.DB, w write.Write, p UserCreated) error {
 	if err := checkName("a user", p.Name); err != nil {
 		return err
 	}
@@ -79,7 +79,7 @@ func (p UserCreated) check(db statedb.DB, w write.Write) error {
 	return checkFree(db, p.Name)
 }
 
-func (p UserCreated) apply(tx statedb.Tx, w write.Write) {
+func applyUserCreated(tx statedb.Tx, w write.Write, p UserCreated) {
 	tx.Exec(`INSERT INTO users (id, name, email, two_factor, paid, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		w.Seq, p.Name, p.Email, string(p.TwoFactor), p.Paid, statedb.FormatTime(w.At))
 }
@@ -108,7 +108,7 @@ type OrgCreated struct {
 // WriteType implements write.Payload.
 func (OrgCreated) WriteType() write.Type { return TypeOrgCreated }
 
-func (p OrgCreated) check(db statedb.DB, w write.Write) error {
+func checkOrgCreated(db statedb.DB, w write.Write, p OrgCreated) error {
 	if err := checkName("an organization", p.Name); err != nil {
 		return err
 	}
@@ -120,7 +120,7 @@ func (p OrgCreated) check(db statedb.DB, w write.Write) error {
 	return checkFree(db, p.Name)
 }
 
-func (p OrgCreated) apply(tx statedb.Tx, w write.Write) {
+func applyOrgCreated(tx statedb.Tx, w write.Write, p OrgCreated) {
 	tx.Exec(`INSERT INTO orgs (id, name, paid, created_at) VALUES (?, ?, ?, ?)`, w.Seq, p.Name, p.Paid, statedb.FormatTime(w.At))
 	addTeam(tx, w, p.Name, Developers)
 	if w.Actor != write.HarnessActor {
@@ -162,7 +162,7 @@ type OrgMemberSet struct {
 // WriteType implements write.Payload.
 func (OrgMemberSet) WriteType() write.Type { return TypeOrgMemberSet }
 
-func (p OrgMemberSet) check(db statedb.DB, w write.Write) error {
+func checkOrgMemberSet(db statedb.DB, w write.Write, p OrgMemberSet) error {
 	switch p.Role {
 	case Owner, Admin, Developer:
 	default:
@@ -185,7 +185,7 @@ func (p OrgMemberSet) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-func (p OrgMemberSet) apply(tx statedb.Tx, _ write.Write) {
+func applyOrgMemberSet(tx statedb.Tx, _ write.Write, p OrgMemberSet) {
 	if RoleOf(tx.DB, p.Org, p.User) == "" {
 		addMember(tx, p.Org, p.User, p.Role)
 		return
@@ -203,7 +203,7 @@ type OrgMemberRemoved struct {
 // WriteType implements write.Payload.
 func (OrgMemberRemoved) WriteType() write.Type { return TypeOrgMemberRemoved }
 
-func (p OrgMemberRemoved) check(db statedb.DB, w write.Write) error {
+func checkOrgMemberRemoved(db statedb.DB, w write.Write, p OrgMemberRemoved) error {
 	if err := requireOrg(db, p.Org); err != nil {
 		return err
 	}
@@ -216,7 +216,7 @@ func (p OrgMemberRemoved) check(db statedb.DB, w write.Write) error {
 	return checkOwned(db, p.Org, p.User)
 }
 
-func (p OrgMemberRemoved) apply(tx statedb.Tx, _ write.Write) {
+func applyOrgMemberRemoved(tx statedb.Tx, _ write.Write, p OrgMemberRemoved) {
 	tx.ExecAll(`DELETE FROM team_members WHERE user_id = (SELECT id FROM users WHERE name = ?)
 		AND team_id IN (SELECT t.id FROM teams t JOIN orgs o ON o.id = t.org_id WHERE o.name = ?)`, p.User, p.Org)
 	tx.Exec(`DELETE FROM org_members WHERE org_id = (SELECT id FROM orgs WHERE name = ?) AND user_id = (SELECT id FROM users WHERE name = ?)`, p.Org, p.User)
@@ -238,7 +238,7 @@ type TeamCreated struct {
 // WriteType implements write.Payload.
 func (TeamCreated) WriteType() write.Type { return TypeTeamCreated }
 
-func (p TeamCreated) check(db statedb.DB, w write.Write) error {
+func checkTeamCreated(db statedb.DB, w write.Write, p TeamCreated) error {
 	if !teamPattern.MatchString(p.Team) {
 		return fmt.Errorf("%w: the team %q isn't lowercase letters and digits", write.ErrInvalid, p.Team)
 	}
@@ -254,7 +254,7 @@ func (p TeamCreated) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-func (p TeamCreated) apply(tx statedb.Tx, w write.Write) {
+func applyTeamCreated(tx statedb.Tx, w write.Write, p TeamCreated) {
 	addTeam(tx, w, p.Org, p.Team)
 }
 
@@ -267,7 +267,7 @@ type TeamDeleted struct {
 // WriteType implements write.Payload.
 func (TeamDeleted) WriteType() write.Type { return TypeTeamDeleted }
 
-func (p TeamDeleted) check(db statedb.DB, w write.Write) error {
+func checkTeamDeleted(db statedb.DB, w write.Write, p TeamDeleted) error {
 	if err := requireTeam(db, p.Org, p.Team); err != nil {
 		return err
 	}
@@ -280,7 +280,7 @@ func (p TeamDeleted) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-func (p TeamDeleted) apply(tx statedb.Tx, _ write.Write) {
+func applyTeamDeleted(tx statedb.Tx, _ write.Write, p TeamDeleted) {
 	tx.Exec(`DELETE FROM teams WHERE id = (`+theTeam+`)`, p.Org, p.Team)
 }
 
@@ -294,7 +294,7 @@ type TeamMemberAdded struct {
 // WriteType implements write.Payload.
 func (TeamMemberAdded) WriteType() write.Type { return TypeTeamMemberAdded }
 
-func (p TeamMemberAdded) check(db statedb.DB, w write.Write) error {
+func checkTeamMemberAdded(db statedb.DB, w write.Write, p TeamMemberAdded) error {
 	if err := requireTeam(db, p.Org, p.Team); err != nil {
 		return err
 	}
@@ -310,7 +310,7 @@ func (p TeamMemberAdded) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-func (p TeamMemberAdded) apply(tx statedb.Tx, _ write.Write) {
+func applyTeamMemberAdded(tx statedb.Tx, _ write.Write, p TeamMemberAdded) {
 	addTeamMember(tx, p.Org, p.Team, p.User)
 }
 
@@ -324,7 +324,7 @@ type TeamMemberRemoved struct {
 // WriteType implements write.Payload.
 func (TeamMemberRemoved) WriteType() write.Type { return TypeTeamMemberRemoved }
 
-func (p TeamMemberRemoved) check(db statedb.DB, w write.Write) error {
+func checkTeamMemberRemoved(db statedb.DB, w write.Write, p TeamMemberRemoved) error {
 	if err := requireTeam(db, p.Org, p.Team); err != nil {
 		return err
 	}
@@ -337,7 +337,7 @@ func (p TeamMemberRemoved) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-func (p TeamMemberRemoved) apply(tx statedb.Tx, _ write.Write) {
+func applyTeamMemberRemoved(tx statedb.Tx, _ write.Write, p TeamMemberRemoved) {
 	tx.Exec(`DELETE FROM team_members WHERE team_id = (`+theTeam+`) AND user_id = (SELECT id FROM users WHERE name = ?)`, p.Org, p.Team, p.User)
 }
 
@@ -353,7 +353,7 @@ type TeamAccessSet struct {
 // WriteType implements write.Payload.
 func (TeamAccessSet) WriteType() write.Type { return TypeTeamAccessSet }
 
-func (p TeamAccessSet) check(db statedb.DB, w write.Write) error {
+func checkTeamAccessSet(db statedb.DB, w write.Write, p TeamAccessSet) error {
 	if p.Permission != ReadOnly && p.Permission != ReadWrite {
 		return fmt.Errorf("%w: the permission %q is neither read-only nor read-write", write.ErrInvalid, p.Permission)
 	}
@@ -376,7 +376,7 @@ func (p TeamAccessSet) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-func (p TeamAccessSet) apply(tx statedb.Tx, _ write.Write) {
+func applyTeamAccessSet(tx statedb.Tx, _ write.Write, p TeamAccessSet) {
 	SetAccess(tx, p.Org, p.Team, p.Package, p.Permission)
 }
 
@@ -396,7 +396,7 @@ type TeamAccessRemoved struct {
 // WriteType implements write.Payload.
 func (TeamAccessRemoved) WriteType() write.Type { return TypeTeamAccessRemoved }
 
-func (p TeamAccessRemoved) check(db statedb.DB, w write.Write) error {
+func checkTeamAccessRemoved(db statedb.DB, w write.Write, p TeamAccessRemoved) error {
 	if err := requireTeam(db, p.Org, p.Team); err != nil {
 		return err
 	}
@@ -409,6 +409,6 @@ func (p TeamAccessRemoved) check(db statedb.DB, w write.Write) error {
 	return nil
 }
 
-func (p TeamAccessRemoved) apply(tx statedb.Tx, _ write.Write) {
+func applyTeamAccessRemoved(tx statedb.Tx, _ write.Write, p TeamAccessRemoved) {
 	tx.Exec(`DELETE FROM team_access WHERE team_id = (`+theTeam+`) AND package = ?`, p.Org, p.Team, p.Package)
 }

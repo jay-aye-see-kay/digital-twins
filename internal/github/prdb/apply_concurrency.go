@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -55,113 +54,84 @@ func scanConcurrency(column sql.NullString) (*prdomain.Concurrency, error) {
 }
 
 // comeInto has a workflow run, or a job of it if that isn't 0, come into a group.
-func comeInto(ctx context.Context, tx statedb.Tx, w write.Write, m prdomain.GroupMember, how prdomain.Concurrency) error {
-	repo, err := one[int64](ctx, tx, `SELECT repo_id FROM check_suites WHERE id = ?`, m.Suite)
-	if err != nil {
-		return err
-	}
+func comeInto(tx statedb.Tx, w write.Write, m prdomain.GroupMember, how prdomain.Concurrency) {
+	repo := statedb.One[int64](tx.DB, `SELECT repo_id FROM check_suites WHERE id = ?`, m.Suite)
 	group := key(how.Group)
-	members, err := queryAll(ctx, tx, func(rows *sql.Rows) (prdomain.GroupMember, error) {
+	members := statedb.All(tx.DB, func(rows *sql.Rows) (prdomain.GroupMember, error) {
 		var m prdomain.GroupMember
-		return m, scanErr(rows.Scan(&m.Suite, &m.Job))
+		return m, rows.Scan(&m.Suite, &m.Job)
 	}, `SELECT suite_id, COALESCE(run_id, 0) FROM concurrency_members WHERE repo_id = ? AND group_key = ? ORDER BY seq`, repo, group)
-	if err != nil {
-		return err
-	}
 	a := prdomain.Arrive(members, m, how)
 	if a.Stop {
-		if err := evict(ctx, tx, a.Members[0]); err != nil {
-			return err
-		}
+		evict(tx, a.Members[0])
 	}
 	came := true
 	for _, gone := range a.Gone {
-		if err := evict(ctx, tx, gone); err != nil {
-			return err
-		}
+		evict(tx, gone)
 		if gone == m {
 			came = false
 			continue
 		}
-		if err := execOne(ctx, tx, `DELETE FROM concurrency_members WHERE suite_id = ? AND run_id IS ?`, gone.Suite, nullID(gone.Job)); err != nil {
-			return err
-		}
+		tx.Exec(`DELETE FROM concurrency_members WHERE suite_id = ? AND run_id IS ?`, gone.Suite, nullID(gone.Job))
 	}
 	if came {
-		if err := execOne(ctx, tx, `INSERT INTO concurrency_members (seq, repo_id, group_key, name, suite_id, run_id) VALUES (?, ?, ?, ?, ?, ?)`,
-			w.Seq, repo, group, how.Group, m.Suite, nullID(m.Job)); err != nil {
-			return err
-		}
+		tx.Exec(`INSERT INTO concurrency_members (seq, repo_id, group_key, name, suite_id, run_id) VALUES (?, ?, ?, ?, ?, ?)`,
+			w.Seq, repo, group, how.Group, m.Suite, nullID(m.Job))
 	}
 	if m.Job == 0 && a.Members[0] != m {
-		if err := execOne(ctx, tx, `UPDATE workflow_attempts SET waits = 1 WHERE suite_id = ?1 AND attempt = (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?1)`, m.Suite); err != nil {
-			return err
-		}
+		tx.Exec(`UPDATE workflow_attempts SET waits = 1 WHERE suite_id = ?1 AND attempt = (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?1)`, m.Suite)
 	}
-	return takeTurns(ctx, tx, w, repo)
+	takeTurns(tx, w, repo)
 }
 
 // evict has the twin end a run, or a job of one, for what came into its group.
-func evict(ctx context.Context, tx statedb.Tx, m prdomain.GroupMember) error {
+func evict(tx statedb.Tx, m prdomain.GroupMember) {
 	if m.Job != 0 {
-		return execOne(ctx, tx, `UPDATE check_runs SET evicted = 1 WHERE id = ?`, m.Job)
+		tx.Exec(`UPDATE check_runs SET evicted = 1 WHERE id = ?`, m.Job)
+		return
 	}
-	return execOne(ctx, tx, `UPDATE workflow_attempts SET evicted = 1 WHERE suite_id = ?1 AND attempt = (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?1)`, m.Suite)
+	tx.Exec(`UPDATE workflow_attempts SET evicted = 1 WHERE suite_id = ?1 AND attempt = (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?1)`, m.Suite)
 }
 
 // jobInGroup has a job come into its group, if the write names one, and leave it, if it is over.
-func jobInGroup(ctx context.Context, tx statedb.Tx, w write.Write, suite, job int64, group string) error {
+func jobInGroup(tx statedb.Tx, w write.Write, suite, job int64, group string) {
 	if group != "" {
-		column, err := one[sql.NullString](ctx, tx, `SELECT p.concurrency FROM check_runs c JOIN workflow_plan_jobs p ON p.suite_id = c.suite_id AND p.pos = c.job WHERE c.id = ?`, job)
-		if err != nil {
-			return err
-		}
-		how, err := scanConcurrency(column)
-		if err != nil {
-			return err
-		}
-		if err := comeInto(ctx, tx, w, prdomain.GroupMember{Suite: suite, Job: job}, *how); err != nil {
-			return err
-		}
+		column := statedb.One[sql.NullString](tx.DB, `SELECT p.concurrency FROM check_runs c JOIN workflow_plan_jobs p ON p.suite_id = c.suite_id AND p.pos = c.job WHERE c.id = ?`, job)
+		how := statedb.Must(scanConcurrency(column))
+		comeInto(tx, w, prdomain.GroupMember{Suite: suite, Job: job}, *how)
 	}
 	if tx.ExecAll(`DELETE FROM concurrency_members WHERE run_id = ? AND (SELECT status FROM check_runs WHERE id = run_id) = 'completed'`, job) == 0 {
-		return nil
+		return
 	}
-	return turnsOf(ctx, tx, w, suite)
+	turnsOf(tx, w, suite)
 }
 
 // leaveGroup has a workflow run that is over leave its group.
-func leaveGroup(tx statedb.Tx, w write.Write, suite int64) error {
+func leaveGroup(tx statedb.Tx, w write.Write, suite int64) {
 	if tx.ExecAll(`DELETE FROM concurrency_members WHERE suite_id = ? AND run_id IS NULL`, suite) == 0 {
-		return nil
+		return
 	}
-	return turnsOf(tx.Context(), tx, w, suite)
+	turnsOf(tx, w, suite)
 }
 
-func turnsOf(ctx context.Context, tx statedb.Tx, w write.Write, suite int64) error {
+func turnsOf(tx statedb.Tx, w write.Write, suite int64) {
 	var repo int64
 	tx.Get(`SELECT repo_id FROM check_suites WHERE id = ?`, []any{suite}, &repo)
-	return takeTurns(ctx, tx, w, repo)
+	takeTurns(tx, w, repo)
 }
 
 // takeTurns gives each group of a repository that nothing holds to the first that waits.
-func takeTurns(ctx context.Context, tx statedb.Tx, w write.Write, repo int64) error {
-	turns, err := queryAll(ctx, tx, func(rows *sql.Rows) (prdomain.GroupMember, error) {
+func takeTurns(tx statedb.Tx, w write.Write, repo int64) {
+	turns := statedb.All(tx.DB, func(rows *sql.Rows) (prdomain.GroupMember, error) {
 		var m prdomain.GroupMember
-		return m, scanErr(rows.Scan(&m.Suite, &m.Job))
+		return m, rows.Scan(&m.Suite, &m.Job)
 	}, `UPDATE concurrency_members AS m SET acquired_at = ? WHERE m.repo_id = ? AND m.acquired_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM concurrency_members f WHERE f.repo_id = m.repo_id AND f.group_key = m.group_key AND f.seq < m.seq)
 		RETURNING suite_id, COALESCE(run_id, 0)`, ts(w), repo)
-	if err != nil {
-		return err
-	}
 	for _, m := range turns {
 		if m.Job != 0 {
 			continue // which a write of its own queues
 		}
-		if err := exec(ctx, tx, `UPDATE workflow_attempts SET waits = 0 WHERE suite_id = ?1 AND attempt = (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?1)`, m.Suite); err != nil {
-			return err
-		}
+		tx.ExecAll(`UPDATE workflow_attempts SET waits = 0 WHERE suite_id = ?1 AND attempt = (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?1)`, m.Suite)
 	}
-	return nil
 }

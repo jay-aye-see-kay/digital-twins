@@ -36,9 +36,8 @@ func load(ctx context.Context, q statedb.Querier) ([]string, error) {
 // keeper is users, and loads in every write, before the system that fails.
 func keeper() statedb.Module {
 	m := users("a")
-	m.Systems = append([]statedb.System{{Name: "keep", Run: func(tx statedb.Tx, _ write.Write) error {
-		_, err := load(tx.Context(), tx)
-		return err
+	m.Systems = append([]statedb.System{{Name: "keep", Run: func(tx statedb.Tx, _ write.Write) {
+		statedb.Must(load(tx.Context(), tx))
 	}}}, m.Systems...)
 	return m
 }

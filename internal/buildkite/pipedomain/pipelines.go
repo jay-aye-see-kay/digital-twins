@@ -80,7 +80,7 @@ func (PipelineCreated) WriteType() write.Type { return TypePipelineCreated }
 
 func (p PipelineCreated) organization() string { return p.Organization }
 
-func (p PipelineCreated) check(db statedb.DB) error {
+func checkPipelineCreated(db statedb.DB, _ write.Write, p PipelineCreated) error {
 	_, refusals := p.Resolve(takenIn(db, p.Organization, ""))
 	return refusal.Because(append(refusals, checkCluster(db, p.Organization, p.Cluster)...)...)
 }
@@ -106,7 +106,7 @@ func (p PipelineCreated) Resolve(taken Taken) (slug string, refusals []refusal.R
 	return slug, append(refusals, p.refusals()...)
 }
 
-func (p PipelineCreated) apply(tx statedb.Tx, w write.Write) {
+func applyPipelineCreated(tx statedb.Tx, w write.Write, p PipelineCreated) {
 	slug, _ := p.Resolve(takenIn(tx.DB, p.Organization, ""))
 	tx.Exec(`INSERT INTO pipelines (id, uuid, organization_id, cluster_id, slug, name, name_key, repository, repository_key, configuration,
 			default_branch, allow_rebuilds, skip_queued_branch_builds, cancel_running_branch_builds, tags, provider_settings, created_at, created_by)
@@ -195,7 +195,7 @@ func (PipelineUpdated) WriteType() write.Type { return TypePipelineUpdated }
 
 func (p PipelineUpdated) organization() string { return p.Organization }
 
-func (p PipelineUpdated) check(db statedb.DB) error {
+func checkPipelineUpdated(db statedb.DB, _ write.Write, p PipelineUpdated) error {
 	id, err := PipelineID(db, p.Organization, p.Pipeline)
 	if err != nil {
 		return err
@@ -235,7 +235,7 @@ func (p PipelineUpdated) Resolve(name string, archived bool, taken Taken) (slug 
 	return slug, append(refusals, p.refusals()...)
 }
 
-func (p PipelineUpdated) apply(tx statedb.Tx, _ write.Write) {
+func applyPipelineUpdated(tx statedb.Tx, _ write.Write, p PipelineUpdated) {
 	var (
 		id       int64
 		name     string
@@ -271,7 +271,7 @@ func (PipelineArchived) WriteType() write.Type { return TypePipelineArchived }
 
 func (p PipelineArchived) organization() string { return p.Organization }
 
-func (p PipelineArchived) check(db statedb.DB) error {
+func checkPipelineArchived(db statedb.DB, _ write.Write, p PipelineArchived) error {
 	archived, err := isArchived(db, p.Organization, p.Pipeline)
 	if err == nil && archived {
 		return refusal.Because(refusal.Reason{Kind: AlreadyArchived, Words: fmt.Sprintf("pipeline %q is already archived", p.Pipeline)})
@@ -284,7 +284,7 @@ func isArchived(db statedb.DB, organization, slug string) (archived bool, err er
 	return db.Has(`SELECT 1 FROM pipelines WHERE id = ? AND archived_at IS NOT NULL`, id), err
 }
 
-func (p PipelineArchived) apply(tx statedb.Tx, w write.Write) {
+func applyPipelineArchived(tx statedb.Tx, w write.Write, p PipelineArchived) {
 	tx.Exec(`UPDATE pipelines SET archived_at = ?`+thePipeline, statedb.FormatTime(w.At), p.Organization, p.Pipeline)
 }
 
@@ -299,7 +299,7 @@ func (PipelineUnarchived) WriteType() write.Type { return TypePipelineUnarchived
 
 func (p PipelineUnarchived) organization() string { return p.Organization }
 
-func (p PipelineUnarchived) check(db statedb.DB) error {
+func checkPipelineUnarchived(db statedb.DB, _ write.Write, p PipelineUnarchived) error {
 	archived, err := isArchived(db, p.Organization, p.Pipeline)
 	if err == nil && !archived {
 		return refusal.Because(refusal.Reason{Kind: NotArchived, Words: fmt.Sprintf("pipeline %q is not archived", p.Pipeline)})
@@ -307,7 +307,7 @@ func (p PipelineUnarchived) check(db statedb.DB) error {
 	return err
 }
 
-func (p PipelineUnarchived) apply(tx statedb.Tx, _ write.Write) {
+func applyPipelineUnarchived(tx statedb.Tx, _ write.Write, p PipelineUnarchived) {
 	tx.Exec(`UPDATE pipelines SET archived_at = NULL`+thePipeline, p.Organization, p.Pipeline)
 }
 
@@ -323,11 +323,11 @@ func (PipelineDeleted) WriteType() write.Type { return TypePipelineDeleted }
 
 func (p PipelineDeleted) organization() string { return p.Organization }
 
-func (p PipelineDeleted) check(db statedb.DB) error {
+func checkPipelineDeleted(db statedb.DB, _ write.Write, p PipelineDeleted) error {
 	_, err := PipelineID(db, p.Organization, p.Pipeline)
 	return err
 }
 
-func (p PipelineDeleted) apply(tx statedb.Tx, _ write.Write) {
+func applyPipelineDeleted(tx statedb.Tx, _ write.Write, p PipelineDeleted) {
 	tx.Exec(`DELETE FROM pipelines`+thePipeline, p.Organization, p.Pipeline)
 }

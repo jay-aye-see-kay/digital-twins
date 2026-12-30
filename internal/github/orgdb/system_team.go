@@ -1,7 +1,6 @@
 package orgdb
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"strconv"
@@ -30,26 +29,22 @@ const teamGrants = `WITH RECURSIVE ` + TeamAncestry + `
 	JOIN team_repos tr ON tr.team_id = a.ancestor_id`
 
 // loadTeamGrants reads the best team grant of every (repository, user).
-func loadTeamGrants(ctx context.Context, tx statedb.Tx, g *grants) error {
+func loadTeamGrants(tx statedb.Tx, g *grants) {
 	type row struct {
 		repo, user int64
 		perm       string
 	}
-	rows, err := queryAll(ctx, tx, func(r *sql.Rows) (row, error) {
+	rows := statedb.All(tx.DB, func(r *sql.Rows) (row, error) {
 		var x row
 		var team int64
-		return x, scanErr(r.Scan(&x.repo, &x.user, &x.perm, &team))
+		return x, r.Scan(&x.repo, &x.user, &x.perm, &team)
 	}, teamGrants)
-	if err != nil {
-		return err
-	}
 	for _, r := range rows {
 		k, p := pair{r.repo, r.user}, orgdomain.Permission(r.perm)
 		if p.Rank() > g.team[k].Rank() {
 			g.team[k] = p
 		}
 	}
-	return nil
 }
 
 // teamGrant is the user's best team grant on the repository, or None.

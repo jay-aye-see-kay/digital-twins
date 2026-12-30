@@ -34,7 +34,7 @@ func checkCheckSuiteCreated(db statedb.DB, w write.Write, p prdomain.CheckSuiteC
 // suiteStatus is the status, as read at now, of a suite that is no workflow run's: from the latest
 // run of each name.
 func suiteStatus(ctx context.Context, q statedb.Querier, suite int64, rerequested bool, now string) (prdomain.CheckStatus, error) {
-	latest, err := queryAll(ctx, q, func(rows *sql.Rows) (run prdomain.SuiteRun, err error) { return run, scanErr(rows.Scan(&run.Status)) },
+	latest, err := queryAll(ctx, q, func(rows *sql.Rows) (run prdomain.SuiteRun, err error) { return run, rows.Scan(&run.Status) },
 		`SELECT `+statusAt+` FROM check_runs c
 			WHERE c.suite_id = ? AND NOT EXISTS (SELECT 1 FROM check_runs l WHERE l.suite_id = c.suite_id AND l.name = c.name AND l.id > c.id)`, now, suite)
 	status, _ := prdomain.SuiteState(latest, rerequested)

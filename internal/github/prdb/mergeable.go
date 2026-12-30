@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"time"
@@ -57,37 +56,26 @@ const (
 // read can be.
 //
 // movedAt is the one place a move's time is taken.
-func runMergeability(ctx context.Context, tx statedb.Tx, w write.Write) error {
-	moved, err := mergeMoves(ctx, tx, w)
-	if err != nil || len(moved) == 0 {
-		return err
+func runMergeability(tx statedb.Tx, w write.Write) {
+	moved := mergeMoves(tx, w)
+	if len(moved) == 0 {
+		return
 	}
-	s, err := consistency.Load(ctx, tx)
-	if err != nil {
-		return fmt.Errorf("mergeable: %w", err)
-	}
-	lag, err := pushLag(ctx, tx, w)
-	if err != nil {
-		return err
-	}
+	s := statedb.Must(consistency.Load(tx.Context(), tx))
+	lag := pushLag(tx, w)
 	stores := map[int64]*gitmodel.Store{}
 	for _, m := range moved {
 		store := stores[m.repoID]
 		if store == nil {
-			if store, err = loadStore(ctx, tx, m.repoID); err != nil {
-				return err
-			}
+			store = statedb.Must(loadStore(tx.Context(), tx, m.repoID))
 			stores[m.repoID] = store
 		}
 		delay := s.MergeableDelay
 		if m.move != moveOpened {
 			delay = s.MergeablePushDelay
 		}
-		if err := testMerge(ctx, tx, store, m, w, lag, time.Duration(delay)*time.Second); err != nil {
-			return err
-		}
+		testMerge(tx, store, m, w, lag, time.Duration(delay)*time.Second)
 	}
-	return nil
 }
 
 // movedAt is when the pull request sees the write's move: the write's time,
@@ -102,7 +90,7 @@ type movedPull struct {
 
 // mergeMoves are the open pull requests whose test merge the write changes,
 // and why.
-func mergeMoves(ctx context.Context, tx statedb.Tx, w write.Write) ([]movedPull, error) {
+func mergeMoves(tx statedb.Tx, w write.Write) []movedPull {
 	var (
 		repo, branch string
 		number       int
@@ -110,57 +98,48 @@ func mergeMoves(ctx context.Context, tx statedb.Tx, w write.Write) ([]movedPull,
 	)
 	switch p := w.Payload.(type) {
 	case prdomain.PROpened:
-		return pullsWhere(ctx, tx, moveOpened, `id = ?`, w.Seq)
+		return pullsWhere(tx, moveOpened, `id = ?`, w.Seq)
 	case prdomain.HeadRefDeleted:
 		// The pull requests it retargeted, as a base change (card 133c).
-		return pullsWhere(ctx, tx, moveOpened, retargetedWhere, w.Seq)
+		return pullsWhere(tx, moveOpened, retargetedWhere, w.Seq)
 	case prdomain.PRReopened:
 		repo, number = p.Repo, p.Number
 	case prdomain.PREdited:
 		if p.Base == nil {
-			return nil, nil
+			return nil
 		}
 		repo, number = p.Repo, p.Number
 	case prdomain.BranchMove:
 		var ok bool
 		if repo, branch, ok = prdomain.MovedBranchOf(p); !ok {
-			return nil, nil
+			return nil
 		}
 	case prdomain.MergeGroupMerged:
 		repo, branch = p.Repo, p.Branch
 	case prdomain.PRMerged:
-		base, err := one[string](ctx, tx, `SELECT base_branch FROM pulls WHERE number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, p.Number, key(p.Repo))
-		if err != nil {
-			return nil, err
-		}
+		base := statedb.One[string](tx.DB, `SELECT base_branch FROM pulls WHERE number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, p.Number, key(p.Repo))
 		repo, branch = p.Repo, base
 	default:
-		return nil, nil
+		return nil
 	}
 	if branch == "" {
-		return pullsWhere(ctx, tx, move, pullIsOpen+` AND number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, number, key(repo))
+		return pullsWhere(tx, move, pullIsOpen+` AND number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, number, key(repo))
 	}
-	heads, err := pullsWhere(ctx, tx, moveHead, headPullsWhere, branch, key(repo))
-	if err != nil {
-		return nil, err
-	}
-	bases, err := pullsWhere(ctx, tx, moveBase, pullIsOpen+` AND base_branch = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, branch, key(repo))
-	if err != nil {
-		return nil, err
-	}
-	return append(heads, bases...), nil
+	heads := pullsWhere(tx, moveHead, headPullsWhere, branch, key(repo))
+	bases := pullsWhere(tx, moveBase, pullIsOpen+` AND base_branch = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, branch, key(repo))
+	return append(heads, bases...)
 }
 
-func pullsWhere(ctx context.Context, tx statedb.Tx, move mergeMove, where string, args ...any) ([]movedPull, error) {
-	return queryAll(ctx, tx, func(r *sql.Rows) (movedPull, error) {
+func pullsWhere(tx statedb.Tx, move mergeMove, where string, args ...any) []movedPull {
+	return statedb.All(tx.DB, func(r *sql.Rows) (movedPull, error) {
 		x := movedPull{move: move}
-		return x, scanErr(r.Scan(&x.id, &x.repoID))
+		return x, r.Scan(&x.id, &x.repoID)
 	}, `SELECT id, repo_id FROM pulls WHERE `+where+` ORDER BY id`, args...)
 }
 
 // testMerge makes one pull request's test merge again at the time the write's
 // move reaches it.
-func testMerge(ctx context.Context, tx statedb.Tx, store *gitmodel.Store, m movedPull, w write.Write, lag, delay time.Duration) error {
+func testMerge(tx statedb.Tx, store *gitmodel.Store, m movedPull, w write.Write, lag, delay time.Duration) {
 	at := movedAt(w, lag)
 	var (
 		base, head, login        string
@@ -168,24 +147,18 @@ func testMerge(ctx context.Context, tx statedb.Tx, store *gitmodel.Store, m move
 		authorID                 int64
 		testSHA, shown, hiddenTo sql.NullString
 	)
-	if err := tx.QueryRowContext(ctx, `SELECT p.base_branch, p.head_branch, p.frozen_merge_base_sha, i.author_id, a.login,
+	tx.Row(`SELECT p.base_branch, p.head_branch, p.frozen_merge_base_sha, i.author_id, a.login,
 			p.test_merge_sha, p.shown_merge_sha, p.mergeable_hidden_until
-		FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = i.author_id WHERE p.id = ?`, m.id).Scan(
-		&base, &head, &frozenMB, &authorID, &login, &testSHA, &shown, &hiddenTo); err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
-	frozenHead, err := crossHead(ctx, tx, m.id)
-	if err != nil {
-		return err
-	}
+		FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = i.author_id WHERE p.id = ?`, []any{m.id}, &base, &head, &frozenMB, &authorID, &login, &testSHA, &shown, &hiddenTo)
+	frozenHead := crossHead(tx, m.id)
 	tip, ok := store.Tip(base)
 	headSHA, _, okHead := store.PullRange(base, head, frozenHead, frozenMB.String)
 	if !ok || !okHead {
-		return fmt.Errorf("%w: pull request %d has no head or base commit", statedb.ErrFault, m.id)
+		panic(fmt.Sprintf("pull request %d has no head or base commit", m.id))
 	}
 	c, conflicts, err := store.TestMergeCommit(tip.SHA, headSHA, prdomain.ActorIdentity(login, authorID), prdomain.GitHubIdentity(), at)
 	if err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrFault, err)
+		panic(fmt.Sprintf("%v", err))
 	}
 	now := statedb.FormatTime(at)
 	visible := !hiddenTo.Valid || hiddenTo.String <= now
@@ -204,25 +177,18 @@ func testMerge(ctx context.Context, tx statedb.Tx, store *gitmodel.Store, m move
 		sha = c.SHA
 		if m.move == moveBase {
 			// The new SHA is shown before the push reaches it, too.
-			if err := exec(ctx, tx, `UPDATE pulls SET before_merge_sha = ? WHERE id = ? AND before_visible_at > ?`, c.SHA, m.id, ts(w)); err != nil {
-				return err
-			}
+			tx.ExecAll(`UPDATE pulls SET before_merge_sha = ? WHERE id = ? AND before_visible_at > ?`, c.SHA, m.id, ts(w))
 		}
-		if err := exec(ctx, tx, `INSERT OR IGNORE INTO test_merges (repo_id, sha, tree_sha, message, author_name, author_email, authored_at,
+		tx.ExecAll(`INSERT OR IGNORE INTO test_merges (repo_id, sha, tree_sha, message, author_name, author_email, authored_at,
 				committer_name, committer_email, committed_at, base_sha, head_sha) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			m.repoID, c.SHA, c.Tree, c.Message, c.Author.Name, c.Author.Email, c.Author.When.Format(gitTime),
-			c.Committer.Name, c.Committer.Email, c.Committer.When.Format(gitTime), tip.SHA, headSHA); err != nil {
-			return err
-		}
+			c.Committer.Name, c.Committer.Email, c.Committer.When.Format(gitTime), tip.SHA, headSHA)
 	}
-	rebaseable, err := testRebase(ctx, tx, store, m, w, tip.SHA, headSHA)
-	if err != nil {
-		return err
-	}
+	rebaseable := testRebase(tx, store, m, w, tip.SHA, headSHA)
 	// Whether the head has the base's tip, for a strict checks rule
 	// (card 145, gate.go).
 	inHead := store.IsAncestor(tip.SHA, headSHA)
-	return exec(ctx, tx, `UPDATE pulls SET conflicting = ?, rebaseable = ?, test_merge_sha = ?, shown_merge_sha = ?, mergeable_hidden_until = ?, base_in_head = ? WHERE id = ?`,
+	tx.ExecAll(`UPDATE pulls SET conflicting = ?, rebaseable = ?, test_merge_sha = ?, shown_merge_sha = ?, mergeable_hidden_until = ?, base_in_head = ? WHERE id = ?`,
 		b2i(len(conflicts) > 0), b2i(rebaseable), sha, shown, until, b2i(inHead), m.id)
 }
 
@@ -235,15 +201,12 @@ func testMerge(ctx context.Context, tx statedb.Tx, store *gitmodel.Store, m move
 // false beside mergeable true after a push to the base that touched another
 // file; why isn't known), the new value read before the push reaches the
 // pull request, as the new test merge is.
-func testRebase(ctx context.Context, tx statedb.Tx, store *gitmodel.Store, m movedPull, w write.Write, base, head string) (bool, error) {
+func testRebase(tx statedb.Tx, store *gitmodel.Store, m movedPull, w write.Write, base, head string) bool {
 	if m.move == moveBase {
-		return false, exec(ctx, tx, `UPDATE pulls SET before_rebaseable = 0 WHERE id = ? AND before_visible_at > ? AND before_rebaseable IS NOT NULL`, m.id, ts(w))
+		tx.ExecAll(`UPDATE pulls SET before_rebaseable = 0 WHERE id = ? AND before_visible_at > ? AND before_rebaseable IS NOT NULL`, m.id, ts(w))
+		return false
 	}
-	ok, err := store.TestRebase(base, head)
-	if err != nil {
-		return false, fmt.Errorf("%w: %w", statedb.ErrFault, err)
-	}
-	return ok, nil
+	return statedb.Must(store.TestRebase(base, head))
 }
 
 // headPullsWhere is the open pull requests whose head is a branch (its first
@@ -253,7 +216,7 @@ const headPullsWhere = pullIsOpen + ` AND head_branch = ? AND head_repo_id = (SE
 
 // testMergeFeature is the test merges the mergeable system makes.
 func testMergeFeature() feature {
-	return feature{Name: "test merges", Tables: testMergeTables()}
+	return feature{tables: testMergeTables()}
 }
 
 func testMergeTables() []string {

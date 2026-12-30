@@ -28,7 +28,7 @@ type TeamState struct {
 func (r *Reader) TeamStates(ctx context.Context, org string) ([]TeamState, error) {
 	return stateRows(ctx, r, "teams", func(rows *sql.Rows) (TeamState, error) {
 		var t TeamState
-		return t, scanErr(rows.Scan(&t.ID, &t.Slug, &t.Name, &t.Description, &t.Privacy, &t.Notifications, &t.Default, &t.Parent))
+		return t, rows.Scan(&t.ID, &t.Slug, &t.Name, &t.Description, &t.Privacy, &t.Notifications, &t.Default, &t.Parent)
 	}, `SELECT t.id, t.slug, t.name, t.description, t.privacy, t.notification_setting, t.default_permission, COALESCE(t.parent_id, 0)
 		FROM teams t WHERE t.org_id = `+orgByLogin+` ORDER BY t.id`, key(org))
 }
@@ -41,7 +41,7 @@ type TeamSeat struct{ Team, User int64 }
 func (r *Reader) TeamSeats(ctx context.Context, org string) ([]TeamSeat, error) {
 	return stateRows(ctx, r, "team members", func(rows *sql.Rows) (TeamSeat, error) {
 		var s TeamSeat
-		return s, scanErr(rows.Scan(&s.Team, &s.User))
+		return s, rows.Scan(&s.Team, &s.User)
 	}, `SELECT m.team_id, m.user_id FROM team_members m JOIN teams t ON t.id = m.team_id
 		WHERE t.org_id = `+orgByLogin+` ORDER BY m.team_id, m.user_id`, key(org))
 }
@@ -54,7 +54,7 @@ type GrantState struct {
 
 func scanGrant(rows *sql.Rows) (GrantState, error) {
 	var g GrantState
-	return g, scanErr(rows.Scan(&g.Repo, &g.Permission))
+	return g, rows.Scan(&g.Repo, &g.Permission)
 }
 
 // TeamGrants are the team's own grants, by repository.

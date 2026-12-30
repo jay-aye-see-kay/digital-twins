@@ -7,10 +7,6 @@ import (
 // TypeWorkflowRunsSet is the harness's word on whether the twin starts workflow runs.
 const TypeWorkflowRunsSet write.Type = "workflow_runs_set"
 
-func workflowRunsPayloads() []write.Payload {
-	return []write.Payload{WorkflowRunsSet{}}
-}
-
 // WorkflowRunsSet is the harness's switch of the runs that the twin starts by itself from a
 // repository's workflow files (docs/actions.md#the-switch): for one repository, or without
 // Repo for the whole twin. A repository's own holds, whichever was said last. It is on until

@@ -55,10 +55,7 @@ func (p pushed) known() map[string]workflowplan.Value {
 			field("forced", workflowplan.Bool(p.before != "" && !p.store.IsAncestor(p.before, p.after))))
 	}
 	if isBranch {
-		layers, err := layersIn(p.db, p.repo, branch)
-		if err != nil {
-			panic(err) // as DB's own do
-		}
+		layers := statedb.Must(layersIn(p.db, p.repo, branch))
 		known[ctxRefType], known["ref_protected"] = text(refBranch), workflowplan.Bool(len(layers) > 0)
 		if p.before != "" && len(p.brought()) <= maxCommitsKnown {
 			between := p.store.Between(p.before, p.after)
@@ -143,10 +140,7 @@ func payloadUnknown(event string) []string {
 func refKnown(db statedb.DB, a orgdb.RepoAccess, sha, name, kind string) map[string]workflowplan.Value {
 	known := map[string]workflowplan.Value{ctxSHA: workflowplan.Text(sha), ctxRefType: workflowplan.Text(kind)}
 	if kind == refBranch {
-		layers, err := layersIn(db, a, name)
-		if err != nil {
-			panic(err) // as DB's own do
-		}
+		layers := statedb.Must(layersIn(db, a, name))
 		known["ref_protected"] = workflowplan.Bool(len(layers) > 0)
 	}
 	return known

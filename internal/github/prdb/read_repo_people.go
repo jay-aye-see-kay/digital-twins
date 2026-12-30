@@ -41,7 +41,7 @@ func (r *Reader) Participants(ctx context.Context, v Viewer, fullName string) ([
 	pullsOnly := g != nil && g.Permissions["issues"] == ""
 	return queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
 		var id int64
-		return id, scanErr(rows.Scan(&id))
+		return id, rows.Scan(&id)
 	}, `SELECT author_id FROM issues WHERE repo_id = ?1 AND (NOT ?2 OR pull_id IS NOT NULL)
 		UNION SELECT c.author_id FROM issue_comments c JOIN issues i ON i.id = c.issue_id WHERE i.repo_id = ?1 AND (NOT ?2 OR i.pull_id IS NOT NULL)
 		UNION SELECT w.author_id FROM reviews w JOIN pulls p ON p.id = w.pull_id WHERE p.repo_id = ?1 AND w.state <> 'pending'
@@ -65,7 +65,7 @@ func (r *Reader) LastMergeMethod(ctx context.Context, v Viewer, fullName string)
 	}
 	methods, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
 		var m string
-		return m, scanErr(rows.Scan(&m))
+		return m, rows.Scan(&m)
 	}, `SELECT merge_method FROM pulls WHERE repo_id = ? AND merged_at IS NOT NULL AND merge_method IS NOT NULL
 		AND merged_by_id = (SELECT id FROM actors WHERE login_key = ?)
 		ORDER BY merged_at DESC, id DESC LIMIT 1`, repo.ID, orgdb.ViewerKey(v))
@@ -133,7 +133,7 @@ func (r *Reader) communityFiles(ctx context.Context, repo orgdb.Repo, out *Commu
 	}
 	paths, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
 		var p string
-		return p, scanErr(rows.Scan(&p))
+		return p, rows.Scan(&p)
 	}, `SELECT f.path FROM git_branches b JOIN git_files f ON f.repo_id = b.repo_id AND f.sha = b.tip_sha
 		WHERE b.repo_id = ? AND b.name = ? ORDER BY f.path`, repo.ID, repo.DefaultBranch)
 	if err != nil {

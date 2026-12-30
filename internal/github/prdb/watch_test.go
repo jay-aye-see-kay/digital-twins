@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"maps"
 	"slices"
 	"strings"
@@ -200,35 +199,27 @@ func (m seeing) systems(systems []statedb.System) []statedb.System {
 		if column == "" {
 			continue
 		}
-		systems[i].Run = func(tx statedb.Tx, w write.Write) error {
-			ctx := tx.Context()
+		systems[i].Run = func(tx statedb.Tx, w write.Write) {
 			m.seen.Met[w.Type()] = true
-			if err := m.touched(ctx, tx, w, column, readsOf(column), m.seen.Moved); err != nil {
-				return err
-			}
-			if err := exec(ctx, tx, `DELETE FROM seen_touched WHERE what = ?`, writesOf(column)); err != nil {
-				return err
-			}
-			if err := s.Run(tx, w); err != nil {
-				return err //nolint:wrapcheck // a system of the module's own
-			}
-			return m.touched(ctx, tx, w, column, writesOf(column), m.seen.Changed)
+			m.touched(tx, w, column, readsOf(column), m.seen.Moved)
+			tx.ExecAll(`DELETE FROM seen_touched WHERE what = ?`, writesOf(column))
+			s.Run(tx, w)
+			m.touched(tx, w, column, writesOf(column), m.seen.Changed)
 		}
 	}
-	return append(systems, statedb.System{Name: "seen", Run: func(tx statedb.Tx, _ write.Write) error {
-		return exec(tx.Context(), tx, `DELETE FROM seen_touched`)
+	return append(systems, statedb.System{Name: "seen", Run: func(tx statedb.Tx, _ write.Write) {
+		tx.ExecAll(`DELETE FROM seen_touched`)
 	}})
 }
 
 // touched notes the first write after which something was, by its tables.
-func (m seeing) touched(ctx context.Context, tx statedb.Tx, w write.Write, column, what string, in map[Cell]Sight) error {
+func (m seeing) touched(tx statedb.Tx, w write.Write, column, what string, in map[Cell]Sight) {
 	cell := Cell{w.Type(), column}
 	if _, seen := in[cell]; seen {
-		return nil
+		return
 	}
-	tables, err := one[string](ctx, tx, `SELECT coalesce(group_concat(name, ', '), '') FROM seen_touched WHERE what = ?`, what)
+	tables := statedb.One[string](tx.DB, `SELECT coalesce(group_concat(name, ', '), '') FROM seen_touched WHERE what = ?`, what)
 	if tables != "" {
 		in[cell] = Sight{m.world, w.Seq, tables}
 	}
-	return err
 }

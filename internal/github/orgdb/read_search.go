@@ -98,7 +98,7 @@ func (r *Reader) Flagged(ctx context.Context, login string) (bool, error) {
 	}
 	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
 		var n int
-		return n, scanErr(rows.Scan(&n))
+		return n, rows.Scan(&n)
 	}, `SELECT count(*) FROM flagged f JOIN actors a ON a.id = f.user_id WHERE a.login_key = ?`, key(login))
 	if err != nil {
 		return false, err

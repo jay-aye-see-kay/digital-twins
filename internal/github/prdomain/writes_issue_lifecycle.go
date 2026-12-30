@@ -12,10 +12,6 @@ const (
 	TypeIssueTypeChanged   write.Type = "issue_type_changed"
 )
 
-func issueLifecyclePayloads() []write.Payload {
-	return []write.Payload{IssueReasonChanged{}, IssueTypeChanged{}}
-}
-
 // IssueReasonChanged is the author, or someone with triage, changing why a
 // closed plain issue is closed (captured 2026-12-03, issues-rest 063: a PATCH
 // with state closed and another state_reason on a closed issue changes the

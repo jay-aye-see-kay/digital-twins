@@ -14,17 +14,6 @@ import (
 // may do with it (docs/packages.md#who-may-do-what). How far a token was narrowed is for
 // whoever takes the request (Authorise).
 
-// check is why a write isn't taken: nobody who may act does it, or what its feature says.
-func check(w statedb.Wiring[rule], db statedb.DB, wr write.Write) error {
-	if _, err := orgdb.WriterOf(db, wr); err != nil {
-		return err
-	}
-	if err := orgdb.CheckActing(db, wr); err != nil {
-		return err
-	}
-	return w.Check(db, wr) //nolint:wrapcheck // the feature's refusal
-}
-
 // target is what a write names: an account's package, which may not be there yet.
 type target struct {
 	pkgdomain.Name

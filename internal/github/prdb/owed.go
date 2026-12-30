@@ -17,7 +17,7 @@ import (
 // them out and owes them. Whatever the rows do say is asked of them instead, as the jobs of a run are.
 
 func owedFeature() feature {
-	return feature{Name: "owed", Tables: []string{
+	return feature{tables: []string{
 		`CREATE TABLE owed (
 		id INTEGER PRIMARY KEY, -- their order
 		kind TEXT NOT NULL CHECK (kind IN ('start run', 'delete head')),
@@ -33,14 +33,13 @@ func owedFeature() feature {
 }
 
 // oweRun has the twin start a run once those that are owed before it are.
-func oweRun(tx statedb.Tx, actor string, p prdomain.WorkflowRunRequested, with prdomain.RunHand) error {
+func oweRun(tx statedb.Tx, actor string, p prdomain.WorkflowRunRequested, with prdomain.RunHand) {
 	run, err := json.Marshal(p)
 	hand, notHand := json.Marshal(with) //nolint:musttag // the twin's own, read back as it was written
 	if err = errors.Join(err, notHand); err != nil {
-		return fmt.Errorf("%w: a run to start: %w", statedb.ErrFault, err)
+		panic(fmt.Sprintf("a run to start: %v", err))
 	}
 	tx.Exec(`INSERT INTO owed (kind, actor, run, hand) VALUES ('start run', ?, ?, ?)`, actor, string(run), string(hand))
-	return nil
 }
 
 // owedRuns are the runs that the twin starts next.
@@ -72,13 +71,12 @@ func owedID(db statedb.DB, w write.Write) (id int64, ok bool) {
 // runOwed is the owed system, which comes before those that owe something: a write that was
 // owed isn't any more, nor is one before it, which was refused. After anybody else's write
 // nothing is, as what is owed comes right after its cause.
-func runOwed(tx statedb.Tx, w write.Write) error {
+func runOwed(tx statedb.Tx, w write.Write) {
 	if id, ok := owedID(tx.DB, w); ok {
 		tx.ExecAll(`DELETE FROM owed WHERE id <= ?`, id)
 	} else {
 		tx.ExecAll(`DELETE FROM owed`)
 	}
-	return nil
 }
 
 // followOwed offers what is owed.

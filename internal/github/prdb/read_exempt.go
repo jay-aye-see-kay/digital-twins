@@ -107,7 +107,7 @@ func (e *env) gated(ctx context.Context, p Pull) (gatedPull, error) {
 		if pending {
 			g.commits = "pull_commits_before"
 		}
-		return g, scanErr(err)
+		return g, err
 	}, `SELECT COALESCE(`+lagPending+`, 0), CASE WHEN `+lagPending+` THEN p.before_base_branch ELSE p.base_branch END,
 		CASE WHEN `+lagPending+` THEN p.before_base_in_head ELSE p.base_in_head END IS 0 FROM pulls p WHERE p.id = ?`, p.ID)
 	if err != nil {

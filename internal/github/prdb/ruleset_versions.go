@@ -40,32 +40,23 @@ const rulesetVersionTable = `CREATE TABLE ruleset_versions (
 	) STRICT`
 
 // writeRulesetVersion keeps a ruleset as a write leaves it.
-func writeRulesetVersion(ctx context.Context, tx statedb.Tx, w write.Write, rulesetID int64, repo string, r prdomain.Ruleset) error {
-	repoID, err := repoIDOf(ctx, tx, repo)
-	if err != nil {
-		return err
-	}
+func writeRulesetVersion(tx statedb.Tx, w write.Write, rulesetID int64, repo string, r prdomain.Ruleset) {
+	repoID := repoIDOf(tx, repo)
 	owner, _, err := orgdomain.SplitRepo(repo)
 	if err != nil {
-		return fmt.Errorf("%w: %w", statedb.ErrFault, err)
+		panic(fmt.Sprintf("%v", err))
 	}
-	by, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
+	by := actorIDOf(tx, w.Actor)
 	var may []prdomain.BypassActor
 	if p := r.Rules.PullRequest; p != nil && p.Reviews.Dismissers != nil {
 		may = listedActors(*p.Reviews.Dismissers)
 	}
 	args := []any{w.Seq, rulesetID, repoID, by, ts(w)}
 	for _, v := range []any{r.Kept(), idsNamed(tx.DB, owner, r.Bypass), idsNamed(tx.DB, owner, may)} {
-		raw, err := json.Marshal(v)
-		if err != nil {
-			return fmt.Errorf("%w: encode ruleset: %w", statedb.ErrFault, err)
-		}
+		raw := statedb.Must(json.Marshal(v))
 		args = append(args, string(raw))
 	}
-	return execOne(ctx, tx, `INSERT INTO ruleset_versions (id, ruleset_id, repo_id, actor_id, at, says, bypass_ids, dismisser_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, args...)
+	tx.Exec(`INSERT INTO ruleset_versions (id, ruleset_id, repo_id, actor_id, at, says, bypass_ids, dismisser_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, args...)
 }
 
 // idsNamed are the database IDs of whoever is named, 0 for a role or the
@@ -124,7 +115,7 @@ func scanRulesetVersion(rows *sql.Rows) (RulesetVersion, error) {
 		x                            RulesetVersion
 		at, says, bypass, dismissers string
 	)
-	if err := scanErr(rows.Scan(&x.ID, &at, &x.By.ID, &x.By.Kind, &x.By.Login, &x.Ruleset.ID, &x.Ruleset.RepoID, &says, &bypass, &dismissers)); err != nil {
+	if err := rows.Scan(&x.ID, &at, &x.By.ID, &x.By.Kind, &x.By.Login, &x.Ruleset.ID, &x.Ruleset.RepoID, &says, &bypass, &dismissers); err != nil {
 		return x, err
 	}
 	for _, cell := range []struct {

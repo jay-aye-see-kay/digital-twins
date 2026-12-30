@@ -12,47 +12,38 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-var (
-	errBoom      = errors.New("boom")
-	errSystemRan = errors.New("system failed")
-)
+// errBoom is a rule's own answer.
+var errBoom = errors.New("boom")
 
 type userCreated struct{ Login string }
 
 func (userCreated) WriteType() write.Type { return "user_created" }
 
 // users is a minimal module: it records each user_created in a table and
-// runs a system that counts them. A login of "" is refused, "boom" fails Apply, and "sys"
-// fails the system, after Apply wrote its row, and "panic" has it panic.
+// runs a system that counts them. A login of "" is refused, "boom" fails the change, and "sys"
+// the system, after the change wrote its row.
 func users(name string) statedb.Module {
-	login := func(w write.Write) string { return w.Payload.(userCreated).Login } //nolint:forcetypeassert // the tests only feed those
 	return statedb.Module{
-		Name: name, Payloads: []write.Payload{userCreated{}},
+		Name: name,
 		Schema: []string{`CREATE TABLE ` + name + `_users (id INTEGER PRIMARY KEY, login TEXT NOT NULL) STRICT`,
 			`CREATE TABLE ` + name + `_count (n INTEGER NOT NULL) STRICT`,
 			`INSERT INTO ` + name + `_count (n) VALUES (0)`},
-		Check: func(_ statedb.DB, w write.Write) error {
-			if login(w) == "" {
+		Writes: []statedb.Change{statedb.Checked(func(_ statedb.DB, _ write.Write, p userCreated) error {
+			if p.Login == "" {
 				return write.ErrInvalid
 			}
 			return nil
-		},
-		Apply: func(tx statedb.Tx, w write.Write) error {
-			if login(w) == "boom" {
-				return errBoom
+		}, func(tx statedb.Tx, w write.Write, p userCreated) {
+			if p.Login == "boom" {
+				panic(p.Login)
 			}
-			tx.Exec(`INSERT INTO `+name+`_users (id, login) VALUES (?, ?)`, w.Seq, login(w))
-			return nil
-		},
-		Systems: []statedb.System{{Name: "count", Run: func(tx statedb.Tx, w write.Write) error {
-			switch login(w) {
-			case "sys":
-				return errSystemRan
-			case "panic":
-				panic("the system panicked")
+			tx.Exec(`INSERT INTO `+name+`_users (id, login) VALUES (?, ?)`, w.Seq, p.Login)
+		})},
+		Systems: []statedb.System{{Name: "count", Run: func(tx statedb.Tx, w write.Write) {
+			if w.Payload == (userCreated{Login: "sys"}) {
+				panic("the system failed")
 			}
 			tx.Exec(`UPDATE ` + name + `_count SET n = (SELECT COUNT(*) FROM ` + name + `_users)`)
-			return nil
 		}}},
 	}
 }
@@ -134,10 +125,9 @@ func TestWhatFailsRollsBack(t *testing.T) {
 		is   error
 		says string
 	}{
-		"":      {write.ErrInvalid, "event 3 (user_created): invalid event"},
-		"boom":  {statedb.ErrFault, "event 3 (user_created): a: boom"},
-		"sys":   {statedb.ErrFault, "event 3 (user_created): a.count: system failed"},
-		"panic": {statedb.ErrFault, "the system panicked (internal/statedb/state_test.go:"},
+		"":     {write.ErrInvalid, "event 3 (user_created): invalid event"},
+		"boom": {statedb.ErrFault, "event 3 (user_created): the twin is at fault: boom (internal/statedb/state_test.go:"},
+		"sys":  {statedb.ErrFault, "event 3 (user_created): the twin is at fault: the system failed (internal/statedb/state_test.go:"},
 	} {
 		err := p.Atomically(func(tx statedb.Tx) error {
 			if err := p.Do(tx, newUser(2, "bob"), nil); err != nil {
@@ -145,7 +135,7 @@ func TestWhatFailsRollsBack(t *testing.T) {
 			}
 			return p.Do(tx, newUser(3, login), nil)
 		})
-		if !errors.Is(err, want.is) || !strings.Contains(err.Error(), want.says) || errors.Is(err, errBoom) || errors.Is(err, errSystemRan) {
+		if !errors.Is(err, want.is) || !strings.Contains(err.Error(), want.says) {
 			t.Errorf("%q: %v, want %s", login, err, want.says)
 		}
 		if after, err := p.Dump(ctx); err != nil || after != before || p.Applied() != 1 {

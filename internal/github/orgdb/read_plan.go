@@ -17,7 +17,7 @@ func (r *Reader) OrgPlanName(ctx context.Context, login string) (string, error) 
 	}
 	names, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
 		var s string
-		return s, scanErr(rows.Scan(&s))
+		return s, rows.Scan(&s)
 	}, `SELECT COALESCE(o.plan_name, '') FROM orgs o JOIN actors a ON a.id = o.actor_id WHERE a.login_key = ?`, key(login))
 	if err != nil || len(names) == 0 {
 		return "", err

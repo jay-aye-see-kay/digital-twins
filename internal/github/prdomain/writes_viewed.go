@@ -21,10 +21,6 @@ const (
 	TypePRFileUnviewed write.Type = "pr_file_unviewed"
 )
 
-func viewedPayloads() []write.Payload {
-	return []write.Payload{PRFileViewed{}, PRFileUnviewed{}}
-}
-
 // PRFileViewed is the actor marking Path, a changed file of the pull
 // request, as viewed: what it is at the pull request's head now.
 type PRFileViewed struct {

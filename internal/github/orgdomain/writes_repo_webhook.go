@@ -24,10 +24,6 @@ const (
 	TypeRepoWebhookRedeliveryRequested write.Type = "repository_webhook_redelivery_requested"
 )
 
-func repoWebhookPayloads() []write.Payload {
-	return []write.Payload{RepoWebhookCreated{}, RepoWebhookEdited{}, RepoWebhookDeleted{}, RepoWebhookPinged{}, RepoWebhookTested{}, RepoWebhookRedeliveryRequested{}}
-}
-
 // AnyWebhookEvent subscribes a repository's or an organisation's webhook to every
 // event.
 const AnyWebhookEvent = "*"

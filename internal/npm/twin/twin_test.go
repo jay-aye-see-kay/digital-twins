@@ -26,7 +26,7 @@ func newYear() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 func known() []write.Type {
 	out := map[write.Type]bool{}
 	for _, m := range twin.Modules(nil) {
-		for _, p := range m.Payloads {
+		for _, p := range m.Payloads() {
 			out[p.WriteType()] = true
 		}
 	}

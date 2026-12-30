@@ -9,7 +9,6 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
-	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Everywhere is New with systems that skip nothing (scope.go).
@@ -19,15 +18,6 @@ func Everywhere() statedb.Module {
 		m.Systems[i].Runs = nil
 	}
 	return m
-}
-
-// HandledTypes are those with a feature's handler.
-func HandledTypes() map[write.Type]bool {
-	out := map[write.Type]bool{}
-	for typ := range wiring().Writes {
-		out[typ] = true
-	}
-	return out
 }
 
 var errStores = errors.New("a kept store isn't what a load gives")

@@ -76,139 +76,88 @@ func environmentTables() []string {
 
 // applyDeploymentsReviewed records a review of the jobs that wait for environments. What
 // it does to the jobs their own writes say.
-func applyDeploymentsReviewed(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.DeploymentsReviewed) error {
-	repo, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	user, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	if err := execOne(ctx, tx, `INSERT INTO deployment_reviews (id, repo_id, run_id, state, comment, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		w.Seq, repo, p.Run, p.State, p.Comment, user, ts(w)); err != nil {
-		return err
-	}
+func applyDeploymentsReviewed(tx statedb.Tx, w write.Write, p prdomain.DeploymentsReviewed) {
+	repo := repoIDOf(tx, p.Repo)
+	user := actorIDOf(tx, w.Actor)
+	tx.Exec(`INSERT INTO deployment_reviews (id, repo_id, run_id, state, comment, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		w.Seq, repo, p.Run, p.State, p.Comment, user, ts(w))
 	for i, name := range p.Environments {
-		id, err := environmentIDOf(ctx, tx, p.Repo, name)
-		if err != nil {
-			return err
-		}
-		if err := execOne(ctx, tx, `INSERT INTO deployment_review_environments (review_id, position, environment_id) VALUES (?, ?, ?)`, w.Seq, i, id); err != nil {
-			return err
-		}
+		id := environmentIDOf(tx, p.Repo, name)
+		tx.Exec(`INSERT INTO deployment_review_environments (review_id, position, environment_id) VALUES (?, ?, ?)`, w.Seq, i, id)
 	}
 	letJobsGo(tx, p)
-	return nil
 }
 
 // environmentIDOf is the ID of a repository's environment by name, ignoring
 // case.
-func environmentIDOf(ctx context.Context, tx statedb.Tx, repo, name string) (int64, error) {
-	return one[int64](ctx, tx, `SELECT en.id FROM environments en JOIN repos r ON r.id = en.repo_id WHERE r.full_name_key = ? AND en.name_key = ?`, key(repo), key(name))
+func environmentIDOf(tx statedb.Tx, repo, name string) int64 {
+	return statedb.One[int64](tx.DB, `SELECT en.id FROM environments en JOIN repos r ON r.id = en.repo_id WHERE r.full_name_key = ? AND en.name_key = ?`, key(repo), key(name))
 }
 
 // deployedTo makes the environment a deployment names, if the repository has
 // none of the name (believed: as a workflow's job does, documented: "Running a
 // workflow that references an environment that does not exist will create an
 // environment with the referenced name").
-func deployedTo(ctx context.Context, tx statedb.Tx, w write.Write, repoID int64, name string) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO environments (id, repo_id, name, name_key, wait_timer, prevent_self_review, policy, rules_seq, created_at, updated_at)
+func deployedTo(tx statedb.Tx, w write.Write, repoID int64, name string) {
+	statedb.Must(tx.ExecContext(tx.Context(), `INSERT INTO environments (id, repo_id, name, name_key, wait_timer, prevent_self_review, policy, rules_seq, created_at, updated_at)
 		SELECT ?, ?, ?, ?, 0, 0, '', 0, ?, ? WHERE NOT EXISTS (SELECT 1 FROM environments WHERE repo_id = ? AND name_key = ?)`,
-		ids.Child(w.Seq, 1), repoID, name, key(name), ts(w), ts(w), repoID, key(name))
-	if err != nil {
-		return fmt.Errorf("%w: environment %q: %w", statedb.ErrDatabase, name, err)
-	}
-	return nil
+		ids.Child(w.Seq, 1), repoID, name, key(name), ts(w), ts(w), repoID, key(name)))
 }
 
-func applyEnvironmentConfigured(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.EnvironmentConfigured) error {
-	repo, err := repoIDOf(ctx, tx, p.Repo)
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO environments (id, repo_id, name, name_key, wait_timer, prevent_self_review, policy, rules_seq, created_at, updated_at)
+func applyEnvironmentConfigured(tx statedb.Tx, w write.Write, p prdomain.EnvironmentConfigured) {
+	repo := repoIDOf(tx, p.Repo)
+	tx.ExecAll(`INSERT INTO environments (id, repo_id, name, name_key, wait_timer, prevent_self_review, policy, rules_seq, created_at, updated_at)
 		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?1, ?8, ?8)
 		ON CONFLICT (repo_id, name_key) DO UPDATE SET wait_timer = ?5, prevent_self_review = ?6, rules_seq = ?1, updated_at = ?8,
-			policy = ?7`, w.Seq, repo, p.Name, key(p.Name), p.WaitTimer, p.PreventSelfReview, string(p.BranchPolicy), ts(w)); err != nil {
-		return fmt.Errorf("%w: environment %q: %w", statedb.ErrDatabase, p.Name, err)
-	}
-	id, err := environmentIDOf(ctx, tx, p.Repo, p.Name)
-	if err != nil {
-		return err
-	}
+			policy = ?7`, w.Seq, repo, p.Name, key(p.Name), p.WaitTimer, p.PreventSelfReview, string(p.BranchPolicy), ts(w))
+	id := environmentIDOf(tx, p.Repo, p.Name)
 	if p.BranchPolicy != prdomain.BranchPolicyCustom {
-		if err := exec(ctx, tx, `DELETE FROM environment_patterns WHERE environment_id = ?`, id); err != nil {
-			return err
-		}
+		tx.ExecAll(`DELETE FROM environment_patterns WHERE environment_id = ?`, id)
 	}
-	if err := exec(ctx, tx, `DELETE FROM environment_reviewers WHERE environment_id = ?`, id); err != nil {
-		return err
-	}
+	tx.ExecAll(`DELETE FROM environment_reviewers WHERE environment_id = ?`, id)
 	for i, r := range p.Reviewers {
 		var user, team sql.NullInt64
 		if r.User != "" {
 			user.Valid = true
-			user.Int64, err = actorIDOf(ctx, tx, r.User)
+			user.Int64 = actorIDOf(tx, r.User)
 		} else {
 			team.Valid = true
-			team.Int64, err = teamIDOf(ctx, tx, p.Repo, r.Team)
+			team.Int64 = teamIDOf(tx, p.Repo, r.Team)
 		}
-		if err != nil {
-			return err
-		}
-		if err := execOne(ctx, tx, `INSERT INTO environment_reviewers (environment_id, position, user_id, team_id) VALUES (?, ?, ?, ?)`, id, i, user, team); err != nil {
-			return err
-		}
+		tx.Exec(`INSERT INTO environment_reviewers (environment_id, position, user_id, team_id) VALUES (?, ?, ?, ?)`, id, i, user, team)
 	}
-	return nil
 }
 
-func applyEnvironmentDeleted(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.EnvironmentDeleted) error {
-	id, err := environmentIDOf(ctx, tx, p.Repo, p.Name)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `DELETE FROM environments WHERE id = ?`, id)
+func applyEnvironmentDeleted(tx statedb.Tx, _ write.Write, p prdomain.EnvironmentDeleted) {
+	id := environmentIDOf(tx, p.Repo, p.Name)
+	tx.Exec(`DELETE FROM environments WHERE id = ?`, id)
 }
 
-func applyBranchPolicyCreated(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.DeploymentBranchPolicyCreated) error {
-	id, err := environmentIDOf(ctx, tx, p.Repo, p.Environment)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `INSERT INTO environment_patterns (id, environment_id, name, target) VALUES (?, ?, ?, ?)`, w.Seq, id, p.Name, string(p.Target))
+func applyBranchPolicyCreated(tx statedb.Tx, w write.Write, p prdomain.DeploymentBranchPolicyCreated) {
+	id := environmentIDOf(tx, p.Repo, p.Environment)
+	tx.Exec(`INSERT INTO environment_patterns (id, environment_id, name, target) VALUES (?, ?, ?, ?)`, w.Seq, id, p.Name, string(p.Target))
 }
 
-func applyBranchPolicyUpdated(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.DeploymentBranchPolicyUpdated) error {
-	return execOne(ctx, tx, `UPDATE environment_patterns SET name = ? WHERE id = ?`, p.Name, p.Policy)
+func applyBranchPolicyUpdated(tx statedb.Tx, _ write.Write, p prdomain.DeploymentBranchPolicyUpdated) {
+	tx.Exec(`UPDATE environment_patterns SET name = ? WHERE id = ?`, p.Name, p.Policy)
 }
 
-func applyBranchPolicyDeleted(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.DeploymentBranchPolicyDeleted) error {
-	return execOne(ctx, tx, `DELETE FROM environment_patterns WHERE id = ?`, p.Policy)
+func applyBranchPolicyDeleted(tx statedb.Tx, _ write.Write, p prdomain.DeploymentBranchPolicyDeleted) {
+	tx.Exec(`DELETE FROM environment_patterns WHERE id = ?`, p.Policy)
 }
 
 // environmentFeature is card 371's: environments.
 func environmentFeature() feature {
 	moves := none(statedb.Believed, "domain-deployments.md: an environment is a repository's setting, and moves no issue or pull request")
 	return feature{
-		Name:   "environments",
-		Tables: environmentTables(),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeEnvironmentConfigured:         statedb.Checked(checkEnvironmentConfigured, applyEnvironmentConfigured),
-			prdomain.TypeEnvironmentDeleted:            statedb.Checked(checkEnvironmentDeleted, applyEnvironmentDeleted),
-			prdomain.TypeDeploymentBranchPolicyCreated: statedb.Checked(checkBranchPolicyCreated, applyBranchPolicyCreated),
-			prdomain.TypeDeploymentBranchPolicyUpdated: statedb.Checked(checkBranchPolicyUpdated, applyBranchPolicyUpdated),
-			prdomain.TypeDeploymentBranchPolicyDeleted: statedb.Checked(checkBranchPolicyDeleted, applyBranchPolicyDeleted),
-			prdomain.TypeDeploymentsReviewed:           statedb.Checked(checkDeploymentsReviewed, applyDeploymentsReviewed),
-		},
-		Bumps: map[write.Type]rule{
-			prdomain.TypeEnvironmentConfigured:         moves,
-			prdomain.TypeEnvironmentDeleted:            moves,
-			prdomain.TypeDeploymentBranchPolicyCreated: moves,
-			prdomain.TypeDeploymentBranchPolicyUpdated: moves,
-			prdomain.TypeDeploymentBranchPolicyDeleted: moves,
-			prdomain.TypeDeploymentsReviewed:           moves,
+		tables: environmentTables(),
+		writes: []change{
+			{statedb.Checked(checkEnvironmentConfigured, applyEnvironmentConfigured), moves},
+			{statedb.Checked(checkEnvironmentDeleted, applyEnvironmentDeleted), moves},
+			{statedb.Checked(checkBranchPolicyCreated, applyBranchPolicyCreated), moves},
+			{statedb.Checked(checkBranchPolicyUpdated, applyBranchPolicyUpdated), moves},
+			{statedb.Checked(checkBranchPolicyDeleted, applyBranchPolicyDeleted), moves},
+			{statedb.Checked(checkDeploymentsReviewed, applyDeploymentsReviewed), moves},
 		},
 	}
 }
@@ -273,7 +222,7 @@ type environmentRow struct {
 func scanEnvironmentRow(scan func(dest ...any) error) (environmentRow, error) {
 	var x environmentRow
 	err := scan(&x.e.ID, &x.e.RepoID, &x.e.Name, &x.e.WaitTimer, &x.e.PreventSelfReview, &x.policy, &x.e.RulesSeq, &x.created, &x.updated)
-	return x, scanErr(err)
+	return x, err
 }
 
 func (e *env) environment(ctx context.Context, x environmentRow) (Environment, error) {
@@ -289,7 +238,7 @@ func (e *env) environment(ctx context.Context, x environmentRow) (Environment, e
 	out.Reviewers, err = queryAll(ctx, e.db, func(rows *sql.Rows) (EnvironmentReviewer, error) {
 		var user, team sql.NullInt64
 		err := rows.Scan(&user, &team)
-		return EnvironmentReviewer{UserID: user.Int64, TeamID: team.Int64}, scanErr(err)
+		return EnvironmentReviewer{UserID: user.Int64, TeamID: team.Int64}, err
 	}, `SELECT user_id, team_id FROM environment_reviewers WHERE environment_id = ? ORDER BY position`, out.ID)
 	return out, err
 }
@@ -399,7 +348,7 @@ func (r *Reader) NamePatterns(ctx context.Context, v Viewer, repoID int64, envir
 		var target string
 		err := rows.Scan(&n.ID, &n.Name, &target)
 		n.Target = prdomain.PolicyTarget(target)
-		return n, scanErr(err)
+		return n, err
 	}, `SELECT id, name, target FROM environment_patterns WHERE environment_id = ? ORDER BY id`, env.ID)
 }
 
@@ -429,7 +378,7 @@ func (r *Reader) PendingDeployments(ctx context.Context, v Viewer, repoID, runID
 	}
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (waiting, error) {
 		var w waiting
-		return w, scanErr(rows.Scan(&w.job, &w.environment, &w.since))
+		return w, rows.Scan(&w.job, &w.environment, &w.since)
 	}, `SELECT c.id, o.environment, c.waiting_since FROM check_runs c
 		JOIN workflow_runs wr ON wr.suite_id = c.suite_id
 		JOIN workflow_plan_jobs o ON o.suite_id = c.suite_id AND o.pos = c.job
@@ -483,7 +432,7 @@ func (r *Reader) DeploymentReviews(ctx context.Context, v Viewer, repoID, runID 
 	}
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
 		var x row
-		return x, scanErr(rows.Scan(&x.d.ID, &x.d.State, &x.d.Comment, &x.user))
+		return x, rows.Scan(&x.d.ID, &x.d.State, &x.d.Comment, &x.user)
 	}, `SELECT id, state, comment, user_id FROM deployment_reviews WHERE repo_id = ? AND run_id = ? ORDER BY id`, repoID, runID)
 	if err != nil {
 		return nil, err

@@ -16,7 +16,7 @@ import (
 // checkSuite is the check_suite event. requested and rerequested go to the
 // suite's App alone; completed to every App that may read the repository's
 // checks, whoever's the suite is.
-func checkSuite() Family {
+func checkSuite(known []write.Payload) Family {
 	causes := map[write.Type]Rule{
 		prdomain.TypeCheckSuiteCreated: after(func(ctx context.Context, c *Cause, _ prdomain.CheckSuiteCreated) error {
 			return c.oweSuitesMade(ctx, checkOwnSuite)
@@ -52,7 +52,7 @@ func checkSuite() Family {
 		prdomain.TypeCommitReverted: suiteless(func(p prdomain.CommitReverted) (string, string) { return p.Repo, gitmodel.HeadsPrefix + p.Branch }),
 	}
 	// Whatever is a push to the checks API, a type added later included.
-	for _, p := range prdomain.Payloads() {
+	for _, p := range known {
 		if _, _, _, pushes := prdomain.PushOf(p); pushes {
 			causes[p.WriteType()] = after(func(ctx context.Context, c *Cause, _ write.Payload) error {
 				return c.oweSuitesMade(ctx, "")

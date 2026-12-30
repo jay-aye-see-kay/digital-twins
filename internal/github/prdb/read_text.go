@@ -62,7 +62,7 @@ func (r *Reader) PullGit(ctx context.Context, v Viewer, pullID int64) (PullGit, 
 	}
 	shas, err := queryAll(ctx, e.db, func(rows *sql.Rows) (string, error) {
 		var s string
-		return s, scanErr(rows.Scan(&s))
+		return s, rows.Scan(&s)
 	}, `SELECT sha FROM `+commits+` WHERE pull_id = ? ORDER BY pos`, pullID)
 	if err != nil {
 		return PullGit{}, err

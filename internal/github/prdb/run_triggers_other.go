@@ -711,14 +711,8 @@ func runAt(db statedb.DB, suite int64) (r ranNow, ok bool) {
 // runFields are the workflow run of a workflow_run, and its workflow.
 func runFields(db statedb.DB, repo orgdb.RepoAccess, r ranNow) []workflowplan.Field {
 	text, number := workflowplan.Text, func(n int64) workflowplan.Value { return workflowplan.Number(float64(n)) }
-	jobs, err := runJobs(db.Context(), db, r.suite)
-	if err != nil {
-		panic(err) // as DB's own do
-	}
-	plan, err := workflowPlan(db.Context(), db, r.suite)
-	if err != nil {
-		panic(err)
-	}
+	jobs := statedb.Must(runJobs(db.Context(), db, r.suite))
+	plan := statedb.Must(workflowPlan(db.Context(), db, r.suite))
 	status, end := plan.State(jobs, r.stop, r.waits)
 	conclusion := workflowplan.Null()
 	if end != "" {

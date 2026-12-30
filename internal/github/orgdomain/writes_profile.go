@@ -14,10 +14,6 @@ const (
 	TypeUserStatusChanged      write.Type = "user_status_changed"
 )
 
-func profilePayloads() []write.Payload {
-	return []write.Payload{UserEmailVisibilitySet{}, UserStatusChanged{}}
-}
-
 // UserEmailVisibilitySet is a user making their primary email address public
 // or private (REST's PATCH /user/email/visibility). The user must have a
 // primary address (UserEmailSet). What it does beyond GET /user/emails'

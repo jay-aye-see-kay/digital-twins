@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"slices"
@@ -188,53 +187,30 @@ func checkIssueUnpinned(db statedb.DB, w write.Write, p prdomain.IssueUnpinned) 
 
 // applySubIssueAdded makes the sub-issue a child of the parent, last in its
 // order, taking it out of any parent it has.
-func applySubIssueAdded(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.SubIssueAdded) error {
-	parent, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	sub, err := issueIDOf(ctx, tx, p.SubRepo, p.SubNumber)
-	if err != nil {
-		return err
-	}
-	if err := exec(ctx, tx, `DELETE FROM sub_issues WHERE issue_id = ?`, sub); err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `INSERT INTO sub_issues (issue_id, parent_id, rank, seq)
+func applySubIssueAdded(tx statedb.Tx, w write.Write, p prdomain.SubIssueAdded) {
+	parent := issueIDOf(tx, p.Repo, p.Number)
+	sub := issueIDOf(tx, p.SubRepo, p.SubNumber)
+	tx.ExecAll(`DELETE FROM sub_issues WHERE issue_id = ?`, sub)
+	tx.Exec(`INSERT INTO sub_issues (issue_id, parent_id, rank, seq)
 		VALUES (?1, ?2, (SELECT COALESCE(MAX(rank), 0) + 1 FROM sub_issues WHERE parent_id = ?2), ?3)`, sub, parent, w.Seq)
 }
 
-func applySubIssueRemoved(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.SubIssueRemoved) error {
-	sub, err := issueIDOf(ctx, tx, p.SubRepo, p.SubNumber)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `DELETE FROM sub_issues WHERE issue_id = ?`, sub)
+func applySubIssueRemoved(tx statedb.Tx, _ write.Write, p prdomain.SubIssueRemoved) {
+	sub := issueIDOf(tx, p.SubRepo, p.SubNumber)
+	tx.Exec(`DELETE FROM sub_issues WHERE issue_id = ?`, sub)
 }
 
 // applySubIssueReprioritized puts the sub-issue before or after another and
 // numbers the parent's sub-issues again from 1.
-func applySubIssueReprioritized(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.SubIssueReprioritized) error {
-	parent, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	sub, err := issueIDOf(ctx, tx, p.SubRepo, p.SubNumber)
-	if err != nil {
-		return err
-	}
+func applySubIssueReprioritized(tx statedb.Tx, _ write.Write, p prdomain.SubIssueReprioritized) {
+	parent := issueIDOf(tx, p.Repo, p.Number)
+	sub := issueIDOf(tx, p.SubRepo, p.SubNumber)
 	key, before, _ := p.Anchor()
-	other, err := issueIDOf(ctx, tx, key.Repo, key.Number)
-	if err != nil {
-		return err
-	}
-	order, err := queryAll(ctx, tx, func(r *sql.Rows) (int64, error) {
+	other := issueIDOf(tx, key.Repo, key.Number)
+	order := statedb.All(tx.DB, func(r *sql.Rows) (int64, error) {
 		var id int64
-		return id, scanErr(r.Scan(&id))
+		return id, r.Scan(&id)
 	}, `SELECT issue_id FROM sub_issues WHERE parent_id = ? ORDER BY rank`, parent)
-	if err != nil {
-		return err
-	}
 	order = slices.DeleteFunc(order, func(id int64) bool { return id == sub })
 	at := slices.Index(order, other)
 	if !before {
@@ -242,103 +218,62 @@ func applySubIssueReprioritized(ctx context.Context, tx statedb.Tx, _ write.Writ
 	}
 	order = slices.Insert(order, at, sub)
 	for i, id := range order {
-		if err := execOne(ctx, tx, `UPDATE sub_issues SET rank = ? WHERE issue_id = ?`, i+1, id); err != nil {
-			return err
-		}
+		tx.Exec(`UPDATE sub_issues SET rank = ? WHERE issue_id = ?`, i+1, id)
 	}
-	return nil
 }
 
-func applyBlockedByAdded(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.BlockedByAdded) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	blocker, err := issueIDOf(ctx, tx, p.BlockerRepo, p.BlockerNumber)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `INSERT INTO issue_blocks (issue_id, blocking_id, seq) VALUES (?, ?, ?)`, id, blocker, w.Seq)
+func applyBlockedByAdded(tx statedb.Tx, w write.Write, p prdomain.BlockedByAdded) {
+	id := issueIDOf(tx, p.Repo, p.Number)
+	blocker := issueIDOf(tx, p.BlockerRepo, p.BlockerNumber)
+	tx.Exec(`INSERT INTO issue_blocks (issue_id, blocking_id, seq) VALUES (?, ?, ?)`, id, blocker, w.Seq)
 }
 
-func applyBlockedByRemoved(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.BlockedByRemoved) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	blocker, err := issueIDOf(ctx, tx, p.BlockerRepo, p.BlockerNumber)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `DELETE FROM issue_blocks WHERE issue_id = ? AND blocking_id = ?`, id, blocker)
+func applyBlockedByRemoved(tx statedb.Tx, _ write.Write, p prdomain.BlockedByRemoved) {
+	id := issueIDOf(tx, p.Repo, p.Number)
+	blocker := issueIDOf(tx, p.BlockerRepo, p.BlockerNumber)
+	tx.Exec(`DELETE FROM issue_blocks WHERE issue_id = ? AND blocking_id = ?`, id, blocker)
 }
 
-func applyIssuePinned(ctx context.Context, tx statedb.Tx, w write.Write, p prdomain.IssuePinned) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	by, err := actorIDOf(ctx, tx, w.Actor)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `INSERT INTO pinned_issues (id, issue_id, pinned_by, pinned_at) VALUES (?, ?, ?, ?)`, w.Seq, id, by, ts(w))
+func applyIssuePinned(tx statedb.Tx, w write.Write, p prdomain.IssuePinned) {
+	id := issueIDOf(tx, p.Repo, p.Number)
+	by := actorIDOf(tx, w.Actor)
+	tx.Exec(`INSERT INTO pinned_issues (id, issue_id, pinned_by, pinned_at) VALUES (?, ?, ?, ?)`, w.Seq, id, by, ts(w))
 }
 
-func applyIssueUnpinned(ctx context.Context, tx statedb.Tx, _ write.Write, p prdomain.IssueUnpinned) error {
-	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
-	if err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `DELETE FROM pinned_issues WHERE issue_id = ?`, id)
+func applyIssueUnpinned(tx statedb.Tx, _ write.Write, p prdomain.IssueUnpinned) {
+	id := issueIDOf(tx, p.Repo, p.Number)
+	tx.Exec(`DELETE FROM pinned_issues WHERE issue_id = ?`, id)
 }
 
 // issueLinkFeature is card 097's: sub-issues, dependencies and pins.
 func issueLinkFeature() feature {
+	const why = "domain-issues.md updatedAt: a sub-issue, a dependency or a pin"
 	return feature{
-		Name:   "issue links",
-		Tables: issueLinkTables(),
-		Writes: map[write.Type]statedb.Change{
-			prdomain.TypeSubIssueAdded:         statedb.Checked(checkSubIssueAdded, applySubIssueAdded),
-			prdomain.TypeSubIssueRemoved:       statedb.Checked(checkSubIssueRemoved, applySubIssueRemoved),
-			prdomain.TypeSubIssueReprioritized: statedb.Checked(checkSubIssueReprioritized, applySubIssueReprioritized),
-			prdomain.TypeBlockedByAdded:        statedb.Checked(checkBlockedByAdded, applyBlockedByAdded),
-			prdomain.TypeBlockedByRemoved:      statedb.Checked(checkBlockedByRemoved, applyBlockedByRemoved),
-			prdomain.TypeIssuePinned:           statedb.Checked(checkIssuePinned, applyIssuePinned),
-			prdomain.TypeIssueUnpinned:         statedb.Checked(checkIssueUnpinned, applyIssueUnpinned),
+		tables: issueLinkTables(),
+		// linkBumpRules are card 097's rules: none of them bumps
+		// (captured: issues-rest 222 to 244, where the parent, the sub-issues and the
+		// blocked issue read the same updated_at after as before; pins: believed).
+		writes: []change{
+			{statedb.Checked(checkSubIssueAdded, applySubIssueAdded), none(statedb.Captured, why)},
+			{statedb.Checked(checkSubIssueRemoved, applySubIssueRemoved), none(statedb.Captured, why)},
+			{statedb.Checked(checkSubIssueReprioritized, applySubIssueReprioritized), none(statedb.Captured, why)},
+			{statedb.Checked(checkBlockedByAdded, applyBlockedByAdded), none(statedb.Captured, why)},
+			{statedb.Checked(checkBlockedByRemoved, applyBlockedByRemoved), none(statedb.Captured, why)},
+			{statedb.Checked(checkIssuePinned, applyIssuePinned), none(statedb.Believed, why)},
+			{statedb.Checked(checkIssueUnpinned, applyIssueUnpinned), none(statedb.Believed, why)},
 		},
-		Bumps: linkBumpRules(),
 	}
 }
 
 // unlinkIssue takes an issue out of every link and pin it has, which a
 // transfer does (a delete cascades through the foreign keys; believed for a
 // transfer, as GitHub's docs don't say the links go with it).
-func unlinkIssue(ctx context.Context, tx statedb.Tx, id int64) error {
+func unlinkIssue(tx statedb.Tx, id int64) {
 	for _, q := range []string{
 		`DELETE FROM sub_issues WHERE issue_id = ?1 OR parent_id = ?1`,
 		`DELETE FROM issue_blocks WHERE issue_id = ?1 OR blocking_id = ?1`,
 		`DELETE FROM pinned_issues WHERE issue_id = ?1`,
 	} {
-		if err := exec(ctx, tx, q, id); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// linkBumpRules are card 097's rules: none of them bumps
-// (captured: issues-rest 222 to 244, where the parent, the sub-issues and the
-// blocked issue read the same updated_at after as before; pins: believed).
-func linkBumpRules() map[write.Type]rule {
-	const why = "domain-issues.md updatedAt: a sub-issue, a dependency or a pin"
-	return map[write.Type]rule{
-		prdomain.TypeSubIssueAdded:         none(statedb.Captured, why),
-		prdomain.TypeSubIssueRemoved:       none(statedb.Captured, why),
-		prdomain.TypeSubIssueReprioritized: none(statedb.Captured, why),
-		prdomain.TypeBlockedByAdded:        none(statedb.Captured, why),
-		prdomain.TypeBlockedByRemoved:      none(statedb.Captured, why),
-		prdomain.TypeIssuePinned:           none(statedb.Believed, why),
-		prdomain.TypeIssueUnpinned:         none(statedb.Believed, why),
+		tx.ExecAll(q, id)
 	}
 }
