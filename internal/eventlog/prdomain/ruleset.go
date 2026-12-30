@@ -22,7 +22,8 @@ import (
 // eventlog.ErrInvalid, and is the twin's refusal, not GitHub's.
 var ErrRulesetUnmodelled = errors.New("ruleset not modelled")
 
-func unmodelledRuleset(format string, args ...any) error {
+// UnmodelledRuleset refuses something a ruleset says that no source settles, and says which.
+func UnmodelledRuleset(format string, args ...any) error {
 	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrRulesetUnmodelled, fmt.Sprintf(format, args...))
 }
 
@@ -220,15 +221,15 @@ func (r RulesetRules) none() bool {
 		!r.Deletion && !r.NonFastForward && !r.LinearHistory && !r.Signatures && !r.Creation
 }
 
-// refused is ErrRulesetUnmodelled for the first thing a ruleset says that the
+// Refused is ErrRulesetUnmodelled for the first thing a ruleset says that the
 // twin refuses, active or disabled: a disabled one could be switched on.
-func (r Ruleset) refused() error {
+func (r Ruleset) Refused() error {
 	if len(r.Rules.Unmodelled) > 0 {
-		return unmodelledRuleset("the rule %s", r.Rules.Unmodelled[0])
+		return UnmodelledRuleset("the rule %s", r.Rules.Unmodelled[0])
 	}
 	for _, p := range refusedParts() {
 		if p.in(r) {
-			return unmodelledRuleset("%s", p.what)
+			return UnmodelledRuleset("%s", p.what)
 		}
 	}
 	return nil

@@ -335,8 +335,8 @@ func TestMergeGatesOfTwoLayers(t *testing.T) { //nolint:funlen // a table
 	w.Repo(ship).By("alice").Branch("main").Push(story.Commit("Elsewhere").File("b.txt", "b\n"))
 	w.Repo(ship).PR(1).By("other[bot]").ReviewComment("", story.Inline("a.txt", 1, "Why?"))
 	w.Repo(ship).PR(1).By("dave").Approve("")
-	d := domainOf(t, w)
-	past := prdomain.RulesetExtras{Bypass: letPast(prdomain.BypassPullRequest, "carol")}
+	w.Do("alice", orgdomain.RepoSettingsChanged{Repo: ship, RepoSettingsChange: orgdomain.RepoSettingsChange{AllowAutoMerge: new(true)}})
+	d := replayed(t, w)
 	strict := func(contexts ...string) prdomain.ProtectionRule {
 		r := checking(contexts...)
 		r.Checks.Strict = true
@@ -369,10 +369,21 @@ func TestMergeGatesOfTwoLayers(t *testing.T) { //nolint:funlen // a table
 		{"behind, one of the two strict", strict(), strict(), prdomain.MsgBehind, "", prdomain.MsgBehind, "?"},
 		{"a linear history", linear, linear, set(prdomain.MsgNoMergeCommits), set(prdomain.MsgNoMergeCommits), prdomain.MsgNoMergeCommits, "?"},
 	} {
-		layers := append(alone(c.protection), ruleset(2, c.set, past))
+		put := func(p eventlog.Payload) eventlog.Event {
+			t.Helper()
+			ev, err := d.Append(eventlog.Draft{Actor: "alice", Payload: p})
+			if err != nil {
+				t.Fatalf("%s: %v", c.name, err)
+			}
+			return ev
+		}
+		put(prdomain.BranchProtectionRuleCreated{Repo: ship, Pattern: "main", Rule: c.protection})
+		set := put(prdomain.RepositoryRulesetCreated{Repo: ship, Ruleset: prdomain.Ruleset{
+			Name: "set", Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/main"}, Rules: rulesOf(c.set), Bypass: letPast(prdomain.BypassPullRequest, "carol"),
+		}})
 		merge := prdomain.PRMerged{Repo: ship, Number: 1, Method: gitmodel.MergeCommit}
 		told := func(actor string) string {
-			err := d.GatesUnder(eventlog.Event{Actor: actor, At: w.Now(), Payload: merge}, layers)
+			err := d.Refusal(eventlog.Event{Seq: 1 << 30, At: d.Clock().Now(), Actor: actor, Payload: merge})
 			switch message, _, _ := refusalOf(err); {
 			case err == nil:
 				return ""
@@ -393,10 +404,39 @@ func TestMergeGatesOfTwoLayers(t *testing.T) { //nolint:funlen // a table
 		if want == prdomain.MsgRestricted {
 			want = ""
 		}
-		if got := told("alice"); got != want {
-			t.Errorf("%s: auto-merge for alice is told %q, want %q", c.name, got, want)
+		_, err := d.Append(eventlog.Draft{Actor: "alice", Payload: prdomain.AutoMergeEnabled{Repo: ship, Number: 1, Method: merge.Method}})
+		switch {
+		case errors.Is(err, prdomain.ErrAutoMergeReady):
+			if want != "" {
+				t.Errorf("%s: auto-merge has nothing to wait for, want %q", c.name, want)
+			}
+		case errors.Is(err, prdomain.ErrAutoMergeUnmodelled) && c.protection.LinearHistory:
+		case err != nil:
+			t.Errorf("%s: auto-merge: %v", c.name, err)
+		default:
+			if got := told("alice"); got != want {
+				t.Errorf("%s: auto-merge for alice is told %q, want %q", c.name, got, want)
+			}
+			put(prdomain.AutoMergeDisabled{Repo: ship, Number: 1})
+		}
+		put(prdomain.BranchProtectionRuleDeleted{Repo: ship, Pattern: "main"})
+		put(prdomain.RepositoryRulesetDeleted{Repo: ship, ID: set.Seq})
+	}
+}
+
+// rulesOf are a ruleset's rules that ask what a protection rule's settings do.
+func rulesOf(r prdomain.ProtectionRule) prdomain.RulesetRules {
+	out := prdomain.RulesetRules{Signatures: r.Signatures, LinearHistory: r.LinearHistory}
+	if r.Reviews != nil || r.Conversations {
+		out.PullRequest = &prdomain.PullRequestRule{Conversations: r.Conversations}
+		if r.Reviews != nil {
+			out.PullRequest.Reviews = *r.Reviews
 		}
 	}
+	if r.Checks != nil {
+		out.Checks = &prdomain.RulesetChecks{Strict: r.Checks.Strict, Required: r.Checks.Required}
+	}
+	return out
 }
 
 // violationsFound is a ruleset's refusal over the APIs, for these.

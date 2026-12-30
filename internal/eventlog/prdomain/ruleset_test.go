@@ -409,8 +409,7 @@ func TestRulesetActorsAreKept(t *testing.T) {
 	w.Check(t)
 }
 
-// What the rules may say, beneath the gate that refuses them until their effect
-// is built.
+// What the rules may say.
 func TestRulesetModel(t *testing.T) {
 	t.Parallel()
 	w := base()
@@ -418,7 +417,7 @@ func TestRulesetModel(t *testing.T) {
 	w.Do("alice", orgdomain.RepoCreated{Owner: "alice", Name: "own", Visibility: orgdomain.Public})
 	no := false
 	w.Do("alice", orgdomain.RepoSettingsChanged{Repo: "acme/merges", AllowSquashMerge: &no, AllowRebaseMerge: &no})
-	d := domainOf(t, w)
+	d := replayed(t, w)
 	pull := func(p prdomain.PullRequestRule) prdomain.RulesetRules { return prdomain.RulesetRules{PullRequest: &p} }
 	asking := func(n int) prdomain.RulesetRules {
 		return pull(prdomain.PullRequestRule{Reviews: prdomain.ReviewRule{Approvals: n}})
@@ -452,7 +451,7 @@ func TestRulesetModel(t *testing.T) {
 		{"a linear history", rulesetRepo, prdomain.RulesetRules{LinearHistory: true}, nil},
 		{"a linear history that no merge keeps", "acme/merges", prdomain.RulesetRules{LinearHistory: true}, prdomain.ErrRulesetUnmodelled},
 	} {
-		err := d.CheckRulesetModel(c.repo, ruling("r", c.rules))
+		err := d.Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: "alice", Payload: prdomain.RepositoryRulesetCreated{Repo: c.repo, Ruleset: ruling("r", c.rules)}})
 		if !errors.Is(err, c.err) || (c.err == nil) != (err == nil) {
 			t.Errorf("%s: %v, want %v", c.name, err, c.err)
 		}

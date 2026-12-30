@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // Branch protection rules (card 166, docs/domain-branch-protection.md): an
@@ -73,48 +72,11 @@ func (BranchProtectionRuleEdited) EventType() eventlog.Type { return TypeBranchP
 // EventType implements eventlog.Payload.
 func (BranchProtectionRuleDeleted) EventType() eventlog.Type { return TypeBranchProtectionRuleDeleted }
 
-func (p BranchProtectionRuleCreated) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.ruleAccess(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	if err := a.rs.checkNewPattern(p.Pattern); err != nil {
-		return err
-	}
-	if err := d.checkRule(a.info, p.Rule, nil); err != nil {
-		return err
-	}
-	return d.checkRuleQueue(a.rs, p.Pattern, p.Rule.MergeQueue, nil)
-}
-
 func (p BranchProtectionRuleCreated) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	r := &protection{id: ev.Seq, pattern: p.Pattern}
 	d.setRule(rs, r, p.Rule)
 	rs.rules = append(rs.rules, r)
-}
-
-func (p BranchProtectionRuleEdited) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.ruleAccess(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	if err := a.rs.checkHasRule(p.Pattern); err != nil {
-		return err
-	}
-	was := a.rs.ruleFor(p.Pattern)
-	if p.NewPattern != "" {
-		if err := a.rs.checkNewPattern(p.NewPattern); err != nil {
-			return err
-		}
-	}
-	if err := d.checkRule(a.info, p.Rule, was); err != nil {
-		return err
-	}
-	if p.NewPattern != "" { // the queue it had was another branch's
-		return d.checkRuleQueue(a.rs, p.NewPattern, p.Rule.MergeQueue, nil)
-	}
-	return d.checkRuleQueue(a.rs, p.Pattern, p.Rule.MergeQueue, was.set.MergeQueue)
 }
 
 func (p BranchProtectionRuleEdited) apply(d *Domain, _ eventlog.Event) {
@@ -126,46 +88,9 @@ func (p BranchProtectionRuleEdited) apply(d *Domain, _ eventlog.Event) {
 	d.setRule(rs, r, p.Rule)
 }
 
-func (p BranchProtectionRuleDeleted) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.ruleAccess(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	return a.rs.checkHasRule(p.Pattern)
-}
-
 func (p BranchProtectionRuleDeleted) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)
 	rs.rules = slices.DeleteFunc(rs.rules, func(r *protection) bool { return r.pattern == p.Pattern })
-}
-
-// ruleAccess is repoAccess for a rule event: admin, on a repository whose
-// plan has protected branches.
-func (d *Domain) ruleAccess(ev eventlog.Event, repo string) (access, error) {
-	a, err := d.repoAccess(ev, repo, orgdomain.Admin)
-	if err != nil {
-		return access{}, err
-	}
-	return a, CheckPlan(a.info)
-}
-
-// checkNewPattern checks a pattern a rule is to take: one a branch's name can
-// match, that no rule of the repository has. Case counts (B2).
-func (rs *repoState) checkNewPattern(pattern string) error {
-	if err := validPattern(pattern); err != nil {
-		return err
-	}
-	if rs.ruleFor(pattern) != nil {
-		return fmt.Errorf("%w: a rule for %q in %s", eventlog.ErrExists, pattern, rs.fullName)
-	}
-	return nil
-}
-
-func (rs *repoState) checkHasRule(pattern string) error {
-	if rs.ruleFor(pattern) == nil {
-		return fmt.Errorf("%w: a rule for %q in %s", eventlog.ErrReference, pattern, rs.fullName)
-	}
-	return nil
 }
 
 // patternChars are what a pattern may have that a branch's name may not:
@@ -173,9 +98,9 @@ func (rs *repoState) checkHasRule(pattern string) error {
 // are.
 const patternChars = `*?[]\!^{},`
 
-// validPattern refuses a pattern that no branch's name could match because it
+// ValidPattern refuses a pattern that no branch's name could match because it
 // isn't one, whatever its special characters stand for.
-func validPattern(pattern string) error {
+func ValidPattern(pattern string) error {
 	plain := strings.Map(func(c rune) rune {
 		if strings.ContainsRune(patternChars, c) {
 			return 'x'

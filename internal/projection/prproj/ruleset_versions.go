@@ -1,6 +1,7 @@
 package prproj
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -52,20 +53,12 @@ func writeRulesetVersion(ctx context.Context, tx projection.Tx, ev eventlog.Even
 	if err != nil {
 		return err
 	}
-	bypass, err := idsNamed(ctx, tx, owner, r.Bypass)
-	if err != nil {
-		return err
-	}
 	var may []prdomain.BypassActor
 	if p := r.Rules.PullRequest; p != nil && p.Reviews.Dismissers != nil {
 		may = listedActors(*p.Reviews.Dismissers)
 	}
-	dismissers, err := idsNamed(ctx, tx, owner, may)
-	if err != nil {
-		return err
-	}
 	args := []any{ev.Seq, rulesetID, repoID, by, ts(ev)}
-	for _, v := range []any{r.Kept(), bypass, dismissers} {
+	for _, v := range []any{r.Kept(), idsNamed(tx.DB, owner, r.Bypass), idsNamed(tx.DB, owner, may)} {
 		raw, err := json.Marshal(v)
 		if err != nil {
 			return fmt.Errorf("%w: encode ruleset: %w", projection.ErrFault, err)
@@ -77,16 +70,12 @@ func writeRulesetVersion(ctx context.Context, tx projection.Tx, ev eventlog.Even
 
 // idsNamed are the database IDs of whoever is named, 0 for a role or the
 // organisation's owners, as Ruleset.BypassIDs has them.
-func idsNamed(ctx context.Context, tx projection.Tx, owner string, named []prdomain.BypassActor) ([]int64, error) {
+func idsNamed(db projection.DB, owner string, named []prdomain.BypassActor) []int64 {
 	out := make([]int64, len(named))
 	for i, b := range named {
-		actor, team, err := namedIDs(ctx, tx, owner, b)
-		if err != nil {
-			return nil, err
-		}
-		out[i] = actor.Int64 + team.Int64 // one of them at most, the other 0
+		out[i] = orZero(cmp.Or(namedIDs(db, owner, b)))
 	}
-	return out, nil
+	return out
 }
 
 // RulesetVersion is a ruleset as one of its events left it.

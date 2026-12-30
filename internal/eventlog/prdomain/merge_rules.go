@@ -117,7 +117,7 @@ func (m Merging) signaturesRefusal(l Layer) error {
 	case SignaturesUnverifiable:
 		return unverifiable()
 	case SignaturesVerified:
-		return unmodelledRule("a rebase merge where signatures are required, as GitHub can't sign the commits it makes")
+		return UnmodelledRule("a rebase merge where signatures are required, as GitHub can't sign the commits it makes")
 	case SignaturesUnsigned:
 	}
 	return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrUnsignedCommits, m.Number)
@@ -199,6 +199,54 @@ func (m Merging) LayersRefuse(layers []Layer) error {
 		return inQueue
 	}
 	return fmt.Errorf("%w: #%d into %q in %s: %w", eventlog.ErrNotAllowed, m.Number, m.Base, m.Repo, &protectedError{kind: BranchUpdate, violations: out})
+}
+
+// QueueRefuses refuses to add the pull request to its base's merge queue for all that the base's
+// layers hold a merge for, whoever asks: nobody gets past a layer, exempt or not. The list of who
+// may push alone is asked of who does (Q44). It may be behind, as its group won't be.
+func (m Merging) QueueRefuses(layers []Layer) error {
+	var held []heldLayer
+	for _, l := range layers {
+		gates := slices.DeleteFunc(m.gates(l), func(g mergeGate) bool {
+			if g.block == BlockRestricted {
+				return m.held(l, g.block, g.refusal) == nil
+			}
+			return g.refusal == nil || g.block == BlockBehind || g.block == BlockMergeQueue
+		})
+		if len(gates) > 0 {
+			held = append(held, heldLayer{l, gates})
+		}
+	}
+	if len(held) == 0 {
+		return nil
+	}
+	violations, err := mergeViolations(held, m.Method, func() (string, error) {
+		return checksTogether(layers, m.Checks, func(Layer) (bool, error) { return true, nil })
+	})
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("%w: #%d into the queue of %q in %s: %w", eventlog.ErrNotAllowed, m.Number, m.Base, m.Repo, &protectedError{kind: BranchUpdate, violations: violations})
+}
+
+// StillMet asks a queued pull request's own requirements once more as the queue comes to land it,
+// of nobody in particular: every layer's, but for the head's checks and its being up to date,
+// which its group stands for (Q53). A restriction of who may push keeps the queue out. known is
+// false where the answer isn't.
+func (m Merging) StillMet(layers []Layer) (met, known bool) {
+	unknown := false
+	for _, l := range layers {
+		for _, g := range m.gates(l) {
+			if g.refusal == nil || g.block == BlockMergeQueue || g.block == BlockChecks || g.block == BlockBehind {
+				continue
+			}
+			if _, _, words := MergeRefusal(g.refusal, m.Method, 1); words {
+				return false, true
+			}
+			unknown = true
+		}
+	}
+	return !unknown, !unknown
 }
 
 // heldLayer is a layer and what of it holds a merge.

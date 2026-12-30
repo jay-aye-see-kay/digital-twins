@@ -144,7 +144,7 @@ func (p PRMerged) MethodRefused(s orgdomain.RepoSettings, by RuleActor, layers [
 			return refused
 		}
 	}
-	return unmodelledRule("merging by a method (%s) that a ruleset whose bypass actor they are doesn't allow (R7)", p.Method)
+	return UnmodelledRule("merging by a method (%s) that a ruleset whose bypass actor they are doesn't allow (R7)", p.Method)
 }
 
 // MethodAllowed reports whether the repository's settings and every layer of the

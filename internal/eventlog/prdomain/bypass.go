@@ -74,13 +74,13 @@ const (
 func (p Passage) unknown(b Block) error {
 	switch p {
 	case AdminApp:
-		return unmodelledRule("getting past a rule as an App with administration:write (%s)", b)
+		return UnmodelledRule("getting past a rule as an App with administration:write (%s)", b)
 	case EnforcedBypasser:
-		return unmodelledRule("getting past a rule by its bypass list with admins included (enforce_admins) (%s)", b)
+		return UnmodelledRule("getting past a rule by its bypass list with admins included (enforce_admins) (%s)", b)
 	case HigherRole:
-		return unmodelledRule("getting past a ruleset whose bypass actor is a role below theirs (%s, R4)", b)
+		return UnmodelledRule("getting past a ruleset whose bypass actor is a role below theirs (%s, R4)", b)
 	case RoleApp:
-		return unmodelledRule("getting past a ruleset whose bypass actor is a role, as an App with as much access (%s, R40)", b)
+		return UnmodelledRule("getting past a ruleset whose bypass actor is a role, as an App with as much access (%s, R40)", b)
 	case Applies, Skipped:
 	}
 	return nil

@@ -46,7 +46,12 @@ func refusedIn(t *testing.T, w *story.World, actor string, p eventlog.Payload) e
 // TestQueueRuleChecked: what a ruleset's merge queue may say, and where.
 func TestQueueRuleChecked(t *testing.T) {
 	t.Parallel()
-	d := domainOf(t, forked())
+	w := forked()
+	d := replayed(t, w)
+	refusal := func(actor, repo string, r prdomain.Ruleset) error {
+		r.Name = "queue"
+		return d.Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: actor, Payload: prdomain.RepositoryRulesetCreated{Repo: repo, Ruleset: r}})
+	}
 	for name, c := range map[string]struct {
 		change func(*prdomain.MergeQueueRule)
 		err    error
@@ -69,7 +74,7 @@ func TestQueueRuleChecked(t *testing.T) {
 	} {
 		q := queueRule()
 		c.change(&q)
-		if err := d.CheckQueueRule("acme/api", q); !errors.Is(err, c.err) || (err == nil) != (c.err == nil) {
+		if err := refusal("alice", "acme/api", queueing(q, "refs/heads/main")); !errors.Is(err, c.err) || (err == nil) != (c.err == nil) {
 			t.Errorf("%s: %v, want %v", name, err, c.err)
 		}
 	}
@@ -83,9 +88,11 @@ func TestQueueRuleChecked(t *testing.T) {
 		{"acme/api", []string{prdomain.RefAll}, prdomain.ErrRulesetUnmodelled}, // Q2
 		{"dave/api", []string{"refs/heads/main"}, prdomain.ErrQueueUnavailable},
 	} {
-		r := queueing(queueRule(), c.include...)
-		r.Name = "queue"
-		if err := d.CheckRulesetModel(c.repo, r); !errors.Is(err, c.err) || (err == nil) != (c.err == nil) {
+		owner, _, _ := strings.Cut(c.repo, "/")
+		if owner == "acme" {
+			owner = "alice"
+		}
+		if err := refusal(owner, c.repo, queueing(queueRule(), c.include...)); !errors.Is(err, c.err) || (err == nil) != (c.err == nil) {
 			t.Errorf("%s %v: %v, want %v", c.repo, c.include, err, c.err)
 		}
 	}

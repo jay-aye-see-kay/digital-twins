@@ -52,11 +52,11 @@ func mergeQueueFeature() feature {
 	) STRICT`,
 		},
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypePREnqueued:         projection.Unchecked(applyPREnqueued),
-			prdomain.TypePRDequeued:         projection.Unchecked(applyPRDequeued),
-			prdomain.TypeMergeGroupMerged:   projection.Unchecked(applyMergeGroupMerged),
-			prdomain.TypeMergeGroupRefused:  projection.Unchecked(applyMergeGroupRefused),
-			prdomain.TypeMergeGroupTimedOut: projection.Unchecked(applyMergeGroupTimedOut),
+			prdomain.TypePREnqueued:         projection.Checked(checkPREnqueued, applyPREnqueued),
+			prdomain.TypePRDequeued:         projection.Checked(checkPRDequeued, applyPRDequeued),
+			prdomain.TypeMergeGroupMerged:   projection.Checked(checkMergeGroupMerged, applyMergeGroupMerged),
+			prdomain.TypeMergeGroupRefused:  projection.Checked(checkMergeGroupRefused, applyMergeGroupRefused),
+			prdomain.TypeMergeGroupTimedOut: projection.Checked(checkMergeGroupTimedOut, applyMergeGroupTimedOut),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypePREnqueued:         none(projection.Believed, source),
@@ -218,9 +218,9 @@ func addPullEvent(ctx context.Context, tx projection.Tx, ev eventlog.Event, pull
 	return (&eventWriter{ctx: ctx, tx: tx, ev: ev, n: made}).add(row)
 }
 
-// queuedPull is an entry of a merge queue, as the system reads it.
+// queuedPull is an entry of a merge queue as it is.
 type queuedPull struct {
-	prdomain.QueueEntry
+	prdomain.PlannedEntry
 
 	id, repo, enqueuer int64
 	base, login        string // the queue's branch, and who enqueued it
@@ -233,13 +233,13 @@ func queuedPulls(ctx context.Context, q projection.Querier, where string, args .
 			enqueued string
 			group    groupColumns
 		)
-		err := scanErr(rows.Scan(&x.id, &x.repo, &x.base, &x.Number, &x.Merged, &x.Seq, &x.Jumped, &x.enqueuer, &x.login, &enqueued,
+		err := scanErr(rows.Scan(&x.id, &x.repo, &x.base, &x.Number, &x.Merged, &x.Seq, &x.Jumped, &x.enqueuer, &x.login, &enqueued, &x.Position, &x.State,
 			&group.commit, &group.parent, &group.built, &group.timedOut))
 		if err != nil {
 			return x, err
 		}
 		return x, readQueued(&x.QueueEntry, enqueued, group)
-	}, `SELECT p.id, p.repo_id, p.base_branch, p.number, i.state = 'merged', e.seq, e.jumped, a.id, a.login, e.enqueued_at, `+groupSelect+`
+	}, `SELECT p.id, p.repo_id, p.base_branch, p.number, i.state = 'merged', e.seq, e.jumped, a.id, a.login, e.enqueued_at, e.position, e.state, `+groupSelect+`
 		FROM merge_queue_entries e JOIN pulls p ON p.id = e.pull_id JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = e.enqueuer_id
 		WHERE `+where+` ORDER BY p.repo_id, p.base_branch, e.seq`, args...)
 }

@@ -78,7 +78,7 @@ func SignaturesHold(s Signatures, method gitmodel.MergeMethod) bool {
 
 // unverifiable refuses by name what turns on a signature.
 func unverifiable() error {
-	return unmodelledRule("a signed commit where signatures are required, as the twin can't verify it")
+	return UnmodelledRule("a signed commit where signatures are required, as the twin can't verify it")
 }
 
 // pullSignatures is what the pull request's commits are to its base's layers,
