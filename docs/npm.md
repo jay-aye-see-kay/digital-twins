@@ -82,7 +82,7 @@ The owner accepted the direction. These are taken as recommended, but for the [t
 **A CI job publishes a version with a granular token, moves a dist-tag and deprecates an old version; a backend reads the packument, the versions, the tags and the maintainers; and a dashboard draws a year of downloads and last week's by version.** In slice 1:
 
 - **Served**: the rows marked 1 above, on both origins, and `/__control`.
-- **Tokens** are told by a seed or `/__control/events`: granular ones of each kind, and sessions. One that would need a code gets npm's 401 for it, which nothing in this slice can answer.
+- **Tokens** are told by a seed or [`/__control`](#setting-a-world-up): granular ones of each kind, and sessions. One that would need a code gets npm's 401 for it, which nothing in this slice can answer.
 - **Everybody has a package** as npm has it: users, organisations, teams and their access are events from the start, since who may publish depends on them. Changing them over the API is slice 2.
 - **Checked with** the real `npm` (`publish`, `view`, `dist-tag`, `deprecate`, `owner ls`, `whoami`, `access list`), a client in a test, and the public evidence file by file.
 
@@ -124,9 +124,9 @@ and a dashboard finds the counts on the other origin, once [the harness has told
 
 `npm install` reads the twin as any registry; a package that nobody published to it isn't there. A `bypass_2fa` of `true` is what lets a job publish [with no code](#who-may-do-what), and a `paid` organisation is what has [restricted packages](#what-a-publish-is-refused-with), which is what npm makes a new scoped package unless it is told `--access=public`.
 
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `--addr` (the registry and `/__control`, default `127.0.0.1:8084`), `--seed-file`, `--clock-start`, `--clock-step`, `--clock-run`, `--from-snapshot`, `--db-in-memory`, `--db-dir` and `--version`; `--downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are; `--registry-url`, the registry's public origin, where that isn't the one that a request reached (behind a proxy, say): the addresses of tarballs are rooted there. `/__control` is [the engine's](server.md#the-engine): status, events and the clock. Fault rules aren't there yet, and of consistency settings [one](#when-a-day-lands), as an event.
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `--addr` (the registry and `/__control`, default `127.0.0.1:8084`), `--seed-file`, `--clock-start`, `--clock-step`, `--clock-run`, `--from-snapshot`, `--db-in-memory`, `--db-dir` and `--version`; `--downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are; `--registry-url`, the registry's public origin, where that isn't the one that a request reached (behind a proxy, say): the addresses of tarballs are rooted there. `/__control` is [the engine's](server.md#the-engine): status and the clock, with [accounts and downloads](#setting-a-world-up). Fault rules aren't there yet, and of consistency settings [one](#when-a-day-lands).
 
-**At the machine's time** (`--clock-run`) a granular token of an old seed [has ended](#tokens): issue one through `/__control/events`, or use a session.
+**At the machine's time** (`--clock-run`) a granular token of an old seed [has ended](#tokens): issue one [by `/__control`](#setting-a-world-up), or use a session.
 
 | Package | Has |
 | --- | --- |
@@ -140,6 +140,47 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 | `internal/npm/server`, `cmd/npm-twin` | HTTP on two origins, flags |
 | `internal/npm/story` | The story builder, for tests and seeds |
 | `internal/npm/world` | [The example world](#the-example-world) |
+
+### Setting a world up
+
+A script tells a world with npm's client or its API, and with `/__control` for what npm has a website for, or asks a one-time code for: accounts, organisations, teams and what they have access to, and tokens. And nobody can tell npm how often something was downloaded.
+
+```sh
+twin=http://localhost:8084  # npm-twin --clock-start 2026-01-05T09:00:00Z
+put() { curl -sSf -X PUT "$twin/__control/$1" -d "$2"; }
+post() { curl -sSf "$twin/__control/$1" -d "$2"; }
+
+put users/ada '{"email": "ada@initech.test", "two_factor": "auth-and-writes"}'
+put users/ben '{"email": "ben@initech.test", "tokens": {"ben-session": {}}}'
+put orgs/initech '{"owner": "ada", "paid": true, "members": {"ben": "developer"}, "teams": {"readers": {"members": ["ben"]}}}'
+put users/ada '{"tokens": {"ada-ci": {"name": "CI", "scopes": ["@initech"], "packages_and_scopes_permission": "read-write", "bypass_2fa": true}}}'
+
+mkdir -p hello && echo '{"name": "@initech/hello", "version": "1.0.0"}' > hello/package.json
+npm publish ./hello --access=public --registry=$twin --//localhost:8084/:_authToken=ada-ci
+
+put orgs/initech '{"teams": {"readers": {"packages": {"@initech/hello": "read-only"}}}}'
+post downloads '{"package": "@initech/hello", "from": "2026-01-06", "days": [120, 95, 140], "versions": "1.0.0"}'
+post clock '{"advance": "96h"}'
+```
+
+A release of another day is the clock moved there, and then a publish. A token that writes lasts 90 days at most, so a year of releases takes a few. `TestExampleWorldByRequests` tells all of [the example world](#the-example-world) so.
+
+These work as [every twin's](server.md#setting-a-world-up) do, and answer a 204, as npm shows no ID:
+
+| `PUT users/{name}` |  |
+| --- | --- |
+| `email` | Said once. Needed for a new one |
+| `two_factor`, `paid` | Said once: `auth-and-writes`, `auth-only` or `""` for none, which is the default; and whether they have a paid plan |
+| `tokens` | By their own strings: any word, never a real one. A [granular](#tokens) one has the members of `POST /-/npm/v1/tokens`, `name` and so on, and `expires_at`. One that has none of them but `expires_at` is a session. `null` revokes one |
+
+| `PUT orgs/{name}` |  |
+| --- | --- |
+| `owner` | Who makes it. Needed for a new one |
+| `paid` | Said once: whether it has a paid plan |
+| `members` | Who has which role: `{"ben": "developer", "cleo": null}` |
+| `teams` | By name, `null` for one that goes. `members` is all who are in it, and `packages` what it has access to: `{"@initech/web": "read-only", "@initech/api": null}` |
+
+`POST downloads` is [below](#telling-them), and `PUT consistency` [there too](#when-a-day-lands). Dist-tags and deprecations are the API's.
 
 ### The example world
 
@@ -361,13 +402,13 @@ npm's client normalises a `package.json` before it sends it (a `bin` that is a t
 
 ### Telling them
 
-```jsonl
-{"at":"2026-01-01T00:00:00Z","actor":"twin","type":"downloads_counted","payload":{"package":"@acme/web","from":"2025-01-01","days":[120,131,40,38,155],"versions":{"1.4.0":9,"1.3.2":1}}}
+```sh
+curl localhost:8084/__control/downloads -d '{"package": "@acme/web", "from": "2025-01-01", "days": [120, 131, 40, 38, 155], "versions": {"1.4.0": 9, "1.3.2": 1}}'
 ```
 
-- **`days` are downloads of `from`, the day after it, and so on.** A year is 365 numbers in one line of about 2 KB, so a hundred packages with a year each are a hundred lines. A run is at most 1,100 days, which is more than any answer shows, and a day at most 10¹² downloads (twin).
-- **`versions` shares each day out by weight**: here nine to one, to whole numbers, the largest remainders first and then the later version. What a package has is the sum of what its versions have, which is npm's own arithmetic: both sums were equal to the last digit (O060, O086, and O076, O087). So the event can't say one without the other. A single version may be a text in place of the map: `"versions":"1.4.0"`.
-- **They add up.** The event is a cause, "these downloads happened", so two for one day are both counted, and a correction is a new seed.
+- **`days` are downloads of `from`, the day after it, and so on.** A year is 365 numbers, about 2 KB, so a hundred packages with a year each are a hundred requests. A run is at most 1,100 days, which is more than any answer shows, and a day at most 10¹² downloads (twin).
+- **`versions` shares each day out by weight**: here nine to one, to whole numbers, the largest remainders first and then the later version. What a package has is the sum of what its versions have, which is npm's own arithmetic: both sums were equal to the last digit (O060, O086, and O076, O087). So it can't say one without the other. A single version may be a text in place of the map: `"versions":"1.4.0"`.
+- **They add up.** The event is a cause, "these downloads happened", so two for one day are both counted, and a correction is a new world.
 - **A day may be ahead of the clock.** No answer has it until the clock has passed it, so one event can also tell the year to come.
 - **Refused**: a package or a version that isn't there; downloads on a day before one of the versions was published, though a day of none may be; a negative number; a day before 2015-01-10, which npm never counted. So a year with a dozen releases in it is a dozen runs, or one shared among the versions that were there throughout. Once a version can be unpublished, one that is keeps what was told up to that day.
 - **The story builder makes the numbers**, for a test or a seed. The seed has only what came out, so nothing is drawn as it is done:
@@ -422,7 +463,7 @@ Days are UTC's. The page has the counts of a day made "once per day, soon after 
 So **a day lands at midnight**, and a harness that wants it later says by how much:
 
 ```sh
-curl localhost:8084/__control/events -d '{"actor":"twin","type":"consistency_set","payload":{"downloads_delay":21600}}'
+curl -X PUT localhost:8084/__control/consistency -d '{"downloads_delay": 21600}'
 ```
 
 Until six in the morning `last-day` is then the day before yesterday, all named periods and the versions' week end there, and yesterday by date is 0. It holds from then on, for every day, up to a week late (twin); 0 is the default. What people have met too, in the issues of npm's website, is a `last-day` that is yesterday and 0 for every package [W1], and days that never got their counts [W4]: tell those as days of 0.

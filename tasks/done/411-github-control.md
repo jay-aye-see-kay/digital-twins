@@ -19,7 +19,7 @@ A script with only an HTTP client can set up any world that the GitHub twin can 
 - Package access, links and download counts, one endpoint each.
 - Go through what no API operation causes, and say of each: an endpoint, or not wanted.
 
-- `control.Routes` are whole paths: `users/{login}` needs patterns, as `http.ServeMux` has them. You make them, for [412](../ready/412-buildkite-npm-control.md) too.
+- `control.Routes` are whole paths: `users/{login}` needs patterns, as `http.ServeMux` has them. You make them, for [412](412-buildkite-npm-control.md) too.
 
 ## Out of scope
 

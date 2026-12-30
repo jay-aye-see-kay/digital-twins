@@ -100,6 +100,26 @@ func isUser(db projection.DB, email string) bool {
 	return db.Has(`SELECT 1 FROM users WHERE email_key = ?`, Fold(email))
 }
 
+// User is what a user has, by their email address, and false for nobody's.
+func User(db projection.DB, email string) (uuid, name string, there bool) {
+	there = db.Get(`SELECT uuid, name FROM users WHERE email_key = ?`, []any{Fold(email)}, &uuid, &name)
+	return uuid, name, there
+}
+
+// Organization is what an organisation has, by its slug, and false for none.
+func Organization(db projection.DB, slug string) (uuid, name string, there bool) {
+	there = db.Get(`SELECT uuid, name FROM organizations WHERE slug = ?`, []any{slug}, &uuid, &name)
+	return uuid, name, there
+}
+
+// Administrator is the first of an organisation's, for what one does and the harness tells of
+// without saying who. One that nobody is in has the harness.
+func Administrator(db projection.DB, slug string) string {
+	email := eventlog.HarnessActor
+	db.Get(`SELECT u.email FROM members m JOIN organizations o ON o.id = m.organization_id JOIN users u ON u.id = m.user_id WHERE o.slug = ? ORDER BY u.id LIMIT 1`, []any{slug}, &email)
+	return email
+}
+
 func isMember(db projection.DB, slug, email string) bool {
 	return db.Has(`SELECT 1 FROM organizations o JOIN members m ON m.organization_id = o.id JOIN users u ON u.id = m.user_id WHERE o.slug = ? AND u.email_key = ?`,
 		slug, Fold(email))

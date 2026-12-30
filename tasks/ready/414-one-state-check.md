@@ -1,6 +1,6 @@
 # 414: One state, checked
 
-Depends on: 413
+Depends on: 413, 417
 
 Branch: `one-state`. [How to work on it](../../docs/one-state.md#working-on-a-card).
 

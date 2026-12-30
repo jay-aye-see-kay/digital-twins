@@ -224,7 +224,7 @@ func (c *ownControl) putInstallation(r *http.Request, db projection.DB, do engin
 	if is, err = c.twin.Reader().AppInstallationOn(ctx, slug, account); err != nil {
 		return nil, err
 	}
-	tokens, err := c.tokens(r, app.Slug+orgdomain.BotSuffix, is.ID, body.Tokens)
+	tokens, err := c.tokens(ctx, app.Slug+orgdomain.BotSuffix, is.ID, body.Tokens)
 	if err != nil {
 		return nil, err
 	}

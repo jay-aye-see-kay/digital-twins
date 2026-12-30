@@ -26,7 +26,7 @@ type Handlers struct {
 func New(t *twin.Twin, registryURL string) Handlers {
 	return Handlers{
 		// /__control/ is no package's: a name can't begin with _.
-		Registry:  dated.Handler(t, control.Beside(registry.New(served{t}, registryURL), control.ReadBody(control.New(t.Shell, nil, nil)))),
+		Registry:  dated.Handler(t, control.Beside(registry.New(served{t}, registryURL), control.ReadBody(control.New(t.Shell, nil, ownControl{t}.routes())))),
 		Downloads: dated.Handler(t, downloads.New(counted{t}, registry.Fail)),
 	}
 }

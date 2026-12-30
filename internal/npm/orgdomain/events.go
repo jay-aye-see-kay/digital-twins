@@ -248,7 +248,7 @@ func (p TeamCreated) check(db projection.DB, ev eventlog.Event) error {
 	if err := requireRole(db, ev, p.Org, Owner, Admin); err != nil {
 		return err
 	}
-	if db.Has(theTeam, p.Org, p.Team) {
+	if IsTeam(db, p.Org, p.Team) {
 		return fmt.Errorf("%w: team %s:%s", eventlog.ErrExists, p.Org, p.Team)
 	}
 	return nil

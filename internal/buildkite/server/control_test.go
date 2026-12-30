@@ -49,3 +49,129 @@ func TestControlPlane(t *testing.T) {
 	want(404, "no such control endpoint", "GET", "/__control/faults", "")
 	want(413, "", "POST", "/__control/events", strings.Repeat("x", control.MaxBody+1))
 }
+
+// arranged is a twin with nobody in it, and what asks its control plane.
+func arranged(t *testing.T) (f *fixture, put func(path, body string) string, refused func(status int, says, path, body string)) {
+	t.Helper()
+	clk, err := clock.NewStep(newYear(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f = serve(t, story.New(newYear()), clk)
+	put = func(path, body string) string {
+		t.Helper()
+		got := f.send(http.MethodPut, "/__control/"+path, "", body)
+		if got.status/100 != 2 {
+			t.Fatalf("PUT %s %s: %d %s", path, body, got.status, got.raw)
+		}
+		return got.raw
+	}
+	refused = func(status int, says, path, body string) {
+		t.Helper()
+		before := f.seq()
+		got := f.send(http.MethodPut, "/__control/"+path, "", body)
+		if got.status != status || !strings.Contains(got.raw, says) || f.seq() != before {
+			t.Errorf("PUT %s %s: %d %s, want %d with %s, and nothing written", path, body, got.status, got.raw, status, says)
+		}
+	}
+	return f, put, refused
+}
+
+const (
+	reads  = `"organization":"x","description":"Reads","scopes":["read_user","read_agents"]`
+	theOrg = `{"owner":"a@x","name":"X","members":{"b@x":"admin"}}`
+)
+
+// TestUsersAndOrganizationsByRequest: each is made or changed, by what is given alone, and all
+// of it or none.
+func TestUsersAndOrganizationsByRequest(t *testing.T) {
+	t.Parallel()
+	f, put, refused := arranged(t)
+	put("users/a@x", `{"name":"A"}`)
+	put("users/b@x", `{"name":"B"}`)
+	made := put("orgs/x", theOrg)
+	const tokens = `{"name":"A","tokens":{"t":{` + reads + `},"ends":{` + reads + `,"expires_at":"2026-02-01T00:00:00Z"}}}`
+	user := put("users/a@x", tokens)
+	before := f.seq()
+	if again := put("users/A@x", tokens); again != user || put("orgs/x", theOrg) != made || f.seq() != before {
+		t.Errorf("the same again: %s of %s, and %d writes", again, user, f.seq()-before)
+	}
+	me := f.ask("user/get-current-user", "/v2/user", "t", http.StatusOK).object(t)
+	if me["name"] != "A" || user != `{"id":"`+me["id"].(string)+`"}` { //nolint:forcetypeassert // a UUID
+		t.Errorf("%s is %v", user, me)
+	}
+	refused(422, `b@x has no token`, "users/b@x", `{"tokens":{"t":null}}`)
+	refused(422, "already exists", "users/b@x", `{"tokens":{"t":{`+reads+`}}}`)
+	refused(422, "already exists", "users/a@x", `{"tokens":{"t":{"organization":"x","description":"Other","scopes":[]}}}`)
+	put("users/a@x", `{"tokens":{"t":null,"never":null}}`)
+	f.ask("user/get-current-user", "/v2/user", "t", http.StatusUnauthorized)
+	refused(422, "already exists", "users/a@x", `{"tokens":{"t":{`+reads+`}}}`) // gone for good
+	refused(422, "the name of a@x is A", "users/a@x", `{"name":"Z"}`)
+	refused(422, "a user has a name", "users/c@x", `{}`)
+	refused(422, "organization", "users/c@x", `{"name":"C","tokens":{"c":{"organization":"y","description":"C","scopes":[]}}}`)
+	refused(400, "want a user, such as", "users/c@x", `{"email":"c@x"}`)
+
+	refused(422, "a new one has an owner", "orgs/y", `{"name":"Y"}`)
+	refused(422, `\"c@x\"`, "orgs/y", `{"owner":"c@x","name":"Y"}`)
+	refused(422, `\"c@x\"`, "orgs/x", `{"owner":"c@x"}`)
+	refused(422, "the name of x is X", "orgs/x", `{"name":"Z"}`)
+	refused(422, "who isn't an administrator", "orgs/x", `{"members":{"a@x":"member"}}`)
+	refused(422, "neither admin nor member", "orgs/x", `{"members":{"b@x":null}}`)
+	refused(422, "maximum_build_lifetime is 1 to", "orgs/x", `{"maximum_build_lifetime":0}`)
+	put("orgs/x", `{"default_command_step_timeout":5,"maximum_build_lifetime":60,"rate_limits":{"rest_user":7}}`)
+	limits := f.send(http.MethodGet, "/v2/user", "Bearer ends", "").header
+	if got := limits.Get("Ratelimit-User-Limit"); got != "7" {
+		t.Errorf("a user may ask %q times a minute: %v", got, limits)
+	}
+}
+
+// TestAgentsByRequest: one connects as its organisation's first administrator starts it, goes,
+// and leaves its name to another.
+func TestAgentsByRequest(t *testing.T) {
+	t.Parallel()
+	f, put, refused := arranged(t)
+	put("users/a@x", `{"name":"A"}`)
+	const clusters = `{"owner":"a@x","name":"X","clusters":{"C":{"default_queue":"deploy"}}}`
+	put("orgs/x", clusters)
+	before := f.seq()
+	if put("orgs/x", clusters); f.seq() != before {
+		t.Error("a cluster that is there was made again")
+	}
+	refused(422, "key can't be blank", "orgs/x", `{"clusters":{"D":{}}}`)
+	put("orgs/x", `{"clusters":{"C":{"default_queue":"other"}}}`)
+	put("users/a@x", `{"tokens":{"t":{`+strings.Replace(reads, "read_user", "read_clusters", 1)+`}}}`)
+	if c := f.ask("clusters/list-clusters", "/v2/organizations/x/clusters", "t", http.StatusOK).list(t)[0]; c["name"] != "C" || c["default_queue_id"] == nil {
+		t.Errorf("the cluster: %v", c)
+	}
+
+	const one = `{"cluster":"C","tags":["queue=deploy","os=linux"],"priority":3,"hostname":"h","version":"3.100.0","os":"linux","arch":"amd64"}`
+	first := put("orgs/x/agents/ci-1", one)
+	if again := put("orgs/x/agents/ci-1", one); again != first {
+		t.Errorf("connected as %s, and put again as %s", first, again)
+	}
+	list := func(want int) []map[string]any {
+		t.Helper()
+		all := f.ask("agents/list-agents", "/v2/organizations/x/agents", "t", http.StatusOK).list(t)
+		if len(all) != want {
+			t.Fatalf("%d agents, want %d", len(all), want)
+		}
+		return all
+	}
+	a := list(1)[0]
+	wantFields(t, a, map[string]any{"name": "ci-1", "connection_state": "connected", "priority": 3.0, "queue": "deploy", "hostname": "h"})
+	if creator, _ := a["creator"].(map[string]any); creator["name"] != "A" || first != `{"id":"`+a["id"].(string)+`"}` { //nolint:forcetypeassert // a UUID
+		t.Errorf("%s is %v", first, a)
+	}
+	refused(422, "is connected", "orgs/x/agents/ci-1", `{"cluster":"C","tags":["queue=deploy"]}`)
+	refused(422, "nothing else changed", "orgs/x/agents/ci-1", `{"connection_state":"lost","cluster":"C"}`)
+	refused(422, "connected, disconnected or lost", "orgs/x/agents/ci-1", `{"connection_state":"stopped"}`)
+	put("orgs/x/agents/ci-1", `{"connection_state":"disconnected"}`)
+	list(0)
+	refused(422, "no agent", "orgs/x/agents/ci-1", `{"connection_state":"disconnected"}`)
+	if next := put("orgs/x/agents/ci-1", one); next == first {
+		t.Error("it is the agent that went")
+	}
+	put("orgs/x/agents/ci-1", `{"connection_state":"lost"}`)
+	list(0)
+	refused(422, "no cluster", "orgs/y/agents/ci-1", `{"cluster":"C"}`)
+}
