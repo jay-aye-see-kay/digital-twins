@@ -2,6 +2,7 @@ package control_test
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"log/slog"
@@ -230,4 +231,127 @@ func TestToyWithoutEnd(t *testing.T) {
 	if after := dump(t, tw); after != before {
 		t.Error("it left a trace")
 	}
+}
+
+// sick is a module whose question fails where the state says so: as it is asked, or as it says
+// what is to be done.
+func sick() projection.Module {
+	type ail struct{ asked, said bool }
+	is := func(db projection.DB, what string) (a ail) {
+		db.Get(`SELECT asked, said FROM sick WHERE what = ?`, []any{what}, &a.asked, &a.said)
+		if a.asked {
+			db.Get(`SELECT nothing FROM nowhere`, nil)
+		}
+		return a
+	}
+	ring := func(a ail) eventlog.Draft {
+		if a.said {
+			panic("lost for words")
+		}
+		return twins(bellRung{Door: "front"})
+	}
+	return projection.Module{
+		Name:     "sick",
+		Payloads: []eventlog.Payload{fell{}},
+		Schema:   []string{`CREATE TABLE sick (what TEXT PRIMARY KEY, asked INTEGER NOT NULL, said INTEGER NOT NULL) STRICT`},
+		Apply: func(tx projection.Tx, ev eventlog.Event) error {
+			if p, ok := ev.Payload.(fell); ok {
+				tx.Exec(`INSERT OR REPLACE INTO sick VALUES (?, ?, ?)`, p.What, p.Asked, p.Said)
+			}
+			return nil
+		},
+		FollowUps: []projection.FollowUp{func(db projection.DB, offer func(eventlog.Draft) bool) {
+			if a := is(db, "follow-up"); a.said {
+				offer(ring(a))
+			}
+		}},
+		Deadlines: []projection.Deadline{func(db projection.DB, _ time.Time, offer func(time.Time, func() eventlog.Draft) bool) {
+			if a := is(db, "deadline"); a.said {
+				offer(start(), func() eventlog.Draft { return ring(a) })
+			}
+		}},
+	}
+}
+
+// fell has sick's question of a kind fail.
+type fell struct {
+	What  string `json:"what"`
+	Asked bool   `json:"asked,omitempty"`
+	Said  bool   `json:"said,omitempty"`
+}
+
+func (fell) EventType() eventlog.Type { return "fell" }
+
+func fallsIll() []fell {
+	return []fell{{"deadline", true, false}, {"deadline", false, true}, {"follow-up", true, false}, {"follow-up", false, true}}
+}
+
+// TestToyQuestionFails: a question of the twin's own that fails is left out as a write that is
+// refused is: the twin says so once, counts it, and does all else, the deadlines of others too,
+// until it works again.
+func TestToyQuestionFails(t *testing.T) {
+	t.Parallel()
+	for _, how := range fallsIll() {
+		var log bytes.Buffer
+		tw := toyOf(t, engine.Config{Clock: manualAt(t, start()), LeaveOut: true, Logger: slog.New(slog.NewTextHandler(&log, nil))}, sick())
+		c := caller{t, tw.handler()}
+		tw.did(t, "owner", doorAdded{Door: "front"}, doorAdded{Door: "back"})
+		tw.did(t, "visitor", bellRung{Door: "back"})
+		tw.did(t, "owner", how)
+		for range 2 {
+			c.want(200, `"next_due":"2026-01-01T00:01:00Z","refused_follow_ups":1}`, "GET", "/__control/status", "")
+			tw.did(t, "visitor", bellRung{Door: "front"})
+		}
+		if n := strings.Count(log.String(), "a fault of the twin's, please report it"); n != 1 || !strings.Contains(log.String(), `question="`+how.What+` 1 of sick"`) {
+			t.Errorf("%+v: it says\n%s", how, &log)
+		}
+		tw.advance(t, time.Minute)
+		if n, err := tw.one(t.Context(), `SELECT missed FROM doors WHERE name = 'back'`); n != 1 || err != nil {
+			t.Errorf("%+v: the deadline of another was made %d times, %v", how, n, err)
+		}
+		tw.did(t, "owner", fell{What: how.What})
+		c.want(200, `"refused_follow_ups":1}`, "GET", "/__control/status", "")
+	}
+}
+
+// TestToyQuestionFailsLoudly: in a test such a question fails what it is asked in, which leaves
+// nothing: the write that a follow-up comes after, and of a deadline whatever comes next.
+func TestToyQuestionFailsLoudly(t *testing.T) {
+	t.Parallel()
+	for _, how := range fallsIll() {
+		tw := toyOf(t, engine.Config{Clock: manualAt(t, start())}, sick())
+		before := dump(t, tw)
+		_, _, err := tw.Do(eventlog.By("owner", how))
+		if how.What == "deadline" {
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = tw.Status()
+		} else if after := dump(t, tw); after != before {
+			t.Errorf("%+v: it left\n%s\nwant\n%s", how, after, before)
+		}
+		if !errors.Is(err, projection.ErrFault) || !errors.Is(err, engine.ErrRefusedOwn) {
+			t.Errorf("%+v: %v", how, err)
+		}
+	}
+}
+
+// TestToyAnswersInOneHold: /__control answers a change in the hold of the twin in which it made it,
+// so that an answer that fails leaves nothing of the change.
+func TestToyAnswersInOneHold(t *testing.T) {
+	t.Parallel()
+	tw := newToy(t)
+	before := dump(t, tw)
+	h := control.New(tw.Shell, nil, control.Routes{"/__control/consistency": control.Settings(tw.Shell, func(ctx context.Context) (any, error) {
+		if n, err := tw.one(ctx, `SELECT seconds FROM lag`); n == 0 || err != nil {
+			return n, err
+		}
+		panic("an answer that fails")
+	}, "", func(p lagSet) (eventlog.Payload, error) { return p, nil })})
+	c := caller{t, h}
+	c.want(500, "an answer that fails", "PUT", "/__control/consistency", `{"seconds":2}`)
+	if after := dump(t, tw); after != before {
+		t.Errorf("it left\n%s\nwant\n%s", after, before)
+	}
+	c.want(200, "0", "GET", "/__control/consistency", "")
 }

@@ -157,7 +157,7 @@ A handler never writes to a client while it holds the twin. `origin.Origin` is a
 | `Run(w, r, decide)` | What is long, or takes the client's bytes: a blob, an upload | `Decide(r) (Answer, error)` reads and writes the twin and may open a blob. It has no `ResponseWriter`, and reading the request's body is an error | The `Answer(w, r)` reads the body and writes, for as long as the client takes. It may call `Run` again |
 | `Holding(handler)` | An API whose answers fit in memory, such as a generated server's | The handler runs as any does, its body read before (`control.ReadBody`), and writes to a `Buffer` | The `Buffer` is sent. What is too long for one, such as a job's log, the handler leaves with `origin.Later`: an `Answer` that is written then, behind the headers so far |
 
-- **An error is the twin's own**, a 500 that begins with `twin error:`. A refusal of the service's is an answer.
+- **An error is the twin's own**, a 500 that begins with `twin error:`, and rolls the request back. A refusal of the service's is an answer. A handler that writes such a 500 itself says so with `origin.Fault`, as the status can't: a [fault rule](faults.md) may ask for a 5xx, which counts.
 - **`origin.Blob(store, digest, header)`** opens a blob and is the `Answer` that streams it, or the `Range` asked for; `Whole` gives all of it and speaks of no ranges. It reads a chunk at a time, and holds the twin for that alone; nothing deletes a blob, so what is written meanwhile doesn't end the stream.
 - **GitHub's API has a wrapper of its own** (`exclusive`), around the same `Buffer`: its headers, faults and shared cache are worked out holding the twin.
 - **`control.Beside(api, control)`** is how an API and `/__control` share an origin, with every path as it was asked for. GitHub's has an `http.ServeMux`, which cleans one first.
@@ -501,11 +501,11 @@ It is SQLite, but its tables are nobody's to rely on.
 
 ### An event of its own that it refuses
 
-The twin makes events itself: a workflow's jobs, a merge that was waiting, a timeout, what a runner rule does. If it then refuses one, it goes on without it ([how](event-log.md#one-that-is-refused)). `refused_follow_ups` in `GET /__control/status` is then more than 0, and something didn't happen that should have: a job that isn't over, say. Assert that it is 0 at the end of a test, and report one that isn't, with what the twin's own output says of it. The world is otherwise sound.
+The twin makes events itself: a workflow's jobs, a merge that was waiting, a timeout, what a runner rule does. If it then refuses one, or fails as it works out what comes next, it goes on without it ([how](event-log.md#one-that-is-refused)). `refused_follow_ups` in `GET /__control/status` is then more than 0, and something didn't happen that should have: a job that isn't over, say. Assert that it is 0 at the end of a test, and report one that isn't, with what the twin's own output says of it. The world is otherwise sound.
 
 ### A request that it fails
 
-A change that can't be made, SQL that fails or a panic, in a write, a system or a handler, fails that request alone: a 500 `twin error: …` that names what it was and where in the code. All that the request did is rolled back, the clock too, and the twin goes on. Please report it.
+A change that can't be made, SQL that fails or a panic, in a write, a system or a handler, fails that request alone: a 500 `twin error: …` that names what it was and where in the code, over GraphQL too, whatever else the query asked. All that the request did is rolled back, the clock and what it spent too, and the twin goes on. Please report it.
 
 ## Decisions
 

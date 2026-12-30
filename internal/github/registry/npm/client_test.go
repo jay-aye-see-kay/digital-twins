@@ -16,6 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -57,11 +58,7 @@ func TestNPMInstalls(t *testing.T) {
 	}
 	c.Must("npm", "ci", "--cache", t.TempDir())
 	check("npm ci")
-	rules, err := f.twin.Faults(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range rules {
+	for _, r := range f.rules() {
 		if r.Fired != 1 {
 			t.Errorf("%s fired %d times", r.Effect, r.Fired)
 		}
@@ -97,11 +94,7 @@ func TestNPMCutOff(t *testing.T) {
 	if got := c.Must("npm", "view", world.NPMLabel, "version"); got != "1.2.0\n" {
 		t.Errorf("and the next: %q", got)
 	}
-	rules, err := f.twin.Faults(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range rules {
+	for _, r := range f.rules() {
 		if r.Fired != 1 {
 			t.Errorf("%s of a %s fired %d times", r.Effect, r.Method, r.Fired)
 		}
@@ -298,4 +291,15 @@ func TestNPMPublishesANewPackage(t *testing.T) {
 	if out, err := c.Run("npm", "publish", "--tag", "next", "--access", "public", "--force", "--fetch-retries=0"); err == nil || !strings.Contains(out, "(K39)") {
 		t.Errorf("--access public: %v, %s", err, out)
 	}
+}
+
+func (f *registryOf) rules() (rules []twin.FaultRule) {
+	f.t.Helper()
+	if err := f.twin.Exclusive(func() (err error) {
+		rules, err = f.twin.Faults(f.t.Context())
+		return err //nolint:wrapcheck // for the test to see
+	}); err != nil {
+		f.t.Fatal(err)
+	}
+	return rules
 }

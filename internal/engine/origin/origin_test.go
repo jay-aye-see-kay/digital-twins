@@ -15,6 +15,7 @@ import (
 type holder struct {
 	held   bool
 	broken error
+	ended  error // of the last Exclusive
 }
 
 func (h *holder) Exclusive(fn func() error) error {
@@ -23,7 +24,8 @@ func (h *holder) Exclusive(fn func() error) error {
 	}
 	h.held = true
 	defer func() { h.held = false }()
-	return fn()
+	h.ended = fn()
+	return h.ended
 }
 
 func fail(w http.ResponseWriter, message string) {
@@ -178,6 +180,27 @@ func TestURL(t *testing.T) {
 		r.Header.Set("X-Forwarded-Proto", c.proto)
 		if got := origin.URL(r, c.told); got != c.want {
 			t.Errorf("%+v: %s", c, got)
+		}
+	}
+}
+
+// TestAFaultThatIsAnswered: a handler that says that the twin failed has its request end with an
+// error, for what it did to be rolled back, and its own answer sent, without the mark. A 500 of
+// another kind, as a fault rule asks for, is an answer.
+func TestAFaultThatIsAnswered(t *testing.T) {
+	t.Parallel()
+	tw := &holder{}
+	o := origin.Origin{Twin: tw, Fail: fail}
+	for want, h := range map[string]http.HandlerFunc{
+		"in its words: twin error: trouble": func(w http.ResponseWriter, _ *http.Request) { fail(w, "in its words: "+origin.Fault(w, errTrouble)) },
+		"as was asked for":                  func(w http.ResponseWriter, _ *http.Request) { fail(w, "as was asked for") },
+	} {
+		got := ask(t, o.Holding(h), http.MethodGet, "")
+		if got.Code != http.StatusInternalServerError || got.Body.String() != want || len(got.Header()) != 0 {
+			t.Errorf("%d %s %v, want %s", got.Code, got.Body, got.Header(), want)
+		}
+		if ended := errors.Is(tw.ended, origin.ErrAnswered); ended != strings.Contains(want, "twin error") {
+			t.Errorf("%s: its request ended with %v", want, tw.ended)
 		}
 	}
 }

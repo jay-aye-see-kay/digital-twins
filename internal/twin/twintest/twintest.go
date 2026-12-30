@@ -13,6 +13,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -57,6 +59,28 @@ func (t *Twin) Tell(tb testing.TB, drafts ...eventlog.Draft) []eventlog.Event {
 
 // EventsAfter are the writes with a number above seq.
 func (t *Twin) EventsAfter(seq int64) []eventlog.Event { return t.wrote.Between(seq, t.Status().Seq) }
+
+// LeavesNothing is controltest.Writes.LeavesNothing.
+func (tw *Twin) LeavesNothing(t *testing.T, nth int, request func() (status int, body string)) {
+	t.Helper()
+	tw.wrote.LeavesNothing(t, nth, func() string {
+		t.Helper()
+		img, err := tw.Image()
+		if err != nil {
+			t.Fatal(err)
+		}
+		state, err := engine.NewState(img, domains.Modules()...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer state.Close() //nolint:errcheck // a test's
+		all, err := state.Dump(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return all
+	}, request)
+}
 
 // Written is every write as a line, to compare.
 func (t *Twin) Written() string { return controltest.Lines(t.EventsAfter(0)...) }

@@ -88,7 +88,7 @@ Say how often it was downloaded in its first days, move the clock past them, and
 
 ## Time
 
-- **`github-twin` and `npm-twin` start on 1 January 2026**, or at the end of their example world, and each write moves the clock by a second. A read moves nothing. What takes time (a job, a day's downloads, a merge queue's wait) comes when you move the clock: `POST /__control/clock` with `{"advance":"2m"}` or `{"set":"2026-02-01T00:00:00Z"}`. The same requests give the same answers and IDs.
+- **`github-twin` and `npm-twin` start on 1 January 2026**, or at the end of their example world, and each write moves the clock by a second. A read moves nothing, but a download is a write, as it is counted. What takes time (a job, a day's downloads, a merge queue's wait) comes when you move the clock: `POST /__control/clock` with `{"advance":"2m"}` or `{"set":"2026-02-01T00:00:00Z"}`. The same requests give the same answers and IDs.
 - **`buildkite-twin`'s clock runs**, at the machine's time, as its rate limits are of a minute. `--clock-run=false` makes it as the others.
 - **Any of them can be let run**: `--clock-run` does so from the start, at the machine's time unless `--clock-start` says another, and `{"run":true}` to `/__control/clock` later, from wherever a history left it ([the clock](server.md#the-clock)).
 - **Nothing is dated ahead**, nor back: a history is told from its beginning. Start the clock there (`--clock-start`), and move it on between one thing and the next.

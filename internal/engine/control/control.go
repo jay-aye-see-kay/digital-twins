@@ -47,13 +47,13 @@ type control struct {
 
 // New serves /__control/ for a twin on the engine, with the twin's own endpoints
 // beside the engine's, which they can't replace. waiting is how many webhooks aren't settled
-// (outbox.Outbox.Waiting), nil for a twin that has none.
+// (outbox.Outbox.Waiting), asked holding the twin, nil for a twin that has none.
 func New(s *engine.Shell, waiting func() (int, error), own Routes) http.Handler {
 	c := &control{twin: s, waiting: waiting, routes: http.NewServeMux()}
 	routes := Routes{}
 	maps.Copy(routes, own)
 	maps.Copy(routes, Routes{
-		"/__control/status": {http.MethodGet: c.status},
+		"/__control/status": {http.MethodGet: Reads(s, c.status)},
 		"/__control/clock":  {http.MethodGet: c.getClock, http.MethodPost: c.moveClock},
 	})
 	for path, methods := range routes {
@@ -88,18 +88,13 @@ func byMethod(methods map[string]http.HandlerFunc) http.Handler {
 	})
 }
 
-// Read is what a GET answers, as JSON.
+// Read is what a GET answers, as JSON. It is asked holding the twin.
 type Read func(ctx context.Context) (any, error)
 
 // Reads is an endpoint that answers what read gives.
-func Reads(read Read) http.HandlerFunc {
+func Reads(s *engine.Shell, read Read) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		v, err := read(r.Context())
-		if err != nil {
-			Fail(w, err)
-			return
-		}
-		WriteJSON(w, http.StatusOK, v)
+		arrange(w, r, s, func(ctx context.Context, _ projection.DB, _ engine.Doer) (any, error) { return read(ctx) })
 	}
 }
 
@@ -120,14 +115,14 @@ func Beside(api, control http.Handler) http.Handler {
 // them by the write that is made of it. want says what the body should be, for the refusal of
 // one that isn't.
 func Settings[T any](s *engine.Shell, read Read, want string, write func(body T) (eventlog.Payload, error)) map[string]http.HandlerFunc {
-	return map[string]http.HandlerFunc{http.MethodGet: Reads(read), http.MethodPut: Causes(s, read, want, write)}
+	return map[string]http.HandlerFunc{http.MethodGet: Reads(s, read), http.MethodPut: Causes(s, read, want, write)}
 }
 
 // Rules are the endpoints of a list of rules: read gives those in force, a POST of a T adds
 // one, and a DELETE does the write that clears them. want is Settings's.
 func Rules[T any](s *engine.Shell, read Read, want string, write func(body T) (eventlog.Payload, error), clears eventlog.Payload) map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
-		http.MethodGet: Reads(read), http.MethodPost: Causes(s, read, want, write),
+		http.MethodGet: Reads(s, read), http.MethodPost: Causes(s, read, want, write),
 		http.MethodDelete: func(w http.ResponseWriter, r *http.Request) { cause(w, r, s, read, clears) },
 	}
 }
@@ -171,28 +166,35 @@ func Arranges[T any](s *engine.Shell, want string, fn func(r *http.Request, db p
 			Fail(w, badBody(want, err))
 			return
 		}
-		var answer any
-		if err := s.Arrange(r.Context(), func(db projection.DB, do engine.Doer) (err error) {
-			answer, err = fn(r, db, do, body)
-			return err
-		}); err != nil {
-			Fail(w, err)
-			return
-		}
-		if answer == nil {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		WriteJSON(w, http.StatusOK, answer)
+		arrange(w, r, s, func(_ context.Context, db projection.DB, do engine.Doer) (any, error) { return fn(r, db, do, body) })
 	}
 }
 
-func cause(w http.ResponseWriter, r *http.Request, s *engine.Shell, read Read, p eventlog.Payload) {
-	if _, _, err := s.Do(eventlog.Draft{Actor: eventlog.HarnessActor, Payload: p}); err != nil {
+// arrange answers what fn gives, nil for none, of which all is one transaction.
+func arrange(w http.ResponseWriter, r *http.Request, s *engine.Shell, fn func(ctx context.Context, db projection.DB, do engine.Doer) (any, error)) {
+	var answer any
+	ctx := r.Context()
+	if err := s.Arrange(ctx, func(db projection.DB, do engine.Doer) (err error) {
+		answer, err = fn(ctx, db, do)
+		return err
+	}); err != nil {
 		Fail(w, err)
 		return
 	}
-	Reads(read)(w, r)
+	if answer == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	WriteJSON(w, http.StatusOK, answer)
+}
+
+func cause(w http.ResponseWriter, r *http.Request, s *engine.Shell, read Read, p eventlog.Payload) {
+	arrange(w, r, s, func(ctx context.Context, _ projection.DB, do engine.Doer) (any, error) {
+		if _, err := do(eventlog.Draft{Actor: eventlog.HarnessActor, Payload: p}); err != nil {
+			return nil, err
+		}
+		return read(ctx)
+	})
 }
 
 // messageJSON is the shape of the control plane's own refusals.
@@ -266,11 +268,10 @@ type statusJSON struct {
 	RefusedFollowUps int  `json:"refused_follow_ups"`
 }
 
-func (c *control) status(w http.ResponseWriter, _ *http.Request) {
-	s, err := c.twin.Status()
+func (c *control) status(context.Context) (any, error) {
+	s, err := c.twin.StatusHeld()
 	if err != nil {
-		Fail(w, err)
-		return
+		return nil, err //nolint:wrapcheck // it says what it is
 	}
 	out := statusJSON{Version: engine.Version, Seq: s.Seq, Clock: clockBody(s.Clock), RefusedFollowUps: s.RefusedOwn}
 	if s.NextDue != nil {
@@ -279,12 +280,11 @@ func (c *control) status(w http.ResponseWriter, _ *http.Request) {
 	if c.waiting != nil {
 		n, err := c.waiting()
 		if err != nil {
-			Fail(w, err)
-			return
+			return nil, err
 		}
 		out.WebhooksWaiting = &n
 	}
-	WriteJSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 func (c *control) getClock(w http.ResponseWriter, _ *http.Request) {

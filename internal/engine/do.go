@@ -21,14 +21,20 @@ var ErrRefusedOwn = errors.New("the twin refused what it called for itself, whic
 // between: a run of the most jobs there are starts and ends them all at once.
 const maxOwn = 50_000
 
+// question is a projection.FollowUp or Deadline, by the name that it is left out under.
+type question[Q any] struct {
+	name string
+	asks Q
+}
+
 // own is what the twin knows of the writes it offers itself (projection.Module's FollowUps
 // and Deadlines).
 type own struct {
 	leaveOut bool // Config.LeaveOut
 	logger   *slog.Logger
-	// refused are those refused ever, by their key, and whether each isn't offered again until
-	// somebody writes, which may have the state take it after all. It is what the rows say
-	// (readRefused).
+	// refused are those refused ever, by their key, and the questions that ever failed, by their
+	// name, and whether each is left out until somebody writes, which may have it work after
+	// all. It is what the rows say (readRefused).
 	refused map[string]bool
 	// made counts those made at the second at, since somebody wrote.
 	made int
@@ -40,36 +46,40 @@ type own struct {
 func (s *Shell) Do(drafts ...eventlog.Draft) (done []eventlog.Event, failed int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.do(drafts, true)
+	return s.do(drafts)
 }
 
 // Doer does writes as Held.Do does, for who Arrange has hold the twin.
 type Doer func(drafts ...eventlog.Draft) ([]eventlog.Event, error)
 
 // Arrange has fn ask how things are, do what writes that takes, and ask again, holding the
-// twin: all of it is one transaction, and an error of fn's leaves nothing. It is the control
-// plane's way in (control.Arranges).
+// twin: all of it is one transaction, and an error of fn's leaves nothing. What is asked after a
+// write is as the next request finds it, with what has fallen due. It is the control plane's
+// way in (control.Arranges).
 func (s *Shell) Arrange(ctx context.Context, fn func(db projection.DB, do Doer) error) error {
 	return s.Exclusive(func() error {
 		return s.Ask(ctx, func(db projection.DB) error {
 			return fn(db, func(drafts ...eventlog.Draft) ([]eventlog.Event, error) {
-				done, _, err := s.do(drafts, true)
+				done, _, err := s.do(drafts)
+				if err == nil {
+					err = s.catchUp()
+				}
 				return done, err
 			})
 		})
 	})
 }
 
-// do does writes in order, all of them or none. One with no time happens now, and a step
-// clock then steps: once if they are together, one request's, and all in one second, and
-// else for each. failed is the index of the one refused, or -1. The caller holds the lock.
-func (s *Shell) do(drafts []eventlog.Draft, together bool) (done []eventlog.Event, failed int, err error) {
+// do does writes in order, all of them or none. Those with no time happen now, all in one
+// second, and a step clock then steps once. failed is the index of the one refused, or -1. The
+// caller holds the lock.
+func (s *Shell) do(drafts []eventlog.Draft) (done []eventlog.Event, failed int, err error) {
 	failed = -1
 	steps := false
 	err = s.whole(func(tx projection.Tx) error {
 		for i, d := range drafts {
 			failed = i
-			at, err := s.timeOf(tx, d, together && i > 0)
+			at, err := s.timeOf(tx, d, i > 0)
 			if err != nil {
 				return err
 			}
@@ -83,13 +93,8 @@ func (s *Shell) do(drafts []eventlog.Draft, together bool) (done []eventlog.Even
 				return err
 			}
 			done = append(done, ev)
-			if _, still := d.Payload.(eventlog.Unstepped); still || !d.At.IsZero() {
-				continue
-			}
-			if together {
+			if _, still := d.Payload.(eventlog.Unstepped); !still && d.At.IsZero() {
 				steps = true
-			} else {
-				s.clock.Advance()
 			}
 		}
 		if steps {
@@ -199,9 +204,9 @@ func (s *Shell) whole(fn func(tx projection.Tx) error) error {
 // more, or for something else.
 func (s *Shell) follow(tx projection.Tx) error {
 	for {
-		d, ok := s.called(tx.DB)
-		if !ok {
-			return nil
+		d, ok, err := s.called(tx)
+		if err != nil || !ok {
+			return err
 		}
 		if err := s.makeOwn(tx, s.state.Last(), d); err != nil {
 			return err
@@ -209,20 +214,39 @@ func (s *Shell) follow(tx projection.Tx) error {
 	}
 }
 
-func (s *Shell) called(db projection.DB) (next eventlog.Draft, ok bool) {
-	for _, asks := range s.followUps {
-		asks(db, func(d eventlog.Draft) (goOn bool) {
-			if s.isLeft(d) {
-				return true
-			}
-			next, ok = d, true
-			return false
+func (s *Shell) called(tx projection.Tx) (next eventlog.Draft, ok bool, err error) {
+	for _, q := range s.followUps {
+		found := false
+		asked, err := s.ask(tx, q.name, func() {
+			q.asks(tx.DB, func(d eventlog.Draft) (goOn bool) {
+				if s.isLeft(d) {
+					return true
+				}
+				next, found = d, true
+				return false
+			})
 		})
-		if ok {
-			return next, true
+		if err != nil || asked && found {
+			return next, err == nil, err
 		}
 	}
-	return next, false
+	return next, false, nil
+}
+
+// ask asks one of the twin's own questions, unless it is left out, or leaves it out as one that
+// fails.
+func (s *Shell) ask(tx projection.Tx, name string, asks func()) (asked bool, err error) {
+	if s.own.refused[name] {
+		return false, nil
+	}
+	err = projection.Caught(func() error {
+		asks()
+		return nil
+	})
+	if err == nil {
+		return true, nil
+	}
+	return false, s.leave(tx, name, err, slog.String("question", name))
 }
 
 // reach makes what time brings on before a moment, the soonest first, each at its own time
@@ -230,14 +254,22 @@ func (s *Shell) called(db projection.DB) (next eventlog.Draft, ok bool) {
 // that one's time.
 func (s *Shell) reach(tx projection.Tx, before time.Time) error {
 	for {
-		at, draft, ok := s.due(tx.DB, before)
-		if !ok {
-			return nil
+		next, ok, err := s.due(tx, before)
+		if err != nil || !ok {
+			return err
 		}
+		var d eventlog.Draft
+		switch ok, err := s.ask(tx, next.name, func() { d = next.draft() }); {
+		case err != nil:
+			return err
+		case !ok:
+			continue
+		}
+		at := next.at
 		if last := s.state.Last(); at.Before(last) {
 			at = last
 		}
-		if err := s.makeOwn(tx, at, draft()); err != nil {
+		if err := s.makeOwn(tx, at, d); err != nil {
 			return err
 		}
 		if err := s.follow(tx); err != nil {
@@ -246,31 +278,50 @@ func (s *Shell) reach(tx projection.Tx, before time.Time) error {
 	}
 }
 
-// due is what time alone brings on next before a moment, the zero time for ever, and when.
-func (s *Shell) due(db projection.DB, before time.Time) (at time.Time, next func() eventlog.Draft, ok bool) {
-	if states, _ := s.state.ReadState(); !before.IsZero() {
-		if s.quiet.states == states && !before.After(s.quiet.before) {
-			return at, nil, false
-		}
-		defer func() {
-			if !ok {
-				s.quiet.states, s.quiet.before = states, before
-			}
-		}()
+// deadline is what time alone brings on, and the name of the question that offered it.
+type deadline struct {
+	at    time.Time
+	draft func() eventlog.Draft
+	name  string
+}
+
+// due is what time alone brings on next before a moment, the zero time for ever.
+func (s *Shell) due(tx projection.Tx, before time.Time) (next deadline, ok bool, err error) {
+	if s.isQuiet(before) {
+		return next, false, nil
 	}
-	for _, asks := range s.deadlines {
-		asks(db, before, func(when time.Time, draft func() eventlog.Draft) (goOn bool) {
-			switch {
-			case !eventlog.Holds(when), !before.IsZero() && !when.Before(before), ok && !when.Before(at): // no clock gets to one it can't hold
+	for _, q := range s.deadlines {
+		first := next
+		asked, err := s.ask(tx, q.name, func() {
+			q.asks(tx.DB, before, func(when time.Time, draft func() eventlog.Draft) (goOn bool) {
+				switch {
+				case !eventlog.Holds(when), !before.IsZero() && !when.Before(before), first.draft != nil && !when.Before(first.at): // no clock gets to one it can't hold
+					return false
+				case len(s.own.refused) > 0 && s.isLeft(draft()):
+					return true
+				}
+				first = deadline{when, draft, q.name}
 				return false
-			case len(s.own.refused) > 0 && s.isLeft(draft()):
-				return true
-			}
-			at, next, ok = when, draft, true
-			return false
+			})
 		})
+		if err != nil {
+			return next, false, err
+		}
+		if asked {
+			next = first
+		}
 	}
-	return at, next, ok
+	if next.draft == nil && !before.IsZero() {
+		s.quiet.states, _ = s.state.ReadState()
+		s.quiet.before = before
+	}
+	return next, next.draft != nil, nil
+}
+
+// isQuiet is whether nothing is known to be due before a moment.
+func (s *Shell) isQuiet(before time.Time) bool {
+	states, _ := s.state.ReadState()
+	return !before.IsZero() && s.quiet.states == states && !before.After(s.quiet.before)
 }
 
 // makeOwn makes a write that the twin's own modules offer, or leaves it out.
@@ -289,17 +340,22 @@ func (s *Shell) makeOwn(tx projection.Tx, at time.Time, d eventlog.Draft) error 
 	if err == nil {
 		return nil
 	}
+	return s.leave(tx, keyOf(d), err,
+		slog.String("type", string(d.Payload.EventType())), slog.String("at", projection.FormatTime(at)), slog.String("actor", d.Actor))
+}
+
+// leave has the twin go on without a write of its own that failed, or a question, and say so
+// the first time, or fails what it is in (Config.LeaveOut).
+func (s *Shell) leave(tx projection.Tx, key string, err error, about ...any) error {
 	if !s.own.leaveOut || errors.Is(err, projection.ErrRollback) {
 		return fmt.Errorf("%w: %w: %s", projection.ErrFault, ErrRefusedOwn, err.Error())
 	}
-	key := keyOf(d)
 	_, known := s.own.refused[key]
 	s.own.refused[key] = true
 	tx.Exec(`INSERT INTO refused_own (offer, left_out) VALUES (?, 1) ON CONFLICT DO UPDATE SET left_out = 1`, key)
 	if !known {
 		s.own.logger.Error("the twin refused what it called for itself, and went on without it: a fault of the twin's, please report it",
-			slog.String("type", string(d.Payload.EventType())), slog.String("at", projection.FormatTime(at)),
-			slog.String("actor", d.Actor), slog.String("reason", err.Error()))
+			append(about, slog.String("reason", err.Error()))...)
 	}
 	return nil
 }
@@ -317,32 +373,30 @@ func keyOf(d eventlog.Draft) string {
 	return string(raw)
 }
 
-// nextDue is when time alone brings on something next, before a moment, or the zero time for
-// ever.
-//
-//nolint:contextcheck,nolintlint // contextcheck reads it here: it is the question of no request
-func (s *Shell) nextDue(before time.Time) (at time.Time, ok bool, err error) {
-	if len(s.deadlines) == 0 {
-		return at, false, nil
-	}
-	err = s.state.Ask(context.Background(), func(db projection.DB) error {
-		at, _, ok = s.due(db, before)
-		return nil
+// nextDue is when time alone brings on something next, if anything.
+func (s *Shell) nextDue() (at time.Time, ok bool, err error) {
+	err = s.whole(func(tx projection.Tx) error {
+		next, some, err := s.due(tx, time.Time{})
+		at, ok = next.at, some
+		return err
 	})
-	return at, ok, err //nolint:wrapcheck // it says what it is
+	return at, ok, err
 }
 
 // catchUp makes what has fallen due by the clock's now: one that runs moves unannounced, and one
 // that steps after the write that moves it.
 func (s *Shell) catchUp() error {
 	before := secondAfter(s.clock.Now())
-	if _, ok, err := s.nextDue(before); err != nil || !ok {
-		return err
+	if s.isQuiet(before) {
+		return nil
 	}
+	was := s.state.Applied()
 	if err := s.whole(func(tx projection.Tx) error { return s.reach(tx, before) }); err != nil {
 		return err
 	}
-	s.wake()
+	if s.state.Applied() != was {
+		s.wake()
+	}
 	return nil
 }
 

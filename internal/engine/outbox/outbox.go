@@ -431,10 +431,10 @@ func (o *Outbox) List(q Query) (out Page, err error) {
 	return out, nil
 }
 
-// Waiting is how many calls keep the outbox from being settled, for who doesn't hold the twin.
+// Waiting is how many calls keep the outbox from being settled.
+//
+//nolint:contextcheck,nolintlint // contextcheck reads it here: it is the question of no request
 func (o *Outbox) Waiting() (n int, err error) {
-	o.held.Lock()
-	defer o.held.Unlock()
 	err = o.state.Ask(context.Background(), func(db projection.DB) error {
 		for _, state := range []string{`'owed'`, `'blocked'`} { // each with its index
 			var some int

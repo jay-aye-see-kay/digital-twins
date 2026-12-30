@@ -69,7 +69,7 @@ func nodeMissing(id string) error {
 func besidePayload(ctx context.Context, err error) {
 	var gerr *gqlerror.Error
 	if !errors.As(err, &gerr) {
-		gqlgen.AddError(ctx, err)
+		gqlgen.AddError(ctx, ownFault(err))
 		return
 	}
 	fc := gqlgen.GetFieldContext(ctx)

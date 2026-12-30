@@ -26,6 +26,10 @@ var ErrBody = errors.New("the request's body can't be read while holding the twi
 // ErrNoAnswer means a Decide gave neither an answer nor an error.
 var ErrNoAnswer = errors.New("no answer was decided on")
 
+// ErrAnswered ends the request of a handler that has said itself that the twin failed
+// (Fault): all that it did is rolled back, and what it wrote is still the answer.
+var ErrAnswered = errors.New("the answer says how the twin failed")
+
 // Holder is a twin, as its lock is taken: every engine.Shell.
 type Holder interface {
 	Exclusive(fn func() error) error
@@ -72,7 +76,7 @@ func (o Origin) Holding(next http.Handler) http.Handler {
 			if r.Method == http.MethodHead {
 				b.DropBody()
 			}
-			return b.Send, nil
+			return b.Send, b.Failed()
 		})
 	})
 }
@@ -87,7 +91,7 @@ func (o Origin) answer(w http.ResponseWriter, r *http.Request, decide func() (An
 		}
 		return err
 	})
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrAnswered) {
 		o.Fail(w, Failure(err))
 		return
 	}
@@ -99,6 +103,16 @@ func (o Origin) answer(w http.ResponseWriter, r *http.Request, decide func() (An
 func Failure(err error) string {
 	return "twin error: " + err.Error()
 }
+
+// Fault is Failure for a handler that writes the 500 itself, holding the twin: it marks the
+// answer, in a header that never leaves the twin, for all that the request did to be rolled
+// back (Buffer.Failed). The status alone doesn't say it, as a fault rule may ask for a 5xx.
+func Fault(w http.ResponseWriter, err error) string {
+	w.Header().Set(faultHeader, "1")
+	return Failure(err)
+}
+
+const faultHeader = "X-Twin-Fault"
 
 // URL is the origin that the addresses in an answer are rooted at, as a client that
 // follows one has to come back to the twin: the one a command was told (--api-url), or if

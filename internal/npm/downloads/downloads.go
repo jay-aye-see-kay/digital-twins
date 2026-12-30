@@ -136,7 +136,7 @@ func says(status int, body func() ([]byte, error)) answer {
 	return func(w http.ResponseWriter, r *http.Request) {
 		text, err := body()
 		if err != nil {
-			http.Error(w, "twin error: "+err.Error(), http.StatusInternalServerError)
+			http.Error(w, origin.Failure(err), http.StatusInternalServerError)
 			return
 		}
 		header := w.Header()
