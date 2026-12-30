@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -77,27 +78,36 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	return o, nil
 }
 
-// newTwin builds the twin from the options. The addresses in its webhooks are those of
-// the twin, which is listening on addr.
-func (o options) newTwin(stderr io.Writer, addr net.Addr) (*twin.Twin, error) {
-	cfg := twin.Config{Rand: rng.New(randomSeed), Logger: command.Logger(stderr), LeaveOut: command.LeaveOut(), Webhooks: rest.NewWebhookBodies(command.Origin(o.apiURL, addr)), WebhookAllow: o.hookAllow}
-	var seed []byte
-	var err error
-	if o.SeedFile != "" {
-		if seed, err = seedfile.Read(o.SeedFile); err != nil {
-			return nil, err //nolint:wrapcheck // it names the file
+// newTwin builds the twin of a snapshot, or from the options. The addresses in its webhooks are
+// those of the twin, which is listening on addr.
+func (o options) newTwin(stderr io.Writer, addr net.Addr, at command.Place) (*twin.Twin, error) {
+	cfg := twin.Config{From: at.From, DBFile: at.DBFile, Logger: command.Logger(stderr), LeaveOut: command.LeaveOut(), Webhooks: rest.NewWebhookBodies(command.Origin(o.apiURL, addr)), WebhookAllow: o.hookAllow}
+	if at.From == nil {
+		if err := o.seed(&cfg); err != nil {
+			return nil, err
 		}
-		cfg.Seed = bytes.NewReader(seed)
-	}
-	end, _ := command.SeedEnd(seed) // the twin says of a line what is wrong with it
-	if cfg.Clock, err = o.Clock(end); err != nil {
-		return nil, err //nolint:wrapcheck // ErrUsage, which says what
 	}
 	t, err := twin.New(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("start the twin: %w", err)
 	}
 	return t, nil
+}
+
+// seed has a twin start as the options say.
+func (o options) seed(cfg *twin.Config) error {
+	cfg.Rand = rng.New(randomSeed)
+	var seed []byte
+	var err error
+	if o.SeedFile != "" {
+		if seed, err = seedfile.Read(o.SeedFile); err != nil {
+			return err //nolint:wrapcheck // it names the file
+		}
+		cfg.Seed = bytes.NewReader(seed)
+	}
+	end, _ := command.SeedEnd(seed) // the twin says of a line what is wrong with it
+	cfg.Clock, err = o.Clock(end)
+	return err //nolint:wrapcheck // ErrUsage, which says what
 }
 
 // run starts the twin and serves until ctx is cancelled. ready, if not nil, is called
@@ -118,28 +128,31 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	defer ln.Close()                       //nolint:errcheck // for a return before serve, which closes it itself
-	t, err := o.newTwin(stderr, ln.Addr()) //nolint:contextcheck // twin.New takes no context: a write is nobody's to cancel
+	defer ln.Close()                                                                                          //nolint:errcheck // for a return before serve, which closes it itself
+	worlds, err := command.Begin("buildkite-twin", &o.Seeded, func(at command.Place) (command.World, error) { //nolint:contextcheck // a world is nobody's request
+		t, err := o.newTwin(stderr, ln.Addr(), at)
+		if err != nil {
+			return command.World{}, err
+		}
+		handler, err := server.New(t, o.apiURL)
+		if err != nil {
+			return command.World{}, errors.Join(fmt.Errorf("build the server: %w", err), t.Close())
+		}
+		return command.World{Shell: t.Shell, Origins: []http.Handler{handler}, KeepDelivering: t.KeepDelivering}, nil
+	})
 	if err != nil {
-		return err
+		return err //nolint:wrapcheck // it says what it is
 	}
-	defer t.Close() //nolint:errcheck // shutting down; nothing to do about a failure
-	handler, err := server.New(t, o.apiURL)
-	if err != nil {
-		return fmt.Errorf("build the server: %w", err)
-	}
-	s, err := t.Status()
+	defer worlds.Close() //nolint:errcheck // shutting down; nothing to do about a failure
+	s, err := worlds.Status()
 	if err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
 	_, _ = fmt.Fprintf(stderr, "buildkite-twin: version %s, listening on http://%s (clock %s, %d events)\n",
 		engine.Version, ln.Addr(), s.Clock, s.Seq)
-	failed := make(chan error, 1) // the sender's
-	stopWebhooks := command.KeepDelivering(ctx, t.KeepDelivering, failed)
-	defer stopWebhooks() // before the twin is closed
 	if ready != nil {
 		ready(ln.Addr().String())
 	}
-	srv := &command.Server{Listener: ln, Handler: handler, Grace: 5 * time.Second, Interrupts: true} // or a wait for webhooks would use all of it
-	return command.Serve(ctx, "buildkite-twin", []*command.Server{srv}, stderr, failed)              //nolint:wrapcheck // it says what it did
+	srv := &command.Server{Listener: ln, Handler: worlds.Origin(0), Grace: 5 * time.Second, Interrupts: true} // or a wait for webhooks would use all of it
+	return command.Serve(ctx, "buildkite-twin", []*command.Server{srv}, stderr, worlds.Failed())              //nolint:wrapcheck // it says what it did
 }

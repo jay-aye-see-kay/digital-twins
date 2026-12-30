@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -21,6 +22,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
@@ -103,15 +106,30 @@ func registryFlags(fs *flag.FlagSet, env command.Env, o *options) {
 	fs.StringVar(&o.registryKey, "registry-tls-key", env.Or("REGISTRY_TLS_KEY", ""), "PEM file of that certificate's private key (env GITHUB_TWIN_REGISTRY_TLS_KEY)")
 }
 
-// newTwin builds the twin from the options: the clock, the random source and
+// newTwin builds the twin of a snapshot, or from the options: the clock, the random source and
 // the seed file, if any. Webhook payloads have the origin of the twin, which is
 // listening on addr.
-func (o options) newTwin(stderr io.Writer, addr net.Addr) (*twin.Twin, error) {
+func (o options) newTwin(stderr io.Writer, addr net.Addr, at command.Place) (*twin.Twin, error) {
 	allow, err := outbox.ParseTargets(o.hookAllow)
 	if err != nil {
 		return nil, fmt.Errorf("%w: --webhook-allow: %w", ErrUsage, err)
 	}
-	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: command.Logger(stderr), LeaveOut: command.LeaveOut(), Webhooks: rest.NewPayloads(command.Origin(o.apiURL, addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow}
+	cfg := twin.Config{From: at.From, DBFile: at.DBFile, Logger: command.Logger(stderr), LeaveOut: command.LeaveOut(), Webhooks: rest.NewPayloads(command.Origin(o.apiURL, addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow}
+	if at.From == nil {
+		if err := o.seed(&cfg); err != nil {
+			return nil, err
+		}
+	}
+	t, err := twin.New(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("start the twin: %w", err)
+	}
+	return t, nil
+}
+
+// seed has a twin start as the options say.
+func (o options) seed(cfg *twin.Config) error {
+	cfg.Rand = rng.New(o.randomSeed)
 	start := command.StartWithNoSeed()
 	if o.SeedFile != "" {
 		// A seed that extends another (a story's file, over the base world's)
@@ -119,21 +137,16 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr) (*twin.Twin, error) {
 		// first line.
 		seed, err := seedfile.Read(o.SeedFile)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // seedfile names the file
+			return err //nolint:wrapcheck // seedfile names the file
 		}
 		if start, err = command.SeedEnd(seed); err != nil {
-			return nil, err //nolint:wrapcheck // it names the line
+			return err //nolint:wrapcheck // it names the line
 		}
 		cfg.Seed = bytes.NewReader(seed)
 	}
-	if cfg.Clock, err = o.Clock(start); err != nil {
-		return nil, err //nolint:wrapcheck // ErrUsage, which says what
-	}
-	t, err := twin.New(cfg)
-	if err != nil {
-		return nil, fmt.Errorf("start the twin: %w", err)
-	}
-	return t, nil
+	var err error
+	cfg.Clock, err = o.Clock(start)
+	return err //nolint:wrapcheck // ErrUsage, which says what
 }
 
 // logStartup says what is running: the version, the git found, where it listens
@@ -178,32 +191,39 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return err
 	}
-	defer ls.close()                           // for a return before serve, which closes them itself
-	t, err := o.newTwin(stderr, ls.api.Addr()) //nolint:contextcheck // a twin is made whole or not at all, and is for no request
+	defer ls.close()                                                                                       // for a return before serve, which closes them itself
+	worlds, err := command.Begin("github-twin", &o.Seeded, func(at command.Place) (command.World, error) { //nolint:contextcheck // a world is nobody's request
+		return o.world(stderr, ls.api.Addr(), at)
+	})
 	if err != nil {
-		return err
+		return err //nolint:wrapcheck // it says what it is
 	}
-	defer t.Close()                                     //nolint:errcheck // shutting down; nothing to do about a failure
-	gitDir, err := os.MkdirTemp("", "github-twin-git-") // of the repositories that git is served from, a cache
-	if err != nil {
-		return fmt.Errorf("git directory: %w", err)
-	}
-	defer os.RemoveAll(gitDir) //nolint:errcheck // shutting down; nothing to do about a failure
-	handler, err := server.New(t, server.WithAPIURL(o.apiURL), server.WithGitDir(gitDir))
-	if err != nil {
-		return fmt.Errorf("build the server: %w", err)
-	}
-
-	s, err := t.Status()
+	defer worlds.Close() //nolint:errcheck // shutting down; nothing to do about a failure
+	s, err := worlds.Status()
 	if err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
 	o.logStartup(ctx, stderr, ls.addresses(), s)
-	errc := make(chan error, 1) // the sender's
-	stopWebhooks := command.KeepDelivering(ctx, t.KeepDelivering, errc)
-	defer stopWebhooks() // before the twin is closed
 	if ready != nil {
 		ready(ls.addresses())
 	}
-	return command.Serve(ctx, "github-twin", o.origins(ls, handler, t, cert), stderr, errc) //nolint:wrapcheck // it says what it did
+	return command.Serve(ctx, "github-twin", o.origins(ls, worlds.Origin, cert), stderr, worlds.Failed()) //nolint:wrapcheck // it says what it did
+}
+
+// world is a twin and its three origins, whether they are all served or not: the API's, the
+// container registry's and the npm registry's.
+func (o options) world(stderr io.Writer, addr net.Addr, at command.Place) (command.World, error) {
+	t, err := o.newTwin(stderr, addr, at)
+	if err != nil {
+		return command.World{}, err
+	}
+	// Beside the database, which has no repository's name, are those that git serves: a cache.
+	api, err := server.New(t, server.WithAPIURL(o.apiURL), server.WithGitDir(at.Dir))
+	if err != nil {
+		return command.World{}, errors.Join(fmt.Errorf("build the server: %w", err), t.Close())
+	}
+	return command.World{
+		Shell: t.Shell, KeepDelivering: t.KeepDelivering,
+		Origins: []http.Handler{api, container.New(t, o.containerURL), npm.New(t, o.npmURL)},
+	}, nil
 }

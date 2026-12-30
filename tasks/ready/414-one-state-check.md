@@ -19,6 +19,8 @@ The suites are the proof; this is the random look at what they miss.
 - Sizes and times against main: lines by package, `check`, starting on the example world, a write.
 - The release note, and the cards in `ready/` and `backlog/` that are no longer true.
 
+- In the release note: every twin now needs a temporary directory that it can write to, or `--db-dir`; what 409 did to flags and paths.
+
 ## Out of scope
 
 - The simplifications this uncovers: noted for [415](415-one-state-review.md).

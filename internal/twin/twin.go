@@ -97,6 +97,8 @@ type Config struct {
 	// from, or nil. It has the deliveries and the feed's items that its writes caused where it
 	// was made: a story's has none, and nor has that of a twin without the renderers.
 	From *Image
+	// DBFile is the file that the database is in, "" for in memory (projection.Make).
+	DBFile string
 	// Logger gets the twin's own diagnostics. Nil discards them.
 	Logger *slog.Logger
 	// LeaveOut is the engine's. The command gives command.LeaveOut.
@@ -132,7 +134,7 @@ type Twin struct {
 // New builds a twin: GitHub's modules on the engine (engine.New), and what is worked out
 // beside them.
 func New(cfg Config) (*Twin, error) {
-	state, err := engine.NewState(cfg.From, domains.Modules()...)
+	state, err := engine.NewStateIn(cfg.DBFile, cfg.From, domains.Modules()...)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}

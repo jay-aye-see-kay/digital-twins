@@ -17,6 +17,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 )
 
 const seed = `{"seq":1,"at":"2026-03-01T00:00:00Z","actor":"a@x","type":"user_created","payload":{"email":"a@x","name":"A"}}
@@ -112,7 +113,7 @@ func TestOptions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tw, err := o.newTwin(io.Discard, &net.TCPAddr{})
+		tw, err := o.newTwin(io.Discard, &net.TCPAddr{}, command.Place{})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -264,7 +264,7 @@ func transferOrigins(t *testing.T, o options) ([]*command.Server, *transfers) {
 		t.Fatal(err)
 	}
 	t.Cleanup(ls.close)
-	tw, err := o.newTwin(io.Discard, ls.api.Addr())
+	tw, err := o.newTwin(io.Discard, ls.api.Addr(), command.Place{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,9 +279,7 @@ func transferOrigins(t *testing.T, o options) ([]*command.Server, *transfers) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	origins := o.origins(ls, http.NotFoundHandler(), tw, cert)
-	origins[1].Handler, origins[2].Handler = h, h
-	return origins, h
+	return o.origins(ls, func(int) http.Handler { return h }, cert), h
 }
 
 // startPull reads the start of a pull, and leaves the rest.

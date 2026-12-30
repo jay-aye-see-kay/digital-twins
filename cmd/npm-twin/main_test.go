@@ -111,7 +111,7 @@ func TestOptions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tw, err := o.newTwin(io.Discard)
+		tw, err := o.newTwin(io.Discard, command.Place{})
 		if err != nil {
 			t.Fatal(err)
 		}

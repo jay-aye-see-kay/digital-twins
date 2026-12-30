@@ -14,6 +14,9 @@
 | `--clock-start` | `GITHUB_TWIN_CLOCK_START` | the last event in the seed, or `2026-01-01T00:00:00Z` with none; with `--clock-run`, the machine's time | When the clock starts. One before the seed's end starts there |
 | `--clock-step` | `GITHUB_TWIN_CLOCK_STEP` | `1s` | How far a clock that doesn't run moves for each write. With `0` it moves only when [told](#the-clock) |
 | `--clock-run` | `GITHUB_TWIN_CLOCK_RUN` | `false` | The clock runs, as real time does, from where it starts: for an agent, or a person, using the twin interactively. [`/__control/clock`](#the-clock) lets it run later |
+| `--from-snapshot` | `GITHUB_TWIN_FROM_SNAPSHOT` | none | A [snapshot](#snapshots) to start from, which brings its own world, clock and random source. So none of the flags of those goes with it, and their variables are passed over |
+| `--db-in-memory` | `GITHUB_TWIN_DB_IN_MEMORY` | `true` | With `false` the world is in a scratch file, for one that may be larger than memory |
+| `--db-dir` | `GITHUB_TWIN_DB_DIR` | the system's temporary directory | Where the twin has its scratch files, in a directory of its own: that database, snapshots on their way, and the repositories that git serves. Removed on exit, but not if the process is killed |
 | `--api-url` | `GITHUB_TWIN_API_URL` | the origin each request reached; in a webhook's payload, the address listened on | Origin API URLs in REST bodies and `Link` headers are rooted at, such as `http://twin:8080`, for a twin behind a proxy that rewrites the host ([REST organisation domain](rest-organisation.md#decisions)) |
 | `--random-seed` | `GITHUB_TWIN_RANDOM_SEED` | `1` | Seed of the random source, printed at startup. The same script and seed give the same tokens ([how](event-log.md#clock-and-randomness)) |
 | `--webhook-allow` | `GITHUB_TWIN_WEBHOOK_ALLOW` | none | Comma-separated `host[:port]` targets that [webhook deliveries](webhooks.md#outbound-access) may be sent to besides loopback, such as `app:3000` |
@@ -164,6 +167,7 @@ A handler never writes to a client while it holds the twin. `origin.Origin` is a
 ### A twin's command
 
 - **`command.Seeded`** is `--seed-file`, `--clock-start`, `--clock-step` and `--clock-run`, read with the command's own flags. A command whose clock runs by default sets `ClockRun` first; a step is refused of one that runs. Each falls back to a variable behind the twin's prefix (`command.Env`). `command.Usage` has the help write flags with two hyphens.
+- **`command.Worlds`** are what stands on a database, one after another: the command gives a function that makes a `World` (the twin, a handler for each origin, and who sends the webhooks) of its flags or of [a snapshot](#snapshots), and a restore calls it again. So whatever a server or a twin keeps, or draws from the seed as it is made, is right after one. It has `/__control/snapshot` too.
 - **`engine.Version`** is the release it was built as.
 - **`command.Serve`** serves each origin until the command is told to stop or one of them fails. When it returns no handler is running, so the twin and its files can be closed.
 - **`Server.Grace`** is how long the requests in progress have to finish. What is left after it is cut off, and the command says so. An origin that streams has none, as a transfer can take minutes.
@@ -332,6 +336,7 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | --- | --- | --- |
 | `GET status` | all | [How the twin stands](#status) |
 | `GET`, `POST clock` | all | [The clock](#the-clock) |
+| `GET`, `PUT snapshot` | all | The world as a file, and [back](#snapshots) |
 | `POST events` | all | Do writes, a line of JSON each, until [413](../tasks/ready/413-no-more-events.md): all of them or none. `at` is optional and moves the clock there first, and there is no `seq`. The answer names the first bad line |
 | `GET`, `PUT rate-limits` | GitHub, Buildkite | `{"enabled": false}`: from then on no request spends anything and none is refused for it, and every budget reads full. Turned on again they are full, so off and on is the reset. On by default |
 | `GET`, `POST`, `DELETE runners` | GitHub, Buildkite | [Who runs a job, and how it ends](runners.md) |
@@ -377,6 +382,23 @@ curl localhost:8080/__control/clock -d '{"run": true}'                        # 
 - **It only moves forward**, in whole seconds, up to the year 9999. What falls due on the way happens at its own second.
 - **A simulated clock** stands still but for what these say and `step_seconds` for each write. **One that runs** goes on at the speed of real time from wherever it was, and steps for no write; the twin then sends webhooks by itself. So tell a history on a simulated clock, and let it run.
 - **Nothing stops one that runs**, and `advance` and `set` move it as they do the other.
+
+### Snapshots
+
+```sh
+curl localhost:8080/__control/snapshot > base.db      # dump
+curl -T base.db localhost:8080/__control/snapshot     # put this twin back there
+github-twin --from-snapshot base.db                   # start others there, as many as you like
+```
+
+**What comes after a restore is what came after the dump**: the same answers, IDs, new tokens and webhooks, whatever happened between. The time comes back too, and whether the clock runs. A `PUT` answers as `GET status` then would.
+
+- **For the very build that made it.** Any other build refuses it (422) and says which one made it, as it does what is no snapshot. The world then stays as it was.
+- **A `PUT` makes a new world beside the old one, and then takes its place.** A request that is on its way ends in the world that it came to, so nothing of it is in the new one. `webhooks/deliver` and `webhooks/wait` give up with a 503. A webhook that was being sent as the snapshot was made is owed in it.
+- **A dump holds the twin while the file is written**, not while it is sent. On its way, either way, a snapshot is a file and not in memory.
+- **A webhook that is owed has the address in it that the twin had** when it was caused. If the next twin listens elsewhere, give both the same `--api-url`.
+
+It is SQLite, but its tables are nobody's to rely on.
 
 ## When the twin is at fault
 
