@@ -73,7 +73,7 @@ func seeded(limits *ratelimit.Limiter, seed []byte) (*twintest.Twin, http.Handle
 	}
 	var spend budget.Limits = tw.Limits()
 	if limits != nil {
-		spend = limits.On(tw.Clock())
+		spend = limits.On(tw, tw.Clock())
 	}
 	h, err := New(auth.New(tw.Reader(), tw.Clock()), budget.New(tw.Reader(), spend, tw.Clock()), tw.Reader(), tw.Pulls(), tw.Writer())
 	if err != nil {

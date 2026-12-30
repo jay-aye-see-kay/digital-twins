@@ -17,14 +17,12 @@ import (
 )
 
 // containerFeature is the packages, and what is pushed to the container registry.
-func containerFeature(blobs blob.Source) projection.Feature[rule] {
+func containerFeature() projection.Feature[rule] {
 	return projection.Feature[rule]{
 		Name:   "containers",
 		Tables: slices.Concat(packageTables(), containerTables()),
 		Writes: map[eventlog.Type]projection.Write{
-			pkgdomain.TypeContainerManifestPushed: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.ContainerManifestPushed) error {
-				return applyManifestPushed(ctx, tx, ev, p, blobs)
-			}),
+			pkgdomain.TypeContainerManifestPushed: projection.Unchecked(applyManifestPushed),
 		},
 		Bumps: map[eventlog.Type]rule{
 			pkgdomain.TypeContainerManifestPushed: {
@@ -38,8 +36,8 @@ func containerFeature(blobs blob.Source) projection.Feature[rule] {
 	}
 }
 
-func applyManifestPushed(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.ContainerManifestPushed, blobs blob.Source) error {
-	contents, err := pkgdomain.Read(p, blobs)
+func applyManifestPushed(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.ContainerManifestPushed) error {
+	contents, err := pkgdomain.Read(p, blob.In(tx.DB))
 	if err != nil {
 		return fmt.Errorf("read the manifest: %w", err)
 	}

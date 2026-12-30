@@ -29,5 +29,5 @@ func (*Twin) Actions() (Actions, error) {
 // RunnerRules are the methods of control.RunnersPath: rules that run GitHub Actions' jobs
 // (docs/actions.md#rules-that-run-jobs).
 func (t *Twin) RunnerRules() map[string]http.HandlerFunc {
-	return control.Runners(t.Shell, t.state, `{"conclusion": "failure", "log": "FAIL\n"}`, prproj.RuleHeld(t.bytes))
+	return control.Runners(t.Shell, t.state, `{"conclusion": "failure", "log": "FAIL\n"}`, prproj.RuleHeld)
 }

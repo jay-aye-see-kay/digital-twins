@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"regexp"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/releaseasset"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -19,7 +18,6 @@ import (
 type assetDownloads struct {
 	twin  *twin.Twin
 	links releaseasset.Links
-	store *blob.Store
 }
 
 // errAssetLink means a link isn't one of the twin's as it was made, or its time is over.
@@ -39,18 +37,14 @@ func (a *assetDownloads) answer(r *http.Request) (origin.Answer, error) {
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the twin's own failure, and it says what it read
 	}
-	answer, err := origin.Blob(a.store, file.Digest, http.Header{
-		"Content-Type": {releaseasset.ContentType}, "Content-Disposition": {disposition},
-	})
-	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
-	}
 	if r.Method == http.MethodGet {
 		if err := a.twin.CountAssetDownload(file.Repo, id); err != nil {
 			return nil, err //nolint:wrapcheck // as above
 		}
 	}
-	return answer, nil
+	return held(a.twin).Blob(a.twin.Blobs(), file.Digest, http.Header{
+		"Content-Type": {releaseasset.ContentType}, "Content-Disposition": {disposition},
+	}), nil
 }
 
 // The addresses of an asset on github.com: of a release by its tag, and of the latest

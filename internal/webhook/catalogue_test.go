@@ -2,26 +2,25 @@ package webhook
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/typetable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // quiet is the table's silent types, in a map of the test's own.
 func quiet() map[eventlog.Type]string { return typetable.Must().Silent() }
 
+// eventTypes are all there are, each of which has a row (internal/domains).
 func eventTypes() []eventlog.Type {
-	all := domains.Payloads()
-	out := make([]eventlog.Type, 0, len(all))
-	for _, p := range all {
-		out = append(out, p.EventType())
-	}
-	return out
+	return slices.Sorted(maps.Keys(typetable.Must().Runs(func(typetable.Row) bool { return true })))
 }
 
 // TestEveryEventTypeHasARow: a type nobody decided about fails here, naming
@@ -75,7 +74,7 @@ func TestUnbuiltCausesNameTheirRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range domains.Payloads() {
+	for _, p := range slices.Concat(orgproj.New().Payloads, prproj.New().Payloads, pkgproj.New().Payloads) {
 		for _, r := range c.rules[p.EventType()] {
 			if r.event == "installation" || r.event == "installation_repositories" || r.event == "ping" || r.event == "registry_package" || r.event == "package" ||
 				p.EventType() == orgdomain.TypeIssueTypeDeleted || p.EventType() == orgdomain.TypeUserBlocked || r.event == "star" ||

@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/typetable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -133,7 +132,7 @@ func EverywhereSeen(seen *Seen, world string) projection.Module {
 
 // Turned is New with one cell of the table that says yes turned to no.
 func Turned(cell Cell) projection.Module {
-	m := New(blob.InlineOnly{})
+	m := New()
 	for i, s := range m.Systems {
 		if columnOf(s.Name) == cell.Column {
 			m.Systems[i].Runs = maps.Clone(s.Runs)

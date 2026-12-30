@@ -114,7 +114,7 @@ func TestRunnerRunsTheSteps(t *testing.T) { //nolint:funlen,gocognit // one run,
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk, Blobs: newLogStore(t, t.TempDir())}, WithGitDir(t.TempDir()))
+	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	const ops = "/repos/" + world.RepoOps
 	alice := world.Token(world.Alice)
 	dir := t.TempDir()

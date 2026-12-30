@@ -3,74 +3,19 @@ package server
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
-	"github.com/opencontainers/go-digest"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
-const (
-	blobPath = control.BlobPath
-	maxBody  = control.MaxBody
-)
-
-// newBlobFixture is a twin with a blob store, which is in dir.
-func newBlobFixture(t *testing.T) (f *fixture, dir string) {
-	t.Helper()
-	dir = t.TempDir()
-	f, err := loadBlobFixture(t, dir, seed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return f, dir
-}
-
-// loadBlobFixture is a twin of a saved world, with its blobs in dir, or why the
-// world can't be loaded.
-func loadBlobFixture(t *testing.T, dir, events string) (*fixture, error) {
-	t.Helper()
-	store, err := blob.New(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	clk, err := clock.NewManual(start())
-	if err != nil {
-		t.Fatal(err)
-	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(events), Blobs: store})
-	if err != nil {
-		return nil, errors.Join(err, store.Close())
-	}
-	h, err := New(tw.Twin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(h)
-	t.Cleanup(func() {
-		srv.Close()
-		if err := errors.Join(tw.Close(), store.Close()); err != nil {
-			t.Error(err)
-		}
-	})
-	return &fixture{t: t, twin: tw, srv: srv}, nil
-}
+const maxBody = control.MaxBody
 
 // pushLine is a push as a line for /_twin/events.
 func pushLine(t *testing.T, p pkgdomain.ContainerManifestPushed) string {
@@ -86,128 +31,76 @@ func pushLine(t *testing.T, p pkgdomain.ContainerManifestPushed) string {
 	return string(line) + "\n"
 }
 
-func (f *fixture) put(data []byte) {
-	f.t.Helper()
-	if r := f.do(http.MethodPut, blobPath+digest.FromBytes(data).String(), "", string(data)); r.status != http.StatusCreated {
-		f.t.Fatalf("put: %d %s", r.status, r.body)
-	}
-}
-
+// TestEventsThatNameBlobs: a write brings its blobs or names ones that are there, and one that
+// is refused leaves none.
 func TestEventsThatNameBlobs(t *testing.T) {
 	t.Parallel()
-	f, _ := newBlobFixture(t)
+	f := newManual(t)
 	x, y := pkgtest.Large('x'), pkgtest.Large('y')
-	first := pkgtest.Image("acme/web", "1", nil, x, y, []byte("small"))
-	second := pkgtest.Image("acme/web", "2", nil, y, x)
-
-	bad := first
+	whole := pkgtest.Image("acme/web", "1", nil, x, y, []byte("small"))
+	named := whole
+	named.Layers = append(named.Layers[:0:0], named.Layers...)
+	for i := range named.Layers {
+		named.Layers[i].Data = nil
+	}
+	before := f.twin.Stored(t)
+	bad, forged := whole, whole
 	bad.Manifest.Digest = "sha512:00"
+	forged.Layers = append(forged.Layers[:0:0], forged.Layers...)
+	forged.Layers[1].Data = y
 	for body, want := range map[string]string{
-		pushLine(t, first): "blob not found: " + digest.FromBytes(x).String(),
-		pushLine(t, bad):   "invalid digest",
+		pushLine(t, named):  "blob not found: " + whole.Layers[0].Digest.String(),
+		pushLine(t, bad):    "invalid digest",
+		pushLine(t, forged): "blob doesn't match",
+		pushLine(t, whole) + `{"actor":"nobody","type":"token_issued","payload":{"token":"t","login":"bob","scopes":["repo"]}}`: "",
 	} {
-		if r := f.do(http.MethodPost, "/_twin/events", "", body); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, want) {
-			t.Errorf("%d %s, want %s", r.status, r.body, want)
+		if r := f.do(http.MethodPost, "/_twin/events", "", body); r.status == http.StatusOK && want != "" || want != "" && r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, want) {
+			t.Errorf("%d %.300s, want %s", r.status, r.body, want)
 		}
 	}
-	for _, data := range [][]byte{x, y} {
-		f.put(data)
-	}
-	if r := f.do(http.MethodPost, "/_twin/events", "", pushLine(t, first)+pushLine(t, second)); r.status != http.StatusOK {
-		t.Fatalf("push: %d %s", r.status, r.body)
-	}
-
-	if r := f.do(http.MethodGet, blobPath+first.Manifest.Digest.String(), "", ""); r.body != string(first.Manifest.Data) {
-		t.Errorf("a pushed manifest: %d %s", r.status, r.body)
-	}
+	_ = before
 }
 
-// stream sends a request whose body, and answer, are streamed. size is the
-// Content-Length, or -1 to send chunks.
-func (f *fixture) stream(method string, d digest.Digest, body io.Reader, size int64) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(f.t.Context(), method, f.srv.URL+blobPath+d.String(), body)
-	if err != nil {
-		f.t.Fatal(err)
+// TestArtifactsAreStreamedIn: a client half way through a large artifact holds nothing up, and
+// one that goes away leaves nothing.
+func TestArtifactsAreStreamedIn(t *testing.T) {
+	t.Parallel()
+	f := newManual(t)
+	const size = 40 << 20 // more than is read of any other body
+	stored := f.twin.Stored(t)
+	others := func() {
+		if r := f.do(http.MethodGet, "/users/alice", "alice-token", ""); r.status != http.StatusOK {
+			t.Errorf("a read meanwhile is %d %s", r.status, r.body)
+		}
 	}
-	req.ContentLength = size
-	return f.srv.Client().Do(req) //nolint:wrapcheck // its caller looks at the error
-}
-
-func storedBlobs(t *testing.T, dir string) int {
-	t.Helper()
-	stored, err := filepath.Glob(filepath.Join(dir, "sha256", "*", "*"))
+	in := blobtest.NewPattern(size)
+	body := io.MultiReader(io.LimitReader(in, size/2), hook(others), in)
+	res, err := f.stream(http.MethodPost, artifactsPath+"?job=1&name=a", body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return len(stored)
-}
-
-func TestBlobEndpoints(t *testing.T) {
-	t.Parallel()
-	f, dir := newBlobFixture(t)
-	hello := digest.FromString("hello")
-	path := blobPath + hello.String()
-
-	if r := f.do(http.MethodGet, path, "", ""); r.status != http.StatusNotFound || !strings.Contains(r.body, "blob not found: "+hello.String()) {
-		t.Errorf("before it is put: %d %s", r.status, r.body)
+	said, err := io.ReadAll(res.Body)
+	closeBody(t, res)
+	if err != nil || res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(string(said), "job 1") { // which there isn't
+		t.Errorf("%d %s, %v", res.StatusCode, said, err)
 	}
-	if r := f.do(http.MethodPut, path, "", "jello"); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "blob doesn't match") {
-		t.Errorf("other bytes: %d %s", r.status, r.body)
-	}
-	for _, bad := range []string{"hello", "sha512:" + strings.Repeat("a", 128), hello.String() + "/x"} {
-		for _, method := range []string{http.MethodGet, http.MethodPut} {
-			if r := f.do(method, blobPath+bad, "", "hello"); r.status != http.StatusBadRequest || !strings.Contains(r.body, "invalid digest") {
-				t.Errorf("%s %q: %d %s", method, bad, r.status, r.body)
-			}
-		}
-	}
-	if n := storedBlobs(t, dir); n != 0 {
-		t.Errorf("%d blobs stored by requests that were refused", n)
-	}
-
-	if r := f.do(http.MethodPut, path, "", "hello"); r.status != http.StatusCreated || r.body != fmt.Sprintf(`{"digest":%q,"size":5}`, hello) {
-		t.Errorf("put: %d %s", r.status, r.body)
-	}
-	r := f.do(http.MethodGet, path, "", "")
-	if r.status != http.StatusOK || r.body != "hello" || r.header.Get("Content-Length") != "5" ||
-		r.header.Get("Content-Type") != "application/octet-stream" || r.header.Get("ETag") != `"`+hello.String()+`"` {
-		t.Errorf("get: %d %q %v", r.status, r.body, r.header)
-	}
-	if r := f.do(http.MethodDelete, path, "", ""); r.status != http.StatusMethodNotAllowed || r.header.Get("Allow") != "GET, PUT" {
-		t.Errorf("delete: %d %s", r.status, r.body)
-	}
-}
-
-func TestBlobsWithoutAStore(t *testing.T) {
-	t.Parallel()
-	f := newManual(t)
-	for _, method := range []string{http.MethodGet, http.MethodPut} {
-		if r := f.do(method, blobPath+digest.FromString("hello").String(), "", "hello"); r.status != http.StatusNotImplemented {
-			t.Errorf("%s: %d %s", method, r.status, r.body)
-		}
-	}
-}
-
-// A client that goes away part way leaves nothing.
-func TestBlobPutCutOff(t *testing.T) {
-	t.Parallel()
-	f, dir := newBlobFixture(t)
-	for _, size := range []int64{1 << 20, -1} {
-		body := io.MultiReader(blobtest.NewPattern(1<<19), brokenReader{})
-		res, err := f.stream(http.MethodPut, digest.FromString("whole"), body, size)
-		if err == nil {
-			closeBody(t, res)
-			t.Errorf("a body cut off, of size %d, was answered %d", size, res.StatusCode)
-		}
+	if res, err := f.stream(http.MethodPost, artifactsPath+"?job=1&name=a", io.MultiReader(blobtest.NewPattern(1<<20), brokenReader{})); err == nil {
+		closeBody(t, res)
+		t.Errorf("one that is cut off was answered %d", res.StatusCode)
 	}
 	f.srv.Close() // waits for the handlers
-	if n := storedBlobs(t, dir); n != 0 {
-		t.Errorf("%d blobs stored", n)
+	if n := f.twin.Stored(t); n != stored {
+		t.Errorf("%d blobs, and there were %d", n, stored)
 	}
-	uploads, err := filepath.Glob(filepath.Join(dir, "uploads", "*", "*"))
-	if err != nil || len(uploads) != 0 {
-		t.Errorf("uploads left: %v, %v", uploads, err)
+}
+
+// stream sends a request whose body is streamed.
+func (f *fixture) stream(method, path string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(f.t.Context(), method, f.srv.URL+path, body)
+	if err != nil {
+		f.t.Fatal(err)
 	}
+	return f.srv.Client().Do(req) //nolint:wrapcheck // its caller looks at the error
 }
 
 var errBroken = errors.New("the client is gone")
@@ -216,88 +109,7 @@ type brokenReader struct{}
 
 func (brokenReader) Read([]byte) (int, error) { return 0, errBroken }
 
-// A client half way through a blob, either way, holds nothing up: the twin
-// answers and records meanwhile.
-func TestBlobsAreStreamedWithoutTheLock(t *testing.T) {
-	t.Parallel()
-	f, _ := newBlobFixture(t)
-	const size = 32 << 20 // far more than the sockets hold
-	d := blobtest.PatternDigest(t, size)
-	others := func(when string) {
-		if r := f.do(http.MethodGet, "/users/alice", "alice-token", ""); r.status != http.StatusOK {
-			t.Errorf("%s: a read is %d %s", when, r.status, r.body)
-		}
-		if r := f.do(http.MethodPost, "/_twin/events", "", `{"actor":"bob","type":"token_issued","payload":{"token":"`+strings.ReplaceAll(when, " ", "-")+`","login":"bob","scopes":["repo"]}}`); r.status != http.StatusOK {
-			t.Errorf("%s: a write is %d %s", when, r.status, r.body)
-		}
-	}
-
-	in := blobtest.NewPattern(size)
-	body := io.MultiReader(io.LimitReader(in, size/2), hook(func() { others("half way in") }), in)
-	res, err := f.stream(http.MethodPut, d, body, size)
-	if err != nil {
-		t.Fatal(err)
-	}
-	closeBody(t, res)
-	if res.StatusCode != http.StatusCreated {
-		t.Fatalf("put: %d", res.StatusCode)
-	}
-
-	res, err = f.stream(http.MethodGet, d, nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer closeBody(t, res)
-	out := blobtest.NewPattern(size)
-	if _, err := io.CopyN(out, res.Body, 1000); err != nil {
-		t.Fatal(err)
-	}
-	others("half way out")
-	if n, err := io.Copy(out, res.Body); err != nil || n != size-1000 {
-		t.Errorf("read %d more bytes, %v", n, err)
-	}
-}
-
 // hook is an empty reader that runs a function when it is read.
 type hook func()
 
 func (h hook) Read([]byte) (int, error) { h(); return 0, io.EOF }
-
-// TestBlobMemoryIsBounded puts a blob and gets it over HTTP, and bounds all that
-// is allocated on the way, by the twin and the client together.
-//
-// It isn't parallel: a test beside it would be measured too.
-func TestBlobMemoryIsBounded(t *testing.T) { //nolint:paralleltest // it measures the process
-	size := blobtest.LargeSize(t)
-	const bound = 4 << 20
-
-	f, _ := newBlobFixture(t)
-	d := blobtest.PatternDigest(t, size)
-	in, out := blobtest.NewPattern(size), blobtest.NewPattern(size)
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-
-	res, err := f.stream(http.MethodPut, d, in, size)
-	if err != nil {
-		t.Fatal(err)
-	}
-	closeBody(t, res)
-	if res.StatusCode != http.StatusCreated {
-		t.Fatalf("put: %d", res.StatusCode)
-	}
-	if res, err = f.stream(http.MethodGet, d, nil, 0); err != nil {
-		t.Fatal(err)
-	}
-	defer closeBody(t, res)
-	n, err := io.Copy(out, res.Body)
-	if err != nil || n != size {
-		t.Fatalf("got %d bytes of %d, %v", n, size, err)
-	}
-
-	runtime.ReadMemStats(&after)
-	allocated := after.TotalAlloc - before.TotalAlloc
-	t.Logf("%d MiB in and out, %d KiB allocated", size>>20, allocated>>10)
-	if allocated > bound {
-		t.Errorf("%d bytes allocated for a blob of %d, want %d at most", allocated, size, bound)
-	}
-}

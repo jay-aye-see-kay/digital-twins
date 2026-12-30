@@ -151,7 +151,7 @@ func Module() projection.Module {
 			url TEXT NOT NULL,
 			insecure_ssl INTEGER NOT NULL,
 			headers TEXT NOT NULL, -- JSON
-			body BLOB NOT NULL,
+			body BLOB, -- null for one that can't be made
 			due TEXT NOT NULL,
 			state TEXT NOT NULL, -- never in_flight, which is owed here
 			reason TEXT NOT NULL,
@@ -296,9 +296,6 @@ func (o *Outbox) add(tx projection.Tx, c Call) error {
 	}
 	if c.has(Reorder) {
 		swapped = 0
-	}
-	if c.Body == nil {
-		c.Body = []byte{}
 	}
 	if c.About == nil {
 		c.About = json.RawMessage("null")

@@ -297,7 +297,7 @@ func TestRefJSON(t *testing.T) {
 
 // TestStreamsAreBounded: a blob goes in and out with little of it in memory.
 func TestStreamsAreBounded(t *testing.T) { //nolint:paralleltest // it measures the process
-	size, s := min(blobtest.LargeSize(t), 256<<20), blobtest.New(t)
+	size, s := blobtest.LargeSize(t), blobtest.New(t)
 	peak := blobtest.Peak(func() {
 		u, err := s.Upload()
 		if err != nil {

@@ -34,16 +34,6 @@ type ranStep struct {
 	name       string
 	conclusion string
 	log        strings.Builder
-	// told is its log as a report has it, once it was told whole: a blob is put once.
-	told any
-}
-
-// logOf is a finished step's log as a report has it.
-func (j *running) logOf(ctx context.Context, s *ranStep) any {
-	if s.told == nil {
-		s.told = j.r.twin().logOf(ctx, j.mask(s.log.String()))
-	}
-	return s.told
 }
 
 // running is a job that the runner has.
@@ -131,7 +121,7 @@ func (r *Runner) runJob(ctx context.Context, id int64) (took bool, err error) {
 	for i, s := range j.ran {
 		step := reportedStep{Name: s.name, Number: i + 1, Status: completed, Conclusion: s.conclusion}
 		if s.conclusion != skipped {
-			step.Log = j.logOf(ctx, s)
+			step.Log = logOf(j.mask(s.log.String()))
 		}
 		end.Steps = append(end.Steps, step)
 	}

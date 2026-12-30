@@ -3,7 +3,6 @@ package story
 import (
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/storyline"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -46,7 +45,7 @@ type creation interface {
 // New starts a story whose first event is at start: whole seconds in UTC, or
 // the story fails (see Err).
 func New(start time.Time, opts ...Option) *World {
-	w := &World{line: storyline.New(start, domains.Modules(blob.InlineOnly{})...)}
+	w := &World{line: storyline.New(start, domains.Modules()...)}
 	for _, o := range opts {
 		o(w)
 	}

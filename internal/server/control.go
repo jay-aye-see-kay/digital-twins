@@ -35,8 +35,8 @@ import (
 //	DELETE /_twin/runners clear the rules (a runners_cleared event)
 type ownControl struct {
 	twin *twin.Twin
-	// artifacts makes the links that artifacts are downloaded from, nil without a blob store.
-	artifacts *artifact.Links
+	// artifacts makes the links that artifacts are downloaded from.
+	artifacts artifact.Links
 }
 
 func (c *ownControl) routes() control.Routes {
@@ -54,7 +54,7 @@ func (c *ownControl) routes() control.Routes {
 	out[control.RunnersPath] = c.twin.RunnerRules()
 	out["/_twin/actions/token"] = map[string]http.HandlerFunc{http.MethodPost: c.jobToken}
 	out["/_twin/actions/job"] = map[string]http.HandlerFunc{http.MethodGet: c.jobHandOff}
-	out["/_twin/actions/artifacts"] = map[string]http.HandlerFunc{http.MethodPost: c.jobArtifact, http.MethodGet: c.runArtifacts}
+	out[artifactsPath] = map[string]http.HandlerFunc{http.MethodPost: c.jobArtifact, http.MethodGet: c.runArtifacts}
 	maps.Copy(out, c.webhooks())
 	return out
 }

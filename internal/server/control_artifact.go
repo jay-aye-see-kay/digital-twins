@@ -17,6 +17,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
+// artifactsPath is where a job's artifacts are left, whose zip is the body.
+const artifactsPath = "/_twin/actions/artifacts"
+
 // What is wrong with a request to have a job leave an artifact.
 var (
 	errArtifactParam = errors.New("not a parameter of this request, or twice")
@@ -41,15 +44,22 @@ func (c *ownControl) jobArtifact(w http.ResponseWriter, r *http.Request) {
 		control.Fail(w, fmt.Errorf("%w: want the job's ID and a name, such as ?job=292&name=junit&retention_days=5, and the zip as the body: %w", control.ErrBadRequest, err))
 		return
 	}
-	data, err := io.ReadAll(r.Body)
+	// Of any size, and as slow as it comes: the twin is held for a chunk at a time.
+	zip, err := c.twin.Blobs().Upload()
 	if err != nil {
-		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			err = fmt.Errorf("%w. Put a larger one at /_twin/blobs/{digest}, and name it in the job's report", err)
-		}
+		control.Fail(w, err)
+		return
+	}
+	defer zip.Cancel() //nolint:errcheck // the twin's own fault, which whoever wrote has met too
+	if _, err := io.Copy(zip, r.Body); err != nil {
 		control.Fail(w, fmt.Errorf("%w: read the zip: %w", control.ErrBadRequest, err))
 		return
 	}
-	a, repo, err := c.twin.JobArtifact(r.Context(), job, prdomain.JobArtifact{Name: name, RetentionDays: days}, data)
+	if err := zip.Flush(); err != nil {
+		control.Fail(w, err)
+		return
+	}
+	a, repo, err := c.twin.JobArtifact(r.Context(), job, prdomain.JobArtifact{Name: name, RetentionDays: days}, zip)
 	if err != nil {
 		control.Fail(w, err)
 		return
@@ -119,7 +129,7 @@ func (c *ownControl) runArtifacts(w http.ResponseWriter, r *http.Request) {
 	}{Artifacts: []runArtifactJSON{}}
 	for _, a := range list {
 		item := runArtifactJSON{ID: a.ID, Name: a.Name, Size: a.Size, Digest: a.Digest.String(), Expired: a.Expired(now)}
-		if c.artifacts != nil && !item.Expired {
+		if !item.Expired {
 			item.URL = "http://" + r.Host + c.artifacts.Link(a.ID, a.Name, now)
 		}
 		out.Artifacts = append(out.Artifacts, item)

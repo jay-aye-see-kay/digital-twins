@@ -65,8 +65,7 @@ func TestConsumerIsServedByRules(t *testing.T) { //nolint:funlen,gocognit // one
 	if err != nil {
 		t.Fatal(err)
 	}
-	blobs := newLogStore(t, t.TempDir())
-	f := serveTwin(t, "", seed, twin.Config{Clock: clk, Blobs: blobs})
+	f := serveTwin(t, "", seed, twin.Config{Clock: clk})
 	covers(t, f, `"ledger"`, "actions")
 	tell(t, f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["workflow_job","workflow_run"]}`))
 	deliver(t, f, "")
@@ -237,7 +236,7 @@ func TestRulesOverTheControlPlane(t *testing.T) {
 	}
 	send(http.MethodPost, `{"run_for":1,"outcome":{"exit_status":0}}`, http.StatusBadRequest, `\"outcome\": {\"conclusion\": \"failure\"`)
 	send(http.MethodPost, `{"run_for":1,"outcome":{"conclusion":"failed"}}`, http.StatusUnprocessableEntity, `no runner ends a job as \"failed\"`)
-	send(http.MethodPost, `{"run_for":1,"outcome":{"conclusion":"success","log":{"digest":"sha256:`+strings.Repeat("0", 64)+`","size":70000}}}`, http.StatusUnprocessableEntity, "/_twin/blobs/")
+	send(http.MethodPost, `{"run_for":1,"outcome":{"conclusion":"success","log":{"digest":"sha256:`+strings.Repeat("0", 64)+`","size":70000}}}`, http.StatusUnprocessableEntity, "blob not found")
 	send(http.MethodPost, `{"name":"build","start_after":3600,"run_for":1,"outcome":{"conclusion":"success"}}`, http.StatusOK, "runner_scripted")
 	sha := headOf(t, f, "main")
 	tellEvent(f, world.Alice, "workflow_run_requested", map[string]any{

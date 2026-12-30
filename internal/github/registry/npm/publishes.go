@@ -13,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 )
 
@@ -30,12 +31,11 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, a asked) {
 		if err != nil || refused != nil {
 			return refused, err
 		}
-		store, err := h.twin.Blobs()
-		if err != nil {
-			return nil, fmt.Errorf("npm publish: %w", err)
-		}
 		return func(w http.ResponseWriter, r *http.Request) {
-			p, err := ReadPublish(r.Body, store, on.name)
+			p, err := ReadPublish(r.Body, h.twin.Blobs(), on.name)
+			if err == nil {
+				defer p.Cancel()
+			}
 			h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) { //nolint:contextcheck // a write isn't the request's to cancel
 				if err != nil {
 					return writeRefusal(err)
@@ -46,8 +46,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, a asked) {
 	})
 }
 
-// record appends a publish whose tarball is in the store. It stays there if the
-// publish is refused now, as nothing deletes a blob.
+// record appends a publish whose tarball has come.
 func (h *handler) record(r *http.Request, a asked, p Publish) (origin.Answer, error) {
 	on, refused, err := h.enter(r, a, pkgproj.Publish)
 	if err != nil || refused != nil {
@@ -180,7 +179,7 @@ func writeRefusal(err error) (origin.Answer, error) {
 		return mayNotWrite, nil
 	case errors.Is(err, pkgdomain.ErrTooLarge):
 		return failure(http.StatusRequestEntityTooLarge, "an npm package's tarball must be smaller than 256 MB"), nil
-	case errors.Is(err, blob.ErrInline), errors.Is(err, blob.ErrStore):
+	case errors.Is(err, projection.ErrFault):
 		return nil, err
 	case errors.Is(err, ErrBody), errors.Is(err, blob.ErrCut), errors.Is(err, eventlog.ErrInvalid):
 		return failure(http.StatusBadRequest, err.Error()), nil

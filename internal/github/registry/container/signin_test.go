@@ -18,7 +18,6 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -53,11 +52,9 @@ func start() time.Time { return time.Date(2026, time.January, 1, 0, 0, 0, 0, tim
 // has a token "<login>-packages" with the packages scopes, and an App with the
 // packages permission two.
 type registryOf struct {
-	t     *testing.T
-	twin  *twintest.Twin
-	blobs *blob.Store
-	dir   string // the blobs'
-	srv   *httptest.Server
+	t    *testing.T
+	twin *twintest.Twin
+	srv  *httptest.Server
 }
 
 func newRegistry(t *testing.T) *registryOf {
@@ -70,19 +67,14 @@ func newRegistry(t *testing.T) *registryOf {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
-	store, err := blob.New(dir)
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := &registryOf{t: t, twin: tw, blobs: store, dir: dir, srv: httptest.NewServer(container.New(tw.Twin, ""))}
+	f := &registryOf{t: t, twin: tw, srv: httptest.NewServer(container.New(tw.Twin, ""))}
 	t.Cleanup(func() {
 		f.srv.Close()
-		if err := errors.Join(tw.Close(), store.Close()); err != nil {
+		if err := tw.Close(); err != nil {
 			t.Error(err)
 		}
 	})

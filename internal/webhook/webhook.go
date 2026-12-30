@@ -2,9 +2,9 @@
 // repository's or an organisation's own, is owed from the event log (docs/webhooks.md).
 //
 // A delivery is an effect, so it isn't an event. The Outbox works each one out
-// in the tick of the event that causes it, payload included, and keeps it
-// frozen: a pure function of the log, the origin the payloads' URLs have, and
-// where the load of the log ended. What the consumer answered comes from outside, so
+// in the transaction of the event that causes it, payload included, and has it as a row,
+// frozen: a pure function of the writes, the origin the payloads' URLs have, and
+// where the load of a seed ended. What the consumer answered comes from outside, so
 // that is an event (internal/eventlog/hookdomain).
 //
 // How a delivery is kept, sent, recorded and waited for is any twin's
@@ -209,12 +209,6 @@ func (d Delivery) Class() string {
 	return ClassNotServed
 }
 
-// Sent is the delivery's Body, which it may not have by itself (outbox.Complete).
-func (d Delivery) Sent() ([]byte, error) {
-	err := outbox.Complete(&d.Call)
-	return d.Body, err //nolint:wrapcheck // it says which delivery
-}
-
 // DeliveryOf is the delivery that a call of the twin's outbox is.
 func DeliveryOf(c outbox.Call) Delivery {
 	d := Delivery{Call: c, Details: detailsOf(c)}
@@ -226,8 +220,10 @@ func DeliveryOf(c outbox.Call) Delivery {
 	return d
 }
 
-func detailsOf(c outbox.Call) Details {
-	d, _ := c.About.(Details) // every one the rules owe has them
+func detailsOf(c outbox.Call) (d Details) {
+	if err := json.Unmarshal(c.About, &d); err != nil {
+		panic(fmt.Errorf("%w: what delivery %d is about: %w", ErrRule, c.ID, err)) // every one the rules owe has them (call)
+	}
 	return d
 }
 

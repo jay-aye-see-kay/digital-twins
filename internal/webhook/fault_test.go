@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"encoding/json"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 )
 
@@ -17,27 +19,49 @@ import (
 // rule matches.
 func TestDisturb(t *testing.T) {
 	t.Parallel()
-	delivery := func(hook int64, event string) outbox.Call {
-		return outbox.Call{About: Details{Hook: HookConfig{ID: hook}, Event: event}}
+	delivery := func(hook int64, event, reason string) outbox.Call {
+		about, err := json.Marshal(Details{Hook: HookConfig{ID: hook}, Event: event})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return outbox.Call{To: hook, About: about, Reason: reason}
 	}
 	for _, effect := range []faultdomain.Effect{
 		faultdomain.Drop, faultdomain.Delay, faultdomain.Reorder, faultdomain.Duplicate, faultdomain.DeliveryTimeout, faultdomain.ConnectionFailed,
 	} {
-		o := &Outbox{hits: faultproj.Counts{}}
-		in := disorder{rules: []faultproj.Rule{{ID: 5, Effect: effect, Seconds: 60, Webhook: &faultdomain.WebhookMatch{Event: "push"}}}}
-		if c := o.disturb(delivery(1, "status"), in); c.Fault != nil {
-			t.Errorf("%s: an event it doesn't name: %+v", effect, c.Fault)
+		p, err := projection.New(faultproj.New())
+		if err != nil {
+			t.Fatal(err)
 		}
-		if c := o.disturb(outbox.Call{Reason: "W0", About: Details{Event: "push"}}, in); c.Fault != nil || o.hits[5].Matched != 0 {
-			t.Errorf("%s: a withheld one: %+v", effect, c.Fault)
+		in := disorder{rules: []faultproj.Rule{{ID: 5, Rule: faultdomain.Rule{Effect: effect, Seconds: 60, Webhook: &faultdomain.WebhookMatch{Event: "push"}}}}}
+		disturbed := func(c outbox.Call) (*outbox.Fault, faultproj.Hits) {
+			var hits faultproj.Hits
+			if err := p.Atomically(func(tx projection.Tx) (err error) {
+				c, err = disturb(tx, c, in)
+				hits = faultproj.HitsOf(tx.DB, 5)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			return c.Fault, hits
 		}
-		f := o.disturb(delivery(1, "push"), in).Fault
-		if f == nil || f.ID != 5 || string(f.Effect) != string(effect) || f.Later != time.Minute || o.hits[5].Fired != 1 {
+		if f, _ := disturbed(delivery(1, "status", "")); f != nil {
+			t.Errorf("%s: an event it doesn't name: %+v", effect, f)
+		}
+		if f, hits := disturbed(delivery(1, "push", "W0")); f != nil || hits.Matched != 0 {
+			t.Errorf("%s: a withheld one: %+v", effect, f)
+		}
+		f, hits := disturbed(delivery(1, "push", ""))
+		if f == nil || f.ID != 5 || string(f.Effect) != string(effect) || f.Later != time.Minute || hits.Fired != 1 {
 			t.Fatalf("%s: %+v", effect, f)
 		}
-		if !f.Swaps(delivery(1, "push")) || f.Swaps(delivery(2, "push")) || f.Swaps(delivery(1, "status")) {
+		reordered := delivery(1, "push", "")
+		reordered.Fault = f
+		o := &Outbox{}
+		if !o.Swaps(reordered, delivery(1, "push", "")) || o.Swaps(reordered, delivery(2, "push", "")) || o.Swaps(reordered, delivery(1, "status", "")) {
 			t.Errorf("%s: swapped with another webhook's delivery, or one the rule doesn't match", effect)
 		}
+		_ = p.Close()
 	}
 }
 

@@ -19,7 +19,6 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/static"
 	"github.com/google/go-containerregistry/pkg/v1/types"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -53,20 +52,11 @@ func newPackageHooks(t *testing.T, hookURL string) packageHooks {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := store.Close(); err != nil {
-			t.Error(err)
-		}
-	})
 	clk, err := clock.NewStep(time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := packageHooks{t: t, f: serveTwin(t, "", seed, twin.Config{Clock: clk, Blobs: store})}
+	h := packageHooks{t: t, f: serveTwin(t, "", seed, twin.Config{Clock: clk})}
 	h.registry = httptest.NewServer(container.New(h.f.twin.Twin, ""))
 	t.Cleanup(h.registry.Close)
 	covers(t, h.f, `"ledger"`, "packages")

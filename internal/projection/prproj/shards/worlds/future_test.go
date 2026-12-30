@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
@@ -110,7 +109,7 @@ func TestNoStoredTimeIsLater(t *testing.T) {
 
 func checkStoredTimes(t *testing.T, events []eventlog.Event, delays bool) {
 	t.Helper()
-	modules := domains.Modules(blob.InlineOnly{})
+	modules := domains.Modules()
 	if delays {
 		modules[slices.IndexFunc(modules, func(m projection.Module) bool { return m.Name == delayed().Name })] = delayed()
 	}

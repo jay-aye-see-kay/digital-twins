@@ -18,7 +18,7 @@ func Text(s string) Content { return Content{NewRef([]byte(s))} }
 
 // MarshalJSON implements json.Marshaler.
 func (c Content) MarshalJSON() ([]byte, error) {
-	if c.brought() && utf8.Valid(c.Data) {
+	if c.Brought() && utf8.Valid(c.Data) {
 		return json.Marshal(string(c.Data)) //nolint:wrapcheck // a text always does
 	}
 	return json.Marshal(c.Ref) //nolint:wrapcheck // the log's encoder says whose it is

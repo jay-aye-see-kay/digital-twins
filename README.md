@@ -40,7 +40,7 @@ It serves `git clone` too, at GitHub's paths, with a token as the password ([doc
 
 The twin plays GitHub's half of Actions. [`github-runner`](docs/actions-runner.md#the-runner) plays the other: started once beside a twin on a wall clock, it takes each queued job, really runs its steps on this machine with the job's own `GITHUB_TOKEN`, and reports them. [`examples/release`](examples/release/release.yml) is a workflow to try it with: a pushed tag is checked out, built, and released with what was built and with generated notes, by `gh release create --generate-notes`. In one terminal the twin, and in a second the runner:
 
-    go run ./cmd/github-twin -clock wall -blob-dir /tmp/github-twin-blobs -seed-file internal/world/base.jsonl
+    go run ./cmd/github-twin -clock wall -seed-file internal/world/base.jsonl
     go run ./cmd/github-runner -twin http://localhost:8080 -labels ubuntu-latest
 
 In a third, alice gives her repository the workflow and pushes a tag. Nothing else is done by hand:

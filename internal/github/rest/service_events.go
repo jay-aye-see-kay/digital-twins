@@ -33,23 +33,21 @@ const (
 	publicEventsPerPage = "15"
 )
 
-// feedView is who a feed is for: which of the items it is of, and whether only
-// the public ones.
+// feedView is who a feed is for, and which it is. Of the public ones, what is private now is
+// left out too.
 type feedView struct {
 	viewer auth.Viewer
-	of     func(feed.Item) bool
-	// public leaves out what was private as it happened, or is now.
-	public bool
+	of     feed.Of
 	repos  map[int64]*orgproj.Repo
 	// flagged is whether each actor met is flagged, by login.
 	flagged map[string]bool
 }
 
-func (s *service) newFeedView(x *exchange, public bool, of func(feed.Item) bool) (feedView, error) {
+func (s *service) newFeedView(x *exchange, of feed.Of) (feedView, error) {
 	if s.feed == nil {
 		return feedView{}, x.notImplemented("the events feed, as the twin was made without its renderer")
 	}
-	return feedView{viewer: x.viewer, of: of, public: public, repos: map[int64]*orgproj.Repo{}, flagged: map[string]bool{}}, nil
+	return feedView{viewer: x.viewer, of: of, repos: map[int64]*orgproj.Repo{}, flagged: map[string]bool{}}, nil
 }
 
 // repo is an item's repository as the viewer sees it, nil if they can't.
@@ -72,11 +70,8 @@ func (s *service) feedRepo(ctx context.Context, f feedView, id int64) (*orgproj.
 // shows reports whether the feed has the item for its viewer, who must be able to
 // read its repository now.
 func (s *service) shows(ctx context.Context, f feedView, i feed.Item) (bool, error) {
-	if !f.of(i) || f.public && !i.Public {
-		return false, nil
-	}
 	r, err := s.feedRepo(ctx, f, i.Repo)
-	if err != nil || r == nil || f.public && r.Private() {
+	if err != nil || r == nil || f.of.Public && r.Private() {
 		return false, err
 	}
 	hidden, ok := f.flagged[i.Actor]
@@ -98,28 +93,18 @@ func (s *service) feedPage(ctx context.Context, x *exchange, f feedView, path, p
 	if pg.page-1 > (feed.Limit-1)/pg.perPage {
 		return x.notImplemented(fmt.Sprintf("a page past the %d events a feed has at most (open question E9)", feed.Limit))
 	}
-	all, ok := s.feed.Seen()
-	if !ok {
-		return x.notImplemented("the events feed, as the twin was made without its renderer")
-	}
-	shown := make([]feed.Item, 0, min(len(all), feed.Limit))
-	for _, i := range all {
-		show, err := s.shows(ctx, f, i)
-		if err != nil {
-			return err
-		}
-		if show {
-			shown = append(shown, i)
-		}
-		if len(shown) == feed.Limit {
-			break
-		}
+	shown, err := s.feedItems(ctx, f)
+	if err != nil {
+		return err
 	}
 	args := pg.args()
 	from := min(args.Offset, len(shown))
 	bodies := []json.RawMessage{}
 	for _, i := range shown[from:min(from+args.Size, len(shown))] {
-		body, err := atOrigin(i.Bodies[string(x.version)], x.api)
+		body, err := s.feed.Body(ctx, i.ID, string(x.version))
+		if err == nil {
+			body, err = atOrigin(body, x.api)
+		}
 		if err != nil {
 			return err
 		}
@@ -129,10 +114,36 @@ func (s *service) feedPage(ctx context.Context, x *exchange, f feedView, path, p
 	return x.eventsJSON(bodies, x.link(path, pg, len(shown)))
 }
 
+// feedItems are the newest that the feed has for its viewer, as many as one has at most.
+func (s *service) feedItems(ctx context.Context, f feedView) (shown []feed.Item, err error) {
+	for before := int64(0); ; {
+		more, err := s.feed.Seen(ctx, f.of, before)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // it says what it is
+		}
+		for _, i := range more {
+			show, err := s.shows(ctx, f, i)
+			if err != nil {
+				return nil, err
+			}
+			if show {
+				shown = append(shown, i)
+			}
+			if len(shown) == feed.Limit {
+				return shown, nil
+			}
+			before = i.ID
+		}
+		if len(more) < feed.Limit {
+			return shown, nil
+		}
+	}
+}
+
 // ActivityListPublicEvents is GET /events: every public event.
 func (s *service) ActivityListPublicEvents(ctx context.Context, params oas.ActivityListPublicEventsParams) (oas.ActivityListPublicEventsRes, error) {
 	x := exchangeFrom(ctx)
-	f, err := s.newFeedView(x, true, func(feed.Item) bool { return true })
+	f, err := s.newFeedView(x, feed.Of{Public: true})
 	if err != nil {
 		return nil, err
 	}
@@ -154,12 +165,12 @@ func (s *service) ActivityListRepoEvents(ctx context.Context, params oas.Activit
 	if r.Private() && x.cred.Installation != nil {
 		return nil, x.notImplemented("a private repository's events for an App: which of them its permissions let it read isn't documented (open question E7)")
 	}
-	f, err := s.newFeedView(x, false, func(i feed.Item) bool { return i.Repo == r.ID })
+	f, err := s.newFeedView(x, feed.Of{Repo: r.ID})
 	if err != nil {
 		return nil, err
 	}
 	if !r.Private() && !r.Permission.AtLeast(orgdomain.Triage) {
-		if err := s.oncePrivate(x, r); err != nil {
+		if err := s.oncePrivate(ctx, x, r); err != nil {
 			return nil, err
 		}
 	}
@@ -168,12 +179,20 @@ func (s *service) ActivityListRepoEvents(ctx context.Context, params oas.Activit
 
 // oncePrivate refuses a reader of a public repository who may be here only
 // because it was made public, if its feed goes back to before.
-func (s *service) oncePrivate(x *exchange, r orgproj.Repo) error {
-	all, _ := s.feed.Seen()
-	if slices.ContainsFunc(all, func(i feed.Item) bool { return i.Repo == r.ID && !i.Public }) {
-		return x.notImplemented("the events of a repository from before it was made public: who sees them isn't documented (open question E6)")
+func (s *service) oncePrivate(ctx context.Context, x *exchange, r orgproj.Repo) error {
+	for before := int64(0); ; {
+		more, err := s.feed.Seen(ctx, feed.Of{Repo: r.ID}, before)
+		if err != nil {
+			return err //nolint:wrapcheck // it says what it is
+		}
+		if slices.ContainsFunc(more, func(i feed.Item) bool { return !i.Public }) {
+			return x.notImplemented("the events of a repository from before it was made public: who sees them isn't documented (open question E6)")
+		}
+		if len(more) < feed.Limit {
+			return nil
+		}
+		before = more[len(more)-1].ID
 	}
-	return nil
 }
 
 // ActivityListPublicOrgEvents is GET /orgs/{org}/events: the public events of an
@@ -184,7 +203,7 @@ func (s *service) ActivityListPublicOrgEvents(ctx context.Context, params oas.Ac
 	if err != nil {
 		return nil, err
 	}
-	f, err := s.newFeedView(x, true, func(i feed.Item) bool { return i.Org == o.ID })
+	f, err := s.newFeedView(x, feed.Of{Org: o.ID, Public: true})
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +246,7 @@ func (s *service) userEvents(ctx context.Context, x *exchange, login string, pub
 	if flagged {
 		return x.notImplemented("the events of a user GitHub has flagged (open question E12)")
 	}
-	f, err := s.newFeedView(x, public, func(i feed.Item) bool { return i.ActorID == a.ID })
+	f, err := s.newFeedView(x, feed.Of{Actor: a.ID, Public: public})
 	if err != nil {
 		return err
 	}

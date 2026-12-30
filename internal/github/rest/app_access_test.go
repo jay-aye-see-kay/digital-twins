@@ -39,7 +39,7 @@ func (f *fixture) openToApps(ops ...string) {
 		table[op] = row
 	}
 	limits := ratelimit.New(ratelimit.Raised(1 << 30)...)
-	h, err := newAPI(f.tw.Clock(), f.tw.Draws(), auth.New(f.tw.Reader(), f.tw.Clock()), budget.New(f.tw.Reader(), limits.On(f.tw.Clock()), f.tw.Clock()),
+	h, err := newAPI(f.tw.Clock(), f.tw.Draws(), auth.New(f.tw.Reader(), f.tw.Clock()), budget.New(f.tw.Reader(), limits.On(f.tw, f.tw.Clock()), f.tw.Clock()),
 		f.tw.Reader(), f.tw.Pulls(), f.tw.Writer(), "", table)
 	if err != nil {
 		f.t.Fatal(err)

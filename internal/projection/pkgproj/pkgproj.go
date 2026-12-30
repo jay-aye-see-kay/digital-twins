@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
@@ -23,10 +22,9 @@ import (
 // type, which the log prevents.
 var ErrPayload = errors.New("unexpected payload type")
 
-// New returns the module, which reads manifests and configs from blobs, and takes every
-// write: its checks come back in tasks/ready/404-packages-and-harness.md.
-func New(blobs blob.Source) projection.Module {
-	w := wiring(blobs)
+// New returns the module, which takes every write: its checks come back in tasks/ready/404-packages-and-harness.md.
+func New() projection.Module {
+	w := wiring()
 	return projection.Module{
 		Name:     "packages",
 		Payloads: new(pkgdomain.Domain).Payloads(),
@@ -39,8 +37,8 @@ func New(blobs blob.Source) projection.Module {
 
 // wiring is the features put together. It panics on features that don't fit together
 // (projection.Wire), a mistake in this package that no input makes.
-func wiring(blobs blob.Source) projection.Wiring[rule] {
-	w, err := projection.Wire([]projection.Feature[rule]{containerFeature(blobs), npmFeature(), linkFeature(), accessFeature(), deleteFeature()})
+func wiring() projection.Wiring[rule] {
+	w, err := projection.Wire([]projection.Feature[rule]{containerFeature(), npmFeature(), linkFeature(), accessFeature(), deleteFeature()})
 	if err != nil {
 		panic(fmt.Errorf("pkgproj: %w", err))
 	}

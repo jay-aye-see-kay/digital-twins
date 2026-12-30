@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
@@ -71,7 +70,7 @@ type foreignKey struct{ parent, from, onDelete string }
 // SQL and their foreign keys.
 func schemaTables(t *testing.T) []schemaTable {
 	t.Helper()
-	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(blob.InlineOnly{}), faultproj.New(), pkgproj.New(blob.InlineOnly{}), prproj.RunnerRules(blob.InlineOnly{}))
+	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), pkgproj.New(), prproj.RunnerRules())
 	if err != nil {
 		t.Fatal(err)
 	}

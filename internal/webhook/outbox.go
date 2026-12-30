@@ -2,6 +2,7 @@ package webhook
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -22,51 +23,48 @@ const timeout = hookdomain.TimeoutSeconds * time.Second
 
 // Outbox is the twin's outbox with GitHub's rules: every delivery that writes have
 // caused. The engine tells it of each (outbox.Outbox.Around), and a rule reads the world
-// before its event and after it. Like the state, it belongs to the twin's
-// single writer.
+// before its event and after it.
 type Outbox struct {
 	*outbox.Outbox
 
 	world     World
 	renderer  Renderer
 	catalogue *catalogue
-	// rules and settings are the harness's faults and delay (fault.go), and hits
-	// what each rule has done to the deliveries.
+	// rules and settings are the harness's faults and delay (fault.go).
 	rules    *faultproj.Reader
 	settings *consistproj.Reader
-	hits     faultproj.Counts
-
-	// hooked is false until there is a webhook, whosever. Until
-	// then an event costs a few type assertions.
-	hooked bool
+	state    *projection.Projection
 }
 
 var _ outbox.Rules = (*Outbox)(nil)
 
-// New is an empty outbox over the projection, to be sent as cfg says, but for how
+// New is the outbox of a state, to be sent as cfg says, but for how
 // long a consumer has, which is GitHub's. It fails if the catalogue doesn't
-// cover the projection's event types. Every delivery is past until Loaded.
+// cover the state's event types.
 func New(proj *projection.Projection, world World, r Renderer, cfg outbox.Config) (*Outbox, error) {
 	c, err := catalogueOf(proj.EventTypes())
 	if err != nil {
 		return nil, err
 	}
 	o := &Outbox{
-		world: world, renderer: r, catalogue: c,
-		rules: faultproj.NewReader(proj), settings: consistproj.NewReader(proj), hits: faultproj.Counts{},
+		world: world, renderer: r, catalogue: c, state: proj,
+		rules: faultproj.NewReader(proj), settings: consistproj.NewReader(proj),
 	}
 	cfg.Timeout = timeout
-	if o.Outbox, err = outbox.New(o, cfg); err != nil {
+	if o.Outbox, err = outbox.New(proj, o, cfg); err != nil {
 		return nil, err //nolint:wrapcheck // it names the config
 	}
 	return o, nil
 }
 
-// Deliveries are all of them, oldest first. Their bodies are the outbox's own:
-// don't change them.
-func (o *Outbox) Deliveries() []Delivery { return deliveriesOf(o.Calls()) }
+// DeliveriesTo are those to the webhook with the ID, an App's, a repository's or an
+// organisation's own, oldest first, for who holds the twin.
+func (o *Outbox) DeliveriesTo(hook int64) ([]Delivery, error) {
+	calls, err := o.CallsTo(hook)
+	return deliveriesOf(calls), err //nolint:wrapcheck // it says what broke
+}
 
-// ReadDeliveries is Deliveries for who doesn't hold the twin.
+// ReadDeliveries are all of them, oldest first, for who doesn't hold the twin.
 func (o *Outbox) ReadDeliveries() ([]Delivery, error) {
 	calls, err := o.Read()
 	if err != nil {
@@ -106,9 +104,8 @@ func (o *Outbox) Owes(ev eventlog.Event) (after func() ([]outbox.Call, error), e
 		}
 		return func() ([]outbox.Call, error) { return o.redeliver(ctx, ev, a) }, nil
 	}
-	o.hooked = o.hooked || makesWebhook(ev.Payload)
-	if !o.hooked {
-		return nil, nil //nolint:nilnil // nobody is told of anything
+	if hooked, err := o.hooked(ev.Payload); err != nil || !hooked {
+		return nil, err // nobody is told of anything
 	}
 	t := &Tick{Event: ev, World: o.world, renderer: o.renderer}
 	rest, err := t.run(o.catalogue.rules[ev.Type()])
@@ -122,6 +119,22 @@ func (o *Outbox) Owes(ev eventlog.Event) (after func() ([]outbox.Call, error), e
 		return o.owed(ctx, t)
 	}, nil
 }
+
+// hooked is whether there is a webhook, whosever, once the write is done. While there is none,
+// that is all that a write costs here.
+func (o *Outbox) hooked(p eventlog.Payload) (hooked bool, err error) {
+	if makesWebhook(p) {
+		return true, nil
+	}
+	err = o.state.Ask(context.Background(), func(db projection.DB) error {
+		hooked = db.Has(`SELECT 1 FROM app_webhooks UNION ALL SELECT 1 FROM own_webhooks`)
+		return nil
+	})
+	return hooked, err //nolint:wrapcheck // it says what it is
+}
+
+// Stamp implements outbox.Rules: nothing that GitHub sends says when.
+func (*Outbox) Stamp(outbox.Call, time.Time) []outbox.Header { return nil }
 
 // Attempt implements outbox.Rules.
 func (*Outbox) Attempt(call int64, o outbox.Outcome) outbox.Attempt {
@@ -155,19 +168,19 @@ func (o *Outbox) owed(ctx context.Context, t *Tick) ([]outbox.Call, error) {
 	if !slices.ContainsFunc(t.notices, func(n notice) bool { return len(n.deliveries) > 0 }) {
 		return nil, nil
 	}
-	in, err := o.disorder(ctx)
-	if err != nil {
-		return nil, err
-	}
 	slices.SortStableFunc(t.notices, func(a, b notice) int { return a.family - b.family })
 	var out []outbox.Call
 	for place, n := range t.notices {
 		guid := ids.WebhookGUID(t.Event.Seq, place+1)
 		for _, d := range n.deliveries {
-			out = append(out, o.disturb(call(guid, d), in))
+			c, err := call(guid, d)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, c)
 		}
 	}
-	return out, nil
+	return o.disturbed(ctx, out)
 }
 
 func hookConfig(h orgproj.Webhook) HookConfig {
@@ -177,7 +190,7 @@ func hookConfig(h orgproj.Webhook) HookConfig {
 const tooLarge = "GitHub doesn't deliver a payload over 25 MB"
 
 // call is a delivery as the outbox takes it: due as it is caused.
-func call(guid string, d draft) outbox.Call {
+func call(guid string, d draft) (outbox.Call, error) {
 	p := d.payload
 	about := Details{
 		GUID: guid, App: p.To.AppID, AppSlug: p.To.AppSlug, HookRepo: p.To.RepoID, HookOrg: p.To.OrgID, Repo: p.Repo, Event: p.Event, Action: p.Action,
@@ -186,12 +199,16 @@ func call(guid string, d draft) outbox.Call {
 	if p.Installation != nil {
 		about.Installation = p.Installation.ID
 	}
-	out := outbox.Call{URL: p.To.Hook.URL, InsecureSSL: p.To.Hook.InsecureSSL, Due: p.At, Reason: d.withheld, About: about}
+	raw, err := json.Marshal(about)
+	if err != nil {
+		return outbox.Call{}, fmt.Errorf("%w: %w", ErrRule, err)
+	}
+	out := outbox.Call{URL: p.To.Hook.URL, InsecureSSL: p.To.Hook.InsecureSSL, Due: p.At, Reason: d.withheld, To: about.Hook.ID, About: raw}
 	if n := len(d.body); n > maxPayload {
 		out.Reason = fmt.Sprintf("%s: this one is %d bytes", tooLarge, n)
 	}
 	if out.Reason == "" {
 		out.Headers, out.Body = request(p.To, p.Event, guid, d.body)
 	}
-	return out
+	return out, nil
 }

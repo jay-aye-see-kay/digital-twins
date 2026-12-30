@@ -12,7 +12,6 @@ import (
 
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
@@ -131,9 +130,6 @@ func TestImageRefusals(t *testing.T) {
 		"a path too long": {func(w *story.World) {
 			w.Package("acme/web").By("alice").Image("1", story.File(strings.Repeat("a", 300), ""))
 		}, story.ErrStory},
-		"a file too large": {func(w *story.World) {
-			w.Package("acme/web").By("alice").Image("1", story.File("a", strings.Repeat("a", blob.InlineMax)))
-		}, blob.ErrMissing},
 		"another package's image in an index": {func(w *story.World) {
 			w.Package("acme/web").By("alice").Index("1", w.Package("acme/tool").By("alice").Image("1"))
 		}, pkgdomain.ErrManifestUnknown},

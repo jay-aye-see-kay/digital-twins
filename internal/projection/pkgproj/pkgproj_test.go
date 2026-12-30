@@ -1,7 +1,6 @@
 package pkgproj_test
 
 import (
-	"bytes"
 	"errors"
 	"reflect"
 	"slices"
@@ -33,7 +32,6 @@ type fixture struct {
 	*domainstest.State
 
 	t      *testing.T
-	store  *blob.Store
 	proj   *projection.Projection
 	reader *pkgproj.Reader
 	now    time.Time
@@ -44,15 +42,11 @@ type fixture struct {
 // newFixture is one with nothing in it.
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	store, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
 	clk, err := clock.NewManual(start().AddDate(-10, 0, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &fixture{State: domainstest.New(t, clk, orgproj.New(), consistproj.New(), prproj.New(store), pkgproj.New(store), prproj.RunnerRules(store)), t: t, store: store, now: start(), owner: "alice"}
+	w := &fixture{State: domainstest.New(t, clk, orgproj.New(), consistproj.New(), prproj.New(), pkgproj.New(), prproj.RunnerRules()), t: t, now: start(), owner: "alice"}
 	w.proj, w.reader = w.Proj, pkgproj.NewReader(w.Proj)
 	w.proj.Bind(func() time.Time { return w.now })
 	return w
@@ -109,7 +103,7 @@ func container(name string) pkgdomain.Name {
 
 func TestEveryPackageEventTypeIsHandled(t *testing.T) {
 	t.Parallel()
-	payloads := pkgdomain.New(orgdomain.New(), blob.InlineOnly{}).Payloads()
+	payloads := pkgdomain.New(orgdomain.New(), nil).Payloads()
 	want := make([]eventlog.Type, 0, len(payloads))
 	for _, p := range payloads {
 		want = append(want, p.EventType())
@@ -126,9 +120,6 @@ func TestStory(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	large := pkgtest.Large('l')
-	if err := w.store.Put(digest.FromBytes(large), -1, bytes.NewReader(large)); err != nil {
-		t.Fatal(err)
-	}
 	amd := pkgtest.Image("acme/api/web", "1", map[string]string{
 		v1.AnnotationDescription: "The web", v1.AnnotationLicenses: "MIT",
 	}, large, []byte("top"), []byte("top"))

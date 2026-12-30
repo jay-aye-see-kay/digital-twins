@@ -27,7 +27,7 @@ func newAppWriters(t *testing.T) (*fixture, apptest.Issuer) {
 	limits := ratelimit.New(ratelimit.Raised(1 << 30)...)
 	f := newSeeded(t, limits, seed)
 	tw := f.tw
-	h, err := rest.New(tw.Clock(), tw.Draws(), auth.New(tw.Reader(), tw.Clock()), budget.New(tw.Reader(), limits.On(tw.Clock()), tw.Clock()),
+	h, err := rest.New(tw.Clock(), tw.Draws(), auth.New(tw.Reader(), tw.Clock()), budget.New(tw.Reader(), limits.On(tw, tw.Clock()), tw.Clock()),
 		tw.Reader(), tw.Pulls(), tw.Writer(), "")
 	if err != nil {
 		t.Fatal(err)

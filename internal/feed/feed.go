@@ -3,7 +3,7 @@
 // webhooks are made from (webhook.Stream), of the kinds in kinds.go.
 //
 // An item is an effect, so it isn't an event. The Feed works each one out with the
-// event that causes it, and keeps it frozen. Who sees which, and for how long, is decided as it is read
+// event that causes it, and has it as a row, frozen. Who sees which, and for how long, is decided as it is read
 // (internal/github/rest/service_events.go).
 //
 // Rendering is internal/github/rest's, behind Renderer, so that an item's
@@ -12,10 +12,10 @@ package feed
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -66,7 +66,8 @@ type Renderer interface {
 	RenderItem(ctx context.Context, w webhook.World, e Entry) (r Rendered, ok bool, err error)
 }
 
-// Item is one event of the feed, frozen when it was caused.
+// Item is one event of the feed, frozen when it was caused. One that was read has no Bodies
+// (Feed.Body).
 type Item struct {
 	Rendered
 	ID   int64
@@ -79,27 +80,45 @@ type Item struct {
 	Repo int64
 }
 
-// Feed holds the items the log has caused that some feed can still show. Like the
-// projection, it belongs to the twin's single writer.
+// Module is where the items are, of any twin, whether it has a Feed that makes some or not.
+func Module() projection.Module {
+	return projection.Module{Name: "feed", Schema: []string{
+		`CREATE TABLE feed_items (
+			id INTEGER PRIMARY KEY,
+			type TEXT NOT NULL,
+			at TEXT NOT NULL,
+			visible TEXT NOT NULL,
+			repo INTEGER NOT NULL,
+			org INTEGER NOT NULL,
+			actor TEXT NOT NULL,
+			actor_id INTEGER NOT NULL,
+			public INTEGER NOT NULL,
+			bodies TEXT NOT NULL -- JSON, by the API's version
+		) STRICT`,
+		`CREATE INDEX feed_items_at ON feed_items (at)`,
+		`CREATE INDEX feed_items_repo ON feed_items (repo, id)`,
+		`CREATE INDEX feed_items_org ON feed_items (org, id)`,
+		`CREATE INDEX feed_items_actor ON feed_items (actor_id, id)`,
+	}}
+}
+
+// Feed makes the items that writes cause, and reads those that some feed can still show.
 type Feed struct {
+	state    *projection.Projection
 	stream   *webhook.Stream
 	world    webhook.World
 	renderer Renderer
 	settings *consistproj.Reader
-	// items are in the order of their IDs. At full of them, what no feed can show is
-	// let go of (trim).
-	items []Item
-	full  int
 	// floor is the feeds' window as the feed was made: an event before it can
 	// never be read, as the clock only moves forward, so no item is made of it.
 	floor time.Time
 }
 
-// New is an empty feed over the projection, made at now, the clock's: what a
-// log loaded then has from before the window (Seen) is left out unrendered,
-// which is most of what loading an old log would otherwise render.
+// New is the feed of a state that has its Module, of a twin whose clock begins at now: what a
+// seed then has from before the window is left out unrendered,
+// which is most of what loading an old one would otherwise render.
 func New(proj *projection.Projection, world webhook.World, r Renderer, now time.Time) (*Feed, error) {
-	f := &Feed{world: world, renderer: r, settings: consistproj.NewReader(proj), full: Limit, floor: now.Add(-Window)}
+	f := &Feed{state: proj, world: world, renderer: r, settings: consistproj.NewReader(proj), floor: now.Add(-Window)}
 	var err error
 	if f.stream, err = webhook.NewStream(proj, world, sources()); err != nil {
 		return nil, fmt.Errorf("events feed: %w", err)
@@ -107,8 +126,7 @@ func New(proj *projection.Projection, world webhook.World, r Renderer, now time.
 	return f, nil
 }
 
-// Around is engine.Config.Around: it makes the items that a write causes, and has them once
-// that is done for good.
+// Around is engine.Config.Around: it makes the items that a write causes.
 func (f *Feed) Around(tx projection.Tx, ev eventlog.Event) (after func() error, err error) {
 	if ev.At.Before(f.floor) {
 		return nil, nil //nolint:nilnil // nobody will see it
@@ -128,12 +146,7 @@ func (f *Feed) Around(tx projection.Tx, ev eventlog.Event) (after func() error, 
 		if err := rest(); err != nil {
 			return err
 		}
-		tx.OnCommit(func() {
-			for _, i := range made {
-				f.add(i)
-			}
-		})
-		return nil
+		return add(tx, made)
 	}, nil
 }
 
@@ -162,53 +175,65 @@ func (f *Feed) item(ctx context.Context, a webhook.Announced, n int) (i Item, ok
 	return Item{ID: e.ID, Type: typ, At: at, Visible: at.Add(time.Duration(s.EventsDelay) * time.Second), Repo: a.Repo, Rendered: r}, true, nil
 }
 
-// add is an item that was just caused.
-func (f *Feed) add(i Item) {
-	if f.items = append(f.items, i); len(f.items) >= f.full {
-		f.items = trim(f.items, i.At)
-		f.full = len(f.items) + Limit
+// add has the state have the items that were just caused, and no more those that no feed can
+// show, as the clock only moves forward.
+func add(tx projection.Tx, made []Item) error {
+	for _, i := range made {
+		bodies, err := json.Marshal(i.Bodies)
+		if err != nil {
+			return fmt.Errorf("events feed: %w", err)
+		}
+		tx.Exec(`INSERT INTO feed_items (id, type, at, visible, repo, org, actor, actor_id, public, bodies) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			i.ID, i.Type, projection.FormatTime(i.At), projection.FormatTime(i.Visible), i.Repo, i.Org, i.Actor, i.ActorID, i.Public, string(bodies))
+		tx.ExecAll(`DELETE FROM feed_items WHERE at < ?`, projection.FormatTime(i.At.Add(-Window)))
 	}
+	return nil
 }
 
-// alike is what the feeds tell items apart by, but for their time: whose they are, and
-// what decides who may see them (rest's service.shows). Two that are alike are in the same
-// feeds, for the same viewers, whatever has become of the repository and the actor.
-type alike struct {
-	repo, org, actorID int64
-	actor              string // the flag is found by the login
-	public             bool
+// Of is which feed: a repository's, an organisation's or an actor's by its ID, or
+// everybody's, and of that all or what was public as it happened.
+type Of struct {
+	Repo, Org, Actor int64
+	Public           bool
 }
 
-// trim leaves out the items that no feed can show at now or later: those from before the
-// window, and those with Limit newer ones alike that are there to be seen. The clock only
-// moves forward, so what is left out can't come back. An item that is still to come
-// (Visible) is kept, and counts for nothing until then.
-func trim(items []Item, now time.Time) []Item {
-	newer := map[alike]int{}
-	var kept []Item
-	for _, i := range slices.Backward(items) {
-		if i.At.Before(now.Add(-Window)) {
-			break // and so are the ones before it
+// Seen are the newest Limit items that a feed read now may have, whoever reads it, newest
+// first, of those with an ID below before, or for 0 of all.
+func (f *Feed) Seen(ctx context.Context, of Of, before int64) ([]Item, error) {
+	where, args := `visible <= `+projection.ReadNow+` AND at >= strftime('%Y-%m-%dT%H:%M:%SZ', `+projection.ReadNow+`, ?)`, []any{fmt.Sprintf("-%d seconds", Window/time.Second)}
+	for column, id := range map[string]int64{`repo`: of.Repo, `org`: of.Org, `actor_id`: of.Actor} { // one at most
+		if id != 0 {
+			where, args = where+` AND `+column+` = ?`, append(args, id)
 		}
-		a := alike{repo: i.Repo, org: i.Org, actorID: i.ActorID, actor: i.Actor, public: i.Public}
-		if newer[a] >= Limit {
-			continue
-		}
-		if !i.Visible.After(now) {
-			newer[a]++
-		}
-		kept = append(kept, i)
 	}
-	slices.Reverse(kept)
-	return kept
+	if of.Public {
+		where += ` AND public`
+	}
+	if before != 0 {
+		where, args = where+` AND id < ?`, append(args, before)
+	}
+	db, err := f.state.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("events feed: %w", err)
+	}
+	items, err := projection.QueryAll(ctx, db, func(r *sql.Rows) (i Item, err error) {
+		return i, r.Scan(&i.ID, &i.Type, projection.ScanTime(&i.At), projection.ScanTime(&i.Visible), &i.Repo, &i.Org, &i.Actor, &i.ActorID, &i.Public)
+	}, `SELECT id, type, at, visible, repo, org, actor, actor_id, public FROM feed_items WHERE `+where+` ORDER BY id DESC LIMIT ?`, append(args, Limit)...)
+	if err != nil {
+		return nil, fmt.Errorf("events feed: %w", err)
+	}
+	return items, nil
 }
 
-// Seen are the items a feed read at now may have, whoever reads it, newest
-// first, but for some that no feed would get to (trim). Their bodies are the feed's own: don't change them.
-func (f *Feed) Seen(now time.Time) []Item {
-	out := slices.DeleteFunc(slices.Clone(f.items), func(i Item) bool {
-		return i.Visible.After(now) || i.At.Before(now.Add(-Window))
-	})
-	slices.Reverse(out) // they are in the order of their IDs
-	return out
+// Body is an item in one version of the REST API.
+func (f *Feed) Body(ctx context.Context, id int64, version string) (json.RawMessage, error) {
+	db, err := f.state.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("events feed: %w", err)
+	}
+	var bodies map[string]json.RawMessage
+	if err := db.QueryRowContext(ctx, `SELECT bodies FROM feed_items WHERE id = ?`, id).Scan(projection.ScanJSON(&bodies)); err != nil {
+		return nil, fmt.Errorf("events feed: item %d: %w", id, err)
+	}
+	return bodies[version], nil
 }

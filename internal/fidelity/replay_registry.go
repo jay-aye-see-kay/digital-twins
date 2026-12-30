@@ -9,35 +9,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
-
-// openBlobs is a store in a directory of its own for a recording that sends
-// anything to a registry, which streams from files and into them. One of the API
-// alone needs none (nil).
-func openBlobs(rec *Recording) (store *blob.Store, cleanup func(), err error) {
-	if !slices.ContainsFunc(rec.Steps, func(s Step) bool { return s.Origin != OriginAPI }) {
-		return nil, func() {}, nil
-	}
-	dir, err := os.MkdirTemp("", "fidelity-blobs-")
-	if err != nil {
-		return nil, nil, fmt.Errorf("%w: blobs: %w", ErrReplay, err)
-	}
-	if store, err = blob.New(dir); err != nil {
-		return nil, nil, errors.Join(fmt.Errorf("%w: blobs: %w", ErrReplay, err), os.RemoveAll(dir))
-	}
-	return store, func() {
-		_ = store.Close()
-		_ = os.RemoveAll(dir)
-	}, nil
-}
 
 // serveRegistries starts the registries' origins that a recording sends requests
 // to: one of the API alone has none. Each says GitHub's own address for itself,

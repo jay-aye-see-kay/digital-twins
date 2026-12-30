@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -14,23 +13,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
-// JobArtifact has a job of a workflow run that runs leave an artifact, whose archive is data
-// (docs/actions.md#artifacts): a report of the job's (check_run_updated) with nothing else
-// in it. It is the control plane's: no API of GitHub's makes one.
+// JobArtifact has a job of a workflow run that runs leave an artifact, whose archive is an
+// upload (docs/actions.md#artifacts): a report of the job's (check_run_updated) with nothing
+// else in it. It is the control plane's: no API of GitHub's makes one.
 //
-// A job that isn't there is eventlog.ErrReference, and what the log refuses
-// eventlog.ErrInvalid: then nothing is stored either.
-func (t *Twin) JobArtifact(ctx context.Context, job int64, a prdomain.JobArtifact, data []byte) (made prproj.Artifact, repo string, err error) {
-	ref := blob.NewRef(data)
-	a.Zip = &ref
-	store, err := t.Blobs()
-	switch {
-	case err == nil:
-		_, withdraw := store.Offer(data)
-		defer withdraw()
-	case !errors.Is(err, engine.ErrNoBlobs):
-		return prproj.Artifact{}, "", err //nolint:wrapcheck // the twin's own, and says so
-	}
+// A job that isn't there is eventlog.ErrReference, and what the state refuses
+// eventlog.ErrInvalid: the upload is then the caller's still, to cancel.
+func (t *Twin) JobArtifact(ctx context.Context, job int64, a prdomain.JobArtifact, zip *blob.Upload) (made prproj.Artifact, repo string, err error) {
+	a.Zip = new(zip.Ref())
 	err = t.Exclusive(func() error {
 		repo, err = t.pulls.RepoOfJob(ctx, job)
 		if errors.Is(err, prproj.ErrNotFound) {

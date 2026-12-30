@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
@@ -198,13 +197,9 @@ func newLab(t *testing.T) *lab {
 	if err != nil {
 		t.Fatal(err)
 	}
-	blobs, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
 	tw, err := twintest.Seeded(twin.Config{
 		Clock: clk, Rand: rng.New(1), RateLimits: ratelimit.Raised(100_000_000),
-		Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test"), webhooktest.At("http://twin.test")), Feed: rest.NewFeedItems(), Blobs: blobs,
+		Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test"), webhooktest.At("http://twin.test")), Feed: rest.NewFeedItems(),
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -215,9 +210,6 @@ func newLab(t *testing.T) *lab {
 	}
 	t.Cleanup(func() {
 		if err := tw.Close(); err != nil {
-			t.Error(err)
-		}
-		if err := blobs.Close(); err != nil {
 			t.Error(err)
 		}
 	})

@@ -43,7 +43,7 @@ func (s Source) Stat(d digest.Digest) (size int64, err error) {
 // hashed, and of what it only names the size is compared. The error is ErrDigest,
 // ErrMismatch or ErrMissing.
 func (s Source) Check(r Ref) error {
-	if err := r.checkForm(); err != nil || r.brought() || r.upload != 0 {
+	if err := r.checkForm(); err != nil || r.Brought() || r.upload != 0 {
 		return err
 	}
 	size, err := s.Stat(r.Digest)
@@ -59,7 +59,7 @@ func (s Source) Check(r Ref) error {
 // Bytes are the whole of a blob that passed Check, for one that a write's meaning is in: a
 // manifest, or a config. It holds them in memory, so look at the ref's size first.
 func (s Source) Bytes(r Ref) ([]byte, error) {
-	if r.brought() {
+	if r.Brought() {
 		return r.Data, nil
 	}
 	f, err := s.File(r)
@@ -75,7 +75,7 @@ func (s Source) Bytes(r Ref) ([]byte, error) {
 
 // File is a blob that passed Check, to read without holding it all.
 func (s Source) File(r Ref) (*File, error) {
-	if r.brought() {
+	if r.Brought() {
 		return &File{digest: r.Digest, size: r.Size, data: r.Data}, nil
 	}
 	if r.upload != 0 {

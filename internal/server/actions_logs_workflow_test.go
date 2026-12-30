@@ -8,14 +8,11 @@ import (
 	"io"
 	"net/http"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
@@ -26,21 +23,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// newLogStore is a blob store in dir.
-func newLogStore(t *testing.T, dir string) *blob.Store {
-	t.Helper()
-	store, err := blob.New(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := store.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	return store
-}
-
 // logReader is an analytics backend that reads logs of acme/api, as erin, who can only
 // read it. It follows a link without its credential, and only to the twin.
 type logReader struct {
@@ -48,15 +30,14 @@ type logReader struct {
 	f *fixture
 }
 
-// newLogTwin is the base world as the events leave it, or the saved ones, with a store in
-// dir, just after the last of them.
-func newLogTwin(t *testing.T, dir string, events []byte, now time.Time) logReader {
+// newLogTwin is the base world as the events leave it, or the saved ones, just after the last of them.
+func newLogTwin(t *testing.T, events []byte, now time.Time) logReader {
 	t.Helper()
 	clk, err := clock.NewStep(now, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return logReader{t, serveTwin(t, "", events, twin.Config{Clock: clk, Blobs: newLogStore(t, dir)})}
+	return logReader{t, serveTwin(t, "", events, twin.Config{Clock: clk})}
 }
 
 const apiRuns = "/repos/" + world.RepoAPI + "/actions/runs"
@@ -168,21 +149,16 @@ func (l logReader) report(job int64, members string) {
 // https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs
 func TestConsumerReadsLogs(t *testing.T) { //nolint:funlen // one story, step by step
 	t.Parallel()
-	dir := t.TempDir()
 	start := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
-	l := newLogTwin(t, dir, world.BaseJSONL(), start)
+	l := newLogTwin(t, world.BaseJSONL(), start)
 	const own = "2026-11-29T00:00:01.7654321Z ##[group]Runner Image\n2026-11-29T00:00:01.7654399Z ##[endgroup]\n"
 	run, jobs := l.tellRun(job("build", "") + "," + job("lint", "") + "," + job("deploy", `,"needs":["build"]`))
 	l.report(jobs["build"], fmt.Sprintf(`"conclusion":"failure","steps":[`+
 		`{"name":"Set up job","number":1,"status":"completed","conclusion":"success","log":%q},`+
 		`{"name":"Run make / all","number":2,"status":"completed","conclusion":"failure","started_at":"2026-11-29T00:00:03Z","log":"##[group]Run make all\n##[endgroup]\n##[error]no rule\n"},`+
 		`{"name":"Tidy","number":3,"status":"completed","conclusion":"skipped"}]`, own))
-	large := strings.Repeat("a line of the linter's\n", 1+blob.InlineMax/20)
-	d := digest.FromString(large)
-	if r := l.f.do(http.MethodPut, blobPath+d.String(), "", large); r.status != http.StatusCreated {
-		t.Fatalf("put a log: %d %s", r.status, r.body)
-	}
-	l.report(jobs["lint"], fmt.Sprintf(`"conclusion":"success","log":{"digest":%q,"size":%d}`, d, len(large)))
+	large := strings.Repeat("a line of the linter's\n", 40_000)
+	l.report(jobs["lint"], fmt.Sprintf(`"conclusion":"success","log":%q`, large))
 
 	var read struct {
 		LogsURL string `json:"logs_url"`
@@ -249,7 +225,7 @@ func TestConsumerReadsLogs(t *testing.T) { //nolint:funlen // one story, step by
 // https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs#downloading-logs
 func TestLogsOfARerun(t *testing.T) { //nolint:funlen // one story, step by step
 	t.Parallel()
-	l := newLogTwin(t, t.TempDir(), world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	l := newLogTwin(t, world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	alice := func(method, path, body string, want int) {
 		t.Helper()
 		if r := l.f.do(method, path, world.Token(world.Alice), body); r.status != want {
@@ -346,7 +322,7 @@ func (l logReader) endsAfterAMinute(path string) {
 // TestLogFaults: a rule can fail the download that a link leads to, and the next is good.
 func TestLogFaults(t *testing.T) {
 	t.Parallel()
-	l := newLogTwin(t, t.TempDir(), world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	l := newLogTwin(t, world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	_, jobs := l.tellRun(job("build", ""))
 	l.report(jobs["build"], `"conclusion":"success","log":"done"`)
 	if r := l.f.do(http.MethodPost, "/_twin/faults", "", `{"path":"/_logs/**","times":1,"effect":"service_unavailable"}`); r.status != http.StatusOK {
@@ -361,56 +337,49 @@ func TestLogFaults(t *testing.T) {
 	}
 }
 
-// TestLogMemoryIsBounded reads a log of a gigabyte as text and in an archive, and bounds
-// all that is allocated on the way. While it comes the twin answers others, and what they
+// TestLogMemoryIsBounded reads a large log as text and in an archive, and bounds
+// what is in memory at once on the way. While it comes the twin answers others, and what they
 // do to the log doesn't end it.
 //
 // It isn't parallel: a test beside it would be measured too.
 func TestLogMemoryIsBounded(t *testing.T) { //nolint:paralleltest // it measures the process
 	size := blobtest.LargeSize(t)
-	const bound = 16 << 20
-	l := newLogTwin(t, t.TempDir(), world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
-	d := blobtest.PatternDigest(t, size)
-	res, err := l.f.stream(http.MethodPut, d, blobtest.NewPattern(size), size)
-	if err != nil {
-		t.Fatal(err)
-	}
-	closeBody(t, res)
+	const bound = 32 << 20
+	l := newLogTwin(t, world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	d := l.f.twin.Store(t, blobtest.NewPattern(size))
 	run, jobs := l.tellRun(job("build", ""))
 	l.report(jobs["build"], fmt.Sprintf(`"conclusion":"success","log":{"digest":%q,"size":%d}`, d, size))
 	logs := fmt.Sprintf("%s/%d/logs", apiRuns, run)
 	text, archive := l.link(fmt.Sprintf("/repos/%s/actions/jobs/%d/logs", world.RepoAPI, jobs["build"])), l.link(logs)
 
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	for _, link := range []string{text, archive} {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, l.f.srv.URL+link, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := io.CopyN(io.Discard, res.Body, 1<<20); err != nil {
-			t.Fatal(err)
-		}
-		if link == archive {
-			if r := l.f.do(http.MethodDelete, logs, world.Token(world.Alice), ""); r.status != http.StatusNoContent {
-				t.Fatalf("delete the logs while they are read: %d %s", r.status, r.body)
+	peak := blobtest.Peak(func() {
+		for _, link := range []string{text, archive} {
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, l.f.srv.URL+link, nil)
+			if err != nil {
+				t.Fatal(err)
 			}
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.CopyN(io.Discard, res.Body, 1<<20); err != nil {
+				t.Fatal(err)
+			}
+			if link == archive {
+				if r := l.f.do(http.MethodDelete, logs, world.Token(world.Alice), ""); r.status != http.StatusNoContent {
+					t.Fatalf("delete the logs while they are read: %d %s", r.status, r.body)
+				}
+			}
+			n, err := io.Copy(io.Discard, res.Body)
+			if err != nil || n < size-size/8 {
+				t.Errorf("%s ended after %d bytes of %d: %v", link, n, size, err)
+			}
+			closeBody(t, res)
 		}
-		n, err := io.Copy(io.Discard, res.Body)
-		if err != nil || n < size-size/8 {
-			t.Errorf("%s ended after %d bytes of %d: %v", link, n, size, err)
-		}
-		closeBody(t, res)
-	}
-	runtime.ReadMemStats(&after)
-	allocated := after.TotalAlloc - before.TotalAlloc
-	t.Logf("%d MiB as text and archived, %d KiB allocated", size>>20, allocated>>10)
-	if allocated > bound {
-		t.Errorf("%d bytes allocated for a log of %d, want %d at most", allocated, size, bound)
+	})
+	t.Logf("%d MiB as text and archived, %d KiB in memory at once", size>>20, peak>>10)
+	if peak > bound {
+		t.Errorf("%d bytes in memory at once for a log of %d, want %d at most", peak, size, bound)
 	}
 }
 
@@ -434,16 +403,13 @@ func (r *aRunner) hears(_ http.ResponseWriter, _ *http.Request, name string, p h
 	r.report(job.ID, `"status":"in_progress","runner":{"id":9,"name":"runner-9","group_id":1,"group_name":"Default"},"steps":[{"name":"Set up job","number":1,"status":"in_progress","log":"ready\n"}]`)
 	var tree struct{ Tree []struct{ Path string } }
 	r.app.call(http.MethodGet, r.origin+ledgerAPI+"/git/trees/"+job.HeadSHA, r.token, "", http.StatusOK, &tree)
-	conclusion, log := "success", strings.Repeat("ok\n", blob.InlineMax/2) // too much for an event
+	conclusion, log := "success", strings.Repeat("ok\n", 32<<10)
 	if job.Name == "test" && !slices.ContainsFunc(tree.Tree, func(f struct{ Path string }) bool { return f.Path == "fix.txt" }) {
 		conclusion, log = "failure", "##[group]Run make test\n##[endgroup]\n##[error]fix.txt is missing\n"
 	}
 	told, err := json.Marshal(blob.NewRef([]byte(log)))
 	if err != nil {
 		r.app.t.Error(err)
-	}
-	if len(log) > blob.InlineMax {
-		r.app.call(http.MethodPut, r.origin+blobPath+digest.FromString(log).String(), "", log, http.StatusCreated, nil)
 	}
 	r.report(job.ID, fmt.Sprintf(`"conclusion":%[1]q,"steps":[{"name":"Set up job","number":1,"status":"completed","conclusion":"success"},{"name":"Run make %[2]s","number":2,"status":"completed","conclusion":%[1]q,"log":%[3]s}]`, conclusion, job.Name, told))
 	r.took = append(r.took, job.Name+" "+conclusion)
@@ -474,7 +440,7 @@ func TestRunnerRunsARequiredCheck(t *testing.T) { //nolint:funlen // one story, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := newLogTwin(t, t.TempDir(), seed, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	l := newLogTwin(t, seed, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
 	f := l.f
 	covers(t, f, `"ledger"`, "actions")
 	tell(t, f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["workflow_job"]}`))

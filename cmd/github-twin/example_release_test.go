@@ -78,7 +78,7 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 	app := &reviewer{t: t, queue: make(chan event, 10)}
 	hook := httptest.NewServer(app)
 	defer hook.Close()
-	addr, _, stopTwin := runInBackground(t, "-seed-file", reviewerSeed(t, hook.URL+"/webhook"), "-clock", "wall", "-blob-dir", t.TempDir())
+	addr, _, stopTwin := runInBackground(t, "-seed-file", reviewerSeed(t, hook.URL+"/webhook"), "-clock", "wall")
 	api := "http://" + addr
 	app.api = api
 	ledger := api + "/repos/" + world.RepoLedger

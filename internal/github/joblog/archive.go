@@ -87,7 +87,7 @@ func fileName(name string) string {
 }
 
 // WriteArchive writes the files as a zip, whose bytes depend on nothing else.
-func WriteArchive(w io.Writer, store *blob.Store, files []File) error {
+func WriteArchive(w io.Writer, store blob.Source, files []File) error {
 	z := zip.NewWriter(w)
 	for _, f := range files {
 		to, err := z.CreateHeader(&zip.FileHeader{Name: f.Name, Method: zip.Deflate, Modified: f.Parts[0].At.UTC()})

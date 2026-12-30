@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -24,30 +25,21 @@ const (
 	second = "2026-01-02T03:05:05.0000000Z "
 )
 
-// shelf is a store for logs, by their text.
+// shelf is a state for logs, by their text.
 type shelf struct {
 	t     *testing.T
-	store *blob.Store
+	store *blobtest.State
 }
 
 func newShelf(t *testing.T) shelf {
 	t.Helper()
-	store, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := store.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	return shelf{t, store}
+	return shelf{t, blobtest.New(t)}
 }
 
 func (s shelf) log(text string) *prproj.LogBlob {
 	s.t.Helper()
 	r := blob.NewRef([]byte(text))
-	if err := s.store.Put(r.Digest, r.Size, strings.NewReader(text)); err != nil {
+	if err := s.store.Keep(r); err != nil {
 		s.t.Fatal(err)
 	}
 	return &prproj.LogBlob{Digest: r.Digest, Size: r.Size}
@@ -98,7 +90,7 @@ func TestLines(t *testing.T) {
 				t.Fatal(err)
 			}
 			var got strings.Builder
-			if err := errors.Join(joblog.Check(s.store, parts), joblog.Write(&got, s.store, parts)); err != nil {
+			if err := errors.Join(joblog.Check(s.store.Source, parts), joblog.Write(&got, s.store.Source, parts)); err != nil {
 				t.Fatal(err)
 			}
 			if got.String() != c.want {
@@ -153,7 +145,7 @@ func TestArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	var one, two bytes.Buffer
-	if err := errors.Join(joblog.WriteArchive(&one, s.store, files), joblog.WriteArchive(&two, s.store, files)); err != nil {
+	if err := errors.Join(joblog.WriteArchive(&one, s.store.Source, files), joblog.WriteArchive(&two, s.store.Source, files)); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(one.Bytes(), two.Bytes()) {

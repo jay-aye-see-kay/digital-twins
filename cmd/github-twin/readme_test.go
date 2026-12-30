@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -67,8 +66,8 @@ func TestREADME(t *testing.T) {
 }
 
 // TestREADMERelease runs the README's commands for a release by a tag: the twin, the
-// runner beside it, and what alice does. They are as written, but for the port, the folder
-// of the blobs, and that the runner, which the reader starts in a terminal of its own, is
+// runner beside it, and what alice does. They are as written, but for the port, and
+// that the runner, which the reader starts in a terminal of its own, is
 // built first and stopped at the end.
 func TestREADMERelease(t *testing.T) {
 	t.Parallel()
@@ -94,11 +93,6 @@ func TestREADMERelease(t *testing.T) {
 	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, runner).CombinedOutput(); err != nil { //nolint:gosec // G204: this repository's own command
 		t.Fatalf("%v: %s", err, out)
 	}
-	blobs := slices.Index(s.Args, "-blob-dir")
-	if blobs < 0 {
-		t.Fatalf("the twin has no blob store: %q", s.Args)
-	}
-	s.Args[blobs+1] = t.TempDir()
 	s.Script = binary + " -work " + t.TempDir() + " " + flags + " 2>runner.log &\nRUNNER=$!\n" +
 		strings.ReplaceAll(rest, "$PWD/examples/release", root+"/examples/release") + "kill $RUNNER\n"
 	printed := doDocument(t, s, t.TempDir())

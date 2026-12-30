@@ -151,7 +151,7 @@ func TestWhoPublishes(t *testing.T) {
 				{"a version", at(name), body(pkgtest.NPM(name, version, "", version+name)), http.StatusCreated},
 				{"a tag", tagAt(name, "mine"), `"` + version + `"`, http.StatusOK},
 			} {
-				seq, stored := f.twin.Status().Seq, files(t, f.dir)
+				seq, stored := f.twin.Status().Seq, f.twin.Stored(t)
 				a := f.put(r.path, bearer, r.body)
 				var ok bool
 				events := 0
@@ -168,8 +168,8 @@ func TestWhoPublishes(t *testing.T) {
 				if !ok {
 					t.Errorf("%q, %s of %s: %s, want %s", bearer, r.what, name, a, want[j])
 				}
-				if got := f.twin.Status().Seq - seq; got != int64(events) || events == 0 && files(t, f.dir) != stored {
-					t.Errorf("%q, %s of %s: %d events, and %d files more", bearer, r.what, name, got, files(t, f.dir)-stored)
+				if got := f.twin.Status().Seq - seq; got != int64(events) || events == 0 && f.twin.Stored(t) != stored {
+					t.Errorf("%q, %s of %s: %d events, and %d blobs more", bearer, r.what, name, got, f.twin.Stored(t)-stored)
 				}
 			}
 		}
@@ -177,10 +177,10 @@ func TestWhoPublishes(t *testing.T) {
 }
 
 // refuses checks that an owner's PUT is refused with the status and words, and
-// leaves no event, and no more than so many files in the store.
+// leaves no event, and no more than so many blobs.
 func (f *registryOf) refuses(what, path, content string, status int, says string, stored int) {
 	f.t.Helper()
-	seq, had := f.twin.Status().Seq, files(f.t, f.dir)
+	seq, had := f.twin.Status().Seq, f.twin.Stored(f.t)
 	a := f.put(path, "owen-publishes", content)
 	if a.status != status || !strings.HasPrefix(a.body, `{"error":"`) || !strings.Contains(a.body, says) {
 		f.t.Errorf("%s: %s, want %d and %s", what, a, status, says)
@@ -189,8 +189,8 @@ func (f *registryOf) refuses(what, path, content string, status int, says string
 		f.t.Errorf("%s: %d events", what, after-seq)
 	}
 	// Two of them may be of the same bytes.
-	if got := files(f.t, f.dir) - had; got > stored {
-		f.t.Errorf("%s: %d files more, want %d at most", what, got, stored)
+	if got := f.twin.Stored(f.t) - had; got > stored {
+		f.t.Errorf("%s: %d blobs more, want %d at most", what, got, stored)
 	}
 }
 
@@ -262,7 +262,7 @@ func TestAPublishIsCutOff(t *testing.T) {
 	sent := body(pkgtest.NPM(world.NPMLabel, "3.0.0", "", strings.Repeat("a line\n", 5000)))
 	half := int64(len(sent) / 2)
 	f.script(faultdomain.Rule{Method: http.MethodPut, Path: "/@acme/label", Effect: faultdomain.CutOff, Bytes: &half, Times: new(1)})
-	seq, stored := f.twin.Status().Seq, files(t, f.dir)
+	seq, stored := f.twin.Status().Seq, f.twin.Stored(t)
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, f.srv.URL+at(world.NPMLabel), strings.NewReader(sent))
 	if err != nil {
 		t.Fatal(err)
@@ -271,8 +271,8 @@ func TestAPublishIsCutOff(t *testing.T) {
 	if res, err := http.DefaultTransport.RoundTrip(req); err == nil {
 		t.Errorf("an answer: %d, %v", res.StatusCode, res.Body.Close())
 	}
-	if after := f.twin.Status().Seq; after != seq || files(t, f.dir) != stored {
-		t.Errorf("%d events, and %d files more", after-seq, files(t, f.dir)-stored)
+	if after := f.twin.Status().Seq; after != seq || f.twin.Stored(t) != stored {
+		t.Errorf("%d events, and %d blobs more", after-seq, f.twin.Stored(t)-stored)
 	}
 	if a := f.put(at(world.NPMLabel), "owen-publishes", sent); a.status != http.StatusCreated {
 		t.Errorf("again: %s", a)
@@ -402,13 +402,13 @@ func TestLargePublishByRoute(t *testing.T) { //nolint:paralleltest // it measure
 		t.Errorf("it is at %s", location)
 	}
 
-	seq, stored := f.twin.Status().Seq, files(t, f.dir)
+	seq, stored := f.twin.Status().Seq, f.twin.Stored(t)
 	in = large(t, pkgdomain.MaxTarball, true)
 	if a := f.sendBody(http.MethodPut, at("@acme/web"), "owen-publishes", in); a.status != http.StatusRequestEntityTooLarge || a.body != saysTooLarge {
 		t.Errorf("one of 256 MB: %s", a)
 	}
-	if after := f.twin.Status().Seq; after != seq || files(t, f.dir) != stored {
-		t.Errorf("one of 256 MB: %d events, and %d files more", after-seq, files(t, f.dir)-stored)
+	if after := f.twin.Status().Seq; after != seq || f.twin.Stored(t) != stored {
+		t.Errorf("one of 256 MB: %d events, and %d blobs more", after-seq, f.twin.Stored(t)-stored)
 	}
 }
 

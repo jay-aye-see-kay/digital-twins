@@ -74,7 +74,11 @@ func (s *service) MetaGetAllVersions(context.Context) (oas.MetaGetAllVersionsRes
 // Content-Type (captured: org-users).
 func (s *service) MetaGetZen(ctx context.Context) (oas.MetaGetZenOK, error) {
 	x := exchangeFrom(ctx)
-	x.text = &textBody{contentType: "text/plain;charset=utf-8", body: s.zen()}
+	words, err := s.zen()
+	if err != nil {
+		return oas.MetaGetZenOK{}, err
+	}
+	x.text = &textBody{contentType: "text/plain;charset=utf-8", body: words}
 	return oas.MetaGetZenOK{}, errTextBody
 }
 
@@ -85,7 +89,10 @@ func (s *service) MetaGetOctocat(ctx context.Context, params oas.MetaGetOctocatP
 	x := exchangeFrom(ctx)
 	words, ok := params.S.Get()
 	if !ok {
-		words = s.zen()
+		var err error
+		if words, err = s.zen(); err != nil {
+			return oas.MetaGetOctocatOK{}, err
+		}
 	}
 	x.text = &textBody{contentType: "application/octocat-stream", body: octocat(words)}
 	return oas.MetaGetOctocatOK{}, errTextBody
@@ -110,9 +117,10 @@ func zenPhrases() []string {
 	}
 }
 
-func (s *service) zen() string {
+func (s *service) zen() (string, error) {
 	phrases := zenPhrases()
-	return phrases[s.random.IntN(len(phrases))]
+	n, err := s.random.IntN(len(phrases))
+	return phrases[n], err //nolint:wrapcheck // it says what it is
 }
 
 // octocatArt is the Octocat as GET /octocat draws it, below its speech
@@ -143,7 +151,11 @@ func octocat(words string) string {
 // which the request itself doesn't spend.
 func (s *service) RateLimitGet(ctx context.Context) (oas.RateLimitGetRes, error) {
 	x := exchangeFrom(ctx)
-	x.text = &textBody{contentType: jsonContentType, body: rateLimitBody(x.meter, x.version)}
+	body, err := rateLimitBody(x.meter, x.version)
+	if err != nil {
+		return nil, err
+	}
+	x.text = &textBody{contentType: jsonContentType, body: body}
 	return nil, errTextBody
 }
 

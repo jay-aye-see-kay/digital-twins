@@ -76,9 +76,12 @@ func (h *handler) token(r *http.Request) (origin.Answer, error) {
 		}
 		g.scopes = append(g.scopes, a.scope)
 	}
-	body := struct {
+	var body struct {
 		Token string `json:"token"`
-	}{h.tokens.issue(g)}
+	}
+	if body.Token, err = h.tokens.issue(g); err != nil {
+		return nil, err
+	}
 	return func(w http.ResponseWriter, _ *http.Request) { write(w, mediaJSON, http.StatusOK, body) }, nil
 }
 
@@ -205,7 +208,10 @@ func (h *handler) catalog(r *http.Request) (origin.Answer, error) {
 		return bare(challenge), nil
 	}
 	scheme, token, _ := strings.Cut(authorization, " ")
-	g, ok := h.tokens.grants[strings.TrimSpace(token)]
+	g, ok, err := h.tokens.find(r.Context(), token)
+	if err != nil {
+		return nil, err
+	}
 	pulls := slices.ContainsFunc(g.scopes, func(s scope) bool { return s.pull })
 	if !strings.EqualFold(scheme, "bearer") || !ok || g.credential != "" || !pulls {
 		return notImplemented, nil
@@ -249,7 +255,10 @@ func (h *handler) bearer(r *http.Request, challenge origin.Answer) (grant, auth.
 	if !strings.EqualFold(scheme, "bearer") {
 		return grant{}, auth.Credential{}, challenge, nil
 	}
-	g, ok := h.tokens.grants[strings.TrimSpace(token)]
+	g, ok, err := h.tokens.find(r.Context(), token)
+	if err != nil {
+		return grant{}, auth.Credential{}, nil, err
+	}
 	if !ok {
 		return grant{}, auth.Credential{}, invalidToken, nil
 	}

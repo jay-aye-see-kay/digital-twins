@@ -257,7 +257,7 @@ func TestHandlerSeesViewerAndReader(t *testing.T) {
 		default:
 			_, _ = fmt.Fprintf(w, "%s sees %s with %s", viewer, repo.FullName(), repo.Permission) //nolint:gosec // no browser reads it
 		}
-	}), false, new(int64), nil, nil)
+	}), false, func() (int64, error) { return 1, nil }, nil, nil)
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 
@@ -311,7 +311,7 @@ func TestBrokenTwinAnswersEveryAPIRequestWithAClearError(t *testing.T) {
 	t.Parallel()
 
 	ran := false
-	h := exclusive(failing{}, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran = true }), false, new(int64), nil, nil)
+	h := exclusive(failing{}, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran = true }), false, func() (int64, error) { return 1, nil }, nil, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/orgs/acme", nil))
 	want := `{"message":"twin error: the twin is at fault: event 9 (token_issued): observer failed: boom","status":"500"}`

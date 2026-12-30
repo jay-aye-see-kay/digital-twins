@@ -2,13 +2,17 @@ package twintest
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
@@ -20,6 +24,16 @@ type world struct {
 	once  sync.Once
 	img   *twin.Image
 	wrote []eventlog.Event // by the seed
+	// hooked is whether it has a webhook, and end the time of its last event.
+	hooked bool
+	end    time.Time
+}
+
+// tells is whether a twin made of the world would have something of its events that its image
+// hasn't, as that is of a twin with no renderers: a webhook's deliveries, or items of the
+// events feed.
+func (w *world) tells(cfg twin.Config) bool {
+	return cfg.Webhooks != nil && w.hooked || cfg.Feed != nil && !w.end.Before(cfg.Clock.Now().Add(-feed.Window))
 }
 
 // worlds are the test binary's, by their seeds' digests.
@@ -49,15 +63,15 @@ func Seeded(cfg twin.Config, seed []byte) (*Twin, error) {
 // close its twin for that, and may not use it after, which fails.
 //
 // A seed that doesn't begin with the base is its own base. A twin that can't
-// start from the image is built from its seed, every time: one with a blob
-// store or a wall clock, and one whose outbox or events feed would have made something of
-// the base's events (twin.Config.From).
+// start from the image is built from its seed, every time: one with
+// a wall clock, and one whose outbox or events feed would have made something of
+// the base's events.
 func SeededOn(cfg twin.Config, base, seed []byte) (*Twin, error) {
 	fresh := func() (*Twin, error) {
 		cfg.Seed, cfg.From = bytes.NewReader(seed), nil
 		return New(cfg)
 	}
-	if cfg.Clock == nil || cfg.Clock.Mode() == clock.Wall || cfg.Blobs != nil {
+	if cfg.Clock == nil || cfg.Clock.Mode() == clock.Wall {
 		return fresh()
 	}
 	if !bytes.HasPrefix(seed, base) {
@@ -76,38 +90,37 @@ func SeededOn(cfg twin.Config, base, seed []byte) (*Twin, error) {
 	if alone {
 		return fresh()
 	}
-	w.once.Do(func() { w.img, w.wrote = imageOf(base) })
-	if w.img == nil {
+	w.once.Do(func() { w.build(base) })
+	if w.img == nil || w.tells(cfg) {
 		return fresh()
 	}
 	cfg.Seed, cfg.From = bytes.NewReader(seed[len(base):]), w.img
-	tw, err := keeping(cfg, w.wrote)
-	if errors.Is(err, twin.ErrConfig) {
-		// The image doesn't fit this twin, or the configuration is wrong, which
-		// a load from the seed says as it always did.
-		return fresh()
-	}
-	return tw, err
+	return keeping(cfg, w.wrote)
 }
 
-// imageOf is the image of a twin of the seed alone, and what it wrote: nil if the seed
-// doesn't load.
-func imageOf(seed []byte) (*twin.Image, []eventlog.Event) {
-	end, err := command.SeedEnd(seed)
-	if err != nil {
-		return nil, nil
+// build makes the image, of a twin of the seed alone, unless the seed doesn't load.
+func (w *world) build(seed []byte) {
+	var err error
+	if w.end, err = command.SeedEnd(seed); err != nil {
+		return
 	}
-	clk, err := clock.NewManual(end)
+	clk, err := clock.NewManual(w.end)
 	if err != nil {
-		return nil, nil
+		return
 	}
 	tw, err := New(twin.Config{Clock: clk, Rand: rng.New(0), Seed: bytes.NewReader(seed)})
 	if err != nil {
-		return nil, nil
+		return
 	}
 	img, err := tw.Image()
-	if errors.Join(err, tw.Close()) != nil {
-		return nil, nil
+	w.wrote = tw.EventsAfter(0)
+	asked := tw.Exclusive(func() error {
+		return tw.Ask(context.Background(), func(db projection.DB) error {
+			w.hooked = db.Has(`SELECT 1 FROM app_webhooks UNION ALL SELECT 1 FROM own_webhooks`)
+			return nil
+		})
+	})
+	if errors.Join(err, asked, tw.Close()) == nil {
+		w.img = img.Reusing()
 	}
-	return img.Reusing(), tw.EventsAfter(0)
 }

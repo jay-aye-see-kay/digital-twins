@@ -308,7 +308,7 @@ func (j *running) download(ctx context.Context, s *ranStep, with map[string]stri
 func (j *running) unpack(ctx context.Context, a leftArtifact, dir string) (int, error) {
 	t := j.r.twin()
 	if a.URL == "" {
-		return 0, fmt.Errorf("%w: the artifact `%s` has no link: the twin has no blob store (-blob-dir)", ErrTwin, a.Name)
+		return 0, fmt.Errorf("%w: the artifact `%s` has no link, as it has expired", ErrTwin, a.Name)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.URL, nil)
 	if err != nil {

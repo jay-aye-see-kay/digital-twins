@@ -47,8 +47,8 @@ func (s *service) appDeliveries(ctx context.Context, x *exchange) ([]webhook.Del
 // deliveriesOf are the deliveries of the webhook with the ID, whosever it is.
 func (s *service) deliveriesOf(x *exchange, hook int64) ([]webhook.Delivery, error) {
 	if s.deliveries != nil {
-		if ds, ok := s.deliveries.Of(hook); ok {
-			return ds, nil
+		if ds, ok, err := s.deliveries.Of(hook); ok || err != nil {
+			return ds, err //nolint:wrapcheck // it says what broke
 		}
 	}
 	return nil, x.notImplemented("webhook deliveries, as the twin was made without a payload renderer")
@@ -241,14 +241,10 @@ func (s *service) wholeDelivery(x *exchange, all []webhook.Delivery, id int) (*o
 
 // requestPayload is the JSON a delivery's body holds.
 func requestPayload(d webhook.Delivery) (json.RawMessage, error) {
-	body, err := d.Sent()
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrRepresentation, err)
-	}
 	if d.Hook.ContentType != string(orgdomain.HookForm) {
-		return body, nil
+		return d.Body, nil
 	}
-	form, err := url.ParseQuery(string(body))
+	form, err := url.ParseQuery(string(d.Body))
 	if err != nil {
 		return nil, fmt.Errorf("%w: the body of delivery %d: %w", ErrRepresentation, d.ID, err)
 	}

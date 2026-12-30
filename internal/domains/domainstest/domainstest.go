@@ -29,7 +29,7 @@ type State struct {
 // New is an empty one on a clock, which it takes over.
 func New(tb testing.TB, clk *clock.Clock, modules ...projection.Module) *State {
 	tb.Helper()
-	p, err := projection.New(modules...)
+	p, err := engine.NewState(nil, modules...)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func (s *State) around(tx projection.Tx, ev eventlog.Event) (func() error, error
 }
 
 // Events are all that was written.
-func (s *State) Events() []eventlog.Event { return s.wrote.After(0) }
+func (s *State) Events() []eventlog.Event { return s.wrote.Between(0, s.Proj.Applied()) }
 
 // Len is how many there were.
 func (s *State) Len() int { return len(s.Events()) }

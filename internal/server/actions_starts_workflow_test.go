@@ -67,8 +67,7 @@ func TestRunnerRunsAPushedWorkflow(t *testing.T) { //nolint:funlen // one story,
 	if err != nil {
 		t.Fatal(err)
 	}
-	blobs := newLogStore(t, t.TempDir())
-	f := serveTwin(t, "", seed, twin.Config{Clock: clk, Blobs: blobs}, WithGitDir(t.TempDir()))
+	f := serveTwin(t, "", seed, twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	covers(t, f, `"ledger"`, "actions")
 	tell(t, f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["workflow_job","workflow_run"]}`))
 	runner := &aRunner{app: app, origin: f.srv.URL, token: issuerOn(t, f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token, labels: []string{"self-hosted", "arm64"}}

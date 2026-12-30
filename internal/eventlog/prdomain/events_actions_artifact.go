@@ -41,7 +41,7 @@ var ErrArtifact = errors.New("not an artifact")
 type JobArtifact struct {
 	Name string `json:"name"`
 	// Files are texts by their paths in the archive, which the twin makes (Archive): enough
-	// for a test report. The archive has to fit in its event (blob.InlineMax).
+	// for a test report.
 	Files map[string]string `json:"files,omitempty"`
 	// Zip is the archive itself, of any files.
 	Zip *blob.Ref `json:"zip,omitempty"`
@@ -142,9 +142,6 @@ func (a JobArtifact) check(blobs blob.Source) error {
 			}
 		}
 	}
-	if size := len(Archive(a.Files)); size > blob.InlineMax {
-		return invalid(`comes to %d bytes, and one of over %d can't be in its event: put its zip at /_twin/blobs/{digest} and say "zip", or POST it to /_twin/actions/artifacts`, size, blob.InlineMax)
-	}
 	return nil
 }
 
@@ -154,7 +151,6 @@ func (a JobArtifact) checkZip(blobs blob.Source) error {
 	err := blobs.Check(*a.Zip)
 	if errors.Is(err, blob.ErrMissing) {
 		kind = eventlog.ErrReference
-		err = fmt.Errorf("%w. One of more than %d bytes is put at /_twin/blobs/{digest} first", err, blob.InlineMax)
 	}
 	if err != nil {
 		return fmt.Errorf("%w: %w: the zip of %q: %w", kind, ErrArtifact, a.Name, err)
@@ -163,7 +159,6 @@ func (a JobArtifact) checkZip(blobs blob.Source) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w: the zip of %q: %w", kind, ErrArtifact, a.Name, err)
 	}
-	defer f.Close() //nolint:errcheck // a read-only file
 	if _, err := zip.NewReader(f, a.Zip.Size); err != nil {
 		return fmt.Errorf("%w: %w: what is given as the zip of %q isn't one (docs/actions.md, open question A60): %w", kind, ErrArtifact, a.Name, err)
 	}

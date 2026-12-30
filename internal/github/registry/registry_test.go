@@ -36,22 +36,17 @@ const seed = `{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created"
 type fixture struct {
 	t        *testing.T
 	twin     *twintest.Twin
-	blobs    *blob.Store
 	origin   *registry.Origin
 	api, reg *httptest.Server
 }
 
 func newFixture(t *testing.T, handler func(f *fixture) http.HandlerFunc) *fixture {
 	t.Helper()
-	store, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
 	clk, err := clock.NewManual(time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(seed), Blobs: store})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(seed)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +54,7 @@ func newFixture(t *testing.T, handler func(f *fixture) http.HandlerFunc) *fixtur
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{t: t, twin: tw, blobs: store}
+	f := &fixture{t: t, twin: tw}
 	f.origin = registry.New(tw, registry.Config{
 		Name:   faultdomain.RegistryContainer,
 		Number: 7,
@@ -74,7 +69,7 @@ func newFixture(t *testing.T, handler func(f *fixture) http.HandlerFunc) *fixtur
 	t.Cleanup(func() {
 		f.reg.Close()
 		f.api.Close()
-		if err := errors.Join(tw.Close(), store.Close()); err != nil {
+		if err := tw.Close(); err != nil {
 			t.Error(err)
 		}
 	})
@@ -138,13 +133,11 @@ func TestASlowPullHoldsNothingUp(t *testing.T) {
 	f := newFixture(t, func(f *fixture) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			f.origin.Run(w, r, func(*http.Request) (origin.Answer, error) {
-				return origin.Blob(f.blobs, d, http.Header{"Content-Type": {"application/octet-stream"}})
+				return f.origin.Blob(f.twin.Blobs(), d, http.Header{"Content-Type": {"application/octet-stream"}}), nil
 			})
 		}
 	})
-	if err := f.blobs.Put(d, int64(len(want)), bytes.NewReader(want)); err != nil {
-		t.Fatal(err)
-	}
+	f.twin.Store(t, bytes.NewReader(want))
 
 	res := f.open(http.MethodGet, f.reg.URL, "", nil)
 	defer res.Body.Close() //nolint:errcheck // a test's response body
@@ -184,12 +177,12 @@ func TestASlowPushHoldsNothingUp(t *testing.T) {
 	arrived := make(chan struct{})
 	f := newFixture(t, func(f *fixture) http.HandlerFunc {
 		receive := func(w http.ResponseWriter, r *http.Request) {
-			u, err := f.blobs.Upload()
+			u, err := f.twin.Blobs().Upload()
 			if err != nil {
 				t.Error(err)
 				return
 			}
-			defer u.Cancel()
+			defer u.Cancel() //nolint:errcheck // a test
 			if _, err := io.CopyN(u, r.Body, int64(len(first))); err != nil {
 				t.Error(err)
 			}
@@ -197,12 +190,18 @@ func TestASlowPushHoldsNothingUp(t *testing.T) {
 			if _, err := io.Copy(u, r.Body); err != nil {
 				t.Error(err)
 			}
-			if err := u.Commit(u.Digest()); err != nil {
+			if err := u.Flush(); err != nil {
 				t.Error(err)
 			}
 			f.origin.Run(w, r, func(*http.Request) (origin.Answer, error) {
-				ref, err := f.blobs.Ref(u.Digest())
-				return func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(ref.Data) }, err //nolint:wrapcheck // a test's own
+				var data []byte
+				err := f.twin.UseUp(func(tx projection.Tx) (err error) {
+					if err = blob.Keep(tx, u.Ref()); err == nil {
+						data, err = blob.In(tx.DB).Bytes(blob.Ref{Digest: u.Ref().Digest, Size: u.Size()})
+					}
+					return err //nolint:wrapcheck // a test's own
+				})
+				return func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) }, err //nolint:wrapcheck // as above
 			})
 		}
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -260,6 +259,8 @@ func TestADecisionThatFails(t *testing.T) {
 
 // brokenTwin refuses, as a twin that is at fault does.
 type brokenTwin struct{}
+
+func (brokenTwin) UseUp(func(tx projection.Tx) error) error { return nil }
 
 func (brokenTwin) Exclusive(func() error) error { return projection.ErrFault }
 

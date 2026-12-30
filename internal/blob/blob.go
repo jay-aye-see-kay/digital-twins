@@ -53,8 +53,8 @@ func NewRef(data []byte) Ref {
 	return r
 }
 
-// brought is whether Data is all of the blob.
-func (r Ref) brought() bool { return r.upload == 0 && (r.Size == 0 || len(r.Data) > 0) }
+// Brought is whether Data is all of the blob.
+func (r Ref) Brought() bool { return r.upload == 0 && (r.Size == 0 || len(r.Data) > 0) }
 
 // Namer is a payload that names blobs.
 type Namer interface {
@@ -68,7 +68,7 @@ func (r Ref) checkForm() error {
 		return err
 	}
 	switch {
-	case !r.brought() && r.Size > 0:
+	case !r.Brought() && r.Size > 0:
 		return nil
 	case int64(len(r.Data)) != r.Size:
 		return fmt.Errorf("%w: %s has a size of %d and %d bytes of data", ErrMismatch, r.Digest, r.Size, len(r.Data))

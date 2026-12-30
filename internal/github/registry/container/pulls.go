@@ -18,12 +18,13 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 )
 
 // Pulling (docs/packages.md#pulling): manifests, blobs, tags and referrers. Each
-// is decided holding the twin, and what a client then reads is an open file, so
+// is decided holding the twin, and what a client then reads comes a chunk at a time, so
 // it is held in no memory, and what happens to the package meanwhile doesn't end
 // it.
 
@@ -95,7 +96,7 @@ func (h *handler) manifest(r *http.Request, p entry, reference string) (origin.A
 	if refused := unaccepted(r.Header.Values("Accept"), m.MediaType); refused != nil {
 		return refused, nil
 	}
-	return h.stored(origin.Whole, m.Digest, m.MediaType)
+	return h.stored(h.origin.Whole, m.Digest, m.MediaType), nil
 }
 
 // unaccepted is the refusal of a manifest whose type the request's Accept doesn't
@@ -140,7 +141,7 @@ func (h *handler) blob(r *http.Request, p entry, reference string) (origin.Answe
 		return failure(http.StatusNotFound, codeBlobUnknown, "blob unknown to registry"), nil
 	}
 	if r.Method == http.MethodHead {
-		return h.stored(origin.Whole, d, mediaBytes)
+		return h.stored(h.origin.Whole, d, mediaBytes), nil
 	}
 	location := h.origin.URL(r) + h.tickets.Path(d)
 	return func(w http.ResponseWriter, _ *http.Request) {
@@ -154,8 +155,12 @@ func (h *handler) blob(r *http.Request, p entry, reference string) (origin.Answe
 // uploaded or mounted there and none does yet, as a client asks between that and
 // its manifest.
 func (h *handler) has(p entry, n pkgdomain.Name, d digest.Digest) (bool, error) {
-	if h.uploads.has(n, d) {
-		return true, nil
+	unnamed := false
+	if err := h.twin.Ask(p.ctx, func(db projection.DB) error {
+		unnamed = db.Has(`SELECT 1 FROM registry_unnamed WHERE package = ? AND digest = ?`, n.String(), string(d))
+		return nil
+	}); err != nil || unnamed {
+		return unnamed, err //nolint:wrapcheck // it says what it is
 	}
 	_, err := h.twin.Packages().Blob(p.ctx, p.viewer, n, d)
 	if errors.Is(err, pkgproj.ErrNotFound) {
@@ -173,25 +178,17 @@ func (h *handler) ticketed(r *http.Request) (origin.Answer, error) {
 	if !h.tickets.Good(d, r.URL.Query().Get("ticket")) {
 		return denied, nil
 	}
-	return h.stored(origin.Blob, d, mediaBytes)
+	return h.stored(h.origin.Blob, d, mediaBytes), nil
 }
 
-// stored streams what the blob store has under the digest: origin.Whole, or
+// stored streams the blob that has the digest: origin.Whole, or
 // origin.Blob where a Range may be asked for.
-func (h *handler) stored(stream func(*blob.Store, digest.Digest, http.Header) (origin.Answer, error), d digest.Digest, mediaType string) (origin.Answer, error) {
-	store, err := h.twin.Blobs()
-	if err != nil {
-		return nil, fmt.Errorf("stream %s: %w", d, err)
-	}
-	answer, err := stream(store, d, http.Header{
+func (h *handler) stored(stream func(blob.Store, digest.Digest, http.Header) origin.Answer, d digest.Digest, mediaType string) origin.Answer {
+	return stream(h.twin.Blobs(), d, http.Header{
 		"Content-Type":          {mediaType},
 		"Docker-Content-Digest": {d.String()},
 		"Etag":                  {`"` + d.String() + `"`},
 	})
-	if err != nil {
-		return nil, fmt.Errorf("stream %s: %w", d, err)
-	}
-	return answer, nil
 }
 
 // digestInvalid is the answer to a digest that isn't one, or isn't that of what

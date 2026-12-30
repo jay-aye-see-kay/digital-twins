@@ -42,7 +42,7 @@ func TestFlagsBeatEnvironmentWhichBeatsDefaults(t *testing.T) {
 	e := env(map[string]string{
 		"GITHUB_TWIN_ADDR": ":9999", "GITHUB_TWIN_SEED_FILE": "/env/seed.jsonl", "GITHUB_TWIN_CLOCK": "manual",
 		"GITHUB_TWIN_CLOCK_START": "2030-01-01T00:00:00Z", "GITHUB_TWIN_CLOCK_STEP": "0s", "GITHUB_TWIN_RANDOM_SEED": "42",
-		"GITHUB_TWIN_GIT_DIR": "/env/git", "GITHUB_TWIN_BLOB_DIR": "/env/blobs", "GITHUB_TWIN_WEBHOOK_ALLOW": "app:3000",
+		"GITHUB_TWIN_WEBHOOK_ALLOW":  "app:3000",
 		"GITHUB_TWIN_CONTAINER_ADDR": ":82", "GITHUB_TWIN_CONTAINER_URL": "https://ghcr.io", "GITHUB_TWIN_NPM_ADDR": ":83", "GITHUB_TWIN_NPM_URL": "http://npm.test",
 		"GITHUB_TWIN_REGISTRY_TLS_CERT": "/env/cert.pem", "GITHUB_TWIN_REGISTRY_TLS_KEY": "/env/key.pem",
 	})
@@ -50,7 +50,7 @@ func TestFlagsBeatEnvironmentWhichBeatsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := options{addr: ":1234", SeedFile: "/env/seed.jsonl", ClockMode: "manual", ClockStart: "2030-01-01T00:00:00Z", ClockStep: 0, randomSeed: 7, gitDir: "/env/git", blobDir: "/env/blobs", hookAllow: "app:3000",
+	want := options{addr: ":1234", SeedFile: "/env/seed.jsonl", ClockMode: "manual", ClockStart: "2030-01-01T00:00:00Z", ClockStep: 0, randomSeed: 7, hookAllow: "app:3000",
 		containerAddr: ":82", containerURL: "https://ghcr.io", npmAddr: ":83", npmURL: "http://npm.test", registryCert: "/env/cert.pem", registryKey: "/env/key.pem"}
 	if o != want {
 		t.Errorf("options = %+v, want %+v", o, want)
@@ -261,13 +261,12 @@ func TestRunServesTheBaseWorld(t *testing.T) {
 	}
 }
 
-// The binary serves clones from -git-dir, and keeps the repositories there.
+// The binary serves clones, and leaves no directory behind.
 func TestRunServesClones(t *testing.T) {
-	t.Parallel()
 	gittest.Require(t)
-
-	gitDir := filepath.Join(t.TempDir(), "repos")
-	addr, _, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual", "-git-dir", gitDir)
+	temp := t.TempDir()
+	t.Setenv("TMPDIR", temp)
+	addr, _, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")
 	cmd := exec.CommandContext(t.Context(), "git", "ls-remote", "http://"+addr+"/acme/api.git") //nolint:gosec // G204: a test running git against its own twin
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0"}
 	out, err := cmd.CombinedOutput()
@@ -276,43 +275,6 @@ func TestRunServesClones(t *testing.T) {
 	}
 	if err := stop(); err != nil {
 		t.Errorf("run returned %v on shutdown", err)
-	}
-	repos, err := filepath.Glob(filepath.Join(gitDir, "*.git", "HEAD"))
-	if err != nil || len(repos) != 1 {
-		t.Errorf("repositories kept in -git-dir: %v %v", repos, err)
-	}
-}
-
-// The binary keeps blobs in -blob-dir and not what was still being uploaded, and
-// leaves no directory of its own without it.
-func TestRunKeepsBlobs(t *testing.T) {
-	blobDir := filepath.Join(t.TempDir(), "blobs")
-	temp := t.TempDir()
-	t.Setenv("TMPDIR", temp)
-	const path = "/_twin/blobs/sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
-	for _, args := range [][]string{{"-blob-dir", blobDir}, nil} {
-		addr, _, stop := runInBackground(t, args...)
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, "http://"+addr+path, strings.NewReader("hello"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := res.Body.Close(); err != nil || res.StatusCode != http.StatusCreated {
-			t.Errorf("%v: put: %d, %v", args, res.StatusCode, err)
-		}
-		if status, body := get(t, "http://"+addr+path); status != http.StatusOK || body != "hello" {
-			t.Errorf("%v: get: %d %s", args, status, body)
-		}
-		if err := stop(); err != nil {
-			t.Errorf("run returned %v on shutdown", err)
-		}
-	}
-	kept, err := filepath.Glob(filepath.Join(blobDir, "*", "*"))
-	if err != nil || len(kept) != 1 || filepath.Base(kept[0]) != "2c" {
-		t.Errorf("kept in -blob-dir: %v %v; want the blob's directory and no upload's", kept, err)
 	}
 	if left, err := os.ReadDir(temp); err != nil || len(left) != 0 {
 		t.Errorf("left in the temporary directory: %v %v", left, err)

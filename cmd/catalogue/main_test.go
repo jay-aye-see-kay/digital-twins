@@ -30,7 +30,7 @@ func TestCataloguesAreCurrent(t *testing.T) {
 		}
 	}
 	for path, all := range map[string][]projection.Module{
-		"docs/events-github.md": domains.Modules(blob.InlineOnly{}), "docs/events-buildkite.md": bktwin.Modules(), "docs/events-npm.md": npmtwin.Modules(nil),
+		"docs/events-github.md": domains.Modules(), "docs/events-buildkite.md": bktwin.Modules(), "docs/events-npm.md": npmtwin.Modules(nil),
 	} {
 		for _, d := range all {
 			for _, p := range d.Payloads {

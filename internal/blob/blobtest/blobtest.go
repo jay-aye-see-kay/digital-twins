@@ -23,9 +23,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
-// LargeSize is how large a blob a test of memory streams: 1 GiB, or 64 MiB with
+// LargeSize is how large a blob a test of memory streams: 256 MiB, or 64 MiB with
 // -short, or as many GiB as TWIN_BLOB_GIB says, which can be more than memory
-// holds. 10 is the largest layer GitHub takes.
+// holds once a state can be on disk (tasks/ready/410-snapshots.md). 10 is the largest layer GitHub takes.
 func LargeSize(t *testing.T) int64 {
 	t.Helper()
 	if gib := os.Getenv("TWIN_BLOB_GIB"); gib != "" {
@@ -38,7 +38,7 @@ func LargeSize(t *testing.T) int64 {
 	if testing.Short() {
 		return 64 << 20
 	}
-	return 1 << 30
+	return 256 << 20
 }
 
 // Pattern is a stream of bytes that takes no room: blocks of noise, each with

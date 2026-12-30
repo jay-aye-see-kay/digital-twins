@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -160,7 +159,7 @@ func rowsOf[P eventlog.Payload](f func(P) []bump) func(context.Context, projecti
 // Each feature declares its own event types' rules, beside their applies; this
 // is all of them, for the tests that observe each rule through the APIs.
 func BumpRules() map[eventlog.Type]projection.BumpRule {
-	rules := wiring(blob.InlineOnly{}).Bumps
+	rules := wiring().Bumps
 	out := make(map[eventlog.Type]projection.BumpRule, len(rules))
 	for t, r := range rules {
 		out[t] = r.BumpRule

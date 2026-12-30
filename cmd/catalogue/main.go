@@ -52,7 +52,7 @@ func render(root string) (map[string][]byte, error) {
 			Twin:    catalogue.Twin{Name: "github-twin", Intro: "Every type of event that a seed of `github-twin`, or a harness at `/_twin/events`, may say, generated from the payloads."},
 			titles:  []string{"Accounts, organisations, repositories and Apps", "Consistency", "Git, issues, pull requests, checks and Actions", "Faults", "Webhook deliveries", "Packages", "Runner rules"},
 			seeds:   []string{"internal/world/base.jsonl", "internal/world/stories/*.jsonl"},
-			modules: domains.Modules(blob.InlineOnly{}),
+			modules: domains.Modules(),
 		},
 		"docs/events-buildkite.md": {
 			Twin:    catalogue.Twin{Name: "buildkite-twin", Intro: "Every type of event that a seed of `buildkite-twin`, or a harness at `/_twin/events`, may say, generated from the payloads."},

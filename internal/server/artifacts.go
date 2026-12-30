@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -16,7 +15,6 @@ import (
 type artifactDownloads struct {
 	twin  *twin.Twin
 	links artifact.Links
-	store *blob.Store
 }
 
 // answer is the archive that a link leads to, or the part of it asked for. What there is may
@@ -34,9 +32,9 @@ func (a *artifactDownloads) answer(r *http.Request) (origin.Answer, error) {
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the twin's own failure, and it says what it read
 	}
-	return origin.Blob(a.store, file.Digest, http.Header{ //nolint:wrapcheck // as above
+	return held(a.twin).Blob(a.twin.Blobs(), file.Digest, http.Header{
 		"Content-Type": {artifact.ContentType}, "Content-Disposition": {disposition},
-	})
+	}), nil
 }
 
 func refuseLink(status int, why string) origin.Answer {

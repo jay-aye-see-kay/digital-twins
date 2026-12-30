@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
@@ -32,7 +31,7 @@ type Old struct {
 }
 
 // NewOld is one that has written the events, a story's, whose clock stands at the last.
-func NewOld(tb testing.TB, blobs blob.Source, events []eventlog.Event) *Old {
+func NewOld(tb testing.TB, events []eventlog.Event) *Old {
 	tb.Helper()
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	if len(events) > 0 {
@@ -42,17 +41,11 @@ func NewOld(tb testing.TB, blobs blob.Source, events []eventlog.Event) *Old {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	o := old(blobs)
-	o.State = New(tb, clk, domains.Modules(blobs)...)
+	o := old()
+	o.State = New(tb, clk, domains.Modules()...)
 	o.Replay(events, nil)
 	o.tell()
 	return o
-}
-
-// OldDomains is NewOld of a story that names no blob by its digest alone.
-func OldDomains(tb testing.TB, events []eventlog.Event) *Old {
-	tb.Helper()
-	return NewOld(tb, blob.InlineOnly{}, events)
 }
 
 // Refusal is why a write isn't taken, nil if it is: what the rows say, and of a type whose check
@@ -72,8 +65,9 @@ func (o *Old) Refusal(ev eventlog.Event) error {
 	return nil
 }
 
-func old(blobs blob.Source) *Old {
+func old() *Old {
 	o := &Old{Org: orgdomain.New()}
+	blobs := func(ask func(db projection.DB) error) error { return o.Proj.Ask(context.Background(), ask) }
 	o.PR = prdomain.New(o.Org).WithBlobs(blobs)
 	o.Pkg = pkgdomain.New(o.Org, blobs).OnPublished(o.PR.Published)
 	return o

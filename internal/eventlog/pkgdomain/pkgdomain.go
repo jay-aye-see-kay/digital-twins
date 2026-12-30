@@ -115,8 +115,6 @@ func New(org *orgdomain.Domain, blobs blob.Source) *Domain {
 	return &Domain{org: org, blobs: blobs, packages: map[packageKey]*pkg{}, deleted: map[packageKey][]deletedPackage{}, settings: map[int64]OrgSettings{}}
 }
 
-var _ eventlog.Completer = (*Domain)(nil)
-
 type payload interface {
 	eventlog.Payload
 	check(d *Domain, ev eventlog.Event) error
@@ -180,12 +178,6 @@ func (d *Domain) tellPublished(ev eventlog.Event) {
 			}
 		}
 	}
-}
-
-// Missing implements eventlog.Completer: the digests of the blobs that aren't in
-// the store, with their sizes.
-func (d *Domain) Missing(p eventlog.Payload) []string {
-	return blob.Missing(d.blobs, p)
 }
 
 // checkBlob is whether a blob is there, as an event log error.

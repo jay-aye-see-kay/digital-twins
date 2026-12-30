@@ -61,7 +61,7 @@ func Render(root string, t Twin) ([]byte, error) {
 	w := &writer{src: newSource(root), parts: map[string]reflect.Type{}, words: map[reflect.Type]string{
 		reflect.TypeFor[time.Time]():       "a time",
 		reflect.TypeFor[json.RawMessage](): "any JSON",
-		reflect.TypeFor[blob.Content]():    "a text, or for a large one the `digest` and `size` of a blob put at `/_twin/blobs`",
+		reflect.TypeFor[blob.Content]():    "a text, or the `digest`, `size` and base64 `data` of what isn't one",
 	}}
 	maps.Copy(w.words, t.Words)
 	fmt.Fprintf(&w.out, "# The events of %s\n\n> %s\n\n", t.Name, t.Intro)

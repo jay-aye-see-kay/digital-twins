@@ -36,6 +36,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/releaseasset"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/served"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -66,40 +68,45 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("graphql: %w", err)
 	}
-	options := []rest.Option{rest.WithDeliveries(t.Deliveries()), rest.WithPackages(t.Packages()), rest.WithFeed(t.Feed())}
 	links, artifacts, assets := joblog.NewLinks(t.Rand()), artifact.NewLinks(t.Rand()), releaseasset.NewLinks(t.Rand())
-	blobs, err := t.Blobs()
-	if err == nil {
-		options = append(options, rest.WithLogs(links), rest.WithArtifacts(artifacts), rest.WithReleaseAssets(assets, blobs))
+	options := []rest.Option{
+		rest.WithDeliveries(t.Deliveries()), rest.WithPackages(t.Packages()),
+		rest.WithLogs(links), rest.WithArtifacts(artifacts), rest.WithReleaseAssets(assets),
+	}
+	if f := t.Feed(); f != nil {
+		options = append(options, rest.WithFeed(f))
 	}
 	api, err := rest.New(t.Clock(), t.Draws(), authn, meters, t.Reader(), t.Pulls(), t.Writer(), cfg.apiURL, options...)
 	if err != nil {
 		return nil, fmt.Errorf("rest: %w", err)
 	}
-	c := &ownControl{twin: t}
-	if blobs != nil {
-		c.artifacts = &artifacts
-	}
+	c := &ownControl{twin: t, artifacts: artifacts}
 	in := &injector{twin: t, authn: authn, meters: meters, clock: t.Clock()}
+	linked := func(what string, answer origin.Decide) http.Handler {
+		return &linkServer{twin: t, in: in, what: what, answer: answer}
+	}
+	logs, files, assetFiles := &logDownloads{t, links}, &artifactDownloads{t, artifacts}, &assetDownloads{t, assets}
 
-	requests := new(int64) // counted under the twin's lock
 	mux := http.NewServeMux()
-	mux.Handle("/graphql", exclusive(t, gql, true, requests, in, nil))
+	mux.Handle("/graphql", exclusive(t, gql, true, countOf(t), in, nil))
 	mux.Handle("/_twin/", control.New(t.Shell, c.routes()))
-	if blobs != nil {
-		logs := &logDownloads{twin: t, links: links, store: blobs}
-		mux.Handle(joblog.Path, &linkServer{twin: t, in: in, requests: requests, what: "a log", answer: logs.answer})
-		files := &artifactDownloads{twin: t, links: artifacts, store: blobs}
-		mux.Handle(artifact.Path, &linkServer{twin: t, in: in, requests: requests, what: "an artifact", answer: files.answer})
+	mux.Handle(joblog.Path, linked("a log", logs.answer))
+	mux.Handle(artifact.Path, linked("an artifact", files.answer))
+	mux.Handle(releaseasset.Path, linked("a release's asset", assetFiles.answer))
+	mux.Handle("/", assetPagesOr(linked("a release's asset", assetFiles.page),
+		gitOr(cfg.gitDir, gitserve.New(t, t.Writer(), authn, t.Pulls(), cfg.gitDir), exclusive(t, api, false, countOf(t), in, newSharedCache(t)))))
+	return control.ReadBody(dated.Handler(t, mux), artifactsPath), nil
+}
+
+// countOf counts one more request of the twin's, holding it, and is how many there were with it.
+func countOf(t *twin.Twin) func() (int64, error) {
+	return func() (n int64, err error) {
+		err = t.UseUp(func(tx projection.Tx) error {
+			n = served.Count(tx, served.API)
+			return nil
+		})
+		return n, err //nolint:wrapcheck // it says what it is
 	}
-	everything := gitOr(cfg.gitDir, gitserve.New(t, t.Writer(), authn, t.Pulls(), cfg.gitDir), exclusive(t, api, false, requests, in, newSharedCache(t)))
-	if blobs != nil {
-		files := &assetDownloads{twin: t, links: assets, store: blobs}
-		mux.Handle(releaseasset.Path, &linkServer{twin: t, in: in, requests: requests, what: "a release's asset", answer: files.answer})
-		everything = assetPagesOr(&linkServer{twin: t, in: in, requests: requests, what: "a release's asset", answer: files.page}, everything)
-	}
-	mux.Handle("/", everything)
-	return control.ReadBody(dated.Handler(t, mux)), nil
 }
 
 // gitOr sends git's smart HTTP requests to git and everything else to next.
@@ -114,7 +121,7 @@ func gitOr(dir string, git, next http.Handler) http.Handler {
 		if dir == "" {
 			w.Header().Set("Content-Type", "text/plain")
 			w.WriteHeader(http.StatusNotImplemented)
-			_, _ = w.Write([]byte("not implemented: git serving is off; start the twin with a git directory (-git-dir)\n"))
+			_, _ = w.Write([]byte("not implemented: git serving is off; the twin was made without a git directory (WithGitDir)\n"))
 			return
 		}
 		git.ServeHTTP(w, r)
@@ -136,7 +143,7 @@ type holder interface {
 //
 // If in is not nil, the request is first counted against the scripted fault
 // rules, and a rule that fires answers instead of the handler (faults.go).
-func exclusive(t holder, next http.Handler, graphQL bool, requests *int64, in *injector, cache *sharedCache) http.Handler {
+func exclusive(t holder, next http.Handler, graphQL bool, count func() (int64, error), in *injector, cache *sharedCache) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		buf := origin.NewBuffer()
 		var freq faultdomain.Request
@@ -148,10 +155,13 @@ func exclusive(t holder, next http.Handler, graphQL bool, requests *int64, in *i
 		// Exclusive.
 		err := t.Traced(readtrace.From(r.Context()), func() error { //nolint:contextcheck // the request carries it
 			faulted := false
-			id := requestID(*requests + 1)
+			n, err := count()
+			if err != nil {
+				return err
+			}
+			id := requestID(n)
 			r := r.WithContext(budget.WithRequestID(r.Context(), id))
 			if in != nil {
-				var err error
 				if r, faulted, err = in.inject(buf, r, freq, id); err != nil {
 					return err
 				}
@@ -163,12 +173,11 @@ func exclusive(t holder, next http.Handler, graphQL bool, requests *int64, in *i
 					sayMissing(buf.Head, missing.Runs(false))
 				}
 			}
-			*requests++
 			status := buf.Status
 			if status == 0 {
 				status = http.StatusOK
 			}
-			githubHeaders(buf.Head, r, status, graphQL, *requests)
+			githubHeaders(buf.Head, r, status, graphQL, n)
 			if cache != nil && !faulted {
 				return cache.serve(r, buf, status)
 			}

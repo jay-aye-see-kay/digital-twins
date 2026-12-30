@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -93,7 +92,7 @@ func TestConsumerPublishesAndDownloadsAssets(t *testing.T) { //nolint:funlen,cyc
 	alice, bob := world.Token(world.Alice), world.Token(world.Bob)
 	const api = "/repos/" + world.RepoAPI
 	small := []byte("#!/bin/sh\necho installed\n")
-	large := bytes.Repeat([]byte("twin\x00"), blob.InlineMax/4) // more than fits in its event
+	large := bytes.Repeat([]byte("twin\x00"), 200_000) // more than a chunk
 	sum := func(data []byte) string {
 		s := sha256.Sum256(data)
 		return "sha256:" + hex.EncodeToString(s[:])

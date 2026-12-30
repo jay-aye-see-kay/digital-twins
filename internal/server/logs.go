@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
@@ -23,9 +22,8 @@ const omittedFilesHeader = "X-Twin-Omitted-Files"
 // where the link leads, and not while that is read and sent, which can take as long as
 // its reader does.
 type linkServer struct {
-	twin     *twin.Twin
-	in       *injector
-	requests *int64 // counted under the twin's lock
+	twin *twin.Twin
+	in   *injector
 	// what is what a link leads to, such as a log, and answer decides on it, holding the
 	// twin.
 	what   string
@@ -37,7 +35,6 @@ type linkServer struct {
 type logDownloads struct {
 	twin  *twin.Twin
 	links joblog.Links
-	store *blob.Store
 }
 
 // download is what a link leads to.
@@ -47,6 +44,9 @@ type download struct {
 	write                func(w io.Writer) error
 }
 
+// held is the origin that answers in two steps.
+func held(t *twin.Twin) origin.Origin { return origin.Origin{Twin: t, Fail: failTwin} }
+
 func (l *linkServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -54,10 +54,12 @@ func (l *linkServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	freq := faultRequest(r, false)
-	held := origin.Origin{Twin: l.twin, Fail: failTwin}
-	held.Run(w, r, func(r *http.Request) (origin.Answer, error) { //nolint:contextcheck // the request carries it
-		*l.requests++
-		id := requestID(*l.requests)
+	held(l.twin).Run(w, r, func(r *http.Request) (origin.Answer, error) { //nolint:contextcheck // the request carries it
+		n, err := countOf(l.twin)()
+		if err != nil {
+			return nil, err
+		}
+		id := requestID(n)
 		buf := origin.NewBuffer()
 		r, faulted, err := l.in.inject(buf, r, freq, id)
 		if err != nil {
@@ -68,7 +70,7 @@ func (l *linkServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			faulted = true
 		}
 		if faulted {
-			githubHeaders(buf.Head, r, buf.Status, false, *l.requests)
+			githubHeaders(buf.Head, r, buf.Status, false, n)
 			return buf.Send, nil
 		}
 		return l.answer(r)
@@ -105,7 +107,7 @@ func (l *logDownloads) follow(r *http.Request) (*download, error) {
 			return nil, err //nolint:wrapcheck // as above
 		}
 		d := &download{contentType: "application/zip", omitted: joblog.Omitted, write: func(w io.Writer) error {
-			return joblog.WriteArchive(w, l.store, files)
+			return joblog.WriteArchive(w, l.twin.Blobs().Source, files)
 		}}
 		for _, f := range files {
 			d.parts = append(d.parts, f.Parts...)
@@ -126,7 +128,7 @@ func (l *logDownloads) follow(r *http.Request) (*download, error) {
 		return nil, err //nolint:wrapcheck // as above
 	}
 	return &download{contentType: "text/plain; charset=utf-8", parts: parts, write: func(w io.Writer) error {
-		return joblog.Write(w, l.store, parts)
+		return joblog.Write(w, l.twin.Blobs().Source, parts)
 	}}, nil
 }
 
@@ -144,7 +146,7 @@ func (l *logDownloads) refuse(w http.ResponseWriter, err error) {
 // send writes a log without holding the twin. An answer that can't be ended is cut off,
 // so that nobody takes it for whole.
 func (l *logDownloads) send(w http.ResponseWriter, r *http.Request, d *download) {
-	if err := joblog.Check(l.store, d.parts); err != nil {
+	if err := joblog.Check(l.twin.Blobs().Source, d.parts); err != nil {
 		writeTwinError(w, err)
 		return
 	}

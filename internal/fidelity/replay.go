@@ -148,9 +148,8 @@ type replayer struct {
 	implements func(op string) bool
 	refused    map[int]string // World.Refused
 
-	registries  map[string]*httptest.Server // by origin, those the recording uses
-	removeBlobs func()                      // the registries' bytes
-	declined    map[int]string              // by step, what a registry said it doesn't implement
+	registries map[string]*httptest.Server // by origin, those the recording uses
+	declined   map[int]string              // by step, what a registry said it doesn't implement
 }
 
 // A feedLine is one seed line held back until the clock reaches its time.
@@ -187,20 +186,13 @@ func newReplayer(world World, start time.Time, rec *Recording) (*replayer, error
 	if err != nil {
 		return nil, err
 	}
-	blobs, removeBlobs, err := openBlobs(rec)
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
 	if err != nil {
-		return nil, err
-	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: blobs})
-	if err != nil {
-		removeBlobs()
 		return nil, fmt.Errorf("%w: twin: %w", ErrReplay, err)
 	}
 	h, err := server.New(tw, server.WithAPIURL(githubAPI))
 	if err != nil {
-		err = errors.Join(fmt.Errorf("%w: server: %w", ErrReplay, err), tw.Close())
-		removeBlobs()
-		return nil, err
+		return nil, errors.Join(fmt.Errorf("%w: server: %w", ErrReplay, err), tw.Close())
 	}
 	if world.Wrap != nil {
 		h = world.Wrap(h)
@@ -221,7 +213,7 @@ func newReplayer(world World, start time.Time, rec *Recording) (*replayer, error
 	return &replayer{
 		tw: tw, srv: srv, client: client, tokens: world.Tokens, jwts: world.JWTs, minted: world.Minted,
 		now: start, later: later, implements: world.Implements, refused: world.Refused,
-		registries: registries, removeBlobs: removeBlobs, declined: map[int]string{},
+		registries: registries, declined: map[int]string{},
 	}, nil
 }
 
@@ -231,7 +223,6 @@ func (r *replayer) close() {
 		s.Close()
 	}
 	_ = r.tw.Close()
-	r.removeBlobs()
 }
 
 func (r *replayer) step(ctx context.Context, b *binder, s Step) (StepResult, error) {
