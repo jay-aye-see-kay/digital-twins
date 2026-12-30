@@ -1,6 +1,5 @@
-// Package state is a twin's state: one SQLite database, which every read and every
-// check asks, and the modules that change it. The name is from when it followed a write
-// log.
+// Package statedb is a twin's state: one SQLite database, which every read and every
+// check asks, and the modules that change it.
 //
 // It knows no service. A Module is one domain: its tables, the writes it knows, what
 // refuses each and what each does, what is derived after any of them, and what the state

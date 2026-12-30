@@ -21,9 +21,9 @@ func queuedOne() *story.World {
 	return w
 }
 
-// TestQueuesOwnEvents: what a queue does by itself is nobody else's to say, nor its own
+// TestQueuesOwnWrites: what a queue does by itself is nobody else's to say, nor its own
 // before it is due.
-func TestQueuesOwnEvents(t *testing.T) {
+func TestQueuesOwnWrites(t *testing.T) {
 	t.Parallel()
 	landed := prdomain.MergeGroupMerged{Repo: "acme/api", Branch: "main", Numbers: []int{1}}
 	out := prdomain.MergeGroupTimedOut{Repo: "acme/api", Number: 1}

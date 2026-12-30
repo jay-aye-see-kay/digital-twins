@@ -366,7 +366,7 @@ func (m mutationResolver) UnminimizeComment(ctx context.Context, input model.Unm
 
 // pinChange makes a pin or an unpin of the comment a node ID names, and
 // reads it back. already is how the domain says the comment is as asked.
-func (m mutationResolver) pinChange(ctx context.Context, mutation, nodeID, what string, event func(c prdb.IssueComment) write.Payload, already func(*refusals)) (*model.IssueComment, error) {
+func (m mutationResolver) pinChange(ctx context.Context, mutation, nodeID, what string, makes func(c prdb.IssueComment) write.Payload, already func(*refusals)) (*model.IssueComment, error) {
 	if err := m.r.writeGate(ctx); err != nil {
 		return nil, err
 	}
@@ -376,7 +376,7 @@ func (m mutationResolver) pinChange(ctx context.Context, mutation, nodeID, what 
 	}
 	rf := commentRefusals(ctx, mutation, nodeID, what)
 	already(&rf)
-	if err := swallow(m.r.command(ctx, "Mutation."+lowerFirst(mutation), event(c), rf)); err != nil {
+	if err := swallow(m.r.command(ctx, "Mutation."+lowerFirst(mutation), makes(c), rf)); err != nil {
 		return nil, err
 	}
 	return m.r.commentRead(ctx, c.ID)

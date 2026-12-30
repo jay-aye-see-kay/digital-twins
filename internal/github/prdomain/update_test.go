@@ -123,7 +123,7 @@ func TestViolations(t *testing.T) { //nolint:funlen // a table
 
 // Every write that moves or deletes a branch asks the branch's rule, and the
 // one that makes a branch isn't held by a rule that matches its name.
-func TestBranchEventsAskTheRule(t *testing.T) {
+func TestBranchWritesAskTheRule(t *testing.T) {
 	t.Parallel()
 	const ship = "fleet/ship"
 	const mainRef = gitmodel.HeadsPrefix + "main"

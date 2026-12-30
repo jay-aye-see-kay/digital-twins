@@ -54,7 +54,7 @@ func Branch(n int) string { return fmt.Sprintf("change-%d", n) }
 // least so many writes: pushes to main, each with a run of its workflow file and more of
 // others, and pull requests opened between them, approved and reported on. Main is
 // protected: it asks for a review and a check. pulls is how many are open.
-func World(events int) (w *story.World, pulls int, err error) {
+func World(writes int) (w *story.World, pulls int, err error) {
 	w = world.Base()
 	w.Wait(time.Hour)
 	w.Do(world.Owner, orgdomain.RepoCreated{Owner: world.Org, Name: "mono", Visibility: orgdomain.Public, AutoInit: true})
@@ -76,7 +76,7 @@ func World(events int) (w *story.World, pulls int, err error) {
 		return len(all)
 	}
 	nightly := repo.Workflow(".github/workflows/nightly.yml", "Nightly").On("main").Plans("build", "test", "lint")
-	for push := 1; told() < events; push++ {
+	for push := 1; told() < writes; push++ {
 		n := push % (Files - 2)
 		repo.Branch("main").Push(story.Commit(fmt.Sprintf("Change %d", push)).File(File(n), text(n, push)))
 		sha := repo.RefSHA("main")

@@ -34,7 +34,7 @@ func profileRejections() []rejection {
 	}
 }
 
-func TestRejectedProfileEvents(t *testing.T) {
+func TestRejectedProfileWrites(t *testing.T) {
 	t.Parallel()
 	for _, r := range profileRejections() {
 		w := base(t)

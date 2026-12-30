@@ -649,8 +649,8 @@ func years(packages int) *story.World {
 	return w
 }
 
-// TestAYearIsAnEvent for each package.
-func TestAYearIsAnEvent(t *testing.T) {
+// TestAYearIsOneWrite for each package.
+func TestAYearIsOneWrite(t *testing.T) {
 	t.Parallel()
 	w := years(100)
 	if err := w.Err(); err != nil {

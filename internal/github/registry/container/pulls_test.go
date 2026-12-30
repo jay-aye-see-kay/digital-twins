@@ -634,7 +634,7 @@ func TestAPullOutlivesItsPackage(t *testing.T) {
 }
 
 // Pulling is no write, and the same seed gives the same tickets.
-func TestPullsAreDeterministicAndNoEvent(t *testing.T) {
+func TestPullsAreDeterministicAndNoWrite(t *testing.T) {
 	t.Parallel()
 	tickets := make([]string, 0, 2)
 	for range 2 {

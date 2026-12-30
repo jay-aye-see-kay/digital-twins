@@ -147,9 +147,9 @@ func TestMergePastLockSignaturesLinear(t *testing.T) { //nolint:funlen // a tabl
 	}
 }
 
-// TestBranchEventsUnderLockSignaturesLinear: what each of the three refuses
+// TestBranchWritesUnderLockSignaturesLinear: what each of the three refuses
 // bob at every way to change a branch, but for a merge of a pull request.
-func TestBranchEventsUnderLockSignaturesLinear(t *testing.T) {
+func TestBranchWritesUnderLockSignaturesLinear(t *testing.T) {
 	t.Parallel()
 	const (
 		locked   = "Cannot change this locked branch"

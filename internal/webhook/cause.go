@@ -11,7 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Cause is one event as its rules see it.
+// Cause is one write as the rules of what it owes see it.
 type Cause struct {
 	Write write.Write
 	World

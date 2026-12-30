@@ -288,14 +288,14 @@ func TestProtectionShape(t *testing.T) {
 	}
 }
 
-// TestProtectionEvents: each write is one event with the whole rule, and one
+// TestProtectionWrites: each write is one event with the whole rule, and one
 // that changes nothing is none.
-func TestProtectionEvents(t *testing.T) {
+func TestProtectionWrites(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	main := protectionPath("acme/api", "main")
 	reviewed := func(r prdomain.ReviewRule) prdomain.ProtectionRule { return prdomain.ProtectionRule{Reviews: &r} }
-	event := func(p any) twintest.Want {
+	makes := func(p any) twintest.Want {
 		switch p := p.(type) {
 		case prdomain.BranchProtectionRuleCreated:
 			return twintest.Want{Actor: world.Owner, Payload: p}
@@ -328,7 +328,7 @@ func TestProtectionEvents(t *testing.T) {
 		if c.want == nil {
 			twintest.WantNoWrite(t, f.tw, send)
 		} else {
-			twintest.WantWrites(t, f.tw, send, event(c.want))
+			twintest.WantWrites(t, f.tw, send, makes(c.want))
 		}
 		if r.Status/100 != 2 {
 			t.Errorf("%s: %d %s", c.name, r.Status, r.Raw)

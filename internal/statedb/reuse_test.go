@@ -116,8 +116,8 @@ type use struct {
 	do   func(*testing.T, *statedb.State)
 }
 
-// eventUses are uses that feed the state events, good and bad.
-func eventUses() []use {
+// writeUses are uses that feed the state events, good and bad.
+func writeUses() []use {
 	return []use{
 		{"nothing", func(*testing.T, *statedb.State) {}},
 		{"writes", func(t *testing.T, p *statedb.State) {
@@ -197,7 +197,7 @@ func otherUses() []use {
 // and however it ends, the next state of the image has the same connection
 // and is a fresh one.
 func TestAReusedDatabaseIsItsImages(t *testing.T) {
-	for _, tc := range slices.Concat(eventUses(), otherUses()) {
+	for _, tc := range slices.Concat(writeUses(), otherUses()) {
 		t.Run(tc.name, func(t *testing.T) {
 			img, plain := reusing(t)
 			p := fromImage(t, img)

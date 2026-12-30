@@ -281,7 +281,7 @@ func (s *service) AppsUnsuspendInstallation(ctx context.Context, params oas.Apps
 // suspension makes the write, which the App causes as itself, about its
 // installation with the ID: 404 for one that isn't its own, and a 501 for what no
 // document says of (orgdomain's open questions).
-func (s *service) suspension(ctx context.Context, id int64, event func(app, org string) write.Payload) error {
+func (s *service) suspension(ctx context.Context, id int64, makes func(app, org string) write.Payload) error {
 	x := exchangeFrom(ctx)
 	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
 		return err
@@ -301,7 +301,7 @@ func (s *service) suspension(ctx context.Context, id int64, event func(app, org 
 	for _, open := range []error{orgdomain.ErrAlreadySuspended, orgdomain.ErrNotSuspended, orgdomain.ErrOthersSuspension} {
 		undocumented = append(undocumented, refusalCase{err: open, answer: func() error { return x.notImplemented(open.Error()) }})
 	}
-	return s.command(x, auth.Viewer(a.Slug+orgdomain.BotSuffix), event(a.Slug, in.Account.Login), refusals{cases: undocumented})
+	return s.command(x, auth.Viewer(a.Slug+orgdomain.BotSuffix), makes(a.Slug, in.Account.Login), refusals{cases: undocumented})
 }
 
 // installationOn answers the three lookups of the App's installation on an

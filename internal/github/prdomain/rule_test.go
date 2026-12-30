@@ -30,7 +30,7 @@ func protect(repo, pattern string, r prdomain.ProtectionRule) prdomain.BranchPro
 }
 
 // Who may make, edit and delete a rule, on what.
-func TestBranchProtectionRuleEvents(t *testing.T) {
+func TestBranchProtectionRuleWrites(t *testing.T) {
 	t.Parallel()
 	const api = "acme/api"
 	unknownApp := int64(999999)

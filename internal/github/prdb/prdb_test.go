@@ -53,9 +53,9 @@ func (w *twin) db() statedb.ReadDB { w.t.Helper(); return w.DB() }
 
 func TestMain(m *testing.M) { prtest.Main(m) }
 
-// TestEveryPullRequestEventTypeIsHandled: every write type the domain owns has a
+// TestEveryPullRequestWriteTypeIsHandled: every write type the domain owns has a
 // handler, and no other type has. A type two features handle fails New.
-func TestEveryPullRequestEventTypeIsHandled(t *testing.T) {
+func TestEveryPullRequestWriteTypeIsHandled(t *testing.T) {
 	t.Parallel()
 
 	handled := prdb.HandledTypes()
@@ -70,10 +70,10 @@ func TestEveryPullRequestEventTypeIsHandled(t *testing.T) {
 	}
 }
 
-// TestEveryEventTypeHasABumpRule: the bump table has a row for every write
+// TestEveryWriteTypeHasABumpRule: the bump table has a row for every write
 // type the domain owns and no other, each with a status and a source (card
 // 013), so a new write type can't forget its updatedAt rule.
-func TestEveryEventTypeHasABumpRule(t *testing.T) {
+func TestEveryWriteTypeHasABumpRule(t *testing.T) {
 	t.Parallel()
 
 	rules := prdb.BumpRules()

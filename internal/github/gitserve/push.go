@@ -271,10 +271,10 @@ func (r refusedRef) reason() string {
 // record makes the writes of a push, all or nothing, or finds every ref the
 // twin refuses, in the client's order: a refusal names one write, so the push is tried again
 // without it, beside a write that can't be taken, which keeps the rest from being.
-func (h *Handler) record(c auth.Credential, cmds []command, events func([]command) []write.Payload) ([]refusedRef, error) {
+func (h *Handler) record(c auth.Credential, cmds []command, writes func([]command) []write.Payload) ([]refusedRef, error) {
 	var refused []refusedRef
 	for len(cmds) > 0 {
-		ps := events(cmds)
+		ps := writes(cmds)
 		if len(refused) > 0 {
 			ps = append(ps, prdomain.RefDeleted{}) // of no repository
 		}

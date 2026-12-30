@@ -113,7 +113,7 @@ What a consumer sees: `mergeStateStatus` and REST's `mergeable_state` follow the
 
 ## Check mutations over GraphQL
 
-An App can report over GraphQL everything it can over REST. Each mutation makes the write of the REST operation beside it, through the same domain rules ([mutation_check.go](../internal/github/graphql/mutation_check.go)). `TestCheckWritesAreTheSameEvent` sends each write both ways to two twins of the same world and requires identical events: type, actor, payload, sequence and time.
+An App can report over GraphQL everything it can over REST. Each mutation makes the write of the REST operation beside it, through the same domain rules ([mutation_check.go](../internal/github/graphql/mutation_check.go)). `TestCheckWritesAreTheSameOverBoth` sends each write both ways to two twins of the same world and requires identical events: type, actor, payload, sequence and time.
 
 | Mutation | REST operation | Write | Payload |
 | --- | --- | --- | --- |

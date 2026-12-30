@@ -455,9 +455,9 @@ func TestQueueIsFull(t *testing.T) {
 	}
 }
 
-// TestConcurrencyEvents: what the twin makes of it, each an event of GitHub Actions' bot, right
+// TestConcurrencyWrites: what the twin makes of it, each an event of GitHub Actions' bot, right
 // after its cause and at its time.
-func TestConcurrencyEvents(t *testing.T) {
+func TestConcurrencyWrites(t *testing.T) {
 	t.Parallel()
 	l := playRuns(t, map[string]runPlan{"A": {group("g"), plan("a")}, "B": {group("g"), plan("a")}, "C": {group("g cancel"), prdomain.Plan{inGroup(job("a"), "h")}}})
 	for _, step := range []string{"request A", "start A.a", "request B"} {

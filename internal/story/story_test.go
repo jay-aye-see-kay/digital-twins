@@ -164,7 +164,7 @@ func TestCreationModifiersAfterCreationFail(t *testing.T) {
 	}
 }
 
-func TestExistingRepositoriesChangeByEvents(t *testing.T) {
+func TestExistingRepositoriesChangeByWrites(t *testing.T) {
 	t.Parallel()
 
 	w := story.New(t0())

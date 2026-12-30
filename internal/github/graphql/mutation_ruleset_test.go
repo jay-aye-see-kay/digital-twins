@@ -25,7 +25,7 @@ import (
 )
 
 // Card 233: the ruleset mutations. That each does what REST does to the same
-// world is TestRulesetWritesAreTheSameEvent in internal/server; here is what
+// world is TestRulesetWritesAreTheSameOverBoth in internal/server; here is what
 // GraphQL alone can say. All believed.
 
 const (

@@ -126,7 +126,7 @@ func (RepoWebhookRedeliveryRequested) WriteType() write.Type {
 // The webhooks are in the rows, and so is what a ping or a redelivery is of: none of these
 // tells the domain anything.
 
-// CausedBefore refuses a webhook delivery that no event before ev can have
+// CausedBefore refuses a webhook delivery that no write before w can have
 // caused.
 func CausedBefore(delivery int64, w write.Write) error {
 	if cause := delivery / ids.ChildrenPerSequence; cause < 1 || cause >= w.Seq {

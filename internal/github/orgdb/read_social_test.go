@@ -117,9 +117,9 @@ func TestSSHKeysAndSocialAccounts(t *testing.T) {
 	}
 }
 
-// TestBlockEndsFollowInProjection: a block ends the blocked user's follow
+// TestBlockEndsFollowInTheRows: a block ends the blocked user's follow
 // of the blocker, and leaves the blocker's of them (orgdomain.UserBlocked).
-func TestBlockEndsFollowInProjection(t *testing.T) {
+func TestBlockEndsFollowInTheRows(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	w := newWorld(t, time.Second).base()

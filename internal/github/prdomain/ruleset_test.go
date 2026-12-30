@@ -124,7 +124,7 @@ func TestRulesetRefusedByName(t *testing.T) {
 }
 
 // Who may make, edit and delete a ruleset, on what, and what a ruleset may be.
-func TestRepositoryRulesetEvents(t *testing.T) {
+func TestRepositoryRulesetWrites(t *testing.T) {
 	t.Parallel()
 	none := prdomain.RulesetRules{}
 	made := func(names ...string) func(*story.World) {

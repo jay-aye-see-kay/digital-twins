@@ -42,7 +42,7 @@ func issueTypeBumpRules() map[write.Type]rule {
 // those two seconds may see none there (believed; not captured).
 const defaultIssueTypesAfter = 2 * time.Second
 
-// insertDefaultIssueTypes gives an organisation created by ev its default
+// insertDefaultIssueTypes gives an organisation created by w its default
 // types (orgdomain.DefaultIssueTypes), with the domain's IDs.
 func insertDefaultIssueTypes(ctx context.Context, tx statedb.Tx, w write.Write) error {
 	made := statedb.FormatTime(w.At.Add(defaultIssueTypesAfter))

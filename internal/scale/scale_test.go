@@ -42,11 +42,11 @@ func TestScale(t *testing.T) {
 		sizes, calls = strings.Split(asked, ","), 5
 	}
 	for _, size := range sizes {
-		events, err := strconv.Atoi(size)
+		writes, err := strconv.Atoi(size)
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Run(size, func(t *testing.T) { timeWorld(t, events, calls) })
+		t.Run(size, func(t *testing.T) { timeWorld(t, writes, calls) })
 	}
 }
 
@@ -61,10 +61,10 @@ func cpu(t *testing.T) time.Duration {
 	return time.Duration(r.Utime.Nano() + r.Stime.Nano())
 }
 
-func timeWorld(t *testing.T, events, calls int) {
+func timeWorld(t *testing.T, writes, calls int) {
 	t.Helper()
 	before := cpu(t)
-	w, pulls, err := scale.World(events)
+	w, pulls, err := scale.World(writes)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -146,7 +146,7 @@ func TestDistTagsOverHTTP(t *testing.T) { //nolint:funlen // a table
 		what, method, path, body string
 		status                   int
 		raw                      string
-		events                   int64
+		writes                   int64
 		tags                     string // from then on, if it says
 	}{
 		{"a new one", "PUT", "/next", `"2.0.0-rc.1"`, 201, tagged, 1, `{"latest":"2.0.0","next":"2.0.0-rc.1"}`},
@@ -176,8 +176,8 @@ func TestDistTagsOverHTTP(t *testing.T) { //nolint:funlen // a table
 		if got.status != c.status || !strings.Contains(got.raw, c.raw) || strings.HasPrefix(c.raw, "{") && got.raw != c.raw {
 			t.Errorf("%s: %d %s, want %d %s", c.what, got.status, got.raw, c.status, c.raw)
 		}
-		if made := f.seq() - before; made != c.events {
-			t.Errorf("%s: %d writes, want %d", c.what, made, c.events)
+		if made := f.seq() - before; made != c.writes {
+			t.Errorf("%s: %d writes, want %d", c.what, made, c.writes)
 		}
 		if c.tags != "" {
 			f.want(c.what+", then the list", f.send(http.MethodGet, tagsOf("@acme/web"), "", ""), 200, c.tags)

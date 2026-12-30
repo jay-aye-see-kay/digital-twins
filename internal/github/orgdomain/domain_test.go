@@ -294,7 +294,7 @@ func tokenSteps() []step {
 	}
 }
 
-func TestEveryEventTypeAppliesAndRoundTrips(t *testing.T) {
+func TestEveryWriteTypeAppliesAndRoundTrips(t *testing.T) {
 	t.Parallel()
 
 	w := base(t)
@@ -603,7 +603,7 @@ func TestTokenRules(t *testing.T) {
 	w.do("alice", orgdomain.TokenIssued{Token: "none", Login: "alice", Scopes: []string{}, OAuthClientID: "178c6fc778ccc68e1d6a"})
 }
 
-func TestRejectedEvents(t *testing.T) {
+func TestRejectedWrites(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range rejections() {

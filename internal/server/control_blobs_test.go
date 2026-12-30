@@ -15,9 +15,9 @@ import (
 
 const maxBody = control.MaxBody
 
-// TestEventsThatNameBlobs: a write brings its blobs or names ones that are there, and one that
+// TestWritesThatNameBlobs: a write brings its blobs or names ones that are there, and one that
 // is refused leaves none.
-func TestEventsThatNameBlobs(t *testing.T) {
+func TestWritesThatNameBlobs(t *testing.T) {
 	t.Parallel()
 	f := newManual(t)
 	x, y := pkgtest.Large('x'), pkgtest.Large('y')

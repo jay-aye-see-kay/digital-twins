@@ -224,7 +224,7 @@ func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 	last := h.seq()
 	agent := func(name, more string) {
 		t.Helper()
-		h.tellEvent("twin", "agent_connected", `{"organization":"acme","cluster":"Linux","name":"`+name+`"`+more+`}`)
+		h.tellWrite("twin", "agent_connected", `{"organization":"acme","cluster":"Linux","name":"`+name+`"`+more+`}`)
 	}
 	does := func(want string) {
 		t.Helper()
@@ -292,7 +292,7 @@ func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 	agent("ci-4", "")
 	make1()
 	h.advance(time.Second)
-	h.tellEvent("twin", "agent_lost", `{"organization":"acme","agent":"ci-4"}`)
+	h.tellWrite("twin", "agent_lost", `{"organization":"acme","agent":"ci-4"}`)
 	h.advance(time.Minute)
 	does("0 accepted by ci-4 at 3735, 0 started by ci-4 at 3735")
 	h.sameAgain(time.Hour)

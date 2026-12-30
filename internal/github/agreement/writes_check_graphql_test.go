@@ -20,7 +20,7 @@ const checkMutationFile = "agreement-graphql-checks.txt"
 // its suite and a run on the new head, updates the run with annotations,
 // and a user rerequests the suite. The rules are believed (docs/checks.md);
 // that the REST writes make the same events is
-// TestCheckWritesAreTheSameEvent in internal/server.
+// TestCheckWritesAreTheSameOverBoth in internal/server.
 func TestCheckMutationsReadBackAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	en := newEnv(t)

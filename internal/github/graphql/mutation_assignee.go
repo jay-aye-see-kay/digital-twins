@@ -131,11 +131,11 @@ func (r *Resolver) mayAssign(ctx context.Context, field string, repo orgdb.Repo,
 	}
 	var logins []string
 	for _, payload := range payloads {
-		switch ev := payload.(type) {
+		switch p := payload.(type) {
 		case prdomain.IssueAssigned:
-			logins = append(logins, ev.User)
+			logins = append(logins, p.User)
 		case prdomain.IssueOpened:
-			logins = append(logins, ev.Assignees...)
+			logins = append(logins, p.Assignees...)
 		}
 	}
 	if len(logins) == 0 {

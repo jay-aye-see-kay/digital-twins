@@ -55,7 +55,7 @@ func (h *handler) record(r *http.Request, a asked, p Publish) (origin.Answer, er
 	if err := h.checkAccess(on, p.Members["access"]); err != nil {
 		return writeRefusal(err)
 	}
-	if _, err := h.twin.Writer().Write(on.cred, p.Event()); errors.Is(err, write.ErrExists) {
+	if _, err := h.twin.Writer().Write(on.cred, p.Published()); errors.Is(err, write.ErrExists) {
 		// Remembered, with no source read (K14).
 		return failure(http.StatusConflict, "Cannot publish over existing version"), nil
 	} else if err != nil {

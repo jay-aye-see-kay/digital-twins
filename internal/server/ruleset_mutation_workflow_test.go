@@ -139,11 +139,11 @@ func rulesetReads(c lifecycleClient, id int64) string {
 	return out.String()
 }
 
-// TestRulesetWritesAreTheSameEvent: each ruleset write, sent over REST to one
+// TestRulesetWritesAreTheSameOverBoth: each ruleset write, sent over REST to one
 // twin and as its mutation to another from the same seed and clock, writes the
 // same event and reads back the same over both APIs, and what one API refuses
 // the other does.
-func TestRulesetWritesAreTheSameEvent(t *testing.T) { //nolint:funlen // one table
+func TestRulesetWritesAreTheSameOverBoth(t *testing.T) { //nolint:funlen // one table
 	t.Parallel()
 	rest, restTwin := newLifecycleTwin(t)
 	gql, gqlTwin := newLifecycleTwin(t)
@@ -184,7 +184,7 @@ func TestRulesetWritesAreTheSameEvent(t *testing.T) { //nolint:funlen // one tab
 		return fmt.Sprintf(`sourceId: %q, name: %q, enforcement: ACTIVE, %s%s`, who.Repository.ID, name, gqlCond, more)
 	}
 	const refusedNI, refusedState = "NOT_IMPLEMENTED", "UNPROCESSABLE"
-	events := 0
+	wrote := 0
 	for _, step := range []struct {
 		name, method, body, input string
 		as                        string // owen unless said
@@ -272,7 +272,7 @@ func TestRulesetWritesAreTheSameEvent(t *testing.T) { //nolint:funlen // one tab
 		if step.silent || step.typ != "" {
 			want = 0
 		}
-		events += want
+		wrote += want
 		if r.status != wantStatus || !strings.Contains(r.body, step.says) || len(restWrites) != want {
 			t.Fatalf("%s, REST: %d %s, and %d writes", step.name, r.status, r.body, len(restWrites))
 		}
@@ -291,5 +291,5 @@ func TestRulesetWritesAreTheSameEvent(t *testing.T) { //nolint:funlen // one tab
 			node = fmt.Sprint(rest.object(rest.do(http.MethodGet, to+fmt.Sprintf("/%d", id), ""), http.StatusOK)["node_id"])
 		}
 	}
-	assertSameEvents(t, restTwin, gqlTwin, before, events)
+	assertSameWrites(t, restTwin, gqlTwin, before, wrote)
 }

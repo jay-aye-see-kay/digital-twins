@@ -19,11 +19,11 @@ func dump(t *testing.T, p *statedb.State) string {
 	return out
 }
 
-// TestAProjectionFromAnImage: a state made from an image has the rows and
+// TestAStateFromAnImage: a state made from an image has the rows and
 // the sequence the first one had, reads and writes as it does, and shares
 // nothing with it: a write applied to one isn't in the other, nor in a second
 // state made from the same image.
-func TestAProjectionFromAnImage(t *testing.T) {
+func TestAStateFromAnImage(t *testing.T) {
 	t.Parallel()
 	first := newState(t, users("img"))
 	defer first.Close() //nolint:errcheck // a test

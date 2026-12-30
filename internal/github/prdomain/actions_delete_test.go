@@ -68,13 +68,13 @@ func TestDeleteRun(t *testing.T) {
 	if _, ok := a.domain.CheckRun(build); ok {
 		t.Error("its job is still a check run")
 	}
-	events := len(a.Writes())
+	before := len(a.Writes())
 	_, err := a.Tell(write.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: build, Conclusion: cancelled}})
 	wantErr(t, "a report on a deleted run's job", err, write.ErrReference)
 	_, err = a.Tell(write.Draft{Actor: "alice", Payload: gone})
 	wantErr(t, "a second delete", err, write.ErrReference)
 	a.wait(60 * 24 * time.Hour)
-	if got := a.Writes()[events:]; len(got) != 0 {
+	if got := a.Writes()[before:]; len(got) != 0 {
 		t.Errorf("a deleted run brought on %+v", got)
 	}
 }

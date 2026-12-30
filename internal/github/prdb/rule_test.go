@@ -253,13 +253,13 @@ func TestBranchRenameOntoDeletedNameWithRule(t *testing.T) {
 	}
 }
 
-func assertBranchRenameRefused(t *testing.T, tw *twin, err error, eventCount int, before string) {
+func assertBranchRenameRefused(t *testing.T, tw *twin, err error, wrote int, before string) {
 	t.Helper()
 	if !errors.Is(err, prdomain.ErrRefUnmodelled) || !errors.Is(err, write.ErrInvalid) {
 		t.Fatalf("rename onto a name with a surviving rule: got %v, want an unmodelled ref operation", err)
 	}
-	if got := len(tw.Writes()); got != eventCount {
-		t.Fatalf("refused rename made a write: got %d writes, want %d", got, eventCount)
+	if got := len(tw.Writes()); got != wrote {
+		t.Fatalf("refused rename made a write: got %d writes, want %d", got, wrote)
 	}
 	if tw.dump() != before {
 		t.Fatal("refused rename changed the state")

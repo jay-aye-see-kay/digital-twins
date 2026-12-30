@@ -67,7 +67,7 @@ func on[P write.Payload](bumps, source string, f func(P) bump) rule {
 
 // BumpRules is the one table from write type to the rows whose updated_at it
 // moves (card 013). Every organisation-domain write type has a row, so a new
-// write type can't forget its rule (TestEveryEventTypeHasABumpRule). Creating
+// write type can't forget its rule (TestEveryWriteTypeHasABumpRule). Creating
 // a row sets its updated_at to created_at without a bump, so creations bump
 // nothing here.
 //

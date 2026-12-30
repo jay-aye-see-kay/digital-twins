@@ -81,20 +81,20 @@ func (h *handler) record(r *http.Request, on target, m pushed) (origin.Answer, e
 	if err != nil {
 		return pushRefusal(err)
 	}
-	ev := pkgdomain.ContainerManifestPushed{Package: on.repository, Tag: m.tag, MediaType: m.mediaType}
+	payload := pkgdomain.ContainerManifestPushed{Package: on.repository, Tag: m.tag, MediaType: m.mediaType}
 	if !contents.Index { // an index's manifests are versions, which the domain knows
-		if ev.Layers, err = h.layers(p, contents); err != nil {
+		if payload.Layers, err = h.layers(p, contents); err != nil {
 			return pushRefusal(err)
 		}
 	}
-	ev.Manifest = blob.NewRef(m.data)
-	if _, err := h.twin.Writer().Write(p.cred, ev); err != nil {
+	payload.Manifest = blob.NewRef(m.data)
+	if _, err := h.twin.Writer().Write(p.cred, payload); err != nil {
 		return pushRefusal(err)
 	}
-	if err := h.named(p.name, ev.Layers); err != nil {
+	if err := h.named(p.name, payload.Layers); err != nil {
 		return nil, err
 	}
-	v, err := h.twin.Packages().VersionByName(p.ctx, p.viewer, p.name, ev.Manifest.Digest.String())
+	v, err := h.twin.Packages().VersionByName(p.ctx, p.viewer, p.name, payload.Manifest.Digest.String())
 	if err != nil {
 		return nil, fmt.Errorf("read the manifest that was pushed: %w", err)
 	}

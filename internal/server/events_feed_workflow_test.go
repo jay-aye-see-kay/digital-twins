@@ -180,7 +180,7 @@ func TestPollEvents(t *testing.T) {
 // newFeeds is the base world long after its last event, on a step clock.
 func newFeeds(t *testing.T) *fixture {
 	t.Helper()
-	return serveEventsAs(t, "", twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	return serveImageAs(t, "", twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 }
 
 // star has the user star a repository afresh: one event of the feed, as taking

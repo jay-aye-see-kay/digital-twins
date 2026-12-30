@@ -11,11 +11,11 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// TestWriterAppends: a write handler's write is the one way in:
+// TestWriterWrites: a write handler's write is the one way in:
 // stamped with the clock's now (a step clock then steps), applied before it
 // returns, and refused by the domain like a seeded write, writing nothing
 // and leaving the clock. A request that writes has an incomplete read trace.
-func TestWriterAppends(t *testing.T) {
+func TestWriterWrites(t *testing.T) {
 	tw := newTwin(t)
 	now := tw.ReadClock().Now
 	tr := readtrace.New()

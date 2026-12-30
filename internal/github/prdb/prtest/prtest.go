@@ -44,7 +44,7 @@ type Twin struct {
 	// Now is the moment reads are made at, if set; otherwise the clock's, which is the time
 	// of the last write.
 	Now time.Time
-	// After is called with each write of Replay once it is done, and what it brought on.
+	// After is called with each write of Redo once it is done, and what it brought on.
 	After func(w write.Write)
 
 	*domainstest.State
@@ -76,7 +76,7 @@ func NewOf(t *testing.T, modules ...statedb.Module) *Twin {
 // Redo is State's, which calls After too.
 func (w *Twin) Redo(writes []write.Write, after func(i int, wr write.Write)) {
 	w.T.Helper()
-	w.State.Replay(writes, func(i int, wr write.Write) {
+	w.State.Redo(writes, func(i int, wr write.Write) {
 		if w.After != nil {
 			w.After(wr)
 		}
@@ -86,7 +86,7 @@ func (w *Twin) Redo(writes []write.Write, after func(i int, wr write.Write)) {
 	})
 }
 
-// RedoEach is Replay, but calls each for every write (State.Each).
+// RedoEach is Redo, but calls each for every write (State.Each).
 func (w *Twin) RedoEach(writes []write.Write, each func(wr write.Write)) {
 	w.T.Helper()
 	w.Each = each

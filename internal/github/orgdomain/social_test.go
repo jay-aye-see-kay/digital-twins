@@ -89,7 +89,7 @@ func socialRejections() []rejection {
 	}
 }
 
-func TestRejectedSocialEvents(t *testing.T) {
+func TestRejectedSocialWrites(t *testing.T) {
 	t.Parallel()
 	for _, r := range socialRejections() {
 		w := base(t)

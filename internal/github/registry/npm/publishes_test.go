@@ -156,10 +156,10 @@ func TestWhoPublishes(t *testing.T) {
 				seq, stored := f.twin.Status().Seq, f.twin.Stored(t)
 				a := f.put(r.path, bearer, r.body)
 				var ok bool
-				events := 0
+				writes := 0
 				switch want[j] {
 				case yes:
-					ok, events = a.status == r.made, 1
+					ok, writes = a.status == r.made, 1
 				case role:
 					ok = a.status == http.StatusForbidden && a.body == saysWrite
 				case "token":
@@ -170,7 +170,7 @@ func TestWhoPublishes(t *testing.T) {
 				if !ok {
 					t.Errorf("%q, %s of %s: %s, want %s", bearer, r.what, name, a, want[j])
 				}
-				if got := f.twin.Status().Seq - seq; got != int64(events) || events == 0 && f.twin.Stored(t) != stored {
+				if got := f.twin.Status().Seq - seq; got != int64(writes) || writes == 0 && f.twin.Stored(t) != stored {
 					t.Errorf("%q, %s of %s: %d writes, and %d blobs more", bearer, r.what, name, got, f.twin.Stored(t)-stored)
 				}
 			}

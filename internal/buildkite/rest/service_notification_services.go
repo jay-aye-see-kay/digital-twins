@@ -289,14 +289,14 @@ func (s *service) NotificationServicesDisableNotificationService(ctx context.Con
 }
 
 // turn is a service turned on or off. already is the check's refusal of one that is so.
-func (s *service) turn(ctx context.Context, uuid string, event func(hookdomain.ServiceRef) write.Payload, already refusal.Kind) (*oas.NotificationService, error) {
+func (s *service) turn(ctx context.Context, uuid string, makes func(hookdomain.ServiceRef) write.Payload, already refusal.Kind) (*oas.NotificationService, error) {
 	x := exchangeFrom(ctx)
 	got, err := s.notificationService(ctx, uuid)
 	if err != nil {
 		return nil, err
 	}
 	ref := hookdomain.ServiceRef{Organization: x.token.Organization.Slug, Service: got.Number}
-	if _, err := s.record(ctx, event(ref)); err != nil && !refusal.Has(err, already) {
+	if _, err := s.record(ctx, makes(ref)); err != nil && !refusal.Has(err, already) {
 		return nil, x.refused(err, wrong{})
 	}
 	return s.answerNotificationService(ctx, uuid)

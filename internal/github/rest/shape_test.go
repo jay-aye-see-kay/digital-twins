@@ -289,7 +289,7 @@ func TestURLs(t *testing.T) {
 
 // IDs agree with GraphQL's: the same database ID and node ID for the same
 // repository and account.
-func TestIDsAreDerivedFromTheProjection(t *testing.T) {
+func TestIDsAreDerivedFromTheState(t *testing.T) {
 	f := readBase(t)
 	r := f.get(owen, "/repos/acme/api").object(t)
 	if r["id"] != 29.0 || r["node_id"] != "R_kgAd" {

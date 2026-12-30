@@ -33,8 +33,8 @@ func known() []write.Type {
 	return slices.Sorted(maps.Keys(out))
 }
 
-// everyEvent is a story with an event of every type, and with every option given. Two of them are in one second.
-func everyEvent(t *testing.T) *story.World {
+// everyWrite is a story with an event of every type, and with every option given. Two of them are in one second.
+func everyWrite(t *testing.T) *story.World {
 	t.Helper()
 	w := story.New(newYear()).Step(0).User("alice", "alice+<&>@acme.test").User("npm-cli_ops.2", "O'Åke@acme.test").Step(time.Second)
 	acme := w.User("bob", "bob@acme.test").Org("acme", "alice").Member("bob", orgdomain.Developer).Member("bob", orgdomain.Admin).Team("web", "bob")
@@ -83,7 +83,7 @@ func everyEvent(t *testing.T) *story.World {
 // it is bytes, and it goes on alike from there.
 func TestOneWorldEachWay(t *testing.T) {
 	t.Parallel()
-	w := everyEvent(t)
+	w := everyWrite(t)
 	img, err := w.Image()
 	if err != nil {
 		t.Fatal(err)

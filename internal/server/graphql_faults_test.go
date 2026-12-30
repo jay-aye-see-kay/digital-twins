@@ -14,7 +14,7 @@ import (
 func newPages(t *testing.T) *fixture {
 	t.Helper()
 	img := twintest.Stories(t, "page-edge-pulls")
-	return serveEvents(t, img, start())
+	return serveImage(t, img, start())
 }
 
 // queryTimeoutBody is GraphQL's timeout, in the nth request's answer.

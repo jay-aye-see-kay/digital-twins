@@ -28,7 +28,7 @@ import (
 // that deploys; docs/domain-deployments.md#a-jobs-environment).
 func TestConsumerDeploysByAWorkflow(t *testing.T) { //nolint:funlen // one workflow, step by step
 	t.Parallel()
-	f := serveEvents(t, twintest.Base(t), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
+	f := serveImage(t, twintest.Base(t), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
 	d := deployTool{t: t, f: f}
 	d.as(world.Owner, http.MethodPost, "/hooks", `{"config":{"url":"http://127.0.0.1:9/","content_type":"json"},"events":["deployment","deployment_status"]}`, http.StatusCreated)
 	const file = "name: Ship\non: push\njobs: {ship: {runs-on: x, environment: {name: staging, url: '${{ steps.a.outputs.page }}'}, steps: [{id: a, run: ship}]}}\n"
@@ -166,7 +166,7 @@ func (d deployTool) heardOf(step func()) []string {
 // observed on a public repository: docs/domain-deployments.md#a-jobs-environment).
 func TestConsumerApprovesADeployment(t *testing.T) { //nolint:funlen // one workflow, step by step
 	t.Parallel()
-	f := serveEvents(t, twintest.Base(t), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
+	f := serveImage(t, twintest.Base(t), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
 	d := deployTool{t: t, f: f}
 	d.as(world.Owner, http.MethodPost, "/hooks", `{"config":{"url":"http://127.0.0.1:9/","content_type":"json"},"events":["workflow_job","deployment_review"]}`, http.StatusCreated)
 	bob := d.as(world.Owner, http.MethodGet, "/collaborators/bob/permission", "", http.StatusOK)

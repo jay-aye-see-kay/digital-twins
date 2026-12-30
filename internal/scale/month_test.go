@@ -82,8 +82,8 @@ func timed(t *testing.T, what string, do func() *twintest.Twin) string {
 	before := cpu(t)
 	tw := do()
 	took := cpu(t) - before
-	events := tw.Status().Seq
-	t.Logf("%-28s %6d writes in %5.1f s of CPU, %5.0f a second", what, events, took.Seconds(), float64(events)/took.Seconds())
+	wrote := tw.Status().Seq
+	t.Logf("%-28s %6d writes in %5.1f s of CPU, %5.0f a second", what, wrote, took.Seconds(), float64(wrote)/took.Seconds())
 	return tw.Written()
 }
 

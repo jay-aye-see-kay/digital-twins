@@ -68,7 +68,7 @@ linters:
         - refusal.Because( # a domain's own error: there is nothing to say before it
       ignore-package-globs:
         # A write's check passes on the refusal of the rule that it asked, which says it all.
-        - github.com/jay-aye-see-kay/digital-twins/internal/write/*
+        - github.com/jay-aye-see-kay/digital-twins/internal/github/*domain
         - github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb
         # What a twin's own endpoints share, whose errors are answers already.
         - github.com/jay-aye-see-kay/digital-twins/internal/engine/control
@@ -111,8 +111,8 @@ linters:
         # The engine imports no twin, and no twin another (docs/server.md#the-engine): a
         # twin's list is the engine, what a protocol or a description says (npmdoc,
         # restdesc), and itself. A package the engine gains is added to its files and to
-        # each list. $ ends a path that is allowed without what is under it:
-        # eventlog/orgdomain is GitHub's.
+        # each list. $ ends a path that is allowed without what is under it, or begins as it
+        # does.
         engine:
           list-mode: lax
           files:
@@ -258,7 +258,7 @@ linters:
       - path-except: internal/(github|server)/
         linters: [forbidigo]
         text: "read traces:"
-      - path: _test\.go$
+      - path: _test\.go$|internal/github/prdb/prtest/
         linters: [forbidigo]
         text: "read traces:"
       # Tests spell out GitHub's literal values (versions, field names, bodies)

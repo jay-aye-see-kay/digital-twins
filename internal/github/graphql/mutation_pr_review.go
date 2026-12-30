@@ -496,8 +496,8 @@ func (m mutationResolver) DeletePullRequestReview(ctx context.Context, input mod
 	if err != nil {
 		return nil, err
 	}
-	ev := prdomain.ReviewDeleted{Repo: p.Repo, Number: p.Number, Review: rv.ID}
-	if err := m.r.command(ctx, "Mutation."+field, ev, reviewRefusals(field, "")); err != nil {
+	payload := prdomain.ReviewDeleted{Repo: p.Repo, Number: p.Number, Review: rv.ID}
+	if err := m.r.command(ctx, "Mutation."+field, payload, reviewRefusals(field, "")); err != nil {
 		return nil, err
 	}
 	return &model.DeletePullRequestReviewPayload{ClientMutationID: input.ClientMutationID, PullRequestReview: was}, nil
@@ -520,12 +520,12 @@ func (m mutationResolver) DismissPullRequestReview(ctx context.Context, input mo
 	if u := reviewwrite.Dismissal(p, rv, input.Message); u != nil {
 		return nil, unsupportedArg(field, u)
 	}
-	ev := prdomain.ReviewDismissed{Repo: p.Repo, Number: p.Number, Review: rv.ID, Message: input.Message}
+	payload := prdomain.ReviewDismissed{Repo: p.Repo, Number: p.Number, Review: rv.ID, Message: input.Message}
 	rf := reviewRefusals(field, "")
 	rf.cases = []refusalCase{{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error {
 		return notImplementedArg("Mutation." + field + ": " + prdomain.ProtectionCase(err))
 	}}}
-	if err := m.r.command(ctx, "Mutation."+field, ev, rf); err != nil {
+	if err := m.r.command(ctx, "Mutation."+field, payload, rf); err != nil {
 		return nil, err
 	}
 	got, err := m.r.reviewRead(ctx, rv.ID)
@@ -549,8 +549,8 @@ func (m mutationResolver) UpdatePullRequestReview(ctx context.Context, input mod
 	if u := reviewwrite.Edit(string(viewerOf(ctx)), rv, input.Body); u != nil {
 		return nil, unsupportedArg(field, u)
 	}
-	ev := prdomain.ReviewEdited{Repo: p.Repo, Number: p.Number, Review: rv.ID, Body: input.Body}
-	if err := m.r.command(ctx, "Mutation."+field, ev, reviewRefusals(field, "")); err != nil {
+	payload := prdomain.ReviewEdited{Repo: p.Repo, Number: p.Number, Review: rv.ID, Body: input.Body}
+	if err := m.r.command(ctx, "Mutation."+field, payload, reviewRefusals(field, "")); err != nil {
 		return nil, err
 	}
 	got, err := m.r.reviewRead(ctx, rv.ID)
@@ -826,8 +826,8 @@ func (m mutationResolver) positionComment(ctx context.Context, field string, inp
 	if err != nil {
 		return nil, err
 	}
-	ev := prdomain.ReviewCommentDrafted{Repo: p.Repo, Number: p.Number, Review: pending.ID, Commit: commit, Comment: c}
-	w, err := m.r.commandWrite(ctx, "Mutation."+field, ev, reviewRefusals(field, ""))
+	payload := prdomain.ReviewCommentDrafted{Repo: p.Repo, Number: p.Number, Review: pending.ID, Commit: commit, Comment: c}
+	w, err := m.r.commandWrite(ctx, "Mutation."+field, payload, reviewRefusals(field, ""))
 	if err != nil {
 		return nil, err
 	}

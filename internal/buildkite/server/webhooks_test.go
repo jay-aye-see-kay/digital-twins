@@ -761,7 +761,7 @@ func TestScheduledOnce(t *testing.T) {
 	})
 	h.tell("builds/create-build", pipelines+"/up/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
 	for _, step := range [][2]string{{"job_accepted"}, {"job_started"}, {"steps_uploaded", `,"definition":"steps: [wait]"`}, {"job_finished", `,"exit_status":0`}} {
-		h.tellEvent("twin", step[0], `{"organization":"acme","pipeline":"up","build":1,"job":0`+step[1]+`}`)
+		h.tellWrite("twin", step[0], `{"organization":"acme","pipeline":"up","build":1,"job":0`+step[1]+`}`)
 	}
 	done := h.deliver()
 	if got := events(bot.heard()); got != "job.scheduled(up) job.scheduled(late)" || strings.Count(fmt.Sprint(done["withheld"]), "K68") != 1 {

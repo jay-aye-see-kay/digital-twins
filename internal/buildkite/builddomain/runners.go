@@ -94,14 +94,14 @@ func (o Outcome) check(d state) error {
 		if f.Content == nil {
 			return fmt.Errorf("%w: artifacts[%d] has no content", write.ErrInvalid, i)
 		}
-		if err := f.event(JobRef{}).checkFile(d); err != nil {
+		if err := f.uploaded(JobRef{}).checkFile(d); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (f OutcomeFile) event(r JobRef) ArtifactUploaded {
+func (f OutcomeFile) uploaded(r JobRef) ArtifactUploaded {
 	return ArtifactUploaded{JobRef: r, Path: f.Path, MimeType: f.MimeType, Content: f.Content, SHA1Sum: f.SHA1Sum}
 }
 
@@ -111,7 +111,7 @@ func (o Outcome) leaves(n int, r JobRef) payload {
 		return StepsUploaded{JobRef: r, Definition: o.Uploads[n].Definition, Replace: o.Uploads[n].Replace}
 	}
 	if n -= len(o.Uploads); n < len(o.Artifacts) {
-		return o.Artifacts[n].event(r)
+		return o.Artifacts[n].uploaded(r)
 	}
 	return nil
 }

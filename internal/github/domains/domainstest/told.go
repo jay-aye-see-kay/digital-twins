@@ -25,7 +25,7 @@ func Told(tb testing.TB, writes []write.Write) *State {
 		tb.Fatal(err)
 	}
 	s := New(tb, clk, domains.Modules()...)
-	s.Replay(writes, nil)
+	s.Redo(writes, nil)
 	return s
 }
 

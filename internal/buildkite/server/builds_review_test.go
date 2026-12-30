@@ -20,7 +20,7 @@ func TestABuildKeepsItsCluster(t *testing.T) {
 			Do(alice, pipedomain.QueueDispatchPaused{Organization: "acme", Cluster: "Linux", Queue: "small"}).
 			Do(alice, pipedomain.QueueDispatchPaused{Organization: "acme", Cluster: "Mac", Queue: "big"})
 	})
-	if got := h.refusedEvent("twin", "job_accepted", `{"organization":"acme","pipeline":"ci","build":1,"job":0}`); !strings.Contains(got, "paused") {
+	if got := h.refusedWrite("twin", "job_accepted", `{"organization":"acme","pipeline":"ci","build":1,"job":0}`); !strings.Contains(got, "paused") {
 		t.Errorf("a job of the paused queue: %s", got)
 	}
 	h.report(1, 1, "accepted") // of Linux's big, though Mac's is paused
@@ -42,7 +42,7 @@ func TestCodeBeforeTheTwinsRefusals(t *testing.T) {
 		if got := h.tell("builds/create-build", builds, all, body, http.StatusUnprocessableEntity).object(t); got["code"] != want {
 			t.Errorf("%s: %v, want %q", body, got, want)
 		}
-		if got := h.refusedEvent(alice, "build_created", `{"organization":"acme","pipeline":"ci",`+body[1:]); !strings.Contains(got, want+": ") {
+		if got := h.refusedWrite(alice, "build_created", `{"organization":"acme","pipeline":"ci",`+body[1:]); !strings.Contains(got, want+": ") {
 			t.Errorf("with no request: %s", got)
 		}
 	}
@@ -101,8 +101,8 @@ func TestPartsOfASecond(t *testing.T) {
 	}
 }
 
-// TestEventsThatNameTooLittle: a build or a job that isn't said is no first one.
-func TestEventsThatNameTooLittle(t *testing.T) {
+// TestWritesThatNameTooLittle: a build or a job that isn't said is no first one.
+func TestWritesThatNameTooLittle(t *testing.T) {
 	t.Parallel()
 	h := built(t, func(_ *story.World, acme *story.Organization) { acme.Build("ci", "main", "HEAD", "Try") })
 	before := h.seq()
@@ -116,7 +116,7 @@ func TestEventsThatNameTooLittle(t *testing.T) {
 		{alice, "build_created", `{"organization":"acme","pipeline":"ci","commit":"HEAD"}`},
 		{alice, "build_created", `{"organization":"acme","commit":"HEAD","branch":"main"}`},
 	} {
-		h.refusedEvent(c.actor, c.kind, c.payload)
+		h.refusedWrite(c.actor, c.kind, c.payload)
 	}
 
 	if after := h.seq(); after != before {

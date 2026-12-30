@@ -11,12 +11,12 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// TestSubmittedReviewProjectionAcrossAPIs is a state baseline, not a
+// TestSubmittedReviewAcrossAPIs is a state baseline, not a
 // create-review workflow (TestConsumerCreatesReview is): the write is the one that
 // pulls/create-review makes. REST and
 // GraphQL must expose the same review and inline comment, including their
 // identifiers.
-func TestSubmittedReviewProjectionAcrossAPIs(t *testing.T) {
+func TestSubmittedReviewAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	c := newLifecycleClient(t)
 	const pull = "/repos/acme/api/pulls/7"

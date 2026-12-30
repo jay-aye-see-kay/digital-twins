@@ -216,7 +216,7 @@ func TestWhoPublishes(t *testing.T) {
 				continue
 			}
 			version++
-			got, events := f.publish(user+"-ci", c.name, document(t, pack(c.name, fmt.Sprintf("2.0.%d", version)), nil))
+			got, writes := f.publish(user+"-ci", c.name, document(t, pack(c.name, fmt.Sprintf("2.0.%d", version)), nil))
 			what := user + " to " + c.name
 			switch {
 			case want == yes:
@@ -226,8 +226,8 @@ func TestWhoPublishes(t *testing.T) {
 			default:
 				f.want(what, got, http.StatusNotFound, want)
 			}
-			if made := map[bool]int64{true: 1}[want == yes]; events != made {
-				t.Errorf("%s: %d writes", what, events)
+			if made := map[bool]int64{true: 1}[want == yes]; writes != made {
+				t.Errorf("%s: %d writes", what, writes)
 			}
 		}
 		if c.reads == "" {
@@ -301,10 +301,10 @@ func TestWhatATokenPublishes(t *testing.T) { //nolint:funlen // two tables
 		{"carol-writes", 401, code},
 		{"nobodys", 404, notFound},
 	} {
-		got, events := f.publish(c.token, "@acme/web", document(t, pack("@acme/web", fmt.Sprintf("1.0.%d", i)), "public"))
+		got, writes := f.publish(c.token, "@acme/web", document(t, pack("@acme/web", fmt.Sprintf("1.0.%d", i)), "public"))
 		f.want(c.token, got, c.status, c.raw)
-		if (events == 1) != (c.status == 200) {
-			t.Errorf("%s: %d writes", c.token, events)
+		if (writes == 1) != (c.status == 200) {
+			t.Errorf("%s: %d writes", c.token, writes)
 		}
 		if challenge := got.header.Get("WWW-Authenticate"); (challenge == "OTP") != (c.status == 401) {
 			t.Errorf("%s: the challenge is %q", c.token, challenge)
@@ -392,19 +392,19 @@ func TestRefusedPublishes(t *testing.T) { //nolint:funlen // a table
 		{"more than it", "@acme/web", document(t, web, nil) + "{}", 400, "something follows"},
 		{"a manifest too large", "@acme/web", document(t, npmpack.Package{Name: "@acme/web", Version: "2.0.0", Fields: []npmdoc.Member{{Key: "x", Value: strings.Repeat("x", 5<<20)}}}, nil), 413, says("Payload Too Large")},
 	} {
-		got, events := f.publish("bob-all", c.name, c.body)
+		got, writes := f.publish("bob-all", c.name, c.body)
 		if got.status != c.status || !strings.Contains(got.raw, c.raw) || c.status < 400 {
 			t.Errorf("%s: %d %.300s, want %d %s", c.what, got.status, got.raw, c.status, c.raw)
 		}
-		if events != 0 {
-			t.Errorf("%s: %d writes", c.what, events)
+		if writes != 0 {
+			t.Errorf("%s: %d writes", c.what, writes)
 		}
 	}
 	// A clash of an owner's change of access with the plan, and what is allowed.
 	got, _ := f.publish("alice-all", "@acme/web", document(t, web, "restricted"))
 	f.want("restricted by the owner, who doesn't pay", got, 402, says("You must sign up for private packages"))
 	for name, access := range map[string]any{"react-dom2": nil, "@bob/react-dom": "public", "bobs.own": "public"} {
-		if got, events := f.publish("bob-all", name, document(t, pack(name, "1.0.0"), access)); got.raw != success || events != 1 {
+		if got, writes := f.publish("bob-all", name, document(t, pack(name, "1.0.0"), access)); got.raw != success || writes != 1 {
 			t.Errorf("%s: %d %s", name, got.status, got.raw)
 		}
 	}

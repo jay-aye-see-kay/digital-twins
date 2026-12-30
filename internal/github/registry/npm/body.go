@@ -39,8 +39,8 @@ type Publish struct {
 	Cancel func()
 }
 
-// Write is the publish as a write.
-func (p Publish) Event() pkgdomain.NPMVersionPublished {
+// Published is what it writes.
+func (p Publish) Published() pkgdomain.NPMVersionPublished {
 	return pkgdomain.NPMVersionPublished{Package: p.Name, Version: p.Version, Manifest: p.Manifest, Tags: p.Tags, Tarball: p.Tarball}
 }
 

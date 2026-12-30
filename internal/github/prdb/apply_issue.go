@@ -123,7 +123,7 @@ func nextNumber(ctx context.Context, tx statedb.Tx, repoID int64) (int, error) {
 		COALESCE((SELECT max(number) FROM gone_issues WHERE repo_id = ?1), 0)) + 1`, repoID)
 }
 
-// insertIssue makes the issues row of a new number, opened by write ev: its
+// insertIssue makes the issues row of a new number, opened by write w: its
 // ID is ids.Child of the write's sequence, for a plain issue as for a pull
 // request's facet (pull is the pull's ID, or 0).
 func insertIssue(ctx context.Context, tx statedb.Tx, w write.Write, repoID int64, number int, pull, author int64, title, body string) error {

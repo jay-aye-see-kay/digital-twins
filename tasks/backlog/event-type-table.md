@@ -6,8 +6,8 @@ Taken on 2026-12-25: [`internal/github/writetypes`](../../internal/github/writet
 
 Whoever adds a write type still decides, each in another file:
 
-- which the state's feature applies it (`TestEvery...EventTypeIsHandled`);
-- its `updatedAt` bump rule (`TestEveryEventTypeHasABumpRule`, in `orgdb` and `prdb`), and the agreement suite's `bump_test.go`;
+- which the state's feature applies it (`TestEvery...WriteTypeIsHandled`);
+- its `updatedAt` bump rule (`TestEveryWriteTypeHasABumpRule`, in `orgdb` and `prdb`), and the agreement suite's `bump_test.go`;
 - the rule in each webhook family it causes, when its row says `family`;
 - its line in a domain doc ([pull request events](../../docs/pull-request-writes.md)).
 

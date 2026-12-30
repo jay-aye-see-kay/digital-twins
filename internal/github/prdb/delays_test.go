@@ -243,7 +243,7 @@ func (names testMergeNames) check(t *testing.T, why string, p prdb.Pull, want in
 
 // A delay is fixed in the write of the write it delays: turning the setting
 // off later doesn't make a pending bump readable early.
-func TestDelaysAreFixedWhenTheEventHappens(t *testing.T) {
+func TestDelaysAreFixedByTheWrite(t *testing.T) {
 	t.Parallel()
 
 	w := mini(time.Second)

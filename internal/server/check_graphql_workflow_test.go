@@ -153,13 +153,13 @@ func graphqlErrors(c lifecycleClient, query string) []graphqlError {
 	return out.Errors
 }
 
-// TestCheckWritesAreTheSameEvent (card 143): each check write, sent over
+// TestCheckWritesAreTheSameOverBoth (card 143): each check write, sent over
 // REST to one twin and as its GraphQL mutation to another from the same
 // seed and clock, makes the same write: the same type, actor, payload and
 // time. Between them they turn acme-ci's automatic suites off, push, create
 // a suite, create a run with every field, update it twice, and rerequest the
 // suite.
-func TestCheckWritesAreTheSameEvent(t *testing.T) {
+func TestCheckWritesAreTheSameOverBoth(t *testing.T) {
 	t.Parallel()
 	rest, restTwin := newLifecycleTwin(t)
 	gql, gqlTwin := newLifecycleTwin(t)
@@ -208,7 +208,7 @@ func TestCheckWritesAreTheSameEvent(t *testing.T) {
 	send(world.Token(world.Alice), http.MethodPost, fmt.Sprintf("/repos/acme/api/check-suites/%.0f/rerequest", suite["id"]), "", http.StatusCreated)
 	mutate(world.Token(world.Alice), fmt.Sprintf(`mutation { rerequestCheckSuite(input: {repositoryId: %q, checkSuiteId: %q}) { clientMutationId } }`, repo, suiteNode))
 
-	assertSameEvents(t, restTwin, gqlTwin, before, 7)
+	assertSameWrites(t, restTwin, gqlTwin, before, 7)
 }
 
 // sameRunWrites creates a run with every field and updates it twice, over
@@ -243,9 +243,9 @@ func sameRunWrites(t *testing.T, send func(token, method, path, body string, sta
 
 }
 
-// assertSameEvents fails unless both twins wrote the same n events after
+// assertSameWrites fails unless both twins wrote the same n events after
 // seq.
-func assertSameEvents(t *testing.T, a, b *twintest.Twin, seq int64, n int) {
+func assertSameWrites(t *testing.T, a, b *twintest.Twin, seq int64, n int) {
 	t.Helper()
 	got, want := b.WritesAfter(seq), a.WritesAfter(seq)
 	if len(want) != n || len(got) != len(want) {

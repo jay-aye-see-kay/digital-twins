@@ -57,7 +57,7 @@ func (h pipedFixture) report(build, job int, what string) {
 	if kind == "" {
 		kind, exit = "job_finished", `,"exit_status":`+what
 	}
-	h.tellEvent("twin", kind, fmt.Sprintf(`{"organization":"acme","pipeline":"ci","build":%d,"job":%d%s}`, build, job, exit))
+	h.tellWrite("twin", kind, fmt.Sprintf(`{"organization":"acme","pipeline":"ci","build":%d,"job":%d%s}`, build, job, exit))
 }
 
 func (h pipedFixture) run(build, job, exit int) {
@@ -215,9 +215,9 @@ func TestCancelingABuild(t *testing.T) {
 	}
 }
 
-// TestSameEvent: a build made over REST and one of no request are one event, to the
+// TestSameWrite: a build made over REST and one of no request are one event, to the
 // letter, and give the same build.
-func TestSameEvent(t *testing.T) {
+func TestSameWrite(t *testing.T) {
 	t.Parallel()
 	last := func(h pipedFixture) (string, string) {
 		t.Helper()

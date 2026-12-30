@@ -37,7 +37,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		t.Fatal(err)
 	}
 	w := newFixture(t)
-	w.Replay(writes, nil)
+	w.Redo(writes, nil)
 	w.now, w.owner = writes[len(writes)-1].At, world.Owner
 	return &accessWorld{fixture: w, orgs: orgdb.NewReader(w.state)}
 }

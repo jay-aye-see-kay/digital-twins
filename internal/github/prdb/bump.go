@@ -142,7 +142,7 @@ func rowsOf[P write.Payload](f func(P) []bump) func(context.Context, statedb.Tx,
 // (card 013): docs/domain-pull-requests.md "updatedAt", row by row, for the
 // pull request and for the children with an updatedAt of their own (labels,
 // milestones, comments and reviews; each child is a separate rule). Every
-// prdomain write type has a row (TestEveryEventTypeHasABumpRule), and
+// prdomain write type has a row (TestEveryWriteTypeHasABumpRule), and
 // TestUpdatedAtFollowsTheDoc checks this table against a second copy written
 // from the doc.
 //

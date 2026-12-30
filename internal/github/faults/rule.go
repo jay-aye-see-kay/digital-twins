@@ -3,9 +3,8 @@
 // the real answer, and for when a webhook delivery goes wrong. They are the twin's own, not
 // GitHub's, so only the harness ("twin") scripts them.
 //
-// What a rule has done (how many calls it matched and faulted) is faults's rows. Its
-// matching lives here (Rule.Matches, Rule.MatchesDelivery), so the shape that is checked and the
-// shape that is matched are one type.
+// A rule is checked and matched as one type (Rule). Those in force, and how often each has
+// matched and fired, are rows (InForce, Count); what GitHub answers in its place is in answer.go.
 package faults
 
 import (

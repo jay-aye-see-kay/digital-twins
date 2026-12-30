@@ -94,7 +94,7 @@ func (r *Reader) People(ctx context.Context, p Package) ([]Collaborator, error) 
 	if err != nil {
 		return nil, err
 	}
-	return PeopleOf(ctx, db, p.ID) //nolint:wrapcheck // it says what it is
+	return PeopleOf(ctx, db, p.ID)
 }
 
 // Package is a package that a user may see, "" being nobody, or ErrNotFound.

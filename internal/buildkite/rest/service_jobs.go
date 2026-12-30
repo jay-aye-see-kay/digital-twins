@@ -191,13 +191,13 @@ func (s *service) jobOfBuildID(ctx context.Context, slug, build, job string) (l 
 
 // change does something to the job of the path, and answers with the job as it then is or,
 // of one that is retried, with the job that is made.
-func (s *service) change(ctx context.Context, event func(located, builddomain.JobRef) (write.Payload, error)) (*oas.Job, error) {
+func (s *service) change(ctx context.Context, makes func(located, builddomain.JobRef) (write.Payload, error)) (*oas.Job, error) {
 	x := exchangeFrom(ctx)
 	l, err := s.job(ctx)
 	if err != nil {
 		return nil, err
 	}
-	p, err := event(l, l.ref(x.token.Organization.Slug))
+	p, err := makes(l, l.ref(x.token.Organization.Slug))
 	if err != nil {
 		return nil, err
 	}

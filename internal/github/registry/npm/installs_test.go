@@ -570,7 +570,7 @@ func TestATarballOutlivesItsPackage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.twin.Do(write.Draft{Actor: world.Owner, Payload: p.Event()}); err != nil {
+	if _, _, err := f.twin.Do(write.Draft{Actor: world.Owner, Payload: p.Published()}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -600,7 +600,7 @@ func TestATarballOutlivesItsPackage(t *testing.T) {
 
 // Installing is no write, and the same seed gives the same tickets, which aren't
 // the container registry's.
-func TestInstallsAreDeterministicAndNoEvent(t *testing.T) {
+func TestInstallsAreDeterministicAndNoWrite(t *testing.T) {
 	t.Parallel()
 	tickets := make([]string, 0, 2)
 	for range 2 {

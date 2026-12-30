@@ -57,24 +57,24 @@ func (s *service) ActionsCreateWorkflowDispatch(ctx context.Context, req jx.Raw,
 	if err != nil {
 		return nil, err
 	}
-	event := prdomain.WorkflowDispatched{
+	dispatched := prdomain.WorkflowDispatched{
 		Repo: r.FullName(), Path: w.Path, Ref: wholeRef(refs, body.Ref), ReturnRunDetails: body.ReturnRunDetails || x.version == Version20260310,
 	}
 	if len(body.Inputs) > 0 {
-		event.Inputs = make(map[string]string, len(body.Inputs))
+		dispatched.Inputs = make(map[string]string, len(body.Inputs))
 	}
 	for name, raw := range body.Inputs {
 		text, ok := inputText(raw)
 		if !ok {
 			return nil, x.notImplemented(fmt.Sprintf("the input %q sent as %s, not as a text (docs/actions.md, open question A71)", name, raw))
 		}
-		event.Inputs[name] = text
+		dispatched.Inputs[name] = text
 	}
-	wr, err := s.commandWrite(x, v, event, x.dispatchRefusals(x.needRepoAdmin))
+	wr, err := s.commandWrite(x, v, dispatched, x.dispatchRefusals(x.needRepoAdmin))
 	if err != nil {
 		return nil, err
 	}
-	if !event.ReturnRunDetails {
+	if !dispatched.ReturnRunDetails {
 		return &oas.ActionsCreateWorkflowDispatchNoContent{}, nil
 	}
 	// The run is the next write, which the twin makes at once.
@@ -117,7 +117,7 @@ func (s *service) ReposCreateDispatchEvent(ctx context.Context, req jx.Raw, p oa
 	if err := x.dispatchBody(req, &body, "event_type"); err != nil {
 		return nil, err
 	}
-	event := prdomain.RepositoryDispatched{Repo: r.FullName(), Type: body.EventType}
+	dispatched := prdomain.RepositoryDispatched{Repo: r.FullName(), Type: body.EventType}
 	if body.ClientPayload != nil {
 		var sent struct {
 			ClientPayload json.RawMessage `json:"client_payload"`
@@ -129,9 +129,9 @@ func (s *service) ReposCreateDispatchEvent(ctx context.Context, req jx.Raw, p oa
 		if err := json.Compact(&compact, sent.ClientPayload); err != nil {
 			return nil, fmt.Errorf("client_payload: %w", err)
 		}
-		event.ClientPayload = compact.Bytes()
+		dispatched.ClientPayload = compact.Bytes()
 	}
-	if err := s.command(x, v, event, x.dispatchRefusals(x.notFound)); err != nil {
+	if err := s.command(x, v, dispatched, x.dispatchRefusals(x.notFound)); err != nil {
 		return nil, err
 	}
 	return &oas.ReposCreateDispatchEventNoContent{}, nil

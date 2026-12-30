@@ -35,7 +35,7 @@ func newAppWriters(t *testing.T) (*fixture, apptest.Issuer) {
 func appWritersAt(t *testing.T, now time.Time, opts ...Option) (*fixture, apptest.Issuer) {
 	t.Helper()
 	img := twintest.Stories(t, world.StoryAppWriters)
-	f := serveEvents(t, img, now, opts...)
+	f := serveImage(t, img, now, opts...)
 	return f, issuerOn(t, f)
 }
 
@@ -48,16 +48,16 @@ func issuerOn(t *testing.T, f *fixture) apptest.Issuer {
 	})
 }
 
-// serveEvents serves a twin that goes on from a world, its clock at now and
+// serveImage serves a twin that goes on from a world, its clock at now and
 // stepping a second per write.
-func serveEvents(t *testing.T, from *twin.Image, now time.Time, opts ...Option) *fixture {
+func serveImage(t *testing.T, from *twin.Image, now time.Time, opts ...Option) *fixture {
 	t.Helper()
-	return serveEventsAs(t, "", from, now, opts...)
+	return serveImageAs(t, "", from, now, opts...)
 }
 
-// serveEventsAs is serveEvents with webhook payloads whose URLs have the
+// serveImageAs is serveEvents with webhook payloads whose URLs have the
 // origin, "" for the server's own.
-func serveEventsAs(t *testing.T, origin string, from *twin.Image, now time.Time, opts ...Option) *fixture {
+func serveImageAs(t *testing.T, origin string, from *twin.Image, now time.Time, opts ...Option) *fixture {
 	t.Helper()
 	clk, err := clock.NewStep(now, time.Second)
 	if err != nil {

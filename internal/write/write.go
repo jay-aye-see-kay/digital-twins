@@ -1,3 +1,8 @@
+// Package write is what every write is made of: who does what, and when.
+//
+// What is done is a Payload, a struct of the domain that knows it, and says a cause
+// ("comment posted"), never an effect. What refuses it and what it changes are its module's
+// (internal/statedb), and its number and its time the engine's (internal/engine).
 package write
 
 import (

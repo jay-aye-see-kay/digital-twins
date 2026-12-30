@@ -287,9 +287,9 @@ func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
 	}
 }
 
-// TestSameSecondEventsKeepTheirOrder: with the clock still, every write has the
+// TestSameSecondWritesKeepTheirOrder: with the clock still, every write has the
 // same time, and what orders them is the ID.
-func TestSameSecondEventsKeepTheirOrder(t *testing.T) {
+func TestSameSecondWritesKeepTheirOrder(t *testing.T) {
 	t.Parallel()
 
 	w := mini(0)
@@ -440,7 +440,7 @@ func TestPushedAtAndTheRootCommit(t *testing.T) {
 // totalCommentsCount is recounted only by the writes that recount it on
 // GitHub (captured: review-decision #1 read 3 against 4 after a change
 // request with a body alone, and caught up at the next push).
-func TestTotalCommentsRecountOnlyOnSomeEvents(t *testing.T) {
+func TestTotalCommentsRecountOnlyOnSomeWrites(t *testing.T) {
 	t.Parallel()
 
 	w := mini(time.Second)
@@ -468,10 +468,10 @@ func TestTotalCommentsRecountOnlyOnSomeEvents(t *testing.T) {
 	}
 }
 
-// TestModesSurviveTheProjection checks that a pushed file's mode is stored,
+// TestModesSurviveTheState checks that a pushed file's mode is stored,
 // and kept by a later push that edits the file without giving one, which
 // plans from the store the state loads.
-func TestModesSurviveTheProjection(t *testing.T) {
+func TestModesSurviveTheState(t *testing.T) {
 	t.Parallel()
 	w := mini(time.Second)
 	pinned := strings.Repeat("1", 40)

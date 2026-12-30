@@ -1,8 +1,7 @@
-// Package faults writes GitHub's failure responses: the rate limits, gateway
-// errors and timeouts a scripted fault answers with (card 021), and the
-// anonymous GraphQL rate limit, which GitHub sends to every call without a
-// token. Each shape names its source: a capture in captures/, or GitHub's
-// docs, marked believed until it is recorded. docs/faults.md has the table.
+// What GitHub answers where a fault is, and to a GraphQL call without a token, which it always
+// refuses. Each shape names its source: a capture in captures/, or GitHub's docs, marked
+// believed until it is recorded. docs/faults.md has the table.
+
 package faults
 
 import (

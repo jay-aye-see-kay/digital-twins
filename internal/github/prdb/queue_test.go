@@ -162,7 +162,7 @@ func TestMergeQueueMoves(t *testing.T) { //nolint:funlen // one story, step by s
 	w, r := queueWorld()
 	queue := r.Queue("main")
 	type mark struct {
-		events int
+		writes int
 		want   string
 	}
 	var marks []mark
@@ -236,7 +236,7 @@ func TestMergeQueueMoves(t *testing.T) { //nolint:funlen // one story, step by s
 			return
 		}
 		got := tw.checkQueue(fmt.Sprintf("event %d (%s)", i+1, wr.Type()))
-		for len(marks) > 0 && marks[0].events == i+1 {
+		for len(marks) > 0 && marks[0].writes == i+1 {
 			if got != marks[0].want {
 				t.Errorf("after write %d (%s):\n got %s\nwant %s", i+1, wr.Type(), got, marks[0].want)
 			}

@@ -154,9 +154,9 @@ func (w *World) Publish(by string, p npmpack.Package, how ...func(*pkgdomain.Ver
 		w.line.Fail(fmt.Errorf("%w: %s: %w", ErrStory, p.Name, err))
 		return w
 	}
-	ev := pkgdomain.VersionPublished{Package: p.Name, Version: p.Version, Manifest: packed.Manifest, Tarball: blob.NewRef(packed.Tarball)}
+	payload := pkgdomain.VersionPublished{Package: p.Name, Version: p.Version, Manifest: packed.Manifest, Tarball: blob.NewRef(packed.Tarball)}
 	for _, do := range how {
-		do(&ev)
+		do(&payload)
 	}
-	return w.Do(by, ev)
+	return w.Do(by, payload)
 }

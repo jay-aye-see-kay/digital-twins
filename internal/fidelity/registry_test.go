@@ -621,7 +621,7 @@ func TestProtocolBlock(t *testing.T) {
 }
 
 // A replayed registry write takes its act's place, as an API write does.
-func TestRegistryWritesClaimTheirEvents(t *testing.T) {
+func TestRegistryWritesClaimTheirTypes(t *testing.T) {
 	t.Parallel()
 	got := slices.Sorted(maps.Keys(sent(readSynthetic(t), nil, nil)))
 	if want := "container/push-manifest npm/publish npm/remove-dist-tag npm/set-dist-tag"; strings.Join(got, " ") != want {

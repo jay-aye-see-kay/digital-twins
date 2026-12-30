@@ -47,7 +47,7 @@ type blockScene struct {
 
 func newBlockScene(t *testing.T) blockScene {
 	t.Helper()
-	f := serveEventsAs(t, "", twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	f := serveImageAs(t, "", twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	s := blockScene{t, f}
 	f.tell(write.By("erin", orgdomain.TokenIssued{Token: "erin-all", Login: "erin", Scopes: []string{"repo", "notifications"}}))
 	for _, o := range blockOwners {
@@ -279,8 +279,8 @@ func (s blockScene) forks(refused string) {
 		fork := func(body string) string {
 			seq := s.f.twin.Status().Seq
 			r := s.f.do(http.MethodPost, "/repos/"+repo+"/forks", "erin-all", body)
-			if appended := s.f.twin.Status().Seq - seq; (r.status == http.StatusAccepted) != (appended == 1) || appended > 1 {
-				s.t.Errorf("fork %s: %d, with %d writes", repo, r.status, appended)
+			if wrote := s.f.twin.Status().Seq - seq; (r.status == http.StatusAccepted) != (wrote == 1) || wrote > 1 {
+				s.t.Errorf("fork %s: %d, with %d writes", repo, r.status, wrote)
 			}
 			return fmt.Sprint(r.status, " ", asMessage(s.t, r))
 		}

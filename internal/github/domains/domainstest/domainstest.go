@@ -80,9 +80,9 @@ func (s *State) Tell(d write.Draft) (write.Write, error) {
 	return done[0], nil
 }
 
-// Replay does the writes of a story one by one, each at its time, calling after for each,
+// Redo does the writes of a story one by one, each at its time, calling after for each,
 // once what it brought on is done too.
-func (s *State) Replay(writes []write.Write, after func(i int, w write.Write)) {
+func (s *State) Redo(writes []write.Write, after func(i int, w write.Write)) {
 	s.tb.Helper()
 	for i, w := range writes {
 		got, err := s.Tell(w.Draft())

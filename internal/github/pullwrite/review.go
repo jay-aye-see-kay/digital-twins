@@ -95,11 +95,11 @@ func Review(ctx context.Context, reader *prdb.Reader, g *orgdb.Grant, v prdb.Vie
 	if u, err = ask.unsupported(ctx, reader, g, v, p, state, body); u != nil || err != nil {
 		return reviewUnsupported(u), err
 	}
-	ev := prdomain.ReviewSubmitted{Repo: repo, Number: p.Number, State: state, Body: body, Commit: commit, Comments: comments}
+	payload := prdomain.ReviewSubmitted{Repo: repo, Number: p.Number, State: state, Body: body, Commit: commit, Comments: comments}
 	if ask.Pending != nil {
-		ev.Review = ask.Pending.ID
+		payload.Review = ask.Pending.ID
 	}
-	return writeReview(ReviewOutcome{Review: ev.Review, State: state}, ev, writeAll)
+	return writeReview(ReviewOutcome{Review: payload.Review, State: state}, payload, writeAll)
 }
 
 func reviewUnsupported(u *reviewwrite.Unsupported) ReviewOutcome {

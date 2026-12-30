@@ -295,14 +295,14 @@ func (m mutationResolver) EnablePullRequestAutoMerge(ctx context.Context, input 
 	if err != nil {
 		return nil, err
 	}
-	ev := prdomain.AutoMergeEnabled{
+	payload := prdomain.AutoMergeEnabled{
 		Repo: p.Repository.FullName(), Number: p.Number, Method: gitmodel.MergeCommit,
 		CommitTitle: deref(input.CommitHeadline), CommitMessage: input.CommitBody,
 	}
 	if input.MergeMethod != nil {
-		ev.Method = mergeMethods[*input.MergeMethod]
+		payload.Method = mergeMethods[*input.MergeMethod]
 	}
-	answer, err := pullwrite.EnableAutoMerge(ctx, m.r.pulls, viewerOf(ctx), p, ev.Method)
+	answer, err := pullwrite.EnableAutoMerge(ctx, m.r.pulls, viewerOf(ctx), p, payload.Method)
 	switch {
 	case err != nil:
 		return nil, fmt.Errorf("twin: %w", err)
@@ -315,11 +315,11 @@ func (m mutationResolver) EnablePullRequestAutoMerge(ctx context.Context, input 
 	}
 	switch {
 	case answer.Enqueue:
-		if err := m.r.command(ctx, "Mutation."+field, prdomain.PREnqueued{Repo: ev.Repo, Number: ev.Number, SHA: deref(input.ExpectedHeadOid)}, queueRefusals(ctx, mutation, input.PullRequestID)); err != nil {
+		if err := m.r.command(ctx, "Mutation."+field, prdomain.PREnqueued{Repo: payload.Repo, Number: payload.Number, SHA: deref(input.ExpectedHeadOid)}, queueRefusals(ctx, mutation, input.PullRequestID)); err != nil {
 			return nil, err
 		}
 	case !answer.On:
-		if err := m.r.command(ctx, "Mutation."+field, ev, autoMergeRefusals(ctx, mutation, input.PullRequestID)); err != nil {
+		if err := m.r.command(ctx, "Mutation."+field, payload, autoMergeRefusals(ctx, mutation, input.PullRequestID)); err != nil {
 			return nil, err
 		}
 	}
@@ -367,8 +367,8 @@ func (m mutationResolver) DisablePullRequestAutoMerge(ctx context.Context, input
 	if u := pullwrite.DisableAutoMerge(p, authored(viewerOf(ctx), p.Author.Login)); u != nil {
 		return nil, unsupportedArg(field, u)
 	}
-	ev := prdomain.AutoMergeDisabled{Repo: p.Repository.FullName(), Number: p.Number}
-	if err := m.r.command(ctx, "Mutation."+field, ev, autoMergeRefusals(ctx, mutation, input.PullRequestID)); err != nil {
+	payload := prdomain.AutoMergeDisabled{Repo: p.Repository.FullName(), Number: p.Number}
+	if err := m.r.command(ctx, "Mutation."+field, payload, autoMergeRefusals(ctx, mutation, input.PullRequestID)); err != nil {
 		return nil, err
 	}
 	pr, actor, err := m.r.pullAndActor(ctx, p.ID)

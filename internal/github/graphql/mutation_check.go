@@ -26,7 +26,7 @@ import (
 // checks/set-suites-preferences append (cards 140 and 141), through the same
 // domain rules. An input maps field for field to the REST body's event, so
 // the same write through either API is the same event
-// (TestCheckWritesAreTheSameEvent in internal/server).
+// (TestCheckWritesAreTheSameOverBoth in internal/server).
 //
 // No capture sends one of these mutations (card 147), so every answer is
 // believed: a user's token creating or updating a run or a suite is

@@ -60,23 +60,23 @@ func TestReadPublish(t *testing.T) {
 				t.Errorf("%s: %v", name, err)
 				continue
 			}
-			ev := p.Event()
+			pub := p.Published()
 			var got, want any
-			if err := errors.Join(json.Unmarshal(ev.Manifest, &got), json.Unmarshal(good.Manifest, &want)); err != nil {
+			if err := errors.Join(json.Unmarshal(pub.Manifest, &got), json.Unmarshal(good.Manifest, &want)); err != nil {
 				t.Fatal(err)
 			}
 			wantJSON, gotJSON := mustJSON(t, want), mustJSON(t, got)
-			if ev.Package != good.Package || ev.Version != good.Version || strings.Join(ev.Tags, " ") != "latest" || gotJSON != wantJSON ||
-				ev.Tarball.Digest != good.Tarball.Digest {
-				t.Errorf("%s: %+v", name, ev)
+			if pub.Package != good.Package || pub.Version != good.Version || strings.Join(pub.Tags, " ") != "latest" || gotJSON != wantJSON ||
+				pub.Tarball.Digest != good.Tarball.Digest {
+				t.Errorf("%s: %+v", name, pub)
 			}
 			if _, ok := p.Members["access"]; !ok || p.Members["_attachments"] != nil {
 				t.Errorf("%s: members %v", name, p.Members)
 			}
-			if err := store.Keep(ev.Tarball); err != nil {
+			if err := store.Keep(pub.Tarball); err != nil {
 				t.Fatal(err)
 			}
-			if data, err := store.Bytes(blob.Ref{Digest: ev.Tarball.Digest, Size: good.Tarball.Size}); err != nil || !bytes.Equal(data, good.Tarball.Data) {
+			if data, err := store.Bytes(blob.Ref{Digest: pub.Tarball.Digest, Size: good.Tarball.Size}); err != nil || !bytes.Equal(data, good.Tarball.Data) {
 				t.Errorf("%s: stored %d bytes, %v", name, len(data), err)
 			}
 		}

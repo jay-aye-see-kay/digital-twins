@@ -182,8 +182,8 @@ func (m mutationResolver) UpdatePullRequestReviewComment(ctx context.Context, in
 	if u := reviewwrite.CommentEdit(string(v), p.Repository.Permission.AtLeast(orgdomain.Admin), c, input.Body); u != nil {
 		return nil, unsupportedArg(field, u)
 	}
-	ev := prdomain.ReviewCommentEdited{Repo: p.Repo, Number: p.Number, Comment: c.ID, Body: input.Body}
-	if err := m.r.command(ctx, "Mutation."+field, ev, threadRefusals(ctx, mutation, id)); err != nil {
+	payload := prdomain.ReviewCommentEdited{Repo: p.Repo, Number: p.Number, Comment: c.ID, Body: input.Body}
+	if err := m.r.command(ctx, "Mutation."+field, payload, threadRefusals(ctx, mutation, id)); err != nil {
 		return nil, err
 	}
 	c, err = m.r.pulls.ReviewCommentByID(ctx, v, c.ID)
@@ -228,12 +228,12 @@ func (m mutationResolver) DeletePullRequestReviewComment(ctx context.Context, in
 	if err != nil {
 		return nil, fmt.Errorf("twin: the comment's review: %w", err)
 	}
-	ev := prdomain.ReviewCommentDeleted{Repo: p.Repo, Number: p.Number, Comment: c.ID}
+	payload := prdomain.ReviewCommentDeleted{Repo: p.Repo, Number: p.Number, Comment: c.ID}
 	refused := threadRefusals(ctx, mutation, input.ID)
 	// A reply the viewer can't see (another actor's pending one) is refused as
 	// one it can.
 	refused.cases = []refusalCase{{err: prdomain.ErrThreadReplied, answer: func() error { return unsupportedArg(field, reviewwrite.CommentDeletion(c, true)) }}}
-	if err := m.r.command(ctx, "Mutation."+field, ev, refused); err != nil {
+	if err := m.r.command(ctx, "Mutation."+field, payload, refused); err != nil {
 		return nil, err
 	}
 	rv, err := m.r.pulls.ReviewByID(ctx, v, c.ReviewID)

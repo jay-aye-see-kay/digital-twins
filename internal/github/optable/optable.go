@@ -229,9 +229,9 @@ func (t Table) CheckWrites(payloads []write.Payload) error {
 	return errors.Join(errs...)
 }
 
-// NoEvents is the events cell of a REST write that writes nothing: a POST
+// NoWrites is the writes cell of a REST write that writes nothing: a POST
 // that only computes its answer (repos/generate-release-notes).
-const NoEvents = "none"
+const NoWrites = "none"
 
 func (r Row) bad(format string, args ...any) error {
 	return fmt.Errorf("%w: %s: %s: %s", ErrTable, r.at, r.ID, fmt.Sprintf(format, args...))
@@ -361,7 +361,7 @@ func setPermissions(r *Row, cell string) error {
 }
 
 func setWrites(r *Row, cell string) error {
-	if cell == NoEvents && r.App != "" {
+	if cell == NoWrites && r.App != "" {
 		return nil
 	}
 	for typ := range strings.SplitSeq(cell, ",") {

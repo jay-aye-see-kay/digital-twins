@@ -365,7 +365,7 @@ func TestFinishedPullRequestsStillTakeComments(t *testing.T) {
 	w.Check(t)
 }
 
-func TestIDsOfWhatAnEventCreates(t *testing.T) {
+func TestIDsOfWhatAWriteCreates(t *testing.T) {
 	t.Parallel()
 
 	w := base()

@@ -237,9 +237,9 @@ func teamSteps() []step {
 	}
 }
 
-// TestEveryOrgEventTypeIsHandled: every write type the domain owns has a
+// TestEveryOrgWriteTypeIsHandled: every write type the domain owns has a
 // handler, and no other type has. A type two features handle fails New.
-func TestEveryOrgEventTypeIsHandled(t *testing.T) {
+func TestEveryOrgWriteTypeIsHandled(t *testing.T) {
 	t.Parallel()
 
 	handled := orgdb.HandledTypes()
@@ -254,10 +254,10 @@ func TestEveryOrgEventTypeIsHandled(t *testing.T) {
 	}
 }
 
-// TestEveryEventTypeHasABumpRule: the bump table has a row for every write
+// TestEveryWriteTypeHasABumpRule: the bump table has a row for every write
 // type the domain owns and no other, each with a status and a source (card
 // 013), so a new write type can't forget its updatedAt rule.
-func TestEveryEventTypeHasABumpRule(t *testing.T) {
+func TestEveryWriteTypeHasABumpRule(t *testing.T) {
 	t.Parallel()
 
 	rules := orgdb.BumpRules()
@@ -278,7 +278,7 @@ func TestEveryEventTypeHasABumpRule(t *testing.T) {
 	}
 }
 
-func TestStoryCoversEveryEventType(t *testing.T) {
+func TestStoryCoversEveryWriteType(t *testing.T) {
 	t.Parallel()
 
 	w := newWorld(t, time.Second).base()
@@ -446,7 +446,7 @@ func TestUpdatedAtBumps(t *testing.T) {
 	}
 }
 
-func TestRepoColumnsFromEvents(t *testing.T) {
+func TestRepoColumnsFromWrites(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()

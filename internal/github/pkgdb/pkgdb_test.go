@@ -109,7 +109,7 @@ func container(name string) pkgdomain.Name {
 	return pkgdomain.Name{Kind: pkgdomain.Container, Owner: "acme", Name: name}
 }
 
-func TestEveryPackageEventTypeIsHandled(t *testing.T) {
+func TestEveryPackageWriteTypeIsHandled(t *testing.T) {
 	t.Parallel()
 	payloads := pkgdomain.Payloads()
 	want := make([]write.Type, 0, len(payloads))

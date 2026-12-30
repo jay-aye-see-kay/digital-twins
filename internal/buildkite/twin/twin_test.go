@@ -25,9 +25,9 @@ import (
 
 func newYear() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
-// everyEvent is a story with an event of every type, of which the twin makes some itself, and
+// everyWrite is a story with an event of every type, of which the twin makes some itself, and
 // two of one type in one second.
-func everyEvent(t *testing.T) *story.World {
+func everyWrite(t *testing.T) *story.World {
 	t.Helper()
 	at := newYear()
 	w := story.New(at).Step(0).User("alice@acme.test", "Alice <&> O'Åke").User("bob@acme.test", "Bob").Step(time.Second)
@@ -195,7 +195,7 @@ func tellServices(w *story.World) {
 // it is bytes, and it goes on alike from there. Every type of write is in it.
 func TestOneWorldEachWay(t *testing.T) { //nolint:gocognit // one world, made three ways
 	t.Parallel()
-	w := everyEvent(t)
+	w := everyWrite(t)
 	img, err := w.Image()
 	if err != nil {
 		t.Fatal(err)
