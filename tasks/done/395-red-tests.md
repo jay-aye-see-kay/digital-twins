@@ -2,7 +2,7 @@
 
 > What is red in GitHub's packages, by the card that makes each green, and what each is waiting for. Made by card 395, and made again after 396. It goes with 408.
 
-`go test` of every package but Buildkite's, npm's and `cmd/catalogue`: 3,200 tests, 356 red, once 396, 401, 405 and the first part of 399 were in. Card 395 left 749. How each was attributed:
+`go test` of every package but Buildkite's, npm's and `cmd/catalogue`: 3,200 tests, 276 red, once 396, 401, 405, 406 and the first part of 399 were in. Card 395 left 749. How each was attributed:
 
 - **What it waits for.** What every twin and story of a red test wrote was told to main's log, and the line has the first thing that main did otherwise: **refuses** an event that was taken here, or **makes** one that nobody made here. There may be more behind the first. No divergence is unexplained.
 - **After 396.** The first section was 396's and 406's. What was left of it is sorted by what stops each test now, seen in its failure: under 406 by the kind of write, and in the other sections as "since 396".
@@ -15,11 +15,10 @@
 | 399: repositories, Apps, tokens  | 43  | 31          |
 | 400: issues and comments         | 39  | 39          |
 | 401: git and releases            | 4   | 4           |
-| 402: checks and deployments      | 29  | 20          |
-| 403: pull requests and reviews   | 64  | 64          |
+| 402: checks and deployments      | 32  | 20          |
+| 403: pull requests and reviews   | 65  | 64          |
 | 404: packages and the harness    | 32  | 29          |
 | 405: rules, merges and the queue | 13  | 9           |
-| 406: Actions' runs               | 84  | 3           |
 | Every area                       | 1   | 1           |
 
 ## 398: people and organisations
@@ -189,6 +188,7 @@
 
 `internal/eventlog/prdomain`
 
+- `actions_environment_test.go`: TestJobDeploys **+** (since 406: makes `deployment_status_created`)
 - `actions_test.go`: TestActionsMakesItsOwn **+** (since 396: check suites); TestActionsRerequest **+** (since 396: check suites)
 - `check_suite_test.go`: TestCheckRerequestRefusesNonCompletedSuite (refuses `check_suite_rerequested`, `check_run_rerequested`); TestCheckRerequestRefusesSupersededAttempt (refuses `check_run_rerequested`); TestCheckRerequested (refuses `check_suite_rerequested`, `check_run_rerequested`); TestCheckRerequestedAfterRunGoesStale (refuses `check_suite_rerequested`); TestCheckRunActionRequested (refuses `check_run_action_requested`); TestCheckSuiteCreated (refuses `check_suite_created`); TestCheckSuitePreferencesSet (refuses `check_suite_preferences_set`)
 - `job_token_test.go`: TestJobTokenBounds **+** (since 396: `status_posted` with a job's token)
@@ -207,6 +207,7 @@
 
 `internal/github/rest`
 
+- `actions_rerun_test.go`: TestActionsRerequested **+** (since 406: refuses `check_run_rerequested`)
 - `check_suite_test.go`: TestCheckRunRESTRerequestRefusesActiveOrSuperseded (refuses `check_run_rerequested`); TestCheckSuiteRESTLifecycle (refuses `check_run_rerequested`); TestCheckSuiteRESTListAndPreferences (refuses `check_suite_rerequested`)
 - `deployment_test.go`: TestCreateDeployment (refuses `deployment_created`); TestDeploymentReads **+** (makes `deployment_status_created`); TestDeploymentStatusesAndDelete **+** (makes `deployment_status_created`)
 - `environment_test.go`: TestEnvironments (makes `deployment_status_created`)
@@ -214,6 +215,7 @@
 `internal/server`
 
 - `check_suites_workflow_test.go`: TestConsumerSeesSuiteOnPush (refuses `check_run_rerequested`)
+- `deployment_job_workflow_test.go`: TestConsumerDeploysByAWorkflow **+** (since 406: makes `deployment_status_created`)
 - `deployment_workflow_test.go`: TestConsumerDeploysBehindAGate **+** (refuses `deployment_created`)
 - `job_token_workflow_test.go`: TestRunsWithAJobsCheckRun **+** (since 396: check suites)
 
@@ -270,6 +272,7 @@
 - `app_review_gate_workflow_test.go`: TestAppReviewGateRefusals (refuses `pr_edited`)
 - `app_review_workflow_test.go`: TestAppPendingReview (refuses `review_started`); TestAppReviewRefusals (refuses `review_submitted`); TestAppVerdictRefusals (refuses `review_dismissed`)
 - `app_thread_workflow_test.go`: TestAppThreadModeration (refuses `review_comment_edited`); TestAppThreadOutdated (refuses `review_submitted`); TestAppThreadRefusals (refuses `review_submitted`); TestAppThreadResolution (refuses `review_thread_unresolved`); TestDeleteUnderHiddenReply (refuses `review_comment_deleted`)
+- `merged_another_way_workflow_test.go`: TestConsumerSeesAPullMergedAnotherWay **+** (since 406: refuses `pr_reopened`)
 - `pr_open_workflow_test.go`: TestConsumerOpensPullRequest (refuses `pr_opened`)
 - `pr_review_answers_test.go`: TestReviewCreateAnswers (refuses `review_submitted`, `review_started`); TestReviewSubmitAnswers (refuses `review_submitted`)
 - `pr_review_comment_workflow_test.go`: TestConsumerPostsReviewComment (refuses `review_submitted`)
@@ -353,78 +356,7 @@ The card is done. What is left waits for other cards' checks:
 
 ## 406: Actions' runs
 
-`cmd/github-twin`
-
-- `example_release_test.go`: TestTagPushReleases **+** (a job's hand-off to a runner)
-- `gh_actions_test.go`: TestConsumerDispatchesWithGh **+** (makes `workflow_run_requested of a dispatch`); TestConsumerRunsActionsWithGh **+** (re-runs)
-- `readme_test.go`: TestREADMERelease **+** (the runner beside the twin: runs, and its `until`)
-
-`internal/eventlog/prdomain`
-
-- `actions_approval_test.go`: TestForkApprovalPolicy **+** (pull requests' runs)
-- `actions_artifact_test.go`: TestArtifactNames **+** (deletes)
-- `actions_concurrency_test.go`: TestConcurrency **+** (deletes)
-- `actions_condition_test.go`: TestRerunConditions **+** (re-runs)
-- `actions_delete_test.go`: TestDeleteRun (deletes); TestWhoChangesWorkflows **+** (deletes)
-- `actions_dispatch_test.go`: TestDispatchedRunsMeetNoRequiredCheck **+** (dispatches); TestDispatchesInGroups **+** (dispatches); TestDispatchesOfGroupsUnknown **+** (refuses `workflow_dispatched`); TestDispatchesOfToldRuns **+** (refuses `workflow_dispatched`); TestDispatchesRefused **+** (dispatches); TestDispatchesStartRuns **+** (dispatches); TestPushAfterADispatch **+** (dispatches); TestRepositoryDispatches **+** (dispatches)
-- `actions_environment_test.go`: TestEnvironmentOfProtectedBranches **+** (environments); TestJobDeploys **+** (environments); TestJobWaitsForItsEnvironment **+** (environments)
-- `actions_held_test.go`: TestHeldRunsByTheClock **+** (runs that come later); TestHeldRunsThatNeverCome **+** (runs that come later); TestRunsAreHeld **+** (runs that come later)
-- `actions_log_test.go`: TestDeleteLogs **+** (deletes)
-- `actions_model_test.go`: TestRunsBesideAModel **+** (re-runs)
-- `actions_other_test.go`: TestIssuesStartRuns **+** (runs of the other events); TestPullRequestTarget **+** (pull requests' runs); TestReviewsStartRuns **+** (pull requests' runs); TestTheRestStartRuns **+** (runs of the other events); TestWorkflowRunChains **+** (runs of the other events)
-- `actions_rerun_test.go`: TestRerunFailedJobs **+** (re-runs); TestRerunLimits **+** (re-runs); TestRerunMatrix **+** (re-runs); TestWhoReruns **+** (re-runs)
-- `actions_runners_model_test.go`: TestRulesBesideAHand **+** (dispatches)
-- `actions_schedules_test.go`: TestSchedulesAreCapped **+** (makes `workflow_schedules_left_out`); TestSchedulesRefused **+** (refuses `workflow_schedule_due`); TestSchedulesStartRuns **+** (makes `workflow_schedule_due`)
-- `actions_starts_test.go`: TestForksPulls **+** (pull requests' runs); TestLimitsOfPushes **+** (runs of the other events); TestPullsFiles **+** (pull requests' runs); TestPullsOfOthers (pull requests' runs; green in 395 as nobody asked the rows); TestPullsStartRuns **+** (pull requests' runs); TestQueueStartsRuns **+** (a merge group's runs); TestWhatRunsKnow **+** (pull requests' runs)
-
-`internal/github/agreement`
-
-- `writes_actions_test.go`: TestDispatchesReadBackAcrossAPIs **+** (dispatches)
-- `writes_environment_test.go`: TestDeploymentReviewsReadBack **+** (environments)
-
-`internal/github/graphql`
-
-- `actions_test.go`: TestActionsRerequestSuite **+** (re-runs)
-
-`internal/github/hidden`
-
-- `graphql_test.go`: TestGraphQL **+** (`/_twin/actions`)
-- `hooks_test.go`: TestWebhooks **+** (`/_twin/actions`)
-- `links_test.go`: TestLinksByPermission **+** (`/_twin/actions`); TestTypesIssuesByPermission **+** (`/_twin/actions`)
-- `rest_test.go`: TestREST **+** (`/_twin/actions`)
-
-`internal/github/rest`
-
-- `actions_artifacts_test.go`: TestActionsDeleteArtifact **+** (deletes)
-- `actions_logs_test.go`: TestActionsDeleteLogs **+** (deletes)
-- `actions_rerun_test.go`: TestActionsRerequested **+** (re-runs); TestActionsRerun **+** (re-runs); TestActionsRerunTooOften **+** (re-runs)
-- `actions_write_test.go`: TestActionsDelete **+** (deletes)
-- `dispatch_test.go`: TestRepositoryDispatch **+** (dispatches); TestWorkflowDispatch **+** (dispatches); TestWorkflowDispatchRefused (dispatches)
-
-`internal/projection/prproj`
-
-- `actions_rerun_test.go`: TestNewestRunInQueue **+** (re-runs); TestRerunInQueue **+** (re-runs)
-
-`internal/scale`
-
-- `scale_test.go`: TestScale **+** (pull requests' runs)
-
-`internal/server`
-
-- `actions_concurrency_workflow_test.go`: TestConsumerPushesAgain **+** (pull requests' runs)
-- `actions_runners_workflow_test.go`: TestConsumerIsServedByRules **+** (pull requests' runs)
-- `actions_starts_workflow_test.go`: TestPushedPermissionsReachTheToken **+** (`/_twin/actions`); TestRunnerRunsAPushedWorkflow **+** (pull requests' runs); TestRunsThatArentStarted **+** (`/_twin/actions`: why a run was not started)
-- `deployment_job_workflow_test.go`: TestConsumerApprovesADeployment **+** (environments); TestConsumerDeploysByAWorkflow **+** (environments)
-- `dispatch_workflow_test.go`: TestBotStartsCI **+** (dispatches); TestDispatchedChecksAreNotRequired **+** (dispatches)
-- `job_handoff_workflow_test.go`: TestJobIsHandedToARunner **+** (a job's hand-off to a runner)
-- `job_runner_actions_workflow_test.go`: TestRunnerUsesActions **+** (a job's hand-off to a runner)
-- `job_runner_artifacts_workflow_test.go`: TestRunnerPassesArtifacts **+** (a job's hand-off to a runner)
-- `job_runner_cancel_workflow_test.go`: TestRunnerStopsACancelledJob **+** (a job's hand-off to a runner)
-- `job_runner_release_workflow_test.go`: TestReleasesAndWorkflows **+** (a job's hand-off to a runner)
-- `job_runner_workflow_test.go`: TestRunnerRunsTheSteps **+** (a job's hand-off to a runner)
-- `merged_another_way_workflow_test.go`: TestConsumerSeesAPullMergedAnotherWay **+** (pull requests' runs)
-- `other_events_workflow_test.go`: TestConsumerRunsWorkflowsOnAnything **+** (runs of the other events)
-- `runs_held_workflow_test.go`: TestConsumerWaitsForChecksToAppear **+** (makes `workflow_runs_due`)
+None. What was left of it waits for 402 and 403, and is listed there (since 406).
 
 ## Every area
 
