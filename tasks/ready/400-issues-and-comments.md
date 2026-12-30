@@ -52,7 +52,7 @@ In ms over REST, main and then now, three runs each: an issue 3.2 to 3.5 and 3.2
 
 ### Least sure of
 
-- **A repository's name in a refusal** is as GitHub has it, and was as the first write to it spelled it. Only `/_twin/events` shows it.
+- **A repository's name in a refusal** is as GitHub has it, and was as the first write to it spelled it. Whether an API shows it wasn't checked, and the comparison only used the usual spelling.
 
 ### For the later cards
 
