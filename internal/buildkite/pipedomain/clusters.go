@@ -5,8 +5,11 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Event types of clusters and queues.
@@ -42,20 +45,21 @@ func (ClusterCreated) EventType() eventlog.Type { return TypeClusterCreated }
 
 func (p ClusterCreated) organization() string { return p.Organization }
 
-func (p ClusterCreated) check(d *Domain) error {
+func (p ClusterCreated) check(db projection.DB) error {
 	if strings.TrimSpace(p.Name) == "" {
 		return fmt.Errorf("%w: a cluster has a name", eventlog.ErrInvalid)
 	}
-	if d.clusters[clusterName{p.Organization, p.Name}] != nil {
+	if _, err := Cluster(db, p.Organization, p.Name); err == nil {
 		return fmt.Errorf("%w: %s's cluster %q", eventlog.ErrExists, p.Organization, p.Name)
 	}
 	return refusal.Because(checkColor(p.Color)...)
 }
 
-func (p ClusterCreated) apply(d *Domain) {
-	made := &cluster{id: len(d.numbered) + 1, paused: map[string]bool{}, different: map[string]bool{}}
-	d.numbered = append(d.numbered, made)
-	d.clusters[clusterName{p.Organization, p.Name}] = made
+func (p ClusterCreated) apply(tx projection.Tx, ev eventlog.Event) {
+	tx.Exec(`INSERT INTO clusters (id, uuid, organization_id, name, name_key, description, emoji, color, created_at, created_by)
+		VALUES (?, ?, `+organizationID+`, ?, ?, ?, ?, ?, ?, `+userID+`)`,
+		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), p.Organization, p.Name, strings.ToLower(p.Name), p.Description, p.Emoji, p.Color,
+		projection.FormatTime(ev.At), orgdomain.Fold(ev.Actor))
 }
 
 var colorPattern = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
@@ -81,15 +85,14 @@ func (ClusterUpdated) EventType() eventlog.Type { return TypeClusterUpdated }
 
 func (p ClusterUpdated) organization() string { return p.Organization }
 
-func (p ClusterUpdated) check(d *Domain) error {
-	_, err := d.queue(p.Organization, p.Cluster, p.DefaultQueue)
+func (p ClusterUpdated) check(db projection.DB) error {
+	_, _, err := queue(db, p.Organization, p.Cluster, p.DefaultQueue)
 	return err
 }
 
-func (p ClusterUpdated) apply(d *Domain) {
-	if c, err := d.cluster(p.Organization, p.Cluster); err == nil {
-		c.defaultQueue = p.DefaultQueue
-	}
+func (p ClusterUpdated) apply(tx projection.Tx, _ eventlog.Event) {
+	tx.Exec(`UPDATE clusters SET default_queue_id = (SELECT q.id FROM queues q WHERE q.cluster_id = clusters.id AND q.key = ?) WHERE id = `+clusterID,
+		p.DefaultQueue, p.Organization, p.Cluster)
 }
 
 // Affinity is which agent gets a job that is retried.
@@ -116,19 +119,22 @@ func (QueueCreated) EventType() eventlog.Type { return TypeQueueCreated }
 
 func (p QueueCreated) organization() string { return p.Organization }
 
-func (p QueueCreated) check(d *Domain) error {
-	c, err := d.cluster(p.Organization, p.Cluster)
+func (p QueueCreated) check(db projection.DB) error {
+	cluster, err := Cluster(db, p.Organization, p.Cluster)
 	if err != nil {
 		return err
 	}
-	_, taken := c.paused[p.Key]
-	return refusal.Because(p.refusals(taken)...)
+	return refusal.Because(p.refusals(db.Has(`SELECT 1 FROM queues WHERE cluster_id = ? AND key = ?`, cluster, p.Key))...)
 }
 
-func (p QueueCreated) apply(d *Domain) {
-	if c, err := d.cluster(p.Organization, p.Cluster); err == nil {
-		c.paused[p.Key], c.different[p.Key] = false, p.Affinity() == PreferDifferent
+func (p QueueCreated) apply(tx projection.Tx, ev eventlog.Event) {
+	affinity := p.RetryAgentAffinity
+	if affinity == "" {
+		affinity = PreferWarmest
 	}
+	tx.Exec(`INSERT INTO queues (id, uuid, cluster_id, key, description, retry_agent_affinity, created_at, created_by)
+		VALUES (?, ?, `+clusterID+`, ?, ?, ?, ?, `+userID+`)`,
+		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), p.Organization, p.Cluster, p.Key, p.Description, string(affinity), projection.FormatTime(ev.At), orgdomain.Fold(ev.Actor))
 }
 
 const (
@@ -162,14 +168,6 @@ func (p QueueCreated) refusals(taken bool) []refusal.Reason {
 	return all
 }
 
-// Affinity is the queue's, the default if none was given.
-func (p QueueCreated) Affinity() Affinity {
-	if p.RetryAgentAffinity == "" {
-		return PreferWarmest
-	}
-	return p.RetryAgentAffinity
-}
-
 // QueueDispatchPaused is a queue being stopped from giving jobs to agents. Those that
 // have one go on with it.
 type QueueDispatchPaused struct {
@@ -184,15 +182,18 @@ func (QueueDispatchPaused) EventType() eventlog.Type { return TypeQueueDispatchP
 
 func (p QueueDispatchPaused) organization() string { return p.Organization }
 
-func (p QueueDispatchPaused) check(d *Domain) error {
-	paused, err := d.queue(p.Organization, p.Cluster, p.Queue)
+func (p QueueDispatchPaused) check(db projection.DB) error {
+	_, paused, err := queue(db, p.Organization, p.Cluster, p.Queue)
 	if err == nil && paused {
 		return refusal.Because(refusal.Reason{Kind: QueuePaused, Words: fmt.Sprintf("queue %q is already paused", p.Queue)})
 	}
 	return err
 }
 
-func (p QueueDispatchPaused) apply(d *Domain) { d.pause(p.Organization, p.Cluster, p.Queue, true) }
+func (p QueueDispatchPaused) apply(tx projection.Tx, ev eventlog.Event) {
+	tx.Exec(`UPDATE queues SET paused_at = ?, paused_by = `+userID+`, paused_note = ? WHERE cluster_id = `+clusterID+` AND key = ?`,
+		projection.FormatTime(ev.At), orgdomain.Fold(ev.Actor), p.Note, p.Organization, p.Cluster, p.Queue)
+}
 
 // QueueDispatchResumed is a paused queue giving out jobs again.
 type QueueDispatchResumed struct {
@@ -206,18 +207,15 @@ func (QueueDispatchResumed) EventType() eventlog.Type { return TypeQueueDispatch
 
 func (p QueueDispatchResumed) organization() string { return p.Organization }
 
-func (p QueueDispatchResumed) check(d *Domain) error {
-	paused, err := d.queue(p.Organization, p.Cluster, p.Queue)
+func (p QueueDispatchResumed) check(db projection.DB) error {
+	_, paused, err := queue(db, p.Organization, p.Cluster, p.Queue)
 	if err == nil && !paused {
 		return refusal.Because(refusal.Reason{Kind: QueueNotPaused, Words: fmt.Sprintf("queue %q is not paused", p.Queue)})
 	}
 	return err
 }
 
-func (p QueueDispatchResumed) apply(d *Domain) { d.pause(p.Organization, p.Cluster, p.Queue, false) }
-
-func (d *Domain) pause(organization, name, key string, paused bool) {
-	if c, err := d.cluster(organization, name); err == nil {
-		c.paused[key] = paused
-	}
+func (p QueueDispatchResumed) apply(tx projection.Tx, _ eventlog.Event) {
+	tx.Exec(`UPDATE queues SET paused_at = NULL, paused_by = NULL, paused_note = NULL WHERE cluster_id = `+clusterID+` AND key = ?`,
+		p.Organization, p.Cluster, p.Queue)
 }

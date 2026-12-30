@@ -1,10 +1,10 @@
 package pipedomain
 
 import (
-	"fmt"
+	"database/sql"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Buildable is what of a pipeline, as it is, decides whether it can be built and what
@@ -59,8 +59,7 @@ func (t Timeouts) Of(own int) int {
 // Dispatch is where the jobs of a pipeline go.
 type Dispatch struct {
 	// Clustered is that the pipeline is in a cluster, which has Queues, by their keys,
-	// each with whether its dispatch is paused, and maybe a DefaultQueue. From a Domain,
-	// Queues is the cluster's own, to be read alone, and says how they are later too.
+	// each with whether its dispatch is paused, and maybe a DefaultQueue.
 	Clustered    bool
 	Queues       map[string]bool
 	DefaultQueue string
@@ -78,38 +77,6 @@ type Intermediate struct {
 
 // For says whether the setting is on for a branch.
 func (i Intermediate) For(branch string) bool { return i.On && MatchBranch(i.Branches, branch) }
-
-// set does what an event's options say.
-func (b *pipeline) set(o Options, settings Settings) {
-	if o.BranchConfiguration.Given {
-		b.Branches = o.BranchConfiguration.Value
-	}
-	for _, i := range []struct {
-		to       *Intermediate
-		on       *bool
-		branches Nullable[string]
-	}{
-		{&b.SkipQueued, o.SkipQueuedBranchBuilds, o.SkipQueuedBranchBuildsFilter},
-		{&b.CancelRunning, o.CancelRunningBranchBuilds, o.CancelRunningBranchBuildsFilter},
-	} {
-		if i.on != nil {
-			i.to.On = *i.on
-		}
-		if i.branches.Given {
-			i.to.Branches = i.branches.Value
-		}
-	}
-	if o.AllowRebuilds != nil {
-		b.NoRebuilds = !*o.AllowRebuilds
-	}
-	if o.DefaultCommandStepTimeout != nil {
-		b.Timeouts.Default = *o.DefaultCommandStepTimeout
-	}
-	if o.MaximumCommandStepTimeout != nil {
-		b.Timeouts.Maximum = *o.MaximumCommandStepTimeout
-	}
-	b.BuildBranches, b.Filtered = settings.Builds()
-}
 
 // Builds is what the settings say of builds: whether those of branches are made at
 // all, and whether a condition is asked first.
@@ -162,78 +129,35 @@ func matchPattern(pattern, branch string) bool {
 	return true
 }
 
-// Buildable is a pipeline as it is, and a number of its own, which it keeps when its
-// slug changes and which no later one has.
-func (d *Domain) Buildable(organization, slug string) (id int, b Buildable, err error) {
-	p, err := d.pipeline(organization, slug)
-	if err != nil {
-		return 0, Buildable{}, err
-	}
-	b = p.Buildable
-	b.Dispatch = p.cluster.dispatch()
-	return p.id, b, nil
+// BuildableOf is a pipeline as it is, by its ID.
+func BuildableOf(db projection.DB, id int64) (b Buildable) {
+	var (
+		settings Settings
+		cluster  *int64
+	)
+	db.Get(`SELECT configuration, archived_at IS NOT NULL, branch_configuration, skip_queued_branch_builds, skip_queued_branch_builds_filter,
+			cancel_running_branch_builds, cancel_running_branch_builds_filter, provider_settings, cluster_id,
+			NOT allow_rebuilds, coalesce(default_command_step_timeout, 0), coalesce(maximum_command_step_timeout, 0) FROM pipelines WHERE id = ?`, []any{id},
+		&b.Configuration, &b.Archived, &b.Branches, &b.SkipQueued.On, &b.SkipQueued.Branches, &b.CancelRunning.On, &b.CancelRunning.Branches,
+		projection.ScanJSON(&settings), &cluster, &b.NoRebuilds, &b.Timeouts.Default, &b.Timeouts.Maximum)
+	b.BuildBranches, b.Filtered = settings.Builds()
+	b.Dispatch = DispatchIn(db, cluster)
+	return b
 }
 
-func (c *cluster) dispatch() Dispatch {
-	if c == nil {
+// DispatchIn is where jobs go in a cluster, by its ID, or in none, by nil.
+func DispatchIn(db projection.DB, cluster *int64) Dispatch {
+	if cluster == nil {
 		return Dispatch{}
 	}
-	return Dispatch{Clustered: true, Queues: c.paused, DefaultQueue: c.defaultQueue}
-}
-
-// ClusterOf is the number of the cluster that a pipeline is in, which no other
-// organisation's cluster of the name has, or 0 for none.
-func (d *Domain) ClusterOf(organization, slug string) int {
-	p, err := d.pipeline(organization, slug)
-	if err != nil || p.cluster == nil {
-		return 0
-	}
-	return p.cluster.id
-}
-
-// Dispatch is where jobs go in a cluster, by its number, or in none, by 0.
-func (d *Domain) Dispatch(cluster int) Dispatch {
-	if cluster == 0 {
-		return Dispatch{}
-	}
-	return d.numbered[cluster-1].dispatch()
-}
-
-// PrefersDifferent says whether a queue of a cluster, by its number, has a retry go to
-// another agent than the one that had the job.
-func (d *Domain) PrefersDifferent(cluster int, queue string) bool {
-	return cluster > 0 && d.numbered[cluster-1].different[queue]
-}
-
-// Has says whether there is still the pipeline of a number that Buildable gave.
-func (d *Domain) Has(id int) bool { _, there := d.there[id]; return there }
-
-// Named is what an event names the pipeline of a number by now, if there still is one.
-func (d *Domain) Named(id int) (organization, slug string, there bool) {
-	at, there := d.there[id]
-	return at.organization, at.slug, there
-}
-
-// Queue is the queue that an agent of a cluster is in, and the cluster's number: that of
-// its queue tag, or the cluster's default one. An agent that has neither "will fail to connect"
-// (docs/buildkite.md, B43).
-func (d *Domain) Queue(organization, cluster, key string) (number int, queue string, err error) {
-	c, err := d.cluster(organization, cluster)
-	if err != nil {
-		return 0, "", err
-	}
-	if key == "" {
-		key = c.defaultQueue
-	}
-	if key == "" {
-		return 0, "", fmt.Errorf("%w: the agent has no queue tag, and cluster %q no default queue", eventlog.ErrInvalid, cluster)
-	}
-	_, err = d.queue(organization, cluster, key)
-	return c.id, key, err
-}
-
-// RequireCluster refuses a cluster, by its name, that the organisation hasn't.
-func (d *Domain) RequireCluster(organization, name string) error {
-	_, err := d.cluster(organization, name)
-	return err
+	out := Dispatch{Clustered: true, Queues: map[string]bool{}}
+	projection.All(db, func(row *sql.Rows) (key string, err error) {
+		var paused, first bool
+		err = row.Scan(&key, &paused, &first)
+		if out.Queues[key] = paused; first {
+			out.DefaultQueue = key
+		}
+		return key, err //nolint:wrapcheck // All says what it is of
+	}, `SELECT q.key, q.paused_at IS NOT NULL, coalesce(q.id = c.default_queue_id, 0) FROM queues q JOIN clusters c ON c.id = q.cluster_id WHERE c.id = ?`, *cluster)
+	return out
 }

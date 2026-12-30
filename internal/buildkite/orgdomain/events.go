@@ -1,13 +1,16 @@
 package orgdomain
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Event types.
@@ -41,7 +44,7 @@ type UserCreated struct {
 // EventType implements eventlog.Payload.
 func (UserCreated) EventType() eventlog.Type { return TypeUserCreated }
 
-func (p UserCreated) check(d *Domain, ev eventlog.Event) error {
+func (p UserCreated) check(db projection.DB, ev eventlog.Event) error {
 	if !emailPattern.MatchString(p.Email) {
 		return fmt.Errorf("%w: %q is no email address", eventlog.ErrInvalid, p.Email)
 	}
@@ -54,13 +57,16 @@ func (p UserCreated) check(d *Domain, ev eventlog.Event) error {
 	if err := requireSelf(ev, p.Email, "sign up"); err != nil {
 		return err
 	}
-	if d.users[Fold(p.Email)] {
+	if isUser(db, p.Email) {
 		return fmt.Errorf("%w: user %q", eventlog.ErrExists, p.Email)
 	}
 	return nil
 }
 
-func (p UserCreated) apply(d *Domain, _ eventlog.Event) { d.users[Fold(p.Email)] = true }
+func (p UserCreated) apply(tx projection.Tx, ev eventlog.Event) {
+	tx.Exec(`INSERT INTO users (id, uuid, email, email_key, name, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), p.Email, Fold(p.Email), p.Name, projection.FormatTime(ev.At))
+}
 
 // OrganizationCreated is an organisation being made. A user who makes one is its
 // first administrator (believed); one the harness makes has no members yet.
@@ -72,27 +78,33 @@ type OrganizationCreated struct {
 // EventType implements eventlog.Payload.
 func (OrganizationCreated) EventType() eventlog.Type { return TypeOrganizationCreated }
 
-func (p OrganizationCreated) check(d *Domain, ev eventlog.Event) error {
+func (p OrganizationCreated) check(db projection.DB, ev eventlog.Event) error {
 	if !slugPattern.MatchString(p.Slug) {
 		return fmt.Errorf("%w: the slug %q isn't lowercase letters, digits and hyphens", eventlog.ErrInvalid, p.Slug)
 	}
 	if strings.TrimSpace(p.Name) == "" {
 		return fmt.Errorf("%w: an organization has a name", eventlog.ErrInvalid)
 	}
-	if err := d.requireActor(ev); err != nil {
+	if err := requireActor(db, ev); err != nil {
 		return err
 	}
-	if _, taken := d.orgs[p.Slug]; taken {
+	if RequireOrganization(db, p.Slug) == nil {
 		return fmt.Errorf("%w: organization %q", eventlog.ErrExists, p.Slug)
 	}
 	return nil
 }
 
-func (p OrganizationCreated) apply(d *Domain, ev eventlog.Event) {
-	d.orgs[p.Slug] = map[string]bool{}
+func (p OrganizationCreated) apply(tx projection.Tx, ev eventlog.Event) {
+	tx.Exec(`INSERT INTO organizations (id, uuid, slug, name, created_at) VALUES (?, ?, ?, ?, ?)`,
+		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), p.Slug, p.Name, projection.FormatTime(ev.At))
 	if ev.Actor != eventlog.HarnessActor {
-		d.orgs[p.Slug][Fold(ev.Actor)] = true
+		addMember(tx, p.Slug, ev.Actor, Admin)
 	}
+}
+
+func addMember(tx projection.Tx, slug, email string, role Role) {
+	tx.Exec(`INSERT INTO members (organization_id, user_id, role) SELECT o.id, u.id, ? FROM organizations o, users u WHERE o.slug = ? AND u.email_key = ?`,
+		string(role), slug, Fold(email))
 }
 
 // Role is what a member is in an organisation.
@@ -116,7 +128,7 @@ type MemberAdded struct {
 // EventType implements eventlog.Payload.
 func (MemberAdded) EventType() eventlog.Type { return TypeMemberAdded }
 
-func (p MemberAdded) check(d *Domain, ev eventlog.Event) error {
+func (p MemberAdded) check(db projection.DB, ev eventlog.Event) error {
 	switch p.Role {
 	case Admin:
 	case Member:
@@ -124,26 +136,27 @@ func (p MemberAdded) check(d *Domain, ev eventlog.Event) error {
 	default:
 		return fmt.Errorf("%w: the role %q is neither admin nor member", eventlog.ErrInvalid, p.Role)
 	}
-	members, ok := d.orgs[p.Organization]
-	if !ok {
-		return fmt.Errorf("%w: organization %q", eventlog.ErrReference, p.Organization)
-	}
-	if err := d.requireActor(ev); err != nil {
+	if err := RequireOrganization(db, p.Organization); err != nil {
 		return err
 	}
-	if ev.Actor != eventlog.HarnessActor && !members[Fold(ev.Actor)] {
+	if err := requireActor(db, ev); err != nil {
+		return err
+	}
+	if ev.Actor != eventlog.HarnessActor && !isMember(db, p.Organization, ev.Actor) {
 		return fmt.Errorf("%w: %q doesn't administer %s", eventlog.ErrNotAllowed, ev.Actor, p.Organization)
 	}
-	if err := d.requireUser(p.User); err != nil {
+	if err := requireUser(db, p.User); err != nil {
 		return err
 	}
-	if members[Fold(p.User)] {
+	if isMember(db, p.Organization, p.User) {
 		return fmt.Errorf("%w: %q is a member of %s", eventlog.ErrExists, p.User, p.Organization)
 	}
 	return nil
 }
 
-func (p MemberAdded) apply(d *Domain, _ eventlog.Event) { d.orgs[p.Organization][Fold(p.User)] = true }
+func (p MemberAdded) apply(tx projection.Tx, _ eventlog.Event) {
+	addMember(tx, p.Organization, p.User, p.Role)
+}
 
 // APITokenIssued is an API access token being made: by the user it acts as, or by
 // the harness for one. A token is a fixture, kept as it is, and never a real
@@ -163,7 +176,7 @@ type APITokenIssued struct {
 // EventType implements eventlog.Payload.
 func (APITokenIssued) EventType() eventlog.Type { return TypeAPITokenIssued }
 
-func (p APITokenIssued) check(d *Domain, ev eventlog.Event) error {
+func (p APITokenIssued) check(db projection.DB, ev eventlog.Event) error {
 	if !tokenPattern.MatchString(p.Token) {
 		return fmt.Errorf("%w: a token is 1 to 255 letters, digits, '_', '.' or '-'", eventlog.ErrInvalid)
 	}
@@ -184,23 +197,30 @@ func (p APITokenIssued) check(d *Domain, ev eventlog.Event) error {
 			return fmt.Errorf("%w: a token expiring at %s is dead when issued", eventlog.ErrInvalid, p.ExpiresAt.Format(time.RFC3339))
 		}
 	}
-	if err := d.requireUser(p.User); err != nil {
+	if err := requireUser(db, p.User); err != nil {
 		return err
 	}
 	if err := requireSelf(ev, p.User, "make a token"); err != nil {
 		return err
 	}
-	if err := d.requireMember(p.Organization, p.User); err != nil {
+	if err := RequireMember(db, p.Organization, p.User); err != nil {
 		return err
 	}
-	if d.tokens[p.Token] != nil {
+	if db.Has(`SELECT 1 FROM api_tokens WHERE token = ?`, p.Token) {
 		return fmt.Errorf("%w: token %q", eventlog.ErrExists, p.Token)
 	}
 	return nil
 }
 
-func (p APITokenIssued) apply(d *Domain, _ eventlog.Event) {
-	d.tokens[p.Token] = &token{user: Fold(p.User)}
+func (p APITokenIssued) apply(tx projection.Tx, ev eventlog.Event) {
+	scopes, _ := json.Marshal(p.Scopes) //nolint:errchkjson // texts always do
+	var expires any
+	if p.ExpiresAt != nil {
+		expires = projection.FormatTime(*p.ExpiresAt)
+	}
+	tx.Exec(`INSERT INTO api_tokens (id, uuid, token, user_id, organization_id, description, scopes, created_at, expires_at)
+		SELECT ?, ?, ?, u.id, o.id, ?, ?, ?, ? FROM organizations o, users u WHERE o.slug = ? AND u.email_key = ?`,
+		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), p.Token, p.Description, string(scopes), projection.FormatTime(ev.At), expires, p.Organization, Fold(p.User))
 }
 
 func checkScopes(scopes []string) error {
@@ -227,18 +247,23 @@ type APITokenRevoked struct {
 // EventType implements eventlog.Payload.
 func (APITokenRevoked) EventType() eventlog.Type { return TypeAPITokenRevoked }
 
-func (p APITokenRevoked) check(d *Domain, ev eventlog.Event) error {
-	t := d.tokens[p.Token]
-	if t == nil {
+func (p APITokenRevoked) check(db projection.DB, ev eventlog.Event) error {
+	var (
+		user    string
+		revoked bool
+	)
+	if !db.Get(`SELECT u.email_key, t.revoked FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token = ?`, []any{p.Token}, &user, &revoked) {
 		return fmt.Errorf("%w: token %q", eventlog.ErrReference, p.Token)
 	}
-	if t.revoked {
+	if revoked {
 		return fmt.Errorf("%w: token %q is already revoked", eventlog.ErrInvalid, p.Token)
 	}
-	return requireSelf(ev, t.user, "revoke a token")
+	return requireSelf(ev, user, "revoke a token")
 }
 
-func (p APITokenRevoked) apply(d *Domain, _ eventlog.Event) { d.tokens[p.Token].revoked = true }
+func (p APITokenRevoked) apply(tx projection.Tx, _ eventlog.Event) {
+	tx.Exec(`UPDATE api_tokens SET revoked = 1 WHERE token = ?`, p.Token)
+}
 
 // RateLimitsSet is Buildkite giving an organisation other limits than the default,
 // as it does by plan and on request. Only the harness causes it, and it doesn't
@@ -257,12 +282,12 @@ func (RateLimitsSet) EventType() eventlog.Type { return TypeRateLimitsSet }
 // Unstepped implements eventlog.Unstepped.
 func (RateLimitsSet) Unstepped() {}
 
-func (p RateLimitsSet) check(d *Domain, ev eventlog.Event) error {
+func (p RateLimitsSet) check(db projection.DB, ev eventlog.Event) error {
 	if ev.Actor != eventlog.HarnessActor {
 		return fmt.Errorf("%w: only the harness sets rate limits", eventlog.ErrNotAllowed)
 	}
-	if _, ok := d.orgs[p.Organization]; !ok {
-		return fmt.Errorf("%w: organization %q", eventlog.ErrReference, p.Organization)
+	if err := RequireOrganization(db, p.Organization); err != nil {
+		return err
 	}
 	if p.REST == nil && p.RESTUser == nil {
 		return fmt.Errorf("%w: no limit is given", eventlog.ErrInvalid)
@@ -275,4 +300,7 @@ func (p RateLimitsSet) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
-func (RateLimitsSet) apply(*Domain, eventlog.Event) {}
+func (p RateLimitsSet) apply(tx projection.Tx, _ eventlog.Event) {
+	tx.Exec(`UPDATE organizations SET rest_limit = coalesce(?, rest_limit), rest_user_limit = coalesce(?, rest_user_limit) WHERE slug = ?`,
+		p.REST, p.RESTUser, p.Organization)
+}

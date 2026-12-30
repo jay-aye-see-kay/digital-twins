@@ -179,10 +179,10 @@ func TestConsumerRetriesAFailure(t *testing.T) { //nolint:funlen // one story
 	retried("canceled, expired,timed_out", 0, "failed failed failed passed waiting_failed waiting_failed")
 	retried("soft_failed", 1, "failing failed scheduled passed waiting_failed waiting_failed") // which a still fails
 	h.does(6, "accepted", "started", "exit 1")
-	last := h.twin.Status().Seq
+	last := h.seq()
 	b = retried("", 2, "running scheduled scheduled passed waiting waiting") // both, and "its value is empty"
 	// One event, so nobody hears of a build that has one job retried and not the other.
-	if made := h.twin.EventsAfter(last); len(made) != 1 || made[0].Type() != builddomain.TypeJobsRetried {
+	if made := h.writes.After(last); len(made) != 1 || made[0].Type() != builddomain.TypeJobsRetried {
 		t.Errorf("it took %d events", len(made))
 	}
 	if _, there := h.build(at)["retried_jobs_count"]; there {

@@ -16,8 +16,8 @@
 //	acme.Build("api", "main", "HEAD", "Try it").By("ci-1").Accept(0).Start(0).
 //		Log(0, "--- Tests\n").Upload(0, "steps: [{command: deploy}]").Finish(0, 0)
 //
-// It has no rules of its own. Every step appends an event to a real log with the
-// twin's domains, so what the twin would refuse, the story does. The first failure
+// It has no rules of its own. Every step is a write to the engine with the twin's
+// modules, so what the twin would refuse, the story does. The first failure
 // is kept, and every later step does nothing: Err and what reads the story out
 // report it.
 //
@@ -39,9 +39,10 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/storyline"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// ErrStory means the story can't be told. It wraps the log's own error.
+// ErrStory means the story can't be told. It wraps the module's own error.
 var ErrStory = storyline.ErrStory
 
 // World is a story being told. Create one with New.
@@ -56,10 +57,10 @@ func New(start time.Time) *World { return WithBlobs(start, blob.InlineOnly{}) }
 // WithBlobs is New for a story that names logs and artifacts too large for their events,
 // which are in blobs already.
 func WithBlobs(start time.Time, blobs blob.Source) *World {
-	return &World{line: storyline.New(start, twin.Domains(blobs)), builds: map[[2]string]int{}}
+	return &World{line: storyline.New(start, twin.Modules(blobs)...), builds: map[[2]string]int{}}
 }
 
-// Do appends an event as an actor.
+// Do has an actor do something.
 func (w *World) Do(actor string, p eventlog.Payload) *World {
 	w.line.Append(actor, p)
 	if made, ok := p.(builddomain.BuildCreated); ok && w.line.Err() == nil {
@@ -86,18 +87,17 @@ func (w *World) Step(d time.Duration) *World {
 	return w
 }
 
-// Stand has a twin of the world begin here: what is told from now on is still to come
-// (storyline.Line.Stand).
-func (w *World) Stand() *World {
-	w.line.Stand()
-	return w
-}
-
 // Err is the first failure, or nil.
 func (w *World) Err() error { return w.line.Err() } //nolint:wrapcheck // the story's own failure
 
 // JSONL is the story as a seed.
 func (w *World) JSONL() ([]byte, error) { return w.line.JSONL() } //nolint:wrapcheck // the story's own failure
+
+// Image is the world that the story comes to, for a twin to go on from.
+func (w *World) Image() (*projection.Image, error) { return w.line.Image() } //nolint:wrapcheck // the story's own failure
+
+// Events are what was told so far, without what the twin made of it by itself.
+func (w *World) Events() []eventlog.Event { return w.line.Events() }
 
 // User has a person sign up.
 func (w *World) User(email, name string) *World {

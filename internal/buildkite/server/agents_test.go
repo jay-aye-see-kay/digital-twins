@@ -141,7 +141,7 @@ func TestAgents(t *testing.T) { //nolint:funlen // one story
 
 func (h pipedFixture) advance(d time.Duration) {
 	h.t.Helper()
-	if _, _, err := h.twin.AdvanceClock(d); err != nil {
+	if _, err := h.twin.AdvanceClock(d); err != nil {
 		h.t.Fatal(err)
 	}
 }

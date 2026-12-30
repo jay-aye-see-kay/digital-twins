@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
@@ -39,17 +40,10 @@ func New(t *twin.Twin, apiURL string) (http.Handler, error) {
 	held := origin.Origin{Twin: t, Fail: func(w http.ResponseWriter, message string) {
 		control.WriteJSON(w, http.StatusInternalServerError, map[string]string{"message": message})
 	}}
-	answers := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Answer(func() { api.ServeHTTP(w, r) })
-	})
-	rules, err := t.RunnerRules()
-	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
-	}
 	own := webhooks(t.Outbox())
 	own["/_twin/limits"] = map[string]http.HandlerFunc{http.MethodGet: control.Reads(limits(t)), http.MethodPost: control.Causes(t.Shell, wantLimits, setLimits)}
-	own[control.RunnersPath] = rules
-	return control.ReadBody(dated.Handler(t, control.Beside(held.Holding(answers), control.New(t.Shell, own)))), nil
+	own[control.RunnersPath] = t.RunnerRules()
+	return control.ReadBody(dated.Handler(t, control.Beside(held.Holding(api), control.New(t.Shell, own)))), nil
 }
 
 // organizationLimits is an organisation's limits, for GET /_twin/limits.
@@ -75,9 +69,9 @@ func limits(t *twin.Twin) func(ctx context.Context) (any, error) {
 
 const wantLimits = `an organization's limits, such as {"organization": "acme", "rest": 10000, "rest_user": 10000}`
 
-func setLimits(body *json.Decoder) (*string, eventlog.Payload, error) {
+func setLimits(body *json.Decoder) (*time.Time, eventlog.Payload, error) {
 	var req struct {
-		At *string `json:"at"`
+		At *time.Time `json:"at"`
 		orgdomain.RateLimitsSet
 	}
 	if err := body.Decode(&req); err != nil {

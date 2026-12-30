@@ -1,6 +1,7 @@
 package builddomain_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -12,7 +13,11 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
+	buildkite "github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
 // jobRef is a job of P's first build.
@@ -20,7 +25,7 @@ func jobRef(job int) builddomain.JobRef {
 	return builddomain.JobRef{Organization: "acme", Pipeline: "p", Build: 1, Job: &job}
 }
 
-// line is an event of a saved story.
+// line is a write of a story's.
 type line struct {
 	At      time.Time `json:"at"`
 	Actor   string    `json:"actor"`
@@ -31,20 +36,35 @@ type line struct {
 	} `json:"payload"`
 }
 
-// lines are a story's events after the first of a type.
+// lines are a story's writes after the first of a type, with those that the twin makes of it
+// by itself.
 func lines(t *testing.T, w *story.World, after eventlog.Type) []line {
 	t.Helper()
-	saved, err := w.JSONL()
+	seed, err := w.JSONL()
 	if err != nil {
 		t.Fatal(err)
 	}
+	clk, err := clock.NewManual(w.Events()[0].At)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var writes controltest.Writes
+	tw, err := buildkite.New(buildkite.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Around: writes.Around})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = tw.Close()
 	var (
 		out   []line
 		begun bool
 	)
-	for text := range strings.Lines(string(saved)) {
+	for _, ev := range writes.After(0) {
+		text, err := json.Marshal(ev)
+		if err != nil {
+			t.Fatal(err)
+		}
 		var l line
-		if err := json.Unmarshal([]byte(text), &l); err != nil {
+		if err := json.Unmarshal(text, &l); err != nil {
 			t.Fatal(err)
 		}
 		if begun {

@@ -3,168 +3,251 @@
 // artifacts it leaves. Its rules are in docs/buildkite.md, "Builds and jobs" and
 // "Agents, logs and artifacts".
 //
-// The events are causes: a build asked for, a job taken, begun and ended, a build
+// The writes are causes: a build asked for, a job taken, begun and ended, a build
 // cancelled, a job unblocked, retried or stopped, and what time brings on by itself (time.go).
-// What each job is doing, and the build, is derived (internal/buildkite/jobs).
+// What each job is doing, and the build, is derived (internal/buildkite/jobs): each write
+// that is about a build works it out again as it ends (derive.go), and changes the rows that
+// differ, so that a list of builds works nothing out.
 package builddomain
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// Domain checks the events of this package. Create one with New.
-type Domain struct {
-	org   *orgdomain.Domain
-	pipes *pipedomain.Domain
+// New returns the module of builds and that of the runner rules which run their jobs, after
+// orgdomain's and pipedomain's. The logs and artifacts that writes name are in blobs.
+func New(blobs blob.Source) (builds, rules projection.Module) {
+	all := []write{
+		BuildCreated{}, BuildCanceled{}, BuildLifetimeReached{}, TimeoutsSet{},
+		JobUnblocked{}, JobRetried{}, JobsRetried{}, JobCanceled{}, JobTimedOut{}, JobExpired{}, JobAccepted{}, JobStarted{}, JobLogWritten{}, StepsUploaded{}, JobFinished{},
+		AgentConnected{}, AgentDisconnected{}, AgentLost{}, AgentStopping{}, AgentPaused{}, AgentResumed{},
+		ArtifactUploaded{}, ArtifactDeleted{},
+	}
+	builds = projection.Module{
+		Name:   "builds",
+		Schema: schema(),
+		Check: func(db projection.DB, ev eventlog.Event) error {
+			return ev.Payload.(write).check(state{db, blobs}, ev) //nolint:forcetypeassert // it is one of Payloads
+		},
+		Apply: func(tx projection.Tx, ev eventlog.Event) error {
+			ev.Payload.(write).apply(tx, ev) //nolint:forcetypeassert // as above
+			return nil
+		},
+		Systems:   []projection.System{{Name: "jobs that went with their pipeline", Run: forgetJobs}},
+		FollowUps: []projection.FollowUp{retries},
+		// What a runner rule has a job do at a second comes before what time brings on at it: a
+		// job that ends as its timeout does has made it (twin).
+		Deadlines: []projection.Deadline{
+			func(db projection.DB, offer func(time.Time, eventlog.Draft) bool) { ruled(state{db, blobs}, offer) },
+			deadlines,
+		},
+	}
+	for _, p := range all {
+		builds.Payloads = append(builds.Payloads, p)
+	}
+	return builds, runners.Module(func(db projection.DB, r runners.Rule[Outcome]) error {
+		if r.Outcome == nil {
+			return nil
+		}
+		return r.Outcome.check(state{db, blobs})
+	})
+}
+
+// state is what a rule asks: the rows, and the bytes that a write names.
+type state struct {
+	projection.DB
+
 	blobs blob.Source
-	// builds are each pipeline's, by its number in pipedomain: a build's own number is
-	// one more than its place. Those of a deleted pipeline are never asked for again.
-	builds map[int][]*build
-	// settings are each organisation's that has set any, by its slug.
-	settings map[string]Settings
-	line     line  // the builds that time does something to
-	owed     *owed // the retry that the last event calls for, or nil
-	// agents are those that are connected or stopping, by AgentActor.
-	agents map[string]*agent
-	roster []*agent // the same, in the order they came
-	// rules are the runner rules, which this domain tells of its jobs (runners.go).
-	rules *runners.Domain[Outcome]
-	all   []*build // in the order they were made
-	// last is the time of the last event of this domain's, and turn its number.
-	last time.Time
-	turn int64
 }
 
-type build struct {
-	number   int // from 1
-	pipeline int // its number (pipedomain)
-	// asked is what a rebuild copies, with the configuration that its steps are of.
-	asked         BuildCreated
-	configuration string
-	created       time.Time
-	lifetime      time.Time // its end
-	due           deadline
-	place, order  int // in the line, or -1, and among all builds
-	// cluster is that which the pipeline was in, by its number (pipedomain): the build
-	// keeps it.
-	cluster int
-	// made are all the build's jobs by their numbers, in the order they were made: nil
-	// for one that an upload replaced. list has the job of each step there is, in the
-	// build's order: the latest, where it was retried.
-	made, list []*job
-	plan       jobs.Plan
-	uploads    int
-	told       jobs.Told
-	now        jobs.Build
+// write is a payload of this package: its rules, and what it does.
+type write interface {
+	eventlog.Payload
+	check(d state, ev eventlog.Event) error
+	apply(tx projection.Tx, ev eventlog.Event)
 }
 
-// job is a job of a build, with what was reported of it.
-type job struct {
-	number int        // its place among made
-	step   steps.Step // with the timeout that it has
-	rule   jobs.Step
-	queue  string // its key, or empty
-	report jobs.Report
-	now    jobs.Job
-	agent  *agent // who took it, or nil if the harness never said
-	log    int64  // bytes
-	// started and timedOut are when it did, and expires when it is given up if nobody
-	// takes it.
-	started, timedOut, expires time.Time
-	retries                    Retries
-	retried                    bool // there is a later job of the step
-	// attempt is how many jobs of the step were before it, and before the agent that had the
-	// last of them, if that is known.
-	attempt int
-	before  *agent
-	// scheduled is the time that puts it before others, and place says where in the build it
-	// is (Placed).
-	scheduled time.Time
-	place     string
-	// offered is that the runner rules know of it, and left how much of what its rule says it
-	// has left by now.
-	offered bool
-	left    int
-	// artifacts are those it has uploaded, by their numbers.
-	artifacts []*artifact
-}
-
-// add puts planned jobs in the build, after one of the list or, with nil, at its end. They
-// expire at a time.
-func (b *build) add(p Planned, after *job, expires time.Time) error {
-	at := len(b.list)
-	for i, j := range b.list {
-		if j == after {
-			at = i + 1
-		}
+// schema has the tables. What is derived is marked so; the rest is what the writes say. A
+// pipeline's builds go with it.
+func schema() []string { //nolint:funlen // its tables
+	return []string{
+		`CREATE TABLE timeouts ( -- of the organisations that have set any, in minutes
+			organization_id INTEGER PRIMARY KEY REFERENCES organizations (id),
+			default_timeout INTEGER NOT NULL,
+			maximum_timeout INTEGER NOT NULL,
+			expiry INTEGER NOT NULL,
+			lifetime INTEGER NOT NULL
+		) STRICT`,
+		`CREATE TABLE builds (
+			id INTEGER PRIMARY KEY,
+			uuid TEXT NOT NULL UNIQUE,
+			organization_id INTEGER NOT NULL REFERENCES organizations (id),
+			pipeline_id INTEGER NOT NULL REFERENCES pipelines (id) ON DELETE CASCADE,
+			cluster_id INTEGER REFERENCES clusters (id), -- the pipeline's as it was made
+			number INTEGER NOT NULL,
+			sha TEXT NOT NULL, -- or a ref
+			branch TEXT NOT NULL,
+			message TEXT,
+			source TEXT NOT NULL,
+			creator_id INTEGER NOT NULL REFERENCES users (id),
+			env TEXT NOT NULL, -- a JSON object of texts
+			meta_data TEXT NOT NULL, -- as env
+			first_meta_data TEXT NOT NULL, -- as it was made, before any field of a block's
+			configuration TEXT NOT NULL, -- what its steps were read from
+			rebuilt_from INTEGER REFERENCES builds (id) ON DELETE CASCADE,
+			lifetime INTEGER NOT NULL, -- in minutes from its creation
+			pipeline_env TEXT, -- the configuration's own, as it is written
+			jobs_made INTEGER NOT NULL DEFAULT 0, -- those that an upload replaced too
+			uploads INTEGER NOT NULL DEFAULT 0,
+			uploads_env TEXT, -- the top levels' of its uploads so far, the later over the earlier, as JSON
+			unblocker_id INTEGER REFERENCES users (id), -- who last unblocked a job of it
+			canceled_at TEXT,
+			cancel_reason TEXT, -- of one that was cancelled, or null if none was recorded
+			closed INTEGER NOT NULL DEFAULT 0, -- whether it was blocked as its lifetime ended
+			created_at TEXT NOT NULL,
+			state TEXT NOT NULL DEFAULT '', -- derived, as are all below
+			rest_state TEXT NOT NULL DEFAULT '',
+			started_at TEXT,
+			failing_at TEXT,
+			finished_at TEXT,
+			finishes INTEGER NOT NULL DEFAULT 0, -- how often it has come to a state that is over, a blocked one too
+			scheduled_jobs INTEGER NOT NULL DEFAULT 0,
+			running_jobs INTEGER NOT NULL DEFAULT 0,
+			due_at TEXT, -- when time alone does something to it next, or null for never (time.go)
+			due_job INTEGER, -- the number of the job that it does it to, or null for the build itself
+			UNIQUE (pipeline_id, number)
+		) STRICT`,
+		`CREATE INDEX builds_by_organization ON builds (organization_id, id)`,
+		`CREATE INDEX builds_by_pipeline ON builds (pipeline_id, id)`,
+		`CREATE INDEX builds_by_origin ON builds (rebuilt_from) WHERE rebuilt_from IS NOT NULL`, // or deleting one scans them all
+		`CREATE INDEX builds_at_work ON builds (pipeline_id, state, scheduled_jobs, running_jobs)`,
+		`CREATE INDEX builds_due ON builds (due_at, id) WHERE due_at IS NOT NULL`,
+		`CREATE TABLE jobs (
+			id INTEGER PRIMARY KEY, -- in the order they were made
+			uuid TEXT NOT NULL UNIQUE,
+			build_id INTEGER NOT NULL REFERENCES builds (id) ON DELETE CASCADE,
+			number INTEGER NOT NULL, -- what a write names it by: how many were made before it
+			place TEXT NOT NULL, -- its step's among the build's (placed)
+			rule TEXT NOT NULL, -- its step as jobs.New takes it, as JSON
+			step_uuid TEXT NOT NULL,
+			kind TEXT NOT NULL, -- the step's
+			step_key TEXT,
+			label TEXT,
+			command TEXT,
+			agents TEXT NOT NULL, -- a JSON list
+			artifact_paths TEXT,
+			priority INTEGER NOT NULL,
+			skip_reason TEXT,
+			fields TEXT, -- a block's or an input's, as steps.Field has them, as JSON
+			timeout INTEGER NOT NULL, -- in minutes, or 0 for none
+			retries TEXT NOT NULL, -- Retries, as JSON
+			attempt INTEGER NOT NULL DEFAULT 0, -- how many jobs of the step were before it
+			retry_of INTEGER REFERENCES jobs (id) ON DELETE CASCADE, -- the last of them
+			retried_in TEXT, -- the UUID of the job that it was retried in, which an upload can replace
+			retry_type TEXT, -- how it was
+			retried_by INTEGER REFERENCES users (id),
+			retrying TEXT, -- what the retry has as retries that its end calls for, until there is one
+			replaced INTEGER NOT NULL DEFAULT 0, -- whether an upload has replaced its step since
+			env TEXT, -- its step's own, as it is written
+			unblocker_id INTEGER REFERENCES users (id), -- the build's as the job started, which it keeps
+			uploads_env TEXT, -- the build's as the job started, which it keeps
+			agent_id INTEGER REFERENCES agents (id), -- null for none, or one nobody named
+			cluster_id INTEGER REFERENCES clusters (id),
+			queue_id INTEGER REFERENCES queues (id),
+			expiry INTEGER NOT NULL, -- in minutes from its creation, if nobody takes it
+			created_at TEXT NOT NULL,
+			scheduled_at TEXT NOT NULL, -- its step's first job's, or that of the job which uploaded it
+			unblocked_at TEXT,
+			unblocked_by INTEGER REFERENCES users (id),
+			accepted_at TEXT,
+			started_at TEXT,
+			exit_status INTEGER,
+			signal TEXT,
+			signal_reason TEXT,
+			canceled INTEGER NOT NULL DEFAULT 0, -- alone, and not with its build
+			timed_out_at TEXT,
+			expired INTEGER NOT NULL DEFAULT 0,
+			late INTEGER NOT NULL DEFAULT 0, -- whether it ended after the build was cancelled
+			log_size INTEGER NOT NULL DEFAULT 0, -- of all its log_parts
+			rule_left INTEGER NOT NULL DEFAULT 0, -- how much of what its runner rule says it has left by now
+			state TEXT NOT NULL DEFAULT '', -- derived, as are all below
+			rest_state TEXT NOT NULL DEFAULT '',
+			soft_failed INTEGER NOT NULL DEFAULT 0,
+			unblockable INTEGER NOT NULL DEFAULT 0,
+			turn INTEGER NOT NULL DEFAULT 0,
+			runnable_at TEXT,
+			finished_at TEXT,
+			UNIQUE (build_id, number)
+		) STRICT`,
+		`CREATE INDEX jobs_by_place ON jobs (build_id, place, number)`,
+		`CREATE INDEX jobs_by_source ON jobs (retry_of) WHERE retry_of IS NOT NULL`, // as builds_by_origin
+		`CREATE INDEX jobs_by_agent ON jobs (agent_id, finished_at)`,
+		`CREATE INDEX jobs_retrying ON jobs (id) WHERE retrying IS NOT NULL`,
+		`CREATE TABLE log_parts (
+			id INTEGER PRIMARY KEY, -- the number of the write, so in order
+			job_id INTEGER NOT NULL REFERENCES jobs (id) ON DELETE CASCADE,
+			digest TEXT NOT NULL,
+			size INTEGER NOT NULL,
+			written_at TEXT NOT NULL
+		) STRICT`,
+		`CREATE INDEX log_parts_by_job ON log_parts (job_id, id)`,
+		`CREATE TABLE agents (
+			id INTEGER PRIMARY KEY,
+			uuid TEXT NOT NULL UNIQUE,
+			organization_id INTEGER NOT NULL REFERENCES organizations (id),
+			cluster_id INTEGER NOT NULL REFERENCES clusters (id),
+			queue_id INTEGER NOT NULL REFERENCES queues (id),
+			creator_id INTEGER REFERENCES users (id), -- null if nobody is named
+			name TEXT NOT NULL,
+			tags TEXT NOT NULL, -- a JSON list
+			priority INTEGER,
+			hostname TEXT,
+			ip_address TEXT,
+			version TEXT,
+			os TEXT,
+			arch TEXT,
+			connected_at TEXT NOT NULL,
+			stopping_at TEXT, -- when it was told to
+			disconnected_at TEXT,
+			lost_at TEXT,
+			paused_until TEXT, -- a pause ends at it by itself
+			pause_note TEXT,
+			pause_timeout INTEGER NOT NULL, -- in minutes, of the next
+			last_finished INTEGER NOT NULL DEFAULT 0, -- the number of the write by which a job of its ended last,
+			last_succeeded INTEGER NOT NULL DEFAULT 0 -- and that by which one ended well
+		) STRICT`,
+		`CREATE INDEX agents_by_name ON agents (organization_id, name)`,
+		`CREATE INDEX agents_there ON agents (queue_id, id) WHERE disconnected_at IS NULL AND lost_at IS NULL`,
+		`CREATE TABLE artifacts (
+			id INTEGER PRIMARY KEY,
+			uuid TEXT NOT NULL UNIQUE,
+			job_id INTEGER NOT NULL REFERENCES jobs (id) ON DELETE CASCADE,
+			build_id INTEGER NOT NULL REFERENCES builds (id) ON DELETE CASCADE,
+			number INTEGER NOT NULL, -- among the job's
+			path TEXT NOT NULL,
+			mime_type TEXT NOT NULL,
+			size INTEGER NOT NULL,
+			sha1 TEXT NOT NULL,
+			state TEXT NOT NULL, -- but for expired, which the clock says
+			digest TEXT, -- of its bytes, if it is finished
+			uploaded_at TEXT NOT NULL,
+			UNIQUE (job_id, number)
+		) STRICT`,
+		`CREATE INDEX artifacts_by_build ON artifacts (build_id, id)`,
+		`CREATE INDEX artifacts_begun ON artifacts (job_id, path) WHERE state = 'new'`,
+		changesTable,
 	}
-	list := append(make([]*job, 0, len(b.list)+len(p.Steps)), b.list[:at]...)
-	uploader, scheduled := "", b.created
-	if after != nil { // "jobs inherit scheduled_at from pipeline upload jobs"
-		uploader, scheduled = after.place, after.scheduled
-	}
-	for i := range p.Steps {
-		j := &job{number: len(b.made), step: p.Steps[i], rule: p.Rules[i], queue: p.Queues[i], expires: expires, scheduled: scheduled, place: Placed(uploader, b.uploads, i)}
-		if j.step.Command != nil {
-			j.retries.Rule = j.step.Command.Retry
-		}
-		b.made, list = append(b.made, j), append(list, j)
-	}
-	b.list = append(list, b.list[at:]...)
-	plan, err := planOf(b.list)
-	b.plan = plan
-	return err
-}
-
-// Placed is the place of a step in its build: a text that sorts as the build's order is
-// and never changes. Those of the configuration count up. What a step uploads comes
-// right after it, before what it uploaded earlier, so its place begins with the step's.
-func Placed(uploader string, upload, i int) string {
-	if uploader == "" {
-		return fmt.Sprintf("%04d", i)
-	}
-	return fmt.Sprintf("%s%03d%03d", uploader, MaxUploads-upload, i)
-}
-
-func planOf(list []*job) (jobs.Plan, error) {
-	rules := make([]jobs.Step, len(list))
-	for i, j := range list {
-		rules[i] = j.rule
-	}
-	return jobs.New(rules) //nolint:wrapcheck // it says what it is
-}
-
-func (b *build) derive() {
-	reports := make([]jobs.Report, len(b.list))
-	for i, j := range b.list {
-		reports[i] = j.report
-	}
-	b.now = b.plan.Derive(reports, b.told)
-	for i, j := range b.list {
-		j.now, j.report.Turn = b.now.Jobs[i], b.now.Jobs[i].Turn
-	}
-}
-
-var _ eventlog.Completer = (*Domain)(nil)
-
-// New returns a Domain with nothing in it, that asks org who there is, pipes which
-// pipelines, and blobs for the logs and artifacts that events name.
-func New(org *orgdomain.Domain, pipes *pipedomain.Domain, blobs blob.Source) *Domain {
-	d := &Domain{org: org, pipes: pipes, blobs: blobs, builds: map[int][]*build{}, agents: map[string]*agent{}, settings: map[string]Settings{}}
-	d.rules = runners.New(d.checkRule, blobs)
-	d.rules.Why(d.whyNot)
-	pipes.OnDelete(d.gone)
-	return d
 }
 
 // The kinds of refusal that are rules of this domain's, by what is asked for.
@@ -215,80 +298,149 @@ func missing(k refusal.Kind, format string, args ...any) error {
 	return refusal.Because(refusal.Reason{Kind: k, Words: fmt.Sprintf(format, args...), As: eventlog.ErrReference})
 }
 
-// payload is an event of this domain.
-type payload interface {
-	eventlog.Payload
-	check(d *Domain, ev eventlog.Event) error
-	apply(d *Domain, ev eventlog.Event)
-}
-
-func payloads() []payload {
-	return []payload{
-		BuildCreated{}, BuildCanceled{}, BuildLifetimeReached{}, TimeoutsSet{},
-		JobUnblocked{}, JobRetried{}, JobsRetried{}, JobCanceled{}, JobTimedOut{}, JobExpired{}, JobAccepted{}, JobStarted{}, JobLogWritten{}, StepsUploaded{}, JobFinished{},
-		AgentConnected{}, AgentDisconnected{}, AgentLost{}, AgentStopping{}, AgentPaused{}, AgentResumed{},
-		ArtifactUploaded{}, ArtifactDeleted{},
+// encoded is a value as a column of JSON has it.
+func encoded(v any) string {
+	text, err := json.Marshal(v)
+	if err != nil {
+		panic(err) // which the state makes a fault
 	}
+	return string(text)
 }
 
-// Payloads implements eventlog.Domain.
-func (*Domain) Payloads() []eventlog.Payload {
-	all := payloads()
-	out := make([]eventlog.Payload, len(all))
-	for i, p := range all {
-		out[i] = p
-	}
-	return out
-}
-
-// Check implements eventlog.Domain.
-func (d *Domain) Check(ev eventlog.Event) error {
-	p, ok := ev.Payload.(payload)
-	if !ok {
-		return fmt.Errorf("%w: %s", eventlog.ErrUnknownType, ev.Type())
-	}
-	return p.check(d, ev)
-}
-
-// Apply implements eventlog.Domain.
-func (d *Domain) Apply(ev eventlog.Event) {
-	if p, ok := ev.Payload.(payload); ok {
-		d.last, d.turn = ev.At, ev.Seq
-		p.apply(d, ev)
-	}
-}
-
-// Missing implements eventlog.Completer: the digests of the blobs that aren't there,
-// with their sizes.
-func (d *Domain) Missing(p eventlog.Payload) []string {
-	return blob.Missing(d.blobs, p)
-}
-
-// BuildRef names a build: its pipeline by the slug at that point of the log.
+// BuildRef names a build: its pipeline by the slug it has by then.
 type BuildRef struct {
 	Organization string `json:"organization"`
 	Pipeline     string `json:"pipeline"`
 	Build        int    `json:"build"` // its number
 }
 
-func (d *Domain) build(r BuildRef) (*build, error) {
-	id, _, err := d.pipes.Buildable(r.Organization, r.Pipeline)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
-	}
-	if all := d.builds[id]; r.Build >= 1 && r.Build <= len(all) {
-		return all[r.Build-1], nil
-	}
-	return nil, missing(NoBuild, "%s/%s has no build %d", r.Organization, r.Pipeline, r.Build)
+// build is a build as a rule asks of it.
+type build struct {
+	id, pipeline  int64
+	cluster       *int64    // that which the pipeline was in, or nil: the build keeps it
+	lifetime      time.Time // its end
+	made, uploads int
+	canceled      bool
+	state         jobs.BuildState
+	rest          string // that as REST has it
 }
 
-// shown are the states, as REST has them, of a pipeline's builds of a branch.
-func (d *Domain) shown(id int, branch string) []string {
-	var out []string
-	for _, b := range d.builds[id] {
-		if b.asked.Branch == branch {
-			out = append(out, b.now.REST())
-		}
+func (r BuildRef) find(db projection.DB) (b build, err error) {
+	var (
+		created time.Time
+		minutes int
+	)
+	if db.Get(`SELECT b.id, b.pipeline_id, b.cluster_id, b.created_at, b.lifetime, b.jobs_made, b.uploads, b.canceled_at IS NOT NULL, b.state, b.rest_state
+		FROM organizations o JOIN pipelines p ON p.organization_id = o.id JOIN builds b ON b.pipeline_id = p.id WHERE o.slug = ? AND p.slug = ? AND b.number = ?`,
+		[]any{r.Organization, r.Pipeline, r.Build},
+		&b.id, &b.pipeline, &b.cluster, projection.ScanTime(&created), &minutes, &b.made, &b.uploads, &b.canceled, &b.state, &b.rest) {
+		b.lifetime = MinutesAfter(created, minutes)
+		return b, nil
 	}
-	return out
+	if _, err := pipedomain.Pipeline(db, r.Organization, r.Pipeline); err != nil {
+		return b, err //nolint:wrapcheck // it says what it is
+	}
+	return b, missing(NoBuild, "%s/%s has no build %d", r.Organization, r.Pipeline, r.Build)
+}
+
+// names is where the columns of buildName go: what names a build by now, for who has joined
+// its pipeline and organisation.
+func names(r *BuildRef) []any { return []any{&r.Organization, &r.Pipeline, &r.Build} }
+
+const (
+	buildName = `o.slug, p.slug, b.number`
+	ofBuild   = ` JOIN pipelines p ON p.id = b.pipeline_id JOIN organizations o ON o.id = b.organization_id`
+)
+
+// JobRef names a job of a build.
+type JobRef struct {
+	BuildRef
+
+	// Job is its number in the build: how many were made before it. It says nothing of
+	// where the job is listed, and an upload changes it for none. It has to be said.
+	Job *int `json:"job"`
+}
+
+// job is a job as a rule asks of it.
+type job struct {
+	id          int64
+	step        int // the number of its step: that of the first job of it
+	kind        steps.Kind
+	place       string // where in the build it is (Placed)
+	state       jobs.State
+	unblockable bool
+	agents      []string // the rules of which can take it
+	queue       *int64   // nil for none
+	queueKey    string
+	paused      bool   // dispatch of its queue is
+	agent       *int64 // who took it, or nil if the harness never said
+	exit        *int
+	timeout     int // in minutes, or 0 for none
+	started     time.Time
+	expires     time.Time // when it is given up if nobody takes it
+	canceled    bool      // alone
+	timedOut    bool
+	retried     bool // there is a later job of the step
+	retrying    bool // there is to be one, by a rule of its step
+	log         int64
+	left        int // how much of what its runner rule says it has left by now
+}
+
+func (r JobRef) find(db projection.DB) (b build, j job, err error) {
+	if b, err = r.BuildRef.find(db); err != nil {
+		return b, j, err
+	}
+	if r.Job == nil {
+		return b, j, fmt.Errorf("%w: which job of build %d isn't said", eventlog.ErrInvalid, r.Build)
+	}
+	j, there := jobWhere(db, `j.build_id = ? AND j.number = ?`, b.id, *r.Job)
+	switch {
+	case there:
+		return b, j, nil
+	case *r.Job < 0 || *r.Job >= b.made:
+		return b, j, missing(NoJob, "build %d of %s has no job %d", r.Build, r.Pipeline, *r.Job)
+	}
+	return b, j, missing(NoJob, "job %d of build %d of %s was replaced by an upload", *r.Job, r.Build, r.Pipeline)
+}
+
+func jobWhere(db projection.DB, where string, args ...any) (j job, there bool) {
+	var (
+		created time.Time
+		expiry  int
+	)
+	there = db.Get(`SELECT j.id, coalesce(j.rule ->> 'number', 0), j.kind, j.place, j.state, j.unblockable, j.agents, j.queue_id, coalesce(q.key, ''), q.paused_at IS NOT NULL, j.agent_id, j.exit_status, j.timeout,
+			coalesce(j.started_at, j.created_at), j.created_at, j.expiry, j.canceled, j.timed_out_at IS NOT NULL, j.retried_in IS NOT NULL, j.retrying IS NOT NULL, j.log_size, j.rule_left
+		FROM jobs j LEFT JOIN queues q ON q.id = j.queue_id WHERE `+where, args,
+		&j.id, &j.step, &j.kind, &j.place, &j.state, &j.unblockable, projection.ScanJSON(&j.agents), &j.queue, &j.queueKey, &j.paused, &j.agent, &j.exit, &j.timeout,
+		projection.ScanTime(&j.started), projection.ScanTime(&created), &expiry, &j.canceled, &j.timedOut, &j.retried, &j.retrying, &j.log, &j.left)
+	j.expires = MinutesAfter(created, expiry)
+	return j, there
+}
+
+// checked is the job of a write that its rules have taken.
+func (r JobRef) checked(tx projection.Tx) (build, job) {
+	b, j, err := r.find(tx.DB)
+	if err != nil {
+		panic(err)
+	}
+	return b, j
+}
+
+// checked is the build of a write that its rules have taken.
+func (r BuildRef) checked(tx projection.Tx) build {
+	b, err := r.find(tx.DB)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+// Placed is the place of a step in its build: a text that sorts as the build's order is
+// and never changes. Those of the configuration count up. What a step uploads comes
+// right after it, before what it uploaded earlier, so its place begins with the step's.
+func Placed(uploader string, upload, i int) string {
+	if uploader == "" {
+		return fmt.Sprintf("%04d", i)
+	}
+	return fmt.Sprintf("%s%03d%03d", uploader, MaxUploads-upload, i)
 }

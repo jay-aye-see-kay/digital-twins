@@ -221,7 +221,7 @@ func does(due runners.Due[fix]) eventlog.Draft {
 // goroutine that works on a wall clock.
 type noCalls struct{}
 
-func (noCalls) Owes(eventlog.Event) (func() ([]outbox.Call, error), error) { return nil, nil }
+func (noCalls) Owes(eventlog.Event) (func() ([]outbox.Call, error), error) { return nil, nil } //nolint:nilnil // nobody is owed anything
 func (noCalls) Attempt(call int64, _ outbox.Outcome) outbox.Attempt        { return phoned{Call: call} }
 
 type workshop struct {
@@ -240,8 +240,8 @@ func newWorkshop(t *testing.T, clk *clock.Clock, from *projection.Image) *worksh
 	if w.box, err = outbox.New(noCalls{}, outbox.Config{Clock: clk, Timeout: time.Minute}); err != nil {
 		t.Fatal(err)
 	}
-	modules, state := []projection.Module{repairs(), runners.Module(checkFix)}, (*projection.Projection)(nil)
-	if from == nil {
+	var state *projection.Projection
+	if modules := []projection.Module{repairs(), runners.Module(checkFix)}; from == nil {
 		state, err = projection.New(modules...)
 	} else {
 		state, err = projection.FromImage(from, modules...)

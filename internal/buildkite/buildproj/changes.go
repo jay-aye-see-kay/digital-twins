@@ -4,63 +4,22 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// What the last event changed of builds and jobs, for who tells others of it (webhooks).
-// The derivation writes it down as it writes the rows, so whatever event has a state
-// change, now or later, is told of alike.
-
-// changesTable holds one tick's: a row for each build that was derived, with a job of 0,
-// and one for each of its jobs that is another than it was.
-const changesTable = `CREATE TABLE state_changes (
-			id INTEGER PRIMARY KEY, -- in the order of the build
-			build_id INTEGER NOT NULL,
-			job_id INTEGER NOT NULL,
-			was TEXT NOT NULL, -- empty for one that is new
-			state TEXT NOT NULL,
-			was_unblockable INTEGER NOT NULL,
-			was_runnable INTEGER NOT NULL -- whether it was scheduled once before
-		) STRICT`
-
-// forgetChanges begins a tick's, before its builds are derived.
-func forgetChanges(ctx context.Context, tx *sql.Tx, _ eventlog.Event) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM state_changes`); err != nil {
-		return fmt.Errorf("%w: the last changes: %w", projection.ErrDatabase, err)
-	}
-	return nil
-}
-
-const noteChange = `INSERT INTO state_changes (build_id, job_id, was, state, was_unblockable, was_runnable) `
-
-func noteBuild(ctx context.Context, tx *sql.Tx, build int64, was string, now jobs.BuildState) error {
-	return exec(ctx, tx, noteChange+`VALUES (?, 0, ?, ?, 0, 0)`, build, was, string(now))
-}
-
-// noteJob notes a job that is written, if what it is doing is what has changed.
-func noteJob(ctx context.Context, tx *sql.Tx, r jobRow, now jobs.Job) error {
-	if r.was.State == now.State {
-		return nil
-	}
-	return exec(ctx, tx, noteChange+`SELECT build_id, id, ?, ?, ?, ? FROM jobs WHERE id = ?`,
-		string(r.was.State), string(now.State), r.was.Unblockable, r.runnableAt != nil, r.id)
-}
-
-// BuildChange is what an event did to a build.
+// BuildChange is what a write did to a build.
 type BuildChange struct {
 	Build int64
-	// Was is empty for a build that is new, and is State if the event left it.
+	// Was is empty for a build that is new, and is State if the write left it.
 	Was, State jobs.BuildState
 	// Jobs are those that are another than they were, in the build's order.
 	Jobs []JobChange
 }
 
-// JobChange is what an event did to a job.
+// JobChange is what a write did to a job.
 type JobChange struct {
 	Job  int64
 	Kind steps.Kind // its step's
@@ -72,8 +31,9 @@ type JobChange struct {
 	Again bool
 }
 
-// Changes is what the last event did to builds: empty for one that is about none.
-func (r *Reader) Changes(ctx context.Context) ([]BuildChange, error) {
+// Changes is what the last write did to builds, by its number: empty for one that is about
+// none.
+func (r *Reader) Changes(ctx context.Context, seq int64) ([]BuildChange, error) {
 	db, err := r.p.Read(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("the last changes: %w", err)
@@ -91,11 +51,6 @@ func (r *Reader) Changes(ctx context.Context) ([]BuildChange, error) {
 			return nil, err //nolint:wrapcheck // QueryAll wraps it
 		}
 		if job == 0 {
-			// One that is derived twice is told of once, from before the event to after it.
-			if i := slices.IndexFunc(out, func(c BuildChange) bool { return c.Build == build }); i >= 0 {
-				out[i].State = jobs.BuildState(state)
-				return nil, nil //nolint:nilnil // as below
-			}
 			out = append(out, BuildChange{Build: build, Was: jobs.BuildState(was), State: jobs.BuildState(state)})
 			return nil, nil //nolint:nilnil // it is in out
 		}
@@ -107,7 +62,7 @@ func (r *Reader) Changes(ctx context.Context) ([]BuildChange, error) {
 		of[build] = append(of[build], j)
 		return nil, nil //nolint:nilnil // as above
 	}, `SELECT c.build_id, c.job_id, c.was, c.state, c.was_unblockable, c.was_runnable, j.kind
-		FROM state_changes c LEFT JOIN jobs j ON j.id = c.job_id ORDER BY c.id`)
+		FROM state_changes c LEFT JOIN jobs j ON j.id = c.job_id WHERE c.seq = ? ORDER BY c.id`, seq)
 	if err != nil {
 		return nil, fmt.Errorf("the last changes: %w", err)
 	}
