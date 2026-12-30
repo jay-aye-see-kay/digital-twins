@@ -154,10 +154,7 @@ func withPullRefs(ctx context.Context, q statedb.Querier, repoID int64, store *g
 				UNION ALL SELECT sha FROM test_merges WHERE repo_id = ?1 AND tree_sha BETWEEN ?2 AND ?3)`
 			args = []any{prefix, prefix + "g"} // which is after every hexadecimal digit
 		}
-		merges, err := testMergeCommits(ctx, q, repoID, parents, where, args...)
-		if err != nil {
-			panic(err) // the twin's own fault, as the write made each of them from these
-		}
+		merges := statedb.Must(testMergeCommits(ctx, q, repoID, parents, where, args...))
 		return merges
 	})
 	return nil

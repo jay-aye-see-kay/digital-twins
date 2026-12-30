@@ -34,7 +34,7 @@ func runCodeOwners(tx statedb.Tx, w write.Write) {
 // base, opened again, or whose head the write moved.
 func pullsAskingOwners(tx statedb.Tx, w write.Write) []int64 {
 	const open = `SELECT id FROM pulls WHERE NOT is_draft AND ` + pullIsOpen + ` AND `
-	named := func(id int64) []int64 { return statedb.All(tx.DB, scanOne[int64], open+`id = ?`, id) }
+	named := func(id int64) []int64 { return statedb.All(tx.DB, statedb.Column[int64], open+`id = ?`, id) }
 	var repo, branch string
 	switch p := w.Payload.(type) {
 	case prdomain.PROpened:
@@ -60,7 +60,7 @@ func pullsAskingOwners(tx statedb.Tx, w write.Write) []int64 {
 		}
 	}
 	id := repoIDOf(tx, repo)
-	return statedb.All(tx.DB, scanOne[int64], open+`head_repo_id = ? AND head_branch = ? AND NOT head_deleted ORDER BY repo_id, number`, id, branch)
+	return statedb.All(tx.DB, statedb.Column[int64], open+`head_repo_id = ? AND head_branch = ? AND NOT head_deleted ORDER BY repo_id, number`, id, branch)
 }
 
 // ownerAsker asks the owners one write brings in, of every pull request it
@@ -132,13 +132,8 @@ func ownersOf(db statedb.DB, pr mergingPull, paths []string) ([]prdomain.CodeOwn
 // changedPaths are the paths whose owners a pull request's files have, a renamed
 // file's old one among them (prdomain.ChangedPaths).
 func changedPaths(ctx context.Context, q statedb.Querier, pull int64) ([]string, error) {
-	return queryAll(ctx, q, scanOne[string], `SELECT path FROM pull_files WHERE pull_id = ?1
+	return queryAll(ctx, q, statedb.Column[string], `SELECT path FROM pull_files WHERE pull_id = ?1
 		UNION SELECT previous_path FROM pull_files WHERE pull_id = ?1 AND previous_path <> ''`, pull)
-}
-
-func scanOne[T any](r *sql.Rows) (T, error) {
-	var v T
-	return v, r.Scan(&v)
 }
 
 // codeOwnersOf reads the CODEOWNERS file at the tip of a branch: nil where it
@@ -228,7 +223,7 @@ func (d ownerDirectory) OwnerTeam(org, slug string) (orgdomain.OwnerTeam, bool, 
 
 // teamRole is the most that a team, or one above it, was given on a repository.
 func teamRole(ctx context.Context, q statedb.Querier, team, repo int64) (orgdomain.Permission, error) {
-	grants, err := queryAll(ctx, q, scanOne[orgdomain.Permission], `WITH RECURSIVE up (id, parent_id) AS (
+	grants, err := queryAll(ctx, q, statedb.Column[orgdomain.Permission], `WITH RECURSIVE up (id, parent_id) AS (
 			SELECT id, parent_id FROM teams WHERE id = ? UNION ALL SELECT t.id, t.parent_id FROM teams t JOIN up ON t.id = up.parent_id)
 		SELECT tr.permission FROM team_repos tr JOIN up ON up.id = tr.team_id WHERE tr.repo_id = ?`, team, repo)
 	most := orgdomain.None

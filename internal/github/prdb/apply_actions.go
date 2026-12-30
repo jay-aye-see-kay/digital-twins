@@ -333,9 +333,9 @@ func headsOfRun(db statedb.DB, repo int64, p prdomain.WorkflowRunRequested) []sq
 		return own
 	}
 	const from = `SELECT DISTINCT head_repo_id FROM pulls WHERE repo_id = ? AND head_branch = ?`
-	heads := statedb.All(db, scanOne[sql.NullInt64], from+` AND head_sha = ?`, repo, p.Branch, p.SHA)
+	heads := statedb.All(db, statedb.Column[sql.NullInt64], from+` AND head_sha = ?`, repo, p.Branch, p.SHA)
 	if len(heads) == 0 {
-		heads = statedb.All(db, scanOne[sql.NullInt64], from, repo, p.Branch)
+		heads = statedb.All(db, statedb.Column[sql.NullInt64], from, repo, p.Branch)
 	}
 	if len(heads) == 0 {
 		return own

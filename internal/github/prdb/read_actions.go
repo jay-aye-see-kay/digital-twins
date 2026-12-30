@@ -479,7 +479,7 @@ func (r *Reader) RepoOfJob(ctx context.Context, job int64) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read job: %w", err)
 	}
-	names, err := queryAll(ctx, db, scanOne[string], `SELECT o.login || '/' || r.name FROM check_runs c JOIN repos r ON r.id = c.repo_id
+	names, err := queryAll(ctx, db, statedb.Column[string], `SELECT o.login || '/' || r.name FROM check_runs c JOIN repos r ON r.id = c.repo_id
 		JOIN actors o ON o.id = r.owner_id WHERE c.id = ? AND c.job IS NOT NULL`, job)
 	if err != nil {
 		return "", err

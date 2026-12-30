@@ -248,10 +248,7 @@ func (r *Reader) Assignees(ctx context.Context, v Viewer, issueID int64, page st
 	if _, err := e.requireIssue(ctx, issueID); err != nil {
 		return statedb.Paged[orgdb.Account]{}, err
 	}
-	userIDs, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, rows.Scan(&id)
-	}, `SELECT user_id FROM issue_assignees WHERE issue_id = ? ORDER BY seq, pos`, issueID)
+	userIDs, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT user_id FROM issue_assignees WHERE issue_id = ? ORDER BY seq, pos`, issueID)
 	if err != nil {
 		return statedb.Paged[orgdb.Account]{}, err
 	}
@@ -584,10 +581,7 @@ func scanCommit(scan func(dest ...any) error) (commitScan, error) {
 func (e *env) withUsers(ctx context.Context, x commitScan) (Commit, error) {
 	c := x.Commit
 	var err error
-	if c.ParentSHAs, err = queryAll(ctx, e.db, func(rows *sql.Rows) (string, error) {
-		var s string
-		return s, rows.Scan(&s)
-	}, `SELECT parent_sha FROM git_parents WHERE repo_id = ? AND sha = ? ORDER BY pos`, c.RepoID, c.SHA); err != nil {
+	if c.ParentSHAs, err = queryAll(ctx, e.db, statedb.Column[string], `SELECT parent_sha FROM git_parents WHERE repo_id = ? AND sha = ? ORDER BY pos`, c.RepoID, c.SHA); err != nil {
 		return Commit{}, err
 	}
 	return c, e.mapIdentities(ctx, &c)
@@ -642,10 +636,7 @@ func (e *env) testMerge(ctx context.Context, repoID int64, sha string) (Commit, 
 // refs/pull/N/merge's target or a commit read by SHA (card 137), else
 // ErrNotFound.
 func (e *env) testMergeBySHA(ctx context.Context, repoID int64, sha string) (Commit, error) {
-	n, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, rows.Scan(&n)
-	}, `SELECT COUNT(*) FROM test_merges WHERE repo_id = ? AND sha = ?`, repoID, sha)
+	n, err := queryAll(ctx, e.db, statedb.Column[int], `SELECT COUNT(*) FROM test_merges WHERE repo_id = ? AND sha = ?`, repoID, sha)
 	if err != nil {
 		return Commit{}, err
 	}
@@ -721,10 +712,7 @@ func (r *Reader) Commits(ctx context.Context, v Viewer, pullID int64, page state
 	if err != nil {
 		return statedb.Paged[PullCommit]{}, err
 	}
-	shas, err := queryAll(ctx, e.db, func(rows *sql.Rows) (string, error) {
-		var s string
-		return s, rows.Scan(&s)
-	}, `SELECT sha FROM `+commits+` WHERE pull_id = ? ORDER BY pos`, pullID)
+	shas, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT sha FROM `+commits+` WHERE pull_id = ? ORDER BY pos`, pullID)
 	if err != nil {
 		return statedb.Paged[PullCommit]{}, err
 	}
@@ -770,10 +758,7 @@ func (r *Reader) Commit(ctx context.Context, v Viewer, repoID int64, sha string)
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return Commit{}, err
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, rows.Scan(&n)
-	}, `SELECT COUNT(*) FROM git_commits WHERE repo_id = ? AND sha = ?`, repoID, sha)
+	rows, err := queryAll(ctx, e.db, statedb.Column[int], `SELECT COUNT(*) FROM git_commits WHERE repo_id = ? AND sha = ?`, repoID, sha)
 	if err != nil {
 		return Commit{}, err
 	}
@@ -792,10 +777,7 @@ func (r *Reader) Parents(ctx context.Context, v Viewer, repoID int64, sha string
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return statedb.Paged[Commit]{}, err
 	}
-	parents, err := queryAll(ctx, e.db, func(rows *sql.Rows) (string, error) {
-		var s string
-		return s, rows.Scan(&s)
-	}, `SELECT parent_sha FROM git_parents WHERE repo_id = ? AND sha = ? ORDER BY pos`, repoID, sha)
+	parents, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT parent_sha FROM git_parents WHERE repo_id = ? AND sha = ? ORDER BY pos`, repoID, sha)
 	if err != nil {
 		return statedb.Paged[Commit]{}, err
 	}
@@ -830,10 +812,7 @@ func (r *Reader) Authors(ctx context.Context, v Viewer, repoID int64, sha string
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return statedb.Paged[GitIdentity]{}, err
 	}
-	n, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, rows.Scan(&n)
-	}, `SELECT COUNT(*) FROM git_commits WHERE repo_id = ? AND sha = ?`, repoID, sha)
+	n, err := queryAll(ctx, e.db, statedb.Column[int], `SELECT COUNT(*) FROM git_commits WHERE repo_id = ? AND sha = ?`, repoID, sha)
 	if err != nil {
 		return statedb.Paged[GitIdentity]{}, err
 	}
@@ -898,10 +877,7 @@ func (r *Reader) IssueCommentByID(ctx context.Context, v Viewer, id int64) (Issu
 	if err != nil {
 		return IssueComment{}, err
 	}
-	issues, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var n int64
-		return n, rows.Scan(&n)
-	}, `SELECT issue_id FROM issue_comments WHERE id = ?`, id)
+	issues, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT issue_id FROM issue_comments WHERE id = ?`, id)
 	if err != nil {
 		return IssueComment{}, err
 	}
@@ -1050,10 +1026,7 @@ func findOne[T any](ctx context.Context, r *Reader, v Viewer, table string, id i
 // findOneIn is findOne in an env.
 func findOneIn[T any](ctx context.Context, e *env, table string, id int64, get func(e *env, ref PullRef) (statedb.Paged[T], error)) (T, error) {
 	var zero T
-	pulls, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var n int64
-		return n, rows.Scan(&n)
-	}, `SELECT pull_id FROM `+table+` WHERE id = ?`, id) // table is one of this package's names
+	pulls, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT pull_id FROM `+table+` WHERE id = ?`, id) // table is one of this package's names
 	if err != nil {
 		return zero, err
 	}
@@ -1494,10 +1467,7 @@ func (r *Reader) reviewComments(ctx context.Context, v Viewer, table string, id 
 	if err != nil {
 		return statedb.Paged[ReviewComment]{}, err
 	}
-	pulls, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var n int64
-		return n, rows.Scan(&n)
-	}, `SELECT pull_id FROM `+table+` WHERE id = ?`, id) // table is one of this package's names
+	pulls, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT pull_id FROM `+table+` WHERE id = ?`, id) // table is one of this package's names
 	if err != nil {
 		return statedb.Paged[ReviewComment]{}, err
 	}
@@ -1780,10 +1750,7 @@ func (r *Reader) ViewerReacted(ctx context.Context, v Viewer, issueID int64, sub
 	if err != nil {
 		return false, err
 	}
-	got, err := queryAll(ctx, e.db, func(rows *sql.Rows) (bool, error) {
-		var b bool
-		return b, rows.Scan(&b)
-	}, `SELECT EXISTS (SELECT 1 FROM `+on.table+` WHERE `+strings.Join(on.where(""), " AND ")+`
+	got, err := queryAll(ctx, e.db, statedb.Column[bool], `SELECT EXISTS (SELECT 1 FROM `+on.table+` WHERE `+strings.Join(on.where(""), " AND ")+`
 		AND user_id = (SELECT id FROM actors WHERE login_key = ?))`, append(slices.Clone(on.args), key(string(v)))...)
 	if err != nil {
 		return false, err

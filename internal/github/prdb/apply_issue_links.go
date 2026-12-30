@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"database/sql"
 	"fmt"
 	"slices"
 
@@ -207,10 +206,7 @@ func applySubIssueReprioritized(tx statedb.Tx, _ write.Write, p prdomain.SubIssu
 	sub := issueIDOf(tx, p.SubRepo, p.SubNumber)
 	key, before, _ := p.Anchor()
 	other := issueIDOf(tx, key.Repo, key.Number)
-	order := statedb.All(tx.DB, func(r *sql.Rows) (int64, error) {
-		var id int64
-		return id, r.Scan(&id)
-	}, `SELECT issue_id FROM sub_issues WHERE parent_id = ? ORDER BY rank`, parent)
+	order := statedb.All(tx.DB, statedb.Column[int64], `SELECT issue_id FROM sub_issues WHERE parent_id = ? ORDER BY rank`, parent)
 	order = slices.DeleteFunc(order, func(id int64) bool { return id == sub })
 	at := slices.Index(order, other)
 	if !before {

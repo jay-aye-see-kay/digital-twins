@@ -4,7 +4,6 @@ package domainstest
 
 import (
 	"context"
-	"database/sql"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
@@ -121,10 +120,7 @@ func (s *State) DB() statedb.ReadDB {
 // Strings is a query's one text column.
 func (s *State) Strings(query string, args ...any) []string {
 	s.tb.Helper()
-	out, err := statedb.QueryAll(context.Background(), s.DB(), func(r *sql.Rows) (string, error) {
-		var x string
-		return x, r.Scan(&x)
-	}, query, args...)
+	out, err := statedb.QueryAll(context.Background(), s.DB(), statedb.Column[string], query, args...)
 	if err != nil {
 		s.tb.Fatal(err)
 	}

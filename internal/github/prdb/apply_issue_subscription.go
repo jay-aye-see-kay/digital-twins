@@ -117,10 +117,7 @@ func (r *Reader) IssueParticipants(ctx context.Context, v Viewer, issueID int64,
 	if _, err := e.requireIssue(ctx, issueID); err != nil {
 		return statedb.Paged[orgdb.Account]{}, err
 	}
-	ids, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, rows.Scan(&id)
-	}, `SELECT user_id FROM (
+	ids, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT user_id FROM (
 			SELECT author_id AS user_id, 0 AS at FROM issues WHERE id = ?1
 			UNION ALL SELECT user_id, seq AS at FROM issue_assignees WHERE issue_id = ?1
 			UNION ALL SELECT author_id AS user_id, id AS at FROM issue_comments WHERE issue_id = ?1

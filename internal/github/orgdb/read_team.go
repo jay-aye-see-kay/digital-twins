@@ -455,10 +455,7 @@ func (r *Reader) isOwner(ctx context.Context, orgID, userID int64) (bool, error)
 	if err != nil {
 		return false, fmt.Errorf("read membership: %w", err)
 	}
-	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, rows.Scan(&n)
-	}, `SELECT COUNT(*) FROM memberships WHERE org_id = ? AND user_id = ? AND state = 'active' AND role = 'admin'`, orgID, userID)
+	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT COUNT(*) FROM memberships WHERE org_id = ? AND user_id = ? AND state = 'active' AND role = 'admin'`, orgID, userID)
 	if err != nil {
 		return false, err
 	}
@@ -513,10 +510,7 @@ func (r *Reader) TeamRepoPermission(ctx context.Context, v Viewer, t Team, fullN
 	if err != nil {
 		return orgdomain.None, fmt.Errorf("read team permission: %w", err)
 	}
-	perms, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
-		var p string
-		return p, rows.Scan(&p)
-	}, `SELECT permission FROM team_repos WHERE repo_id = ? AND team_id IN `+ancestors, repo.ID, t.ID)
+	perms, err := queryAll(ctx, db, statedb.Column[string], `SELECT permission FROM team_repos WHERE repo_id = ? AND team_id IN `+ancestors, repo.ID, t.ID)
 	if err != nil {
 		return orgdomain.None, err
 	}
@@ -582,10 +576,7 @@ func (r *Reader) TeamGrant(ctx context.Context, t Team, repoID int64) (orgdomain
 	if err != nil {
 		return orgdomain.None, fmt.Errorf("read team grant: %w", err)
 	}
-	perms, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
-		var p string
-		return p, rows.Scan(&p)
-	}, `SELECT permission FROM team_repos WHERE team_id = ? AND repo_id = ?`, t.ID, repoID)
+	perms, err := queryAll(ctx, db, statedb.Column[string], `SELECT permission FROM team_repos WHERE team_id = ? AND repo_id = ?`, t.ID, repoID)
 	if err != nil || len(perms) == 0 {
 		return orgdomain.None, err
 	}
@@ -616,10 +607,7 @@ func (r *Reader) TeamReviewAssignment(ctx context.Context, t Team) (orgdomain.Te
 	if len(all) == 0 {
 		return orgdomain.TeamReviewSettings{}, nil, fmt.Errorf("%w: team %d", ErrNotFound, t.ID)
 	}
-	excluded, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
-		var login string
-		return login, rows.Scan(&login)
-	}, `SELECT a.login_key FROM team_review_excluded x JOIN actors a ON a.id = x.user_id WHERE x.team_id = ? ORDER BY a.login_key`, t.ID)
+	excluded, err := queryAll(ctx, db, statedb.Column[string], `SELECT a.login_key FROM team_review_excluded x JOIN actors a ON a.id = x.user_id WHERE x.team_id = ? ORDER BY a.login_key`, t.ID)
 	if err != nil {
 		return orgdomain.TeamReviewSettings{}, nil, err
 	}

@@ -113,7 +113,7 @@ func protectionOf(ctx context.Context, q statedb.Querier, repoID int64, from str
 
 // teamsOf are the slugs of the organisation's teams the login is in, and of every team above them.
 func teamsOf(ctx context.Context, q statedb.Querier, org int64, loginKey string) ([]string, error) {
-	return queryAll(ctx, q, scanOne[string], `WITH RECURSIVE up (id) AS (
+	return queryAll(ctx, q, statedb.Column[string], `WITH RECURSIVE up (id) AS (
 			SELECT tm.team_id FROM team_members tm JOIN teams t ON t.id = tm.team_id JOIN actors a ON a.id = tm.user_id
 				WHERE t.org_id = ? AND a.login_key = ?
 			UNION SELECT t.parent_id FROM teams t JOIN up ON t.id = up.id WHERE t.parent_id IS NOT NULL

@@ -2,7 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -96,10 +95,7 @@ func (r *Reader) Flagged(ctx context.Context, login string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("read flagged: %w", err)
 	}
-	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, rows.Scan(&n)
-	}, `SELECT count(*) FROM flagged f JOIN actors a ON a.id = f.user_id WHERE a.login_key = ?`, key(login))
+	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT count(*) FROM flagged f JOIN actors a ON a.id = f.user_id WHERE a.login_key = ?`, key(login))
 	if err != nil {
 		return false, err
 	}

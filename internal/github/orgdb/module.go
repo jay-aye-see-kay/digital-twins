@@ -158,9 +158,3 @@ func queryAll[T any](ctx context.Context, q statedb.Querier, scan func(*sql.Rows
 	}
 	return out, nil
 }
-
-// scanOne scans a row of one column.
-func scanOne[T any](rows *sql.Rows) (T, error) {
-	var v T
-	return v, rows.Scan(&v)
-}

@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"database/sql"
 	"slices"
 	"time"
 
@@ -37,10 +36,7 @@ func repoFeature() feature {
 				rows: rowsOf(func(tx statedb.Tx, d prdomain.LabelDeleted) []bump {
 					// The label is still there, marked deleted, until the
 					// deleted_labels system runs after this one.
-					numbers := statedb.All(tx.DB, func(r *sql.Rows) (int, error) {
-						var n int
-						return n, r.Scan(&n)
-					}, `SELECT i.number FROM issue_labels il JOIN issues i ON i.id = il.issue_id JOIN labels l ON l.id = il.label_id
+					numbers := statedb.All(tx.DB, statedb.Column[int], `SELECT i.number FROM issue_labels il JOIN issues i ON i.id = il.issue_id JOIN labels l ON l.id = il.label_id
 					WHERE l.deleted = 1 AND l.name_key = ? AND l.repo_id = (SELECT id FROM repos WHERE full_name_key = ?)
 					ORDER BY i.number`, key(d.Label), key(d.Repo))
 					out := make([]bump, len(numbers))
@@ -75,10 +71,7 @@ func milestoneDeletedRule() rule {
 		rows: rowsOf(func(tx statedb.Tx, d prdomain.MilestoneDeleted) []bump {
 			// The milestone is still there, marked deleted, until the
 			// deleted_milestones system runs after this one.
-			numbers := statedb.All(tx.DB, func(r *sql.Rows) (int, error) {
-				var n int
-				return n, r.Scan(&n)
-			}, `SELECT i.number FROM issues i JOIN milestones m ON m.id = i.milestone_id
+			numbers := statedb.All(tx.DB, statedb.Column[int], `SELECT i.number FROM issues i JOIN milestones m ON m.id = i.milestone_id
 				WHERE m.deleted = 1 AND m.repo_id = (SELECT id FROM repos WHERE full_name_key = ?) AND m.number = ?
 				ORDER BY i.number`, key(d.Repo), d.Number)
 			out := make([]bump, len(numbers))

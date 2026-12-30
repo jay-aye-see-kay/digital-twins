@@ -119,7 +119,7 @@ func runSchedules(tx statedb.Tx, w write.Write) {
 			return
 		}
 	}
-	for _, repo := range statedb.All(tx.DB, scanOne[int64], where, args...) {
+	for _, repo := range statedb.All(tx.DB, statedb.Column[int64], where, args...) {
 		schedulesOf(tx, w, repo)
 	}
 }

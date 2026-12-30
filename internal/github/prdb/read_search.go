@@ -171,10 +171,7 @@ func (r *Reader) SearchableLabels(ctx context.Context, v Viewer, repoID int64) (
 	if err != nil {
 		return nil, err
 	}
-	visible, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, rows.Scan(&id)
-	}, `SELECT r.id FROM repos r JOIN actors o ON o.id = r.owner_id`+orgdb.ViewerJoin+` WHERE `+orgdb.RepoVisible+` AND r.id = ?`,
+	visible, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT r.id FROM repos r JOIN actors o ON o.id = r.owner_id`+orgdb.ViewerJoin+` WHERE `+orgdb.RepoVisible+` AND r.id = ?`,
 		orgdb.AccessKey(ctx, v), repoID)
 	if err != nil {
 		return nil, err

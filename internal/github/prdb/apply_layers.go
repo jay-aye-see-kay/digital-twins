@@ -127,5 +127,5 @@ func (x layerRuleset) write(tx statedb.Tx) {
 // conditionsOf are the patterns a ruleset includes, or those it excludes, in
 // their order.
 func conditionsOf(ctx context.Context, q statedb.Querier, id int64, exclude bool) ([]string, error) {
-	return queryAll(ctx, q, scanOne[string], `SELECT pattern FROM ruleset_conditions WHERE ruleset_id = ? AND exclude = ? ORDER BY position`, id, b2i(exclude))
+	return queryAll(ctx, q, statedb.Column[string], `SELECT pattern FROM ruleset_conditions WHERE ruleset_id = ? AND exclude = ? ORDER BY position`, id, b2i(exclude))
 }

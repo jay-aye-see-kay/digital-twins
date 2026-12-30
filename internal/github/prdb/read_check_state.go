@@ -176,10 +176,7 @@ func (r *Reader) AppsWithoutSuite(ctx context.Context, repoID int64, branch stri
 	if err != nil {
 		return nil, fmt.Errorf("read Apps without a check suite: %w", err)
 	}
-	tips, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
-		var sha string
-		return sha, rows.Scan(&sha)
-	}, `SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, repoID, branch)
+	tips, err := queryAll(ctx, db, statedb.Column[string], `SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, repoID, branch)
 	if err != nil {
 		return nil, err
 	}

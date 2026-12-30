@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"database/sql"
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
@@ -136,10 +135,7 @@ const pendingState = "pending"
 // applyReviewDeleted removes a pending review, its comments and the threads
 // they started (its comments' reactions too, though there can be none).
 func applyReviewDeleted(tx statedb.Tx, _ write.Write, p prdomain.ReviewDeleted) {
-	started := statedb.All(tx.DB, func(r *sql.Rows) (int64, error) {
-		var id int64
-		return id, r.Scan(&id)
-	}, `SELECT id FROM review_comments WHERE review_id = ? AND reply_to_id IS NULL ORDER BY id`, p.Review)
+	started := statedb.All(tx.DB, statedb.Column[int64], `SELECT id FROM review_comments WHERE review_id = ? AND reply_to_id IS NULL ORDER BY id`, p.Review)
 	for _, q := range []string{
 		`DELETE FROM reactions WHERE subject = 'review_comment' AND subject_id IN (SELECT id FROM review_comments WHERE review_id = ?)`,
 		`DELETE FROM reactions WHERE subject = 'review' AND subject_id = ?`,

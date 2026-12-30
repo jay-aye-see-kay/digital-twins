@@ -46,7 +46,7 @@ type happened struct {
 // whatHappened takes what the rows say of the write alone, until the next.
 func whatHappened(tx statedb.Tx, w write.Write) happened {
 	h := happened{db: tx.DB, write: w, was: takeBefore(tx)}
-	h.over = statedb.All(tx.DB, scanOne[int64], `DELETE FROM running WHERE over RETURNING suite_id`)
+	h.over = statedb.All(tx.DB, statedb.Column[int64], `DELETE FROM running WHERE over RETURNING suite_id`)
 	slices.Sort(h.over)
 	return h
 }
@@ -253,7 +253,7 @@ func (p pushed) brought() map[string]bool {
 	have := []string{p.before}
 	if p.before == "" {
 		have = nil
-		for _, sha := range statedb.All(p.db, scanOne[string], `SELECT COALESCE(IIF(m.seq = ?2, m.was_sha, m.sha), '') FROM ref_moves m WHERE m.repo_id = ?1`, p.repo.ID, p.seq) {
+		for _, sha := range statedb.All(p.db, statedb.Column[string], `SELECT COALESCE(IIF(m.seq = ?2, m.was_sha, m.sha), '') FROM ref_moves m WHERE m.repo_id = ?1`, p.repo.ID, p.seq) {
 			if c, ok := commitAt(p.store, sha); ok {
 				have = append(have, c.SHA)
 			}

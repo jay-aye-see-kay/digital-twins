@@ -205,10 +205,7 @@ func (r *Reader) IsPublicMember(ctx context.Context, org, user string) (bool, er
 	if err != nil {
 		return false, fmt.Errorf("read members: %w", err)
 	}
-	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, rows.Scan(&n)
-	}, `SELECT EXISTS (SELECT 1 FROM memberships m JOIN actors u ON u.id = m.user_id
+	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT EXISTS (SELECT 1 FROM memberships m JOIN actors u ON u.id = m.user_id
 		WHERE m.org_id = `+orgByLogin+` AND m.state = 'active' AND m.public = 1 AND u.login_key = ? AND u.kind = 'User')`,
 		key(org), key(user))
 	if err != nil {
@@ -368,10 +365,7 @@ func (r *Reader) ViewerKind(ctx context.Context, v Viewer) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read viewer: %w", err)
 	}
-	kinds, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
-		var k string
-		return k, rows.Scan(&k)
-	}, `SELECT kind FROM actors WHERE login_key = ? AND kind IN ('User', 'Bot')`, key(string(v)))
+	kinds, err := queryAll(ctx, db, statedb.Column[string], `SELECT kind FROM actors WHERE login_key = ? AND kind IN ('User', 'Bot')`, key(string(v)))
 	if err != nil || len(kinds) == 0 {
 		return "", err
 	}
@@ -394,10 +388,7 @@ func (r *Reader) InstallationRepos(ctx context.Context, bot Viewer, g *Grant, pa
 		repos, err := r.VisibleRepos(ctx, bot, RepoQuery{Sort: SortID, Filter: RepoFilter{Only: g.Repos}, Page: page})
 		return repos, g.Selection, err
 	}
-	selections, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
-		var s string
-		return s, rows.Scan(&s)
-	}, `SELECT i.selection FROM installations i JOIN actors b ON b.id = i.app_id AND b.kind = 'Bot'
+	selections, err := queryAll(ctx, db, statedb.Column[string], `SELECT i.selection FROM installations i JOIN actors b ON b.id = i.app_id AND b.kind = 'Bot'
 		WHERE b.login_key = ? ORDER BY i.id`, key(string(bot)))
 	if err != nil {
 		return statedb.Paged[Repo]{}, "", err
@@ -448,10 +439,7 @@ func (r *Reader) ForkCount(ctx context.Context, repoID int64) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("read forks: %w", err)
 	}
-	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, rows.Scan(&n)
-	}, `SELECT count(*) FROM repos WHERE parent_id = ?`, repoID)
+	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT count(*) FROM repos WHERE parent_id = ?`, repoID)
 	if err != nil {
 		return 0, err
 	}

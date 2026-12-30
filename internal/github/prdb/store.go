@@ -75,7 +75,7 @@ func runForgetStores(tx statedb.Tx, w write.Write) {
 	if _, ok := w.Payload.(orgdomain.RepoDeleted); !ok {
 		return
 	}
-	repos := statedb.All(tx.DB, scanOne[int64], `SELECT id FROM repos ORDER BY id`)
+	repos := statedb.All(tx.DB, statedb.Column[int64], `SELECT id FROM repos ORDER BY id`)
 	statedb.Forget(tx, func(k storeKey) bool { return !slices.Contains(repos, int64(k)) })
 }
 

@@ -105,10 +105,7 @@ func (e *env) visibleIssues(ctx context.Context, issueIDs []int64) ([]Issue, err
 
 // linkedIssues is the visible issues a query of one column of IDs names.
 func (e *env) linkedIssues(ctx context.Context, issueID int64, query string) ([]Issue, error) {
-	linked, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, rows.Scan(&id)
-	}, query, issueID)
+	linked, err := queryAll(ctx, e.db, statedb.Column[int64], query, issueID)
 	if err != nil {
 		return nil, err
 	}

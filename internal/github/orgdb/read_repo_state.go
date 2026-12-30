@@ -68,8 +68,5 @@ func (r *Reader) StarredBy(ctx context.Context, login string) ([]int64, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read stars: %w", err)
 	}
-	return queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, rows.Scan(&id)
-	}, `SELECT repo_id FROM stars WHERE user_id = `+userIDOf+` ORDER BY repo_id`, key(login))
+	return queryAll(ctx, db, statedb.Column[int64], `SELECT repo_id FROM stars WHERE user_id = `+userIDOf+` ORDER BY repo_id`, key(login))
 }

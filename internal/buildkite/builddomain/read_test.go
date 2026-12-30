@@ -483,10 +483,7 @@ func TestDeletingScansNothing(t *testing.T) {
 			if k[3] == "CASCADE" && !slices.Contains(deleted, k[0]) {
 				deleted = append(deleted, k[0])
 			}
-			led, err := statedb.QueryAll(t.Context(), db, func(r *sql.Rows) (string, error) {
-				var name string
-				return name, r.Scan(&name)
-			}, `SELECT l.name FROM pragma_index_list(?) l JOIN pragma_index_info(l.name) c WHERE c.seqno = 0 AND c.name = ?`, k[0], k[1])
+			led, err := statedb.QueryAll(t.Context(), db, statedb.Column[string], `SELECT l.name FROM pragma_index_list(?) l JOIN pragma_index_info(l.name) c WHERE c.seqno = 0 AND c.name = ?`, k[0], k[1])
 			if err != nil {
 				t.Fatal(err)
 			}

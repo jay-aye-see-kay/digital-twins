@@ -2,9 +2,9 @@ package prdb
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // HeadBranchUse is what else, besides a pull request, uses its head branch:
@@ -28,10 +28,7 @@ func (r *Reader) HeadBranchUse(ctx context.Context, v Viewer, p Pull) (HeadBranc
 		return HeadBranchUse{}, err
 	}
 	count := func(query string, args ...any) (int, error) {
-		n, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int, error) {
-			var n int
-			return n, rows.Scan(&n)
-		}, query, args...)
+		n, err := queryAll(ctx, e.db, statedb.Column[int], query, args...)
 		if err != nil || len(n) == 0 {
 			return 0, err
 		}

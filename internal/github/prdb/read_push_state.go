@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // PushState is a repository's git database as the push webhook's rule compares
@@ -38,10 +39,7 @@ func (r *Reader) PushState(ctx context.Context, repo string) (PushState, error) 
 	if err != nil {
 		return PushState{}, fmt.Errorf("read push state: %w", err)
 	}
-	names, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
-		var name string
-		return name, rows.Scan(&name)
-	}, `SELECT default_branch FROM repos WHERE full_name_key = ?`, key(repo))
+	names, err := queryAll(ctx, db, statedb.Column[string], `SELECT default_branch FROM repos WHERE full_name_key = ?`, key(repo))
 	if err != nil || len(names) == 0 {
 		return PushState{}, err
 	}
@@ -73,10 +71,7 @@ func (r *Reader) HadCommit(ctx context.Context, repo int64, sha string, seq int6
 	if err != nil {
 		return false, false, fmt.Errorf("read a commit: %w", err)
 	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (bool, error) {
-		var made bool
-		return made, rows.Scan(&made)
-	}, `SELECT EXISTS (SELECT 1 FROM git_object_events o WHERE o.repo_id = c.repo_id AND o.sha = c.sha AND o.seq <= ?3)
+	rows, err := queryAll(ctx, db, statedb.Column[bool], `SELECT EXISTS (SELECT 1 FROM git_object_events o WHERE o.repo_id = c.repo_id AND o.sha = c.sha AND o.seq <= ?3)
 		FROM git_commits c WHERE c.repo_id = ?1 AND c.sha = ?2 AND c.seq <= ?3`, repo, sha, seq)
 	return len(rows) > 0, len(rows) > 0 && rows[0], err
 }

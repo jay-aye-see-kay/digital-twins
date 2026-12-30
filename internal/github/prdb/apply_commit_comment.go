@@ -209,10 +209,7 @@ func (r *Reader) CommitCommentByID(ctx context.Context, v Viewer, id int64) (Com
 	if err != nil {
 		return CommitComment{}, err
 	}
-	repos, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var n int64
-		return n, rows.Scan(&n)
-	}, `SELECT repo_id FROM commit_comments WHERE id = ?`, id)
+	repos, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT repo_id FROM commit_comments WHERE id = ?`, id)
 	if err != nil {
 		return CommitComment{}, err
 	}
@@ -318,10 +315,7 @@ func (e *env) reactedTo(ctx context.Context, issueID int64, subject prdomain.Sub
 // that names no issue: ErrNotFound if the comment isn't there or the viewer
 // can't read its repository.
 func (e *env) commitCommentRepo(ctx context.Context, id int64) (IssueRef, error) {
-	repos, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var n int64
-		return n, rows.Scan(&n)
-	}, `SELECT repo_id FROM commit_comments WHERE id = ?`, id)
+	repos, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT repo_id FROM commit_comments WHERE id = ?`, id)
 	if err != nil {
 		return IssueRef{}, err
 	}

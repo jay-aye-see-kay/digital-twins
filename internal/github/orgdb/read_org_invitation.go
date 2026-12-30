@@ -121,10 +121,7 @@ func (r *Reader) OrgInvitation(ctx context.Context, orgID, id int64) (in Invitat
 	if err != nil {
 		return Invitation{}, false, fmt.Errorf("read invitation: %w", err)
 	}
-	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, rows.Scan(&n)
-	}, `SELECT COUNT(*) FROM cancelled_org_invitations WHERE org_id = ? AND id = ?`, orgID, id)
+	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT COUNT(*) FROM cancelled_org_invitations WHERE org_id = ? AND id = ?`, orgID, id)
 	if err != nil {
 		return Invitation{}, false, err
 	}
@@ -283,10 +280,7 @@ func (r *Reader) RepoInvitationsSent(ctx context.Context, repoID int64) (int, er
 	if err != nil {
 		return 0, fmt.Errorf("read repository invitations sent: %w", err)
 	}
-	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, rows.Scan(&n)
-	}, `SELECT COUNT(*) FROM repo_invitations_sent WHERE repo_id = ? AND ends_at > `+statedb.ReadNow, repoID)
+	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT COUNT(*) FROM repo_invitations_sent WHERE repo_id = ? AND ends_at > `+statedb.ReadNow, repoID)
 	if err != nil {
 		return 0, err
 	}
@@ -323,10 +317,7 @@ func (r *Reader) HasPrivateForkOf(ctx context.Context, orgID, userID int64) (boo
 	if err != nil {
 		return false, fmt.Errorf("read forks: %w", err)
 	}
-	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, rows.Scan(&n)
-	}, `SELECT EXISTS (SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
+	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT EXISTS (SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
 		WHERE f.owner_id = ? AND s.owner_id = ? AND s.visibility = 'private')`, userID, orgID)
 	if err != nil {
 		return false, err
@@ -342,10 +333,7 @@ func (r *Reader) HasForkOfPrivate(ctx context.Context, repoID, userID int64) (bo
 	if err != nil {
 		return false, fmt.Errorf("read forks: %w", err)
 	}
-	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, rows.Scan(&n)
-	}, `SELECT EXISTS (SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
+	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT EXISTS (SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
 		WHERE f.owner_id = ? AND s.id = ? AND s.visibility = 'private')`, userID, repoID)
 	if err != nil {
 		return false, err
@@ -365,10 +353,7 @@ func (r *Reader) HasOrgRepoAccess(ctx context.Context, orgID, userID int64) (boo
 	if err != nil {
 		return false, fmt.Errorf("read collaborations: %w", err)
 	}
-	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, rows.Scan(&n)
-	}, `SELECT EXISTS (`+onOrgRepos+`)`, orgID, userID)
+	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT EXISTS (`+onOrgRepos+`)`, orgID, userID)
 	if err != nil {
 		return false, err
 	}

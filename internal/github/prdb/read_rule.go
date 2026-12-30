@@ -46,10 +46,7 @@ func (r *Reader) RuleBranches(ctx context.Context, v Viewer, b BranchRule) (map[
 	if _, err := e.repo(ctx, b.RepoID); err != nil {
 		return nil, err
 	}
-	names, err := queryAll(ctx, e.db, func(rows *sql.Rows) (string, error) {
-		var s string
-		return s, rows.Scan(&s)
-	}, `SELECT branch FROM effective_rules WHERE rule_id = ?`, b.ID)
+	names, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT branch FROM effective_rules WHERE rule_id = ?`, b.ID)
 	if err != nil {
 		return nil, err
 	}

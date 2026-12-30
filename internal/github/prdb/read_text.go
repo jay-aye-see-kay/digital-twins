@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // PullGit is a pull request's changes as git holds them: what its whole diff
@@ -60,10 +61,7 @@ func (r *Reader) PullGit(ctx context.Context, v Viewer, pullID int64) (PullGit, 
 	if err != nil {
 		return PullGit{}, err
 	}
-	shas, err := queryAll(ctx, e.db, func(rows *sql.Rows) (string, error) {
-		var s string
-		return s, rows.Scan(&s)
-	}, `SELECT sha FROM `+commits+` WHERE pull_id = ? ORDER BY pos`, pullID)
+	shas, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT sha FROM `+commits+` WHERE pull_id = ? ORDER BY pos`, pullID)
 	if err != nil {
 		return PullGit{}, err
 	}

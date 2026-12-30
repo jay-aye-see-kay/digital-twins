@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
@@ -141,7 +140,7 @@ func writeRuleset(tx statedb.Tx, id int64, repo, created, updated string, r prdo
 	repoID := repoIDOf(tx, repo)
 	owner, _, err := orgdomain.SplitRepo(repo)
 	if err != nil {
-		panic(fmt.Sprintf("%v", err))
+		panic(err)
 	}
 	r = r.Kept()
 	pull, checks, update, queue := orZero(r.Rules.PullRequest), orZero(r.Rules.Checks), orZero(r.Rules.Update), orZero(r.Rules.MergeQueue)

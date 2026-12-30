@@ -33,7 +33,7 @@ func CheckStores(ctx context.Context, p *statedb.State, lastSeq int64) error {
 	if err != nil {
 		return err //nolint:wrapcheck // a test
 	}
-	repos, err := queryAll(ctx, db, scanOne[int64], `SELECT id FROM repos ORDER BY id`)
+	repos, err := queryAll(ctx, db, statedb.Column[int64], `SELECT id FROM repos ORDER BY id`)
 	if err != nil {
 		return err
 	}
@@ -107,7 +107,7 @@ func sameTestMerges(ctx context.Context, db statedb.Querier, id int64, store *gi
 	if err != nil {
 		return err
 	}
-	rows, err := queryAll(ctx, db, scanOne[string], `SELECT sha FROM test_merges WHERE repo_id = ? ORDER BY sha`, id)
+	rows, err := queryAll(ctx, db, statedb.Column[string], `SELECT sha FROM test_merges WHERE repo_id = ? ORDER BY sha`, id)
 	if err != nil {
 		return err
 	}

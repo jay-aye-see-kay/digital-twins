@@ -93,7 +93,7 @@ func (f WorkflowRunFilter) conds(repoID int64) (conds []string, args []any) {
 // conclusion. A run's state is worked out from its plan and jobs (prdomain.Plan.State)
 // as they read now, so each of those runs is asked, with only what that takes.
 func (e *env) runsInState(ctx context.Context, f WorkflowRunFilter, conds []string, args []any) ([]int64, error) {
-	suites, err := queryAll(ctx, e.db, scanOne[int64], `SELECT s.id `+workflowRunsFrom+` WHERE `+strings.Join(conds, ` AND `)+` ORDER BY s.id`, args...)
+	suites, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT s.id `+workflowRunsFrom+` WHERE `+strings.Join(conds, ` AND `)+` ORDER BY s.id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -294,7 +294,7 @@ func (r *Reader) WorkflowRunsPulls(ctx context.Context, v Viewer, repoID int64, 
 // suiteOfRun is the check suite of the repository's workflow run with the database
 // ID, or ErrNotFound.
 func (e *env) suiteOfRun(ctx context.Context, repoID, runID int64) (int64, error) {
-	suites, err := queryAll(ctx, e.db, scanOne[int64], `SELECT wr.suite_id FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id
+	suites, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT wr.suite_id FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id
 		WHERE w.repo_id = ? AND wr.run_id = ?`, repoID, runID)
 	if err != nil {
 		return 0, err

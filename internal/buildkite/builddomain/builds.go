@@ -1,7 +1,6 @@
 package builddomain
 
 import (
-	"database/sql"
 	"fmt"
 	"maps"
 	"reflect"
@@ -118,7 +117,7 @@ func checkBuildCreated(db statedb.DB, w write.Write, p BuildCreated) error {
 	var earlier []string
 	if b.Replaces() {
 		// Those that are over are never asked about.
-		earlier = statedb.All(db, func(r *sql.Rows) (rest string, err error) { return rest, r.Scan(&rest) },
+		earlier = statedb.All(db, statedb.Column[string],
 			`SELECT DISTINCT rest_state FROM builds WHERE pipeline_id = ? AND state IN ('scheduled', 'running', 'failing', 'blocked') AND branch = ?`, id, p.Branch)
 	}
 	refusals := p.refusals(b, earlier)

@@ -103,10 +103,7 @@ func (r *Reader) IndexedStars(ctx context.Context, repoID int64) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("read indexed stars: %w", err)
 	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, rows.Scan(&n)
-	}, `SELECT COALESCE((SELECT stars FROM star_index WHERE repo_id = ? AND indexed_at <= `+statedb.ReadNow+`
+	rows, err := queryAll(ctx, db, statedb.Column[int], `SELECT COALESCE((SELECT stars FROM star_index WHERE repo_id = ? AND indexed_at <= `+statedb.ReadNow+`
 		ORDER BY seq DESC LIMIT 1), 0)`, repoID)
 	if err != nil {
 		return 0, err

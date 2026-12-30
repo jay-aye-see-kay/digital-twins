@@ -2,12 +2,12 @@ package prdb
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // ErrNameUnknown means that the twin can't tell what GitHub calls a workflow, as it
@@ -33,7 +33,7 @@ func (r *Reader) WorkflowName(ctx context.Context, w Workflow) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("workflow name: %w", err)
 	}
-	content, err := queryAll(ctx, db, scanOne[string], `SELECT content FROM git_blobs WHERE sha = ?`, w.BlobSHA)
+	content, err := queryAll(ctx, db, statedb.Column[string], `SELECT content FROM git_blobs WHERE sha = ?`, w.BlobSHA)
 	if err != nil {
 		return "", err
 	}
@@ -55,10 +55,7 @@ func (r *Reader) HasFile(ctx context.Context, repoID int64, sha, path string) (b
 	if err != nil {
 		return false, fmt.Errorf("file of a commit: %w", err)
 	}
-	found, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
-		var mode string
-		return mode, rows.Scan(&mode)
-	}, `SELECT mode FROM git_files WHERE repo_id = ? AND sha = ? AND path = ? AND mode IN (?, ?)`,
+	found, err := queryAll(ctx, db, statedb.Column[string], `SELECT mode FROM git_files WHERE repo_id = ? AND sha = ? AND path = ? AND mode IN (?, ?)`,
 		repoID, sha, path, string(gitmodel.ModeFile), string(gitmodel.ModeExec))
 	return len(found) > 0, err
 }

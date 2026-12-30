@@ -66,6 +66,7 @@ linters:
     wrapcheck:
       extra-ignore-sigs:
         - refusal.Because( # a domain's own error: there is nothing to say before it
+        - .Scan( # of a row: statedb.All and QueryAll say what it is of
       ignore-package-globs:
         # A write's check passes on the refusal of the rule that it asked, which says it all.
         - github.com/jay-aye-see-kay/digital-twins/internal/github/*domain

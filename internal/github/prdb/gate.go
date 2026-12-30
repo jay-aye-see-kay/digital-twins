@@ -229,10 +229,7 @@ func lockRule(alias, branchCol string) string {
 // branch's rule (prdomain.SignaturesOf), verified where it asks for no
 // signatures.
 func pullSignatures(ctx context.Context, q statedb.Querier, pullID, repoID int64, branch, table string) (prdomain.Signatures, error) {
-	shas, err := queryAll(ctx, q, func(rows *sql.Rows) (string, error) {
-		var sha string
-		return sha, rows.Scan(&sha)
-	}, `SELECT c.sha FROM `+table+` c JOIN branch_asks ba ON ba.repo_id = ? AND ba.branch = ? AND ba.signatures = 1 WHERE c.pull_id = ? ORDER BY c.pos`, repoID, branch, pullID)
+	shas, err := queryAll(ctx, q, statedb.Column[string], `SELECT c.sha FROM `+table+` c JOIN branch_asks ba ON ba.repo_id = ? AND ba.branch = ? AND ba.signatures = 1 WHERE c.pull_id = ? ORDER BY c.pos`, repoID, branch, pullID)
 	if err != nil || len(shas) == 0 {
 		return prdomain.SignaturesVerified, err
 	}
@@ -264,10 +261,7 @@ func (r *Reader) PullSignatures(ctx context.Context, v Viewer, p Pull) (prdomain
 // request into it for its review threads as they are now
 // (prdomain.ConversationsOpen).
 func conversationsOpen(ctx context.Context, q statedb.Querier, pullID, repoID int64, branch string) (bool, error) {
-	required, err := queryAll(ctx, q, func(rows *sql.Rows) (bool, error) {
-		var on bool
-		return on, rows.Scan(&on)
-	}, `SELECT conversations FROM branch_asks WHERE repo_id = ? AND branch = ?`, repoID, branch)
+	required, err := queryAll(ctx, q, statedb.Column[bool], `SELECT conversations FROM branch_asks WHERE repo_id = ? AND branch = ?`, repoID, branch)
 	if err != nil {
 		return false, err
 	}

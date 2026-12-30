@@ -261,10 +261,7 @@ func ownWebhooks(ctx context.Context, db statedb.Querier, where string, arg any)
 		return nil, err
 	}
 	for i := range out {
-		if out[i].Events, err = queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
-			var name string
-			return name, rows.Scan(&name)
-		}, `SELECT name FROM own_webhook_events WHERE webhook_id = ? ORDER BY place`, out[i].ID); err != nil {
+		if out[i].Events, err = queryAll(ctx, db, statedb.Column[string], `SELECT name FROM own_webhook_events WHERE webhook_id = ? ORDER BY place`, out[i].ID); err != nil {
 			return nil, err
 		}
 	}
@@ -315,10 +312,7 @@ func (r *Reader) ownerCredential(ctx context.Context, account string, arg int64)
 	if err != nil {
 		return Credential{}, fmt.Errorf("read owner: %w", err)
 	}
-	logins, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
-		var login string
-		return login, rows.Scan(&login)
-	}, `SELECT login FROM actors WHERE id = `+account+` AND kind = 'User'
+	logins, err := queryAll(ctx, db, statedb.Column[string], `SELECT login FROM actors WHERE id = `+account+` AND kind = 'User'
 		UNION ALL SELECT login FROM (SELECT a.login FROM memberships m
 			JOIN actors a ON a.id = m.user_id
 			WHERE m.org_id = `+account+` AND m.state = 'active' AND m.role = 'admin' ORDER BY a.id LIMIT 1)`, arg)

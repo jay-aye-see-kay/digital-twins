@@ -65,7 +65,7 @@ func insertFiles(tx statedb.Tx, repoID int64, c *gitmodel.Commit) {
 		contents[blobs[path]] = content
 	}
 	list := statedb.Must(json.Marshal(slices.Sorted(maps.Keys(contents))))
-	lacks := statedb.All(tx.DB, scanOne[string], `SELECT value FROM json_each(?2) WHERE NOT EXISTS (SELECT 1 FROM repo_blobs WHERE repo_id = ?1 AND sha = value)`, repoID, string(list))
+	lacks := statedb.All(tx.DB, statedb.Column[string], `SELECT value FROM json_each(?2) WHERE NOT EXISTS (SELECT 1 FROM repo_blobs WHERE repo_id = ?1 AND sha = value)`, repoID, string(list))
 	for _, blob := range lacks {
 		tx.ExecAll(`INSERT OR IGNORE INTO git_blobs (sha, content) VALUES (?, ?)`, blob, contents[blob])
 		tx.ExecAll(`INSERT INTO repo_blobs (repo_id, sha, bytes) VALUES (?, ?, ?)`, repoID, blob, len(contents[blob]))
@@ -200,7 +200,7 @@ func applyCommitsPushed(tx statedb.Tx, w write.Write, p prdomain.CommitsPushed) 
 	insertPushed(tx, repoID, store, p.Objects)
 	tip, made, err := p.Lands(store, prdomain.ActorIdentity(w.Actor, actor), w.At)
 	if err != nil {
-		panic(fmt.Sprintf("%v", err))
+		panic(err)
 	}
 	for _, c := range made {
 		insertCommit(tx, repoID, c)
@@ -270,10 +270,7 @@ func applyFileWrite[P fileWrite](tx statedb.Tx, w write.Write, p P) {
 // fetchForkHeads has the base repositories of the open pull requests from a
 // fork's branch fetch it, after the branch moved (a push, or a merge into it).
 func fetchForkHeads(tx statedb.Tx, repoID int64, branch string) {
-	bases := statedb.All(tx.DB, func(r *sql.Rows) (int64, error) {
-		var id int64
-		return id, r.Scan(&id)
-	}, `SELECT DISTINCT repo_id FROM pulls WHERE `+pullIsOpen+` AND head_repo_id = ? AND head_branch = ? AND repo_id <> ? ORDER BY repo_id`,
+	bases := statedb.All(tx.DB, statedb.Column[int64], `SELECT DISTINCT repo_id FROM pulls WHERE `+pullIsOpen+` AND head_repo_id = ? AND head_branch = ? AND repo_id <> ? ORDER BY repo_id`,
 		repoID, branch, repoID)
 	for _, base := range bases {
 		fetchHead(tx, base, repoID, branch)

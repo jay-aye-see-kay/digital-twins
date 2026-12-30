@@ -3,6 +3,8 @@ package prdb
 import (
 	"context"
 	"database/sql"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Branches are a repository's branches as the branches API reads them
@@ -32,7 +34,7 @@ func (r *Reader) Branches(ctx context.Context, v Viewer, repo string) (Branches,
 	b := Branches{GitObjects: g, Protected: map[string]bool{}, RulesetOnly: map[string]bool{}, Renamed: map[string]string{}}
 	type pair struct{ a, b string }
 	marked := func(into map[string]bool, query string) error {
-		names, err := queryAll(ctx, e.db, scanOne[string], query, g.RepoID)
+		names, err := queryAll(ctx, e.db, statedb.Column[string], query, g.RepoID)
 		for _, s := range names {
 			into[s] = true
 		}
@@ -65,10 +67,7 @@ func (r *Reader) RequiredApprovals(ctx context.Context, v Viewer, p Pull) (int, 
 	if err != nil {
 		return 0, err
 	}
-	n, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, rows.Scan(&n)
-	}, `SELECT approvals FROM branch_asks WHERE repo_id = ? AND branch = ?`, p.RepoID, p.BaseBranch)
+	n, err := queryAll(ctx, e.db, statedb.Column[int], `SELECT approvals FROM branch_asks WHERE repo_id = ? AND branch = ?`, p.RepoID, p.BaseBranch)
 	if err != nil || len(n) == 0 {
 		return 0, err
 	}

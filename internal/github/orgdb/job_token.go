@@ -2,7 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"maps"
 	"slices"
@@ -65,9 +64,6 @@ func (x tokenRow) jobGrant(ctx context.Context, db statedb.Querier, token string
 		return nil, err
 	}
 	g.Installed = g.Permissions
-	g.Repos, err = queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, rows.Scan(&id)
-	}, `SELECT repo_id FROM installation_token_repos WHERE token = ?`, token)
+	g.Repos, err = queryAll(ctx, db, statedb.Column[int64], `SELECT repo_id FROM installation_token_repos WHERE token = ?`, token)
 	return g, err
 }

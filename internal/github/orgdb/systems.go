@@ -293,10 +293,7 @@ func loadTokenGrants(tx statedb.Tx, g *grants) {
 			tg.perms = statedb.Must(levels(tx.Context(), tx, `SELECT name, level FROM installation_token_permissions WHERE token = ? ORDER BY name`, t.token))
 		}
 		if t.reposTold {
-			ids := statedb.All(tx.DB, func(r *sql.Rows) (int64, error) {
-				var id int64
-				return id, r.Scan(&id)
-			}, `SELECT repo_id FROM installation_token_repos WHERE token = ?`, t.token)
+			ids := statedb.All(tx.DB, statedb.Column[int64], `SELECT repo_id FROM installation_token_repos WHERE token = ?`, t.token)
 			tg.repos = map[int64]bool{}
 			for _, id := range ids {
 				tg.repos[id] = true

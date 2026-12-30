@@ -97,9 +97,7 @@ func applyCheckSuitePreferencesSet(tx statedb.Tx, _ write.Write, p prdomain.Chec
 // PushedCommits are the commits that a push brought to its branch, the oldest first: as many as
 // it had, by the number of its write.
 func PushedCommits(db statedb.DB, push int64, count int) []string {
-	return statedb.All(db, func(r *sql.Rows) (sha string, err error) {
-		return sha, r.Scan(&sha)
-	}, `WITH RECURSIVE pushed (repo_id, sha, back) AS (SELECT repo_id, after_sha, 1 FROM check_pushes WHERE seq = ?
+	return statedb.All(db, statedb.Column[string], `WITH RECURSIVE pushed (repo_id, sha, back) AS (SELECT repo_id, after_sha, 1 FROM check_pushes WHERE seq = ?
 			UNION ALL SELECT p.repo_id, p.parent_sha, back + 1 FROM pushed JOIN git_parents p ON p.repo_id = pushed.repo_id AND p.sha = pushed.sha AND p.pos = 0 WHERE back < ?)
 		SELECT sha FROM pushed ORDER BY back DESC`, push, count)
 }

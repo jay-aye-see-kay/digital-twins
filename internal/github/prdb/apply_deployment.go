@@ -355,10 +355,7 @@ func (r *Reader) DeploymentOfStatus(ctx context.Context, v Viewer, repoID, statu
 	if err != nil {
 		return 0, err
 	}
-	ids, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, rows.Scan(&id)
-	}, `SELECT d.id FROM deployment_statuses s JOIN deployments d ON d.id = s.deployment_id WHERE d.repo_id = ? AND s.id = ?`, repoID, status)
+	ids, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT d.id FROM deployment_statuses s JOIN deployments d ON d.id = s.deployment_id WHERE d.repo_id = ? AND s.id = ?`, repoID, status)
 	if err != nil {
 		return 0, err
 	}

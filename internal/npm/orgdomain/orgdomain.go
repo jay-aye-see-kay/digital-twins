@@ -6,7 +6,6 @@
 package orgdomain
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -143,7 +142,7 @@ func IsTeam(db statedb.DB, org, name string) bool { return db.Has(theTeam, org, 
 
 // TeamMembers are the names of who is in a team.
 func TeamMembers(db statedb.DB, org, team string) (users []string) {
-	return statedb.All(db, func(r *sql.Rows) (user string, err error) { return user, r.Scan(&user) },
+	return statedb.All(db, statedb.Column[string],
 		`SELECT u.name FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = (`+theTeam+`) ORDER BY u.name`, org, team)
 }
 

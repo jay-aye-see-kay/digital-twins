@@ -158,7 +158,7 @@ func testMerge(tx statedb.Tx, store *gitmodel.Store, m movedPull, w write.Write,
 	}
 	c, conflicts, err := store.TestMergeCommit(tip.SHA, headSHA, prdomain.ActorIdentity(login, authorID), prdomain.GitHubIdentity(), at)
 	if err != nil {
-		panic(fmt.Sprintf("%v", err))
+		panic(err)
 	}
 	now := statedb.FormatTime(at)
 	visible := !hiddenTo.Valid || hiddenTo.String <= now

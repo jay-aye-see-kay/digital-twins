@@ -224,10 +224,7 @@ type Actor struct {
 // defunkt, pjhyett and the first organisations, card 067) are told before
 // it, and the personas, the strangers and the acme world after.
 func LegacyNodesBefore() time.Time {
-	t, err := statedb.ParseTime(legacyCutoff)
-	if err != nil {
-		panic(err) // a constant in the stored format
-	}
+	t := statedb.Must(statedb.ParseTime(legacyCutoff))
 	return t
 }
 

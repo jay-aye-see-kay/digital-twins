@@ -184,10 +184,7 @@ func (r *Reader) OrgActionsRepos(ctx context.Context, org int64) ([]int64, error
 	if err != nil {
 		return nil, fmt.Errorf("read actions repositories: %w", err)
 	}
-	ids, err := queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, rows.Scan(&id)
-	}, `SELECT repo_id FROM org_actions_repos WHERE org_id = ? ORDER BY repo_id`, org)
+	ids, err := queryAll(ctx, db, statedb.Column[int64], `SELECT repo_id FROM org_actions_repos WHERE org_id = ? ORDER BY repo_id`, org)
 	if err != nil {
 		return nil, fmt.Errorf("read actions repositories: %w", err)
 	}

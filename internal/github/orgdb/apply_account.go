@@ -1,9 +1,6 @@
 package orgdb
 
 import (
-	"database/sql"
-	"encoding/json"
-	"fmt"
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
@@ -117,20 +114,10 @@ func applyOrgSettingChanged(tx statedb.Tx, _ write.Write, p orgdomain.OrgSetting
 // changeJSON applies change to the settings JSON of the one row of table
 // where cond holds.
 func changeJSON[S any](tx statedb.Tx, table, cond string, arg any, change func(*S)) {
-	rows := statedb.All(tx.DB, func(r *sql.Rows) (string, error) {
-		var s string
-		return s, r.Scan(&s)
-	}, `SELECT settings FROM `+table+` WHERE `+cond, arg)
-	if len(rows) != 1 {
-		panic(fmt.Sprintf("expected to change 1 row, changed %d rows", len(rows)))
-	}
 	var s S
-	if err := json.Unmarshal([]byte(rows[0]), &s); err != nil {
-		panic(fmt.Sprintf("%s settings: %v", table, err))
-	}
+	tx.Row(`SELECT settings FROM `+table+` WHERE `+cond, []any{arg}, statedb.ScanJSON(&s))
 	change(&s)
-	out := statedb.Must(json.Marshal(s))
-	tx.Exec(`UPDATE `+table+` SET settings = ? WHERE `+cond, string(out), arg)
+	tx.Exec(`UPDATE `+table+` SET settings = ? WHERE `+cond, settingsJSON(s), arg)
 }
 
 func applyOrgPlanSet(tx statedb.Tx, _ write.Write, p orgdomain.OrgPlanSet) {

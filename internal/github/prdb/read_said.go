@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // What the webhook rules read of what is said on issues and pull requests
@@ -27,10 +28,7 @@ func (r *Reader) SaidBody(ctx context.Context, on prdomain.Subject, id int64) (s
 	if !ok {
 		return "", fmt.Errorf("%w: a text on %q", ErrInconsistent, on)
 	}
-	bodies, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
-		var body string
-		return body, rows.Scan(&body)
-	}, query, id)
+	bodies, err := queryAll(ctx, db, statedb.Column[string], query, id)
 	if err != nil {
 		return "", err
 	}
@@ -47,10 +45,7 @@ func (r *Reader) CommentsOfReview(ctx context.Context, review int64) ([]int64, e
 	if err != nil {
 		return nil, fmt.Errorf("read the comments of review %d: %w", review, err)
 	}
-	return queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, rows.Scan(&id)
-	}, `SELECT id FROM review_comments WHERE review_id = ? ORDER BY id`, review)
+	return queryAll(ctx, db, statedb.Column[int64], `SELECT id FROM review_comments WHERE review_id = ? ORDER BY id`, review)
 }
 
 // StandingVerdict is an approval or a request for changes that isn't

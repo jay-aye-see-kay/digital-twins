@@ -3,8 +3,6 @@ package prdb
 import (
 	"cmp"
 	"database/sql"
-	"errors"
-	"fmt"
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
@@ -253,11 +251,9 @@ func (r *eventRecorder) createdLabels(repo string, names []string) []string {
 		id   int64
 		name string
 	}
-	var all []label
-	for _, n := range names {
-		var l label
-		r.tx.Row(`SELECT l.id, l.name FROM labels l JOIN repos r ON r.id = l.repo_id WHERE r.full_name_key = ? AND l.name_key = ?`, []any{key(repo), key(n)}, &l.id, &l.name)
-		all = append(all, l)
+	all := make([]label, len(names))
+	for i, n := range names {
+		r.tx.Row(`SELECT l.id, l.name FROM labels l JOIN repos r ON r.id = l.repo_id WHERE r.full_name_key = ? AND l.name_key = ?`, []any{key(repo), key(n)}, &all[i].id, &all[i].name)
 	}
 	slices.SortFunc(all, func(a, b label) int { return cmp.Compare(a.id, b.id) })
 	out := make([]string, len(all))
@@ -319,16 +315,8 @@ func (r *eventRecorder) typeOf(id int64) (name, color string) {
 func (r *eventRecorder) mentions(issueID, author int64, text string) {
 	for _, login := range mentionedLogins(text) {
 		var user int64
-		err := r.tx.QueryRowContext(r.tx.Context(), `SELECT id FROM actors WHERE login_key = ? AND kind = 'User'`, key(login)).Scan(&user)
-		if errors.Is(err, sql.ErrNoRows) {
-			continue
-		}
-		if err != nil {
-			panic(fmt.Sprintf("find the mentioned user: %v", err))
-		}
-		var seen int
-		r.tx.Row(`SELECT COUNT(*) FROM issue_mentions WHERE issue_id = ? AND user_id = ?`, []any{issueID, user}, &seen)
-		if seen > 0 {
+		if !r.tx.Get(`SELECT id FROM actors WHERE login_key = ? AND kind = 'User'`, []any{key(login)}, &user) ||
+			r.tx.Has(`SELECT 1 FROM issue_mentions WHERE issue_id = ? AND user_id = ?`, issueID, user) {
 			continue
 		}
 		r.add(issueEventRow{issueID: issueID, actor: user, kind: evMentioned})
@@ -425,53 +413,42 @@ func (r *eventRecorder) facets() bool {
 	switch p := r.write.Payload.(type) {
 	case prdomain.IssueLabeled:
 		r.labelEvent(r.pre.issueID, evLabeled, p.Repo, p.Label)
-		return true
 	case prdomain.IssueUnlabeled:
 		r.labelEvent(r.pre.issueID, evUnlabeled, p.Repo, p.Label)
-		return true
 	case prdomain.IssueMilestoned:
 		r.milestoned(p)
-		return true
 	case prdomain.IssueDemilestoned:
 		row := r.own(evDemilestoned)
 		row.name = r.pre.milestone
 		r.add(row)
-		return true
 	case prdomain.IssueLocked:
 		row := r.own(evLocked)
 		row.name = string(p.Reason)
 		r.add(row)
-		return true
 	case prdomain.IssueUnlocked:
 		r.add(r.own(evUnlocked))
-		return true
 	case prdomain.IssueTypeChanged:
 		r.typeEvent(r.pre.issueID, r.pre.typeID)
-		return true
 	case prdomain.IssueCommentPinned:
 		row := r.own(evCommentPinned)
 		row.ref = p.Comment
 		r.add(row)
-		return true
 	case prdomain.IssueCommentUnpinned:
 		row := r.own(evCommentUnpinned)
 		row.ref = p.Comment
 		r.add(row)
-		return true
 	case prdomain.IssueCommentDeleted:
 		r.commentDeleted()
-		return true
 	case prdomain.IssuePinned:
 		r.add(r.own(evPinned))
-		return true
 	case prdomain.IssueUnpinned:
 		r.add(r.own(evUnpinned))
-		return true
 	case prdomain.IssueTransferred:
 		r.add(r.own(evTransferred))
-		return true
+	default:
+		return false
 	}
-	return false
+	return true
 }
 
 // subscriptions writes the event of a thread subscription (card 101): only
@@ -573,21 +550,19 @@ func (r *eventRecorder) links() bool {
 			r.pair(r.pre.parent, sub, evSubIssueRemoved, evParentIssueRemoved)
 		}
 		r.pair(r.pre.issueID, sub, evSubIssueAdded, evParentIssueAdded)
-		return true
 	case prdomain.SubIssueRemoved:
 		sub := issueIDOf(r.tx, p.SubRepo, p.SubNumber)
 		r.pair(r.pre.issueID, sub, evSubIssueRemoved, evParentIssueRemoved)
-		return true
 	case prdomain.BlockedByAdded:
 		blocker := issueIDOf(r.tx, p.BlockerRepo, p.BlockerNumber)
 		r.pair(blocker, r.pre.issueID, evBlockingAdded, evBlockedByAdded)
-		return true
 	case prdomain.BlockedByRemoved:
 		blocker := issueIDOf(r.tx, p.BlockerRepo, p.BlockerNumber)
 		r.pair(blocker, r.pre.issueID, evBlockingRemoved, evBlockedByRemoved)
-		return true
+	default:
+		return false
 	}
-	return false
+	return true
 }
 
 // pair writes the two events of a link: first on the issue that has the
@@ -606,36 +581,31 @@ func (r *eventRecorder) pullEvents() bool {
 	switch p := r.write.Payload.(type) {
 	case prdomain.MergeGroupMerged:
 		r.landed(p)
-		return true
 	case prdomain.PRMerged:
 		sha := statedb.One[string](r.tx.DB, `SELECT merge_commit_sha FROM pulls WHERE id = (SELECT pull_id FROM issues WHERE id = ?)`, r.pre.issueID)
 		row := r.own(evMerged)
 		row.sha = sha
 		r.addAll([]issueEventRow{row, r.closed("")})
-		return true
 	case prdomain.AutoMergeEnabled:
 		r.add(r.own(autoMergeEnabledKind(p.Method)))
-		return true
 	case prdomain.AutoMergeDisabled:
-		return true // runAutoMerge
+		// runAutoMerge
 	case prdomain.PRReadyForReview:
 		r.add(r.own(evReadyForReview))
-		return true
 	case prdomain.PRConvertedToDraft:
 		r.add(r.own(evConvertToDraft))
-		return true
 	case prdomain.HeadRefDeleted:
 		r.add(r.own(evHeadRefDeleted))
 		r.retargeted()
-		return true
 	case prdomain.ReviewDismissed:
 		state := statedb.One[string](r.tx.DB, `SELECT state FROM reviews WHERE id = ?`, p.Review)
 		row := r.own(evReviewDismissed)
 		row.review, row.reason, row.name = p.Review, state, p.Message
 		r.add(row)
-		return true
+	default:
+		return false
 	}
-	return false
+	return true
 }
 
 // landed writes the events of each pull request a merge queue landed, after those of
@@ -660,7 +630,6 @@ func (r *eventRecorder) repoWide() bool {
 	case prdomain.BranchRenamed:
 		// The open pull requests based on it retargeted (card 135).
 		r.retargeted()
-		return true
 	case prdomain.LabelDeleted:
 		type held struct {
 			issue, label int64
@@ -674,7 +643,6 @@ func (r *eventRecorder) repoWide() bool {
 		for _, h := range rows {
 			r.add(issueEventRow{issueID: h.issue, kind: evUnlabeled, name: h.name, color: h.color, ref: h.label})
 		}
-		return true
 	case prdomain.MilestoneDeleted:
 		type held struct {
 			issue int64
@@ -688,7 +656,8 @@ func (r *eventRecorder) repoWide() bool {
 		for _, h := range rows {
 			r.add(issueEventRow{issueID: h.issue, kind: evDemilestoned, name: h.title})
 		}
-		return true
+	default:
+		return false
 	}
-	return false
+	return true
 }

@@ -149,7 +149,7 @@ func (e *env) stateUnder(ctx context.Context, p Pull, g gatedPull, layers, revie
 	p.conversationsOpen = prdomain.ConversationsOpen(asks.Conversations, threads)
 	p.signatures = prdomain.SignaturesVerified
 	if asks.Signatures {
-		shas, err := queryAll(ctx, e.db, scanOne[string], `SELECT sha FROM `+g.commits+` WHERE pull_id = ? ORDER BY pos`, p.ID)
+		shas, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT sha FROM `+g.commits+` WHERE pull_id = ? ORDER BY pos`, p.ID)
 		if err != nil {
 			return "", err
 		}

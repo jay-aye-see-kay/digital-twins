@@ -77,18 +77,14 @@ func subscribe(tx statedb.Tx, app string, events []string) {
 
 // Subscriptions are the events that an App subscribes to, without the automatic ones.
 func Subscriptions(db statedb.DB, app int64) []string {
-	return statedb.All(db, func(r *sql.Rows) (name string, err error) { return name, r.Scan(&name) },
+	return statedb.All(db, statedb.Column[string],
 		`SELECT name FROM app_webhook_events WHERE app_id = ? ORDER BY name`, app)
 }
 
 // dropSubscriptions removes the subscriptions an App's new permissions no
 // longer allow (orgdomain.KeptSubscriptions).
 func dropSubscriptions(tx statedb.Tx, p orgdomain.AppPermissionsChanged) {
-	subscribed := statedb.All(tx.DB, func(rows *sql.Rows) (string, error) {
-		var name string
-		err := rows.Scan(&name)
-		return name, err
-	}, `SELECT name FROM app_webhook_events WHERE app_id = `+appIDOf+` ORDER BY name`, key(p.App))
+	subscribed := statedb.All(tx.DB, statedb.Column[string], `SELECT name FROM app_webhook_events WHERE app_id = `+appIDOf+` ORDER BY name`, key(p.App))
 	kept := orgdomain.KeptSubscriptions(subscribed, p.Permissions)
 	for _, name := range subscribed {
 		if slices.Contains(kept, name) {
@@ -243,10 +239,7 @@ func (r *Reader) RepoID(ctx context.Context, fullName string) (int64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("read repository: %w", err)
 	}
-	ids, err := queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, rows.Scan(&id)
-	}, `SELECT id FROM repos WHERE full_name_key = ?`, key(fullName))
+	ids, err := queryAll(ctx, db, statedb.Column[int64], `SELECT id FROM repos WHERE full_name_key = ?`, key(fullName))
 	if err != nil {
 		return 0, err
 	}

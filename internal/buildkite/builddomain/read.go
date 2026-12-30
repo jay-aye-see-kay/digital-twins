@@ -322,10 +322,7 @@ func (r *Reader) UnderWay(ctx context.Context, pipeline int64) ([]int, error) {
 	if err != nil {
 		return nil, fmt.Errorf("builds under way: %w", err)
 	}
-	out, err := statedb.QueryAll(ctx, db, func(r *sql.Rows) (int, error) {
-		var n int
-		return n, r.Scan(&n)
-	}, `SELECT number FROM builds WHERE pipeline_id = ? AND state IN (?, ?, ?, ?) ORDER BY number`, pipeline, jobs.BuildScheduled, jobs.BuildRunning, jobs.BuildFailing, jobs.BuildCanceling)
+	out, err := statedb.QueryAll(ctx, db, statedb.Column[int], `SELECT number FROM builds WHERE pipeline_id = ? AND state IN (?, ?, ?, ?) ORDER BY number`, pipeline, jobs.BuildScheduled, jobs.BuildRunning, jobs.BuildFailing, jobs.BuildCanceling)
 	if err != nil {
 		return nil, fmt.Errorf("builds under way: %w", err)
 	}

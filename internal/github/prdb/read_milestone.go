@@ -3,7 +3,6 @@ package prdb
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"fmt"
 	"slices"
 
@@ -67,10 +66,7 @@ func (e *env) repoMilestones(ctx context.Context, repoID int64, q MilestoneQuery
 	if err != nil {
 		return nil, err
 	}
-	ids, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, rows.Scan(&id)
-	}, `SELECT id FROM milestones WHERE repo_id = ? AND (? = '' OR state = ?) ORDER BY number`, repoID, stateWanted(q), stateWanted(q))
+	ids, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT id FROM milestones WHERE repo_id = ? AND (? = '' OR state = ?) ORDER BY number`, repoID, stateWanted(q), stateWanted(q))
 	if err != nil {
 		return nil, err
 	}
@@ -163,10 +159,7 @@ func (r *Reader) RepoMilestone(ctx context.Context, v Viewer, repo string, numbe
 }
 
 func (e *env) milestoneByNumber(ctx context.Context, repoID int64, repo string, number int64) (Milestone, error) {
-	ids, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, rows.Scan(&id)
-	}, `SELECT id FROM milestones WHERE repo_id = ? AND number = ?`, repoID, number)
+	ids, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT id FROM milestones WHERE repo_id = ? AND number = ?`, repoID, number)
 	if err != nil {
 		return Milestone{}, err
 	}

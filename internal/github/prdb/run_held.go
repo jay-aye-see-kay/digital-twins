@@ -66,9 +66,9 @@ func (s *starting) hold(tx statedb.Tx, t trigger, f workflowAt) (held bool) {
 	if err != nil { // whether it does is unknown, which is said as anything else that is
 		run.Listens, run.Unknown = true, err.Error()
 	}
-	var all []heldRun
-	tx.Get(`SELECT runs FROM held_runs WHERE of = ?`, []any{s.write.Seq}, statedb.ScanJSON(&all))
-	runs := statedb.Must(json.Marshal(append(all, run))) //nolint:musttag // the twin's own, read back as it was written
+	var those []heldRun
+	tx.Get(`SELECT runs FROM held_runs WHERE of = ?`, []any{s.write.Seq}, statedb.ScanJSON(&those))
+	runs := statedb.Must(json.Marshal(append(those, run))) //nolint:musttag // the twin's own, read back as it was written
 	tx.Exec(`INSERT INTO held_runs (of, due, runs) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET runs = excluded.runs`,
 		s.write.Seq, statedb.FormatTime(s.write.At.Add(time.Duration(delay)*time.Second)), string(runs))
 	return true
@@ -93,7 +93,7 @@ func (s *starting) release(tx statedb.Tx, p prdomain.WorkflowRunsDue) {
 
 // toldHeld has a run that somebody tells of not be started as well.
 func toldHeld(tx statedb.Tx, repo int64, p prdomain.WorkflowRunRequested) {
-	for _, of := range statedb.All(tx.DB, scanOne[int64], `SELECT of FROM held_runs ORDER BY of`) {
+	for _, of := range statedb.All(tx.DB, statedb.Column[int64], `SELECT of FROM held_runs ORDER BY of`) {
 		var runs []heldRun
 		tx.Get(`SELECT runs FROM held_runs WHERE of = ?`, []any{of}, statedb.ScanJSON(&runs))
 		i := slices.IndexFunc(runs, func(r heldRun) bool {

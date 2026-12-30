@@ -93,7 +93,7 @@ func ruleActorOf(ctx context.Context, q statedb.Querier, login string, role orgd
 	if a.Teams, err = teamsOf(ctx, q, owner, key(login)); err != nil {
 		return a, err
 	}
-	owns, err := queryAll(ctx, q, scanOne[int64], `SELECT m.user_id FROM memberships m JOIN actors a ON a.id = m.user_id
+	owns, err := queryAll(ctx, q, statedb.Column[int64], `SELECT m.user_id FROM memberships m JOIN actors a ON a.id = m.user_id
 		WHERE m.org_id = ? AND a.login_key = ? AND m.state = 'active' AND m.role = 'admin'`, owner, key(login))
 	a.OrgOwner = len(owns) > 0
 	return a, err

@@ -167,10 +167,7 @@ func (e *env) owner(ctx context.Context, repoID int64) (id int64, isUser bool, e
 }
 
 func (e *env) idSet(ctx context.Context, query string, args ...any) (map[int64]bool, error) {
-	ids, err := queryAll(ctx, e.db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, rows.Scan(&id)
-	}, query, args...)
+	ids, err := queryAll(ctx, e.db, statedb.Column[int64], query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -185,13 +182,13 @@ func (e *env) idSet(ctx context.Context, query string, args ...any) (map[int64]b
 // repository's default branch, lower case. They are kept for the branch's last
 // commit, whose history never changes.
 func (e *env) committerEmails(ctx context.Context, repoID int64) (emails map[string]bool, err error) {
-	tips, err := queryAll(ctx, e.db, scanOne[string], `SELECT b.tip_sha FROM git_branches b JOIN repos r ON r.id = b.repo_id AND b.name = r.default_branch WHERE b.repo_id = ?`, repoID)
+	tips, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT b.tip_sha FROM git_branches b JOIN repos r ON r.id = b.repo_id AND b.name = r.default_branch WHERE b.repo_id = ?`, repoID)
 	if err != nil || len(tips) == 0 {
 		return map[string]bool{}, err
 	}
 	err = statedb.KeptBy(e.db, committersKey(repoID), func() *committers { return &committers{} }, func(k *committers) error {
 		if k.tip != tips[0] {
-			all, err := queryAll(ctx, e.db, scanOne[string], `WITH RECURSIVE reach(sha) AS (
+			all, err := queryAll(ctx, e.db, statedb.Column[string], `WITH RECURSIVE reach(sha) AS (
 					SELECT ?1
 					UNION
 					SELECT p.parent_sha FROM git_parents p JOIN reach ON p.sha = reach.sha WHERE p.repo_id = ?2

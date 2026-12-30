@@ -123,7 +123,7 @@ func runRunStarts(tx statedb.Tx, w write.Write) {
 // forgetNotStarted forgets the runs that couldn't be started where the harness has turned that
 // off: nothing says any more that they are missing, and no merge waits for them.
 func forgetNotStarted(tx statedb.Tx, w write.Write) {
-	for _, repo := range statedb.All(tx.DB, scanOne[int64], `SELECT DISTINCT repo_id FROM runs_not_started ORDER BY repo_id`) {
+	for _, repo := range statedb.All(tx.DB, statedb.Column[int64], `SELECT DISTINCT repo_id FROM runs_not_started ORDER BY repo_id`) {
 		if orgdb.StartsRuns(tx.DB, repo) {
 			continue
 		}

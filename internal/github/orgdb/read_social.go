@@ -62,10 +62,7 @@ func (r *Reader) Follows(ctx context.Context, follower, target string) (bool, er
 	if err != nil {
 		return false, fmt.Errorf("read follow: %w", err)
 	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
-		var n int
-		return n, rows.Scan(&n)
-	}, `SELECT COUNT(*) FROM follows WHERE follower_id = `+userByLogin+` AND target_id = `+accountByLogin, key(follower), key(target))
+	rows, err := queryAll(ctx, db, statedb.Column[int], `SELECT COUNT(*) FROM follows WHERE follower_id = `+userByLogin+` AND target_id = `+accountByLogin, key(follower), key(target))
 	if err != nil {
 		return false, fmt.Errorf("read follow: %w", err)
 	}

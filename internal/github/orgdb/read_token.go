@@ -249,7 +249,7 @@ func Narrowed(db statedb.DB, token string) (permissions map[string]*string, repo
 		}
 	}
 	if repos {
-		repositories = append([]string{}, statedb.All(db, func(r *sql.Rows) (name string, err error) { return name, r.Scan(&name) },
+		repositories = append([]string{}, statedb.All(db, statedb.Column[string],
 			`SELECT r.name FROM installation_token_repos t JOIN repos r ON r.id = t.repo_id WHERE t.token = ? ORDER BY r.id`, token)...)
 	}
 	return permissions, repositories
@@ -297,10 +297,7 @@ func (x tokenRow) grant(ctx context.Context, db statedb.Querier, token string) (
 		g.Permissions = orgdomain.Capped(told, g.Permissions)
 	}
 	if x.reposT.Bool {
-		g.Repos, err = queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
-			var id int64
-			return id, rows.Scan(&id)
-		}, `SELECT repo_id FROM installation_token_repos WHERE token = ? ORDER BY repo_id`, token)
+		g.Repos, err = queryAll(ctx, db, statedb.Column[int64], `SELECT repo_id FROM installation_token_repos WHERE token = ? ORDER BY repo_id`, token)
 		if err != nil {
 			return nil, err
 		}

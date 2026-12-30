@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Blocked lists the users an organisation or a user (by database ID) has
@@ -30,10 +32,7 @@ func (r *Reader) IsBlocked(ctx context.Context, blockerID int64, login string) (
 	if err != nil {
 		return false, fmt.Errorf("read block: %w", err)
 	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, rows.Scan(&id)
-	}, `SELECT b.user_id FROM blocks b JOIN actors a ON a.id = b.user_id WHERE b.blocker_id = ? AND a.login_key = ?`,
+	rows, err := queryAll(ctx, db, statedb.Column[int64], `SELECT b.user_id FROM blocks b JOIN actors a ON a.id = b.user_id WHERE b.blocker_id = ? AND a.login_key = ?`,
 		blockerID, key(login))
 	if err != nil {
 		return false, fmt.Errorf("read block: %w", err)

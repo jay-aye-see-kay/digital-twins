@@ -2,7 +2,6 @@ package prdb
 
 import (
 	"database/sql"
-	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
@@ -175,7 +174,7 @@ func writeRule(tx statedb.Tx, row ruleRow, repo string, r prdomain.ProtectionRul
 	}
 	owner, _, err := orgdomain.SplitRepo(repo)
 	if err != nil {
-		panic(fmt.Sprintf("%v", err))
+		panic(err)
 	}
 	for _, l := range r.ActorLists() {
 		if l.Who != nil {

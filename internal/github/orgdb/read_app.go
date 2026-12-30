@@ -245,9 +245,7 @@ func (r *Reader) OrgInstallations(ctx context.Context, org string) ([]Installati
 // SelectedRepos are the names, without their owner, of the repositories selected for an
 // installation.
 func SelectedRepos(db statedb.DB, installation int64) []string {
-	return statedb.All(db, func(r *sql.Rows) (name string, err error) {
-		return name, r.Scan(&name)
-	}, `SELECT r.name FROM installation_repos i JOIN repos r ON r.id = i.repo_id WHERE i.installation_id = ? ORDER BY r.id`, installation)
+	return statedb.All(db, statedb.Column[string], `SELECT r.name FROM installation_repos i JOIN repos r ON r.id = i.repo_id WHERE i.installation_id = ? ORDER BY r.id`, installation)
 }
 
 // InstallationRepoIDs maps the names of repositories of the installation's
