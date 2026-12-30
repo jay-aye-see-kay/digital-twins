@@ -24,6 +24,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
@@ -51,12 +52,12 @@ type gitTwin struct {
 func newGitTwin(t *testing.T) *gitTwin {
 	t.Helper()
 	gittest.Require(t)
-	return serveSeed(t, twintest.Base(t), t.TempDir(), true)
+	return serveWorld(t, twintest.Base(t), t.TempDir(), true)
 }
 
-func serveSeed(t *testing.T, seed []byte, gitDir string, withGit bool) *gitTwin {
+func serveWorld(t *testing.T, from *twin.Image, gitDir string, withGit bool) *gitTwin {
 	t.Helper()
-	return serveConfig(t, twin.Config{Seed: bytes.NewReader(seed)}, gitDir, withGit)
+	return serveConfig(t, twin.Config{From: from}, gitDir, withGit)
 }
 
 func serveConfig(t *testing.T, cfg twin.Config, gitDir string, withGit bool) *gitTwin {
@@ -66,13 +67,7 @@ func serveConfig(t *testing.T, cfg twin.Config, gitDir string, withGit bool) *gi
 		t.Fatal(err)
 	}
 	cfg.Clock, cfg.Rand = clk, rng.New(1)
-	seed, err := io.ReadAll(cfg.Seed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Most of these begin with the base world, whose image the binary keeps
-	// (twintest.SeededOn): the same twin, without the ticks of its events.
-	tw, err := twintest.SeededOn(cfg, twintest.Base(t), seed)
+	tw, err := twintest.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,6 +87,12 @@ func serveConfig(t *testing.T, cfg twin.Config, gitDir string, withGit bool) *gi
 		}
 	})
 	return &gitTwin{t: t, srv: srv, gitDir: gitDir, twin: tw}
+}
+
+// tell does writes, each now and by itself.
+func (g *gitTwin) tell(drafts ...eventlog.Draft) []eventlog.Event {
+	g.t.Helper()
+	return g.twin.Tell(g.t, drafts...)
 }
 
 // remote is a repository's clone URL with a token as git sends one (Basic,
@@ -302,7 +303,7 @@ func TestCloneAgreesWithAPIs(t *testing.T) {
 	t.Parallel()
 	g := newGitTwin(t)
 	story := twintest.Stories(t, "old-commit-dates")
-	h := serveSeed(t, story, t.TempDir(), true)
+	h := serveWorld(t, story, t.TempDir(), true)
 	var checked, history atomic.Int64
 	// A test's cleanup runs once its parallel subtests have finished.
 	t.Cleanup(func() {
@@ -761,21 +762,19 @@ func TestCloneFollowsTheClock(t *testing.T) {
 	if open == nil {
 		t.Fatal("the base world has no open pull request in acme/api")
 	}
-	n, headRef := fmt.Sprint(open["number"]), str(open, "head", "ref")
-	at := func(h int) string { return afterBase().Add(time.Duration(h) * time.Hour).Format(time.RFC3339) }
-	events := []string{
-		`{"at":"` + at(1) + `","actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"later","from":"main","commits":[{"message":"Later","files":[{"path":"later.txt","content":"later\n"}]}]}}`,
-		`{"at":"` + at(2) + `","actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"later","from":"main","force":true,"commits":[{"message":"Rewritten","files":[{"path":"later.txt","content":"rewritten\n"}]}]}}`,
-		`{"at":"` + at(3) + `","actor":"alice","type":"head_ref_deleted","payload":{"repo":"acme/api","number":` + n + `}}`,
+	number, _ := open["number"].(float64)
+	n, headRef := int(number), str(open, "head", "ref")
+	writes := []eventlog.Payload{
+		prdomain.CommitsPushed{Repo: "acme/api", Branch: "later", From: "main", Commits: []prdomain.PushedCommit{{Message: "Later", Files: []prdomain.File{{Path: "later.txt", Content: "later\n"}}}}},
+		prdomain.CommitsPushed{Repo: "acme/api", Branch: "later", From: "main", Force: true, Commits: []prdomain.PushedCommit{{Message: "Rewritten", Files: []prdomain.File{{Path: "later.txt", Content: "rewritten\n"}}}}},
+		prdomain.HeadRefDeleted{Repo: "acme/api", Number: n},
 	}
 	dir := g.mirror("acme/api", alice)
 	before := refs(t, dir)
-	// tell does the event of an hour, which moves the clock there.
+	// tell does the write of an hour, which moves the clock there.
 	tell := func(h int) map[string]string {
 		t.Helper()
-		if status, v := g.do(http.MethodPost, "/__control/events", "", []byte(events[h-1])); status != http.StatusOK {
-			t.Fatalf("tell the event of hour %d: %d %v", h, status, v)
-		}
+		g.tell(eventlog.Draft{Actor: "alice", At: afterBase().Add(time.Duration(h) * time.Hour), Payload: writes[h-1]})
 		mustGit(t, dir, "fetch", "--quiet", "--prune", "origin")
 		return refs(t, dir)
 	}
@@ -793,10 +792,10 @@ func TestCloneFollowsTheClock(t *testing.T) {
 	}
 	after := tell(3)
 	if _, ok := after["refs/heads/"+headRef]; ok {
-		t.Errorf("#%s's head branch %s is still in the clone after it was deleted", n, headRef)
+		t.Errorf("#%d's head branch %s is still in the clone after it was deleted", n, headRef)
 	}
-	if after["refs/pull/"+n+"/head"] != before["refs/pull/"+n+"/head"] {
-		t.Errorf("refs/pull/%s/head moved when its branch was deleted: %s, was %s", n, after["refs/pull/"+n+"/head"], before["refs/pull/"+n+"/head"])
+	if pull := fmt.Sprintf("refs/pull/%d/head", n); after[pull] != before[pull] {
+		t.Errorf("%s moved when its branch was deleted: %s, was %s", pull, after[pull], before[pull])
 	}
 }
 
@@ -868,7 +867,7 @@ func TestSameSeedSameRepositories(t *testing.T) {
 	gittest.Require(t)
 	trees := make([]map[string][]byte, 0, 2)
 	for range 2 {
-		g := serveSeed(t, twintest.Base(t), t.TempDir(), true)
+		g := serveWorld(t, twintest.Base(t), t.TempDir(), true)
 		for _, c := range cloneable() {
 			mustGit(t, t.TempDir(), "ls-remote", g.remote(c.repo, world.Token(c.viewer)))
 		}
@@ -887,7 +886,7 @@ func TestSameSeedSameRepositories(t *testing.T) {
 // TestGitOff checks that a twin built without a git directory says so.
 func TestGitOff(t *testing.T) {
 	t.Parallel()
-	g := serveSeed(t, twintest.Base(t), "", false)
+	g := serveWorld(t, twintest.Base(t), "", false)
 	status, v := g.do(http.MethodGet, "/acme/api.git/info/refs?service=git-upload-pack", "", nil)
 	if status != http.StatusNotImplemented || !strings.HasPrefix(fmt.Sprint(v), "not implemented: git serving is off") {
 		t.Errorf("got %d %v", status, v)
@@ -939,22 +938,12 @@ func files(t *testing.T, dir string) map[string][]byte {
 // installation is the ID of an App's installation in the base world.
 func (g *gitTwin) installation(app string) int64 {
 	g.t.Helper()
-	for line := range strings.Lines(string(twintest.Base(t))) {
-		var ev struct {
-			Seq     int64  `json:"seq"`
-			Type    string `json:"type"`
-			Payload struct {
-				App string `json:"app"`
-			} `json:"payload"`
-		}
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			g.t.Fatal(err)
-		}
-		if ev.Type == "app_installed" && ev.Payload.App == app {
+	for _, ev := range twintest.Told(g.t) {
+		if p, ok := ev.Payload.(orgdomain.AppInstalled); ok && p.App == app {
 			return ev.Seq
 		}
 	}
-	g.t.Fatalf("no installation of %s", app)
+	g.t.Fatalf("%s isn't installed", app)
 	return 0
 }
 
@@ -966,13 +955,9 @@ func TestInstallationTokensClone(t *testing.T) {
 	t.Parallel()
 	g := newGitTwin(t)
 	inst := g.installation(world.App)
-	events := []eventlog.Draft{
+	g.tell(
 		eventlog.By("twin", orgdomain.TokenIssued{Token: "narrow", Login: world.AppBot, Installation: inst, Repositories: []string{"api"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "no-contents", Login: world.AppBot, Installation: inst, Permissions: map[string]string{"metadata": "read"}}),
-	}
-	if status, body := g.do(http.MethodPost, "/__control/events", "", []byte(events)); status != http.StatusOK {
-		t.Fatalf("append: %d %v", status, body)
-	}
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "no-contents", Login: world.AppBot, Installation: inst, Permissions: map[string]string{"metadata": "read"}}))
 	for _, c := range []struct {
 		name, repo, token string
 		ok                bool

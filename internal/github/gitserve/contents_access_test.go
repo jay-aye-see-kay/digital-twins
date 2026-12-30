@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -121,23 +123,17 @@ func contentsQuestions(g *gitTwin, repo string, number int, merge, tag string) [
 
 // contentsToken is an installation token and what it was narrowed to, or a job's.
 type contentsToken struct {
-	name, token, narrowed string
-	pulls, contents       bool
+	name, token     string
+	narrowed        *orgdomain.TokenIssued // nil for one that is there
+	pulls, contents bool
 }
 
 // jobToken is the GITHUB_TOKEN of a job of a run on a repository's side branch.
-func (g *gitTwin) jobToken(repo, name, permissions string) string {
+func (g *gitTwin) jobToken(repo, name string, permissions map[string]string) string {
 	t := g.t
 	t.Helper()
 	bob := world.Token(world.Bob)
-	tell := func(actor, kind, payload string) {
-		t.Helper()
-		ev := fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":%q,%s}}`, actor, kind, repo, payload)
-		if status, body := g.do(http.MethodPost, "/__control/events", "", []byte(ev)); status != http.StatusOK {
-			t.Fatalf("append: %d %v", status, body)
-		}
-	}
-	tell(world.Bob, prdomain.WorkflowRunRequested{Path: ".github/workflows/" + name + ".yml", Name: name, Event: "push", SHA: str(g.rest("/repos/"+repo+"/branches/side", bob), "commit", "sha"), Branch: "side", Title: name, Jobs: prdomain.Plan{{Key: name, Name: name, Labels: []string{"self-hosted"}, Permissions: RAW(permissions)}}})
+	g.tell(eventlog.By(world.Bob, prdomain.WorkflowRunRequested{Repo: repo, Path: ".github/workflows/" + name + ".yml", Name: name, Event: "push", SHA: str(g.rest("/repos/"+repo+"/branches/side", bob), "commit", "sha"), Branch: "side", Title: name, Jobs: prdomain.Plan{{Key: name, Name: name, Labels: []string{"self-hosted"}, Permissions: permissions}}}))
 	runs := list(g.rest("/repos/"+repo+"/actions/runs", bob), "workflow_runs")
 	run, _ := obj(runs[0], "id").(float64)
 	jobs := list(g.rest(fmt.Sprintf("/repos/%s/actions/runs/%.0f/jobs", repo, run), bob), "jobs")
@@ -145,7 +141,7 @@ func (g *gitTwin) jobToken(repo, name, permissions string) string {
 		t.Fatal("the run has no jobs")
 	}
 	job, _ := obj(jobs[0], "id").(float64)
-	tell("github-actions[bot]", prdomain.CheckRunUpdated{Run: int64(job), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}})
+	g.tell(eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: repo, Run: int64(job), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}}))
 	status, v := g.do(http.MethodPost, "/__control/actions/token", "", fmt.Appendf(nil, `{"job":%.0f}`, job))
 	if status != http.StatusCreated {
 		t.Fatalf("the job's token: %d %v", status, v)
@@ -163,29 +159,25 @@ func TestContentsAccess(t *testing.T) {
 	gittest.Require(t)
 	g := newGitTwin(t)
 	inst := g.installation(world.App)
-	const rest = `"metadata":"read","pull_requests":"read","checks":"read","issues":"read"`
 	tokens := []contentsToken{
-		{"nothing", "nothing", `"permissions":{}`, false, false},
-		{"all but contents", "all-but", `"permissions":{` + strings.Replace(rest, `"checks":"read",`, "", 1) + `}`, true, false},
-		{"contents", "contents", `"permissions":{"contents":"read","pull_requests":"read"}`, true, true},
-		{"contents, narrowed to acme/api", "narrow", `"repositories":["api"]`, true, true},
-		{"the CI App", world.CIAppToken, "", false, false},
+		{"nothing", "nothing", &orgdomain.TokenIssued{Permissions: map[string]string{}}, false, false},
+		{"all but contents", "all-but", &orgdomain.TokenIssued{Permissions: map[string]string{"metadata": "read", "pull_requests": "read", "issues": "read"}}, true, false},
+		{"contents", "contents", &orgdomain.TokenIssued{Permissions: map[string]string{"contents": "read", "pull_requests": "read"}}, true, true},
+		{"contents, narrowed to acme/api", "narrow", &orgdomain.TokenIssued{Repositories: []string{"api"}}, true, true},
+		{"the CI App", world.CIAppToken, nil, false, false},
 	}
 	for _, tok := range tokens {
-		if tok.narrowed == "" {
-			continue
-		}
-		ev := fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":%q,"login":%q,"installation":%d,%s}}`, tok.token, world.AppBot, inst, tok.narrowed)
-		if status, body := g.do(http.MethodPost, "/__control/events", "", []byte(ev)); status != http.StatusOK {
-			t.Fatalf("append: %d %v", status, body)
+		if tok.narrowed != nil {
+			tok.narrowed.Token, tok.narrowed.Login, tok.narrowed.Installation = tok.token, world.AppBot, inst
+			g.tell(eventlog.By("twin", *tok.narrowed))
 		}
 	}
 	for _, repo := range []string{"acme/api", "acme/ops"} {
 		number, merge, tag := g.mergedPull(repo)
 		tokens := append(slices.Clone(tokens),
-			contentsToken{"a job with nothing", g.jobToken(repo, "none", `{}`), "", false, false},
-			contentsToken{"a job without contents", g.jobToken(repo, "some", `{"pull_requests":"read"}`), "", true, false},
-			contentsToken{"a job with contents", g.jobToken(repo, "all", `{"contents":"read","pull_requests":"read"}`), "", true, true})
+			contentsToken{"a job with nothing", g.jobToken(repo, "none", map[string]string{}), nil, false, false},
+			contentsToken{"a job without contents", g.jobToken(repo, "some", map[string]string{"pull_requests": "read"}), nil, true, false},
+			contentsToken{"a job with contents", g.jobToken(repo, "all", map[string]string{"contents": "read", "pull_requests": "read"}), nil, true, true})
 		questions := contentsQuestions(g, repo, number, merge, tag)
 		for _, tok := range tokens {
 			t.Run(repo+", "+tok.name, func(t *testing.T) {

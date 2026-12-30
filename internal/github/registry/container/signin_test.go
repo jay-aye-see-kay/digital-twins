@@ -1,7 +1,6 @@
 package container_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -64,7 +63,7 @@ func newRegistry(t *testing.T) *registryOf {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1)}, seed)
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: seed})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,19 +92,7 @@ func newRegistry(t *testing.T) *registryOf {
 // do appends an event, and returns its sequence number.
 func (f *registryOf) do(actor string, p eventlog.Payload) int64 {
 	f.t.Helper()
-	payload, err := json.Marshal(p)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	line, err := json.Marshal(map[string]any{"actor": actor, "type": p.EventType(), "payload": json.RawMessage(payload)})
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	events, _, err := f.twin.Append(bytes.NewReader(line))
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	return events[0].Seq
+	return f.twin.Tell(f.t, eventlog.By(actor, p))[0].Seq
 }
 
 type answer struct {

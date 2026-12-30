@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -29,7 +30,7 @@ import (
 
 // env is the base world behind the real HTTP server, on a manual clock so a
 // test decides when time moves. Everything the tests do to it, they do over
-// HTTP: reads over REST and GraphQL, writes through the /__control control plane.
+// HTTP: reads over REST and GraphQL, writes too, but for those that a test tells the twin (appendEvents).
 //
 // The requests go to the server's handler in process, not over a socket: the
 // handler (routing, authentication, faults, rate limits, both APIs) is the
@@ -87,8 +88,8 @@ func newEnvFor(t, owner *testing.T, changes ...func(*twin.Config)) *env {
 	for _, change := range changes {
 		change(&cfg)
 	}
-	base := twintest.Base(t)
-	tw, err := twintest.SeededOn(cfg, base, base) // the same twin as from the seed, from an image
+	cfg.From = twintest.Base(t)
+	tw, err := twintest.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,11 +311,10 @@ func (e *env) control(method, path, body string) response {
 	return r
 }
 
-// appendEvents appends JSONL events through POST /__control/events. The clock
-// stamps any line that has no "at".
-func (e *env) appendEvents(jsonl string) {
+// appendEvents does writes, each now and by itself.
+func (e *env) appendEvents(drafts ...eventlog.Draft) {
 	e.t.Helper()
-	e.control(http.MethodPost, "/__control/events", jsonl)
+	e.tw.Tell(e.t, drafts...)
 }
 
 // advance moves the clock forward by d (whole seconds).

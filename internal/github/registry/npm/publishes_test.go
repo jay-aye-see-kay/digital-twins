@@ -5,12 +5,14 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
@@ -415,15 +417,15 @@ func TestLargePublishByRoute(t *testing.T) { //nolint:paralleltest // it measure
 // The same requests to the same world make the same writes.
 func TestPublishesAreDeterministic(t *testing.T) {
 	t.Parallel()
-	logs := make([]string, 0, 2)
+	logs := make([][]eventlog.Event, 0, 2)
 	for range 2 {
 		f := newRegistry(t)
 		f.put(at(world.NPMLabel), "owen-publishes", publishFixture(t))
 		f.put(tagAt(world.NPMLabel, "old"), "owen-publishes", `"1.0.0"`)
 		f.send(http.MethodDelete, tagAt(world.NPMLabel, "stable"), "owen-publishes")
-		logs = append(logs, f.twin.Written())
+		logs = append(logs, f.twin.EventsAfter(0))
 	}
-	if logs[0] != logs[1] {
+	if !reflect.DeepEqual(logs[0], logs[1]) {
 		t.Error("the same requests made other writes")
 	}
 }

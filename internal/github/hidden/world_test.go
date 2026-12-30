@@ -126,13 +126,10 @@ func (l *lab) send(method, path, token, body string) answer {
 	return answer{rec.Code, rec.Header(), rec.Body.String()}
 }
 
-// tell appends events.
-func (l *lab) kind.tell(payload string) {
+// tell does a write.
+func (l *lab) tell(actor string, p eventlog.Payload) {
 	l.t.Helper()
-	line := fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, actor, kind, payload)
-	if r := l.send(http.MethodPost, "/__control/events", "", line); r.status != http.StatusOK {
-		l.t.Fatalf("%s: %d %s", line, r.status, r.body)
-	}
+	l.tw.Tell(l.t, eventlog.By(actor, p))
 }
 
 // act is one of owen's writes, or reads, over REST.
@@ -187,6 +184,16 @@ func items(v any, path ...string) []any {
 	return list
 }
 
+// number is an ID or a number of an answer's (at).
+func (l *lab) number(text string) int64 {
+	l.t.Helper()
+	n, err := strconv.ParseInt(text, 10, 64)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	return n
+}
+
 // value notes values of a parameter.
 func (l *lab) value(name string, of ...string) {
 	for _, v := range of {
@@ -202,10 +209,10 @@ func newLab(t *testing.T) *lab {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.Seeded(twin.Config{
+	tw, err := twintest.New(twin.Config{
 		Clock: clk, Rand: rng.New(1), RateLimits: ratelimit.Raised(100_000_000),
 		Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test"), webhooktest.At("http://twin.test")), Feed: rest.NewFeedItems(),
-	}, nil)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +261,6 @@ func (l *lab) people() {
 		l.value(name, "1")
 	}
 	// The one that tells of checks.
-	const writes = `"permissions":{"checks":"write","metadata":"read"}`
 	l.tell("owen", orgdomain.AppRegistered{Slug: "ci", Name: "ci", Owner: "acme", URL: "https://acme.test", Permissions: map[string]string{"checks": "write", "metadata": "read"}})
 	l.tell("owen", orgdomain.AppInstalled{App: "ci", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": "write", "metadata": "read"}})
 	l.value("org", "acme", "globex")
@@ -283,21 +289,18 @@ func (l *lab) app(grant string) {
 		administration: {"branch_protection_rule", "repository_ruleset"},
 		members:        {"member", "organization", "team", "team_add", "membership"},
 	}[grant])
-	l.install(appOf(grant), `"repository_selection":"all"`, permissions, events)
+	l.install(appOf(grant), nil, permissions, events)
 }
 
-func (l *lab) install(slug, selection string, permissions map[string]string, events []string) {
+// install registers an App and has it on some repositories, or for nil on all.
+func (l *lab) install(slug string, repos []string, permissions map[string]string, events []string) {
 	l.t.Helper()
-	p, err := json.Marshal(permissions)
-	if err != nil {
-		l.t.Fatal(err)
+	l.tell("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", ClientID: "client-" + slug, URL: "https://acme.test", Permissions: permissions, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}, Events: events})
+	selection := orgdomain.SelectionAll
+	if repos != nil {
+		selection = orgdomain.SelectionSelected
 	}
-	e, err := json.Marshal(events)
-	if err != nil {
-		l.t.Fatal(err)
-	}
-	l.tell("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", ClientID: "client-" + slug, URL: "https://acme.test", Permissions: RAW(p), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}, Events: RAW(e)})
-	l.tell("owen", "app_installed", fmt.Sprintf(`{"app":%q,"org":"acme",%s,"permissions":%s}`, slug, selection, p))
+	l.tell("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: selection, Repos: repos, Permissions: permissions})
 }
 
 // appOf is the App with a permission. Its slug has no word of its own in it.
@@ -311,14 +314,10 @@ func (l *lab) tokens() {
 	for i, r := range all {
 		public[i] = at(r, "name")
 	}
-	only, err := json.Marshal(public)
-	if err != nil {
-		l.t.Fatal(err)
-	}
 	for _, g := range grants() {
 		installation := l.installation(appOf(g))
-		for token, narrowed := range map[string]string{reaching(g): "", blind(g): `,"repositories":` + string(only)} {
-			l.tell("twin", "token_issued", fmt.Sprintf(`{"token":%q,"login":"%s[bot]","installation":%s%s}`, token, appOf(g), installation, narrowed))
+		for token, narrowed := range map[string][]string{reaching(g): nil, blind(g): public} {
+			l.tell("twin", orgdomain.TokenIssued{Token: token, Login: appOf(g) + "[bot]", Installation: installation, Repositories: narrowed})
 		}
 	}
 }
@@ -326,15 +325,15 @@ func (l *lab) tokens() {
 func reaching(grant string) string { return "reaching-" + grant }
 func blind(grant string) string    { return "blind-" + grant }
 
-func (l *lab) installation(slug string) string {
+func (l *lab) installation(slug string) int64 {
 	l.t.Helper()
 	for _, in := range items(l.act(http.MethodGet, "/orgs/acme/installations", ""), "installations") {
 		if at(in, "app_slug") == slug {
-			return at(in, "id")
+			return l.number(at(in, "id"))
 		}
 	}
 	l.t.Fatalf("no installation of %s", slug)
-	return ""
+	return 0
 }
 
 func (l *lab) repositories() {
@@ -343,7 +342,7 @@ func (l *lab) repositories() {
 	}
 	repo("front", "public")
 	// One that is on the public repositories alone, and may read all there.
-	l.install("front-only", `"repository_selection":"selected","repositories":["front"]`,
+	l.install("front-only", []string{"front"},
 		map[string]string{"metadata": "read", issues: "read", pulls: "read", contents: "read", checks: "read", statuses: "read"},
 		[]string{"issues", "sub_issues", "issue_dependencies", "issue_comment", "pull_request", "push", "check_run", "status", "label", "milestone"})
 	repo("vault", "private")
@@ -474,7 +473,7 @@ func (l *lab) queue(repo string) {
 	branch := word(repo)("queue")
 	l.commit(repo, branch, "queue.txt", "q\n", "Start a queue")
 	l.tell("owen", prdomain.BranchProtectionRuleCreated{Repo: repo, Pattern: branch, Rule: prdomain.ProtectionRule{MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 5, MinMergeWait: 300, MaxMerge: 5, CheckTimeout: 60}}})
-	l.tell("owen", prdomain.PREnqueued{Repo: repo, Number: RAW(l.pull(repo, branch, "waits", ""))})
+	l.tell("owen", prdomain.PREnqueued{Repo: repo, Number: int(l.number(l.pull(repo, branch, "waits", "")))})
 }
 
 // same is one commit in a public and in a private repository, where a pull request, a
@@ -519,7 +518,7 @@ func (l *lab) releases() {
 		draft := l.act(http.MethodPost, "/repos/"+r+"/releases", fmt.Sprintf(`{"tag_name":"v2","name":%q,"draft":true}`, "zqrelease"))
 		// Each has an asset: "a", by a name that says whose it is.
 		for _, a := range [][2]string{{at(made, "id"), w("asset")}, {at(draft, "id"), "zqasset-draft"}} {
-			l.tell("owen", prdomain.ReleaseAssetUploaded{Repo: r, Release: RAW(a[0]), Name: a[1], Label: new(a[1]), ContentType: "text/plain", File: blob.NewRef([]byte("a"))})
+			l.tell("owen", prdomain.ReleaseAssetUploaded{Repo: r, Release: l.number(a[0]), Name: a[1], Label: new(a[1]), ContentType: "text/plain", File: blob.NewRef([]byte("a"))})
 		}
 	}
 	l.value("tag", "v1", "v2")

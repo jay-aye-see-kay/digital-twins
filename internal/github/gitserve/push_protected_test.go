@@ -72,7 +72,7 @@ func (p pusher) commit(name string) string {
 // nothing appended and no ref moved.
 func (p pusher) refused(token string, want []string, args ...string) {
 	p.t.Helper()
-	before, log := refs(p.t, p.mirror("acme/api", token)), p.twin.Written()
+	before, seq := refs(p.t, p.mirror("acme/api", token)), p.twin.Status().Seq
 	out, err := gitWith(p.t, p.dir, p.env, append([]string{"push", p.remote("acme/api", token)}, args...)...)
 	if err == nil {
 		p.t.Fatalf("push %v was taken: %s", args, out)
@@ -90,7 +90,7 @@ func (p pusher) refused(token string, want []string, args ...string) {
 	if after := refs(p.t, p.mirror("acme/api", token)); !maps.Equal(after, before) {
 		p.t.Errorf("push %v moved refs: %v, were %v", args, after, before)
 	}
-	if p.twin.Written() != log {
+	if p.twin.Status().Seq != seq {
 		p.t.Errorf("push %v appended", args)
 	}
 }
@@ -144,15 +144,10 @@ func TestPushProtected(t *testing.T) {
 // tellPusher installs an App that may write acme's contents, with a token.
 func tellPusher(g *gitTwin) {
 	g.t.Helper()
-	const grants = `"permissions":{"contents":"write","metadata":"read"}`
-	body := []eventlog.Draft{
-		eventlog.By("owen", orgdomain.AppRegistered{Slug: "pusher", Name: "Pusher", Owner: "acme", URL: "https://acme.test/pusher", Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "pusher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "pusher-token", Login: "pusher[bot]"}),
-	}
-	if status, v := g.do(http.MethodPost, "/__control/events", "", []byte(body)); status != http.StatusOK {
-		g.t.Fatalf("the App: %d %v", status, v)
-	}
+	grants := map[string]string{"contents": "write", "metadata": "read"}
+	g.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: "pusher", Name: "Pusher", Owner: "acme", URL: "https://acme.test/pusher", Permissions: grants}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "pusher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: grants}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "pusher-token", Login: "pusher[bot]"}))
 }
 
 // TestPushProtectedAmongOthers: a push of several refs is all or nothing

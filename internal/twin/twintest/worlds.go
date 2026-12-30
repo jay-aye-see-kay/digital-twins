@@ -6,7 +6,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -30,18 +32,25 @@ func tellOnce(stories []string) (told, error) {
 	if is, ok := worlds.told[key]; ok {
 		return is, nil
 	}
-	w, err := world.Tell(stories...)
+	clk, err := clock.NewManual(world.Began())
 	if err != nil {
 		return told{}, err //nolint:wrapcheck // it says what it is
 	}
-	img, err := w.Image()
+	tw, err := New(twin.Config{Clock: clk, Rand: rng.New(0)})
 	if err != nil {
-		return told{}, err //nolint:wrapcheck // as above
+		return told{}, err
 	}
-	is := told{img: img.Reusing()}
-	is.wrote, err = w.Events()
+	defer tw.Close() //nolint:errcheck // a failure costs memory
+	if err := world.TellIn(story.On(tw.Shell), stories...); err != nil {
+		return told{}, err //nolint:wrapcheck // it says what it is
+	}
+	img, err := tw.Image()
+	if err != nil {
+		return told{}, err //nolint:wrapcheck // it says what it is
+	}
+	is := told{img: img.Reusing(), wrote: tw.EventsAfter(0)}
 	worlds.told[key] = is
-	return is, err //nolint:wrapcheck // as above
+	return is, nil
 }
 
 // World is the base world with the stories named, for twin.Config.From. It is told once in a test
@@ -52,7 +61,7 @@ func World(stories ...string) (*twin.Image, error) {
 	return is.img, err
 }
 
-// Told is what the story of World wrote, but for what the twin made of it by itself.
+// Told is what the story of World wrote, and what the twin made of it by itself.
 func Told(tb testing.TB, stories ...string) []eventlog.Event {
 	tb.Helper()
 	is, err := tellOnce(stories)
@@ -91,8 +100,8 @@ func JSON[T any](tb testing.TB, text string) (v T) {
 	tb.Helper()
 	dec := json.NewDecoder(strings.NewReader(text))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&v); err != nil {
-		tb.Fatalf("%s: %v", text, err)
+	if err := dec.Decode(&v); err != nil || dec.InputOffset() != int64(len(text)) {
+		tb.Fatalf("%s: %v, or more than one value", text, err)
 	}
 	return v
 }

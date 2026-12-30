@@ -127,9 +127,17 @@ func date(month time.Month, day, hour, minute int) time.Time {
 	return time.Date(2025, month, day, hour, minute, 0, 0, time.UTC)
 }
 
+// Began is when the base world begins.
+func Began() time.Time { return date(time.January, 20, 10, 0) }
+
 // Base tells the base world. It is deterministic: the same story every time.
 func Base() *story.World {
-	w := story.New(date(time.January, 20, 10, 0))
+	w := story.New(Began())
+	tellBase(w)
+	return w
+}
+
+func tellBase(w *story.World) {
 
 	// Accounts, and frank's own repositories.
 	frank := w.User(Frank).Name("Frank Fork")
@@ -191,7 +199,6 @@ func Base() *story.World {
 	tellCIApp(acme)
 	tellActions(w)
 	tellReaderNarrowed(w)
-	return w
 }
 
 // readerPerms are the reader App's permissions, with pull_requests at a level.

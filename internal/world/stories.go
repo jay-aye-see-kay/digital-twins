@@ -87,22 +87,28 @@ func Stories() []Story {
 // Stories whatever the order of names, so any of them can be combined. With
 // no names it is the base world.
 func Tell(names ...string) (*story.World, error) {
+	w := story.New(Began())
+	return w, TellIn(w, names...)
+}
+
+// TellIn is Tell, in a story that has nothing yet, such as that of a twin there is (story.On).
+func TellIn(w *story.World, names ...string) error {
 	all := Stories()
 	for _, n := range names {
 		if !slices.ContainsFunc(all, func(s Story) bool { return s.Name == n }) {
-			return nil, fmt.Errorf("%w: %q", ErrUnknownStory, n)
+			return fmt.Errorf("%w: %q", ErrUnknownStory, n)
 		}
 	}
-	w := Base()
+	tellBase(w)
 	for _, s := range all {
 		if slices.Contains(names, s.Name) {
 			s.tell(w)
 		}
 	}
 	if err := w.Err(); err != nil {
-		return nil, fmt.Errorf("tell %v: %w", names, err)
+		return fmt.Errorf("tell %v: %w", names, err)
 	}
-	return w, nil
+	return nil
 }
 
 // TellAll tells the base world and then every story.

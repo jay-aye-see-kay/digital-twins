@@ -70,7 +70,7 @@ func newRegistry(t *testing.T) *registryOf {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1)}, seed)
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: seed})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,12 +109,7 @@ func newRegistry(t *testing.T) *registryOf {
 // do appends an event, and returns its sequence number.
 func (f *registryOf) do(actor string, p eventlog.Payload) int64 {
 	f.t.Helper()
-	line := mustJSON(f.t, map[string]any{"actor": actor, "type": p.EventType(), "payload": p})
-	events, _, err := f.twin.Append(strings.NewReader(line))
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	return events[0].Seq
+	return f.twin.Tell(f.t, eventlog.By(actor, p))[0].Seq
 }
 
 type answer struct {
@@ -407,7 +402,7 @@ func (f *registryOf) checkBadRead(method, bearer string, path int) {
 // dist is a version of the secret's, as the registry serves it.
 func (f *registryOf) dist(version string) string {
 	f.t.Helper()
-	for _, e := range f.twin.EventsAfter(0) {
+	for _, e := range slices.Concat(twintest.Told(f.t, world.StoryPackages), f.twin.EventsAfter(0)) {
 		if p, ok := e.Payload.(pkgdomain.NPMVersionPublished); ok && p.Package == secret && p.Version == version {
 			h := npmdoc.NewDistHash()
 			_, _ = h.Write(p.Tarball.Data)

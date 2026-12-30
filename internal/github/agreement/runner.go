@@ -1,15 +1,17 @@
 package agreement
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -87,87 +89,77 @@ func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 	named := map[string]bool{}     // the workflow files that have run
 	numbers := map[string]int{}    // the last number of each repository: plain issues and pull requests share it
 	milestones := map[string]int{} // the last milestone number of each repository
-	for line := range strings.SplitSeq(e.tw.Written(), "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		var ev struct {
-			Seq     int64  `json:"seq"`
-			Type    string `json:"type"`
-			Actor   string `json:"actor"`
-			Payload struct {
-				Login string `json:"login"`
-				Owner string `json:"owner"`
-				Name  string `json:"name"`
-				Repo  string `json:"repo"`
-				Org   string `json:"org"` // a team's; Name is its (new) name
-				To    string `json:"to"`  // a transferred issue's repository
-				SHA   string `json:"sha"`
-				Path  string `json:"path"` // a workflow's
-				// Deployment is the deployment a status is of.
-				Deployment int64 `json:"deployment"`
-				// Release is the release an asset is of.
-				Release int64 `json:"release"`
-				// Environment is a deployment's, or a status's that renames it.
-				Environment string `json:"environment"`
-			} `json:"payload"`
-		}
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			e.t.Fatal(err)
-		}
-		switch ev.Type {
-		case "user_created":
-			c.users = append(c.users, ev.Payload.Login)
-		case "org_created":
-			c.orgs = append(c.orgs, ev.Payload.Login)
-		case "repo_created", "repo_forked":
-			c.repos = append(c.repos, ev.Payload.Owner+"/"+ev.Payload.Name)
-		case "team_created", "team_changed":
-			if p := ev.Payload; p.Name != "" {
-				c.teams = append(c.teams, p.Org+"/"+orgdomain.TeamSlug(p.Name))
+	at := func(repo string, id int64) string { return fmt.Sprintf("%s#%d", repo, id) }
+	for _, ev := range slices.Concat(twintest.Told(e.t), e.tw.EventsAfter(0)) {
+		switch p := ev.Payload.(type) {
+		case orgdomain.UserCreated:
+			c.users = append(c.users, p.Login)
+		case orgdomain.OrgCreated:
+			c.orgs = append(c.orgs, p.Login)
+		case orgdomain.RepoCreated:
+			c.repos = append(c.repos, p.Owner+"/"+p.Name)
+		case orgdomain.RepoForked:
+			c.repos = append(c.repos, p.Owner+"/"+p.Name)
+		case orgdomain.TeamCreated:
+			c.teams = append(c.teams, p.Org+"/"+orgdomain.TeamSlug(p.Name))
+		case orgdomain.TeamChanged:
+			if p.Name != nil {
+				c.teams = append(c.teams, p.Org+"/"+orgdomain.TeamSlug(*p.Name))
 			}
-		case "pr_opened":
-			numbers[ev.Payload.Repo]++
-			c.pulls = append(c.pulls, fmt.Sprintf("%s#%d", ev.Payload.Repo, numbers[ev.Payload.Repo]))
-		case "issue_opened":
-			numbers[ev.Payload.Repo]++
-			c.issues = append(c.issues, fmt.Sprintf("%s#%d", ev.Payload.Repo, numbers[ev.Payload.Repo]))
-		case "milestone_created":
-			milestones[ev.Payload.Repo]++
-			c.milestones = append(c.milestones, fmt.Sprintf("%s#%d", ev.Payload.Repo, milestones[ev.Payload.Repo]))
-		case "release_created":
-			c.releases = append(c.releases, fmt.Sprintf("%s#%d", ev.Payload.Repo, ev.Seq))
-		case "release_asset_uploaded":
-			c.releaseAssets = append(c.releaseAssets, fmt.Sprintf("%s#%d/%d", ev.Payload.Repo, ev.Payload.Release, ev.Seq))
-		case "deployment_created":
-			c.deployments = append(c.deployments, fmt.Sprintf("%s#%d", ev.Payload.Repo, ev.Seq))
-			c.environment(ev.Payload.Repo, ev.Payload.Environment)
-		case "deployment_status_created":
-			c.deploymentStatuses = append(c.deploymentStatuses, fmt.Sprintf("%s#%d/%d", ev.Payload.Repo, ev.Payload.Deployment, ev.Seq))
-			c.environment(ev.Payload.Repo, ev.Payload.Environment)
-		case "environment_configured":
-			c.environment(ev.Payload.Repo, ev.Payload.Name)
-		case "check_run_created":
-			c.checkRuns = append(c.checkRuns, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Database(ev.Seq)))
+		case prdomain.PROpened:
+			numbers[p.Repo]++
+			c.pulls = append(c.pulls, fmt.Sprintf("%s#%d", p.Repo, numbers[p.Repo]))
+		case prdomain.IssueOpened:
+			numbers[p.Repo]++
+			c.issues = append(c.issues, fmt.Sprintf("%s#%d", p.Repo, numbers[p.Repo]))
+		case prdomain.IssueTransferred:
+			numbers[p.To]++
+			c.issues = append(c.issues, fmt.Sprintf("%s#%d", p.To, numbers[p.To]))
+		case prdomain.MilestoneCreated:
+			milestones[p.Repo]++
+			c.milestones = append(c.milestones, fmt.Sprintf("%s#%d", p.Repo, milestones[p.Repo]))
+		case prdomain.ReleaseCreated:
+			c.releases = append(c.releases, at(p.Repo, ev.Seq))
+		case prdomain.ReleaseAssetUploaded:
+			c.releaseAssets = append(c.releaseAssets, fmt.Sprintf("%s#%d/%d", p.Repo, p.Release, ev.Seq))
+		case prdomain.DeploymentCreated:
+			c.deployments = append(c.deployments, at(p.Repo, ev.Seq))
+			c.environment(p.Repo, p.Environment)
+		case prdomain.DeploymentStatusCreated:
+			c.deploymentStatuses = append(c.deploymentStatuses, fmt.Sprintf("%s#%d/%d", p.Repo, p.Deployment, ev.Seq))
+			if p.Environment != nil {
+				c.environment(p.Repo, *p.Environment)
+			}
+		case prdomain.EnvironmentConfigured:
+			c.environment(p.Repo, p.Name)
+		case prdomain.CheckRunCreated:
+			c.checkRuns = append(c.checkRuns, at(p.Repo, ids.Database(ev.Seq)))
 			if orgdomain.IsActions(ev.Actor) {
-				c.jobs = append(c.jobs, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Database(ev.Seq)))
+				c.jobs = append(c.jobs, at(p.Repo, ids.Database(ev.Seq)))
 			}
-		case "workflow_run_requested":
-			c.workflowRuns = append(c.workflowRuns, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Child(ev.Seq, 2)))
-			if file := ev.Payload.Repo + "/" + ev.Payload.Path; !named[file] {
+		case prdomain.WorkflowRunRequested:
+			c.workflowRuns = append(c.workflowRuns, at(p.Repo, ids.Child(ev.Seq, 2)))
+			if file := p.Repo + "/" + p.Path; !named[file] {
 				named[file] = true
-				c.workflows = append(c.workflows, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Child(ev.Seq, 3)))
+				c.workflows = append(c.workflows, at(p.Repo, ids.Child(ev.Seq, 3)))
 			}
 			// A suite belongs to the triggering commit, even if its branch moves.
-			c.checkSuites = append(c.checkSuites, fmt.Sprintf("%s@%s#%d", ev.Payload.Repo, ev.Payload.SHA, ids.Child(ev.Seq, 1)))
-		case "repository_ruleset_created":
-			c.rulesets = append(c.rulesets, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Database(ev.Seq)))
-		case "issue_transferred":
-			numbers[ev.Payload.To]++
-			c.issues = append(c.issues, fmt.Sprintf("%s#%d", ev.Payload.To, numbers[ev.Payload.To]))
+			c.checkSuites = append(c.checkSuites, fmt.Sprintf("%s@%s#%d", p.Repo, p.SHA, ids.Child(ev.Seq, 1)))
+		case prdomain.RepositoryRulesetCreated:
+			c.rulesets = append(c.rulesets, at(p.Repo, ids.Database(ev.Seq)))
 		}
 	}
 	return c
+}
+
+// numberOf is the number at the end of a subject, "acme/api#3", or by itself.
+func numberOf(t *testing.T, subject string) int {
+	t.Helper()
+	n, err := strconv.Atoi(subject[strings.Index(subject, "#")+1:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 // viewerNamed finds a base-world viewer by login.

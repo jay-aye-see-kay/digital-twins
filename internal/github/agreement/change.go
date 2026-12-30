@@ -143,8 +143,8 @@ func commitCommentStep() step {
 		},
 		// Card 355: and reacted to. The comments' IDs are their events' sequences, which a
 		// step's text can't know, so these events are made once those are read.
-		late: func(en *env) string {
-			var out []string
+		late: func(en *env) []eventlog.Draft {
+			var out []eventlog.Draft
 			for i, c := range list(en.client(en.t, "", 100).get(viewerNamed("alice"), "/repos/acme/api/comments").body) {
 				id := num(obj(c)["id"])
 				out = append(out, eventlog.By("alice", prdomain.CommitCommentReactionAdded{Repo: "acme/api", Comment: int64(id), Content: prdomain.Eyes}))
@@ -153,7 +153,7 @@ func commitCommentStep() step {
 						eventlog.By("owen", prdomain.CommitCommentReactionAdded{Repo: "acme/api", Comment: int64(id), Content: prdomain.Eyes}))
 				}
 			}
-			return strings.Join(out, "\n")
+			return out
 		},
 		then: func(en *env) {
 			for repo, want := range map[string]int{"acme/api": 2, "acme/ops": 1} {

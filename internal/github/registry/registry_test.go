@@ -25,16 +25,11 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
-func seed() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Login: "alice"}},
-		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 1, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}}},
-	}
-}
 
 // fixture is a twin, its API's origin and a registry's, whose
 // handler is the test's.
@@ -51,7 +46,9 @@ func newFixture(t *testing.T, handler func(f *fixture) http.HandlerFunc) *fixtur
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(seed())})
+	w := story.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	w.User("alice").Token("alice-token", "repo")
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: twintest.Of(t, w)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,10 +119,7 @@ func (f *fixture) apiAnswers(when string) {
 	if a := f.do(http.MethodGet, f.api.URL+"/users/alice", "alice-token", ""); a.status != http.StatusOK {
 		f.t.Errorf("%s: a read is %d %s", when, a.status, a.body)
 	}
-	event := []eventlog.Draft{eventlog.By("alice", orgdomain.TokenIssued{Token: strings.ReplaceAll(when, " ", "-"), Login: "alice", Scopes: []string{}})}
-	if a := f.do(http.MethodPost, f.api.URL+"/__control/events", "", event); a.status != http.StatusOK {
-		f.t.Errorf("%s: a write is %d %s", when, a.status, a.body)
-	}
+	f.twin.Tell(f.t, eventlog.By("alice", orgdomain.TokenIssued{Token: strings.ReplaceAll(when, " ", "-"), Login: "alice", Scopes: []string{}}))
 }
 
 // A client that has read the start of a long answer, and reads no more for now,

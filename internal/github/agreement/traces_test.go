@@ -141,7 +141,7 @@ func TestTraceRecordsTheCommentMemo(t *testing.T) {
 	if why := verify(); why != "" {
 		t.Fatalf("the trace doesn't hold where it was made: %s", why)
 	}
-	en.appendEvents(eventlog.By(author, prdomain.ReviewCommentEdited{Repo: "acme/api", Number: RAW(number), Comment: id, Body: "edited"}))
+	en.appendEvents(eventlog.By(author, prdomain.ReviewCommentEdited{Repo: "acme/api", Number: numberOf(t, number), Comment: id, Body: "edited"}))
 	if why := verify(); !strings.Contains(why, "the rows of") {
 		t.Errorf("after the comment is edited: %q", why)
 	}

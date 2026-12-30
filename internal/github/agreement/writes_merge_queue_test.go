@@ -21,11 +21,13 @@ import (
 func TestMergeQueueWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen,gocognit // one queue, step by step
 	t.Parallel()
 	w := newIssueWriter(t)
-	push := func(branch, from string) []eventlog.Draft {
-		return []eventlog.Draft{eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: branch, From: from, Commits: []prdomain.PushedCommit{{Message: "Add " + branch, Files: []prdomain.File{{Path: branch + ".txt", Content: "x\n"}}}}})}
+	push := func(branch, from string) eventlog.Draft {
+		return eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: branch, From: from, Commits: []prdomain.PushedCommit{{Message: "Add " + branch, Files: []prdomain.File{{Path: branch + ".txt", Content: "x\n"}}}}})
 	}
-	opened := `{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"In line","base":"line","head":%q}}` + "\n"
-	w.en.appendEvents(push("line", "main") + push("one", "line") + push("two", "line") + fmt.Sprintf(opened, "one") + fmt.Sprintf(opened, "two"))
+	opened := func(head string) eventlog.Draft {
+		return eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "In line", Base: "line", Head: head})
+	}
+	w.en.appendEvents(push("line", "main"), push("one", "line"), push("two", "line"), opened("one"), opened("two"))
 	pulls := readCast(w.en).pulls
 	pulls = pulls[len(pulls)-2:]
 	ids := make([]string, len(pulls))

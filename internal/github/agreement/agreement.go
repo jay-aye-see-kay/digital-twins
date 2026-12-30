@@ -41,16 +41,14 @@ func BaseWorldAgrees(t *testing.T) {
 	}
 }
 
-// A step is one change to the world, made over the control plane: its
-// events appended (JSONL; the clock stamps a line with no "at") and then the
-// clock moved on by advance. then asserts what must be visible after it (nil
+// A step is one change to the world, its writes done and then the clock moved on by advance. then asserts what must be visible after it (nil
 // for nothing more than agreement).
 type step struct {
 	name   string
 	events []eventlog.Draft
 	// late makes more events once events are appended, for those that name
 	// what the first made by its ID (nil for none).
-	late    func(en *env) string
+	late    func(en *env) []eventlog.Draft
 	advance time.Duration
 	then    func(en *env)
 }
@@ -61,7 +59,7 @@ func (s step) make(en *env) {
 		en.appendEvents(s.events...)
 	}
 	if s.late != nil {
-		en.appendEvents(s.late(en))
+		en.appendEvents(s.late(en)...)
 	}
 	en.advance(s.advance)
 }

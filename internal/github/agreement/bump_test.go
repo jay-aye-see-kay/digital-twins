@@ -1,12 +1,10 @@
 package agreement
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -35,11 +33,11 @@ import (
 type bumpCase struct {
 	name string
 	typ  eventlog.Type
-	// setup is JSONL appended before the clock moves (empty for none).
+	// setup is done before the clock moves (nil for none).
 	setup []eventlog.Draft
-	// event returns the JSONL of the event under test; it may read the twin
+	// event is the write under test; it may read the twin
 	// to find IDs. watch adds subjects to the watch list first.
-	event func(b *bumpRun) string
+	event func(b *bumpRun) []eventlog.Draft
 	// wait has the clock bring the event instead of sending it, or, after the
 	// event, what it takes a while to do.
 	wait  time.Duration
@@ -63,22 +61,14 @@ type bumpRun struct {
 	ids map[string]int64
 }
 
-// emptyRuleset is a ruleset without rules.
-const emptyRuleset = `{"name":"trunk","enforcement":"active","include":["~DEFAULT_BRANCH"],"rules":{}}`
 
-// lastSeq is the sequence of the last event, as JSON.
-func (b *bumpRun) lastSeq() string {
-	b.t.Helper()
-	var last struct {
-		Seq json.Number `json:"seq"`
-	}
-	if err := json.Unmarshal([]byte(b.en.control(http.MethodGet, "/__control/status", "").raw), &last); err != nil {
-		b.t.Fatal(err)
-	}
-	return last.Seq.String()
+// lastSeq is the number of the last write.
+func (b *bumpRun) lastSeq() int64 { return b.en.tw.Status().Seq }
+
+func fixed(all ...eventlog.Draft) func(*bumpRun) []eventlog.Draft {
+	return func(*bumpRun) []eventlog.Draft { return all }
 }
 
-func fixed(s string) func(*bumpRun) string         { return func(*bumpRun) string { return s } }
 func subjects(s ...string) func(*bumpRun) []string { return func(*bumpRun) []string { return s } }
 
 // TestBumpRulesThroughTheAPIs runs every case in order on one world: later
@@ -119,13 +109,13 @@ func (b *bumpRun) run(c bumpCase) {
 	b.en.advance(time.Hour)
 	b.now = b.now.Add(time.Hour)
 	b.watch = append(b.watch, c.watch...)
-	event := ""
+	var event []eventlog.Draft
 	if c.event != nil {
 		event = c.event(b)
 	}
 	before := b.snapshot()
-	if event != "" {
-		b.en.appendEvents(event)
+	if event != nil {
+		b.en.appendEvents(event...)
 	}
 	if c.wait != 0 {
 		b.en.advance(c.wait)
@@ -320,10 +310,6 @@ func (b *bumpRun) unresolvedThread() int64 {
 	return 0
 }
 
-const (
-	p3 = `"repo":"acme/api","number":3`
-)
-
 // stackPushes make two branches, stack-a from main and stack-b from
 // stack-a, for pull requests that stack on each other.
 func stackPushes() []eventlog.Draft {
@@ -471,8 +457,8 @@ func refCases() []bumpCase {
 		{name: "a commit made", typ: "commit_created", event: func(b *bumpRun) []eventlog.Draft {
 			main := b.refSHA("heads/main")
 			tree := str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/git/commits/"+main).body)["tree"])["sha"])
-			sig := `{"name":"Alice","email":"alice@example.com","date":"2024-01-01T00:00:00Z"}`
-			return []eventlog.Draft{eventlog.By("alice", prdomain.CommitCreated{Repo: "acme/api", Message: "Loose\n", Tree: tree, Parents: []string{main}, Author: RAW(sig), Committer: RAW(sig)})}
+			sig := prdomain.GitSignature{Name: "Alice", Email: "alice@example.com", Date: "2024-01-01T00:00:00Z"}
+			return []eventlog.Draft{eventlog.By("alice", prdomain.CommitCreated{Repo: "acme/api", Message: "Loose\n", Tree: tree, Parents: []string{main}, Author: sig, Committer: sig})}
 		}, want: nothing},
 		{name: "an annotated tag made", typ: "tag_created", event: func(b *bumpRun) []eventlog.Draft {
 			return []eventlog.Draft{eventlog.By("alice", prdomain.TagCreated{Repo: "acme/api", Tag: "loose", Message: "Loose\n", Object: b.refSHA("heads/main"), Tagger: prdomain.GitSignature{Name: "Alice", Email: "alice@example.com", Date: "2024-01-01T00:00:00Z"}})}
@@ -628,7 +614,7 @@ func deploymentBumpCases() []bumpCase {
 			return []eventlog.Draft{eventlog.By("alice", prdomain.DeploymentCreated{Repo: "acme/api", Ref: pullHead(b), SHA: pullHead(b), Task: "deploy", Environment: "bump", RequiredContexts: []string{}, AutoMerge: new(false)})}
 		}, want: nothing},
 		{name: "its deployment fails", typ: "deployment_status_created", event: func(b *bumpRun) []eventlog.Draft {
-			b.ids["deployment"], _ = strconv.ParseInt(b.lastSeq(), 10, 64)
+			b.ids["deployment"] = b.lastSeq()
 			return []eventlog.Draft{eventlog.By("alice", prdomain.DeploymentStatusCreated{Repo: "acme/api", Deployment: b.ids["deployment"], State: prdomain.DeploymentFailure})}
 		}, want: nothing},
 		{name: "its deployment deleted", typ: "deployment_deleted", event: func(b *bumpRun) []eventlog.Draft {
@@ -640,7 +626,7 @@ func deploymentBumpCases() []bumpCase {
 		{name: "a name pattern added", typ: "deployment_branch_policy_created",
 			event: fixed(eventlog.By("owen", prdomain.DeploymentBranchPolicyCreated{Repo: "acme/api", Environment: "bump", Name: "release/*", Target: prdomain.PolicyBranch})), want: nothing},
 		{name: "the name pattern renamed", typ: "deployment_branch_policy_updated", event: func(b *bumpRun) []eventlog.Draft {
-			b.ids["name pattern"], _ = strconv.ParseInt(b.lastSeq(), 10, 64)
+			b.ids["name pattern"] = b.lastSeq()
 			return []eventlog.Draft{eventlog.By("owen", prdomain.DeploymentBranchPolicyUpdated{Repo: "acme/api", Environment: "bump", Policy: b.ids["name pattern"], Name: "releases/*"})}
 		}, want: nothing},
 		{name: "the name pattern removed", typ: "deployment_branch_policy_deleted", event: func(b *bumpRun) []eventlog.Draft {
@@ -770,9 +756,9 @@ func actionsBumpCases() []bumpCase {
 		{name: "by an event of its own too", typ: "repository_dispatched", event: fixed(eventlog.By("alice", prdomain.RepositoryDispatched{Repo: "acme/api", Type: "go"})), want: nothing},
 		{name: "a file on a schedule", typ: "file_committed", event: fixed(eventlog.By("owen", prdomain.FileCommitted{Repo: "acme/api", Branch: "main", Path: ".github/workflows/often.yml", ContentBase64: "b246IHtzY2hlZHVsZTogW3tjcm9uOiAnKi8zMCAqICogKiAqJ31dfQpqb2JzOiB7YToge3J1bnMtb246IHVidW50dS1sYXRlc3QsIHN0ZXBzOiBbe3J1bjogYX1dfX0K", Message: "Often"})), want: nothing},
 		{name: "which is due", typ: "workflow_schedule_due", wait: 30 * time.Minute, want: nothing},
-		{name: "and left out", typ: "workflow_schedules_left_out", event: func(b *bumpRun) string {
-			until := b.now.Add(40 * time.Minute).Format(time.RFC3339)
-			return fmt.Sprintf(`{"actor":"github-actions[bot]","type":"workflow_schedules_left_out","payload":{"until":%[1]q,"schedules":[{"repo":"acme/api","path":".github/workflows/often.yml","cron":"*/30 * * * *","from":%[1]q}]}}`, until)
+		{name: "and left out", typ: "workflow_schedules_left_out", event: func(b *bumpRun) []eventlog.Draft {
+			until := b.now.Add(40 * time.Minute)
+			return []eventlog.Draft{eventlog.By("github-actions[bot]", prdomain.WorkflowSchedulesLeftOut{Until: until, Schedules: []prdomain.LeftOutSchedule{{WorkflowScheduleDue: prdomain.WorkflowScheduleDue{Repo: "acme/api", Path: ".github/workflows/often.yml", Cron: "*/30 * * * *"}, From: until}}})}
 		}, want: nothing},
 		{name: "and deleted, as a template would give it on", typ: "file_deleted", event: fixed(eventlog.By("owen", prdomain.FileDeleted{Repo: "acme/api", Branch: "main", Path: ".github/workflows/often.yml", SHA: "afb7c7e70704c945a145f0d58c0bfef44465e537", Message: "Often no more"})), want: nothing},
 		{name: "the runs of a push held back", typ: "file_committed", setup: []eventlog.Draft{eventlog.By("twin", consistdomain.ConsistencySet{WorkflowRunDelay: new(60)})}, event: fixed(eventlog.By("owen", prdomain.FileCommitted{Repo: "acme/api", Branch: "main", Path: ".github/workflows/held.yml", ContentBase64: "b246IHB1c2gKam9iczoge2E6IHtydW5zLW9uOiB1YnVudHUtbGF0ZXN0LCBzdGVwczogW3tydW46IGF9XX19Cg==", Message: "Held"})), want: nothing},
@@ -867,7 +853,7 @@ func commentTailCases() []bumpCase {
 				}
 			}
 			b.t.Fatal("acme/api#3 has no reply to delete")
-			return ""
+			return nil
 		}, want: pr3},
 	}
 }
@@ -916,11 +902,11 @@ func repoCases() []bumpCase {
 		// A ruleset changes nothing's but its own (believed).
 		{name: "ruleset created", typ: "repository_ruleset_created", event: fixed(eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "trunk", Enforcement: prdomain.EnforcementActive, Include: []string{"~DEFAULT_BRANCH"}}})), want: nothing},
 		{name: "ruleset edited", typ: "repository_ruleset_edited", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("owen", prdomain.RepositoryRulesetEdited{Repo: "acme/api", ID: RAW(b.lastSeq()), Ruleset: prdomain.Ruleset{Name: "trunk", Enforcement: prdomain.EnforcementActive, Include: []string{"~DEFAULT_BRANCH"}}})}
+			return []eventlog.Draft{eventlog.By("owen", prdomain.RepositoryRulesetEdited{Repo: "acme/api", ID: b.lastSeq(), Ruleset: prdomain.Ruleset{Name: "trunk", Enforcement: prdomain.EnforcementActive, Include: []string{"~DEFAULT_BRANCH"}}})}
 		}, want: nothing},
-		{name: "ruleset deleted", typ: "repository_ruleset_deleted", setup: []eventlog.Draft{eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: RAW(strings.Replace(emptyRuleset, "trunk", "brief", 1))})},
+		{name: "ruleset deleted", typ: "repository_ruleset_deleted", setup: []eventlog.Draft{eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "brief", Enforcement: prdomain.EnforcementActive, Include: []string{"~DEFAULT_BRANCH"}}})},
 			event: func(b *bumpRun) []eventlog.Draft {
-				return []eventlog.Draft{eventlog.By("owen", prdomain.RepositoryRulesetDeleted{Repo: "acme/api", ID: RAW(b.lastSeq())})}
+				return []eventlog.Draft{eventlog.By("owen", prdomain.RepositoryRulesetDeleted{Repo: "acme/api", ID: b.lastSeq()})}
 			}, want: nothing},
 	}
 }
@@ -991,7 +977,7 @@ func orgCases() []bumpCase {
 		{name: "repository invitation accepted", typ: "collaborator_invitation_accepted",
 			setup: []eventlog.Draft{eventlog.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/web", User: "frank", Permission: orgdomain.Write})},
 			event: fixed(eventlog.By("frank", orgdomain.CollaboratorInvitationAccepted{Repo: "acme/web", User: "frank"})), want: nothing},
-	}, appCases(), ownWebhookCases("repository", `"repo":"acme/api"`), ownWebhookCases("organization", `"org":"acme"`), []bumpCase{
+	}, appCases(), repoWebhookCases(), orgWebhookCases(), []bumpCase{
 		{name: "two-factor set", typ: "user_two_factor_set", event: fixed(eventlog.By("zed", orgdomain.UserTwoFactorSet{Login: "zed", Method: orgdomain.TwoFactorSMS})), watch: []string{"user zed"}, want: nothing},
 		// Flagging zed would refuse his later accepts: yan joins only to be flagged.
 		{name: "flagged", typ: "user_flagged", setup: []eventlog.Draft{eventlog.By("yan", orgdomain.UserCreated{Login: "yan", Name: "Yan"})},
@@ -1023,39 +1009,59 @@ func orgCases() []bumpCase {
 	})
 }
 
-// ownWebhookCases are the events of a repository's own webhooks (card 251) and an
-// organisation's (card 263): none moves what both APIs serve; the webhook's own
-// updated_at is REST's alone (TestRepoWebhook and TestOrgWebhook in
-// internal/projection/orgproj). kind begins their types, and owner is the member
-// that says whose it is.
-func ownWebhookCases(kind, owner string) []bumpCase {
-	const hook = `{"url":"http://localhost:8182/hook","content_type":"json"}`
-	of := func(typ, more string) func(*bumpRun) string {
-		return func(b *bumpRun) string {
-			if b.ids[kind] == 0 { // just made
-				seq, err := strconv.ParseInt(b.lastSeq(), 10, 64)
-				if err != nil {
-					b.t.Fatal(err)
-				}
-				b.ids[kind] = orgdomain.RepoWebhookID(seq) // an organisation's is made alike
+// repoWebhookCases are the events of a repository's own webhooks (card 251): none moves what
+// both APIs serve; the webhook's own updated_at is REST's alone (TestRepoWebhook and
+// TestOrgWebhook in internal/projection/orgproj).
+func repoWebhookCases() []bumpCase {
+	hook := orgdomain.Webhook{URL: "http://localhost:8182/hook", ContentType: orgdomain.HookJSON}
+	var id int64
+	of := func(what string, p func() eventlog.Payload) bumpCase {
+		return bumpCase{name: "repository webhook " + what, typ: p().EventType(), want: nothing, event: func(b *bumpRun) []eventlog.Draft {
+			if id == 0 { // just made
+				id = orgdomain.RepoWebhookID(b.lastSeq())
 			}
-			// Its first delivery, the ping, has its own ID.
-			return fmt.Sprintf(`{"actor":"owen","type":"%s_webhook_%s","payload":{%s,"id":%d%s}}`,
-				kind, typ, owner, b.ids[kind], strings.ReplaceAll(more, "ID", strconv.FormatInt(b.ids[kind], 10)))
-		}
+			return []eventlog.Draft{eventlog.By("owen", p())}
+		}}
 	}
-	created := fmt.Sprintf(`{"actor":"owen","type":"%s_webhook_created","payload":{%s,"webhook":%s,"events":["push"]}}`, kind, owner, hook)
-	cases := []bumpCase{
-		{name: kind + " webhook created", typ: eventlog.Type(kind + "_webhook_created"), event: fixed(created), want: nothing},
-		{name: kind + " webhook edited", typ: eventlog.Type(kind + "_webhook_edited"), event: of("edited", `,"webhook":`+hook+`,"events":["*"]`), want: nothing},
-		{name: kind + " webhook pinged", typ: eventlog.Type(kind + "_webhook_pinged"), event: of("pinged", ""), want: nothing},
-		{name: kind + " webhook redelivery requested", typ: eventlog.Type(kind + "_webhook_redelivery_requested"), event: of("redelivery_requested", `,"delivery":ID`), want: nothing},
-		{name: kind + " webhook deleted", typ: eventlog.Type(kind + "_webhook_deleted"), event: of("deleted", ""), want: nothing},
+	return []bumpCase{
+		{name: "repository webhook created", typ: orgdomain.RepoWebhookCreated{}.EventType(), want: nothing,
+			event: fixed(eventlog.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/api", Webhook: hook, Events: []string{"push"}}))},
+		of("edited", func() eventlog.Payload {
+			return orgdomain.RepoWebhookEdited{Repo: "acme/api", ID: id, Webhook: hook, Events: []string{"*"}}
+		}),
+		of("pinged", func() eventlog.Payload { return orgdomain.RepoWebhookPinged{Repo: "acme/api", ID: id} }),
+		of("tested", func() eventlog.Payload { return orgdomain.RepoWebhookTested{Repo: "acme/api", ID: id} }),
+		of("redelivery requested", func() eventlog.Payload { // its first delivery, the ping, has its own ID
+			return orgdomain.RepoWebhookRedeliveryRequested{Repo: "acme/api", ID: id, Delivery: id}
+		}),
+		of("deleted", func() eventlog.Payload { return orgdomain.RepoWebhookDeleted{Repo: "acme/api", ID: id} }),
 	}
-	if kind == "repository" { // only one of these can be tested
-		cases = slices.Insert(cases, 3, bumpCase{name: "repository webhook tested", typ: "repository_webhook_tested", event: of("tested", ""), want: nothing})
+}
+
+// orgWebhookCases are an organisation's (card 263).
+func orgWebhookCases() []bumpCase {
+	hook := orgdomain.Webhook{URL: "http://localhost:8182/hook", ContentType: orgdomain.HookJSON}
+	var id int64
+	of := func(what string, p func() eventlog.Payload) bumpCase {
+		return bumpCase{name: "organization webhook " + what, typ: p().EventType(), want: nothing, event: func(b *bumpRun) []eventlog.Draft {
+			if id == 0 { // just made
+				id = orgdomain.RepoWebhookID(b.lastSeq())
+			}
+			return []eventlog.Draft{eventlog.By("owen", p())}
+		}}
 	}
-	return cases
+	return []bumpCase{
+		{name: "organization webhook created", typ: orgdomain.OrgWebhookCreated{}.EventType(), want: nothing,
+			event: fixed(eventlog.By("owen", orgdomain.OrgWebhookCreated{Org: "acme", Webhook: hook, Events: []string{"push"}}))},
+		of("edited", func() eventlog.Payload {
+			return orgdomain.OrgWebhookEdited{Org: "acme", ID: id, Webhook: hook, Events: []string{"*"}}
+		}),
+		of("pinged", func() eventlog.Payload { return orgdomain.OrgWebhookPinged{Org: "acme", ID: id} }),
+		of("redelivery requested", func() eventlog.Payload { // its first delivery, the ping, has its own ID
+			return orgdomain.OrgWebhookRedeliveryRequested{Org: "acme", ID: id, Delivery: id}
+		}),
+		of("deleted", func() eventlog.Payload { return orgdomain.OrgWebhookDeleted{Org: "acme", ID: id} }),
+	}
 }
 
 // appCases are the App events.
@@ -1127,39 +1133,26 @@ func issueTypeBumpCases() []bumpCase {
 // requests of its own into a branch with a queue, which lands two at a time and waits
 // 90 minutes for the second.
 func queueBumpCases() []bumpCase {
-	const (
-		rule  = `"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":2,"min_merge_wait":90,"max_merge":5,"check_timeout":90}`
-		pull  = `{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","base":"line","head":%q,"title":"In line"}}`
-		setup = []eventlog.Draft{
-			eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "line", From: "main", Commits: []prdomain.PushedCommit{{Message: "Line", Files: []prdomain.File{{Path: "line.txt", Content: "a\n"}}}}}),
-			eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "in-line", From: "line", Commits: []prdomain.PushedCommit{{Message: "In line", Files: []prdomain.File{{Path: "in-line.txt", Content: "b\n"}}}}}),
-			eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "next", From: "line", Commits: []prdomain.PushedCommit{{Message: "Next", Files: []prdomain.File{{Path: "next.txt", Content: "c\n"}}}}}),
-			eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "last", From: "line", Commits: []prdomain.PushedCommit{{Message: "Last", Files: []prdomain.File{{Path: "last.txt", Content: "d\n"}}}}}),
-		}
-	)
-	ruleset := func(name, rules string) string {
-		return `{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":"` + name + `","enforcement":"active","include":["refs/heads/line"],"rules":{` + rules + `}}}}`
-	}
-	number := func(b *bumpRun, head string) string {
-		n := ""
+	number := func(b *bumpRun, head string) int {
+		n := 0
 		for _, pr := range b.restList("/repos/acme/api/pulls?base=line&state=all") {
 			if obj(pr["head"])["ref"] == head {
-				n = fmt.Sprintf("%.0f", pr["number"])
+				n = int(num(pr["number"]))
 			}
 		}
-		if s := "acme/api#" + n; !slices.Contains(b.watch, s) {
+		if s := fmt.Sprintf("acme/api#%d", n); !slices.Contains(b.watch, s) {
 			b.watch = append(b.watch, s)
 		}
 		return n
 	}
-	event := func(typ, head string) func(*bumpRun) string {
-		return func(b *bumpRun) string {
-			return `{"actor":"alice","type":"` + typ + `","payload":{"repo":"acme/api","number":` + number(b, head) + `}}`
+	enqueued := func(head string) func(*bumpRun) []eventlog.Draft {
+		return func(b *bumpRun) []eventlog.Draft {
+			return []eventlog.Draft{eventlog.By("alice", prdomain.PREnqueued{Repo: "acme/api", Number: number(b, head)})}
 		}
 	}
 	return []bumpCase{
 		{
-			name: "enqueued", typ: "pr_enqueued", event: event("pr_enqueued", "in-line"), want: nothing,
+			name: "enqueued", typ: "pr_enqueued", event: enqueued("in-line"), want: nothing,
 			setup: []eventlog.Draft{
 				eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "line", From: "main", Commits: []prdomain.PushedCommit{{Message: "Line", Files: []prdomain.File{{Path: "line.txt", Content: "a\n"}}}}}),
 				eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "in-line", From: "line", Commits: []prdomain.PushedCommit{{Message: "In line", Files: []prdomain.File{{Path: "in-line.txt", Content: "b\n"}}}}}),
@@ -1171,23 +1164,25 @@ func queueBumpCases() []bumpCase {
 				eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "In line", Base: "line", Head: "last"}),
 			},
 		},
-		{name: "dequeued", typ: "pr_dequeued", event: event("pr_dequeued", "in-line"), want: nothing},
-		{name: "enqueued again", typ: "pr_enqueued", event: event("pr_enqueued", "in-line"), want: nothing},
-		{name: "landed by the second", typ: "merge_group_merged", event: event("pr_enqueued", "next"), want: func(b *bumpRun) []string {
-			return []string{"acme/api#" + number(b, "in-line"), "acme/api#" + number(b, "next")}
+		{name: "dequeued", typ: "pr_dequeued", event: func(b *bumpRun) []eventlog.Draft {
+				return []eventlog.Draft{eventlog.By("alice", prdomain.PRDequeued{Repo: "acme/api", Number: number(b, "in-line")})}
+			}, want: nothing},
+		{name: "enqueued again", typ: "pr_enqueued", event: enqueued("in-line"), want: nothing},
+		{name: "landed by the second", typ: "merge_group_merged", event: enqueued("next"), want: func(b *bumpRun) []string {
+			return []string{fmt.Sprintf("acme/api#%d", number(b, "in-line")), fmt.Sprintf("acme/api#%d", number(b, "next"))}
 		}},
 		{
 			name: "refused as it comes to land", typ: "merge_group_refused", wait: 90 * time.Minute, want: nothing,
 			event: func(b *bumpRun) []eventlog.Draft {
-				b.en.appendEvents(event("pr_enqueued", "last")(b))
+				b.en.appendEvents(enqueued("last")(b)...)
 				return []eventlog.Draft{eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "reviews", Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/line"}, Rules: prdomain.RulesetRules{PullRequest: &prdomain.PullRequestRule{Reviews: prdomain.ReviewRule{Approvals: 1}}}}})}
 			},
 		},
 		{
 			name: "out of time", typ: "merge_group_timed_out", wait: 90 * time.Minute, want: nothing,
 			event: func(b *bumpRun) []eventlog.Draft {
-				b.en.appendEvents(eventlog.By("owen", prdomain.ReviewSubmitted{Repo: "acme/api", Number: RAW(number(b, "last")), State: prdomain.Approved}))
-				b.en.appendEvents(event("pr_enqueued", "last")(b))
+				b.en.appendEvents(eventlog.By("owen", prdomain.ReviewSubmitted{Repo: "acme/api", Number: number(b, "last"), State: prdomain.Approved}))
+				b.en.appendEvents(enqueued("last")(b)...)
 				return []eventlog.Draft{eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "checks", Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/line"}, Rules: prdomain.RulesetRules{Checks: &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "ci"}}}}}})}
 			},
 		},
