@@ -9,9 +9,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-// Domain is the organisation domain: it implements eventlog.Domain and keeps
-// the index its rules read. Create one with New. Later domains hold a *Domain
-// and use its read methods.
+// Domain is the organisation domain as it was: an index in Go maps of what was written, which
+// the pull request and package domains' old rules read, and which decides nothing. It goes with
+// card 408.
 type Domain struct {
 	setupDelay    time.Duration // SetSetupDelay
 	runDelay      time.Duration // SetRunDelay
@@ -27,8 +27,7 @@ type Domain struct {
 	applied       []func(eventlog.Event)                // OnApplied
 	teams         map[string]*team                      // by lowercase "org/slug" (events_team.go)
 	verified      map[string]map[string]bool            // an email address, folded, to the logins that verified it (card 178)
-
-	issueTypes map[int64]*issueType // by ID (events_issue_type.go, card 090)
+	issueTypes    map[int64]*issueType                  // by ID (events_issue_type.go, card 090)
 
 	// noRuns is that the harness said the twin starts no workflow runs (WorkflowRunsSet).
 	noRuns bool
@@ -690,84 +689,9 @@ func BotLevel(permissions map[string]string) Permission {
 
 func installKey(orgLogin, slug string) string { return fold(orgLogin) + "/" + fold(slug) }
 
-// accountTaken reports whether a login is in use by a user or organisation, or
-// is GitHub's own.
-func (d *Domain) accountTaken(login string) bool {
-	return d.users[fold(login)] != nil || d.orgs[fold(login)] != nil || login == HarnessActor || IsWebFlow(login)
-}
-
-// requireActor returns an error unless ev's actor can act.
-func (d *Domain) requireActor(ev eventlog.Event) error {
-	if !d.ActorExists(ev.Actor) {
-		return fmt.Errorf("%w: actor %q", eventlog.ErrReference, ev.Actor)
-	}
-	return nil
-}
-
-// requireUserActor returns an error unless ev's actor is a user (not a bot or
-// the harness).
-func (d *Domain) requireUserActor(ev eventlog.Event) error {
-	if d.users[fold(ev.Actor)] == nil {
-		return fmt.Errorf("%w: user actor %q", eventlog.ErrReference, ev.Actor)
-	}
-	return nil
-}
-
-func (d *Domain) org(login string) (*org, error) {
-	o := d.orgs[fold(login)]
-	if o == nil {
-		return nil, fmt.Errorf("%w: organisation %q", eventlog.ErrReference, login)
-	}
-	return o, nil
-}
-
-func (d *Domain) user(login string) (*user, error) {
-	u := d.users[fold(login)]
-	if u == nil {
-		return nil, fmt.Errorf("%w: user %q", eventlog.ErrReference, login)
-	}
-	return u, nil
-}
-
-func (d *Domain) repo(fullName string) (*repo, error) {
-	r := d.repos[fold(fullName)]
-	if r == nil {
-		return nil, fmt.Errorf("%w: repository %q", eventlog.ErrReference, fullName)
-	}
-	return r, nil
-}
-
-// requireOwner returns the organisation, if ev's actor is an active owner.
-func (d *Domain) requireOwner(orgLogin string, ev eventlog.Event) (*org, error) {
-	if err := d.requireActor(ev); err != nil {
-		return nil, err
-	}
-	o, err := d.org(orgLogin)
-	if err != nil {
-		return nil, err
-	}
-	if !o.isOwner(ev.Actor) {
-		return nil, fmt.Errorf("%w: %q is not an owner of %s", eventlog.ErrNotAllowed, ev.Actor, o.login)
-	}
-	return o, nil
-}
-
 func (o *org) isOwner(login string) bool {
 	m := o.members[fold(login)]
 	return m != nil && !m.pending && m.role == RoleAdmin
-}
-
-// ownerCount counts active owners. believed: GitHub requires an organisation
-// to keep at least one owner (its docs on removing owners), so callers refuse
-// to remove or demote the last.
-func (o *org) ownerCount() int {
-	n := 0
-	for _, m := range o.members {
-		if !m.pending && m.role == RoleAdmin {
-			n++
-		}
-	}
-	return n
 }
 
 func (r *repo) fullName() string { return r.owner + "/" + r.name }

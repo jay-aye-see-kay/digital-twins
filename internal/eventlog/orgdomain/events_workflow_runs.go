@@ -1,8 +1,6 @@
 package orgdomain
 
 import (
-	"fmt"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -71,22 +69,6 @@ func (WorkflowRunsDismissed) EventType() eventlog.Type { return TypeWorkflowRuns
 
 // Unstepped implements eventlog.Unstepped: it isn't a GitHub write.
 func (WorkflowRunsDismissed) Unstepped() {}
-
-func (p WorkflowRunsDismissed) check(d *Domain, ev eventlog.Event) error {
-	if ev.Actor != HarnessActor {
-		return fmt.Errorf("%w: only the harness (%q) dismisses workflow runs that weren't started, not %q", eventlog.ErrNotAllowed, HarnessActor, ev.Actor)
-	}
-	if _, err := d.repo(p.Repo); err != nil {
-		return err
-	}
-	if p.Standing != nil && (p.Seq != 0 || p.Path == "" && p.Reason == "") {
-		return fmt.Errorf("%w: a standing dismissal is of a path, a reason or both, and of no event: to have a repository start no runs at all, say so with a %s", eventlog.ErrInvalid, TypeWorkflowRunsSet)
-	}
-	if d.notStarted == nil {
-		return nil
-	}
-	return d.notStarted(p)
-}
 
 func (p WorkflowRunsDismissed) apply(d *Domain, ev eventlog.Event) {
 	if d.dismissRuns != nil {

@@ -268,55 +268,50 @@ func checkSocialAccountRemoved(db projection.DB, ev eventlog.Event, p orgdomain.
 	return nil
 }
 
-// block is who blocks, or stops blocking, and whom, and whether they do now.
-type block struct {
-	blocker, user int64
-	name          string // the blocker's
-	stands        bool
-}
-
-// blocking is the block that a write is about, or a refusal of who may not write it: an
-// organisation's owner does, or the user for themselves.
-func blocking(db projection.DB, ev eventlog.Event, blocker, user string) (b block, err error) {
-	if db.Get(`SELECT id, login FROM actors WHERE login_key = ? AND kind = 'Organization'`, []any{key(blocker)}, &b.blocker, &b.name) {
-		if _, err := ownedOrg(db, ev, blocker); err != nil {
-			return b, err
-		}
-	} else {
-		by, err := UserOf(db, ev)
-		if err != nil {
-			return b, err
-		}
-		if b.blocker, b.name, err = userNamed(db, blocker); err != nil {
-			return b, err
-		}
-		if b.blocker != by.ID {
-			return b, fmt.Errorf("%w: only %q can block for themselves, not %q", eventlog.ErrNotAllowed, blocker, ev.Actor)
-		}
+// blockerOf is an organisation or a user, for who may write its blocks: an owner, or the user
+// themselves.
+func blockerOf(db projection.DB, ev eventlog.Event, login string) (id int64, name string, err error) {
+	if db.Has(`SELECT 1 FROM orgs g JOIN actors o ON o.id = g.actor_id WHERE o.login_key = ?`, key(login)) {
+		o, err := ownedOrg(db, ev, login)
+		return o.ID, o.Login, err
 	}
-	b.user, _, err = userNamed(db, user)
-	b.stands = err == nil && blocked(db, b.blocker, b.user)
-	return b, err
+	by, err := UserOf(db, ev)
+	if err != nil {
+		return 0, "", err
+	}
+	id, name, err = userNamed(db, login)
+	if err == nil && id != by.ID {
+		err = fmt.Errorf("%w: only %q can block for themselves, not %q", eventlog.ErrNotAllowed, login, ev.Actor)
+	}
+	return id, name, err
 }
 
 func checkUserBlocked(db projection.DB, ev eventlog.Event, p orgdomain.UserBlocked) error {
-	b, err := blocking(db, ev, p.Blocker, p.User)
+	blocker, name, err := blockerOf(db, ev, p.Blocker)
+	if err != nil {
+		return err
+	}
+	user, _, err := userNamed(db, p.User)
 	switch {
 	case err != nil:
 		return err
-	case b.user == b.blocker:
+	case user == blocker:
 		return fmt.Errorf("%w: %q can't block themselves", eventlog.ErrInvalid, p.User)
-	case b.stands:
+	case blocked(db, blocker, user):
 		return fmt.Errorf("%w: %s has already blocked %q", eventlog.ErrExists, p.Blocker, p.User)
-	case db.Has(`SELECT 1 FROM memberships WHERE org_id = ? AND user_id = ? AND state = 'active'`, b.blocker, b.user):
-		return fmt.Errorf("%w: %q is a member of %s", eventlog.ErrInvalid, p.User, b.name)
+	case db.Has(`SELECT 1 FROM memberships WHERE org_id = ? AND user_id = ? AND state = 'active'`, blocker, user):
+		return fmt.Errorf("%w: %q is a member of %s", eventlog.ErrInvalid, p.User, name)
 	}
 	return nil
 }
 
 func checkUserUnblocked(db projection.DB, ev eventlog.Event, p orgdomain.UserUnblocked) error {
-	b, err := blocking(db, ev, p.Blocker, p.User)
-	if err == nil && !b.stands {
+	blocker, _, err := blockerOf(db, ev, p.Blocker)
+	if err != nil {
+		return err
+	}
+	user, _, err := userNamed(db, p.User)
+	if err == nil && !blocked(db, blocker, user) {
 		err = fmt.Errorf("%w: %s hasn't blocked %q", eventlog.ErrReference, p.Blocker, p.User)
 	}
 	return err
