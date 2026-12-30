@@ -23,7 +23,7 @@ const timeout = hooks.TimeoutSeconds * time.Second
 
 // Outbox is the twin's outbox with GitHub's rules: every delivery that writes have
 // caused. The engine tells it of each (outbox.Outbox.Around), and a rule reads the world
-// before its event and after it.
+// before its write and after it.
 type Outbox struct {
 	*outbox.Outbox
 
@@ -81,7 +81,7 @@ func deliveriesOf(calls []outbox.Call) []Delivery {
 	return out
 }
 
-// makesWebhook reports whether an event gives an App, a repository or an
+// makesWebhook reports whether a write gives an App, a repository or an
 // organisation a webhook.
 func makesWebhook(p write.Payload) bool {
 	switch p := p.(type) {

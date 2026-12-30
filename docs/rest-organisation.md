@@ -192,7 +192,7 @@ GitHub ignores malformed values (observed), and so does the twin, except where i
 
 ## Writes
 
-The organisation domain's first writes, in [`service_repo_write.go`](../internal/github/rest/service_repo_write.go). Each is a command handler in the shape every later write copies ([`write.go`](../internal/github/rest/write.go), [writes](writes.md#writes)): who the viewer is, its permission against the state, the body checked against the state, one write through `Twin.Writer()` with the check's refusals mapped to GitHub's answers (`service.command`), and the answer read back from the state. A refusal writes nothing and leaves the clock where it was (`twintest.WantNothingAppended`).
+The organisation domain's first writes, in [`service_repo_write.go`](../internal/github/rest/service_repo_write.go). Each is a command handler in the shape every later write copies ([`write.go`](../internal/github/rest/write.go), [writes](writes.md#writes)): who the viewer is, its permission against the state, the body checked against the state, one write through `Twin.Writer()` with the check's refusals mapped to GitHub's answers (`service.command`), and the answer read back from the state. A refusal writes nothing and leaves the clock where it was (`twintest.WantNoWrite`).
 
 | Operation | Write | Answers |
 | --- | --- | --- |
@@ -350,7 +350,7 @@ Eight writes, in [`service_profile_write.go`](../internal/github/rest/service_pr
 | `POST /user/keys` (`write:public_key` or `admin:public_key`), `POST /user/ssh_signing_keys` (`write:ssh_signing_key` or `admin:ssh_signing_key`) | `SSHKeyAdded` | 201 with the key as `GET /user/keys/{id}` shows it, its URL in `Location`. 422 "Validation Failed" for a key that isn't OpenSSH public key format, or one in use for the same purpose on any account ("key is already in use"), `resource` `PublicKey` or `SshSigningKey`. No `title` is 501 (GitHub fills one in a way not known). The spec's `pattern` on `key` is stripped at gen time, so the handler's 422 answers a malformed key, not ogen's 400 |
 | `DELETE /user/keys/{key_id}` (`admin:public_key`), `DELETE /user/ssh_signing_keys/{id}` (`admin:ssh_signing_key`) | `SSHKeyRemoved` | 204. Another's key, a key of the other kind, or none is a 404 |
 | `POST /user/social_accounts` (`user`) | `SocialAccountAdded`, every URL in one write | 201 with the accounts added, as the lists show them; a URL linked already is skipped, so a list of only those is 201 with nothing written (captured). 422 for a list naming one twice, or more than four in all |
-| `DELETE /user/social_accounts` (`user`, a JSON body) | `SocialAccountRemoved`, every URL in one write | 204; a URL that isn't linked is skipped, so only those is 204 with nothing appended (captured) |
+| `DELETE /user/social_accounts` (`user`, a JSON body) | `SocialAccountRemoved`, every URL in one write | 204; a URL that isn't linked is skipped, so only those is 204 with nothing written (captured) |
 
 Each write's own `updated_at` bumps are as before (keys none, social accounts the user's; the profile the user's); the email visibility bumps nothing (believed). `TestProfileWritesReadBackAcrossAPIs` (agreement) sends all eight and compares the user, viewer, public key and social account entities after each.
 

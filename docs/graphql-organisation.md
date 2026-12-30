@@ -152,7 +152,7 @@ An installation token is gated per field before it resolves (`installationGate` 
 [domain.md](domain.md#graphql-connections-observed-not-yet-a-recording) lists what was observed; the code follows it.
 
 - **Arguments** are checked in `connArgs.page`: first and last together, below zero, above 100, neither when a page of nodes is selected, bad cursors. The text is GitHub's, down to which connections name themselves.
-- **Cursors** are GitHub's `cursor:v2:` plus MessagePack: `[id]` with no `orderBy`, `[key, id]` with one. They are keyset cursors made and read by `statedb.Paginate` for every connection, so a client sees duplicates and gaps as it would on GitHub (`connection_test.go` pages while writes are appended).
+- **Cursors** are GitHub's `cursor:v2:` plus MessagePack: `[id]` with no `orderBy`, `[key, id]` with one. They are keyset cursors made and read by `statedb.Paginate` for every connection, so a client sees duplicates and gaps as it would on GitHub (`connection_test.go` pages while writes are made).
 - **`pageInfo`** follows the observed rule (`hasPreviousPage` with `after`, `hasNextPage` with `before`), computed in `Paginate`.
 - **Orders**: `CREATED_AT`, `UPDATED_AT`, `PUSHED_AT` and `NAME`, each ending in the ID tie-break in the same direction, so same-second repositories keep creation order (believed).
 - **Errors in the response** are in document order (`compareErrors`), though gqlgen resolves fields concurrently ([graphql-codegen.md](graphql-codegen.md#running-one-field-at-a-time)).

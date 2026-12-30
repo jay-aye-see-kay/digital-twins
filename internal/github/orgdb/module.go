@@ -1,11 +1,7 @@
-// Package orgdb is the organisation domain's part of the SQLite state
-// (card 007): the tables for organisations, repositories, actors, membership
-// and repository permissions, the code that applies each of orgdomain's write
-// types to them, the systems that compute derived state, and the reads the
-// APIs build on.
-//
-// The effective-permission rule is orgdomain.Access.Permission, which the
-// permissions system asks of the rows.
+// Package orgdb is the rows of the organisation domain (docs/state.md): accounts, repositories,
+// membership, permissions, Apps and tokens: its tables, what checks and applies each of
+// orgdomain's writes, the systems that derive state, and the reads that both APIs build on. Who may
+// do what is may.go.
 package orgdb
 
 import (

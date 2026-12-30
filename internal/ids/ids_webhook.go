@@ -7,10 +7,10 @@ import (
 )
 
 // WebhookGUID is X-GitHub-Delivery of the place'th webhook event (from 1)
-// that the event with the sequence causes: the shape of GitHub's example, a
+// that the write with the sequence causes: the shape of GitHub's example, a
 // version 1 UUID ("0b989ba4-242f-11e5-81e1-c7b6966d2516"), whose bits come
 // from a hash of the two, so it is stable across runs and its time means
-// nothing. Every hook an event goes to shares it, as GitHub documents, and so
+// nothing. Every hook the event goes to shares it, as GitHub documents, and so
 // does a redelivery.
 func WebhookGUID(seq int64, place int) string {
 	var in [16]byte

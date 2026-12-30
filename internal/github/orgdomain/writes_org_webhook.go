@@ -8,7 +8,7 @@ import (
 // An organisation's own webhooks (card 263,
 // docs/webhooks.md#an-organisations-own-webhooks): made, changed and removed by
 // one of its owners, who can also have one pinged or a delivery of it sent again.
-// They follow a repository's (events_repo_webhook.go), which has the rules of a
+// They follow a repository's (writes_repo_webhook.go), which has the rules of a
 // webhook itself. They are types of their own, as the owner of one is another
 // kind of thing, with other rules on who may.
 

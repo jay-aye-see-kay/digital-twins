@@ -19,7 +19,7 @@ import (
 // Actions' bot. A runner, which is a story or a harness, reports the rest with
 // CheckRunUpdated as that bot: no API request
 // can act as it. A run can be asked to stop (WorkflowRunCancelRequested) and run again
-// (WorkflowRunRerequested, in events_actions_rerun.go), and time ends what nobody reports
+// (WorkflowRunRerequested, in writes_actions_rerun.go), and time ends what nobody reports
 // on (actions_limits.go). How sure each rule is stands in the design doc; none is captured
 // (card 147).
 
@@ -174,7 +174,7 @@ type CheckStep struct {
 	CompletedAt *time.Time      `json:"completed_at,omitempty"`
 	ExternalID  *string         `json:"external_id,omitempty"`
 	// Log is what the step wrote so far. A later report that has the step without one
-	// leaves it as it was (events_actions_log.go).
+	// leaves it as it was (writes_actions_log.go).
 	Log *blob.Content `json:"log,omitempty"`
 }
 

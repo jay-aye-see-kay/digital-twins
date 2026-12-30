@@ -139,7 +139,7 @@ func teamDeleted(ctx context.Context, c *Cause, p orgdomain.TeamDeleted) (After,
 	}, nil
 }
 
-// given is a team's permission on a repository, before an event that gives it
+// given is a team's permission on a repository, before a write that gives it
 // one: None for a team that is new there.
 type given struct {
 	org        string
@@ -156,7 +156,7 @@ func someTeams(p orgdomain.TeamsRepoGranted) (org, repo string, teams []string) 
 }
 
 // teamsGiven runs owe for each team whose permission on the repository the
-// event changes, in the order it names them.
+// write changes, in the order it names them.
 func teamsGiven[P write.Payload](of func(P) (org, repo string, teams []string), owe func(c *Cause, ctx context.Context, g given) error) Rule {
 	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
 		org, repo, slugs := of(p)

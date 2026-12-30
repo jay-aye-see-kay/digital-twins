@@ -204,7 +204,7 @@ func issueTyped(_ prdomain.IssueTypeChanged, was, now prdb.IssueState) []Notice 
 	return []Notice{{Withheld: issueOtherType}}
 }
 
-// onIssue is the rule of an event that names a plain issue, or a pull request,
+// onIssue is the rule of a write that names a plain issue, or a pull request,
 // which is announced by another webhook event and owes nothing here. own is
 // what it owes, given the issue as it was and is; a planning status that moved
 // with it is added.
@@ -241,7 +241,7 @@ func onIssue[P prdomain.IssueEvent](own func(p P, was, now prdb.IssueState) []No
 	})
 }
 
-// issuesMerged withholds the closing of each issue that a pull request the event merged says
+// issuesMerged withholds the closing of each issue that a pull request the write merged says
 // it closes, by a merge of its own, a queue's or another way.
 func issuesMerged(ctx context.Context, c *Cause, _ write.Payload) error {
 	merged, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{MergedBy: c.Write.Seq})
@@ -260,7 +260,7 @@ func issuesMerged(ctx context.Context, c *Cause, _ write.Payload) error {
 	return nil
 }
 
-// issuesWithheld withholds the action for every issue that the event does
+// issuesWithheld withholds the action for every issue that the write does
 // something to without naming it, found before it is applied, and beside it a
 // planning status that moved with it, as onIssue does.
 func issuesWithheld[P write.Payload](action, reason string, which func(P) prdb.IssueStateFilter) Rule {

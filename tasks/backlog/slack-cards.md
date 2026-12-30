@@ -1,6 +1,6 @@
 # Slack cards
 
-[The Slack twin](../../docs/slack.md) is the design each of these builds and updates, and its [decisions](../../docs/slack.md#decisions-to-make) are the owner's to accept first: none is yet. In order, for the main session to number. Card 378 made the list. None is done.
+[The Slack twin](../../docs/slack.md) is the design each of these builds and updates, and its [decisions](../../docs/slack.md#decisions-to-make) are the owner's to accept first: none is yet. In order, for the main session to number. Card 378 made the list. None is done. It is from before [one state](../../docs/one-state.md): what a seed or an event says there is a story's to say, or a call of `/__control`.
 
 Every card also: reads again the pages its rules come from, whole, and corrects what the design says of them; labels every rule believed, as nothing is captured; takes its refusals from the design's open questions by number; answers `twin_not_implemented` for every argument of its methods that it doesn't model; writes its methods to `served.txt`; and ends with `mise run verify`. A card of the twin registers a [contract](../../docs/contracts.md) for the workflow it serves.
 
@@ -37,7 +37,7 @@ Depends on: none. For slice 2; can be built beside slice 1.
 
 A call's target may be a connection that a consumer opened and the twin's origin holds, where today it is a URL: the outbox takes the oldest due call, a twin's transport writes it and waits for the answer that names it, and the attempt is recorded as an HTTP one is, with the same faults. A websocket on an origin, outside the lock, by `github.com/coder/websocket`, which the module has indirectly already. What waits when no connection is open, and for how long, is the twin's rule.
 
-Done when: the doorbells of `toy_outbox_test.go` ring through a websocket, acknowledged by an ID; an attempt replays from a saved log with nobody connected; a connection that closes mid-call is an attempt that failed, by name; no webhook test of the other twins changes.
+Done when: the doorbells of `toy_outbox_test.go` ring through a websocket, acknowledged by an ID; a connection that closes mid-call is an attempt that failed, by name; no webhook test of the other twins changes.
 
 Files: `internal/engine/outbox`, `internal/engine/origin`, `docs/server.md`, `docs/webhooks.md`.
 
@@ -65,7 +65,7 @@ Depends on: none.
 
 `internal/slack`'s first domain, state and story builder, on the engine with no HTTP: `team_created`, `user_created`, `user_changed`, `user_deactivated`, `app_created` (a bot's name, the scopes it asks for; a request URL and bot writes, kept and not yet acted on), `app_installed` with its bot's user, scopes and token, `token_revoked`. IDs from the sequence. The refusals of an `app_created` by name: a write type nobody sends, Socket Mode, a user's scopes. The depguard rule for a fourth twin.
 
-Done when: a seed loads and saves to the same bytes; an installation's scopes add up across two installs; each refusal of the design's table that is this domain's fails a load by name.
+Done when: an installation's scopes add up across two installs; each refusal of the design's table that is this domain's is refused by name.
 
 ### S4. The command, tokens and scopes
 
@@ -81,7 +81,7 @@ Depends on: S4.
 
 The tiers from the route table, for an app in a workspace, a minute of the clock at a time; the 429 with `Retry-After`; `chat.postMessage` by channel; `limits_set` and `/__control/rate-limits`. `/__control/faults`: `ratelimited`, `error` with a code, `http` with a status, `timeout`, by method, for the nth call, the next N or from now on.
 
-Done when: the 51st `conversations.info` of a minute is a 429 whose `Retry-After` is what is left of the minute, and `conversations.list` is still answered; the Node SDK's client waits and goes on, on the real clock; a manual clock's test raises the limit and replays; a fault's `fatal_error` is answered once and not again.
+Done when: the 51st `conversations.info` of a minute is a 429 whose `Retry-After` is what is left of the minute, and `conversations.list` is still answered; the Node SDK's client waits and goes on, on the real clock; a test on a simulated clock turns the limits off, and gives the same answers twice; a fault's `fatal_error` is answered once and not again.
 
 ### S6. Conversations and who is in them
 
@@ -89,15 +89,15 @@ Depends on: S4.
 
 `channel_created`, public and private, `member_joined`, `member_left`. `conversations.list` with `types` and `exclude_archived`, `.info`, `.members`, `.create` with every refusal of a name, `.join`, `.invite`, and `users.conversations`. Which scope goes with which kind (`ours.yaml`). What a bot's token may see and what it may not: `channel_not_found`, `not_in_channel`, `method_not_supported_for_channel_type`.
 
-Done when: a table test has each kind of conversation against each scope family; `#general` is there from `team_created`; a private channel isn't in a list for a bot outside it, and is for one inside; a channel made over the API and one from a seed are the same write.
+Done when: a table test has each kind of conversation against each scope family; `#general` is there from `team_created`; a private channel isn't in a list for a bot outside it, and is for one inside; a channel made over the API and one of a story are the same write.
 
 ### S7. Messages and threads
 
 Depends on: S6. Alone among the cards of the model.
 
-`message_posted`, `message_changed`, `message_deleted`, and `ts` as [the design has it](../../docs/slack.md#a-messages-ts). `chat.postMessage` (text, `thread_ts`, `reply_broadcast`, `chat:write.public`), `chat.update`, `chat.delete`, with who may. `conversations.history` by cursor and by `oldest`, `latest` and `inclusive`, and `conversations.replies`; a parent's `reply_count`, `reply_users`, `latest_reply`. A seed's `key` for a message.
+`message_posted`, `message_changed`, `message_deleted`, and `ts` as [the design has it](../../docs/slack.md#a-messages-ts). `chat.postMessage` (text, `thread_ts`, `reply_broadcast`, `chat:write.public`), `chat.update`, `chat.delete`, with who may. `conversations.history` by cursor and by `oldest`, `latest` and `inclusive`, and `conversations.replies`; a parent's `reply_count`, `reply_users`, `latest_reply`.
 
-Done when: two messages of one second have two `ts` in the log's order, on each clock, and the same after a save and a load; a `ts` isn't used again after a deletion; history paged while a message is posted neither repeats nor loses one; a bot can't edit a person's message; the refusals of L8 are refused.
+Done when: two messages of one second have two `ts` in the order they were written, and the same after a restore; a `ts` isn't used again after a deletion; history paged while a message is posted neither repeats nor loses one; a bot can't edit a person's message; the refusals of L8 are refused.
 
 ### S8. Reactions
 
@@ -113,7 +113,7 @@ Depends on: S6. Can run beside S7.
 
 Slack's rules for [the outbox](../../docs/server.md#the-outbox): an app's request URL and its verification; the wrapper; the signature and its timestamp as the call is sent; the 3 seconds; three retries at their times with `X-Slack-Retry-Num` and `-Reason`; `X-Slack-No-Retry`; two redirects; `delivery_attempted`. `member_joined_channel` and `member_left_channel` as the first events sent, to a bot that is a member with `channels:read` or `groups:read`. `/__control/webhooks` with `deliver` and `wait`.
 
-Done when: a URL that doesn't echo the challenge is sent no event, and `/__control/webhooks` says why; a signature verifies as the documentation's example does, with its own numbers; a receiver that fails twice gets the third attempt five minutes of the clock after the second, with the right headers and the first body; a saved log replays its attempts and calls nobody.
+Done when: a URL that doesn't echo the challenge is sent no event, and `/__control/webhooks` says why; a signature verifies as the documentation's example does, with its own numbers; a receiver that fails twice gets the third attempt five minutes of the clock after the second, with the right headers and the first body; a restored snapshot owes what was owed.
 
 ### S10. Message and reaction events
 
@@ -121,13 +121,13 @@ Depends on: S7, S8, S9.
 
 `message` for the four subscriptions with `message_changed`, `message_deleted` and `thread_broadcast`; `app_mention`; `reaction_added`, `reaction_removed`. Who is told: subscription, scope, membership. An app is told of its own bot's messages. Each payload passes S2.
 
-Done when: a table test has a write against a bot that lacks the subscription, the scope, the membership, and none of them; a mention sends two requests, in the log's order; an edit by a person reaches the app as `message_changed` with the message before and after.
+Done when: a table test has a write against a bot that lacks the subscription, the scope, the membership, and none of them; a mention sends two requests, in the order of the writes; an edit by a person reaches the app as `message_changed` with the message before and after.
 
 ### S11. A Bolt app end to end
 
 Depends on: S5, S10.
 
-`examples/slack`: a consumer in Go to copy, which verifies signatures by hand, answers a mention in a thread, reacts, and keeps a copy of a channel from the events alone. A Bolt for JavaScript app, pinned by a lock file with its integrity hashes, started by a test against the twin on the real clock: it answers a mention and adds a reaction, and a person's messages come from `/__control/events`. The README's part for the twin, run by a test. Contracts for both.
+`examples/slack`: a consumer in Go to copy, which verifies signatures by hand, answers a mention in a thread, reacts, and keeps a copy of a channel from the events alone. A Bolt for JavaScript app, pinned by a lock file with its integrity hashes, started by a test against the twin on the real clock: it answers a mention and adds a reaction, and a person's messages come from `/__control`. The README's part for the twin, run by a test. Contracts for both.
 
 Done when: both pass with outbound access to the twin alone; Bolt's own signature check passes, and fails when the twin's clock is started an hour back; where either meets `twin_not_implemented`, the method is listed in a backlog file as [Buildkite's client gaps](buildkite-client-gaps.md) are.
 
@@ -135,15 +135,15 @@ Done when: both pass with outbound access to the twin alone; Bolt's own signatur
 
 Depends on: S10.
 
-[The design's relations](../../docs/slack.md#relations), over worlds from a seeded generator: people post, reply, edit, delete and react in channels a bot is and isn't in, and the writes the bot was sent, replayed onto an empty copy, are held against the Web API's reads; every list is paged at every limit.
+[The design's relations](../../docs/slack.md#relations), over worlds from a random generator: people post, reply, edit, delete and react in channels a bot is and isn't in, and the writes the bot was sent, replayed onto an empty copy, are held against the Web API's reads; every list is paged at every limit.
 
 Done when: each relation of slice 1 has a test that a deliberate break of the twin fails, one break for each, as [the agreement suite's mutation gate](../../docs/mutation.md) does by hand; a failing world is shrunk to its smallest.
 
-### S13. The example world, the catalogue, and a release
+### S13. The example world, and a release
 
 Depends on: S10.
 
-A small world to talk about: a workspace, five people, a deploy bot, three channels, a week of messages with threads and reactions. `docs/events-slack.md`, generated, and Slack's part of [your own world](../../docs/your-own-world.md). `slack-twin` in the release beside the other three, with its image.
+A small world to talk about: a workspace, five people, a deploy bot, three channels, a week of messages with threads and reactions. Slack's part of [your own world](../../docs/your-own-world.md). `slack-twin` in the release beside the other three, with its image.
 
 Done when: the page's commands are run by a test; the release test names four twins.
 

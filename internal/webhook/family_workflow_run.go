@@ -72,7 +72,7 @@ func (c *Cause) oweRunStarted(ctx context.Context, suite int64) error {
 	return c.oweRun(ctx, run, inProgress, withheld)
 }
 
-// oweRunOver owes completed, if the run is over with this event of a job's.
+// oweRunOver owes completed, if the run is over with this write of a job's.
 func (c *Cause) oweRunOver(ctx context.Context, suite int64) error {
 	run, err := c.workflowRunState(ctx, suite)
 	if err != nil || run.Status != prdomain.CheckCompleted {

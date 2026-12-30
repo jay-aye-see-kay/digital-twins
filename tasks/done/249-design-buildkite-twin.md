@@ -8,7 +8,7 @@ A design the human can decide from in one read: what a Buildkite twin on this en
 
 ## Context
 
-[More twins](../ideas/more-twins.md) is an exploration from 2026-12-23 and 24 that keeps the options open, and [the backlog note](../backlog/buildkite-twin.md) is older. AGENTS.md names a Buildkite twin "on the same engine" as later work. The GitHub twin's designs for [packages](../../docs/packages.md) and [rulesets](../../docs/rulesets.md) are the pattern: a doc with sources, open questions, a scope, and a card list.
+[More twins](../ideas/more-twins.md) is an exploration from 2026-12-23 and 24 that keeps the options open, and the backlog note is older. AGENTS.md names a Buildkite twin "on the same engine" as later work. The GitHub twin's designs for [packages](../../docs/packages.md) and [rulesets](../../docs/rulesets.md) are the pattern: a doc with sources, open questions, a scope, and a card list.
 
 ## In scope
 
@@ -30,7 +30,7 @@ Code, moving packages, any change to the GitHub twin. Slack.
 
 ## Outcome
 
-Not reviewed by the owner, so the card stays in `ready/`. Nothing was built and no package moved.
+Nothing was built here and no package moved. The owner accepted the plan on 2026-12-26 ([CI plan](../../docs/ci-plan.md)), and the twin was built by cards 297 to 330.
 
 **Written**
 
@@ -50,4 +50,4 @@ Not reviewed by the owner, so the card stays in `ready/`. Nothing was built and 
 
 **Evidence.** Buildkite's public documentation, 55 pages read on 2026-12-25 through a summarising fetch, each named where it is used; two GitHub pages read again for Actions. No account, no credential, no API call. Nothing is captured, and the pages not read are listed.
 
-**For other cards.** [Actions' list](../backlog/actions-cards.md) would change if the plan is accepted: [the changes](../../docs/ci-plan.md#what-would-change-in-the-actions-cards) are listed, not made. `docs/actions.md` still says the plan's function might be shared. [The older backlog note](../backlog/buildkite-twin.md) is superseded by the design.
+**For other cards.** [Actions' list](../backlog/actions-cards.md) would change if the plan is accepted: [the changes](../../docs/ci-plan.md#what-would-change-in-the-actions-cards) are listed, not made. `docs/actions.md` still says the plan's function might be shared. The older backlog note is superseded by the design.

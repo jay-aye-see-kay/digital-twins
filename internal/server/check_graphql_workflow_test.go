@@ -243,7 +243,7 @@ func sameRunWrites(t *testing.T, send func(token, method, path, body string, sta
 
 }
 
-// assertSameWrites fails unless both twins wrote the same n events after
+// assertSameWrites fails unless both twins wrote the same n writes after
 // seq.
 func assertSameWrites(t *testing.T, a, b *twintest.Twin, seq int64, n int) {
 	t.Helper()

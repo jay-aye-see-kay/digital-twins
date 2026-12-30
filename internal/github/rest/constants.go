@@ -122,7 +122,7 @@ func stateReason(is prdb.Issue) any {
 func issueFieldValues(prdb.Issue) []any { return []any{} }
 
 // issuePerformedViaApp is null: a pull request is opened by a user (a bot
-// can't: opening needs write, docs/pull-request-writes.md), and so is every
+// can't: opening needs write, docs/domain-pull-requests.md), and so is every
 // plain issue issueObj serves (one a bot opened is not implemented there).
 func issuePerformedViaApp(prdb.Issue) any { return nil }
 

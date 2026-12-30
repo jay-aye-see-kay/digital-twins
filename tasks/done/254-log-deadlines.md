@@ -32,7 +32,7 @@ Parallel: 254 with 255.
 
 ## Outcome
 
-Built: `eventlog.Waker`, asked by the log (`Log.wake`) before every event it admits for the first time, whichever way that came, and up to the clock's now on a release. [How it works](../../docs/writes.md#a-deadline) moved there from the design; [the queue's own two deadlines](../../docs/merge-queue.md#time) stayed. No domain implements it, so no log changes.
+Built: `eventlog.Waker`, asked by the log (`Log.wake`) before every event it admits for the first time, whichever way that came, and up to the clock's now on a release. [How it works](../../docs/state.md#deadlines) moved there from the design; [the queue's own two deadlines](../../docs/merge-queue.md#time) stayed. No domain implements it, so no log changes.
 
 What the design didn't say, decided here:
 

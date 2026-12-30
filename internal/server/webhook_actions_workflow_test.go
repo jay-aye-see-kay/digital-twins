@@ -175,7 +175,7 @@ func TestActionsWebhooks(t *testing.T) { //nolint:funlen // one run, step by ste
 				continue
 			}
 			own = append(own, d.Event+" "+d.Action)
-			// Only of the last event of the step: the ones before it were of a
+			// Only of the last write of the step: the ones before it were of a
 			// moment that is gone.
 			if d.Seq == got[len(got)-1].Seq {
 				h.sameAsREST(got[i])

@@ -8,7 +8,7 @@ A design for a twin of npm's registry that its cards can be built from, as [the 
 
 ## Context
 
-[The note](../backlog/npm-twin.md) has what the owner wants: publishing, and asking about packages (metadata, versions, history, download statistics), as a backend or a dashboard does. Installing a project isn't a main use, and what isn't there is npm's own 404. What there is to reuse is `internal/github/registry/npm` and its model; the engine and `buildkite-twin` show a second twin's shape.
+The note has what the owner wants: publishing, and asking about packages (metadata, versions, history, download statistics), as a backend or a dashboard does. Installing a project isn't a main use, and what isn't there is npm's own 404. What there is to reuse is `internal/github/registry/npm` and its model; the engine and `buildkite-twin` show a second twin's shape.
 
 ## In scope
 

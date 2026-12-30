@@ -1,13 +1,10 @@
-// Package statedb is a twin's state: one SQLite database, which every read and every
-// check asks, and the modules that change it.
+// Package statedb is a twin's state: one SQLite database, which every read and every check asks,
+// and the modules that change it (docs/state.md). It knows no service. The engine
+// (internal/engine) gives a write its time and its number, and asks the questions; nothing else
+// writes to the database.
 //
-// It knows no service. A Module is one domain: its tables, the writes it knows, what
-// refuses each and what each does, what is derived after any of them, and what the state
-// then calls for by itself. The engine (internal/engine) gives a write its time and its
-// number, and asks the questions; nothing else writes to the database.
-//
-// All that is written is written in a transaction (Atomically), and what fails or panics
-// is rolled back, so nobody sees half of a write.
+// All that is written is written in a transaction (Atomically), and what fails or panics is rolled
+// back, so nobody sees half of a write.
 //
 // A State is not safe for concurrent use: whoever uses it holds the twin.
 package statedb

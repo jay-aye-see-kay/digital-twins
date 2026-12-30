@@ -116,7 +116,7 @@ type use struct {
 	do   func(*testing.T, *statedb.State)
 }
 
-// writeUses are uses that feed the state events, good and bad.
+// writeUses are uses that feed the state writes, good and bad.
 func writeUses() []use {
 	return []use{
 		{"nothing", func(*testing.T, *statedb.State) {}},

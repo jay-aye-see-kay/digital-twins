@@ -385,7 +385,7 @@ var reviewSubmitLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 	}},
 }
 
-// reviewOpen mends the seed so that anyone may review #7.
+// reviewOpen mends the world so that anyone may review #7.
 func reviewOpen() []write.Draft {
 	return []write.Draft{
 		write.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"}),

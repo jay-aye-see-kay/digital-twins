@@ -29,11 +29,11 @@ import (
 //	GET  /__control/webhooks  the deliveries Apps' webhooks are owed (outbox.Outbox.Routes)
 //	POST /__control/webhooks/deliver  send what is due, and say whether all is settled
 //	POST /__control/webhooks/wait  answer once all is settled
-//	POST /__control/runner/token  give a running job of a workflow run its token (a job_token_issued event)
+//	POST /__control/runner/token  give a running job of a workflow run its token (a job_token_issued write)
 //	GET  /__control/runner/job  a job of a workflow run as a runner is handed it: its workflow file and its contexts
-//	POST /__control/runner/job  what its runner says of it (a check_run_updated event)
+//	POST /__control/runner/job  what its runner says of it (a check_run_updated write)
 //	GET  /__control/runner/artifacts  what the jobs of a job's run have left, each with a link to its archive
-//	POST /__control/runner/artifacts  have a running job leave an artifact, whose zip is the body (a check_run_updated event)
+//	POST /__control/runner/artifacts  have a running job leave an artifact, whose zip is the body (a check_run_updated write)
 //	GET, POST, DELETE /__control/runners  the rules that run workflows' jobs, what each has done, and
 //	                         the jobs that wait
 type ownControl struct {

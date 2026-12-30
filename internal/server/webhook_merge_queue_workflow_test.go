@@ -389,7 +389,7 @@ func TestMergeQueueWebhookAudience(t *testing.T) {
 
 // TestMergeQueueWebhookMethods: what a group's own push has by the queue's method. One
 // of a merge commit has the head's commits too, which its branch had already (W51). A
-// queue that asks for no check lands at once, in an event of its own. Not a recording.
+// queue that asks for no check lands at once, in a write of its own. Not a recording.
 func TestMergeQueueWebhookMethods(t *testing.T) {
 	t.Parallel()
 	for method, push := range map[string]string{"MERGE": "push W51", "REBASE": "push group %d created of 1 by github-merge-queue"} {

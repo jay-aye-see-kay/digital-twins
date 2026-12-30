@@ -123,8 +123,7 @@ func (j jobTokens) head(repo, branch string) string {
 // TestConsumerWorksWithAJobsToken is a workflow's job on a pull request, a review bot that
 // has nothing but its GITHUB_TOKEN: it comments, reviews, sets a status, makes a check run
 // and pushes a fix, all as github-actions[bot], and is refused what it may not do. Once the
-// job is over the token is good for nothing, anywhere. What it did names its job in the
-// log, which loads as the same world.
+// job is over the token is good for nothing, anywhere. What it did names its job.
 //
 // Documented: what the token is, its permissions, its repository and its end. Believed: the
 // refusals' words, whose suite the check run is in. No recording.
@@ -258,7 +257,7 @@ func TestConsumerWorksWithAJobsToken(t *testing.T) { //nolint:funlen,cyclop,goco
 		t.Errorf("its webhooks are %v", told)
 	}
 
-	// It ends with its job, and a log that says otherwise is refused.
+	// It ends with its job, and what says otherwise is refused.
 	seq := j.f.twin.Status().Seq
 	j.report(world.RepoAPI, id, `"conclusion":"success"`)
 	for what, status := range map[string]int{
