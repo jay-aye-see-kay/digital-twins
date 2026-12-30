@@ -105,6 +105,7 @@ func Module() projection.Module {
 		`CREATE INDEX feed_items_repo ON feed_items (repo, id)`,
 		`CREATE INDEX feed_items_org ON feed_items (org, id)`,
 		`CREATE INDEX feed_items_actor ON feed_items (actor_id, id)`,
+		`CREATE INDEX feed_items_alike ON feed_items (repo, org, actor_id, actor, public, id, visible)`,
 	}}
 }
 
@@ -182,7 +183,9 @@ func (f *Feed) item(ctx context.Context, a webhook.Announced, n int) (i Item, ok
 }
 
 // add has the state have the items that were just caused, and no more those that no feed can
-// show, as the clock only moves forward.
+// show, as the clock only moves forward: those from before the window, and those with Limit newer
+// ones to be seen of the same repository, actor and visibility, which are in the same feeds for the
+// same viewers, whatever becomes of either.
 func add(tx projection.Tx, made []Item) error {
 	for _, i := range made {
 		tx.Exec(`INSERT INTO feed_items (id, type, at, visible, repo, org, actor, actor_id, public) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -191,6 +194,9 @@ func add(tx projection.Tx, made []Item) error {
 			tx.Exec(`INSERT INTO feed_bodies (item, version, body) VALUES (?, ?, ?)`, i.ID, version, string(body))
 		}
 		tx.ExecAll(`DELETE FROM feed_items WHERE at < ?`, projection.FormatTime(i.At.Add(-Window)))
+		const alike = `repo = ?1 AND org = ?2 AND actor_id = ?3 AND actor = ?4 AND public = ?5 AND visible <= ?6`
+		tx.ExecAll(`DELETE FROM feed_items WHERE `+alike+` AND id <= (SELECT id FROM feed_items WHERE `+alike+` ORDER BY id DESC LIMIT 1 OFFSET ?7)`,
+			i.Repo, i.Org, i.ActorID, i.Actor, i.Public, projection.FormatTime(i.At), Limit)
 	}
 	return nil
 }
