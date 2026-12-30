@@ -4,22 +4,29 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"sync"
+
+	"modernc.org/sqlite"
 )
 
 // ErrImage means an image isn't one of this projection's: it was made by other
-// modules, or isn't what Image returned.
-var ErrImage = errors.New("not an image of this projection")
+// modules or by another build, or isn't what Image or Save made.
+var ErrImage = errors.New("not a snapshot of this twin")
 
-// Image is a whole state as it stood, to start another from (FromImage): the bytes of a
-// SQLite database, whose meta table says of which modules it is and what the last write was.
+// Image is a whole state as it stood, to start another from (Make): the bytes of a
+// SQLite database, whose meta table says of which modules it is and what the last write was,
+// or the file that they are in, which a state larger than memory needs.
 // An image is never changed, so any number of projections can be made from one.
 type Image struct {
 	db []byte
+	// file is what Save made, in place of db, for this build.
+	file, build string
 	// reuse is whether the databases made from it are used again (Reusing).
 	reuse bool
 }
@@ -29,11 +36,17 @@ type Image struct {
 func ImageOf(db []byte) *Image { return &Image{db: db} }
 func (i *Image) Bytes() []byte { return i.db }
 
+// Saved is the image in a file that Save made. Whether it is one, and of this build, is
+// Make's to say.
+func Saved(file, build string) *Image { return &Image{file: file, build: build} }
+
 // serializer is the part of modernc's connection an image is made and read
 // with.
 type serializer interface {
 	Serialize() ([]byte, error)
 	Deserialize(buf []byte) error
+	NewBackup(to string) (*sqlite.Backup, error)
+	NewRestore(from string) (*sqlite.Backup, error)
 }
 
 // onConn runs fn on the database's one connection.
@@ -91,6 +104,46 @@ func (p *Projection) Image(ctx context.Context) (*Image, error) {
 	return ImageOf(db), nil
 }
 
+// Save is Image into a file, which it makes or replaces, with no more of the state in memory
+// than a page. It is for the build given alone.
+func (p *Projection) Save(ctx context.Context, file, build string) error {
+	return raw(ctx, p.db, func(s serializer) error {
+		b, err := s.NewBackup(uri(file, "_pragma=synchronous(0)"))
+		if err != nil {
+			return fmt.Errorf("%w: save: %w", ErrDatabase, err)
+		}
+		if _, err := b.Step(-1); err != nil {
+			return fmt.Errorf("%w: save: %w", ErrDatabase, errors.Join(err, b.Finish()))
+		}
+		saved, err := b.Commit()
+		if err != nil {
+			return fmt.Errorf("%w: save: %w", ErrDatabase, err)
+		}
+		return errors.Join(sign(ctx, saved, build), saved.Close())
+	})
+}
+
+// sign has a saved database say which build it is for, and be one file, which one that comes
+// from a write-ahead log (onDisk) isn't meant to be.
+func sign(ctx context.Context, saved driver.Conn, build string) error {
+	c, ok := saved.(driver.ExecerContext)
+	if !ok {
+		return fmt.Errorf("%w: connection %T", ErrDriver, saved)
+	}
+	if _, err := c.ExecContext(ctx, `PRAGMA journal_mode = DELETE`, nil); err != nil {
+		return fmt.Errorf("%w: save: %w", ErrDatabase, err)
+	}
+	if _, err := c.ExecContext(ctx, `UPDATE meta SET build = ?`, []driver.NamedValue{{Ordinal: 1, Value: build}}); err != nil {
+		return fmt.Errorf("%w: save: %w", ErrDatabase, err)
+	}
+	return nil
+}
+
+// uri is a file's name as SQLite takes it, with a query.
+func uri(file, query string) string {
+	return "file:" + (&url.URL{Path: file}).EscapedPath() + "?" + query
+}
+
 // serialise is the database's bytes.
 func serialise(ctx context.Context, db *sql.DB) ([]byte, error) {
 	var out []byte
@@ -107,33 +160,30 @@ func serialise(ctx context.Context, db *sql.DB) ([]byte, error) {
 // FromImage is New with the state that an image has in place of an empty one. The
 // modules must be the image's (ErrImage).
 func FromImage(img *Image, modules ...Module) (*Projection, error) {
-	p, err := unopened(modules)
-	if err != nil {
-		return nil, err
-	}
-	if img == nil || len(img.db) == 0 {
+	if img == nil {
 		return nil, fmt.Errorf("%w: it is empty", ErrImage)
 	}
-	open := p.restore
-	if img.reuse {
-		open = p.reused
-	}
-	db, err := open(context.Background(), img)
-	if err != nil {
-		return nil, err
-	}
-	return p.opened(db)
+	return Make("", img, modules...)
 }
 
 // restore opens a database that has what the image has.
 func (p *Projection) restore(ctx context.Context, img *Image) (*sql.DB, error) {
 	db := p.connect()
 	err := raw(ctx, db, func(s serializer) error {
+		if img.file != "" {
+			return copyIn(s, img.file)
+		}
+		if p.file != "" {
+			return fmt.Errorf("%w: SQLite takes bytes into memory alone, so save them first", ErrImage)
+		}
 		if err := s.Deserialize(img.db); err != nil {
 			return fmt.Errorf("%w: deserialise: %w", ErrImage, err)
 		}
 		return nil
 	})
+	if err == nil && img.file != "" {
+		err = madeBy(ctx, db, img.build)
+	}
 	if err == nil {
 		if err = readClockTable(ctx, db); err != nil {
 			err = fmt.Errorf("%w: %w", ErrImage, err) // SQLite looks at the bytes only now
@@ -143,6 +193,32 @@ func (p *Projection) restore(ctx context.Context, img *Image) (*sql.DB, error) {
 		return nil, errors.Join(err, db.Close())
 	}
 	return db, nil
+}
+
+// copyIn has a database be a copy of a file's, which is only read: many processes may at once.
+func copyIn(s serializer, file string) error {
+	b, err := s.NewRestore(uri(file, "mode=ro&immutable=1"))
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrImage, err)
+	}
+	_, err = b.Step(-1)
+	if err := errors.Join(err, b.Finish()); err != nil {
+		return fmt.Errorf("%w: %w", ErrImage, err)
+	}
+	return nil
+}
+
+// madeBy refuses what another build saved, whose rows may mean something else. That meta has a
+// build is what each build relies on of the others.
+func madeBy(ctx context.Context, db *sql.DB, build string) error {
+	var by string
+	if err := db.QueryRowContext(ctx, `SELECT build FROM meta`).Scan(&by); err != nil {
+		return fmt.Errorf("%w: %w", ErrImage, err)
+	}
+	if by != build {
+		return fmt.Errorf("%w: it was made by %s, and this is %s: a snapshot is only for the build that made it", ErrImage, by, build)
+	}
+	return nil
 }
 
 // blanks are the images of the empty tables, by the schema's hash: one for each
@@ -156,6 +232,9 @@ var blanks = struct { //nolint:gochecknoglobals // immutable images of what the 
 // process is made table by table, and leaves its image for the ones after: making the
 // tables is most of what a small test's projection costs.
 func (p *Projection) empty(ctx context.Context) (*sql.DB, error) {
+	if p.file != "" {
+		return p.open(ctx)
+	}
 	schema := p.schemaHash()
 	db, blank, err := p.firstEmpty(ctx, schema)
 	if db != nil || err != nil {

@@ -29,11 +29,12 @@ func module() projection.Module {
 // NewState is a state for Config.State: of a twin's modules with the engine's own before them, as
 // an image has it, or if from is nil an empty one.
 func NewState(from *projection.Image, modules ...projection.Module) (*projection.Projection, error) {
-	modules = append([]projection.Module{module()}, modules...)
-	if from != nil {
-		return projection.FromImage(from, modules...) //nolint:wrapcheck // it says what it is
-	}
-	return projection.New(modules...) //nolint:wrapcheck // as above
+	return NewStateIn("", from, modules...)
+}
+
+// NewStateIn is NewState with its database in a file (projection.Make).
+func NewStateIn(file string, from *projection.Image, modules ...projection.Module) (*projection.Projection, error) {
+	return projection.Make(file, from, append([]projection.Module{module()}, modules...)...) //nolint:wrapcheck // it says what it is
 }
 
 // standing is a clock and a seed, as their row has them.
