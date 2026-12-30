@@ -15,7 +15,7 @@ import (
 // script posts a fault rule, which must be accepted, and returns its ID.
 func (f *fixture) script(rule string) int64 {
 	f.t.Helper()
-	r := f.do(http.MethodPost, "/_twin/faults", "", rule)
+	r := f.do(http.MethodPost, "/__control/faults", "", rule)
 	if r.status != http.StatusOK {
 		f.t.Fatalf("script %s: %d %s", rule, r.status, r.body)
 	}
@@ -32,7 +32,7 @@ type faultState struct {
 
 func (f *fixture) faults() []faultState {
 	f.t.Helper()
-	r := f.do(http.MethodGet, "/_twin/faults", "", "")
+	r := f.do(http.MethodGet, "/__control/faults", "", "")
 	var out struct {
 		Rules []faultState `json:"rules"`
 	}
@@ -209,7 +209,7 @@ func TestFaultWindowsAndMatching(t *testing.T) {
 	if got := statuses(3, get("/repos/acme/api/pulls?per_page=1")); got != "502 502 200" {
 		t.Errorf("next two (query ignored): %s", got)
 	}
-	f.do(http.MethodDelete, "/_twin/faults", "", "")
+	f.do(http.MethodDelete, "/__control/faults", "", "")
 	if fs := f.faults(); len(fs) != 0 {
 		t.Fatalf("cleared: %+v", fs)
 	}
@@ -228,7 +228,7 @@ func TestFaultWindowsAndMatching(t *testing.T) {
 	if len(fs) != 2 || fs[0].ID != older || fs[0].Matched != 6 || fs[0].Fired != 4 || fs[1].ID != newer || fs[1].Matched != 7 || fs[1].Fired != 0 {
 		t.Errorf("rule states %+v", fs)
 	}
-	f.do(http.MethodDelete, "/_twin/faults", "", "")
+	f.do(http.MethodDelete, "/__control/faults", "", "")
 
 	// The nth GraphQL call of an operation; other operations aren't counted.
 	f.script(`{"operation":"Repo","after":1,"times":1,"effect":"timeout"}`)
@@ -259,16 +259,16 @@ func TestFaultControlErrors(t *testing.T) {
 		`{"operation":"Q","method":"GET","effect":"timeout"}`:          http.StatusUnprocessableEntity,
 		`{"at":"2027-01-01T00:00:00Z","path":"/x","effect":"timeout"}`: http.StatusBadRequest, // nothing is dated ahead
 	} {
-		if r := f.do(http.MethodPost, "/_twin/faults", "", body); r.status != status {
+		if r := f.do(http.MethodPost, "/__control/faults", "", body); r.status != status {
 			t.Errorf("%s: %d %s, want %d", body, r.status, r.body, status)
 		}
 	}
 	// Only the harness scripts faults.
 	line := `{"actor":"alice","type":"fault_scripted","payload":{"path":"/x","effect":"timeout"}}`
-	if r := f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusUnprocessableEntity {
+	if r := f.do(http.MethodPost, "/__control/events", "", line); r.status != http.StatusUnprocessableEntity {
 		t.Errorf("a user scripting a fault: %d %s", r.status, r.body)
 	}
-	if r := f.do(http.MethodPut, "/_twin/faults", "", ""); r.status != http.StatusMethodNotAllowed || r.header.Get("Allow") != "DELETE, GET, POST" {
+	if r := f.do(http.MethodPut, "/__control/faults", "", ""); r.status != http.StatusMethodNotAllowed || r.header.Get("Allow") != "DELETE, GET, POST" {
 		t.Errorf("PUT: %d %q", r.status, r.header.Get("Allow"))
 	}
 }
@@ -338,7 +338,7 @@ func TestSeedCarryingFaultsReplays(t *testing.T) {
 func TestFaultNamesABotsInstallation(t *testing.T) {
 	t.Parallel()
 	f := newManual(t)
-	r := f.do(http.MethodPost, "/_twin/events", "", `{"actor":"alice","type":"app_registered","payload":{"slug":"ci","name":"CI","owner":"acme"}}
+	r := f.do(http.MethodPost, "/__control/events", "", `{"actor":"alice","type":"app_registered","payload":{"slug":"ci","name":"CI","owner":"acme"}}
 {"actor":"alice","type":"app_installed","payload":{"app":"ci","org":"acme","repository_selection":"all","permissions":{"pull_requests":"read"}}}
 {"actor":"twin","type":"token_issued","payload":{"token":"ci-token","login":"ci[bot]"}}
 `)
@@ -358,14 +358,14 @@ func TestFaultNamesABotsInstallation(t *testing.T) {
 func TestFaultRulesDontStepTheClock(t *testing.T) {
 	t.Parallel()
 	f := newStep(t)
-	before := f.do(http.MethodGet, "/_twin/clock", "", "").body
+	before := f.do(http.MethodGet, "/__control/clock", "", "").body
 	f.script(`{"path":"/user","effect":"timeout"}`)
-	f.do(http.MethodDelete, "/_twin/faults", "", "")
-	if after := f.do(http.MethodGet, "/_twin/clock", "", "").body; after != before {
+	f.do(http.MethodDelete, "/__control/faults", "", "")
+	if after := f.do(http.MethodGet, "/__control/clock", "", "").body; after != before {
 		t.Errorf("clock moved: %s, then %s", before, after)
 	}
-	r := f.do(http.MethodPost, "/_twin/events", "", `{"actor":"alice","type":"user_profile_changed","payload":{"login":"alice","name":"A"}}`)
-	if r.status != http.StatusOK || f.do(http.MethodGet, "/_twin/clock", "", "").body == before {
+	r := f.do(http.MethodPost, "/__control/events", "", `{"actor":"alice","type":"user_profile_changed","payload":{"login":"alice","name":"A"}}`)
+	if r.status != http.StatusOK || f.do(http.MethodGet, "/__control/clock", "", "").body == before {
 		t.Errorf("a GitHub write should still step the clock: %d %s", r.status, r.body)
 	}
 }
@@ -391,7 +391,7 @@ func TestRepositoryCreationLimit(t *testing.T) {
 		t.Errorf("after the limit: %d %s", got.status, got.body)
 	}
 	// It is GraphQL's alone.
-	if r := f.do(http.MethodPost, "/_twin/faults", "", `{"path":"/user/repos","effect":"repository_creation_limit"}`); r.status != http.StatusUnprocessableEntity {
+	if r := f.do(http.MethodPost, "/__control/faults", "", `{"path":"/user/repos","effect":"repository_creation_limit"}`); r.status != http.StatusUnprocessableEntity {
 		t.Errorf("a REST rule: %d %s", r.status, r.body)
 	}
 }

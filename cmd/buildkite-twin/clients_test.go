@@ -55,7 +55,7 @@ func serveCommand(t *testing.T, args ...string) serving {
 // harness asks the control plane something, which it has to take, and is its answer.
 func (s serving) harness(method, path, body string) string {
 	s.t.Helper()
-	req, err := http.NewRequestWithContext(s.t.Context(), method, s.url+"/_twin/"+path, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(s.t.Context(), method, s.url+"/__control/"+path, strings.NewReader(body))
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func (s serving) harness(method, path, body string) string {
 	defer resp.Body.Close() //nolint:errcheck // a test's
 	answer, err := io.ReadAll(resp.Body)
 	if err != nil || resp.StatusCode != http.StatusOK {
-		s.t.Fatalf("/_twin/%s: %d %s, %v", path, resp.StatusCode, answer, err)
+		s.t.Fatalf("/__control/%s: %d %s, %v", path, resp.StatusCode, answer, err)
 	}
 	return string(answer)
 }

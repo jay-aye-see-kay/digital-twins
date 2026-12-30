@@ -132,7 +132,7 @@ func (g *gitTwin) jobToken(repo, name, permissions string) string {
 	tell := func(actor, kind, payload string) {
 		t.Helper()
 		ev := fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":%q,%s}}`, actor, kind, repo, payload)
-		if status, body := g.do(http.MethodPost, "/_twin/events", "", []byte(ev)); status != http.StatusOK {
+		if status, body := g.do(http.MethodPost, "/__control/events", "", []byte(ev)); status != http.StatusOK {
 			t.Fatalf("append: %d %v", status, body)
 		}
 	}
@@ -146,7 +146,7 @@ func (g *gitTwin) jobToken(repo, name, permissions string) string {
 	}
 	job, _ := obj(jobs[0], "id").(float64)
 	tell("github-actions[bot]", "check_run_updated", fmt.Sprintf(`"run":%.0f,"status":"in_progress","runner":{"id":4,"name":"arm-4","group_id":1,"group_name":"Default"}`, job))
-	status, v := g.do(http.MethodPost, "/_twin/actions/token", "", fmt.Appendf(nil, `{"job":%.0f}`, job))
+	status, v := g.do(http.MethodPost, "/__control/actions/token", "", fmt.Appendf(nil, `{"job":%.0f}`, job))
 	if status != http.StatusCreated {
 		t.Fatalf("the job's token: %d %v", status, v)
 	}
@@ -176,7 +176,7 @@ func TestContentsAccess(t *testing.T) {
 			continue
 		}
 		ev := fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":%q,"login":%q,"installation":%d,%s}}`, tok.token, world.AppBot, inst, tok.narrowed)
-		if status, body := g.do(http.MethodPost, "/_twin/events", "", []byte(ev)); status != http.StatusOK {
+		if status, body := g.do(http.MethodPost, "/__control/events", "", []byte(ev)); status != http.StatusOK {
 			t.Fatalf("append: %d %v", status, body)
 		}
 	}

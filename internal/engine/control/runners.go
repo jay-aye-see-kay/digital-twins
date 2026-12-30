@@ -12,7 +12,7 @@ import (
 )
 
 // RunnersPath is where a twin's runner rules are (docs/runners.md).
-const RunnersPath = "/_twin/runners"
+const RunnersPath = "/__control/runners"
 
 type runnerRuleJSON[O any] struct {
 	ID int64  `json:"id"`

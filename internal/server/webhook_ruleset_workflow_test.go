@@ -198,7 +198,7 @@ func TestRulesetWebhookAudience(t *testing.T) {
 	}
 
 	line := registered("hopeful", asks, none)
-	if r := h.f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, rulesetEvent) {
+	if r := h.f.do(http.MethodPost, "/__control/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, rulesetEvent) {
 		t.Errorf("an App subscribes without Administration: %d %s", r.status, r.body)
 	}
 }

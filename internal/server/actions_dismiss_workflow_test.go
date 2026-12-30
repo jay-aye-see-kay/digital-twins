@@ -36,14 +36,14 @@ func TestStandingDismissal(t *testing.T) { //nolint:funlen // one repository, st
 	}
 	dismiss := func(more string, want int) {
 		t.Helper()
-		r := j.f.do(http.MethodPost, "/_twin/actions/dismiss", "", `{"repo":"acme/api"`+more+`}`)
+		r := j.f.do(http.MethodPost, "/__control/actions/dismiss", "", `{"repo":"acme/api"`+more+`}`)
 		if r.status != want {
 			t.Errorf("dismissing %s: %d %s, want %d", more, r.status, r.body, want)
 		}
 	}
 	standing := func(want string) {
 		t.Helper()
-		if r := j.f.do(http.MethodGet, "/_twin/actions", "", ""); !strings.Contains(r.body, `"standing_dismissals":[`+want+`]`) {
+		if r := j.f.do(http.MethodGet, "/__control/actions", "", ""); !strings.Contains(r.body, `"standing_dismissals":[`+want+`]`) {
 			t.Errorf("%s, want %s", r.body, want)
 		}
 	}
@@ -84,7 +84,7 @@ func TestStandingDismissal(t *testing.T) { //nolint:funlen // one repository, st
 	var is struct {
 		Standing []standingDismissalJSON `json:"standing_dismissals"`
 	}
-	readerDecode(t, j.f.do(http.MethodGet, "/_twin/actions", "", ""), http.StatusOK, &is)
+	readerDecode(t, j.f.do(http.MethodGet, "/__control/actions", "", ""), http.StatusOK, &is)
 	if len(is.Standing) != 2 || is.Standing[0].Reason != "unplanned-group" || is.Standing[0].Dismissed != 4 || is.Standing[1].Path != ".github/workflows/both.yml" || is.Standing[1].Dismissed != 2 || is.Standing[1].Seq >= told {
 		t.Errorf("standing: %+v", is.Standing)
 	}

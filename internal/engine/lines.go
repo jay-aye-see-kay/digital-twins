@@ -12,7 +12,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-// Writes as lines of JSON: a seed, and what is posted to /_twin/events, for as long as there
+// Writes as lines of JSON: a seed, and what is posted to /__control/events, for as long as there
 // are those (tasks/ready/413-no-more-events.md).
 
 // ErrRecordedOnly means a write was posted that only the twin makes (eventlog.SelfRecorded).

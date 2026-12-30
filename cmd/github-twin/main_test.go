@@ -134,7 +134,7 @@ func TestRunServesTheSeedAndStopsCleanly(t *testing.T) {
 	}
 	addr, stderr, stop := runInBackground(t, "--seed-file", seed, "--clock-step", "0", "--random-seed", "5")
 
-	status, body := get(t, "http://"+addr+"/_twin/status")
+	status, body := get(t, "http://"+addr+"/__control/status")
 	if status != http.StatusOK || !strings.Contains(body, `{"version":"dev","seq":2,"clock":{"now":"2026-01-01T00:00:01Z","running":false,"step_seconds":0}`) {
 		t.Errorf("status: %d %s", status, body)
 	}
@@ -180,7 +180,7 @@ func TestRunServesAStoryFromItsFile(t *testing.T) {
 		}
 		addr, _, stop := runInBackground(t, "--seed-file", "../../internal/world/stories/"+name+".jsonl", "--clock-step", "0")
 		last := events[len(events)-1].Seq // with the twin's own before it
-		if _, body := get(t, "http://"+addr+"/_twin/status"); !strings.HasPrefix(body, fmt.Sprintf(`{"version":"dev","seq":%d,`, last)) {
+		if _, body := get(t, "http://"+addr+"/__control/status"); !strings.HasPrefix(body, fmt.Sprintf(`{"version":"dev","seq":%d,`, last)) {
 			t.Errorf("%s: status = %s, want the story's %d events", name, body, last)
 		}
 		if err := stop(); err != nil {
@@ -253,7 +253,7 @@ func TestRunServesTheBaseWorld(t *testing.T) {
 	defer func() { _ = stop() }()
 	last := strconv.FormatInt(events[len(events)-1].Seq, 10) // with the twin's own before it
 	want := `"seq":` + last + `,`
-	if _, body := get(t, "http://"+addr+"/_twin/status"); !strings.Contains(body, want) {
+	if _, body := get(t, "http://"+addr+"/__control/status"); !strings.Contains(body, want) {
 		t.Errorf("status = %s, want %s", body, want)
 	}
 	if out := stderr.String(); !strings.Contains(out, last+" events") {
@@ -299,7 +299,7 @@ func TestWebhookPayloadsNameTheTwin(t *testing.T) {
 		if want == "" {
 			want = "http://" + addr
 		}
-		status, body := get(t, "http://"+addr+"/_twin/webhooks")
+		status, body := get(t, "http://"+addr+"/__control/webhooks")
 		if status != http.StatusOK || !strings.Contains(body, `"event":"ping"`) || !strings.Contains(body, want+`/users/owen/repos`) {
 			t.Errorf("--api-url %q: %d, without %s: %.600s", apiURL, status, want, body)
 		}

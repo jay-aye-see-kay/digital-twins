@@ -1,14 +1,14 @@
 # Consistency settings
 
-> How a harness turns on GitHub's delays through `/_twin/consistency`: a delayed `updatedAt` bump that is readable late and drops a second one, `mergeable` reading `null` after a change, and a push reaching its pull requests late, a new issue reaching the search index late, how long GitHub takes to set a new repository up, and the one setting that takes GitHub's REST issue lists' pull requests out. The settings are events, all but the set-up's are off by default, and each delay is fixed when the event it delays happens.
+> How a harness turns on GitHub's delays through `/__control/consistency`: a delayed `updatedAt` bump that is readable late and drops a second one, `mergeable` reading `null` after a change, and a push reaching its pull requests late, a new issue reaching the search index late, how long GitHub takes to set a new repository up, and the one setting that takes GitHub's REST issue lists' pull requests out. The settings are events, all but the set-up's are off by default, and each delay is fixed when the event it delays happens.
 
 The twin is consistent by default and inconsistent on request ([AGENTS.md](../AGENTS.md)): every value is readable in the tick that computes it, unless a setting says to show it late the way GitHub does. These are the inconsistencies that make a sync miss something. A consumer's test turns them on to prove it doesn't.
 
 ## Setting them
 
 ```sh
-curl -X PUT localhost:8080/_twin/consistency -d '{"updated_at_delay": 10, "mergeable_delay": 3, "mergeable_push_delay": 1, "push_visibility_delay": 2, "search_delay": 5}'
-curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_delay":3,"mergeable_push_delay":1,"push_visibility_delay":2,"search_delay":5,"issue_lists_exclude_pulls":false,"anonymous_cache":0,"webhook_delay":0,"events_delay":0,"repo_setup_delay":2,"workflow_run_delay":0}
+curl -X PUT localhost:8080/__control/consistency -d '{"updated_at_delay": 10, "mergeable_delay": 3, "mergeable_push_delay": 1, "push_visibility_delay": 2, "search_delay": 5}'
+curl localhost:8080/__control/consistency   # {"updated_at_delay":10,"mergeable_delay":3,"mergeable_push_delay":1,"push_visibility_delay":2,"search_delay":5,"issue_lists_exclude_pulls":false,"anonymous_cache":0,"webhook_delay":0,"events_delay":0,"repo_setup_delay":2,"workflow_run_delay":0}
 ```
 
 | Setting | Seconds that | Captured on GitHub |
@@ -82,10 +82,10 @@ Open: what a read between the creation and the last label shows on GitHub ([to c
 
 With 0, the default, [the runs that an event starts](actions.md#what-a-workflow-file-starts) are there with the event. A bot that pushes and then asks "is everything green?" always finds the queued checks, which hides what it does when it finds none. With `workflow_run_delay` at 5 it finds none for 5 seconds: no run, no check, no delivery of either, a rollup that is null, and a required check that is still expected.
 
-- **They are made late, not hidden.** The clock brings an event, `workflow_runs_due` (`of`, the sequence of the event they are for), that they follow, so their `created_at` is that time, and `next_due` in `GET /_twin/status` says when ([`actions_held.go`](../internal/eventlog/prdomain/actions_held.go)).
+- **They are made late, not hidden.** The clock brings an event, `workflow_runs_due` (`of`, the sequence of the event they are for), that they follow, so their `created_at` is that time, and `next_due` in `GET /__control/status` says when ([`actions_held.go`](../internal/eventlog/prdomain/actions_held.go)).
 - **They are of what was**: the commit, the files, the filters and `github.event` as the event left them, whatever comes in between.
 - **What stops them meanwhile**: the workflow turned off, [the switch](actions.md#the-switch), the repository deleted, or somebody telling of the run.
-- **What can't be started is missing only then**: `GET /_twin/actions` and the header say nothing before.
+- **What can't be started is missing only then**: `GET /__control/actions` and the header say nothing before.
 - **A dispatch's and a schedule's runs come at once**: the answer to the first can name the run, and the second has a time of its own.
 - It is apart from `push_visibility_delay`, which is how long the pull request shows its old head. For a new head without checks, that one has to be the shorter.
 

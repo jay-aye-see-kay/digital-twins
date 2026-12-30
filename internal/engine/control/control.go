@@ -1,14 +1,14 @@
-// Package control is the half of the /_twin control plane that every twin has:
+// Package control is the half of the control plane, /__control/, that every twin has:
 // the harness's way to read and change the twin. It is not the service's API, so
 // it is not authenticated, uses none of its error shapes, and shouldn't be
 // reachable by anything but the test. It has only what no reasonable call of the
 // service's API can do (docs/one-state.md#setting-a-world-up).
 //
-//	GET  /_twin/status    the build, the last write's number, the clock, what is due next, the
+//	GET  /__control/status    the build, the last write's number, the clock, what is due next, the
 //	                      webhooks that wait, and how many writes of its own the twin refused
-//	POST /_twin/events    do writes, given as JSONL
-//	GET  /_twin/clock     the clock
-//	POST /_twin/clock     {"advance": "<duration>"}, {"set": "<time>"} or {"run": true}
+//	POST /__control/events    do writes, given as JSONL
+//	GET  /__control/clock     the clock
+//	POST /__control/clock     {"advance": "<duration>"}, {"set": "<time>"} or {"run": true}
 //
 // A twin adds its own (Routes), in the same shape: Settings are read and changed with GET and
 // PUT, and Rules are listed, added to and cleared with GET, POST and DELETE. A PUT leaves out
@@ -35,7 +35,7 @@ import (
 )
 
 // Routes are endpoints of the control plane: a handler for each method of each
-// path, given whole ("/_twin/faults").
+// path, given whole ("/__control/faults").
 type Routes map[string]map[string]http.HandlerFunc
 
 type control struct {
@@ -44,7 +44,7 @@ type control struct {
 	routes  Routes
 }
 
-// New serves /_twin/ for a twin on the engine, with the twin's own endpoints
+// New serves /__control/ for a twin on the engine, with the twin's own endpoints
 // beside the engine's, which they can't replace. waiting is how many webhooks aren't settled
 // (outbox.Outbox.Waiting), nil for a twin that has none.
 func New(s *engine.Shell, waiting func() (int, error), own Routes) http.Handler {
@@ -53,9 +53,9 @@ func New(s *engine.Shell, waiting func() (int, error), own Routes) http.Handler 
 		c.routes = Routes{}
 	}
 	maps.Copy(c.routes, Routes{
-		"/_twin/status": {http.MethodGet: c.status},
-		"/_twin/events": {http.MethodPost: c.appendEvents},
-		"/_twin/clock":  {http.MethodGet: c.getClock, http.MethodPost: c.moveClock},
+		"/__control/status": {http.MethodGet: c.status},
+		"/__control/events": {http.MethodPost: c.appendEvents},
+		"/__control/clock":  {http.MethodGet: c.getClock, http.MethodPost: c.moveClock},
 	})
 	return c
 }
@@ -91,12 +91,12 @@ func Reads(read Read) http.HandlerFunc {
 	}
 }
 
-// Beside is a twin's handler: api, and the control plane at /_twin/. A path is taken as
+// Beside is a twin's handler: api, and the control plane at /__control/. A path is taken as
 // it was asked for: http.ServeMux would first clean it, and send whoever asks for
 // organizations//builds to the organisation called builds.
 func Beside(api, control http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/_twin/") {
+		if strings.HasPrefix(r.URL.Path, "/__control/") {
 			control.ServeHTTP(w, r)
 			return
 		}

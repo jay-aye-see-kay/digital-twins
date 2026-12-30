@@ -47,7 +47,7 @@ func TestGraphQLErrorAtAPath(t *testing.T) {
 			`{"data":{"repository":null},"errors":[{"type":"RATE_LIMITED","path":["repository","pullRequests"],"locations":[{"line":1,"column":82}],"message":"Slow down."}]}`,
 		},
 	} {
-		f.do(http.MethodDelete, "/_twin/faults", "", "")
+		f.do(http.MethodDelete, "/__control/faults", "", "")
 		f.script(`{"operation":"Pulls","times":1,"effect":"graphql_error","error":` + tc.fault + `}`)
 		got := f.query(alice, query)
 		if got.status != http.StatusOK || got.body != tc.want {
@@ -165,7 +165,7 @@ func TestSizeRuleCountsNodes(t *testing.T) {
 		{"no items selected", last + `{ totalCount }`, 0},
 	} {
 		query := `query Sized { repository(owner: "acme", name: "pages") { ` + tc.fields + ` } }`
-		f.do(http.MethodDelete, "/_twin/faults", "", "")
+		f.do(http.MethodDelete, "/__control/faults", "", "")
 		plain := f.query(alice, query)
 		f.script(fmt.Sprintf(`{"operation":"Sized","effect":"query_timeout","over_nodes":%d}`, tc.nodes))
 		if got := f.query(alice, query); got.status != http.StatusOK || got.body != plain.body || strings.Contains(got.body, `"errors"`) {

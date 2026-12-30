@@ -20,7 +20,7 @@ func TestAMonthAndThenRealTime(t *testing.T) {
 	app := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { heard <- r.Header.Get("X-Github-Event") }))
 	defer app.Close()
 	addr, _, stop := runInBackground(t, "--seed-file", reviewerSeed(t, app.URL))
-	twin, comments := "http://"+addr+"/_twin/", "http://"+addr+"/repos/"+world.RepoLedger+"/issues/1/comments"
+	twin, comments := "http://"+addr+"/__control/", "http://"+addr+"/repos/"+world.RepoLedger+"/issues/1/comments"
 	type clock struct {
 		Now     time.Time
 		Running bool

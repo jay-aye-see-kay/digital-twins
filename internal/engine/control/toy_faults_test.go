@@ -71,13 +71,13 @@ func TestToyAllOrNothing(t *testing.T) {
 		says       string
 		path, body string
 	}{
-		"half way":               {422, `line 3: event 8 (bell_rung): unknown reference: door \"nowhere\"`, "/_twin/events", ring("front") + ring("front") + ring("nowhere")},
-		"a check":                {500, "fell through the pit (internal/engine/control/toy_faults_test.go:", "/_twin/events", ring("front") + ring(pit)},
-		"a change":               {500, "fell through the trapdoor", "/_twin/events", ring("front") + ring(trapdoor)},
+		"half way":               {422, `line 3: event 8 (bell_rung): unknown reference: door \"nowhere\"`, "/__control/events", ring("front") + ring("front") + ring("nowhere")},
+		"a check":                {500, "fell through the pit (internal/engine/control/toy_faults_test.go:", "/__control/events", ring("front") + ring(pit)},
+		"a change":               {500, "fell through the trapdoor", "/__control/events", ring("front") + ring(trapdoor)},
 		"over the API":           {500, "fell through the trapdoor", "/doors/trapdoor/ring", ""},
-		"a follow-up's check":    {500, "fell through the pit", "/_twin/events", relay(pit) + ring("relay")},
-		"a follow-up's change":   {500, "fell through the trapdoor", "/_twin/events", relay(trapdoor) + ring("relay")},
-		"a follow-up is refused": {500, `the twin refused what it called for itself, which is a fault of the twin's: event 8 (bell_rung): unknown reference: door \"nowhere\"`, "/_twin/events", relay("nowhere") + ring("relay")},
+		"a follow-up's check":    {500, "fell through the pit", "/__control/events", relay(pit) + ring("relay")},
+		"a follow-up's change":   {500, "fell through the trapdoor", "/__control/events", relay(trapdoor) + ring("relay")},
+		"a follow-up is refused": {500, `the twin refused what it called for itself, which is a fault of the twin's: event 8 (bell_rung): unknown reference: door \"nowhere\"`, "/__control/events", relay("nowhere") + ring("relay")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -187,16 +187,16 @@ func TestToyLeavesOut(t *testing.T) {
 	if _, _, err := tw.Do(eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}}, eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "back"}}); err != nil {
 		t.Fatal(err)
 	}
-	c.want(200, `"next_due":"2026-01-01T00:00:10Z","refused_follow_ups":1}`, "GET", "/_twin/status", "")
-	c.want(200, ``, "POST", "/_twin/clock", `{"advance":"20s"}`)
-	c.want(200, `"next_due":"2026-01-01T00:01:00Z","refused_follow_ups":2}`, "GET", "/_twin/status", "")
+	c.want(200, `"next_due":"2026-01-01T00:00:10Z","refused_follow_ups":1}`, "GET", "/__control/status", "")
+	c.want(200, ``, "POST", "/__control/clock", `{"advance":"20s"}`)
+	c.want(200, `"next_due":"2026-01-01T00:01:00Z","refused_follow_ups":2}`, "GET", "/__control/status", "")
 	tw.did(t, "owner", bellAnswered{Door: "front"}) // asked again, and refused again, which is no news
-	c.want(200, `"refused_follow_ups":2}`, "GET", "/_twin/status", "")
+	c.want(200, `"refused_follow_ups":2}`, "GET", "/__control/status", "")
 	if n := strings.Count(log.String(), "a fault of the twin's, please report it"); n != 2 || !strings.Contains(log.String(), "door \\\"gone\\\"") {
 		t.Errorf("it says\n%s", &log)
 	}
 	tw.did(t, "owner", curseLifted{})
-	c.want(200, `"next_due":"2026-01-01T00:01:00Z"`, "GET", "/_twin/status", "")
+	c.want(200, `"next_due":"2026-01-01T00:01:00Z"`, "GET", "/__control/status", "")
 	if n, err := tw.one(t.Context(), `SELECT done FROM curses`); n != 1 || err != nil {
 		t.Errorf("the deadline wasn't made once it could be: %v", err)
 	}
@@ -205,7 +205,7 @@ func TestToyLeavesOut(t *testing.T) {
 	// One that panics half way, with rows still open, is undone alone.
 	tw.did(t, "owner", doorAdded{Door: trapdoor}, doorAdded{Door: "last", Relay: trapdoor})
 	tw.did(t, "visitor", bellRung{Door: "last"})
-	c.want(200, `"refused_follow_ups":3}`, "GET", "/_twin/status", "")
+	c.want(200, `"refused_follow_ups":3}`, "GET", "/__control/status", "")
 	if n, err := tw.one(t.Context(), `SELECT rings FROM doors WHERE name = ?`, trapdoor); n != 0 || err != nil {
 		t.Errorf("a follow-up that panicked rang %d times, %v", n, err)
 	}

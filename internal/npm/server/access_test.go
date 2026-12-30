@@ -160,7 +160,7 @@ func TestRefusalsAndTheirOrder(t *testing.T) {
 		contains string
 	}{
 		"/web": {404, "Not found"}, "/web/latest": {404, "Not Found"}, "/-/package/web/collaborators": {404, "Not found"}, "/-/org/acme/package": {200, "{}"},
-		"/-/v1/search?text=web": {501, "getsearch"}, "/-/nothing": {501, "that the twin knows"}, "/_twin": {404, "Not found"},
+		"/-/v1/search?text=web": {501, "getsearch"}, "/-/nothing": {501, "that the twin knows"}, "/__control": {404, "Not found"},
 	} {
 		for _, authorization := range []string{"", "Bearer bob-gone", "Basic YWxpY2U6cHc="} {
 			if got := f.send(http.MethodGet, path, authorization, ""); got.status != want.status || !strings.Contains(got.raw, want.contains) {

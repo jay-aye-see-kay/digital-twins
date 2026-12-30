@@ -113,7 +113,7 @@ GitHub's expression language over `github`, `inputs`, `matrix` and `needs`, for 
 
 Depends on: 6, 10.
 
-The follow-up that starts runs for `push`, `pull_request` and `merge_group`, with filters and `[skip ci]`. The harness's switch. `GET /_twin/actions` and the lists' refusal for a run that couldn't be made.
+The follow-up that starts runs for `push`, `pull_request` and `merge_group`, with filters and `[skip ci]`. The harness's switch. `GET /__control/actions` and the lists' refusal for a run that couldn't be made.
 
 Done when: pushing a workflow to a pull request's head by git starts its runs with no other help, and card 5's runner finishes them; a merge queue lands on a workflow's checks; no existing story changes by accident.
 

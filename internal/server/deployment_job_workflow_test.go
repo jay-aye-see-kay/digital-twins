@@ -228,7 +228,7 @@ func TestConsumerApprovesADeployment(t *testing.T) { //nolint:funlen // one work
 	if r := f.do(http.MethodPost, pending, world.Token(world.Alice), review); r.status != http.StatusNotImplemented {
 		t.Errorf("a review by who may not: %d %s", r.status, r.body)
 	}
-	if r := f.do(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%.0f,"status":"in_progress",%s}}`, job["id"], jobRunner)); r.status != http.StatusUnprocessableEntity {
+	if r := f.do(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%.0f,"status":"in_progress",%s}}`, job["id"], jobRunner)); r.status != http.StatusUnprocessableEntity {
 		t.Errorf("a runner taking a job that waits: %d %s", r.status, r.body)
 	}
 	var approved []map[string]any

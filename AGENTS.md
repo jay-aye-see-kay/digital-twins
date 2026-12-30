@@ -27,7 +27,7 @@ The twin is an **event log plus a SQLite projection**, run as a **deterministic 
 **Events and projection**
 
 - Events record causes, never effects: "comment posted", "review submitted", "commits pushed", "reaction added". Derived fields (`updatedAt`, counts, `reviewDecision`, `mergeable`) are computed by the projection, never stored in events. Otherwise the fixture author is modelling GitHub's rules, not the twin.
-- One append function. Every source of events goes through it: the seed file, the `/_twin` control endpoints, API writes and git pushes. Nothing writes to SQLite directly.
+- One append function. Every source of events goes through it: the seed file, the `/__control` control endpoints, API writes and git pushes. Nothing writes to SQLite directly.
 - The projection is SQLite via `modernc.org/sqlite` (pure Go, no cgo). It applies one event at a time; a full rebuild is fine in tests.
 - Not full event sourcing: no aggregates, CQRS framework or snapshots. Events are test fixtures, so a schema change means regenerating fixtures, not migrating them.
 - Validate references when loading events: a comment on a PR that doesn't exist fails loudly.
@@ -72,7 +72,7 @@ Don't emulate git: write real repos and serve them with real git.
 
 ## Seeding
 
-- A JSONL seed file loaded at startup, and control endpoints (`/_twin/events`, `/_twin/clock`, `/_twin/runners`, `/_twin/faults`, `/_twin/consistency`): [how to make a world](docs/your-own-world.md).
+- A JSONL seed file loaded at startup, and control endpoints (`/__control/events`, `/__control/clock`, `/__control/runners`, `/__control/faults`, `/__control/consistency`): [how to make a world](docs/your-own-world.md).
 - Stories are written with a Go fluent builder, e.g. `w.Repo("acme/api").PR(42).By("alice").At(t0).Review(...)`, serialised to JSONL. A seeded random generator for volume comes later.
 - A small, curated base world you can talk about (2–3 repos, about 20 PRs, a few named users, fixed dates), plus small targeted stories layered on top for [boundaries](docs/base-world.md#boundary-stories).
 
@@ -99,7 +99,7 @@ Comparing responses: normalise IDs, node IDs, ETags and timestamps. Compare time
 
 ## Fault injection
 
-Faults are explicit and scripted through `/_twin/faults` only: no random faults, no special request headers, and the consumer is unmodified.
+Faults are explicit and scripted through `/__control/faults` only: no random faults, no special request headers, and the consumer is unmodified.
 
 - Match on HTTP method and path or GraphQL operation name, plus the nth call, the next N calls, or from a point onward.
 - Effects: primary and secondary rate limits with GitHub's headers, GraphQL `errors` inside a 200 (with partial `data`, including `RATE_LIMITED`), 502/503, timeouts returned instantly in GitHub's real shape, and git clones failing or cut off.

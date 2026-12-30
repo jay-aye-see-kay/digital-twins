@@ -35,7 +35,7 @@ func (o *Outbox) Wait(ctx context.Context, timeout time.Duration) (Standing, err
 			if cause := context.Cause(limited); !errors.Is(cause, ErrWaitTimeout) {
 				return Standing{}, fmt.Errorf("%w: %w", ErrWaitStopped, cause)
 			}
-			return got, fmt.Errorf("%w: webhook deliveries weren't settled in %s; unless the clock runs, only POST /_twin/webhooks/deliver sends them", ErrWaitTimeout, timeout)
+			return got, fmt.Errorf("%w: webhook deliveries weren't settled in %s; unless the clock runs, only POST /__control/webhooks/deliver sends them", ErrWaitTimeout, timeout)
 		}
 		select {
 		case <-changed:

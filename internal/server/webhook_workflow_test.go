@@ -22,7 +22,7 @@ import (
 func owedAfter(t *testing.T, f *fixture, seq int64) []deliveryJSON {
 	t.Helper()
 	var out webhooksJSON
-	readerDecode(t, f.do(http.MethodGet, "/_twin/webhooks", "", ""), http.StatusOK, &out)
+	readerDecode(t, f.do(http.MethodGet, "/__control/webhooks", "", ""), http.StatusOK, &out)
 	return slices.DeleteFunc(out.Deliveries, func(d deliveryJSON) bool { return d.Seq <= seq })
 }
 
@@ -215,7 +215,7 @@ func checkPing(t *testing.T, f *fixture, d deliveryJSON) {
 	if config["secret"] != "********" || config["url"] != courierURL || strings.Contains(d.Body, courierSecret) {
 		t.Errorf("ping's config: %v", config)
 	}
-	if strings.Contains(f.do(http.MethodGet, "/_twin/webhooks", "", "").body, courierSecret) {
+	if strings.Contains(f.do(http.MethodGet, "/__control/webhooks", "", "").body, courierSecret) {
 		t.Error("the control plane shows a webhook's secret")
 	}
 }
@@ -281,7 +281,7 @@ func TestWebhooksThatCantBeMade(t *testing.T) {
 func TestWebhooksNeedARenderer(t *testing.T) {
 	t.Parallel()
 	f := newManual(t)
-	if r := f.do(http.MethodGet, "/_twin/webhooks", "", ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "webhooks are off") {
+	if r := f.do(http.MethodGet, "/__control/webhooks", "", ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "webhooks are off") {
 		t.Errorf("%d %s", r.status, r.body)
 	}
 }

@@ -34,7 +34,7 @@ func TestAddressesStayOnTheTwin(t *testing.T) {
 	j.call(owner, http.MethodPost, ledgerAPI+"/pulls/1/reviews", `{"event":"APPROVE"}`, http.StatusOK)
 	j.call(owner, http.MethodPut, ledgerAPI+"/pulls/1/merge", "", http.StatusOK)
 
-	start := []string{"/", "/_twin/webhooks", "/repos/acme/api", "/orgs/acme", "/user", "/users/bob", "/repos/acme/api/pulls?state=all", ledgerAPI + "/pulls?state=all", ledgerAPI + "/issues?state=all", ledgerAPI + "/actions/runs", ledgerAPI + "/pulls/1/files", ledgerAPI + "/contents", ledgerAPI + "/pulls/1/reviews"}
+	start := []string{"/", "/__control/webhooks", "/repos/acme/api", "/orgs/acme", "/user", "/users/bob", "/repos/acme/api/pulls?state=all", ledgerAPI + "/pulls?state=all", ledgerAPI + "/issues?state=all", ledgerAPI + "/actions/runs", ledgerAPI + "/pulls/1/files", ledgerAPI + "/contents", ledgerAPI + "/pulls/1/reviews"}
 	for i := range start {
 		start[i] = j.f.srv.URL + start[i]
 	}

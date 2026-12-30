@@ -37,7 +37,7 @@ func TestConsumerAuditsProtection(t *testing.T) {
 		"required_pull_request_reviews": {"required_approving_review_count": 1, "bypass_pull_request_allowances": {"users": ["bob"], "teams": ["platform"]}},
 		"required_status_checks": null, "enforce_admins": false, "restrictions": null, "required_linear_history": true}`), http.StatusOK)
 	for _, rule := range []string{`"pattern":"re*","rule":{"lock":true,"enforce_admins":true}`, `"pattern":"rel*","rule":{"deletions":true}`} {
-		owner.object(owner.do(http.MethodPost, "/_twin/events", fmt.Sprintf(`{"actor":%q,"type":"branch_protection_rule_created","payload":{"repo":"acme/api",%s}}`, world.Owner, rule)), http.StatusOK)
+		owner.object(owner.do(http.MethodPost, "/__control/events", fmt.Sprintf(`{"actor":%q,"type":"branch_protection_rule_created","payload":{"repo":"acme/api",%s}}`, world.Owner, rule)), http.StatusOK)
 	}
 
 	want := []auditedRule{

@@ -91,7 +91,7 @@ func TestRunServesTheRegistries(t *testing.T) {
 		if status, body := fetch(t, c.client, c.scheme+"://"+at.npm+"/-/ping"); status != http.StatusOK || body != "" {
 			t.Errorf("%s: the npm registry: %d %s", c.scheme, status, body)
 		}
-		if status, _ := get(t, "http://"+at.api+"/_twin/status"); status != http.StatusOK {
+		if status, _ := get(t, "http://"+at.api+"/__control/status"); status != http.StatusOK {
 			t.Errorf("%s: the API: %d", c.scheme, status)
 		}
 		if err := stop(); err != nil {

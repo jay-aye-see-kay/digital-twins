@@ -3,7 +3,7 @@
 // where it goes and its bytes are the twin's (Rules). That it is worked out in the
 // transaction of its cause and frozen, sent once and one at a time with the twin
 // unlocked, recorded as a write, made to go
-// wrong on request, and driven and waited for under /_twin/webhooks, is here.
+// wrong on request, and driven and waited for under /__control/webhooks, is here.
 // GitHub's use of it is internal/webhook, whose document is this one's too
 // (docs/webhooks.md).
 //

@@ -26,7 +26,7 @@ func TestConsumerRestoresAVersion(t *testing.T) { //nolint:funlen // one story, 
 	d := newDeployer(t) // whose token, dana's, only reads
 	const cleaner, repository = "cleaner", "acme/depot/server"
 	const versions = "/orgs/acme/packages/container/depot%2Fserver/versions"
-	issued := d.do(http.MethodPost, "/_twin/events", "", `{"actor":"owen","type":"token_issued","payload":{"token":"`+cleaner+`","login":"owen","scopes":["read:packages","write:packages","delete:packages"]}}`)
+	issued := d.do(http.MethodPost, "/__control/events", "", `{"actor":"owen","type":"token_issued","payload":{"token":"`+cleaner+`","login":"owen","scopes":["read:packages","write:packages","delete:packages"]}}`)
 	if issued.status >= http.StatusMultipleChoices {
 		t.Fatalf("a token: %d %s", issued.status, issued.body)
 	}
@@ -97,7 +97,7 @@ func TestConsumerRestoresAVersion(t *testing.T) { //nolint:funlen // one story, 
 	ask(http.MethodDelete, version, http.StatusNoContent)
 	advance := func(by string) {
 		t.Helper()
-		if r := d.do(http.MethodPost, "/_twin/clock", "", `{"advance":"`+by+`"}`); r.status != http.StatusOK {
+		if r := d.do(http.MethodPost, "/__control/clock", "", `{"advance":"`+by+`"}`); r.status != http.StatusOK {
 			t.Fatalf("the clock: %d %s", r.status, r.body)
 		}
 	}

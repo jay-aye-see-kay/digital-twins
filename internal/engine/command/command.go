@@ -70,7 +70,7 @@ func (s *Seeded) Parse(flags *flag.FlagSet, args []string, env Env) error {
 	flags.StringVar(&s.SeedFile, "seed-file", env.Or("SEED_FILE", ""), "JSONL `file` of events to load at startup"+named("SEED_FILE"))
 	flags.StringVar(&s.ClockStart, "clock-start", env.Or("CLOCK_START", ""), "`time` that the clock starts at, RFC 3339, whole seconds; default the machine's time with --clock-run, else that of the seed's last event, or "+startWithNoSeed+" with no seed"+named("CLOCK_START"))
 	step := flags.String("clock-step", env.Or("CLOCK_STEP", ""), "how far a clock that doesn't run moves for each write, such as 1s, or 0 for writes in the same second; default 1s"+named("CLOCK_STEP"))
-	flags.BoolVar(&s.ClockRun, "clock-run", run, "have the clock run, as real time does, from where it starts; POST /_twin/clock does so later"+named("CLOCK_RUN"))
+	flags.BoolVar(&s.ClockRun, "clock-run", run, "have the clock run, as real time does, from where it starts; POST /__control/clock does so later"+named("CLOCK_RUN"))
 	Usage(flags)
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", ErrUsage, err)

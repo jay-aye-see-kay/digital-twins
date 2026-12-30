@@ -1,12 +1,12 @@
 # Faults
 
-> How a harness scripts GitHub's failures through `/_twin/faults`: rules that are events, how calls are matched and counted, each effect's shape and its evidence, and what replay means when firings depend on requests.
+> How a harness scripts GitHub's failures through `/__control/faults`: rules that are events, how calls are matched and counted, each effect's shape and its evidence, and what replay means when firings depend on requests.
 
 A consumer meets GitHub's failures (rate limits, gateway errors, timeouts) at exactly the points a test chooses, with no change to the consumer: no special headers, no randomness. The harness scripts a **rule**; the twin counts the calls that match it and answers the ones in its window with the fault instead of the real response.
 
 ```mermaid
 flowchart LR
-    h[harness] -->|"POST /_twin/faults"| ev["fault_scripted event<br/>(the one append function)"]
+    h[harness] -->|"POST /__control/faults"| ev["fault_scripted event<br/>(the one append function)"]
     ev --> proj[(fault_rules, projection)]
     req[API request] --> ex["exclusive: lock"]
     ex --> m{"MatchFault:<br/>every matching rule counts,<br/>oldest in window fires"}
@@ -18,7 +18,7 @@ flowchart LR
 ## Scripting a rule
 
 ```sh
-curl -X POST localhost:8080/_twin/faults -d '{
+curl -X POST localhost:8080/__control/faults -d '{
   "method": "GET", "path": "/repos/{owner}/{repo}/pulls",
   "after": 2, "times": 1,
   "effect": "secondary_rate_limit", "retry_after": 30
@@ -50,11 +50,11 @@ So the nth call is `{"after": n-1, "times": 1}`, the next N calls `{"times": N}`
 
 | Endpoint |  |
 | --- | --- |
-| `POST /_twin/faults` | Script a rule. It is the last of those in the answer, which is `GET`'s. 400 for a body it can't read or an unknown field, 422 for a rule the twin refuses |
-| `GET /_twin/faults` | `{"rules": [...]}`: the rules in force, oldest first, each with `id`, `at`, its fields, `matched` (calls or deliveries it matched) and `fired` (those it faulted). |
-| `DELETE /_twin/faults` | Clear them all |
+| `POST /__control/faults` | Script a rule. It is the last of those in the answer, which is `GET`'s. 400 for a body it can't read or an unknown field, 422 for a rule the twin refuses |
+| `GET /__control/faults` | `{"rules": [...]}`: the rules in force, oldest first, each with `id`, `at`, its fields, `matched` (calls or deliveries it matched) and `fired` (those it faulted). |
+| `DELETE /__control/faults` | Clear them all |
 
-`POST /_twin/events` with a `fault_scripted` or `faults_cleared` line does the same as the first and last; only the harness (`twin`) may cause them.
+`POST /__control/events` with a `fault_scripted` or `faults_cleared` line does the same as the first and last; only the harness (`twin`) may cause them.
 
 ## Matching and counting
 
@@ -96,7 +96,7 @@ These effects are GraphQL's alone: the rule names an `operation`, or the path `/
 ### An error beside partial data
 
 ```sh
-curl localhost:8080/_twin/faults -d '{
+curl localhost:8080/__control/faults -d '{
   "operation": "Pulls", "after": 1, "times": 1, "effect": "graphql_error",
   "error": {"path": "repository.pullRequests.nodes[3].title", "type": "RATE_LIMITED"}
 }'
@@ -116,7 +116,7 @@ curl localhost:8080/_twin/faults -d '{
 ### The size rule
 
 ```sh
-curl localhost:8080/_twin/faults -d '{"path": "/graphql", "effect": "query_timeout", "over_nodes": 1000}'
+curl localhost:8080/__control/faults -d '{"path": "/graphql", "effect": "query_timeout", "over_nodes": 1000}'
 ```
 
 Any query whose answer has more than 1,000 nodes gets the timeout instead. A client that asks for smaller pages gets through.
@@ -131,7 +131,7 @@ Any query whose answer has more than 1,000 nodes gets the timeout instead. A cli
 A rule with `registry` matches the requests to that [registry's origin](packages.md#origins), by `path` and `method`, and none of the API's. A rule without it matches only the API's. Neither counts the other's requests, though the path is the same or `/**`. Windows, clearing and scheduling are the same.
 
 ```sh
-curl localhost:8080/_twin/faults -d '{
+curl localhost:8080/__control/faults -d '{
   "registry": "container", "method": "GET", "path": "/_blobs/*",
   "after": 2, "times": 1, "effect": "cut_off", "bytes": 1000
 }'
@@ -156,7 +156,7 @@ The third blob downloaded stops after 1,000 bytes, and the next try is whole.
 A rule with `git` matches the requests of clones, fetches and pushes, and none of the API's.
 
 ```sh
-curl localhost:8080/_twin/faults -d '{
+curl localhost:8080/__control/faults -d '{
   "git": {"repo": "acme/api", "request": "git-upload-pack"},
   "after": 1, "times": 1, "effect": "cut_off", "bytes": 2000
 }'
@@ -193,16 +193,16 @@ The next clone of `acme/api` stops after 2,000 bytes of the answer that has its 
 
 **Decision:** a rule is an event (`fault_scripted`, `faults_cleared`) in its own domain, `internal/eventlog/faultdomain`, through the one append function, and projected into a `fault_rules` table (`internal/projection/faultproj`).
 
-- A seed can carry faults, and `GET /_twin/events` saves them, so a run's fault script is part of its fixture rather than state beside it.
+- A seed can carry faults, and `GET /__control/events` saves them, so a run's fault script is part of its fixture rather than state beside it.
 - "From a point onward" in time comes free: a rule dated in the future is scheduled and comes into force when the clock reaches it. "From a point onward" in calls is `after`.
 - Its ID is its sequence number, and a clear is ordered against rules by sequence, like every other cause.
 - A rule doesn't step the clock: `fault_scripted` and `faults_cleared` are `eventlog.Unstepped`, because they aren't GitHub writes, so the world's timestamps are the same with or without faults. They do take a sequence number, as every event in the one log does (`token_issued` too), so the IDs of everything created after a rule are one higher per rule than in a run without it. Script rules in the seed before the world, or compare runs by relation rather than by ID, where that matters.
 
-The alternative, rules as control-plane state outside the log, would make `GET /_twin/events` an incomplete fixture and need a second save format. Rules are causes the harness makes, like `token_issued`, so they belong in the log; GitHub's own state never sees them.
+The alternative, rules as control-plane state outside the log, would make `GET /__control/events` an incomplete fixture and need a second save format. Rules are causes the harness makes, like `token_issued`, so they belong in the log; GitHub's own state never sees them.
 
 **What is not in the log:** firings, but for a [webhook rule's](webhooks.md#faults-and-disorder), which follow from it. How many calls a rule matched and faulted depends on the requests the twin receives, which aren't events (there is no request log yet). The twin counts them in the table `fault_hits`, which requests use up and no write reads (`internal/twin/faults.go`), so an image has them.
 
-**What replay means, then:** the same seed (rules included), the same clock moves and the same requests in the same order give the same answers, faults included, because calls are counted in the order the twin serialises them. A twin rebuilt from `GET /_twin/events` starts every such rule's count at zero: it replays the run from its start, not from the middle. `TestSeedCarryingFaultsReplays` runs one request script against a twin scripted live and against twins built from its saved events, and gets the same answers in the same order.
+**What replay means, then:** the same seed (rules included), the same clock moves and the same requests in the same order give the same answers, faults included, because calls are counted in the order the twin serialises them. A twin rebuilt from `GET /__control/events` starts every such rule's count at zero: it replays the run from its start, not from the middle. `TestSeedCarryingFaultsReplays` runs one request script against a twin scripted live and against twins built from its saved events, and gets the same answers in the same order.
 
 ## Fidelity
 

@@ -113,7 +113,7 @@ func addressesIn(v any, member string, found map[string][]string) {
 		}
 	case string:
 		var body map[string]any
-		if strings.HasPrefix(v, "{") && json.Unmarshal([]byte(v), &body) == nil { // a webhook's, as /_twin/webhooks has it
+		if strings.HasPrefix(v, "{") && json.Unmarshal([]byte(v), &body) == nil { // a webhook's, as /__control/webhooks has it
 			addressesIn(body, "", found)
 		} else if scheme, _, ok := strings.Cut(v, "://"); (ok && !strings.ContainsAny(scheme, " \n")) || strings.HasPrefix(v, "git@") {
 			found[member] = append(found[member], v)

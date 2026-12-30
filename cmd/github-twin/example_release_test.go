@@ -86,7 +86,7 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 
 	// The App may read Actions, and listens for what a release by a tag sends.
 	permissions := `{"actions":"read","checks":"write","contents":"write","issues":"read","metadata":"read","pull_requests":"write"}`
-	request(t, http.MethodPost, api+"/_twin/events", "", strings.Join([]string{
+	request(t, http.MethodPost, api+"/__control/events", "", strings.Join([]string{
 		`{"actor":"owen","type":"app_permissions_changed","payload":{"app":"reviewer","permissions":` + permissions + `}}`,
 		`{"actor":"owen","type":"app_installation_changed","payload":{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":["ledger"],"permissions":` + permissions + `}}`,
 		`{"actor":"owen","type":"app_webhook_changed","payload":{"app":"reviewer","events":["create","push","release","workflow_job","workflow_run"]}}`,
@@ -161,7 +161,7 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 	}
 	wantRelease(t, ledger, alice)
 
-	request(t, http.MethodPost, api+"/_twin/webhooks/wait", "", `{"timeout":60}`, http.StatusOK, nil)
+	request(t, http.MethodPost, api+"/__control/webhooks/wait", "", `{"timeout":60}`, http.StatusOK, nil)
 	app.mu.Lock()
 	heard := slices.Clone(app.heard)
 	app.mu.Unlock()

@@ -17,7 +17,7 @@ id=$(docker run -d -p "127.0.0.1::$port" "${more[@]}" "$image")
 trap 'docker logs "$id"; docker rm -f "$id" >/dev/null' EXIT
 published() { docker inspect -f "{{(index (index .NetworkSettings.Ports \"$1/tcp\") 0).HostPort}}" "$id"; }
 host=127.0.0.1:$(published "$port")
-curl --retry 10 --retry-delay 1 --retry-all-errors -fsS "http://$host/_twin/status"
+curl --retry 10 --retry-delay 1 --retry-all-errors -fsS "http://$host/__control/status"
 case $twin in
 github-twin)
   curl -fsS -H 'Authorization: Bearer fake-token-alice' "http://$host/users/alice" >/dev/null

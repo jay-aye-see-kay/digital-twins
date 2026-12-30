@@ -37,7 +37,7 @@ func TestConsumerLandsThroughProtectionsQueue(t *testing.T) { //nolint:funlen,go
 	bob, owen := alice, alice
 	bob.token, owen.token = world.Token(world.Bob), world.Token(world.Owner)
 	const api, rule = "/repos/acme/api", "/repos/acme/api/branches/main/protection"
-	alice.object(alice.do(http.MethodPost, "/_twin/events", protectionQueue(60, false)), http.StatusOK)
+	alice.object(alice.do(http.MethodPost, "/__control/events", protectionQueue(60, false)), http.StatusOK)
 
 	tip := func() string {
 		t.Helper()
@@ -144,14 +144,14 @@ func TestConsumerLandsThroughProtectionsQueue(t *testing.T) { //nolint:funlen,go
 		t.Fatalf("queued: %v", errs)
 	}
 	was := groups()[number(2)]
-	alice.object(alice.do(http.MethodPost, "/_twin/events", protectionQueue(60, true)), http.StatusOK)
+	alice.object(alice.do(http.MethodPost, "/__control/events", protectionQueue(60, true)), http.StatusOK)
 	if r := owen.do(http.MethodPut, path(3)+"/merge", `{"merge_method":"squash"}`); owen.object(r, http.StatusMethodNotAllowed)["message"] != held {
 		t.Errorf("an admin's merge, included: %d %s", r.status, r.body)
 	}
 	if now := groups()[number(2)]; now != was {
 		t.Errorf("the group is %s after another edit of the rule, want %s kept", now, was)
 	}
-	alice.object(alice.do(http.MethodPost, "/_twin/events", protectionQueue(60, false)), http.StatusOK)
+	alice.object(alice.do(http.MethodPost, "/__control/events", protectionQueue(60, false)), http.StatusOK)
 	if r := owen.do(http.MethodPut, path(3)+"/merge-async", `{"merge_action":"direct_merge"}`); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "past a merge queue") {
 		t.Errorf("an admin's direct merge that doesn't ask to bypass: %d %s", r.status, r.body)
 	}

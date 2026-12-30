@@ -176,7 +176,7 @@ func TestIssueLinkWebhookAudience(t *testing.T) {
 		return ownerEvent("app_registered", fmt.Sprintf(`{"slug":%[1]q,"name":%[1]q,"owner":"acme","url":"https://acme.test/%[1]s","permissions":%[2]s,"webhook":{"url":"http://127.0.0.1:9/%[1]s","content_type":"json"},"events":%[3]s}`, slug, may, events))
 	}
 	for _, event := range []string{"sub_issues", "issue_dependencies"} {
-		r := h.f.do(http.MethodPost, "/_twin/events", "", register("unable", `["`+event+`"]`, none))
+		r := h.f.do(http.MethodPost, "/__control/events", "", register("unable", `["`+event+`"]`, none))
 		if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, event) || !strings.Contains(r.body, "issues: read") {
 			t.Errorf("%s without issues: %d %s", event, r.status, r.body)
 		}

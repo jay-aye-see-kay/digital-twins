@@ -20,7 +20,7 @@ func TestConsumerKeepsWorkflows(t *testing.T) { //nolint:funlen // one inventory
 		FullName string `json:"full_name"`
 	}
 	readerDecode(t, c.do(http.MethodPost, "/user/repos", `{"name":"pipelines","auto_init":true}`), http.StatusCreated, &made)
-	if r := c.do(http.MethodPost, "/_twin/clock", `{"advance":"1m"}`); r.status != http.StatusOK { // GitHub sets it up
+	if r := c.do(http.MethodPost, "/__control/clock", `{"advance":"1m"}`); r.status != http.StatusOK { // GitHub sets it up
 		t.Fatalf("the clock: %d %s", r.status, r.body)
 	}
 	name := made.FullName
@@ -111,7 +111,7 @@ func TestDisabledWorkflowFiles(t *testing.T) {
 		FullName string `json:"full_name"`
 	}
 	readerDecode(t, c.do(http.MethodPost, "/user/repos", `{"name":"tidied","auto_init":true}`), http.StatusCreated, &made)
-	c.object(c.do(http.MethodPost, "/_twin/clock", `{"advance":"1m"}`), http.StatusOK) // GitHub sets it up
+	c.object(c.do(http.MethodPost, "/__control/clock", `{"advance":"1m"}`), http.StatusOK) // GitHub sets it up
 	repo, file := "/repos/"+made.FullName, "/contents/.github/workflows/tidy.yml"
 	flow := repo + "/actions/workflows/tidy.yml"
 	content := base64.StdEncoding.EncodeToString([]byte("name: Tidy\non: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make tidy\n"))

@@ -21,19 +21,19 @@ import (
 // Routes are the outbox's endpoints of the control plane, for control.New
 // (docs/webhooks.md#driving-it):
 //
-//	GET  /_twin/webhooks          the calls, all or a page of them (listQuery), and
+//	GET  /__control/webhooks          the calls, all or a page of them (listQuery), and
 //	                              whether all is settled
-//	POST /_twin/webhooks/deliver  send what is due, and say whether all is settled
-//	POST /_twin/webhooks/wait     answer once all is settled
+//	POST /__control/webhooks/deliver  send what is due, and say whether all is settled
+//	POST /__control/webhooks/wait     answer once all is settled
 //
 // show is a call as the twin's JSON has it: whole, or without its request and the
 // response, which the answers to the last two leave out.
 func (o *Outbox) Routes(show func(c Call, whole bool) any) control.Routes {
 	c := &routes{o: o, show: show}
 	return control.Routes{
-		"/_twin/webhooks":         {http.MethodGet: c.list},
-		"/_twin/webhooks/deliver": {http.MethodPost: c.deliver},
-		"/_twin/webhooks/wait":    {http.MethodPost: c.wait},
+		"/__control/webhooks":         {http.MethodGet: c.list},
+		"/__control/webhooks/deliver": {http.MethodPost: c.deliver},
+		"/__control/webhooks/wait":    {http.MethodPost: c.wait},
 	}
 }
 
@@ -50,7 +50,7 @@ func (c *routes) shown(calls []Call, whole bool) []any {
 	return out
 }
 
-// listJSON is GET /_twin/webhooks: every call, oldest first. Settled is whether
+// listJSON is GET /__control/webhooks: every call, oldest first. Settled is whether
 // nothing is still to be sent, and NextDue when the first that is falls due.
 type listJSON struct {
 	Settled    bool    `json:"settled"`
@@ -62,7 +62,7 @@ type listJSON struct {
 
 var errListQuery = errors.New("unknown, given twice or out of range")
 
-// listQuery is the query of GET /_twin/webhooks, each part of it optional: after=ID,
+// listQuery is the query of GET /__control/webhooks, each part of it optional: after=ID,
 // limit=n, state=owed,blocked and bodies=false. With none the answer is all there is.
 func listQuery(given url.Values) (q Query, whole bool, err error) {
 	whole = true
@@ -121,7 +121,7 @@ func dueBody(due *time.Time) *string {
 // errBody is a number out of range, or something after the object.
 var errBody = errors.New("out of range, or trailing data")
 
-// deliverRequest is the body of POST /_twin/webhooks/deliver, which may be
+// deliverRequest is the body of POST /__control/webhooks/deliver, which may be
 // empty.
 type deliverRequest struct {
 	Max          *int   `json:"max"`
@@ -204,13 +204,13 @@ func decodeOptional(body io.Reader, out any) error {
 	return nil
 }
 
-// The timeout of POST /_twin/webhooks/wait in seconds, if none is given, and at most.
+// The timeout of POST /__control/webhooks/wait in seconds, if none is given, and at most.
 const (
 	defaultWait = 60
 	maxWait     = 3600
 )
 
-// waitRequest is the body of POST /_twin/webhooks/wait, which may be empty.
+// waitRequest is the body of POST /__control/webhooks/wait, which may be empty.
 type waitRequest struct {
 	Timeout *int64 `json:"timeout"`
 }

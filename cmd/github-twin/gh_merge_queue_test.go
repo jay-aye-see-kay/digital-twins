@@ -39,7 +39,7 @@ func TestConsumerMergesIntoAQueueWithGh(t *testing.T) { //nolint:funlen // one w
 			event("alice", "commits_pushed", `"branch":"`+branch+`","from":"main","commits":[{"message":"Add `+branch+`","files":[{"path":"`+branch+`.txt","content":"x\n"}]}]`),
 			event("alice", "pr_opened", `"title":"Add `+branch+`","base":"main","head":"`+branch+`"`))
 	}
-	g.postFixture("/_twin/events", http.StatusOK, strings.Join(events, "\n"))
+	g.postFixture("/__control/events", http.StatusOK, strings.Join(events, "\n"))
 	type pull struct {
 		Number    int
 		State     string
@@ -61,7 +61,7 @@ func TestConsumerMergesIntoAQueueWithGh(t *testing.T) { //nolint:funlen // one w
 	approved := func(p pull) string {
 		return event("bob", "review_submitted", fmt.Sprintf(`"number":%d,"state":"approved"`, p.Number))
 	}
-	g.postFixture("/_twin/events", http.StatusOK, strings.Join([]string{
+	g.postFixture("/__control/events", http.StatusOK, strings.Join([]string{
 		approved(ready), approved(waits), passed(ready),
 		event("owen", "repository_ruleset_created", `"ruleset":{"name":"queue","enforcement":"active","include":["~DEFAULT_BRANCH"],"rules":{"checks":{"required":[{"context":"ci/build"}]},`+
 			`"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":1,"min_merge_wait":5,"max_merge":5,"check_timeout":60}}}`),
@@ -92,6 +92,6 @@ func TestConsumerMergesIntoAQueueWithGh(t *testing.T) { //nolint:funlen // one w
 	if now.AutoMerge == nil || now.AutoMerge.EnabledBy.Login != world.Alice {
 		t.Errorf("auto-merge of one that waits: %+v", now)
 	}
-	g.postFixture("/_twin/events", http.StatusOK, passed(waits))
+	g.postFixture("/__control/events", http.StatusOK, passed(waits))
 	queued(waits, true)
 }

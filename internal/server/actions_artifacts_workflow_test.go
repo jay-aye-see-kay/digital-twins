@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	artifactControl = "/_twin/actions/artifacts"
+	artifactControl = "/__control/actions/artifacts"
 	apiArtifacts    = "/repos/" + world.RepoAPI + "/actions/artifacts"
 	zipType         = "application/zip"
 )
@@ -163,7 +163,7 @@ func TestConsumerReadsTestReports(t *testing.T) { //nolint:funlen // one story, 
 	}
 	large := zipOf(t, "lint.xml", "<testsuites><!--"+strings.ReplaceAll(strings.Join(noise, ""), "--", "")+`--><testsuite name="s"><testcase name="TestLint"/></testsuite></testsuites>`)
 	named := fmt.Sprintf(`"conclusion":"success","artifacts":[{"name":"junit-lint","zip":{"digest":%q,"size":%d}}]`, digest.FromString(large), len(large))
-	if r := l.f.do(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,%s,%s}}`, jobs["lint"], jobRunner, named)); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "blob not found") {
+	if r := l.f.do(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,%s,%s}}`, jobs["lint"], jobRunner, named)); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "blob not found") {
 		t.Errorf("one that isn't there: %d %s", r.status, r.body)
 	}
 	named = fmt.Sprintf(`"conclusion":"success","artifacts":[{"name":"junit-lint","zip":{"digest":%q,"size":%d,"data":%q}}]`, digest.FromString(large), len(large), base64.StdEncoding.EncodeToString([]byte(large)))
@@ -325,7 +325,7 @@ func TestArtifactIsSentWithoutTheTwin(t *testing.T) {
 	}
 	a := l.artifacts(apiArtifacts)[0]
 	path := strings.TrimPrefix(a.DownloadURL, l.f.srv.URL)
-	if r := l.f.do(http.MethodPost, "/_twin/faults", "", `{"path":"/_artifacts/**","times":1,"effect":"service_unavailable"}`); r.status != http.StatusOK {
+	if r := l.f.do(http.MethodPost, "/__control/faults", "", `{"path":"/_artifacts/**","times":1,"effect":"service_unavailable"}`); r.status != http.StatusOK {
 		t.Fatalf("the rule: %d %s", r.status, r.body)
 	}
 	link := l.link(path)

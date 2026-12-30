@@ -112,7 +112,7 @@ func issueGhTokens(t *testing.T, addr string) {
 		}
 		lines.Write(append(line, '\n'))
 	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+addr+"/_twin/events", &lines)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+addr+"/__control/events", &lines)
 	if err != nil {
 		t.Fatal(err)
 	}

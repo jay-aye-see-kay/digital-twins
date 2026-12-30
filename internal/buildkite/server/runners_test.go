@@ -78,7 +78,7 @@ func (h pipedFixture) sameAgain(later time.Duration) {
 	h.t.Helper()
 	is := func(f *fixture) string {
 		h.t.Helper()
-		return f.send(http.MethodGet, control.RunnersPath, "", "").raw + f.send(http.MethodGet, "/_twin/status", "", "").raw +
+		return f.send(http.MethodGet, control.RunnersPath, "", "").raw + f.send(http.MethodGet, "/__control/status", "", "").raw +
 			strings.ReplaceAll(f.send(http.MethodGet, "/v2/builds?per_page=100", "Bearer "+all, "").raw, f.url, "")
 	}
 	img, err := h.twin.Image()

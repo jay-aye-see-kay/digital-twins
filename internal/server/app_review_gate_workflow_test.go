@@ -38,7 +38,7 @@ import (
 // blockerIn, unsettled). What holds the merge is main's rule.
 //
 // Everything goes over HTTP: the REST API, GraphQL, and a real git push. The
-// control plane, /_twin, only lets two hours pass. Offline and believed: no
+// control plane, /__control, only lets two hours pass. Offline and believed: no
 // recording has an installation token writing any of this, or a rule that asks
 // for a check or for resolved conversations.
 func TestAppReviewGate(t *testing.T) { //nolint:tparallel // its subtests are steps, in order
@@ -174,7 +174,7 @@ func (g *reviewGate) approvesAndCompletes() {
 // 6. Two hours later alice pushes, with git. The tokens have expired, so the
 // Apps make new ones, and read what became of their work.
 func (g *reviewGate) seesAPush() {
-	if r := g.f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"2h"}`); r.status != http.StatusOK {
+	if r := g.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"2h"}`); r.status != http.StatusOK {
 		g.t.Fatalf("the clock: %d %s", r.status, r.body)
 	}
 	pushed := g.alicePushes()

@@ -115,7 +115,7 @@ func TestPushToMerge(t *testing.T) { //nolint:funlen,gocognit // one change, ste
 	}
 	report := func(as, members string) reply {
 		t.Helper()
-		return h.f.do(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":%q,"type":"check_run_updated","payload":{"repo":"acme/ledger","run":%d,%s}}`, as, runs.CheckRuns[0].ID, members))
+		return h.f.do(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":%q,"type":"check_run_updated","payload":{"repo":"acme/ledger","run":%d,%s}}`, as, runs.CheckRuns[0].ID, members))
 	}
 	const actions = "github-actions[bot]"
 	refused("a report by a person", http.StatusUnprocessableEntity, "is not an App", report(world.Alice, `"conclusion":"success"`))
@@ -141,8 +141,8 @@ func TestPushToMerge(t *testing.T) { //nolint:funlen,gocognit // one change, ste
 
 	// The merge's own run, on main, has nobody to run it until a rule does, once time gets there.
 	refused("a rule for an end that no job has", http.StatusUnprocessableEntity, `no runner ends a job as \"neutral\"`,
-		h.f.do(http.MethodPost, "/_twin/runners", "", `{"run_for":5,"outcome":{"conclusion":"neutral"}}`))
-	for _, ask := range [][2]string{{"/_twin/runners", `{"name":"test","start_after":1,"run_for":5,"outcome":{"conclusion":"success","log":"ok\n"}}`}, {"/_twin/clock", `{"advance":"1m"}`}} {
+		h.f.do(http.MethodPost, "/__control/runners", "", `{"run_for":5,"outcome":{"conclusion":"neutral"}}`))
+	for _, ask := range [][2]string{{"/__control/runners", `{"name":"test","start_after":1,"run_for":5,"outcome":{"conclusion":"success","log":"ok\n"}}`}, {"/__control/clock", `{"advance":"1m"}`}} {
 		if r := h.f.do(http.MethodPost, ask[0], "", ask[1]); r.status != http.StatusOK {
 			t.Fatalf("%s: %d %s", ask[0], r.status, r.body)
 		}

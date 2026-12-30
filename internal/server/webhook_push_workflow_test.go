@@ -502,7 +502,7 @@ func (h *pushHooks) checkPushMembers(all []deliveryJSON) {
 }
 
 // TestPushWebhooksAtTheEdges: a push of every shape the documents settle in part,
-// or not at all, over /_twin/events, GraphQL and git. What isn't settled is owed
+// or not at all, over /__control/events, GraphQL and git. What isn't settled is owed
 // by name; a push over GitHub's caps owes nothing. Offline and believed, not a
 // recording: https://docs.github.com/en/webhooks/webhook-events-and-payloads#push
 func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
@@ -510,7 +510,7 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 	h := newPushHooks(t, world.ReviewerHookURL)
 	event := func(typ, payload string) func() {
 		return func() {
-			h.f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"5s"}`) // a new repository is set up by then
+			h.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"5s"}`) // a new repository is set up by then
 			tell(t, h.f, fmt.Sprintf(`{"actor":"owen","type":%q,"payload":{%s}}`, typ, payload))
 		}
 	}
@@ -622,7 +622,7 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 			t.Errorf("%s: compare %q, distinct %q, want %q, %q", step.name, compare, distinct, step.compare, step.distinct)
 		}
 	}
-	if r := h.f.do(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":"owen","type":"ref_created","payload":{"repo":"acme/ledger","ref":"refs/tags/z","sha":%q,"together":{"branches":2}}}`, h.tip("main"))); r.status != http.StatusUnprocessableEntity {
+	if r := h.f.do(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":"owen","type":"ref_created","payload":{"repo":"acme/ledger","ref":"refs/tags/z","sha":%q,"together":{"branches":2}}}`, h.tip("main"))); r.status != http.StatusUnprocessableEntity {
 		t.Errorf("a tag that isn't among the refs written with it: %d %s", r.status, r.body)
 	}
 }

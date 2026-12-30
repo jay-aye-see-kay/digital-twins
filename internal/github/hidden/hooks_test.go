@@ -22,7 +22,7 @@ func TestWebhooks(t *testing.T) {
 			Reason string `json:"reason"`
 		} `json:"deliveries"`
 	}
-	r := l.send(http.MethodGet, "/_twin/webhooks", "", "")
+	r := l.send(http.MethodGet, "/__control/webhooks", "", "")
 	if err := json.Unmarshal([]byte(r.body), &all); err != nil {
 		t.Fatal(err)
 	}

@@ -34,7 +34,7 @@ func sayMissing(ctx context.Context, resp *gqlgen.Response, oc *gqlgen.Operation
 	if len(runs) == 0 {
 		return
 	}
-	notice := twinNotice{See: "GET /_twin/actions"}
+	notice := twinNotice{See: "GET /__control/actions"}
 	for _, n := range runs {
 		notice.MissingRuns = append(notice.MissingRuns, missingRun{n.Repo, n.Path, n.Event, n.SHA, n.Why})
 	}

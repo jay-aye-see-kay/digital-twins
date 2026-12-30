@@ -35,7 +35,7 @@ func TestConsumerWaitsForChecksToAppear(t *testing.T) {
 	put("main", ".github/workflows/ci.yml", "name: CI\non: pull_request\njobs: {test: {runs-on: x, steps: [{run: make}]}}\n")
 	j.call(alice, http.MethodPost, api+"/git/refs", fmt.Sprintf(`{"ref":"refs/heads/fix","sha":%q}`, j.head(world.RepoOps, "main")), http.StatusCreated)
 	put("fix", "a.txt", "a")
-	j.call("", http.MethodPut, "/_twin/consistency", `{"workflow_run_delay":5}`, http.StatusOK)
+	j.call("", http.MethodPut, "/__control/consistency", `{"workflow_run_delay":5}`, http.StatusOK)
 	number := fmt.Sprintf("%.0f", j.call(alice, http.MethodPost, api+"/pulls", `{"title":"Fix it","head":"fix","base":"main"}`, http.StatusCreated)["number"])
 
 	counts := func() string {
@@ -52,7 +52,7 @@ func TestConsumerWaitsForChecksToAppear(t *testing.T) {
 	)
 	later := func(d string) {
 		t.Helper()
-		j.call("", http.MethodPost, "/_twin/clock", fmt.Sprintf(`{"advance":%q}`, d), http.StatusOK)
+		j.call("", http.MethodPost, "/__control/clock", fmt.Sprintf(`{"advance":%q}`, d), http.StatusOK)
 	}
 	for _, step := range []struct{ what, wait, want string }{
 		{"as it is opened", "", none}, {"4 s later", "4s", none}, {"5 s later", "1s", pending},

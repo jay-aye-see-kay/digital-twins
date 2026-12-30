@@ -599,7 +599,7 @@ func (s *reviewerStory) oldHead() {
 	want := scene{Merge: "clean", Runs: []string{"success"}, Says: "Nothing to settle in HEAD.", Threads: []string{"resolved", "resolved"}, Verdicts: []string{"DISMISSED 1", "DISMISSED 2", "APPROVED 4"}}
 	s.wantScene(want)
 
-	readerDecode(s.t, s.f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"1m"}`), http.StatusOK, &struct{}{})
+	readerDecode(s.t, s.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"1m"}`), http.StatusOK, &struct{}{})
 	s.settled()
 	if late := s.host.heard[len(s.host.heard)-1]; late.body.PullRequest.Head.SHA != old && s.broken == "" {
 		s.t.Errorf("the last delivery is %s of %s, want of %s", late.name, late.body.PullRequest.Head.SHA, old)

@@ -186,7 +186,7 @@ func TestConsumerReviewsOnAWallClock(t *testing.T) {
 	const ledger = "/repos/" + world.RepoLedger
 	request(t, http.MethodPut, app.api+ledger+"/contents/notes.md", world.Token(world.Alice), `{"message":"Take notes","content":"bm90ZXMK","branch":"skip-voided"}`, http.StatusCreated, nil)
 	awaited(t, func() bool { return checked(t, app.api+ledger, "skip-voided") })
-	request(t, http.MethodPost, app.api+"/_twin/webhooks/wait", "", `{"timeout":60}`, http.StatusOK, &after)
+	request(t, http.MethodPost, app.api+"/__control/webhooks/wait", "", `{"timeout":60}`, http.StatusOK, &after)
 	if !after.Settled {
 		t.Errorf("%+v", after)
 	}
@@ -242,7 +242,7 @@ func TestStoppingHangsUpOnTheApp(t *testing.T) { //nolint:paralleltest // it loo
 					return // nobody asked for it
 				}
 				var refusal struct{ Message string }
-				request(t, http.MethodPost, api+"/_twin/webhooks/deliver", "", "", http.StatusServiceUnavailable, &refusal)
+				request(t, http.MethodPost, api+"/__control/webhooks/deliver", "", "", http.StatusServiceUnavailable, &refusal)
 				if !strings.Contains(refusal.Message, "deliveries were stopped") {
 					t.Errorf("deliver was told %q", refusal.Message)
 				}

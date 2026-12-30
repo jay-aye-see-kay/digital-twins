@@ -10,13 +10,13 @@ import (
 )
 
 // A webhook's delivery is what most calls are, and so what the errors here and
-// /_twin call one.
+// /__control call one.
 var (
 	// ErrDelivering means deliveries are being sent already: one is in flight at
 	// a time.
 	ErrDelivering = errors.New("webhook deliveries are already being sent; a webhook's handler can't ask for more, and needn't")
 	// ErrDeliversItself means deliveries were asked for of a twin whose clock runs.
-	ErrDeliversItself = errors.New("the clock runs, so the twin sends webhook deliveries by itself; to know when it has, POST /_twin/webhooks/wait")
+	ErrDeliversItself = errors.New("the clock runs, so the twin sends webhook deliveries by itself; to know when it has, POST /__control/webhooks/wait")
 	// ErrDeliveryStopped means the context Deliver was given ended. It wraps the
 	// cause.
 	ErrDeliveryStopped = errors.New("webhook deliveries were stopped; one that was in flight is owed again")

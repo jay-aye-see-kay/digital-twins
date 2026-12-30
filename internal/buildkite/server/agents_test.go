@@ -47,10 +47,10 @@ func (h pipedFixture) jobs(build int) []string {
 	return out
 }
 
-// tellEvent tells an event over /_twin/events, and gives the answer.
+// tellEvent tells an event over /__control/events, and gives the answer.
 func (h pipedFixture) tellEvent(actor, kind, payload string, status int) string {
 	h.t.Helper()
-	got := h.send(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, actor, kind, payload))
+	got := h.send(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, actor, kind, payload))
 	if got.status != status {
 		h.t.Fatalf("%s: %d %s", kind, got.status, got.raw)
 	}

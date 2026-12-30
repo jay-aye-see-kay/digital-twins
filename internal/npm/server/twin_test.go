@@ -22,7 +22,7 @@ func TestASlowBodyHoldsNothing(t *testing.T) {
 	t.Parallel()
 	f := at(t)
 	const event = `{"actor":"zoe","type":"user_created","payload":{"name":"zoe","email":"z@x.test"}}`
-	if status, answer := controltest.SlowBody(t, f.url, http.MethodPost, "/_twin/events", "", event); status != http.StatusOK || !strings.Contains(answer, `"name":"zoe"`) {
+	if status, answer := controltest.SlowBody(t, f.url, http.MethodPost, "/__control/events", "", event); status != http.StatusOK || !strings.Contains(answer, `"name":"zoe"`) {
 		t.Errorf("%d %s", status, answer)
 	}
 	if status, answer := controltest.SlowBody(t, f.url, http.MethodPut, "/web", "Bearer bob-gone", "nothing asks for this"); status != http.StatusNotFound || answer != `{"error":"Not found"}` {
@@ -49,7 +49,7 @@ func TestALargePublishHearsItsRefusal(t *testing.T) {
 	if got := f.send(http.MethodPut, "/@acme%2fweb", "Bearer bob-ci", large); got.status != http.StatusBadRequest || got.raw != `{"error":"Bad Request: malformed JSON"}` {
 		t.Errorf("by bob: %d %s", got.status, got.raw)
 	}
-	if got := f.send(http.MethodPost, "/_twin/events", "", large); got.status != http.StatusRequestEntityTooLarge {
+	if got := f.send(http.MethodPost, "/__control/events", "", large); got.status != http.StatusRequestEntityTooLarge {
 		t.Errorf("to the control plane: %d", got.status)
 	}
 }
@@ -59,9 +59,9 @@ func TestDateIsTheClocks(t *testing.T) {
 	t.Parallel()
 	f := at(t)
 	for _, c := range []struct{ method, url string }{
-		{http.MethodGet, f.url + "/_twin/status"},
-		{http.MethodPost, f.url + "/_twin/clock"},
-		{http.MethodGet, f.url + "/_twin/nothing"},
+		{http.MethodGet, f.url + "/__control/status"},
+		{http.MethodPost, f.url + "/__control/clock"},
+		{http.MethodGet, f.url + "/__control/nothing"},
 		{http.MethodGet, f.url + whoami},
 		{http.MethodGet, f.url + "/-/npm/v1/tokens"},
 		{http.MethodGet, f.url + "/web"},
@@ -91,10 +91,10 @@ func TestPathsAreTakenAsAsked(t *testing.T) {
 func TestTheControlPlaneIsOnOneOrigin(t *testing.T) {
 	t.Parallel()
 	f := at(t)
-	if got := f.send(http.MethodGet, "/_twin/status", "", ""); got.status != http.StatusOK {
+	if got := f.send(http.MethodGet, "/__control/status", "", ""); got.status != http.StatusOK {
 		t.Errorf("the registry's: %d %s", got.status, got.raw)
 	}
-	if got := f.via(http.DefaultClient, http.MethodGet, f.downloads+"/_twin/status", "", ""); got.status != http.StatusNotImplemented {
+	if got := f.via(http.DefaultClient, http.MethodGet, f.downloads+"/__control/status", "", ""); got.status != http.StatusNotImplemented {
 		t.Errorf("the downloads API's: %d %s", got.status, got.raw)
 	}
 }
@@ -148,14 +148,14 @@ func TestABusyWorldGoesOn(t *testing.T) {
 		{http.MethodGet, "/web", ""},
 		{http.MethodPut, "/web", document(t, pack("web", "1.3.0"), nil)},
 		{http.MethodPut, "/web", document(t, pack("web", "1.3.0"), nil)}, // which is there
-		{http.MethodPost, "/_twin/clock", `{"advance":"13h"}`},
+		{http.MethodPost, "/__control/clock", `{"advance":"13h"}`},
 		{http.MethodGet, "/downloads/range/last-week/web", ""},
-		{http.MethodPost, "/_twin/clock", `{"advance":"24h"}`},
+		{http.MethodPost, "/__control/clock", `{"advance":"24h"}`},
 		{http.MethodGet, "/downloads/range/last-week/web", ""},
 		{http.MethodGet, "/versions/web/last-week", ""},
 		{http.MethodPut, "/other", document(t, pack("other", "1.0.0"), nil)},
 		{http.MethodGet, "/other", ""},
-		{http.MethodGet, "/_twin/status", ""},
+		{http.MethodGet, "/__control/status", ""},
 	}
 	for _, s := range steps {
 		ask := func(f *fixture) string {

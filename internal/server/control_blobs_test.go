@@ -17,7 +17,7 @@ import (
 
 const maxBody = control.MaxBody
 
-// pushLine is a push as a line for /_twin/events.
+// pushLine is a push as a line for /__control/events.
 func pushLine(t *testing.T, p pkgdomain.ContainerManifestPushed) string {
 	t.Helper()
 	line, err := json.Marshal(struct {
@@ -54,14 +54,14 @@ func TestEventsThatNameBlobs(t *testing.T) {
 		{pushLine(t, forged), "blob doesn't match"},
 		{pushLine(t, whole) + pushLine(t, bad), "line 2: "},
 	} {
-		if r := f.do(http.MethodPost, "/_twin/events", "", c[0]); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, c[1]) {
+		if r := f.do(http.MethodPost, "/__control/events", "", c[0]); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, c[1]) {
 			t.Errorf("%d %.300s, want %s", r.status, r.body, c[1])
 		}
 		if n := f.twin.Stored(t); n != before {
 			t.Errorf("%s: %d blobs, and there were %d", c[1], n, before)
 		}
 	}
-	if r := f.do(http.MethodPost, "/_twin/events", "", pushLine(t, whole)+pushLine(t, named)); r.status != http.StatusOK {
+	if r := f.do(http.MethodPost, "/__control/events", "", pushLine(t, whole)+pushLine(t, named)); r.status != http.StatusOK {
 		t.Errorf("one, and then one that names its blobs: %d %.300s", r.status, r.body)
 	}
 }

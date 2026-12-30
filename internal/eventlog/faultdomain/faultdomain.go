@@ -5,7 +5,7 @@
 // ("twin") causes them.
 //
 // A rule is an event so that it goes through the one append function: a seed
-// can carry faults, GET /_twin/events saves them, and a future-dated rule
+// can carry faults, GET /__control/events saves them, and a future-dated rule
 // starts when the clock reaches it. What a rule did (how many calls it
 // matched and faulted) depends on the requests the twin receives, so it is
 // not in the log: see docs/faults.md for what replay means then. A webhook

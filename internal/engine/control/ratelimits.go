@@ -12,7 +12,7 @@ import (
 )
 
 // RateLimitsPath is where a twin that has rate limits has their switch.
-const RateLimitsPath = "/_twin/rate-limits"
+const RateLimitsPath = "/__control/rate-limits"
 
 type rateLimitsJSON struct {
 	Enabled *bool `json:"enabled"`

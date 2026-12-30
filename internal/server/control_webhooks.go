@@ -23,7 +23,7 @@ func (c *ownControl) webhooks() control.Routes {
 		control.FailWith(w, statusFor(twin.ErrNoWebhooks), twin.ErrNoWebhooks)
 	}
 	return control.Routes{
-		"/_twin/webhooks": {http.MethodGet: off}, "/_twin/webhooks/deliver": {http.MethodPost: off}, "/_twin/webhooks/wait": {http.MethodPost: off},
+		"/__control/webhooks": {http.MethodGet: off}, "/__control/webhooks/deliver": {http.MethodPost: off}, "/__control/webhooks/wait": {http.MethodPost: off},
 	}
 }
 
@@ -63,7 +63,7 @@ type deliveryJSON struct {
 	Attempt *attemptJSON `json:"attempt,omitempty"`
 }
 
-// faultJSON is a rule of GET /_twin/faults, by its ID, and its effect.
+// faultJSON is a rule of GET /__control/faults, by its ID, and its effect.
 type faultJSON struct {
 	Rule   int64         `json:"rule"`
 	Effect outbox.Effect `json:"effect"`

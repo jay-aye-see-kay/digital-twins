@@ -85,7 +85,7 @@ if [ "$SIDE" = twin ]; then
     scopes='["gist","read:org","repo"]'
     [ "$p" != admin ] || scopes='["admin:org","delete_repo","gist","repo"]'
     printf '{"actor":"twin","type":"token_issued","payload":{"token":"gho_twin_%s","login":"ghtwin-%s","scopes":%s,"oauth_client_id":"178c6fc778ccc68e1d6a"}}\n' "$p" "$p" "$scopes"
-  done | curl -sf -o /dev/null --data-binary @- "http://$ADDR/_twin/events"
+  done | curl -sf -o /dev/null --data-binary @- "http://$ADDR/__control/events"
   token() { echo "gho_twin_$1"; }
   net_env() { echo "HTTP_PROXY=http://$ADDR" "http_proxy=http://$ADDR" "HTTPS_PROXY=http://127.0.0.1:9" "https_proxy=http://127.0.0.1:9"; }
   protocol=http

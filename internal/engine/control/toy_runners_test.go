@@ -256,7 +256,7 @@ func newWorkshop(t *testing.T, clk *clock.Clock, from *projection.Image) *worksh
 		}
 	})
 	mux := w.api(held, state)
-	mux.Handle("/_twin/", control.New(w.Shell, nil, control.Routes{control.RunnersPath: control.Runners(w.Shell, state, `{"verdict": "fixed"}`, whyNot)}))
+	mux.Handle("/__control/", control.New(w.Shell, nil, control.Routes{control.RunnersPath: control.Runners(w.Shell, state, `{"verdict": "fixed"}`, whyNot)}))
 	w.caller = caller{t, mux}
 	return w
 }
@@ -313,7 +313,7 @@ func (w *workshop) last() int64 {
 
 func (w *workshop) post(typ, payload string) {
 	w.t.Helper()
-	w.want(200, ``, "POST", "/_twin/events", fmt.Sprintf(`{"actor":"owner","type":%q,"payload":%s}`, typ, payload))
+	w.want(200, ``, "POST", "/__control/events", fmt.Sprintf(`{"actor":"owner","type":%q,"payload":%s}`, typ, payload))
 }
 
 func (w *workshop) rule(body string) {
@@ -323,14 +323,14 @@ func (w *workshop) rule(body string) {
 
 func (w *workshop) advance(by string) {
 	w.t.Helper()
-	w.want(200, ``, "POST", "/_twin/clock", fmt.Sprintf(`{"advance":%q}`, by))
+	w.want(200, ``, "POST", "/__control/clock", fmt.Sprintf(`{"advance":%q}`, by))
 }
 
 // story is what was written, a line each: how many seconds after the start,
 // what, and which repair or door. The rules' own writes are left out.
 func (w *workshop) story() []string {
 	w.t.Helper()
-	w.want(200, ``, "GET", "/_twin/status", "") // makes what is due
+	w.want(200, ``, "GET", "/__control/status", "") // makes what is due
 	evs := w.writes.Between(0, w.last())
 	out := make([]string, 0, len(evs))
 	for _, ev := range evs {
@@ -404,7 +404,7 @@ func TestRunnerRuleOnEachClock(t *testing.T) {
 		} {
 			w.advance(step.by)
 			sees(w, step.state)
-			w.want(200, step.due, "GET", "/_twin/status", "")
+			w.want(200, step.due, "GET", "/__control/status", "")
 		}
 		w.tells(frontStory()...)
 	})
@@ -414,14 +414,14 @@ func TestRunnerRuleOnEachClock(t *testing.T) {
 		// brings on does.
 		w := newWorkshop(t, stepFrom(t, start()), nil)
 		askFront(w)
-		w.want(200, `"now":"2026-01-01T00:00:01Z"`, "GET", "/_twin/status", "")
+		w.want(200, `"now":"2026-01-01T00:00:01Z"`, "GET", "/__control/status", "")
 		w.advance("3s")
 		sees(w, "waiting")
 		w.advance("1s")
 		sees(w, "begun")
 		w.advance("30s")
 		sees(w, "fixed")
-		w.want(200, `"now":"2026-01-01T00:00:35Z"`, "GET", "/_twin/status", "")
+		w.want(200, `"now":"2026-01-01T00:00:35Z"`, "GET", "/__control/status", "")
 		w.tells(frontStory()...)
 	})
 }
@@ -491,7 +491,7 @@ func TestRunnerRulesThatMatch(t *testing.T) {
 	w.want(422, `runner rule: give run_for and outcome together`, "POST", control.RunnersPath, `{"run_for":3}`)
 	w.want(422, `verdict \"perfect\"`, "POST", control.RunnersPath, `{"run_for":3,"outcome":{"verdict":"perfect"}}`)
 	w.want(400, `want a runner rule, such as {\"name\": \"build\"`, "POST", control.RunnersPath, `{"run_for":3,"outcome":{"exit":0}}`)
-	w.want(422, `only the harness`, "POST", "/_twin/events", `{"actor":"owner","type":"runners_cleared","payload":{}}`)
+	w.want(422, `only the harness`, "POST", "/__control/events", `{"actor":"owner","type":"runners_cleared","payload":{}}`)
 
 	// One that fails is tried again as another job, which both rules match again.
 	w.post("repair_asked", `{"door":"front","kind":"wooden","tools":["ladder","saw"],"tries":2}`)
@@ -520,7 +520,7 @@ func TestRunnerRuleThatMatchesNothing(t *testing.T) {
 		}
 		w.post("repair_asked", `{"door":"front","tools":["saw"]}`)
 		w.advance("240h")
-		w.want(200, `"next_due":null`, "GET", "/_twin/status", "")
+		w.want(200, `"next_due":null`, "GET", "/__control/status", "")
 		for _, r := range rules {
 			w.want(200, strings.Trim(r, "{}")+`,"matched":0,"fired":0}`, "GET", control.RunnersPath, "")
 		}
@@ -609,7 +609,7 @@ func TestRunnerRuleOvertaken(t *testing.T) {
 	w.want(200, `"matched":4,"fired":4`, "GET", control.RunnersPath, "")
 	w.post("repair_asked", `{"door":"front"}`)
 	w.advance("1h")
-	w.want(200, `"next_due":null`, "GET", "/_twin/status", "")
+	w.want(200, `"next_due":null`, "GET", "/__control/status", "")
 }
 
 // TestRunnerRuleHeldUp: what the service won't have done now is done once it will,
@@ -621,7 +621,7 @@ func TestRunnerRuleHeldUp(t *testing.T) {
 	w.post("repair_asked", `{"door":"front"}`)
 	w.post("shop_shut", `{}`)
 	w.advance("60s")
-	w.want(200, `"next_due":null`, "GET", "/_twin/status", "")
+	w.want(200, `"next_due":null`, "GET", "/__control/status", "")
 	w.want(200, `"state":"taken","rule":1,"next":"2026-01-01T00:00:05Z","held":"the shop is shut"}]`, "GET", control.RunnersPath, "")
 	w.post("shop_opened", `{}`)
 	w.advance("1h")

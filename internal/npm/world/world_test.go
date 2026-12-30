@@ -238,7 +238,7 @@ func TestAYear(t *testing.T) {
 		now  string
 		some bool
 	}{{"2026-01-31T00:00:00Z", true}, {"2026-02-01T00:00:00Z", true}, {"2026-02-02T00:00:00Z", false}} {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, s.registry+"/_twin/clock", strings.NewReader(`{"set":"`+day.now+`"}`))
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, s.registry+"/__control/clock", strings.NewReader(`{"set":"`+day.now+`"}`))
 		if err != nil {
 			t.Fatal(err)
 		}

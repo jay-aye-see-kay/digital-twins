@@ -1,6 +1,6 @@
 # Server
 
-> How the twin binary serves GitHub's GraphQL and REST APIs and the `/_twin` control plane: the one lock that serialises the twin, how a bearer token becomes a viewer, and how handlers get the viewer and a reader.
+> How the twin binary serves GitHub's GraphQL and REST APIs and the `/__control` control plane: the one lock that serialises the twin, how a bearer token becomes a viewer, and how handlers get the viewer and a reader.
 
 ## Running it
 
@@ -13,7 +13,7 @@
 | `--seed-file` | `GITHUB_TWIN_SEED_FILE` | none | JSONL events loaded at startup, all or nothing: a bad line fails startup with its line number. A seed whose first line is `{"extends":"<file>"}` is loaded after that file's events, found relative to its own ([how a story file is read](base-world.md#how-a-story-file-is-read)) |
 | `--clock-start` | `GITHUB_TWIN_CLOCK_START` | the last event in the seed, or `2026-01-01T00:00:00Z` with none; with `--clock-run`, the machine's time | When the clock starts. One before the seed's end starts there |
 | `--clock-step` | `GITHUB_TWIN_CLOCK_STEP` | `1s` | How far a clock that doesn't run moves for each write. With `0` it moves only when [told](#the-clock) |
-| `--clock-run` | `GITHUB_TWIN_CLOCK_RUN` | `false` | The clock runs, as real time does, from where it starts: for an agent, or a person, using the twin interactively. [`/_twin/clock`](#the-clock) lets it run later |
+| `--clock-run` | `GITHUB_TWIN_CLOCK_RUN` | `false` | The clock runs, as real time does, from where it starts: for an agent, or a person, using the twin interactively. [`/__control/clock`](#the-clock) lets it run later |
 | `--api-url` | `GITHUB_TWIN_API_URL` | the origin each request reached; in a webhook's payload, the address listened on | Origin API URLs in REST bodies and `Link` headers are rooted at, such as `http://twin:8080`, for a twin behind a proxy that rewrites the host ([REST organisation domain](rest-organisation.md#decisions)) |
 | `--random-seed` | `GITHUB_TWIN_RANDOM_SEED` | `1` | Seed of the random source, printed at startup. A twin of the same log and seed mints the same tokens next ([how](event-log.md#clock-and-randomness)) |
 | `--webhook-allow` | `GITHUB_TWIN_WEBHOOK_ALLOW` | none | Comma-separated `host[:port]` targets that [webhook deliveries](webhooks.md#outbound-access) may be sent to besides loopback, such as `app:3000` |
@@ -25,17 +25,17 @@ A flag beats the environment, which beats the default. Nothing reads the machine
 
 ### A saved log
 
-`GET /_twin/events` is every event, and [always loads](event-log.md#decisions) to the same world, which goes on from where the clock was:
+`GET /__control/events` is every event, and [always loads](event-log.md#decisions) to the same world, which goes on from where the clock was:
 
 ```sh
-curl -s localhost:8080/_twin/events > saved.jsonl
+curl -s localhost:8080/__control/events > saved.jsonl
 github-twin --seed-file saved.jsonl
 ```
 
 **A line says where that is**, behind what has happened and before what is scheduled: `{"seq":0,"at":"2026-04-13T08:00:28Z","actor":"twin","type":"clock_stood","payload":{}}`. It is no event, and is left out if the last line has that very time.
 
 - **`--clock-start` beats it**, and a clock that runs takes no notice of it. On either, what was scheduled for before then has happened.
-- **To put events behind a saved log**, take the line out, or what is dated after it waits for the clock. `POST /_twin/events` refuses it, by name, as it does a `seq`. For the number of the last event, ask `GET /_twin/status`: the last line may be this one.
+- **To put events behind a saved log**, take the line out, or what is dated after it waits for the clock. `POST /__control/events` refuses it, by name, as it does a `seq`. For the number of the last event, ask `GET /__control/status`: the last line may be this one.
 - **A log without it**, a seed or one that v0.0.8 saved, starts at its last line's time, and so with everything in it done. So does one of a [broken](#a-twin-that-is-broken) twin, as time may be what broke it.
 
 The two twins then answer alike and save the same bytes (`TestASavedLogGoesOnFromItsClock`), every twin's: the flags are the same, but that `buildkite-twin` has to be told `--clock-run=false` too. New tokens are none that the log has. What only requests move isn't in a log: the [rate-limit budgets](rate-limits.md) spent, how often a [fault rule](faults.md) matched, and a container upload that isn't finished.
@@ -56,7 +56,7 @@ gh auth status --hostname github.localhost
 
 - The twin gets absolute-form proxy requests with `Host: api.github.localhost`, so the URLs it writes are rooted there, which is what gh expects.
 - **Never reach GitHub by accident.** Without `--hostname github.localhost`, `gh auth status` also sends the token to `api.github.com`. A fresh `GH_CONFIG_DIR` keeps this machine's own gh logins out, unsetting the other token variables keeps a real token out, and `HTTPS_PROXY` on a closed port makes any stray HTTPS request fail at once.
-- **Token scopes.** gh prints `Token scopes` only for a token that starts `gho_` or `ghp_`. The base world's `fake-token-*` tokens log in without that line; issue a `gho_` one through `POST /_twin/events` (`token_issued`, above) to see it. The gh test does.
+- **Token scopes.** gh prints `Token scopes` only for a token that starts `gho_` or `ghp_`. The base world's `fake-token-*` tokens log in without that line; issue a `gho_` one through `POST /__control/events` (`token_issued`, above) to see it. The gh test does.
 - **Clones.** `gh repo clone` runs `git clone http://github.localhost/<owner>/<repo>.git`, which git sends through `http_proxy` (lowercase: curl ignores `HTTP_PROXY`). gh's credential helper answers only for `https`, so a private clone needs the token in git's URL, as Basic's password ([git](git.md)): `git config --global url."http://x-access-token:$GH_TOKEN@github.localhost/".insteadOf http://github.localhost/`.
 - An installation token (`fake-token-acme-reader-installation`) works for repository reads, but `gh auth status` and `gh repo list` with no owner read `viewer`, which GitHub refuses an installation (`Resource not accessible by integration`), so gh calls the token invalid.
 
@@ -93,7 +93,7 @@ What is not compared: commit SHAs (the lab world's commits are the twin's own, s
 ```mermaid
 flowchart TD
     req[HTTP request] --> mux{path}
-    mux -->|"/_twin/..."| ctl["engine/control, and control.go<br/>no credentials"]
+    mux -->|"/__control/..."| ctl["engine/control, and control.go<br/>no credentials"]
     mux -->|"/o/r.git/info/refs, git-upload-pack"| git["gitserve: lock, write the repository,<br/>git http-backend (git.md)"]
     mux -->|/graphql| gx["exclusive: lock, release, buffer"]
     mux -->|"everything else"| rx["exclusive: lock, release, buffer"]
@@ -131,17 +131,17 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-
 | The lock, `Exclusive`, `Traced`, and the clock's control | The API's handlers, which run inside `Exclusive` |
 | The observers' order, and the wake of who waits for a change | `Around`: observers before and after the projection, for what isn't in it, as the [outbox](#the-outbox) and the events feed are |
 | The one append function, for the harness's lines and for handlers, and [`Judge`](#refusals), which says what it would and records nothing | `Admit`: the refusals only those observers can make, asked before an append |
-| `/_twin`'s status, events, clock, dropped and refused events and blobs, and the reading of a request's body before the twin is held (`internal/engine/control`); the `Date` of every answer (`internal/engine/dated`) | `control.Routes`: the rest |
+| `/__control`'s status, events, clock, dropped and refused events and blobs, and the reading of a request's body before the twin is held (`internal/engine/control`); the `Date` of every answer (`internal/engine/dated`) | `control.Routes`: the rest |
 | [Answering without holding the twin](#answering) for as long as a client takes, and the root of the addresses in an answer (`internal/engine/origin`) | Its routes, and the shape of its own 500 |
 | The signature of an address that needs no credential, by a key from the seed (`internal/engine/signed`) | What is signed, how it is written, and when it ends |
 | [A command's](#a-twins-command) flags for the seed and the clock, and its stop (`internal/engine/command`) | The rest of its flags, and its origins |
 | A story's log and the cursor that dates its events (`internal/engine/storyline`) | The builder: who does what, in the service's words |
 
 - **`engine.New` returns two things.** The `Shell`, which anybody may use: each method takes the lock. And `Held`, for the package that makes the twin alone: what is right only while the lock is held (append, wake, look at the log), and the lock itself for a call that must let go between two holds. So the server can't reach the log past the append function.
-- **Fault rules and consistency settings are at `/_twin/faults` and `/_twin/consistency` in every twin, in its own words.** What a rule matches and does, and what can lag, are the service's: GitHub's stay in `faultdomain` and `consistdomain`. What is the same is that each is an event the harness causes, and `control.Causes`, `Clears` and `Reads` make such an endpoint.
-- **Runner rules are at `/_twin/runners`** in a twin that has jobs, the same in each but for how a job ends: [runners](runners.md).
+- **Fault rules and consistency settings are at `/__control/faults` and `/__control/consistency` in every twin, in its own words.** What a rule matches and does, and what can lag, are the service's: GitHub's stay in `faultdomain` and `consistdomain`. What is the same is that each is an event the harness causes, and `control.Causes`, `Clears` and `Reads` make such an endpoint.
+- **Runner rules are at `/__control/runners`** in a twin that has jobs, the same in each but for how a job ends: [runners](runners.md).
 - **The harness is `twin` in every log** (`eventlog.HarnessActor`).
-- **An event only the twin records** (an attempt at a delivery) says so itself, as an `eventlog.SelfRecorded`: a seed may have it, `POST /_twin/events` may not.
+- **An event only the twin records** (an attempt at a delivery) says so itself, as an `eventlog.SelfRecorded`: a seed may have it, `POST /__control/events` may not.
 - **A lint rule keeps them apart** (depguard in `.golangci.yml`): the engine imports no twin, `internal/buildkite` and `internal/npm` nothing of another twin's, and nothing else imports them. Two packages are beside the engine for any twin: `internal/npmdoc`, [what npm's protocol says](npm.md#npms-documents), and `internal/restdesc`, which reads a description of a REST API for a generator and holds bodies against it. Neither imports a twin.
 - **The goroutine that works while the clock runs is [the outbox's](#the-outbox)** (`KeepDelivering`). In a twin without one, what falls due is made by the next request.
 - **Not in the engine**: **two twins on one clock**: each shell has a lock of its own and the clock has none, so sharing one is a data race, and moving it in one twin neither releases nor wakes the other. Give each its own until the card of [the link](../tasks/backlog/buildkite-cards.md#not-carded-and-why) adds what joins them.
@@ -177,7 +177,7 @@ A handler never writes to a client while it holds the twin. `origin.Origin` is a
 - **An error is the twin's own**, a 500 that begins with `twin error:` or `twin broken:`. A refusal of the service's is an answer.
 - **`origin.Blob(store, digest, header)`** opens a blob and is the `Answer` that streams it, or the `Range` asked for; `Whole` gives all of it and speaks of no ranges. It reads a chunk at a time, and holds the twin for that alone; nothing deletes a blob, so what is written meanwhile doesn't end the stream.
 - **GitHub's API has a wrapper of its own** (`exclusive`), around the same `Buffer`: its headers, faults and shared cache are worked out holding the twin.
-- **`control.Beside(api, control)`** is how an API and `/_twin` share an origin, with every path as it was asked for. GitHub's has an `http.ServeMux`, which cleans one first.
+- **`control.Beside(api, control)`** is how an API and `/__control` share an origin, with every path as it was asked for. GitHub's has an `http.ServeMux`, which cleans one first.
 
 `toy_origin_test.go` has the doorbells film who rings: a client that reads a long film slowly holds nobody up.
 
@@ -187,7 +187,7 @@ A handler never writes to a client while it holds the twin. `origin.Origin` is a
 - **`engine.Version`** is the release it was built as.
 - **`command.Serve`** serves each origin until the command is told to stop or one of them fails. When it returns no handler is running, so the twin and its files can be closed.
 - **`Server.Grace`** is how long the requests in progress have to finish. What is left after it is cut off, and the command says so. An origin that streams has none, as a transfer can take minutes.
-- **`Server.Interrupts`** ends those requests' contexts at once, for an origin where one can wait (`/_twin/webhooks/wait`). It is on for all of GitHub's. A request whose body comes after the stop is then a 500 of the twin's; in Buildkite's twin, which has nothing that waits, it is answered.
+- **`Server.Interrupts`** ends those requests' contexts at once, for an origin where one can wait (`/__control/webhooks/wait`). It is on for all of GitHub's. A request whose body comes after the stop is then a 500 of the twin's; in Buildkite's twin, which has nothing that waits, it is answered.
 
 ### The outbox
 
@@ -198,7 +198,7 @@ A handler never writes to a client while it holds the twin. `origin.Origin` is a
 | Each call's ID, state and attempt, and the checks of an attempt as a log is loaded | `Rules.Owes`: the calls an event causes, each a URL, headers, body, due time and maybe a stamp, or the reason it can't be made |
 | Sending: one at a time, on every clock, to [allowed](webhooks.md#outbound-access) targets, and an `Outcome` in no service's words | `Rules.Attempt`: the event that records an outcome, in a type and words of its own. `Config.Timeout`: how long an answer may take |
 | What each [effect](webhooks.md#faults-and-disorder) does | `Call.Fault`: which calls, by its own fault rules |
-| `/_twin/webhooks`, `deliver` and `wait` | `Routes(show)`: a call as its JSON shows it |
+| `/__control/webhooks`, `deliver` and `wait` | `Routes(show)`: a call as its JSON shows it |
 
 - **Its calls are rows** of the table `calls`, written in the transaction of the write that owes them, so an image has them. Only which one is being sent is in memory: an image has that as owed. It plugs in by `Around`, and `Begin` gives it the twin once `engine.New` has returned.
 - **A signature is a header.** It is made with the body, as the call is derived. One over the time of sending is `Rules.Stamp`'s, headers made as the call is taken to be sent, off the twin's clock: [Buildkite's](buildkite.md#the-request) are.
@@ -213,9 +213,9 @@ A handler never writes to a client while it holds the twin. `origin.Origin` is a
 
 - An API request runs inside `Twin.Exclusive`: it takes the mutex, makes the twin current (releases what the clock has reached) and refuses if the twin is broken, counts the request against the [fault rules](faults.md) (one that fires answers instead of the handler), then runs the handler. The handler may use the reader, the clock and the random source freely, and sees one consistent state for the whole request: nothing can land between its reads.
 - Each control-plane operation (`Append`, `SetClock`, `AdvanceClock`, `Status`, `Save`, `Dropped`) takes the same mutex.
-- **Nothing holds it over the network.** `POST /_twin/webhooks/deliver` (`Twin.Deliver`) takes it to take the next [webhook delivery](webhooks.md#sending-and-settling), lets go, posts it, and takes it again to record the answer. The App's handler can therefore use either API, git and the control plane before it answers, and each of its requests takes the mutex as any does. The one thing it can't do is `deliver`: that is refused (409) while one is running, not waited for.
+- **Nothing holds it over the network.** `POST /__control/webhooks/deliver` (`Twin.Deliver`) takes it to take the next [webhook delivery](webhooks.md#sending-and-settling), lets go, posts it, and takes it again to record the answer. The App's handler can therefore use either API, git and the control plane before it answers, and each of its requests takes the mutex as any does. The one thing it can't do is `deliver`: that is refused (409) while one is running, not waited for.
 - **One goroutine.** `Twin.KeepDelivering` sends the deliveries as they fall due while the clock runs, and sleeps while it doesn't, by the same steps as `deliver`, and is one more writer that takes the mutex. The command starts it once the twin is made and waits for its end before it closes the twin, so nothing outlives the server; the `twin` package starts nothing itself, so a test runs and stops it as the command does. While nothing is due it sleeps until an event is recorded or scheduled, a delivery is blocked or the twin breaks (`Held.Changes`, closed under the mutex by whoever made the change), or until the next due time, by a timer from `internal/clock`. That also releases a scheduled event, or a [deadline](event-log.md#a-deadline), on time when nobody is asking for anything. What it does depends on real time and the App, as anything on a wall clock does: the saved log is what replays.
-- **A wait holds nothing.** `POST /_twin/webhooks/wait` (`Twin.Wait`) takes the mutex to look, and sleeps on the same `Changes` between looks. It doesn't poll.
+- **A wait holds nothing.** `POST /__control/webhooks/wait` (`Twin.Wait`) takes the mutex to look, and sleeps on the same `Changes` between looks. It doesn't poll.
 - **A blob is streamed a chunk at a time.** The [blob store](packages.md#the-blob-store) takes the mutex for each 256 KiB, and never while the client's end is waited for: a blob can be 10 GB.
 - **A log's, an artifact's or a release asset's download is sent without it.** `/_logs/`, `/_artifacts/` and [`/_release-assets/`](domain-releases.md#downloads) take the mutex to find what a link to [a log](actions.md#logs) or [an artifact](actions.md#artifacts) leads to, and let go before they read and send that.
 - **A registry request takes two steps** ([packages](packages.md#origins)). It is decided inside `Exclusive`, and what was decided then streams either way, taking the mutex for each chunk alone, so a client half way through a 10 GB layer holds nothing up. The decision can't reach the client: it has no `ResponseWriter`, and the body is an error to read. It mustn't start a second one inside itself, which would wait for ever.
@@ -250,7 +250,7 @@ A token is declared by an event, so it goes through the one append function like
 - A user issues their own token (a personal access token). The harness (`twin`) may issue one for anyone, a bot's included, so a test can skip the App's JWT exchange ([Apps](#apps)).
 - A token is 1 to 255 letters, digits, `_`, `.` or `-`; it is unique and case-sensitive, and kept as it is. They are fixtures, never real credentials.
 - The projection stores it in `tokens` (orgproj), so a token dated in the future isn't a credential until the clock reaches it, and the control plane can issue one mid-test.
-- **A GitHub Actions job's token** has an event of its own, `job_token_issued`, and the control plane's `POST /_twin/actions/token` appends it: [job tokens](actions.md#job-tokens). No `token_issued` makes one.
+- **A GitHub Actions job's token** has an event of its own, `job_token_issued`, and the control plane's `POST /__control/actions/token` appends it: [job tokens](actions.md#job-tokens). No `token_issued` makes one.
 - `token_revoked` `{token}` ends a token for good, and its string is never issued again: a bot revokes its own (`DELETE /installation/token`), the harness any. A user's token never expires (believed, simpler than GitHub: a classic token can; see [token lifecycle](../tasks/backlog/token-lifecycle.md)).
 - A user's token is a classic OAuth token and must list its `scopes` (`[]` for none), each one of GitHub's classic scopes, none twice. `oauth_client_id` is optional: the OAuth app that minted it (gh's is `178c6fc778ccc68e1d6a`). A bot's token has neither: an installation token has permissions, not scopes.
 
@@ -275,7 +275,7 @@ sequenceDiagram
 - **The App's key.** `app_registered` may carry `public_key`, the PEM of the key its JWTs are signed with. `internal/appkey` makes a 2048-bit key pair deterministically from a name, from the twin's seeded source, so a story never holds a real key; `go run ./cmd/app-key <slug>` prints the private half. The base world's App is registered with `appkey.For("acme-reader")`. An App without a key can't authenticate (401 "Integration must generate a public key").
 - **The JWT** (`auth/jwt.go`): RS256 only, `iss` the App's client ID or ID, `iat` not in the future and `exp` after now and at most ten minutes away, all on the simulated clock. It is taken only as `Authorization: Bearer` (captured: gh's `token` scheme is refused), and only on the App's own operations: `GET /app`, its installations and the three installation lookups, suspending one and unsuspending it, its webhook's configuration, and making a token. Anything else there (a user's token, no credential) is 401 "A JSON web token could not be decoded" from the API, with no rate-limit or version headers (captured: `org-users`, every persona). GitHub's messages for an expired JWT, one too long-lived and one issued later are believed. `GET /apps/{slug}` takes a JWT or any token. A JWT anywhere else is looked up as a token: 401 "Bad credentials".
 - **Installation tokens.** `POST /app/installations/{id}/access_tokens` appends `token_issued` by the bot, with `installation` (its `app_installed` sequence), `expires_at` an hour on the clock, and `repositories` and `permissions` when the body narrows them; asking for more than the installation holds is a 422 (believed wording) and appends nothing. The token is `ghs_` and 36 letters and digits from the seeded source. An expired token, a revoked one, and one whose installation is gone are 401 "Bad credentials". A harness token may name no installation (the bot's first) and no expiry. A narrowed token's permissions are capped at what its installation holds now: one the installation loses later is gone from the token too (`orgdomain.Capped`). An empty `permissions`, `repositories` or `repository_ids` narrows the token to nothing, live and after replay. That is believed: GitHub's description gives everything only when they are "not specified", or not used, and no capture sends an empty one.
-- **Suspended installations.** The App suspends its installation with `PUT /app/installations/{id}/suspended` and its JWT (204; 404 for one that isn't its own), and lifts that with `DELETE`. An owner of the organisation does both on github.com, so only the seed or `/_twin/events` tells of it: `app_installation_suspended` and `app_installation_unsuspended`, `{"app", "org"}`. The installation stays, is listed, and has `suspended_at` and `suspended_by` wherever it is read. "The app's access to the GitHub API or webhook events is blocked for that account" (the pinned description), so none of its tokens works and none can be made, but GitHub's words for that aren't documented: REST, GraphQL, git and the registries answer 501 by name, without looking at what is asked. A token made before works again afterwards, until its hour is over. The App's own operations, with the JWT, go on. A seeded event that names a suspended `installation` is refused; one that names none isn't checked. All of it is believed, with [open questions](webhooks.md#open-questions) W160 to W167; the deliveries are in [webhooks](webhooks.md#who-gets-a-delivery).
+- **Suspended installations.** The App suspends its installation with `PUT /app/installations/{id}/suspended` and its JWT (204; 404 for one that isn't its own), and lifts that with `DELETE`. An owner of the organisation does both on github.com, so only the seed or `/__control/events` tells of it: `app_installation_suspended` and `app_installation_unsuspended`, `{"app", "org"}`. The installation stays, is listed, and has `suspended_at` and `suspended_by` wherever it is read. "The app's access to the GitHub API or webhook events is blocked for that account" (the pinned description), so none of its tokens works and none can be made, but GitHub's words for that aren't documented: REST, GraphQL, git and the registries answer 501 by name, without looking at what is asked. A token made before works again afterwards, until its hour is over. The App's own operations, with the JWT, go on. A seeded event that names a suspended `installation` is refused; one that names none isn't checked. All of it is believed, with [open questions](webhooks.md#open-questions) W160 to W167; the deliveries are in [webhooks](webhooks.md#who-gets-a-delivery).
 - **Permissions decide each operation.** Each REST operation's row in the [operations table](../internal/github/optable/optable.go) has its `X-Accepted-GitHub-Permissions`, sent on every answer to an installation token, and the sets of which the token must hold one. Without one, the answer is 403 "Resource not accessible by integration" before the operation runs; `metadata=read` is always held. GraphQL's fields have the same gate (`graphql/apps.go`), by field and by the type of what a field resolves to (so `node(id:)` can't get round it): FORBIDDEN with the rest of the data. A test compares what the two ask.
 - **Of a public repository most reads take no permission.** GitHub's page of nearly every read of git data, issues, labels, milestones, assignees, comments, pull requests, reviews, reactions, checks, statuses and Actions ends with "This endpoint can be used without authentication or the aforementioned permissions if only public resources are requested" (documented, each page read 2026-12-27). Those rows end in ` or public`, and a token without the permission reads them there, of any account's repository, as anyone does. Not so an artifact's download, branch protection, webhooks and invitations, whose pages don't say it; the rulesets' do, and are [their own question](rulesets.md#open-questions) (R13). The header still names the permission. **GraphQL follows** by the same permissions (`readPublicly`), where a value says which repository it is in, by its ID or by what it was reached from; one of many repositories, as a user's issues are, stays refused (believed). `repos/get` alone is captured: a token read a public repository that it wasn't given (`org-apps` 010). A search by `status:` still asks for both permissions, as it looks through many repositories.
 - **A public repository's answer shows nothing more of a private one.** What an answer names in another repository, as sub-issues, parents, dependencies, closing references, a timeline's other issue, a user's comments and the results of a search are, is in it only if that repository is public or the token holds the permission: `issues` for an issue, `pull_requests` for a pull request (over REST, which reads one as an issue, `issues` too), `contents` for a commit. Else it is left out of lists, counts and titles, as for somebody who can't see the repository ([issues](domain-issues.md#visibility)): `prproj/read_shown.go`. Nobody is refused for it, as what was asked about is public (believed: no page speaks of it). An App's webhooks are rendered with the same reads. `internal/github/hidden` holds the twin to it: it marks each private thing with a word, has Apps of one permission each ask everything that is served, and looks for the words in the whole of each answer. What a new operation or field needs an argument for, it asks for by name.
@@ -341,7 +341,7 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 
 ## Control plane
 
-`/_twin` is the harness's way to read and change the twin. It isn't the service's API: no credentials, none of its error shapes. It has only what no reasonable call of the API can do, and one shape in every twin:
+`/__control` is the harness's way to read and change the twin. It isn't the service's API: no credentials, none of its error shapes. It has only what no reasonable call of the API can do, and one shape in every twin:
 
 - **Settings** are read with `GET` and changed with `PUT`. What a `PUT` leaves out stays as it is.
 - **Rules** are listed with `GET`, added to with `POST` and cleared with `DELETE`.
@@ -366,7 +366,7 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | `GET actions/artifacts?job=<ID>` | GitHub | What the jobs of the job's run have left, the newest first, each with a link to its archive ([artifacts](actions.md#artifacts)) |
 | `POST actions/artifacts` | GitHub | Have a job that is in progress leave an artifact: `?job=<ID>&name=<name>`, and `retention_days`, with the zip as the body. 201 with `id`, `name`, `digest`, `size_in_bytes`, `expires_at`, `repository` and `job`; 422 for what [can't be one](actions.md#artifacts) |
 
-Each is behind `/_twin/`. A refusal is `{"message"}`: 400 for a body that can't be understood, 409 for a clock that would go back, 413 over 32 MiB, 422 for a write that the twin's own rules refuse, 500 for a fault of the twin's.
+Each is behind `/__control/`. A refusal is `{"message"}`: 400 for a body that can't be understood, 409 for a clock that would go back, 413 over 32 MiB, 422 for a write that the twin's own rules refuse, 500 for a fault of the twin's.
 
 ### Status
 
@@ -389,9 +389,9 @@ Each is behind `/_twin/`. A refusal is `{"message"}`: 400 for a body that can't 
 ### The clock
 
 ```sh
-curl localhost:8080/_twin/clock -d '{"advance": "720h"}'                  # by a duration
-curl localhost:8080/_twin/clock -d '{"set": "2026-02-01T00:00:00Z"}'      # to a time
-curl localhost:8080/_twin/clock -d '{"run": true}'                        # let it run from here
+curl localhost:8080/__control/clock -d '{"advance": "720h"}'                  # by a duration
+curl localhost:8080/__control/clock -d '{"set": "2026-02-01T00:00:00Z"}'      # to a time
+curl localhost:8080/__control/clock -d '{"run": true}'                        # let it run from here
 ```
 
 - **It only moves forward**, in whole seconds, up to the year 9999. What falls due on the way happens at its own second.
@@ -402,16 +402,16 @@ curl localhost:8080/_twin/clock -d '{"run": true}'                        # let 
 
 ### An event of its own that it refuses
 
-The twin makes events itself: a workflow's jobs, a merge that was waiting, a timeout, what a runner rule does. If it then refuses one, it drops that and goes on ([how](event-log.md#one-that-is-refused)). `refused_follow_ups` in `GET /_twin/status` is then more than 0, and something didn't happen that should have: a job that isn't over, say. Assert that it is 0 at the end of a test, and report one that isn't, with what the twin's log says of it. The world is otherwise sound, and saves and loads as it is.
+The twin makes events itself: a workflow's jobs, a merge that was waiting, a timeout, what a runner rule does. If it then refuses one, it drops that and goes on ([how](event-log.md#one-that-is-refused)). `refused_follow_ups` in `GET /__control/status` is then more than 0, and something didn't happen that should have: a job that isn't over, say. Assert that it is 0 at the end of a test, and report one that isn't, with what the twin's log says of it. The world is otherwise sound, and saves and loads as it is.
 
 ### A twin that is broken
 
-If the projection fails on an event, the twin can't get past [a fault of its own](event-log.md#one-that-is-refused), or it panics as it checks or applies an event, the log is broken for good (`eventlog.ErrBroken`). The twin doesn't keep serving the stale projection: it logs the cause once, and every API request and control write answers 500 `{"message": "twin broken: ...", "status": "500"}` with the cause. `GET /_twin/status` still works and shows `broken`.
+If the projection fails on an event, the twin can't get past [a fault of its own](event-log.md#one-that-is-refused), or it panics as it checks or applies an event, the log is broken for good (`eventlog.ErrBroken`). The twin doesn't keep serving the stale projection: it logs the cause once, and every API request and control write answers 500 `{"message": "twin broken: ...", "status": "500"}` with the cause. `GET /__control/status` still works and shows `broken`.
 
 **To get the world back**, save it and start another twin from it. What broke the twin isn't among its events, and those before it are sound:
 
 ```sh
-curl localhost:8080/_twin/events > saved.jsonl    # works on a broken twin too
+curl localhost:8080/__control/events > saved.jsonl    # works on a broken twin too
 github-twin --seed-file saved.jsonl
 ```
 

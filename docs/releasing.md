@@ -73,7 +73,7 @@ A failed gate leaves only the tag: delete it (`git push --delete origin vX.Y.Z &
 
 The workflow uses its own token with `packages: write`. **A twin's first image is private**: after its first publication, check the package's settings and make it public for anonymous pulls. Verify with a clean Docker config and `docker buildx imagetools inspect ghcr.io/jay-aye-see-kay/<twin>:edge`.
 
-A container runs as UID 10001, listens on all interfaces inside the container and uses temporary storage. Publish its ports on loopback only. `buildkite-twin` has one, 8081. `npm-twin` has two: 8084, npm's registry with `/_twin`, and 8085, its downloads API ([on which clock, and why](npm.md#the-example-world)). `github-twin`'s:
+A container runs as UID 10001, listens on all interfaces inside the container and uses temporary storage. Publish its ports on loopback only. `buildkite-twin` has one, 8081. `npm-twin` has two: 8084, npm's registry with `/__control`, and 8085, its downloads API ([on which clock, and why](npm.md#the-example-world)). `github-twin`'s:
 
 | Port | What | Served |
 | --- | --- | --- |

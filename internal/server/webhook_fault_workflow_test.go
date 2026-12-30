@@ -76,7 +76,7 @@ func (h *commentHooks) deliver(nextDue string, want ...string) {
 
 func (h *commentHooks) advance(seconds int) {
 	h.t.Helper()
-	readerDecode(h.t, h.f.do(http.MethodPost, "/_twin/clock", "", fmt.Sprintf(`{"advance":"%ds"}`, seconds)), http.StatusOK, &struct{}{})
+	readerDecode(h.t, h.f.do(http.MethodPost, "/__control/clock", "", fmt.Sprintf(`{"advance":"%ds"}`, seconds)), http.StatusOK, &struct{}{})
 }
 
 // listed is the App's own list of deliveries, newest first: each one's status.
@@ -269,7 +269,7 @@ func TestDeliveryRulesOverlap(t *testing.T) {
 	tell(t, h.f, `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer","url":"`+h.app.srv.URL+`/b"}}`) // a ping withheld, W9
 	check("one that can't be made")
 
-	h.f.do(http.MethodDelete, "/_twin/faults", "", "")
+	h.f.do(http.MethodDelete, "/__control/faults", "", "")
 	h.comment("five")
 	h.deliver("", "five")
 
@@ -284,7 +284,7 @@ func TestDeliveryRulesOverlap(t *testing.T) {
 		`{"webhook":{"event":"sponsorship"},"effect":"drop"}`:  {http.StatusUnprocessableEntity, `\"sponsorship\" isn't a webhook event the twin sends`},
 		`{"webhook":{"name":"issue_comment"},"effect":"drop"}`: {http.StatusBadRequest, "name"},
 	} {
-		if r := h.f.do(http.MethodPost, "/_twin/faults", "", rule); r.status != want.status || !strings.Contains(r.body, want.words) {
+		if r := h.f.do(http.MethodPost, "/__control/faults", "", rule); r.status != want.status || !strings.Contains(r.body, want.words) {
 			t.Errorf("%s: %d %s, want %d with %s", rule, r.status, r.body, want.status, want.words)
 		}
 	}
@@ -297,7 +297,7 @@ func TestWebhookDelay(t *testing.T) {
 	h := newCommentHooks(t)
 	set := func(seconds int) {
 		t.Helper()
-		readerDecode(t, h.f.do(http.MethodPut, "/_twin/consistency", "", fmt.Sprintf(`{"webhook_delay":%d}`, seconds)), http.StatusOK, &struct{}{})
+		readerDecode(t, h.f.do(http.MethodPut, "/__control/consistency", "", fmt.Sprintf(`{"webhook_delay":%d}`, seconds)), http.StatusOK, &struct{}{})
 	}
 	set(30)
 	h.comment("one")

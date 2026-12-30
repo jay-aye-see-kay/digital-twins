@@ -391,7 +391,7 @@ func TestPackageWebhookAudience(t *testing.T) {
 	check("public", h.told(h.push(packager, ledgerImage+":4", ofLedger(t, "4"))), "owed", "", over...)
 
 	line := registered("hopeful", asks, none)
-	if r := h.f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "registry_package") {
+	if r := h.f.do(http.MethodPost, "/__control/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "registry_package") {
 		t.Errorf("subscribed without Packages: %d %s", r.status, r.body)
 	}
 }

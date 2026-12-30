@@ -22,7 +22,7 @@ func TestASlowBodyHoldsNothing(t *testing.T) {
 	t.Parallel()
 	f := at(t)
 	const event = `{"actor":"z@x","type":"user_created","payload":{"email":"z@x","name":"Z"}}`
-	if status, answer := controltest.SlowBody(t, f.url, http.MethodPost, "/_twin/events", "", event); status != http.StatusOK || !strings.Contains(answer, `"email":"z@x"`) {
+	if status, answer := controltest.SlowBody(t, f.url, http.MethodPost, "/__control/events", "", event); status != http.StatusOK || !strings.Contains(answer, `"email":"z@x"`) {
 		t.Errorf("%d %s", status, answer)
 	}
 	const queue = `{"key":"slow"}`
@@ -41,10 +41,10 @@ func TestDateIsTheClocks(t *testing.T) {
 	t.Parallel()
 	f := at(t)
 	for _, c := range []struct{ method, path string }{
-		{http.MethodGet, "/_twin/events"},
-		{http.MethodGet, "/_twin/status"},
-		{http.MethodPost, "/_twin/clock"},
-		{http.MethodGet, "/_twin/nothing"},
+		{http.MethodGet, "/__control/events"},
+		{http.MethodGet, "/__control/status"},
+		{http.MethodPost, "/__control/clock"},
+		{http.MethodGet, "/__control/nothing"},
 		{http.MethodGet, "/v2/user"},
 		{http.MethodGet, "/v2/nothing"},
 		{http.MethodDelete, "/v2/access-token"},
@@ -145,16 +145,16 @@ func TestABusyWorldGoesOn(t *testing.T) {
 	second.ask("builds/get-build", builds+"/1", all, http.StatusOK)
 	steps := []struct{ method, path, body string }{
 		{http.MethodGet, "/v2/access-token", ""},
-		{http.MethodGet, "/_twin/webhooks", ""},
-		{http.MethodPost, "/_twin/webhooks/deliver", `{"max":2}`},
-		{http.MethodPost, "/_twin/clock", `{"advance":"50s"}`},
+		{http.MethodGet, "/__control/webhooks", ""},
+		{http.MethodPost, "/__control/webhooks/deliver", `{"max":2}`},
+		{http.MethodPost, "/__control/clock", `{"advance":"50s"}`},
 		{http.MethodGet, link, ""},
 		{http.MethodPost, gated, `{"commit":"HEAD","branch":"main"}`},
-		{http.MethodPost, "/_twin/clock", `{"advance":"2h"}`},
-		{http.MethodPost, "/_twin/webhooks/deliver", ""},
+		{http.MethodPost, "/__control/clock", `{"advance":"2h"}`},
+		{http.MethodPost, "/__control/webhooks/deliver", ""},
 		{http.MethodGet, "/v2/builds?per_page=100", ""},
 		{http.MethodGet, control.RunnersPath, ""},
-		{http.MethodGet, "/_twin/status", ""},
+		{http.MethodGet, "/__control/status", ""},
 	}
 	for _, s := range steps {
 		ask := func(f *fixture) string {

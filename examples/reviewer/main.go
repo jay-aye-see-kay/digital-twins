@@ -59,7 +59,7 @@
 //	curl -s -H 'Authorization: Bearer fake-token-bob' $LEDGER/issues/2/comments -d '{"body":"/merge"}' | jq .id
 //	shows pulls/2 'select(.merged) | .merged_by.login'
 //
-// Each delivery, and what the App answered, is at $API/_twin/webhooks. Stop both
+// Each delivery, and what the App answered, is at $API/__control/webhooks. Stop both
 // with an interrupt. To see it recover, stop the App alone, push, and start it
 // again.
 //

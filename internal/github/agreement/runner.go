@@ -14,7 +14,7 @@ import (
 )
 
 // cast is who and what exists in the world, read from the event log over
-// GET /_twin/events (so a world that changes is re-read), plus a name of each
+// GET /__control/events (so a world that changes is re-read), plus a name of each
 // kind that doesn't exist, so "not found" is compared too.
 type cast struct {
 	users, orgs, repos []string

@@ -1,5 +1,5 @@
 // Command buildkite-twin serves Buildkite's digital twin: its REST API, at the paths
-// api.buildkite.com has, and the /_twin control plane. See docs/buildkite.md,
+// api.buildkite.com has, and the /__control control plane. See docs/buildkite.md,
 // "Running it".
 package main
 

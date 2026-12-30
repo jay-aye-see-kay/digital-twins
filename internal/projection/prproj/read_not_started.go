@@ -217,7 +217,7 @@ func (e *env) checkNoneMissing(ctx context.Context, repoID int64, f WorkflowRunF
 }
 
 func notStartedError(n prdomain.NotStarted) error {
-	return fmt.Errorf("%w: %s, for %s at %s of %s (event %d): %s. GET /_twin/actions has every such run", ErrRunNotStarted, n.Path, n.Event, n.SHA, n.Branch, n.Seq, strings.Join(n.Why, "; "))
+	return fmt.Errorf("%w: %s, for %s at %s of %s (event %d): %s. GET /__control/actions has every such run", ErrRunNotStarted, n.Path, n.Event, n.SHA, n.Branch, n.Seq, strings.Join(n.Why, "; "))
 }
 
 // checkWorkflowKnown refuses the workflows of a repository, or one by its path, where a run

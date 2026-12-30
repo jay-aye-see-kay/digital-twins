@@ -107,7 +107,7 @@ func events(all []received) string {
 // deliver sends what is due, and gives how things stand.
 func (f *fixture) deliver() map[string]any {
 	f.t.Helper()
-	got := f.send(http.MethodPost, "/_twin/webhooks/deliver", "", "")
+	got := f.send(http.MethodPost, "/__control/webhooks/deliver", "", "")
 	if got.status != http.StatusOK {
 		f.t.Fatalf("deliver: %d %s", got.status, got.raw)
 	}
@@ -116,7 +116,7 @@ func (f *fixture) deliver() map[string]any {
 
 func (f *fixture) event(actor, kind, payload string) answer {
 	f.t.Helper()
-	return f.send(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, actor, kind, payload))
+	return f.send(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, actor, kind, payload))
 }
 
 // hook makes a webhook over the API, with settings and what else its body has, and gives
@@ -296,8 +296,8 @@ func TestSignature(t *testing.T) {
 	t.Parallel()
 	h, bot := hearing(t), receive(t)
 	h.hook(strings.TrimSuffix(allEvents(bot.url), "}")+`,"token_mode":"signature"}`, "")
-	h.send(http.MethodPost, "/_twin/clock", "", `{"advance":"3h"}`)
-	before := h.send(http.MethodGet, "/_twin/webhooks", "", "").raw
+	h.send(http.MethodPost, "/__control/clock", "", `{"advance":"3h"}`)
+	before := h.send(http.MethodGet, "/__control/webhooks", "", "").raw
 	h.deliver()
 	heard := bot.heard()
 	if len(heard) != 1 || heard[0].header["X-Buildkite-Token"] != nil {
@@ -315,7 +315,7 @@ func TestSignature(t *testing.T) {
 		t.Error("it is valid for another time")
 	}
 	// The control plane shows it once there is one.
-	after := h.send(http.MethodGet, "/_twin/webhooks", "", "").raw
+	after := h.send(http.MethodGet, "/__control/webhooks", "", "").raw
 	if strings.Contains(before, "signature=") || !strings.Contains(after, sent) || strings.Contains(after, "xxx-yyy-zzz") {
 		t.Errorf("before:\n%s\nafter:\n%s", before, after)
 	}
@@ -337,7 +337,7 @@ func TestFailures(t *testing.T) {
 	if done["settled"] != true || len(done["delivered"].([]any)) != 2 { //nolint:forcetypeassert // or it fails
 		t.Errorf("%v", done)
 	}
-	h.send(http.MethodPost, "/_twin/clock", "", `{"advance":"240h"}`)
+	h.send(http.MethodPost, "/__control/clock", "", `{"advance":"240h"}`)
 	if again := h.deliver(); len(again["delivered"].([]any)) > 0 || again["next_due"] != nil { //nolint:forcetypeassert // as above
 		t.Errorf("sent again: %v", again)
 	}
@@ -353,7 +353,7 @@ func TestFailures(t *testing.T) {
 			t.Errorf("the writes lack %s:\n%s", want, log)
 		}
 	}
-	listed := h.send(http.MethodGet, "/_twin/webhooks", "", "").raw
+	listed := h.send(http.MethodGet, "/__control/webhooks", "", "").raw
 	if strings.Contains(listed, "xxx-yyy-zzz") || !strings.Contains(listed, `"X-Buildkite-Token":"********"`) || !strings.Contains(listed, `"response":{"headers":[`) {
 		t.Errorf("listed as %s", listed)
 	}
@@ -415,7 +415,7 @@ func TestTimeout(t *testing.T) {
 		t.Errorf("there is %s to answer", d)
 	}
 	close(passed)
-	if got := f.send(http.MethodPost, "/_twin/webhooks/wait", "", `{"timeout":120}`); got.status != http.StatusOK {
+	if got := f.send(http.MethodPost, "/__control/webhooks/wait", "", `{"timeout":120}`); got.status != http.StatusOK {
 		t.Errorf("%d %s", got.status, got.raw)
 	}
 	if got := mustJSON(t, f.wrote(0)); strings.Count(got, `"type":"webhook_delivery_attempted"`) != 1 || !strings.Contains(got, `"ended":"timed_out"`) {
@@ -692,14 +692,14 @@ func TestPastWebhooks(t *testing.T) {
 	if done := h.deliver(); done["settled"] != true || len(bot.heard()) > 0 {
 		t.Errorf("a seed's: %v", done)
 	}
-	got := h.send(http.MethodPost, "/_twin/webhooks/deliver", "", `{"from_sequence":1}`).object(t)
+	got := h.send(http.MethodPost, "/__control/webhooks/deliver", "", `{"from_sequence":1}`).object(t)
 	heard := bot.heard()
 	// As they were when it happened: the pipeline had its first name. That a wait is over is told
 	// or not, as no page says.
 	if events(heard) != "job.finished(b) job.finished(a) build.finished(passed)" || heard[0].body["pipeline"].(map[string]any)["slug"] != "waits" { //nolint:forcetypeassert // or it fails
 		t.Errorf("asked for: %s, %v", events(heard), got)
 	}
-	if listed := h.send(http.MethodGet, "/_twin/webhooks", "", "").raw; strings.Count(listed, "(K62)") != 1 {
+	if listed := h.send(http.MethodGet, "/__control/webhooks", "", "").raw; strings.Count(listed, "(K62)") != 1 {
 		t.Errorf("the wait: %s", listed)
 	}
 }
@@ -753,7 +753,7 @@ func TestRetriesAndTimeouts(t *testing.T) {
 	}
 	tell("job_accepted", 2, "", "")
 	tell("job_started", 2, "", "job.started(a)")
-	h.send(http.MethodPost, "/_twin/clock", "", `{"advance":"2m"}`)
+	h.send(http.MethodPost, "/__control/clock", "", `{"advance":"2m"}`)
 	h.deliver()
 	if got := events(bot.heard()); got != "job.finished(a) build.finished(failed)" {
 		t.Errorf("a timeout: %s", got)
@@ -770,7 +770,7 @@ func TestALifetimeAtABlock(t *testing.T) {
 	h.tell("builds/create-build", pipelines+"/gated/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
 	h.deliver()
 	bot.heard()
-	h.send(http.MethodPost, "/_twin/clock", "", `{"advance":"721h"}`)
+	h.send(http.MethodPost, "/__control/clock", "", `{"advance":"721h"}`)
 	h.deliver()
 	// The other is told of, in whichever way it ended.
 	if got := events(bot.heard()); strings.Contains(got, "blocked") || strings.Contains(got, "(passed") || !strings.Contains(got, "build.finished(") {
@@ -807,7 +807,7 @@ func TestScheduledOnce(t *testing.T) {
 		`"type":"job_accepted","payload":{`, `"type":"job_started","payload":{`,
 		`"type":"steps_uploaded","payload":{"definition":"steps: [wait]",`, `"type":"job_finished","payload":{"exit_status":0,`,
 	} {
-		if got := h.send(http.MethodPost, "/_twin/events", "", `{"actor":"twin",`+event+`"organization":"acme","pipeline":"up","build":1,"job":0}}`); got.status != http.StatusOK {
+		if got := h.send(http.MethodPost, "/__control/events", "", `{"actor":"twin",`+event+`"organization":"acme","pipeline":"up","build":1,"job":0}}`); got.status != http.StatusOK {
 			t.Fatalf("%s: %d %s", event, got.status, got.raw)
 		}
 	}

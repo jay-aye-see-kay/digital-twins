@@ -123,11 +123,11 @@ scopes() {
     jq -nc '{actor: "ghtwin-admin", type: "package_visibility_changed", payload: {type: "container", package: "ghtwin-lab/sandbox-a/web", visibility: "public"}}'
   jq -nc '{actor: "ghtwin-admin", type: "app_installed", payload: {app: "ghtwin-app-writer", org: "ghtwin-lab", repository_selection: "all",
     permissions: {checks: "write", contents: "write", issues: "write", metadata: "read", pull_requests: "write"}}}'
-} | curl -sSf -o /dev/null --data-binary @- "$TWIN/_twin/events"
-curl -sSf -X PUT -o /dev/null -d "{\"invitation_rate_limit\": ${DRY_INVITE_LIMIT:-50}}" "$TWIN/_twin/limits"
+} | curl -sSf -o /dev/null --data-binary @- "$TWIN/__control/events"
+curl -sSf -X PUT -o /dev/null -d "{\"invitation_rate_limit\": ${DRY_INVITE_LIMIT:-50}}" "$TWIN/__control/limits"
 
 invitation_changes() {
-  curl -sSf "$TWIN/_twin/events" | jq -s '[.[] | select(.type == "member_invited" or .type == "member_role_changed")] | length'
+  curl -sSf "$TWIN/__control/events" | jq -s '[.[] | select(.type == "member_invited" or .type == "member_role_changed")] | length'
 }
 
 status=0

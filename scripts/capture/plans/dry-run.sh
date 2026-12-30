@@ -85,7 +85,7 @@ serve() {
     cat "$1" >&2
     exit 1
   }
-  curl -sS --fail-with-body --data-binary @"$WORK/events.jsonl" "$TWIN/_twin/events" >"$WORK/seeded.json" || {
+  curl -sS --fail-with-body --data-binary @"$WORK/events.jsonl" "$TWIN/__control/events" >"$WORK/seeded.json" || {
     cat "$WORK/seeded.json" >&2
     exit 1
   }

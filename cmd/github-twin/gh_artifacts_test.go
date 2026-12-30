@@ -34,7 +34,7 @@ func TestConsumerDownloadsArtifactsWithGh(t *testing.T) { //nolint:funlen // one
 	g := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Alice})
 	var main struct{ Object struct{ SHA string } }
 	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
-	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":%q,"name":"CI","event":"push","sha":%q,"branch":"main","title":"Nightly","jobs":[{"key":"test","name":"test","labels":["x"]}]}}`,
+	g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":%q,"name":"CI","event":"push","sha":%q,"branch":"main","title":"Nightly","jobs":[{"key":"test","name":"test","labels":["x"]}]}}`,
 		world.RepoAPI, world.CIWorkflow, main.Object.SHA))
 	var runs struct {
 		WorkflowRuns []struct{ ID int64 } `json:"workflow_runs"`
@@ -48,7 +48,7 @@ func TestConsumerDownloadsArtifactsWithGh(t *testing.T) { //nolint:funlen // one
 		if len(list.Jobs) == 0 {
 			t.Fatal("the run has no jobs")
 		}
-		g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%d,"conclusion":"failure","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"},"artifacts":[%s]}}`,
+		g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%d,"conclusion":"failure","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"},"artifacts":[%s]}}`,
 			world.RepoAPI, list.Jobs[0].ID, artifacts))
 	}
 	// downloads runs gh run download into a new directory, and wants these files there.
@@ -92,7 +92,7 @@ func TestConsumerDownloadsArtifactsWithGh(t *testing.T) { //nolint:funlen // one
 	downloads("junit.xml=two", id, "-n", "junit")
 	downloads("css/a.css=a index.html=i", "-n", "site") // of any run
 
-	g.postFixture("/_twin/clock", http.StatusOK, `{"advance":"24h"}`)
+	g.postFixture("/__control/clock", http.StatusOK, `{"advance":"24h"}`)
 	artifactsOf("junit\nsite\njunit-slow (expired)\njunit")
 	ghCase{args: []string{"run", "download", id, "-n", "junit-slow", "-R", world.RepoAPI}, fails: "no artifact matches any of the names or patterns provided"}.verify(g)
 	ghCase{args: []string{"run", "delete", id, "-R", world.RepoAPI}}.verify(g)

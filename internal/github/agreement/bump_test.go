@@ -68,7 +68,7 @@ func (b *bumpRun) lastSeq() string {
 	var last struct {
 		Seq json.Number `json:"seq"`
 	}
-	if err := json.Unmarshal([]byte(b.en.control(http.MethodGet, "/_twin/status", "").raw), &last); err != nil {
+	if err := json.Unmarshal([]byte(b.en.control(http.MethodGet, "/__control/status", "").raw), &last); err != nil {
 		b.t.Fatal(err)
 	}
 	return last.Seq.String()

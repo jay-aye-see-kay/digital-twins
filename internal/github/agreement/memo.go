@@ -77,7 +77,7 @@ func (m *memo) claim(k memoKey) (*memoEntry, bool) {
 // an API GET or a GraphQL query, but not the control plane or the budget.
 func memoisable(method, path, body string) bool {
 	switch {
-	case strings.HasPrefix(path, "/_twin"):
+	case strings.HasPrefix(path, "/__control"):
 		return false
 	case path == "/graphql":
 		return method == http.MethodPost && !isMutation(body) && !strings.Contains(body, "rateLimit")

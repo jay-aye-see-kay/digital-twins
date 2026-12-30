@@ -216,7 +216,7 @@ func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository,
 	}
 	actions := func() (out listed) {
 		t.Helper()
-		readerDecode(t, alice.do(http.MethodGet, "/_twin/actions", ""), http.StatusOK, &out)
+		readerDecode(t, alice.do(http.MethodGet, "/__control/actions", ""), http.StatusOK, &out)
 		return out
 	}
 	is := actions()
@@ -246,11 +246,11 @@ func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository,
 		t.Errorf("told, and still there: %+v", is.NotStarted)
 	}
 
-	if r := ask(http.MethodPut, "/_twin/actions", `{"repo":"acme/none","start_runs":false}`, http.StatusUnprocessableEntity); !strings.Contains(r.body, "acme/none") {
+	if r := ask(http.MethodPut, "/__control/actions", `{"repo":"acme/none","start_runs":false}`, http.StatusUnprocessableEntity); !strings.Contains(r.body, "acme/none") {
 		t.Errorf("%s", r.body)
 	}
-	ask(http.MethodPut, "/_twin/actions", `{"repo":"acme/api"}`, http.StatusBadRequest)
-	ask(http.MethodPut, "/_twin/actions", `{"repo":"acme/api","start_runs":false}`, http.StatusOK)
+	ask(http.MethodPut, "/__control/actions", `{"repo":"acme/api"}`, http.StatusBadRequest)
+	ask(http.MethodPut, "/__control/actions", `{"repo":"acme/api","start_runs":false}`, http.StatusOK)
 	count := func() int {
 		t.Helper()
 		var page struct {
@@ -260,29 +260,29 @@ func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository,
 		return page.TotalCount
 	}
 	was := count()
-	ask(http.MethodPut, "/_twin/actions", `{"repo":"acme/api","start_runs":true}`, http.StatusOK)
+	ask(http.MethodPut, "/__control/actions", `{"repo":"acme/api","start_runs":true}`, http.StatusOK)
 	bad := func(file string) { put(file, "on: push\nnope: 1\n") }
 	lists := func(want int) { t.Helper(); ask(http.MethodGet, repo+"/actions/runs", "", want) }
 	bad("bad1.yml") // and deploy.yml again
 	bad("bad2.yml")
 	lists(http.StatusNotImplemented)
-	ask(http.MethodPost, "/_twin/actions/dismiss", `{"repo":"acme/api","path":".github/workflows/bad1.yml"}`, http.StatusOK)
+	ask(http.MethodPost, "/__control/actions/dismiss", `{"repo":"acme/api","path":".github/workflows/bad1.yml"}`, http.StatusOK)
 	left := actions().NotStarted
 	if len(left) != 3 || left[0].Path != ".github/workflows/deploy.yml" { // of two pushes, and bad2.yml of the second
 		t.Errorf("one dismissed: %+v", left)
 	}
-	ask(http.MethodPost, "/_twin/actions/dismiss", `{"repo":"acme/api","path":".github/workflows/bad1.yml"}`, http.StatusUnprocessableEntity)
-	ask(http.MethodPost, "/_twin/actions/dismiss", `{"repo":"acme/api"}`, http.StatusOK)
+	ask(http.MethodPost, "/__control/actions/dismiss", `{"repo":"acme/api","path":".github/workflows/bad1.yml"}`, http.StatusUnprocessableEntity)
+	ask(http.MethodPost, "/__control/actions/dismiss", `{"repo":"acme/api"}`, http.StatusOK)
 	lists(http.StatusOK)
 	bad("bad3.yml")
 	lists(http.StatusNotImplemented)
-	ask(http.MethodPut, "/_twin/actions", `{"repo":"acme/api","start_runs":false}`, http.StatusOK)
+	ask(http.MethodPut, "/__control/actions", `{"repo":"acme/api","start_runs":false}`, http.StatusOK)
 	lists(http.StatusOK)
 	put("one.yml", "on: pull_request\n"+job)
 	if count() != was || !maps.Equal(actions().Repositories, map[string]bool{world.RepoAPI: false}) {
 		t.Error("turned off, a push starts a run")
 	}
-	ask(http.MethodPut, "/_twin/actions", `{"repo":"acme/api","start_runs":true}`, http.StatusOK)
+	ask(http.MethodPut, "/__control/actions", `{"repo":"acme/api","start_runs":true}`, http.StatusOK)
 	put("two.yml", "on: pull_request\n"+job)
 	if got := count(); got != was+2 { // of both files
 		t.Errorf("%d runs, want %d", got, was+2)
@@ -328,21 +328,21 @@ func TestMissingRunsAreSaid(t *testing.T) { //nolint:funlen // one commit, read 
 		says(path, "")
 	}
 	put(".github/workflows/ci.yml", "name: CI\non: pull_request\njobs: {build: {runs-on: {group: g}, steps: [{run: a}]}}\n")
-	missing := ".github/workflows/ci.yml for pull_request at " + sha + "; see GET /_twin/actions"
+	missing := ".github/workflows/ci.yml for pull_request at " + sha + "; see GET /__control/actions"
 	for _, path := range paths() {
 		says(path, missing)
 	}
 	says("/pulls", "")
 	for _, selection := range []string{rollup, state} {
 		if got := extensions(selection); !strings.Contains(got, `"twin":{"missing_runs":[{"repo":"acme/api","path":".github/workflows/ci.yml","event":"pull_request","sha":"`+sha+`","reasons":["jobs.build.runs-on.group: unplanned-group: `) ||
-			!strings.Contains(got, `"see":"GET /_twin/actions"`) {
+			!strings.Contains(got, `"see":"GET /__control/actions"`) {
 			t.Errorf("%s: %s", selection, got)
 		}
 	}
 	if got := extensions("title"); got != "" {
 		t.Errorf("a title: %s", got)
 	}
-	ask := alice.do(http.MethodPost, "/_twin/actions/dismiss", `{"repo":"acme/api"}`)
+	ask := alice.do(http.MethodPost, "/__control/actions/dismiss", `{"repo":"acme/api"}`)
 	if ask.status != http.StatusOK {
 		t.Fatal(ask.body)
 	}
@@ -355,7 +355,7 @@ func TestMissingRunsAreSaid(t *testing.T) { //nolint:funlen // one commit, read 
 
 	// A check that the missing run would have holds the merge state of both APIs, though a
 	// status of its name passed.
-	if r := alice.do(http.MethodPost, "/_twin/events", `{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"checks":{"required":[{"context":"build"}]}}}}`); r.status != http.StatusOK {
+	if r := alice.do(http.MethodPost, "/__control/events", `{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"checks":{"required":[{"context":"build"}]}}}}`); r.status != http.StatusOK {
 		t.Fatal(r.body)
 	}
 	put("last.txt", "x")
@@ -382,7 +382,7 @@ func TestMissingRunsAreSaid(t *testing.T) { //nolint:funlen // one commit, read 
 	if r := alice.do(http.MethodPut, repo+"/pulls/11/merge", ""); r.status != http.StatusMethodNotAllowed || !strings.Contains(r.body, `\"build\" is expected`) {
 		t.Errorf("%d %s", r.status, r.body)
 	}
-	alice.do(http.MethodPost, "/_twin/actions/dismiss", `{"repo":"acme/api"}`)
+	alice.do(http.MethodPost, "/__control/actions/dismiss", `{"repo":"acme/api"}`)
 	merge("clean", "CLEAN")
 }
 
@@ -429,7 +429,7 @@ func TestPushedPermissionsReachTheToken(t *testing.T) {
 	var is struct {
 		NotStarted []any `json:"not_started"`
 	}
-	readerDecode(t, j.f.do(http.MethodGet, "/_twin/actions", "", ""), http.StatusOK, &is)
+	readerDecode(t, j.f.do(http.MethodGet, "/__control/actions", "", ""), http.StatusOK, &is)
 	if now := len(runs()); now != before || len(is.NotStarted) != 0 {
 		t.Errorf("%d runs, and were %d; missing %v", now, before, is.NotStarted)
 	}

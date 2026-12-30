@@ -1,7 +1,7 @@
 // Package engine is what every twin stands on: its state (internal/projection), its clock,
 // and the lock that keeps the two consistent, with one writer at a time. It knows no
 // service. A twin gives it a state made of its modules, serves its API over that, and
-// serves /_twin with internal/engine/control.
+// serves /__control with internal/engine/control.
 //
 // The engine imports no twin, and no twin another: a lint rule
 // (.golangci.yml, "engine").
@@ -213,7 +213,7 @@ func (s *Shell) clockState() ClockState {
 	return ClockState{Now: s.clock.Now(), Runs: s.clock.Runs(), Step: s.clock.StepSize()}
 }
 
-// Status is a snapshot of the twin, for /_twin/status.
+// Status is a snapshot of the twin, for /__control/status.
 type Status struct {
 	// Seq is the number of the last write, 0 for none.
 	Seq   int64
@@ -276,7 +276,7 @@ func (s *Shell) moveClock(move func() error) (ClockState, error) {
 	return s.clockState(), err
 }
 
-// ReadClock reports the clock without moving it, for /_twin/clock.
+// ReadClock reports the clock without moving it, for /__control/clock.
 func (s *Shell) ReadClock() ClockState {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -33,7 +33,7 @@ func TestConsumerReadsLogsWithGh(t *testing.T) { //nolint:funlen // one story, s
 	g := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Alice})
 	var main struct{ Object struct{ SHA string } }
 	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
-	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":%q,"name":"CI","event":"push","sha":%q,"branch":"main","title":"Nightly","jobs":[`+
+	g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":%q,"name":"CI","event":"push","sha":%q,"branch":"main","title":"Nightly","jobs":[`+
 		`{"key":"test","name":"unit / linux (1)","labels":["x"]},{"key":"lint","name":"lint","labels":["x"]},{"key":"ship","name":"ship","labels":["x"],"needs":["test"]}]}}`, world.RepoAPI, world.CIWorkflow, main.Object.SHA))
 	var runs struct {
 		WorkflowRuns []struct{ ID int64 } `json:"workflow_runs"`
@@ -57,7 +57,7 @@ func TestConsumerReadsLogsWithGh(t *testing.T) { //nolint:funlen // one story, s
 	}
 	report := func(job, members string) {
 		t.Helper()
-		g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%s,"conclusion":"failure","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"},%s}}`, world.RepoAPI, job, members))
+		g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%s,"conclusion":"failure","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"},%s}}`, world.RepoAPI, job, members))
 	}
 	in := func(args ...string) []string {
 		return append(append([]string{"run", "view"}, args...), "-R", world.RepoAPI)
@@ -88,7 +88,7 @@ func TestConsumerReadsLogsWithGh(t *testing.T) { //nolint:funlen // one story, s
 	prints(strings.TrimPrefix(lint, "\n"), "--job", jobs["lint"], "--log")
 
 	// All of it is run again, later: gh keeps an archive by when its attempt started.
-	g.postFixture("/_twin/clock", http.StatusOK, `{"advance":"1m"}`)
+	g.postFixture("/__control/clock", http.StatusOK, `{"advance":"1m"}`)
 	ghCase{args: []string{"run", "rerun", id, "--debug", "-R", world.RepoAPI}}.verify(g)
 	prints(setUp+failed+lint, id, "--log", "--attempt", "1")
 	var again struct {
@@ -105,7 +105,7 @@ func TestConsumerReadsLogsWithGh(t *testing.T) { //nolint:funlen // one story, s
 	prints(debugged, id, "--log", "--attempt", "2")
 	prints(debugged, id, "--log")
 
-	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_logs_deleted","payload":{"repo":%q,"run":%s}}`, world.RepoAPI, id))
+	g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_logs_deleted","payload":{"repo":%q,"run":%s}}`, world.RepoAPI, id))
 	other := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Bob}) // whose gh has kept no archive
 	ghCase{args: in(id, "--log"), fails: "failed to get run log: log not found"}.verify(other)
 }

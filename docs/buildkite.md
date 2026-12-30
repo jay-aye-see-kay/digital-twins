@@ -31,7 +31,7 @@ Each was accepted as recommended on 2026-12-26.
 - _Cost_: calls owed to GitHub, beside the twin's own webhooks. Both are in the one [outbox](server.md#the-outbox) that the Buildkite twin needs anyway.
 - _To change later_: nothing to undo; a shortcut could be added, and shouldn't be.
 
-**4. The engine is opened by parameter, now, and GitHub's packages don't move.** Two cards before any Buildkite code: the twin's shell (the lock, the append function, the clock, `/_twin`) takes its domains and projections as arguments, and the webhook outbox and sender come apart from GitHub's payload rules. A lint rule: the engine imports no twin, and no twin the other.
+**4. The engine is opened by parameter, now, and GitHub's packages don't move.** Two cards before any Buildkite code: the twin's shell (the lock, the append function, the clock, `/__control`) takes its domains and projections as arguments, and the webhook outbox and sender come apart from GitHub's payload rules. A lint rule: the engine imports no twin, and no twin the other.
 
 - _Options_: move GitHub's domains under `internal/github` first; or copy the shell for Buildkite.
 - _Built_: both, as [the engine](server.md#the-engine) and [its outbox](server.md#the-outbox). `internal/webhook` is GitHub's rules for it, and still imports GitHub's domains.
@@ -42,8 +42,8 @@ Each was accepted as recommended on 2026-12-26.
 
 | Way | Who reports | Slice |
 | --- | --- | --- |
-| The story | Events with the agent as actor, from the seed or `/_twin/events` | 1 |
-| A runner rule | [`/_twin/runners`](#rules-that-run-jobs): "jobs matching this start after 5 s and exit 0 after 30 s". The twin makes the same events on the clock | 1 |
+| The story | Events with the agent as actor, from the seed or `/__control/events` | 1 |
+| A runner rule | [`/__control/runners`](#rules-that-run-jobs): "jobs matching this start after 5 s and exit 0 after 30 s". The twin makes the same events on the clock | 1 |
 | A real `buildkite-agent` | The agent itself, over the Agent API | [later](#later), a milestone of its own |
 
 - _Why_: as [Actions' first decision](actions.md#decisions-to-make). A rule is asked for, like a fault, so it is no default; without one a job nobody reports on stays scheduled, as on Buildkite with no agent.
@@ -88,7 +88,7 @@ Each was accepted as recommended on 2026-12-26.
 
     go run ./cmd/buildkite-twin --seed-file internal/buildkite/world/base.jsonl
 
-That is [the example world](#the-example-world). [Binaries and images](releasing.md) are released beside the GitHub twin's, and the [README](../README.md#running-the-buildkite-twin) has commands to try. A seed of your own is a line for each event, and `POST /_twin/events` takes the same lines, with `at` left out for now, and in order of time:
+That is [the example world](#the-example-world). [Binaries and images](releasing.md) are released beside the GitHub twin's, and the [README](../README.md#running-the-buildkite-twin) has commands to try. A seed of your own is a line for each event, and `POST /__control/events` takes the same lines, with `at` left out for now, and in order of time:
 
 ```jsonl
 {"at":"2026-01-01T00:00:00Z","actor":"alice@acme.test","type":"user_created","payload":{"email":"alice@acme.test","name":"Alice"}}
@@ -100,17 +100,17 @@ That is [the example world](#the-example-world). [Binaries and images](releasing
 
 A build's jobs are run by [a rule](#rules-that-run-jobs), here all of them, each for 30 seconds:
 
-    curl -X POST http://127.0.0.1:8081/_twin/runners -d '{"run_for":30,"outcome":{"exit_status":0,"log":"--- Tests\nok\n"}}'
+    curl -X POST http://127.0.0.1:8081/__control/runners -d '{"run_for":30,"outcome":{"exit_status":0,"log":"--- Tests\nok\n"}}'
 
 Or they are played by posting what an agent would report ([the events](#builds-and-jobs)), here of the first job of a pipeline's first build:
 
-    curl -X POST http://127.0.0.1:8081/_twin/events -d '{"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"api","build":1,"job":0}}'
+    curl -X POST http://127.0.0.1:8081/__control/events -d '{"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"api","build":1,"job":0}}'
 
 [Its log](#a-jobs-log) can come with its end:
 
-    curl -X POST http://127.0.0.1:8081/_twin/events -d '{"actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"api","build":1,"job":0,"exit_status":0,"log":"--- Tests\nok\n"}}'
+    curl -X POST http://127.0.0.1:8081/__control/events -d '{"actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"api","build":1,"job":0,"exit_status":0,"log":"--- Tests\nok\n"}}'
 
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `--addr` (default `127.0.0.1:8081`, so that both can run), `--seed-file`, `--clock-start`, `--clock-step`, `--clock-run` (here `true` by default: [the real time](#rate-limits)), `--api-url`, `--webhook-allow` and `--version`. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock and [the switch of the rate limits](#rate-limits). The bytes of logs and artifacts are in the engine's [blob store](packages.md#the-blob-store). [Webhooks](#webhooks) are sent, listed and waited for at `/_twin/webhooks`. There are no fault rules or consistency settings yet, and their endpoints are a 404.
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `--addr` (default `127.0.0.1:8081`, so that both can run), `--seed-file`, `--clock-start`, `--clock-step`, `--clock-run` (here `true` by default: [the real time](#rate-limits)), `--api-url`, `--webhook-allow` and `--version`. `/__control` is [the engine's](server.md#the-engine): status, events, the clock and [the switch of the rate limits](#rate-limits). The bytes of logs and artifacts are in the engine's [blob store](packages.md#the-blob-store). [Webhooks](#webhooks) are sent, listed and waited for at `/__control/webhooks`. There are no fault rules or consistency settings yet, and their endpoints are a 404.
 
 | Package | Has |
 | --- | --- |
@@ -370,7 +370,7 @@ It copies the commit, branch, message, `env` and the meta-data the build was mad
 
 ### Agents, logs and artifacts
 
-An agent is told, never run: the story, or `/_twin/events`, says what it did, with the agent or the harness as the actor.
+An agent is told, never run: the story, or `/__control/events`, says what it did, with the agent or the harness as the actor.
 
 ```mermaid
 flowchart LR
@@ -452,15 +452,15 @@ Kept as the bytes it was told, in the pieces it was told in, and nothing is adde
 
 ### Rules that run jobs
 
-A harness says at [`/_twin/runners`](runners.md) how jobs go, and the twin tells of them as an agent would, on the clock: `job_accepted` and `job_started` in one second, then what the job leaves and `job_finished` in another. Without a rule a job stays `scheduled`, as on Buildkite with no agent. The rules are the twin's own; what of Buildkite's they meet is marked below.
+A harness says at [`/__control/runners`](runners.md) how jobs go, and the twin tells of them as an agent would, on the clock: `job_accepted` and `job_started` in one second, then what the job leaves and `job_finished` in another. Without a rule a job stays `scheduled`, as on Buildkite with no agent. The rules are the twin's own; what of Buildkite's they meet is marked below.
 
 A pipeline whose first job uploads the rest, with tests that fail once and pass when their step retries them:
 
 ```sh
-curl localhost:8081/_twin/runners -d '{"name": ":pipeline:", "run_for": 5, "outcome": {"exit_status": 0,
+curl localhost:8081/__control/runners -d '{"name": ":pipeline:", "run_for": 5, "outcome": {"exit_status": 0,
   "uploads": [{"definition": "steps: [{command: make test, key: test, retry: {automatic: true}}]"}]}}'
-curl localhost:8081/_twin/runners -d '{"name": "test", "labels": ["retry=0"], "run_for": 60, "outcome": {"exit_status": 1, "log": "FAIL\n"}}'
-curl localhost:8081/_twin/runners -d '{"run_for": 60, "outcome": {"exit_status": 0, "log": "ok\n"}}'
+curl localhost:8081/__control/runners -d '{"name": "test", "labels": ["retry=0"], "run_for": 60, "outcome": {"exit_status": 1, "log": "FAIL\n"}}'
+curl localhost:8081/__control/runners -d '{"run_for": 60, "outcome": {"exit_status": 0, "log": "ok\n"}}'
 ```
 
 **A rule matches a job by**
@@ -536,7 +536,7 @@ Each has the `organization` too. **A `service` is its number**: how many the org
 
 - **They come from what an event changed**, which is noted as a build is derived (`state_changes`, `buildproj.Changes`), and not from its type or from the build's state alone: whatever changes a job tells of it, and two blocks in a row are two events though the build is `blocked` before and after.
 - **Several of one event**: an agent's; then that a new build is scheduled; the jobs that were opened, began or ended, in the build's order; what the build has come to; and the jobs that can now run (twin). In the page's words a webhook "may represent a later version of the object than the one that triggered the event" [B18], and here every body is as the event left things.
-- **Withheld**, which [`/_twin/webhooks`](webhooks.md#driving-it) lists with the question: a wait that is over (K62), a build that goes on without having ended (K61), enabling (K65), agents for a webhook of some pipelines (K66), and a job that can be run once more (K68).
+- **Withheld**, which [`/__control/webhooks`](webhooks.md#driving-it) lists with the question: a wait that is over (K62), a build that goes on without having ended (K61), enabling (K65), agents for a webhook of some pipelines (K66), and a job that can be run once more (K68).
 - **At most 999 of one event are sent (twin)**, such as `job.scheduled` of a build's 100 jobs to 10 services. The last then stands for the rest, `withheld`, and says how many.
 - **A blocked build that its lifetime ends** sends nothing [B19] [B37], and one that it cancels what any cancelled one does.
 
@@ -582,12 +582,12 @@ A POST of JSON, with `X-Buildkite-Event`, and one of:
 - **A service is never turned off by failures**, though the page has "any previous disabled or broken state" to clear [B80], and no word of how one breaks (K7).
 - **Redirects aren't followed**, and a target that isn't loopback has to be [allowed](webhooks.md#outbound-access) with `--webhook-allow` (twin).
 
-**Driving it** is as [on GitHub's twin](webhooks.md#driving-it): while the clock runs the twin sends what is due by itself, and else `POST /_twin/webhooks/deliver` does, `POST /_twin/webhooks/wait` waits for quiet, and `GET /_twin/webhooks` lists each webhook with its request and what came of it. A token is shown as `********` there. What a seed tells of is `past`, and announced to nobody unless [asked for](webhooks.md#replay). There are no fault rules for them yet.
+**Driving it** is as [on GitHub's twin](webhooks.md#driving-it): while the clock runs the twin sends what is due by itself, and else `POST /__control/webhooks/deliver` does, `POST /__control/webhooks/wait` waits for quiet, and `GET /__control/webhooks` lists each webhook with its request and what came of it. A token is shown as `********` there. What a seed tells of is `past`, and announced to nobody unless [asked for](webhooks.md#replay). There are no fault rules for them yet.
 
 ```sh
 curl -H 'Authorization: Bearer fake-token-owen' http://127.0.0.1:8081/v2/organizations/acme/services \
   -d '{"provider":"webhook","settings":{"url":"http://127.0.0.1:9000/","token":"a-secret","events":["ping","build.finished","job.finished"]}}'
-curl -X POST http://127.0.0.1:8081/_twin/webhooks/deliver
+curl -X POST http://127.0.0.1:8081/__control/webhooks/deliver
 ```
 
 ### Buildkite's own clients
@@ -682,7 +682,7 @@ Two counts a minute: 200 requests for an organisation, and 50 for each of its us
 
 **So the command's clock runs, at the machine's time, unless it is told otherwise** (twin), where the other twins' doesn't. A read doesn't move a simulated clock: a consumer that polls uses up its 50, is told to wait for the rest of a minute, and would wait for ever. On the real time it waits as it would for Buildkite, webhooks and rules go by themselves, and what a consumer dates by its own clock (a report of the last week, the age of a webhook's signature) comes out right. A test that has to replay says `--clock-run=false`, moves the clock itself, and turns the limits off if it asks for more:
 
-    curl -X PUT http://127.0.0.1:8081/_twin/rate-limits -d '{"enabled":false}'
+    curl -X PUT http://127.0.0.1:8081/__control/rate-limits -d '{"enabled":false}'
 
 An organisation can have limits of its own, as Buildkite gives on request [B6]: by an event, `rate_limits_set`.
 

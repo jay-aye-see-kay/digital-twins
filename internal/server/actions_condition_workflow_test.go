@@ -56,7 +56,7 @@ func TestChangedPathsGateAMerge(t *testing.T) { //nolint:funlen // one pull requ
 		if err != nil {
 			t.Fatal(err)
 		}
-		return alice.do(http.MethodPost, "/_twin/events", string(line))
+		return alice.do(http.MethodPost, "/__control/events", string(line))
 	}
 	run := fmt.Sprintf("/repos/%s/actions/runs/%d", world.RepoAPI, actionsWorkflowRunID(alice, head))
 	jobs := func(when string, want ...string) {

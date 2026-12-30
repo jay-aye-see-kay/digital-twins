@@ -1,5 +1,5 @@
 // Package server is the HTTP surface of Buildkite's twin: its REST API, at the paths
-// api.buildkite.com has, and the /_twin control plane.
+// api.buildkite.com has, and the /__control control plane.
 //
 // Every API request runs holding the twin, one at a time (origin.Origin.Holding). Its
 // body is read before, and its answer sent after, so a slow client holds nothing.

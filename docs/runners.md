@@ -1,6 +1,6 @@
 # Runner rules
 
-> How a harness has a twin's jobs run through `/_twin/runners`: rules that are writes and rows, how jobs are matched and taken, what happens when a rule or a job goes away, and what a twin supplies.
+> How a harness has a twin's jobs run through `/__control/runners`: rules that are writes and rows, how jobs are matched and taken, what happens when a rule or a job goes away, and what a twin supplies.
 
 A twin plays the service, which makes jobs and never runs one. So a job waits until somebody outside reports on it, as on the service with no runner. A **runner rule** is that somebody: "jobs matching this start after 5 seconds and end like so after 30". A backend that starts a build and waits for it then just works.
 
@@ -8,7 +8,7 @@ The engine has what is the same for every service (`internal/engine/runners`). [
 
 ```mermaid
 flowchart LR
-    h[harness] -->|"POST /_twin/runners"| ev["runner_scripted"]
+    h[harness] -->|"POST /__control/runners"| ev["runner_scripted"]
     ev --> r[("runner_rules, runner_jobs:<br/>rules, and the jobs they have")]
     j["the twin's own module"] -->|"Wait, Start, Stop, Over,<br/>as it changes its rows"| r
     r -->|"Next: what, when"| w["a deadline of the twin's"]
@@ -18,8 +18,8 @@ flowchart LR
 ## Scripting a rule
 
 ```sh
-curl localhost:8080/_twin/runners -d '{"name": "test", "share": 0.1, "run_for": 60, "outcome": {"conclusion": "failure", "log": "FAIL\n"}}'
-curl localhost:8080/_twin/runners -d '{"start_after": 5, "run_for": 90, "outcome": {"conclusion": "success", "log": "ok\n"}}'
+curl localhost:8080/__control/runners -d '{"name": "test", "share": 0.1, "run_for": 60, "outcome": {"conclusion": "failure", "log": "FAIL\n"}}'
+curl localhost:8080/__control/runners -d '{"start_after": 5, "run_for": 90, "outcome": {"conclusion": "success", "log": "ok\n"}}'
 ```
 
 One job in ten that is called `test` fails after a minute, and every other job, of any name, starts after 5 seconds and passes 90 seconds later. This is GitHub's twin. For Buildkite's the outcomes are `{"exit_status": 1, …}` and `{"exit_status": 0, …}`.
@@ -38,11 +38,11 @@ A seed has the same as an event a rule, `{"at": "…", "actor": "twin", "type": 
 
 | Endpoint |  |
 | --- | --- |
-| `POST /_twin/runners` | Script a rule. It is the last of those in the answer, which is `GET`'s. 400 for an unknown field, in the outcome too, 422 for a rule the twin refuses |
-| `GET /_twin/runners` | `{"rules": [...], "jobs": [...]}`. The rules in force, oldest first, each with `id`, `at`, its fields, `matched` (the jobs it matched) and `fired` (those it took). One with `matched` 0 is probably misspelt. And the jobs that wait or that a rule runs, each with the `names` and `labels` a rule can call it by, its `state` (`waiting` for any rule, `taken`, `running`), the `rule` that has it, when its `next` is due, and as `held` why the service won't have that |
-| `DELETE /_twin/runners` | Clear them all |
+| `POST /__control/runners` | Script a rule. It is the last of those in the answer, which is `GET`'s. 400 for an unknown field, in the outcome too, 422 for a rule the twin refuses |
+| `GET /__control/runners` | `{"rules": [...], "jobs": [...]}`. The rules in force, oldest first, each with `id`, `at`, its fields, `matched` (the jobs it matched) and `fired` (those it took). One with `matched` 0 is probably misspelt. And the jobs that wait or that a rule runs, each with the `names` and `labels` a rule can call it by, its `state` (`waiting` for any rule, `taken`, `running`), the `rule` that has it, when its `next` is due, and as `held` why the service won't have that |
+| `DELETE /__control/runners` | Clear them all |
 
-**Unless the clock runs, time is the harness's to move**, here too: a job is due to start or end at `next_due` in `GET /_twin/status`. A consumer that only polls waits for ever until something moves the clock. While the clock runs it needs nothing, and with an [outbox](server.md#the-outbox) not even a poll.
+**Unless the clock runs, time is the harness's to move**, here too: a job is due to start or end at `next_due` in `GET /__control/status`. A consumer that only polls waits for ever until something moves the clock. While the clock runs it needs nothing, and with an [outbox](server.md#the-outbox) not even a poll.
 
 ## What happens when
 
@@ -51,7 +51,7 @@ A seed has the same as an event a rule, `{"at": "…", "actor": "twin", "type": 
 - **A rule cleared while its job runs** still ends it: that runner has the job. A job the rule had taken and not started waits again, for a rule set later.
 - **A job cancelled before its start** never starts. It was one of those the rule took, and its place isn't given to another.
 - **A job cancelled as it runs** is over at once where the service ends it itself. Where it asks the runner to stop and waits, the rule's runner stops that second, or once it has done what it does even so, and the twin says so in its own words. One that a rule without an `outcome` started never answers, so the service's own limit ends it.
-- **Somebody else starts a job a rule has taken**, or ends one it runs, by `POST /_twin/events`: from then on it is theirs. A start reported at the very second the rule's is due can't be told from it, and is the rule's.
+- **Somebody else starts a job a rule has taken**, or ends one it runs, by `POST /__control/events`: from then on it is theirs. A start reported at the very second the rule's is due can't be told from it, and is the rule's.
 - **The clock jumps past a start and an end.** Each happens at its own second, and so does what it brings on: the job that needed it is queued, met, started and ended in the same move. They are [deadlines](one-state.md#the-engine).
 - **What the service wouldn't do now** (start a job on a paused queue, report in an archived repository) isn't due until it would. It then happens at once, and `run_for` counts from the real start. Of several held up so, the order is [the runner's](#which-job-first), not that of their seconds.
 - **What an outcome names by digest** has to be [in the blob store](packages.md#the-blob-store) as the rule is scripted. What it brings, the job's own report brings.

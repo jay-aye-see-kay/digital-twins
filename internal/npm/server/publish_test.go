@@ -450,7 +450,7 @@ func TestAPublishIsJudgedAtItsEnd(t *testing.T) {
 	done := make(chan answer)
 	go func() { done <- f.do(req) }()
 	<-slow.at
-	if got := f.send(http.MethodPost, "/_twin/events", "", `{"actor":"bob","type":"token_revoked","payload":{"token":"bob-ci"}}`); got.status != http.StatusOK {
+	if got := f.send(http.MethodPost, "/__control/events", "", `{"actor":"bob","type":"token_revoked","payload":{"token":"bob-ci"}}`); got.status != http.StatusOK {
 		t.Fatal(got)
 	}
 	close(slow.rested)

@@ -59,7 +59,7 @@ func TestConsumerMeasuresARun(t *testing.T) { //nolint:funlen // one run, step b
 	}
 	wait := func(d string) {
 		t.Helper()
-		c.object(c.do(http.MethodPost, "/_twin/clock", fmt.Sprintf(`{"advance":%q}`, d)), http.StatusOK)
+		c.object(c.do(http.MethodPost, "/__control/clock", fmt.Sprintf(`{"advance":%q}`, d)), http.StatusOK)
 	}
 	var pr struct{ Head struct{ SHA string } }
 	get("/repos/"+world.RepoAPI+"/pulls/11", &pr)

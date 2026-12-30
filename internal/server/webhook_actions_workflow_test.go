@@ -328,7 +328,7 @@ func TestActionsWebhooksOfOtherChecks(t *testing.T) {
 	}
 
 	f, _ := newAppReviewer(t, "http://127.0.0.1:1/hook")
-	r := f.do(http.MethodPost, "/_twin/events", "", ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["workflow_job"]}`))
+	r := f.do(http.MethodPost, "/__control/events", "", ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["workflow_job"]}`))
 	if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, `needs actions: read`) {
 		t.Errorf("subscribing without actions: %d %s", r.status, r.body)
 	}

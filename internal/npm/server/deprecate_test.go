@@ -136,7 +136,7 @@ func TestAReleaseWhileDeprecating(t *testing.T) {
 	if got := f.send(http.MethodPut, tagsOf("@acme/web")+"/lts", "Bearer bob-ci", `"1.1.0"`); got.raw != tagged {
 		t.Fatal(got)
 	}
-	if got := f.send(http.MethodPost, "/_twin/events", "", `{"actor":"zed","type":"user_created","payload":{"name":"zed","email":"z@acme.test"}}`+"\n"+
+	if got := f.send(http.MethodPost, "/__control/events", "", `{"actor":"zed","type":"user_created","payload":{"name":"zed","email":"z@acme.test"}}`+"\n"+
 		`{"actor":"alice","type":"org_member_set","payload":{"org":"acme","user":"zed","role":"developer"}}`); got.status != 200 {
 		t.Fatal(got)
 	}
@@ -360,7 +360,7 @@ func randomChanges(t *testing.T, r *rng.Source) { //nolint:funlen // one loop
 			what, want = "told", 200
 			now, days := f.twin.ReadClock().Now, []int64{int64(r.IntN(50)), int64(r.IntN(50))}
 			got = f.untouched(what, func() answer {
-				return f.send(http.MethodPost, "/_twin/events", "", fmt.Sprintf(
+				return f.send(http.MethodPost, "/__control/events", "", fmt.Sprintf(
 					`{"actor":"twin","type":"downloads_counted","payload":{"package":"@acme/web","from":"%s","days":[%d,%d],"versions":"%s"}}`,
 					now.Format(time.DateOnly), days[0], days[1], tags["latest"]))
 			})
@@ -487,7 +487,7 @@ func (f *fixture) domainHas(what string, versions []string, tags, said map[strin
 			f.t.Fatal(err)
 		}
 		f.none(what, func() {
-			if got := f.send(http.MethodPost, "/_twin/events", "", strings.Replace(string(raw), "{", `{"actor":"bob",`, 1)); got.status < 400 || !strings.Contains(got.raw, pkgdomain.ErrUnchanged.Error()) {
+			if got := f.send(http.MethodPost, "/__control/events", "", strings.Replace(string(raw), "{", `{"actor":"bob",`, 1)); got.status < 400 || !strings.Contains(got.raw, pkgdomain.ErrUnchanged.Error()) {
 				f.t.Errorf("%s: %s is %d %s", what, raw, got.status, got.raw)
 			}
 		})

@@ -31,7 +31,7 @@ func TestConsumerGatesMergeOnChecks(t *testing.T) {
 
 	g.poll("before the rule", checkGateView{"CLEAN", "pending", "", ""})
 	rule := fmt.Sprintf(`{"actor":%q,"type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"strict":true,"required":[{"context":"ci/build"},{"context":"integration"}]}}}}`, world.Owner)
-	admin.object(admin.do(http.MethodPost, "/_twin/events", rule), http.StatusOK)
+	admin.object(admin.do(http.MethodPost, "/__control/events", rule), http.StatusOK)
 	g.poll("nothing reported", checkGateView{"BLOCKED", "pending", "", ""})
 
 	g.postStatus("ci/build", "success")
@@ -77,12 +77,12 @@ func TestStaleRequiredRunRefusesMerge(t *testing.T) {
 	id, number, head := openApproved(alice, bob, "stale-required-run")
 	g := checksMergeGate{client: alice, ci: checkRunWriter(alice), id: id, number: number, head: head}
 	rule := fmt.Sprintf(`{"actor":%q,"type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"integration"}]}}}}`, world.Owner)
-	admin.object(admin.do(http.MethodPost, "/_twin/events", rule), http.StatusOK)
+	admin.object(admin.do(http.MethodPost, "/__control/events", rule), http.StatusOK)
 	g.createRun(`"status":"queued"`)
 	g.refusesMerge(`Required status check "integration" is in progress.`)
 
 	advance := fmt.Sprintf(`{"advance":%q}`, prdomain.CheckRunStaleAfter.String())
-	admin.object(admin.do(http.MethodPost, "/_twin/clock", advance), http.StatusOK)
+	admin.object(admin.do(http.MethodPost, "/__control/clock", advance), http.StatusOK)
 	g.poll("required run stale", checkGateView{"BLOCKED", "pending", "completed", "stale"})
 	g.refusesMerge(`Required status check "integration" has failed.`)
 }

@@ -196,7 +196,7 @@ func TestEndToEnd(t *testing.T) {
 	if r := f.do(http.MethodGet, unbuiltPath, "carol-token", ""); r.status != http.StatusUnauthorized {
 		t.Errorf("carol before her time: %d %s, want 401", r.status, r.body)
 	}
-	if r := f.do(http.MethodPost, "/_twin/events", "", `{"actor":"carol","type":"user_created","payload":{"login":"carol"}}
+	if r := f.do(http.MethodPost, "/__control/events", "", `{"actor":"carol","type":"user_created","payload":{"login":"carol"}}
 {"actor":"carol","type":"token_issued","payload":{"token":"carol-token","login":"carol","scopes":["repo"]}}`); r.status != http.StatusOK {
 		t.Fatalf("make carol: %d %s", r.status, r.body)
 	}
@@ -208,7 +208,7 @@ func TestEndToEnd(t *testing.T) {
 	}
 
 	// A token issued through the control plane works at once.
-	r := f.do(http.MethodPost, "/_twin/events", "", `{"actor":"bob","type":"token_issued","payload":{"token":"bob-new","login":"bob","scopes":["repo"]}}`)
+	r := f.do(http.MethodPost, "/__control/events", "", `{"actor":"bob","type":"token_issued","payload":{"token":"bob-new","login":"bob","scopes":["repo"]}}`)
 	if r.status != http.StatusOK {
 		t.Fatalf("issue a token: %d %s", r.status, r.body)
 	}
@@ -332,7 +332,7 @@ func TestConcurrentRequests(t *testing.T) {
 		wg.Go(func() {
 			for i := range rounds {
 				line := fmt.Sprintf(`{"actor":"bob","type":"token_issued","payload":{"token":"bob-%d-%d","login":"bob","scopes":["repo"]}}`, c, i)
-				if r := f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusOK {
+				if r := f.do(http.MethodPost, "/__control/events", "", line); r.status != http.StatusOK {
 					t.Errorf("append: %d %s", r.status, r.body)
 				}
 				if r := f.do(http.MethodGet, unbuiltPath, "alice-token", ""); r.status != http.StatusNotImplemented {
@@ -345,7 +345,7 @@ func TestConcurrentRequests(t *testing.T) {
 				if r := f.query("bob-token", q); r.status != http.StatusOK || !strings.Contains(r.body, `"login":"bob"`) {
 					t.Errorf("GraphQL reads: %d %s", r.status, r.body)
 				}
-				if r := f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"1s"}`); r.status != http.StatusOK {
+				if r := f.do(http.MethodPost, "/__control/clock", "", `{"advance":"1s"}`); r.status != http.StatusOK {
 					t.Errorf("clock: %d %s", r.status, r.body)
 				}
 			}

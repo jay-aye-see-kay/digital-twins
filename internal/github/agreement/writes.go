@@ -25,7 +25,7 @@ var sentWrites = struct {
 
 // noteWrite records the write operation a request is, if it is one.
 func noteWrite(method, path, body string) {
-	if method == http.MethodGet || method == http.MethodHead || strings.HasPrefix(path, "/_twin") {
+	if method == http.MethodGet || method == http.MethodHead || strings.HasPrefix(path, "/__control") {
 		return
 	}
 	path, _, _ = strings.Cut(path, "?")

@@ -774,7 +774,7 @@ func TestCloneFollowsTheClock(t *testing.T) {
 	// tell does the event of an hour, which moves the clock there.
 	tell := func(h int) map[string]string {
 		t.Helper()
-		if status, v := g.do(http.MethodPost, "/_twin/events", "", []byte(events[h-1])); status != http.StatusOK {
+		if status, v := g.do(http.MethodPost, "/__control/events", "", []byte(events[h-1])); status != http.StatusOK {
 			t.Fatalf("tell the event of hour %d: %d %v", h, status, v)
 		}
 		mustGit(t, dir, "fetch", "--quiet", "--prune", "origin")
@@ -970,7 +970,7 @@ func TestInstallationTokensClone(t *testing.T) {
 	events := fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"narrow","login":%q,"installation":%d,"repositories":["api"]}}
 {"actor":"twin","type":"token_issued","payload":{"token":"no-contents","login":%q,"installation":%d,"permissions":{"metadata":"read"}}}`,
 		world.AppBot, inst, world.AppBot, inst)
-	if status, body := g.do(http.MethodPost, "/_twin/events", "", []byte(events)); status != http.StatusOK {
+	if status, body := g.do(http.MethodPost, "/__control/events", "", []byte(events)); status != http.StatusOK {
 		t.Fatalf("append: %d %v", status, body)
 	}
 	for _, c := range []struct {

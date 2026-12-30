@@ -175,7 +175,7 @@ func TestRateLimitsOff(t *testing.T) {
 		}
 	}
 	ask(51, "429 0 149")
-	const path, off, on = "/_twin/rate-limits", `{"enabled":false}`, `{"enabled":true}`
+	const path, off, on = "/__control/rate-limits", `{"enabled":false}`, `{"enabled":true}`
 	f.want(f.send(http.MethodGet, path, "", ""), on)
 	f.want(f.send(http.MethodPut, path, "", off), off)
 	ask(300, "200 50 200")

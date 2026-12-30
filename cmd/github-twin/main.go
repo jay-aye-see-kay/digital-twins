@@ -1,5 +1,5 @@
 // Command github-twin serves the GitHub digital twin: GraphQL and REST on one
-// host, like api.github.com, plus the /_twin control plane, and the package
+// host, like api.github.com, plus the /__control control plane, and the package
 // registries on origins of their own (serve.go). See README.md for how to run it
 // and docs/server.md for how it works.
 package main

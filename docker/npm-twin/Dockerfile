@@ -7,5 +7,5 @@ USER twin
 # "The example world"): at the machine's time its year of downloads is over and its CI's token has ended.
 ENV NPM_TWIN_ADDR=0.0.0.0:8084 NPM_TWIN_DOWNLOADS_ADDR=0.0.0.0:8085 NPM_TWIN_SEED_FILE=/opt/npm-twin/base.jsonl
 EXPOSE 8084 8085
-HEALTHCHECK --interval=10s --timeout=3s --start-period=5s CMD wget -q -O /dev/null http://127.0.0.1:8084/_twin/status || exit 1
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s CMD wget -q -O /dev/null http://127.0.0.1:8084/__control/status || exit 1
 ENTRYPOINT ["/usr/local/bin/npm-twin"]

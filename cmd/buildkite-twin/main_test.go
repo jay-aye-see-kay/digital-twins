@@ -68,7 +68,7 @@ func TestRun(t *testing.T) {
 	if got := get("/v2/organizations/x"); !strings.Contains(got, `"url":"http://bk:80/v2/organizations/x"`) {
 		t.Error(got)
 	}
-	if got := get("/_twin/status"); !strings.Contains(got, `"seq":3,"clock":{"now":"2026-03-01T00:00:02Z"`) {
+	if got := get("/__control/status"); !strings.Contains(got, `"seq":3,"clock":{"now":"2026-03-01T00:00:02Z"`) {
 		t.Error(got)
 	}
 	stop()
@@ -153,7 +153,7 @@ func TestAWaitEndsAsTheTwinStops(t *testing.T) { //nolint:funlen // one story
 	}
 	_ = resp.Body.Close()
 	go func() {
-		resp, err := post("/_twin/webhooks/wait", `{"timeout":60}`)
+		resp, err := post("/__control/webhooks/wait", `{"timeout":60}`)
 		if err != nil {
 			answered <- 0 // cut off before it waited
 			return

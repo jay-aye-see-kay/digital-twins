@@ -101,7 +101,7 @@ func TestReviewerAppOnAWallClock(t *testing.T) { //nolint:funlen // one pull req
 		t.Helper()
 		do()
 		awaited(t, done)
-		request(t, http.MethodPost, api+"/_twin/webhooks/wait", "", `{"timeout":60}`, http.StatusOK, nil)
+		request(t, http.MethodPost, api+"/__control/webhooks/wait", "", `{"timeout":60}`, http.StatusOK, nil)
 	}
 	feesChecked := func() bool { return checked(t, ledger, "fees") }
 	// said is what the App says in the conversation, which it edits.
@@ -192,7 +192,7 @@ func checkReviewerHeard(t *testing.T, api string) {
 			}
 		}
 	}
-	request(t, http.MethodGet, api+"/_twin/webhooks", "", "", http.StatusOK, &all)
+	request(t, http.MethodGet, api+"/__control/webhooks", "", "", http.StatusOK, &all)
 	var own []string
 	for _, d := range all.Deliveries {
 		switch {

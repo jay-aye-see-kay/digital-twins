@@ -15,7 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-const waitPath = "/_twin/webhooks/wait"
+const waitPath = "/__control/webhooks/wait"
 
 // timer is a wait on real time that the twin asked for, which ends when the
 // test says so.

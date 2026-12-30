@@ -38,7 +38,7 @@ To start an App of your own, copy [`examples/reviewer`](webhooks.md#a-worked-exa
 - **Every open thread blocks**, whoever started it. An App can resolve only its own, and only with `contents:write`, so a person has to resolve dana's and the one `gate`'s comment on the diff starts.
 - **The merge is the App's**, `mender`'s. Until everything the rule asks for is there, it is refused in the same words as bob's, a person with write. The refusal names one thing at a time: the approval, then the threads, then the check (the order and the threads' words are guesses).
 - **`mender`'s approval is dismissed** in step 7, by a person here; an App with `contents:write` [could too](#who-a-verdict-counts-for). It has to go before step 8: a change of base under an approval that might be dismissed is refused.
-- **`/_twin` is used once**, to let two hours pass.
+- **`/__control` is used once**, to let two hours pass.
 - **Check runs are read by commit**, not from `statusCheckRollup`, which takes `statuses:read` as well ([checks](checks.md)).
 
 `TestAppReviewGateRefusals`, beside it, asks for what the gate can't do and checks that nothing is appended: a new base while an approval stands under a rule that dismisses stale ones (refused to people too), a new base or auto-merge by an App, a merge or an update of the branch without `contents:write`, a request for changes or a dismissal without `contents:write`, a dismissal under a rule that names who may and not the App, resolving without `contents:write` or in another's thread, another App's check run, and reading or changing the branch's rule without `administration`.
@@ -50,7 +50,7 @@ API=localhost:8080
 BIN=$(mktemp -d) && go build -o "$BIN/" ./cmd/github-twin ./cmd/app-key
 "$BIN/github-twin" --addr "$API" --clock-run --seed-file internal/world/stories/app-writers.jsonl &
 TWIN=$!
-curl -s --retry 60 --retry-connrefused --retry-delay 1 -o /dev/null $API/_twin/status
+curl -s --retry 60 --retry-connrefused --retry-delay 1 -o /dev/null $API/__control/status
 KEY=$BIN/gate.pem && "$BIN/app-key" gate > "$KEY"
 b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 now=$(date +%s)

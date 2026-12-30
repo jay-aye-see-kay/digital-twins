@@ -421,7 +421,7 @@ func TestThreeDaysOfDeliveries(t *testing.T) {
 	}
 	move := func(to time.Time) string {
 		t.Helper()
-		readerDecode(t, f.do(http.MethodPost, "/_twin/clock", "", fmt.Sprintf(`{"set":%q}`, to.Format(time.RFC3339))), http.StatusOK, &struct{}{})
+		readerDecode(t, f.do(http.MethodPost, "/__control/clock", "", fmt.Sprintf(`{"set":%q}`, to.Format(time.RFC3339))), http.StatusOK, &struct{}{})
 		jwt = apps.JWT(world.Reviewer)
 		return f.do(http.MethodGet, fmt.Sprintf("%s?cursor=%d", deliveriesAPI, first), jwt, "").body
 	}
@@ -444,7 +444,7 @@ const redeliveryLine = `{"actor":%q,"type":"webhook_redelivery_requested","paylo
 func refusedLines(t *testing.T, f *fixture, when, lines, words string) {
 	t.Helper()
 	log := f.written()
-	if r := f.do(http.MethodPost, "/_twin/events", "", lines); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, words) || strings.Contains(r.body, "%!") {
+	if r := f.do(http.MethodPost, "/__control/events", "", lines); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, words) || strings.Contains(r.body, "%!") {
 		t.Errorf("told %s: %d %s, want a 422 with %q", when, r.status, r.body, words)
 	}
 	if now := f.written(); now != log {

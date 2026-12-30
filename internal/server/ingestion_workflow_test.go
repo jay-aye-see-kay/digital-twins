@@ -338,7 +338,7 @@ func (c ingestClient) checkReviewRefresh(repoID string) {
 	// docs/raw-captures.md). A checkpoint on PRs alone cannot detect
 	// them; refresh children independently.
 	editComment := `{"actor":"bob","type":"review_comment_edited","payload":{"repo":"acme/api","number":3,"comment":85001,"body":"Refreshed child"}}`
-	if r := f.do(http.MethodPost, "/_twin/events", "", editComment); r.status != http.StatusOK {
+	if r := f.do(http.MethodPost, "/__control/events", "", editComment); r.status != http.StatusOK {
 		t.Fatalf("edit comment: %d %s", r.status, r.body)
 	}
 	if p := c.thirdPull(repoID); p.ID != api3.ID || p.UpdatedAt != api3.UpdatedAt {
@@ -368,7 +368,7 @@ func (c ingestClient) checkIncremental(repoID, watermark string, cache map[int]i
 	appendEdit := func(number int, body string) {
 		t.Helper()
 		event := fmt.Sprintf(`{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/sync","number":%d,"body":%q}}`, number, body)
-		if r := f.do(http.MethodPost, "/_twin/events", "", event); r.status != http.StatusOK {
+		if r := f.do(http.MethodPost, "/__control/events", "", event); r.status != http.StatusOK {
 			t.Fatalf("append event: %d %s", r.status, r.body)
 		}
 	}

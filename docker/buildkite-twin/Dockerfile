@@ -5,5 +5,5 @@ COPY base.jsonl /opt/buildkite-twin/base.jsonl
 USER twin
 ENV BUILDKITE_TWIN_ADDR=0.0.0.0:8081 BUILDKITE_TWIN_SEED_FILE=/opt/buildkite-twin/base.jsonl
 EXPOSE 8081
-HEALTHCHECK --interval=10s --timeout=3s --start-period=5s CMD wget -q -O /dev/null http://127.0.0.1:8081/_twin/status || exit 1
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s CMD wget -q -O /dev/null http://127.0.0.1:8081/__control/status || exit 1
 ENTRYPOINT ["/usr/local/bin/buildkite-twin"]

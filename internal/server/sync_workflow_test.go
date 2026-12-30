@@ -82,7 +82,7 @@ func TestConsumerPullRequestSync(t *testing.T) {
 	const edits = `{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/pages","number":100,"body":"Edited sync body"}}
 {"actor":"bob","type":"review_edited","payload":{"repo":"acme/api","number":3,"review":85,"body":"Edited review body"}}
 {"actor":"bob","type":"review_comment_edited","payload":{"repo":"acme/api","number":3,"comment":85001,"body":"Edited review comment"}}`
-	if r := f.do(http.MethodPost, "/_twin/events", "", edits); r.status != http.StatusOK {
+	if r := f.do(http.MethodPost, "/__control/events", "", edits); r.status != http.StatusOK {
 		t.Fatalf("append edits: %d %s", r.status, r.body)
 	}
 

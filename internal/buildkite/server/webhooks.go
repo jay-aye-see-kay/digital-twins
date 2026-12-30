@@ -27,7 +27,7 @@ func webhooks(box *webhook.Outbox) control.Routes {
 		control.FailWith(w, http.StatusNotImplemented, errNoWebhooks)
 	}
 	return control.Routes{
-		"/_twin/webhooks": {http.MethodGet: off}, "/_twin/webhooks/deliver": {http.MethodPost: off}, "/_twin/webhooks/wait": {http.MethodPost: off},
+		"/__control/webhooks": {http.MethodGet: off}, "/__control/webhooks/deliver": {http.MethodPost: off}, "/__control/webhooks/wait": {http.MethodPost: off},
 	}
 }
 

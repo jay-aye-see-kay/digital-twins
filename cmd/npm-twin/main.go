@@ -1,5 +1,5 @@
 // Command npm-twin serves npm's digital twin: its registry, at the paths
-// registry.npmjs.org has, with the /_twin control plane, and its downloads API, at
+// registry.npmjs.org has, with the /__control control plane, and its downloads API, at
 // api.npmjs.org's, each on a listener of its own. See docs/npm.md, "Running it".
 package main
 
@@ -55,7 +55,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	var o options
 	fs := flag.NewFlagSet("npm-twin", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.StringVar(&o.addr, "addr", env.Or("ADDR", "127.0.0.1:8084"), "address the registry and /_twin listen on (env NPM_TWIN_ADDR)")
+	fs.StringVar(&o.addr, "addr", env.Or("ADDR", "127.0.0.1:8084"), "address the registry and /__control listen on (env NPM_TWIN_ADDR)")
 	fs.StringVar(&o.downloadsAddr, "downloads-addr", env.Or("DOWNLOADS_ADDR", "127.0.0.1:8085"), "address the downloads API listens on (env NPM_TWIN_DOWNLOADS_ADDR)")
 	fs.StringVar(&o.registryURL, "registry-url", env.Or("REGISTRY_URL", ""), "origin that the addresses of tarballs are rooted at; default the origin each request reached (env NPM_TWIN_REGISTRY_URL)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")

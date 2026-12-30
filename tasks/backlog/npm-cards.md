@@ -51,7 +51,7 @@ Files: `pkgdomain/npm.go`, `pkgdomain/pkgnpm`, `registry/npm/{body,packument}.go
 
 Depends on: none.
 
-Into the engine: the two steps of an origin that streams, and a blob's answer (`registry.go`); the buffered answer and the routing past `/_twin` (Buildkite's `server.go`); a command's clock and seed flags, and its shutdown; the story builder's cursor. Buildkite's `restdesc` moves to where another twin may import it.
+Into the engine: the two steps of an origin that streams, and a blob's answer (`registry.go`); the buffered answer and the routing past `/__control` (Buildkite's `server.go`); a command's clock and seed flags, and its shutdown; the story builder's cursor. Buildkite's `restdesc` moves to where another twin may import it.
 
 Done when:
 
@@ -84,7 +84,7 @@ Done when:
 - `npm whoami` prints the user of a granular and of a session token, and npm says who isn't logged in.
 - A token past its expiry, revoked, or used from another address than its `cidr` is a 401.
 - Each 401 of files 035 to 037, 040 and 043 to 046 is the same, but for `npm-notice` and Cloudflare's headers.
-- A seed loads and saves to the same bytes, and `/_twin` is the engine's.
+- A seed loads and saves to the same bytes, and `/__control` is the engine's.
 
 ### 5. Publishing and reading a package
 
@@ -158,7 +158,7 @@ Depends on: 9.
 Done when:
 
 - `npm publish` in an environment that says it is GitHub Actions, with an identity token the test signs, publishes with no token configured, and the version's `_npmUser` is as file 024's.
-- Each claim that doesn't match, a wrong audience, a token out of date and an issuer nobody declared are refused, one test each, and `/_twin` says which it was.
+- Each claim that doesn't match, a wrong audience, a token out of date and an issuer nobody declared are refused, one test each, and `/__control` says which it was.
 - The exchanged token can't touch another package, and ends within its hour.
 
 ### 11. Signatures and provenance
@@ -191,7 +191,7 @@ Done when: an owner added can publish and one removed can't; versions keep the m
 
 Depends on: 13.
 
-A user's mode and secret, the code on the simulated clock, `/_twin/otp`, the 401 with `OTP`, and the web flow approved through `/_twin`. `npm login`, `logout`. Every write that 9, 10 and 13 left waiting.
+A user's mode and secret, the code on the simulated clock, `/__control/otp`, the 401 with `OTP`, and the web flow approved through `/__control`. `npm login`, `logout`. Every write that 9, 10 and 13 left waiting.
 
 Done when: `npm publish --otp` with the harness's code publishes and one of a minute ago doesn't; `npm login` gives a session token that `whoami` knows; a bypass token never gets past an action that wants a person.
 

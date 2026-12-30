@@ -60,7 +60,7 @@ func TestConsumerPrunesRuns(t *testing.T) { //nolint:funlen // one job, step by 
 	if got := rollup(old); !strings.Contains(got, "FAILURE") {
 		t.Fatalf("the old commit's checks: %s", got)
 	}
-	owed := h.f.do(http.MethodGet, "/_twin/webhooks", "", "").body
+	owed := h.f.do(http.MethodGet, "/__control/webhooks", "", "").body
 	start := h.f.twin.Status().Seq
 
 	do(http.MethodPut, flow+"/disable", http.StatusNoContent)
@@ -87,12 +87,12 @@ func TestConsumerPrunesRuns(t *testing.T) { //nolint:funlen // one job, step by 
 	if after := owedAfter(t, h.f, start); len(after) != 0 {
 		t.Errorf("sent %q of a workflow turned off and a run deleted", shown(after))
 	}
-	if now := h.f.do(http.MethodGet, "/_twin/webhooks", "", "").body; now != owed {
+	if now := h.f.do(http.MethodGet, "/__control/webhooks", "", "").body; now != owed {
 		t.Errorf("the deliveries before it are now %s\nand were %s", now, owed)
 	}
 
 	trigger := fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/ledger","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":%q,"title":"CI","jobs":[%s]}}`, recent, branch, job("noisy", ""))
-	if r := h.f.do(http.MethodPost, "/_twin/events", "", trigger); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "the workflow is disabled") {
+	if r := h.f.do(http.MethodPost, "/__control/events", "", trigger); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "the workflow is disabled") {
 		t.Errorf("a trigger of a workflow that is off: %d %s", r.status, r.body)
 	}
 	h.report(recent, "noisy", `"conclusion":"success",`+jobRunner)

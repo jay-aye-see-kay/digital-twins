@@ -23,7 +23,7 @@ func TestConsumerReadsAWildcardRule(t *testing.T) {
 	bob.token, owner.token = world.Token(world.Bob), world.Token(world.Owner)
 	// The owner moves main's rule, one approval, to release/*, which no branch
 	// matches yet, and then has two that start with it: * crosses no slash.
-	owner.object(owner.do(http.MethodPost, "/_twin/events", fmt.Sprintf(
+	owner.object(owner.do(http.MethodPost, "/__control/events", fmt.Sprintf(
 		`{"actor":%q,"type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","new_pattern":"release/*","rule":{"reviews":{"approvals":1}}}}`, world.Owner)), http.StatusOK)
 	owner.object(owner.do(http.MethodPost, "/repos/acme/api/branches/release/rename", `{"new_name":"release/1.0"}`), http.StatusCreated)
 	tip := asObject(alice.object(alice.do(http.MethodGet, "/repos/acme/api/git/ref/heads/main", ""), http.StatusOK)["object"])["sha"]

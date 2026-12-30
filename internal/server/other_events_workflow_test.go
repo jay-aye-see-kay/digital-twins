@@ -35,7 +35,7 @@ func TestConsumerRunsWorkflowsOnAnything(t *testing.T) { //nolint:funlen // one 
 	j := jobTokens{t, f}
 	alice, owner := world.Token(world.Alice), world.Token(world.Owner)
 	const api = "/repos/" + world.RepoOps
-	j.call("", http.MethodPost, "/_twin/runners", `{"run_for":60,"outcome":{"conclusion":"success"}}`, http.StatusOK)
+	j.call("", http.MethodPost, "/__control/runners", `{"run_for":60,"outcome":{"conclusion":"success"}}`, http.StatusOK)
 	files := map[string]string{
 		"ci":      "name: CI\non: push\njobs: {test: {runs-on: x, steps: [{run: make}]}}\n",
 		"deploy":  "name: Deploy\nrun-name: Deploy ${{ github.event.workflow_run.head_branch }}\non: {workflow_run: {workflows: [CI], types: [completed], branches: [main]}}\njobs: {ship: {if: github.event.workflow_run.conclusion == 'success', runs-on: x, steps: [{run: ship}]}}\n",
@@ -54,7 +54,7 @@ func TestConsumerRunsWorkflowsOnAnything(t *testing.T) { //nolint:funlen // one 
 	}
 	later := func(d string) {
 		t.Helper()
-		j.call("", http.MethodPost, "/_twin/clock", fmt.Sprintf(`{"advance":%q}`, d), http.StatusOK)
+		j.call("", http.MethodPost, "/__control/clock", fmt.Sprintf(`{"advance":%q}`, d), http.StatusOK)
 	}
 	seen := map[any]bool{}
 	want := func(what string, want ...string) {
@@ -88,7 +88,7 @@ func TestConsumerRunsWorkflowsOnAnything(t *testing.T) { //nolint:funlen // one 
 	later("48h")
 	want("two days", slices.Repeat([]string{"schedule by alice on main: Nightly"}, 4)...)
 	missing := func() []any {
-		list, _ := j.call("", http.MethodGet, "/_twin/actions", "", http.StatusOK)["not_started"].([]any)
+		list, _ := j.call("", http.MethodGet, "/__control/actions", "", http.StatusOK)["not_started"].([]any)
 		return list
 	}
 	if m := missing(); len(m) != 0 {

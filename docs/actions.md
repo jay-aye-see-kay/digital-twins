@@ -14,7 +14,7 @@ It extends [checks](domain-checks.md), where a workflow run is already a check s
 
 **Somebody asks for one** by [a dispatch](#dispatches), of one workflow with its inputs or of an event of their own: a person, an App, or a job with its token.
 
-A run started so, or told by a seed or `/_twin/events`, with its plan, which has [any condition a job can have](#conditions-a-plan-has-no-word-for); its jobs queued and skipped by the twin; the state of the run and its suite. In [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) are the rules of [derived state](#derived-state), as pure functions: to correct one, change it there. The [event and what it refuses](checks.md#github-actions) are in `events_actions.go` beside it.
+A run started so, or told by a seed or `/__control/events`, with its plan, which has [any condition a job can have](#conditions-a-plan-has-no-word-for); its jobs queued and skipped by the twin; the state of the run and its suite. In [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) are the rules of [derived state](#derived-state), as pure functions: to correct one, change it there. The [event and what it refuses](checks.md#github-actions) are in `events_actions.go` beside it.
 
 Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by its ID. The same bodies are sent by [webhooks](#webhooks) as a run and its jobs go on.
 
@@ -68,10 +68,10 @@ Each was accepted as recommended on 2026-12-26.
 - _Rejected_: **never reading files**: dispatching over the API could then never work, as its answer names the run it started. **Off by default**: the commonest behaviour of Actions would be an option nobody finds.
 - _Cost_: a pushed workflow that nobody reports on stays queued, as on GitHub with no runner, so its commit reads pending.
 
-**5. A runner uses GitHub's own ways to find work, and `/_twin/events` to report.** It learns of a job from `workflow_job` `queued` or the jobs API. The twin has no runner protocol and bundles no runner. One that really executes, such as `act`, would be a separate program. There is one now, [`github-runner`](actions-runner.md#the-runner).
+**5. A runner uses GitHub's own ways to find work, and `/__control/events` to report.** It learns of a job from `workflow_job` `queued` or the jobs API. The twin has no runner protocol and bundles no runner. One that really executes, such as `act`, would be a separate program. There is one now, [`github-runner`](actions-runner.md#the-runner).
 
 - _Why_: GitHub's own runner protocol isn't in the specs (D: only registration and lists of runners are), so a clone of it would be a guess.
-- _Rejected_: linking or bundling a runner, which ties the binary to Docker. A `/_twin/actions` endpoint for claiming jobs: nothing it says isn't in GitHub's API.
+- _Rejected_: linking or bundling a runner, which ties the binary to Docker. A `/__control/actions` endpoint for claiming jobs: nothing it says isn't in GitHub's API.
 
 **6. A re-run is a new attempt of the same run, in the same check suite.** It starts again with new jobs.
 
@@ -107,7 +107,7 @@ The same operations in both REST versions (D). The webhooks' own objects are the
 ```mermaid
 flowchart LR
     T["a push, a pull request,<br/>a merge group"] -->|"the workflow files<br/>of its commit"| R
-    S["seed or /_twin/events"] --> R["workflow_run_requested<br/>by who triggered it, with its jobs"]
+    S["seed or /__control/events"] --> R["workflow_run_requested<br/>by who triggered it, with its jobs"]
     R --> Q["the twin queues each job<br/>whose needs are met"]
     Q --> W["workflow_job queued"]
     W --> X["a runner, outside"]
@@ -122,12 +122,12 @@ flowchart LR
 | --- | --- | --- |
 | `workflow_run_requested` | Who triggered it | A run of a workflow on a commit, with its plan |
 | `check_run_created` | `github-actions[bot]`, made by the twin | A job of the plan is queued, `pending` or skipped, and with `concurrency` the [group](#concurrency) it comes into |
-| `check_run_updated` | `github-actions[bot]`: a runner, through the seed or `/_twin/events` | The job started, on which runner; its steps; its outcome; [its log](#logs); [what it left](#artifacts) |
+| `check_run_updated` | `github-actions[bot]`: a runner, through the seed or `/__control/events` | The job started, on which runner; its steps; its outcome; [its log](#logs); [what it left](#artifacts) |
 | the same | `github-actions[bot]`, made by the twin | A job is cancelled that no runner has; a pending one's turn has come (`status` `queued`, or `pending` with the `concurrency` it comes into) |
 | `workflow_run_rerequested` (`run`, and `failed` or `job`) | A user with write, or an App with `actions:write` | [A new attempt](#re-running): all jobs, those that failed, or one |
 | `check_run_created` with `copy_of` | `github-actions[bot]`, made by the twin | A job of the last attempt that isn't run again |
 | `workflow_run_cancel_requested` (`run`, `force`) | the same, or `github-actions[bot]`, made by the twin when the run is out of time, or when [another ends it](#concurrency) | Stop it |
-| `job_token_issued` (`job`, `token`) | `github-actions[bot]`: for a runner, through the seed or `/_twin` | The job is given [its token](#job-tokens) |
+| `job_token_issued` (`job`, `token`) | `github-actions[bot]`: for a runner, through the seed or `/__control` | The job is given [its token](#job-tokens) |
 | Anything a job does with it | `github-actions[bot]`, with the job in the event's `job` | As by any App |
 | `workflow_permissions_set` (`repo` or `org`, `default_workflow_permissions`, `can_approve_pull_request_reviews`) | Who administers it | What such a token [may do by default](#job-tokens) |
 | `workflow_run_logs_deleted` (`run`) | the same | Its [logs](#logs) deleted, and not the run |
@@ -264,7 +264,7 @@ Each is a [deadline](event-log.md#a-deadline): an event of the twin's at its own
 - **Whose runner** a job waits for is read from its labels (twin): GitHub's if one is `ubuntu-…`, `windows-…` or `macos-…` and none is `self-hosted`. A larger runner has whatever label its organisation gave it, which is taken for a self-hosted one's.
 - **`cancelled`, not `failure` or `timed_out`** (believed, A14). Of a job that runs too long, "Workflow syntax" says three times that it is cancelled, and "Actions limits" that it "is terminated and fails". Of one queued for a day, "Actions limits" says cancelled, and "Self-hosted runners" that it "will fail". No run of two large repositories is `timed_out` (O). A runner may [report](#derived-state) `timed_out`.
 - **The 14 days** after which [a check run goes stale](domain-checks.md#derived-state) aren't applied to jobs (I). The page on checks makes no exception. But a job's conclusions have no `stale` (D), a run may last 35 days, and runs two months old still read `queued` (O), so no stale job had ended them. Why 35 days hadn't either isn't known.
-- **A test that doesn't want this** reports on its jobs, has [a rule](#rules-that-run-jobs) that does, or doesn't move the clock past them. `next_due` in `GET /_twin/status` says when the next deadline is. A seed's clock starts at its last event, so loading one ends nothing.
+- **A test that doesn't want this** reports on its jobs, has [a rule](#rules-that-run-jobs) that does, or doesn't move the clock past them. `next_due` in `GET /__control/status` says when the next deadline is. A seed's clock starts at its last event, so loading one ends nothing.
 - **An archived repository's** runs stand still, and what was due comes once it isn't archived (twin).
 
 ### Deleting a run, turning a workflow off
@@ -443,7 +443,7 @@ sequenceDiagram
     participant R as Runner
     participant T as Twin
     participant C as Consumer
-    R->>T: POST /_twin/events: check_run_updated, its steps with a log each
+    R->>T: POST /__control/events: check_run_updated, its steps with a log each
     C->>T: GET …/actions/jobs/{id}/logs, with a token
     T-->>C: 302, to a link good for a minute
     C->>T: GET /_logs/jobs/{id}/signedlogcontent?…, with none
@@ -526,7 +526,7 @@ sequenceDiagram
 
 **Deleting them** (`DELETE …/runs/{id}/logs`, 204) is for who can write (P) and an App with `actions` at write (P). It takes the logs of every job the run has had (P, "all logs"), those never told too. The run, its jobs and its `updated_at` stay as they are (believed). Of a run that goes on it is refused by name, and done twice it records nothing (A38). No webhook tells of it (D).
 
-**Debug logging** isn't in anything that reads a run: a run and a job have no field for it (D). `enable_debug_logging` with a [re-run](#re-running) asks its runners to write more, so the request's event has `debug` for a harness to see in `/_twin/events`, and what it then tells is its own to choose (twin).
+**Debug logging** isn't in anything that reads a run: a run and a job have no field for it (D). `enable_debug_logging` with a [re-run](#re-running) asks its runners to write more, so the request's event has `debug` for a harness to see in `/__control/events`, and what it then tells is its own to choose (twin).
 
 ### Artifacts
 
@@ -537,10 +537,10 @@ Built: the five operations, over REST in both versions ([`service_actions_artifa
 | Way | For |
 | --- | --- |
 | `artifacts` in the job's [report](checks.md#github-actions), with `files`: texts by their paths, `{"name": "junit", "files": {"junit.xml": "<testsuites>…"}}` | Test reports. The twin makes the archive. The same files have the same digest always |
-| `POST /_twin/actions/artifacts?job=292&name=junit`, its body the zip, up to 32 MB | Any files, while the job runs. It answers with the artifact's `id` and `digest`, and appends a report with nothing else in it |
+| `POST /__control/actions/artifacts?job=292&name=junit`, its body the zip, up to 32 MB | Any files, while the job runs. It answers with the artifact's `id` and `digest`, and appends a report with nothing else in it |
 | `"zip": {"digest", "size", "data"}` in the report, in place of `files`, a [blob](packages.md#the-blob-store) with its bytes in base64 | A zip in a seed |
 
-With `retention_days` in each. A story has [`.Artifacts(…)`](base-world.md#the-story-builder). **A job's runner is told what its run's jobs left** (twin) by `GET /_twin/actions/artifacts?job=292`: `{"artifacts": […]}`, the newest first, each with `id`, `name`, `size_in_bytes`, `digest`, `expired` and `archive_download_url`, a link as [a download's](#artifacts) that needs no credential. GitHub tells a runner so in its own protocol, whatever the job's token may read; [the runner beside the twin](actions-runner.md#artifacts-between-jobs) downloads by it. Several reports of one job add up, and the one that ends it may have some: so a harness that reports once gives everything in that call. A job that no runner has, or that is over, leaves none.
+With `retention_days` in each. A story has [`.Artifacts(…)`](base-world.md#the-story-builder). **A job's runner is told what its run's jobs left** (twin) by `GET /__control/actions/artifacts?job=292`: `{"artifacts": […]}`, the newest first, each with `id`, `name`, `size_in_bytes`, `digest`, `expired` and `archive_download_url`, a link as [a download's](#artifacts) that needs no credential. GitHub tells a runner so in its own protocol, whatever the job's token may read; [the runner beside the twin](actions-runner.md#artifacts-between-jobs) downloads by it. Several reports of one job add up, and the one that ends it may have some: so a harness that reports once gives everything in that call. A job that no runner has, or that is over, leaves none.
 
 | Rule | How sure |
 | --- | --- |
@@ -572,17 +572,17 @@ Built. "At the start of each workflow job, GitHub automatically creates a unique
 sequenceDiagram
     participant H as Harness, playing a runner
     participant T as Twin
-    H->>T: POST /_twin/events: check_run_updated, the job starts
-    H->>T: POST /_twin/actions/token {"job": 292}
+    H->>T: POST /__control/events: check_run_updated, the job starts
+    H->>T: POST /__control/actions/token {"job": 292}
     T-->>H: 201 {"token": "ghs_…", "expires_at", "permissions", "repository", "job"}
     H->>T: GitHub's API, git, the registries, with the token
     T-->>H: as github-actions[bot]
-    H->>T: POST /_twin/events: check_run_updated, the job ends
+    H->>T: POST /__control/events: check_run_updated, the job ends
     H->>T: the API again
     T-->>H: 401
 ```
 
-**Getting one is the twin's own way** (twin). GitHub hands it to the runner inside its own protocol, and no API of GitHub's gives one or shows that there is one: nor does the twin's, outside `/_twin`. A runner in a harness asks for it once its job is in progress. The string is drawn from the seeded source, or is the `token` of the request. A seed tells the same with `{"actor":"github-actions[bot]","type":"job_token_issued","payload":{"repo":"acme/api","job":292,"token":"build-token"}}`, and a story with `.Job("build").Starts().Token("build-token")`. A job has one (P, "unique"), so a second request is refused, and so is one for a job that is queued or over. `github.token` in a file is null when it is [planned](#planning-a-run-from-a-file).
+**Getting one is the twin's own way** (twin). GitHub hands it to the runner inside its own protocol, and no API of GitHub's gives one or shows that there is one: nor does the twin's, outside `/__control`. A runner in a harness asks for it once its job is in progress. The string is drawn from the seeded source, or is the `token` of the request. A seed tells the same with `{"actor":"github-actions[bot]","type":"job_token_issued","payload":{"repo":"acme/api","job":292,"token":"build-token"}}`, and a story with `.Job("build").Starts().Token("build-token")`. A job has one (P, "unique"), so a second request is refused, and so is one for a job that is queued or over. `github.token` in a file is null when it is [planned](#planning-a-run-from-a-file).
 
 **In the log** the string is as it is, as [any token's](server.md#tokens): a made-up one, that is good for nothing but this twin. A [job's log](#logs) is served as it was told: hiding a secret in it as `***` is the runner's work.
 
@@ -628,7 +628,7 @@ sequenceDiagram
 
 ### Handing a job to a runner
 
-Built ([`run_environments.go`](../internal/projection/prproj/run_environments.go), [`control_job_handoff.go`](../internal/server/control_job_handoff.go)). GitHub gives a runner its job with the steps to run and the contexts worked out, inside its own protocol, as it gives the token. The twin's own way (twin) is `GET /_twin/actions/job?job=292`, for whoever plays a runner, such as [the one beside the twin](actions-runner.md):
+Built ([`run_environments.go`](../internal/projection/prproj/run_environments.go), [`control_job_handoff.go`](../internal/server/control_job_handoff.go)). GitHub gives a runner its job with the steps to run and the contexts worked out, inside its own protocol, as it gives the token. The twin's own way (twin) is `GET /__control/actions/job?job=292`, for whoever plays a runner, such as [the one beside the twin](actions-runner.md):
 
 ```json
 {
@@ -684,15 +684,15 @@ Built ([`run_environments.go`](../internal/projection/prproj/run_environments.go
 
 ### Rules that run jobs
 
-A harness says once at [`/_twin/runners`](runners.md) how jobs go, or in a seed, and a push, a dispatch or a re-run then has its whole run by itself, on the twin's clock. The twin tells of each job what a runner would: a `check_run_updated` as it starts and one as it ends, by `github-actions[bot]`. So everything that reads a run, the checks, the merge gate and webhooks among them, is as if a runner had reported. Without a rule a job stays `queued`, as on GitHub with no runner. The rules are the twin's own; what of GitHub's they meet is labelled where it is described.
+A harness says once at [`/__control/runners`](runners.md) how jobs go, or in a seed, and a push, a dispatch or a re-run then has its whole run by itself, on the twin's clock. The twin tells of each job what a runner would: a `check_run_updated` as it starts and one as it ends, by `github-actions[bot]`. So everything that reads a run, the checks, the merge gate and webhooks among them, is as if a runner had reported. Without a rule a job stays `queued`, as on GitHub with no runner. The rules are the twin's own; what of GitHub's they meet is labelled where it is described.
 
 A test that fails the first time and passes when it is run again, and whatever needs it:
 
 ```sh
-curl localhost:8080/_twin/runners -d '{"name": "test", "labels": ["matrix.node=20", "attempt=1"], "run_for": 60, "outcome": {"conclusion": "failure",
+curl localhost:8080/__control/runners -d '{"name": "test", "labels": ["matrix.node=20", "attempt=1"], "run_for": 60, "outcome": {"conclusion": "failure",
   "steps": [{"name": "Set up job", "run_for": 2, "log": "ready\n"}, {"name": "Run npm test", "conclusion": "failure", "log": "##[error]1 failed\n"}],
   "artifacts": [{"name": "junit-*", "files": {"junit.xml": "<testsuites/>"}}]}}'
-curl localhost:8080/_twin/runners -d '{"run_for": 60, "outcome": {"conclusion": "success", "log": "ok\n"}}'
+curl localhost:8080/__control/runners -d '{"run_for": 60, "outcome": {"conclusion": "success", "log": "ok\n"}}'
 ```
 
 **A rule matches a job by**
@@ -704,7 +704,7 @@ curl localhost:8080/_twin/runners -d '{"run_for": 60, "outcome": {"conclusion": 
 | `runner` | The name its runner has: nothing waits for it. A `*` in it is a number of the job's own, as a runner's is that is made for one job. It is in the group `Default`, 1. Left out it is `GitHub Actions <number>` on [GitHub's runners](#what-the-clock-does), as observed, and `runner-<number>` on others |
 
 - **A job is a rule's once it is `queued`**, and its seconds count from then: not while it waits for what it needs, for `max-parallel` or for a [group](#concurrency). One in a repository that is archived waits until it no longer is.
-- **A run whose workflow file [can't be started](#a-run-that-isnt-started)** has no jobs for a rule. `GET /_twin/actions` has it, by name. Tell the run, and its jobs are run by the rules.
+- **A run whose workflow file [can't be started](#a-run-that-isnt-started)** has no jobs for a rule. `GET /__control/actions` has it, by name. Tell the run, and its jobs are run by the rules.
 - **No [token](#job-tokens)** is given to a rule's job, as nothing would use it. A harness can ask for one while the job runs.
 
 #### How a job ends
@@ -723,7 +723,7 @@ curl localhost:8080/_twin/runners -d '{"run_for": 60, "outcome": {"conclusion": 
 - **Out of its [time](#what-the-clock-does)** it is `cancelled` at that second, and nothing runs after. One whose `run_for` is just its timeout has made it (twin).
 - **Forced to stop**, it ends without a word of its runner, so without a log. A rule without an `outcome` starts the job and is lost, which the clock then ends.
 - **An outcome that no job can have is refused with the rule** (422): steps that take longer than the job, a job that fails while no step of it does, a file that isn't there.
-- **One that the run then refuses fails the job, with the reason in its log**: an artifact of a name that another job of the attempt took, outputs that make a later `if` fail. If its failure is refused too, as it would skip a [matrix without a `matrix_name`](#derived-state), `GET /_twin/runners` says so as `held`, and the clock ends the job in its time.
+- **One that the run then refuses fails the job, with the reason in its log**: an artifact of a name that another job of the attempt took, outputs that make a later `if` fail. If its failure is refused too, as it would skip a [matrix without a `matrix_name`](#derived-state), `GET /__control/runners` says so as `held`, and the clock ends the job in its time.
 - **The answer to a write** is of what the write came to: a rule that takes no time has a new run's jobs start after it, and end.
 
 ## Reading a workflow file
@@ -1015,18 +1015,18 @@ For [the expressions](#planning-a-run-from-a-file) of a file that starts by itse
 
 ### A run that isn't started
 
-**The push goes through, and nothing breaks.** The run that GitHub makes, or may make, is listed in `GET /_twin/actions`, with the event, the file, who refuses it and why. Then:
+**The push goes through, and nothing breaks.** The run that GitHub makes, or may make, is listed in `GET /__control/actions`, with the event, the file, who refuses it and why. Then:
 
 - **A list that would have it is refused by name**: the repository's or the workflow's runs, over REST and GraphQL, unless a filter leaves it out (`branch`, `event`, `head_sha`, `actor`, `created`, `check_suite_id`). A filter by `status` doesn't, as its state isn't known. So are the list of workflows, and the workflow by its file, where no other run nor the default branch has named it.
 - **Whoever reads the commit's checks is told**, beside the answer, which is as without the run: [a header over REST, `extensions` over GraphQL](checks.md#a-check-that-is-missing). A labeler that can't start doesn't make a pull request unreadable.
 - **Nothing merges past it.** The checks its jobs would have, as far as the file tells their names, are expected: a required one of such a name waits, though a status or another run's job of the name passed. If the run would be the newest of its workflow on the commit, the older ones [count no more](#re-running). That is for a push, a pull request, `pull_request_target`, a review and a merge group, whose checks are the ones GitHub reads (P). A name that hangs on what isn't known, the jobs of a called workflow and those of a file that can't be read whole aren't told, so a required check of such a name waits only until something else reports it.
 - **Tell the run** (`workflow_run_requested`, with the same path, event, commit and branch), and it is in its place, and no longer missing.
-- **Or dismiss it**, if it doesn't matter to the test: `POST /_twin/actions/dismiss` with `{"repo": "acme/api"}` for all of a repository's, and `seq` (the event's), `path` or `reason` (a name of the table below) for some. A `reason` is of the runs that nothing else keeps from being started. It is an event, `workflow_runs_dismissed`, by the harness. Nothing says any more that they are missing, and no merge waits for them. Turning [the switch](#the-switch) off dismisses those of the repositories that it turns off.
-- **Or dismiss them for good** (twin), those there and each to come, where every push would have one: add `"standing": true` to a `path`, a `reason` or both. The same with `"standing": false` ends it, and dismisses nothing. `GET /_twin/actions` lists them, `standing_dismissals`, with how many runs each has dismissed. From then on the lists lack those runs without a word, and a check of theirs that is required is expected all the same, as nothing reports it. A [dispatch](#what-a-dispatch-is-refused) is still refused by name.
+- **Or dismiss it**, if it doesn't matter to the test: `POST /__control/actions/dismiss` with `{"repo": "acme/api"}` for all of a repository's, and `seq` (the event's), `path` or `reason` (a name of the table below) for some. A `reason` is of the runs that nothing else keeps from being started. It is an event, `workflow_runs_dismissed`, by the harness. Nothing says any more that they are missing, and no merge waits for them. Turning [the switch](#the-switch) off dismisses those of the repositories that it turns off.
+- **Or dismiss them for good** (twin), those there and each to come, where every push would have one: add `"standing": true` to a `path`, a `reason` or both. The same with `"standing": false` ends it, and dismisses nothing. `GET /__control/actions` lists them, `standing_dismissals`, with how many runs each has dismissed. From then on the lists lack those runs without a word, and a check of theirs that is required is expected all the same, as nothing reports it. A [dispatch](#what-a-dispatch-is-refused) is still refused by name.
 
 ```sh
-curl localhost:8080/_twin/actions/dismiss -d '{"repo": "acme/api", "path": ".github/workflows/deploy.yml", "standing": true}'
-curl localhost:8080/_twin/actions/dismiss -d '{"repo": "acme/api", "reason": "unplanned-group", "standing": true}'
+curl localhost:8080/__control/actions/dismiss -d '{"repo": "acme/api", "path": ".github/workflows/deploy.yml", "standing": true}'
+curl localhost:8080/__control/actions/dismiss -d '{"repo": "acme/api", "reason": "unplanned-group", "standing": true}'
 ```
 
 | Reason | Whose | When |
@@ -1046,8 +1046,8 @@ curl localhost:8080/_twin/actions/dismiss -d '{"repo": "acme/api", "reason": "un
 It is on by default, for every repository but a fork. The harness turns it off, or on, for the twin or for one repository, whose own word holds whichever came last:
 
 ```sh
-curl -X PUT localhost:8080/_twin/actions -d '{"start_runs": false}'
-curl -X PUT localhost:8080/_twin/actions -d '{"repo": "acme/api", "start_runs": true}'
+curl -X PUT localhost:8080/__control/actions -d '{"start_runs": false}'
+curl -X PUT localhost:8080/__control/actions -d '{"repo": "acme/api", "start_runs": true}'
 ```
 
 - **It is an event**, `workflow_runs_set` (`start`, and `repo` or none), by the harness alone, so a seed and a saved log have it. It is about what comes after it, and turned off it [dismisses](#a-run-that-isnt-started) the runs that are missing.
@@ -1149,12 +1149,12 @@ Every event of the page's that the twin has starts its runs ([`run_triggers_othe
 
 #### Schedules
 
-The clock brings a schedule on, by an event, `workflow_schedule_due`, that the run follows ([`run_schedules.go`](../internal/projection/prproj/run_schedules.go), [`cron.go`](../internal/github/workflowfile/cron.go)). `next_due` in `GET /_twin/status` is when the next one is, and [a rule](#rules-that-run-jobs) runs its jobs.
+The clock brings a schedule on, by an event, `workflow_schedule_due`, that the run follows ([`run_schedules.go`](../internal/projection/prproj/run_schedules.go), [`cron.go`](../internal/github/workflowfile/cron.go)). `next_due` in `GET /__control/status` is when the next one is, and [a rule](#rules-that-run-jobs) runs its jobs.
 
 - **On the minute** (twin). GitHub "can be delayed", and "some queued jobs may be dropped" (P).
 - **Cron** is POSIX's, in UTC or the `timezone` given (P). Where a day of the month and one of the week are both given, either will do (POSIX). In an hour that the clocks skip it "advance[s] to the next valid time" (P); in one that comes twice it is the first (believed). Two times nearer than 5 minutes are one (P, "The shortest interval … is once every 5 minutes"; which is dropped, believed). A zone that the twin doesn't know is `schedule-unclear`, and its runs are missing.
 - **A schedule begins** as the default branch gets it, and is by whoever brought it there (P, of who changes the default branch, or the `cron` of one that was off). It ends with its line, its file, the workflow [turned off](#deleting-a-run-turning-a-workflow-off), the repository archived or deleted, or [the switch](#the-switch), and starts anew after that. Its actor needs no access any more (P, "removing a user from an organization will not prevent scheduled workflows").
-- **500 at most come of one move of the clock** (twin), of all repositories together: the latest. The rest are left out by an event, `workflow_schedules_left_out`, with each schedule and from when to when, before any of the others; `GET /_twin/actions` lists it as `schedules-too-many`. No list of runs is refused for it. To have every run, move the clock in shorter steps.
+- **500 at most come of one move of the clock** (twin), of all repositories together: the latest. The rest are left out by an event, `workflow_schedules_left_out`, with each schedule and from when to when, before any of the others; `GET /__control/actions` lists it as `schedules-too-many`. No list of runs is refused for it. To have every run, move the clock in shorter steps.
 - **Not built**: "In a public repository, scheduled workflows are automatically disabled when no repository activity has occurred in 60 days" (P). What activity is isn't said, so here they go on (A18).
 
 ## Refusals
@@ -1187,7 +1187,7 @@ By name, before anything is recorded, as elsewhere.
 
 ## Where other things meet it
 
-- **A runner** that is [a rule](#rules-that-run-jobs) needs nothing. One that is a program needs five things of the twin: to hear of a queued job (webhooks, or the jobs API), to report (`/_twin/events`), a token to act with, somewhere to put logs and artifacts (the [blob store](packages.md#the-blob-store)), and, if it runs the steps, [the job's contexts](#handing-a-job-to-a-runner). All are built, and a [program in a test](../internal/server/actions_starts_workflow_test.go) (`TestRunnerRunsAPushedWorkflow`) uses nothing else but the token. [Another](../internal/server/job_token_workflow_test.go) works with [the token](#job-tokens).
+- **A runner** that is [a rule](#rules-that-run-jobs) needs nothing. One that is a program needs five things of the twin: to hear of a queued job (webhooks, or the jobs API), to report (`/__control/events`), a token to act with, somewhere to put logs and artifacts (the [blob store](packages.md#the-blob-store)), and, if it runs the steps, [the job's contexts](#handing-a-job-to-a-runner). All are built, and a [program in a test](../internal/server/actions_starts_workflow_test.go) (`TestRunnerRunsAPushedWorkflow`) uses nothing else but the token. [Another](../internal/server/job_token_workflow_test.go) works with [the token](#job-tokens).
 - **A Buildkite twin** reaches GitHub as any CI does: it hears `push` and `pull_request`, and reports statuses or an App's checks. It never uses anything on this page. [What the two share](ci-plan.md#the-overlap) is in the engine, and the plan of jobs isn't among it.
 - **The merge queue** lands on the checks of a workflow on `merge_group`, which [runs for each group](#what-a-workflow-file-starts).
 

@@ -5,7 +5,7 @@
 // own, not GitHub's, so only the harness ("twin") causes them.
 //
 // A setting is an event so that it goes through the one append function: a
-// seed can carry it, GET /_twin/events saves it, and a future-dated one takes
+// seed can carry it, GET /__control/events saves it, and a future-dated one takes
 // effect when the clock reaches it. A setting applies to the events after it:
 // a delay is fixed in the tick of the event it delays, so changing a setting
 // never changes what an earlier event did.

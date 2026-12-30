@@ -33,9 +33,9 @@ Neither card changes what the GitHub twin does.
 
 Depends on: none.
 
-The lock, the append function, the clock's control, the schedule's release and the generic half of `/_twin` (status, events, clock, dropped, blobs, faults, consistency), in a package that imports no domain of GitHub's. `internal/twin` becomes GitHub's use of it and keeps its callers. The harness's actor comes out of `orgdomain`. A lint rule: the engine imports no twin, `internal/buildkite` nothing of GitHub's, and the reverse.
+The lock, the append function, the clock's control, the schedule's release and the generic half of `/__control` (status, events, clock, dropped, blobs, faults, consistency), in a package that imports no domain of GitHub's. `internal/twin` becomes GitHub's use of it and keeps its callers. The harness's actor comes out of `orgdomain`. A lint rule: the engine imports no twin, `internal/buildkite` nothing of GitHub's, and the reverse.
 
-Done when: a test builds a twin of one toy domain on the shell, appends, moves the clock and reads `/_twin/status`; no test of the GitHub twin changes; the lint rule fails on a deliberate import.
+Done when: a test builds a twin of one toy domain on the shell, appends, moves the clock and reads `/__control/status`; no test of the GitHub twin changes; the lint rule fails on a deliberate import.
 
 Files: `internal/twin`, `internal/server` (`control*.go`), `faultdomain`, `consistdomain`, `hookdomain`, `.golangci.yml`, `docs/server.md`, `docs/event-log.md`.
 
@@ -43,7 +43,7 @@ Files: `internal/twin`, `internal/server` (`control*.go`), `faultdomain`, `consi
 
 Depends on: none. Not beside Actions' card 3.
 
-`Outbox`, `Sender`, the attempt's event, faults on a delivery, and `/_twin/webhooks` with its `deliver` and `wait`, behind an interface a twin implements: which events owe which calls, to where, with what bytes and headers, and what a failure leads to. GitHub's families and catalogue are its implementation.
+`Outbox`, `Sender`, the attempt's event, faults on a delivery, and `/__control/webhooks` with its `deliver` and `wait`, behind an interface a twin implements: which events owe which calls, to where, with what bytes and headers, and what a failure leads to. GitHub's families and catalogue are its implementation.
 
 Done when: every webhook test passes unchanged; a toy rule in a test owes a call with its own signature header, and its attempt is recorded and replayed.
 
@@ -53,7 +53,7 @@ Files: `internal/webhook`, `internal/twin/deliver.go`, `docs/webhooks.md`.
 
 Depends on: E1.
 
-A domain like faults': `runner_scripted` and `runners_cleared`, by the harness, unstepped, under `/_twin/runners`. A rule matches waiting jobs by a name and labels, for the nth, the next N or all, and says when one starts, when it ends and with which outcome, a value the twin reads. The domain answers, for a waiting job a twin describes, what is due and when; the twin's own `Wake` makes its events.
+A domain like faults': `runner_scripted` and `runners_cleared`, by the harness, unstepped, under `/__control/runners`. A rule matches waiting jobs by a name and labels, for the nth, the next N or all, and says when one starts, when it ends and with which outcome, a value the twin reads. The domain answers, for a waiting job a twin describes, what is due and when; the twin's own `Wake` makes its events.
 
 Done when: a toy twin's job is started and ended by a rule at the right seconds on each clock; a saved log loads to the same bytes; a rule that matches nothing changes nothing.
 
@@ -73,7 +73,7 @@ Depends on: E1, K1.
 
 `cmd/buildkite-twin` and `internal/buildkite`: organisations, users, membership, API tokens with scopes, as events, a projection and a story builder. `GET /v2/user`, `/v2/access-token`, `/v2/organizations`. Bearer tokens only; a missing scope's 403; `Link` pagination; both rate limits' headers and the 429.
 
-Done when: a token without `read_user` is refused in Buildkite's shape; a seed loads and saves to the same bytes; `/_twin` works as the GitHub twin's does.
+Done when: a token without `read_user` is refused in Buildkite's shape; a seed loads and saves to the same bytes; `/__control` works as the GitHub twin's does.
 
 ### K3. Clusters, queues and pipelines
 
@@ -111,7 +111,7 @@ Done when: a story runs a build whose first job uploads the rest; an upload with
 
 Depends on: K6, E3.
 
-The Buildkite side of `/_twin/runners`: jobs matched by step key, label, queue and tags, taken in the documented order of priority, with an exit status as the outcome.
+The Buildkite side of `/__control/runners`: jobs matched by step key, label, queue and tags, taken in the documented order of priority, with an exit status as the outcome.
 
 From the review of retries and time (card 322): the twin ends a job 10 seconds after its timeout, so an end that a rule scheduled for later is refused, as the job is over. A rule's end is dropped, or moved into those 10 seconds, when its job is `timing_out`. And a rule has to answer a job that is `canceling` too: nothing else ends one.
 

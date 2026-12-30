@@ -22,7 +22,7 @@ func TestABuildKeepsItsCluster(t *testing.T) {
 			Do(alice, pipedomain.QueueDispatchPaused{Organization: "acme", Cluster: "Mac", Queue: "big"})
 	})
 	const accept = `{"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"ci","build":1,"job":0}}`
-	if got := h.send(http.MethodPost, "/_twin/events", "", accept); got.status == http.StatusOK || !strings.Contains(got.raw, "paused") {
+	if got := h.send(http.MethodPost, "/__control/events", "", accept); got.status == http.StatusOK || !strings.Contains(got.raw, "paused") {
 		t.Errorf("a job of the paused queue: %d %s", got.status, got.raw)
 	}
 	h.report(1, 1, "accepted") // of Linux's big, though Mac's is paused
@@ -45,7 +45,7 @@ func TestCodeBeforeTheTwinsRefusals(t *testing.T) {
 			t.Errorf("%s: %v, want %q", body, got, want)
 		}
 		event := fmt.Sprintf(`{"actor":%q,"type":"build_created","payload":{"organization":"acme","pipeline":"ci",%s}`, alice, body[1:]) + "}"
-		if got := h.send(http.MethodPost, "/_twin/events", "", event); !strings.Contains(got.raw, want+": ") {
+		if got := h.send(http.MethodPost, "/__control/events", "", event); !strings.Contains(got.raw, want+": ") {
 			t.Errorf("as an event: %d %s", got.status, got.raw)
 		}
 	}
@@ -119,7 +119,7 @@ func TestEventsThatNameTooLittle(t *testing.T) {
 		`"actor":"` + alice + `","type":"build_created","payload":{"organization":"acme","pipeline":"ci","commit":"HEAD"}`,
 		`"actor":"` + alice + `","type":"build_created","payload":{"organization":"acme","commit":"HEAD","branch":"main"}`,
 	} {
-		if got := h.send(http.MethodPost, "/_twin/events", "", "{"+event+"}"); got.status == http.StatusOK {
+		if got := h.send(http.MethodPost, "/__control/events", "", "{"+event+"}"); got.status == http.StatusOK {
 			t.Errorf("taken: %s", event)
 		}
 	}

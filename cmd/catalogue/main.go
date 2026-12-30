@@ -49,19 +49,19 @@ func render(root string) (map[string][]byte, error) {
 		modules       []projection.Module
 	}{
 		"docs/events-github.md": {
-			Twin:    catalogue.Twin{Name: "github-twin", Intro: "Every type of event that a seed of `github-twin`, or a harness at `/_twin/events`, may say, generated from the payloads."},
+			Twin:    catalogue.Twin{Name: "github-twin", Intro: "Every type of event that a seed of `github-twin`, or a harness at `/__control/events`, may say, generated from the payloads."},
 			titles:  []string{"Accounts, organisations, repositories and Apps", "Consistency", "Git, issues, pull requests, checks and Actions", "Faults", "Webhook deliveries", "Packages", "Runner rules"},
 			seeds:   []string{"internal/world/base.jsonl", "internal/world/stories/*.jsonl"},
 			modules: domains.Modules(),
 		},
 		"docs/events-buildkite.md": {
-			Twin:    catalogue.Twin{Name: "buildkite-twin", Intro: "Every type of event that a seed of `buildkite-twin`, or a harness at `/_twin/events`, may say, generated from the payloads."},
+			Twin:    catalogue.Twin{Name: "buildkite-twin", Intro: "Every type of event that a seed of `buildkite-twin`, or a harness at `/__control/events`, may say, generated from the payloads."},
 			titles:  []string{"People, organisations and tokens", "Clusters, queues and pipelines", "Builds, jobs and agents", "Runner rules", "Webhooks"},
 			seeds:   []string{"internal/buildkite/world/base.jsonl"},
 			modules: bktwin.Modules(),
 		},
 		"docs/events-npm.md": {
-			Twin: catalogue.Twin{Name: "npm-twin", Intro: "Every type of event that a seed of `npm-twin`, or a harness at `/_twin/events`, may say, generated from the payloads.", Words: map[reflect.Type]string{
+			Twin: catalogue.Twin{Name: "npm-twin", Intro: "Every type of event that a seed of `npm-twin`, or a harness at `/__control/events`, may say, generated from the payloads.", Words: map[reflect.Type]string{
 				reflect.TypeFor[countdomain.Shares](): "a version that has them all, or an object with a weight for each of several",
 			}},
 			titles:  []string{"People, organisations, teams and tokens", "Packages", "Downloads"},

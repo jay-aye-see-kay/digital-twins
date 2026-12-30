@@ -91,7 +91,7 @@ func TestWhatIsKeptIsWhatThereIs(t *testing.T) {
 	f := serve(t, base().Do("alice", ci("alice", "*")), manual(t))
 	event := func(line string) {
 		t.Helper()
-		if got := f.send(http.MethodPost, "/_twin/events", "", line); got.status != 200 {
+		if got := f.send(http.MethodPost, "/__control/events", "", line); got.status != 200 {
 			t.Fatal(got)
 		}
 	}
