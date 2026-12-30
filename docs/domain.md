@@ -322,7 +322,7 @@ An organisation or a user blocking a user (`orgdomain.UserBlocked` and `UserUnbl
 - Nothing else changes for anybody: an owner's personal block takes nothing in the organisation's repositories, and no block reaches a third account's.
 - Unblocking restores nothing (believed: neither page says). Blocks bump no `updated_at`. A block that takes nothing is its one event, as every block is.
 
-**What a blocked user's writes answer** (each write's rule checks `Domain.Blocked`):
+**What a blocked user's writes answer** (each write's check asks the `blocks` rows):
 
 - Follows, stars, watches and forks: REST 403, GraphQL `FORBIDDEN` (believed; GraphQL has no mutation that forks). A fork's comes before what is wrong with where it would go.
 - Issues and pull requests: [refused by name](#a-blocked-users-writes-to-issues-and-pull-requests). They can't be assigned in the blocker's repositories (an organisation's, or a user's own) either: they have no write there.
@@ -416,7 +416,7 @@ An organisation's issue types (`orgdomain.IssueTypeCreated`, `IssueTypeUpdated` 
 - **Defaults of a create** (believed): no colour is gray; no description is none. REST answers a create 200, not 201 (captured), and its update is a PUT whose body requires the name and `is_enabled`.
 - **Who sees them.** The organisation's list (both APIs) is its active members' (captured: REST's 404 to charlie, an outside collaborator); a repository's is its owner's enabled types, to anyone signed in who can read the repository (captured: REST's 404 anonymously, even on a public repository); a user's repository has none (believed). GraphQL's answer to a non-member's `Organization.issueTypes` wasn't recorded, so it is `NOT_IMPLEMENTED`.
 - **Deleting a type in use** clears it from its issues, and nothing else changes on them (believed, from GitHub's docs on managing issue types). It is the issue domain's rule, applied by a `prproj` _system_ on `issue_type_deleted` (not a module: `orgproj` owns that event type's handler, and `projection.New` refuses a second): it sets `type_id = NULL` on the issues whose `type_id` is the event's `id`. It runs after `orgproj` has deleted the row, so it must take the ID from the event, not look the type up. Disabling a type leaves it on the issues that carry it (believed); only enabled types can be given.
-- **On an issue.** An issue's type is the type's database ID, `orgdomain.Domain.IssueType(owner, name)` (any case; false for a user's repository or no such type) gives it and whether it is enabled, and `orgproj.Reader.IssueTypeByID(orgID, id)` reads the type for an issue's `type` (REST's `issue-type` schema, now served whole) and `issueType` (GraphQL's `IssueType`, `issueTypeModel`). The type's name can change, so events naming an issue's type should name it as REST's `type` does (by name, resolved at the write) and store the ID.
+- **On an issue.** An issue's type is the type's database ID, which the write finds by the repository's owner and the name, in any case (a user has no types), and `orgproj.Reader.IssueTypeByID(orgID, id)` reads the type for an issue's `type` (REST's `issue-type` schema, now served whole) and `issueType` (GraphQL's `IssueType`, `issueTypeModel`). The type's name can change, so events naming an issue's type should name it as REST's `type` does (by name, resolved at the write) and store the ID.
 - Not modelled: issue fields and `IssueType.pinnedFields`, the deprecated `isPrivate`, and a limit on how many types an organisation may have.
 
 ### Repository permissions

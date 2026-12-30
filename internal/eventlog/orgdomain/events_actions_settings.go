@@ -44,12 +44,6 @@ var (
 	ErrApprovalUnmodelled = errors.New("who is new to GitHub isn't modelled")
 )
 
-// actionsSettings are the two as somebody chose them: 0 and "" where nobody did.
-type actionsSettings struct {
-	retention int
-	approval  string
-}
-
 // ActionsSettingsChanged is an administrator of a repository, or an owner of an
 // organisation, choosing one of them or both. What isn't set stays.
 type ActionsSettingsChanged struct {
@@ -65,7 +59,8 @@ type ActionsSettingsChanged struct {
 // EventType implements eventlog.Payload.
 func (ActionsSettingsChanged) EventType() eventlog.Type { return TypeActionsSettingsChanged }
 
-func (p ActionsSettingsChanged) check(d *Domain, ev eventlog.Event) error {
+// Valid refuses what nobody can choose.
+func (p ActionsSettingsChanged) Valid() error {
 	switch {
 	case (p.Repo == "") == (p.Org == ""):
 		return fmt.Errorf("%w: Actions' settings are a repository's or an organisation's, not both or neither", eventlog.ErrInvalid)
@@ -76,78 +71,36 @@ func (p ActionsSettingsChanged) check(d *Domain, ev eventlog.Event) error {
 	case p.ForkApproval != nil && *p.ForkApproval != ApproveFirstTime && *p.ForkApproval != ApproveAllExternal:
 		return fmt.Errorf("%w: approval policy %q", eventlog.ErrInvalid, *p.ForkApproval)
 	}
-	most := MaxPrivateRetention
-	if p.Org != "" {
-		if _, err := d.requireOrgAdministration(p.Org, ev); err != nil {
-			return err
-		}
-	} else {
-		r, err := d.requireRepoAdmin(p.Repo, ev)
-		if err != nil {
-			return err
-		}
-		most = d.maxRetention(r)
-		if held := d.heldRetention(r); p.RetentionDays != nil && held != 0 && *p.RetentionDays > held && *p.RetentionDays <= most {
-			return fmt.Errorf("%w: %w: %d days in %s, whose organisation keeps %d", eventlog.ErrNotAllowed, ErrRetentionHeld, *p.RetentionDays, r.fullName(), held)
-		}
-	}
-	if p.RetentionDays != nil && (*p.RetentionDays < 1 || *p.RetentionDays > most) {
-		return fmt.Errorf("%w: %d days of retention: from 1 to %d", eventlog.ErrInvalid, *p.RetentionDays, most)
+	return nil
+}
+
+// CheckDays refuses more days of retention, or fewer, than may be chosen: in a repository of an
+// organisation that chose held, 0 if none did, and whose visibility allows most.
+func (p ActionsSettingsChanged) CheckDays(repo string, held, most int) error {
+	switch days := p.RetentionDays; {
+	case days == nil:
+	case held != 0 && *days > held && *days <= most:
+		return fmt.Errorf("%w: %w: %d days in %s, whose organisation keeps %d", eventlog.ErrNotAllowed, ErrRetentionHeld, *days, repo, held)
+	case *days < 1 || *days > most:
+		return fmt.Errorf("%w: %d days of retention: from 1 to %d", eventlog.ErrInvalid, *days, most)
 	}
 	return nil
 }
 
 func (p ActionsSettingsChanged) apply(d *Domain, _ eventlog.Event) {
-	s := &d.repoOrOrgSettings(p.Repo, p.Org).actionsSettings
-	if p.RetentionDays != nil {
-		s.retention = *p.RetentionDays
-	}
-	if p.ForkApproval != nil {
-		s.approval = *p.ForkApproval
+	switch {
+	case p.ForkApproval == nil:
+	case p.Org != "":
+		d.orgs[fold(p.Org)].forkApproval = *p.ForkApproval
+	default:
+		d.repos[fold(p.Repo)].forkApproval = *p.ForkApproval
 	}
 }
 
-// settingsHolder is what a repository and an organisation have in common here.
-type settingsHolder struct{ actionsSettings actionsSettings }
-
-func (d *Domain) repoOrOrgSettings(repoName, orgLogin string) *settingsHolder {
-	if orgLogin != "" {
-		return &d.orgs[fold(orgLogin)].settingsHolder
-	}
-	return &d.repos[fold(repoName)].settingsHolder
-}
-
-// maxRetention is the most days a repository can keep, by its visibility.
-func (d *Domain) maxRetention(r *repo) int {
-	if r.visibility == Public {
-		return MaxPublicRetention
-	}
-	return MaxPrivateRetention
-}
-
-// heldRetention is the days that a repository's organisation chose, 0 if it has none or
-// chose none.
-func (d *Domain) heldRetention(r *repo) int {
-	if !r.ownerIsOrg {
-		return 0
-	}
-	return d.orgs[fold(r.owner)].actionsSettings.retention
-}
-
-// Retention is for how many days a repository keeps artifacts and logs, and the most it
-// may: its own choice, else its organisation's, else 90, and never more than its
-// organisation's or than its visibility allows (RetentionOf).
-func (d *Domain) Retention(fullName string) (days, most int) {
-	r := d.repos[fold(fullName)]
-	if r == nil {
-		return DefaultRetentionDays, MaxPublicRetention
-	}
-	return RetentionOf(r.actionsSettings.retention, d.heldRetention(r), r.visibility == Public)
-}
-
-// RetentionOf is the rule of Retention, given a repository's own choice and its
-// organisation's, 0 for none. That an organisation's choice is the most its repositories
-// may keep, and what they keep until they choose, is believed: the page says only that a
+// RetentionOf is for how many days a repository keeps artifacts and logs, and the most it may:
+// its own choice, else its organisation's, 0 for none, else 90, and never more than its
+// organisation's or than its visibility allows. That an organisation's choice is the most its
+// repositories may keep, and what they keep until they choose, is believed: the page says only that a
 // repository's period can be configured, and D that a repository reads its
 // maximum_allowed_days.
 func RetentionOf(own, held int, public bool) (days, most int) {
@@ -179,9 +132,9 @@ func (d *Domain) ForkApproval(fullName string) string {
 	}
 	held := ""
 	if r.ownerIsOrg {
-		held = d.orgs[fold(r.owner)].actionsSettings.approval
+		held = d.orgs[fold(r.owner)].forkApproval
 	}
-	return ForkApprovalOf(r.actionsSettings.approval, held)
+	return ForkApprovalOf(r.forkApproval, held)
 }
 
 // ForkApprovalOf is the rule of ForkApproval.

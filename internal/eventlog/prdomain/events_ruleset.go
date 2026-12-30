@@ -137,10 +137,3 @@ func (d *Domain) rulesetInfo(r *ruleset) RulesetInfo {
 	}
 	return out
 }
-
-// anyRuleset says one of a repository's rulesets, disabled ones included, is
-// as asked.
-func (d *Domain) anyRuleset(repo string, is func(Ruleset) bool) bool {
-	rs := d.current(repo)
-	return rs != nil && slices.ContainsFunc(rs.rulesets, func(r *ruleset) bool { return is(r.set) })
-}

@@ -74,7 +74,13 @@ func CanBeAssigned(p Permission, activeMember bool) bool {
 	return p.AtLeast(AssignableAtLeast) || activeMember
 }
 
-func (p Permission) validCollaborator() bool { return p.Rank() >= Read.Rank() }
+// ValidCollaborator refuses one that no collaborator has.
+func (p Permission) ValidCollaborator() error {
+	if p.Rank() < Read.Rank() {
+		return fmt.Errorf("%w: permission %q (want read, triage, write, maintain or admin)", eventlog.ErrInvalid, p)
+	}
+	return nil
+}
 
 func (p Permission) validBase() bool {
 	return p == None || p == Read || p == Write || p == Admin
@@ -89,7 +95,13 @@ const (
 	RoleAdmin  Role = "admin"
 )
 
-func (r Role) valid() bool { return r == RoleMember || r == RoleAdmin }
+// Valid refuses any other.
+func (r Role) Valid() error {
+	if r != RoleMember && r != RoleAdmin {
+		return fmt.Errorf("%w: role %q (want member or admin)", eventlog.ErrInvalid, r)
+	}
+	return nil
+}
 
 // Visibility is a repository's visibility. Internal repositories need an
 // enterprise and are a known gap, so events can't create them.
@@ -101,7 +113,13 @@ const (
 	Private Visibility = "private"
 )
 
-func (v Visibility) valid() bool { return v == Public || v == Private }
+// Valid refuses any other.
+func (v Visibility) Valid() error {
+	if v != Public && v != Private {
+		return fmt.Errorf("%w: visibility %q (want public or private)", eventlog.ErrInvalid, v)
+	}
+	return nil
+}
 
 // Selection says which of an organisation's repositories an installation can
 // access.
@@ -131,7 +149,8 @@ func fold(s string) string { return strings.ToLower(s) }
 // matches them case-insensitively, so the projection's lookup keys use it too.
 func Fold(s string) string { return fold(s) }
 
-func validLogin(login string) error {
+// ValidLogin refuses a login that no account can have.
+func ValidLogin(login string) error {
 	if !loginPattern.MatchString(login) || strings.Contains(login, "--") {
 		return fmt.Errorf("%w: %q is not a valid login", eventlog.ErrInvalid, login)
 	}
@@ -186,7 +205,7 @@ var ErrVisibilityNotModelled = errors.New("a repository visibility the twin does
 // ErrVisibilityNotModelled.
 func NewRepoVisibility(asked string) (Visibility, error) {
 	v := Visibility(fold(asked))
-	if !v.valid() {
+	if v.Valid() != nil {
 		return "", fmt.Errorf("%w: %q", ErrVisibilityNotModelled, asked)
 	}
 	return v, nil
@@ -198,7 +217,7 @@ func SplitRepo(fullName string) (owner, name string, err error) {
 	if !ok || strings.Contains(name, "/") {
 		return "", "", fmt.Errorf("%w: %q is not owner/name", eventlog.ErrInvalid, fullName)
 	}
-	if err := validLogin(owner); err != nil {
+	if err := ValidLogin(owner); err != nil {
 		return "", "", err
 	}
 	if err := validRepoName(name); err != nil {

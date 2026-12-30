@@ -177,6 +177,10 @@ func (r *Reader) Standing(ctx context.Context, repoID int64, user Account) (Stan
 	if err != nil {
 		return Standing{}, fmt.Errorf("read standing: %w", err)
 	}
+	return standingOf(ctx, db, repoID, user.ID)
+}
+
+func standingOf(ctx context.Context, db projection.Querier, repoID, user int64) (Standing, error) {
 	out, err := queryAll(ctx, db, func(rows *sql.Rows) (Standing, error) {
 		var (
 			s      Standing
@@ -190,7 +194,7 @@ func (r *Reader) Standing(ctx context.Context, repoID int64, user Account) (Stan
 		coalesce((SELECT permission FROM collaborations WHERE repo_id = ?1 AND user_id = ?2), ''),
 		coalesce((SELECT id FROM repo_invitations WHERE repo_id = ?1 AND invitee_id = ?2), 0),
 		coalesce((SELECT o.base_permission FROM memberships m JOIN repos r ON r.owner_id = m.org_id JOIN orgs o ON o.actor_id = m.org_id
-			WHERE r.id = ?1 AND m.user_id = ?2 AND m.state = 'active'), '')`, repoID, user.ID)
+			WHERE r.id = ?1 AND m.user_id = ?2 AND m.state = 'active'), '')`, repoID, user)
 	if err != nil {
 		return Standing{}, err
 	}

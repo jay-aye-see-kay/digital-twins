@@ -215,6 +215,12 @@ func queryAll[T any](ctx context.Context, q projection.Querier, scan func(*sql.R
 	return out, nil
 }
 
+// scanOne scans a row of one column.
+func scanOne[T any](rows *sql.Rows) (T, error) {
+	var v T
+	return v, scanErr(rows.Scan(&v))
+}
+
 // scanErr wraps a failed row scan (and passes nil through, so a scan callback
 // can return it directly).
 func scanErr(err error) error {

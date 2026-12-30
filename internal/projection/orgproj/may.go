@@ -111,9 +111,6 @@ func InRepo(db projection.DB, ev eventlog.Event, fullName string) (RepoAccess, e
 	if err != nil {
 		return RepoAccess{}, err
 	}
-	if _, _, err := orgdomain.SplitRepo(fullName); err != nil {
-		return RepoAccess{}, fmt.Errorf("repository: %w", err)
-	}
 	// Whose rows of repo_permissions theirs are.
 	holder := by.ID
 	if by.job != 0 {
@@ -138,13 +135,20 @@ func InRepo(db projection.DB, ev eventlog.Event, fullName string) (RepoAccess, e
 // Require refuses an actor who has less than a role there, and anybody where the repository is
 // archived. One who can't see it is told that there is none, as GitHub does.
 func (a RepoAccess) Require(need orgdomain.Permission) error {
-	switch {
-	case !a.Role.AtLeast(orgdomain.Read):
-		return fmt.Errorf("%w: repository %q", eventlog.ErrReference, a.named)
-	case !a.Role.AtLeast(need):
+	if err := a.requireSeen(); err != nil {
+		return err
+	}
+	if !a.Role.AtLeast(need) {
 		return fmt.Errorf("%w: %q has %s on %s, which is less than the %s this needs", eventlog.ErrNotAllowed, a.By.Login, a.Role, a.named, need)
 	}
 	return a.RequireLive()
+}
+
+func (a RepoAccess) requireSeen() error {
+	if !a.Role.AtLeast(orgdomain.Read) {
+		return fmt.Errorf("%w: repository %q", eventlog.ErrReference, a.named)
+	}
+	return nil
 }
 
 // RequireLive refuses a write to an archived repository, which is read-only.

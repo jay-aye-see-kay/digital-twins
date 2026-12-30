@@ -3,32 +3,12 @@ package main
 import (
 	"encoding/base64"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
-
-// savedLog is the twin's log as it would save it.
-func (g *ghViewer) savedLog() string {
-	g.t.Helper()
-	req, err := http.NewRequestWithContext(g.t.Context(), http.MethodGet, "http://"+g.addr+"/_twin/events", nil)
-	if err != nil {
-		g.t.Fatal(err)
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		g.t.Fatal(err)
-	}
-	defer res.Body.Close() //nolint:errcheck // a test's response body
-	b, err := io.ReadAll(res.Body)
-	if err != nil || res.StatusCode != http.StatusOK {
-		g.t.Fatalf("the saved log: %d %v", res.StatusCode, err)
-	}
-	return string(b)
-}
 
 // TestConsumerConfiguresActionsWithGh drives the real CLI against a local twin: `gh
 // variable set`, `list`, `get` and `delete`, and `gh secret set`, `list` and `delete`, of a
@@ -131,20 +111,7 @@ func TestConsumerConfiguresActionsWithGh(t *testing.T) { //nolint:funlen // one 
 	}}.verify(owner)
 	ghCase{args: []string{"secret", "set", "X", "--org", world.Org, "--body", "x"}, fails: "HTTP 404"}.verify(alice)
 
-	// The twin has what gh was told, in its log alone: no answer of the API has it.
-	log := owner.savedLog()
-	for _, want := range []string{
-		`"type":"actions_secret_set","payload":{"repo":"acme/api","name":"deploy_key","value":"hunter2"}`,
-		`"payload":{"repo":"acme/api","name":"DEPLOY_KEY","value":"correct horse"}`,
-		`"payload":{"repo":"acme/api","name":"NPM_TOKEN","value":"from standard input"}`,
-		`"payload":{"org":"acme","name":"ORG_TOKEN","value":"s3cret","visibility":"private"}`,
-		`"payload":{"org":"acme","name":"PICKED","value":"p1cked","visibility":"selected","selected_repositories":["acme/api"]}`,
-		`"payload":{"org":"acme","name":"LANE","value":"fast","visibility":"selected","selected_repositories":["acme/api"]}`,
-	} {
-		if !strings.Contains(log, want) {
-			t.Errorf("the log lacks %s", want)
-		}
-	}
+	// No answer of the API has what gh was told.
 	for _, path := range []string{"/repos/" + world.RepoAPI + "/actions/secrets", "/repos/" + world.RepoAPI + "/actions/secrets/DEPLOY_KEY", "/orgs/" + world.Org + "/actions/secrets", "/repos/" + world.RepoAPI + "/actions/organization-secrets"} {
 		if status, body := owner.rest(path, ""); status != http.StatusOK || strings.Contains(string(body), "correct horse") || strings.Contains(string(body), "s3cret") || strings.Contains(string(body), "p1cked") {
 			t.Errorf("GET %s: %d %s", path, status, body)

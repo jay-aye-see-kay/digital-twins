@@ -264,11 +264,17 @@ func (p *Projection) Check(db DB, ev eventlog.Event) error {
 	return p.check(db, m, ev)
 }
 
-func (*Projection) check(db DB, m *Module, ev eventlog.Event) error {
-	if m.Check == nil {
-		return nil
+func (p *Projection) check(db DB, m *Module, ev eventlog.Event) error {
+	var err error
+	if m.Check != nil {
+		err = m.Check(db, ev)
 	}
-	if err := m.Check(db, ev); err != nil {
+	for _, o := range p.modules {
+		if err == nil && o.Objects != nil {
+			err = o.Objects(db, ev)
+		}
+	}
+	if err != nil {
 		return fmt.Errorf("event %d (%s): %w", ev.Seq, ev.Type(), err)
 	}
 	return nil

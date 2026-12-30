@@ -11,7 +11,6 @@
 
 | Card                             | Red | Without a + |
 | -------------------------------- | --- | ----------- |
-| 398: people and organisations    | 48  | 46          |
 | 399: repositories, Apps, tokens  | 43  | 31          |
 | 400: issues and comments         | 7   | 7           |
 | 401: git and releases            | 4   | 4           |
@@ -20,53 +19,6 @@
 | 404: packages and the harness    | 32  | 29          |
 | 405: rules, merges and the queue | 13  | 9           |
 | Every area                       | 1   | 1           |
-
-## 398: people and organisations
-
-`cmd/github-twin`
-
-- `main_test.go`: TestRunFailsLoudlyOnABadSeed **+** (refuses `user_created by an unknown actor`)
-
-`internal/eventlog/orgdomain`
-
-- `block_test.go`: TestBlockCancelsInvitationsSent (refuses `collaborator_invitation_accepted`); TestBlockRules (refuses `user_blocked`)
-- `domain_test.go`: TestCollaboratorInvitationChanges (refuses `collaborator_invitation_removed`, `collaborator_invitation_declined`); TestCollaboratorInvitationRules (refuses `collaborator_invited`); TestRejectedEvents (refuses `user_created`, `repo_archived`, `app_registered`, `repo_settings_changed`, `repo_created`, `membership_publicised`, `member_role_changed`, `member_removed`, `invitation_accepted`, `member_invited`, `app_permissions_changed`, `org_setting_changed`, `repo_deleted`, `org_plan_set`, `repo_topics_replaced`, `org_profile_changed`, `collaborator_added`, `app_installation_changed`, `repo_subscription_set`, `repo_starred`, `app_uninstalled`, `repo_forked`, `repo_generated`, `repo_unarchived`, `repo_visibility_changed`, `user_profile_changed`, `user_email_set`, `user_flagged`, `user_two_factor_set`, `org_created`, `collaborator_removed`); TestTeamDefaultPermissionValues (refuses `team_changed`)
-- `issue_type_test.go`: TestIssueTypeByIDNotName (refuses `issue_type_deleted`); TestIssueTypeRules (refuses `issue_type_created`)
-- `membership_test.go`: TestOrgInvitationExpiry (refuses `invitation_limits_set`); TestOrgInvitationRules (refuses `member_invited`); TestOutsideCollaboratorRules (refuses `member_converted_to_outside_collaborator`)
-- `profile_test.go`: TestProfileRules (refuses `social_account_added`, `user_email_visibility_set`); TestRejectedProfileEvents (refuses `social_account_added`, `user_status_changed`, `user_email_visibility_set`)
-- `social_test.go`: TestBlockEndsFollows (refuses `user_followed`, `user_unfollowed`); TestRejectedSocialEvents (refuses `ssh_key_added`, `user_followed`, `social_account_added`); TestSocialRules (refuses `ssh_key_added`, `user_followed`)
-- `team_test.go`: TestTeamCreationFollowsSetting (refuses `team_created`); TestTeamPermissionsInherit (refuses `team_changed`); TestTeamRules (refuses `team_created`); TestTeamWriteRules (refuses `team_created`)
-
-`internal/github/graphql`
-
-- `mutation_profile_test.go`: TestChangeUserStatus (refuses `user_status_changed`)
-- `mutation_team_test.go`: TestUpdateTeamReviewAssignment (refuses `team_review_assignment_changed`)
-
-`internal/github/rest`
-
-- `block_test.go`: TestOrgBlockRefusals (refuses `user_blocked`); TestOrgBlocks (refuses `collaborator_invited`); TestUserBlocks (refuses `user_blocked`)
-- `collab_write_test.go`: TestAddCollaboratorRefusals (refuses `collaborator_invited`); TestInvitationCancelAndDecline (refuses `collaborator_invitation_declined`); TestInvitationExpiry (refuses `collaborator_invitation_accepted`); TestInvitationLifecycle (refuses `collaborator_invitation_accepted`)
-- `issue_type_test.go`: TestIssueTypeRefusalsREST (refuses `issue_type_created`)
-- `membership_write_test.go`: TestCreateInvitation (refuses `member_invited`); TestFlaggedCantAccept (refuses `invitation_accepted`); TestOutsideCollaboratorWrites (refuses `member_converted_to_outside_collaborator`); TestRemoveMembership (refuses `member_removed`); TestSetMembership (refuses `member_role_changed`)
-- `profile_write_test.go`: TestEmailVisibilityWrite (refuses `user_email_visibility_set`); TestKeyWrites (refuses `ssh_key_added`); TestSocialAccountWrites (refuses `social_account_added`)
-- `social_write_test.go`: TestFollowWrites (refuses `user_followed`)
-- `team_write_test.go`: TestTeamCreate (refuses `team_created`); TestTeamCreateHidesMaintainersMembership (refuses `team_created`); TestTeamDelete (refuses `team_deleted`); TestTeamUpdate (refuses `team_changed`)
-
-`internal/projection/orgproj`
-
-- `read_rest_test.go`: TestReinvitingARemovedMember (refuses `member_invited`)
-
-`internal/server`
-
-- `control_limits_test.go`: TestLimits (refuses `invitation_limits_set`)
-
-`internal/story`
-
-- `example_test.go`: ExampleWorld_Err (refuses `member_invited`)
-
-`internal/twin`
-
-- `twin_test.go`: TestBadSeedFailsLoudly **+** (refuses `org_created`)
 
 ## 399: repositories, Apps, tokens
 

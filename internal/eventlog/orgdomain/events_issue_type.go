@@ -1,9 +1,7 @@
 package orgdomain
 
 import (
-	"cmp"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -107,23 +105,6 @@ func IssueTypeID(seq int64) int64 { return ids.Child(seq, 1) }
 // organisation's default types, the organisation created at sequence seq.
 func DefaultIssueTypeID(orgSeq int64, i int) int64 { return ids.Child(orgSeq, i+1) }
 
-// issueType is an organisation's issue type, as the domain's rules read it.
-type issueType struct {
-	id      int64
-	org     string // the organisation's lowercase login
-	name    string
-	enabled bool
-}
-
-// addDefaultIssueTypes gives a new organisation, created at seq, its
-// defaults (OrgCreated's apply).
-func (d *Domain) addDefaultIssueTypes(login string, seq int64) {
-	for i, t := range DefaultIssueTypes() {
-		id := DefaultIssueTypeID(seq, i)
-		d.issueTypes[id] = &issueType{id: id, org: fold(login), name: t.Name, enabled: true}
-	}
-}
-
 // IssueTypeCreated is an organisation's owner creating an issue type. The
 // name is not empty, at most MaxIssueTypeName characters and not taken in
 // the organisation (in any case); the colour, if set, is one of GitHub's
@@ -147,24 +128,7 @@ func (p IssueTypeCreated) ColorOrDefault() IssueTypeColor {
 	return p.Color
 }
 
-func (p IssueTypeCreated) check(d *Domain, ev eventlog.Event) error {
-	o, err := d.requireOwner(p.Org, ev)
-	if err != nil {
-		return err
-	}
-	if err := d.checkIssueTypeName(o.login, p.Name, 0); err != nil {
-		return err
-	}
-	if !p.ColorOrDefault().Valid() {
-		return fmt.Errorf("%w: issue type colour %q", eventlog.ErrInvalid, p.Color)
-	}
-	return nil
-}
-
-func (p IssueTypeCreated) apply(d *Domain, ev eventlog.Event) {
-	id := IssueTypeID(ev.Seq)
-	d.issueTypes[id] = &issueType{id: id, org: fold(p.Org), name: p.Name, enabled: p.Enabled}
-}
+func (IssueTypeCreated) apply(*Domain, eventlog.Event) {}
 
 // IssueTypeUpdated is an owner changing the organisation's type with that
 // ID. Only the fields set change; a Description set to "" removes it. The name
@@ -183,38 +147,7 @@ type IssueTypeUpdated struct {
 // EventType implements eventlog.Payload.
 func (IssueTypeUpdated) EventType() eventlog.Type { return TypeIssueTypeUpdated }
 
-func (p IssueTypeUpdated) check(d *Domain, ev eventlog.Event) error {
-	o, err := d.requireOwner(p.Org, ev)
-	if err != nil {
-		return err
-	}
-	t, err := d.issueTypeByID(o.login, p.ID)
-	if err != nil {
-		return err
-	}
-	if p.Name != nil {
-		if err := d.checkIssueTypeName(o.login, *p.Name, t.id); err != nil {
-			return err
-		}
-	}
-	if p.Color != nil && !p.Color.Valid() {
-		return fmt.Errorf("%w: issue type colour %q", eventlog.ErrInvalid, *p.Color)
-	}
-	return nil
-}
-
-func (p IssueTypeUpdated) apply(d *Domain, _ eventlog.Event) {
-	t, err := d.issueTypeByID(p.Org, p.ID)
-	if err != nil {
-		return
-	}
-	if p.Name != nil {
-		t.name = *p.Name
-	}
-	if p.Enabled != nil {
-		t.enabled = *p.Enabled
-	}
-}
+func (IssueTypeUpdated) apply(*Domain, eventlog.Event) {}
 
 // IssueTypeDeleted is an owner deleting the organisation's type with that
 // ID. The issues that carry it lose it (the issue domain's rule, card 091,
@@ -227,90 +160,15 @@ type IssueTypeDeleted struct {
 // EventType implements eventlog.Payload.
 func (IssueTypeDeleted) EventType() eventlog.Type { return TypeIssueTypeDeleted }
 
-func (p IssueTypeDeleted) check(d *Domain, ev eventlog.Event) error {
-	o, err := d.requireOwner(p.Org, ev)
-	if err != nil {
-		return err
-	}
-	_, err = d.issueTypeByID(o.login, p.ID)
-	return err
-}
+func (IssueTypeDeleted) apply(*Domain, eventlog.Event) {}
 
-func (p IssueTypeDeleted) apply(d *Domain, _ eventlog.Event) {
-	if t, err := d.issueTypeByID(p.Org, p.ID); err == nil {
-		delete(d.issueTypes, t.id)
-	}
-}
-
-// checkIssueTypeName is the rule for a type's new name in an organisation:
-// not empty (nor only spaces), at most MaxIssueTypeName characters, and no
-// other type's (self, the type being renamed, aside).
-func (d *Domain) checkIssueTypeName(org, name string, self int64) error {
+// ValidIssueTypeName refuses an empty name (or only spaces) and one that is too long.
+func ValidIssueTypeName(name string) error {
 	if strings.TrimSpace(name) == "" {
 		return fmt.Errorf("%w: an issue type's name is empty", eventlog.ErrInvalid)
 	}
 	if n := len([]rune(name)); n > MaxIssueTypeName {
 		return fmt.Errorf("%w: issue type name %q is %d characters (at most %d)", eventlog.ErrInvalid, name, n, MaxIssueTypeName)
 	}
-	if t, err := d.issueType(org, name); err == nil && t.id != self {
-		return fmt.Errorf("%w: %s already has an issue type %q", eventlog.ErrExists, org, t.name)
-	}
 	return nil
-}
-
-// issueType is the organisation's type of that name, in any case.
-func (d *Domain) issueType(org, name string) (*issueType, error) {
-	for _, t := range d.sortedIssueTypes(org) {
-		if fold(t.name) == fold(name) {
-			return t, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: %s has no issue type %q", eventlog.ErrReference, org, name)
-}
-
-// issueTypeByID is the organisation's type with that ID: another
-// organisation's is none.
-func (d *Domain) issueTypeByID(org string, id int64) (*issueType, error) {
-	if t, ok := d.issueTypes[id]; ok && t.org == fold(org) {
-		return t, nil
-	}
-	return nil, fmt.Errorf("%w: %s has no issue type %d", eventlog.ErrReference, org, id)
-}
-
-// sortedIssueTypes are the organisation's types, by ID (creation order), so
-// nothing depends on map order.
-func (d *Domain) sortedIssueTypes(org string) []*issueType {
-	var out []*issueType
-	for _, t := range d.issueTypes {
-		if t.org == fold(org) {
-			out = append(out, t)
-		}
-	}
-	slices.SortFunc(out, func(a, b *issueType) int { return cmp.Compare(a.id, b.id) })
-	return out
-}
-
-// IssueTypeInfo is what the issue domain needs to know about a type.
-type IssueTypeInfo struct {
-	ID      int64
-	Name    string // as the type spells it
-	Enabled bool
-}
-
-// HasIssueType reports whether the issue type with that ID still exists
-// (not deleted). The issue domain reads an issue's type through it, since it
-// doesn't see issue_type_deleted (review fixes for 091).
-func (d *Domain) HasIssueType(id int64) bool { return d.issueTypes[id] != nil }
-
-// IssueType is the organisation owner's type of that name (in any case),
-// and false if it has none: a user, who has no types, never has one. Cards
-// 091 and 092 give an issue a type through it: an issue's type must be one
-// of its repository owner's enabled types (believed: GitHub's docs on
-// adding a type to an issue offer only enabled ones).
-func (d *Domain) IssueType(owner, name string) (IssueTypeInfo, bool) {
-	t, err := d.issueType(owner, name)
-	if err != nil {
-		return IssueTypeInfo{}, false
-	}
-	return IssueTypeInfo{ID: t.id, Name: t.name, Enabled: t.enabled}, true
 }

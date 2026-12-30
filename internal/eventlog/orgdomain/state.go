@@ -9,9 +9,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-// Domain is the organisation domain: it implements eventlog.Domain and keeps
-// the index its rules read. Create one with New. Later domains hold a *Domain
-// and use its read methods.
+// Domain is the organisation domain as it was: an index in Go maps of what was written, which
+// the pull request and package domains' old rules read, and which decides nothing. It goes with
+// card 408.
 type Domain struct {
 	setupDelay    time.Duration // SetSetupDelay
 	users         map[string]*user
@@ -22,55 +22,30 @@ type Domain struct {
 	jobTokens     map[int64]*jobToken                   // by job (job_token.go)
 	forked        []func(RepoForked)                    // OnForked
 	generated     []func(RepoGenerated, eventlog.Event) // OnGenerated
-	deleted       []func(repo string)                   // OnRepoDeleted
 	teams         map[string]*team                      // by lowercase "org/slug" (events_team.go)
-	social        social                                // follows, SSH keys and social accounts (card 068)
-	primaries     map[string]string                     // a user's primary email address, folded (card 080)
 	verified      map[string]map[string]bool            // an email address, folded, to the logins that verified it (card 178)
-	hasBranch     func(repo, branch string) bool        // KnowBranches
-	hasRules      func(repo string) bool                // KnowRules
-	linear        func(repo string) bool                // KnowRules
-	hasQueue      func(repo string) bool                // KnowQueues
-	queueWaiting  func(repo, branch string) bool        // KnowQueues
-	// strandsAutoMerge is KnowAutoMerges'.
-	strandsAutoMerge func(repo string, s RepoSettings) bool
 
-	// blocks is each blocker's blocked users, lowercase (card 078).
-	blocks        map[string]map[string]bool
-	stars         map[starKey]bool         // events_star.go
-	subscriptions map[starKey]Subscription // events_star.go
-	issueTypes    map[int64]*issueType     // by ID (events_issue_type.go, card 090)
-
-	// inviteLifetime is the invitation lifetime the harness set, nil for
-	// GitHub's (InvitationLimitsSet, card 076).
-	inviteLifetime *time.Duration
 	// noRuns is that the harness said the twin starts no workflow runs (WorkflowRunsSet).
 	noRuns bool
 	last   time.Time // Last
 }
 
 type user struct {
-	login   string
-	id      int64
-	flagged bool // UserFlagged
+	login string
+	id    int64
 }
 
 type member struct {
 	role    Role
 	pending bool
-	public  bool
-	// invitation is a pending member's invitation (card 076), nil once
-	// active.
-	invitation *orgInvitation
+	// teams are those a pending member joins on accepting.
+	teams []*team
 }
 
 type org struct {
 	login   string
 	id      int64
 	members map[string]*member
-	// emailInvites are the invitations to email addresses, by lowercase
-	// address (card 076).
-	emailInvites map[string]*orgInvitation
 	// plan is the plan's name, "" until the harness sets one (OrgPlanSet).
 	plan string
 	// workflows is what its workflows' token may do (events_workflow_permissions.go).
@@ -81,8 +56,8 @@ type org struct {
 	// actionsSelected those of "selected", by ID (events_actions_permissions.go).
 	actionsRepos    string
 	actionsSelected map[int64]bool
-	// settingsHolder has its retention and fork approval (events_actions_settings.go).
-	settingsHolder
+	// forkApproval is whose pull requests from forks wait (events_actions_settings.go).
+	forkApproval string
 
 	Settings
 }
@@ -208,7 +183,6 @@ type repo struct {
 	origin        *Origin   // the initial commit's facts, nil if the repository is empty
 	setUpAt       time.Time // when GitHub finished creating it (SetSetupDelay); zero for a fork
 	settings      RepoSettings
-	isTemplate    bool  // a template repository (is_template), which RepoGenerated copies
 	startsRuns    *bool // what the harness said of it (WorkflowRunsSet), nil for nothing
 	// workflows is what its workflows' token may do, nil until somebody sets it.
 	workflows *WorkflowPermissions
@@ -216,8 +190,8 @@ type repo struct {
 	variables, secrets actionsValues
 	// actionsOff is that somebody turned Actions off here (events_actions_permissions.go).
 	actionsOff bool
-	// settingsHolder has its retention and fork approval (events_actions_settings.go).
-	settingsHolder
+	// forkApproval is whose pull requests from forks wait (events_actions_settings.go).
+	forkApproval string
 }
 
 type app struct {
@@ -273,26 +247,14 @@ func New() *Domain {
 		installations: map[string]*installation{},
 		jobTokens:     map[int64]*jobToken{},
 		teams:         map[string]*team{},
-		blocks:        map[string]map[string]bool{},
-		stars:         map[starKey]bool{},
-		subscriptions: map[starKey]Subscription{},
-		primaries:     map[string]string{},
 		verified:      map[string]map[string]bool{},
-		issueTypes:    map[int64]*issueType{},
 	}
 }
 
 var _ eventlog.Domain = (*Domain)(nil)
 
-// payload is an organisation-domain payload: an event type that validates
-// and applies itself.
-type payload interface {
-	applies
-	check(d *Domain, ev eventlog.Event) error
-}
-
-// applies is a payload that the index is told of. One without a check here has it on the one
-// state (internal/projection/orgproj).
+// applies is a payload that the index is told of. What checks it is on the one state
+// (internal/projection/orgproj).
 type applies interface {
 	eventlog.Payload
 	apply(d *Domain, ev eventlog.Event)
@@ -327,22 +289,8 @@ func (*Domain) Payloads() []eventlog.Payload {
 	)
 }
 
-// Check implements eventlog.Domain.
-func (d *Domain) Check(ev eventlog.Event) error {
-	p, ok := ev.Payload.(payload)
-	if _, applies := ev.Payload.(applies); !ok && applies {
-		return nil // whose check is orgproj's
-	} else if !ok {
-		return fmt.Errorf("%w: %T is not an organisation event", eventlog.ErrInvalid, ev.Payload)
-	}
-	if err := d.CheckActing(ev); err != nil {
-		return err
-	}
-	if err := ReservedActorID(ev); err != nil {
-		return err
-	}
-	return p.check(d, ev)
-}
+// Check implements eventlog.Domain: orgproj has the checks.
+func (*Domain) Check(eventlog.Event) error { return nil }
 
 // CheckActing validates an event's Installation: none, or an installation of
 // the App whose bot is the actor, not suspended. Every domain whose events a bot may cause
@@ -374,21 +322,6 @@ func (d *Domain) Apply(ev eventlog.Event) {
 		d.last = ev.At
 		p.apply(d, ev)
 	}
-}
-
-var _ eventlog.Taker = (*Domain)(nil)
-
-// TakesUntil implements eventlog.Taker: a repository's creation is answered once GitHub has
-// set it up (captured, new-repos; SetSetupDelay).
-func (d *Domain) TakesUntil(ev eventlog.Event) time.Time {
-	p, ok := ev.Payload.(RepoCreated)
-	if !ok {
-		return time.Time{}
-	}
-	if r := d.repos[fold(p.Owner+"/"+p.Name)]; r != nil {
-		return r.setUpAt
-	}
-	return time.Time{}
 }
 
 // Last is when the domain's last event was.
@@ -690,16 +623,6 @@ func (a Access) Granted() Permission {
 	return a.Permission()
 }
 
-// mayCreateRepos reports whether login can create a repository with the
-// visibility in the org.
-func (o *org) mayCreateRepos(login string, vis Visibility) bool {
-	if o.isOwner(login) {
-		return true
-	}
-	m := o.members[fold(login)]
-	return o.MembersCanCreate(vis) && m != nil && !m.pending
-}
-
 // botPermission is a bot's role on an organisation's repository from its
 // App's installation there. An event made with an installation token names
 // its installation (Event.Installation), and reaches only that
@@ -744,99 +667,9 @@ func BotLevel(permissions map[string]string) Permission {
 
 func installKey(orgLogin, slug string) string { return fold(orgLogin) + "/" + fold(slug) }
 
-// accountTaken reports whether a login is in use by a user or organisation, or
-// is GitHub's own.
-func (d *Domain) accountTaken(login string) bool {
-	return d.users[fold(login)] != nil || d.orgs[fold(login)] != nil || login == HarnessActor || IsWebFlow(login)
-}
-
-// requireActor returns an error unless ev's actor can act.
-func (d *Domain) requireActor(ev eventlog.Event) error {
-	if !d.ActorExists(ev.Actor) {
-		return fmt.Errorf("%w: actor %q", eventlog.ErrReference, ev.Actor)
-	}
-	return nil
-}
-
-// requireUserActor returns an error unless ev's actor is a user (not a bot or
-// the harness).
-func (d *Domain) requireUserActor(ev eventlog.Event) error {
-	if d.users[fold(ev.Actor)] == nil {
-		return fmt.Errorf("%w: user actor %q", eventlog.ErrReference, ev.Actor)
-	}
-	return nil
-}
-
-func (d *Domain) org(login string) (*org, error) {
-	o := d.orgs[fold(login)]
-	if o == nil {
-		return nil, fmt.Errorf("%w: organisation %q", eventlog.ErrReference, login)
-	}
-	return o, nil
-}
-
-func (d *Domain) user(login string) (*user, error) {
-	u := d.users[fold(login)]
-	if u == nil {
-		return nil, fmt.Errorf("%w: user %q", eventlog.ErrReference, login)
-	}
-	return u, nil
-}
-
-func (d *Domain) repo(fullName string) (*repo, error) {
-	r := d.repos[fold(fullName)]
-	if r == nil {
-		return nil, fmt.Errorf("%w: repository %q", eventlog.ErrReference, fullName)
-	}
-	return r, nil
-}
-
-// requireOwner returns the organisation, if ev's actor is an active owner.
-func (d *Domain) requireOwner(orgLogin string, ev eventlog.Event) (*org, error) {
-	if err := d.requireActor(ev); err != nil {
-		return nil, err
-	}
-	o, err := d.org(orgLogin)
-	if err != nil {
-		return nil, err
-	}
-	if !o.isOwner(ev.Actor) {
-		return nil, fmt.Errorf("%w: %q is not an owner of %s", eventlog.ErrNotAllowed, ev.Actor, o.login)
-	}
-	return o, nil
-}
-
-// requireRepoAdmin returns the repository, if ev's actor has admin on it.
-func (d *Domain) requireRepoAdmin(fullName string, ev eventlog.Event) (*repo, error) {
-	if err := d.requireActor(ev); err != nil {
-		return nil, err
-	}
-	r, err := d.repo(fullName)
-	if err != nil {
-		return nil, err
-	}
-	if !d.acting(ev, r).AtLeast(Admin) {
-		return nil, fmt.Errorf("%w: %q is not an admin of %s/%s", eventlog.ErrNotAllowed, ev.Actor, r.owner, r.name)
-	}
-	return r, nil
-}
-
 func (o *org) isOwner(login string) bool {
 	m := o.members[fold(login)]
 	return m != nil && !m.pending && m.role == RoleAdmin
-}
-
-// ownerCount counts active owners. believed: GitHub requires an organisation
-// to keep at least one owner (its docs on removing owners), so callers refuse
-// to remove or demote the last.
-func (o *org) ownerCount() int {
-	n := 0
-	for _, m := range o.members {
-		if !m.pending && m.role == RoleAdmin {
-			n++
-		}
-	}
-	return n
 }
 
 func (r *repo) fullName() string { return r.owner + "/" + r.name }

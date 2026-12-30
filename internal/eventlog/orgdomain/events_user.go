@@ -24,6 +24,8 @@ const (
 	EmailPrivate EmailVisibility = "private"
 )
 
+func (v EmailVisibility) valid() bool { return v == EmailPublic || v == EmailPrivate }
+
 // NoreplyDomain is the domain of the address GitHub gives every account,
 // <id>+<login>@users.noreply.github.com: derived from the account, never
 // set (docs/rest-organisation.md).
@@ -49,13 +51,9 @@ type UserEmailSet struct {
 // EventType implements eventlog.Payload.
 func (UserEmailSet) EventType() eventlog.Type { return TypeUserEmailSet }
 
-func (p UserEmailSet) check(d *Domain, ev eventlog.Event) error {
-	if _, err := d.user(p.Login); err != nil {
-		return err
-	}
-	if fold(ev.Actor) != fold(p.Login) {
-		return fmt.Errorf("%w: only %q can set their email addresses, not %q", eventlog.ErrNotAllowed, p.Login, ev.Actor)
-	}
+// Valid refuses what is no address, or none that a user has, and one that is told to be what it
+// can't be.
+func (p UserEmailSet) Valid() error {
 	local, domain, ok := strings.Cut(p.Email, "@")
 	if !ok || local == "" || domain == "" || strings.ContainsAny(p.Email, " <>,") {
 		return fmt.Errorf("%w: email address %q", eventlog.ErrInvalid, p.Email)
@@ -66,7 +64,7 @@ func (p UserEmailSet) check(d *Domain, ev eventlog.Event) error {
 	switch {
 	case p.Primary && !p.Verified:
 		return fmt.Errorf("%w: a primary address must be verified", eventlog.ErrInvalid)
-	case p.Primary && p.Visibility != EmailPublic && p.Visibility != EmailPrivate:
+	case p.Primary && !p.Visibility.valid():
 		return fmt.Errorf("%w: a primary address is public or private, not %q", eventlog.ErrInvalid, p.Visibility)
 	case !p.Primary && p.Visibility != "":
 		return fmt.Errorf("%w: only the primary address has a visibility", eventlog.ErrInvalid)
@@ -74,19 +72,10 @@ func (p UserEmailSet) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
-// apply keeps the user's primary address (card 080: its visibility is set
-// by UserEmailVisibilitySet): a new primary replaces it, and telling it
-// again as not primary leaves the user with none. It keeps who verified an
-// address too (OwnerByEmail).
+// apply keeps who verified an address (OwnerByEmail).
 func (p UserEmailSet) apply(d *Domain, _ eventlog.Event) {
 	if d.verified[fold(p.Email)] == nil {
 		d.verified[fold(p.Email)] = map[string]bool{}
 	}
 	d.verified[fold(p.Email)][fold(p.Login)] = p.Verified
-	switch {
-	case p.Primary:
-		d.primaries[fold(p.Login)] = fold(p.Email)
-	case d.primaries[fold(p.Login)] == fold(p.Email):
-		delete(d.primaries, fold(p.Login))
-	}
 }

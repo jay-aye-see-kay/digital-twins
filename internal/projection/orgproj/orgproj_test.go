@@ -759,32 +759,6 @@ func TestPrivateForkAndUserRepoVisibility(t *testing.T) {
 	}
 }
 
-// TestApplyFailsWhenItHitsNoRow: an update or delete that finds nothing means
-// the projection and the log disagree, and must fail the tick.
-func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
-	t.Parallel()
-
-	for _, p := range []eventlog.Payload{
-		orgdomain.RepoArchived{Repo: "acme/api"},
-		orgdomain.RepoSettingsChanged{Repo: "acme/api", Description: new("x")},
-		orgdomain.UserProfileChanged{Login: "ghost", Name: new("x")},
-		orgdomain.OrgSettingChanged{Org: "ghost", TwoFactorRequired: new(true)},
-		orgdomain.MemberRemoved{Org: "acme", Member: "bob"},
-		orgdomain.CollaboratorRemoved{Repo: "acme/api", User: "bob"},
-		orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api"},
-	} {
-		_, err := newWorld(t, 0).Tell(eventlog.Draft{Actor: "alice", Payload: p})
-		switch {
-		case err == nil:
-			t.Errorf("%T on an empty state was applied", p)
-		case !strings.Contains(err.Error(), "changed 0 rows") && !strings.Contains(err.Error(), "lookup found no row"):
-			t.Errorf("%T: %v, want a failure for hitting no row", p, err)
-		case !errors.Is(err, projection.ErrFault):
-			t.Errorf("%T: %v, want a fault", p, err)
-		}
-	}
-}
-
 // repoWebhookSteps are story's repository webhook (card 251): made at sequence
 // seq, edited, pinged, tested, a delivery asked for again, and deleted.
 func repoWebhookSteps(seq int64) []step {

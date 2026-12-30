@@ -27,12 +27,6 @@ func actionsSecretPayloads() []eventlog.Payload {
 	}
 }
 
-const whatSecret = "secret"
-
-func secretsKind() actionsKind {
-	return actionsKind{whatSecret, "secrets", "organization_secrets", MaxRepoActionsSecrets, MaxOrgActionsSecrets}
-}
-
 // ActionsSecretSet is somebody who can write to a repository, or an owner of an
 // organisation, making a secret or giving one that is there a new value: GitHub has one
 // operation for both.
@@ -54,38 +48,17 @@ type ActionsSecretSet struct {
 // EventType implements eventlog.Payload.
 func (ActionsSecretSet) EventType() eventlog.Type { return TypeActionsSecretSet }
 
-func (p ActionsSecretSet) check(d *Domain, ev eventlog.Event) error {
-	k := secretsKind()
-	at, err := d.requireActionsWriter(k, p.Repo, p.Org, ev)
-	if err != nil {
-		return err
-	}
-	if (*k.values(at))[ActionsName(p.Name)] == nil {
-		if err := k.checkNew(at, p.Name); err != nil {
-			return err
-		}
-	}
-	// An empty secret is refused: whether GitHub takes one isn't said (V12).
+// CheckValue refuses a secret that has neither a value nor a seal, or both, and a value that is
+// too long. An empty secret is refused: whether GitHub takes one isn't said (V12).
+func (p ActionsSecretSet) CheckValue() error {
 	if (p.Value == "") != p.Sealed {
 		return fmt.Errorf("%w: a secret has a value, or is sealed", eventlog.ErrInvalid)
 	}
-	if err := checkActionsValue(p.Value); err != nil {
-		return err
-	}
-	return d.checkVisibility(at, p.Visibility, p.selected())
-}
-
-// selected is the repositories the event names, for the visibility's check: those of a
-// "selected" one that names none are whatever they are.
-func (p ActionsSecretSet) selected() []string {
-	if p.SelectedRepositories == nil && p.Visibility == ActionsVisibilitySelected {
-		return []string{}
-	}
-	return p.SelectedRepositories
+	return checkActionsValue(p.Value)
 }
 
 func (p ActionsSecretSet) apply(d *Domain, _ eventlog.Event) {
-	k := secretsKind()
+	k := secrets
 	at := d.actionsOwnerOf(p.Repo, p.Org)
 	v := (*k.values(at))[ActionsName(p.Name)]
 	if v == nil {
@@ -100,7 +73,7 @@ func (p ActionsSecretSet) apply(d *Domain, _ eventlog.Event) {
 	v.visibility = p.Visibility
 	switch {
 	case p.SelectedRepositories != nil:
-		v.selected, _ = d.selection(at.org, p.SelectedRepositories)
+		v.selected = d.selection(p.SelectedRepositories)
 	case v.visibility != was:
 		v.selected = map[int64]bool{}
 	}
@@ -116,13 +89,8 @@ type ActionsSecretDeleted struct {
 // EventType implements eventlog.Payload.
 func (ActionsSecretDeleted) EventType() eventlog.Type { return TypeActionsSecretDeleted }
 
-func (p ActionsSecretDeleted) check(d *Domain, ev eventlog.Event) error {
-	_, _, err := d.requireActionsValue(secretsKind(), p.Repo, p.Org, p.Name, ev)
-	return err
-}
-
 func (p ActionsSecretDeleted) apply(d *Domain, _ eventlog.Event) {
-	delete(*secretsKind().values(d.actionsOwnerOf(p.Repo, p.Org)), ActionsName(p.Name))
+	delete(*secrets.values(d.actionsOwnerOf(p.Repo, p.Org)), ActionsName(p.Name))
 }
 
 // ActionsSecretRepositoriesSet is an owner choosing the repositories of an organisation's
@@ -139,22 +107,9 @@ func (ActionsSecretRepositoriesSet) EventType() eventlog.Type {
 	return TypeActionsSecretRepositoriesSet
 }
 
-func (p ActionsSecretRepositoriesSet) check(d *Domain, ev eventlog.Event) error {
-	k := secretsKind()
-	at, v, err := d.requireActionsValue(k, "", p.Org, p.Name, ev)
-	if err != nil {
-		return err
-	}
-	if v.visibility != ActionsVisibilitySelected {
-		return fmt.Errorf("%w: %w: %s %q of %s", eventlog.ErrInvalid, ErrActionsNotSelected, k.what, p.Name, at)
-	}
-	_, err = d.selection(at.org, p.Repositories)
-	return err
-}
-
 func (p ActionsSecretRepositoriesSet) apply(d *Domain, _ eventlog.Event) {
 	o := d.orgs[fold(p.Org)]
-	o.secrets[ActionsName(p.Name)].selected, _ = d.selection(o, p.Repositories)
+	o.secrets[ActionsName(p.Name)].selected = d.selection(p.Repositories)
 }
 
 // ActionsSecretRepositoryAdded is an owner selecting one more repository for an
@@ -170,12 +125,8 @@ func (ActionsSecretRepositoryAdded) EventType() eventlog.Type {
 	return TypeActionsSecretRepositoryAdded
 }
 
-func (p ActionsSecretRepositoryAdded) check(d *Domain, ev eventlog.Event) error {
-	return d.checkSelect(secretsKind(), p.Org, p.Name, p.Repo, true, ev)
-}
-
 func (p ActionsSecretRepositoryAdded) apply(d *Domain, _ eventlog.Event) {
-	d.applySelect(secretsKind(), p.Org, p.Name, p.Repo, true)
+	d.applySelect(secrets, p.Org, p.Name, p.Repo, true)
 }
 
 // ActionsSecretRepositoryRemoved is the reverse.
@@ -190,12 +141,8 @@ func (ActionsSecretRepositoryRemoved) EventType() eventlog.Type {
 	return TypeActionsSecretRepositoryRemoved
 }
 
-func (p ActionsSecretRepositoryRemoved) check(d *Domain, ev eventlog.Event) error {
-	return d.checkSelect(secretsKind(), p.Org, p.Name, p.Repo, false, ev)
-}
-
 func (p ActionsSecretRepositoryRemoved) apply(d *Domain, _ eventlog.Event) {
-	d.applySelect(secretsKind(), p.Org, p.Name, p.Repo, false)
+	d.applySelect(secrets, p.Org, p.Name, p.Repo, false)
 }
 
 // ActionsSecrets are the secrets that a repository's workflows have, but for
@@ -203,5 +150,5 @@ func (p ActionsSecretRepositoryRemoved) apply(d *Domain, _ eventlog.Event) {
 // trigger's to say: one for a fork's pull request has none (documented: "secrets are not
 // passed to the runner when a workflow is triggered from a forked repository").
 func (d *Domain) ActionsSecrets(fullName string) []ActionsValue {
-	return d.actionsFor(secretsKind(), fullName)
+	return d.actionsFor(secrets, fullName)
 }

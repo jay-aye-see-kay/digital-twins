@@ -1,7 +1,6 @@
 package orgdomain
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -20,10 +19,6 @@ const (
 	TeamReviewRoundRobin  TeamReviewAlgorithm = "round_robin"
 	TeamReviewLoadBalance TeamReviewAlgorithm = "load_balance"
 )
-
-func (a TeamReviewAlgorithm) valid() bool {
-	return a == TeamReviewRoundRobin || a == TeamReviewLoadBalance
-}
 
 // TeamReviewAssignmentChanged is an owner or the team's maintainer setting
 // its review assignment (code review settings: "Only organization owners and
@@ -76,27 +71,13 @@ func (p TeamReviewAssignmentChanged) Settings() TeamReviewSettings {
 	return s
 }
 
-func (p TeamReviewAssignmentChanged) check(d *Domain, ev eventlog.Event) error {
-	_, t, err := d.requireTeamAdmin(p.Org, p.Team, ev)
-	if err != nil {
-		return err
-	}
-	s := p.Settings()
-	if !s.Algorithm.valid() {
+// Valid refuses an algorithm that there isn't, and fewer than one member.
+func (s TeamReviewSettings) Valid() error {
+	if s.Algorithm != TeamReviewRoundRobin && s.Algorithm != TeamReviewLoadBalance {
 		return fmt.Errorf("%w: review assignment algorithm %q", eventlog.ErrInvalid, s.Algorithm)
 	}
 	if s.MemberCount < 1 {
 		return fmt.Errorf("%w: review assignment member count %d (want at least 1)", eventlog.ErrInvalid, s.MemberCount)
-	}
-	seen := map[string]bool{}
-	for _, login := range p.Excluded {
-		if seen[fold(login)] {
-			return fmt.Errorf("%w: %q excluded twice", eventlog.ErrInvalid, login)
-		}
-		seen[fold(login)] = true
-		if !d.inTeamOrChildren(p.Org, t, login) {
-			return fmt.Errorf("%w: %q is not a member of %s or its child teams", eventlog.ErrReference, login, t.slug)
-		}
 	}
 	return nil
 }
@@ -107,21 +88,6 @@ func (p TeamReviewAssignmentChanged) apply(d *Domain, _ eventlog.Event) {
 	if t, err := d.team(p.Org, p.Team); err == nil {
 		t.assigns = p.Enabled
 	}
-}
-
-// inTeamOrChildren reports whether login is in t or a team under it.
-func (d *Domain) inTeamOrChildren(orgLogin string, t *team, login string) bool {
-	for _, c := range d.orgTeams(orgLogin) {
-		for a := c; a != nil; a = a.parent {
-			if a != t {
-				continue
-			}
-			if _, in := c.members[fold(login)]; in {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // MaxTeamsPerGrant is updateTeamsRepository's limit on its teams ("A list of
@@ -142,26 +108,6 @@ type TeamsRepoGranted struct {
 
 // EventType implements eventlog.Payload.
 func (TeamsRepoGranted) EventType() eventlog.Type { return TypeTeamsRepoGranted }
-
-func (p TeamsRepoGranted) check(d *Domain, ev eventlog.Event) error {
-	if len(p.Teams) == 0 || len(p.Teams) > MaxTeamsPerGrant {
-		return fmt.Errorf("%w: %d teams (want 1 to %d)", eventlog.ErrInvalid, len(p.Teams), MaxTeamsPerGrant)
-	}
-	seen := map[string]bool{}
-	for _, slug := range p.Teams {
-		if seen[fold(slug)] {
-			return fmt.Errorf("%w: team %q named twice", eventlog.ErrInvalid, slug)
-		}
-		seen[fold(slug)] = true
-		// TeamRepoAdded's rule for each team; one that has the permission
-		// already keeps it.
-		one := TeamRepoAdded{Org: p.Org, Team: slug, Repo: p.Repo, Permission: p.Permission}
-		if err := one.check(d, ev); err != nil && !errors.Is(err, eventlog.ErrExists) {
-			return err
-		}
-	}
-	return nil
-}
 
 func (p TeamsRepoGranted) apply(d *Domain, _ eventlog.Event) {
 	id := d.repos[fold(p.Repo)].id

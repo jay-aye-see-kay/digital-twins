@@ -39,6 +39,7 @@ func module(everywhere bool) projection.Module {
 		Payloads: new(prdomain.Domain).Payloads(),
 		Schema:   w.Tables,
 		Check:    func(db projection.DB, ev eventlog.Event) error { return check(w, db, ev) },
+		Objects:  objects,
 		Apply:    func(tx projection.Tx, ev eventlog.Event) error { return apply(w, tx, ev) },
 		Systems:  systems(w, everywhere),
 		// What one write brings on, in this order: what it owes, which are the runs that it starts
