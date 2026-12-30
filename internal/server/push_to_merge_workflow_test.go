@@ -26,9 +26,10 @@ jobs:
 
 // TestPushToMerge is the way of a change through the twin, over HTTP alone, with what each step is
 // refused on the way: git pushes a branch, its workflow starts, a runner's check passes,
-// auto-merge merges, the head is deleted, and a webhook is told of it all, in order. Offline and
-// believed, not a recording; each rule's own test has its source.
-func TestPushToMerge(t *testing.T) { //nolint:funlen // one change, step by step
+// auto-merge merges, the head is deleted, a runner rule runs what the merge started, and a webhook
+// is told of it all, in order. Offline and believed, not a recording; each rule's own test has its
+// source.
+func TestPushToMerge(t *testing.T) { //nolint:funlen,gocognit // one change, step by step
 	t.Parallel()
 	gittest.Require(t)
 	h := newOrgHooks(t, newHookApp(t), `"push","workflow_job","pull_request"`)
@@ -138,6 +139,18 @@ func TestPushToMerge(t *testing.T) { //nolint:funlen // one change, step by step
 	}
 	refused("the head, deleted", http.StatusNotFound, "", h.f.do(http.MethodGet, ledgerAPI+"/branches/ci", world.Token(world.Alice), ""))
 
+	// The merge's own run, on main, has nobody to run it until a rule does, once time gets there.
+	refused("a rule for an end that no job has", http.StatusUnprocessableEntity, `no runner ends a job as \"neutral\"`,
+		h.f.do(http.MethodPost, "/_twin/runners", "", `{"run_for":5,"outcome":{"conclusion":"neutral"}}`))
+	for _, ask := range [][2]string{{"/_twin/runners", `{"name":"test","start_after":1,"run_for":5,"outcome":{"conclusion":"success","log":"ok\n"}}`}, {"/_twin/clock", `{"advance":"1m"}`}} {
+		if r := h.f.do(http.MethodPost, ask[0], "", ask[1]); r.status != http.StatusOK {
+			t.Fatalf("%s: %d %s", ask[0], r.status, r.body)
+		}
+	}
+	if r := h.f.do(http.MethodGet, ledgerAPI+"/commits/main/check-runs", world.Token(world.Alice), ""); !strings.Contains(r.body, `"conclusion":"success"`) {
+		t.Errorf("the merge's run, by a rule: %s", r.body)
+	}
+
 	events := h.f.twin.EventsAfter(start)
 	made := make([]string, 0, len(events))
 	for _, ev := range events {
@@ -148,6 +161,7 @@ func TestPushToMerge(t *testing.T) { //nolint:funlen // one change, step by step
 		"pr_opened by alice", "auto_merge_enabled by alice",
 		"check_run_updated by " + actions, "check_run_updated by " + actions,
 		"pr_merged by alice", "workflow_run_requested by alice", "head_ref_deleted by alice", "check_run_created by " + actions,
+		"runner_scripted by twin", "check_run_updated by " + actions, "check_run_updated by " + actions,
 	}; !slices.Equal(made, want) {
 		t.Errorf("written:\n%q\nwant\n%q", made, want)
 	}
@@ -155,6 +169,7 @@ func TestPushToMerge(t *testing.T) { //nolint:funlen // one change, step by step
 	if got, want := h.all.received(), []string{
 		"push", "workflow_job queued", "pull_request opened", "pull_request auto_merge_enabled", "workflow_job in_progress", "workflow_job completed",
 		"push", "pull_request closed", "push", "workflow_job queued",
+		"workflow_job in_progress", "workflow_job completed",
 	}; !slices.Equal(got, want) {
 		t.Errorf("the webhook heard\n%q\nwant\n%q", got, want)
 	}

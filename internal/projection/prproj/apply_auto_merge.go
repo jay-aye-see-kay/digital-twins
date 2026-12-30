@@ -18,7 +18,7 @@ import (
 // Card 222: a pull request's auto-merge (docs/domain-pull-requests.md#auto-merge).
 // Enabling it makes the row, and the auto_merge system takes it away for what
 // ends it, which only an open pull request's can be: a merged one keeps its own.
-// The merge itself is a pr_merged like any other (prdomain.Domain.Follow).
+// The merge itself is a pr_merged like any other (followAutoMerges).
 
 // The REST names of auto-merge's events: enabling's depends on the method.
 const (

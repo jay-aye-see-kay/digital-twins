@@ -214,7 +214,7 @@ type CheckRunCreated struct {
 	Actions     []CheckAction   `json:"actions,omitempty"`
 	// CheckSuite is the workflow run's (an Actions suite) that a GitHub
 	// Actions job is in, and 0 for another App's run, which joins its App's
-	// one suite for the commit. The twin makes the jobs (Domain.Follow).
+	// one suite for the commit. The twin makes the jobs (RunNow.Next).
 	CheckSuite int64 `json:"check_suite_id,omitempty"`
 	// Job is a GitHub Actions job's place in its run's plan, from 1.
 	Job int `json:"job,omitempty"`

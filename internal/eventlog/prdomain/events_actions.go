@@ -21,7 +21,7 @@ import (
 // GitHub Actions (cards 146, 296, 308, 309 and 313, docs/actions.md). The twin plays GitHub's
 // half and never a runner's: a workflow run is requested, with its jobs planned
 // in it (WorkflowRunRequested), and the twin queues or skips each job as those it
-// needs finish (followRuns), as a check run in the run's suite made by GitHub
+// needs finish (RunNow.Next), as a check run in the run's suite made by GitHub
 // Actions' bot. A runner, which is a story or a harness, reports the rest with
 // CheckRunUpdated as that bot, through the seed or /_twin/events: no API request
 // can act as it. A run can be asked to stop (WorkflowRunCancelRequested) and run again

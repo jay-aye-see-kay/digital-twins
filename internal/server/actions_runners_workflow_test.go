@@ -129,6 +129,9 @@ func TestConsumerIsServedByRules(t *testing.T) { //nolint:funlen,gocognit // one
 	state := func() string {
 		t.Helper()
 		ask(world.Alice, http.MethodGet, ledgerAPI+"/actions/runs", "", http.StatusOK, &runs)
+		if len(runs.WorkflowRuns) == 0 {
+			t.Fatal("no workflow runs")
+		}
 		run := runs.WorkflowRuns[0]
 		if run.Conclusion != nil {
 			return *run.Conclusion
