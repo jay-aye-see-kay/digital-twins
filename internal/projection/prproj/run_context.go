@@ -219,29 +219,29 @@ func textOrNull(s string) workflowplan.Value {
 }
 
 // openOrClosed is the state of an issue in REST's words, which a merged pull request has too.
-func (is issueFacts) openOrClosed() workflowplan.Value {
+func (is checkedIssue) openOrClosed() workflowplan.Value {
 	if is.state == prdomain.Open {
 		return workflowplan.Text(string(prdomain.Open))
 	}
 	return workflowplan.Text(string(prdomain.Closed))
 }
 
-func (is issueFacts) labels(db projection.DB) workflowplan.Value {
+func (is checkedIssue) labels(db projection.DB) workflowplan.Value {
 	return valuesOf(db, labelNamed, `SELECT l.name FROM issue_labels s JOIN labels l ON l.id = s.label_id WHERE s.issue_id = ? ORDER BY l.name_key`, is.id)
 }
 
-func (is issueFacts) assigned(db projection.DB) workflowplan.Value {
+func (is checkedIssue) assigned(db projection.DB) workflowplan.Value {
 	return valuesOf(db, func(login string) workflowplan.Value { return accountValue(db, login) },
 		`SELECT a.login FROM issue_assignees s JOIN actors a ON a.id = s.user_id WHERE s.issue_id = ? ORDER BY a.login_key`, is.id)
 }
 
-func (is issueFacts) page(kind string) string {
+func (is checkedIssue) page(kind string) string {
 	return fmt.Sprintf("https://github.com/%s/%s/%d", is.fullName, kind, is.number)
 }
 
 // issueValue is the issue of an event's payload, a pull request's facet too, which has a
 // `pull_request` where a plain issue has null.
-func issueValue(db projection.DB, is issueFacts) workflowplan.Value {
+func issueValue(db projection.DB, is checkedIssue) workflowplan.Value {
 	text := workflowplan.Text
 	pull, kind := workflowplan.Null(), "issues"
 	if is.pull != 0 {
@@ -250,7 +250,7 @@ func issueValue(db projection.DB, is issueFacts) workflowplan.Value {
 	}
 	return workflowplan.Part(
 		field("number", workflowplan.Number(float64(is.number))), field("title", text(is.title)), field("body", textOrNull(is.body)), field("state", is.openOrClosed()),
-		field("state_reason", textOrNull(string(is.reason))), field("locked", workflowplan.Bool(is.locked)), field("user", accountValue(db, is.author)),
+		field("state_reason", textOrNull(string(is.reason))), field("locked", workflowplan.Bool(is.locked)), field("user", accountValue(db, is.login)),
 		field("labels", is.labels(db)), field("assignees", is.assigned(db)), field("milestone", milestoneValue(db, is.fullName, is.milestone)),
 		field("html_url", text(is.page(kind))), field("pull_request", pull), field("status", statusValue(is.planning())),
 	)
@@ -268,7 +268,7 @@ func pullValue(db projection.DB, repo orgproj.RepoAccess, pr pullNow, base strin
 	return workflowplan.Part(
 		field("number", workflowplan.Number(float64(pr.number))), field("title", text(pr.title)), field("body", textOrNull(pr.body)),
 		field("draft", workflowplan.Bool(pr.draft)), field("state", pr.openOrClosed()), field("merged", workflowplan.Bool(pr.state == prdomain.Merged)),
-		field("locked", workflowplan.Bool(pr.locked)), field("user", accountValue(db, pr.author)),
+		field("locked", workflowplan.Bool(pr.locked)), field("user", accountValue(db, pr.login)),
 		field("labels", pr.labels(db)), field("assignees", pr.assigned(db)), field("milestone", milestoneValue(db, pr.fullName, pr.milestone)),
 		field("html_url", text(pr.page("pull"))),
 		field("head", workflowplan.Part(field("ref", text(pr.head)), field("sha", text(pr.headSHA)), field("label", text(pr.headOwner+":"+pr.head)), field("repo", from))),

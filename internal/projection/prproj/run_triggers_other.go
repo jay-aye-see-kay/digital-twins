@@ -322,7 +322,7 @@ func (h happened) commented(repo string, number int, done string, id int64, body
 // run is started "an extra time when an issue is created, closed, or reopened, and when assigning an
 // issue changes its status".
 func (h happened) onIssue(where string, args ...any) (out []otherActivity) { //nolint:cyclop,funlen,gocognit // a case a write
-	var is issueFacts
+	var is checkedIssue
 	there := false
 	if where != "" {
 		is, there = issueNow(h.db, where, args...)
@@ -760,36 +760,13 @@ func webURL(repo orgproj.RepoAccess, kind string, number int64) string {
 	return fmt.Sprintf("https://github.com/%s/%s/%d", repo.FullName, kind, number)
 }
 
-// issueFacts are an issue, or a pull request's side that is one.
-type issueFacts struct {
-	id, pull    int64 // pull is 0 for a plain issue
-	repo        int64
-	fullName    string
-	number      int
-	title, body string
-	author      string
-	state       prdomain.State
-	reason      prdomain.StateReason
-	locked      bool
-	milestone   int
-	typeID      int64
-	assignees   int
-}
-
-func issueNow(db projection.DB, where string, args ...any) (is issueFacts, ok bool) {
-	return is, db.Get(`SELECT i.id, COALESCE(i.pull_id, 0), i.repo_id, o.login || '/' || r.name, i.number, i.title, COALESCE(i.body, ''), a.login, i.state, COALESCE(i.state_reason, ''), i.locked,
-			COALESCE((SELECT m.number FROM milestones m WHERE m.id = i.milestone_id), 0), COALESCE(i.type_id, 0), (SELECT count(*) FROM issue_assignees s WHERE s.issue_id = i.id)
-		FROM issues i JOIN repos r ON r.id = i.repo_id JOIN actors o ON o.id = r.owner_id JOIN actors a ON a.id = i.author_id WHERE `+where, args,
-		&is.id, &is.pull, &is.repo, &is.fullName, &is.number, &is.title, &is.body, &is.author, &is.state, &is.reason, &is.locked, &is.milestone, &is.typeID, &is.assignees)
-}
-
-func (is issueFacts) planning() prdomain.PlanningStatus {
+func (is checkedIssue) planning() prdomain.PlanningStatus {
 	return prdomain.PlanningOf(is.state, is.reason, is.assignees)
 }
 
 // pullNow is a pull request.
 type pullNow struct {
-	issueFacts
+	checkedIssue
 
 	id                  int64
 	draft, cross        bool // cross is that its head is a fork's
@@ -800,7 +777,7 @@ type pullNow struct {
 
 func pullAt(db projection.DB, id int64) (pr pullNow, ok bool) {
 	var there bool
-	pr.issueFacts, there = issueNow(db, `i.pull_id = ?`, id)
+	pr.checkedIssue, there = issueNow(db, `i.pull_id = ?`, id)
 	return pr, there && db.Get(`SELECT p.id, p.is_draft, p.head_repo_id IS NOT p.repo_id, p.base_branch, p.head_branch, COALESCE(p.head_sha, ''), COALESCE(p.head_repo_id, 0), a.login
 		FROM pulls p JOIN actors a ON a.id = p.head_owner_id WHERE p.id = ?`, []any{id}, &pr.id, &pr.draft, &pr.cross, &pr.base, &pr.head, &pr.headSHA, &pr.headRepo, &pr.headOwner)
 }

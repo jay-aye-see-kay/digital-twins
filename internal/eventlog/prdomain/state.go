@@ -282,7 +282,7 @@ func ActorIdentity(login string, accountID int64) gitmodel.Identity {
 	return gitmodel.Identity{Name: login, Email: gitmodel.NoReplyEmail(accountID, login)}
 }
 
-// state returns the index entry for a repository, creating it on first use,
+// state returns the index entry for a repository, creating it on first use.
 // An entry left by a repository of the same name that was deleted is replaced.
 // Creating an entry changes nothing the rules can see, so Check may.
 func (d *Domain) state(fullName string) *repoState {
