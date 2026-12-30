@@ -17,6 +17,7 @@ Every twin's control plane is at `/__control/`, with one shape, and has the cloc
 - `/_twin/…` becomes `/__control/…`, with no alias. `github-runner`, the examples, scripts and tests follow.
 - `dropped` goes. `status` as in the table. `webhooks/wait` waits for deliveries to settle and for nothing else.
 - `clock`: `advance`, `set` and `run`, [real time from here](../../docs/one-state.md#time). `-clock` and its fellows follow; `buildkite-twin` starts at the machine's time, running.
+- Every command's help, and the docs, write flags with two hyphens.
 - `rate-limits`: off, and on again with full budgets. In npm's twin, if it has none, it isn't there.
 
 ## Out of scope

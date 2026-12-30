@@ -16,7 +16,7 @@ About 110 of our test files post events over HTTP.
 
 - `/__control/events`, `-seed-file`, the JSONL form of a write, the generated catalogues and `cmd/catalogue`.
 - Our tests: over the story builder or a Go call where they posted a line. Do what is least work, by script where possible.
-- `-example` starts a twin with its example world, which is built in Go and no longer a file.
+- `--example-world` starts a twin with its example world, which is built in Go and no longer a file.
 - An example a consumer can copy: a small review bot's tests, in TypeScript, with no git and no dependency beyond the runtime: set up by script, dump, three scenarios. And the same set-up in the README.
 - The docs: `AGENTS.md`'s architecture, `your-own-world.md`, `event-log.md` and `projection.md` become what is true now, shorter. Only `/__control` gets a full reference.
 

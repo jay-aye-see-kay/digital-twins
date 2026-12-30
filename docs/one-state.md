@@ -93,14 +93,15 @@ It is a push by that user in every way: refused by protection, starting workflow
 ```sh
 curl localhost:8080/__control/snapshot > base.db      # dump
 curl -T base.db localhost:8080/__control/snapshot     # put this twin back there
-github-twin -from base.db                             # start others there, as many as you like
+github-twin --from-snapshot base.db                             # start others there, as many as you like
 ```
 
 - **Everything comes back**: requests after a restore are answered as they were after the dump, IDs and new tokens included.
 - **For the build that made it only.** Another refuses it, and says why. That will never change: it isn't storage.
-- **`-from` is read, never written**, so many twins can start from one file at once.
-- **In memory by default; `-disk` for worlds larger than memory.** Then the database is a file in the system's temporary directory, or in `-disk-dir`. It is scratch: removed on exit, never opened again.
+- **`--from-snapshot` is read, never written**, so many twins can start from one file at once.
+- **In memory by default; `--db-in-memory=false` for worlds larger than memory.** Then the database is a file in the system's temporary directory, or in `--db-dir`. It is scratch: removed on exit, never opened again.
 - **Blobs are rows**, in chunks, as SQLite holds at most about 2 GB in one value. No directory of them is anybody's to mount. `-blob-dir` and `-git-dir` go.
+- **Flags are GNU style**: two hyphens for a word, in the help, the docs and the examples, and names of two or three words that say what they do. Go's `flag` takes both forms already, so only its help needs changing.
 
 ## How we get there
 
@@ -111,6 +112,14 @@ github-twin -from base.db                             # start others there, as m
 3. **One thin path, whole**: a push starts a workflow, its check passes, auto-merge merges, a webhook goes out. It is the riskiest part, and the pattern for the rest.
 4. **Area by area**, side by side: bring back an area's checks and follow-ups over SQL, fold each with the code that changes the rows, and delete its Go maps. An area is done when its tests are green.
 5. **Then `/__control`**, snapshots, and the end of `/_twin/events`.
+
+## Who does it
+
+**One orchestrator, which is also the tech lead, and up to three subagents at once, on Opus 5.6. Never Sonnet.** (Jack, 2026-12-30.)
+
+- **A subagent has one card, a branch and a worktree of its own**, made from `one-state`. The orchestrator reads its diff, merges it into `one-state` and moves the card to `done/` with its Outcome.
+- **The orchestrator keeps the design whole**: it reviews for simplicity first, settles questions between areas, and changes the cards that a finding makes wrong. It asks Jack only what this file can't answer: an expected answer that would change, or 396's stop.
+- **Three big cards at once can fill the machine** (8 cores, 31 GB): run an area's tests, not everything.
 
 ## Working on a card
 
