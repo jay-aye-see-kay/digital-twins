@@ -194,6 +194,15 @@ func apply(w projection.Wiring[rule], tx projection.Tx, ev eventlog.Event) error
 //  8. mergeable: the test merge, made again after an open, reopen, base
 //     change or a head or base move, and when mergeable reads null after it
 //     (mergeable.go).
+//     latest_push: the last event that moved a ref of each repository, and
+//     what was there before it (apply_latest_push.go, card 268). It runs for
+//     every event, a new repository's too.
+//     owed: a write that was owed is made (owed.go). run_starts: the workflow
+//     runs that a push starts, owed next, and those that can't be started,
+//     which the gate counts (run_starts.go). landed_heads: the deletion of a
+//     head that auto-merge landed, owed after them (check_merge.go).
+//     run_steps: what comes next of the workflow runs that the write changed
+//     (run_steps.go).
 //     checks_gate: the base branch's checks rule's verdict on the head
 //     (gate.go, card 145), and whether its rule holds a merge for an
 //     unresolved review thread (card 170), after a status, a run, a rule, a
@@ -215,10 +224,7 @@ func apply(w projection.Wiring[rule], tx projection.Tx, ev eventlog.Event) error
 //     (card 130b, apply_closing.go), and on_behalf_of: the asked teams a
 //     submitted review was made for, whose requests it ends
 //     (apply_on_behalf.go).
-//  14. latest_push: the last event that moved a ref of each repository, and
-//     what was there before it (apply_latest_push.go, card 268). It runs for
-//     every event, a new repository's too.
-//  15. workflow_files: which workflow files each default branch has
+//  14. workflow_files: which workflow files each default branch has
 //     (apply_workflow_files.go, card 310), after an event that can move it or
 //     choose another.
 //
