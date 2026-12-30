@@ -38,7 +38,7 @@ Some of what a service does has no caller: auto-merge merges because an approval
 What time alone brings on (a job that nobody reports on, a merge group's timeout, a schedule) is a **deadline**: a follow-up with a time. No answer is kept, so there is nothing to cancel: a write before it moves it by changing what the rows say.
 
 - **It is made as the clock gets there**: by a move of the clock, a write, or a request. There is no timer, but that the [background sender](server.md#concurrency) wakes for the next one while the clock runs.
-- **It happens at its own second**, not at the clock's now, and doesn't step the clock. One jump over several makes each at its own, with what it brings on.
+- **It happens at its own second**, not at the clock's now, and doesn't step the clock. One whose time is past as a write first calls for it happens at once. One jump over several makes each at its own, with what it brings on.
 - **A write at the deadline's own second** comes after it. One that has a time of its own (a story's) is in time, and comes before.
 - **Of two at one second**, the order of the modules' lists holds.
 - **When the next one is** is `next_due` of [`GET /__control/status`](server.md#status), so a harness can move the clock to it.
