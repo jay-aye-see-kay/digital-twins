@@ -597,7 +597,7 @@ A ping goes to its own service whatever that is narrowed to. `build_states` are 
 A POST of JSON, with `X-Buildkite-Event`, and one of:
 
 - **`X-Buildkite-Token`**, the token as it is.
-- **`X-Buildkite-Signature`**, `timestamp=…,signature=…`: the hex HMAC-SHA256, with the token as its key, of the timestamp, a dot and the body, which is how the page's example checks it. The timestamp is "when the webhook HTTP request was dispatched" [B18], so it is made as the webhook is sent, off the twin's clock: **on a step or manual clock a consumer that compares it with its own will find it old**.
+- **`X-Buildkite-Signature`**, `timestamp=…,signature=…`: the hex HMAC-SHA256, with the token as its key, of the timestamp, a dot and the body, which is how the page's example checks it. The timestamp is "when the webhook HTTP request was dispatched" [B18], so it is made as the webhook is sent, off the twin's clock: **on a simulated clock a consumer that compares it with its own will find it old**.
 
 `Content-Type: application/json` is what the pages of two other products say (believed of this one), and there is no `User-Agent`, as no page has it.
 

@@ -31,7 +31,7 @@ A field that a `PUT` leaves out keeps its value, and the delays run from 0 to 36
 
 **The delay is fixed with the write.** A system reads the settings when it applies the write it delays, and writes down when the value becomes readable. Changing a setting later doesn't move a value that is already waiting (`TestDelaysAreFixedByTheWrite`).
 
-**Hiding is a visibility rule, not a background job.** Nothing runs when a delay ends. Each read is made at the clock's now (`statedb.ReadNow`), and it compares now with the time that was written down ([state](state.md#reads-see-only-what-is-visible)). So a clock moved past the delay shows the value with no write in between, and a wall clock shows it on time.
+**Hiding is a visibility rule, not a background job.** Nothing runs when a delay ends. Each read is made at the clock's now (`statedb.ReadNow`), and it compares now with the time that was written down ([state](state.md#reads-see-only-what-is-visible)). So a clock moved past the delay shows the value with no write in between, and one that runs shows it on time.
 
 **No read shows a time to come.** A write that dates something later than itself keeps that time in a column of its own, and a read takes it once the clock reaches it; before, the value has the write's time. An edit in between moves the write's side only, so `updatedAt` never goes back. Two tests hold every feature to it, over the base world, every story and the lab: `TestNoStoredTimeIsLater` (`prdb/shards/worlds`) fails on any column that holds a time after its write and isn't listed there with why no read shows it, and `TestNoReadIsLater` (`internal/world`) reads both APIs after each write. An expiry or a due date is a time to come and says so. Two things break the rule, both of [a repository's set-up](#repository-set-up): the initial commit's date and the creation's own answer.
 
@@ -68,7 +68,7 @@ GitHub answers a repository's creation only once it has set it up, so on GitHub 
 
 With 0 all of them have `created_at`, and a push can come in the same second. A copy of a template is made at once whatever the setting; its labels follow as above, from its creation. A fork has neither a set-up nor labels.
 
-It is the one delay that is on by default, because the order it gives (`created_at`, then `pushed_at`, then the labels) is GitHub's in every recording. The dates shown before are the twin's own, believed only in that GitHub shows no time to come: on GitHub the labels may be missing in those seconds. The twin lists them at once, because on a manual clock a consumer that creates a repository and labels an issue would otherwise wait for ever.
+It is the one delay that is on by default, because the order it gives (`created_at`, then `pushed_at`, then the labels) is GitHub's in every recording. The dates shown before are the twin's own, believed only in that GitHub shows no time to come: on GitHub the labels may be missing in those seconds. The twin lists them at once, because on a clock that stands still a consumer that creates a repository and labels an issue would otherwise wait for ever.
 
 An organisation's three default issue types are the same, 2 s after it (captured once: issues-rest) whatever the setting.
 

@@ -25,7 +25,7 @@
 
 - **The database ID of what a write creates is the write's number**, so ordering by ID is creation order.
 - **What else the same write creates** is `ids.Child(seq, i)`, `seq * 1000 + i`: a review has the number, and its comments the children, the first too. IDs of a kind still rise with the number. So a write creates at most 999 of a kind, and a client with 32-bit IDs overflows beyond about 2.1 million writes.
-- **Kinds are sequences of their own**, as on GitHub: a review and a comment may have one number, and an App and its bot do. Only a lookup within a kind matters.
+- **One number can be two things**, as on GitHub, where each kind counts for itself: an App and its bot have one. Only a lookup within a kind matters.
 - **A node ID** is derived and never stored: the kind, `_`, then URL-safe unpadded base64 of the MessagePack array `[0, id]`. Checked against the test org on 2026-11-29: `O_kgDOFZhgGw` for organisation 362307611, `U_kgDOFZiGQg` for user 362317378, `R_kgDOV_KiMQ` for repository 1475519025. `BOT` and `A` are believed. What is in a repository carries its ID too (`ids.NodeInRepo`, and [the pull request domain's shapes](domain-pull-requests.md#identifiers)).
 
 ## Who a write is by, beside its actor
