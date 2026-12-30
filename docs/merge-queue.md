@@ -90,7 +90,7 @@ A bypass actor of that ruleset gets past in the modes [any rule](rulesets.md#who
 | `merge_group_timed_out{repo, number}` | `github-merge-queue[bot]`, made by the twin | The entry's checks didn't report in time |
 | `merge_group_refused{repo, number}` | `github-merge-queue[bot]`, made by the twin | The entry was to land, but [its requirements](#which-entries-land) aren't met any more |
 
-Everything else is **derived**, in the tick, by one pure function of the queue's parameters, its entries, the base's tip and what has been reported (`prdomain.PlanQueue`). The domain (`runQueues`) and the projection (its `merge_queue` system) both call it, as they do `Decide`: which entries have a group, the group's commit and branch, each entry's state and position, and who is removed and why. A removal for a failed check or a conflict is an effect of the event that decided it, as [the end of an auto-merge](domain-pull-requests.md#auto-merge) is, and no event of its own.
+Everything else is **derived**, in the tick, by one pure function of the queue's parameters, its entries, the base's tip and what has been reported (`prdomain.PlanQueue`), which the `merge_queue` system calls: which entries have a group, the group's commit and branch, each entry's state and position, and who is removed and why. A removal for a failed check or a conflict is an effect of the event that decided it, as [the end of an auto-merge](domain-pull-requests.md#auto-merge) is, and no event of its own.
 
 - **One event lands several entries.** GitHub moves the base once, to the commit of the last group that lands, and sends one push (T _buildkite_). An event for each would send a `push` for each, and a deployment that runs on pushes to `main` would run too often. Each entry's effects are those of a `pr_merged`, by the same code, in the queue's order; IDs come from the event's sequence and the entry's place in it.
 - **A refusal at the landing is an event**, unlike other removals: what is asked then can change by anything, or by time alone, so no one event decides it.
@@ -167,9 +167,7 @@ Refused by name while a pull request is queued, before anything is appended (Q13
 
 ## Time
 
-Two things in a queue happen because time passed and nothing else did: a group's checks time out, and the wait for a minimum ends. [Auto-merge's hook](event-log.md#an-event-the-twin-makes) can't say either, as it is asked only after an event.
-
-**Decision: a deadline is a follow-up with a time of its own**, made by the log: [how, in what order and why once](event-log.md#a-deadline) (built, `eventlog.Waker`). The queue's `Wake` answers with the earliest of these:
+Two things in a queue happen because time passed and nothing else did: a group's checks time out, and the wait for a minimum ends. Each is a [deadline](projection.md#what-a-write-brings-on) ([`check_queue.go`](../internal/projection/prproj/check_queue.go)):
 
 | Deadline | Counted from | Then |
 | --- | --- | --- |

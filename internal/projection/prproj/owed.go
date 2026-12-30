@@ -11,9 +11,9 @@ import (
 )
 
 // What the twin owes right after a write, that no other row says (docs/projection.md#follow-ups):
-// the workflow runs that a push starts, and the deletion of a head branch that auto-merge or a merge queue landed.
-// Only who sees the write can tell that they are to come, so a system works them out and owes
-// them. Whatever the rows do say is asked of them instead, as the jobs of a run are.
+// the workflow runs that a push starts, and the deletion of a head branch that auto-merge or a
+// merge queue landed. Only who sees the write can tell that they are to come, so a system works
+// them out and owes them. Whatever the rows do say is asked of them instead, as the jobs of a run are.
 
 func owedFeature() feature {
 	return feature{Name: "owed", Tables: []string{

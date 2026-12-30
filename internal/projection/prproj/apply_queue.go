@@ -15,7 +15,7 @@ import (
 
 // The merge queues (card 255, docs/merge-queue.md#how-it-runs): GraphQL's MergeQueue
 // and MergeQueueEntry. The events add a row and take it away; the merge_queue system
-// keeps the rest, by prdomain.PlanQueue, as the domain's index does. That an entry
+// keeps the rest, by prdomain.PlanQueue. That an entry
 // came and went, and why, is on its pull request's timeline.
 
 // The timeline's events, each with the queue's branch as its name. The one of a removal has the reason (prdomain.QueueExit) as
