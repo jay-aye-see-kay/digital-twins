@@ -18,11 +18,11 @@ A milestone is at 100% when its block in `mise run fidelity` reads MET ([how it 
 | 8 | [Packages](../docs/milestones-scope.md#milestone-8-packages): REST and the registries, container first, then npm | [Implemented](../docs/packages.md) for containers and npm, mostly believed, not MET | A replay of the registries, and captures | [218](done/218-probe-public-registries.md) to [220](ready/220-milestone-eight-check.md), [280](done/280-registry-replay.md); backlog [package registries](backlog/package-registries.md) |
 | 9 | [Actions](../docs/milestones-scope.md#milestone-9-actions): runs and jobs, webhooks, writes, workflow files, then logs, tokens and artifacts | Built from the documentation, not MET: [what is built](../docs/actions.md#what-is-built) is believed until captured | Captures, and [what is refused by name](../docs/actions.md#refusals) | [Actions cards](backlog/actions-cards.md); done [296](done/296-actions-run-plans.md) |
 | 10 | [Releases](../docs/milestones-scope.md#milestone-10-releases): a repository's releases, their tags, then assets, webhooks and GraphQL | Built from the documentation, [all believed](../docs/domain-releases.md), not MET | Assets, webhooks, GraphQL, and [captures](backlog/capture-releases.md) | done [357](done/357-release-model-rest.md) |
-| 11 | [One state](../docs/one-state.md): the event log goes, then snapshots and `/__control` | Planned | All of it | [394](done/394-engine-and-npm.md) to [414](ready/414-one-state-check.md) |
+| 11 | [One state](../docs/one-state.md): the event log goes, then snapshots and `/__control` | Planned | All of it | [394](done/394-engine-and-npm.md) to [415](ready/415-one-state-review.md) |
 
 Later, not planned yet: Copilot data. The Buildkite twin is planned [with Actions](../docs/ci-plan.md).
 
-**Order now (Jack, 2026-12-30): [one state](../docs/one-state.md), and nothing else** until [414](ready/414-one-state-check.md) is done, on the branch `one-state`, by [up to four subagents](../docs/one-state.md#who-does-it). Every other card waits, whatever its number.
+**Order now (Jack, 2026-12-30): [one state](../docs/one-state.md), and nothing else** until [415](ready/415-one-state-review.md) is done, on the branch `one-state`, by [up to four subagents](../docs/one-state.md#who-does-it). Every other card waits, whatever its number.
 
 | Step | Cards | At once |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ Later, not planned yet: Copilot data. The Buildkite twin is planned [with Action
 | The areas that need those | [405](ready/405-rules-merges-queue.md) merging, [406](ready/406-actions-runs.md) Actions | 2 |
 | All green, and the log gone | [408](ready/408-delete-the-log.md) | 1 |
 | The control plane | [409](ready/409-control-path.md), then [410](ready/410-snapshots.md) snapshots, [411](ready/411-github-control.md) GitHub's, [412](ready/412-buildkite-npm-control.md) the others' | 3 |
-| The end | [413](ready/413-no-more-events.md) no more events, [414](ready/414-one-state-check.md) the check | 1 |
+| The end | [413](ready/413-no-more-events.md) no more events, [414](ready/414-one-state-check.md) the check, [415](ready/415-one-state-review.md) two reviews and what they find | 1 to 4 |
 
 **Before that (Jack, 2026-12-23).** The CODEOWNERS follow-up (194 to 197), then milestone 8's container slice and npm, with [auto-merge](done/222-auto-merge.md) and [rulesets](backlog/ruleset-cards.md) alongside. The capture and check cards of 1 to 5 wait on the lab's admin.
 

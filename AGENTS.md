@@ -20,7 +20,7 @@ Keep the door open: no decision should block a read-write twin (e.g. an agent po
 
 ## Architecture rules
 
-**Being replaced**: the event log and the second copy of the state go, by [one state](docs/one-state.md) and cards 394 to 414. Where this file or another disagrees with that decision, the decision wins, and so do its rules for working on a card. All other cards wait until 414 is done.
+**Being replaced**: the event log and the second copy of the state go, by [one state](docs/one-state.md) and cards 394 to 415. Where this file or another disagrees with that decision, the decision wins, and so do its rules for working on a card. All other cards wait until 415 is done.
 
 The twin is an **event log plus a SQLite projection**, run as a **deterministic simulation**: a single writer and a simulated clock.
 

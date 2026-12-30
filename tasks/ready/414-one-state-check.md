@@ -6,7 +6,7 @@ Branch: `one-state`. [How to work on it](../../docs/one-state.md#working-on-a-ca
 
 ## Goal
 
-We know that the twins answer as they did, and `one-state` merges to main.
+We know that the twins answer as they did.
 
 ## Context
 
@@ -21,9 +21,10 @@ The suites are the proof; this is the random look at what they miss.
 
 ## Out of scope
 
-- The simplifications this uncovers: backlog notes.
+- The simplifications this uncovers: noted for [415](415-one-state-review.md).
+- Merging to main: 415.
 
 ## Done when
 
 - [ ] No unexplained difference.
-- [ ] `mise run verify` and `mise run fidelity` pass, `one-state` is merged, and the milestone is marked done.
+- [ ] `mise run verify` and `mise run fidelity` pass.

@@ -1,6 +1,6 @@
 # Decision: one state, no event log
 
-> Each twin keeps one copy of its world, in SQLite. A write is one transaction that checks, changes and derives, or is rolled back. The event log, its replay and everything built to protect it go. Decided 2026-12-30; the cards are [394](../tasks/done/394-engine-and-npm.md) to [414](../tasks/ready/414-one-state-check.md), and until 414 is done this file wins over any other that disagrees.
+> Each twin keeps one copy of its world, in SQLite. A write is one transaction that checks, changes and derives, or is rolled back. The event log, its replay and everything built to protect it go. Decided 2026-12-30; the cards are [394](../tasks/done/394-engine-and-npm.md) to [415](../tasks/ready/415-one-state-review.md), and until 415 is done this file wins over any other that disagrees.
 
 ## Why
 
@@ -117,7 +117,7 @@ github-twin --from-snapshot base.db                             # start others t
 
 ## Who does it
 
-**One orchestrator, which is also the tech lead, and up to four subagents at once, on Opus 5.6. Never Sonnet.** (Jack, 2026-12-30.)
+**One orchestrator, which is also the tech lead, and up to four subagents at once, on Opus 5.6. Never Sonnet.** At the end two on Fable, to [review and to look for more](../tasks/ready/415-one-state-review.md). (Jack, 2026-12-30.)
 
 - **A subagent has one card, a branch and a worktree of its own**, made from `one-state`. The orchestrator reads its diff, merges it into `one-state` and moves the card to `done/` with its Outcome.
 - **The orchestrator keeps the design whole**: it reviews for simplicity first, settles questions between areas, and changes the cards that a finding makes wrong. It asks Jack only what this file can't answer: an expected answer that would change, or 396's stop.
