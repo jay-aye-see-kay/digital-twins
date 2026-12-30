@@ -103,7 +103,7 @@ func container(name string) pkgdomain.Name {
 
 func TestEveryPackageEventTypeIsHandled(t *testing.T) {
 	t.Parallel()
-	payloads := pkgdomain.New(orgdomain.New(), nil).Payloads()
+	payloads := pkgdomain.Payloads()
 	want := make([]eventlog.Type, 0, len(payloads))
 	for _, p := range payloads {
 		want = append(want, p.EventType())

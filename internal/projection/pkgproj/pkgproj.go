@@ -8,8 +8,6 @@
 package pkgproj
 
 import (
-	"context"
-	"errors"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -18,18 +16,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// ErrPayload means an event's payload isn't the type registered for its event
-// type, which the log prevents.
-var ErrPayload = errors.New("unexpected payload type")
-
-// New returns the module, which takes every write: its checks come back in tasks/ready/404-packages-and-harness.md.
+// New returns the module.
 func New() projection.Module {
 	w := wiring()
 	return projection.Module{
 		Name:     "packages",
-		Payloads: new(pkgdomain.Domain).Payloads(),
+		Payloads: pkgdomain.Payloads(),
 		Schema:   w.Tables,
-		Check:    w.Check,
+		Check:    func(db projection.DB, ev eventlog.Event) error { return check(w, db, ev) },
 		Apply:    w.Apply,
 		Systems:  systems(w),
 	}
@@ -57,18 +51,16 @@ func systems(w projection.Wiring[rule]) []projection.System {
 	for _, p := range new(orgdomain.Domain).Payloads() {
 		from[p.EventType()] = true
 	}
-	roles := func(tx projection.Tx, ev eventlog.Event) error {
-		if !from[ev.Type()] {
-			return nil
+	return []projection.System{{Name: "package_roles", Run: func(tx projection.Tx, ev eventlog.Event) error {
+		if from[ev.Type()] {
+			runRoles(tx)
 		}
-		return runRoles(tx.Context(), tx, ev)
-	}
-	return []projection.System{{Name: "package_roles", Run: roles}, {Name: "updated_at", Run: func(tx projection.Tx, ev eventlog.Event) error {
-		r, ok := w.Bumps[ev.Type()]
-		if !ok || r.bump == nil {
-			return nil // another module's event, or one that bumps nothing
+		return nil
+	}}, {Name: "updated_at", Run: func(tx projection.Tx, ev eventlog.Event) error {
+		if r := w.Bumps[ev.Type()]; r.bump != nil { // or it is another module's, or bumps nothing
+			r.bump(tx, ev)
 		}
-		return r.bump(tx.Context(), tx, ev)
+		return nil
 	}}}
 }
 
@@ -76,37 +68,12 @@ func systems(w projection.Wiring[rule]) []projection.System {
 type rule struct {
 	projection.BumpRule
 
-	bump func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error
+	bump func(tx projection.Tx, ev eventlog.Event)
 }
 
-// exec runs a statement and returns how many rows it changed.
-func exec(ctx context.Context, tx projection.Tx, query string, args ...any) (int64, error) {
-	res, err := tx.ExecContext(ctx, query, args...)
-	if err != nil {
-		return 0, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
-	}
-	return n, nil
-}
-
-// packageIDOf finds a package that isn't deleted by packageArgs.
-const packageIDOf = `(SELECT p.id FROM packages p JOIN actors o ON o.id = p.owner_id
-	WHERE o.login_key = ? AND p.type = ? AND p.name = ? AND p.deleted_at IS NULL)`
-
+// packageArgs find a package by its name (isNamed).
 func packageArgs(n pkgdomain.Name) []any {
 	return []any{orgdomain.Fold(n.Owner), string(n.Kind), n.Name}
 }
 
 func ts(ev eventlog.Event) string { return projection.FormatTime(ev.At) }
-
-// parseName is pkgdomain.ParseName for a name the domain has checked.
-func parseName(kind pkgdomain.Kind, s string) (pkgdomain.Name, error) {
-	n, err := pkgdomain.ParseName(kind, s)
-	if err != nil {
-		return n, fmt.Errorf("package projection: %w", err)
-	}
-	return n, nil
-}

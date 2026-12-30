@@ -77,7 +77,7 @@ func ReadManifest(mediaType string, data []byte) (Contents, error) {
 	case v1.MediaTypeImageIndex, DockerManifestList:
 		index = true
 	default:
-		return Contents{}, declined("a manifest of type %q", mediaType)
+		return Contents{}, Declined("a manifest of type %q", mediaType)
 	}
 	var m struct {
 		v1.Manifest
@@ -125,7 +125,7 @@ func configLabels(p ContainerManifestPushed, config v1.Descriptor, blobs blob.So
 			} `json:"config"`
 		}
 		if err := json.Unmarshal(data, &image); err != nil {
-			return nil, declined("an image config that can't be read (%w)", err)
+			return nil, Declined("an image config that can't be read (%w)", err)
 		}
 		return image.Config.Labels, nil
 	}
@@ -135,7 +135,7 @@ func configLabels(p ContainerManifestPushed, config v1.Descriptor, blobs blob.So
 // document is a manifest or a config, whole.
 func document(blobs blob.Source, r blob.Ref) ([]byte, error) {
 	if r.Size > MaxDocument {
-		return nil, declined("a manifest or image config of %d bytes, over %d", r.Size, MaxDocument)
+		return nil, Declined("a manifest or image config of %d bytes, over %d", r.Size, MaxDocument)
 	}
 	data, err := blobs.Bytes(r)
 	if err != nil {
@@ -152,12 +152,12 @@ func once(all []v1.Descriptor) ([]v1.Descriptor, error) {
 	for _, d := range all {
 		if err := blob.CheckDigest(d.Digest); err != nil {
 			if known := d.Digest.Validate(); known == nil || errors.Is(known, digest.ErrDigestUnsupported) {
-				return nil, declined("%w", err) // a good one, of another algorithm
+				return nil, Declined("%w", err) // a good one, of another algorithm
 			}
 			return nil, badManifest("%w", err)
 		}
 		if len(d.URLs) > 0 || d.MediaType == dockerForeignLayer || strings.HasPrefix(d.MediaType, ociForeignLayer) {
-			return nil, declined("a foreign layer (%s), whose bytes are elsewhere", d.Digest)
+			return nil, Declined("a foreign layer (%s), whose bytes are elsewhere", d.Digest)
 		}
 		size, seen := sizes[d.Digest]
 		if seen && size != d.Size {
@@ -195,6 +195,7 @@ func badManifest(format string, args ...any) error {
 	return fmt.Errorf("%w: %w: %w", eventlog.ErrInvalid, ErrManifest, fmt.Errorf(format, args...)) //nolint:err113 // the reason, beside its sentinels
 }
 
-func declined(format string, args ...any) error {
+// Declined is the refusal of what nothing documents, or the twin doesn't model: ErrDeclined.
+func Declined(format string, args ...any) error {
 	return fmt.Errorf("%w: %w: %w", eventlog.ErrInvalid, ErrDeclined, fmt.Errorf(format, args...)) //nolint:err113 // the reason, beside its sentinels
 }
