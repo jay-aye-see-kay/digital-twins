@@ -58,7 +58,7 @@ func (s *service) pullText(ctx context.Context, x *exchange, v auth.Viewer, p pr
 			return x.notImplemented("the patch of a commit that changes a binary file")
 		}
 		if err != nil {
-			return err //nolint:wrapcheck // PullGit.Patch wraps its errors
+			return err
 		}
 	}
 	// As GitHub sends it (observed on cli/cli's pull requests, 2026-12-02,

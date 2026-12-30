@@ -423,7 +423,7 @@ func (r *Reader) Counts(ctx context.Context, pipelines []int64) (map[int64]Count
 		)
 		err := r.Scan(&id, &c.ScheduledBuilds, &c.RunningBuilds, &c.ScheduledJobs, &c.RunningJobs)
 		out[id] = c
-		return id, err //nolint:wrapcheck // QueryAll wraps it
+		return id, err
 	}, `SELECT pipeline_id, sum(state = 'scheduled'), sum(state IN ('running', 'failing')), sum(scheduled_jobs), sum(running_jobs) FROM builds
 		WHERE pipeline_id IN (SELECT value FROM json_each(?)) AND state IN ('scheduled', 'running', 'failing') GROUP BY pipeline_id`, pipedomain.IDs(pipelines))
 	if err != nil {

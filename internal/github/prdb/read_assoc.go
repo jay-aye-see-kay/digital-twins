@@ -205,7 +205,7 @@ func (e *env) committerEmails(ctx context.Context, repoID int64) (emails map[str
 		emails = k.emails
 		return nil
 	})
-	return emails, err //nolint:wrapcheck // queryAll's
+	return emails, err
 }
 
 // committers are who has a commit in a branch's history, by the branch's last commit.

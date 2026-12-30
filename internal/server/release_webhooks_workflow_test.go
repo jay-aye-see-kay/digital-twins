@@ -24,7 +24,7 @@ import (
 // workflows"). Believed: their order, that the tag's `create` and `push` come first,
 // what `changes` has. No recording.
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#release
-func TestConsumerHearsOfReleases(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerHearsOfReleases(t *testing.T) {
 	t.Parallel()
 	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	alice, owner := world.Token(world.Alice), world.Token(world.Owner)

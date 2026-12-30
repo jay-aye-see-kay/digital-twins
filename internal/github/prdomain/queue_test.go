@@ -40,7 +40,7 @@ func refusedIn(t *testing.T, w *story.World, actor string, p write.Payload) erro
 	if err == nil {
 		t.Fatalf("%s by %s is taken: %+v", p.WriteType(), actor, p)
 	}
-	return err //nolint:wrapcheck // the refusal, for the test to read
+	return err
 }
 
 // TestQueueRuleChecked: what a ruleset's merge queue may say, and where.
@@ -289,7 +289,7 @@ func TestSecondQueue(t *testing.T) {
 
 // TestEnqueueRefused: who and what can't be enqueued, in GitHub's words where they
 // are known.
-func TestEnqueueRefused(t *testing.T) { //nolint:funlen // a table
+func TestEnqueueRefused(t *testing.T) {
 	t.Parallel()
 	ready := func(w *story.World) { passes(w, "acme/api", "feature") }
 	enqueue := prdomain.PREnqueued{Repo: "acme/api", Number: 1}

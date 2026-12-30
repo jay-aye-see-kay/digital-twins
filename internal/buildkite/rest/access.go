@@ -62,7 +62,7 @@ func (h *Handler) within(x *exchange) error {
 	o := x.token.Organization
 	rest, user, err := h.Limits.Request(h.Clock.Now(), o.ID, x.token.User.ID, o.RESTLimit, o.RESTUserLimit, !x.op.uncounted)
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	over := limitHeaders(x.header, "RateLimit-User-", "rest_user", user)
 	if whole := limitHeaders(x.header, "RateLimit-", "rest", rest); whole != nil {
@@ -71,7 +71,7 @@ func (h *Handler) within(x *exchange) error {
 	if p := x.page(); x.op.id == "builds/list-builds-for-organization" && p.number > deepBuilds/p.size {
 		deep, err := h.Limits.Deep(h.Clock.Now(), o.ID)
 		if err != nil {
-			return err //nolint:wrapcheck // as above
+			return err
 		}
 		if beyond := limitHeaders(x.header, "RateLimit-DeepBuildsList-", "rest_deep_builds_list", deep); over == nil {
 			over = beyond

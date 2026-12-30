@@ -140,7 +140,7 @@ func checkJobReport(db statedb.DB, w write.Write, p prdomain.CheckRunUpdated, su
 		var conclusion sql.NullString
 		err = r.Scan(&s.Number, &s.Name, &s.Status, &conclusion)
 		s.Conclusion = prdomain.CheckConclusion(conclusion.String)
-		return s, err //nolint:wrapcheck // All says what it is of
+		return s, err
 	}, `SELECT number, name, status, conclusion FROM check_steps WHERE run_id = ? ORDER BY number`, p.Run)
 	for _, step := range statedb.All(db, statedb.Column[int], `SELECT step FROM job_logs WHERE run_id = ?`, p.Run) {
 		if step == 0 {

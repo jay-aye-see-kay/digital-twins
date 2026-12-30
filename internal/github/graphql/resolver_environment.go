@@ -61,7 +61,7 @@ func (rr repositoryResolver) Environment(ctx context.Context, obj *model.Reposit
 	e, err := rr.r.pulls.Environment(ctx, viewerOf(ctx), int64(*obj.DatabaseID), name)
 	if errors.Is(err, prdb.ErrNotFound) {
 		if _, gone := rr.r.reader.RepoByID(ctx, viewerOf(ctx), int64(*obj.DatabaseID)); gone == nil {
-			return nil, nil //nolint:nilnil // no such environment is null
+			return nil, nil
 		}
 	}
 	if err != nil {
@@ -103,7 +103,7 @@ func (er environmentResolver) LatestCompletedDeployment(ctx context.Context, obj
 		return nil, fail(err, "Could not resolve to an Environment.")
 	}
 	if !ok {
-		return nil, nil //nolint:nilnil // none has completed
+		return nil, nil
 	}
 	return deploymentModel(d)
 }

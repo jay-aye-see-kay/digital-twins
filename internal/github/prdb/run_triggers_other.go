@@ -665,7 +665,7 @@ func (h happened) runs() (out []trigger) {
 		}
 		t.admits = func(on workflowfile.Trigger) (bool, error) {
 			if ok, err := on.Workflow(r.name); !ok || err != nil {
-				return ok, err //nolint:wrapcheck // it names the pattern
+				return ok, err
 			}
 			return on.Branch(r.branch)
 		}

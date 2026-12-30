@@ -239,7 +239,7 @@ func (o *Outbox) Begin(held engine.Held) { o.held = held }
 func (o *Outbox) Around(tx statedb.Tx, w write.Write) (after func() error, err error) {
 	owes, err := o.rules.Owes(w)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the twin's own rule says what is wrong, and the state which write
+		return nil, err
 	}
 	attempt, ended := w.Payload.(Attempt)
 	if ended {
@@ -457,4 +457,4 @@ func (o *Outbox) Find(id int64) (c Call, ok bool, err error) {
 }
 
 // catchUp is engine.Held.CatchUp. The caller holds the twin.
-func (o *Outbox) catchUp() error { return o.held.CatchUp() } //nolint:wrapcheck // it says what failed
+func (o *Outbox) catchUp() error { return o.held.CatchUp() }

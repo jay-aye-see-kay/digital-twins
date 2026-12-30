@@ -60,11 +60,11 @@ func (h *pushHooks) commit(email string, files ...string) {
 			continue
 		}
 		path := filepath.Join(h.dir, file)
-		was, err := os.ReadFile(path) //nolint:gosec // the test's own file
+		was, err := os.ReadFile(path)
 		if err != nil && !os.IsNotExist(err) {
 			h.t.Fatal(err)
 		}
-		if err := os.WriteFile(path, append(was, file+"\n"...), 0o600); err != nil { //nolint:gosec // the test's own file
+		if err := os.WriteFile(path, append(was, file+"\n"...), 0o600); err != nil {
 			h.t.Fatal(err)
 		}
 		h.git("add", file)
@@ -284,7 +284,7 @@ func (h *pushHooks) sameCommit(name string, c map[string]any) {
 // REST's compare and a clone have. Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#push
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#status
-func TestPushWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
+func TestPushWebhooks(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newPushHooks(t, app.srv.URL)
@@ -500,7 +500,7 @@ func (h *pushHooks) checkPushMembers(all []deliveryJSON) {
 // or not at all, told the twin, and over GraphQL and git. What isn't settled is owed
 // by name; a push over GitHub's caps owes nothing. Offline and believed, not a
 // recording: https://docs.github.com/en/webhooks/webhook-events-and-payloads#push
-func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
+func TestPushWebhooksAtTheEdges(t *testing.T) {
 	t.Parallel()
 	h := newPushHooks(t, world.ReviewerHookURL)
 	does := func(p write.Payload) func() {

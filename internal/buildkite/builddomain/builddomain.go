@@ -332,7 +332,7 @@ func (r BuildRef) find(db statedb.DB) (b build, err error) {
 		return b, nil
 	}
 	if _, err := pipedomain.PipelineID(db, r.Organization, r.Pipeline); err != nil {
-		return b, err //nolint:wrapcheck // it says what it is
+		return b, err
 	}
 	return b, missing(NoBuild, "%s/%s has no build %d", r.Organization, r.Pipeline, r.Build)
 }

@@ -87,7 +87,7 @@ func (o organizationResolver) NotificationDeliveryRestrictionEnabledSetting(ctx 
 func (organizationResolver) DescriptionHTML(ctx context.Context, obj *model.Organization) (*string, error) {
 	d := obj.Description
 	if d == nil {
-		return nil, nil //nolint:nilnil // no description: null, without an error
+		return nil, nil
 	}
 	text, err := plainDescription("Organization.descriptionHTML", *d)
 	if err != nil {

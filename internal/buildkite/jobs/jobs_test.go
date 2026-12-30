@@ -93,7 +93,7 @@ type example struct {
 
 // The pages' own examples, and the rules they give in words. Each source is a page
 // under https://buildkite.com/docs/pipelines/configure/.
-func examples() []example { //nolint:funlen // a table
+func examples() []example {
 	return []example{
 		{"a wait: step-types/wait-step", `[{command: a}, wait, {command: b}]`, []stage{
 			{"- - -", "scheduled: scheduled waiting waiting"},
@@ -233,7 +233,7 @@ func examples() []example { //nolint:funlen // a table
 
 // TestUploads: what depends on a step that uploads, and what it uploads, by the numbers
 // of the steps and of who uploaded them. Each source is a page as above.
-func TestUploads(t *testing.T) { //nolint:funlen // a table
+func TestUploads(t *testing.T) {
 	t.Parallel()
 	for _, e := range []struct {
 		example

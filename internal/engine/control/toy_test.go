@@ -257,9 +257,9 @@ func planDrawer(db statedb.DB) (all map[string]string, err error) {
 			d.plans[x[0]] = x[1]
 		}
 		all = maps.Clone(d.plans)
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	})
-	return all, err //nolint:wrapcheck // as above
+	return all, err
 }
 
 func checkPlanPushed(db statedb.DB, _ write.Write, p planPushed) error {
@@ -368,7 +368,7 @@ func (t *toy) ring(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusNotFound
 			return nil
 		}
-		return err //nolint:wrapcheck // for the test to see
+		return err
 	})
 	if err != nil {
 		control.Fail(w, err)
@@ -442,7 +442,7 @@ func (t *toy) heard(tb testing.TB) []string {
 	if err := t.Exclusive(func() error {
 		db, err := t.state.Read(tb.Context())
 		if err != nil {
-			return err //nolint:wrapcheck // for the test to see
+			return err
 		}
 		out, err = statedb.QueryAll(tb.Context(), db, func(r *sql.Rows) (string, error) {
 			var seq int64
@@ -452,7 +452,7 @@ func (t *toy) heard(tb testing.TB) []string {
 			since := int(at.Sub(start()).Seconds())
 			return fmt.Sprintf("%d at %d:%02d %s", seq, since/60, since%60, what), err
 		}, `SELECT seq, at, what FROM heard ORDER BY seq`)
-		return err //nolint:wrapcheck // as above
+		return err
 	}); err != nil {
 		tb.Fatal(err)
 	}

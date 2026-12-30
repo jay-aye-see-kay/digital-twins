@@ -71,7 +71,7 @@ func (c ownControl) putUser(r *http.Request, db statedb.DB, do control.Doer, bod
 		if errors.Is(err, orgdomain.ErrNotFound) {
 			return "", tokenJSON{}, nil
 		}
-		return is.User.Email, tokenJSON{is.Organization.Slug, is.Description, is.Scopes, is.ExpiresAt}, err //nolint:wrapcheck // it says what it is
+		return is.User.Email, tokenJSON{is.Organization.Slug, is.Description, is.Scopes, is.ExpiresAt}, err
 	}, func(token string, t tokenJSON) write.Payload {
 		return orgdomain.APITokenIssued{Token: token, User: email, Organization: t.Organization, Description: t.Description, Scopes: t.Scopes, ExpiresAt: t.ExpiresAt}
 	}, func(token string) write.Payload { return orgdomain.APITokenRevoked{Token: token} })

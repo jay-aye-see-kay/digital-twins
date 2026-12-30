@@ -40,5 +40,5 @@ func From(tb testing.TB, img *statedb.Image) *State {
 // Refusal is why a write isn't taken, nil if it is. It changes nothing.
 func (s *State) Refusal(w write.Write) error {
 	s.tb.Helper()
-	return s.Rows.Ask(context.Background(), func(db statedb.DB) error { return s.Rows.Check(db, w) }) //nolint:wrapcheck // the refusal
+	return s.Rows.Ask(context.Background(), func(db statedb.DB) error { return s.Rows.Check(db, w) })
 }

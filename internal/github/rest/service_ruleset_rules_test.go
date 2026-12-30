@@ -79,7 +79,7 @@ func pullRule(more string) string {
 
 // TestRulesetRulesBothWays: each rule from a body into a write and back into an
 // answer, which fits the description of both versions.
-func TestRulesetRulesBothWays(t *testing.T) { //nolint:funlen // a table
+func TestRulesetRulesBothWays(t *testing.T) {
 	t.Parallel()
 	tr := newTranslator(t)
 	bob, eng := tr.f.userID(world.Bob), tr.f.teamID("engineering")

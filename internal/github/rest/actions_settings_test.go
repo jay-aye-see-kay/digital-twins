@@ -15,7 +15,7 @@ import (
 // The bodies, the 204s, the 422 and the limits of 90 and 400 days are documented; that an
 // organisation's days are the most its repositories keep is believed, with who gets which
 // refusal: https://docs.github.com/en/rest/actions/permissions
-func TestActionsRetentionAndApprovals(t *testing.T) { //nolint:funlen,gocognit // two settings, of a repository and of an organisation, in two versions
+func TestActionsRetentionAndApprovals(t *testing.T) { //nolint:gocognit // two settings, of a repository and of an organisation, in two versions
 	t.Parallel()
 	const reader = "Must have admin rights to Repository."
 	const api, vault, org = "/repos/acme/api/actions/permissions/", "/repos/acme/vault/actions/permissions/", "/orgs/acme/actions/permissions/"

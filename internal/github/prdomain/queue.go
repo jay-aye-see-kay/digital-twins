@@ -276,7 +276,7 @@ func BuildGroup(g *gitmodel.Store, in MergeInput) ([]*gitmodel.Commit, error) {
 	}
 	if in.Method == gitmodel.Rebase {
 		if can, err := g.TestRebase(in.Base, in.Head); err != nil || !can {
-			return nil, err //nolint:wrapcheck // the test merge above has passed, so only a commit missing, which it names
+			return nil, err
 		}
 	}
 	return PlanMerge(g, in)

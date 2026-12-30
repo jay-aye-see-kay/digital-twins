@@ -441,7 +441,7 @@ var (
 
 func read(t *testing.T, name string) string {
 	t.Helper()
-	data, err := os.ReadFile(name) //nolint:gosec // G304: the repository's own files
+	data, err := os.ReadFile(name)
 	if err != nil {
 		t.Fatal(err)
 	}

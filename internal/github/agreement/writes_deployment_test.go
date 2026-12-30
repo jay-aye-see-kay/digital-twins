@@ -9,7 +9,7 @@ import (
 // TestDeploymentWritesReadBackAcrossAPIs (card 370): deployments and statuses
 // made over REST and over GraphQL, and a deployment deleted over each, read
 // back the same through both APIs, as the deployment entities compare them.
-func TestDeploymentWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen // one life of two deployments, step by step
+func TestDeploymentWritesReadBackAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	w := newRefWriter(t)
 	entities := map[string]entity{}

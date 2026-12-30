@@ -38,7 +38,7 @@ type curlAt struct {
 
 func (c curlAt) run(args ...string) (string, error) {
 	c.t.Helper()
-	cmd := exec.CommandContext(c.t.Context(), c.path, append(c.args, args...)...) //nolint:gosec // G204: the test's own arguments
+	cmd := exec.CommandContext(c.t.Context(), c.path, append(c.args, args...)...)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + c.t.TempDir()}
 	out, err := cmd.CombinedOutput()
 	return string(out), err
@@ -60,7 +60,7 @@ func ghcrOverTLS(t *testing.T) (root string, trusting curlAt) {
 	openssl, curl := flakeTool(t, "openssl"), flakeTool(t, "curl")
 	dir := t.TempDir()
 	cert, key := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
-	if out, err := exec.CommandContext(t.Context(), openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2", //nolint:gosec // G204: the flake's openssl
+	if out, err := exec.CommandContext(t.Context(), openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2",
 		"-subj", "/CN=twin-test", "-addext", "subjectAltName=DNS:ghcr.io", "-keyout", key, "-out", cert).CombinedOutput(); err != nil {
 		t.Fatalf("openssl: %v\n%s", err, out)
 	}

@@ -40,11 +40,11 @@ func (JobUnblocked) WriteType() write.Type { return TypeJobUnblocked }
 
 func checkJobUnblocked(db statedb.DB, w write.Write, p JobUnblocked) error {
 	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	if p.Unblocker != "" {
 		if err := orgdomain.RequireMember(db, p.Organization, p.Unblocker); err != nil {
-			return err //nolint:wrapcheck // as above
+			return err
 		}
 	}
 	b, j, err := p.find(db)

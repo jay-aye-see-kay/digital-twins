@@ -177,7 +177,7 @@ func verdict(t *testing.T, err error) string {
 // against each kind of package. The repositories are acme/billing (private; dave
 // writes, mia triages through a team, members read) and acme/api (public; alice
 // and bob write, mia maintains, members read).
-func TestWhoMayDoWhat(t *testing.T) { //nolint:funlen // a table
+func TestWhoMayDoWhat(t *testing.T) {
 	t.Parallel()
 	a := newAccessWorld(t)
 	from := func(repo string) map[string]string {
@@ -340,7 +340,7 @@ func TestScopes(t *testing.T) {
 
 // TestAccessMoves is a package's access as its settings, its repository and its
 // organisation change.
-func TestAccessMoves(t *testing.T) { //nolint:funlen // one story, each step from the last
+func TestAccessMoves(t *testing.T) {
 	t.Parallel()
 	a := newAccessWorld(t)
 	const web = "acme/web"
@@ -424,7 +424,7 @@ func TestAccessMoves(t *testing.T) { //nolint:funlen // one story, each step fro
 }
 
 // TestOrgPackageSettings is what an organisation's settings do to new packages.
-func TestOrgPackageSettings(t *testing.T) { //nolint:funlen // one story, each step from the last
+func TestOrgPackageSettings(t *testing.T) {
 	t.Parallel()
 	a := newAccessWorld(t)
 	kind, no, yes := pkgdomain.Container, false, true

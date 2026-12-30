@@ -94,7 +94,7 @@ func (tw *filmingToy) sendOn(r *http.Request, door string) (origin.Answer, error
 		return nil
 	})
 	if err != nil || film == "" {
-		return gone, err //nolint:wrapcheck // for the test to see
+		return gone, err
 	}
 	at := origin.URL(r, "") + "/films/" + film + "?" + url.Values{"key": {tw.key.Sign(film)}}.Encode()
 	return func(w http.ResponseWriter, _ *http.Request) {

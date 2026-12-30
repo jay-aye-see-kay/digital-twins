@@ -36,7 +36,7 @@ func tell(t *testing.T, d *npmtest.World, steps ...step) error {
 			if i < len(steps)-1 {
 				t.Fatalf("%s by %s: %v", s.p.WriteType(), s.actor, err)
 			}
-			return err //nolint:wrapcheck // for the test to see
+			return err
 		}
 	}
 	return nil

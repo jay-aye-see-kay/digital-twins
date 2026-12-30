@@ -52,7 +52,7 @@ func New(state *statedb.State, world World, r Renderer, cfg outbox.Config) (*Out
 	}
 	cfg.Timeout = timeout
 	if o.Outbox, err = outbox.New(state, o, cfg); err != nil {
-		return nil, err //nolint:wrapcheck // it names the config
+		return nil, err
 	}
 	return o, nil
 }
@@ -68,7 +68,7 @@ func (o *Outbox) DeliveriesTo(hook int64) ([]Delivery, error) {
 func (o *Outbox) ReadDeliveries() ([]Delivery, error) {
 	calls, err := o.Read()
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what broke
+		return nil, err
 	}
 	return deliveriesOf(calls), nil
 }
@@ -130,7 +130,7 @@ func (o *Outbox) hooked(p write.Payload) (hooked bool, err error) {
 		hooked = db.Has(`SELECT 1 FROM app_webhooks UNION ALL SELECT 1 FROM own_webhooks`)
 		return nil
 	})
-	return hooked, err //nolint:wrapcheck // it says what it is
+	return hooked, err
 }
 
 // Stamp implements outbox.Rules: nothing that GitHub sends says when.

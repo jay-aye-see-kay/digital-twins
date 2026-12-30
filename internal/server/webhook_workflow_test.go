@@ -112,7 +112,7 @@ func selectionOf(repos []string) orgdomain.Selection {
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#installation
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#installation_repositories
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#ping
-func TestInstallationWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
+func TestInstallationWebhooks(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppReviewer(t, "http://127.0.0.1:8181/webhook")
 	start := f.twin.Status().Seq

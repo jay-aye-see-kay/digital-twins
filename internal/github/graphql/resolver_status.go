@@ -50,7 +50,7 @@ func statusModel(s orgdb.UserStatus) *model.UserStatus {
 // null for a public one.
 func (u userStatusResolver) Organization(ctx context.Context, obj *model.UserStatus) (*model.Organization, error) {
 	if obj.Organization == nil {
-		return nil, nil //nolint:nilnil // null: a status everyone sees
+		return nil, nil
 	}
 	o, err := u.r.reader.Org(ctx, viewerOf(ctx), obj.Organization.Login)
 	if err != nil {
@@ -63,13 +63,13 @@ func (u userStatusResolver) Organization(ctx context.Context, obj *model.UserSta
 func (u userResolver) Status(ctx context.Context, obj *model.User) (*model.UserStatus, error) {
 	s, ok, err := u.r.reader.Status(ctx, viewerOf(ctx), obj.Login)
 	if errors.Is(err, orgdb.ErrNotFound) {
-		return nil, nil //nolint:nilnil // null: an organisation, or a bot, has no status
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fail(err, u.notFoundUser(obj))
 	}
 	if !ok {
-		return nil, nil //nolint:nilnil // null: no status the viewer may see
+		return nil, nil
 	}
 	return statusModel(s), nil
 }
@@ -108,7 +108,7 @@ func statusConnection(page statedb.Paged[orgdb.UserStatus]) *model.UserStatusCon
 // implemented.
 func (userStatusResolver) EmojiHTML(_ context.Context, obj *model.UserStatus) (*string, error) {
 	if obj.Emoji == nil {
-		return nil, nil //nolint:nilnil // no emoji: null, without an error
+		return nil, nil
 	}
 	u, ok := emoji.Unicode(*obj.Emoji)
 	if !ok {

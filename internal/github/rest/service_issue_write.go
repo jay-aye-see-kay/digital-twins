@@ -618,7 +618,7 @@ func (u *issueUpdate) updatePull(ctx context.Context, title *string) ([]write.Wr
 	}
 	out, err := pullwrite.Update(*u.is.Pull, ask, u.s.writeAll(u.x, u.v))
 	if err != nil || out.Result == pullwrite.Updated {
-		return out.Writes, err //nolint:wrapcheck // the append function's answer, or a facet's
+		return out.Writes, err
 	}
 	return nil, u.pullRefusal(out)
 }

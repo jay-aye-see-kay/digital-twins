@@ -35,7 +35,7 @@ const ownersFile = `# Who reviews what
 // ready. Offline and believed, not a recording:
 // https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
 // https://docs.github.com/en/rest/repos/repos#list-codeowners-errors
-func TestConsumerRoutesReviewsToOwners(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerRoutesReviewsToOwners(t *testing.T) {
 	t.Parallel()
 	alice := newLifecycleClient(t)
 	owner := alice
@@ -257,7 +257,7 @@ func TestCodeOwnerWebhooks(t *testing.T) {
 // https://github.com/python/cpython/pull/120971
 // https://github.com/NixOS/nixpkgs/pull/340300
 // https://github.com/NixOS/nixpkgs/pull/261801
-func TestCodeOwnersAskedByAPush(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestCodeOwnersAskedByAPush(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	h := newPullHooks(t, world.ReviewerHookURL, WithGitDir(t.TempDir()))

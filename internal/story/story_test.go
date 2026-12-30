@@ -14,7 +14,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-//nolint:funlen // a table of one story per refusal
 func TestStoriesAreValidatedByTheLogsOwnRules(t *testing.T) {
 	t.Parallel()
 

@@ -275,7 +275,7 @@ func (s *service) writeAll(x *exchange, v auth.Viewer) pullwrite.WriteAll {
 		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
 			return nil, -1, fmt.Errorf("write: %w", err)
 		}
-		return nil, failed, err //nolint:wrapcheck // the domain's refusal, for the caller to map
+		return nil, failed, err
 	}
 }
 

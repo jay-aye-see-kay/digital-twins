@@ -34,7 +34,7 @@ func TestOrgWebhooks(t *testing.T) {
 	}
 }
 
-func orgWebhookLife(t *testing.T, version string) { //nolint:funlen // one life, step by step
+func orgWebhookLife(t *testing.T, version string) {
 	t.Helper()
 	f := newBase(t)
 	f.tell(hookScope()...)

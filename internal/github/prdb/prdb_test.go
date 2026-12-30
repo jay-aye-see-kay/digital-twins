@@ -42,7 +42,7 @@ func (w *twin) dump() string { w.t.Helper(); return w.Dump() }
 
 // tell does one write, at a time.
 func (w *twin) tell(actor string, at time.Time, p write.Payload) (write.Write, error) {
-	return w.Tell(write.Draft{Actor: actor, At: at, Payload: p}) //nolint:wrapcheck // a test
+	return w.Tell(write.Draft{Actor: actor, At: at, Payload: p})
 }
 
 // last is when the last write was.

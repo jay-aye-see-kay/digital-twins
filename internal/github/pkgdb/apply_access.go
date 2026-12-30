@@ -207,7 +207,7 @@ func rolesOf(db statedb.DB, where string, args ...any) []packageRole {
 		var a pkgdomain.Access
 		err = rows.Scan(&x.pkg, &x.user, &a.Org, &a.Member, &a.Owner, &a.Visibility, &a.Published, &a.Direct, &a.Team, &a.Inherited)
 		x.role = a.Role()
-		return x, err //nolint:wrapcheck // All says what it is of
+		return x, err
 	}, `WITH RECURSIVE `+orgdb.TeamAncestry+`
 	SELECT p.id, u.id, o.kind = 'Organization', m.user_id IS NOT NULL, o.id = u.id OR COALESCE(m.role = 'admin', 0),
 		p.visibility, p.publisher_id = u.id, COALESCE(g.role, ''),

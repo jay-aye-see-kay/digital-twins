@@ -90,7 +90,7 @@ func (rr repositoryResolver) Release(ctx context.Context, obj *model.Repository,
 	}
 	rel, err := rr.r.pulls.ReleaseNamed(ctx, viewerOf(ctx), repoID, tagName)
 	if errors.Is(err, prdb.ErrNotFound) {
-		return nil, nil //nolint:nilnil // no release of that tag is null
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fail(err, noRelease)
@@ -106,7 +106,7 @@ func (rr repositoryResolver) LatestRelease(ctx context.Context, obj *model.Repos
 	}
 	rel, err := rr.r.pulls.LatestRelease(ctx, viewerOf(ctx), repoID)
 	if errors.Is(err, prdb.ErrNotFound) {
-		return nil, nil //nolint:nilnil // a repository without a latest release has none
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fail(err, noRelease)
@@ -185,7 +185,7 @@ func (rs releaseResolver) Tag(ctx context.Context, obj *model.Release) (*model.R
 	if i := slices.IndexFunc(refs.Refs, func(g prdb.GitRef) bool { return g.Name == tagsPrefix+rel.TagName }); i >= 0 {
 		return refModel(refs.RepoID, refs.Refs[i], ""), nil
 	}
-	return nil, nil //nolint:nilnil // its tag is gone
+	return nil, nil
 }
 
 // TagCommit is "the tag commit for this release": the commit the release is

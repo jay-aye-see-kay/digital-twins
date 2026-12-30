@@ -186,7 +186,7 @@ func (h *Handler) refusal(err error, of subject) (answer, error) {
 	case errors.Is(err, pkgdomain.ErrSimilar):
 		like, err := h.twin.Similar(of.name)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the twin's own
+			return nil, err
 		}
 		return wrong(http.StatusForbidden, fmt.Sprintf(msgSimilar, like))
 	case errors.Is(err, pkgdomain.ErrNotImplemented):

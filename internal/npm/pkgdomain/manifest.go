@@ -196,14 +196,14 @@ func (p Piece) ByItself(address string) ([]byte, error) {
 	sortMembers(o)
 	last := pick(o, "_id", "version")
 	o = slices.DeleteFunc(o, func(m npmdoc.Member) bool { return m.Key == "_id" || m.Key == "version" })
-	return npmdoc.Encode(append(o, last...)) //nolint:wrapcheck // it says what it is
+	return npmdoc.Encode(append(o, last...))
 }
 
 // Inside is a text as it is inside the quotes of a JSON string.
 func Inside(text string) (string, error) {
 	quoted, err := npmdoc.Encode(text)
 	if err != nil {
-		return "", err //nolint:wrapcheck // it says what it is
+		return "", err
 	}
 	return string(quoted[1 : len(quoted)-1]), nil
 }

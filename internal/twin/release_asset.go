@@ -12,5 +12,5 @@ import (
 // holds the twin, as it sends the asset.
 func (t *Twin) CountAssetDownload(repo string, asset int64) error {
 	_, _, err := t.held.Do(write.Draft{Actor: orgdomain.HarnessActor, Payload: prdomain.ReleaseAssetDownloaded{Repo: repo, Asset: asset}})
-	return err //nolint:wrapcheck // it names the write
+	return err
 }

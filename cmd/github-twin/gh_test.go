@@ -170,7 +170,7 @@ func (g *ghViewer) run(name string, args ...string) (stdout, stderr string, err 
 	if name == g.gh && len(args) >= 2 && args[0] == "auth" && args[1] == "status" && !slices.Contains(args, "--hostname") {
 		g.t.Fatal("gh auth status without --hostname sends the token to api.github.com too")
 	}
-	cmd := exec.CommandContext(g.t.Context(), name, args...) //nolint:gosec // G204: the test's own gh and git, against its own twin
+	cmd := exec.CommandContext(g.t.Context(), name, args...)
 	cmd.Env, cmd.Dir = g.env, filepath.Join(g.dir, "work")
 	cmd.Stdin = strings.NewReader(g.stdin)
 	var o, e bytes.Buffer

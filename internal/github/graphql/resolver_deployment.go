@@ -156,7 +156,7 @@ func (dr deploymentResolver) Ref(ctx context.Context, obj *model.Deployment) (*m
 		return nil, err
 	}
 	if d.Ref == d.SHA {
-		return nil, nil //nolint:nilnil // made by a SHA
+		return nil, nil
 	}
 	repo, err := dr.r.reader.RepoByID(ctx, viewerOf(ctx), d.RepoID)
 	if err != nil {
@@ -171,7 +171,7 @@ func (dr deploymentResolver) Ref(ctx context.Context, obj *model.Deployment) (*m
 			return refModel(refs.RepoID, refs.Refs[i], ""), nil
 		}
 	}
-	return nil, nil //nolint:nilnil // the ref is gone
+	return nil, nil
 }
 
 // Statuses are the deployment's statuses, oldest first (believed: the

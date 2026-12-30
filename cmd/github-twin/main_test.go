@@ -170,7 +170,7 @@ func TestRunServesClones(t *testing.T) {
 	temp := t.TempDir()
 	t.Setenv("TMPDIR", temp)
 	addr, _, stop := runInBackground(t, "--example-world", "--clock-step", "0")
-	cmd := exec.CommandContext(t.Context(), "git", "ls-remote", "http://"+addr+"/acme/api.git") //nolint:gosec // G204: a test running git against its own twin
+	cmd := exec.CommandContext(t.Context(), "git", "ls-remote", "http://"+addr+"/acme/api.git")
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0"}
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "refs/heads/main") {

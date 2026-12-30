@@ -138,7 +138,7 @@ func runFlags(ctx context.Context, flags *flag.FlagSet, out io.Writer, log *slog
 		b, err := backend.New(ctx, backend.Settings{Client: client, Organization: org, HookURL: *hook, Secret: secret, Log: log})
 		if err != nil {
 			_ = l.Close()
-			return err //nolint:wrapcheck // it says what it was about
+			return err
 		}
 		mux := http.NewServeMux()
 		mux.Handle("POST "+hookURL.Path, b)
@@ -163,7 +163,7 @@ func runFlags(ctx context.Context, flags *flag.FlagSet, out io.Writer, log *slog
 		}
 		got, err := b.Run(ctx, order)
 		if err != nil {
-			return err //nolint:wrapcheck // as above
+			return err
 		}
 		return ended(out, got)
 	}
@@ -197,7 +197,7 @@ func reportFlags(ctx context.Context, flags *flag.FlagSet, out io.Writer) func(*
 		}
 		got, err := report.Reader{Client: client, Organization: org}.Read(ctx, first, last)
 		if err != nil {
-			return err //nolint:wrapcheck // it says what it was about
+			return err
 		}
 		printed(out, got)
 		return nil

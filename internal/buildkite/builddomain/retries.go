@@ -175,7 +175,7 @@ func (JobRetried) WriteType() write.Type { return TypeJobRetried }
 func checkJobRetried(db statedb.DB, w write.Write, p JobRetried) error {
 	if !p.Auto {
 		if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-			return err //nolint:wrapcheck // it says what it is
+			return err
 		}
 	}
 	b, j, err := p.find(db)
@@ -236,7 +236,7 @@ func (JobsRetried) WriteType() write.Type { return TypeJobsRetried }
 
 func checkJobsRetried(db statedb.DB, w write.Write, p JobsRetried) error {
 	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	b, err := p.find(db)
 	if err != nil {
@@ -307,7 +307,7 @@ func (JobCanceled) WriteType() write.Type { return TypeJobCanceled }
 
 func checkJobCanceled(db statedb.DB, w write.Write, p JobCanceled) error {
 	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	_, j, err := p.find(db)
 	if err != nil {

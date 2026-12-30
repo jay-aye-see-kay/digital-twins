@@ -194,7 +194,7 @@ func (AgentConnected) WriteType() write.Type { return TypeAgentConnected }
 func checkAgentConnected(db statedb.DB, w write.Write, p AgentConnected) error {
 	if w.Actor != write.HarnessActor {
 		if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-			return err //nolint:wrapcheck // it says what it is
+			return err
 		}
 	}
 	if strings.TrimSpace(p.Name) == "" {
@@ -232,7 +232,7 @@ func (p AgentConnected) encodedTags() string { return encoded(append([]string{},
 // queue is the ID of the one that the agent's tags say, or its cluster's default one.
 func (p AgentConnected) queue(db statedb.DB) (id int64, err error) {
 	key, _ := tagged(p.Tags, tagQueue)
-	return pipedomain.QueueID(db, p.Organization, p.Cluster, key) //nolint:wrapcheck // it says what it is
+	return pipedomain.QueueID(db, p.Organization, p.Cluster, key)
 }
 
 func applyAgentConnected(tx statedb.Tx, w write.Write, p AgentConnected) {
@@ -311,7 +311,7 @@ func (AgentStopping) WriteType() write.Type { return TypeAgentStopping }
 
 func checkAgentStopping(db statedb.DB, w write.Write, p AgentStopping) error {
 	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	a, err := p.find(db)
 	if err != nil {
@@ -349,7 +349,7 @@ func (AgentPaused) WriteType() write.Type { return TypeAgentPaused }
 
 func checkAgentPaused(db statedb.DB, w write.Write, p AgentPaused) error {
 	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	const field = "timeout_in_minutes"
 	switch t := p.TimeoutInMinutes; {
@@ -386,7 +386,7 @@ func (AgentResumed) WriteType() write.Type { return TypeAgentResumed }
 
 func checkAgentResumed(db statedb.DB, w write.Write, p AgentResumed) error {
 	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	a, err := p.find(db)
 	if err != nil {

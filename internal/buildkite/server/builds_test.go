@@ -327,7 +327,7 @@ func (h pipedFixture) names(operation, path string) string {
 	return strings.Join(out, " ")
 }
 
-func TestListBuilds(t *testing.T) { //nolint:funlen // a table
+func TestListBuilds(t *testing.T) {
 	t.Parallel()
 	h := listed(t)
 	const list, whole = "/v2/organizations/acme/builds", "first#4 first#3 first#2 first#1 ci#3 ci#2 ci#1"

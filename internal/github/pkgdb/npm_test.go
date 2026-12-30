@@ -19,7 +19,7 @@ import (
 
 // TestNPMStory: versions, tags that move, a deletion and its undoing, as each
 // write leaves them.
-func TestNPMStory(t *testing.T) { //nolint:funlen // one story, each step from the last
+func TestNPMStory(t *testing.T) {
 	t.Parallel()
 	a, ctx := newAccessWorld(t), t.Context()
 	const name = "@acme/web"

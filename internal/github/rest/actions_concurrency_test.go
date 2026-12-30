@@ -78,12 +78,12 @@ func TestActionsPending(t *testing.T) {
 // TestActionsConcurrencyGroups: the three operations, by the pinned descriptions' words, in
 // both versions. Nothing of them was seen of GitHub's.
 // https://docs.github.com/en/rest/actions/concurrency-groups
-func TestActionsConcurrencyGroups(t *testing.T) { //nolint:funlen,gocognit // one world, read each way
+func TestActionsConcurrencyGroups(t *testing.T) { //nolint:gocognit // one world, read each way
 	t.Parallel()
 	f := groupsWorld(t)
 	ci := groupsPath + "/" + url.PathEscape("CI-refs/heads/main")
 	for _, version := range []string{"2022-11-28", "2026-03-10"} {
-		data, err := os.ReadFile("../../../specs/github/api.github.com." + version + ".json") //nolint:gosec // G304: a fixed path under specs/github, the version is a constant of this test
+		data, err := os.ReadFile("../../../specs/github/api.github.com." + version + ".json")
 		if err != nil {
 			t.Skipf("the pinned description isn't here (run specs/github/refresh.sh): %v", err)
 		}

@@ -23,7 +23,7 @@ func left(name, path string) prdomain.JobArtifact {
 }
 
 // What a runner may say its job left (card 331, docs/actions.md#artifacts).
-func TestArtifactsTold(t *testing.T) { //nolint:funlen // one table
+func TestArtifactsTold(t *testing.T) {
 	t.Parallel()
 	runner := &prdomain.JobRunner{ID: 1, Name: "r", GroupName: "g"}
 	ends := func(all ...prdomain.JobArtifact) []prdomain.CheckRunUpdated {
@@ -109,11 +109,11 @@ func TestArtifactNames(t *testing.T) {
 		_, err := a.Tell(write.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{
 			Repo: "acme/api", Run: id, Conclusion: prdomain.ConclusionFailure, Artifacts: all, Runner: &prdomain.JobRunner{ID: 1, Name: "r", GroupName: "g"},
 		}})
-		return err //nolint:wrapcheck // a test's
+		return err
 	}
 	deleted := func(actor string, id int64) error {
 		_, err := a.Tell(write.Draft{Actor: actor, Payload: prdomain.WorkflowArtifactDeleted{Repo: "acme/api", Artifact: id}})
-		return err //nolint:wrapcheck // a test's
+		return err
 	}
 	newest := func(name string) int64 {
 		id, _ := a.domain.WorkflowArtifact(a.suite, name)

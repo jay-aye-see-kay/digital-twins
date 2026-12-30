@@ -49,7 +49,7 @@ func issueState(s prdomain.State) (model.IssueState, error) {
 // issueStateReason is GraphQL's stateReason: null until first closed.
 func issueStateReason(r prdomain.StateReason) (*model.IssueStateReason, error) {
 	if r == "" {
-		return nil, nil //nolint:nilnil // never closed
+		return nil, nil
 	}
 	m := model.IssueStateReason(strings.ToUpper(string(r)))
 	if !m.IsValid() {
@@ -223,11 +223,11 @@ func (ir issueResolver) DuplicateOf(ctx context.Context, obj *model.Issue) (*mod
 	dup, err := ir.r.pulls.Issue(ctx, v, is.Repo, is.DuplicateOf)
 	switch {
 	case errors.Is(err, prdb.ErrNotFound):
-		return nil, nil //nolint:nilnil // gone, or a pull request's number
+		return nil, nil
 	case err != nil:
 		return nil, fmt.Errorf("twin: %w", err)
 	case dup.IsPull():
-		return nil, nil //nolint:nilnil // a pull request is no Issue
+		return nil, nil
 	}
 	return issueModel(dup, v)
 }

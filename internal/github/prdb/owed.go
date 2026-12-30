@@ -87,7 +87,7 @@ func followOwed(db statedb.DB, offer func(write.Draft) (goOn bool)) {
 		var number int
 		var run prdomain.WorkflowRunRequested
 		if err := r.Scan(&run.Owed, &kind, &d.Actor, statedb.ScanJSON(&run), &repo, &number); err != nil {
-			return d, err //nolint:wrapcheck // All says what it is of
+			return d, err
 		}
 		if d.Payload = run; kind == "delete head" {
 			d.Payload = prdomain.HeadRefDeleted{Repo: repo, Number: number}

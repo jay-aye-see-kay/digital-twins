@@ -31,14 +31,14 @@ func (t *Twin) JobArtifact(ctx context.Context, job int64, a prdomain.JobArtifac
 		}
 		done, _, err := t.held.Do(write.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: repo, Run: job, Artifacts: []prdomain.JobArtifact{a}}})
 		if err != nil {
-			return err //nolint:wrapcheck // it names the write
+			return err
 		}
 		if made, err = t.pulls.ArtifactFile(ctx, ids.Child(done[0].Seq, 1)); err != nil {
 			return fmt.Errorf("the artifact just made: %w", err)
 		}
 		return nil
 	})
-	return made, repo, err //nolint:wrapcheck // as above
+	return made, repo, err
 }
 
 // RunArtifacts are the artifacts of the workflow run that a job is of, the newest first,
@@ -51,7 +51,7 @@ func (t *Twin) RunArtifacts(ctx context.Context, job int64) (out []prdb.Artifact
 			return fmt.Errorf("the job's repository: %w", err)
 		}
 		out, err = t.pulls.ArtifactsOfRunOf(ctx, job)
-		return err //nolint:wrapcheck // it says what it read
+		return err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("the artifacts of the run of job %d: %w", job, err)

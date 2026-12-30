@@ -37,7 +37,7 @@ func keeping(cfg twin.Config, before []write.Write) (*Twin, error) {
 	cfg.Around = t.wrote.Around
 	var err error
 	if t.Twin, err = twin.New(cfg); err != nil {
-		return nil, err //nolint:wrapcheck // it is twin.New
+		return nil, err
 	}
 	return t, nil
 }

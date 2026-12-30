@@ -164,7 +164,7 @@ func (s serving) reads2025(year []stats.Report, names []string) {
 // TestConsumerWatchesAYear: the dashboard's backend of examples/npm, with no way out but to
 // the twin, reads the example world's year, hears of a release by asking with an ETag, and
 // has its downloads once the day is over.
-func TestConsumerWatchesAYear(t *testing.T) { //nolint:funlen // one story
+func TestConsumerWatchesAYear(t *testing.T) {
 	t.Parallel()
 	s := serveCommand(t, "--example-world")
 	client := s.confined()

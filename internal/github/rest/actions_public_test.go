@@ -35,7 +35,7 @@ func publicBodies(t *testing.T) (runs, attempts, jobs []map[string]any) {
 		t.Fatal(err)
 	}
 	for _, f := range files {
-		data, err := os.ReadFile(f) //nolint:gosec // G304: the repository's own files
+		data, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}

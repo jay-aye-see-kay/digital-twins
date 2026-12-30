@@ -72,7 +72,7 @@ const uploaded = `steps:
 // runs builds of it to their end on a wall clock, hearing of each by its webhook, with a
 // harness that says only how jobs go: one that is retried and opened, with a log and an
 // artifact read, one that fails for good, one that is held, and several at once.
-func TestConsumerRunsBuildsByWebhook(t *testing.T) { //nolint:funlen // one story
+func TestConsumerRunsBuildsByWebhook(t *testing.T) {
 	t.Parallel()
 	s := serveCommand(t, "--example-world", "--clock-run")
 	s.unlimited()
@@ -183,7 +183,7 @@ func TestConsumerMissesAWebhook(t *testing.T) {
 // TestConsumerReportsOnAMonth: the report of examples/buildkite on a month of builds, which
 // a harness has run by rules, finds what the harness did: which tests were flaky, how long
 // each step took, and how long jobs waited.
-func TestConsumerReportsOnAMonth(t *testing.T) { //nolint:funlen // one story
+func TestConsumerReportsOnAMonth(t *testing.T) {
 	t.Parallel()
 	s := serveCommand(t, "--clock-run=false", "--clock-step", "0", "--clock-start", "2026-03-01T00:00:00Z")
 	s.harness(http.MethodPut, "users/"+world.Owen, `{"name":"Owen"}`)

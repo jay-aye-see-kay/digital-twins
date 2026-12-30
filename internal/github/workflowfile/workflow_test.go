@@ -29,7 +29,7 @@ func corpus(tb testing.TB) map[string][]byte {
 	}
 	files := map[string][]byte{}
 	for _, name := range names {
-		text, err := os.ReadFile(name) //nolint:gosec // G304: a name of testdata
+		text, err := os.ReadFile(name)
 		if err != nil {
 			tb.Fatal(err)
 		}
@@ -67,7 +67,7 @@ func TestCorpus(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			want, err := os.ReadFile(file) //nolint:gosec // G304: a name of testdata
+			want, err := os.ReadFile(file)
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				t.Fatal(err)
 			}
@@ -202,7 +202,6 @@ func on(trigger string) string {
 
 func inputs(dispatch string) string { return on("{workflow_dispatch: {inputs: {" + dispatch + "}}}") }
 
-//nolint:funlen // a table
 func TestRefusals(t *testing.T) {
 	many := make([]string, 26)
 	for i := range many {

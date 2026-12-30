@@ -49,7 +49,7 @@ func (r *reads) asked(ctx context.Context) context.Context {
 }
 
 func (r *reads) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	return r.on().QueryContext(r.asked(ctx), query, args...) //nolint:wrapcheck // the database's own answer, as from *sql.DB
+	return r.on().QueryContext(r.asked(ctx), query, args...)
 }
 
 func (r *reads) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {

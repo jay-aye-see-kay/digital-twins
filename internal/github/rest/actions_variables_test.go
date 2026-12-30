@@ -32,7 +32,7 @@ func variablesApps() []write.Draft {
 // The bodies, the statuses of a success and the names' conventions are documented; the
 // 409 is what gh's `variable set` reads; who gets which refusal and the words are
 // believed: https://docs.github.com/en/rest/actions/variables
-func TestRepoVariables(t *testing.T) { //nolint:gocognit,funlen // one repository's variables, from none to none, in two versions
+func TestRepoVariables(t *testing.T) { //nolint:gocognit // one repository's variables, from none to none, in two versions
 	t.Parallel()
 	const reader, noGrant = "Must have admin rights to Repository.", "Resource not accessible by integration"
 	const path = "/repos/acme/api/actions/variables"
@@ -139,7 +139,7 @@ func TestRepoVariables(t *testing.T) { //nolint:gocognit,funlen // one repositor
 // TestOrgVariables (card 379): an organisation's, with their visibility and selected
 // repositories, and those that a repository may read. As TestRepoVariables; the 409 of
 // selected repositories is the description's.
-func TestOrgVariables(t *testing.T) { //nolint:gocognit,funlen // one organisation's variables, from none to none, in two versions
+func TestOrgVariables(t *testing.T) { //nolint:gocognit // one organisation's variables, from none to none, in two versions
 	t.Parallel()
 	const path, notSelected = "/orgs/acme/actions/variables", "Visibility is not set to selected"
 	for _, version := range []string{"2022-11-28", "2026-03-10"} {

@@ -53,7 +53,7 @@ func (rr repositoryResolver) Object(ctx context.Context, obj *model.Repository, 
 	if oid != nil {
 		o, ok := g.Store.Object(*oid)
 		if !ok {
-			return nil, nil //nolint:nilnil // no such object is null
+			return nil, nil
 		}
 		return rr.r.objectModel(ctx, obj, g, o, "")
 	}
@@ -63,13 +63,13 @@ func (rr repositoryResolver) Object(ctx context.Context, obj *model.Repository, 
 	}
 	if rev == "HEAD" {
 		if obj.DefaultBranchRef == nil {
-			return nil, nil //nolint:nilnil // an empty repository's HEAD names nothing
+			return nil, nil
 		}
 		rev = obj.DefaultBranchRef.Name
 	}
 	o, ok := g.Resolve(rev)
 	if !ok {
-		return nil, nil //nolint:nilnil // a name that resolves to nothing is null
+		return nil, nil
 	}
 	if !hasPath {
 		return rr.r.objectModel(ctx, obj, g, o, "")
@@ -249,7 +249,7 @@ func (tr treeEntryResolver) Object(ctx context.Context, obj *model.TreeEntry) (m
 	}
 	o, ok := g.Store.Object(obj.Oid)
 	if !ok {
-		return nil, nil //nolint:nilnil // a submodule's commit is null
+		return nil, nil
 	}
 	dir := ""
 	if obj.Path != nil {
@@ -342,5 +342,5 @@ func (cr commitResolver) Signature(ctx context.Context, obj *model.Commit) (mode
 			return nil, notImplementedArg("Commit.signature of a signed commit")
 		}
 	}
-	return nil, nil //nolint:nilnil // an unsigned commit's signature is null
+	return nil, nil
 }

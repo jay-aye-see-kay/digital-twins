@@ -182,7 +182,7 @@ func mergingPulls(db statedb.DB, where string, args ...any) []mergingPull {
 			&pr.cross, &pr.live, &pr.headDeleted, &pr.behind, &pr.conflicting, &pr.headOwner, &pr.headRepoID, statedb.ScanJSON(&pr.settings),
 			&pr.auto.Repo, &pr.enabler, &method, &title, &pr.auto.CommitMessage)
 		pr.auto.Number, pr.auto.Method, pr.auto.CommitTitle, pr.auto.Auto = pr.number, gitmodel.MergeMethod(method.String), title.String, true
-		return pr, err //nolint:wrapcheck // All says what it is of
+		return pr, err
 	}, `SELECT p.id, p.repo_id, i.author_id, p.number, i.state, p.is_draft, i.locked, EXISTS (SELECT 1 FROM merge_queue_entries q WHERE q.pull_id = p.id), i.title, i.body, p.base_branch, p.head_branch, a.login, COALESCE(p.head_sha, ''), COALESCE(p.merge_base_sha, ''),
 			p.head_repo_id IS NOT p.repo_id, EXISTS (SELECT 1 FROM git_branches b WHERE b.repo_id = p.head_repo_id AND b.name = p.head_branch), p.head_deleted, p.base_in_head IS 0, p.conflicting IS 1, h.login, p.head_repo_id, r.settings,
 			o.login || '/' || r.name, COALESCE(e.login, ''), am.method, am.title, am.message

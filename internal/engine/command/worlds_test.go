@@ -57,18 +57,18 @@ func newToyWorlds(t *testing.T, flags command.From) *toyWorlds {
 func (w *toyWorlds) world(at command.Place) (command.World, error) {
 	state, err := engine.NewStateIn(at.DBFile, at.From)
 	if err != nil {
-		return command.World{}, err //nolint:wrapcheck // for the test to see
+		return command.World{}, err
 	}
 	cfg := engine.Config{State: state}
 	if at.From == nil {
 		if cfg.Clock, err = clock.NewManual(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
-			return command.World{}, err //nolint:wrapcheck // as above
+			return command.World{}, err
 		}
 		cfg.Rand = rng.New(1)
 	}
 	s, _, err := engine.New(cfg)
 	if err != nil {
-		return command.World{}, err //nolint:wrapcheck // as above
+		return command.World{}, err
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/__control/", control.New(s, nil, nil))

@@ -48,7 +48,7 @@ func (h packageHooks) toNPM(registry *httptest.Server, method, path, body string
 // manifest says. A dist-tag moved sends nothing. Offline and believed, not a
 // recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#registry_package
-func TestAppToldOfAnNPMPublish(t *testing.T) { //nolint:funlen // one payload, whole
+func TestAppToldOfAnNPMPublish(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newPackageHooks(t, app.srv.URL)

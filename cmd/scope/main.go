@@ -36,11 +36,11 @@ func run(args []string, out io.Writer) error {
 	}
 	ops, err := scope.LoadOperations(".")
 	if err != nil {
-		return err //nolint:wrapcheck // already says what failed
+		return err
 	}
 	fields, err := scope.LoadFields(".")
 	if err != nil {
-		return err //nolint:wrapcheck // already says what failed
+		return err
 	}
 	switch {
 	case len(args) == 0:
@@ -82,7 +82,7 @@ func queries(out io.Writer, milestone string) error {
 	}
 	qs, unreached, err := scope.FieldQueries(".", m)
 	if err != nil {
-		return err //nolint:wrapcheck // already says what failed
+		return err
 	}
 	enc := json.NewEncoder(out)
 	for _, q := range qs {

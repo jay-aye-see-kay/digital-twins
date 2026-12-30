@@ -116,7 +116,7 @@ func (h *handler) layers(p entry, c pkgdomain.Contents) ([]blob.Ref, error) {
 		ref := blob.Ref{Digest: d.Digest}
 		if err := h.twin.Ask(p.ctx, func(db statedb.DB) (err error) {
 			ref.Size, err = blob.In(db).Stat(d.Digest)
-			return err //nolint:wrapcheck // as below
+			return err
 		}); err != nil {
 			return nil, fmt.Errorf("name a layer: %w", err)
 		}

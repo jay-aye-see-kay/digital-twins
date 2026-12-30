@@ -193,7 +193,7 @@ func (g gitMerger) gitConflicts(t *testing.T, versions [][3]string) (merged []st
 	for i := range versions {
 		wanted.WriteString(tree + ":" + strconv.Itoa(i) + "\n")
 	}
-	cmd := exec.CommandContext(t.Context(), "git", "--git-dir="+dir, "cat-file", "--batch") //nolint:gosec // G204: a test running git with arguments it chose
+	cmd := exec.CommandContext(t.Context(), "git", "--git-dir="+dir, "cat-file", "--batch")
 	cmd.Env = gitEnv(dir)
 	cmd.Stdin = strings.NewReader(wanted.String())
 	out, err := cmd.Output()

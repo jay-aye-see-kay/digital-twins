@@ -92,7 +92,7 @@ func (o *Outbox) redeliverable(a Asking) (*Delivery, error) {
 	id := a.delivery
 	c, ok, err := o.Find(id)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says which delivery
+		return nil, err
 	}
 	if !ok {
 		return nil, fmt.Errorf("%w: there is no delivery %d: %w", ErrRedelivery, id, write.ErrReference)

@@ -34,7 +34,7 @@ func (t *Twin) JobToken(ctx context.Context, job int64, token string) (g orgdb.G
 			}
 		}
 		if _, _, err := t.held.Do(write.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.JobTokenIssued{Repo: repo, Job: job, Token: token}}); err != nil {
-			return err //nolint:wrapcheck // it names the write
+			return err
 		}
 		c, err := t.reader.CredentialForToken(ctx, token)
 		if err != nil {
@@ -51,7 +51,7 @@ func (t *Twin) JobHandOff(ctx context.Context, job int64) (out prdomain.JobHandO
 	err = t.Exclusive(func() error {
 		return t.state.Ask(ctx, func(db statedb.DB) error { //nolint:contextcheck // the DB has the context
 			out, err = prdb.JobHandOff(db, job)
-			return err //nolint:wrapcheck // as above
+			return err
 		})
 	})
 	if err != nil {

@@ -89,7 +89,7 @@ func repoWords(body map[string]any) map[string]any {
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#repository
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#create
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#fork
-func TestRepositoryEventWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
+func TestRepositoryEventWebhooks(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newRepoLife(t, app.srv.URL)

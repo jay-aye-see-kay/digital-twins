@@ -85,7 +85,7 @@ func (r *callRules) count(query string, args ...any) (n int, err error) {
 	if err == nil {
 		err = db.QueryRowContext(ctx, query, args...).Scan(&n)
 	}
-	return n, err //nolint:wrapcheck // for the test to see
+	return n, err
 }
 
 func (r *callRules) Owes(w write.Write) (func() ([]outbox.Call, error), error) {
@@ -113,7 +113,7 @@ func (r *callRules) Owes(w write.Write) (func() ([]outbox.Call, error), error) {
 	case phoned:
 		c, _, err := r.box.Find(p.Call)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // for the test to see
+			return nil, err
 		}
 		var about calling
 		if err := json.Unmarshal(c.About, &about); err != nil {

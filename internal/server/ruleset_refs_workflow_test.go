@@ -39,7 +39,7 @@ func ruleset(t *testing.T, tw *twintest.Twin, repo, name, include, rules string)
 // Source: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets.
 // Believed: no recording has a ruleset. The words are from other people's
 // reports (docs/rulesets.md#the-words).
-func TestConsumerRefsUnderARuleset(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerRefsUnderARuleset(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	f, _ := newMarkerWriters(t, WithGitDir(t.TempDir()))
@@ -132,7 +132,7 @@ func (d *doors) restSays(method, path, body string) string {
 // TestDoorsUnderARuleset: every way to make, rewind and delete a branch over
 // the APIs under the three rules, for a writer and an admin, neither of whom
 // gets past.
-func TestDoorsUnderARuleset(t *testing.T) { //nolint:funlen // a table, a row per door
+func TestDoorsUnderARuleset(t *testing.T) {
 	t.Parallel()
 	for _, login := range []string{world.Alice, world.Owner} {
 		t.Run(login, func(t *testing.T) {

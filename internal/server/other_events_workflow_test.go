@@ -26,7 +26,7 @@ import (
 // Believed: the actors, the titles without a run-name, and that a schedule is on the minute.
 // No recording.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows
-func TestConsumerRunsWorkflowsOnAnything(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerRunsWorkflowsOnAnything(t *testing.T) {
 	t.Parallel()
 	clk, err := clock.NewStep(time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 0)
 	if err != nil {

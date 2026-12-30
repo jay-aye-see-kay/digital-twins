@@ -156,7 +156,7 @@ func (w *twin) movesQueues() func(wr write.Write) {
 
 // TestMergeQueueMoves: pull requests come and go in a queue as checks report and
 // its branch moves.
-func TestMergeQueueMoves(t *testing.T) { //nolint:funlen // one story, step by step
+func TestMergeQueueMoves(t *testing.T) {
 	t.Parallel()
 	const pass, fail = prdomain.StatusSuccess, prdomain.StatusFailure
 	w, r := queueWorld()
@@ -273,7 +273,7 @@ func headGreen(rs *prdomain.Ruleset) {
 }
 
 // TestMergeQueueLands: what a queue does by itself, and when.
-func TestMergeQueueLands(t *testing.T) { //nolint:funlen // a table, each row replayed and compared in one place
+func TestMergeQueueLands(t *testing.T) {
 	t.Parallel()
 	const pass, fail = prdomain.StatusSuccess, prdomain.StatusFailure
 	aside := func(r *story.RepoRef) { // something that has nothing to do with the queue

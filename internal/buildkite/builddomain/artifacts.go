@@ -188,7 +188,7 @@ func (ArtifactDeleted) WriteType() write.Type { return TypeArtifactDeleted }
 
 func checkArtifactDeleted(db statedb.DB, w write.Write, p ArtifactDeleted) error {
 	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	_, j, err := p.find(db)
 	if err != nil {

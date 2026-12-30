@@ -134,7 +134,7 @@ func (c *ownControl) requestAction(r *http.Request, _ statedb.DB, do control.Doe
 	if is, err := c.twin.Pulls().CheckRunState(r.Context(), run); errors.Is(err, prdb.ErrNotFound) || err == nil && is.RepoID != id {
 		return nil, fmt.Errorf("%w: check run %s in %s", control.ErrNotThere, r.PathValue("check_run_id"), repo)
 	} else if err != nil {
-		return nil, err //nolint:wrapcheck // the twin's error says what it was doing
+		return nil, err
 	}
 	if err := requireAs(body.As); err != nil {
 		return nil, err

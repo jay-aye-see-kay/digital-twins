@@ -13,7 +13,7 @@ import (
 // workflows reads the list again as people add, rename and delete workflow files over the
 // API, and knows each by its ID. No file has run. Offline; the documentation is
 // https://docs.github.com/en/rest/actions/workflows
-func TestConsumerKeepsWorkflows(t *testing.T) { //nolint:funlen // one inventory, change by change
+func TestConsumerKeepsWorkflows(t *testing.T) {
 	t.Parallel()
 	c := newLifecycleClient(t)
 	var made struct {

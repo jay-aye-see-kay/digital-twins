@@ -44,7 +44,7 @@ func violated(t *testing.T, a prdomain.RuleActor, r prdomain.ProtectionRule, c p
 // GitHub's order. P is a pull request required, C a required check, F a force
 // push, D a deletion, L a lock, M a merge commit, S an unsigned one; "?" is
 // refused by name and "" allowed.
-func TestViolations(t *testing.T) { //nolint:funlen // a table
+func TestViolations(t *testing.T) {
 	t.Parallel()
 	listed, forcers := &prdomain.ActorList{Users: []string{"carol"}}, &prdomain.ActorList{Users: []string{"fred"}}
 	build := checking("build")

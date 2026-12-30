@@ -88,10 +88,10 @@ func (o *Origin) meet(r *http.Request) (n int64, rule *faults.InForce, err error
 			n = served.Count(tx, o.cfg.Number)
 			return nil
 		}); err != nil {
-			return err //nolint:wrapcheck // it says what it is
+			return err
 		}
 		rule, err = o.twin.MatchFault(r.Context(), faults.Request{Registry: o.cfg.Name, Method: r.Method, Path: r.URL.Path})
-		return err //nolint:wrapcheck // it says it was matching faults
+		return err
 	})
-	return n, rule, err //nolint:wrapcheck // Front answers with it
+	return n, rule, err
 }

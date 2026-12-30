@@ -56,7 +56,7 @@ func (f *fixture) teamID(slug string) int64 {
 
 // TestRulesetLife: one made, read back, listed, changed in part and removed, and
 // the write of each.
-func TestRulesetLife(t *testing.T) { //nolint:funlen // one ruleset, step by step
+func TestRulesetLife(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	bob := f.userID(world.Bob)
@@ -403,7 +403,7 @@ func TestRulesetPages(t *testing.T) {
 
 // TestRulesetRefusals: a body GitHub refuses, and one whose answer isn't known.
 // None writes anything.
-func TestRulesetRefusals(t *testing.T) { //nolint:funlen // a table
+func TestRulesetRefusals(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	f.tell(write.By("frank", orgdomain.AppRegistered{Slug: "stray", Name: "Stray App", Owner: "frank", Permissions: map[string]string{"metadata": "read"}}))
@@ -490,7 +490,7 @@ func rulesetSchemas(t *testing.T) map[string]*webhooktest.Validator {
 	t.Helper()
 	out := map[string]*webhooktest.Validator{}
 	for _, version := range []string{"2022-11-28", "2026-03-10"} {
-		data, err := os.ReadFile("../../../specs/github/api.github.com." + version + ".json") //nolint:gosec // G304: a fixed path under specs/github, the version is a constant of this test
+		data, err := os.ReadFile("../../../specs/github/api.github.com." + version + ".json")
 		if err != nil {
 			t.Skipf("the pinned description isn't here (run specs/github/refresh.sh): %v", err)
 		}

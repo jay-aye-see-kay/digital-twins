@@ -59,7 +59,7 @@ func (d deployer) state(id string) string {
 // TestDeployments: deployments made, reported on and read over GraphQL (card
 // 370): every field of one and of its statuses, the repository's and the
 // commit's connections, and a deployment and a status by node ID.
-func TestDeployments(t *testing.T) { //nolint:funlen // one world of deployments, read part by part
+func TestDeployments(t *testing.T) {
 	t.Parallel()
 	d := newDeployer(t)
 	first := d.deploy("bob", `environment: "staging"`)

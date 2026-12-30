@@ -51,7 +51,7 @@ func (tr *translator) editPayload(v *webhooktest.Validator, was, is prdomain.Rul
 
 // TestRulesetWebhookRuleChanges: each type of rule the twin has a model of put
 // in a ruleset, taken out of it, changed if it has parameters, and left alone.
-func TestRulesetWebhookRuleChanges(t *testing.T) { //nolint:funlen // a table
+func TestRulesetWebhookRuleChanges(t *testing.T) {
 	t.Parallel()
 	tr, v := newTranslator(t), webhooktest.Load(t)
 	ruled := func(rules string) prdomain.Ruleset {

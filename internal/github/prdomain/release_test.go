@@ -144,7 +144,7 @@ func TestLatestRelease(t *testing.T) {
 }
 
 // What an asset of a release can be, and who may write one (card 358).
-func TestReleaseAssets(t *testing.T) { //nolint:funlen // a table of what is refused, then one story
+func TestReleaseAssets(t *testing.T) {
 	t.Parallel()
 	file := blob.NewRef([]byte("a"))
 	tell := func() (*story.World, *story.ReleaseRef, *story.AssetRef) {

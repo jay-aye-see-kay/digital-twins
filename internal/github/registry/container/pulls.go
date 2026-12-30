@@ -160,7 +160,7 @@ func (h *handler) has(p entry, n pkgdomain.Name, d digest.Digest) (bool, error) 
 		unnamed = db.Has(`SELECT 1 FROM registry_unnamed WHERE package = ? AND digest = ?`, n.String(), string(d))
 		return nil
 	}); err != nil || unnamed {
-		return unnamed, err //nolint:wrapcheck // it says what it is
+		return unnamed, err
 	}
 	_, err := h.twin.Packages().Blob(p.ctx, p.viewer, n, d)
 	if errors.Is(err, pkgdb.ErrNotFound) {

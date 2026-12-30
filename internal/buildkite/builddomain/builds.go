@@ -72,7 +72,7 @@ func (p BuildCreated) Rebuilt(from BuildCreated) BuildCreated {
 func (p BuildCreated) resolve(db statedb.DB) (whole BuildCreated, pipeline int64, b pipedomain.Buildable, err error) {
 	id, err := pipedomain.PipelineID(db, p.Organization, p.Pipeline)
 	if err != nil {
-		return p, id, b, err //nolint:wrapcheck // it says what it is
+		return p, id, b, err
 	}
 	b = pipedomain.BuildableOf(db, id)
 	if p.RebuiltFrom == nil {
@@ -96,7 +96,7 @@ func (BuildCreated) WriteType() write.Type { return TypeBuildCreated }
 
 func checkBuildCreated(db statedb.DB, w write.Write, p BuildCreated) error {
 	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	p, id, b, err := p.resolve(db)
 	if err != nil {
@@ -104,7 +104,7 @@ func checkBuildCreated(db statedb.DB, w write.Write, p BuildCreated) error {
 	}
 	if p.Author != "" {
 		if err := orgdomain.RequireMember(db, p.Organization, p.Author); err != nil {
-			return err //nolint:wrapcheck // as above
+			return err
 		}
 	}
 	switch p.Source {
@@ -248,7 +248,7 @@ func (BuildCanceled) WriteType() write.Type { return TypeBuildCanceled }
 
 func checkBuildCanceled(db statedb.DB, w write.Write, p BuildCanceled) error {
 	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	b, err := p.find(db)
 	if err != nil {

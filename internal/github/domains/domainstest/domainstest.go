@@ -61,7 +61,7 @@ func (s *State) around(tx statedb.Tx, w write.Write) (func() error, error) {
 			s.Each(w)
 		}
 		return keep()
-	}, err //nolint:wrapcheck // a test
+	}, err
 }
 
 // Writes are all that was written, but for what was before it (From).
@@ -74,7 +74,7 @@ func (s *State) Len() int { return len(s.Writes()) }
 func (s *State) Tell(d write.Draft) (write.Write, error) {
 	done, _, err := s.Do(d)
 	if err != nil {
-		return write.Write{}, err //nolint:wrapcheck // for the test to see
+		return write.Write{}, err
 	}
 	return done[0], nil
 }

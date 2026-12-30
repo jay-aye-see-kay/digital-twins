@@ -205,7 +205,7 @@ func (j job) pick(db statedb.DB, due runners.Due[Outcome]) (agent string, from t
 		if a.from = maybeTime(paused); a.from.Before(due.At) {
 			a.from = due.At
 		}
-		return a, err //nolint:wrapcheck // All says what it is of
+		return a, err
 	}, `SELECT a.id, a.name, a.tags, a.priority, a.last_finished, a.last_succeeded, a.paused_until FROM agents a WHERE a.queue_id = ? AND `+here+` AND a.stopping_at IS NULL AND NOT `+busy+` ORDER BY a.id`, j.queue) {
 		if runners.Like(due.Runner, a.name) && unmatched(a.tags, j.agents) == "" && (best == nil || a.from.Before(best.from) || a.from.Equal(best.from) && a.before(*best, retry, before)) {
 			best = &a

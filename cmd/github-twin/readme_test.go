@@ -17,7 +17,7 @@ func doDocument(t *testing.T, s doccmds.Step, dir string) string {
 	t.Helper()
 	bash := func(script string) string {
 		var stderr strings.Builder
-		cmd := exec.CommandContext(t.Context(), "bash", "-c", doccmds.Prelude+script) //nolint:gosec // G204: a document's own commands
+		cmd := exec.CommandContext(t.Context(), "bash", "-c", doccmds.Prelude+script)
 		cmd.Dir, cmd.Stderr = dir, &stderr
 		out, err := cmd.Output()
 		if err != nil {
@@ -55,7 +55,7 @@ func TestREADME(t *testing.T) {
 			t.Errorf("no %q in\n%.4000s", want, printed)
 		}
 	}
-	if out, err := exec.CommandContext(t.Context(), "git", "-C", dir+"/api", "log", "-1", "--format=%an").Output(); err != nil || len(out) == 0 { //nolint:gosec // G204: a directory of the test's
+	if out, err := exec.CommandContext(t.Context(), "git", "-C", dir+"/api", "log", "-1", "--format=%an").Output(); err != nil || len(out) == 0 {
 		t.Errorf("the clone: %s, %v", out, err)
 	}
 }
@@ -85,7 +85,7 @@ func TestREADMERelease(t *testing.T) {
 	}
 	binary := filepath.Join(t.TempDir(), "github-runner")
 	testinput.Built(t, runner)
-	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, runner).CombinedOutput(); err != nil { //nolint:gosec // G204: this repository's own command
+	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, runner).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 	s.Script = binary + " -work " + t.TempDir() + " " + flags + " 2>runner.log &\ntrap 'kill '$! EXIT\n" + // at a line that fails too, or it goes on

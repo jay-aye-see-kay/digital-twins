@@ -101,7 +101,7 @@ func (s *service) feedPage(ctx context.Context, x *exchange, f feedView, path, p
 	from := min(args.Offset, len(shown))
 	made, err := s.feed.Bodies(ctx, shown[from:min(from+args.Size, len(shown))], string(x.version))
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	bodies := []json.RawMessage{}
 	for _, body := range made {
@@ -119,7 +119,7 @@ func (s *service) feedItems(ctx context.Context, f feedView) (shown []feed.Item,
 	for before := int64(0); ; {
 		more, err := s.feed.Seen(ctx, f.of, before)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // it says what it is
+			return nil, err
 		}
 		for _, i := range more {
 			show, err := s.shows(ctx, f, i)
@@ -183,7 +183,7 @@ func (s *service) oncePrivate(ctx context.Context, x *exchange, r orgdb.Repo) er
 	for before := int64(0); ; {
 		more, err := s.feed.Seen(ctx, feed.Of{Repo: r.ID}, before)
 		if err != nil {
-			return err //nolint:wrapcheck // it says what it is
+			return err
 		}
 		if slices.ContainsFunc(more, func(i feed.Item) bool { return !i.Public }) {
 			return x.notImplemented("the events of a repository from before it was made public: who sees them isn't documented (open question E6)")

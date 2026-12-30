@@ -20,7 +20,7 @@ import (
 // Skipped where there is no daemon, or where the daemon can't reach the twin on
 // this machine's loopback. Offline and believed, not a recording; it isn't in the
 // contract registry, whose rows can't be skipped.
-func TestRealDockerPushesAndPulls(t *testing.T) { //nolint:funlen // one story, each step from the last
+func TestRealDockerPushesAndPulls(t *testing.T) {
 	t.Parallel()
 	docker := dockertest.New(t)
 	app := newHookApp(t)

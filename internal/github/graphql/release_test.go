@@ -14,7 +14,7 @@ import (
 // TestReleases: releases told to acme/api and read over GraphQL (card 360):
 // one by its tag, a draft only for who can push, the latest, the list in
 // each order, a release's assets, and each by its node ID.
-func TestReleases(t *testing.T) { //nolint:funlen,gocognit // one repository's releases, read part by part
+func TestReleases(t *testing.T) { //nolint:gocognit // one repository's releases, read part by part
 	t.Parallel()
 	f := newBase(t)
 	f.tell(write.By("alice", prdomain.ReleaseCreated{Repo: "acme/api", TagName: "v1.0.0", Name: new("One"), Body: new("The first.")}),

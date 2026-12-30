@@ -194,7 +194,7 @@ func applied(t *testing.T, npm *restdesc.Description, text string, m mistake) (*
 	if err != nil {
 		t.Fatal(err)
 	}
-	return spec.Join(npm, ours) //nolint:wrapcheck // a test's
+	return spec.Join(npm, ours)
 }
 
 func TestMistakesAreSeen(t *testing.T) {

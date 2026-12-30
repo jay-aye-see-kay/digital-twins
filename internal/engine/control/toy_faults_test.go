@@ -43,7 +43,7 @@ func dump(t *testing.T, tw *toy) string {
 	var out string
 	if err := tw.Exclusive(func() (err error) {
 		out, err = tw.state.Dump(t.Context())
-		return err //nolint:wrapcheck // for the test to see
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}

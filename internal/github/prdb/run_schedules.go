@@ -67,7 +67,7 @@ func schedulesWhere(db statedb.DB, where string, args ...any) []schedule {
 		if err = r.Scan(&s.repo, &s.Repo, &s.Path, &s.Cron, &s.Timezone, &s.actor, statedb.ScanTime(&s.since), &next); err == nil && next != nil {
 			s.next, err = statedb.ParseTime(*next)
 		}
-		return s, err //nolint:wrapcheck // All says what it is of
+		return s, err
 	}, `SELECT s.repo_id, o.login || '/' || r.name, s.path, s.cron, s.timezone, s.actor, s.since, s.next FROM schedules s JOIN repos r ON r.id = s.repo_id JOIN actors o ON o.id = r.owner_id
 		WHERE `+where, args...)
 }

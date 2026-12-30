@@ -148,7 +148,7 @@ func everyType() map[string]func() ([]write.Write, error) {
 	out["lab"] = func() ([]write.Write, error) {
 		w, err := lab.Tell()
 		if err != nil {
-			return nil, err //nolint:wrapcheck // a test
+			return nil, err
 		}
 		return w.Writes()
 	}

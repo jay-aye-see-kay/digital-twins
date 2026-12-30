@@ -54,7 +54,7 @@ func (h ruleHooks) protectedBranches() []string {
 //
 // Source: https://docs.github.com/en/graphql/reference/mutations#createbranchprotectionrule.
 // Believed: no recording has one of these mutations.
-func TestConsumerProtectsReleases(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerProtectsReleases(t *testing.T) {
 	t.Parallel()
 	h := newRuleHooks(t, world.ReviewerHookURL)
 	h.branch("release/1.0", "main")

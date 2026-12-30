@@ -152,7 +152,7 @@ func diff(a, b []string) []string {
 // component (a property GitHub sends that its description lacks).
 func pinnedSchemas(t *testing.T, version string) map[string]map[string]bool {
 	t.Helper()
-	data, err := os.ReadFile("../../../specs/github/api.github.com." + version + ".json") //nolint:gosec // G304: a fixed path under specs/github, the version is a constant of this test
+	data, err := os.ReadFile("../../../specs/github/api.github.com." + version + ".json")
 	if err != nil {
 		t.Skipf("the pinned description isn't here (run specs/github/refresh.sh): %v", err)
 	}

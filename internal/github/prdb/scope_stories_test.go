@@ -219,7 +219,7 @@ func contentsThatGrow() *story.World {
 
 // whoCounts takes write from those who approved a pull request, and gives it back, in each
 // way there is.
-func whoCounts() *story.World { //nolint:funlen // one story
+func whoCounts() *story.World {
 	w, _, pr := askedWorld(prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}})
 	const repo = "acme/api"
 	write, read := orgdomain.Write, orgdomain.Read

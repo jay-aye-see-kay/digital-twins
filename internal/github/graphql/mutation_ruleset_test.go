@@ -38,7 +38,7 @@ const (
 // TestRulesetRulesRead: each rule from an input into a write, beneath the
 // domain's refusal of those no card has built yet, as REST's
 // TestRulesetRulesBothWays; and an update that names it as the ruleset has it.
-func TestRulesetRulesRead(t *testing.T) { //nolint:funlen // a table
+func TestRulesetRulesRead(t *testing.T) {
 	t.Parallel()
 	f := newRuleFixture(t)
 	r := &Resolver{reader: f.tw.Reader(), pulls: f.tw.Pulls()}
@@ -205,7 +205,7 @@ func TestRulesetPayloads(t *testing.T) {
 
 // TestRulesetMutationRefusals: what only GraphQL can be sent, with nothing
 // written.
-func TestRulesetMutationRefusals(t *testing.T) { //nolint:funlen // a table
+func TestRulesetMutationRefusals(t *testing.T) {
 	t.Parallel()
 	f := newRuleFixture(t)
 	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "stray", Name: "Stray App", Owner: "acme", Permissions: map[string]string{"metadata": "read"}}),

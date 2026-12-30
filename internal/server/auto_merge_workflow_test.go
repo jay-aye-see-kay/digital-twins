@@ -25,7 +25,7 @@ import (
 // Sources: "Automatically merging a pull request",
 // https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request
 // (who is the merger, and the push that disables it). Nothing is captured.
-func TestConsumerAutoMerges(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerAutoMerges(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	alice := newGitClient(t)

@@ -35,7 +35,7 @@ func (t *Tarballs) Read(from blob.Source, r blob.Ref) (npmdoc.Contents, error) {
 	if err := from.Check(r); errors.Is(err, blob.ErrMissing) {
 		return npmdoc.Contents{}, fmt.Errorf("%w: %w", write.ErrReference, err)
 	} else if errors.Is(err, statedb.ErrFault) {
-		return npmdoc.Contents{}, err //nolint:wrapcheck // it says what it is
+		return npmdoc.Contents{}, err
 	} else if err != nil {
 		return npmdoc.Contents{}, fmt.Errorf("%w: %w", write.ErrInvalid, err)
 	}
@@ -47,7 +47,7 @@ func (t *Tarballs) Read(from blob.Source, r blob.Ref) (npmdoc.Contents, error) {
 	}
 	in, err := from.File(r)
 	if err != nil {
-		return npmdoc.Contents{}, err //nolint:wrapcheck // it says what it is
+		return npmdoc.Contents{}, err
 	}
 	c, refused := npmdoc.ReadTarball(in, maxUnpacked)
 	if refused != nil {

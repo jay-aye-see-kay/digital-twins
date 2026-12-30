@@ -29,11 +29,11 @@ func packageSays(ctx context.Context, tw *twintest.Twin, owner orgdb.Viewer, nam
 	}
 	p, err := tw.Packages().Package(ctx, owner, n)
 	if err != nil {
-		return "", err //nolint:wrapcheck // for the test to report
+		return "", err
 	}
 	versions, err := tw.Packages().Versions(ctx, owner, n, statedb.PageArgs{Size: 10})
 	if err != nil {
-		return "", err //nolint:wrapcheck // for the test to report
+		return "", err
 	}
 	var out []string
 	for _, v := range versions.Items {
@@ -62,7 +62,7 @@ func readers(ctx context.Context, tw *twintest.Twin, kind pkgdomain.Kind, name s
 		case err == nil:
 			out = append(out, cmp.Or(v.Login, "anonymous"))
 		case !errors.Is(err, pkgdb.ErrNotFound):
-			return "", err //nolint:wrapcheck // for the test to report
+			return "", err
 		}
 	}
 	return strings.Join(out, " "), nil
@@ -116,7 +116,7 @@ func TestPackagesStory(t *testing.T) {
 		server := pkgdomain.Name{Kind: pkgdomain.Container, Owner: world.Org, Name: "depot/server"}
 		v, err := tw.Packages().VersionByTag(t.Context(), world.Owner, server, "latest")
 		if err != nil {
-			return err //nolint:wrapcheck // for the test to report
+			return err
 		}
 		// A literal, so a change to the story's images is noticed.
 		if want := "sha256:9d7fb5bc03dff2a4c000a2beea16b0c946617f70868390ed0868946470560182"; v.Name != want || v.Description == nil || *v.Description != "The depot's server" || v.License == nil || *v.License != "MIT" {

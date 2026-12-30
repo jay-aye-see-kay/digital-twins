@@ -64,7 +64,7 @@ type handedJob struct {
 // the twin gives them at /__control/runner/job is its own way (docs/actions.md#handing-a-job-to-a-runner);
 // what `github` has for a tag is documented. Offline, no recording.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context
-func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one run, step by step
+func TestJobIsHandedToARunner(t *testing.T) { //nolint:gocognit // one run, step by step
 	t.Parallel()
 	gittest.Require(t)
 	clk, err := clock.NewStep(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Second)

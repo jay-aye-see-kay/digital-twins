@@ -45,7 +45,7 @@ func (m mover) kept(t *testing.T) (writes []write.Write, builds []builddomain.Bu
 		}
 		var err error
 		of, err = m.Builds().JobsOf(t.Context(), ids, false, true)
-		return err //nolint:wrapcheck // the test says it
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func (m mover) kept(t *testing.T) (writes []write.Write, builds []builddomain.Bu
 // TestOneJumpAndSmallSteps: builds that random things happen to over weeks, half of them run
 // by random rules, are the same whether the clock jumps from one to the next, or goes there in
 // small steps with reads between them.
-func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit,funlen // one story
+func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit // one story
 	t.Parallel()
 	kinds := map[write.Type]int{}
 	for run := range 8 {

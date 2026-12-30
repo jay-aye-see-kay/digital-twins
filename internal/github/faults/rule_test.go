@@ -110,7 +110,7 @@ func refusal(t *testing.T, w write.Write) error {
 	}
 	defer p.Close() //nolint:errcheck // a test
 	p.Bind(func() time.Time { return w.At })
-	return p.Ask(t.Context(), func(db statedb.DB) error { return p.Check(db, w) }) //nolint:wrapcheck // for the test to see
+	return p.Ask(t.Context(), func(db statedb.DB) error { return p.Check(db, w) })
 }
 
 func TestCheck(t *testing.T) {

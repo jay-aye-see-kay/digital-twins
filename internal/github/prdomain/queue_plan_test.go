@@ -81,7 +81,7 @@ func (b *queueBench) add(number int, jump bool) {
 // TestPlanQueue has GitHub's three worked examples ("Managing a merge queue": a
 // success, a failure and a jump) and what docs/merge-queue.md adds to them. Those with
 // a merge maximum are HEADGREEN's, and end with how many land.
-func TestPlanQueue(t *testing.T) { //nolint:funlen // a table
+func TestPlanQueue(t *testing.T) {
 	t.Parallel()
 	type step struct {
 		do   func(*queueBench)

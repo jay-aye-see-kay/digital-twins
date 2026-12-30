@@ -98,7 +98,7 @@ func (rr reviewResolver) OnBehalfOf(ctx context.Context, obj *model.PullRequestR
 func (r *Resolver) requestedReviewersEdge(ctx context.Context, users []string) (*model.UserEdge, error) {
 	switch len(users) {
 	case 0:
-		return nil, nil //nolint:nilnil // only teams were asked: no user's edge
+		return nil, nil
 	case 1:
 	default:
 		return &model.UserEdge{}, nil

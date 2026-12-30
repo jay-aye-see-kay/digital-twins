@@ -343,7 +343,7 @@ func (ir issueResolver) PinnedIssueComment(ctx context.Context, obj *model.Issue
 		return nil, fail(err, "Could not resolve to an Issue.")
 	}
 	if !ok {
-		return nil, nil //nolint:nilnil // null: nothing is pinned
+		return nil, nil
 	}
 	return &model.PinnedIssueComment{
 		Issue: obj, IssueComment: issueCommentModel(c),

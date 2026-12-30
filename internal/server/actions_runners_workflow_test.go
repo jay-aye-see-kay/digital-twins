@@ -54,7 +54,7 @@ func flakyRules() []string {
 // twin's own, and what comes of their reports is as each rule of docs/actions.md says. No
 // recording.
 // https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
-func TestConsumerIsServedByRules(t *testing.T) { //nolint:funlen,gocognit // one story, step by step
+func TestConsumerIsServedByRules(t *testing.T) { //nolint:gocognit // one story, step by step
 	t.Parallel()
 	app := newHookApp(t)
 	w, err := world.AppReviewer(app.srv.URL + "/ci")

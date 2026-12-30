@@ -12,7 +12,7 @@ import (
 type rows struct{ *statedb.State }
 
 func (r rows) UseUp(fn func(tx statedb.Tx) error) error {
-	return r.Atomically(fn) //nolint:wrapcheck // for the test to see
+	return r.Atomically(fn)
 }
 
 func TestTwoUsersShareTheirOrganizationsLimit(t *testing.T) {

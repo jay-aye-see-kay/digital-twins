@@ -129,7 +129,7 @@ func (j jobTokens) head(repo, branch string) string {
 // refusals' words, whose suite the check run is in. No recording.
 // https://docs.github.com/en/actions/tutorials/authenticate-with-github_token
 // https://docs.github.com/en/actions/concepts/security/github_token
-func TestConsumerWorksWithAJobsToken(t *testing.T) { //nolint:funlen,cyclop,gocognit // one story, step by step
+func TestConsumerWorksWithAJobsToken(t *testing.T) { //nolint:cyclop,gocognit // one story, step by step
 	t.Parallel()
 	gittest.Require(t)
 	j := newJobTokens(t, twintest.Base(t), jobTokensStart(), WithGitDir(t.TempDir()))
@@ -281,7 +281,7 @@ func TestConsumerWorksWithAJobsToken(t *testing.T) { //nolint:funlen,cyclop,goco
 // TestJobTokenPermissions: what a job's token may do, by its plan, by the settings of its
 // repository and its organisation, and for a fork's pull request; in a person's repository
 // too; and that it lasts a day at most.
-func TestJobTokenPermissions(t *testing.T) { //nolint:funlen // one table, each row from the last
+func TestJobTokenPermissions(t *testing.T) {
 	t.Parallel()
 	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	j.f.tell(write.By("owen", orgdomain.TokenIssued{Token: "owen-org", Login: "owen", Scopes: []string{"admin:org", "repo"}}))
@@ -355,7 +355,7 @@ func TestJobTokenPermissions(t *testing.T) { //nolint:funlen // one table, each 
 // pull it, if it is public, and not push it. Documented but for the refusals and REST's
 // reads. No recording.
 // https://docs.github.com/en/packages/managing-github-packages-using-github-actions-workflows/publishing-and-installing-a-package-with-github-actions
-func TestConsumerPublishesFromAWorkflow(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerPublishesFromAWorkflow(t *testing.T) {
 	t.Parallel()
 	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	h := packageHooks{t: t, f: j.f, registry: httptest.NewServer(container.New(j.f.twin.Twin, ""))}
@@ -440,7 +440,7 @@ func TestConsumerPublishesFromAWorkflow(t *testing.T) { //nolint:funlen // one s
 // TestJobTokenChangesNoWorkflow: no ref that a job makes or moves brings in a commit that
 // writes a workflow file, whatever else is pushed with it, and no branch gets another's
 // change of one, by a push, a merge, an update of it or a merge queue's.
-func TestJobTokenChangesNoWorkflow(t *testing.T) { //nolint:funlen // one repository, step by step
+func TestJobTokenChangesNoWorkflow(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	j := newJobTokens(t, twintest.Base(t), jobTokensStart(), WithGitDir(t.TempDir()))

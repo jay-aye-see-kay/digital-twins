@@ -74,7 +74,7 @@ func newUser(seq int64, login string) write.Write {
 
 // do does one write.
 func do(p *statedb.State, w write.Write) error {
-	return p.Atomically(func(tx statedb.Tx) error { return p.Do(tx, w, nil) }) //nolint:wrapcheck // for the test to see
+	return p.Atomically(func(tx statedb.Tx) error { return p.Do(tx, w, nil) })
 }
 
 func count(t *testing.T, p *statedb.State, table string) int {
@@ -131,7 +131,7 @@ func TestWhatFailsRollsBack(t *testing.T) {
 	} {
 		err := p.Atomically(func(tx statedb.Tx) error {
 			if err := p.Do(tx, newUser(2, "bob"), nil); err != nil {
-				return err //nolint:wrapcheck // for the test to see
+				return err
 			}
 			return p.Do(tx, newUser(3, login), nil)
 		})

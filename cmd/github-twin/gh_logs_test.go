@@ -22,7 +22,7 @@ import (
 //
 // Source: https://cli.github.com/manual/gh_run_view, and gh's own search of the archive
 // (pkg/cmd/run/view/logs.go). Nothing is captured.
-func TestConsumerReadsLogsWithGh(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerReadsLogsWithGh(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
 	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")

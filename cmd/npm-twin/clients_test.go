@@ -76,7 +76,7 @@ func (s serving) tell(actor string, p write.Payload) {
 	commandtest.Tell(s.t, s.registry, func(from *statedb.Image) (*engine.Shell, error) {
 		tw, err := twin.New(twin.Config{From: from})
 		if err != nil {
-			return nil, err //nolint:wrapcheck // for the test to see
+			return nil, err
 		}
 		return tw.Shell, nil
 	}, write.By(actor, p))

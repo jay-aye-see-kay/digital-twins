@@ -643,7 +643,7 @@ func TestCountsAreWhatTheRowsSay(t *testing.T) {
 
 func str(r *sql.Rows) (string, error) {
 	var s string
-	return s, r.Scan(&s) //nolint:wrapcheck // a test
+	return s, r.Scan(&s)
 }
 
 func (w *world) checkCounts(ctx context.Context, db statedb.ReadDB, step int, p write.Payload) {

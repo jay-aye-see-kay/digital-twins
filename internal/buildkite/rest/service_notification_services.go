@@ -170,10 +170,10 @@ func (s *service) options(ctx context.Context, in serviceRequest, scope hookdoma
 func (s *service) target(ctx context.Context, organization int64, scope hookdomain.Scope, uuid string) (string, error) {
 	if scope == hookdomain.ScopeSomeClusters {
 		c, err := s.Read.Pipelines.Cluster(ctx, organization, uuid)
-		return c.Name, err //nolint:wrapcheck // options wraps it
+		return c.Name, err
 	}
 	p, err := s.Read.Pipelines.PipelineByUUID(ctx, organization, uuid)
-	return p.Slug, err //nolint:wrapcheck // as above
+	return p.Slug, err
 }
 
 // webhook is the settings of a webhook, but for its queues, which are UUIDs.

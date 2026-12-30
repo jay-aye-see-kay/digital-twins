@@ -93,7 +93,7 @@ func (s *service) buildBody(ctx context.Context, about webhook.Subject, from sen
 	x := exchangeFrom(ctx)
 	counts, err := s.Read.Builds.Counts(ctx, []int64{about.Pipeline.ID})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	var agents map[int64]builddomain.Agent
 	if about.Job != nil {

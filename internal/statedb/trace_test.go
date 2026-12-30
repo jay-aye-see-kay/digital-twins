@@ -15,7 +15,7 @@ import (
 type inputs struct{ p *statedb.State }
 
 func (in inputs) Rows(query string, args []any) ([]readtrace.Row, error) {
-	return in.p.Rows(context.Background(), query, args) //nolint:wrapcheck // a test double
+	return in.p.Rows(context.Background(), query, args)
 }
 
 func (inputs) Now() time.Time                        { return time.Time{} }

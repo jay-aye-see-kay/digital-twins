@@ -86,7 +86,7 @@ type ServiceRef struct {
 // administered is the ID of the service, for an administrator of its organisation.
 func (r ServiceRef) administered(db statedb.DB, w write.Write) (id int64, err error) {
 	if err := orgdomain.RequireAdministrator(db, w, r.Organization); err != nil {
-		return 0, err //nolint:wrapcheck // it says what it is
+		return 0, err
 	}
 	if !db.Get(`SELECT id FROM notification_services`+theService, []any{r.Organization, r.Service}, &id) {
 		return 0, refusal.Because(refusal.Reason{Kind: NoService, Words: fmt.Sprintf("%s has no notification service %d", r.Organization, r.Service), As: write.ErrReference})
@@ -154,7 +154,7 @@ func (ServiceCreated) WriteType() write.Type { return TypeServiceCreated }
 
 func checkServiceCreated(db statedb.DB, w write.Write, p ServiceCreated) error {
 	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	if err := refusal.Because(CheckProvider(p.Provider)...); err != nil {
 		return err

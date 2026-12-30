@@ -348,7 +348,7 @@ func decodeJSON(t *testing.T, data json.RawMessage, v any) {
 // recording:
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
 // https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks
-func TestActionsRunGatesAutoMerge(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestActionsRunGatesAutoMerge(t *testing.T) {
 	t.Parallel()
 	alice := newLifecycleClient(t)
 	bob, owen := alice, alice

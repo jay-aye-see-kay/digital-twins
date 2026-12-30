@@ -42,7 +42,7 @@ func (ir issueResolver) Parent(ctx context.Context, obj *model.Issue) (*model.Is
 	v := viewerOf(ctx)
 	parent, err := ir.r.pulls.ParentIssue(ctx, v, id)
 	if errors.Is(err, prdb.ErrNotFound) {
-		return nil, nil //nolint:nilnil // null: no parent the viewer can read
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fail(err, "Could not resolve to an Issue.")

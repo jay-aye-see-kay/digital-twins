@@ -325,7 +325,7 @@ func notModified(r *http.Request, tag string, modified time.Time) bool {
 func rateLimitBody(m *budget.Meter, version Version) (string, error) {
 	all, err := m.Overview()
 	if err != nil {
-		return "", err //nolint:wrapcheck // it says what it is
+		return "", err
 	}
 	var b bytes.Buffer
 	budgetJSON := func(x ratelimit.Budget) {

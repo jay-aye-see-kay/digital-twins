@@ -45,7 +45,7 @@ func TestMatchingTagRulesets(t *testing.T) {
 // as a branch is; a new one about the commits no branch has (R154), whatever its own
 // signature (R155); and an annotated one moved forward isn't known to be forced
 // (R153).
-func TestTagsUnderRulesets(t *testing.T) { //nolint:funlen,gocognit // a table, each row asked as three actors
+func TestTagsUnderRulesets(t *testing.T) { //nolint:gocognit // a table, each row asked as three actors
 	t.Parallel()
 	w := passing(t)
 	heads(w)

@@ -34,7 +34,7 @@ func NewState(from *statedb.Image, modules ...statedb.Module) (*statedb.State, e
 
 // NewStateIn is NewState with its database in a file (statedb.Make).
 func NewStateIn(file string, from *statedb.Image, modules ...statedb.Module) (*statedb.State, error) {
-	return statedb.Make(file, from, append([]statedb.Module{module()}, modules...)...) //nolint:wrapcheck // it says what it is
+	return statedb.Make(file, from, append([]statedb.Module{module()}, modules...)...)
 }
 
 // standing is a clock and a story, as their row has them.
@@ -58,7 +58,7 @@ func (s *Shell) stand(clk *clock.Clock, random *rng.Source) error {
 		}
 		return nil
 	}); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	if !there && (clk == nil || random == nil) {
 		return fmt.Errorf("%w: a clock and a random source are required, as the state has none", ErrConfig)
@@ -79,7 +79,7 @@ func (s *Shell) stand(clk *clock.Clock, random *rng.Source) error {
 	}
 	at, err := statedb.ParseTime(row.now)
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	if clk == nil {
 		if s.clock, err = clock.Resume(at, time.Duration(row.step), row.runs); err != nil {
@@ -115,13 +115,13 @@ func (s *Shell) writeClock(tx statedb.Tx) {
 
 func (s *Shell) readRefused() error {
 	s.own.refused = map[string]bool{}
-	return s.state.Joined(func(tx statedb.Tx) error { //nolint:wrapcheck // it says what it is
+	return s.state.Joined(func(tx statedb.Tx) error {
 		statedb.All(tx.Untraced().DB, func(r *sql.Rows) (struct{}, error) {
 			var offer string
 			var left bool
 			err := r.Scan(&offer, &left)
 			s.own.refused[offer] = left
-			return struct{}{}, err //nolint:wrapcheck // All says of what
+			return struct{}{}, err
 		}, `SELECT offer, left_out FROM refused_own`)
 		return nil
 	})
@@ -149,7 +149,7 @@ func (s *Shell) offerAgain(tx statedb.Tx) {
 // would miss nothing of it. Nor is it in a request's read trace: who calls it says there what
 // the answer came to depend on.
 func (h Held) UseUp(fn func(tx statedb.Tx) error) error {
-	return h.s.state.Joined(func(tx statedb.Tx) error { return fn(tx.Untraced()) }) //nolint:wrapcheck // fn's own, or it says what it is
+	return h.s.state.Joined(func(tx statedb.Tx) error { return fn(tx.Untraced()) })
 }
 
 // Draw has fn draw from the twin's random stream of a name, a fork of its source, where the last
@@ -191,5 +191,5 @@ func (s *Shell) Blobs() blob.Store {
 
 // Ask has fn ask the state. Only use it inside Exclusive.
 func (s *Shell) Ask(ctx context.Context, fn func(db statedb.DB) error) error {
-	return s.state.Ask(ctx, fn) //nolint:wrapcheck // fn's own, or it says what it is
+	return s.state.Ask(ctx, fn)
 }

@@ -148,7 +148,7 @@ func rerunsWithGh(g *ghViewer, id string, in func(...string) []string, latest fu
 // default branch and on another, and prints where the run is; and says why it can't.
 //
 // Source: https://cli.github.com/manual/gh_workflow_run. Nothing is captured.
-func TestConsumerDispatchesWithGh(t *testing.T) { //nolint:funlen // one repository, command by command
+func TestConsumerDispatchesWithGh(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
 	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")

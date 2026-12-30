@@ -225,7 +225,7 @@ func (c *timelineConverter) issueByID(id int64) (*model.Issue, error) {
 	v := viewerOf(c.ctx)
 	is, err := c.r.pulls.LinkedIssue(c.ctx, v, id)
 	if errors.Is(err, prdb.ErrNotFound) || (err == nil && is.IsPull()) {
-		return nil, nil //nolint:nilnil // null: gone or unreadable
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("twin: timeline issue: %w", err)
@@ -419,7 +419,7 @@ func (c *timelineConverter) duplicate(id int64) (model.IssueOrPullRequest, error
 	v := viewerOf(c.ctx)
 	is, err := c.r.pulls.LinkedIssue(c.ctx, v, id)
 	if errors.Is(err, prdb.ErrNotFound) {
-		return nil, nil //nolint:nilnil // gone or unreadable
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("twin: the duplicated issue: %w", err)
@@ -440,12 +440,12 @@ func (c *timelineConverter) typeEvent(ev prdb.IssueEvent, id, at string, act mod
 	}
 	read := func(typeID int64) (*model.IssueType, error) {
 		if typeID == 0 {
-			return nil, nil //nolint:nilnil // none
+			return nil, nil
 		}
 		t, err := c.r.reader.IssueTypeByID(c.ctx, is.Repository.Owner.ID, typeID)
 		if err != nil {
 			if errors.Is(err, prdb.ErrNotFound) {
-				return nil, nil //nolint:nilnil // deleted since
+				return nil, nil
 			}
 			return nil, fmt.Errorf("twin: the event's type: %w", err)
 		}

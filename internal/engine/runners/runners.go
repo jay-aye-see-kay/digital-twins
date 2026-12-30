@@ -116,7 +116,7 @@ func (j *known) columns() []any {
 }
 
 func scanJob(row *sql.Rows) (j known, err error) {
-	return j, row.Scan(append(j.columns(), &j.taken)...) //nolint:wrapcheck // All says what it is of
+	return j, row.Scan(append(j.columns(), &j.taken)...)
 }
 
 // rank is the order a runner takes jobs in.

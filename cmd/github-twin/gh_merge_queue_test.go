@@ -22,7 +22,7 @@ import (
 // requires a merge queue, no merge strategy is required. If required checks have not yet
 // passed, auto-merge will be enabled. If required checks have passed, the pull request
 // will be added to the merge queue."). Nothing is captured.
-func TestConsumerMergesIntoAQueueWithGh(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerMergesIntoAQueueWithGh(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
 	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")

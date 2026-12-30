@@ -108,14 +108,14 @@ func run() error {
 		return err
 	}
 	if _, err := genfile.Write(*specOut, spec, 0o600); err != nil {
-		return err //nolint:wrapcheck // genfile names the file
+		return err
 	}
 	table, err := routeTable(routes, ids)
 	if err != nil {
 		return err
 	}
 	if _, err := genfile.Write(*routesOut, table, 0o600); err != nil {
-		return err //nolint:wrapcheck // genfile names the file
+		return err
 	}
 	return nil
 }
@@ -177,7 +177,7 @@ func writeOmitted(path string, docs []*object, routes []route, ids []string, fie
 		return err
 	}
 	if _, err := genfile.Write(path, table, 0o600); err != nil {
-		return err //nolint:wrapcheck // genfile names the file
+		return err
 	}
 	return nil
 }
@@ -238,14 +238,14 @@ func sameOperations(a, b []route) bool {
 func implemented(routes []route) ([]string, error) {
 	table, err := optable.Load()
 	if err != nil {
-		return nil, err //nolint:wrapcheck // optable names the table and the row
+		return nil, err
 	}
 	methods := map[string]string{}
 	for _, r := range routes {
 		methods[r.id] = r.method
 	}
 	if err := table.CheckOperations(methods); err != nil {
-		return nil, err //nolint:wrapcheck // as above
+		return nil, err
 	}
 	return table.REST(), nil
 }

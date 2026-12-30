@@ -42,7 +42,7 @@ const (
 func noise(seed uint64, size int) string {
 	r, b := rng.New(seed), make([]byte, size)
 	for i := range b {
-		b[i] = byte(r.IntN(256)) //nolint:gosec // G115: it fits
+		b[i] = byte(r.IntN(256))
 	}
 	return string(b)
 }

@@ -136,7 +136,7 @@ func hearing(t *testing.T) pipedFixture {
 // TestConsumerHearsItsBuilds: a backend adds a webhook, is told that it did, and hears a
 // build of two jobs with a block between: each event once, in the order of the writes, with the
 // bodies that REST has.
-func TestConsumerHearsItsBuilds(t *testing.T) { //nolint:funlen // one story
+func TestConsumerHearsItsBuilds(t *testing.T) {
 	t.Parallel()
 	h, bot := hearing(t), receive(t)
 	id := h.hook(allEvents(bot.url), "")
@@ -450,7 +450,7 @@ func TestAgentEvents(t *testing.T) {
 }
 
 // TestWhoHears: by writes, pipelines, clusters, branches and queues.
-func TestWhoHears(t *testing.T) { //nolint:funlen // a table
+func TestWhoHears(t *testing.T) {
 	t.Parallel()
 	h := built(t, func(w *story.World, acme *story.Organization) {
 		acme.Cluster("Mac", "macs").Pipeline("Phone", "Mac", repo, "steps: [{command: xcode}]")
@@ -525,7 +525,7 @@ func TestWhoHears(t *testing.T) { //nolint:funlen // a table
 
 // TestNotificationServices: a webhook made with the body of the page's example is its
 // example, and is read, changed, turned off and removed as the page has it.
-func TestNotificationServices(t *testing.T) { //nolint:funlen // one service's life
+func TestNotificationServices(t *testing.T) {
 	t.Parallel()
 	h := piped(t)
 	made := h.tell("notification-services/create-notification-service", services, all, `{"provider": "webhook", "description": "Deploy notifications",

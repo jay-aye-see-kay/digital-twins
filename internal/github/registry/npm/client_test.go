@@ -213,7 +213,7 @@ func (f *registryOf) keepPublish(name string) func() []byte {
 func checkFixture(t *testing.T, sent []byte) {
 	t.Helper()
 	if path := os.Getenv("TWIN_NPM_CAPTURE"); path != "" {
-		if err := os.WriteFile(path, sent, 0o600); err != nil { //nolint:gosec // G703: the path asked for
+		if err := os.WriteFile(path, sent, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	} else if got, want := withoutBytes(t, sent), withoutBytes(t, []byte(publishFixture(t))); !reflect.DeepEqual(got, want) {
@@ -297,7 +297,7 @@ func (f *registryOf) rules() (rules []twin.FaultRule) {
 	f.t.Helper()
 	if err := f.twin.Exclusive(func() (err error) {
 		rules, err = f.twin.Faults(f.t.Context())
-		return err //nolint:wrapcheck // for the test to see
+		return err
 	}); err != nil {
 		f.t.Fatal(err)
 	}

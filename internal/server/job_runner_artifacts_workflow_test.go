@@ -94,7 +94,7 @@ jobs:
 // artifact that isn't there fail their step by name. The inputs and what they mean are the
 // actions' own, read in their repositories; nothing is recorded. Offline.
 // https://docs.github.com/en/actions/tutorials/store-and-share-data
-func TestRunnerPassesArtifacts(t *testing.T) { //nolint:funlen // one run, step by step
+func TestRunnerPassesArtifacts(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	if _, err := exec.LookPath("bash"); err != nil {

@@ -31,7 +31,7 @@ type unkept struct{ statedb.Querier }
 func CheckStores(ctx context.Context, p *statedb.State, lastSeq int64) error {
 	db, err := p.Read(ctx)
 	if err != nil {
-		return err //nolint:wrapcheck // a test
+		return err
 	}
 	repos, err := queryAll(ctx, db, statedb.Column[int64], `SELECT id FROM repos ORDER BY id`)
 	if err != nil {
@@ -70,7 +70,7 @@ func noneKept(db statedb.Querier, id int64) error {
 		return fmt.Errorf("%w: repository %d is gone, and its store is kept", errStores, id)
 	}
 	if !errors.Is(err, errStores) {
-		return err //nolint:wrapcheck // a test
+		return err
 	}
 	return nil
 }

@@ -329,7 +329,7 @@ func (s *service) builds(ctx context.Context, list []builddomain.Build, with par
 	}
 	counts, err := s.Read.Builds.Counts(ctx, pipelineIDs)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	shown := map[int64]object{}
 	for id, p := range pipelines {
@@ -338,7 +338,7 @@ func (s *service) builds(ctx context.Context, list []builddomain.Build, with par
 	var jobsOf map[int64][]builddomain.Job
 	if with.jobs || with.counts {
 		if jobsOf, err = s.Read.Builds.JobsOf(ctx, buildIDs, with.atWork, with.retried); err != nil {
-			return nil, err //nolint:wrapcheck // it says what it is
+			return nil, err
 		}
 	}
 	agents, err := s.agentsOf(ctx, slices.Concat(slices.Collect(maps.Values(jobsOf))...))
@@ -378,7 +378,7 @@ func (s *service) agentsOf(ctx context.Context, list []builddomain.Job) (map[int
 		}
 	}
 	slices.Sort(ids)
-	return s.Read.Builds.AgentsByID(ctx, slices.Compact(ids)) //nolint:wrapcheck // it says what it is
+	return s.Read.Builds.AgentsByID(ctx, slices.Compact(ids))
 }
 
 // address is where a build is, in the API and among Buildkite's pages.
@@ -503,7 +503,7 @@ func kindsOf(text string) (kinds, unknown []string) {
 func (s *service) retriable(ctx context.Context, ref builddomain.BuildRef, b builddomain.Build, kinds []string) ([]int, error) {
 	all, err := s.Read.Builds.JobsOf(ctx, []int64{b.ID}, false, false)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	var out []int
 	for _, j := range all[b.ID] {

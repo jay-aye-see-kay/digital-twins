@@ -27,7 +27,7 @@ func (a *actionsLog) ends(name string, how prdomain.CheckConclusion, outputs map
 		a.t.Fatalf("no job %s", name)
 	}
 	_, err := a.Tell(write.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: how, Outputs: outputs}})
-	return err //nolint:wrapcheck // the error is what is tested
+	return err
 }
 
 func (a *actionsLog) must(err error) {
@@ -71,7 +71,7 @@ jobs:
 
 // TestCommonConditions plans the conditions that real files have (card 314's list) and plays
 // each through what can become of the two jobs before it.
-func TestCommonConditions(t *testing.T) { //nolint:funlen // two tables
+func TestCommonConditions(t *testing.T) {
 	t.Parallel()
 	const (
 		q, s, c = "queued", "skipped", "cancelled"
@@ -213,7 +213,7 @@ func TestNeededResults(t *testing.T) {
 // Outputs nobody told are refused at the report that ends their job, where an if: may read
 // them, and nothing is recorded; {} says that there are none. A report that settles an if:
 // that fails is refused too.
-func TestOutputsUntold(t *testing.T) { //nolint:funlen // one table
+func TestOutputsUntold(t *testing.T) {
 	t.Parallel()
 	const reads = "reads what no report said"
 	for _, c := range []struct {
@@ -255,7 +255,7 @@ func TestOutputsUntold(t *testing.T) { //nolint:funlen // one table
 		{"before the job's end", "always()", func(a *actionsLog) error {
 			id, _ := a.domain.WorkflowJob(a.suite, "a")
 			_, err := a.Tell(write.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Outputs: map[string]string{}}})
-			return err //nolint:wrapcheck // the error is what is tested
+			return err
 		}, "doesn't end it"},
 		{"of a job no runner took", "always()", func(a *actionsLog) error { return a.ends("late", "cancelled", map[string]string{"x": "y"}) }, "no runner took it"},
 		{"twice but for the case", "always()", func(a *actionsLog) error { return a.ends("a", "success", map[string]string{"x": "y", "X": "z"}) }, "differ only in their case"},

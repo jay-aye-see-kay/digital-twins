@@ -258,7 +258,7 @@ func (w *workshop) api(held engine.Held, state *statedb.State) *http.ServeMux {
 		var done []write.Write
 		err := w.Exclusive(func() (err error) {
 			done, _, err = held.Do(write.Draft{Actor: "owner", Payload: repairAsked{Door: r.PathValue("door")}})
-			return err //nolint:wrapcheck // for the test to see
+			return err
 		})
 		if err != nil {
 			control.Fail(rw, err)
@@ -272,7 +272,7 @@ func (w *workshop) api(held engine.Held, state *statedb.State) *http.ServeMux {
 		err := w.Exclusive(func() error {
 			db, err := state.Read(ctx)
 			if err != nil {
-				return err //nolint:wrapcheck // for the test to see
+				return err
 			}
 			return db.QueryRowContext(ctx, `SELECT state FROM repairs WHERE id = ?`, r.PathValue("id")).Scan(&is)
 		})

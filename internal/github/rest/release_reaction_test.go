@@ -17,7 +17,7 @@ import (
 // once somebody reacted (observed on public repositories); its user takes a
 // reaction back, and nobody else. Believed: an issue's answers, which are
 // captured, with a release's own list of emoji.
-func TestReleaseReactions(t *testing.T) { //nolint:funlen // one release's reactions, then each refusal
+func TestReleaseReactions(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	made := f.send(http.MethodPost, alice, relPath, `{"tag_name":"v1.0.0","name":"One"}`)

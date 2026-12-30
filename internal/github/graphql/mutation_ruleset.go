@@ -368,7 +368,7 @@ func (w rulesetWrite) dismissers(ctx context.Context, in model.DismissalRestrict
 	case !in.Enabled && len(in.AllowedActors) > 0:
 		return nil, w.refuse("with a dismissalRestriction's allowedActors when it isn't enabled (R45)")
 	case !in.Enabled:
-		return nil, nil //nolint:nilnil // no list and no error: no restriction
+		return nil, nil
 	}
 	out := &prdomain.ActorList{}
 	for _, id := range in.AllowedActors {

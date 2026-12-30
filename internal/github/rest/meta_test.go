@@ -242,7 +242,7 @@ func TestOctocatArt(t *testing.T) {
 		t.Fatalf("no captures: %v", err)
 	}
 	for _, file := range files {
-		raw, err := os.ReadFile(file) //nolint:gosec // a capture the glob found in the repository
+		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}

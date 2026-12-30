@@ -69,7 +69,7 @@ func (r rows) Git(repo string) (store *gitmodel.Store) {
 	id, _ := r.id(`SELECT id FROM repos WHERE full_name_key = ?`, repo)
 	if err := r.Rows.Ask(r.t.Context(), func(db statedb.DB) (err error) {
 		store, err = prdb.Store(db, id)
-		return err //nolint:wrapcheck // a test
+		return err
 	}); err != nil {
 		r.t.Fatal(err)
 	}

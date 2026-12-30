@@ -114,7 +114,7 @@ func (userResolver) IsViewer(ctx context.Context, obj *model.User) (bool, error)
 func (u userResolver) Organization(ctx context.Context, obj *model.User, login string) (*model.Organization, error) {
 	o, err := u.r.reader.UserOrg(ctx, viewerOf(ctx), obj.Login, login)
 	if errors.Is(err, orgdb.ErrNotFound) {
-		return nil, nil //nolint:nilnil // not one of the user's organisations: null, without an error (believed)
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("twin: %w", err)

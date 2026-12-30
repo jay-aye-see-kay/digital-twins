@@ -71,10 +71,10 @@ func (TimeoutsSet) WriteType() write.Type { return TypeTimeoutsSet }
 func checkTimeoutsSet(db statedb.DB, w write.Write, p TimeoutsSet) error {
 	if w.Actor == write.HarnessActor {
 		if err := orgdomain.RequireOrganization(db, p.Organization); err != nil {
-			return err //nolint:wrapcheck // it says what it is
+			return err
 		}
 	} else if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	} else if p.Lifetime != nil {
 		return fmt.Errorf("%w: only the harness sets a lifetime, as Buildkite's support does", write.ErrNotAllowed)
 	}

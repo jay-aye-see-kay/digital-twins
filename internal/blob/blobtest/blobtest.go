@@ -139,7 +139,7 @@ func New(tb testing.TB) *State {
 func (s *State) Change(fn func(tx statedb.Tx) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.state.Atomically(fn) //nolint:wrapcheck // for the test to see
+	return s.state.Atomically(fn)
 }
 
 // Keep has a write name these.
@@ -147,7 +147,7 @@ func (s *State) Keep(refs ...blob.Ref) error {
 	return s.Change(func(tx statedb.Tx) error {
 		for _, r := range refs {
 			if err := blob.Keep(tx, r); err != nil {
-				return err //nolint:wrapcheck // for the test to see
+				return err
 			}
 		}
 		return nil

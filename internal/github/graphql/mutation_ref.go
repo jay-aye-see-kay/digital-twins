@@ -279,7 +279,7 @@ func refUpdateCause(repo string, u *model.RefUpdate, at map[string]string, seen 
 	case !exists:
 		return prdomain.RefCreated{Repo: repo, Ref: u.Name, SHA: u.AfterOid}, nil
 	case cur == u.AfterOid:
-		return nil, nil //nolint:nilnil // nothing to do
+		return nil, nil
 	}
 	return prdomain.RefUpdated{Repo: repo, Ref: u.Name, SHA: u.AfterOid, Force: u.Force != nil && *u.Force}, nil
 }
@@ -337,6 +337,6 @@ func (r *Resolver) writeAll(ctx context.Context, field string) pullwrite.WriteAl
 		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
 			return nil, -1, fmt.Errorf("twin: %w", err)
 		}
-		return nil, failed, err //nolint:wrapcheck // the domain's refusal, for the caller to map
+		return nil, failed, err
 	}
 }

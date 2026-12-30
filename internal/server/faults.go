@@ -45,7 +45,7 @@ func (in *injector) inject(w http.ResponseWriter, r *http.Request, req faults.Re
 		rule, err = in.twin.MatchFault(r.Context(), req)
 	}
 	if err != nil {
-		return r, false, err //nolint:wrapcheck // the twin's error already says it was matching faults
+		return r, false, err
 	}
 	if bySize != nil {
 		r = r.WithContext(faults.WithBySize(r.Context(), func(nodes int64) *faults.Rule {

@@ -182,7 +182,7 @@ func atOnce(n int, jobs ...prdomain.PlannedJob) prdomain.Plan {
 }
 
 // TestConcurrency plays runs beside each other, and says how each stands after every step.
-func TestConcurrency(t *testing.T) { //nolint:funlen // a table
+func TestConcurrency(t *testing.T) {
 	t.Parallel()
 	one := func(text string) runPlan { return runPlan{group(text), plan("a")} }
 	type steps []string // a step, then the states after it
@@ -426,11 +426,11 @@ func (l *runsLog) refused(step string) error {
 	name, job, _ := strings.Cut(of, ".")
 	if what == "delete" {
 		_, err := l.Tell(write.Draft{Actor: "alice", Payload: prdomain.WorkflowRunDeleted{Repo: "acme/api", Run: l.suits[name] + 1}})
-		return err //nolint:wrapcheck // the refusal, for the test to read
+		return err
 	}
 	id, _ := l.domain.WorkflowJob(l.suits[name], job)
 	_, err := l.Tell(write.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: prdomain.CheckConclusion(what)}})
-	return err //nolint:wrapcheck // the refusal, for the test to read
+	return err
 }
 
 // TestQueueIsFull: with `queue: max` a hundred wait, and what comes then is cancelled itself.
@@ -588,7 +588,7 @@ func TestPendingArtifacts(t *testing.T) {
 		_, err := l.Tell(write.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{
 			Repo: "acme/api", Run: id, Artifacts: []prdomain.JobArtifact{{Name: "junit", Files: map[string]string{"junit.xml": "x"}}},
 		}})
-		return err //nolint:wrapcheck // the refusal, for the test to read
+		return err
 	}
 	left := func(run string) int64 {
 		id, _ := l.domain.WorkflowArtifact(l.suits[run], "junit")

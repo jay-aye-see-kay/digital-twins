@@ -362,7 +362,7 @@ type statusJSON struct {
 func (c *control) status(context.Context) (any, error) {
 	s, err := c.twin.StatusHeld()
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	out := statusJSON{Version: engine.Version, Seq: s.Seq, Clock: clockBody(s.Clock), RefusedFollowUps: s.RefusedOwn}
 	if s.NextDue != nil {
@@ -415,15 +415,15 @@ func (c *control) move(r *http.Request) (state engine.ClockState, err error) {
 		if err != nil {
 			return state, fmt.Errorf("%w: advance %q: %w", ErrBadRequest, *req.Advance, err)
 		}
-		return c.twin.AdvanceClock(by) //nolint:wrapcheck // it says what it is
+		return c.twin.AdvanceClock(by)
 	case req.Set != nil:
 		at, err := time.Parse(time.RFC3339, *req.Set)
 		if err != nil {
 			return state, fmt.Errorf("%w: set %q: %w", ErrBadRequest, *req.Set, err)
 		}
-		return c.twin.SetClock(at) //nolint:wrapcheck // as above
+		return c.twin.SetClock(at)
 	case req.Run != nil && *req.Run:
-		return c.twin.RunClock() //nolint:wrapcheck // as above
+		return c.twin.RunClock()
 	}
 	return state, fmt.Errorf("%w: want %s", ErrBadRequest, wantMove) // nothing stops a clock
 }

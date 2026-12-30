@@ -55,12 +55,12 @@ func New(cfg Config) (*Twin, error) {
 	t := &Twin{tarballs: pkgdomain.NewTarballs()}
 	var err error
 	if t.state, err = engine.NewStateIn(cfg.DBFile, cfg.From, Modules(t.tarballs)...); err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	t.who, t.packages, t.counts = orgdomain.NewReader(t.state), pkgdomain.NewReader(t.state), countdomain.NewReader(t.state)
 	t.Shell, t.held, err = engine.New(engine.Config{Clock: cfg.Clock, Rand: cfg.Rand, State: t.state, Logger: cfg.Logger, Around: []statedb.Around{cfg.Around}})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
+		return nil, err
 	}
 	return t, nil
 }
@@ -82,7 +82,7 @@ func (t *Twin) DownloadsAsked() (times int64, err error) {
 		tx.Get(`SELECT times FROM downloads_asked`, nil, &times)
 		return nil
 	})
-	return times, err //nolint:wrapcheck // it says what it is
+	return times, err
 }
 
 // Tarballs are what the tarballs have in them. They need none of the twin's lock.
@@ -113,12 +113,12 @@ func (t *Twin) Similar(name string) (like string, err error) {
 }
 
 func (t *Twin) ask(rule func(db statedb.DB) error) error {
-	return t.Ask(context.Background(), rule) //nolint:wrapcheck // the rule's own, for the API to say
+	return t.Ask(context.Background(), rule)
 }
 
 // Write does one write, for a request: it happens now, as the user who
 // asked, or orgdomain.Anonymous. A refusal is a module's, and changes nothing. Only use it inside Exclusive.
 func (t *Twin) Write(user string, p write.Payload) error {
 	_, _, err := t.held.Do(write.Draft{Actor: user, Payload: p})
-	return err //nolint:wrapcheck // it says what it is
+	return err
 }

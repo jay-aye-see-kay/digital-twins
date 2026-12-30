@@ -251,7 +251,7 @@ func checkFileWrite[P fileWrite](db statedb.DB, w write.Write, p P) error {
 		return err
 	}
 	if err := p.Fits(store, a.RepoInfo, w.At); err != nil {
-		return err //nolint:wrapcheck // the domain's refusal
+		return err
 	}
 	by := prdomain.ActorIdentity(w.Actor, a.By.ID)
 	tip, made, err := p.Push(by).Lands(store, by, w.At)

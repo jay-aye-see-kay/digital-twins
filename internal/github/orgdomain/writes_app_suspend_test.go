@@ -66,7 +66,7 @@ func TestASuspendedInstallationActsForNobody(t *testing.T) {
 	w.do(orgdomain.HarnessActor, token)
 	through := func(p write.Payload) error {
 		_, err := w.state.Tell(write.Draft{Actor: "builder[bot]", Installation: inst, Payload: p})
-		return err //nolint:wrapcheck // the test's own
+		return err
 	}
 	if err := through(orgdomain.TokenRevoked{Token: "ghs_x"}); !errors.Is(err, write.ErrNotAllowed) {
 		t.Errorf("acting through it: %v", err)

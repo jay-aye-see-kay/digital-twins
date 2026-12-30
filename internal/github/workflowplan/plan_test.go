@@ -105,8 +105,6 @@ func combinations(tb testing.TB, m string) ([]string, []Refusal) {
 }
 
 // TestMatrix has the pages' examples, to the letter, and what they don't have.
-//
-//nolint:funlen // a table
 func TestMatrix(t *testing.T) {
 	for name, tt := range map[string]struct {
 		matrix string
@@ -470,7 +468,7 @@ func TestCorpus(t *testing.T) {
 	}
 	var out strings.Builder
 	for _, name := range names {
-		text, err := os.ReadFile(name) //nolint:gosec // G304: a name of testdata
+		text, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -498,7 +496,7 @@ func TestCorpus(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want, err := os.ReadFile(file) //nolint:gosec // G304: a name of testdata
+	want, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
 	}
@@ -548,7 +546,7 @@ func FuzzOf(f *testing.F) {
 		f.Fatal(err)
 	}
 	for _, name := range names {
-		text, err := os.ReadFile(name) //nolint:gosec // G304: a name of testdata
+		text, err := os.ReadFile(name)
 		if err != nil {
 			f.Fatal(err)
 		}

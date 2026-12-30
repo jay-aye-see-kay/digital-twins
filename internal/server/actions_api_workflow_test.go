@@ -53,7 +53,7 @@ type ciRun struct {
 // learns how long a job waited for a runner and ran, on what, which step took the
 // time, how the run ended and for which pull request. Offline and believed:
 // https://docs.github.com/en/rest/actions/workflow-jobs
-func TestConsumerMeasuresARun(t *testing.T) { //nolint:funlen // one run, step by step
+func TestConsumerMeasuresARun(t *testing.T) {
 	t.Parallel()
 	c := newLifecycleClient(t)
 	get := func(url string, into any) {

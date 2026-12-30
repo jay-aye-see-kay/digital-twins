@@ -59,7 +59,7 @@ func bypassPeople() []string {
 // TestWhoGetsPastARuleset: each kind of bypass actor in each mode against each
 // block, at a merge and at an update, with one ruleset, and with a second that
 // doesn't list them, which holds everyone.
-func TestWhoGetsPastARuleset(t *testing.T) { //nolint:funlen // one table
+func TestWhoGetsPastARuleset(t *testing.T) {
 	t.Parallel()
 	const main = "refs/heads/main"
 	review := func(r prdomain.ReviewRule) prdomain.RulesetRules {
@@ -201,7 +201,7 @@ func TestBypassBesideProtection(t *testing.T) {
 // checks (R101) leaves out the ruleset it lifts, whether it lifts the methods isn't
 // known (R7), nor whether it lets a review be dismissed (R30), and auto-merge
 // doesn't use one.
-func TestWhatABypassLeaves(t *testing.T) { //nolint:funlen // one world, case by case
+func TestWhatABypassLeaves(t *testing.T) {
 	t.Parallel()
 	w := bypassWorld(t)
 	ship := w.Repo(bypassRepo).By("alice")

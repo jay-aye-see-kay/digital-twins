@@ -162,7 +162,7 @@ func unownedBase(w *story.World) *story.PR {
 
 // TestOwnersAskedLater is who a pull request asks after what comes later: owners
 // it never asked as owners, and nobody twice.
-func TestOwnersAskedLater(t *testing.T) { //nolint:funlen // one table
+func TestOwnersAskedLater(t *testing.T) {
 	t.Parallel()
 	const api = "acme/api"
 	push := func(w *story.World, files ...string) {

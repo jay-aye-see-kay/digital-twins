@@ -37,7 +37,7 @@ func send(t *testing.T, s *outbox.Sender, c outbox.Call) (hooks.DeliveryAttempte
 	t.Helper()
 	out, err := s.Send(t.Context(), c)
 	if err != nil {
-		return hooks.DeliveryAttempted{}, err //nolint:wrapcheck // for the test to see
+		return hooks.DeliveryAttempted{}, err
 	}
 	attempt, ok := new(Outbox).Attempt(c.ID, out).(hooks.DeliveryAttempted)
 	if !ok {

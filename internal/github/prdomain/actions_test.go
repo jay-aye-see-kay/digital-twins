@@ -36,7 +36,7 @@ func actionsRun(sha string, number int) prdomain.WorkflowRunRequested {
 	}
 }
 
-func TestWorkflowRunRequested(t *testing.T) { //nolint:funlen // one table
+func TestWorkflowRunRequested(t *testing.T) {
 	t.Parallel()
 
 	type edit = func(x *suiteWorld, p *prdomain.WorkflowRunRequested)
@@ -172,7 +172,7 @@ func TestActionsMakesItsOwn(t *testing.T) {
 }
 
 // What a runner may say of a job, and once.
-func TestActionsJobReport(t *testing.T) { //nolint:funlen // one table
+func TestActionsJobReport(t *testing.T) {
 	t.Parallel()
 
 	at := t0().Add(time.Hour)

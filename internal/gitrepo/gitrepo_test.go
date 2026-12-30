@@ -30,7 +30,7 @@ func needGit(t *testing.T) {
 
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.CommandContext(context.Background(), "git", args...) //nolint:gosec // G204: a test running git with arguments it chose
+	cmd := exec.CommandContext(context.Background(), "git", args...)
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
 	var out, errb bytes.Buffer
@@ -129,7 +129,7 @@ func TestGitReadsWhatWasWritten(t *testing.T) {
 	// And a clone of it checks out the files.
 	work := t.TempDir()
 	git(t, work, "clone", "--quiet", "file://"+dir, "w")
-	data, err := os.ReadFile(filepath.Join(work, "w", "src", "pkg", "b.go")) //nolint:gosec // G304: a test reading the clone it made
+	data, err := os.ReadFile(filepath.Join(work, "w", "src", "pkg", "b.go"))
 	if err != nil || string(data) != "package pkg // b\n" {
 		t.Errorf("checked out b.go = %q, %v", data, err)
 	}
@@ -250,7 +250,7 @@ func files(t *testing.T, dir string) map[string][]byte {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		data, err := os.ReadFile(path) //nolint:gosec // G304: a test reading the repository it wrote
+		data, err := os.ReadFile(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

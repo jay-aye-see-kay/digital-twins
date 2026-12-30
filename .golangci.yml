@@ -285,11 +285,13 @@ linters:
       # A build's jobs in a row, by their states: "waiting waiting".
       - path: internal/buildkite/(jobs|server)/.*_test\.go$
         linters: [dupword]
-      # Tests use fixture tokens such as "alice-token" for the twin's
-      # token_issued writes. They are not credentials.
+      # A test tells one story, or has one table, from beginning to end. What gosec
+      # looks for (a path, a command, a token by its name) is a test's own fixture.
       - path: _test\.go$
-        linters: [gosec]
-        text: G101
+        linters: [funlen, gosec]
+      # A nullable field that is null, without an error, is an answer of GraphQL's.
+      - path: internal/github/graphql/
+        linters: [nilnil]
 
 issues:
   max-issues-per-linter: 0 # show everything

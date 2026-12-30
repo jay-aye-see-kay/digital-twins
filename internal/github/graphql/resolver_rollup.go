@@ -60,7 +60,7 @@ func (r *Resolver) rollup(ctx context.Context, repoID int64, sha string, commit 
 		return nil, fail(err, "Could not resolve to a Commit.")
 	}
 	if ru.Empty() {
-		return nil, nil //nolint:nilnil // a commit with no status and no run has a null rollup (C3)
+		return nil, nil
 	}
 	return &model.StatusCheckRollup{ID: ids.NodeStatusCheckRollup(repoID, sha), Commit: commit}, nil
 }

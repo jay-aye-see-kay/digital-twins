@@ -66,12 +66,16 @@ func (s *starting) hold(tx statedb.Tx, t trigger, f workflowAt) (held bool) {
 	if err != nil { // whether it does is unknown, which is said as anything else that is
 		run.Listens, run.Unknown = true, err.Error()
 	}
-	those := []heldRun{}
-	tx.Get(`SELECT runs FROM held_runs WHERE of = ?`, []any{s.write.Seq}, statedb.ScanJSON(&those))
-	runs := statedb.Must(json.Marshal(append(those, run))) //nolint:musttag // the twin's own, read back as it was written
+	runs := statedb.Must(json.Marshal(append(heldRuns(tx.DB, s.write.Seq), run))) //nolint:musttag // the twin's own, read back as it was written
 	tx.Exec(`INSERT INTO held_runs (of, due, runs) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET runs = excluded.runs`,
 		s.write.Seq, statedb.FormatTime(s.write.At.Add(time.Duration(delay)*time.Second)), string(runs))
 	return true
+}
+
+// heldRuns are the runs of a write that wait.
+func heldRuns(db statedb.DB, of int64) (runs []heldRun) {
+	db.Get(`SELECT runs FROM held_runs WHERE of = ?`, []any{of}, statedb.ScanJSON(&runs))
+	return runs
 }
 
 // release starts the runs of a write whose time has come, of the workflows that are still on.
@@ -94,8 +98,7 @@ func (s *starting) release(tx statedb.Tx, p prdomain.WorkflowRunsDue) {
 // toldHeld has a run that somebody tells of not be started as well.
 func toldHeld(tx statedb.Tx, repo int64, p prdomain.WorkflowRunRequested) {
 	for _, of := range statedb.All(tx.DB, statedb.Column[int64], `SELECT of FROM held_runs ORDER BY of`) {
-		var runs []heldRun
-		tx.Get(`SELECT runs FROM held_runs WHERE of = ?`, []any{of}, statedb.ScanJSON(&runs))
+		runs := heldRuns(tx.DB, of)
 		i := slices.IndexFunc(runs, func(r heldRun) bool {
 			return !r.Told && r.Repo == repo && r.Path == p.Path && r.Event == p.Event && r.SHA == p.SHA && r.Branch == p.Branch
 		})

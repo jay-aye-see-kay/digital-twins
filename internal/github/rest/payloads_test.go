@@ -38,7 +38,7 @@ func TestPayloadBuildersAreWebhookEvents(t *testing.T) {
 
 // TestPayloadEnvelope is the frame around an event about a repository: the
 // repository and organisation fit GitHub's schemas, and are what a GET with the installation's token answers.
-func TestPayloadEnvelope(t *testing.T) { //nolint:funlen // one payload, part by part
+func TestPayloadEnvelope(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppReviewer(t)
 	token := apps.Token(world.Reviewer, world.Org, apptest.Ask{}).Token

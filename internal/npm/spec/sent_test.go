@@ -216,7 +216,7 @@ func ask(t *testing.T, cmd command) []request {
 			t.Error(err)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(bytes.ReplaceAll(bytes.ReplaceAll(out, []byte("TWIN"), []byte(r.Host)), []byte("USER"), []byte(m.Params["user"]))) //nolint:gosec // G705: to npm's client, in a test
+		_, _ = w.Write(bytes.ReplaceAll(bytes.ReplaceAll(out, []byte("TWIN"), []byte(r.Host)), []byte("USER"), []byte(m.Params["user"])))
 	}))
 	defer srv.Close()
 

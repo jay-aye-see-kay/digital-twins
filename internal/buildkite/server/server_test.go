@@ -89,7 +89,7 @@ func (f *fixture) wrote(after int64) []write.Write {
 // makes does what has no request, and gives why it is refused.
 func (f *fixture) makes(actor string, p write.Payload) error {
 	_, _, err := f.twin.Do(write.By(actor, p))
-	return err //nolint:wrapcheck // for the test to see
+	return err
 }
 
 func payload(t *testing.T, kind, text string) write.Payload {

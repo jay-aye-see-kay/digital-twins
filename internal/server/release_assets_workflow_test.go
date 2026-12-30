@@ -86,7 +86,7 @@ func (c assetClient) object(r assetReply, want int) map[string]any {
 // needs no credential and how long it lasts, what counts as a download. No recording.
 // https://docs.github.com/en/rest/releases/assets
 // https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases
-func TestConsumerPublishesAndDownloadsAssets(t *testing.T) { //nolint:funlen,cyclop,gocognit // one story, step by step
+func TestConsumerPublishesAndDownloadsAssets(t *testing.T) { //nolint:cyclop,gocognit // one story, step by step
 	t.Parallel()
 	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	c := assetClient{t, j.f}

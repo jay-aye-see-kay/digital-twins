@@ -48,7 +48,7 @@ func (s *service) appDeliveries(ctx context.Context, x *exchange) ([]webhook.Del
 func (s *service) deliveriesOf(x *exchange, hook int64) ([]webhook.Delivery, error) {
 	if s.deliveries != nil {
 		if ds, ok, err := s.deliveries.Of(hook); ok || err != nil {
-			return ds, err //nolint:wrapcheck // it says what broke
+			return ds, err
 		}
 	}
 	return nil, x.notImplemented("webhook deliveries, as the twin was made without a payload renderer")

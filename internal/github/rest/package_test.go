@@ -426,7 +426,7 @@ func (f *fixture) copyImage(from, to, by string) {
 }
 
 // TestPackageQueries: the filters, and what each operation refuses.
-func TestPackageQueries(t *testing.T) { //nolint:funlen // a table
+func TestPackageQueries(t *testing.T) {
 	t.Parallel()
 	f := newPackages(t)
 	list := "/orgs/acme/packages" + asContainers

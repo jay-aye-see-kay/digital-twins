@@ -309,7 +309,7 @@ func (pr pullRequestResolver) ViewerCanSubscribe(ctx context.Context, obj *model
 func (pr pullRequestResolver) ViewerSubscription(ctx context.Context, obj *model.PullRequest) (*model.SubscriptionState, error) {
 	v := viewerOf(ctx)
 	if v == "" || isBot(v) {
-		return nil, nil //nolint:nilnil // the viewer has none to read: null
+		return nil, nil
 	}
 	id, err := pullIssueIDOf(obj.ID)
 	if err != nil {
@@ -354,7 +354,7 @@ func subscriptionState(sub *prdb.Subscription) *model.SubscriptionState {
 // IsReadByViewer is null: the twin has no notifications, so nothing has
 // been read (a documented constant, as an issue's).
 func (pullRequestResolver) IsReadByViewer(_ context.Context, _ *model.PullRequest) (*bool, error) {
-	return nil, nil //nolint:nilnil // the twin has no notifications: nothing read, null
+	return nil, nil
 }
 
 // ViewerLatestReview is the viewer's latest submitted review, dismissed
@@ -364,7 +364,7 @@ func (pullRequestResolver) IsReadByViewer(_ context.Context, _ *model.PullReques
 func (pr pullRequestResolver) ViewerLatestReview(ctx context.Context, obj *model.PullRequest) (*model.PullRequestReview, error) {
 	v := viewerOf(ctx)
 	if v == "" {
-		return nil, nil //nolint:nilnil // an anonymous viewer has no reviews: null
+		return nil, nil
 	}
 	id, err := pullIDOf(obj.ID)
 	if err != nil {
@@ -387,7 +387,7 @@ func (pr pullRequestResolver) ViewerLatestReview(ctx context.Context, obj *model
 		return nil, fail(err, "Could not resolve to a PullRequest with the global id of '"+obj.ID+"'.")
 	}
 	if len(got.Items) == 0 {
-		return nil, nil //nolint:nilnil // no submitted review of the viewer's: null
+		return nil, nil
 	}
 	return reviewModel(got.Items[len(got.Items)-1])
 }
@@ -399,7 +399,7 @@ func (pr pullRequestResolver) ViewerLatestReview(ctx context.Context, obj *model
 func (pr pullRequestResolver) ViewerLatestReviewRequest(ctx context.Context, obj *model.PullRequest) (*model.ReviewRequest, error) {
 	v := viewerOf(ctx)
 	if v == "" {
-		return nil, nil //nolint:nilnil // an anonymous viewer is never asked: null
+		return nil, nil
 	}
 	id, err := pullIDOf(obj.ID)
 	if err != nil {
@@ -428,7 +428,7 @@ func (pr pullRequestResolver) ViewerLatestReviewRequest(ctx context.Context, obj
 	if team {
 		return nil, viewerNI(ctx, "while a team is asked to review")
 	}
-	return nil, nil //nolint:nilnil // the viewer is not asked: null
+	return nil, nil
 }
 
 // ViewerCanEnableAutoMerge is what enablePullRequestAutoMerge would do with a

@@ -76,7 +76,7 @@ func ownedStory() *story.World {
 
 // askedLaterStory is pull requests that come to have owners after they were
 // opened, by each cause that can bring them in, and causes that bring in nobody.
-func askedLaterStory() *story.World { //nolint:funlen // one story
+func askedLaterStory() *story.World {
 	w := story.New(prtest.Start(), story.WithStep(time.Second))
 	for _, u := range []string{"alice", "bob", "carol", "dave"} {
 		w.User(u)

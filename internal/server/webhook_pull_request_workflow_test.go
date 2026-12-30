@@ -187,7 +187,7 @@ func samePull(t *testing.T, d deliveryJSON, rest map[string]any) {
 // order, the pull request in each as the App reads it at that moment, and then
 // all of them sent. Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request
-func TestPullRequestWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
+func TestPullRequestWebhooks(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	app := newHookApp(t)
@@ -364,7 +364,7 @@ func checkPullMembers(t *testing.T, h *pullHooks, all []deliveryJSON, moves map[
 // pull request as the App reads it then; what changes nothing, or is a plain
 // issue's, isn't. Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request
-func TestPullRequestFacetWebhooks(t *testing.T) { //nolint:funlen // one pull request, step by step
+func TestPullRequestFacetWebhooks(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newPullHooks(t, app.srv.URL)

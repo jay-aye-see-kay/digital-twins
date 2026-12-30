@@ -71,7 +71,7 @@ func checkRunModel(run prdb.CheckRun, repo string) (*model.CheckRun, error) {
 // for none.
 func checkConclusion(c prdomain.CheckConclusion) (*model.CheckConclusionState, error) {
 	if c == "" {
-		return nil, nil //nolint:nilnil // no conclusion until completed
+		return nil, nil
 	}
 	m := model.CheckConclusionState(strings.ToUpper(string(c)))
 	if !m.IsValid() {

@@ -35,7 +35,7 @@ func rulesetWorld() *story.World {
 }
 
 // Everything a ruleset can say is stored and read back.
-func TestWholeRulesetIsStored(t *testing.T) { //nolint:funlen // everything a ruleset can say
+func TestWholeRulesetIsStored(t *testing.T) {
 	t.Parallel()
 	w := rulesetWorld()
 	writes, err := w.Writes()

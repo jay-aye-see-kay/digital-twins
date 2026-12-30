@@ -17,7 +17,7 @@ func told(more func(w *story.World)) error {
 	w := story.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)).User(alice, "Alice").User("bob@acme.test", "Bob")
 	w.Organization("acme", "Acme", alice).Webhook("http://127.0.0.1:1/", "t", hookdomain.EventPing)
 	more(w)
-	return w.Err() //nolint:wrapcheck // for the test to see
+	return w.Err()
 }
 
 // TestServices: what of a service there is to be, for what is done to it.

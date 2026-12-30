@@ -20,7 +20,7 @@ func coins() statedb.Module {
 }
 
 func (t *toy) spend() error {
-	return t.held.UseUp(func(tx statedb.Tx) error { //nolint:wrapcheck // for the test to see
+	return t.held.UseUp(func(tx statedb.Tx) error {
 		tx.Exec(`UPDATE coins SET spent = spent + 1`)
 		return nil
 	})
@@ -28,7 +28,7 @@ func (t *toy) spend() error {
 
 func (t *toy) tune() (tune int, err error) {
 	err = t.held.Draw("tunes", func(from *rng.Source) { tune = from.IntN(1_000_000) })
-	return tune, err //nolint:wrapcheck // for the test to see
+	return tune, err
 }
 
 // stands is all that a request can change: the coins spent, the writes, the bells rung at the
@@ -94,7 +94,7 @@ func TestToyRequestIsOneTransaction(t *testing.T) {
 				return err
 			}
 			if _, _, err := tw.held.Do(ring); err != nil {
-				return err //nolint:wrapcheck // for the test to see
+				return err
 			}
 			panic("the twin's own")
 		}, stands{0, 1, 0, time.Second}, statedb.ErrFault},
