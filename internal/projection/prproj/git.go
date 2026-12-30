@@ -86,8 +86,7 @@ func runInitialCommits(ctx context.Context, tx projection.Tx, ev eventlog.Event)
 		if !p.AutoInit {
 			return nil
 		}
-		// The organisation module has chosen the default branch
-		// (orgdomain.Domain.NewRepoBranch's rule).
+		// The organisation module has chosen the default branch.
 		branch, err := one[string](ctx, tx, `SELECT default_branch FROM repos WHERE full_name_key = ?`, key(p.Owner+"/"+p.Name))
 		if err != nil {
 			return err

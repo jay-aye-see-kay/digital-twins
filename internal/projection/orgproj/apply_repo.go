@@ -65,10 +65,9 @@ const (
 // repo_setup_delay after created_at (set_up_at), and its updated_at and
 // pushed_at are that moment, with no push for an empty one (captured:
 // docs/domain.md "Repository"), once a read's clock reaches it; created_at
-// until then (repoUpdatedAt). Its default branch is
-// orgdomain.Domain.NewRepoBranch's rule in SQL: the one the event names, else its organisation's
-// default_repository_branch, else orgdomain.DefaultBranchName. Its settings
-// start as orgdomain.DefaultRepoSettings with the event's asked-for changes
+// until then (repoUpdatedAt). Its default branch is the one the event names,
+// else its organisation's default_repository_branch (believed: "main" by
+// default), else orgdomain.DefaultBranchName. Its settings start as orgdomain.DefaultRepoSettings with the event's asked-for changes
 // (card 073), and it is the root of its own fork network.
 //
 // The features start as asked, GitHub's defaults where nothing was, except

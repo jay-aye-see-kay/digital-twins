@@ -48,7 +48,7 @@ type RepoCreated struct {
 	AutoInit   bool       `json:"auto_init,omitempty"`
 	// DefaultBranch is the default branch's name; empty means the
 	// organisation's default_repository_branch, or DefaultBranchName in a
-	// user's account (Domain.NewRepoBranch).
+	// user's account.
 	DefaultBranch string `json:"default_branch,omitempty"`
 	Description   string `json:"description,omitempty"`
 
