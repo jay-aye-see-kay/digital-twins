@@ -21,6 +21,9 @@ The suites are the proof; this is the random look at what they miss.
 
 - In the release note: every twin now needs a temporary directory that it can write to, or `--db-dir`; what 409 did to flags and paths.
 
+- **One home for how a write works**: follow-ups, deadlines and a refused one are told in three sections of the doc of writes, in that of the state, `server.md`, `one-state.md`, `AGENTS.md` and two package comments. `pull-request-events.md` (or its new name) still draws the log. Some 4,000 words less.
+- **Stale cards** found already: `ready/249`, `backlog/` `test-time-after-webhooks`, `merge-queue-cards` (`Waker`, `Follow`, `Wake`), `deliveries-past-999`, `event-type-table`, the 'saved log' lines of `buildkite-cards`, `npm-cards` and `slack-cards`, and the four `ideas/*-review-2026-12-27.md`.
+
 ## Out of scope
 
 - The simplifications this uncovers: noted for [415](415-one-state-review.md).
