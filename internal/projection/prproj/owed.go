@@ -56,18 +56,15 @@ func oweDeletion(tx projection.Tx, pull int64) {
 	tx.Exec(`INSERT INTO owed (kind, pull_id) VALUES ('delete head', ?)`, pull)
 }
 
-// owedID is which of those that are owed a write is, the first of any that are alike.
+// owedID is which of those that are owed a write is.
 func owedID(db projection.DB, ev eventlog.Event) (id int64, ok bool) {
 	switch p := ev.Payload.(type) {
 	case prdomain.WorkflowRunRequested:
-		if !db.Has(`SELECT 1 FROM owed WHERE kind = 'start run'`) {
-			return 0, false
-		}
-		run, err := json.Marshal(p)
-		return id, err == nil && db.Get(`SELECT id FROM owed WHERE kind = 'start run' AND actor = ? AND run = ? ORDER BY id LIMIT 1`, []any{ev.Actor, string(run)}, &id)
+		return p.Owed, p.Owed != 0 && db.Has(`SELECT 1 FROM owed WHERE id = ?`, p.Owed)
 	case prdomain.HeadRefDeleted:
-		return id, db.Get(`SELECT w.id FROM owed w JOIN pulls p ON p.id = w.pull_id JOIN actors a ON a.id = p.merged_by_id JOIN repos r ON r.id = p.repo_id
+		ok = db.Get(`SELECT w.id FROM owed w JOIN pulls p ON p.id = w.pull_id JOIN actors a ON a.id = p.merged_by_id JOIN repos r ON r.id = p.repo_id
 			WHERE a.login_key = ? AND r.full_name_key = ? AND p.number = ?`, []any{key(ev.Actor), key(p.Repo), p.Number}, &id)
+		return id, ok
 	}
 	return 0, false
 }
@@ -91,14 +88,14 @@ func followOwed(db projection.DB, offer func(eventlog.Draft) (goOn bool)) {
 		var kind, repo string
 		var number int
 		var run prdomain.WorkflowRunRequested
-		if err := r.Scan(&kind, &d.Actor, projection.ScanJSON(&run), &repo, &number); err != nil {
+		if err := r.Scan(&run.Owed, &kind, &d.Actor, projection.ScanJSON(&run), &repo, &number); err != nil {
 			return d, err //nolint:wrapcheck // All says what it is of
 		}
 		if d.Payload = run; kind == "delete head" {
 			d.Payload = prdomain.HeadRefDeleted{Repo: repo, Number: number}
 		}
 		return d, nil
-	}, `SELECT w.kind, COALESCE(w.actor, a.login), COALESCE(w.run, '{}'), COALESCE(o.login || '/' || r.name, ''), COALESCE(p.number, 0)
+	}, `SELECT w.id, w.kind, COALESCE(w.actor, a.login), COALESCE(w.run, '{}'), COALESCE(o.login || '/' || r.name, ''), COALESCE(p.number, 0)
 		FROM owed w LEFT JOIN pulls p ON p.id = w.pull_id LEFT JOIN actors a ON a.id = p.merged_by_id LEFT JOIN repos r ON r.id = p.repo_id LEFT JOIN actors o ON o.id = r.owner_id
 		ORDER BY w.id`) {
 		// A queue lands several at once, and the deletion of one's head can leave another's to be kept.
