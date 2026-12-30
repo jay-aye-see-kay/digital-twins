@@ -11,7 +11,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
@@ -23,7 +22,6 @@ type Old struct {
 	*State
 
 	Org *orgdomain.Domain
-	PR  *prdomain.Domain
 	Pkg *pkgdomain.Domain
 
 	told   int
@@ -55,7 +53,7 @@ func (o *Old) Refusal(ev eventlog.Event) error {
 	if err := o.Proj.Ask(context.Background(), func(db projection.DB) error { return o.Proj.Check(db, ev) }); err != nil {
 		return err //nolint:wrapcheck // the refusal
 	}
-	for _, d := range []eventlog.Domain{o.Org, o.PR, o.Pkg} {
+	for _, d := range []eventlog.Domain{o.Org, o.Pkg} {
 		for _, p := range d.Payloads() {
 			if p.EventType() == ev.Type() {
 				return d.Check(ev) //nolint:wrapcheck // as above
@@ -68,14 +66,13 @@ func (o *Old) Refusal(ev eventlog.Event) error {
 func old() *Old {
 	o := &Old{Org: orgdomain.New()}
 	blobs := func(ask func(db projection.DB) error) error { return o.Proj.Ask(context.Background(), ask) }
-	o.PR = prdomain.New(o.Org).WithBlobs(blobs)
 	o.Pkg = pkgdomain.New(o.Org, blobs)
 	return o
 }
 
 // apply has the domain whose event it is have it.
 func (o *Old) apply(ev eventlog.Event) {
-	for _, d := range []eventlog.Domain{o.Org, o.PR, o.Pkg} {
+	for _, d := range []eventlog.Domain{o.Org, o.Pkg} {
 		for _, p := range d.Payloads() {
 			if p.EventType() == ev.Type() {
 				d.Apply(ev)

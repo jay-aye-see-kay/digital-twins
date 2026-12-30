@@ -159,14 +159,6 @@ func (p MemberRemoved) apply(d *Domain, _ eventlog.Event) {
 	d.dropFromTeams(p.Org, p.Member)
 }
 
-func (o *org) activeMember(login string) (*member, error) {
-	m := o.members[fold(login)]
-	if m == nil || m.pending {
-		return nil, fmt.Errorf("%w: %q is not an active member of %s", eventlog.ErrReference, login, o.login)
-	}
-	return m, nil
-}
-
 // OrgInvitationCancelled is an owner cancelling an invitation to join, to a
 // user or an email address, expired or not (card 076, DELETE
 // /orgs/{org}/invitations/{id}; believed: no capture cancelled one, and
@@ -329,11 +321,4 @@ func (d *Domain) IsActiveMember(orgLogin, login string) bool {
 	}
 	m := o.members[fold(login)]
 	return m != nil && !m.pending
-}
-
-// IsOwner reports whether the user is an active owner of the organisation; false
-// for a user's login or a pending invitee.
-func (d *Domain) IsOwner(orgLogin, login string) bool {
-	o := d.orgs[fold(orgLogin)]
-	return o != nil && o.isOwner(login)
 }

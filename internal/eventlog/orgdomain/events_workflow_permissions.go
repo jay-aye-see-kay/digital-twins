@@ -108,12 +108,3 @@ func (d *Domain) workflowPermissions(r *repo) WorkflowPermissions {
 	}
 	return d.orgs[fold(r.owner)].workflows.Of(r.workflows)
 }
-
-// WorkflowPermissions are those a repository has now, from its own settings and its
-// organisation's.
-func (d *Domain) WorkflowPermissions(fullName string) WorkflowPermissions {
-	if r := d.repos[fold(fullName)]; r != nil {
-		return d.workflowPermissions(r)
-	}
-	return WorkflowPermissions{}
-}

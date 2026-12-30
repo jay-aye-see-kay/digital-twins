@@ -19,7 +19,7 @@ import (
 // new repository starts with "the same directory structure, branches, and
 // files" and "an entirely new commit history"; the message and the
 // identities are believed from what GitHub's web commits do, as
-// RootCommit's). The pull request domain makes them (OnGenerated).
+// RootCommit's).
 //
 // It is made at once, with no SetupTime: the create is answered with the
 // repository, not polled (believed; not recorded).
@@ -45,15 +45,4 @@ func (p RepoGenerated) apply(d *Domain, ev eventlog.Event) {
 	if r.ownerIsOrg && !d.orgs[fold(p.Owner)].isOwner(ev.Actor) {
 		r.collaborators[fold(ev.Actor)] = CreatorGrant
 	}
-	for _, f := range d.generated {
-		f(p, ev)
-	}
-}
-
-// OnGenerated registers f to run when a repository made from a template is
-// applied, after it exists: how the pull request domain makes its history
-// from the template's branches at that moment. It is for domains built on
-// this one (prdomain.New), not for observers of the log.
-func (d *Domain) OnGenerated(f func(RepoGenerated, eventlog.Event)) {
-	d.generated = append(d.generated, f)
 }

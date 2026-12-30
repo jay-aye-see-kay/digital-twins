@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"iter"
 	"time"
 	"unicode/utf8"
 
@@ -319,7 +318,7 @@ func (CommitsPushed) EventType() eventlog.Type { return TypeCommitsPushed }
 
 // Specs turns the pushed commits into what the git model plans, with the
 // pushing actor's identity (its login and ID) for whatever the event leaves
-// out. It is how both the domain and the projection read the payload.
+// out.
 func (p CommitsPushed) Specs(actor gitmodel.Identity, at time.Time) []gitmodel.CommitSpec {
 	// A person left out is the fallback (the actor, or for a committer the
 	// author); a person with a field left out takes that field from it.
@@ -439,72 +438,6 @@ func checkCommits(commits []PushedCommit) error {
 		}
 	}
 	return nil
-}
-
-func (p CommitsPushed) apply(d *Domain, ev eventlog.Event) {
-	if p.SHA != "" {
-		p.applyPushed(d, ev)
-		return
-	}
-	rs := d.state(p.Repo)
-	id, _ := d.org.AccountID(ev.Actor)
-	store := d.git(rs)
-	commits, err := store.PlanPush(p.Branch, p.From, p.Force, p.Specs(ActorIdentity(ev.Actor, id), ev.At))
-	if err != nil {
-		return // Check passed, so this does not happen
-	}
-	for _, c := range commits {
-		store.Add(c)
-	}
-	store.SetBranch(p.Branch, commits[len(commits)-1].SHA)
-	d.moveHead(ev, p.Repo, p.Branch)
-}
-
-// moveHead is what a move of a repository's branch (a push to it, or a merge
-// into it) by the event's actor does: it is the branch's last, and of the open
-// pull requests whose head it is, a fork's head is fetched into the base again.
-func (d *Domain) moveHead(ev eventlog.Event, repo, branch string) {
-	d.state(repo).movedBy(ev, branch)
-	for base, pr := range d.headPulls(repo, branch) {
-		if pr.cross() {
-			d.fetchHead(base, pr)
-		}
-	}
-}
-
-// headPulls are the open pull requests whose head is a branch of a
-// repository, with their base repositories: its own, and those whose head is
-// in it as a fork. The order doesn't matter to what a caller does with them.
-func (d *Domain) headPulls(repo, branch string) iter.Seq2[*repoState, *pull] {
-	return func(yield func(*repoState, *pull) bool) {
-		for rs, pr := range d.branchPulls(repo, branch) {
-			if pr.state == Open && !yield(rs, pr) {
-				return
-			}
-		}
-	}
-}
-
-// branchPulls are headPulls in every state: the pull requests, open, closed
-// or merged, whose head is a branch of a repository.
-func (d *Domain) branchPulls(repo, branch string) iter.Seq2[*repoState, *pull] {
-	info, _ := d.org.Repo(repo)
-	return func(yield func(*repoState, *pull) bool) {
-		for _, rs := range d.repos {
-			if d.current(rs.fullName) != rs {
-				continue // a deleted repository's entry
-			}
-			for _, pr := range rs.prs {
-				if pr.head != branch {
-					continue
-				}
-				own := !pr.cross() && rs.repoID == info.ID
-				if (own || (pr.cross() && pr.headRepoID == info.ID)) && !yield(rs, pr) {
-					return
-				}
-			}
-		}
-	}
 }
 
 // planError sorts a git model error into the log's classes.

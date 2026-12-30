@@ -90,15 +90,6 @@ func (p ActionsPermissionsSet) apply(d *Domain, _ eventlog.Event) {
 	}
 }
 
-// actionsPolicy is an organisation's policy: "all" until somebody chooses (documented:
-// Actions is "enabled on all repositories and organizations" by default).
-func (o *org) actionsPolicy() string {
-	if o.actionsRepos == "" {
-		return ActionsReposAll
-	}
-	return o.actionsRepos
-}
-
 // ActionsRepositoryEnabled is an owner selecting one more repository of an organisation
 // whose policy is "selected", and ActionsRepositoryDisabled the reverse.
 type ActionsRepositoryEnabled struct {
@@ -128,27 +119,4 @@ func (ActionsRepositoryDisabled) EventType() eventlog.Type { return TypeActionsR
 
 func (p ActionsRepositoryDisabled) apply(d *Domain, _ eventlog.Event) {
 	delete(d.orgs[fold(p.Org)].actionsSelected, d.repos[fold(p.Repo)].id)
-}
-
-// actionsAllowed says whether a repository's organisation lets it have Actions on. A
-// person's repository is its own to say.
-func (d *Domain) actionsAllowed(r *repo) bool {
-	if !r.ownerIsOrg {
-		return true
-	}
-	o := d.orgs[fold(r.owner)]
-	switch o.actionsPolicy() {
-	case ActionsReposNone:
-		return false
-	case ActionsReposSelected:
-		return o.actionsSelected[r.id]
-	}
-	return true
-}
-
-// ActionsEnabled says whether GitHub Actions is on in a repository: by its own setting,
-// and its organisation's policy.
-func (d *Domain) ActionsEnabled(fullName string) bool {
-	r := d.repos[fold(fullName)]
-	return r != nil && !r.actionsOff && d.actionsAllowed(r)
 }

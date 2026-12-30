@@ -144,11 +144,3 @@ func (ActionsSecretRepositoryRemoved) EventType() eventlog.Type {
 func (p ActionsSecretRepositoryRemoved) apply(d *Domain, _ eventlog.Event) {
 	d.applySelect(secrets, p.Org, p.Name, p.Repo, false)
 }
-
-// ActionsSecrets are the secrets that a repository's workflows have, but for
-// GITHUB_TOKEN: the `secrets` context of a job that may have them. Whether a run may is its
-// trigger's to say: one for a fork's pull request has none (documented: "secrets are not
-// passed to the runner when a workflow is triggered from a forked repository").
-func (d *Domain) ActionsSecrets(fullName string) []ActionsValue {
-	return d.actionsFor(secrets, fullName)
-}

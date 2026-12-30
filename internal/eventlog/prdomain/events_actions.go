@@ -4,14 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowfile"
-	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
 // GitHub Actions (cards 146, 296, 308, 309 and 313, docs/actions.md). The twin plays GitHub's
@@ -237,69 +235,6 @@ func isOfNobody(event string) bool {
 	return event == workflowfile.EventSchedule || event == "workflow_run"
 }
 
-// What the old domain still knows of a workflow run, as its jobs' check runs hold merges.
-
-func (p WorkflowRunRequested) apply(d *Domain, ev eventlog.Event) {
-	cs := d.state(p.Repo).checks()
-	suite, run := ids.Child(ev.Seq, 1), ids.Child(ev.Seq, 2)
-	cs.suite[suite] = &checkSuite{
-		app: orgdomain.ActionsApp, sha: p.SHA, workflow: p.Path, event: p.Event, plan: p.Jobs, triggerActor: fold(ev.Actor), run: run, created: ev.At, attempt: 1, jobs: map[int]int64{},
-	}
-	cs.workflowRuns[run] = suite
-}
-
-func (p WorkflowRunCancelRequested) apply(d *Domain, _ eventlog.Event) {
-	cs := d.state(p.Repo).checks()
-	switch s := cs.suite[cs.workflowRuns[p.Run]]; {
-	case p.Force:
-		s.stop = StopForced
-	case s.stop == StopNone:
-		s.stop = StopAsked
-	}
-}
-
-func (p WorkflowRunDeleted) apply(d *Domain, _ eventlog.Event) {
-	cs := d.state(p.Repo).checks()
-	suite := cs.workflowRuns[p.Run]
-	for _, id := range cs.suite[suite].runs {
-		delete(cs.names, nameKey{suite, cs.runs[id].name})
-		delete(cs.runs, id)
-	}
-	delete(cs.suite, suite)
-	delete(cs.workflowRuns, p.Run)
-}
-
-func (p WorkflowRunRerequested) apply(d *Domain, _ eventlog.Event) {
-	cs := d.state(p.Repo).checks()
-	s := cs.suite[cs.workflowRuns[p.Run]]
-	place := 0
-	if run := cs.runs[p.Job]; run != nil {
-		place = run.job
-	}
-	again := s.plan.Rerun(cs.jobs(s), p.Failed, place)
-	for _, place := range again {
-		delete(s.jobs, place)
-	}
-	for _, id := range s.runs {
-		if run := cs.runs[id]; run.maker != 0 && slices.Contains(again, run.maker) {
-			run.replaced = true
-		}
-	}
-	s.attempt, s.stop = s.attempt+1, StopNone
-}
-
-// jobs are the jobs of a workflow run's latest attempt as its events left them, by their
-// place in the plan. One that isn't run again and still has to be copied counts as if it
-// had been.
-func (cs *checkState) jobs(s *checkSuite) RunJobs {
-	out := RunJobs{}
-	for place, id := range s.jobs {
-		r := cs.runs[id]
-		out[place] = SuiteRun{Status: r.status, Conclusion: r.conclusion, Copied: r.copied || r.attempt < s.attempt, Unexpanded: r.unexpanded}
-	}
-	return out
-}
-
 // checkSteps checks a job's steps: given only by GitHub Actions, numbered
 // from 1 in order, each completed exactly when it has a conclusion, in
 // whole seconds, and not completed before it started.
@@ -333,6 +268,3 @@ func checkSteps(actor string, steps []CheckStep) error {
 	}
 	return nil
 }
-
-// isActions reports whether a suite is GitHub Actions'.
-func (s *checkSuite) isActions() bool { return s.app == orgdomain.ActionsApp }

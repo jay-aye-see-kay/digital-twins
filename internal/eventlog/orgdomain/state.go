@@ -18,12 +18,10 @@ type Domain struct {
 	orgs          map[string]*org
 	repos         map[string]*repo // by lowercase "owner/name"
 	apps          map[string]*app
-	installations map[string]*installation              // by lowercase "org/slug"
-	jobTokens     map[int64]*jobToken                   // by job (job_token.go)
-	forked        []func(RepoForked)                    // OnForked
-	generated     []func(RepoGenerated, eventlog.Event) // OnGenerated
-	teams         map[string]*team                      // by lowercase "org/slug" (events_team.go)
-	verified      map[string]map[string]bool            // an email address, folded, to the logins that verified it (card 178)
+	installations map[string]*installation   // by lowercase "org/slug"
+	jobTokens     map[int64]*jobToken        // by job (job_token.go)
+	teams         map[string]*team           // by lowercase "org/slug" (events_team.go)
+	verified      map[string]map[string]bool // an email address, folded, to the logins that verified it (card 178)
 
 	// noRuns is that the harness said the twin starts no workflow runs (WorkflowRunsSet).
 	noRuns bool
@@ -324,9 +322,6 @@ func (d *Domain) Apply(ev eventlog.Event) {
 	}
 }
 
-// Last is when the domain's last event was.
-func (d *Domain) Last() time.Time { return d.last }
-
 // AccountID is the database ID of a user, organisation or App's bot: the
 // sequence of the event that created it (internal/ids). The second result is
 // false for the harness actor and for logins that don't exist.
@@ -422,23 +417,6 @@ func (d *Domain) RepoExists(fullName string) bool {
 	return ok
 }
 
-// Permission is the actor's effective permission on a repository, by the rule
-// in docs/domain.md: the highest of organisation ownership, base permission
-// for members, a direct collaboration, and read on a public repository. An
-// App's bot gets what its installation gives (believed: a coarse
-// approximation of GitHub's per-resource permissions, invented for the twin:
-// write if any permission is write or admin, else read; see card 081,
-// which models them). The result is None when the
-// actor can't see the repository, and ok is false if there is no such
-// repository. A member's teams count, with their parents' grants (card 070).
-func (d *Domain) Permission(actor, fullName string) (p Permission, ok bool) {
-	r, ok := d.repos[fold(fullName)]
-	if !ok {
-		return None, false
-	}
-	return d.effective(actor, through{}, r), true
-}
-
 // PermissionOf is Permission for the event's actor, through the
 // installation it acted with (Event.Installation), if any: what a write's
 // check asks.
@@ -480,49 +458,6 @@ func (d *Domain) BotGrant(ev eventlog.Event, fullName, permission string) string
 // installation if it acted with one.
 func (d *Domain) acting(ev eventlog.Event, r *repo) Permission {
 	return d.effective(ev.Actor, through{ev.Installation, ev.Job}, r)
-}
-
-// Network is the root of a repository's fork network: the repository its
-// chain of parents starts from, itself if it isn't a fork, as "owner/name".
-// Repositories with the same root are one network, which shares its commits
-// on GitHub (a pull request's head may be in any fork of its base's
-// network). ok is false if there is no such repository.
-func (d *Domain) Network(fullName string) (root string, ok bool) {
-	r, found := d.repos[fold(fullName)]
-	if !found {
-		return "", false
-	}
-	for r.parent != "" {
-		p := d.repos[fold(r.parent)]
-		if p == nil {
-			break // a source can't be deleted while it has forks, so this doesn't happen
-		}
-		r = p
-	}
-	return r.fullName(), true
-}
-
-// Parent returns the full name of the repository this one was forked from.
-func (d *Domain) Parent(fullName string) (parent string, ok bool) {
-	r, found := d.repos[fold(fullName)]
-	if !found || r.parent == "" {
-		return "", false
-	}
-	return r.parent, true
-}
-
-// CanRead reports whether the actor can see the repository, which is the rule
-// behind a 404 on REST and NOT_FOUND on GraphQL for private repositories.
-func (d *Domain) CanRead(actor, fullName string) bool {
-	p, ok := d.Permission(actor, fullName)
-	return ok && p.AtLeast(Read)
-}
-
-// CanReadOf is CanRead for the event's actor, through its installation
-// (Event.Installation), if it acted with one.
-func (d *Domain) CanReadOf(ev eventlog.Event, fullName string) bool {
-	p, ok := d.PermissionOf(ev, fullName)
-	return ok && p.AtLeast(Read)
 }
 
 // through is what a bot acted through: an installation, a job's token, or neither.

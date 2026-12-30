@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // Event types for a pull request's own life.
@@ -81,19 +80,6 @@ func (p PROpened) Valid() error {
 	return nil
 }
 
-func (p PROpened) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	pr := &pull{number: rs.nextNumber, author: ev.Actor, state: Open, title: p.Title, body: p.Body, base: p.Base, head: p.Head}
-	if p.Cross() {
-		info, _ := d.org.Repo(p.HeadRepo)
-		pr.headRepo, pr.headRepoID = info.FullName, info.ID
-		pr.headOwner, _, _ = orgdomain.SplitRepo(info.FullName)
-		d.fetchHead(rs, pr)
-	}
-	rs.prs[rs.nextNumber] = pr
-	rs.nextNumber++
-}
-
 // PREdited is the author, or someone with write, changing a pull request's
 // title, body or base branch. Only set fields change.
 type PREdited struct {
@@ -112,20 +98,6 @@ func (PREdited) EventType() eventlog.Type { return TypePREdited }
 // that dismisses stale approvals, the old base's or the new one's.
 var ErrBaseChangeUnmodelled = errors.New("base change not modelled")
 
-func (p PREdited) apply(d *Domain, _ eventlog.Event) {
-	pr := d.state(p.Repo).prs[p.Number]
-	if p.Title != nil {
-		pr.title = *p.Title
-	}
-	if p.Body != nil {
-		pr.body = *p.Body
-	}
-	if p.Base != nil {
-		pr.base = *p.Base
-		// A closed pull request keeps the commits it was closed with.
-	}
-}
-
 // PRClosed is the author, or someone with write, closing a pull request
 // without merging it. The pull request is frozen at the commits it spans.
 type PRClosed struct {
@@ -135,13 +107,6 @@ type PRClosed struct {
 
 // EventType implements eventlog.Payload.
 func (PRClosed) EventType() eventlog.Type { return TypePRClosed }
-
-func (p PRClosed) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	pr := rs.prs[p.Number]
-	d.freeze(rs, pr)
-	pr.state = Closed
-}
 
 // PRReopened is the author, or someone with write, reopening a closed pull
 // request. A merged one can't be reopened, nor one whose head branch is gone
@@ -154,13 +119,3 @@ type PRReopened struct {
 
 // EventType implements eventlog.Payload.
 func (PRReopened) EventType() eventlog.Type { return TypePRReopened }
-
-func (p PRReopened) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	pr := rs.prs[p.Number]
-	pr.state = Open
-	pr.frozenHead, pr.frozenMergeBase = "", ""
-	if pr.cross() {
-		d.fetchHead(rs, pr)
-	}
-}

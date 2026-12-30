@@ -36,7 +36,7 @@ func module(everywhere bool) projection.Module {
 	w := wiring()
 	return projection.Module{
 		Name:     "pr",
-		Payloads: new(prdomain.Domain).Payloads(),
+		Payloads: prdomain.Payloads(),
 		Schema:   w.Tables,
 		Check:    func(db projection.DB, ev eventlog.Event) error { return check(w, db, ev) },
 		Objects:  objects,

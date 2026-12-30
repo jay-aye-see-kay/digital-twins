@@ -265,15 +265,6 @@ func MethodNotAllowed(method gitmodel.MergeMethod) string {
 	return "Merge commits are not allowed on this repository."
 }
 
-// voter is what a reviewer may do on the repository now, by any installation
-// of a bot's App there: an event's own installation doesn't matter, as the
-// verdict is the bot's.
-func (d *Domain) voter(login, repo string) Voter {
-	perm, _ := d.org.Permission(login, repo)
-	contents := d.org.BotGrant(eventlog.Event{Actor: login}, repo, "contents")
-	return VoterOf(login, d.org.IsBot(login), perm, contents)
-}
-
 // Voter is what a reviewer may do on the repository, as far as it decides
 // whether their verdict counts.
 type Voter string
@@ -329,46 +320,6 @@ func (v Voter) Counts(state ReviewState, required int) (counts, known bool) {
 	case VoterUnclearBot:
 	}
 	return false, false
-}
-
-// planMerge plans the commits a merge makes, for check and apply alike.
-func (d *Domain) planMerge(rs *repoState, pr *pull, p PRMerged, ev eventlog.Event) ([]*gitmodel.Commit, error) {
-	g := d.git(rs)
-	base, ok := g.Tip(pr.base)
-	if !ok {
-		return nil, fmt.Errorf("%w: base branch %q in %s", eventlog.ErrReference, pr.base, rs.fullName)
-	}
-	head, _, ok := d.span(rs, pr)
-	if !ok {
-		return nil, fmt.Errorf("%w: head branch %q in %s", eventlog.ErrReference, pr.head, rs.fullName)
-	}
-	in, err := d.mergeInput(rs, pr, p, ev.Actor, ev.At)
-	if err != nil {
-		return nil, err
-	}
-	in.Base, in.Head = base.SHA, head
-	return PlanMerge(g, in)
-}
-
-// mergeInput is what a merge of the pull request by merger needs, but for the two
-// commits it merges.
-func (d *Domain) mergeInput(rs *repoState, pr *pull, p PRMerged, merger string, at time.Time) (MergeInput, error) {
-	id, ok := d.org.AccountID(merger)
-	if !ok {
-		return MergeInput{}, fmt.Errorf("%w: %q has no account to merge as", eventlog.ErrNotAllowed, merger)
-	}
-	author, _ := d.org.AccountID(pr.author)
-	return MergeInput{
-		Method: p.Method, Number: pr.number, Title: pr.title, Body: pr.body,
-		HeadLabel: headOwnerOf(rs, pr) + "/" + pr.head, Settings: d.settings(rs), CommitTitle: p.CommitTitle, CommitMessage: p.CommitMessage,
-		Author: ActorIdentity(pr.author, author), Merger: ActorIdentity(merger, id), At: at,
-	}, nil
-}
-
-// settings are the repository's settings as set.
-func (d *Domain) settings(rs *repoState) orgdomain.RepoSettings {
-	info, _ := d.org.Repo(rs.fullName)
-	return info.Settings
 }
 
 // MergeInput is everything a merge needs beyond the repository's commits. The
@@ -594,21 +545,4 @@ func joinMessage(title, body string) string {
 		return title
 	}
 	return title + "\n\n" + body
-}
-
-func (p PRMerged) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	pr := rs.prs[p.Number]
-	commits, err := d.planMerge(rs, pr, p, ev)
-	if err != nil {
-		return // Check passed, so this does not happen
-	}
-	d.freeze(rs, pr) // the commits the pull request spans, before the merge moves the base
-	g := d.git(rs)
-	for _, c := range commits {
-		g.Add(c)
-	}
-	g.SetBranch(pr.base, commits[len(commits)-1].SHA)
-	pr.state = Merged
-	d.moveHead(ev, p.Repo, pr.base) // the base may be another pull request's head
 }

@@ -39,8 +39,6 @@ const (
 	// deployment status may have (documented: "The maximum description
 	// length is 140 characters").
 	MaxDeploymentStatusDescription = 140
-	// permDeployments is the App permission deployments need.
-	permDeployments = "deployments"
 )
 
 // DeploymentStatusState is a deployment status's state.
@@ -168,27 +166,6 @@ type DeploymentDeleted struct {
 // EventType implements eventlog.Payload.
 func (DeploymentDeleted) EventType() eventlog.Type { return TypeDeploymentDeleted }
 
-// deployment is what the domain keeps of a deployment.
-type deployment struct {
-	id          int64
-	environment string // as its latest status names it
-	transient   bool
-	production  bool
-	// state is its latest status's, "" with none.
-	state DeploymentStatusState
-	// job is the job of a workflow run that it is of, 0 for none, and by who made it.
-	job int64
-	by  string
-}
-
-// inactivation is an earlier deployment that a successful status makes
-// inactive, by who posted it: an event the twin makes (Follow).
-type inactivation struct {
-	repo       *repoState
-	deployment int64
-	actor      string
-}
-
 // Valid is what is wrong with the request itself.
 func (p DeploymentCreated) Valid() error {
 	if p.Ref == "" || p.Task == "" || p.Environment == "" {
@@ -280,20 +257,6 @@ func (p DeploymentCreated) Meets(all []DeploymentContext) error {
 	return nil
 }
 
-func (rs *repoState) deployment(id int64) (*deployment, error) {
-	i := slices.IndexFunc(rs.deployments, func(dep *deployment) bool { return dep.id == id })
-	if i < 0 {
-		return nil, fmt.Errorf("%w: deployment %d in %s", eventlog.ErrReference, id, rs.fullName)
-	}
-	return rs.deployments[i], nil
-}
-
-func (p DeploymentCreated) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	rs.deployments = append(rs.deployments, &deployment{id: ev.Seq, environment: p.Environment, transient: p.TransientEnvironment, production: p.Production(), job: p.Job, by: ev.Actor})
-	rs.deployedTo(p.Environment)
-}
-
 // Valid is what is wrong with the status itself. own says that the twin makes it.
 func (p DeploymentStatusCreated) Valid(own bool) error {
 	switch p.State {
@@ -312,37 +275,6 @@ func (p DeploymentStatusCreated) Valid(own bool) error {
 		return fmt.Errorf("%w: a deployment status's environment, when named, isn't empty", eventlog.ErrInvalid)
 	}
 	return nil
-}
-
-func (p DeploymentStatusCreated) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	dep, err := rs.deployment(p.Deployment)
-	if err != nil {
-		return // Check passed, so this does not happen
-	}
-	dep.state = p.State
-	if p.Environment != nil {
-		dep.environment = *p.Environment
-		rs.deployedTo(dep.environment)
-	}
-	d.inactivating = slices.DeleteFunc(d.inactivating, func(in inactivation) bool { return in.repo == rs && in.deployment == dep.id })
-	if !p.AutoInactivates() {
-		return
-	}
-	// "All prior non-transient, non-production environment deployments in the
-	// same repository with the same environment name", and of those only the
-	// ones "that had a success state" (documented).
-	for _, other := range rs.deployments {
-		if other.id < dep.id && other.environment == dep.environment && !other.transient && !other.production && other.state == DeploymentSuccess {
-			// A job's is made inactive by who made it, and not by who deployed after
-			// (observed: actions_environment.go).
-			by := ev.Actor
-			if other.job != 0 {
-				by = other.by
-			}
-			d.inactivating = append(d.inactivating, inactivation{repo: rs, deployment: other.id, actor: by})
-		}
-	}
 }
 
 // Refuses is GitHub's rule for deleting a deployment (documented): the
@@ -368,12 +300,6 @@ func (p DeploymentDeleted) Refuses(state DeploymentStatusState, only, onlyInEnvi
 	case DeploymentError, DeploymentFailure, DeploymentInactive, DeploymentInProgress, DeploymentQueued, DeploymentPending, DeploymentWaiting:
 	}
 	return nil
-}
-
-func (p DeploymentDeleted) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	rs.deployments = slices.DeleteFunc(rs.deployments, func(dep *deployment) bool { return dep.id == p.Deployment })
-	d.inactivating = slices.DeleteFunc(d.inactivating, func(in inactivation) bool { return in.repo == rs && in.deployment == p.Deployment })
 }
 
 // CompactDeploymentPayload is a deployment's payload as its event keeps it:

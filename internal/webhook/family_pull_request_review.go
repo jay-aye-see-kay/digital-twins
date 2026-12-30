@@ -27,7 +27,7 @@ func pullRequestReview() Family {
 		prdomain.TypePRMerged:         verdictsLost(), // its base may be another's head
 		prdomain.TypeMergeGroupMerged: verdictsLost(),
 	}
-	for _, p := range new(prdomain.Domain).Payloads() {
+	for _, p := range prdomain.Payloads() {
 		if _, moves := p.(prdomain.BranchMove); moves {
 			causes[p.EventType()] = verdictsLost()
 		}

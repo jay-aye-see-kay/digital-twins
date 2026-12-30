@@ -1,12 +1,9 @@
 package orgdomain
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
-	"maps"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -173,56 +170,9 @@ func (d *Domain) forgetSelected(r *repo) {
 	}
 }
 
-// reads says whether a repository may read its organisation's variable or secret
-// (documented: all, "private" for "only private repositories", or the selected ones).
-// That an internal repository counts as private follows the pages' "private and internal
-// repositories"; the twin has no internal ones.
-func (v *actionsValue) reads(r *repo) bool {
-	switch v.visibility {
-	case ActionsVisibilityAll:
-		return true
-	case ActionsVisibilityPrivate:
-		return r.visibility != Public
-	}
-	return v.selected[r.id]
-}
-
 // ActionsValue is a variable or a secret as a job of a repository has it.
 type ActionsValue struct {
 	Name, Value string
 	// Sealed is of a secret whose value nobody can read.
 	Sealed bool
-}
-
-// actionsFor is what a repository's workflows have: its organisation's that it may
-// read, under its own (documented: "the variable at the lowest level takes precedence",
-// and the same of secrets), by name. An organisation on the Free plan gives none to a
-// private repository (documented: "Organization-level secrets and variables are not
-// accessible by private repositories for GitHub Free").
-func (d *Domain) actionsFor(k actionsKind, fullName string) []ActionsValue {
-	r := d.repos[fold(fullName)]
-	if r == nil {
-		return nil
-	}
-	have := map[string]*actionsValue{}
-	if o := d.orgs[fold(r.owner)]; r.ownerIsOrg && (o.plan != PlanFree || r.visibility == Public) {
-		for name, v := range *k.values(actionsOwner{org: o}) {
-			if v.reads(r) {
-				have[name] = v
-			}
-		}
-	}
-	maps.Copy(have, *k.values(actionsOwner{repo: r}))
-	out := make([]ActionsValue, 0, len(have))
-	for name, v := range have {
-		out = append(out, ActionsValue{Name: name, Value: v.value, Sealed: v.sealed})
-	}
-	slices.SortFunc(out, func(a, b ActionsValue) int { return cmp.Compare(a.Name, b.Name) })
-	return out
-}
-
-// ActionsVariables are the configuration variables that a repository's workflows have:
-// the `vars` context.
-func (d *Domain) ActionsVariables(fullName string) []ActionsValue {
-	return d.actionsFor(variables, fullName)
 }

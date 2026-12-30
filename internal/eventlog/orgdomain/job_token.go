@@ -11,10 +11,7 @@ import (
 
 // The token of a GitHub Actions job, GITHUB_TOKEN (card 325,
 // docs/actions.md#job-tokens): an installation token of the built-in App for one job, in
-// the repository its workflow is in, with the permissions the job asked for. The pull
-// request domain has the jobs, so it issues the tokens and ends them (IssueJobToken,
-// EndJobToken); this one keeps what each may do, and holds every domain's events to it
-// (CheckActing, BotGrant). An event made with one names the job (eventlog.Event.Job).
+// the repository its workflow is in, with the permissions the job asked for. An event made with one names the job (eventlog.Event.Job).
 
 // JobTokenLifetime is how long a job's token lasts if the job does: "it can only be
 // refreshed for up to 24 hours" (GitHub's page on GITHUB_TOKEN).
@@ -121,20 +118,6 @@ func ValidToken(token string) error {
 		return fmt.Errorf("%w: a token is 1 to 255 letters, digits, '_', '.' or '-'", eventlog.ErrInvalid)
 	}
 	return nil
-}
-
-// IssueJobToken records the token of a job of a repository's, made at a time, with its
-// permissions (JobPermissions).
-func (d *Domain) IssueJobToken(token string, job int64, repo string, permissions map[string]string, at time.Time) {
-	r := d.repos[fold(repo)]
-	d.jobTokens[job] = &jobToken{token: token, repo: r.id, permissions: permissions, expires: at.Add(JobTokenLifetime)}
-}
-
-// EndJobToken ends the token of a job that is over, if it was given one.
-func (d *Domain) EndJobToken(job int64) {
-	if t := d.jobTokens[job]; t != nil {
-		t.over = true
-	}
 }
 
 // JobToken is what the token of a job may do and where, for tests that compare it with

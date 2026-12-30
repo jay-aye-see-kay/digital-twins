@@ -26,8 +26,6 @@ type PRConvertedToDraft struct {
 // EventType implements eventlog.Payload.
 func (PRConvertedToDraft) EventType() eventlog.Type { return TypePRConvertedToDraft }
 
-func (PRConvertedToDraft) apply(*Domain, eventlog.Event) {} // autoMergeEnded
-
 // PRReviewRequested is someone with write asking a user, or a team of the
 // repository's organisation, to review: Reviewer names a user, Team a
 // team's slug, and exactly one is set. The author can't be asked to review
@@ -85,32 +83,3 @@ type HeadRefDeleted struct {
 
 // EventType implements eventlog.Payload.
 func (HeadRefDeleted) EventType() eventlog.Type { return TypeHeadRefDeleted }
-
-func (p HeadRefDeleted) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	pr := rs.prs[p.Number]
-	// Every pull request from the branch, here or upstream of this fork, as
-	// the projection does.
-	for base, other := range d.branchPulls(p.Repo, pr.head) {
-		if other.headDeleted {
-			continue
-		}
-		if other.state == Open {
-			d.freezeHead(base, other)
-		}
-		other.headDeleted = true
-	}
-	if pr.state == Merged {
-		rs.retarget(pr.head, pr.base)
-	}
-	d.git(rs).DeleteBranch(pr.head)
-	delete(rs.movers, pr.head)
-}
-
-// freezeHead pins an open pull request's head commit, leaving its merge base to
-// follow the base branch.
-func (d *Domain) freezeHead(rs *repoState, pr *pull) {
-	if head, _, ok := d.span(rs, pr); ok {
-		pr.frozenHead = head
-	}
-}

@@ -26,7 +26,7 @@ flowchart LR
 | **What a write brings on** | A `followX` or `xDue` function beside its rule, with a line in `module.go` |
 | **Reads** for the APIs | `prproj/read_<thing>.go`, methods of `Reader` |
 
-The same holds for `orgdomain` with `orgproj` and `pkgdomain` with `pkgproj`. An old domain (`prdomain.Domain`, Go maps) still tracks writes for some tests and decides nothing. It shrinks as areas are ported and goes with [408](../tasks/ready/408-delete-the-log.md).
+The same holds for `orgdomain` with `orgproj` and `pkgdomain` with `pkgproj`. The old domains of organisations and packages (`orgdomain.Domain` and `pkgdomain.Domain`, Go maps) still track writes for packages' tests and decide nothing. They go with [408](../tasks/ready/408-delete-the-log.md).
 
 ## An example: cancelling a workflow run
 
@@ -94,7 +94,7 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 - **If only the write can say it, a system owes it**, as a row of `owed` ([`owed.go`](../internal/projection/prproj/owed.go)): the runs that a write starts, and the deletion of a head that auto-merge or a merge queue landed. A row goes once its write is made. Don't add a kind if a row says it already.
 - **Offer only what your check takes.** One that is refused is our fault: a test fails, and a command logs it and goes on.
 - **Make "nothing to do" one indexed query.** It is asked on every write of any type. Ours cost 2 to 3 µs each.
-- **Order matters**, and is the list in `module.go`: what is owed (runs, then deletions), jobs, merges, then the queue.
+- **Order matters**, and is the list in `module.go`: what is owed (runs, then deletions), jobs, merges, the queue, then the deployments that a later one makes inactive.
 
 A **deadline** offers what time alone brings on, with when, soonest first: an indexed `due` column and `LIMIT 1`. It is asked on every write too, so it offers the time and a function that makes the write, which is called only once the write is due. It is told until when to look, for one that has to work out what it offers: past that nothing is made. One that would bring on too much says so first, as [schedules](actions.md#schedules) do. Of two at one second, the first in `module.go` is first: what a [runner rule](runners.md) has a runner report is in time, and so comes before the end of a job that nobody reports on ([`run_rules.go`](../internal/projection/prproj/run_rules.go)).
 
@@ -152,7 +152,7 @@ For [the agreement tests](api-agreement.md#read-traces), `Projection.Trace` reco
 2. **Read the old check** in `internal/eventlog/<domain>`. If it is gone from there, it is in main.
 3. **Write the check** in `prproj` or `orgproj` and wire it with `projection.Checked`. What needs no facts from the state moves out of the old check as an exported pure function, and what is left of the old check goes.
 4. **Follow-ups and deadlines** the same way. Then take the twin's own lines out of [the example worlds](base-world.md): `go run ./internal/world/gen internal/world`. No other line may change.
-5. **Tests ask the rows.** `domainstest.State` is a state with nobody asking it. `Replay` calls back after each write told, with all that it brought on, and `ReplayEach` after every single write. `domainstest.Old` has the old domain beside it, and `Old.Refusal` asks the rows first and the old check after.
+5. **Tests ask the rows.** `domainstest.State` is a state with nobody asking it. `Replay` calls back after each write told, with all that it brought on, and `ReplayEach` after every single write. `domainstest.Old` has the old domains beside it, and `Old.Refusal` asks the rows first and the old check after.
 6. **Compare with main.** Send one random stream of writes to main's binary and to yours over `/_twin/events`, and compare the answers, `seq` in the status, and the reads. It finds what no test asks.
 
 ## The tests in shards

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 )
 
@@ -283,33 +282,11 @@ func BuildGroup(g *gitmodel.Store, in MergeInput) ([]*gitmodel.Commit, error) {
 	return PlanMerge(g, in)
 }
 
-// queued is an open pull request's entry in its base's merge queue.
-type queued struct {
-	PlannedEntry
-
-	by string // who enqueued it
-}
-
-// runQueues brings every merge queue to where the event leaves it, by PlanQueue. An
-// event of the organisation domain changes none: what of it could is refused
-// (orgdomain.KnowQueues). One queue does nothing to another, so their order doesn't
-// matter. What is ready then lands as an event of its own (queue_landing.go).
-func (d *Domain) runQueues(ev eventlog.Event) {
-	for _, rs := range d.repos {
-		if len(rs.queue) == 0 || d.current(rs.fullName) != rs {
-			continue
-		}
-		for _, base := range rs.queueBases() {
-			d.runQueue(ev, rs, base)
-		}
-	}
-}
-
 // MovesQueues reports whether an event of the payload's type can bring a pull request
 // into a merge queue or out of it, or have a group built or destroyed: one that says
 // so, moves a branch, reports a check, deletes one or has it run again, or changes a rule. What it did is in the queues
-// before it and after, of the repository it names. No event of another domain can
-// (runQueues).
+// before it and after, of the repository it names. No write of another domain can:
+// what of it could is refused.
 func MovesQueues(p eventlog.Payload) bool {
 	switch p.(type) {
 	case PREnqueued, PRDequeued, MergeGroupRefused, MergeGroupTimedOut,
@@ -319,127 +296,4 @@ func MovesQueues(p eventlog.Payload) bool {
 		return true
 	}
 	return MovesRefs(p)
-}
-
-func (rs *repoState) queueBases() []string {
-	var out []string
-	for _, pr := range rs.queue {
-		if !slices.Contains(out, pr.base) {
-			out = append(out, pr.base)
-		}
-	}
-	return out
-}
-
-func (d *Domain) runQueue(ev eventlog.Event, rs *repoState, base string) {
-	g, layers := d.git(rs), d.layers(rs, base)
-	rule, err := QueueOf(layers)
-	tip, ok := g.Tip(base)
-	if err != nil || !ok {
-		return // neither happens: a second queue is refused, and the base's deletion
-	}
-	var entries []QueueEntry
-	for _, pr := range rs.queue {
-		if pr.base == base {
-			e := pr.queued.QueueEntry
-			e.Merged = pr.state == Merged
-			entries = append(entries, e)
-		}
-	}
-	required := d.gateRequirements(layers)
-	plan, err := PlanQueue(rule, tip.SHA, entries, QueueWork{
-		At: ev.At,
-		Build: func(e QueueEntry, parent string) (string, error) {
-			commits, err := d.buildGroup(ev, rs, rs.prs[e.Number], rule.Method, parent)
-			if err != nil || len(commits) == 0 {
-				return "", err
-			}
-			for _, c := range commits {
-				g.Add(c)
-			}
-			return commits[len(commits)-1].SHA, nil
-		},
-		// No run is read stale: the queue's own timeout, 6 hours at most, comes
-		// long before (CheckRunStaleAfter).
-		Judge: func(commit string) (GateState, error) {
-			return QueueVerdict(Gate(required, rs.gateReports(commit, ev.At))), nil
-		},
-	})
-	if err != nil {
-		return // Check passed, so this does not happen
-	}
-	for _, e := range entries {
-		e.deleteBranch(g, base)
-	}
-	for _, e := range plan.Removed {
-		rs.leaveQueue(rs.prs[e.Number])
-	}
-	for _, e := range plan.Entries {
-		rs.prs[e.Number].queued.PlannedEntry = e
-		if e.Group != nil {
-			g.SetBranch(QueueBranch(base, e.Number, e.Group.Parent), e.Group.Commit)
-		}
-	}
-}
-
-// buildGroup is BuildGroup for a queued pull request, as whoever enqueued it.
-func (d *Domain) buildGroup(ev eventlog.Event, rs *repoState, pr *pull, method gitmodel.MergeMethod, parent string) ([]*gitmodel.Commit, error) {
-	head, _, ok := d.span(rs, pr)
-	if !ok {
-		return nil, fmt.Errorf("%w: head branch %q in %s", eventlog.ErrReference, pr.head, rs.fullName)
-	}
-	in, err := d.mergeInput(rs, pr, PRMerged{Method: method}, pr.queued.by, ev.At)
-	if err != nil {
-		return nil, err
-	}
-	in.Base, in.Head = parent, head
-	return BuildGroup(d.git(rs), in)
-}
-
-// deleteBranch deletes the branch of the entry's group, if it has one.
-func (e QueueEntry) deleteBranch(g *gitmodel.Store, base string) {
-	if e.Group != nil {
-		g.DeleteBranch(QueueBranch(base, e.Number, e.Group.Parent))
-	}
-}
-
-// leaveQueue takes a pull request out of the queue. Its group's branch is the
-// caller's to delete.
-func (rs *repoState) leaveQueue(pr *pull) {
-	pr.queued = nil
-	rs.queue = slices.DeleteFunc(rs.queue, func(other *pull) bool { return other == pr })
-}
-
-// QueuedInfo is an entry of a merge queue as the index has it, for tests and for
-// story: it is not served.
-type QueuedInfo struct {
-	PlannedEntry
-
-	// By is who enqueued it.
-	By string
-}
-
-// MergeQueue is the merge queue of a branch of a repository, in its order.
-func (d *Domain) MergeQueue(repo, branch string) []QueuedInfo {
-	rs := d.current(repo)
-	if rs == nil {
-		return nil
-	}
-	var out []QueuedInfo
-	for _, pr := range rs.queue {
-		if pr.base == branch {
-			out = append(out, QueuedInfo{pr.queued.PlannedEntry, pr.queued.by})
-		}
-	}
-	slices.SortFunc(out, func(a, b QueuedInfo) int { return cmp.Compare(a.Position, b.Position) })
-	return out
-}
-
-// headOwnerOf is who owns the branch a pull request's head is, as its label says.
-func headOwnerOf(rs *repoState, pr *pull) string {
-	if pr.cross() {
-		return pr.headOwner
-	}
-	owner, _, _ := orgdomain.SplitRepo(rs.fullName)
-	return owner
 }

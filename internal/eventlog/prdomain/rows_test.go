@@ -137,7 +137,9 @@ type checkRow struct {
 // CheckRun is a check run, and whether there is one.
 func (r rows) CheckRun(id int64) (is checkRow, ok bool) {
 	r.t.Helper()
-	all := allRows(r, func(row *sql.Rows) (x checkRow, err error) { return x, row.Scan(&x.Suite, &x.Name, &x.Status, &x.Conclusion) }, `SELECT suite_id, name, status, COALESCE(conclusion, '') FROM check_runs WHERE id = ?`, id)
+	all := allRows(r, func(row *sql.Rows) (x checkRow, err error) {
+		return x, row.Scan(&x.Suite, &x.Name, &x.Status, &x.Conclusion)
+	}, `SELECT suite_id, name, status, COALESCE(conclusion, '') FROM check_runs WHERE id = ?`, id)
 	if len(all) == 0 {
 		return is, false
 	}

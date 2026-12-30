@@ -3,8 +3,6 @@ package prdomain
 import (
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -160,40 +158,6 @@ func (DeploymentBranchPolicyDeleted) EventType() eventlog.Type {
 	return TypeDeploymentBranchPolicyDeleted
 }
 
-// environment is what the domain keeps of an environment.
-type environment struct {
-	name              string
-	waitTimer         int
-	preventSelfReview bool
-	reviewers         []EnvironmentReviewer
-	policy            BranchPolicy
-	patterns          []*namePattern
-}
-
-type namePattern struct {
-	id     int64
-	name   string
-	target PolicyTarget
-}
-
-func (rs *repoState) environment(name string) *environment {
-	i := slices.IndexFunc(rs.environments, func(e *environment) bool { return strings.EqualFold(e.name, name) })
-	if i < 0 {
-		return nil
-	}
-	return rs.environments[i]
-}
-
-// deployedTo makes the environment a deployment names, if there is none of
-// the name yet (believed: as a workflow's job does, documented: "Running a
-// workflow that references an environment that does not exist will create an
-// environment with the referenced name").
-func (rs *repoState) deployedTo(name string) {
-	if rs.environment(name) == nil {
-		rs.environments = append(rs.environments, &environment{name: name})
-	}
-}
-
 // Valid is what is wrong with the environment itself, but for its reviewers.
 func (p EnvironmentConfigured) Valid() error {
 	if p.Name == "" || utf8.RuneCountInString(p.Name) > MaxEnvironmentName {
@@ -238,51 +202,4 @@ func (p EnvironmentConfigured) PlanHas(info orgdomain.RepoInfo) error {
 		return fmt.Errorf("%w: %w: deployment branches, for %s on %q", eventlog.ErrNotAllowed, ErrEnvironmentPlan, info.FullName, info.Plan)
 	}
 	return nil
-}
-
-func (p EnvironmentConfigured) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	env := rs.environment(p.Name)
-	if env == nil {
-		env = &environment{name: p.Name}
-		rs.environments = append(rs.environments, env)
-	}
-	env.waitTimer, env.preventSelfReview, env.reviewers = p.WaitTimer, p.PreventSelfReview, slices.Clone(p.Reviewers)
-	if env.policy != p.BranchPolicy && env.policy == BranchPolicyCustom {
-		env.patterns = nil // with the policy that had them (twin, DP14)
-	}
-	env.policy = p.BranchPolicy
-}
-
-func (p EnvironmentDeleted) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	rs.environments = slices.DeleteFunc(rs.environments, func(e *environment) bool { return strings.EqualFold(e.name, p.Name) })
-}
-
-func (e *environment) pattern(id int64) *namePattern {
-	i := slices.IndexFunc(e.patterns, func(n *namePattern) bool { return n.id == id })
-	if i < 0 {
-		return nil
-	}
-	return e.patterns[i]
-}
-
-func (p DeploymentBranchPolicyCreated) apply(d *Domain, ev eventlog.Event) {
-	if env := d.state(p.Repo).environment(p.Environment); env != nil {
-		env.patterns = append(env.patterns, &namePattern{id: ev.Seq, name: p.Name, target: p.Target})
-	}
-}
-
-func (p DeploymentBranchPolicyUpdated) apply(d *Domain, _ eventlog.Event) {
-	if env := d.state(p.Repo).environment(p.Environment); env != nil {
-		if n := env.pattern(p.Policy); n != nil {
-			n.name = p.Name
-		}
-	}
-}
-
-func (p DeploymentBranchPolicyDeleted) apply(d *Domain, _ eventlog.Event) {
-	if env := d.state(p.Repo).environment(p.Environment); env != nil {
-		env.patterns = slices.DeleteFunc(env.patterns, func(n *namePattern) bool { return n.id == p.Policy })
-	}
 }

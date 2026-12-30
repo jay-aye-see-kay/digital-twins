@@ -43,7 +43,7 @@ func (WorkflowRunRerequested) EventType() eventlog.Type { return TypeWorkflowRun
 
 // Rerun are the places of the jobs that a request to run a run again runs, given its latest
 // attempt's jobs: the one at a place if that isn't 0, those that failed, or all, each with
-// what needs it (reruns). The domain and the projection both ask it.
+// what needs it (reruns).
 func (p Plan) Rerun(made RunJobs, failed bool, place int) []int {
 	switch {
 	case place != 0:

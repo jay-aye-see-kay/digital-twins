@@ -1,9 +1,6 @@
 package prdomain
 
 import (
-	"fmt"
-	"slices"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -51,89 +48,3 @@ func (RepositoryRulesetEdited) EventType() eventlog.Type { return TypeRepository
 
 // EventType implements eventlog.Payload.
 func (RepositoryRulesetDeleted) EventType() eventlog.Type { return TypeRepositoryRulesetDeleted }
-
-func (p RepositoryRulesetCreated) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	r := &ruleset{id: ev.Seq}
-	d.setRuleset(rs, r, p.Ruleset)
-	rs.rulesets = append(rs.rulesets, r)
-}
-
-func (p RepositoryRulesetEdited) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	if r, err := rs.rulesetByID(p.ID); err == nil {
-		d.setRuleset(rs, r, p.Ruleset)
-	}
-}
-
-func (p RepositoryRulesetDeleted) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	rs.rulesets = slices.DeleteFunc(rs.rulesets, func(r *ruleset) bool { return r.id == p.ID })
-}
-
-// ruleset is one of a repository's rulesets.
-type ruleset struct {
-	id int64 // its database ID: its created event's sequence
-	// set is what it says. Who it names is in dismissers and bypass, by ID, so
-	// one renamed stays and one deleted leaves.
-	set        Ruleset
-	dismissers actorIDs
-	bypass     []listedBypass
-}
-
-// listedBypass is a bypass actor as the index keeps them.
-type listedBypass struct {
-	key  bypassKey
-	mode BypassMode
-}
-
-func (d *Domain) setRuleset(rs *repoState, r *ruleset, set Ruleset) {
-	info, _ := d.org.Repo(rs.fullName)
-	r.set, r.dismissers, r.bypass = set.Kept().clone(), actorIDs{}, nil
-	if who := set.dismissers(); who != nil {
-		r.dismissers, _ = d.resolve(info, *who) // Check passed, so everyone is there
-	}
-	for _, b := range set.Bypass {
-		r.bypass = append(r.bypass, listedBypass{key: d.bypassKey(info, b), mode: b.Mode})
-	}
-}
-
-func (rs *repoState) rulesetByID(id int64) (*ruleset, error) {
-	for _, r := range rs.rulesets {
-		if r.id == id {
-			return r, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: ruleset %d in %s", eventlog.ErrReference, id, rs.fullName)
-}
-
-// RulesetInfo is a ruleset as the index has it, its actors as they are called
-// now.
-type RulesetInfo struct {
-	ID      int64
-	Ruleset Ruleset
-}
-
-func (d *Domain) rulesetInfo(r *ruleset) RulesetInfo {
-	out := RulesetInfo{ID: r.id, Ruleset: r.set.clone()}
-	if out.Ruleset.dismissers() != nil {
-		out.Ruleset.Rules.PullRequest.Reviews.Dismissers = d.named(r.dismissers)
-	}
-	out.Ruleset.Bypass = nil
-	for _, l := range r.bypass {
-		b := BypassActor{Role: l.key.role, OrgAdmins: l.key.orgAdmins, DeployKeys: l.key.deployKeys, Mode: l.mode}
-		there := true
-		switch {
-		case l.key.team != 0:
-			b.Team, there = d.org.TeamSlug(l.key.team)
-		case l.key.app != 0:
-			b.App, there = d.org.AppSlug(l.key.app)
-		case l.key.user != 0:
-			b.User, there = d.org.UserLogin(l.key.user)
-		}
-		if there {
-			out.Ruleset.Bypass = append(out.Ruleset.Bypass, b)
-		}
-	}
-	return out
-}

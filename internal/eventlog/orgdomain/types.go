@@ -67,13 +67,6 @@ func (p Permission) AtLeast(q Permission) bool { return p.Rank() >= q.Rank() && 
 // can't (charlie), in issues-rest 015, 171, 172 and 175.
 const AssignableAtLeast = Write
 
-// CanBeAssigned says whether a user who can read a repository can be
-// assigned to its issues, from their permission on it and whether they are
-// an active member of the organisation that owns it.
-func CanBeAssigned(p Permission, activeMember bool) bool {
-	return p.AtLeast(AssignableAtLeast) || activeMember
-}
-
 // ValidCollaborator refuses one that no collaborator has.
 func (p Permission) ValidCollaborator() error {
 	if p.Rank() < Read.Rank() {

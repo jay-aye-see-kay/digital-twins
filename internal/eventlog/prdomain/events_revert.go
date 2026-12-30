@@ -12,8 +12,7 @@ import (
 // what GitHub's "Revert" button on a merged pull request does before it
 // opens the revert's pull request (GraphQL's revertPullRequest, which
 // appends this and then pr_opened). The cause is the revert; the commit it
-// makes, git's revert of the commit on the tip of Onto, is derived the same
-// way in the domain and the projection (PlanRevert).
+// makes, git's revert of the commit on the tip of Onto, is PlanRevert's.
 
 // TypeCommitReverted is CommitReverted's type.
 const TypeCommitReverted eventlog.Type = "commit_reverted"
@@ -64,32 +63,10 @@ func (p CommitReverted) Fits(store *gitmodel.Store) error {
 	return nil
 }
 
-func (p CommitReverted) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	c, err := d.planRevert(rs, p, ev)
-	if err != nil {
-		return // Check passed, so this does not happen
-	}
-	g := d.git(rs)
-	g.Add(c)
-	g.SetBranch(p.Branch, c.SHA)
-	rs.movedBy(ev, p.Branch)
-}
-
-// planRevert is the commit a revert makes, for check and apply.
-func (d *Domain) planRevert(rs *repoState, p CommitReverted, ev eventlog.Event) (*gitmodel.Commit, error) {
-	reverter, ok := d.org.AccountID(ev.Actor)
-	if !ok {
-		return nil, fmt.Errorf("%w: %q has no account to revert as", eventlog.ErrNotAllowed, ev.Actor)
-	}
-	return PlanRevert(d.git(rs), p, ActorIdentity(ev.Actor, reverter), ev)
-}
-
 // PlanRevert is the commit reverting p.Commit onto p.Onto makes, or the
 // refusal: a branch or commit that isn't there (ErrReference), a root
 // commit or nothing to revert (ErrInvalid), or a conflict (ErrNotAllowed
-// with ErrRevertConflict). The domain and the projection both call it, so
-// the revert makes the same commit in each.
+// with ErrRevertConflict). The check and the change both call it.
 func PlanRevert(g *gitmodel.Store, p CommitReverted, reverter gitmodel.Identity, ev eventlog.Event) (*gitmodel.Commit, error) {
 	onto, ok := g.Tip(p.Onto)
 	if !ok {

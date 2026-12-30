@@ -121,22 +121,6 @@ func RetentionOf(own, held int, public bool) (days, most int) {
 	return min(days, most), most
 }
 
-// ForkApproval is whose pull requests from forks wait for approval in a repository: its
-// own choice ("Modifying this setting overrides the configuration set at the organization
-// or enterprise level", documented), else its organisation's, else first-time
-// contributors'.
-func (d *Domain) ForkApproval(fullName string) string {
-	r := d.repos[fold(fullName)]
-	if r == nil {
-		return ApproveFirstTime
-	}
-	held := ""
-	if r.ownerIsOrg {
-		held = d.orgs[fold(r.owner)].forkApproval
-	}
-	return ForkApprovalOf(r.forkApproval, held)
-}
-
 // ForkApprovalOf is the rule of ForkApproval.
 func ForkApprovalOf(own, held string) string {
 	switch {

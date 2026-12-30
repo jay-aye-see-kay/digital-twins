@@ -13,8 +13,7 @@ import (
 // The review decision (docs/domain-pull-requests.md "Review decision",
 // docs/domain-branch-protection.md#what-a-rule-does-to-a-merge): what a base
 // branch's rule asks of a pull request's reviews, and whether they meet it.
-// Decide is the one rule for the domain's merge gate and the projection's
-// reviews system.
+// Decide is the one rule for a merge's check and the reviews system.
 
 // The values of reviewDecision, GraphQL's PullRequestReviewDecision, with ""
 // for its null, and two that are never served: the decision turns on

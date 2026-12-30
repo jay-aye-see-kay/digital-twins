@@ -218,7 +218,7 @@ func (p RepoUnarchived) apply(d *Domain, _ eventlog.Event) { d.repos[fold(p.Repo
 // The fork starts with the source's branches and their history as they are
 // now, or only its default branch with DefaultBranchOnly (REST's
 // default_branch_only; captured 2026-12-02, forks: the fork's main was the
-// source's tip). The pull request domain copies them (OnForked).
+// source's tip).
 type RepoForked struct {
 	Source            string `json:"source"`
 	Owner             string `json:"owner"`
@@ -235,28 +235,7 @@ func (p RepoForked) apply(d *Domain, ev eventlog.Event) {
 	r.parent = src.fullName()
 	r.defaultBranch = src.defaultBranch
 	r.origin = src.origin // a fork has its source's initial commit
-	for _, f := range d.forked {
-		f(p)
-	}
 }
-
-// BranchRenamed tells the organisation domain that a branch of a repository
-// was renamed (the pull request domain's branch_renamed, card 135): its
-// default branch follows the rename, as GitHub's docs say ("Renaming a
-// branch"). It is a rule the cause applies, not a cause of its own, so a
-// seed never states it; it is for domains built on this one, which call it
-// from their apply.
-func (d *Domain) BranchRenamed(repo, from, to string) {
-	if r := d.repos[fold(repo)]; r != nil && r.defaultBranch == from {
-		r.defaultBranch = to
-	}
-}
-
-// OnForked registers f to run when a fork is applied, after the fork exists:
-// how the pull request domain copies the source's branches at that moment,
-// which its own events can't tell it later. It is for domains built on this
-// one (prdomain.New), not for observers of the log.
-func (d *Domain) OnForked(f func(RepoForked)) { d.forked = append(d.forked, f) }
 
 // RepoDeleted is a repository admin deleting a repository: it is gone, with
 // everything in it (its collaborators, pull requests, labels and commits),

@@ -72,19 +72,3 @@ func (p StatusPosted) Valid() error {
 	}
 	return nil
 }
-
-func (p StatusPosted) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	if rs.statuses == nil {
-		rs.statuses = map[string]int{}
-	}
-	rs.statuses[statusKey(p.SHA, p.Context)]++
-	app := ""
-	if d.org.IsBot(ev.Actor) {
-		app = appSlug(ev.Actor)
-	}
-	rs.noteStatus(p, app)
-}
-
-// statusKey is a commit's context, case-folded, as the limit counts it.
-func statusKey(sha, context string) string { return sha + "\x00" + fold(context) }
