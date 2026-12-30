@@ -17,8 +17,8 @@ func issueLifecycleFeature() feature {
 	return feature{
 		Name: "issue reason and type",
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeIssueReasonChanged: projection.Unchecked(applyIssueReasonChanged),
-			prdomain.TypeIssueTypeChanged:   projection.Unchecked(applyIssueTypeChanged),
+			prdomain.TypeIssueReasonChanged: projection.Checked(checkIssueReasonChanged, applyIssueReasonChanged),
+			prdomain.TypeIssueTypeChanged:   projection.Checked(checkIssueTypeChanged, applyIssueTypeChanged),
 		},
 		Bumps: issueLifecycleBumpRules(),
 	}

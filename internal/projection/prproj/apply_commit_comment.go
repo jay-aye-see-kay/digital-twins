@@ -149,7 +149,7 @@ func checkCommitCommentReaction(db projection.DB, ev eventlog.Event, repo string
 	case err != nil:
 		return err
 	case !content.Valid():
-		return fmt.Errorf("%w: reaction %q (want +1, -1, laugh, hooray, confused, heart, rocket or eyes)", eventlog.ErrInvalid, content)
+		return errReaction(content)
 	case !db.Has(`SELECT 1 FROM commit_comments WHERE repo_id = ? AND id = ?`, a.ID, id):
 		return fmt.Errorf("%w: commit comment %d in %s", eventlog.ErrReference, id, repo)
 	}

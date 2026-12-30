@@ -40,20 +40,13 @@ func (p IssueSubscriptionSet) Issue() (string, int) { return p.Repo, p.Number }
 // EventType implements eventlog.Payload.
 func (IssueSubscriptionSet) EventType() eventlog.Type { return TypeIssueSubscriptionSet }
 
-func (p IssueSubscriptionSet) check(d *Domain, ev eventlog.Event) error {
+// Valid refuses a state that no subscription is set to.
+func (p IssueSubscriptionSet) Valid() error {
 	switch p.State {
 	case orgdomain.Subscribed, orgdomain.Ignored, orgdomain.Unsubscribed:
-	default:
-		return fmt.Errorf("%w: subscription state %q (want subscribed, ignored or removed)", eventlog.ErrInvalid, p.State)
+		return nil
 	}
-	if !d.org.ActorExists(ev.Actor) || d.org.IsBot(ev.Actor) {
-		return fmt.Errorf("%w: user actor %q", eventlog.ErrReference, ev.Actor)
-	}
-	_, _, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Read)
-	return err
+	return fmt.Errorf("%w: subscription state %q (want subscribed, ignored or removed)", eventlog.ErrInvalid, p.State)
 }
-
-// apply changes nothing the domain keeps.
-func (IssueSubscriptionSet) apply(*Domain, eventlog.Event) {}
 
 var _ IssueEvent = IssueSubscriptionSet{}
