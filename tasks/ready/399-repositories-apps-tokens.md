@@ -10,7 +10,7 @@ Repositories, collaborators, stars, Apps, tokens, webhooks' configuration and Ac
 
 ## Context
 
-The pattern is [396](396-github-thin-path.md)'s, and 395's Outcome lists the area's red tests. `orgdomain`: `events_repo`, `_template`, `_topics`, `_star`, `_app…`, `_token`, `_repo_webhook`, `_org_webhook`, `_actions_…`, `_workflow_…`, `job_token`.
+The pattern is [396](396-github-thin-path.md)'s, and [395's list](../done/395-red-tests.md) has the area's red tests. `orgdomain`: `events_repo`, `_template`, `_topics`, `_star`, `_app…`, `_token`, `_repo_webhook`, `_org_webhook`, `_actions_…`, `_workflow_…`, `job_token`.
 
 ## In scope
 

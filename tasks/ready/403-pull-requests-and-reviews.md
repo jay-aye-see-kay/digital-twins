@@ -10,7 +10,7 @@ Pull requests, reviews, threads and review requests are checked on the one state
 
 ## Context
 
-The pattern is [396](396-github-thin-path.md)'s, and 395's Outcome lists the area's red tests. `prdomain`: `events_pr`, `_pending`, `_comment` (a review's), `_viewed`, `update`, `retarget`, `conversations`, `dismissers`, `standing`.
+The pattern is [396](396-github-thin-path.md)'s, and [395's list](../done/395-red-tests.md) has the area's red tests. `prdomain`: `events_pr`, review requests and drafts from `events_meta`, `_pending`, `_comment` (a review's), `_viewed`, `update`, `retarget`, `conversations`, `dismissers`, `standing`.
 
 ## In scope
 

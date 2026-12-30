@@ -10,7 +10,7 @@ Branch protection, rulesets, merges, auto-merge and the merge queue are decided 
 
 ## Context
 
-The pattern is [396](396-github-thin-path.md)'s, and 395's Outcome lists the area's red tests. `prdomain`: `protection`, `events_rule`, `ruleset…`, `events_ruleset`, `layers`, `bypass`, `pattern`, `pushers`, `signatures`, `codeowners`, `gate`, `decide`, `merge…`, `auto_merge`, `queue…`, `events_queue`. Largest and most tightly bound of the areas: `prproj` already derives a gate and the rules in force, so ask those rows before writing a query.
+The pattern is [396](396-github-thin-path.md)'s, and [395's list](../done/395-red-tests.md) has the area's red tests. `prdomain`: `protection`, `events_rule`, `ruleset…`, `events_ruleset`, `layers`, `bypass`, `pattern`, `pushers`, `signatures`, `codeowners`, `gate`, `decide`, `merge…`, `auto_merge`, `queue…`, `events_queue`. Largest and most tightly bound of the areas: `prproj` already derives a gate and the rules in force, so ask those rows before writing a query.
 
 ## In scope
 

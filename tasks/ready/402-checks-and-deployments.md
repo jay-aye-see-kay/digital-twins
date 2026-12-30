@@ -10,7 +10,7 @@ Commit statuses, check runs and suites, deployments and environments are checked
 
 ## Context
 
-The pattern is [396](396-github-thin-path.md)'s, and 395's Outcome lists the area's red tests. `prdomain`: `events_status`, `_check`, `_check_suite`, `_deployment`, `_environment`.
+The pattern is [396](396-github-thin-path.md)'s, and [395's list](../done/395-red-tests.md) has the area's red tests. `prdomain`: `events_status`, `_check`, `_check_suite`, `_deployment`, `_environment`.
 
 ## In scope
 

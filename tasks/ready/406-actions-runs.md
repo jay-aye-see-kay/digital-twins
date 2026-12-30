@@ -10,7 +10,7 @@ Workflow runs, jobs, schedules, runner rules, artifacts and job tokens go by the
 
 ## Context
 
-The pattern is [396](396-github-thin-path.md)'s, and 395's Outcome lists the area's red tests. `prdomain`: `actions_…`, `events_actions…`, `events_job_token`. Nearly all of it is follow-ups and deadlines. What a workflow file says is parsed once and may be cached, as text fixes it.
+The pattern is [396](396-github-thin-path.md)'s, and [395's list](../done/395-red-tests.md) has the area's red tests. `prdomain`: `actions_…`, `events_actions…`, `events_job_token`. Nearly all of it is follow-ups and deadlines. What a workflow file says is parsed once and may be cached, as text fixes it.
 
 ## In scope
 

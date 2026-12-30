@@ -10,7 +10,7 @@ Refs, objects, contents, branches, commit comments and releases are checked on t
 
 ## Context
 
-The pattern is [396](396-github-thin-path.md)'s, and 395's Outcome lists the area's red tests. `prdomain`: `events_ref`, `_gitobject`, `_contents`, `_branch`, `_sync`, `_revert`, `_repo`, `_commit_comment`, `_release…`, `heads`, `tag`, `writing`; pushes over git (`gitserve`).
+The pattern is [396](396-github-thin-path.md)'s, and [395's list](../done/395-red-tests.md) has the area's red tests. `prdomain`: `events_ref`, `_gitobject`, `_contents`, `_branch`, `_sync`, `_revert`, `_repo` (but labels and milestones, which are 400's), `_commit_comment`, `_release…`, `heads`, `tag`, `writing`; pushes over git (`gitserve`).
 
 ## In scope
 
