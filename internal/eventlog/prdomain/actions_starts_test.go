@@ -264,8 +264,7 @@ func TestQueueStartsRuns(t *testing.T) {
 	s.Check(t)
 }
 
-// TestStartsRunsBySwitch: the harness turns it off for the twin, a repository, or from the
-// start.
+// TestStartsRunsBySwitch: the harness turns it off for the twin or a repository.
 func TestStartsRunsBySwitch(t *testing.T) {
 	t.Parallel()
 	s := startWorld(t, workflowText("push"))
@@ -288,10 +287,6 @@ func TestStartsRunsBySwitch(t *testing.T) {
 	set("acme/api", false)
 	push("acme/api")
 	s.want("either way")
-	s.Do("alice", orgdomain.RepoCreated{Owner: "alice", Name: "old", Visibility: orgdomain.Public, NoWorkflowRuns: true})
-	s.Wait(orgdomain.SetupTime)
-	s.Repo("alice/old").By("alice").Branch("main").Push(story.Commit("First").File(".github/workflows/a.yml", workflowText("push")))
-	s.want("a repository made without")
 	s.Check(t)
 	if err := refusedIn(t, s.World, "alice", orgdomain.WorkflowRunsSet{}); !errors.Is(err, eventlog.ErrNotAllowed) {
 		t.Errorf("by a user: %v", err)

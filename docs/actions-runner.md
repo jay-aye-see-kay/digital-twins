@@ -83,7 +83,7 @@ A small program that takes queued jobs, runs their steps on the machine it is on
 
 **(b), as a command of its own, [`github-runner`](#the-runner).** It meets the sentence: with the twin and it running, a tag pushed with git becomes a release, with no step by hand and nothing canned. And it keeps the principle: the twin's binary still plays GitHub alone, and the runner is "a separate program", as decision 5 foresaw.
 
-- **Why not in the twin's binary**: running arbitrary programs can't be deterministic or replayed, which is why decision 1 rejected it. A run that a runner of ours executed is in the log as any reported run is, so a saved log replays without the runner.
+- **Why not in the twin's binary**: running arbitrary programs can't be deterministic or replayed, which is why decision 1 rejected it. A run that a runner of ours executed is told as any reported run is.
 - **Why a command, and not an example**: an example [uses a service's public surface alone](../.golangci.yml), to be copied out. A runner has to work out a step's expressions as GitHub does, and the twin has that already: a copy of it in an example would be a second set of GitHub's rules. So it is `cmd/github-runner`, on [`internal/jobrunner`](../internal/jobrunner/runner.go), which imports the expressions and nothing else of the twin's, and speaks to it over HTTP alone.
 - **Whether it ships** beside `github-twin` in a release is [the owner's](#for-the-owner). It is honest about a short list, and a consumer that needs GitHub's runner exactly needs (a).
 - **Starting it is not a manual step** of the flow: it is started once, as a self-hosted runner is registered once.
@@ -128,7 +128,7 @@ github-runner --twin http://127.0.0.1:8080 --labels ubuntu-latest
 | `--https-proxy` | Where a step's HTTPS goes: by default a port that nothing listens on, so that no step reaches GitHub itself by accident. Empty leaves it |
 | `--once` | Run what waits, and what comes of it, and end: for a twin whose clock a harness moves |
 
-Everything it does is as [a harness that plays a runner](actions.md#where-other-things-meet-it) would: it is in the log as reports of `github-actions[bot]`, so a saved log replays without it. A [rule](runners.md) that matches a job takes it first, and [the clock](actions.md#what-the-clock-does) ends a job that takes too long, here too.
+Everything it does is as [a harness that plays a runner](actions.md#where-other-things-meet-it) would: reports by `github-actions[bot]`. A [rule](runners.md) that matches a job takes it first, and [the clock](actions.md#what-the-clock-does) ends a job that takes too long, here too.
 
 ### A worked example
 
@@ -146,10 +146,10 @@ sequenceDiagram
     R->>T: GET /__control/status: whether anything was written
     R->>T: GET /__control/runners: the jobs that wait
     R->>T: GET /__control/actions/job: the file and the contexts
-    R->>T: POST /__control/events: the job starts, on this runner
+    R->>T: POST /__control/actions/job: the job starts, on this runner
     R->>T: POST /__control/actions/token
     R->>T: git and GitHub's API, as the steps say, with the token
-    R->>T: POST /__control/events: the steps, their logs, the outputs, the conclusion
+    R->>T: POST /__control/actions/job: the steps, their logs, the outputs, the conclusion
 ```
 
 All of it is the twin's own (twin), in place of GitHub's protocol for its runners, and each piece is [described with Actions](actions.md#where-other-things-meet-it). It looks for work five times a second. One job runs at a time.

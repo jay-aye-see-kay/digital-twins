@@ -58,7 +58,7 @@ func (t twin) must(ctx context.Context, method, path string, body []byte, out an
 	return err
 }
 
-// seq is the sequence number of the log's last event.
+// seq is the number of the twin's last write.
 func (t twin) seq(ctx context.Context) (int64, error) {
 	var status struct {
 		Seq int64 `json:"seq"`
@@ -161,11 +161,11 @@ type report struct {
 // tell reports on a job, as GitHub Actions' bot; ok is false if the twin refuses it, with
 // its words.
 func (t twin) tell(ctx context.Context, r report) (ok bool, said string, err error) {
-	line, err := json.Marshal(map[string]any{"actor": "github-actions[bot]", "type": "check_run_updated", "payload": r})
+	body, err := json.Marshal(r)
 	if err != nil {
 		return false, "", fmt.Errorf("%w: a report: %w", ErrTwin, err)
 	}
-	status, said, err := t.ask(ctx, http.MethodPost, "/__control/events", line, nil)
+	status, said, err := t.ask(ctx, http.MethodPost, "/__control/actions/job", body, nil)
 	return status/100 == 2, said, err
 }
 

@@ -43,7 +43,7 @@ flowchart LR
 - **A deadline** is a question to the state: what does time alone bring on next, and when? Moving the clock makes each at its own second.
 - **A refused follow-up or deadline** is a bug of ours. In a test it fails loudly; in a command it is logged, counted in the status, and left out.
 
-**In the code** (since [394](../tasks/done/394-engine-and-npm.md)): a domain is a `projection.Module`, a struct with its payloads, tables, `Check`, `Apply`, systems, follow-ups and deadlines; `engine.Held.Do` is the way in for a handler, and `engine.Shell.Do` for who doesn't hold the twin; `engine.Config.Around` sees each write before and after. The toy twin in `internal/engine/control` has one of everything, and npm's twin (`internal/npm`) is the pattern for a domain.
+**In the code** (since [394](../tasks/done/394-engine-and-npm.md)): a domain is a `projection.Module`, a struct with its payloads, tables, `Check`, `Apply`, systems, follow-ups and deadlines; `engine.Held.Do` is the way in for a handler, and `engine.Shell.Do` for who doesn't hold the twin; `engine.Config.Around` sees each write before and after. `command.Worlds` makes all of it anew for a snapshot. The toy twin in `internal/engine/control` has one of everything, and npm's twin (`internal/npm`) is the pattern for a domain.
 
 ## Time
 
@@ -66,11 +66,12 @@ flowchart LR
 | `GET`, `PUT rate-limits` | `{"enabled": false}`; on again starts full, so off and on is the reset. On by default | all |
 | `faults`, `consistency`, `runners`, `webhooks`, `webhooks/deliver`, `webhooks/wait` | As `/_twin` had them, but that a wait is for deliveries to settle, never for a type of event | as now |
 | `PUT users/{login}` | Create or change: profile, emails, two-factor, spam flag, tokens with scopes | all, in each service's words |
-| `PUT orgs/{login}` | Create or change: owner, plan | all |
-| `PUT apps/{slug}`, `PUT apps/{slug}/installations/{account}` | Register, with a private key in the answer; install | GitHub |
+| `PUT orgs/{login}` | Create or change: owner, plan, and the settings that have no API | all |
+| `PUT apps/{slug}`, `PUT` and `DELETE apps/{slug}/installations/{account}` | Register, with a private key in the answer; install, with tokens | GitHub |
 | `POST repos/{owner}/{repo}/push` | [A push](#a-push-without-git) | GitHub |
 | `actions…`, `limits` | As `/_twin` had them | GitHub |
-| Settings with no API: package access and links, download counts, what an agent reports of a job | One endpoint each | as needed |
+| `PUT packages/{package_type}/{owner}/{package_name}` | Visibility, access, link and download counts | GitHub |
+| Anything else with no API, such as a check run's button and what an agent reports of a job | One endpoint each | as needed |
 
 A `PUT` changes the members it is given and leaves the rest. Two underscores, as WireMock's `/__admin`; no name of ours in it, so that a rename of the project doesn't move it.
 

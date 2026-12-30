@@ -142,8 +142,7 @@ func applyAppInstalled(ctx context.Context, tx projection.Tx, ev eventlog.Event,
 	return setInstallationDetails(ctx, tx, ev.Seq, p.Org, p.Repos, p.Permissions)
 }
 
-// findInstallation returns the installation's ID, which the log's validation
-// guarantees exists.
+// findInstallation returns the installation's ID, which the check found.
 func findInstallation(ctx context.Context, tx projection.Tx, app, org string) (int64, error) {
 	var id sql.NullInt64
 	if err := tx.QueryRowContext(ctx, `SELECT `+installationID, key(app), key(org)).Scan(&id); err != nil {

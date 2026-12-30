@@ -121,8 +121,8 @@ func TestConsumerRetriesFlakyJobs(t *testing.T) { //nolint:funlen // one story, 
 // TestRerunGatesAutoMerge: main requires a deploy that needs a build. The build fails and
 // the deploy fails after it, so auto-merge waits; the failed jobs run again, the required
 // check is expected again and then in progress, and the pull request merges as it passes.
-// The first attempt still reads as it was, by REST, and GraphQL has the latest. The saved
-// log loads as the same world. Offline and believed, not a recording:
+// The first attempt still reads as it was, by REST, and GraphQL has the latest. Offline and
+// believed, not a recording:
 // https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
 func TestRerunGatesAutoMerge(t *testing.T) { //nolint:funlen // one pull request, step by step
 	t.Parallel()

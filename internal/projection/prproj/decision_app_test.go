@@ -44,11 +44,9 @@ func robotWorld() (*story.World, *story.RepoRef, *story.PR) {
 	return w, api, pr
 }
 
-// TestBotVerdictsAgreeWithProjection runs the oracle over bots' verdicts: the
-// merge gate and the projection read a bot's standing from different tables,
-// and must judge it alike after every event that changes its installation, the
-// rule or its reviews (card 156).
-func TestBotVerdictsAgreeWithProjection(t *testing.T) {
+// TestBotVerdicts follows the decision that robo's verdicts come to as its installation and the rule
+// change (card 156), with GitHub Actions' bot, whose verdicts are never known, beside it.
+func TestBotVerdicts(t *testing.T) {
 	t.Parallel()
 	w, api, pr := robotWorld()
 	install := orgdomain.AppInstalled{App: "robo", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: robotGrant("write", "")}
@@ -61,33 +59,7 @@ func TestBotVerdictsAgreeWithProjection(t *testing.T) {
 		w.Do("alice", p)
 	}
 	s := newStepper(t, w)
-	// Every state of the installation, under each rule, after each verdict.
-	for _, give := range []func(){
-		func() { pr.By(robot).Approve("") },
-		func() { pr.By(robot).RequestChanges("No.") },
-	} {
-		give()
-		for _, required := range []int{0, 1, 2} {
-			api.Protect("main", prtest.Reviewing(required))
-			change(robotGrant("read", ""))
-			change(robotGrant("", ""))
-			change(robotGrant("read", "write"))
-			change(robotGrant("write", "write"))
-			change(robotGrant("write", ""), "other")
-			change(robotGrant("write", ""), "api")
-			w.Do("alice", orgdomain.AppUninstalled{App: "robo", Org: "acme"})
-			w.Do("zed", orgdomain.AppInstalled{App: "robo", Org: "zeta", Selection: orgdomain.SelectionAll, Permissions: robotGrant("write", "")})
-			w.Do("zed", orgdomain.AppUninstalled{App: "robo", Org: "zeta"})
-			w.Do("alice", install)
-		}
-	}
-	checkRobotDecisions(s, api, pr, change)
-}
-
-// checkRobotDecisions follows a few of those decisions by name, with GitHub
-// Actions' bot, whose verdicts are never known, beside robo.
-func checkRobotDecisions(s *stepper, api *story.RepoRef, pr *story.PR, change func(map[string]string, ...string)) {
-	s.t.Helper()
+	pr.By(robot).RequestChanges("No.")
 	api.RequireReviews("main", 1, false)
 	s.want("the bot can push again", "CHANGES_REQUESTED")
 	pr.By(orgdomain.ActionsBot).Approve("")

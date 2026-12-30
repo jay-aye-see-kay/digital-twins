@@ -1,6 +1,6 @@
 # 414: One state, checked
 
-Depends on: 413
+Depends on: 413, 417
 
 Branch: `one-state`. [How to work on it](../../docs/one-state.md#working-on-a-card).
 
@@ -18,6 +18,8 @@ The suites are the proof; this is the random look at what they miss.
 - An adversarial read, as the reviews in `tasks/ideas/` were: refused writes that leave a trace, snapshots that miss something, two writers, slow queries.
 - Sizes and times against main: lines by package, `check`, starting on the example world, a write.
 - The release note, and the cards in `ready/` and `backlog/` that are no longer true.
+
+- In the release note: every twin now needs a temporary directory that it can write to, or `--db-dir`; what 409 did to flags and paths.
 
 ## Out of scope
 

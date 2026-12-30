@@ -50,7 +50,7 @@ func (t *Team) NotificationsOff() *Team {
 }
 
 // Parent creates the team as a child of another (closed, unless Closed's
-// opposite is asked for, which the log refuses).
+// opposite is asked for, which is refused).
 func (t *Team) Parent(parent *Team) *Team {
 	if t.org.w.staged(t, "Team.Parent") {
 		t.created.Parent = parent.Slug()

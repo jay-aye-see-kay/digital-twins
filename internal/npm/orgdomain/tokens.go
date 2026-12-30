@@ -132,7 +132,7 @@ func (p TokenIssued) check(db projection.DB, ev eventlog.Event) error {
 			return err
 		}
 	case Session:
-		if p.granular() {
+		if p.Limited() {
 			return fmt.Errorf("%w: a session has a token, a user and perhaps an expires_at: it may do what its user may", eventlog.ErrInvalid)
 		}
 	default:
@@ -157,6 +157,22 @@ func (p TokenIssued) check(db projection.DB, ev eventlog.Event) error {
 }
 
 func (p TokenIssued) apply(tx projection.Tx, ev eventlog.Event) {
+	tx.Exec(`INSERT INTO tokens (id, user_id, `+tokenColumns+`) SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM users WHERE name = ?`,
+		slices.Concat([]any{ev.Seq}, p.columns(ev.At), []any{p.User})...)
+}
+
+// There is whether somebody made just this token, and it isn't revoked.
+func (p TokenIssued) There(db projection.DB) bool {
+	var at time.Time
+	return db.Get(`SELECT created_at FROM tokens WHERE token = ?`, []any{p.Token}, projection.ScanTime(&at)) &&
+		db.Has(`SELECT 1 FROM tokens WHERE revoked_at IS NULL AND (`+tokenColumns+`) IS (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AND user_id = (SELECT id FROM users WHERE name = ?)`,
+			append(p.columns(at), p.User)...)
+}
+
+const tokenColumns = `token, kind, name, description, packages, scopes, orgs, packages_permission, orgs_permission, bypass_2fa, cidr, created_at, expires_at` //nolint:gosec // G101: columns, and no credential
+
+// columns are the tokenColumns of one that is issued at a time.
+func (p TokenIssued) columns(issued time.Time) []any {
 	scopes := make([]string, len(p.Scopes))
 	for i, s := range p.Scopes {
 		scopes[i] = ScopeName(s)
@@ -166,18 +182,17 @@ func (p TokenIssued) apply(tx projection.Tx, ev eventlog.Event) {
 		return string(raw)
 	}
 	var expires any
-	if ends := p.Ends(ev.At); ends != nil {
+	if ends := p.Ends(issued); ends != nil {
 		expires = projection.FormatTime(*ends)
 	}
-	tx.Exec(`INSERT INTO tokens (id, token, user_id, kind, name, description, packages, scopes, orgs, packages_permission, orgs_permission,
-			bypass_2fa, cidr, created_at, expires_at)
-		SELECT ?, ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM users WHERE name = ?`,
-		ev.Seq, p.Token, string(p.Kind), p.Name, p.Description, list(p.Packages), list(scopes), list(p.Orgs), string(p.PackagesPermission()), string(p.OrgsPermission()),
-		p.Bypass2FA, list(p.CIDR), projection.FormatTime(ev.At), expires, p.User)
+	return []any{
+		p.Token, string(p.Kind), p.Name, p.Description, list(p.Packages), list(scopes), list(p.Orgs), string(p.PackagesPermission()), string(p.OrgsPermission()),
+		p.Bypass2FA, list(p.CIDR), projection.FormatTime(issued), expires,
+	}
 }
 
-// granular is whether it says anything that only a granular token has.
-func (p TokenIssued) granular() bool {
+// Limited is whether it says anything that only a granular token has.
+func (p TokenIssued) Limited() bool {
 	return p.Name != "" || p.Description != "" || p.Access != "" || p.OrgAccess != "" || p.Bypass2FA ||
 		len(p.Packages)+len(p.Scopes)+len(p.Orgs)+len(p.CIDR) > 0
 }

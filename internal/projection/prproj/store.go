@@ -16,10 +16,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// A repository's git store, the type the domain's index uses too, so that a push or a merge
-// is planned by one implementation. The rows are the truth. What is kept of them from one
-// load to the next (projection.KeptBy) is what is never changed: the commits and the
-// objects, which only go with their repository. Each load reads those that came since the
+// A repository's git store, for a check, a change and a read alike. The rows are the truth. What is
+// kept of them from one load to the next (projection.KeptBy) is what is never changed: the commits
+// and the objects, which only go with their repository. Each load reads those that came since the
 // last, and every branch and ref.
 
 // loadStore is a repository's commits, objects, branches and other refs as they are now, for

@@ -1,6 +1,6 @@
 # Faults
 
-> How a harness scripts GitHub's failures through `/__control/faults`: rules that are events, how calls are matched and counted, each effect's shape and its evidence, and what replay means when firings depend on requests.
+> How a harness scripts GitHub's failures through `/__control/faults`: rules that are writes, how calls are matched and counted, and each effect's shape and its evidence.
 
 A consumer meets GitHub's failures (rate limits, gateway errors, timeouts) at exactly the points a test chooses, with no change to the consumer: no special headers, no randomness. The harness scripts a **rule**; the twin counts the calls that match it and answers the ones in its window with the fault instead of the real response.
 
@@ -191,18 +191,13 @@ The next clone of `acme/api` stops after 2,000 bytes of the answer that has its 
 
 ## Rules are events
 
-**Decision:** a rule is an event (`fault_scripted`, `faults_cleared`) in its own domain, `internal/eventlog/faultdomain`, through the one append function, and projected into a `fault_rules` table (`internal/projection/faultproj`).
+A rule is a write by the harness (`fault_scripted`, `faults_cleared`), whose content is in `internal/eventlog/faultdomain` and whose table in `internal/projection/faultproj`. So a seed can carry faults.
 
-- A seed can carry faults, and `GET /__control/events` saves them, so a run's fault script is part of its fixture rather than state beside it.
-- "From a point onward" in time comes free: a rule dated in the future is scheduled and comes into force when the clock reaches it. "From a point onward" in calls is `after`.
+- "From a point onward" is `after`, in calls. For a point in time, move the clock there and then script the rule.
 - Its ID is its sequence number, and a clear is ordered against rules by sequence, like every other cause.
-- A rule doesn't step the clock: `fault_scripted` and `faults_cleared` are `eventlog.Unstepped`, because they aren't GitHub writes, so the world's timestamps are the same with or without faults. They do take a sequence number, as every event in the one log does (`token_issued` too), so the IDs of everything created after a rule are one higher per rule than in a run without it. Script rules in the seed before the world, or compare runs by relation rather than by ID, where that matters.
+- A rule doesn't step the clock: `fault_scripted` and `faults_cleared` are `eventlog.Unstepped`, because they aren't GitHub writes, so the world's timestamps are the same with or without faults. They do take a sequence number, as every write does (`token_issued` too), so the IDs of everything created after a rule are one higher per rule than in a run without it. Script rules in the seed before the world, or compare runs by relation rather than by ID, where that matters.
 
-The alternative, rules as control-plane state outside the log, would make `GET /__control/events` an incomplete fixture and need a second save format. Rules are causes the harness makes, like `token_issued`, so they belong in the log; GitHub's own state never sees them.
-
-**What is not in the log:** firings, but for a [webhook rule's](webhooks.md#faults-and-disorder), which follow from it. How many calls a rule matched and faulted depends on the requests the twin receives, which aren't events (there is no request log yet). The twin counts them in the table `fault_hits`, which requests use up and no write reads (`internal/twin/faults.go`), so an image has them.
-
-**What replay means, then:** the same seed (rules included), the same clock moves and the same requests in the same order give the same answers, faults included, because calls are counted in the order the twin serialises them. A twin rebuilt from `GET /__control/events` starts every such rule's count at zero: it replays the run from its start, not from the middle. `TestSeedCarryingFaultsReplays` runs one request script against a twin scripted live and against twins built from its saved events, and gets the same answers in the same order.
+**How often a rule fired is no write**, but for a [webhook rule's](webhooks.md#faults-and-disorder), which follows from writes. It depends on the requests that the twin receives, which count in the table `fault_hits` (`internal/twin/faults.go`), so an image has it. The same seed, clock moves and requests in the same order give the same answers, faults included, because calls are counted in the order the twin serialises them.
 
 ## Fidelity
 

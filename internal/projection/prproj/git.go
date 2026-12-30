@@ -342,8 +342,7 @@ func insertPushed(ctx context.Context, tx projection.Tx, repoID int64, store *gi
 	return nil
 }
 
-// fileWrite is a contents write (card 111), which the domain says is the
-// push of its one commit.
+// fileWrite is a contents write (card 111), which is the push of its one commit.
 type fileWrite interface {
 	eventlog.Payload
 	prdomain.BranchMove

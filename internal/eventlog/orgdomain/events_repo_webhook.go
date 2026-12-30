@@ -123,10 +123,6 @@ func (RepoWebhookRedeliveryRequested) EventType() eventlog.Type {
 	return TypeRepoWebhookRedeliveryRequested
 }
 
-// Unscheduled implements eventlog.Unscheduled: whether a delivery can be sent
-// again depends on what has become of it by then, which the log can't say.
-func (RepoWebhookRedeliveryRequested) Unscheduled() {}
-
 // The webhooks are in the rows, and so is what a ping or a redelivery is of: none of these
 // tells the domain anything.
 

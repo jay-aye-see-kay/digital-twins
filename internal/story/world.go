@@ -9,9 +9,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// ErrStory means the story can't be told: a step was refused by the log's
-// validation (the error also wraps the log's own sentinel), or the builder
-// was used wrongly. The message names the step.
+// ErrStory means the story can't be told: a step was refused by its check (the error also wraps the
+// check's own sentinel), or the builder was used wrongly. The message names the step.
 var ErrStory = storyline.ErrStory
 
 // DefaultStep is how far the cursor moves after each event.
@@ -104,9 +103,8 @@ func (w *World) emit(actor string, p eventlog.Payload) {
 	w.emitEvent(actor, p)
 }
 
-// emitEvent is emit, and returns the event the log recorded (whose sequence
-// number is the database ID of what it created). It returns the zero event
-// once the story has failed.
+// emitEvent is emit, and returns the event as it was written (whose sequence number is the database
+// ID of what it created). It returns the zero event once the story has failed.
 func (w *World) emitEvent(actor string, p eventlog.Payload) eventlog.Event {
 	return w.line.Append(actor, p)
 }
@@ -119,8 +117,7 @@ func (w *World) Do(actor string, p eventlog.Payload) *World {
 	return w
 }
 
-// At sets the time of the next event. The log refuses it if that is before an
-// event already recorded.
+// At sets the time of the next event. It is refused if that is before an event already told.
 func (w *World) At(t time.Time) *World {
 	w.settle()
 	w.setCursor(t)

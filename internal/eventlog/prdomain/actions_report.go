@@ -14,7 +14,7 @@ import (
 )
 
 // What a report on a check run may say, given what was reported of it before
-// (docs/actions.md#what-a-runner-reports). A report on a GitHub Actions job is its runner's, or the
+// (docs/actions.md#causes). A report on a GitHub Actions job is its runner's, or the
 // twin's own, which ends a job that is to stop or is out of time.
 
 // ReportedRun is a check run as the reports on it left it.

@@ -9,8 +9,8 @@
 // call of a run shows used 1 and a reset an hour later, captures/).
 //
 // The budgets depend on requests, not on writes: they are rows that requests use up
-// (Module, engine.Held.UseUp), in the order the twin serialises them, which is what makes a
-// run replay exactly.
+// (Module, engine.Held.UseUp), in the order the twin serialises them, which is what makes the same
+// requests come to the same.
 package ratelimit
 
 import (

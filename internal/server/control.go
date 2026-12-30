@@ -14,6 +14,12 @@ import (
 // ownControl is GitHub's half of the /__control control plane, beside the one every
 // twin has (internal/engine/control):
 //
+//	PUT  /__control/users/{login}, /__control/orgs/{login}  an account: made, or changed
+//	PUT  /__control/apps/{slug}  an App, and its private key
+//	PUT, DELETE /__control/apps/{slug}/installations/{account}  where it is installed
+//	PUT  /__control/packages/{package_type}/{owner}/{package_name}  a package's settings
+//	POST /__control/repos/{owner}/{repo}/push  a push without git
+//	POST /__control/repos/{owner}/{repo}/check-runs/{check_run_id}/request-action  press a check run's button
 //	GET, POST, DELETE /__control/faults  the fault rules in force, and what each has done
 //	GET, PUT /__control/consistency  the consistency settings
 //	GET, PUT /__control/actions  whether the twin starts workflow runs, and those it couldn't
@@ -25,6 +31,7 @@ import (
 //	POST /__control/webhooks/wait  answer once all is settled
 //	POST /__control/actions/token  give a running job of a workflow run its token (a job_token_issued event)
 //	GET  /__control/actions/job  a job of a workflow run as a runner is handed it: its workflow file and its contexts
+//	POST /__control/actions/job  what its runner says of it (a check_run_updated event)
 //	GET  /__control/actions/artifacts  what the jobs of a job's run have left, each with a link to its archive
 //	POST /__control/actions/artifacts  have a running job leave an artifact, whose zip is the body (a check_run_updated event)
 //	GET, POST, DELETE /__control/runners  the rules that run workflows' jobs, what each has done, and
@@ -46,8 +53,17 @@ func (c *ownControl) routes() control.Routes {
 		control.RateLimitsPath:       control.RateLimits(s, c.twin, ratelimit.Table),
 		control.RunnersPath:          c.twin.RunnerRules(),
 	}
+	out["/__control/users/{login}"] = map[string]http.HandlerFunc{http.MethodPut: control.Arranges(s, wantUser, c.putUser)}
+	out["/__control/orgs/{login}"] = map[string]http.HandlerFunc{http.MethodPut: control.Arranges(s, wantOrg, c.putOrg)}
+	out["/__control/apps/{slug}"] = map[string]http.HandlerFunc{http.MethodPut: control.Arranges(s, wantApp, c.putApp)}
+	out["/__control/apps/{slug}/installations/{account}"] = map[string]http.HandlerFunc{
+		http.MethodPut: control.Arranges(s, wantInstallation, c.putInstallation), http.MethodDelete: control.Arranges(s, "no body", c.uninstall),
+	}
+	out["/__control/packages/{package_type}/{owner}/{package_name...}"] = map[string]http.HandlerFunc{http.MethodPut: control.Arranges(s, wantPackage, c.putPackage)}
+	out["/__control/repos/{owner}/{repo}/push"] = map[string]http.HandlerFunc{http.MethodPost: control.Arranges(s, wantPush, c.push)}
+	out["/__control/repos/{owner}/{repo}/check-runs/{check_run_id}/request-action"] = map[string]http.HandlerFunc{http.MethodPost: control.Arranges(s, wantButton, c.requestAction)}
 	out["/__control/actions/token"] = map[string]http.HandlerFunc{http.MethodPost: c.jobToken}
-	out["/__control/actions/job"] = map[string]http.HandlerFunc{http.MethodGet: c.jobHandOff}
+	out["/__control/actions/job"] = map[string]http.HandlerFunc{http.MethodGet: c.jobHandOff, http.MethodPost: control.Arranges(s, wantReport, c.jobReport)}
 	out[artifactsPath] = map[string]http.HandlerFunc{http.MethodPost: c.jobArtifact, http.MethodGet: c.runArtifacts}
 	maps.Copy(out, c.webhooks())
 	return out

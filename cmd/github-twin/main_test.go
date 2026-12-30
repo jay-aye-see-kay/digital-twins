@@ -30,7 +30,7 @@ func TestParseOptionsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := options{addr: "127.0.0.1:8080", ClockStep: time.Second, randomSeed: 1}
+	want := options{addr: "127.0.0.1:8080", ClockStep: time.Second, DBInMemory: true, randomSeed: 1}
 	if o != want {
 		t.Errorf("defaults = %+v, want %+v", o, want)
 	}
@@ -45,13 +45,14 @@ func TestFlagsBeatEnvironmentWhichBeatsDefaults(t *testing.T) {
 		"GITHUB_TWIN_WEBHOOK_ALLOW":  "app:3000",
 		"GITHUB_TWIN_CONTAINER_ADDR": ":82", "GITHUB_TWIN_CONTAINER_URL": "https://ghcr.io", "GITHUB_TWIN_NPM_ADDR": ":83", "GITHUB_TWIN_NPM_URL": "http://npm.test",
 		"GITHUB_TWIN_REGISTRY_TLS_CERT": "/env/cert.pem", "GITHUB_TWIN_REGISTRY_TLS_KEY": "/env/key.pem",
+		"GITHUB_TWIN_DB_IN_MEMORY": "false", "GITHUB_TWIN_DB_DIR": "/env/db",
 	})
 	o, err := parseOptions([]string{"--addr", ":1234", "--random-seed", "7"}, e, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := options{addr: ":1234", SeedFile: "/env/seed.jsonl", ClockStart: "2030-01-01T00:00:00Z", ClockStep: 0, randomSeed: 7, hookAllow: "app:3000",
-		containerAddr: ":82", containerURL: "https://ghcr.io", npmAddr: ":83", npmURL: "http://npm.test", registryCert: "/env/cert.pem", registryKey: "/env/key.pem"}
+		containerAddr: ":82", containerURL: "https://ghcr.io", npmAddr: ":83", npmURL: "http://npm.test", registryCert: "/env/cert.pem", registryKey: "/env/key.pem", DBDir: "/env/db"}
 	if o != want {
 		t.Errorf("options = %+v, want %+v", o, want)
 	}
@@ -163,9 +164,8 @@ func TestVersionPrintsAndExits(t *testing.T) {
 }
 
 // A story's seed file holds the story's own events and names the base world's
-// file, which the binary reads with it: the log is the one the story tells,
-// every event of the base world and then the story's, and the clock starts at
-// the story's last event.
+// file, which the binary reads with it: the world is the one the story tells, every event of the
+// base world and then the story's, and the clock starts at the story's last event.
 func TestRunServesAStoryFromItsFile(t *testing.T) {
 	t.Parallel()
 

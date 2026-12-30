@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -39,7 +40,7 @@ func (e Env) Or(name, otherwise string) string {
 	return otherwise
 }
 
-// startWithNoSeed is a fixed time, never the machine's, so that a run replays.
+// startWithNoSeed is a fixed time, never the machine's, so that a run can be had again.
 const startWithNoSeed = "2026-01-01T00:00:00Z"
 
 // StartWithNoSeed is when a clock starts that has no seed to start from.
@@ -57,26 +58,53 @@ type Seeded struct {
 	ClockStart string        // --clock-start
 	ClockStep  time.Duration // --clock-step
 	ClockRun   bool          // --clock-run, and before Parse the twin's own default
+
+	FromSnapshot string // --from-snapshot
+	DBInMemory   bool   // --db-in-memory
+	DBDir        string // --db-dir
 }
 
 // Parse adds these flags to the command's own, and reads all of them. An error is
 // ErrUsage, with flag.ErrHelp in it if help was asked for.
 func (s *Seeded) Parse(flags *flag.FlagSet, args []string, env Env) error {
 	named := func(name string) string { return " (env " + env.Prefix + name + ")" }
-	run, err := strconv.ParseBool(env.Or("CLOCK_RUN", strconv.FormatBool(s.ClockRun)))
+	is := func(name string, otherwise bool) (bool, error) {
+		set, err := strconv.ParseBool(env.Or(name, strconv.FormatBool(otherwise)))
+		if err != nil {
+			return false, fmt.Errorf("%w: %s%s: %w", ErrUsage, env.Prefix, name, err)
+		}
+		return set, nil
+	}
+	run, err := is("CLOCK_RUN", s.ClockRun)
 	if err != nil {
-		return fmt.Errorf("%w: %sCLOCK_RUN: %w", ErrUsage, env.Prefix, err)
+		return err
+	}
+	inMemory, err := is("DB_IN_MEMORY", true)
+	if err != nil {
+		return err
 	}
 	flags.StringVar(&s.SeedFile, "seed-file", env.Or("SEED_FILE", ""), "JSONL `file` of events to load at startup"+named("SEED_FILE"))
 	flags.StringVar(&s.ClockStart, "clock-start", env.Or("CLOCK_START", ""), "`time` that the clock starts at, RFC 3339, whole seconds; default the machine's time with --clock-run, else that of the seed's last event, or "+startWithNoSeed+" with no seed"+named("CLOCK_START"))
 	step := flags.String("clock-step", env.Or("CLOCK_STEP", ""), "how far a clock that doesn't run moves for each write, such as 1s, or 0 for writes in the same second; default 1s"+named("CLOCK_STEP"))
 	flags.BoolVar(&s.ClockRun, "clock-run", run, "have the clock run, as real time does, from where it starts; POST /__control/clock does so later"+named("CLOCK_RUN"))
+	flags.StringVar(&s.FromSnapshot, "from-snapshot", env.Or("FROM_SNAPSHOT", ""), "`file` to start from, a GET /__control/snapshot of this very build: its world, clock and random source, in place of a seed and the flags of those"+named("FROM_SNAPSHOT"))
+	flags.BoolVar(&s.DBInMemory, "db-in-memory", inMemory, "keep the world in memory; false is for one that may be larger, which is then in a scratch file, removed on exit"+named("DB_IN_MEMORY"))
+	flags.StringVar(&s.DBDir, "db-dir", env.Or("DB_DIR", ""), "`directory` for the twin's scratch files; default the system's temporary one"+named("DB_DIR"))
 	Usage(flags)
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", ErrUsage, err)
 	}
 	if flags.NArg() > 0 {
 		return fmt.Errorf("%w: unexpected argument %q", ErrUsage, flags.Arg(0))
+	}
+	if s.FromSnapshot != "" {
+		// The variables of these may be set for good, as in our container images, and are passed over.
+		flags.Visit(func(f *flag.Flag) {
+			if slices.Contains([]string{"seed-file", "clock-start", "clock-step", "clock-run", "random-seed"}, f.Name) {
+				err = fmt.Errorf("%w: a snapshot brings its own world, clock and random source, so --%s can't go with --from-snapshot", ErrUsage, f.Name)
+			}
+		})
+		return err
 	}
 	switch {
 	case *step == "":

@@ -95,6 +95,21 @@ func (p ClusterUpdated) apply(tx projection.Tx, _ eventlog.Event) {
 		p.DefaultQueue, p.Organization, p.Cluster)
 }
 
+// ClusterWith is what makes an organisation have a cluster whose default queue has a key: the
+// cluster, the queue and that it is the default one, but for what is so already.
+func ClusterWith(db projection.DB, organization, name, defaultQueue string) (all []eventlog.Payload) {
+	if _, err := Cluster(db, organization, name); err != nil {
+		all = append(all, ClusterCreated{Organization: organization, Name: name})
+	}
+	if _, _, err := queue(db, organization, name, defaultQueue); err != nil {
+		all = append(all, QueueCreated{Organization: organization, Cluster: name, Key: defaultQueue})
+	}
+	if !db.Has(`SELECT 1 FROM clusters c JOIN queues q ON q.id = c.default_queue_id WHERE c.id = `+clusterID+` AND q.key = ?`, organization, name, defaultQueue) {
+		all = append(all, ClusterUpdated{Organization: organization, Cluster: name, DefaultQueue: defaultQueue})
+	}
+	return all
+}
+
 // Affinity is which agent gets a job that is retried.
 type Affinity string
 

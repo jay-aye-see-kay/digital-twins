@@ -18,14 +18,11 @@ type RepoUserKind int
 // The kinds.
 const (
 	// Assignable are the users an issue or a pull request of the repository
-	// can be assigned to: orgdomain.CanBeAssigned, the one rule (card 096),
-	// that is everyone with write access or above, and the owning
-	// organisation's members who can read it (believed, from GitHub's docs
-	// on assigning: "anyone with write permissions to the repository, and
-	// organization members with read permissions to the repository"; an
-	// issue's own commenters, the rest of that rule, are the issue's, not
-	// the repository's). REST's assignees and the check of one user use it
-	// too.
+	// can be assigned to: everyone with write access or above, and the owning organisation's
+	// members who can read it (believed, from GitHub's docs on assigning: "anyone with write
+	// permissions to the repository, and organization members with read permissions to the
+	// repository"; an issue's own commenters, the rest of that rule, are the issue's, not the
+	// repository's). REST's assignees and the check of one user use it too.
 	Assignable RepoUserKind = iota + 1
 	// Mentionable are the users with access to the repository beyond
 	// reading it as the public may, and those who took part in it

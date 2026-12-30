@@ -48,7 +48,7 @@ func TestQueuesOwnEvents(t *testing.T) {
 	}
 	w := queuedOne()
 	group := queued(t, w)[0].Group
-	w.At(group.Built.Add(time.Hour)).Do(orgdomain.MergeQueueBot, out) // a saved log has it so
+	w.At(group.Built.Add(time.Hour)).Do(orgdomain.MergeQueueBot, out)
 	if err := refusedIn(t, w, orgdomain.MergeQueueBot, out); !errors.Is(err, eventlog.ErrInvalid) {
 		t.Errorf("a second timeout: %v", err)
 	}

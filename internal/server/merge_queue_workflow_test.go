@@ -16,8 +16,7 @@ import (
 // so nobody writes to main by hand. Two approved pull requests are queued; the CI finds
 // each group's branch and reports on its commit, the second's first; main then moves
 // once, to the second's group, and both are merged, by who queued them. A third's CI
-// never reports, so it is out of the queue once its hour is over, and not before. The
-// saved log loads as the same world.
+// never reports, so it is out of the queue once its hour is over, and not before.
 //
 // Source: "Managing a merge queue", docs/merge-queue.md. Nothing is captured. Pull
 // requests are queued through the control plane; TestConsumerQueuesOverGraphQL queues
@@ -164,8 +163,7 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 // lands two at once at most. The front one of two fails, and waits for the one behind. A
 // writer can't put a fix in front; the owner does, so every group is built again. The
 // fix fails too, and lands all the same with the one behind it, which passes. The last
-// had passed before that, and lands right after, on the commit that was tested. The
-// saved log loads as the same queue.
+// had passed before that, and lands right after, on the commit that was tested.
 //
 // Source: "Managing a merge queue", the merge_queue rule's grouping_strategy,
 // docs/merge-queue.md. Nothing is captured.
@@ -271,7 +269,7 @@ func TestConsumerJumpsAMergeQueue(t *testing.T) { //nolint:funlen // one workflo
 // (not a fidelity recording). A bot finds that main has a merge queue, enqueues two
 // pull requests at the heads it knows, and follows their entries; the front one's CI
 // fails, and the bot reads why on its timeline, while the other lands. It queues the
-// first again and takes it out. The saved log loads as the same queue.
+// first again and takes it out.
 //
 // Source: the GraphQL reference, docs/merge-queue.md. Nothing is captured.
 func TestConsumerQueuesOverGraphQL(t *testing.T) { //nolint:funlen // one workflow, step by step
@@ -402,7 +400,7 @@ func TestConsumerQueuesOverGraphQL(t *testing.T) { //nolint:funlen // one workfl
 // ready pull request to be merged asynchronously, as it does on any branch: with a merge
 // queue there, the request is done once the pull request is queued, and says nothing of
 // the merge, which the bot asks about apart. The owner asks for auto-merge on one that
-// waits for its check, which queues it. The saved log loads as the same world.
+// waits for its check, which queues it.
 //
 // Source: "Merge a pull request asynchronously",
 // https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously,

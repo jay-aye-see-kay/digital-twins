@@ -134,7 +134,7 @@ func (f *File) fetch(at int64) error {
 		return nil
 	})
 	if err == nil && (!there || at >= f.start+int64(len(f.data))) {
-		return fmt.Errorf("%w: %s", ErrMissing, f.digest) // another world was loaded meanwhile
+		return fmt.Errorf("%w: %s", ErrMissing, f.digest) // an upload that was cancelled meanwhile
 	}
 	return err
 }

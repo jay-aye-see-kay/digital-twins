@@ -102,8 +102,8 @@ func ExampleWorld_Do() {
 }
 
 // The builder has no rules of its own, so a story GitHub would refuse fails
-// with the log's own error: here bob has no account to invite. The first failure is kept and the story stops,
-// so the error isn't buried.
+// with the check's own error: here bob has no account to invite. The first failure is kept and the
+// story stops, so the error isn't buried.
 func ExampleWorld_Err() {
 	w := story.New(t0())
 	w.User("alice")

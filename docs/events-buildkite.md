@@ -372,7 +372,7 @@ Has `organization`, `service` (a number).
 
 The one attempt at sending a webhook, and what came of it. ([source](../internal/buildkite/hookdomain/attempt.go))
 
-**Only the twin records it**, as it does what it says. A saved log has it, and `/__control/events` refuses it.
+**Only the twin records it**, as it does what it says. `/__control/events` refuses it.
 
 Has `delivery` (a number), `ended` (`"answered"` or `"refused"` or `"unresolved"` or `"untrusted"` or `"timed_out"` or `"broken"`), `duration` (a number). May have `status` (a number), `headers` (a list of [Header](#header)), `body`, `body_base64` (bytes, in base64), `cut` (true or false).
 

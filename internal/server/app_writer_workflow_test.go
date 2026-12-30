@@ -56,8 +56,7 @@ func serveEvents(t *testing.T, events []byte, now time.Time, opts ...Option) *fi
 }
 
 // serveEventsAs is serveEvents with webhook payloads whose URLs have the
-// origin, "" for the server's own: a replay on another port renders the same
-// bytes only with the first one's.
+// origin, "" for the server's own.
 func serveEventsAs(t *testing.T, origin string, events []byte, now time.Time, opts ...Option) *fixture {
 	t.Helper()
 	clk, err := clock.NewStep(now, time.Second)
@@ -99,7 +98,7 @@ func serveTwin(t *testing.T, origin string, events []byte, cfg twin.Config, opts
 // TestAppWriterIdentities is the app-writers fixture over the public server:
 // a person's pull request read by an App, repositories out of its reach, a
 // check run it may already write, and the same identities after a second
-// token, a narrowed one and a replay. Offline and believed, not a recording:
+// token and a narrowed one. Offline and believed, not a recording:
 // https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app
 func TestAppWriterIdentities(t *testing.T) {
 	t.Parallel()
@@ -202,9 +201,8 @@ func shopCheck(f *fixture, token, sha, name string) workflowCheckRun {
 }
 
 // TestAppNarrowedToNothing: a token asked for with an empty list or map holds
-// nothing, unlike one that leaves it out, and still does once the log is saved
-// and loaded. So does an App registered as asking for no permissions. Whether
-// GitHub reads an empty one so isn't known (docs/server.md#apps).
+// nothing, unlike one that leaves it out. So does an App registered as asking for no permissions.
+// Whether GitHub reads an empty one so isn't known (docs/server.md#apps).
 func TestAppNarrowedToNothing(t *testing.T) {
 	t.Parallel()
 	f, apps := newMarkerWriters(t)
@@ -242,8 +240,7 @@ func TestAppNarrowedToNothing(t *testing.T) {
 
 // TestAppWriterAttribution: a seeded comment, review, thread and reply by two
 // Apps and a person, each the same resource by the same author over REST and
-// GraphQL, to a fresh token as to the first, and after a replay. Believed
-// (docs/app-writers.md#who-wrote-it).
+// GraphQL, to a fresh token as to the first. Believed (docs/app-writers.md#who-wrote-it).
 func TestAppWriterAttribution(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppWriters(t)

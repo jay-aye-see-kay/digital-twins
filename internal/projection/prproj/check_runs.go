@@ -14,7 +14,7 @@ import (
 )
 
 // What check runs are held to, an App's and the jobs of GitHub Actions' workflow runs, which
-// their runners report on (docs/domain-checks.md, docs/actions.md#what-a-runner-reports).
+// their runners report on (docs/domain-checks.md, docs/actions.md#causes).
 
 // checksAccess is who may write a check run (believed from the operations' descriptions): an
 // App's bot, through an installation that gives it checks at write on the repository. A person

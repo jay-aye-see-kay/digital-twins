@@ -35,7 +35,7 @@ const (
 )
 
 // BuildCreated is a build being asked for. Its steps are its pipeline's configuration
-// at that point of the log, and its number is one more than the pipeline's last.
+// as it is asked for, and its number is one more than the pipeline's last.
 type BuildCreated struct {
 	Organization string `json:"organization"`
 	Pipeline     string `json:"pipeline"` // its slug

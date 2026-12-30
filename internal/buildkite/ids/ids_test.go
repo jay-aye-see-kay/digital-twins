@@ -13,7 +13,7 @@ func TestUUID(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	got := ids.UUID(at, 7, 0)
 	// 019b76daa800 is 1767225600000, and the rest begins the SHA-256 of 7/0, but for
-	// the version and the variant. A change of it changes the IDs of every saved log.
+	// the version and the variant. A change of it changes every ID.
 	if want := "019b76da-a800-49b6-954d-aa8a89aac1ab"; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}

@@ -8,8 +8,8 @@ import (
 )
 
 // Plain issues (card 092): REST's issues/get (card 089) against GraphQL's
-// Repository.issue, for every plain issue the log has and a missing number,
-// and an issue's labels the same way.
+// Repository.issue, for every plain issue the world has and a missing number, and an issue's labels
+// the same way.
 
 // missingIssue is a plain issue that doesn't exist: a number past the last.
 const missingIssue = world.RepoAPI + "#999"

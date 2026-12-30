@@ -218,6 +218,17 @@ func (p AgentConnected) check(d state, ev eventlog.Event) error {
 	return nil
 }
 
+// There is the UUID of the agent that this has made, if it is connected and as this has it.
+func (p AgentConnected) There(db projection.DB) (uuid string, there bool) {
+	there = db.Get(`SELECT a.uuid FROM agents a JOIN organizations o ON o.id = a.organization_id JOIN clusters c ON c.id = a.cluster_id
+		WHERE o.slug = ? AND a.name = ? AND `+here+` AND c.name = ? AND a.tags = ? AND a.priority IS ?
+			AND (coalesce(a.hostname, ''), coalesce(a.ip_address, ''), coalesce(a.version, ''), coalesce(a.os, ''), coalesce(a.arch, '')) = (?, ?, ?, ?, ?)`,
+		[]any{p.Organization, p.Name, p.Cluster, p.encodedTags(), p.Priority, p.Hostname, p.IPAddress, p.Version, p.OS, p.Arch}, &uuid)
+	return uuid, there
+}
+
+func (p AgentConnected) encodedTags() string { return encoded(append([]string{}, p.Tags...)) }
+
 // queue is the ID of the one that the agent's tags say, or its cluster's default one.
 func (p AgentConnected) queue(db projection.DB) (id int64, err error) {
 	key, _ := tagged(p.Tags, tagQueue)
@@ -233,7 +244,7 @@ func (p AgentConnected) apply(tx projection.Tx, ev eventlog.Event) {
 	tx.Exec(`INSERT INTO agents (id, uuid, organization_id, cluster_id, queue_id, creator_id, name, tags, priority, hostname, ip_address, version, os, arch, connected_at, pause_timeout)
 		SELECT ?, ?, c.organization_id, c.id, q.id, (SELECT id FROM users WHERE email_key = ?), ?, ?, ?, nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), ?, ?
 		FROM queues q JOIN clusters c ON c.id = q.cluster_id WHERE q.id = ?`,
-		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), orgdomain.Fold(ev.Actor), p.Name, encoded(append([]string{}, p.Tags...)), p.Priority, p.Hostname, p.IPAddress, p.Version, p.OS, p.Arch,
+		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), orgdomain.Fold(ev.Actor), p.Name, p.encodedTags(), p.Priority, p.Hostname, p.IPAddress, p.Version, p.OS, p.Arch,
 		projection.FormatTime(ev.At), DefaultPause, queue)
 }
 

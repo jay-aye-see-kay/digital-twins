@@ -178,7 +178,7 @@ func merges() map[string]func(m merger) {
 
 // TestPushMerges (card 328): what git merges into an open pull request's head can be
 // pushed, and reads the same everywhere. The first is the tree of the pull request's
-// own test merge, which the repository on disk has and the log doesn't.
+// own test merge, which the repository on disk has and no write brought.
 func TestPushMerges(t *testing.T) {
 	t.Parallel()
 	for name, does := range merges() {

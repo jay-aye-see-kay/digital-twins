@@ -1,6 +1,6 @@
 // Package feed derives the events feed (GET /repos/{owner}/{repo}/events and its
-// siblings; docs/events-feed.md) from the event log: the same notices that
-// webhooks are made from (webhook.Stream), of the kinds in kinds.go.
+// siblings; docs/events-feed.md) from the writes: the same notices that webhooks are made from
+// (webhook.Stream), of the kinds in kinds.go.
 //
 // An item is an effect, so it isn't an event. The Feed works each one out with the
 // event that causes it, and has it as a row, frozen. Who sees which, and for how long, is decided as it is read

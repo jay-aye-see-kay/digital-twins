@@ -11,7 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// What the twin owes right after a write, that no other row says (docs/projection.md#follow-ups):
+// What the twin owes right after a write, that no other row says (docs/projection.md#what-a-write-brings-on):
 // the workflow runs that a push starts, and the deletion of a head branch that auto-merge or a
 // merge queue landed. Only who sees the write can tell that they are to come, so a system works
 // them out and owes them. Whatever the rows do say is asked of them instead, as the jobs of a run are.

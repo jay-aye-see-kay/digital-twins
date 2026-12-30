@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"slices"
@@ -35,45 +36,58 @@ import (
 )
 
 // Routes are endpoints of the control plane: a handler for each method of each
-// path, given whole ("/__control/faults").
+// path, given whole ("/__control/faults"), with a part of it in braces for any
+// ("/__control/users/{login}"), as http.ServeMux has its patterns.
 type Routes map[string]map[string]http.HandlerFunc
 
 type control struct {
 	twin    *engine.Shell
 	waiting func() (int, error)
-	routes  Routes
+	routes  *http.ServeMux
 }
 
 // New serves /__control/ for a twin on the engine, with the twin's own endpoints
 // beside the engine's, which they can't replace. waiting is how many webhooks aren't settled
 // (outbox.Outbox.Waiting), nil for a twin that has none.
 func New(s *engine.Shell, waiting func() (int, error), own Routes) http.Handler {
-	c := &control{twin: s, waiting: waiting, routes: maps.Clone(own)}
-	if c.routes == nil {
-		c.routes = Routes{}
-	}
-	maps.Copy(c.routes, Routes{
+	c := &control{twin: s, waiting: waiting, routes: http.NewServeMux()}
+	routes := Routes{}
+	maps.Copy(routes, own)
+	maps.Copy(routes, Routes{
 		"/__control/status": {http.MethodGet: c.status},
 		"/__control/events": {http.MethodPost: c.appendEvents},
 		"/__control/clock":  {http.MethodGet: c.getClock, http.MethodPost: c.moveClock},
 	})
+	for path, methods := range routes {
+		c.routes.Handle(path, byMethod(methods))
+	}
+	c.routes.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		WriteJSON(w, http.StatusNotFound, messageJSON{Message: "no such control endpoint: " + r.URL.Path})
+	})
 	return c
 }
 
+// ServeHTTP takes a path with a slash at its end as one without.
 func (c *control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	methods, ok := c.routes[strings.TrimSuffix(r.URL.Path, "/")]
-	if !ok {
-		WriteJSON(w, http.StatusNotFound, messageJSON{Message: "no such control endpoint: " + r.URL.Path})
-		return
+	if strings.HasSuffix(r.URL.Path, "/") {
+		r = r.Clone(r.Context())
+		r.URL.Path, r.URL.RawPath = strings.TrimSuffix(r.URL.Path, "/"), strings.TrimSuffix(r.URL.RawPath, "/")
 	}
-	h, ok := methods[r.Method]
-	if !ok {
+	c.routes.ServeHTTP(w, r)
+}
+
+// byMethod is a path's handler, which refuses a method that it hasn't in the control plane's
+// own shape.
+func byMethod(methods map[string]http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h, ok := methods[r.Method]; ok {
+			h(w, r)
+			return
+		}
 		allowed := slices.Sorted(maps.Keys(methods))
 		w.Header().Set("Allow", strings.Join(allowed, ", "))
 		WriteJSON(w, http.StatusMethodNotAllowed, messageJSON{Message: fmt.Sprintf("%s is not allowed here; use %s", r.Method, strings.Join(allowed, " or "))})
-		return
-	}
-	h(w, r)
+	})
 }
 
 // Read is what a GET answers, as JSON.
@@ -124,19 +138,54 @@ func Rules[T any](s *engine.Shell, read Read, want string, write func(body T) (e
 // and then answers what read gives. It refuses members that a T lacks. want is Settings's.
 func Causes[T any](s *engine.Shell, read Read, want string, write func(body T) (eventlog.Payload, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var body T
-		dec := json.NewDecoder(r.Body)
-		dec.DisallowUnknownFields()
+		body, err := decode[T](r)
 		var p eventlog.Payload
-		err := dec.Decode(&body)
 		if err == nil {
 			p, err = write(body)
 		}
 		if err != nil {
-			Fail(w, fmt.Errorf("%w: want %s: %w", ErrBadRequest, want, err))
+			Fail(w, badBody(want, err))
 			return
 		}
 		cause(w, r, s, read, p)
+	}
+}
+
+// decode is a request's body as a T. It refuses members that a T lacks.
+func decode[T any](r *http.Request) (body T, err error) {
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	return body, dec.Decode(&body) //nolint:wrapcheck // badBody says what it is
+}
+
+func badBody(want string, err error) error {
+	return fmt.Errorf("%w: want %s: %w", ErrBadRequest, want, err)
+}
+
+// Arranges is an endpoint that has a part of the twin's world be as the T in the body says, or
+// does what it says there: fn asks how things are, does the writes that it takes, all or none
+// (engine.Shell.Arrange), and gives the answer, nil for none. No body is an empty one. The
+// path's parts are r's (http.Request.PathValue), and want is Settings's.
+func Arranges[T any](s *engine.Shell, want string, fn func(r *http.Request, db projection.DB, do engine.Doer, body T) (answer any, err error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := decode[T](r)
+		if err != nil && !errors.Is(err, io.EOF) {
+			Fail(w, badBody(want, err))
+			return
+		}
+		var answer any
+		if err := s.Arrange(r.Context(), func(db projection.DB, do engine.Doer) (err error) {
+			answer, err = fn(r, db, do, body)
+			return err
+		}); err != nil {
+			Fail(w, err)
+			return
+		}
+		if answer == nil {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		WriteJSON(w, http.StatusOK, answer)
 	}
 }
 
@@ -189,7 +238,7 @@ func StatusFor(err error) int {
 		return http.StatusBadRequest
 	case errors.Is(err, clock.ErrBackwards):
 		return http.StatusConflict
-	case errors.Is(err, eventlog.ErrInvalid), errors.Is(err, eventlog.ErrReference), errors.Is(err, eventlog.ErrExists),
+	case errors.Is(err, projection.ErrImage), errors.Is(err, eventlog.ErrInvalid), errors.Is(err, eventlog.ErrReference), errors.Is(err, eventlog.ErrExists),
 		errors.Is(err, eventlog.ErrNotAllowed), errors.Is(err, eventlog.ErrUnknownType), errors.Is(err, eventlog.ErrTimestamp):
 		return http.StatusUnprocessableEntity
 	}
@@ -283,11 +332,9 @@ func (c *control) moveClock(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *control) move(r *http.Request) (state engine.ClockState, err error) {
-	var req moveClockRequest
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		return state, fmt.Errorf("%w: want %s: %w", ErrBadRequest, wantMove, err)
+	req, err := decode[moveClockRequest](r)
+	if err != nil {
+		return state, badBody(wantMove, err)
 	}
 	switch req {
 	case moveClockRequest{Advance: req.Advance}, moveClockRequest{Set: req.Set}, moveClockRequest{Run: req.Run}: // and no other

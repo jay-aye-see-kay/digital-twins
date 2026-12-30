@@ -11,8 +11,8 @@ import (
 // organisation's own webhook as its GET has it. An App's was made with the App and hasn't changed, so
 // its times are the App's.
 //
-// zen is GitHub's random choice. A payload is a function of the log, so it is
-// picked by the event's sequence and draws nothing.
+// zen is GitHub's random choice. A payload is a function of the write, so it is picked by the
+// event's sequence and draws nothing.
 func pingPayload(ctx context.Context, s *service, x *exchange, p webhook.Payload) (*obj, error) {
 	phrases := zenPhrases()
 	o := newObj().set("zen", phrases[p.Seq%int64(len(phrases))]).set("hook_id", p.To.Hook.ID)

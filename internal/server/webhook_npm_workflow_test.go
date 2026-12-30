@@ -125,7 +125,7 @@ func TestAppToldOfAnNPMPublish(t *testing.T) { //nolint:funlen // one payload, w
 }
 
 // TestNPMWebhookAudience: who is told goes by the package's link and its access,
-// as for a container (TestPackageWebhookAudience), and a replay has the same.
+// as for a container (TestPackageWebhookAudience).
 func TestNPMWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newPackageHooks(t, world.ReviewerHookURL)

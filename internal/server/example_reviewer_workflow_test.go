@@ -58,7 +58,7 @@ func TestReviewerApp(t *testing.T) { //nolint:tparallel // its subtests are step
 	}
 	t.Run("the-same-again", func(t *testing.T) {
 		if again := playReviewer(t, host, ""); again != first {
-			t.Errorf("run again, the log is\n%s\nwas\n%s", again, first)
+			t.Errorf("run again, the writes are\n%s\nwas\n%s", again, first)
 		}
 	})
 }
@@ -97,8 +97,7 @@ func TestReviewerAppNeedsItsChecks(t *testing.T) {
 	}
 }
 
-// playReviewer plays the scenario once and is the log it leaves, or nothing if a
-// step failed.
+// playReviewer plays the scenario once and is all that was written, or nothing if a step failed.
 func playReviewer(t *testing.T, host *reviewerHost, broken string) string {
 	t.Helper()
 	s := newReviewerStory(t, host, broken)

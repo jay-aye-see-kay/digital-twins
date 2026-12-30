@@ -13,7 +13,7 @@ import (
 // events feed is made from (internal/feed), as a webhook's deliveries are.
 type Announced struct {
 	Notice
-	// Event is the webhook event's name, and Cause the log's event.
+	// Event is the webhook event's name, and Cause the write.
 	Event string
 	Cause eventlog.Event
 	// Repo is the ID of the repository it is about, 0 for none.

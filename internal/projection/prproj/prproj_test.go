@@ -93,21 +93,3 @@ func TestEveryEventTypeHasABumpRule(t *testing.T) {
 		t.Errorf("a bump rule for %s, which the domain doesn't own", typ)
 	}
 }
-
-func TestStoryCoversEveryEventType(t *testing.T) {
-	t.Parallel()
-
-	events, err := prtest.WholeStory(time.Second).Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	seen := map[eventlog.Type]bool{}
-	for _, ev := range events {
-		seen[ev.Type()] = true
-	}
-	for _, p := range prdomain.Payloads() {
-		if !seen[p.EventType()] {
-			t.Errorf("no event of type %s in the story", p.EventType())
-		}
-	}
-}

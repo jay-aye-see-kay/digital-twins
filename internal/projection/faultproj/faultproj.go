@@ -23,7 +23,7 @@ import (
 )
 
 // ErrPayload means an event's payload isn't the type registered for its
-// type, which the log prevents.
+// type, a mistake of ours.
 var ErrPayload = errors.New("unexpected payload type")
 
 // New returns the fault rules' module.

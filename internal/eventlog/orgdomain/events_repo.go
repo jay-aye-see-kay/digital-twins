@@ -31,14 +31,14 @@ func repoPayloads() []eventlog.Payload {
 // if the organisation lets members create repositories. Commits pushed are a
 // separate cause, so a repository starts empty unless AutoInit asks for the
 // initial commit. GitHub finishes creating it SetupTime later (or as
-// SetSetupDelay says): that is its updated_at and pushed_at, and the initial
-// commit's date.
+// the consistency settings say): that is its updated_at and pushed_at, and the initial commit's
+// date.
 //
 // A member who isn't an owner becomes the new repository's admin through a
 // direct grant, whatever the base permission: the consequence of who created
-// it, applied by the domain and the projection alike (CreatorGrant), never a
-// field of the event (believed: GitHub lists the creator as a direct admin
-// collaborator; captured for an owner, who gets no grant: org-reads 016).
+// it, which the change applies (CreatorGrant), never a field of the event (believed: GitHub lists
+// the creator as a direct admin collaborator; captured for an owner, who gets no grant: org-reads
+// 016).
 type RepoCreated struct {
 	Owner      string     `json:"owner"`
 	Name       string     `json:"name"`
@@ -62,11 +62,6 @@ type RepoCreated struct {
 	HasWiki        *bool  `json:"has_wiki,omitempty"`
 	HasDiscussions *bool  `json:"has_discussions,omitempty"`
 	IsTemplate     bool   `json:"is_template,omitempty"`
-
-	// NoWorkflowRuns is the harness's word, and no API's: the twin starts no workflow runs in
-	// the repository, as if a WorkflowRunsSet said so right after. A log saved before the twin
-	// started any is repaired by it, as it moves no other event's ID.
-	NoWorkflowRuns bool `json:"no_workflow_runs,omitempty"`
 
 	// The settings asked for at creation (REST's create body, card 073),
 	// on top of DefaultRepoSettings: unset is GitHub's default.
@@ -150,10 +145,9 @@ func (RepoUnarchived) EventType() eventlog.Type { return TypeRepoUnarchived }
 
 // RepoForked is a user forking a repository they can read into an account
 // they can create repositories in, other than the source's own owner. One whom
-// that owner has blocked is refused (blockedFromRepoOf). The
-// fork has the source's visibility at that moment (believed: GitHub forks of
-// private repositories are private, and public ones public) and records its
-// parent. The projection sets `fork` and `parent`.
+// that owner has blocked is refused. The fork has the source's visibility at that moment (believed:
+// GitHub forks of private repositories are private, and public ones public) and records its parent.
+// The projection sets `fork` and `parent`.
 //
 // The fork starts with the source's branches and their history as they are
 // now, or only its default branch with DefaultBranchOnly (REST's

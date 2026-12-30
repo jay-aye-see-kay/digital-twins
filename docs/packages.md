@@ -241,7 +241,7 @@ echo "$TOKEN" | docker login 127.0.0.1:8082 -u alice --password-stdin
 docker tag web 127.0.0.1:8082/acme/web:1 && docker push 127.0.0.1:8082/acme/web:1
 ```
 
-`$TOKEN` is one the twin issued, with `write:packages`. The base world's tokens have no packages scope: seed one, or post a `token_issued` to `/__control/events`.
+`$TOKEN` is one the twin issued, with `write:packages`. The base world's tokens have no packages scope: give somebody one with [`PUT /__control/users/{login}`](server.md#accounts).
 
 **The daemon signs in, pushes and pulls**, so it is the daemon that has to reach the twin, by the image's name. `docker manifest` and `buildx imagetools` are the command's own requests, so from a container `127.0.0.1` is that container.
 
@@ -574,9 +574,9 @@ Read at the versions named, on 2026-12-23. All are pure Go. The lint's bans are 
 | `opencontainers/image-spec` v1.1.1 | **Parts**: `specs-go/v1` | The manifest, index, config and descriptor types, media types and annotation keys. Its one dependency is go-digest. Docker's media types are constants of the twin's own |
 | `google/go-containerregistry` v0.22.1 | **Tests only**: `remote`, `name`, `v1` | A real client in process, which signs in, uploads in parallel, mounts and checks every digest: the twin's first oracle, and there on a machine with no `docker`. `remote` brings eight more modules (docker/cli and logrus among them), so a `depguard` rule (`registry-client`) keeps it out of code that isn't a test's. It signs in and pulls. Its `validate` reads a layer only as gzip, so the story's plain tars are checked against their digests and diff IDs instead |
 | its `pkg/registry` | **Not at all** | It is a test double. Uploads are a `map[string][]byte`, held whole in memory; upload names come from the global `math/rand`; manifests and tags are in a map with no interface to replace; it has no auth, and its errors are its own words from an unexported type. Only blobs can be plugged in, and its disk store hashes the whole file for each `HEAD` |
-| `distribution/distribution` v3.1.5 | **Not at all**, but its [error words](#protocol) | It streams, and speaks nearly as ghcr does. But its handlers build 36 modules, itself included, into the binary (Redis's, Prometheus's and OpenTelemetry's among them); it keeps tags, manifests and uploads as files through a storage driver, so every push would be state beside the log, to be turned back into events; it dates and names uploads from the wall clock and random UUIDs; and `NewApp` takes a configuration and panics on it. What would be left to use is its routing |
+| `distribution/distribution` v3.1.5 | **Not at all**, but its [error words](#protocol) | It streams, and speaks nearly as ghcr does. But its handlers build 36 modules, itself included, into the binary (Redis's, Prometheus's and OpenTelemetry's among them); it keeps tags, manifests and uploads as files through a storage driver, so every push would be state beside the twin's own; it dates and names uploads from the wall clock and random UUIDs; and `NewApp` takes a configuration and panics on it. What would be left to use is its routing |
 
-So the server is the twin's own, over `net/http`: about ten routes, on types and digests it doesn't write itself. The hard parts (streaming, access, the log) are those no library has.
+So the server is the twin's own, over `net/http`: about ten routes, on types and digests it doesn't write itself. The hard parts (streaming, access, the state) are those no library has.
 
 npm has no Go library worth using. Its server is four JSON shapes. Its versions need only their grammar checked, which is node-semver's as a regular expression: `golang.org/x/mod/semver` wants a `v` in front, and nothing here compares two.
 

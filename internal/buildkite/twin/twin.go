@@ -40,6 +40,8 @@ type Config struct {
 	// (engine.Shell.Image), nil for an empty one.
 	Seed io.Reader
 	From *projection.Image
+	// DBFile is the file that the database is in, "" for in memory (projection.Make).
+	DBFile string
 	// Webhooks makes the bodies of webhooks (rest.NewWebhookBodies). Nil derives none: for a
 	// test that needs none. The command always gives one.
 	Webhooks webhook.Renderer
@@ -79,7 +81,7 @@ func Modules() []projection.Module {
 func New(cfg Config) (*Twin, error) {
 	t := &Twin{}
 	var err error
-	if t.state, err = engine.NewState(cfg.From, Modules()...); err != nil {
+	if t.state, err = engine.NewStateIn(cfg.DBFile, cfg.From, Modules()...); err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
 	t.reader, t.pipes, t.builds, t.hooks = orgproj.NewReader(t.state), pipeproj.NewReader(t.state), buildproj.NewReader(t.state), hookproj.NewReader(t.state)

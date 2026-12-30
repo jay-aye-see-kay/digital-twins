@@ -130,8 +130,8 @@ type Shell struct {
 	trace atomic.Pointer[readtrace.Trace]
 }
 
-// New builds a twin's shell, does its seed, all of it or none, and makes what has fallen due
-// by the clock's now. Held is for the package that makes the twin, and isn't to be handed on.
+// New builds a twin's shell, and with a clock or a seed given does the seed, all of it or none,
+// and makes what has fallen due by the clock's now. Held is for the package that makes the twin, and isn't to be handed on.
 func New(cfg Config) (*Shell, Held, error) {
 	if cfg.State == nil {
 		return nil, Held{}, fmt.Errorf("%w: a state is required", ErrConfig)
@@ -150,7 +150,9 @@ func New(cfg Config) (*Shell, Held, error) {
 	}
 	s.state.Bind(func() time.Time { return s.clock.Now() })
 	stood, err := s.stand(cfg.Clock, cfg.Rand)
-	if err == nil {
+	// One that goes on from where the state stood leaves what has fallen due since to who asks
+	// first, so that the webhooks of that are owed, and not past, as a seed's are.
+	if err == nil && (cfg.Clock != nil || cfg.Seed != nil) {
 		err = s.start(cfg.Seed, stood)
 	}
 	if err != nil {
@@ -291,15 +293,30 @@ func (s *Shell) ReadClock() ClockState {
 
 // Image is the twin's world as it is, for another to go on from (NewState): all that its
 // answers come from, its clock and what requests used up included.
-func (s *Shell) Image() (*projection.Image, error) {
+func (s *Shell) Image() (img *projection.Image, err error) {
+	return img, s.asItIs(func() error {
+		img, err = s.state.Image(context.Background())
+		return err //nolint:wrapcheck // it says what it is
+	})
+}
+
+// Save is Image to a file, for the build given alone (projection.Saved).
+func (s *Shell) Save(file, build string) error {
+	return s.asItIs(func() error {
+		return s.state.Save(context.Background(), file, build)
+	})
+}
+
+// asItIs has look at the state with all in its rows that the twin has, the clock too.
+func (s *Shell) asItIs(look func() error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.catchUp(); err != nil {
-		return nil, err
+		return err
 	}
 	// Which the row of a clock that runs doesn't say by itself.
 	if err := s.whole(noChange); err != nil {
-		return nil, err
+		return err
 	}
-	return s.state.Image(context.Background()) //nolint:wrapcheck // it says what it is
+	return look()
 }

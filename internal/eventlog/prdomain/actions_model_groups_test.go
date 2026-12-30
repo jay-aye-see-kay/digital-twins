@@ -340,8 +340,7 @@ func plansText(plans map[string]runPlan) string {
 
 // TestGroupsBesideAModel plays random schedules of runs whose groups meet, at either level,
 // with reports, cancels, re-runs and time, beside the model above. The runs' and their jobs'
-// states are the same after every step, what is so of any group holds, and the saved log
-// loads as it is.
+// states are the same after every step, and what is so of any group holds.
 func TestGroupsBesideAModel(t *testing.T) {
 	t.Parallel()
 	seen := map[string]int{}

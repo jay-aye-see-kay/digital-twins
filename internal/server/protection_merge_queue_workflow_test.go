@@ -26,7 +26,7 @@ func protectionQueue(minutes int, admins bool) string {
 // protection's words. Two pull requests are queued, one over each API, and land
 // together. The owner, whom the rule doesn't include, merges a third past the queue, and
 // the one that waited is built again. No API can change the rule, but one can delete it,
-// and the queue goes with it. The saved log loads as the same world.
+// and the queue goes with it.
 //
 // Source: "Managing a merge queue", docs/merge-queue.md#turning-it-on. Nothing is
 // captured.

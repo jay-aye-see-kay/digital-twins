@@ -22,7 +22,7 @@ Has `login`. May have `name`, `email`, `bio`, `time_zone`.
 
 A user editing their own profile. ([source](../internal/eventlog/orgdomain/events_account.go))
 
-Has `login`. May have `name`, `email`, `bio`, `company`, `location`, `blog`, `twitter_username`, `hireable` (true or false), `pronouns`.
+Has `login`. May have `name`, `email`, `bio`, `company`, `location`, `blog`, `twitter_username`, `hireable` (true or false), `pronouns`, `time_zone`.
 
 ```json
 {"actor":"frank","type":"user_profile_changed","payload":{"login":"frank","blog":"https://frank.example","twitter_username":"frankfork"}}
@@ -42,7 +42,7 @@ Has `login`, `method` (`"off"` or `"sms"` or `"secure"`).
 
 GitHub flagging an account as spam, which the harness tells: GitHub's decision, not the user's, and nothing the API does. ([source](../internal/eventlog/orgdomain/events_account.go))
 
-Has `login`.
+Has `login`. May have `lifted` (true or false).
 
 ### `org_created`
 
@@ -170,7 +170,7 @@ May have `rate_limit` (a number), `lifetime` (a number).
 
 A user creating a repository, in their own account or an organisation's. ([source](../internal/eventlog/orgdomain/events_repo.go))
 
-Has `owner`, `name`, `visibility` (`"public"` or `"private"`). May have `auto_init` (true or false), `default_branch`, `description`, `homepage`, `has_issues` (true or false), `has_projects` (true or false), `has_wiki` (true or false), `has_discussions` (true or false), `is_template` (true or false), `no_workflow_runs` (true or false), `allow_forking` (true or false), `web_commit_signoff_required` (true or false), `pull_request_creation_policy` (`"all"` or `"collaborators_only"`), `allow_auto_merge` (true or false), `delete_branch_on_merge` (true or false), `allow_update_branch` (true or false), `squash_merge_commit_title`, `squash_merge_commit_message`, `merge_commit_title`, `merge_commit_message`, `allow_merge_commit` (true or false), `allow_squash_merge` (true or false), `allow_rebase_merge` (true or false).
+Has `owner`, `name`, `visibility` (`"public"` or `"private"`). May have `auto_init` (true or false), `default_branch`, `description`, `homepage`, `has_issues` (true or false), `has_projects` (true or false), `has_wiki` (true or false), `has_discussions` (true or false), `is_template` (true or false), `allow_forking` (true or false), `web_commit_signoff_required` (true or false), `pull_request_creation_policy` (`"all"` or `"collaborators_only"`), `allow_auto_merge` (true or false), `delete_branch_on_merge` (true or false), `allow_update_branch` (true or false), `squash_merge_commit_title`, `squash_merge_commit_message`, `merge_commit_title`, `merge_commit_message`, `allow_merge_commit` (true or false), `allow_squash_merge` (true or false), `allow_rebase_merge` (true or false).
 
 ```json
 {"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"api","visibility":"public","auto_init":true,"description":"The public API"}}
@@ -216,7 +216,7 @@ Has `repo`.
 
 A user making a new repository from a template repository they can read, in an account they can create repositories in: unlike a fork, its owner may be the template's own. ([source](../internal/eventlog/orgdomain/events_template.go))
 
-Has `template`, `owner`, `name`, `visibility` (`"public"` or `"private"`). May have `description`, `include_all_branches` (true or false), `no_workflow_runs` (true or false).
+Has `template`, `owner`, `name`, `visibility` (`"public"` or `"private"`). May have `description`, `include_all_branches` (true or false).
 
 ### `collaborator_added`
 
@@ -380,8 +380,6 @@ Has `repo`, `id` (a number).
 
 An admin asking for one of a webhook's deliveries to be sent again, which makes a new one. ([source](../internal/eventlog/orgdomain/events_repo_webhook.go))
 
-**It can't be scheduled**: its time is no later than the clock's.
-
 Has `repo`, `id` (a number), `delivery` (a number).
 
 ### `organization_webhook_created`
@@ -411,8 +409,6 @@ Has `org`, `id` (a number).
 ### `organization_webhook_redelivery_requested`
 
 An owner asking for one of a webhook's deliveries to be sent again, which makes a new one. ([source](../internal/eventlog/orgdomain/events_org_webhook.go))
-
-**It can't be scheduled**: its time is no later than the clock's.
 
 Has `org`, `id` (a number), `delivery` (a number).
 
@@ -1688,15 +1684,13 @@ Has nothing: `{}`.
 
 The one attempt at a delivery, and what came of it. ([source](../internal/eventlog/hookdomain/hookdomain.go))
 
-**Only the twin records it**, as it does what it says. A saved log has it, and `/__control/events` refuses it.
+**Only the twin records it**, as it does what it says. `/__control/events` refuses it.
 
 Has `delivery` (a number), `duration` (a number). May have `status` (`"OK"` or `"failed to connect to network"` or `"failed to connect to host"` or `"peer certificate cannot be authenticated with given CA certificates"` or `"invalid HTTP response"` or `"timed out"`), `status_code` (a number), `response` ([Response](#response)).
 
 ### `webhook_redelivery_requested`
 
 An App asking, with its JWT and so as its bot, for one of its deliveries to be sent again (POST /app/hook/deliveries/{id}/attempts). ([source](../internal/eventlog/hookdomain/hookdomain.go))
-
-**It can't be scheduled**: its time is no later than the clock's.
 
 Has `delivery` (a number).
 

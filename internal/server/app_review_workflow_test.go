@@ -486,8 +486,7 @@ func wantStanding(t *testing.T, f *fixture, decision string, latest, opinions []
 // TestAppReviewSubmission: two Apps review at once, again and again, with a
 // new token each time. Every review keeps its state, author, commit and time
 // on both APIs; the latest verdict of the App that can push decides, a comment
-// changes nothing, and nobody's review request ends. The log replays once the
-// tokens are revoked.
+// changes nothing, and nobody's review request ends.
 func TestAppReviewSubmission(t *testing.T) {
 	t.Parallel()
 	eachReviewAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api reviewAPI) { //nolint:thelper // the test itself, run per API

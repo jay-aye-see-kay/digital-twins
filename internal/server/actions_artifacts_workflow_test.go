@@ -127,10 +127,9 @@ func zipOf(t *testing.T, name, text string) string {
 // them, page by page, downloads each by a link that needs no credential and lasts a minute
 // on the twin's clock, checks the digest and counts the tests. The failed job is run again:
 // the first attempt's report stays beside the second's, and the newest of each name is the
-// run's. A saved log loads as the same archives. After 90 days there is nothing to download.
-// Offline: the operations, the minute, the digest and the retention are documented; that
-// lists are newest first and what a re-run leaves are believed. No recording.
-// https://docs.github.com/en/rest/actions/artifacts
+// run's. After 90 days there is nothing to download. Offline: the operations, the minute, the
+// digest and the retention are documented; that lists are newest first and what a re-run leaves are
+// believed. No recording. https://docs.github.com/en/rest/actions/artifacts
 // https://docs.github.com/en/actions/tutorials/store-and-share-data
 func TestConsumerReadsTestReports(t *testing.T) { //nolint:funlen // one story, step by step
 	t.Parallel()

@@ -8,8 +8,8 @@ import (
 
 // Secrets of GitHub Actions (card 381, docs/actions-config.md#secrets): a repository's and
 // an organisation's. An event has the value itself, as a seed's author writes it and as the
-// twin opened what an API's caller sealed for it: the log is a fixture, and its secrets are
-// made up, as its tokens are. No API shows one.
+// twin opened what an API's caller sealed for it: a world is a fixture, and its secrets are made
+// up, as its tokens are. No API shows one.
 
 // Event types for secrets.
 const (

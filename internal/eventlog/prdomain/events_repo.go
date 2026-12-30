@@ -440,7 +440,7 @@ func checkCommits(commits []PushedCommit) error {
 	return nil
 }
 
-// planError sorts a git model error into the log's classes.
+// planError is a git model error as a refusal.
 func planError(err error) error {
 	return fmt.Errorf("%w: %w", eventlog.ErrInvalid, err)
 }

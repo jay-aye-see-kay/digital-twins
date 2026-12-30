@@ -20,7 +20,7 @@ import (
 )
 
 // ErrPayload means an event's payload isn't the type registered for its event
-// type, which the log prevents; it guards the handler table.
+// type, a mistake of ours; it guards the handler table.
 var ErrPayload = errors.New("unexpected payload type")
 
 // New returns the organisation domain's module.
@@ -128,10 +128,8 @@ func exec(ctx context.Context, tx projection.Tx, query string, args ...any) erro
 }
 
 // execOne runs an apply statement that must change exactly one row: an update
-// or delete whose target the log's validation guarantees exists. Finding none
-// means the projection and the log disagree, which is a bug in the twin, so
-// it fails the tick (and, through the log, breaks it) instead of carrying on
-// with a silent no-op.
+// or delete whose target the check found. Finding none is a fault of the twin's, so it fails the
+// write instead of carrying on with a silent no-op.
 func execOne(ctx context.Context, tx projection.Tx, query string, args ...any) error {
 	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
@@ -194,7 +192,7 @@ func optStr(p *string) (set bool, v any) {
 }
 
 // notFoundErr is queryErr for a lookup an apply needs to find a row: no row
-// is the projection and the log disagreeing, like execOne's zero rows.
+// is a fault of the twin's, like execOne's zero rows.
 func notFoundErr(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("%w: lookup found no row", projection.ErrFault)

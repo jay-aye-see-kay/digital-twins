@@ -18,8 +18,8 @@
 #
 # Each script's capture goes to DRY_RUN_DIR/captures (default: a temporary
 # directory, kept and printed), with the twin's log. Per script it prints
-# whether it exited 0, the invitation-type changes it made (member_invited
-# and member_role_changed events, which count against GitHub's 50 per org per
+# whether it exited 0, the invitation-type changes it may have made (each invitation and
+# membership over REST that was taken: they count against GitHub's 50 per org per
 # 24 hours) and the answers it expected that the twin refused by name (a 501,
 # which lib.sh's `expect` goes on past in a dry run), then the coverage of milestone 1 with these captures
 # (`fidelity coverage`). DRY_INVITE_LIMIT (default 50) sets the twin's
@@ -127,7 +127,8 @@ scopes() {
 curl -sSf -X PUT -o /dev/null -d "{\"invitation_rate_limit\": ${DRY_INVITE_LIMIT:-50}}" "$TWIN/__control/limits"
 
 invitation_changes() {
-  curl -sSf "$TWIN/__control/events" | jq -s '[.[] | select(.type == "member_invited" or .type == "member_role_changed")] | length'
+  find "$WORK/captures" -name '*.json' -print0 | xargs -0 -r jq -r 'select(.kind == "exchange" and .response.status < 300) | .request | "\(.method) \(.url)"' |
+    grep -cE '^(POST .*/orgs/[^/]+/invitations|PUT .*/orgs/[^/]+/(teams/[^/]+/)?memberships/[^/]+)$' || true
 }
 
 status=0

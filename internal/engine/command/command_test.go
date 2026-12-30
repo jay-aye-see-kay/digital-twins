@@ -84,7 +84,7 @@ func parsed(run bool, args, variable string) (s command.Seeded, out string, err 
 func TestHelp(t *testing.T) {
 	t.Parallel()
 	_, says, err := parsed(true, "--help", "")
-	if !errors.Is(err, flag.ErrHelp) || !strings.HasPrefix(says, "Usage of a-twin:\n  --clock-run\n") || strings.Count(says, "\n  --") != 4 || strings.Contains(says, "\n  -c") {
+	if !errors.Is(err, flag.ErrHelp) || !strings.HasPrefix(says, "Usage of a-twin:\n  --clock-run\n") || strings.Count(says, "\n  --") != 7 || strings.Contains(says, "\n  -c") {
 		t.Errorf("%v\n%s", err, says)
 	}
 }

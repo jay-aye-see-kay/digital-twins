@@ -27,7 +27,7 @@ func changedHook(change func(*orgdomain.Webhook)) orgdomain.AppRegistered {
 }
 
 // refuses tries an event that must be refused for the reason, naming says,
-// and leave the log as it was.
+// and leave nothing written.
 func (w *world) refuses(t *testing.T, name, actor string, p eventlog.Payload, want error, says string) {
 	t.Helper()
 	before := w.log.Len()

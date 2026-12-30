@@ -33,9 +33,8 @@ type GitSnapshot struct {
 	Refs map[string]string
 	// Commits are every commit the repository holds, sorted by SHA.
 	Commits []*gitmodel.Commit
-	// TestMerges are the commits PullMerges names, sorted by SHA. The projection
-	// makes them: no event brought one, so the log doesn't have it, nor a tree or
-	// blob that only it holds.
+	// TestMerges are the commits PullMerges names, sorted by SHA. The twin makes them: no write
+	// brought one, nor a tree or blob that only it holds.
 	TestMerges []*gitmodel.Commit
 	// Objects are the blobs, trees and tags made directly that no commit
 	// holds (card 108), sorted by SHA: a tag ref's tag object among them.

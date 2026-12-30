@@ -332,7 +332,7 @@ func planQueue(ctx context.Context, tx projection.Tx, ev eventlog.Event, entries
 			return byNumber[e.Number].build(ctx, tx, ev, store, rule.Method, parent)
 		},
 		Judge: func(commit string) (prdomain.GateState, error) {
-			gate, err := gateOf(ctx, tx, repo, base, commit, "") // no run is read stale, as in the domain
+			gate, err := gateOf(ctx, tx, repo, base, commit, "") // no run is read stale
 			return prdomain.QueueVerdict(gate), err
 		},
 	})

@@ -50,12 +50,8 @@ func applyWorkflowRunsSet(_ context.Context, tx projection.Tx, _ eventlog.Event,
 		tx.Exec(`INSERT INTO run_switches (id, starts) VALUES (0, ?) ON CONFLICT DO UPDATE SET starts = excluded.starts`, p.Start)
 		return nil
 	}
-	switchRuns(tx, p.Repo, p.Start)
+	tx.Exec(`INSERT INTO run_switches (id, repo_id, starts) SELECT r.id, r.id AS repo, ? FROM repos r WHERE full_name_key = ? ON CONFLICT DO UPDATE SET starts = excluded.starts`, p.Start, key(p.Repo))
 	return nil
-}
-
-func switchRuns(tx projection.Tx, repo string, start bool) {
-	tx.Exec(`INSERT INTO run_switches (id, repo_id, starts) SELECT r.id, r.id AS repo, ? FROM repos r WHERE full_name_key = ? ON CONFLICT DO UPDATE SET starts = excluded.starts`, start, key(repo))
 }
 
 // StartsRuns says whether the twin starts workflow runs in a repository by itself: where GitHub

@@ -120,8 +120,7 @@ func (s *scheduled) missing() []string {
 	return out
 }
 
-// TestSchedulesAreCapped: a clock that jumps far leaves out all but the latest, says so, and
-// the saved log loads the same.
+// TestSchedulesAreCapped: a clock that jumps far leaves out all but the latest, and says so.
 func TestSchedulesAreCapped(t *testing.T) {
 	t.Parallel()
 	s := startSchedules(t, workflowText("{schedule: [{cron: '*/5 * * * *'}]}"), workflowText("{schedule: [{cron: '0 0 1 * *'}]}"))

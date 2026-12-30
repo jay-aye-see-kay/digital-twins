@@ -97,10 +97,10 @@ type WorkflowRunRequested struct {
 	Branch string `json:"branch"`
 	// Title is the title GitHub shows for the run: the workflow's run-name if it
 	// has one, else the pull request's title or the head commit's subject
-	// (believed; DefaultDisplayTitle).
+	// (believed).
 	Title string `json:"title"`
-	// RunNumber is for replaying a real run's: greater than the workflow's last.
-	// Left out, it is one more than that.
+	// RunNumber is for telling a real run: greater than the workflow's last. Left out, it is one
+	// more than that.
 	RunNumber int `json:"run_number,omitempty"`
 	// Concurrency is the group it waits for its turn in (the file's `concurrency`), nil for
 	// none.

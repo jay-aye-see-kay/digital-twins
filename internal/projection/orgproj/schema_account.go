@@ -57,7 +57,7 @@ func orgTables() []string {
 		`CREATE TABLE orgs (
 		actor_id INTEGER PRIMARY KEY REFERENCES actors (id) ON DELETE NO ACTION,
 		-- orgdomain.Settings as JSON, changed only through
-		-- OrgSettingChanged.Change, as the domain's index is (card 066).
+		-- OrgSettingChanged.Change (card 066).
 		settings TEXT NOT NULL CHECK (json_valid(settings)),
 		-- the setting the permission system reads in SQL
 		base_permission TEXT GENERATED ALWAYS AS (json_extract(settings, '$.base_permission')) VIRTUAL

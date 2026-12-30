@@ -20,7 +20,7 @@ func TestDeletesAndRestores(t *testing.T) { //nolint:funlen // one story, each s
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	try := func(actor string, p eventlog.Payload) (int64, error) {
 		ev, err := w.log.Tell(eventlog.Draft{Actor: actor, At: now, Payload: p})
-		return ev.Seq, err //nolint:wrapcheck // the log's own, looked at by the test
+		return ev.Seq, err //nolint:wrapcheck // the check's own, looked at by the test
 	}
 	do := func(p eventlog.Payload) int64 {
 		t.Helper()

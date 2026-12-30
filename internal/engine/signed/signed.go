@@ -19,8 +19,7 @@ type Key struct {
 }
 
 // NewKey draws a key from the seed for one use, which the name says and keeps from any
-// other's: a run that is replayed signs the same. Its signatures are written in base64 as
-// the service's are.
+// other's: the same run signs the same. Its signatures are written in base64 as the service's are.
 func NewKey(random *rng.Source, name string, written *base64.Encoding) Key {
 	draws := random.Fork(name)
 	var key []byte

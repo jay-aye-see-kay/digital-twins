@@ -247,7 +247,7 @@ func tellBackfill(w *story.World) {
 	}
 	bumped := false
 	for i, at := range BackfillOpenings() {
-		if at > BackfillBump && !bumped { // the log is in time order
+		if at > BackfillBump && !bumped { // a story is in time order
 			w.At(BackfillDay().Add(BackfillBump))
 			backfill.PR(1).By(Bob).Comment("Picking this up again.")
 			bumped = true

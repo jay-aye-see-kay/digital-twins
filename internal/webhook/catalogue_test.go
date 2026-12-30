@@ -41,7 +41,7 @@ func TestEveryEventTypeHasARow(t *testing.T) {
 		"a type taken out":          {silent: func(m map[eventlog.Type]string) { delete(m, orgdomain.TypeUserCreated) }, want: "event type user_created has no row"},
 		"a type in both":            {silent: func(m map[eventlog.Type]string) { m[orgdomain.TypeAppInstalled] = "x" }, want: "app_installed is both"},
 		"no reason":                 {silent: func(m map[eventlog.Type]string) { m[orgdomain.TypeUserCreated] = "" }, want: "user_created is silent without a reason"},
-		"a silent type that's gone": {silent: func(m map[eventlog.Type]string) { m["gone"] = "x" }, want: "gone is silent and not in the log"},
+		"a silent type that's gone": {silent: func(m map[eventlog.Type]string) { m["gone"] = "x" }, want: "gone is silent, and there is none"},
 		"a family twice":            {families: append(families(), ping()), want: "ping is listed twice"},
 		"a family missing":          {families: families()[1:], want: "installation is a webhook event an App can get, and has no family"},
 		"an unknown family":         {families: append(families(), nothing()), want: "nonsense isn't in orgdomain.WebhookEvents"},

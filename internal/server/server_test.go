@@ -299,8 +299,8 @@ func TestHandlerSeesViewerAndReader(t *testing.T) {
 	}
 }
 
-// failing is a twin that is broken: a stand-in, because a real twin can only
-// be broken by the projection failing, which the twin package tests.
+// failing is a twin that fails every request: a stand-in, because a real one only does for a fault
+// of its own.
 type failing struct{}
 
 func (failing) Traced(*readtrace.Trace, func() error) error {

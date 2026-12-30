@@ -11,9 +11,9 @@ import (
 // tellPulls adds the pull requests to the base world, and three plain issues
 // among the last of them (issues.go): twenty pull requests across
 // five repositories, from 2025-04-16 to 2025-06-03, in the order things
-// happen (the log never goes back in time). docs/base-world.md has the cast,
-// so later cards can say "acme/api#5". Each pull request has a purpose; where
-// one exists to exercise a rule, the doc says which.
+// happen (a story never goes back in time). docs/base-world.md has the cast, so later cards can say
+// "acme/api#5". Each pull request has a purpose; where one exists to exercise a rule, the doc says
+// which.
 //
 // The files are small and real-looking, so patches and review comments read
 // like a project. A pull request's story only touches files nothing else

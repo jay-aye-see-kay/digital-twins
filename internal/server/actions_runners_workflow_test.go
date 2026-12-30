@@ -46,9 +46,9 @@ func flakyRules() []string {
 // playing the runner: a harness has set rules. Its matrix fails by one test, so what needs it
 // is skipped and the merge is refused; an analytics backend reads the failed step's log, its
 // annotation and the test reports, and an App has heard of each job. The failed job is run
-// again and passes, the deploy follows, and the pull request merges. The saved log loads as the
-// same world, with the rules as they were. Offline: the rules are the twin's own, and what comes
-// of their reports is as each rule of docs/actions.md says. No recording.
+// again and passes, the deploy follows, and the pull request merges. Offline: the rules are the
+// twin's own, and what comes of their reports is as each rule of docs/actions.md says. No
+// recording.
 // https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
 func TestConsumerIsServedByRules(t *testing.T) { //nolint:funlen,gocognit // one story, step by step
 	t.Parallel()

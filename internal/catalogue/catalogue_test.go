@@ -30,7 +30,6 @@ func TestRender(t *testing.T) {
 		t.Fatal(err)
 	}
 	const want = "\n## One\n\n### `happened`\n\nSomething happening, or not. ([source](../internal/catalogue/sample/sample.go))\n\n" +
-		"**It can't be scheduled**: its time is no later than the clock's.\n\n" +
 		"Has `name`, `colour` (`\"red\"` or `\"blue\"`), `at` (a time), `log` (a text, or the `digest`, `size` and base64 `data` of what isn't one), `n` (a number). " +
 		"May have `parts` (a list of [Part](#part)), `labels` (an object of texts), `raw` (any JSON), `yes` (true or false), `clear` (a text or null).\n\n" +
 		"```json\n{\"actor\":\"a\",\"type\":\"happened\",\"payload\":{\"name\":\"<b>\"}}\n```\n\n" +

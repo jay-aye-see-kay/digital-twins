@@ -50,7 +50,7 @@ func suspensionOf(t *testing.T, f *fixture, jwt string, id int64) installationBo
 	return one
 }
 
-// wantUndocumented is a refusal by name that leaves the log as it was.
+// wantUndocumented is a refusal by name that writes nothing.
 func wantUndocumented(t *testing.T, f *fixture, question string, ask func() reply) {
 	t.Helper()
 	before := f.twin.Status().Seq
