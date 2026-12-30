@@ -62,7 +62,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.StringVar(&o.addr, "addr", env.Or("ADDR", "127.0.0.1:8084"), "address the registry and /_twin listen on (env NPM_TWIN_ADDR)")
 	fs.StringVar(&o.downloadsAddr, "downloads-addr", env.Or("DOWNLOADS_ADDR", "127.0.0.1:8085"), "address the downloads API listens on (env NPM_TWIN_DOWNLOADS_ADDR)")
 	fs.StringVar(&o.registryURL, "registry-url", env.Or("REGISTRY_URL", ""), "origin that the addresses of tarballs are rooted at; default the origin each request reached (env NPM_TWIN_REGISTRY_URL)")
-	fs.StringVar(&o.blobDir, "blob-dir", env.Or("BLOB_DIR", ""), "directory the tarballs too large for the event log are kept in; default a temporary directory removed on exit (env NPM_TWIN_BLOB_DIR)")
+	fs.StringVar(&o.blobDir, "blob-dir", env.Or("BLOB_DIR", ""), "directory the tarballs too large for an event are kept in; default a temporary directory removed on exit (env NPM_TWIN_BLOB_DIR)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	if err := o.Parse(fs, args, env); err != nil {
 		return options{}, err //nolint:wrapcheck // ErrUsage, which says what
@@ -72,7 +72,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 
 // newTwin builds the twin from the options.
 func (o options) newTwin(stderr io.Writer, blobs *blob.Store) (*twin.Twin, error) {
-	cfg := twin.Config{Blobs: blobs, Rand: rng.New(randomSeed), Logger: command.Logger(stderr), Refusals: command.Refusals()}
+	cfg := twin.Config{Blobs: blobs, Rand: rng.New(randomSeed), Logger: command.Logger(stderr)}
 	var seed []byte
 	var err error
 	if o.SeedFile != "" {
@@ -111,7 +111,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return fmt.Errorf("blob directory: %w", err)
 	}
 	defer cleanup()
-	t, err := o.newTwin(stderr, blobs)
+	t, err := o.newTwin(stderr, blobs) //nolint:contextcheck // twin.New takes no context: a write is nobody's to cancel
 	if err != nil {
 		return err
 	}
@@ -135,9 +135,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	}
 	defer downloads.Close() //nolint:errcheck // as above
 	at := addresses{registry.Addr().String(), downloads.Addr().String()}
-	s := t.Status()
-	_, _ = fmt.Fprintf(stderr, "npm-twin: version %s, registry listening on http://%s, downloads API on http://%s (clock %s at %s, %d events, %d scheduled)\n",
-		version, at.registry, at.downloads, s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.Seq, s.Pending)
+	s, err := t.Status()
+	if err != nil {
+		return err //nolint:wrapcheck // it says what it is
+	}
+	_, _ = fmt.Fprintf(stderr, "npm-twin: version %s, registry listening on http://%s, downloads API on http://%s (clock %s at %s, %d events)\n",
+		version, at.registry, at.downloads, s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.Seq)
 	if ready != nil {
 		ready(at)
 	}

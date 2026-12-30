@@ -85,18 +85,14 @@ func (s serving) harness(method, path, body string) string {
 	return string(answer)
 }
 
-// types are how many events of each type there are.
-func (s serving) types() map[string]int {
+// writes is how many there were.
+func (s serving) writes() (n int) {
 	s.t.Helper()
-	out := map[string]int{}
-	for line := range strings.Lines(s.harness(http.MethodGet, "events", "")) {
-		var ev struct {
-			Type string `json:"type"`
-		}
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			s.t.Fatal(err)
-		}
-		out[ev.Type]++
+	var status struct {
+		Seq int `json:"seq"`
 	}
-	return out
+	if err := json.Unmarshal([]byte(s.harness(http.MethodGet, "status", "")), &status); err != nil {
+		s.t.Fatal(err)
+	}
+	return status.Seq
 }

@@ -1,7 +1,6 @@
 package server_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -391,7 +390,7 @@ func randomChanges(t *testing.T, r *rng.Source) { //nolint:funlen // one loop
 		if err := json.Unmarshal([]byte(f.send(http.MethodGet, tagsOf("@acme/web"), "", "").raw), &now); err != nil || !maps.Equal(now, tags) {
 			t.Fatalf("step %d, %s: %v, %v, want %v", step, what, err, now, tags)
 		}
-		if _, _, err := f.twin.AdvanceClock([]time.Duration{0, time.Second, 2 * time.Second, 11 * time.Hour}[r.IntN(4)]); err != nil {
+		if _, err := f.twin.AdvanceClock([]time.Duration{0, time.Second, 2 * time.Second, 11 * time.Hour}[r.IntN(4)]); err != nil {
 			t.Fatal(err)
 		}
 		if step%5 == 4 {
@@ -465,7 +464,7 @@ func (f *fixture) lastWeek(what string, counts counted) {
 	}
 }
 
-// domainHas holds what the log goes by to the same: to say of the package what it says
+// domainHas holds what the checks go by to the same: to say of the package what it says
 // already is refused, as it changes nothing.
 func (f *fixture) domainHas(what string, versions []string, tags, said map[string]string) {
 	f.t.Helper()
@@ -495,18 +494,11 @@ func (f *fixture) domainHas(what string, versions []string, tags, said map[strin
 	}
 }
 
-// asAnew holds each form of the package, and one version of it, against what a twin made
-// from the log says, and its downloads.
+// asAnew holds each form of the package, and one version of it, and its downloads, against
+// what a twin made of the same world says.
 func (f *fixture) asAnew(what string) {
 	f.t.Helper()
-	var saved bytes.Buffer
-	if err := f.twin.Save(&saved); err != nil {
-		f.t.Fatal(err)
-	}
-	fresh := loadWith(f.t, saved.Bytes(), manual(f.t), f.blobs)
-	if _, _, err := fresh.twin.SetClock(f.twin.ReadClock().Now); err != nil {
-		f.t.Fatal(err)
-	}
+	fresh := f.again()
 	for _, c := range [][2]string{{"/@acme%2fweb", ""}, {"/@acme%2fweb", shortForm}, {"/@acme%2fweb/latest", ""}, {tagsOf("@acme/web"), ""}} {
 		ask := func(f *fixture) string {
 			return strings.ReplaceAll(f.ask(http.MethodGet, c[0], "Accept", c[1]).raw, f.url, "http://twin")

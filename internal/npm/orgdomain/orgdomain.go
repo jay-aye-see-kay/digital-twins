@@ -12,6 +12,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // ErrNotImplemented means an event says what npm allows and the twin doesn't model yet.
@@ -21,134 +22,129 @@ var ErrNotImplemented = errors.New("not implemented by the twin")
 // Anonymous is who does what needs no account, such as a download. It is no user's name.
 const Anonymous = "anonymous"
 
-// Domain checks the events of this package. Create one with New.
-type Domain struct {
-	users    map[string]user
-	orgs     map[string]*org
-	packages map[string]bool // those published, by their whole name
-	tokens   map[string]*token
-}
-
-type token struct {
-	user    string
-	revoked bool
-}
-
-type user struct{ paid bool }
-
-type org struct {
-	paid    bool
-	members map[string]Role
-	teams   map[string]*team
-}
-
-type team struct {
-	members map[string]bool
-	access  map[string]Permission // by package: ReadOnly or ReadWrite
-}
-
-func newTeam() *team { return &team{members: map[string]bool{}, access: map[string]Permission{}} }
-
-var _ eventlog.Domain = (*Domain)(nil)
-
-// New returns a Domain with nobody in it.
-func New() *Domain {
-	return &Domain{users: map[string]user{}, orgs: map[string]*org{}, packages: map[string]bool{}, tokens: map[string]*token{}}
-}
-
-// What the domain of packages asks of this one, and tells it.
-
-// PackageMade says that there is a new package. One of an organisation's is its developers'
-// to read and write [D15].
-func (d *Domain) PackageMade(name npmdoc.Name) {
-	d.packages[name.String()] = true
-	if o := d.orgs[name.Scope]; o != nil {
-		o.teams[Developers].access[name.String()] = ReadWrite
-	}
-}
-
-// IsUser is whether somebody has the name.
-func (d *Domain) IsUser(name string) bool {
-	_, ok := d.users[name]
-	return ok
-}
-
-// IsOrg is whether an organisation has the name.
-func (d *Domain) IsOrg(name string) bool { return d.orgs[name] != nil }
-
-// RoleOf is a user's role in an organisation, "" for none.
-func (d *Domain) RoleOf(org, user string) Role {
-	if o := d.orgs[org]; o != nil {
-		return o.members[user]
-	}
-	return ""
-}
-
-// Pays is whether the user or the organisation that has a scope pays npm, which a
-// restricted package takes.
-func (d *Domain) Pays(scope string) bool {
-	if o := d.orgs[scope]; o != nil {
-		return o.paid
-	}
-	return d.users[scope].paid
-}
-
-// ByTeam is the most that a user may do with a package by being in a team of an
-// organisation: ReadWrite, ReadOnly or NoAccess.
-func (d *Domain) ByTeam(org, user, name string) Permission {
-	most := NoAccess
-	o := d.orgs[org]
-	if o == nil {
-		return most
-	}
-	for _, t := range o.teams {
-		if p, ok := t.access[name]; ok && t.members[user] && most != ReadWrite {
-			most = p
-		}
-	}
-	return most
-}
-
-// payload is an event of this domain.
-type payload interface {
-	eventlog.Payload
-	check(d *Domain, ev eventlog.Event) error
-	apply(d *Domain, ev eventlog.Event)
-}
-
-func payloads() []payload {
-	return []payload{
+// New returns the module.
+func New() projection.Module {
+	all := []write{
 		UserCreated{},
 		OrgCreated{}, OrgMemberSet{}, OrgMemberRemoved{},
 		TeamCreated{}, TeamDeleted{}, TeamMemberAdded{}, TeamMemberRemoved{}, TeamAccessSet{}, TeamAccessRemoved{},
 		TokenIssued{}, TokenRevoked{},
 	}
+	m := projection.Module{
+		Name:   "organizations",
+		Schema: schema(),
+		Check: func(db projection.DB, ev eventlog.Event) error {
+			return ev.Payload.(write).check(db, ev) //nolint:forcetypeassert // it is one of Payloads
+		},
+		Apply: func(tx projection.Tx, ev eventlog.Event) error {
+			ev.Payload.(write).apply(tx, ev) //nolint:forcetypeassert // as above
+			return nil
+		},
+	}
+	for _, p := range all {
+		m.Payloads = append(m.Payloads, p)
+	}
+	return m
 }
 
-// Payloads implements eventlog.Domain.
-func (*Domain) Payloads() []eventlog.Payload {
-	all := payloads()
-	out := make([]eventlog.Payload, len(all))
-	for i, p := range all {
-		out[i] = p
-	}
-	return out
+// write is a payload of this package: its rules, and what it does.
+type write interface {
+	eventlog.Payload
+	check(db projection.DB, ev eventlog.Event) error
+	apply(tx projection.Tx, ev eventlog.Event)
 }
 
-// Check implements eventlog.Domain.
-func (d *Domain) Check(ev eventlog.Event) error {
-	p, ok := ev.Payload.(payload)
-	if !ok {
-		return fmt.Errorf("%w: %s", eventlog.ErrUnknownType, ev.Type())
+// schema has the tables. An id is the number of the write that made the
+// thing, and orders it. No answer shows one.
+func schema() []string {
+	return []string{
+		`CREATE TABLE users (
+			id INTEGER PRIMARY KEY,
+			name TEXT NOT NULL UNIQUE,
+			email TEXT NOT NULL,
+			two_factor TEXT NOT NULL, -- '' for none
+			paid INTEGER NOT NULL,
+			created_at TEXT NOT NULL
+		) STRICT`,
+		`CREATE TABLE orgs (
+			id INTEGER PRIMARY KEY,
+			name TEXT NOT NULL UNIQUE,
+			paid INTEGER NOT NULL,
+			created_at TEXT NOT NULL
+		) STRICT`,
+		`CREATE TABLE org_members (
+			org_id INTEGER NOT NULL REFERENCES orgs (id),
+			user_id INTEGER NOT NULL REFERENCES users (id),
+			role TEXT NOT NULL,
+			PRIMARY KEY (org_id, user_id)
+		) STRICT`,
+		`CREATE TABLE teams (
+			id INTEGER PRIMARY KEY,
+			org_id INTEGER NOT NULL REFERENCES orgs (id),
+			name TEXT NOT NULL,
+			UNIQUE (org_id, name)
+		) STRICT`,
+		`CREATE TABLE team_members (
+			team_id INTEGER NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+			user_id INTEGER NOT NULL REFERENCES users (id),
+			PRIMARY KEY (team_id, user_id)
+		) STRICT`,
+		`CREATE TABLE team_access (
+			team_id INTEGER NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+			package TEXT NOT NULL, -- its whole name
+			permission TEXT NOT NULL,
+			PRIMARY KEY (team_id, package)
+		) STRICT`,
+		`CREATE TABLE tokens (
+			id INTEGER PRIMARY KEY,
+			token TEXT NOT NULL UNIQUE,
+			user_id INTEGER NOT NULL REFERENCES users (id),
+			kind TEXT NOT NULL,
+			name TEXT NOT NULL,
+			description TEXT NOT NULL,
+			packages TEXT NOT NULL, -- a JSON list, as the next two and cidr are
+			scopes TEXT NOT NULL,   -- without their @
+			orgs TEXT NOT NULL,
+			packages_permission TEXT NOT NULL,
+			orgs_permission TEXT NOT NULL,
+			bypass_2fa INTEGER NOT NULL,
+			cidr TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			expires_at TEXT, -- null is never
+			revoked_at TEXT
+		) STRICT`,
 	}
-	return p.check(d, ev)
 }
 
-// Apply implements eventlog.Domain.
-func (d *Domain) Apply(ev eventlog.Event) {
-	if p, ok := ev.Payload.(payload); ok {
-		p.apply(d, ev)
-	}
+// membersOf joins who is in an organisation, and theTeam is the id of a team by its
+// organisation and name.
+const (
+	membersOf = `FROM org_members m JOIN orgs o ON o.id = m.org_id JOIN users u ON u.id = m.user_id`
+	theTeam   = `SELECT t.id FROM teams t JOIN orgs o ON o.id = t.org_id WHERE o.name = ? AND t.name = ?`
+)
+
+// What the domain of packages asks of this one.
+
+// IsUser is whether somebody has the name.
+func IsUser(db projection.DB, name string) bool {
+	return db.Has(`SELECT 1 FROM users WHERE name = ?`, name)
+}
+
+// IsOrg is whether an organisation has the name.
+func IsOrg(db projection.DB, name string) bool {
+	return db.Has(`SELECT 1 FROM orgs WHERE name = ?`, name)
+}
+
+// RoleOf is a user's role in an organisation, "" for none.
+func RoleOf(db projection.DB, org, user string) (role Role) {
+	db.Get(`SELECT m.role `+membersOf+` WHERE o.name = ? AND u.name = ?`, []any{org, user}, &role)
+	return role
+}
+
+// Pays is whether the user or the organisation that has a scope pays npm, which a
+// restricted package takes.
+func Pays(db projection.DB, scope string) bool {
+	return db.Has(`SELECT 1 FROM orgs WHERE name = ?1 AND paid UNION ALL SELECT 1 FROM users WHERE name = ?1 AND paid`, scope)
 }
 
 // checkName refuses a name that can't be a user's or an organisation's: each is a scope
@@ -165,54 +161,55 @@ func checkName(what, name string) error {
 }
 
 // checkFree refuses a name that somebody has: users and organisations share the scopes.
-func (d *Domain) checkFree(name string) error {
-	if d.IsUser(name) {
+func checkFree(db projection.DB, name string) error {
+	if IsUser(db, name) {
 		return fmt.Errorf("%w: user %q", eventlog.ErrExists, name)
 	}
-	if d.orgs[name] != nil {
+	if IsOrg(db, name) {
 		return fmt.Errorf("%w: organization %q", eventlog.ErrExists, name)
 	}
 	return nil
 }
 
-func (d *Domain) requireUser(name string) error {
-	if !d.IsUser(name) {
+func requireUser(db projection.DB, name string) error {
+	if !IsUser(db, name) {
 		return fmt.Errorf("%w: user %q", eventlog.ErrReference, name)
 	}
 	return nil
 }
 
-func (d *Domain) requireOrg(name string) (*org, error) {
-	o := d.orgs[name]
-	if o == nil {
-		return nil, fmt.Errorf("%w: organization %q", eventlog.ErrReference, name)
+func requireOrg(db projection.DB, name string) error {
+	if !IsOrg(db, name) {
+		return fmt.Errorf("%w: organization %q", eventlog.ErrReference, name)
 	}
-	return o, nil
+	return nil
 }
 
-func (d *Domain) requireTeam(orgName, name string) (*org, *team, error) {
-	o, err := d.requireOrg(orgName)
-	if err != nil {
-		return nil, nil, err
+func requireTeam(db projection.DB, org, name string) error {
+	if err := requireOrg(db, org); err != nil {
+		return err
 	}
-	t := o.teams[name]
-	if t == nil {
-		return nil, nil, fmt.Errorf("%w: team %s:%s", eventlog.ErrReference, orgName, name)
+	if !db.Has(theTeam, org, name) {
+		return fmt.Errorf("%w: team %s:%s", eventlog.ErrReference, org, name)
 	}
-	return o, t, nil
+	return nil
+}
+
+func inTeam(db projection.DB, org, team, user string) bool {
+	return db.Has(`SELECT 1 FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = (`+theTeam+`) AND u.name = ?`, org, team, user)
 }
 
 // requireRole refuses an actor who has none of the roles in the organisation, and isn't
 // the harness.
-func (d *Domain) requireRole(ev eventlog.Event, name string, roles ...Role) error {
+func requireRole(db projection.DB, ev eventlog.Event, name string, roles ...Role) error {
 	if ev.Actor == eventlog.HarnessActor {
 		return nil
 	}
-	if err := d.requireUser(ev.Actor); err != nil {
+	if err := requireUser(db, ev.Actor); err != nil {
 		return err
 	}
-	role, member := d.orgs[name].members[ev.Actor]
-	if !member {
+	role := RoleOf(db, name, ev.Actor)
+	if role == "" {
 		return fmt.Errorf("%w: %q isn't in %s", eventlog.ErrNotAllowed, ev.Actor, name)
 	}
 	if !slices.Contains(roles, role) {

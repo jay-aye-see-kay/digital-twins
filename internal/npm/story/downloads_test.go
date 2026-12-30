@@ -1,7 +1,6 @@
 package story_test
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"reflect"
@@ -13,7 +12,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
@@ -170,15 +168,10 @@ func versionsByDay(events []eventlog.Event) (out []string) {
 // told is a story's events.
 func told(t *testing.T, w *story.World) []eventlog.Event {
 	t.Helper()
-	seed, err := w.JSONL()
-	if err != nil {
+	if err := w.Err(); err != nil {
 		t.Fatal(err)
 	}
-	l, err := eventlog.Load(bytes.NewReader(seed), nil, twin.Domains)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return l.Events()
+	return w.Events()
 }
 
 // TestAdopted: an event for each stretch, with the days between it and the next.

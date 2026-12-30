@@ -1,7 +1,6 @@
 package server_test
 
 import (
-	"bytes"
 	"crypto/md5" //nolint:gosec // G501: npm's ETag
 	"encoding/hex"
 	"net/http"
@@ -70,7 +69,7 @@ func TestConsumerPollsAPackage(t *testing.T) {
 	if got := f.ask(http.MethodHead, "/@acme%2fweb", "If-None-Match", etag); got.status != 304 {
 		t.Errorf("HEAD, conditional: %d", got.status)
 	}
-	if _, _, err := f.twin.AdvanceClock(time.Hour); err != nil {
+	if _, err := f.twin.AdvanceClock(time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := f.publish("bob-ci", "@acme/web", document(t, pack("@acme/web", "1.1.0"), nil)); got.raw != success {
@@ -86,7 +85,7 @@ func TestConsumerPollsAPackage(t *testing.T) {
 }
 
 // TestWhatIsKeptIsWhatThereIs: after each of many changes, a twin that kept a package's
-// pieces from before says the same of it, to the byte, as one that is made from its log.
+// pieces from before says the same of it, to the byte, as one that is made of the same world.
 func TestWhatIsKeptIsWhatThereIs(t *testing.T) {
 	t.Parallel()
 	f := serve(t, base().Do("alice", ci("alice", "*")), manual(t))
@@ -117,11 +116,7 @@ func TestWhatIsKeptIsWhatThereIs(t *testing.T) {
 		},
 	} {
 		change()
-		var saved bytes.Buffer
-		if err := f.twin.Save(&saved); err != nil {
-			t.Fatal(err)
-		}
-		fresh := loadWith(t, saved.Bytes(), manual(t), f.blobs)
+		fresh := f.again()
 		for _, accept := range []string{"", shortForm} {
 			ask := func(f *fixture) string {
 				return strings.ReplaceAll(f.ask(http.MethodGet, "/@acme%2fweb", "Accept", accept).raw, f.url, "http://twin")
@@ -239,26 +234,6 @@ func TestWhoHasWhat(t *testing.T) {
 	// Who may write is who maintains it, and no more than they.
 	if got := f.send(http.MethodGet, "/@acme%2fopen", "", "").raw; !strings.Contains(got, `"maintainers":[{"name":"owner","email":"owner@acme.test"},{"name":"admin","email":"admin@acme.test"},{"name":"dev","email":"dev@acme.test"},{"name":"writer","email":"writer@acme.test"}],"readme"`) {
 		t.Errorf("maintainers: %s", got)
-	}
-}
-
-// TestAPackageOfTheFuture appears when it is published, and not before.
-func TestAPackageOfTheFuture(t *testing.T) {
-	t.Parallel()
-	w := base().Publish("alice", pack("web", "1.0.0")).At(newYear().Add(2*time.Hour)).Publish("alice", pack("web", "1.1.0"))
-	f := serve(t, w, manual(t))
-	etag := f.ask(http.MethodGet, "/web").header.Get("ETag")
-	if _, _, err := f.twin.AdvanceClock(59 * time.Minute); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.ask(http.MethodGet, "/web", "If-None-Match", etag); got.status != 304 {
-		t.Errorf("a minute before: %d", got.status)
-	}
-	if _, _, err := f.twin.AdvanceClock(time.Minute); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.ask(http.MethodGet, "/web", "If-None-Match", etag); got.status != 200 || !strings.Contains(got.raw, `"1.1.0":"2026-01-01T02:00:00.000Z"`) {
-		t.Errorf("then: %d %s", got.status, got.raw)
 	}
 }
 

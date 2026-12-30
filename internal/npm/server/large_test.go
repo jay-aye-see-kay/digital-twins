@@ -113,9 +113,9 @@ func TestALargePublishIsStreamed(t *testing.T) { //nolint:paralleltest // it mea
 	}); got > bound || read.Dist() != dist {
 		t.Errorf("read back: %d bytes allocated, %v", got, read.Dist())
 	}
-	// The log has its name alone, and a twin of that log and the same store has it.
-	if events := f.send(http.MethodGet, "/_twin/events", "", "").raw; len(events) > 1<<20 || !strings.Contains(events, `"tarball":{"digest":"sha256:`) {
-		t.Errorf("the log is %d bytes", len(events))
+	// The world has its name alone, until 407 puts blobs in it.
+	if world, err := f.twin.Image(); err != nil || len(world.Bytes()) > 1<<20 {
+		t.Errorf("the world is %d bytes, %v", len(world.Bytes()), err)
 	}
 
 	files := f.stored()
@@ -124,9 +124,9 @@ func TestALargePublishIsStreamed(t *testing.T) { //nolint:paralleltest // it mea
 		size   int64
 		status int
 	}{{"huge", pkgdomain.MaxTarball, 413}, {"@bob/noise", size, 404}} {
-		seq := f.twin.Status().Seq
+		seq := f.seq()
 		body, _ := large(t, c.name, c.size)
-		if got := f.stream(c.name, body); got.status != c.status || f.twin.Status().Seq != seq || f.stored() != files {
+		if got := f.stream(c.name, body); got.status != c.status || f.seq() != seq || f.stored() != files {
 			t.Errorf("%s: %d %s, with %d files more", c.name, got.status, got.raw, f.stored()-files)
 		}
 	}

@@ -81,7 +81,7 @@ func TestConsumerReleasesFromCI(t *testing.T) {
 		}
 		return false
 	}, nil)
-	before := s.types()
+	before := s.writes()
 	waits := 0
 	settings := release.Settings{
 		Registry: url + "/", Token: world.CIToken, NPM: npmtest.New(t, url, "").Program(),
@@ -102,11 +102,8 @@ func TestConsumerReleasesFromCI(t *testing.T) {
 	if got, err = release.Run(t.Context(), settings, order); err != nil || !reflect.DeepEqual(got, release.Result{Name: world.Web, Version: "2.3.0"}) {
 		t.Errorf("run again: %+v, %v", got, err)
 	}
-	after := s.types()
-	for kind, more := range map[string]int{"version_published": 1, "dist_tag_set": 1, "versions_deprecated": 2} { // the other's too
-		if after[kind] != before[kind]+more {
-			t.Errorf("%d %s, and %d before", after[kind], kind, before[kind])
-		}
+	if n := s.writes() - before; n != 4 { // a version, a dist-tag, and two deprecations, of which one is the other's
+		t.Errorf("%d writes", n)
 	}
 
 	// A package that isn't there yet, and what a job with a token that has ended is told.

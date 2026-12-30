@@ -1,4 +1,4 @@
-package pkgproj
+package pkgdomain
 
 import (
 	"cmp"
@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
 
@@ -41,7 +40,7 @@ type facts struct {
 // shown is a version's manifest as the registry has it from then on: its members, and
 // theirs, in the registry's order, without those it takes off and with those it adds. Its
 // dist has no address. The second is its readme, which is the package's.
-func shown(p pkgdomain.VersionPublished, f facts) (npmdoc.Object, string, error) {
+func shown(p VersionPublished, f facts) (npmdoc.Object, string, error) {
 	var sent map[string]any
 	if err := decode(p.Manifest, &sent); err != nil {
 		return nil, "", err

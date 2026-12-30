@@ -16,6 +16,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/route"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/server"
@@ -67,6 +68,7 @@ type fixture struct {
 	api            *spec.API
 	url, downloads string
 	blobs          string // the directory of the store
+	writes         *controltest.Writes
 }
 
 func serve(tb testing.TB, w *story.World, clk *clock.Clock) *fixture {
@@ -80,17 +82,30 @@ func serve(tb testing.TB, w *story.World, clk *clock.Clock) *fixture {
 
 func load(tb testing.TB, seed []byte, clk *clock.Clock) *fixture {
 	tb.Helper()
-	return loadWith(tb, seed, clk, tb.TempDir())
+	return serveTwin(tb, twin.Config{Clock: clk, Seed: bytes.NewReader(seed)}, tb.TempDir())
 }
 
-// loadWith is load with the directory of a store that has the seed's tarballs.
-func loadWith(tb testing.TB, seed []byte, clk *clock.Clock, dir string) *fixture {
+// again is a twin of the same world as it is, and the same store, that has kept nothing of
+// it in memory.
+func (f *fixture) again() *fixture {
+	f.t.Helper()
+	from, err := f.twin.Image()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return serveTwin(f.t, twin.Config{Clock: manual(f.t), From: from}, f.blobs)
+}
+
+// serveTwin serves a twin whose store is in a directory.
+func serveTwin(tb testing.TB, cfg twin.Config, dir string) *fixture {
 	tb.Helper()
 	store, err := blob.New(dir)
 	if err != nil {
 		tb.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Blobs: store, Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	writes := &controltest.Writes{}
+	cfg.Blobs, cfg.Rand, cfg.Around = store, rng.New(1), writes.Around
+	tw, err := twin.New(cfg)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -106,7 +121,7 @@ func loadWith(tb testing.TB, seed []byte, clk *clock.Clock, dir string) *fixture
 		_ = tw.Close()
 		_ = store.Close()
 	})
-	return &fixture{t: tb, twin: tw, api: api, url: registry.URL, downloads: downloads.URL, blobs: dir}
+	return &fixture{t: tb, twin: tw, api: api, url: registry.URL, downloads: downloads.URL, blobs: dir, writes: writes}
 }
 
 func manual(tb testing.TB) *clock.Clock {
@@ -214,6 +229,16 @@ func from(t *testing.T, address string) *http.Client {
 	transport := &http.Transport{DialContext: dialer.DialContext}
 	t.Cleanup(transport.CloseIdleConnections)
 	return &http.Client{Transport: transport}
+}
+
+// seq is the number of the twin's last write.
+func (f *fixture) seq() int64 {
+	f.t.Helper()
+	s, err := f.twin.Status()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return s.Seq
 }
 
 func user(name string) string { return fmt.Sprintf(`{"username":%q}`, name) }

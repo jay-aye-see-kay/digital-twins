@@ -186,7 +186,11 @@ func (h *Handler) refusal(err error, of subject) (answer, error) {
 	}
 	switch {
 	case errors.Is(err, pkgdomain.ErrSimilar):
-		return wrong(http.StatusForbidden, fmt.Sprintf(msgSimilar, h.twin.Similar(of.name)))
+		like, err := h.twin.Similar(of.name)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // the twin's own
+		}
+		return wrong(http.StatusForbidden, fmt.Sprintf(msgSimilar, like))
 	case errors.Is(err, pkgdomain.ErrNotImplemented):
 		return wrong(http.StatusNotImplemented, "not implemented: publish: "+err.Error())
 	case errors.Is(err, eventlog.ErrInvalid): // a name, a version, a tag, a manifest or a tarball: words of the twin's
@@ -257,7 +261,7 @@ func (h *Handler) read(body io.Reader, store *blob.Store, r *request, unpublisha
 	if p.Tarball, err = tarball.Commit(); err != nil {
 		return none, failed(err)
 	}
-	// It is read now, so that the log needn't while it holds the twin. The log judges it.
+	// It is read now, so that the publish's check needn't while it holds the twin. That judges it.
 	if _, err := h.twin.Tarballs().Read(p.Tarball); err != nil && !errors.Is(err, eventlog.ErrInvalid) {
 		return none, failed(err)
 	}

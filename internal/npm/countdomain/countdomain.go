@@ -5,6 +5,7 @@
 package countdomain
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -14,6 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // The event types.
@@ -116,51 +118,89 @@ func Landed(now time.Time, delay int64) Day {
 	return DayOf(now.Add(-time.Duration(delay)*time.Second)) - 1
 }
 
-// Domain checks the events of this package. It has no state of its own. Create one with
-// New.
-type Domain struct {
-	who      *orgdomain.Domain
-	packages *pkgdomain.Domain
-}
-
-var _ eventlog.Domain = (*Domain)(nil)
-
-// New returns the Domain, of the users and the packages of two that the log has before it.
-func New(who *orgdomain.Domain, packages *pkgdomain.Domain) *Domain { return &Domain{who, packages} }
-
-// Payloads implements eventlog.Domain.
-func (*Domain) Payloads() []eventlog.Payload {
-	return []eventlog.Payload{DownloadsCounted{}, TarballDownloaded{}, ConsistencySet{}}
-}
-
-// Check implements eventlog.Domain.
-func (d *Domain) Check(ev eventlog.Event) error {
-	switch p := ev.Payload.(type) {
-	case DownloadsCounted:
-		return d.checkCounted(ev.Actor, p)
-	case TarballDownloaded:
-		if ev.Actor != orgdomain.Anonymous && ev.Actor != eventlog.HarnessActor && !d.who.IsUser(ev.Actor) {
-			return fmt.Errorf("%w: user %q", eventlog.ErrReference, ev.Actor)
-		}
-		_, err := d.published(p.Package, p.Version)
-		return err
-	case ConsistencySet:
-		if err := harness(ev.Actor); err != nil {
-			return err
-		}
-		if p.DownloadsDelay == nil {
-			return fmt.Errorf("%w: no setting: there is downloads_delay", eventlog.ErrInvalid)
-		}
-		if *p.DownloadsDelay < 0 || *p.DownloadsDelay > MaxDelay {
-			return fmt.Errorf("%w: downloads_delay must be 0 to %d seconds, not %d", eventlog.ErrInvalid, MaxDelay, *p.DownloadsDelay)
-		}
-		return nil
+// New returns the module, after orgdomain's and pkgdomain's.
+func New() projection.Module {
+	return projection.Module{
+		Name:     "counts",
+		Payloads: []eventlog.Payload{DownloadsCounted{}, TarballDownloaded{}, ConsistencySet{}},
+		Schema:   schema(),
+		Check: func(db projection.DB, ev eventlog.Event) error {
+			switch p := ev.Payload.(type) {
+			case DownloadsCounted:
+				return p.check(db, ev)
+			case TarballDownloaded:
+				return p.check(db, ev)
+			case ConsistencySet:
+				return p.check(ev)
+			}
+			return nil
+		},
+		Apply: func(tx projection.Tx, ev eventlog.Event) error {
+			switch p := ev.Payload.(type) {
+			case DownloadsCounted:
+				return p.apply(tx, ev)
+			case TarballDownloaded:
+				tx.Exec(`INSERT INTO tarball_downloads (package_id, day, version_id, downloads)
+					SELECT p.id, ?, v.id, 1 FROM versions v JOIN packages p ON p.id = v.package_id WHERE p.name = ? AND v.version = ?
+					ON CONFLICT DO UPDATE SET downloads = downloads + 1`, int(DayOf(ev.At)), p.Package, p.Version)
+			case ConsistencySet:
+				tx.Exec(`UPDATE count_settings SET downloads_delay = ?`, *p.DownloadsDelay)
+			}
+			return nil
+		},
 	}
-	return fmt.Errorf("%w: %s", eventlog.ErrUnknownType, ev.Type())
 }
 
-// Apply implements eventlog.Domain.
-func (*Domain) Apply(eventlog.Event) {}
+// schema has the tables. A day is a Day.
+func schema() []string {
+	return []string{
+		`CREATE TABLE download_runs (
+			id INTEGER PRIMARY KEY, -- the sequence of its event
+			package_id INTEGER NOT NULL REFERENCES packages (id),
+			first_day INTEGER NOT NULL,
+			last_day INTEGER NOT NULL,
+			days BLOB NOT NULL -- eight bytes for each
+		) STRICT`,
+		`CREATE INDEX download_runs_days ON download_runs (package_id, last_day)`,
+		`CREATE TABLE download_shares (
+			run_id INTEGER NOT NULL REFERENCES download_runs (id),
+			version_id INTEGER NOT NULL REFERENCES versions (id),
+			weight INTEGER NOT NULL,
+			PRIMARY KEY (run_id, version_id)
+		) STRICT, WITHOUT ROWID`,
+		// What the twin served itself.
+		`CREATE TABLE tarball_downloads (
+			package_id INTEGER NOT NULL REFERENCES packages (id),
+			day INTEGER NOT NULL,
+			version_id INTEGER NOT NULL REFERENCES versions (id),
+			downloads INTEGER NOT NULL,
+			PRIMARY KEY (package_id, day, version_id)
+		) STRICT, WITHOUT ROWID`,
+		`CREATE TABLE count_settings (downloads_delay INTEGER NOT NULL) STRICT`,
+		`INSERT INTO count_settings (downloads_delay) VALUES (0)`,
+	}
+}
+
+func (p TarballDownloaded) check(db projection.DB, ev eventlog.Event) error {
+	if ev.Actor != orgdomain.Anonymous && ev.Actor != eventlog.HarnessActor && !orgdomain.IsUser(db, ev.Actor) {
+		return fmt.Errorf("%w: user %q", eventlog.ErrReference, ev.Actor)
+	}
+	_, err := published(db, p.Package, p.Version)
+	return err
+}
+
+func (p ConsistencySet) check(ev eventlog.Event) error {
+	if err := harness(ev.Actor); err != nil {
+		return err
+	}
+	if p.DownloadsDelay == nil {
+		return fmt.Errorf("%w: no setting: there is downloads_delay", eventlog.ErrInvalid)
+	}
+	if *p.DownloadsDelay < 0 || *p.DownloadsDelay > MaxDelay {
+		return fmt.Errorf("%w: downloads_delay must be 0 to %d seconds, not %d", eventlog.ErrInvalid, MaxDelay, *p.DownloadsDelay)
+	}
+	return nil
+}
 
 func harness(actor string) error {
 	if actor != eventlog.HarnessActor {
@@ -169,16 +209,16 @@ func harness(actor string) error {
 	return nil
 }
 
-func (d *Domain) published(name, version string) (time.Time, error) {
-	at, ok := d.packages.Published(name, version)
+func published(db projection.DB, name, version string) (time.Time, error) {
+	at, ok := pkgdomain.Published(db, name, version)
 	if !ok {
 		return at, fmt.Errorf("%w: version %q of package %q", eventlog.ErrReference, version, name)
 	}
 	return at, nil
 }
 
-func (d *Domain) checkCounted(actor string, p DownloadsCounted) error {
-	if err := harness(actor); err != nil {
+func (p DownloadsCounted) check(db projection.DB, ev eventlog.Event) error {
+	if err := harness(ev.Actor); err != nil {
 		return err
 	}
 	from, err := ParseDay(p.From)
@@ -205,13 +245,32 @@ func (d *Domain) checkCounted(actor string, p DownloadsCounted) error {
 		if w := p.Versions[version]; w < 1 || w > MaxWeight {
 			return fmt.Errorf("%w: the weight of %s is %d: it is 1 to %d", eventlog.ErrInvalid, version, w, MaxWeight)
 		}
-		at, err := d.published(p.Package, version)
+		at, err := published(db, p.Package, version)
 		if err != nil {
 			return err
 		}
 		if some >= 0 && some < DayOf(at) {
 			return fmt.Errorf("%w: downloads on %s of %s@%s, which was published on %s", eventlog.ErrInvalid, some, p.Package, version, DayOf(at))
 		}
+	}
+	return nil
+}
+
+func (p DownloadsCounted) apply(tx projection.Tx, ev eventlog.Event) error {
+	from, err := ParseDay(p.From)
+	if err != nil {
+		return err
+	}
+	days := make([]byte, 0, 8*len(p.Days))
+	for _, n := range p.Days {
+		days = binary.LittleEndian.AppendUint64(days, uint64(n)) //nolint:gosec // G115: none is below 0
+	}
+	tx.Exec(`INSERT INTO download_runs (id, package_id, first_day, last_day, days) SELECT ?, id, ?, ?, ? FROM packages WHERE name = ?`,
+		ev.Seq, int(from), int(from)+len(p.Days)-1, days, p.Package)
+	for _, version := range slices.Sorted(maps.Keys(p.Versions)) {
+		tx.Exec(`INSERT INTO download_shares (run_id, version_id, weight)
+			SELECT ?, v.id, ? FROM versions v JOIN packages p ON p.id = v.package_id WHERE p.name = ? AND v.version = ?`,
+			ev.Seq, p.Versions[version], p.Package, version)
 	}
 	return nil
 }

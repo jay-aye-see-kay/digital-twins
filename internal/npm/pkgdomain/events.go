@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // TypeVersionPublished is the event of a publish. The others are in changes.go.
@@ -63,50 +64,47 @@ func (p VersionPublished) Becomes(had Access) Access {
 	return cmp.Or(p.Access, had, Restricted)
 }
 
-func (p VersionPublished) check(d *Domain, ev eventlog.Event) error {
-	if !d.who.IsUser(ev.Actor) {
+func (p VersionPublished) check(db projection.DB, ev eventlog.Event, tarballs *Tarballs) error {
+	if !orgdomain.IsUser(db, ev.Actor) {
 		return fmt.Errorf("%w: a version is published by a user, and %q is none", eventlog.ErrReference, ev.Actor)
 	}
-	if err := d.MayPublish(ev.Actor, p.Package); err != nil {
+	if err := MayPublish(db, ev.Actor, p.Package); err != nil {
 		return err
 	}
-	if err := p.checkAccess(d, ev.Actor); err != nil {
+	if err := p.checkAccess(db, ev.Actor); err != nil {
 		return err
 	}
 	if err := p.checkVersion(); err != nil {
 		return err
 	}
 	name, _ := npmdoc.ParseName(p.Package)
-	if _, there := d.Published(p.Package, p.Version); there {
+	if _, there := Published(db, p.Package, p.Version); there {
 		return fmt.Errorf("%w: %w: %s@%s", eventlog.ErrExists, ErrPublished, p.Package, p.Version)
 	}
-	if other := d.Similar(name); other != "" {
+	if other := Similar(db, name); other != "" {
 		return fmt.Errorf("%w: %w: %s, to %s", eventlog.ErrNotAllowed, ErrSimilar, name, other)
 	}
-	return p.checkContents(d)
+	return p.checkContents(tarballs)
 }
 
-func (p VersionPublished) checkAccess(d *Domain, user string) error {
+func (p VersionPublished) checkAccess(db projection.DB, user string) error {
 	switch p.Access {
 	case "", Public, Restricted:
 	default:
 		return fmt.Errorf("%w: the access %q is neither public nor restricted", eventlog.ErrInvalid, p.Access)
 	}
 	name, _ := npmdoc.ParseName(p.Package)
-	var had Access
-	if there := d.packages[p.Package]; there != nil {
-		had = there.access
-	}
+	had := accessOf(db, p.Package)
 	becomes := p.Becomes(had)
 	switch {
 	case becomes == had:
 		return nil
 	case name.Scope == "" && becomes == Restricted:
 		return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrUnscoped, name)
-	case had != "" && user != name.Scope && d.who.RoleOf(name.Scope, user) != orgdomain.Owner:
+	case had != "" && user != name.Scope && orgdomain.RoleOf(db, name.Scope, user) != orgdomain.Owner:
 		// "You must be the owner of the user account or organization" [D19].
 		return fmt.Errorf("%w: %w: making %s %s takes an owner of %q", eventlog.ErrNotAllowed, ErrPermission, name, becomes, name.Scope)
-	case becomes == Restricted && !d.who.Pays(name.Scope):
+	case becomes == Restricted && !orgdomain.Pays(db, name.Scope):
 		return fmt.Errorf("%w: %w: %q", eventlog.ErrNotAllowed, ErrPlan, name.Scope)
 	}
 	return nil
@@ -132,7 +130,7 @@ func (p VersionPublished) checkVersion() error {
 }
 
 // checkContents holds the manifest and the tarball against each other.
-func (p VersionPublished) checkContents(d *Domain) error {
+func (p VersionPublished) checkContents(tarballs *Tarballs) error {
 	if len(p.Manifest) > MaxManifest {
 		return fmt.Errorf("%w: %w: a manifest of %d bytes", eventlog.ErrInvalid, ErrTooLarge, len(p.Manifest))
 	}
@@ -147,7 +145,7 @@ func (p VersionPublished) checkContents(d *Domain) error {
 	if p.Tarball.Size >= MaxTarball {
 		return fmt.Errorf("%w: %w: %d bytes", eventlog.ErrInvalid, ErrTooLarge, p.Tarball.Size)
 	}
-	contents, err := d.tarballs.Read(p.Tarball)
+	contents, err := tarballs.Read(p.Tarball)
 	if err != nil {
 		return err
 	}
@@ -188,23 +186,56 @@ func manifestRefusal(r npmdoc.ManifestRefusal) error {
 	return bad("%v", r.Err)
 }
 
-func (p VersionPublished) apply(d *Domain, ev eventlog.Event) {
-	there := d.packages[p.Package]
-	if there == nil {
-		name, _ := npmdoc.ParseName(p.Package)
-		there = &pkg{name: name, users: map[string]bool{}, versions: map[string]*version{}, tags: map[string]string{}}
-		if !d.who.IsOrg(name.Scope) {
-			there.users[ev.Actor] = true
-		}
-		if name.Scope == "" {
-			d.alike[bare(name)] = p.Package
-		}
-		d.packages[p.Package] = there
-		d.who.PackageMade(name)
+// apply writes the version, and the package if it is the first.
+func (p VersionPublished) apply(tx projection.Tx, ev eventlog.Event, tarballs *Tarballs) error {
+	contents, err := tarballs.Read(p.Tarball)
+	if err != nil {
+		return err
 	}
-	for _, tag := range p.Under(len(there.versions) == 0) {
-		there.tags[tag] = p.Version
+	had, id := accessOf(tx.DB, p.Package), ev.Seq
+	if had == "" {
+		p.newPackage(tx, ev)
+	} else {
+		id = touch(tx, ev, p.Package)
+		tx.Exec(`UPDATE packages SET access = ? WHERE id = ?`, string(p.Becomes(had)), id)
 	}
-	there.access = p.Becomes(there.access)
-	there.versions[p.Version] = &version{at: ev.At, deprecated: deprecation(p.Manifest)}
+	tags := p.Under(had == "")
+	f := facts{contents: contents, latest: slices.Contains(tags, npmdoc.LatestTag)}
+	tx.Get(`SELECT name, email FROM users WHERE name = ?`, []any{ev.Actor}, &f.publisher.Name, &f.publisher.Email)
+	people, err := PeopleOf(tx.Context(), tx, id)
+	if err != nil {
+		return err
+	}
+	f.maintainers = Maintainers(people)
+	manifest, readme, err := shown(p, f)
+	if err != nil {
+		return err
+	}
+	full, short, err := pieces(manifest)
+	if err != nil {
+		return err
+	}
+	tx.Exec(`INSERT INTO versions (id, package_id, version, published_at, changed, full_text, full_at, short_text, short_at, readme, deprecated, digest, md5)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		ev.Seq, id, p.Version, projection.FormatTime(ev.At), ev.Seq, full.Text, full.At, short.Text, short.At, readme, deprecation(p.Manifest), p.Tarball.Digest.String(), contents.MD5)
+	for _, tag := range tags {
+		putTag(tx, id, tag, p.Version)
+	}
+	return nil
+}
+
+func (p VersionPublished) newPackage(tx projection.Tx, ev eventlog.Event) {
+	at := projection.FormatTime(ev.At)
+	name, _ := npmdoc.ParseName(p.Package)
+	var alike any
+	if name.Scope == "" {
+		alike = bare(name)
+	}
+	tx.Exec(`INSERT INTO packages (id, name, scope, bare, access, created_at, modified_at, rev, changes, changed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+		ev.Seq, p.Package, name.Scope, alike, string(p.Becomes("")), at, at, revision("", p.Package, 1, ev), ev.Seq)
+	if orgdomain.IsOrg(tx.DB, name.Scope) { // an organisation's new package is its developers' [D15]
+		orgdomain.SetAccess(tx, name.Scope, orgdomain.Developers, p.Package, orgdomain.ReadWrite)
+		return
+	}
+	tx.Exec(`INSERT INTO package_users (package_id, user_id, permission) SELECT ?, id, ? FROM users WHERE name = ?`, ev.Seq, string(orgdomain.ReadWrite), ev.Actor)
 }

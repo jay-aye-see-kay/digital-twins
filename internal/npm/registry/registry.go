@@ -37,7 +37,7 @@ type Twin interface {
 	Blobs() (*blob.Store, error)
 	MayPublish(user, name string) error
 	MayChange(user, name string) error
-	Similar(name string) string
+	Similar(name string) (string, error)
 	Append(user string, p eventlog.Payload) error
 }
 

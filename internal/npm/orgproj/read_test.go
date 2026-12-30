@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgproj"
 )
@@ -29,8 +30,7 @@ func TestToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.Bind(func() (time.Time, error) { return at(), nil })
-	r := orgproj.NewReader(p)
+	r := orgproj.NewReader(p.State)
 	none := []string{}
 	for token, want := range map[string]orgproj.Token{
 		"s": {
@@ -40,7 +40,7 @@ func TestToken(t *testing.T) {
 		"g": {
 			ID: 14, User: "bob", Kind: orgdomain.Granular, Packages: []string{"web"}, Scopes: []string{"acme", "bob"}, Orgs: []string{"acme"},
 			Access: orgdomain.ReadOnly, OrgAccess: orgdomain.ReadWrite, Bypass2FA: true, CIDR: []netip.Prefix{netip.MustParsePrefix("10.1.2.3/8")},
-			ExpiresAt: new(at().AddDate(0, 0, 7)),
+			ExpiresAt: new(npmtest.Start().AddDate(0, 0, 7)),
 		},
 	} {
 		if got, err := r.Token(t.Context(), token); err != nil || !reflect.DeepEqual(got, want) {
@@ -56,7 +56,7 @@ func TestToken(t *testing.T) {
 
 func TestWhereAndWhenATokenWorks(t *testing.T) {
 	t.Parallel()
-	ends := at()
+	ends := npmtest.Start()
 	token := orgproj.Token{ExpiresAt: &ends, CIDR: []netip.Prefix{netip.MustParsePrefix("10.1.2.3/8"), netip.MustParsePrefix("127.0.0.1/32")}}
 	if token.Expired(ends.Add(-time.Second)) || !token.Expired(ends) || (orgproj.Token{}).Expired(ends) {
 		t.Error("it works until the second it ends, and one with no end always")
