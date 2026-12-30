@@ -13,8 +13,8 @@ import (
 // What a write to an issue is held to, and to what a pull request has as one: its labels,
 // milestone, assignees and lock (docs/domain-issues.md).
 
-// issueNow is an issue, or a pull request as one, as a check finds it.
-type issueNow struct {
+// checkedIssue is an issue, or a pull request as one, as a check finds it.
+type checkedIssue struct {
 	id, author int64
 	number     int
 	pull       int64 // the pull request's ID, 0 for a plain issue
@@ -25,16 +25,16 @@ type issueNow struct {
 }
 
 // issueIn is repoAccess for a write to an issue or a pull request that is there.
-func issueIn(db projection.DB, ev eventlog.Event, repo string, number int, need orgdomain.Permission) (orgproj.RepoAccess, issueNow, error) {
+func issueIn(db projection.DB, ev eventlog.Event, repo string, number int, need orgdomain.Permission) (orgproj.RepoAccess, checkedIssue, error) {
 	a, err := repoAccess(db, ev, repo, need)
 	if err != nil {
-		return a, issueNow{}, err
+		return a, checkedIssue{}, err
 	}
 	is, err := issueAt(db, a, number)
 	return a, is, err
 }
 
-func issueAt(db projection.DB, a orgproj.RepoAccess, number int) (is issueNow, err error) {
+func issueAt(db projection.DB, a orgproj.RepoAccess, number int) (is checkedIssue, err error) {
 	if !db.Get(`SELECT i.id, i.author_id, COALESCE(i.pull_id, 0), i.state, i.locked, COALESCE(m.number, 0), COALESCE(i.type_id, 0)
 		FROM issues i LEFT JOIN milestones m ON m.id = i.milestone_id WHERE i.repo_id = ? AND i.number = ?`, []any{a.ID, number},
 		&is.id, &is.author, &is.pull, &is.state, &is.locked, &is.milestone, &is.typeID) {
@@ -46,16 +46,16 @@ func issueAt(db projection.DB, a orgproj.RepoAccess, number int) (is issueNow, e
 
 // plainIssueIn is issueIn for what only an issue has: a pull request has writes of its own
 // (pr_closed, pr_edited, …).
-func plainIssueIn(db projection.DB, ev eventlog.Event, repo string, number int, need orgdomain.Permission) (orgproj.RepoAccess, issueNow, error) {
+func plainIssueIn(db projection.DB, ev eventlog.Event, repo string, number int, need orgdomain.Permission) (orgproj.RepoAccess, checkedIssue, error) {
 	a, err := repoAccess(db, ev, repo, need)
 	if err != nil {
-		return a, issueNow{}, err
+		return a, checkedIssue{}, err
 	}
 	is, err := plainIssueAt(db, a, number)
 	return a, is, err
 }
 
-func plainIssueAt(db projection.DB, a orgproj.RepoAccess, number int) (issueNow, error) {
+func plainIssueAt(db projection.DB, a orgproj.RepoAccess, number int) (checkedIssue, error) {
 	is, err := issueAt(db, a, number)
 	if err == nil && is.pull != 0 {
 		err = fmt.Errorf("%w: #%d in %s is a pull request", eventlog.ErrInvalid, number, a.FullName)
@@ -65,7 +65,7 @@ func plainIssueAt(db projection.DB, a orgproj.RepoAccess, number int) (issueNow,
 
 // changedIssueIn is plainIssueIn for a write that its author may do, or someone with triage
 // (believed: GitHub's docs on triage, "close, reopen and assign all issues").
-func changedIssueIn(db projection.DB, ev eventlog.Event, repo string, number int, what string) (orgproj.RepoAccess, issueNow, error) {
+func changedIssueIn(db projection.DB, ev eventlog.Event, repo string, number int, what string) (orgproj.RepoAccess, checkedIssue, error) {
 	a, is, err := plainIssueIn(db, ev, repo, number, orgdomain.Read)
 	if err == nil && !standingOn(a, is.author, false).ChangeState() {
 		err = fmt.Errorf("%w: %q is neither the author of #%d nor has triage, so can't %s", eventlog.ErrNotAllowed, ev.Actor, number, what)
@@ -199,7 +199,7 @@ func milestoneIn(db projection.DB, a orgproj.RepoAccess, repo string, number int
 	return nil
 }
 
-func hasLabel(db projection.DB, is issueNow, name string) bool {
+func hasLabel(db projection.DB, is checkedIssue, name string) bool {
 	return db.Has(`SELECT 1 FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = ? AND l.name_key = ?`, is.id, key(name))
 }
 
@@ -256,7 +256,7 @@ func assignableIn(db projection.DB, a orgproj.RepoAccess, login string) (int64, 
 	return id, err
 }
 
-func assigned(db projection.DB, is issueNow, login string) bool {
+func assigned(db projection.DB, is checkedIssue, login string) bool {
 	return db.Has(`SELECT 1 FROM issue_assignees ia JOIN actors a ON a.id = ia.user_id WHERE ia.issue_id = ? AND a.login_key = ?`, is.id, key(login))
 }
 

@@ -30,13 +30,13 @@ const (
 // linkedIn is another plain issue that a write to one names, which its actor may read, in a
 // repository of the same owner (believed: GitHub's docs say a sub-issue may be in any repository of
 // the same owner, and dependencies work across an organisation's repositories the same way).
-func linkedIn(db projection.DB, ev eventlog.Event, to orgproj.RepoAccess, repo string, other prdomain.IssueKey, what string) (issueNow, error) {
+func linkedIn(db projection.DB, ev eventlog.Event, to orgproj.RepoAccess, repo string, other prdomain.IssueKey, what string) (checkedIssue, error) {
 	a, err := repoAccess(db, ev, other.Repo, orgdomain.Read)
 	if err != nil {
-		return issueNow{}, fmt.Errorf("%s: %w", what, err)
+		return checkedIssue{}, fmt.Errorf("%s: %w", what, err)
 	}
 	if a.OwnerID != to.OwnerID {
-		return issueNow{}, fmt.Errorf("%w: %s and %s have different owners, so %s of one can't be %s of the other", eventlog.ErrInvalid, repo, other.Repo, what, what)
+		return checkedIssue{}, fmt.Errorf("%w: %s and %s have different owners, so %s of one can't be %s of the other", eventlog.ErrInvalid, repo, other.Repo, what, what)
 	}
 	is, err := plainIssueAt(db, a, other.Number)
 	if err != nil {
@@ -47,7 +47,7 @@ func linkedIn(db projection.DB, ev eventlog.Event, to orgproj.RepoAccess, repo s
 
 // linkIn is the plain issue that a link is written to, by someone with triage, and the one that it
 // names.
-func linkIn(db projection.DB, ev eventlog.Event, repo string, number int, other prdomain.IssueKey, what string) (is, linked issueNow, err error) {
+func linkIn(db projection.DB, ev eventlog.Event, repo string, number int, other prdomain.IssueKey, what string) (is, linked checkedIssue, err error) {
 	a, is, err := plainIssueIn(db, ev, repo, number, orgdomain.Triage)
 	if err == nil {
 		linked, err = linkedIn(db, ev, a, repo, other, what)
@@ -56,7 +56,7 @@ func linkIn(db projection.DB, ev eventlog.Event, repo string, number int, other 
 }
 
 // parentOf is the ID of the issue that this is a sub-issue of, 0 for none.
-func parentOf(db projection.DB, is issueNow) (id int64) {
+func parentOf(db projection.DB, is checkedIssue) (id int64) {
 	db.Get(`SELECT parent_id FROM sub_issues WHERE issue_id = ?`, []any{is.id}, &id)
 	return id
 }
@@ -121,7 +121,7 @@ func checkSubIssueReprioritized(db projection.DB, ev eventlog.Event, p prdomain.
 }
 
 // blocks says that an issue blocks another itself.
-func blocks(db projection.DB, blocker, is issueNow) bool {
+func blocks(db projection.DB, blocker, is checkedIssue) bool {
 	return db.Has(`SELECT 1 FROM issue_blocks WHERE issue_id = ? AND blocking_id = ?`, is.id, blocker.id)
 }
 
@@ -154,7 +154,7 @@ func checkBlockedByRemoved(db projection.DB, ev eventlog.Event, p prdomain.Block
 	return err
 }
 
-func isPinned(db projection.DB, is issueNow) bool {
+func isPinned(db projection.DB, is checkedIssue) bool {
 	return db.Has(`SELECT 1 FROM pinned_issues WHERE issue_id = ?`, is.id)
 }
 

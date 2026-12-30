@@ -15,7 +15,7 @@ import (
 
 // conversationIn is issueIn for a comment's writes. An App may comment on a pull request with
 // issues or pull_requests, and on a plain issue with issues alone (believed).
-func conversationIn(db projection.DB, ev eventlog.Event, repo string, number int) (orgproj.RepoAccess, issueNow, error) {
+func conversationIn(db projection.DB, ev eventlog.Event, repo string, number int) (orgproj.RepoAccess, checkedIssue, error) {
 	a, is, err := issueIn(db, ev, repo, number, orgdomain.Read)
 	if err != nil {
 		return a, is, err
@@ -27,13 +27,13 @@ func conversationIn(db projection.DB, ev eventlog.Event, repo string, number int
 	return a, is, a.RequireGrant(db, anyOf...)
 }
 
-// commentNow is a comment of an issue or a pull request as a check finds it.
-type commentNow struct {
+// issueCommentNow is a comment of an issue or a pull request as a check finds it.
+type issueCommentNow struct {
 	author            int64
 	pinned, minimized bool
 }
 
-func commentOn(db projection.DB, is issueNow, id int64) (c commentNow, err error) {
+func commentOn(db projection.DB, is checkedIssue, id int64) (c issueCommentNow, err error) {
 	if !db.Get(`SELECT author_id, pinned_at IS NOT NULL, minimized IS NOT NULL FROM issue_comments WHERE issue_id = ? AND id = ?`,
 		[]any{is.id, id}, &c.author, &c.pinned, &c.minimized) {
 		err = fmt.Errorf("%w: comment %d on #%d", eventlog.ErrReference, id, is.number)
@@ -76,7 +76,7 @@ func checkIssueCommentEdited(db projection.DB, ev eventlog.Event, p prdomain.Iss
 
 // wroteOrWrites refuses who neither wrote a comment nor has write, for its deletion, and to
 // minimize it or show it again.
-func wroteOrWrites(a orgproj.RepoAccess, c commentNow, id int64) error {
+func wroteOrWrites(a orgproj.RepoAccess, c issueCommentNow, id int64) error {
 	if c.author != a.By.ID && !a.Role.AtLeast(orgdomain.Write) {
 		return fmt.Errorf("%w: %q didn't write comment %d and doesn't have write", eventlog.ErrNotAllowed, a.By.Login, id)
 	}
@@ -96,10 +96,10 @@ func checkIssueCommentDeleted(db projection.DB, ev eventlog.Event, p prdomain.Is
 }
 
 // shownComment is the comment that a minimize or its undoing names, for who may do either.
-func shownComment(db projection.DB, ev eventlog.Event, repo string, number int, id int64) (commentNow, error) {
+func shownComment(db projection.DB, ev eventlog.Event, repo string, number int, id int64) (issueCommentNow, error) {
 	a, is, err := issueIn(db, ev, repo, number, orgdomain.Read)
 	if err != nil {
-		return commentNow{}, err
+		return issueCommentNow{}, err
 	}
 	c, err := commentOn(db, is, id)
 	if err != nil {
@@ -130,10 +130,10 @@ func checkCommentUnminimized(db projection.DB, ev eventlog.Event, p prdomain.Com
 }
 
 // pinnedComment is the comment that a pin or an unpin names, and the issue that it is on.
-func pinnedComment(db projection.DB, ev eventlog.Event, repo string, number int, id int64) (issueNow, commentNow, error) {
+func pinnedComment(db projection.DB, ev eventlog.Event, repo string, number int, id int64) (checkedIssue, issueCommentNow, error) {
 	_, is, err := issueIn(db, ev, repo, number, orgdomain.Write)
 	if err != nil {
-		return is, commentNow{}, err
+		return is, issueCommentNow{}, err
 	}
 	c, err := commentOn(db, is, id)
 	return is, c, err
@@ -198,7 +198,7 @@ func errReaction(c prdomain.Content) error {
 // hasSubject says whether an issue has the thing a reaction is on: itself, one of its comments,
 // or, on a pull request, a review or a review comment. Nothing pending can be reacted to, not even
 // by its author (believed).
-func hasSubject(db projection.DB, is issueNow, s prdomain.Subject, id int64) bool {
+func hasSubject(db projection.DB, is checkedIssue, s prdomain.Subject, id int64) bool {
 	switch s {
 	case prdomain.OnIssue:
 		return id == 0
