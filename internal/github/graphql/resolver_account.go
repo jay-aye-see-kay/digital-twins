@@ -19,9 +19,7 @@ import (
 //
 // Sponsors and pins are documented constants: no write makes a sponsors
 // listing, a sponsorship or a pin, so an account has none, whoever asks.
-// REST's TestConstantsNameTheirLimit guards the write list (constants.go's
-// accountSafe), so whoever adds such a cause makes these read the
-// state.
+// Whoever adds such a cause makes these read the state (REST's constants.go).
 
 // ---- Query ----
 

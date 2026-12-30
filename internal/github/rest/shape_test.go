@@ -12,32 +12,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/domains"
 )
-
-// TestConstantsNameTheirLimit fails on any write type that isn't in the table
-// of reviewed ones (constants.go, internal/github/writetypes), so a cause
-// added to a domain (commits pushed, a pull request opened, a comment posted,
-// a review submitted) can't silently invalidate a constant: whoever adds it
-// decides, and adds its row.
-func TestConstantsNameTheirLimit(t *testing.T) {
-	t.Parallel()
-	for group, safe := range map[string][]string{"account": accountSafe(), "repository": repoSafe()} {
-		seen := map[string]bool{}
-		for _, p := range domains.Payloads() {
-			typ := string(p.WriteType())
-			seen[typ] = true
-			if !slices.Contains(safe, typ) {
-				t.Errorf("write %q has no row in the table of writes reviewed against the %s constants (constants.go, internal/github/writetypes): decide whether it changes one, and add its row", typ, group)
-			}
-		}
-		for _, typ := range safe {
-			if !seen[typ] {
-				t.Errorf("the %s list names %q, which no domain has", group, typ)
-			}
-		}
-	}
-}
 
 // The constants in a body, as the base world has them.
 func TestConstantsInBodies(t *testing.T) {

@@ -3,76 +3,38 @@ package rest
 import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/writetypes"
 )
 
 // The documented constants of the REST representations: fields GitHub always
 // sends whose true value, for every account and repository the model can
 // produce, is a fixed one, because the model has no cause that could change
 // it. Each is derived here and nowhere else, as GraphQL's isSiteAdmin and
-// archivedAt are, and TestConstantsNameTheirLimit fails when a cause that
-// could change one is added to a domain, so whoever adds the cause makes it
-// read the state. Every other field is modelled, derived from identity
+// archivedAt are. Every other field is modelled, derived from identity
 // (a URL), or not served at all: see fields.txt.
-
-// The guard on the constants is the write type table
-// (internal/github/writetypes): a row per write type, saying it was reviewed
-// and known not to change them, and TestConstantsNameTheirLimit fails on any
-// write type without one: a new cause (commits pushed, a pull request opened,
-// a comment posted, a review submitted, a file written) could silently make
-// language, size, open_issues or a count wrong, and an unknown name can't be
-// judged by a keyword. Whoever adds a write type reads this file, decides
-// whether it changes a constant (then the field must read the state) and
-// adds its row, under a comment that says why it is safe.
-
-// accountSafe are the write types known not to change the account constants.
-// A user's profile (company, blog, Twitter name, bio, hireable flag: card 067)
-// is read from the state, not a constant; nothing here sets a
-// notification email, makes a gist, verifies an organisation or makes a site
-// administrator, and a user's email addresses (user_email_set) are only GET
-// /user/emails'. Follows, keys and social accounts (card 068) are read from
-// the state: the follow counts are counted, not constants. Nothing
-// pins an item to a profile, makes a sponsors listing or sponsors anyone, so
-// GraphQL's pins and sponsors constants (card 083, graphql's
-// resolver_account.go) hold too.
-func accountSafe() []string { return tableSafe() }
-
-// repoSafe are the write types known not to change the repository constants
-// (language, pages, mirror, and GraphQL's in convert.go's repoConstants:
-// lock, mirror, social preview, sponsorships, issue creation policy and
-// issue fields, card 082): none of them publishes pages, locks or mirrors a
-// repository, or sets the rest.
-// repo_topics_replaced sets topics, which are modelled (card 074), not a
-// constant. repo_forked changes forks_count, and a star or a subscription
-// the star and subscriber counts, which are modelled, not constants;
-// repo_deleted takes the repository away, with its counts in the owner's.
-// An auto-initialised repository stands in for a push without content, so
-// language stays null.
 //
-// The pull request domain's events are on it too, with two reviewed
-// decisions: issues and pull requests opened, closed, reopened and merged
-// change open_issues, which reads the state (Repo.OpenIssues) and so isn't a
-// constant; and commits_pushed gives the repository content, but language is
-// GitHub's guess from file extensions, which the twin does not make, so it
-// stays null (a known divergence: docs/domain-pull-requests.md). `size`, which
-// a push changes, reads the state (Repo.Size), so it is no constant.
-// license stays null for the same reason as language: GitHub detects it from
-// a LICENSE file, which the twin does not do, and no lab repository has one
-// (card 066). custom_properties is empty: no event defines a custom property
-// (later milestones).
-func repoSafe() []string { return tableSafe() }
-
-// tableSafe is every write type the table has: a row says the type is safe
-// for both groups, which have never differed, and can say nothing else. The
-// guard is a test's, so a table that doesn't load fails it.
-func tableSafe() []string {
-	types := writetypes.Must().ConstantsSafe()
-	out := make([]string, 0, len(types))
-	for _, typ := range types {
-		out = append(out, string(typ))
-	}
-	return out
-}
+// A new cause could silently make one wrong, and an unknown name can't be
+// judged by a keyword. So whoever adds a write type reads this file, decides
+// whether it changes a constant (then the field must read the state) and adds
+// its row to the write type table (internal/github/writetypes), under a comment
+// that says why it changes none: TestEveryWriteTypeHasItsRow fails without one.
+//
+// Of an account: a user's profile (company, blog, Twitter name, bio, hireable
+// flag: card 067) is read from the state, and so are follows, keys and social
+// accounts (card 068). Nothing sets a notification email, makes a gist,
+// verifies an organisation or makes a site administrator, and a user's email
+// addresses (user_email_set) are only GET /user/emails'. Nothing pins an item
+// to a profile, makes a sponsors listing or sponsors anyone, so GraphQL's pins
+// and sponsors constants (card 083, graphql's resolver_account.go) hold too.
+//
+// Of a repository (language, pages, mirror, and GraphQL's in convert.go's
+// repoConstants: lock, mirror, social preview, sponsorships, issue creation
+// policy and issue fields, card 082): nothing publishes pages, locks or mirrors
+// one, or sets the rest. Topics (card 074), forks, stars, subscribers, open
+// issues and the size are read from the state. A push gives content, but
+// language is GitHub's guess from file extensions, which the twin doesn't make,
+// so it stays null (a known divergence: docs/domain-pull-requests.md), and so
+// does license, which GitHub detects from a LICENSE file: no lab repository has
+// one (card 066). custom_properties is empty, as nothing defines one.
 
 const (
 	// gravatarID is "" on every account (observed 2026-11-29 on the
@@ -104,15 +66,14 @@ func hasPages(orgdb.Repo) bool { return false }
 // 2026-03-10 removes the field (REST API versions in docs/domain.md).
 func hasDownloads(orgdb.Repo) bool { return false }
 
-// license is null: the twin detects no license (repoSafe).
+// license is null: the twin detects no license (above).
 func license(orgdb.Repo) any { return nil }
 
-// customProperties is {}: no write defines a custom property (repoSafe;
+// customProperties is {}: no write defines a custom property (above;
 // captured {} on every organisation repository).
 func customProperties(orgdb.Repo) *obj { return newObj() }
 
-// The pull request domain's constants (docs/rest-pull-requests.md). prSafe
-// lists the writes reviewed for them: none adds a
+// The pull request domain's constants (docs/rest-pull-requests.md): no write adds a
 // default label, an archived label, a Copilot review, a commit comment or a
 // signature.
 
@@ -142,8 +103,8 @@ func verification(prdb.Commit) *obj {
 }
 
 // The constants of an issue, a pull request's or a plain one (cards 026 and
-// 089, docs/domain-issues.md#rest), and of an issue comment. None of prSafe's
-// writes sets an issue type, an issue field, a sub-issue, a dependency, a
+// 089, docs/domain-issues.md#rest), and of an issue comment. No write
+// sets an issue type, an issue field, a sub-issue, a dependency, a
 // pinned comment or a minimised comment.
 
 // stateReason is the plain issue's state reason, null until it is first

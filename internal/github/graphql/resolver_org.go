@@ -54,8 +54,8 @@ func (o organizationResolver) RequiresTwoFactorAuthentication(ctx context.Contex
 // The IP allow list and notification delivery settings are owner-only, like
 // the other settings (believed: GitHub ties them to administering the
 // organisation), and DISABLED, their only value on the Free plan, which the
-// twin's organisations are on: they need GitHub Enterprise Cloud. No event
-// sets them (REST's TestConstantsNameTheirLimit guards the event list).
+// twin's organisations are on: they need GitHub Enterprise Cloud. No write
+// sets them (REST's constants.go says what sees to that).
 
 func (o organizationResolver) IPAllowListEnabledSetting(ctx context.Context, obj *model.Organization) (model.IPAllowListEnabledSettingValue, error) {
 	if _, err := o.settings(ctx, obj, "ipAllowListEnabledSetting"); err != nil {

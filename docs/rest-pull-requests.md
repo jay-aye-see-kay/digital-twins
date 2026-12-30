@@ -28,7 +28,7 @@ Everything under a pull request is visible exactly when its repository is: a hid
 
 ## Where each field comes from
 
-Modelled or derived from identity, except the constants in [`constants.go`](../internal/github/rest/constants.go), each with the limit that makes it true (`TestConstantsNameTheirLimit` makes a new write type reconsider them):
+Modelled or derived from identity, except the constants in [`constants.go`](../internal/github/rest/constants.go), each with the limit that makes it true (a new write type's row in the [table](writes.md#adding-a-write-type) has whoever adds it reconsider them):
 
 | Constant | Value | True because |
 | --- | --- | --- |

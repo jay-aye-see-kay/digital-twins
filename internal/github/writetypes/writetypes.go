@@ -3,22 +3,20 @@
 // far from the domain need of every type. The handlers stay where they are: the table only says
 // that each decision was made, and how.
 //
-// The webhook outbox (internal/webhook), REST's guard on its constants
-// (internal/github/rest) and some of the state's systems (prdb) read it. It depends only on package write, so that any
-// package can.
+// The webhook outbox (internal/webhook) and some of the state's systems (prdb) read it. It
+// depends only on package write, so that any package can.
 //
 // # Rows
 //
-//	type | constants | gate | size | rules | webhook
+//	type | gate | size | rules | webhook
 //
 // The type is the event's, as its payload's WriteType has it, and the file is
 // its domain's: orgdomain's are in org.txt. No cell is ever empty.
 //
-// Constants is safe: the type was reviewed and changes none of the documented
+// That a type has a row also says that it was reviewed, and changes none of the documented
 // constants of REST's and GraphQL's bodies, for an account or a repository
-// (rest/constants.go, which says what each constant is and why). There is no
-// other value: an event that would change one makes it a field that reads the
-// state, and is then safe.
+// (rest/constants.go, which says what each constant is and why): one that would change it has
+// the field read the state instead.
 //
 // Gate is whether the state's checks_gate runs after such an event (gate), or not
 // (no gate): the type can change what the checks, threads, commits or rules of a base branch
@@ -126,12 +124,6 @@ func (t Table) Runs(decided func(Row) bool) map[write.Type]bool {
 	return out
 }
 
-// ConstantsSafe is every type reviewed as changing none of the documented
-// constants, sorted: every row, as a row can say nothing else.
-func (t Table) ConstantsSafe() []write.Type {
-	return slices.Sorted(maps.Keys(t))
-}
-
 // Check refuses a payload's type without a row, a row for a type that none of the
 // payloads has, and a row in another domain's file.
 func (t Table) Check(payloads []write.Payload) error {
@@ -205,7 +197,6 @@ func parse(fsys fs.FS) (Table, error) {
 }
 
 const (
-	safe   = "safe"
 	family = "family"
 	silent = "silent:"
 )
@@ -216,24 +207,21 @@ func parseRow(line, file string, n int) (Row, error) {
 		cols[i] = strings.TrimSpace(cols[i])
 	}
 	r := Row{Type: write.Type(cols[0]), file: file, at: fmt.Sprintf("%s:%d", file, n)}
-	if len(cols) != 6 || slices.Contains(cols, "") {
-		return r, r.bad("a row is type | constants | gate | size | rules | webhook, with no cell empty")
-	}
-	if cols[1] != safe {
-		return r, r.bad("constants is %q, and can only be safe: a type that changes a constant makes it read the state (rest/constants.go)", cols[1])
+	if len(cols) != 5 || slices.Contains(cols, "") {
+		return r, r.bad("a row is type | gate | size | rules | webhook, with no cell empty")
 	}
 	for i, runs := range map[int]struct {
 		name string
 		to   *bool
-	}{2: {"gate", &r.Gate}, 3: {"size", &r.Size}, 4: {"rules", &r.Rules}} {
+	}{1: {"gate", &r.Gate}, 2: {"size", &r.Size}, 3: {"rules", &r.Rules}} {
 		if *runs.to = cols[i] == runs.name; !*runs.to && cols[i] != "no "+runs.name {
 			return r, r.bad("%s is %q: say %s, or no %s", runs.name, cols[i], runs.name, runs.name)
 		}
 	}
-	reason, quiet := strings.CutPrefix(cols[5], silent)
+	reason, quiet := strings.CutPrefix(cols[4], silent)
 	switch {
-	case !quiet && cols[5] != family:
-		return r, r.bad("webhook is %q: say family, or silent: and the reason", cols[5])
+	case !quiet && cols[4] != family:
+		return r, r.bad("webhook is %q: say family, or silent: and the reason", cols[4])
 	case !quiet:
 		return r, nil
 	}
