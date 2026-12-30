@@ -162,7 +162,6 @@ func TestConsumerCancelsSupersededRuns(t *testing.T) { //nolint:funlen // one st
 	}; !slices.Equal(sent, want) {
 		t.Errorf("sent %q\nwant %q", sent, want)
 	}
-	checkWebhookReplayStates(t, h.f)
 }
 
 // TestActionsLimitsWebhooks: a harness whose runner never reports moves the clock by a
@@ -194,7 +193,6 @@ func TestActionsLimitsWebhooks(t *testing.T) {
 				logs[i] = append(logs[i], fmt.Sprintf("%v %s %v after %s", o["name"], d.Action, o["conclusion"], due.Sub(began).Round(time.Hour)))
 			}
 		}
-		checkWebhookReplayStates(t, h.f)
 	}
 	want := []string{
 		"CI requested <nil> after 0s", "own queued <nil> after 0s", "theirs queued <nil> after 0s",

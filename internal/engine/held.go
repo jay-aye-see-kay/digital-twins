@@ -62,6 +62,18 @@ func (h Held) incomplete(why string) {
 	}
 }
 
+// StepUntil has a clock that steps go on, by whole steps, until a time: for a write that the
+// service takes so long to answer. One that doesn't step stays, as it is the harness's to
+// move. What falls due meanwhile comes after the answer, as Do's step has it.
+func (h Held) StepUntil(at time.Time) {
+	for c := h.s.clock; c.Now().Before(at); {
+		was := c.Now()
+		if c.Advance(); !c.Now().After(was) {
+			return
+		}
+	}
+}
+
 // Seq is the number of the last write, 0 for none.
 func (h Held) Seq() int64 { return h.s.state.Applied() }
 

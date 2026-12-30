@@ -57,7 +57,7 @@ func TestMemoAnswersAsTheServerDoes(t *testing.T) {
 		{http.MethodPost, "/graphql", `{"query":" mutation { addComment }"}`, false, true},
 		{http.MethodPost, "/graphql", `{"query":"{ rateLimit { used } }"}`, false, false},
 		{http.MethodGet, "/rate_limit", "", false, false},
-		{http.MethodGet, "/_twin/events", "", false, false},
+		{http.MethodGet, "/_twin/status", "", false, false},
 		{http.MethodPost, "/_twin/events", "{}", false, true},
 		{http.MethodPost, "/_twin/clock", "{}", false, true},
 		{http.MethodPatch, "/repos/acme/api", "{}", false, true},

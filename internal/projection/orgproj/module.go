@@ -14,8 +14,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -26,20 +24,27 @@ import (
 // type, which the log prevents; it guards the handler table.
 var ErrPayload = errors.New("unexpected payload type")
 
-// Module is the organisation domain's projection module. Create one with New.
-type Module struct{ wiring projection.Wiring[rule] }
+// New returns the organisation domain's module, which takes every write: its checks come
+// back area by area (tasks/ready/398-people-and-organisations.md on).
+func New() projection.Module {
+	w := wiring()
+	return projection.Module{
+		Name:     "org",
+		Payloads: new(orgdomain.Domain).Payloads(),
+		Schema:   w.Tables,
+		Apply:    w.Apply,
+		Systems:  systems(w),
+	}
+}
 
-var _ projection.Module = (*Module)(nil)
-
-// New returns the organisation domain's module. It panics on features that
-// don't fit together (projection.Wire), a mistake in this package that no
-// input makes.
-func New() *Module {
+// wiring is the features put together. It panics on ones that don't fit together
+// (projection.Wire), a mistake in this package that no input makes.
+func wiring() projection.Wiring[rule] {
 	w, err := projection.Wire(features())
 	if err != nil {
 		panic(fmt.Errorf("orgproj: %w", err))
 	}
-	return &Module{wiring: w}
+	return w
 }
 
 // features are the module's features, in the order their tables are made: a
@@ -72,22 +77,7 @@ func features() []feature {
 	}
 }
 
-// Name implements projection.Module.
-func (*Module) Name() string { return "org" }
-
-// Types implements projection.Module: every event type of orgdomain.
-func (m *Module) Types() []eventlog.Type { return slices.Sorted(maps.Keys(m.wiring.Handlers)) }
-
-// Apply implements projection.Module.
-func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-	h, ok := m.wiring.Handlers[ev.Type()]
-	if !ok {
-		return fmt.Errorf("%w: %s", projection.ErrNoModule, ev.Type())
-	}
-	return h(ctx, tx, ev)
-}
-
-// Systems implements projection.Module. They run after the event is applied,
+// systems are the module's. They run after the event is applied,
 // in this order: each reads what the ones above it wrote.
 //
 //  1. org_counts: repository and seat counts, from the rows just written.
@@ -97,13 +87,20 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //
 // The pull request module has its own bump table and systems. See
 // docs/projection.md.
-func (m *Module) Systems() []projection.System {
-	own := func(ev eventlog.Event) bool { _, ok := m.wiring.Handlers[ev.Type()]; return ok }
+func systems(w projection.Wiring[rule]) []projection.System {
+	own := func(run handler) func(projection.Tx, eventlog.Event) error { // for this module's writes alone
+		return func(tx projection.Tx, ev eventlog.Event) error {
+			if w.Handlers[ev.Type()] == nil {
+				return nil
+			}
+			return run(tx.Context(), tx, ev)
+		}
+	}
 	return []projection.System{
-		{Name: "org_counts", Run: ifOwn(own, runOrgCounts)},
-		{Name: "permissions", Run: ifOwn(own, runPermissions)},
-		{Name: "updated_at", Run: runBumps(m.wiring.Bumps)},
-		{Name: "star_index", Run: ifOwn(own, runStarIndex)},
+		{Name: "org_counts", Run: own(runOrgCounts)},
+		{Name: "permissions", Run: own(runPermissions)},
+		{Name: "updated_at", Run: own(runBumps(w.Bumps))},
+		{Name: "star_index", Run: own(runStarIndex)},
 	}
 }
 
@@ -115,8 +112,8 @@ type feature = projection.Feature[rule]
 type handler = projection.Handler
 
 // handle adapts a typed apply function to a handler.
-func handle[P eventlog.Payload](f func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p P) error) handler {
-	return func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func handle[P eventlog.Payload](f func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p P) error) handler {
+	return func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 		p, ok := ev.Payload.(P)
 		if !ok {
 			return fmt.Errorf("%w: %T for %s", ErrPayload, ev.Payload, ev.Type())
@@ -126,7 +123,7 @@ func handle[P eventlog.Payload](f func(ctx context.Context, tx *sql.Tx, ev event
 }
 
 // exec runs a statement that must succeed.
-func exec(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
+func exec(ctx context.Context, tx projection.Tx, query string, args ...any) error {
 	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 		return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
@@ -138,7 +135,7 @@ func exec(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
 // means the projection and the log disagree, which is a bug in the twin, so
 // it fails the tick (and, through the log, breaks it) instead of carrying on
 // with a silent no-op.
-func execOne(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
+func execOne(ctx context.Context, tx projection.Tx, query string, args ...any) error {
 	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
@@ -148,7 +145,7 @@ func execOne(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
 		return fmt.Errorf("%w: rows affected: %w", projection.ErrDatabase, err)
 	}
 	if n != 1 {
-		return fmt.Errorf("%w: expected to change 1 row, changed %d rows", projection.ErrApply, n)
+		return fmt.Errorf("%w: expected to change 1 row, changed %d rows", projection.ErrFault, n)
 	}
 	return nil
 }
@@ -203,24 +200,13 @@ func optStr(p *string) (set bool, v any) {
 // is the projection and the log disagreeing, like execOne's zero rows.
 func notFoundErr(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("%w: lookup found no row", projection.ErrApply)
+		return fmt.Errorf("%w: lookup found no row", projection.ErrFault)
 	}
 	return queryErr(err)
 }
 
 // queryErr wraps a failed query or scan.
 func queryErr(err error) error { return fmt.Errorf("%w: %w", projection.ErrDatabase, err) }
-
-// ifOwn runs a system only for this module's own event types: the systems
-// recompute this domain's tables, which other domains' events can't change.
-func ifOwn(own func(eventlog.Event) bool, run func(context.Context, *sql.Tx, eventlog.Event) error) func(context.Context, *sql.Tx, eventlog.Event) error {
-	return func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-		if !own(ev) {
-			return nil
-		}
-		return run(ctx, tx, ev)
-	}
-}
 
 // queryAll is projection.QueryAll, with the error given this package's context.
 func queryAll[T any](ctx context.Context, q projection.Querier, scan func(*sql.Rows) (T, error), query string, args ...any) ([]T, error) {

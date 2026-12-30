@@ -81,7 +81,8 @@ func CheckRecordings(root string) error {
 }
 
 // Run replays every replayed scenario's recording under root against the lab
-// world and explains what it can with the declarations.
+// world and explains what it can with the declarations. An error beside a report is
+// of the scenarios that couldn't be replayed to their end, which it leaves out.
 func Run(ctx context.Context, root string) (*Report, error) {
 	table, err := optable.Load()
 	if err != nil {
@@ -105,6 +106,7 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 	packages := sync.OnceValues(lab.NewPackagesPlan)
 	decls := Declarations()
 	rep := &Report{Declared: decls, Explained: make([][]StepRef, len(decls))}
+	var failed []error
 	for _, s := range Scenarios() {
 		if s.Skip != "" {
 			rep.Skipped = append(rep.Skipped, s)
@@ -116,8 +118,7 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 		}
 		// The lab without the acts of this capture that the twin's own
 		// writes make: the replay sends those, and feeds the rest of the
-		// lab in between (appending costs the twin a rehearsal each, so
-		// a capture with nothing left out keeps the scheduled seed). Only
+		// lab in between. Only
 		// the writes this capture sends claim their events, so a write
 		// implemented in one API doesn't take the acts another capture
 		// tells with the other API's unimplemented write.
@@ -128,9 +129,9 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 			}
 			tokens = lab.PackagesPersonas()
 		}
-		seed, left := plan.Without(s.Name, claimed(sent(rec, effects, matcher)))
+		seed, _ := plan.Without(s.Name, claimed(sent(rec, effects, matcher)))
 		world := World{
-			Seed: seed, Tokens: tokens, JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap, Feed: left,
+			Seed: seed, Tokens: tokens, JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap,
 			Implements: func(op string) bool { _, ok := effects[op]; return ok },
 			Refused:    RefusedWrites[s.Name],
 		}
@@ -140,7 +141,8 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 		skipped := skipSteps(rec, s)
 		results, err := Replay(ctx, rec, world, Area)
 		if err != nil {
-			return nil, err
+			failed = append(failed, err)
+			continue
 		}
 		rep.explain(s.Name, results)
 		rep.Scenarios = append(rep.Scenarios, ScenarioResult{Scenario: s, Steps: results, SkippedReads: skipped})
@@ -149,7 +151,7 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 	if err != nil {
 		return nil, err
 	}
-	return rep, nil
+	return rep, errors.Join(failed...)
 }
 
 // explain explains what the declarations can of one scenario's results, and

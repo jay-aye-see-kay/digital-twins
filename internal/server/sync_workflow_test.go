@@ -70,7 +70,7 @@ func TestConsumerPullRequestSync(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	h, err := New(tw)
+	h, err := New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}

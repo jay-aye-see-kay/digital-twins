@@ -47,7 +47,7 @@ func pullBumpRules() map[eventlog.Type]rule {
 		prdomain.TypePRMerged: {
 			Bumps: "the pull request; and the open pull requests whose head is its base, as a merge is a push to the base", Status: projection.Captured,
 			Source: "domain-pull-requests.md updatedAt: pr_merged (squash, captured); the pull requests headed at its base are believed, as for commits_pushed",
-			rows: func(ctx context.Context, tx *sql.Tx, p eventlog.Payload) ([]bump, error) {
+			rows: func(ctx context.Context, tx projection.Tx, p eventlog.Payload) ([]bump, error) {
 				m, ok := p.(prdomain.PRMerged)
 				if !ok {
 					return nil, fmt.Errorf("%w: %T", ErrPayload, p)
@@ -78,11 +78,11 @@ func pullBumpRules() map[eventlog.Type]rule {
 }
 
 // pullIDOf finds a pull request by repository and number.
-func pullIDOf(ctx context.Context, tx *sql.Tx, repo string, number int) (int64, error) {
+func pullIDOf(ctx context.Context, tx projection.Tx, repo string, number int) (int64, error) {
 	return one[int64](ctx, tx, `SELECT p.id FROM pulls p JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ? AND p.number = ?`, key(repo), number)
 }
 
-func applyPROpened(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.PROpened) error {
+func applyPROpened(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.PROpened) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -120,7 +120,7 @@ func applyPROpened(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomai
 // facet, for an UPDATE of issues.
 const pullOfIssue = `pull_id = ?`
 
-func applyPREdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.PREdited) error {
+func applyPREdited(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.PREdited) error {
 	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -164,11 +164,11 @@ func applyPREdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomai
 
 // freeze pins a pull request to the commits it spans now, which the
 // pull_git system computed after the last event that could move them.
-func freeze(ctx context.Context, tx *sql.Tx, id int64) error {
+func freeze(ctx context.Context, tx projection.Tx, id int64) error {
 	return execOne(ctx, tx, `UPDATE pulls SET frozen_head_sha = head_sha, frozen_merge_base_sha = merge_base_sha WHERE id = ?`, id)
 }
 
-func applyPRClosed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.PRClosed) error {
+func applyPRClosed(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.PRClosed) error {
 	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -185,7 +185,7 @@ func applyPRClosed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomai
 
 // applyPRReopened opens the pull request again, following its branches; a
 // head in a fork is fetched again first.
-func applyPRReopened(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.PRReopened) error {
+func applyPRReopened(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.PRReopened) error {
 	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -196,7 +196,7 @@ func applyPRReopened(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdoma
 		head     string
 	)
 	if err := tx.QueryRowContext(ctx, `SELECT repo_id, head_repo_id, head_branch FROM pulls WHERE id = ?`, id).Scan(&repoID, &headRepo, &head); err != nil {
-		return fmt.Errorf("%w: %w", projection.ErrApply, err)
+		return fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	if headRepo.Valid && headRepo.Int64 != repoID {
 		if err := fetchHead(ctx, tx, repoID, headRepo.Int64, head); err != nil {
@@ -223,13 +223,13 @@ type mergingPull struct {
 	settings  orgdomain.RepoSettings
 }
 
-func findMergingPull(ctx context.Context, tx *sql.Tx, p prdomain.PRMerged) (mergingPull, error) {
+func findMergingPull(ctx context.Context, tx projection.Tx, p prdomain.PRMerged) (mergingPull, error) {
 	return mergingPullBy(ctx, tx, `r.full_name_key = ? AND p.number = ?`, key(p.Repo), p.Number)
 }
 
 // mergingPullBy is the one pull request, p of the repository r, that meets a
 // condition.
-func mergingPullBy(ctx context.Context, tx *sql.Tx, where string, args ...any) (mergingPull, error) {
+func mergingPullBy(ctx context.Context, tx projection.Tx, where string, args ...any) (mergingPull, error) {
 	var (
 		pr       mergingPull
 		settings string
@@ -238,10 +238,10 @@ func mergingPullBy(ctx context.Context, tx *sql.Tx, where string, args ...any) (
 		FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = i.author_id JOIN actors h ON h.id = p.head_owner_id JOIN repos r ON r.id = p.repo_id
 		WHERE `+where, args...).Scan(&pr.id, &pr.repoID, &pr.author, &pr.number, &pr.title, &pr.body, &pr.base, &pr.head, &pr.authorLog, &pr.headSHA, &pr.headOwner, &settings)
 	if err != nil {
-		return pr, fmt.Errorf("%w: find the pull request: %w", projection.ErrApply, err)
+		return pr, fmt.Errorf("%w: find the pull request: %w", projection.ErrFault, err)
 	}
 	if err := json.Unmarshal([]byte(settings), &pr.settings); err != nil {
-		return pr, fmt.Errorf("%w: the repository's settings: %w", projection.ErrApply, err)
+		return pr, fmt.Errorf("%w: the repository's settings: %w", projection.ErrFault, err)
 	}
 	return pr, nil
 }
@@ -259,7 +259,7 @@ func (pr mergingPull) input(p prdomain.PRMerged, merger gitmodel.Identity, ev ev
 // applyPRMerged makes the merge in git, with the function the domain's index
 // uses (prdomain.PlanMerge), and moves the base branch to what it made. The
 // pull request is frozen at the commits it spanned before the merge.
-func applyPRMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.PRMerged) error {
+func applyPRMerged(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.PRMerged) error {
 	pr, err := findMergingPull(ctx, tx, p)
 	if err != nil {
 		return err
@@ -274,13 +274,13 @@ func applyPRMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomai
 	}
 	base, ok := store.Tip(pr.base)
 	if !ok {
-		return fmt.Errorf("%w: base branch %q has no tip", projection.ErrApply, pr.base)
+		return fmt.Errorf("%w: base branch %q has no tip", projection.ErrFault, pr.base)
 	}
 	in := pr.input(p, prdomain.ActorIdentity(ev.Actor, merger), ev)
 	in.Base = base.SHA
 	commits, err := prdomain.PlanMerge(store, in)
 	if err != nil {
-		return fmt.Errorf("%w: %w", projection.ErrApply, err)
+		return fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	if err := freeze(ctx, tx, pr.id); err != nil {
 		return err
@@ -312,7 +312,7 @@ func applyPRMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomai
 // the UUID its event's sequence gives, for pulls/get-merge-async-result; a
 // merge that isn't one (a nil a) keeps nothing. tip is "" for one that only added
 // the pull request to a merge queue.
-func recordMergeRequest(ctx context.Context, tx *sql.Tx, ev eventlog.Event, a *prdomain.AsyncMerge, pullID, requester int64, head, tip string) error {
+func recordMergeRequest(ctx context.Context, tx projection.Tx, ev eventlog.Event, a *prdomain.AsyncMerge, pullID, requester int64, head, tip string) error {
 	if a == nil {
 		return nil
 	}
@@ -322,7 +322,7 @@ func recordMergeRequest(ctx context.Context, tx *sql.Tx, ev eventlog.Event, a *p
 
 // markMerged records the merge on the pull request and closes its issue as
 // merged.
-func markMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pullID, merger int64, tip string, method gitmodel.MergeMethod) error {
+func markMerged(ctx context.Context, tx projection.Tx, ev eventlog.Event, pullID, merger int64, tip string, method gitmodel.MergeMethod) error {
 	if err := execOne(ctx, tx, `UPDATE pulls SET merged_at = ?, merged_by_id = ?, merge_commit_sha = ?, merge_method = ? WHERE id = ?`,
 		ts(ev), merger, tip, null(string(method)), pullID); err != nil {
 		return err
@@ -330,15 +330,15 @@ func markMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pullID, merg
 	return execOne(ctx, tx, `UPDATE issues SET state = 'merged', closed_at = ?, closed_by_id = ? WHERE `+pullOfIssue, ts(ev), merger, pullID)
 }
 
-func applyPRReady(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.PRReadyForReview) error {
+func applyPRReady(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.PRReadyForReview) error {
 	return setDraft(ctx, tx, p.Repo, p.Number, false)
 }
 
-func applyPRDraft(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.PRConvertedToDraft) error {
+func applyPRDraft(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.PRConvertedToDraft) error {
 	return setDraft(ctx, tx, p.Repo, p.Number, true)
 }
 
-func setDraft(ctx context.Context, tx *sql.Tx, repo string, number int, draft bool) error {
+func setDraft(ctx context.Context, tx projection.Tx, repo string, number int, draft bool) error {
 	id, err := pullIDOf(ctx, tx, repo, number)
 	if err != nil {
 		return err
@@ -346,18 +346,18 @@ func setDraft(ctx context.Context, tx *sql.Tx, repo string, number int, draft bo
 	return execOne(ctx, tx, `UPDATE pulls SET is_draft = ? WHERE id = ?`, b2i(draft), id)
 }
 
-func labelIDOf(ctx context.Context, tx *sql.Tx, repo, name string) (int64, error) {
+func labelIDOf(ctx context.Context, tx projection.Tx, repo, name string) (int64, error) {
 	return one[int64](ctx, tx, `SELECT l.id FROM labels l JOIN repos r ON r.id = l.repo_id WHERE r.full_name_key = ? AND l.name_key = ?`, key(repo), key(name))
 }
 
-func applyPRReviewRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.PRReviewRequested) error {
+func applyPRReviewRequested(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.PRReviewRequested) error {
 	if p.Team != "" {
 		return requestTeamReview(ctx, tx, ev, p.Repo, p.Number, p.Team)
 	}
 	return requestReview(ctx, tx, ev, p.Repo, p.Number, p.Reviewer)
 }
 
-func applyPRReviewRequestRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.PRReviewRequestRemoved) error {
+func applyPRReviewRequestRemoved(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.PRReviewRequestRemoved) error {
 	if p.Team != "" {
 		return withdrawTeamReviewRequest(ctx, tx, p.Repo, p.Number, p.Team)
 	}
@@ -366,7 +366,7 @@ func applyPRReviewRequestRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Eve
 
 // teamIDOf is the ID of the team with the slug in the organisation that owns
 // the repository.
-func teamIDOf(ctx context.Context, tx *sql.Tx, repo, slug string) (int64, error) {
+func teamIDOf(ctx context.Context, tx projection.Tx, repo, slug string) (int64, error) {
 	return one[int64](ctx, tx, `SELECT t.id FROM teams t JOIN repos r ON r.owner_id = t.org_id WHERE r.full_name_key = ? AND t.slug_key = ?`, key(repo), key(slug))
 }
 
@@ -374,7 +374,7 @@ func teamIDOf(ctx context.Context, tx *sql.Tx, repo, slug string) (int64, error)
 // or, where the pull request's code owners were asked, whose requests are
 // children of an earlier event's and so have higher IDs, its child 0. Either
 // way IDs keep the order of asking.
-func requestID(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pull int64) (int64, error) {
+func requestID(ctx context.Context, tx projection.Tx, ev eventlog.Event, pull int64) (int64, error) {
 	last, err := one[int64](ctx, tx, `SELECT COALESCE(max(id), 0) FROM (SELECT id FROM pull_review_requests WHERE pull_id = ?1
 		UNION ALL SELECT id FROM pull_team_review_requests WHERE pull_id = ?1)`, pull)
 	if err != nil {
@@ -386,7 +386,7 @@ func requestID(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pull int64) (
 	return ids.Database(ev.Seq), nil
 }
 
-func requestTeamReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo string, number int, slug string) error {
+func requestTeamReview(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo string, number int, slug string) error {
 	id, err := pullIDOf(ctx, tx, repo, number)
 	if err != nil {
 		return err
@@ -402,7 +402,7 @@ func requestTeamReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo 
 	return execOne(ctx, tx, `INSERT INTO pull_team_review_requests (pull_id, team_id, id, as_code_owner) VALUES (?, ?, ?, 0)`, id, team, request)
 }
 
-func withdrawTeamReviewRequest(ctx context.Context, tx *sql.Tx, repo string, number int, slug string) error {
+func withdrawTeamReviewRequest(ctx context.Context, tx projection.Tx, repo string, number int, slug string) error {
 	id, err := pullIDOf(ctx, tx, repo, number)
 	if err != nil {
 		return err
@@ -414,7 +414,7 @@ func withdrawTeamReviewRequest(ctx context.Context, tx *sql.Tx, repo string, num
 	return execOne(ctx, tx, `DELETE FROM pull_team_review_requests WHERE pull_id = ? AND team_id = ?`, id, team)
 }
 
-func requestReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo string, number int, login string) error {
+func requestReview(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo string, number int, login string) error {
 	id, err := pullIDOf(ctx, tx, repo, number)
 	if err != nil {
 		return err
@@ -433,7 +433,7 @@ func requestReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo stri
 	return subscribeLogin(ctx, tx, ev, repo, number, login)
 }
 
-func withdrawReviewRequest(ctx context.Context, tx *sql.Tx, repo string, number int, login string) error {
+func withdrawReviewRequest(ctx context.Context, tx projection.Tx, repo string, number int, login string) error {
 	id, err := pullIDOf(ctx, tx, repo, number)
 	if err != nil {
 		return err
@@ -450,7 +450,7 @@ func withdrawReviewRequest(ctx context.Context, tx *sql.Tx, repo string, number 
 // branch is a push of the ref to GitHub: it moves the repository's pushed_at
 // (captured 2026-12-02: sandbox-a's moved to push-lag's and review-extras'
 // branch deletions, read by pr-orders).
-func applyHeadRefDeleted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.HeadRefDeleted) error {
+func applyHeadRefDeleted(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.HeadRefDeleted) error {
 	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -458,7 +458,7 @@ func applyHeadRefDeleted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	var repoID int64
 	var head string
 	if err := tx.QueryRowContext(ctx, `SELECT repo_id, head_branch FROM pulls WHERE id = ?`, id).Scan(&repoID, &head); err != nil {
-		return fmt.Errorf("%w: %w", projection.ErrApply, err)
+		return fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	// A merged pull request's head deleted moves the open pull requests
 	// based on it onto its base (apply_retarget.go).

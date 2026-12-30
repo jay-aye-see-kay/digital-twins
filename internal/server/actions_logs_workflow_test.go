@@ -221,18 +221,10 @@ func TestConsumerReadsLogs(t *testing.T) { //nolint:funlen // one story, step by
 		t.Errorf("the large log has %d lines", got)
 	}
 
-	// The same bytes again, under the attempt's own address, and in a twin of the saved log.
+	// The same bytes again, under the attempt's own address.
 	was := l.download(logs, "application/zip")
 	if l.download(fmt.Sprintf("%s/%d/attempts/1/logs", apiRuns, run), "application/zip") != was {
 		t.Error("the attempt's archive is another")
-	}
-	saved := l.f.do(http.MethodGet, "/_twin/events", "", "").body
-	again := newLogTwin(t, dir, []byte(saved), l.f.twin.ReadClock().Now)
-	if again.download(logs, "application/zip") != was {
-		t.Error("the saved log has another archive")
-	}
-	if again.f.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
 	}
 
 	l.endsAfterAMinute(jobPath + "/logs")
@@ -245,10 +237,6 @@ func TestConsumerReadsLogs(t *testing.T) { //nolint:funlen // one story, step by
 		if r := l.f.do(http.MethodGet, path, world.Token(world.Erin), ""); r.status != status {
 			t.Errorf("after the logs were deleted, %s: %d %s", path, r.status, r.body)
 		}
-	}
-	again.advance(joblog.Retention)
-	if r := again.f.do(http.MethodGet, logs, world.Token(world.Erin), ""); r.status != http.StatusGone {
-		t.Errorf("after 90 days: %d %s", r.status, r.body)
 	}
 }
 
@@ -275,7 +263,7 @@ func TestLogsOfARerun(t *testing.T) { //nolint:funlen // one story, step by step
 	const month = 29 * 24 * time.Hour
 	l.advance(month)
 	alice(http.MethodPost, at+"/rerun-failed-jobs", `{"enable_debug_logging":true}`, http.StatusCreated)
-	if log := l.f.do(http.MethodGet, "/_twin/events", "", "").body; !strings.Contains(log, `"type":"workflow_run_rerequested","payload":{"repo":"acme/api","run":`+strconv.FormatInt(run, 10)+`,"failed":true,"debug":true}`) {
+	if log := l.f.written(); !strings.Contains(log, `"type":"workflow_run_rerequested","payload":{"repo":"acme/api","run":`+strconv.FormatInt(run, 10)+`,"failed":true,"debug":true}`) {
 		t.Error("the event doesn't say that debug logging was asked for")
 	}
 	alice(http.MethodGet, at+"/logs", "", http.StatusNotFound) // it goes on

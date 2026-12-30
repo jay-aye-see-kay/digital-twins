@@ -218,7 +218,7 @@ func TestConsumerPublishesAndDownloadsAssets(t *testing.T) { //nolint:funlen,cyc
 	if r := c.send(http.MethodGet, strings.Replace(link, "twin_linux_amd64.tar.gz", "install.sh", 1), "", nil, false); r.status != http.StatusForbidden {
 		t.Errorf("a link to another name: %d", r.status)
 	}
-	if _, _, err := j.f.twin.SetClock(j.f.twin.ReadClock().Now.Add(5 * time.Minute)); err != nil {
+	if _, err := j.f.twin.SetClock(j.f.twin.ReadClock().Now.Add(5 * time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if r := c.send(http.MethodGet, link, "", nil, false); r.status != http.StatusForbidden {

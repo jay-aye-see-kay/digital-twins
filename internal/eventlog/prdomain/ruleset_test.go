@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -74,12 +73,8 @@ func TestRulesetMatches(t *testing.T) {
 // that line is refused with.
 func seeded(t *testing.T, w *story.World, typ, payload string) error {
 	t.Helper()
-	jsonl, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
 	line := fmt.Sprintf(`{"at":%q,"actor":"alice","type":%q,"payload":%s}`, w.Now().Format("2006-01-02T15:04:05Z"), typ, payload)
-	_, err = eventlog.Load(strings.NewReader(strings.TrimSpace(string(jsonl))+"\n"+line+"\n"), nil, domains.All)
+	_, _, err := replayed(t, w).Shell.Append(strings.NewReader(line))
 	return err //nolint:wrapcheck // a test
 }
 

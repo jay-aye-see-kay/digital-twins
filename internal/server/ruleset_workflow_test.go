@@ -25,7 +25,7 @@ func TestHarnessSeedsARuleset(t *testing.T) {
 			world.Owner, name, rules))
 	}
 	alice.object(seed("trunk", `{}`), http.StatusOK)
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
+	saved := alice.written()
 	if !strings.Contains(saved, `"name":"trunk"`) {
 		t.Error("the saved log has no ruleset")
 	}
@@ -36,7 +36,7 @@ func TestHarnessSeedsARuleset(t *testing.T) {
 			t.Errorf("a ruleset with %s: %d %s, want it refused naming %s", rules, r.status, r.body, named)
 		}
 	}
-	if now := alice.do(http.MethodGet, "/_twin/events", "").body; now != saved {
+	if now := alice.written(); now != saved {
 		t.Error("a refused ruleset changed the log")
 	}
 }

@@ -18,7 +18,7 @@ func TestOriginsAnswerNotImplemented(t *testing.T) {
 		containerSays = `{"errors":[{"code":"UNSUPPORTED","message":"not implemented by the twin: `
 		npmSays       = `{"error":"not implemented by the twin: `
 	)
-	hosts := map[string]http.Handler{"container": container.New(f.twin, ""), "npm": npm.New(f.twin, "")}
+	hosts := map[string]http.Handler{"container": container.New(f.twin.Twin, ""), "npm": npm.New(f.twin.Twin, "")}
 	for _, c := range []struct {
 		host, method, path string
 		status             int

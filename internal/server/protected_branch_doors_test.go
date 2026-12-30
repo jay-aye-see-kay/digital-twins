@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -21,7 +20,7 @@ const (
 // request pull, over both APIs.
 type doors struct {
 	owner, who lifecycleClient
-	tw         *twin.Twin
+	tw         *twintest.Twin
 	pull       string // its path
 	node       string // its node ID
 	old        string // a commit steady left behind

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -36,7 +35,7 @@ func TestConsumerRunsWorkflowsOnAnything(t *testing.T) { //nolint:funlen // one 
 	j := jobTokens{t, f}
 	alice, owner := world.Token(world.Alice), world.Token(world.Owner)
 	const api = "/repos/" + world.RepoOps
-	j.call("", http.MethodPost, control.RunnersPath, `{"run_for":60,"outcome":{"conclusion":"success"}}`, http.StatusOK)
+	j.call("", http.MethodPost, "/_twin/runners", `{"run_for":60,"outcome":{"conclusion":"success"}}`, http.StatusOK)
 	files := map[string]string{
 		"ci":      "name: CI\non: push\njobs: {test: {runs-on: x, steps: [{run: make}]}}\n",
 		"deploy":  "name: Deploy\nrun-name: Deploy ${{ github.event.workflow_run.head_branch }}\non: {workflow_run: {workflows: [CI], types: [completed], branches: [main]}}\njobs: {ship: {if: github.event.workflow_run.conclusion == 'success', runs-on: x, steps: [{run: ship}]}}\n",

@@ -54,7 +54,7 @@ func accountBumpRules() map[eventlog.Type]rule {
 const insertActor = `INSERT INTO actors (id, kind, login, login_key, name, description, email, location, created_at, updated_at)
 	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-func applyUserCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.UserCreated) error {
+func applyUserCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.UserCreated) error {
 	// A user's bio is their description.
 	if err := execOne(ctx, tx, insertActor, ev.Seq, "User", p.Login, key(p.Login), null(p.Name), null(p.Bio), null(p.Email), nil, ts(ev), ts(ev)); err != nil {
 		return err
@@ -65,7 +65,7 @@ func applyUserCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgd
 	return execOne(ctx, tx, `UPDATE actors SET time_zone = ? WHERE id = ?`, p.TimeZone, ev.Seq)
 }
 
-func applyUserProfileChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.UserProfileChanged) error {
+func applyUserProfileChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.UserProfileChanged) error {
 	setName, name := optStr(p.Name)
 	setEmail, email := optStr(p.Email)
 	setBio, bio := optStr(p.Bio)
@@ -81,7 +81,7 @@ func applyUserProfileChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, 
 	return applyProfile(ctx, tx, p)
 }
 
-func applyUserTwoFactorSet(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.UserTwoFactorSet) error {
+func applyUserTwoFactorSet(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.UserTwoFactorSet) error {
 	return execOne(ctx, tx, `INSERT INTO two_factor (user_id, method)
 		SELECT id, ? FROM actors WHERE login_key = ? AND kind = 'User'
 		ON CONFLICT (user_id) DO UPDATE SET method = excluded.method`, string(p.Method), key(p.Login))
@@ -90,13 +90,13 @@ func applyUserTwoFactorSet(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p 
 // applyUserFlagged records the flag for search, which hides a flagged
 // account and refuses its repository searches; the domain refuses its
 // acceptance of an invitation (orgdomain.UserFlagged).
-func applyUserFlagged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.UserFlagged) error {
+func applyUserFlagged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.UserFlagged) error {
 	return exec(ctx, tx, `INSERT INTO flagged (user_id)
 		SELECT id FROM actors WHERE login_key = ? AND kind = 'User'
 		ON CONFLICT (user_id) DO NOTHING`, key(p.Login))
 }
 
-func applyOrgCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.OrgCreated) error {
+func applyOrgCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.OrgCreated) error {
 	if err := exec(ctx, tx, insertActor, ev.Seq, "Organization", p.Login, key(p.Login),
 		null(p.Name), p.Description, null(p.Email), null(p.Location), ts(ev), ts(ev)); err != nil {
 		return err
@@ -120,7 +120,7 @@ func applyOrgCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdo
 		VALUES (?, (SELECT id FROM actors WHERE login_key = ?), 'admin', 'active', 0)`, ev.Seq, key(ev.Actor))
 }
 
-func applyOrgProfileChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.OrgProfileChanged) error {
+func applyOrgProfileChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.OrgProfileChanged) error {
 	setName, name := optStr(p.Name)
 	setDesc, desc := optStr(p.Description)
 	setEmail, email := optStr(p.Email)
@@ -133,13 +133,13 @@ func applyOrgProfileChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p
 		WHERE login_key = ?`, setName, name, setDesc, desc, setEmail, email, setLoc, loc, key(p.Org))
 }
 
-func applyOrgSettingChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.OrgSettingChanged) error {
+func applyOrgSettingChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.OrgSettingChanged) error {
 	return changeJSON(ctx, tx, `orgs`, `actor_id = (SELECT id FROM actors WHERE login_key = ?)`, key(p.Org), p.Change)
 }
 
 // changeJSON applies change to the settings JSON of the one row of table
 // where cond holds.
-func changeJSON[S any](ctx context.Context, tx *sql.Tx, table, cond string, arg any, change func(*S)) error {
+func changeJSON[S any](ctx context.Context, tx projection.Tx, table, cond string, arg any, change func(*S)) error {
 	rows, err := queryAll(ctx, tx, func(r *sql.Rows) (string, error) {
 		var s string
 		return s, scanErr(r.Scan(&s))
@@ -148,7 +148,7 @@ func changeJSON[S any](ctx context.Context, tx *sql.Tx, table, cond string, arg 
 		return err
 	}
 	if len(rows) != 1 {
-		return fmt.Errorf("%w: expected to change 1 row, changed %d rows", projection.ErrApply, len(rows))
+		return fmt.Errorf("%w: expected to change 1 row, changed %d rows", projection.ErrFault, len(rows))
 	}
 	var s S
 	if err := json.Unmarshal([]byte(rows[0]), &s); err != nil {
@@ -162,7 +162,7 @@ func changeJSON[S any](ctx context.Context, tx *sql.Tx, table, cond string, arg 
 	return execOne(ctx, tx, `UPDATE `+table+` SET settings = ? WHERE `+cond, string(out), arg)
 }
 
-func applyOrgPlanSet(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.OrgPlanSet) error {
+func applyOrgPlanSet(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.OrgPlanSet) error {
 	return execOne(ctx, tx, `UPDATE orgs SET plan_name = ?, plan_space = ?, plan_private_repos = ?, plan_seats = ?
 		WHERE actor_id = (SELECT id FROM actors WHERE login_key = ?)`, p.Name, p.Space, p.PrivateRepos, p.Seats, key(p.Org))
 }

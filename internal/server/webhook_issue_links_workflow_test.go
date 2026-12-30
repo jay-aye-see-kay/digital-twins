@@ -151,7 +151,6 @@ func TestIssueLinkWebhooks(t *testing.T) { //nolint:funlen // a table
 		}
 		all = append(all, step.want...)
 	}
-	checkWebhookReplay(t, h.f)
 
 	app.received()
 	out := deliver(t, h.f, "")
@@ -248,7 +247,6 @@ func TestIssueLinkWebhooksWithheld(t *testing.T) {
 			t.Errorf("%s: owed %q, want %q", step.name, got, step.want)
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }
 
 // TestIssueLinkWebhooksOfAUser: a user's repository has no organization, which

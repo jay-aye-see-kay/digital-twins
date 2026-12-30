@@ -13,10 +13,10 @@ import (
 	bktwin "github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/catalogue"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/genfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	npmtwin "github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 func main() {
@@ -46,19 +46,19 @@ func render(root string) (map[string][]byte, error) {
 		catalogue.Twin
 
 		titles, seeds []string
-		domains       []eventlog.Domain
+		modules       []projection.Module
 	}{
 		"docs/events-github.md": {
 			Twin:    catalogue.Twin{Name: "github-twin", Intro: "Every type of event that a seed of `github-twin`, or a harness at `/_twin/events`, may say, generated from the payloads."},
-			titles:  []string{"Accounts, organisations, repositories and Apps", "Git, issues, pull requests, checks and Actions", "Faults", "Consistency", "Webhook deliveries", "Packages", "Runner rules"},
+			titles:  []string{"Accounts, organisations, repositories and Apps", "Consistency", "Git, issues, pull requests, checks and Actions", "Faults", "Webhook deliveries", "Packages", "Runner rules"},
 			seeds:   []string{"internal/world/base.jsonl", "internal/world/stories/*.jsonl"},
-			domains: domains.All(),
+			modules: domains.Modules(blob.InlineOnly{}),
 		},
 		"docs/events-buildkite.md": {
 			Twin:    catalogue.Twin{Name: "buildkite-twin", Intro: "Every type of event that a seed of `buildkite-twin`, or a harness at `/_twin/events`, may say, generated from the payloads."},
 			titles:  []string{"People, organisations and tokens", "Clusters, queues and pipelines", "Builds, jobs and agents", "Runner rules", "Webhooks"},
 			seeds:   []string{"internal/buildkite/world/base.jsonl"},
-			domains: bktwin.Domains(blob.InlineOnly{})(),
+			modules: bktwin.Modules(), // card 397's
 		},
 		"docs/events-npm.md": {
 			Twin: catalogue.Twin{Name: "npm-twin", Intro: "Every type of event that a seed of `npm-twin`, or a harness at `/_twin/events`, may say, generated from the payloads.", Words: map[reflect.Type]string{
@@ -66,14 +66,14 @@ func render(root string) (map[string][]byte, error) {
 			}},
 			titles:  []string{"People, organisations, teams and tokens", "Packages", "Downloads"},
 			seeds:   []string{"internal/npm/world/base.jsonl"},
-			domains: npmtwin.Domains(),
+			modules: npmtwin.Modules(nil),
 		},
 	} {
-		if len(t.titles) != len(t.domains) {
-			return nil, fmt.Errorf("%w: %s has %d domains and %d titles", catalogue.ErrCatalogue, t.Name, len(t.domains), len(t.titles))
+		if len(t.titles) != len(t.modules) {
+			return nil, fmt.Errorf("%w: %s has %d modules and %d titles", catalogue.ErrCatalogue, t.Name, len(t.modules), len(t.titles))
 		}
-		for i, d := range t.domains {
-			t.Domains = append(t.Domains, catalogue.Domain{Title: t.titles[i], Domain: d})
+		for i, m := range t.modules {
+			t.Domains = append(t.Domains, catalogue.Domain{Title: t.titles[i], Payloads: m.Payloads})
 		}
 		for _, pattern := range t.seeds {
 			files, err := filepath.Glob(filepath.Join(root, pattern))

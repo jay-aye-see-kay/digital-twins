@@ -32,7 +32,7 @@ func newAppWriters(t *testing.T) (*fixture, apptest.Issuer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return f, apptest.New(t, tw, func(method, path, bearer, body string) (int, string) {
+	return f, apptest.New(t, tw.Twin, func(method, path, bearer, body string) (int, string) {
 		r := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		r.Header.Set("Content-Type", "application/json")

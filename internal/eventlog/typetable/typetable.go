@@ -133,22 +133,20 @@ func (t Table) ConstantsSafe() []eventlog.Type {
 	return slices.Sorted(maps.Keys(t))
 }
 
-// Check refuses a type of the domains without a row, a row for a type none of
-// them has, and a row in another domain's file.
-func (t Table) Check(domains []eventlog.Domain) error {
+// Check refuses a payload's type without a row, a row for a type that none of the
+// payloads has, and a row in another domain's file.
+func (t Table) Check(payloads []eventlog.Payload) error {
 	var errs []error
 	known := map[eventlog.Type]bool{}
-	for _, d := range domains {
-		for _, p := range d.Payloads() {
-			typ := p.EventType()
-			known[typ] = true
-			want := fileOf(p)
-			switch r, ok := t[typ]; {
-			case !ok:
-				errs = append(errs, fmt.Errorf("%w: event type %s has no row: add one to %s", ErrTable, typ, want))
-			case r.file != want:
-				errs = append(errs, r.bad("its domain's file is %s", want))
-			}
+	for _, p := range payloads {
+		typ := p.EventType()
+		known[typ] = true
+		want := fileOf(p)
+		switch r, ok := t[typ]; {
+		case !ok:
+			errs = append(errs, fmt.Errorf("%w: event type %s has no row: add one to %s", ErrTable, typ, want))
+		case r.file != want:
+			errs = append(errs, r.bad("its domain's file is %s", want))
 		}
 	}
 	for _, typ := range slices.Sorted(maps.Keys(t)) {

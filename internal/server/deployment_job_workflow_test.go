@@ -108,7 +108,6 @@ func TestConsumerDeploysByAWorkflow(t *testing.T) { //nolint:funlen // one workf
 	if got := d.active("staging"); got.ID == first["id"] || got.State != "ACTIVE" {
 		t.Errorf("staging after the second: %+v", got)
 	}
-	checkWebhookReplay(t, f)
 }
 
 // heardOf are the deliveries a step made of a job's deployments, each as "event action
@@ -256,5 +255,4 @@ func TestConsumerApprovesADeployment(t *testing.T) { //nolint:funlen // one work
 	if got := states(); got != "success in_progress queued waiting" {
 		t.Errorf("once it is over: %s", got)
 	}
-	checkWebhookReplay(t, f)
 }

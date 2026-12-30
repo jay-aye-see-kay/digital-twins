@@ -2,7 +2,6 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -55,7 +54,7 @@ func memberOfAsked(user string) string {
 // runOnBehalf is the on_behalf_of system: a review_submitted records the
 // asked teams the reviewer is in, and then ends their requests as the domain
 // does (ReviewSubmitted.apply).
-func runOnBehalf(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runOnBehalf(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	p, ok := ev.Payload.(prdomain.ReviewSubmitted)
 	if !ok {
 		return nil

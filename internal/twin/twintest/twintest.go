@@ -1,25 +1,67 @@
-// Package twintest has the test helpers for the twin's write handlers (card
-// 072): "this write appended exactly these events", and "this refused write
-// appended nothing and didn't move the clock" (docs/event-log.md#writes).
+// Package twintest is the twin as tests have it, which knows what it wrote, and the helpers
+// for its write handlers (card 072): "this write appended exactly these events", and "this
+// refused write appended nothing and didn't move the clock" (docs/event-log.md#writes).
 package twintest
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
-// Twin is what the helpers need of a twin: *twin.Twin.
-type Twin interface {
-	Status() twin.Status
-	EventsAfter(seq int64) []eventlog.Event
+// Twin is a twin that keeps what it writes, its seed too.
+type Twin struct {
+	*twin.Twin
+
+	wrote *controltest.Writes
+}
+
+// New is twin.New.
+func New(cfg twin.Config) (*Twin, error) { return keeping(cfg, nil) }
+
+// keeping is a twin that goes on from what before wrote.
+func keeping(cfg twin.Config, before []eventlog.Event) (*Twin, error) {
+	t := &Twin{wrote: controltest.Wrote(before)}
+	cfg.Around = t.wrote.Around
+	var err error
+	if t.Twin, err = twin.New(cfg); err != nil {
+		return nil, err //nolint:wrapcheck // it is twin.New
+	}
+	return t, nil
+}
+
+// EventsAfter are the writes with a number above seq.
+func (t *Twin) EventsAfter(seq int64) []eventlog.Event { return t.wrote.After(seq) }
+
+// Written is every write as a line of JSON.
+func (t *Twin) Written() string {
+	var out strings.Builder
+	for _, ev := range t.wrote.After(0) {
+		line, err := ev.MarshalJSON()
+		if err != nil {
+			panic(err)
+		}
+		out.Write(append(line, '\n'))
+	}
+	return out.String()
+}
+
+// Status is the twin's, which only fails for a fault of the twin's.
+func (t *Twin) Status() twin.Status {
+	s, err := t.Twin.Status()
+	if err != nil {
+		panic(err)
+	}
+	return s
 }
 
 // Appended runs write and returns the events it appended, in order.
-func Appended(tb testing.TB, tw Twin, write func()) []eventlog.Event {
+func Appended(tb testing.TB, tw *Twin, write func()) []eventlog.Event {
 	tb.Helper()
 	before := tw.Status().Seq
 	write()
@@ -36,7 +78,7 @@ type Want struct {
 // WantAppended runs write and fails unless it appended exactly want, in
 // order, each stamped with the clock's now as it was when the write began.
 // It returns the events, for a test that goes on to read what they made.
-func WantAppended(tb testing.TB, tw Twin, write func(), want ...Want) []eventlog.Event {
+func WantAppended(tb testing.TB, tw *Twin, write func(), want ...Want) []eventlog.Event {
 	tb.Helper()
 	now := tw.Status().Clock.Now
 	got := Appended(tb, tw, write)
@@ -57,7 +99,7 @@ func WantAppended(tb testing.TB, tw Twin, write func(), want ...Want) []eventlog
 
 // WantNothingAppended runs write and fails if it appended an event or moved
 // the clock: what a refused write must do.
-func WantNothingAppended(tb testing.TB, tw Twin, write func()) {
+func WantNothingAppended(tb testing.TB, tw *Twin, write func()) {
 	tb.Helper()
 	before := tw.Status().Clock.Now
 	if got := Appended(tb, tw, write); len(got) > 0 {

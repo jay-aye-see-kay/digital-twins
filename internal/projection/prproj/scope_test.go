@@ -30,7 +30,7 @@ func narrowed() []string {
 	}
 }
 
-// besideEverywhere has a second projection follow the twin's log, whose systems skip
+// besideEverywhere has a second twin make the twin's writes, whose systems skip
 // nothing, and compares what they write after every event. compare compares all there is.
 func (w *twin) besideEverywhere(what string) (compare func()) {
 	w.t.Helper()
@@ -39,27 +39,19 @@ func (w *twin) besideEverywhere(what string) (compare func()) {
 
 func (w *twin) beside(what string, everywhere projection.Module) (compare func()) {
 	w.t.Helper()
-	all, err := projection.New(orgproj.New(), consistproj.New(), everywhere, faultproj.New())
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	w.t.Cleanup(func() {
-		if err := all.Close(); err != nil {
-			w.t.Error(err)
-		}
-	})
-	if err := all.Rebuild(w.log.Events()); err != nil {
-		w.t.Fatal(err)
-	}
-	w.log.Subscribe(all)
-	w.log.Subscribe(observer(func(ev eventlog.Event) {
+	other := prtest.NewOf(w.t, orgproj.New(), consistproj.New(), everywhere, faultproj.New())
+	all := other.Proj
+	other.Replay(w.Events(), nil)
+	w.After = func(ev eventlog.Event) {
+		w.t.Helper()
+		other.Replay([]eventlog.Event{ev}, nil)
 		if got, want := w.dumped(w.proj, narrowed()...), w.dumped(all, narrowed()...); got != want {
 			w.t.Fatalf("%s: event %d (%s): what the systems skipped has changed:\n%s", what, ev.Seq, ev.Type(), firstDifference(got, want))
 		}
-	}))
+	}
 	return func() {
 		w.t.Helper()
-		tables := w.strings(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+		tables := w.strings(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'meta' ORDER BY name`)
 		if got, want := w.dumped(w.proj, tables...), w.dumped(all, tables...); got != want {
 			w.t.Fatalf("%s: what the systems skipped has changed:\n%s", what, firstDifference(got, want))
 		}
@@ -148,11 +140,11 @@ func TestNarrowSystemsMissNothing(t *testing.T) { //nolint:tparallel // each sub
 // everyType are the stories that have every event type of the pull requests' between them,
 // and as much else as there is.
 func everyType() map[string]func() ([]eventlog.Event, error) {
-	out := map[string]func() ([]eventlog.Event, error){"story": prtest.Story(time.Second).Events}
+	out := map[string]func() ([]eventlog.Event, error){"story": prtest.WholeStory(time.Second).Events}
 	if testing.Short() { // check compares the story, the telling ones and random worlds
 		return out
 	}
-	out["same second"] = prtest.Story(0).Events
+	out["same second"] = prtest.WholeStory(0).Events
 	out["base"] = world.Base().Events
 	out["lab"] = func() ([]eventlog.Event, error) {
 		w, err := lab.Tell()
@@ -214,7 +206,8 @@ func everyCellIsSeen(t *testing.T, seen *prproj.Seen) {
 	table, reasons := typetable.Must(), quiet()
 	here := map[eventlog.Type]bool{} // the types whose events reach the tables that the systems read
 	for _, m := range []projection.Module{orgproj.New(), consistproj.New(), prproj.New(), faultproj.New()} {
-		for _, typ := range m.Types() {
+		for _, p := range m.Payloads {
+			typ := p.EventType()
 			here[typ] = true
 			if !seen.Met[typ] {
 				t.Errorf("no story has a %s: tell one in scope_stories_test.go", typ)
@@ -251,12 +244,8 @@ func everyCellIsSeen(t *testing.T, seen *prproj.Seen) {
 // what narrowInWorlds compares differ after the event that the cell was seen to matter to.
 func turnedCellsAreFound(t *testing.T, seen *prproj.Seen, told map[string][]eventlog.Event) {
 	t.Helper()
-	modules := func(pr projection.Module) *projection.Projection {
-		p, err := projection.New(orgproj.New(), consistproj.New(), pr, faultproj.New())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return p
+	modules := func(pr projection.Module) *prtest.Twin {
+		return prtest.NewOf(t, orgproj.New(), consistproj.New(), pr, faultproj.New())
 	}
 	at := map[prproj.Sight][]prproj.Cell{}
 	for cell, sight := range seen.Changed {
@@ -267,25 +256,15 @@ func turnedCellsAreFound(t *testing.T, seen *prproj.Seen, told map[string][]even
 	for name, events := range told {
 		plain := modules(prproj.New())
 		for i, ev := range events {
-			if err := plain.Observe(ev); err != nil {
-				t.Fatal(err)
-			}
+			plain.Replay(events[i:i+1], nil)
 			for _, cell := range at[prproj.Sight{World: name, Seq: ev.Seq}] {
 				p := modules(prproj.Turned(cell))
-				if err := p.Rebuild(events[:i+1]); err != nil {
-					t.Fatal(err)
-				}
-				if dumped(t, p, narrowed()...) == dumped(t, plain, narrowed()...) {
+				p.Replay(events[:i+1], nil)
+				if dumped(t, p.Proj, narrowed()...) == dumped(t, plain.Proj, narrowed()...) {
 					t.Errorf("%s | no %s passes event %d of %q", cell.Type, cell.Column, ev.Seq, name)
 				}
 				turned++
-				if err := p.Close(); err != nil {
-					t.Error(err)
-				}
 			}
-		}
-		if err := plain.Close(); err != nil {
-			t.Error(err)
 		}
 	}
 	if turned != len(seen.Changed) {

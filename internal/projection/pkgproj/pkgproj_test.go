@@ -13,7 +13,8 @@ import (
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
@@ -27,10 +28,11 @@ import (
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
-// fixture is a log and its projection.
+// fixture is a state of the modules that a package's needs.
 type fixture struct {
+	*domainstest.State
+
 	t      *testing.T
-	log    *eventlog.Log
 	store  *blob.Store
 	proj   *projection.Projection
 	reader *pkgproj.Reader
@@ -39,36 +41,28 @@ type fixture struct {
 	owner orgproj.Viewer
 }
 
-func newProjection(t *testing.T, store *blob.Store) *projection.Projection {
+// newFixture is one with nothing in it.
+func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), pkgproj.New(store))
+	store, err := blob.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := p.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	return p
+	clk, err := clock.NewManual(start().AddDate(-10, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &fixture{State: domainstest.New(t, clk, orgproj.New(), consistproj.New(), prproj.New(), pkgproj.New(store)), t: t, store: store, now: start(), owner: "alice"}
+	w.proj, w.reader = w.Proj, pkgproj.NewReader(w.Proj)
+	w.proj.Bind(func() time.Time { return w.now })
+	return w
 }
 
 // newWorld is alice, who owns acme, with bob a member and the repository api. An
 // event is a second after the one before.
 func newWorld(t *testing.T) *fixture {
 	t.Helper()
-	store, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	l, err := eventlog.New(nil, domains.With(store))
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := newProjection(t, store)
-	l.Subscribe(p)
-	w := &fixture{t: t, log: l, store: store, proj: p, reader: pkgproj.NewReader(p), now: start(), owner: "alice"}
-	p.Bind(func() (time.Time, error) { return w.now, nil })
+	w := newFixture(t)
 	w.do(orgdomain.UserCreated{Login: "alice"})
 	w.as("bob", orgdomain.UserCreated{Login: "bob"})
 	w.do(orgdomain.OrgCreated{Login: "acme"})
@@ -81,7 +75,7 @@ func newWorld(t *testing.T) *fixture {
 func (w *fixture) as(actor string, p eventlog.Payload) eventlog.Event {
 	w.t.Helper()
 	w.now = w.now.Add(time.Second)
-	ev, err := w.log.Append(eventlog.Draft{Actor: actor, At: w.now, Payload: p})
+	ev, err := w.Tell(eventlog.Draft{Actor: actor, At: w.now, Payload: p})
 	if err != nil {
 		w.t.Fatalf("%s %T: %v", actor, p, err)
 	}
@@ -109,15 +103,6 @@ func (w *fixture) version(d digest.Digest) pkgproj.Version {
 	return v
 }
 
-func (w *fixture) dump(p *projection.Projection) string {
-	w.t.Helper()
-	s, err := p.Dump(w.t.Context())
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	return s
-}
-
 func container(name string) pkgdomain.Name {
 	return pkgdomain.Name{Kind: pkgdomain.Container, Owner: "acme", Name: name}
 }
@@ -130,13 +115,13 @@ func TestEveryPackageEventTypeIsHandled(t *testing.T) {
 		want = append(want, p.EventType())
 	}
 	slices.Sort(want)
-	if got := pkgproj.New(blob.InlineOnly{}).Types(); !slices.Equal(got, want) {
+	if got := pkgproj.HandledTypes(); !slices.Equal(got, want) {
 		t.Errorf("handles %v, want %v", got, want)
 	}
 }
 
 // TestStory is the card's: a tagged image, an index and a moved tag, as each
-// event leaves them, rebuilt the same and saved to the same bytes.
+// event leaves them.
 func TestStory(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -174,7 +159,7 @@ func TestStory(t *testing.T) {
 	// The index, pushed last, takes the tag and links the package.
 	armPush := w.do(arm)
 	indexPush := w.do(index)
-	repo := w.log.Events()[5].Seq
+	repo := w.Events()[5].Seq
 	if p = w.pkg("api/web"); p.Versions != 3 || p.RepoID == nil || *p.RepoID != repo || !p.UpdatedAt.Equal(indexPush.At) {
 		t.Errorf("with an index: %+v", p)
 	}
@@ -197,41 +182,13 @@ func TestStory(t *testing.T) {
 		t.Errorf("a version nothing touched: %+v", got)
 	}
 
-	w.checkReplay()
-}
-
-// checkReplay rebuilds the projection, and saves the log and loads it.
-func (w *fixture) checkReplay() {
-	w.t.Helper()
-	was := w.dump(w.proj)
-	rebuilt := newProjection(w.t, w.store)
-	if err := rebuilt.Rebuild(w.log.Events()); err != nil {
-		w.t.Fatal(err)
-	}
-	if got := w.dump(rebuilt); got != was {
-		w.t.Errorf("rebuilt\n%s\nwant\n%s", got, was)
-	}
-	var saved, again bytes.Buffer
-	if err := w.log.Save(&saved); err != nil {
-		w.t.Fatal(err)
-	}
-	l, err := eventlog.Load(bytes.NewReader(saved.Bytes()), nil, domains.With(w.store))
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	if err := l.Save(&again); err != nil {
-		w.t.Fatal(err)
-	}
-	if !bytes.Equal(saved.Bytes(), again.Bytes()) {
-		w.t.Error("a loaded log is saved to other bytes")
-	}
 }
 
 func TestLinks(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	source := map[string]string{v1.AnnotationSource: "https://github.com/acme/api"}
-	api := w.log.Events()[5].Seq
+	api := w.Events()[5].Seq
 	linked := func(when, name string, want bool) {
 		t.Helper()
 		p := w.pkg(name)
@@ -268,7 +225,6 @@ func TestLinks(t *testing.T) {
 
 	w.do(orgdomain.RepoDeleted{Repo: "acme/api"})
 	linked("its repository deleted", "web", false)
-	w.checkReplay()
 }
 
 // pushed is acme/web, pushed as four images with one layer in common, each with a

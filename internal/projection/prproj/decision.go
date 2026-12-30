@@ -30,7 +30,7 @@ const (
 // permissions and teams. It runs after what the event type table says, the organisation domain's events too,
 // because a reviewer losing write or leaving a team, or an App's installation
 // changing, changes what their review counts for.
-func runReviews(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runReviews(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	var repo, branch string
 	switch p := ev.Payload.(type) {
 	case prdomain.BranchMove: // a push, or a branch's ref moved
@@ -64,7 +64,7 @@ func runReviews(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 // dismisses nothing, nor does a push to the head of a closed pull request.
 // prdomain marks the same reviews dismissed in the validation index
 // (Domain.moveHead), so a later review_dismissed of one is refused.
-func dismissStale(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, branch string) error {
+func dismissStale(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo, branch string) error {
 	lag, err := pushLag(ctx, tx, ev)
 	if err != nil {
 		return err
@@ -156,7 +156,7 @@ func reviewerKey(actor int64) string { return strconv.FormatInt(actor, 10) }
 // force: the twin runs at test scale) by prdomain.Decide, and writes the ones
 // that changed, with whether its base's layers ask for an approval at all and,
 // where it isn't known, what it turns on.
-func writeDecisions(ctx context.Context, tx *sql.Tx) error {
+func writeDecisions(ctx context.Context, tx projection.Tx) error {
 	votes, err := votesOf(ctx, tx)
 	if err != nil {
 		return err

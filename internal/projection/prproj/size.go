@@ -2,12 +2,12 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // runRepoSize derives repos.size, GitHub's size of a repository in KB (REST's
@@ -26,7 +26,7 @@ import (
 // (its source's history), a repository made from a template (its new history), a push (fetched into the base of each pull request
 // from the branch), a ref that git pushes, a commit made as an object, a contents write, a merge of branches, a fork's sync, a revert, an opened or reopened pull request (its head fetched into
 // its base) and a merge.
-func runRepoSize(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runRepoSize(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	const size = `UPDATE repos SET size = (SELECT (COALESCE(SUM(bytes), 0) + 1023) / 1024 FROM (`
 	if everywhere(ctx) {
 		return exec(ctx, tx, size+`SELECT length(CAST(content AS BLOB)) AS bytes FROM git_blobs WHERE sha IN (SELECT blob_sha FROM git_files WHERE repo_id = repos.id)))`)

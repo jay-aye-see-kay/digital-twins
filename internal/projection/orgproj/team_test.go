@@ -230,11 +230,11 @@ func TestInvitationLimitFollowsAgeAndPlan(t *testing.T) {
 	plan("free")
 	want("back on the free one", orgdomain.DefaultInvitationLimit)
 	month := org.CreatedAt.AddDate(0, 1, 0)
-	if _, err := w.log.SetClock(month); err != nil {
+	if _, err := w.SetClock(month); err != nil {
 		t.Fatal(err)
 	}
 	want("a month old to the second", orgdomain.DefaultInvitationLimit)
-	if _, err := w.log.SetClock(month.Add(time.Second)); err != nil {
+	if _, err := w.SetClock(month.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	want("more than a month old", orgdomain.RaisedInvitationLimit)

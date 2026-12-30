@@ -11,14 +11,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-type domain struct{ payload eventlog.Payload }
-
-func (d domain) Payloads() []eventlog.Payload { return []eventlog.Payload{d.payload} }
-func (domain) Check(eventlog.Event) error     { return nil }
-func (domain) Apply(eventlog.Event)           {}
-
 func render(p eventlog.Payload, words map[reflect.Type]string, seeds ...string) (string, error) {
-	t := catalogue.Twin{Name: "a-twin", Intro: "A test's.", Domains: []catalogue.Domain{{Title: "One", Domain: domain{p}}}, Words: words}
+	t := catalogue.Twin{Name: "a-twin", Intro: "A test's.", Domains: []catalogue.Domain{{Title: "One", Payloads: []eventlog.Payload{p}}}, Words: words}
 	for _, s := range seeds {
 		t.Seeds = append(t.Seeds, []byte(s))
 	}

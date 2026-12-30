@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
 const (
@@ -83,7 +84,7 @@ func newLabGateClient(t *testing.T) lifecycleClient {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +93,7 @@ func newLabGateClient(t *testing.T) lifecycleClient {
 			t.Error(err)
 		}
 	})
-	h, err := New(tw)
+	h, err := New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}

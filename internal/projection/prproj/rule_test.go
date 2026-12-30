@@ -33,7 +33,7 @@ func TestBranchRuleIdentity(t *testing.T) {
 	tw.replay(events, nil)
 	tell := func(actor string, p eventlog.Payload) string {
 		t.Helper()
-		ev, err := tw.log.Append(eventlog.Draft{Actor: actor, At: w.Now(), Payload: p})
+		ev, err := tw.tell(actor, w.Now(), p)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -101,8 +101,7 @@ func TestStoryRequiresHalves(t *testing.T) {
 }
 
 // The rule each branch gets as rules, branches and bases come and go, and
-// what an open pull request's base asks of it. The oracle compares it with the
-// domain's after every event.
+// what an open pull request's base asks of it.
 func TestEffectiveRules(t *testing.T) {
 	t.Parallel()
 	const repo = "acme/api"
@@ -114,7 +113,6 @@ func TestEffectiveRules(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		prtest.CheckDomainAgreement(t, events, []string{repo})
 		tw := newTwin(t)
 		tw.replay(events, nil)
 		if got := tw.strings(`SELECT branch || '=' || pattern FROM branch_protection ORDER BY branch`); !slices.Equal(got, effective) {
@@ -175,12 +173,9 @@ func TestWholeRuleIsStored(t *testing.T) {
 		Pushers: &prdomain.ActorList{}, BlockCreations: true, ForcePushes: true, Deletions: true,
 		MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Rebase, Grouping: prdomain.HeadGreen, MaxBuild: 1, MinMerge: 2, MinMergeWait: 3, MaxMerge: 4, CheckTimeout: 5},
 	}
-	events = append(events, eventlog.Event{
-		Seq: int64(len(events) + 1), At: w.Now(), Actor: "alice",
-		Payload: prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "main", Rule: rule},
-	})
 	tw := newTwin(t)
-	if err := tw.proj.Rebuild(events); err != nil {
+	tw.replay(events, nil)
+	if _, err := tw.tell("alice", w.Now(), prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "main", Rule: rule}); err != nil {
 		t.Fatal(err)
 	}
 	for query, want := range map[string][]string{
@@ -243,7 +238,7 @@ func TestBranchRenameOntoDeletedNameWithRule(t *testing.T) {
 			tw := newTwin(t)
 			tw.replay(events, nil)
 			before := tw.dump()
-			_, err = tw.log.Append(eventlog.Draft{Actor: "alice", At: w.Now(), Payload: prdomain.BranchRenamed{Repo: repo, Branch: from, NewName: to}})
+			_, err = tw.tell("alice", w.Now(), prdomain.BranchRenamed{Repo: repo, Branch: from, NewName: to})
 			if tc.clear {
 				if err != nil {
 					t.Fatalf("rename onto cleared name: %v", err)
@@ -263,7 +258,7 @@ func assertBranchRenameRefused(t *testing.T, tw *twin, err error, eventCount int
 	if !errors.Is(err, prdomain.ErrRefUnmodelled) || !errors.Is(err, eventlog.ErrInvalid) {
 		t.Fatalf("rename onto a name with a surviving rule: got %v, want an unmodelled ref operation", err)
 	}
-	if got := len(tw.log.Events()); got != eventCount {
+	if got := len(tw.Events()); got != eventCount {
 		t.Fatalf("refused rename appended an event: got %d events, want %d", got, eventCount)
 	}
 	if tw.dump() != before {

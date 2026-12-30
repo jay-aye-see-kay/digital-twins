@@ -91,14 +91,9 @@ func newPinReader(t *testing.T) pinReader {
 func (p pinReader) pin(at time.Time, repo, name string) (int64, error) {
 	p.t.Helper()
 	id := repoID(p.t, p.tw, repo)
-	var checks []prdomain.RequiredCheck
-	if err := p.tw.proj.Pinned(at, func() error {
-		var err error
-		if checks, err = p.r.PinChecks(p.t.Context(), "alice", id, []string{name}); err != nil {
-			return fmt.Errorf("pin: %w", err)
-		}
-		return nil
-	}); err != nil {
+	p.tw.Now = at
+	checks, err := p.r.PinChecks(p.t.Context(), "alice", id, []string{name})
+	if err != nil {
 		return 0, fmt.Errorf("at %s: %w", at, err)
 	}
 	if len(checks) != 1 || checks[0].Context != name {

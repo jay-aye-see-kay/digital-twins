@@ -160,7 +160,7 @@ func TestActionsRunFilters(t *testing.T) { //nolint:funlen // a table of every f
 	}
 	// After 14 days no run is stale: those waiting for GitHub's runners still do, and the
 	// others' time ran out.
-	if _, _, err := f.tw.AdvanceClock(14 * 24 * time.Hour); err != nil {
+	if _, err := f.tw.AdvanceClock(14 * 24 * time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	for state, want := range map[string]string{"stale": "", "queued": "tag main fork", "in_progress": "", "cancelled": "release stopped running queued"} {

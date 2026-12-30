@@ -15,7 +15,7 @@ import (
 // every team above it, whose grants its members have too.
 const TeamAncestry = `ancestry (team_id, ancestor_id) AS (
 		SELECT id, id FROM teams
-		UNION ALL
+		UNION
 		SELECT a.team_id, t.parent_id FROM ancestry a JOIN teams t ON t.id = a.ancestor_id WHERE t.parent_id IS NOT NULL
 	)`
 
@@ -30,7 +30,7 @@ const teamGrants = `WITH RECURSIVE ` + TeamAncestry + `
 	JOIN team_repos tr ON tr.team_id = a.ancestor_id`
 
 // loadTeamGrants reads the best team grant of every (repository, user).
-func loadTeamGrants(ctx context.Context, tx *sql.Tx, g *grants) error {
+func loadTeamGrants(ctx context.Context, tx projection.Tx, g *grants) error {
 	type row struct {
 		repo, user int64
 		perm       string

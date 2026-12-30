@@ -371,7 +371,7 @@ func TestSearchStarsDelay(t *testing.T) {
 	}
 	advance := func() {
 		t.Helper()
-		if _, _, err := f.tw.AdvanceClock(31 * time.Second); err != nil {
+		if _, err := f.tw.AdvanceClock(31 * time.Second); err != nil {
 			t.Fatal(err)
 		}
 	}

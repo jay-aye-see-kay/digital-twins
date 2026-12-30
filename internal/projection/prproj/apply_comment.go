@@ -87,7 +87,7 @@ func commentBumpRules() map[eventlog.Type]rule {
 	}
 }
 
-func applyIssueCommentPosted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueCommentPosted) error {
+func applyIssueCommentPosted(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.IssueCommentPosted) error {
 	issue, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -105,7 +105,7 @@ func applyIssueCommentPosted(ctx context.Context, tx *sql.Tx, ev eventlog.Event,
 
 // applyIssueCommentEdited changes the body; the comment's updated_at is
 // its bump rule's.
-func applyIssueCommentEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueCommentEdited) error {
+func applyIssueCommentEdited(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.IssueCommentEdited) error {
 	editor, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {
 		return err
@@ -116,7 +116,7 @@ func applyIssueCommentEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event,
 	return recordEdit(ctx, tx, ev, nil, p.Comment)
 }
 
-func applyIssueCommentDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.IssueCommentDeleted) error {
+func applyIssueCommentDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.IssueCommentDeleted) error {
 	if err := exec(ctx, tx, `DELETE FROM reactions WHERE subject = 'issue_comment' AND subject_id = ?`, p.Comment); err != nil {
 		return err
 	}
@@ -130,7 +130,7 @@ func applyIssueCommentDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event,
 // submission gives it its state, its body if one is given, and its submission
 // time, which its comments take as their updated and published times while
 // keeping their creation (captured 2026-12-02, review-extras).
-func applyReviewSubmitted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewSubmitted) error {
+func applyReviewSubmitted(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReviewSubmitted) error {
 	if err := endOwnReviewRequest(ctx, tx, ev, p.Repo, p.Number); err != nil {
 		return err
 	}
@@ -150,7 +150,7 @@ func applyReviewSubmitted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 // endOwnReviewRequest removes the submitting reviewer's review request, if
 // any, as the domain does (ReviewSubmitted.apply): a requested reviewer who
 // submits a review is no longer requested. A team's request is runOnBehalf's.
-func endOwnReviewRequest(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo string, number int) error {
+func endOwnReviewRequest(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo string, number int) error {
 	pull, err := pullIDOf(ctx, tx, repo, number)
 	if err != nil {
 		return err
@@ -164,7 +164,7 @@ func endOwnReviewRequest(ctx context.Context, tx *sql.Tx, ev eventlog.Event, rep
 
 // applyReviewStarted makes a pending review and its comments, as
 // applyReviewSubmitted does a submitted one, with no submission time.
-func applyReviewStarted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewStarted) error {
+func applyReviewStarted(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReviewStarted) error {
 	return insertReview(ctx, tx, ev, p.Repo, p.Number, pendingState, p.Body, p.Commit, p.Comments)
 }
 
@@ -173,7 +173,7 @@ func applyReviewStarted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 // 122b, 134b): created now,
 // published when the review is submitted (applyReviewSubmitted publishes
 // every comment of the review).
-func applyReviewCommentDrafted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewCommentDrafted) error {
+func applyReviewCommentDrafted(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReviewCommentDrafted) error {
 	pull, err := pullIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -194,7 +194,7 @@ const pendingState = "pending"
 
 // applyReviewDeleted removes a pending review, its comments and the threads
 // they started (its comments' reactions too, though the log allows none).
-func applyReviewDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.ReviewDeleted) error {
+func applyReviewDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.ReviewDeleted) error {
 	started, err := queryAll(ctx, tx, func(r *sql.Rows) (int64, error) {
 		var id int64
 		return id, scanErr(r.Scan(&id))
@@ -230,7 +230,7 @@ func orHead(commit, head string) string {
 // insertReview makes a review in state (pending or a verdict) and its
 // comments, of commit (the head if ""; card 134b: the review's commit_id
 // is the commit sent, believed).
-func insertReview(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo string, number int, state, body, commit string, comments []prdomain.InlineComment) error {
+func insertReview(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo string, number int, state, body, commit string, comments []prdomain.InlineComment) error {
 	pull, err := pullIDOf(ctx, tx, repo, number)
 	if err != nil {
 		return err
@@ -267,7 +267,7 @@ type reviewRow struct {
 // insertComments makes the event's comments in review r: each starts a
 // thread (whose ID is the comment's) or replies in the thread of the comment
 // it answers. Their IDs are ids.Child(the event's sequence, 1), (.., 2), ...
-func insertComments(ctx context.Context, tx *sql.Tx, ev eventlog.Event, r reviewRow, comments []prdomain.InlineComment) error {
+func insertComments(ctx context.Context, tx projection.Tx, ev eventlog.Event, r reviewRow, comments []prdomain.InlineComment) error {
 	pull, head := r.pull, r.head
 	if r.commit == "" {
 		r.commit = head
@@ -299,7 +299,7 @@ func insertComments(ctx context.Context, tx *sql.Tx, ev eventlog.Event, r review
 // startThread makes the thread comment c of review r starts, with id. On
 // an earlier commit than the head (card 134b) it is placed at the head
 // now, as a push places one (the threads system).
-func startThread(ctx context.Context, tx *sql.Tx, id int64, r reviewRow, c prdomain.InlineComment) error {
+func startThread(ctx context.Context, tx projection.Tx, id int64, r reviewRow, c prdomain.InlineComment) error {
 	if err := insertThread(ctx, tx, id, r.pull, r.commit, c); err != nil {
 		return err
 	}
@@ -316,7 +316,7 @@ const fileThreadLine = 1
 
 // insertThread makes the thread a comment starts, at its place in the diff
 // of commit (the head, or an earlier commit, card 134b).
-func insertThread(ctx context.Context, tx *sql.Tx, id, pull int64, commit string, c prdomain.InlineComment) error {
+func insertThread(ctx context.Context, tx projection.Tx, id, pull int64, commit string, c prdomain.InlineComment) error {
 	line, side := c.Line, string(c.SideOrDefault())
 	if c.SubjectOrDefault() == prdomain.OnFile {
 		line, side = fileThreadLine, string(prdomain.Right)
@@ -333,7 +333,7 @@ func insertThread(ctx context.Context, tx *sql.Tx, id, pull int64, commit string
 		id, pull, c.Path, string(c.SubjectOrDefault()), side, line, startLine, startSide, commit, pull, line, startLine)
 }
 
-func applyReviewDismissed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewDismissed) error {
+func applyReviewDismissed(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReviewDismissed) error {
 	by, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {
 		return err
@@ -342,7 +342,7 @@ func applyReviewDismissed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 		p.Message, by, ts(ev), p.Review)
 }
 
-func applyThreadResolved(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewThreadResolved) error {
+func applyThreadResolved(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReviewThreadResolved) error {
 	by, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {
 		return err
@@ -350,13 +350,13 @@ func applyThreadResolved(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	return execOne(ctx, tx, `UPDATE review_threads SET is_resolved = 1, resolved_by_id = ? WHERE id = ?`, by, p.Thread)
 }
 
-func applyThreadUnresolved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.ReviewThreadUnresolved) error {
+func applyThreadUnresolved(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.ReviewThreadUnresolved) error {
 	return execOne(ctx, tx, `UPDATE review_threads SET is_resolved = 0, resolved_by_id = NULL WHERE id = ?`, p.Thread)
 }
 
 // applyReviewCommentEdited changes the body; the comment's updated_at is
 // its bump rule's.
-func applyReviewCommentEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewCommentEdited) error {
+func applyReviewCommentEdited(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReviewCommentEdited) error {
 	editor, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {
 		return err
@@ -368,7 +368,7 @@ func applyReviewCommentEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event
 }
 
 // applyReviewEdited changes a review's body; its updated_at is its bump rule's.
-func applyReviewEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReviewEdited) error {
+func applyReviewEdited(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReviewEdited) error {
 	editor, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {
 		return err
@@ -382,7 +382,7 @@ func applyReviewEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prd
 // applyReviewCommentDeleted removes the comment and its reactions, the
 // thread if it was the last comment, and the review if that leaves it empty
 // (a comment-only review with no body and no comments: a deleted reply's).
-func applyReviewCommentDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.ReviewCommentDeleted) error {
+func applyReviewCommentDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.ReviewCommentDeleted) error {
 	thread, err := one[int64](ctx, tx, `SELECT thread_id FROM review_comments WHERE id = ?`, p.Comment)
 	if err != nil {
 		return err
@@ -412,7 +412,7 @@ func applyReviewCommentDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event
 // deleteEmptiedReview deletes a review left with nothing: comment-only, no
 // body, no comments. GitHub does (observed 2026-11-29, a deleted reply's
 // review gone from REST and GraphQL); the domain's emptied is the same rule.
-func deleteEmptiedReview(ctx context.Context, tx *sql.Tx, review int64) error {
+func deleteEmptiedReview(ctx context.Context, tx projection.Tx, review int64) error {
 	var empty bool
 	err := tx.QueryRowContext(ctx, `SELECT state = 'commented' AND coalesce(body, '') = ''
 		AND NOT EXISTS (SELECT 1 FROM review_comments WHERE review_id = reviews.id) FROM reviews WHERE id = ?`, review).Scan(&empty)
@@ -428,7 +428,7 @@ func deleteEmptiedReview(ctx context.Context, tx *sql.Tx, review int64) error {
 	return execOne(ctx, tx, `DELETE FROM reviews WHERE id = ?`, review)
 }
 
-func applyReactionAdded(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReactionAdded) error {
+func applyReactionAdded(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReactionAdded) error {
 	issue, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -441,7 +441,7 @@ func applyReactionAdded(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 		ev.Seq, issue, string(p.Subject), p.ID, user, string(p.Content), ts(ev))
 }
 
-func applyReactionRemoved(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReactionRemoved) error {
+func applyReactionRemoved(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReactionRemoved) error {
 	issue, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err

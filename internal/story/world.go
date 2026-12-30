@@ -1,12 +1,13 @@
 package story
 
 import (
-	"io"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/storyline"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // ErrStory means the story can't be told: a step was refused by the log's
@@ -25,30 +26,16 @@ type TB interface {
 }
 
 // Option configures New.
-type Option func(*config)
-
-type config struct {
-	factory eventlog.Factory
-	step    time.Duration
-}
-
-// WithFactory sets the domains the story is validated against. The default is
-// the twin's (domains.All); a story that uses another domain's events passes
-// the factory that builds all of them, as the twin does.
-func WithFactory(f eventlog.Factory) Option { return func(c *config) { c.factory = f } }
+type Option func(*World)
 
 // WithStep sets the step, as World.Step does.
-func WithStep(d time.Duration) Option { return func(c *config) { c.step = d } }
+func WithStep(d time.Duration) Option { return func(w *World) { w.line.Step(d) } }
 
 // World is a story being told. Create one with New. It isn't safe for
 // concurrent use.
 type World struct {
 	line    *storyline.Line
 	pending creation
-	// numbered is how many issues and pull requests each repository, by its folded
-	// name, was given in the events up to counted (nextNumber).
-	numbered map[string]int
-	counted  int64
 }
 
 // creation is a handle whose creation event is held back until the next step.
@@ -59,12 +46,10 @@ type creation interface {
 // New starts a story whose first event is at start: whole seconds in UTC, or
 // the story fails (see Err).
 func New(start time.Time, opts ...Option) *World {
-	c := config{factory: domains.All, step: DefaultStep}
+	w := &World{line: storyline.New(start, domains.Modules(blob.InlineOnly{})...)}
 	for _, o := range opts {
-		o(&c)
+		o(w)
 	}
-	w := &World{line: storyline.New(start, c.factory), numbered: map[string]int{}}
-	w.line.Step(c.step)
 	return w
 }
 
@@ -168,27 +153,18 @@ func (w *World) Now() time.Time {
 // configuring the creation it holds back.
 func (w *World) setCursor(t time.Time) { w.line.At(t) }
 
-// Log is the event log the story has built, for a test that wants to read or
-// extend it. It is nil with the error if the story failed.
-func (w *World) Log() (*eventlog.Log, error) {
-	w.settle()
-	return w.line.Log() //nolint:wrapcheck // the story's own failure
-}
-
 // Events are the story's events, in order, with sequence numbers.
 func (w *World) Events() ([]eventlog.Event, error) {
-	l, err := w.Log()
-	if err != nil {
+	if err := w.Err(); err != nil {
 		return nil, err
 	}
-	return l.Events(), nil
+	return w.line.Events(), nil
 }
 
-// Save writes the story as seed JSONL, one event per line. The same story
-// always gives the same bytes.
-func (w *World) Save(out io.Writer) error {
+// Image is the world that the story has come to, for a twin to go on from (twin.Config.From).
+func (w *World) Image() (*projection.Image, error) {
 	w.settle()
-	return w.line.Save(out) //nolint:wrapcheck // the story's own failure
+	return w.line.Image() //nolint:wrapcheck // the story's own failure
 }
 
 // JSONL is the story as seed JSONL.

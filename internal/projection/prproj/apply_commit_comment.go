@@ -54,7 +54,7 @@ func commitCommentFeature() feature {
 			prdomain.TypeCommitCommentPosted:  handle(applyCommitCommentPosted),
 			prdomain.TypeCommitCommentEdited:  handle(applyCommitCommentEdited),
 			prdomain.TypeCommitCommentDeleted: handle(applyCommitCommentDeleted),
-			prdomain.TypeCommitCommentReactionAdded: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CommitCommentReactionAdded) error {
+			prdomain.TypeCommitCommentReactionAdded: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitCommentReactionAdded) error {
 				user, err := actorIDOf(ctx, tx, ev.Actor)
 				if err != nil {
 					return err
@@ -62,7 +62,7 @@ func commitCommentFeature() feature {
 				return execOne(ctx, tx, `INSERT INTO commit_comment_reactions (id, comment_id, user_id, content, created_at) VALUES (?, ?, ?, ?, ?)`,
 					ev.Seq, p.Comment, user, string(p.Content), ts(ev))
 			}),
-			prdomain.TypeCommitCommentReactionRemoved: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CommitCommentReactionRemoved) error {
+			prdomain.TypeCommitCommentReactionRemoved: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitCommentReactionRemoved) error {
 				user, err := actorIDOf(ctx, tx, ev.Actor)
 				if err != nil {
 					return err
@@ -89,7 +89,7 @@ func commitCommentBumpRules() map[eventlog.Type]rule {
 	}
 }
 
-func applyCommitCommentPosted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CommitCommentPosted) error {
+func applyCommitCommentPosted(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitCommentPosted) error {
 	repo, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -102,7 +102,7 @@ func applyCommitCommentPosted(ctx context.Context, tx *sql.Tx, ev eventlog.Event
 		ev.Seq, repo, p.SHA, author, p.Body, ts(ev), ts(ev))
 }
 
-func applyCommitCommentEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CommitCommentEdited) error {
+func applyCommitCommentEdited(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitCommentEdited) error {
 	editor, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {
 		return err
@@ -111,7 +111,7 @@ func applyCommitCommentEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event
 		p.Body, ts(ev), ts(ev), editor, p.Comment)
 }
 
-func applyCommitCommentDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.CommitCommentDeleted) error {
+func applyCommitCommentDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.CommitCommentDeleted) error {
 	return execOne(ctx, tx, `DELETE FROM commit_comments WHERE id = ?`, p.Comment)
 }
 

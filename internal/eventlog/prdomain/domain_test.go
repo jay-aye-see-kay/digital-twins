@@ -1,13 +1,11 @@
 package prdomain_test
 
 import (
-	"bytes"
 	"errors"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -396,29 +394,7 @@ func TestPullInfo(t *testing.T) {
 	w.Repo("acme/secret").Branch("s").From("main").By("alice").Push(story.Commit("s").File("s.txt", "s\n"))
 	w.Repo("acme/secret").OpenPR("alice", "Secret").Head("s").Number()
 	w.Repo("acme/api").PR(1).By("alice").Merge(gitmodel.Squash)
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var dom *prdomain.Domain
-	l, err := eventlog.New(nil, func() []eventlog.Domain {
-		ds := domains.All()
-		if dom == nil {
-			var ok bool
-			if dom, ok = ds[1].(*prdomain.Domain); !ok {
-				t.Fatal("the second domain isn't the pull request domain")
-			}
-		}
-		return ds
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, ev := range events {
-		if _, err := l.Append(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	dom := domainOf(t, w)
 	if got := dom.PullNumbers("ACME/api"); len(got) != 1 || got[0] != 1 {
 		t.Errorf("acme/api numbers: %v", got)
 	}
@@ -437,30 +413,5 @@ func TestPullInfo(t *testing.T) {
 	main, _ := dom.Git("acme/api").Tip("main")
 	if main.Files["a.txt"] != "one\ntwo\nthree\n" || main.Message != "Add a (#1)" {
 		t.Errorf("main after the squash: %+v", main)
-	}
-}
-
-// A story saved as JSONL loads again through every domain's strict decoding,
-// and saves byte for byte the same.
-func TestJSONLRoundTrip(t *testing.T) {
-	t.Parallel()
-
-	s := newScenario()
-	s.w.Repo("acme/api").Branch("late").From("main").By("bob").Push(
-		story.Commit("old").File("o.txt", "o\n").AuthoredAt(time.Date(2019, 1, 2, 3, 4, 5, 0, time.FixedZone("", 5*3600+1800))))
-	saved, err := s.w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	l, err := eventlog.Load(bytes.NewReader(saved), nil, domains.All)
-	if err != nil {
-		t.Fatalf("load: %v", err)
-	}
-	var again bytes.Buffer
-	if err := l.Save(&again); err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(saved, again.Bytes()) {
-		t.Errorf("a second save differs:\n%s\n%s", saved, again.Bytes())
 	}
 }

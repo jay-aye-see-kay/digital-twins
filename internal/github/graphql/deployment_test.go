@@ -150,7 +150,7 @@ func TestDeployments(t *testing.T) { //nolint:funlen // one world of deployments
 	if d.state(left) != "PENDING" {
 		t.Errorf("a new deployment is %s", d.state(left))
 	}
-	if _, _, err := d.f.tw.AdvanceClock(30 * time.Minute); err != nil {
+	if _, err := d.f.tw.AdvanceClock(30 * time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	if d.state(left) != "ABANDONED" || d.state(third) != "ACTIVE" {

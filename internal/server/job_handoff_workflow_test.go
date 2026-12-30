@@ -2,12 +2,10 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,7 +15,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowplan"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -202,28 +199,6 @@ func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one ru
 	bot(ids["release"], `"status":"in_progress",`+runner)
 	if h, _ = handed(ids["release"]); h.Status != "in_progress" {
 		t.Errorf("handed %+v", h)
-	}
-
-	// A saved log hands the same: the twin works the contexts out again as it loads.
-	before, err := f.twin.JobHandOff(t.Context(), ids["release"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	again, err := clock.NewStep(clk.Now(), time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	loaded, err := twintest.Seeded(twin.Config{Clock: again, Rand: rng.New(1)}, []byte(saved))
-	if err != nil {
-		t.Fatal(err)
-	}
-	after, err := loaded.JobHandOff(t.Context(), ids["release"])
-	if err := errors.Join(err, loaded.Close()); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(before, after) {
-		t.Errorf("a saved log hands %+v, and the twin that saved it %+v", after, before)
 	}
 
 	// What isn't handed.

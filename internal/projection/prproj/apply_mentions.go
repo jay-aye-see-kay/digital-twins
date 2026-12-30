@@ -2,13 +2,13 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"regexp"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Mentions (card 093): the users an issue or a pull request has mentioned in
@@ -91,7 +91,7 @@ func inlineBodies(cs []prdomain.InlineComment) []string {
 // runMentions is the mentions system: it records the users an event's text
 // names against the issue (or pull request) it is on. A login that is no user
 // mentions no one.
-func runMentions(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runMentions(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	repo, number, opened, texts, ok := mentionTexts(ev)
 	if !ok {
 		return nil

@@ -2,7 +2,6 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
@@ -74,7 +73,7 @@ func lagTables() []string {
 // push visibility delay for a push or a branch's ref moved (believed: as a
 // push), 0 for everything else (a merge moves its
 // branches at once: no capture shows otherwise).
-func pushLag(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (time.Duration, error) {
+func pushLag(ctx context.Context, tx projection.Tx, ev eventlog.Event) (time.Duration, error) {
 	if _, _, ok := prdomain.MovedBranchOf(ev.Payload); !ok {
 		return 0, nil
 	}
@@ -89,7 +88,7 @@ func pushLag(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (time.Duration,
 // before state until the push reaches it at reach. It must run before the
 // event changes the row's git or mergeable state. If a push is already on its
 // way, the state from before that one stays, and only the moment moves.
-func holdBefore(ctx context.Context, tx *sql.Tx, id int64, ev eventlog.Event, reach time.Time) error {
+func holdBefore(ctx context.Context, tx projection.Tx, id int64, ev eventlog.Event, reach time.Time) error {
 	now := ts(ev)
 	var pending int
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(before_visible_at > ?, 0) FROM pulls WHERE id = ?`, now, id).Scan(&pending); err != nil {

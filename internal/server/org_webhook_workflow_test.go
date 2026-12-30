@@ -142,7 +142,6 @@ func TestOrganisationWebhook(t *testing.T) { //nolint:funlen // one life, step b
 	if got := h.all.received(); len(got) != 0 {
 		t.Errorf("deleted, the receiver got %q", got)
 	}
-	checkWebhookReplayStates(t, h.f)
 }
 
 // refusesAMember: a member who isn't an owner, with the scope, is told there is

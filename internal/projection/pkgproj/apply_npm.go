@@ -2,7 +2,6 @@ package pkgproj
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 
@@ -24,14 +23,14 @@ func npmFeature() projection.Feature[rule] {
 		Tables: npmTables(),
 		Handlers: map[eventlog.Type]projection.Handler{
 			pkgdomain.TypeNPMVersionPublished: handle(applyNPMPublished),
-			pkgdomain.TypeNPMTagSet: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pkgdomain.NPMTagSet) error {
+			pkgdomain.TypeNPMTagSet: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.NPMTagSet) error {
 				n, err := parseName(pkgdomain.NPM, p.Package)
 				if err != nil {
 					return err
 				}
 				return setTag(ctx, tx, ev, n, p.Tag, p.Version)
 			}),
-			pkgdomain.TypeNPMTagRemoved: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p pkgdomain.NPMTagRemoved) error {
+			pkgdomain.TypeNPMTagRemoved: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.NPMTagRemoved) error {
 				n, err := parseName(pkgdomain.NPM, p.Package)
 				if err != nil {
 					return err
@@ -42,14 +41,14 @@ func npmFeature() projection.Feature[rule] {
 		Bumps: map[eventlog.Type]rule{
 			pkgdomain.TypeNPMVersionPublished: believed("the package and the version", bumpPublished),
 			pkgdomain.TypeNPMTagSet:           believed("the package and the version, if the tag moved; nothing if it was there (K6)", bumpPublished),
-			pkgdomain.TypeNPMTagRemoved: believed("the package", handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pkgdomain.NPMTagRemoved) error {
+			pkgdomain.TypeNPMTagRemoved: believed("the package", handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.NPMTagRemoved) error {
 				return updatePackage(ctx, tx, pkgdomain.NPM, p.Package, `updated_at = ?`, ts(ev))
 			})),
 		},
 	}
 }
 
-func applyNPMPublished(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pkgdomain.NPMVersionPublished) error {
+func applyNPMPublished(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.NPMVersionPublished) error {
 	contents, err := pkgdomain.ReadNPM(p.Package, p.Version, p.Manifest)
 	if err != nil {
 		return fmt.Errorf("read the manifest: %w", err)

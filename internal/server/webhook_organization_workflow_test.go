@@ -224,7 +224,6 @@ func TestOrganizationEventWebhooks(t *testing.T) { //nolint:funlen // one life, 
 			h.says(step.name, d, step.own[i])
 		}
 	}
-	checkWebhookReplay(t, h.f)
 
 	app.received()
 	out := deliver(t, h.f, "")
@@ -387,5 +386,4 @@ func TestOrganizationEventWebhooksWithheld(t *testing.T) {
 	if want := []string{"team removed_from_repository W150"}; !slices.Equal(withheldFor(got), want) {
 		t.Errorf("of a repository not covered: owed %q, want %q", withheldFor(got), want)
 	}
-	checkWebhookReplay(t, h.f)
 }

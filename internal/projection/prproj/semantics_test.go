@@ -14,8 +14,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
@@ -86,7 +84,7 @@ func TestReactionsBumpNothing(t *testing.T) {
 		{Repo: "acme/api", Number: 1, Subject: prdomain.OnReview, ID: review.ID(), Content: prdomain.Heart},
 		{Repo: "acme/api", Number: 1, Subject: prdomain.OnReviewComment, ID: review.Comment(0), Content: prdomain.Heart},
 	} {
-		if _, err := tw.log.Append(eventlog.Draft{Actor: "erin", At: last.Add(time.Duration(i+1) * time.Hour), Payload: p}); err != nil {
+		if _, err := tw.tell("erin", last.Add(time.Duration(i+1)*time.Hour), p); err != nil {
 			t.Fatal(err)
 		}
 		if got := tw.pull(`i.updated_at`); got != before {
@@ -101,7 +99,7 @@ func TestReactionsBumpNothing(t *testing.T) {
 	}
 	// And a comment after them does bump.
 	at := last.Add(10 * time.Hour)
-	if _, err := tw.log.Append(eventlog.Draft{Actor: "erin", At: at, Payload: prdomain.IssueCommentPosted{Repo: "acme/api", Number: 1, Body: "later"}}); err != nil {
+	if _, err := tw.tell("erin", at, prdomain.IssueCommentPosted{Repo: "acme/api", Number: 1, Body: "later"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := tw.pull(`i.updated_at`); got != projection.FormatTime(at) {
@@ -129,8 +127,7 @@ func TestChangedFilesFollowThePushesAndFreezeOnClose(t *testing.T) {
 	}
 	push := func(branch string, c *story.CommitSpec) {
 		t.Helper()
-		last := tw.log.Events()[tw.log.Len()-1].At
-		if _, err := tw.log.Append(eventlog.Draft{Actor: "bob", At: last, Payload: pushOf(branch, c)}); err != nil {
+		if _, err := tw.tell("bob", tw.last(), pushOf(branch, c)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -143,7 +140,7 @@ func TestChangedFilesFollowThePushesAndFreezeOnClose(t *testing.T) {
 	}
 	// Closing freezes the pull request: later pushes, to the head or the base,
 	// change nothing about it.
-	if _, err := tw.log.Append(eventlog.Draft{Actor: "bob", At: tw.log.Events()[tw.log.Len()-1].At, Payload: prdomain.PRClosed{Repo: "acme/api", Number: 1}}); err != nil {
+	if _, err := tw.tell("bob", tw.last(), prdomain.PRClosed{Repo: "acme/api", Number: 1}); err != nil {
 		t.Fatal(err)
 	}
 	frozen := files()
@@ -157,7 +154,7 @@ func TestChangedFilesFollowThePushesAndFreezeOnClose(t *testing.T) {
 		t.Errorf("a closed pull request's head moved to %s", got)
 	}
 	// Reopening makes it follow the branches again.
-	if _, err := tw.log.Append(eventlog.Draft{Actor: "bob", At: tw.log.Events()[tw.log.Len()-1].At, Payload: prdomain.PRReopened{Repo: "acme/api", Number: 1}}); err != nil {
+	if _, err := tw.tell("bob", tw.last(), prdomain.PRReopened{Repo: "acme/api", Number: 1}); err != nil {
 		t.Fatal(err)
 	}
 	if got := files(); got != "a.txt:added:+3-0 b.txt:added:+1-0 c.txt:added:+1-0" {
@@ -281,16 +278,8 @@ func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
 		prdomain.LabelChanged{Repo: "acme/api", Label: "bug", Name: new("x")},
 		prdomain.ReviewCommentDeleted{Repo: "acme/api", Number: 1, Comment: 5},
 	} {
-		proj, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New())
-		if err != nil {
-			t.Fatal(err)
-		}
-		err = proj.Observe(eventlog.Event{Seq: 1, At: prtest.Start(), Actor: "alice", Payload: p})
-		if cerr := proj.Close(); cerr != nil {
-			t.Error(cerr)
-		}
-		if !errors.Is(err, projection.ErrApply) {
-			t.Errorf("%T on an empty projection: %v, want ErrApply", p, err)
+		if _, err := newTwin(t).tell("alice", prtest.Start(), p); !errors.Is(err, projection.ErrFault) {
+			t.Errorf("%T on an empty state: %v, want a fault", p, err)
 		}
 	}
 }
@@ -333,7 +322,7 @@ func TestDeletingTheLastCommentOfAThreadRemovesIt(t *testing.T) {
 		t.Fatalf("threads = %s", got)
 	}
 	del := prdomain.ReviewCommentDeleted{Repo: "acme/api", Number: 1, Comment: review.Comment(0)}
-	if _, err := tw.log.Append(eventlog.Draft{Actor: "alice", At: tw.log.Events()[tw.log.Len()-1].At, Payload: del}); err != nil {
+	if _, err := tw.tell("alice", tw.last(), del); err != nil {
 		t.Fatal(err)
 	}
 	if got := tw.value(`SELECT (SELECT count(*) FROM review_threads) || ' ' || (SELECT count(*) FROM review_comments) || ' ' || (SELECT count(*) FROM reactions)`); got != "0 0 0" {
@@ -388,7 +377,7 @@ func TestThreadsFollowTheCodeUnderThem(t *testing.T) {
 		t.Errorf("threads\n got %v\nwant %v", got, want)
 	}
 	// A thread on a closed pull request is left as it was.
-	if _, err := tw.log.Append(eventlog.Draft{Actor: "bob", At: tw.log.Events()[tw.log.Len()-1].At, Payload: prdomain.PRClosed{Repo: "acme/api", Number: 1}}); err != nil {
+	if _, err := tw.tell("bob", tw.last(), prdomain.PRClosed{Repo: "acme/api", Number: 1}); err != nil {
 		t.Fatal(err)
 	}
 	if got2 := tw.strings(`SELECT id || ':' || is_outdated || ':' || COALESCE(current_line, 'null') || ':' || COALESCE(current_start_line, 'null') FROM review_threads ORDER BY id`); strings.Join(got2, " ") != strings.Join(want, " ") {

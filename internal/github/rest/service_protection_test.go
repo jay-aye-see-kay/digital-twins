@@ -167,7 +167,7 @@ func TestProtectionApps(t *testing.T) {
 		wantStatus(t, f.send(http.MethodDelete, ruler, main, ""), http.StatusNoContent, "")
 	}
 
-	apps := apptest.New(t, f.tw, func(method, path, bearer, body string) (int, string) {
+	apps := apptest.New(t, f.tw.Twin, func(method, path, bearer, body string) (int, string) {
 		r := f.send(method, "token:"+bearer, path, body)
 		return r.Status, r.Raw
 	})

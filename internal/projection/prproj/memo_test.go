@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -38,10 +37,10 @@ func TestMemoAnswersAsAFreshRead(t *testing.T) {
 	}
 	before := same("the same state", owner)
 
-	last := w.log.Events()[len(w.log.Events())-1].At
-	if _, err := w.log.Append(eventlog.Draft{Actor: before.Author.Login, At: last.Add(time.Hour), Payload: prdomain.ReviewCommentEdited{
+	last := w.last()
+	if _, err := w.tell(before.Author.Login, last.Add(time.Hour), prdomain.ReviewCommentEdited{
 		Repo: world.RepoOps, Number: c.Number, Comment: c.ID, Body: "edited for the memo",
-	}}); err != nil {
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if after := same("after an edit", owner); after.Body != "edited for the memo" {

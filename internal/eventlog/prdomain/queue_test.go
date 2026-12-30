@@ -35,11 +35,8 @@ func queues() *story.World {
 // refusedIn is what the world's log says to an event it must refuse.
 func refusedIn(t *testing.T, w *story.World, actor string, p eventlog.Payload) error {
 	t.Helper()
-	l, err := w.Log()
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = l.Append(eventlog.Draft{Actor: actor, At: w.Now(), Payload: p})
+	l := replayed(t, w)
+	_, err := l.Append(eventlog.Draft{Actor: actor, At: w.Now(), Payload: p})
 	if err == nil {
 		t.Fatalf("%s by %s is taken: %+v", p.EventType(), actor, p)
 	}
@@ -49,7 +46,7 @@ func refusedIn(t *testing.T, w *story.World, actor string, p eventlog.Payload) e
 // TestQueueRuleChecked: what a ruleset's merge queue may say, and where.
 func TestQueueRuleChecked(t *testing.T) {
 	t.Parallel()
-	d := prDomain(t, forked())
+	d := domainOf(t, forked())
 	for name, c := range map[string]struct {
 		change func(*prdomain.MergeQueueRule)
 		err    error
@@ -134,11 +131,11 @@ func TestAutoMergeEnqueues(t *testing.T) {
 	if err := refusedIn(t, w, "alice", prdomain.PREnqueued{Repo: "acme/api", Number: 1}); !strings.Contains(err.Error(), "ci") {
 		t.Errorf("enqueued by hand before its check: %v", err)
 	}
-	if n := len(prDomain(t, w).MergeQueue("acme/api", "main")); n != 0 {
+	if n := len(domainOf(t, w).MergeQueue("acme/api", "main")); n != 0 {
 		t.Fatalf("%d queued before the check", n)
 	}
 	passes(w, "acme/api", "feature")
-	d := prDomain(t, w)
+	d := domainOf(t, w)
 	pr, _ := d.Pull("acme/api", 1)
 	if q := d.MergeQueue("acme/api", "main"); len(q) != 1 || q[0].By != "bob" || pr.AutoMerge != "" {
 		t.Fatalf("once it passed: %+v, auto-merge %q", q, pr.AutoMerge)
@@ -146,12 +143,12 @@ func TestAutoMergeEnqueues(t *testing.T) {
 	queue := api.Queue("main").By("bob")
 	queue.Report(1, "ci", prdomain.StatusFailure)
 	passes(w, "acme/api", "feature")
-	if n := len(prDomain(t, w).MergeQueue("acme/api", "main")); n != 0 {
+	if n := len(domainOf(t, w).MergeQueue("acme/api", "main")); n != 0 {
 		t.Error("thrown out, and queued again by itself")
 	}
 	queue.Enqueue(1)
 	queue.Report(1, "ci", prdomain.StatusSuccess)
-	if pr, _ := prDomain(t, w).Pull("acme/api", 1); pr.State != prdomain.Merged {
+	if pr, _ := domainOf(t, w).Pull("acme/api", 1); pr.State != prdomain.Merged {
 		t.Errorf("landed: %+v", pr)
 	}
 	w.Check(t)
@@ -378,7 +375,7 @@ func TestWhileQueued(t *testing.T) {
 	push := pushed(story.Commit("More").File("a.txt", "more\n"))
 	fork := prdomain.CommitsPushed{Repo: "dave/api", Branch: "fix", Commits: []prdomain.PushedCommit{story.Commit("More").File("fix.txt", "more\n").Pushed()}}
 	draft, closed, side := prdomain.PRConvertedToDraft{Repo: "acme/api", Number: 1}, prdomain.PRClosed{Repo: "acme/api", Number: 1}, "side"
-	group := prDomain(t, w).MergeQueue("acme/api", "main")[0]
+	group := domainOf(t, w).MergeQueue("acme/api", "main")[0]
 	for name, c := range map[string]struct {
 		actor string
 		p     eventlog.Payload

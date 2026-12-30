@@ -2,9 +2,8 @@
 // siblings; docs/events-feed.md) from the event log: the same notices that
 // webhooks are made from (webhook.Stream), of the kinds in kinds.go.
 //
-// An item is an effect, so it isn't an event. The Feed works each one out in the
-// tick of the event that causes it and keeps it frozen: a pure function of the
-// log. Who sees which, and for how long, is decided as it is read
+// An item is an effect, so it isn't an event. The Feed works each one out with the
+// event that causes it, and keeps it frozen. Who sees which, and for how long, is decided as it is read
 // (internal/github/rest/service_events.go).
 //
 // Rendering is internal/github/rest's, behind Renderer, so that an item's
@@ -94,9 +93,6 @@ type Feed struct {
 	// floor is the feeds' window as the feed was made: an event before it can
 	// never be read, as the clock only moves forward, so no item is made of it.
 	floor time.Time
-	// seq is the event whose items are being made, and made how many it has.
-	seq  int64
-	made int
 }
 
 // New is an empty feed over the projection, made at now, the clock's: what a
@@ -105,62 +101,65 @@ type Feed struct {
 func New(proj *projection.Projection, world webhook.World, r Renderer, now time.Time) (*Feed, error) {
 	f := &Feed{world: world, renderer: r, settings: consistproj.NewReader(proj), full: Limit, floor: now.Add(-Window)}
 	var err error
-	if f.stream, err = webhook.NewStream(proj, world, sources(), f.hear); err != nil {
+	if f.stream, err = webhook.NewStream(proj, world, sources()); err != nil {
 		return nil, fmt.Errorf("events feed: %w", err)
 	}
 	return f, nil
 }
 
-// Outside reports whether a feed made at now and shown these events has no item:
-// they are all from before its window. It is how a twin knows that events it
-// doesn't show its feed (twin.Image) are events the feed would have made nothing
-// of.
-func Outside(events []eventlog.Event, now time.Time) bool {
-	floor := now.Add(-Window)
-	for _, ev := range events {
-		if !ev.At.Before(floor) {
-			return false
-		}
+// Around is engine.Config.Around: it makes the items that a write causes, and has them once
+// that is done for good.
+func (f *Feed) Around(tx projection.Tx, ev eventlog.Event) (after func() error, err error) {
+	if ev.At.Before(f.floor) {
+		return nil, nil //nolint:nilnil // nobody will see it
 	}
-	return true
+	var made []Item
+	rest, err := f.stream.Announce(ev, func(ctx context.Context, a webhook.Announced) error {
+		i, ok, err := f.item(ctx, a, len(made)+1)
+		if ok {
+			made = append(made, i)
+		}
+		return err
+	})
+	if rest == nil {
+		return nil, err //nolint:wrapcheck // the stream says what it is
+	}
+	return func() error {
+		if err := rest(); err != nil {
+			return err
+		}
+		tx.OnCommit(func() {
+			for _, i := range made {
+				f.add(i)
+			}
+		})
+		return nil
+	}, nil
 }
 
-// Before is the observer to subscribe before the projection.
-func (f *Feed) Before() eventlog.Observer { return f.stream.Before() }
-
-// After is the observer to subscribe after the projection.
-func (f *Feed) After() eventlog.Observer { return f.stream.After() }
-
-// hear adds the item a notice makes, if it makes one.
-func (f *Feed) hear(ctx context.Context, a webhook.Announced) error {
+// item is what a notice makes, its cause's nth, if it makes one.
+func (f *Feed) item(ctx context.Context, a webhook.Announced, n int) (i Item, ok bool, err error) {
 	typ, ok := typeOf(a)
-	if !ok || a.Cause.At.Before(f.floor) {
-		return nil
+	if !ok {
+		return i, false, nil
 	}
-	if f.seq != a.Cause.Seq {
-		f.seq, f.made = a.Cause.Seq, 0
+	if n >= ids.ChildrenPerSequence {
+		return i, false, fmt.Errorf("%w: event %d (%s)", ErrItems, a.Cause.Seq, a.Cause.Type())
 	}
-	if f.made+1 >= ids.ChildrenPerSequence {
-		return fmt.Errorf("%w: event %d (%s)", ErrItems, a.Cause.Seq, a.Cause.Type())
-	}
-	e := Entry{ID: ids.Child(a.Cause.Seq, f.made+1), Type: typ, Announced: a}
+	e := Entry{ID: ids.Child(a.Cause.Seq, n), Type: typ, Announced: a}
 	r, ok, err := f.renderer.RenderItem(ctx, f.world, e)
 	if err != nil {
-		return fmt.Errorf("events feed: %s: %w", typ, err)
+		return i, false, fmt.Errorf("events feed: %s: %w", typ, err)
 	}
 	if !ok {
-		return nil
+		return i, false, nil
 	}
 	s, err := f.settings.Settings(ctx)
 	if err != nil {
-		return fmt.Errorf("events feed: %w", err)
+		return i, false, fmt.Errorf("events feed: %w", err)
 	}
-	f.made++
 	at := a.Cause.At
-	f.add(Item{
-		ID: e.ID, Type: typ, At: at, Visible: at.Add(time.Duration(s.EventsDelay) * time.Second), Repo: a.Repo, Rendered: r,
-	})
-	return nil
+	return Item{ID: e.ID, Type: typ, At: at, Visible: at.Add(time.Duration(s.EventsDelay) * time.Second), Repo: a.Repo, Rendered: r}, true, nil
 }
 
 // add is an item that was just caused.

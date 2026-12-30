@@ -74,7 +74,7 @@ func releaseFeature() feature {
 
 const releaseBumps = "domain-releases.md: a release is no pull request's, and the tag it makes is no branch"
 
-func applyReleaseCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReleaseCreated) error {
+func applyReleaseCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReleaseCreated) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -102,7 +102,7 @@ func applyReleaseCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	return settleRelease(ctx, tx, ev, p.Repo, repoID, ev.Seq, p.MakeLatest, !p.Draft)
 }
 
-func applyReleaseEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReleaseEdited) error {
+func applyReleaseEdited(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReleaseEdited) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -117,7 +117,7 @@ func applyReleaseEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 	return settleRelease(ctx, tx, ev, p.Repo, repoID, p.Release, p.MakeLatest, false)
 }
 
-func applyReleasePublished(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReleasePublished) error {
+func applyReleasePublished(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReleasePublished) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -128,7 +128,7 @@ func applyReleasePublished(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p
 	return settleRelease(ctx, tx, ev, p.Repo, repoID, p.Release, p.MakeLatest, true)
 }
 
-func applyReleaseDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.ReleaseDeleted) error {
+func applyReleaseDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.ReleaseDeleted) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -142,7 +142,7 @@ func applyReleaseDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p pr
 // settleRelease puts a written release on its commit, makes its tag if it is
 // published and has none, and works out the repository's latest release, as
 // the domain did (prdomain.ReleaseCreated's apply and the others').
-func settleRelease(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo string, repoID, id int64, asked prdomain.ReleaseLatest, publishes bool) error {
+func settleRelease(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo string, repoID, id int64, asked prdomain.ReleaseLatest, publishes bool) error {
 	var tag, target, branch string
 	var given, draft, prerelease bool
 	if err := tx.QueryRowContext(ctx, `SELECT r.tag_name, r.target_commitish, r.target_given, r.draft, r.prerelease, rp.default_branch
@@ -169,14 +169,14 @@ func settleRelease(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo stri
 
 // placeRelease puts a release on the commit it is of, and makes its tag if it
 // is published and the repository hasn't got it.
-func placeRelease(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo string, repoID, id int64, branch, tag, target string, draft bool) error {
+func placeRelease(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo string, repoID, id int64, branch, tag, target string, draft bool) error {
 	store, err := loadStore(ctx, tx, repoID)
 	if err != nil {
 		return err
 	}
 	c, tagged, err := prdomain.ReleaseCommit(store, branch, tag, target)
 	if err != nil {
-		return fmt.Errorf("%w: release %d: %w", projection.ErrApply, id, err)
+		return fmt.Errorf("%w: release %d: %w", projection.ErrFault, id, err)
 	}
 	if err := execOne(ctx, tx, `UPDATE releases SET commit_sha = ?, created_at = ? WHERE id = ?`, c.SHA, projection.FormatTime(c.Committer.When), id); err != nil {
 		return err
@@ -189,7 +189,7 @@ func placeRelease(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo strin
 
 // settleLatest marks the repository's latest release after a write that named
 // one (explicit) or none (0).
-func settleLatest(ctx context.Context, tx *sql.Tx, repoID, explicit int64) error {
+func settleLatest(ctx context.Context, tx projection.Tx, repoID, explicit int64) error {
 	current := explicit
 	all, err := queryAll(ctx, tx, func(rows *sql.Rows) (prdomain.ReleaseStanding, error) {
 		var s prdomain.ReleaseStanding

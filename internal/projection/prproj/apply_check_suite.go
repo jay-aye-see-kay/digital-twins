@@ -56,7 +56,7 @@ type newSuite struct {
 // suite's, if it names one) to the commit, if any. Its triggering actor is from
 // the creation event, independent of that push metadata and the App that owns
 // the suite.
-func insertSuite(ctx context.Context, tx *sql.Tx, ev eventlog.Event, s newSuite) error {
+func insertSuite(ctx context.Context, tx projection.Tx, ev eventlog.Event, s newSuite) error {
 	return execOne(ctx, tx, `INSERT INTO check_suites (id, repo_id, app_id, trigger_actor_id, head_sha, head_branch, before_sha, after_sha, created_at, updated_at)
 		SELECT ?, ?, ?, a.id, ?, COALESCE(?, p.branch), p.before_sha, p.after_sha, ?, ?
 		FROM actors a LEFT JOIN (SELECT branch, before_sha, after_sha FROM check_pushes
@@ -65,7 +65,7 @@ func insertSuite(ctx context.Context, tx *sql.Tx, ev eventlog.Event, s newSuite)
 		s.id, s.repo, s.app, s.sha, null(s.branch), ts(ev), ts(ev), s.repo, s.sha, ev.Seq, null(s.branch), key(ev.Actor))
 }
 
-func applyCheckSuiteCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckSuiteCreated) error {
+func applyCheckSuiteCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CheckSuiteCreated) error {
 	repo, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -80,15 +80,15 @@ func applyCheckSuiteCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, 
 // rerequest marks a suite as rerequested: it reads queued, with no
 // conclusion, until a run in it is created or updated. Its updated_at moves
 // (believed: its status changed).
-func rerequest(ctx context.Context, tx *sql.Tx, ev eventlog.Event, suite int64) error {
+func rerequest(ctx context.Context, tx projection.Tx, ev eventlog.Event, suite int64) error {
 	return execOne(ctx, tx, `UPDATE check_suites SET rerequested = 1, updated_at = ? WHERE id = ?`, ts(ev), suite)
 }
 
-func applyCheckSuiteRerequested(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckSuiteRerequested) error {
+func applyCheckSuiteRerequested(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CheckSuiteRerequested) error {
 	return rerequest(ctx, tx, ev, p.Suite)
 }
 
-func applyCheckRunRerequested(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckRunRerequested) error {
+func applyCheckRunRerequested(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CheckRunRerequested) error {
 	suite, err := one[int64](ctx, tx, `SELECT suite_id FROM check_runs WHERE id = ?`, p.Run)
 	if err != nil {
 		return err
@@ -96,7 +96,7 @@ func applyCheckRunRerequested(ctx context.Context, tx *sql.Tx, ev eventlog.Event
 	return rerequest(ctx, tx, ev, suite)
 }
 
-func applyCheckSuitePreferencesSet(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.CheckSuitePreferencesSet) error {
+func applyCheckSuitePreferencesSet(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.CheckSuitePreferencesSet) error {
 	repo, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -149,7 +149,7 @@ type pushPre struct {
 
 // prePush reads, for a push (prdomain.PushOf), the branch it moves and its
 // tip before; ok is false for any other event.
-func prePush(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (pre pushPre, ok bool, err error) {
+func prePush(ctx context.Context, tx projection.Tx, ev eventlog.Event) (pre pushPre, ok bool, err error) {
 	repo, branch, number, ok := prdomain.PushOf(ev.Payload)
 	if !ok {
 		return pushPre{}, false, nil
@@ -176,7 +176,7 @@ func prePush(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (pre pushPre, o
 // or admin, by App ID, a queued suite on the branch's new tip, the i'th
 // (from 0) with ids.Child(sequence, i+1), leaving out an App whose
 // auto-trigger preference is off or that has a suite for the commit already.
-func runPushSuites(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pre pushPre) error {
+func runPushSuites(ctx context.Context, tx projection.Tx, ev eventlog.Event, pre pushPre) error {
 	after, err := one[string](ctx, tx, `SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, pre.repo, pre.branch)
 	if err != nil {
 		return err

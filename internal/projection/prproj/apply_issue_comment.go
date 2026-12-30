@@ -2,7 +2,6 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -41,7 +40,7 @@ func issueCommentBumpRules() map[eventlog.Type]rule {
 	}
 }
 
-func applyIssueCommentPinned(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueCommentPinned) error {
+func applyIssueCommentPinned(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.IssueCommentPinned) error {
 	by, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {
 		return err
@@ -49,21 +48,21 @@ func applyIssueCommentPinned(ctx context.Context, tx *sql.Tx, ev eventlog.Event,
 	return execOne(ctx, tx, `UPDATE issue_comments SET pinned_at = ?, pinned_by = ? WHERE id = ?`, ts(ev), by, p.Comment)
 }
 
-func applyIssueCommentUnpinned(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.IssueCommentUnpinned) error {
+func applyIssueCommentUnpinned(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.IssueCommentUnpinned) error {
 	return execOne(ctx, tx, `UPDATE issue_comments SET pinned_at = NULL, pinned_by = NULL WHERE id = ?`, p.Comment)
 }
 
-func applyCommentMinimized(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.CommentMinimized) error {
+func applyCommentMinimized(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.CommentMinimized) error {
 	return execOne(ctx, tx, `UPDATE issue_comments SET minimized = ? WHERE id = ?`, string(p.Classifier), p.Comment)
 }
 
-func applyCommentUnminimized(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.CommentUnminimized) error {
+func applyCommentUnminimized(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.CommentUnminimized) error {
 	return execOne(ctx, tx, `UPDATE issue_comments SET minimized = NULL WHERE id = ?`, p.Comment)
 }
 
 // recordEdit adds an edit of an issue's body (issue) or a comment's body
 // (comment) to the history.
-func recordEdit(ctx context.Context, tx *sql.Tx, ev eventlog.Event, issue, comment any) error {
+func recordEdit(ctx context.Context, tx projection.Tx, ev eventlog.Event, issue, comment any) error {
 	if issue != nil {
 		return recordEditOf(ctx, tx, ev, editOfIssue, issue)
 	}
@@ -80,7 +79,7 @@ const (
 
 // recordEditOf adds an edit of the body column (editIssue and the others)
 // names to the history.
-func recordEditOf(ctx context.Context, tx *sql.Tx, ev eventlog.Event, column string, id any) error {
+func recordEditOf(ctx context.Context, tx projection.Tx, ev eventlog.Event, column string, id any) error {
 	editor, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {
 		return err

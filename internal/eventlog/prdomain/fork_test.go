@@ -4,7 +4,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -22,35 +21,6 @@ func forked() *story.World {
 	return w
 }
 
-// prDomain replays the world's log and returns its pull request domain.
-func prDomain(t *testing.T, w *story.World) *prdomain.Domain {
-	t.Helper()
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var dom *prdomain.Domain
-	l, err := eventlog.New(nil, func() []eventlog.Domain {
-		ds := domains.All()
-		if dom == nil {
-			var ok bool
-			if dom, ok = ds[1].(*prdomain.Domain); !ok {
-				t.Fatal("the second domain isn't the pull request domain")
-			}
-		}
-		return ds
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, ev := range events {
-		if _, err := l.Append(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return dom
-}
-
 // A pull request from a fork: opened by someone with only read on the base,
 // its head the fork's branch (fetched into the base, as refs/pull/N/head),
 // following pushes to the fork, pushed to by a maintainer of the base, and
@@ -60,7 +30,7 @@ func TestPullRequestFromAFork(t *testing.T) {
 
 	w := forked()
 	w.Check(t)
-	dom := prDomain(t, w)
+	dom := domainOf(t, w)
 	pr, ok := dom.Pull("acme/api", 2)
 	tip, _ := dom.Git("dave/api").Tip("fix")
 	if !ok || pr.HeadRepo != "dave/api" || pr.Head != "fix" || pr.HeadSHA != tip.SHA || len(pr.Commits) != 1 || pr.Files[0] != "fix.txt" {
@@ -86,7 +56,7 @@ func TestPullRequestFromAFork(t *testing.T) {
 	w = forked()
 	w.Repo("dave/api").Branch("fix").By("dave").Push(story.Commit("More").File("more.txt", "more\n"))
 	w.Repo("dave/api").Branch("fix").By("bob").Push(story.Commit("Maintainer").File("m.txt", "m\n"))
-	dom = prDomain(t, w)
+	dom = domainOf(t, w)
 	pr, _ = dom.Pull("acme/api", 2)
 	tip, _ = dom.Git("dave/api").Tip("fix")
 	if pr.HeadSHA != tip.SHA || len(pr.Commits) != 3 {
@@ -97,7 +67,7 @@ func TestPullRequestFromAFork(t *testing.T) {
 	w.Repo("acme/api").PR(2).By("dave").Close()
 	w.Do("dave", orgdomain.RepoDeleted{Repo: "dave/api"})
 	w.Check(t)
-	dom = prDomain(t, w)
+	dom = domainOf(t, w)
 	gone, ok := dom.Pull("acme/api", 2)
 	if !ok || gone.HeadSHA != tip.SHA || len(gone.Commits) != 3 {
 		t.Errorf("after the fork is deleted: %+v, want head %s", gone, tip.SHA)
@@ -120,7 +90,7 @@ func TestForkBranches(t *testing.T) {
 	w.Repo("dave/api").Branch("feature").By("dave").Push(story.Commit("Mine").File("mine.txt", "mine\n"))
 	w.Repo("acme/api").OpenPR("dave", "Mine").Head("feature").HeadIn("dave/api").Number()
 	w.Check(t)
-	dom := prDomain(t, w)
+	dom := domainOf(t, w)
 	if _, ok := dom.Git("dave/api").Tip("feature"); !ok {
 		t.Error("a fork lacks its source's feature branch")
 	}

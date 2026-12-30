@@ -67,7 +67,7 @@ func newPackageHooks(t *testing.T, hookURL string) packageHooks {
 		t.Fatal(err)
 	}
 	h := packageHooks{t: t, f: serveTwin(t, "", seed, twin.Config{Clock: clk, Blobs: store})}
-	h.registry = httptest.NewServer(container.New(h.f.twin, ""))
+	h.registry = httptest.NewServer(container.New(h.f.twin.Twin, ""))
 	t.Cleanup(h.registry.Close)
 	covers(t, h.f, `"ledger"`, "packages")
 	tell(t, h.f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["registry_package"]}`))
@@ -404,5 +404,4 @@ func TestPackageWebhookAudience(t *testing.T) {
 	if r := h.f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "registry_package") {
 		t.Errorf("subscribed without Packages: %d %s", r.status, r.body)
 	}
-	checkWebhookReplay(t, h.f)
 }

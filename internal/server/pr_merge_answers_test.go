@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -201,7 +200,7 @@ func TestMergeAnswers(t *testing.T) {
 	}
 }
 
-func appendTo(t *testing.T, tw *twin.Twin, jsonl string) {
+func appendTo(t *testing.T, tw *twintest.Twin, jsonl string) {
 	t.Helper()
 	if _, line, err := tw.Append(strings.NewReader(jsonl)); err != nil {
 		t.Fatalf("append (line %d): %v", line, err)

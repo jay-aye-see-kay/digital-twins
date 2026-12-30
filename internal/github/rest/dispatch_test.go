@@ -80,7 +80,7 @@ func TestWorkflowDispatch(t *testing.T) { //nolint:gocognit // a table, in each 
 				for _, details := range []bool{false, true} {
 					body := strings.TrimSuffix(c.body, "}") + fmt.Sprintf(`,"return_run_details":%t}`, details)
 					r := f.send(http.MethodPost, "token:"+c.viewer+"-token", c.path, body, "X-GitHub-Api-Version", version)
-					run := subs(t, f.object(t, "/repos/acme/api/actions/runs"), "workflow_runs")[0].(map[string]any) //nolint:forcetypeassert // a test's
+					run := firstOf(t, f.object(t, "/repos/acme/api/actions/runs"), "workflow_runs")
 					if details || version == "2026-03-10" {
 						wantStatus(t, r, http.StatusOK, "")
 						got := r.object(t)
@@ -124,7 +124,7 @@ func TestWorkflowDispatchRefused(t *testing.T) {
 	f.puts("main", "env.yml", "on: workflow_dispatch\njobs: {a: {runs-on: {group: g}, steps: [{run: a}]}}\n")
 	f.append(`{"actor":"alice","type":"workflow_disabled","payload":{"repo":"acme/api","path":".github/workflows/off.yml"}}`)
 	f.append(`{"actor":"alice","type":"repo_created","payload":{"owner":"acme","name":"old","visibility":"public","auto_init":true}}`)
-	if _, _, err := f.tw.AdvanceClock(orgdomain.SetupTime); err != nil {
+	if _, err := f.tw.AdvanceClock(orgdomain.SetupTime); err != nil {
 		t.Fatal(err)
 	}
 	f.append(`{"actor":"alice","type":"file_committed","payload":{"repo":"acme/old","branch":"main","path":".github/workflows/deploy.yml","message":"m","content_base64":"` + base64.StdEncoding.EncodeToString([]byte(deployFile)) + `"}}`)
@@ -212,10 +212,20 @@ func TestRepositoryDispatch(t *testing.T) {
 					t.Errorf("%s: %d runs, want %d", c.name, got, c.runs)
 				}
 			}
-			run := subs(t, f.object(t, "/repos/acme/api/actions/runs"), "workflow_runs")[0].(map[string]any)                                      //nolint:forcetypeassert // a test's
+			run := firstOf(t, f.object(t, "/repos/acme/api/actions/runs"), "workflow_runs")
 			if run["event"] != "repository_dispatch" || run["head_branch"] != "main" || run["actor"].(map[string]any)["login"] != "pusher[bot]" { //nolint:forcetypeassert // a test's
 				t.Errorf("the run: %v", run)
 			}
 		})
 	}
+}
+
+// firstOf is the first of an object's list, which has one.
+func firstOf(t *testing.T, o map[string]any, key string) map[string]any {
+	t.Helper()
+	all := subs(t, o, key)
+	if len(all) == 0 {
+		t.Fatalf("no %s", key)
+	}
+	return all[0].(map[string]any) //nolint:forcetypeassert // a test's
 }

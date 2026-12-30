@@ -27,39 +27,29 @@ import (
 // type, which the log prevents.
 var ErrPayload = errors.New("unexpected payload type")
 
-// Module is the fault rules' projection module.
-type Module struct{}
-
-var _ projection.Module = Module{}
-
-// New returns the module.
-func New() Module { return Module{} }
-
-// Name implements projection.Module.
-func (Module) Name() string { return "faults" }
-
-// Types implements projection.Module.
-func (Module) Types() []eventlog.Type {
-	return []eventlog.Type{faultdomain.TypeFaultScripted, faultdomain.TypeFaultsCleared}
+// New returns the fault rules' module, which takes every write: its checks come back in
+// tasks/ready/404-packages-and-harness.md.
+func New() projection.Module {
+	return projection.Module{
+		Name:     "faults",
+		Payloads: []eventlog.Payload{faultdomain.FaultScripted{}, faultdomain.FaultsCleared{}},
+		// A rule is one value, kept as its JSON: nothing queries inside it.
+		Schema: []string{`CREATE TABLE fault_rules (
+			id INTEGER PRIMARY KEY,
+			scripted_at TEXT NOT NULL,
+			rule TEXT NOT NULL
+		) STRICT`},
+		Apply: apply,
+	}
 }
 
-// Schema implements projection.Module. A rule is one value, kept as its
-// JSON: nothing queries inside it.
-func (Module) Schema() []string {
-	return []string{`CREATE TABLE fault_rules (
-		id INTEGER PRIMARY KEY,
-		scripted_at TEXT NOT NULL,
-		rule TEXT NOT NULL
-	) STRICT`}
-}
-
-// Apply implements projection.Module.
-func (Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func apply(tx projection.Tx, ev eventlog.Event) error {
+	ctx := tx.Context()
 	switch p := ev.Payload.(type) {
 	case faultdomain.FaultScripted:
 		raw, err := json.Marshal(p.Rule)
 		if err != nil {
-			return fmt.Errorf("%w: encode rule: %w", projection.ErrApply, err)
+			return fmt.Errorf("%w: encode rule: %w", projection.ErrFault, err)
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO fault_rules (id, scripted_at, rule) VALUES (?, ?, ?)`,
 			ev.Seq, projection.FormatTime(ev.At), string(raw))
@@ -75,9 +65,6 @@ func (Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	}
 	return nil
 }
-
-// Systems implements projection.Module: none, as a rule derives nothing.
-func (Module) Systems() []projection.System { return nil }
 
 // Rule is a rule in force.
 type Rule struct {

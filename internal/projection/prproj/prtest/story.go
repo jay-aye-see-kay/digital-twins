@@ -3,7 +3,6 @@ package prtest
 import (
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -53,14 +52,20 @@ func tellRenames(w *story.World) {
 	api.Branch("rn-head-two").Push(story.Commit("After the rename").File("rn-head.txt", "head two\n"))
 }
 
-// Story is a pull request world with at least one event of every type of
-// the domain, told with the builder (so every event passed validation): two
+// Story is a pull request world, told with the builder: two
 // repositories, five people, an App's bot, pull requests that are merged,
 // closed and open, reviews of every state (pending ones too), threads that
 // are replied to, resolved and outdated, a file-level one, reactions, and a
 // force push. step is how far the clock moves per event, 0 for same-second ties.
-func Story(step time.Duration) *story.World { //nolint:funlen // one story, step by step
-	w := story.New(Start(), story.WithStep(step), story.WithFactory(domains.All))
+func Story(step time.Duration) *story.World { return tell(step, false) }
+
+// WholeStory is Story with what the twin makes by itself, as it merges, queues and runs
+// workflows: at least one event of every type of the domain. It can't be told until all of
+// those are follow-ups and deadlines again (tasks/ready/396, 405 and 406), and is Story then.
+func WholeStory(step time.Duration) *story.World { return tell(step, true) }
+
+func tell(step time.Duration, whole bool) *story.World { //nolint:funlen // one story, step by step
+	w := story.New(Start(), story.WithStep(step))
 	for _, u := range []string{"alice", "bob", "carol", "dave", "erin"} {
 		w.User(u)
 	}
@@ -83,8 +88,10 @@ func Story(step time.Duration) *story.World { //nolint:funlen // one story, step
 	forcePushed(api)
 	mergedOtherWays(api)
 	plainIssues(api)
-	autoMerged(w, acme)
-	queuedUp(w, acme)
+	if whole {
+		autoMerged(w, acme)
+		queuedUp(w, acme)
+	}
 
 	// A pull request in the private repository, so the viewers differ.
 	ops := w.Repo("acme/ops").By("bob")
@@ -107,13 +114,17 @@ func Story(step time.Duration) *story.World { //nolint:funlen // one story, step
 	tellRefs(w)
 	tellRenames(w)
 	tellStatuses(api, scratch)
-	tellDeployments(api)
+	tellDeployments(api, whole)
 	TellRulesets(api)
 	tellCheckSuites(tellCheckRuns(acme, api, scratch), api)
-	tellWorkflowRuns(api, scratch)
+	if whole {
+		tellWorkflowRuns(api, scratch)
+	}
 	scratch.Delete()
-	tellDispatches(w, acme)
-	tellSchedules(w, acme)
+	if whole {
+		tellDispatches(w, acme)
+		tellSchedules(w, acme)
+	}
 	tellReleases(api)
 	return w
 }
@@ -196,7 +207,7 @@ func tellStatuses(api, scratch *story.RepoRef) {
 // tellDeployments (card 370) deploys api's main to staging twice, the second
 // success making the first inactive, and once to a review environment of its
 // own, which is taken down and deleted.
-func tellDeployments(api *story.RepoRef) {
+func tellDeployments(api *story.RepoRef, whole bool) {
 	api.Deploy("main", "staging").By("bob").Description("first").Payload(`{"release":1}`).Create().Status(prdomain.DeploymentSuccess)
 	log, page := "https://deploy.test/2", "https://staging.acme.test"
 	api.Deploy("main", "staging").By("alice").Create().
@@ -209,6 +220,9 @@ func tellDeployments(api *story.RepoRef) {
 	staging.RenamePattern(staging.Pattern("release/*", prdomain.PolicyBranch), "releases/*")
 	staging.DeletePattern(staging.Pattern("v*", prdomain.PolicyTag))
 	api.Environment("review-1").By("alice").Delete()
+	if !whole {
+		return
+	}
 	// A job deploys to an environment of its own: it waits for bob, and then runs.
 	api.Environment("live").By("alice").Reviewers("bob").Configure()
 	ship := prdomain.PlannedJob{Key: "ship", Name: "ship", Labels: []string{"ubuntu-latest"}, Environment: &prdomain.JobEnvironment{Name: "live", URL: "https://live.acme.test"}}

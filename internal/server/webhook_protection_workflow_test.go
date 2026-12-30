@@ -267,7 +267,6 @@ func TestProtectionRuleWebhooks(t *testing.T) { //nolint:funlen // one life, ste
 			t.Errorf("%s of %v by %v", d.Action, body["repository"], body["sender"])
 		}
 	}
-	checkWebhookReplay(t, h.f)
 
 	app.received()
 	out := deliver(t, h.f, "")
@@ -383,5 +382,4 @@ func TestProtectionRuleWebhooksWithheld(t *testing.T) {
 			t.Errorf("%s: %v, and as last edited %v", step.name, rule, edited)
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }

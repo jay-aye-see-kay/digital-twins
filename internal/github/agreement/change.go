@@ -158,38 +158,3 @@ const (
 	apiMainSHA = "712d8d3f13faa4dc7587b77d59cc8f58e501e5ae"
 	opsMainSHA = "87bb88ad659d5eba6a9e2134eb96a89e51ea517f"
 )
-
-// sameClockSteps are TestAgreementAtTheSameClockTime's steps. At "a second
-// before" nothing becomes visible: every response is byte-identical to the
-// step before's (branch inv-measure), so only its then checks run after it.
-func sameClockSteps() []step {
-	at := epoch().Add(10 * time.Minute)
-	future := fmt.Sprintf(`{"at":%q,"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"later","visibility":"public","auto_init":true}}
-{"at":%q,"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"later-private","visibility":"private","auto_init":true}}`,
-		at.Format(time.RFC3339), at.Format(time.RFC3339))
-	moments := []struct {
-		name     string
-		events   string
-		advance  time.Duration
-		want     bool
-		thenOnly bool
-	}{
-		{"scheduled", future, 0, false, false},
-		{"a second before", "", 9*time.Minute + 59*time.Second, false, true},
-		{"at the time", "", time.Second, true, false},
-	}
-	steps := make([]step, 0, len(moments))
-	for _, m := range moments {
-		steps = append(steps, step{
-			name: m.name, events: m.events, advance: m.advance, thenOnly: m.thenOnly,
-			then: func(en *env) {
-				for _, login := range []string{"", "erin", "dana", "owen", world.AppBot} {
-					wantSeen(en.t, en, login, "acme/later", m.want)
-				}
-				wantSeen(en.t, en, "erin", "acme/later-private", false)
-				wantSeen(en.t, en, "owen", "acme/later-private", m.want)
-			},
-		})
-	}
-	return steps
-}

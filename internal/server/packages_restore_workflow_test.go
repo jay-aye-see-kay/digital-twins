@@ -30,7 +30,7 @@ func TestConsumerRestoresAVersion(t *testing.T) { //nolint:funlen // one story, 
 	if issued.status >= http.StatusMultipleChoices {
 		t.Fatalf("a token: %d %s", issued.status, issued.body)
 	}
-	registry := httptest.NewServer(container.New(d.twin, ""))
+	registry := httptest.NewServer(container.New(d.twin.Twin, ""))
 	defer registry.Close()
 	bearer := signInToPull(t, registry, deployer, repository)
 	byTag := func() reply {
@@ -123,7 +123,7 @@ func TestConsumerRestoresAnNPMVersion(t *testing.T) { //nolint:funlen // one sto
 	d := newDeployer(t)
 	const cleaner, label = "cleaner", "/orgs/acme/packages/npm/label"
 	tell(t, d.fixture, ownerEvent("token_issued", `{"token":"`+cleaner+`","login":"owen","scopes":["write:packages","delete:packages"]}`))
-	registry := httptest.NewServer(npm.New(d.twin, ""))
+	registry := httptest.NewServer(npm.New(d.twin.Twin, ""))
 	defer registry.Close()
 	ask := func(path string) reply {
 		return fromRegistry(t, registry, path, func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+deployer) })

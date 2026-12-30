@@ -212,13 +212,11 @@ func (t Table) CheckOperations(methods map[string]string) error {
 	return errors.Join(errs...)
 }
 
-// CheckEvents refuses an event type that none of the domains owns.
-func (t Table) CheckEvents(domains []eventlog.Domain) error {
+// CheckEvents refuses an event type that is none of the payloads'.
+func (t Table) CheckEvents(payloads []eventlog.Payload) error {
 	known := map[eventlog.Type]bool{}
-	for _, d := range domains {
-		for _, p := range d.Payloads() {
-			known[p.EventType()] = true
-		}
+	for _, p := range payloads {
+		known[p.EventType()] = true
 	}
 	var errs []error
 	for _, id := range slices.Sorted(maps.Keys(t)) {

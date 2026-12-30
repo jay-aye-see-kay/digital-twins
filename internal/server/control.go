@@ -21,22 +21,20 @@ import (
 //	GET  /_twin/actions   whether the twin starts workflow runs, and those it couldn't
 //	POST /_twin/actions   turn that off or on (a workflow_runs_set event)
 //	POST /_twin/actions/dismiss  forget those (a workflow_runs_dismissed event)
-//	GET  /_twin/runners   the runner rules in force, what each has done, and the jobs that wait
-//	POST /_twin/runners   script a rule that runs workflows' jobs (a runner_scripted event)
-//	DELETE /_twin/runners clear the rules (a runners_cleared event)
 //	GET  /_twin/limits    GitHub's limits the harness sets (card 076)
 //	POST /_twin/limits    change them (an invitation_limits_set event)
 //	GET  /_twin/webhooks  the deliveries Apps' webhooks are owed (outbox.Outbox.Routes)
 //	POST /_twin/webhooks/deliver  send what is due, and say whether all is settled
-//	POST /_twin/webhooks/wait  answer once all is settled, or an event has come
+//	POST /_twin/webhooks/wait  answer once all is settled
 //	POST /_twin/actions/token  give a running job of a workflow run its token (a job_token_issued event)
 //	GET  /_twin/actions/job  a job of a workflow run as a runner is handed it: its workflow file and its contexts
 //	GET  /_twin/actions/artifacts  what the jobs of a job's run have left, each with a link to its archive
 //	POST /_twin/actions/artifacts  have a running job leave an artifact, whose zip is the body (a check_run_updated event)
+//
+// The runner rules' endpoint (docs/runners.md) comes back with who goes by them
+// (tasks/ready/396-github-thin-path.md).
 type ownControl struct {
 	twin *twin.Twin
-	// runners are the methods of control.RunnersPath.
-	runners map[string]http.HandlerFunc
 	// artifacts makes the links that artifacts are downloaded from, nil without a blob store.
 	artifacts *artifact.Links
 }
@@ -53,7 +51,6 @@ func (c *ownControl) routes() control.Routes {
 		"/_twin/actions/dismiss": {http.MethodPost: control.Causes(s, wantDismissal, dismissRuns)},
 		"/_twin/limits":          {http.MethodGet: control.Reads(c.limits), http.MethodPost: control.Causes(s, wantLimits, setLimits)},
 	}
-	out[control.RunnersPath] = c.runners
 	out["/_twin/actions/token"] = map[string]http.HandlerFunc{http.MethodPost: c.jobToken}
 	out["/_twin/actions/job"] = map[string]http.HandlerFunc{http.MethodGet: c.jobHandOff}
 	out["/_twin/actions/artifacts"] = map[string]http.HandlerFunc{http.MethodPost: c.jobArtifact, http.MethodGet: c.runArtifacts}

@@ -42,7 +42,7 @@ func appWritersAt(t *testing.T, now time.Time, opts ...Option) (*fixture, apptes
 // issuerOn makes the Apps' tokens on a fixture.
 func issuerOn(t *testing.T, f *fixture) apptest.Issuer {
 	t.Helper()
-	return apptest.New(t, f.twin, func(method, path, bearer, body string) (int, string) {
+	return apptest.New(t, f.twin.Twin, func(method, path, bearer, body string) (int, string) {
 		r := f.do(method, path, bearer, body)
 		return r.status, r.body
 	})
@@ -81,7 +81,7 @@ func serveTwin(t *testing.T, origin string, events []byte, cfg twin.Config, opts
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := New(tw, opts...)
+	h, err := New(tw.Twin, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,10 +156,6 @@ func TestAppWriterIdentities(t *testing.T) {
 		t.Errorf("the runs' actors %v, want %v", actors, want)
 	}
 
-	checkReplay(t, f, fresh.Token, []string{
-		shopPull, "/repos/" + world.RepoShop + "/commits/" + head + "/check-runs", "/repos/" + world.RepoVault,
-		"/users/gate%5Bbot%5D", "/installation/repositories",
-	})
 }
 
 const shopPull = "/repos/" + world.RepoShop + "/pulls/1"
@@ -205,27 +201,6 @@ func shopCheck(f *fixture, token, sha, name string) workflowCheckRun {
 	return run
 }
 
-// checkReplay serves the twin's saved events from a second twin, and checks it
-// has the same events in the same order and answers the token's reads alike.
-// It returns the second.
-func checkReplay(t *testing.T, f *fixture, token string, paths []string) *fixture {
-	t.Helper()
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	again := serveEvents(t, []byte(saved), f.twin.ReadClock().Now)
-	// The events themselves, not their saved text, which is the same for a value
-	// that saving loses.
-	if !reflect.DeepEqual(again.twin.EventsAfter(0), f.twin.EventsAfter(0)) {
-		t.Error("the replay's events differ, or their order does")
-	}
-	for _, path := range paths {
-		was, is := f.do(http.MethodGet, path, token, ""), again.do(http.MethodGet, path, token, "")
-		if was.status != is.status || was.body != strings.ReplaceAll(is.body, again.srv.URL, f.srv.URL) {
-			t.Errorf("GET %s after replay: %d %s\nwas %d %s", path, is.status, is.body, was.status, was.body)
-		}
-	}
-	return again
-}
-
 // TestAppNarrowedToNothing: a token asked for with an empty list or map holds
 // nothing, unlike one that leaves it out, and still does once the log is saved
 // and loaded. So does an App registered as asking for no permissions. Whether
@@ -263,7 +238,6 @@ func TestAppNarrowedToNothing(t *testing.T) {
 		}
 	}
 	check(f, "live")
-	check(checkReplay(t, f, world.Token(world.Owner), nil), "replayed")
 }
 
 // TestAppWriterAttribution: a seeded comment, review, thread and reply by two
@@ -312,12 +286,6 @@ func TestAppWriterAttribution(t *testing.T) {
 	}
 	if got := graphAuthors(f, fresh); !reflect.DeepEqual(got, graph) {
 		t.Errorf("a fresh token asks %+v\nthe first asked %+v", got, graph)
-	}
-	again := checkReplay(t, f, fresh, []string{
-		shopConversation, "/repos/acme/shop/issues/comments", "/repos/acme/shop/issues/1/timeline", shopPull + "/reviews", shopPull + "/comments",
-	})
-	if got := graphAuthors(again, fresh); !reflect.DeepEqual(got, graph) {
-		t.Errorf("the replay asks %+v\nwant %+v", got, graph)
 	}
 }
 

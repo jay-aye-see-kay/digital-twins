@@ -76,7 +76,7 @@ func environmentTables() []string {
 
 // applyDeploymentsReviewed records a review of the jobs that wait for environments. What
 // it does to the jobs their own events say.
-func applyDeploymentsReviewed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.DeploymentsReviewed) error {
+func applyDeploymentsReviewed(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.DeploymentsReviewed) error {
 	repo, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -103,13 +103,13 @@ func applyDeploymentsReviewed(ctx context.Context, tx *sql.Tx, ev eventlog.Event
 
 // environmentIDOf is the ID of a repository's environment by name, ignoring
 // case.
-func environmentIDOf(ctx context.Context, tx *sql.Tx, repo, name string) (int64, error) {
+func environmentIDOf(ctx context.Context, tx projection.Tx, repo, name string) (int64, error) {
 	return one[int64](ctx, tx, `SELECT en.id FROM environments en JOIN repos r ON r.id = en.repo_id WHERE r.full_name_key = ? AND en.name_key = ?`, key(repo), key(name))
 }
 
 // deployedTo makes the environment a deployment names, if the repository has
 // none of the name (prdomain's deployedTo).
-func deployedTo(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repoID int64, name string) error {
+func deployedTo(ctx context.Context, tx projection.Tx, ev eventlog.Event, repoID int64, name string) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO environments (id, repo_id, name, name_key, wait_timer, prevent_self_review, policy, rules_seq, created_at, updated_at)
 		SELECT ?, ?, ?, ?, 0, 0, '', 0, ?, ? WHERE NOT EXISTS (SELECT 1 FROM environments WHERE repo_id = ? AND name_key = ?)`,
 		ids.Child(ev.Seq, 1), repoID, name, key(name), ts(ev), ts(ev), repoID, key(name))
@@ -119,7 +119,7 @@ func deployedTo(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repoID int64
 	return nil
 }
 
-func applyEnvironmentConfigured(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.EnvironmentConfigured) error {
+func applyEnvironmentConfigured(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.EnvironmentConfigured) error {
 	repo, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -161,7 +161,7 @@ func applyEnvironmentConfigured(ctx context.Context, tx *sql.Tx, ev eventlog.Eve
 	return nil
 }
 
-func applyEnvironmentDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.EnvironmentDeleted) error {
+func applyEnvironmentDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.EnvironmentDeleted) error {
 	id, err := environmentIDOf(ctx, tx, p.Repo, p.Name)
 	if err != nil {
 		return err
@@ -169,7 +169,7 @@ func applyEnvironmentDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, 
 	return execOne(ctx, tx, `DELETE FROM environments WHERE id = ?`, id)
 }
 
-func applyBranchPolicyCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.DeploymentBranchPolicyCreated) error {
+func applyBranchPolicyCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.DeploymentBranchPolicyCreated) error {
 	id, err := environmentIDOf(ctx, tx, p.Repo, p.Environment)
 	if err != nil {
 		return err
@@ -177,11 +177,11 @@ func applyBranchPolicyCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event
 	return execOne(ctx, tx, `INSERT INTO environment_patterns (id, environment_id, name, target) VALUES (?, ?, ?, ?)`, ev.Seq, id, p.Name, string(p.Target))
 }
 
-func applyBranchPolicyUpdated(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.DeploymentBranchPolicyUpdated) error {
+func applyBranchPolicyUpdated(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.DeploymentBranchPolicyUpdated) error {
 	return execOne(ctx, tx, `UPDATE environment_patterns SET name = ? WHERE id = ?`, p.Name, p.Policy)
 }
 
-func applyBranchPolicyDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.DeploymentBranchPolicyDeleted) error {
+func applyBranchPolicyDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.DeploymentBranchPolicyDeleted) error {
 	return execOne(ctx, tx, `DELETE FROM environment_patterns WHERE id = ?`, p.Policy)
 }
 

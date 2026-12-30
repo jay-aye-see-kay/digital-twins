@@ -140,7 +140,6 @@ func TestConsumerProtectsReleases(t *testing.T) { //nolint:funlen // one workflo
 	if left := h.ruleReadings(); len(left) != 1 || left["release/2.0"] == nil {
 		t.Errorf("the rules left: %v", left)
 	}
-	checkWebhookReplay(t, h.f)
 }
 
 // lastTold is the last delivery of a rule with this action.

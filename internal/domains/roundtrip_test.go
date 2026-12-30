@@ -76,10 +76,8 @@ func emptyIsAbsent() []string {
 func TestPayloadsKeepEmptyValues(t *testing.T) {
 	t.Parallel()
 	seen, lost := map[reflect.Type]bool{}, map[string]bool{}
-	for _, d := range domains.All() {
-		for _, p := range d.Payloads() {
-			findLost(t, reflect.TypeOf(p), seen, lost)
-		}
+	for _, p := range domains.Payloads() {
+		findLost(t, reflect.TypeOf(p), seen, lost)
 	}
 	got, want := slices.Sorted(maps.Keys(lost)), slices.Sorted(slices.Values(emptyIsAbsent()))
 	if !slices.Equal(got, want) {

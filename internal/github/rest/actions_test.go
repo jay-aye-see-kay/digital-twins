@@ -335,7 +335,7 @@ func TestActionsJobsOutOfTime(t *testing.T) {
 	// Fourteen days on no job is stale, as another App's check run would be: one that no
 	// self-hosted runner took was cancelled after a day, and one that ran after five,
 	// with its steps, and one waits for a runner of GitHub's.
-	if _, _, err := f.tw.AdvanceClock(14 * 24 * time.Hour); err != nil {
+	if _, err := f.tw.AdvanceClock(14 * 24 * time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"queued/build": "completed cancelled 24h0m0s", "running/build": "completed cancelled 120h0m0s", "main/build": "queued <nil> 0s"} {

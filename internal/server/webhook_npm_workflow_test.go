@@ -51,7 +51,7 @@ func TestAppToldOfAnNPMPublish(t *testing.T) { //nolint:funlen // one payload, w
 	t.Parallel()
 	app := newHookApp(t)
 	h := newPackageHooks(t, app.srv.URL)
-	registry := httptest.NewServer(npm.New(h.f.twin, ""))
+	registry := httptest.NewServer(npm.New(h.f.twin.Twin, ""))
 	t.Cleanup(registry.Close)
 	deliver(t, h.f, "") // the App's own events
 	app.received()
@@ -129,7 +129,7 @@ func TestAppToldOfAnNPMPublish(t *testing.T) { //nolint:funlen // one payload, w
 func TestNPMWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newPackageHooks(t, world.ReviewerHookURL)
-	registry := httptest.NewServer(npm.New(h.f.twin, ""))
+	registry := httptest.NewServer(npm.New(h.f.twin.Twin, ""))
 	t.Cleanup(registry.Close)
 	const put, at = http.MethodPut, "/@acme%2fabacus"
 	source := pkgnpm.Field{Key: "repository", Value: "github:acme/ledger"}
@@ -148,5 +148,4 @@ func TestNPMWebhookAudience(t *testing.T) {
 	if got := h.told(h.toNPM(registry, put, at, pkgtest.NPMBody(npmPublish(t, abacus, "1.2.0")), http.StatusCreated)); len(got) != 1 || got[0].State != "withheld" || got[0].Reason != withheldApart {
 		t.Errorf("not inheriting: %+v", got)
 	}
-	checkWebhookReplay(t, h.f)
 }

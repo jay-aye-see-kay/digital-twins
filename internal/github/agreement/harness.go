@@ -38,7 +38,7 @@ import (
 type env struct {
 	t  *testing.T
 	h  http.Handler
-	tw *twin.Twin // for verifying read traces (traces.go), which reads it directly
+	tw *twintest.Twin // for verifying read traces (traces.go), which reads it directly
 	// checks holds the fixture's write results, including the suite IDs.
 	checks checkRunFixture
 	// at is the number of change steps made, for the cell recorder and the
@@ -92,7 +92,7 @@ func newEnvFor(t, owner *testing.T, changes ...func(*twin.Config)) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := server.New(tw)
+	h, err := server.New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}

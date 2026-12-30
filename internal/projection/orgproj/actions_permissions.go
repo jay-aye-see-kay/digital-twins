@@ -8,6 +8,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Whether GitHub Actions is on (card 382, docs/actions-config.md#whether-actions-is-on).
@@ -35,10 +36,10 @@ func actionsPermissionsFeature() feature {
 		},
 		Handlers: map[eventlog.Type]handler{
 			orgdomain.TypeActionsPermissionsSet: handle(applyActionsPermissionsSet),
-			orgdomain.TypeActionsRepositoryEnabled: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.ActionsRepositoryEnabled) error {
+			orgdomain.TypeActionsRepositoryEnabled: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsRepositoryEnabled) error {
 				return execOne(ctx, tx, `INSERT INTO org_actions_repos (org_id, repo_id) SELECT `+orgIDOf+`, id FROM repos WHERE full_name_key = ?`, key(p.Org), key(p.Repo))
 			}),
-			orgdomain.TypeActionsRepositoryDisabled: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.ActionsRepositoryDisabled) error {
+			orgdomain.TypeActionsRepositoryDisabled: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsRepositoryDisabled) error {
 				return execOne(ctx, tx, `DELETE FROM org_actions_repos WHERE org_id = `+orgIDOf+` AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, key(p.Org), key(p.Repo))
 			}),
 		},
@@ -50,7 +51,7 @@ func actionsPermissionsFeature() feature {
 	}
 }
 
-func applyActionsPermissionsSet(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.ActionsPermissionsSet) error {
+func applyActionsPermissionsSet(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsPermissionsSet) error {
 	if p.Repo != "" {
 		q := `INSERT INTO repo_actions_off (repo_id) SELECT id FROM repos WHERE full_name_key = ? ON CONFLICT DO NOTHING`
 		if *p.Enabled {

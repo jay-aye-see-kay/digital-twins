@@ -19,12 +19,13 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
 // packageSays is a package as docs/base-world.md#packages has it: its linked
 // repository, and each version's tags, newest first.
-func packageSays(ctx context.Context, tw *twin.Twin, owner orgproj.Viewer, name string) (string, error) {
+func packageSays(ctx context.Context, tw *twintest.Twin, owner orgproj.Viewer, name string) (string, error) {
 	n, err := pkgdomain.ParseName(pkgdomain.Container, name)
 	if err != nil {
 		return "", err //nolint:wrapcheck // for the test to report
@@ -50,7 +51,7 @@ func packageSays(ctx context.Context, tw *twin.Twin, owner orgproj.Viewer, name 
 
 // readers are the viewers of the base world that can read a package, nobody
 // ("anonymous") among them.
-func readers(ctx context.Context, tw *twin.Twin, kind pkgdomain.Kind, name string) (string, error) {
+func readers(ctx context.Context, tw *twintest.Twin, kind pkgdomain.Kind, name string) (string, error) {
 	n, err := pkgdomain.ParseName(kind, name)
 	if err != nil {
 		return "", err //nolint:wrapcheck // for the test to report
@@ -71,7 +72,7 @@ func readers(ctx context.Context, tw *twin.Twin, kind pkgdomain.Kind, name strin
 }
 
 // packagesTwin is a twin of the committed seed alone, with no blobs beside it.
-func packagesTwin(t *testing.T) *twin.Twin {
+func packagesTwin(t *testing.T) *twintest.Twin {
 	t.Helper()
 	seed, err := world.StoryJSONL(world.StoryPackages)
 	if err != nil {
@@ -81,7 +82,7 @@ func packagesTwin(t *testing.T) *twin.Twin {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
 	if err != nil {
 		t.Fatal(err)
 	}

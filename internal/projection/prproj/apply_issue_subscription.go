@@ -24,7 +24,7 @@ import (
 // conversation, when the cause that made them subscribe happened. A user
 // ignoring the thread keeps their ignore (the causes don't override it:
 // believed, as GitHub's ignore is the user's own setting).
-func subscribeIssue(ctx context.Context, tx *sql.Tx, issueID, user int64, ev eventlog.Event) error {
+func subscribeIssue(ctx context.Context, tx projection.Tx, issueID, user int64, ev eventlog.Event) error {
 	return exec(ctx, tx, `INSERT INTO issue_subscriptions (issue_id, user_id, state, created_at)
 		VALUES (?, ?, 'subscribed', ?)
 		ON CONFLICT (issue_id, user_id) DO NOTHING`, issueID, user, ts(ev))
@@ -36,7 +36,7 @@ func subscribeIssue(ctx context.Context, tx *sql.Tx, issueID, user int64, ev eve
 // on subscriptions: reviewing a pull request and having your review
 // requested subscribe you). A team's request subscribes no one here: which
 // members GitHub subscribes isn't known.
-func subscribeLogin(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo string, number int, login string) error {
+func subscribeLogin(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo string, number int, login string) error {
 	issue, err := issueIDOf(ctx, tx, repo, number)
 	if err != nil {
 		return err
@@ -50,7 +50,7 @@ func subscribeLogin(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo str
 
 // applyIssueSubscriptionSet watches, ignores or unsubscribes the viewer to
 // the issue's thread (prdomain.IssueSubscriptionSet).
-func applyIssueSubscriptionSet(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueSubscriptionSet) error {
+func applyIssueSubscriptionSet(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.IssueSubscriptionSet) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err

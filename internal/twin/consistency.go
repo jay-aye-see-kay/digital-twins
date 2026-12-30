@@ -8,13 +8,12 @@ import (
 )
 
 // Consistency reports the consistency settings in force at the clock's now
-// (card 023). A setting scheduled for later isn't in force until the clock
-// reaches it.
+// (card 023).
 func (t *Twin) Consistency(ctx context.Context) (consistdomain.Settings, error) {
 	t.held.Lock()
 	defer t.held.Unlock()
-	if err := t.healthy(); err != nil {
-		return consistdomain.Settings{}, err
+	if err := t.held.CatchUp(); err != nil {
+		return consistdomain.Settings{}, err //nolint:wrapcheck // the twin says what is wrong with it
 	}
 	s, err := t.consistency.Settings(ctx)
 	if err != nil {
@@ -40,8 +39,8 @@ func (t *Twin) Settings(ctx context.Context) (consistdomain.Settings, error) {
 func (t *Twin) InvitationLimits(ctx context.Context) (rateLimit *int, lifetimeSeconds int, err error) {
 	t.held.Lock()
 	defer t.held.Unlock()
-	if err := t.healthy(); err != nil {
-		return nil, 0, err
+	if err := t.held.CatchUp(); err != nil {
+		return nil, 0, err //nolint:wrapcheck // the twin says what is wrong with it
 	}
 	rateLimit, lifetimeSeconds, err = t.reader.InvitationLimits(ctx)
 	if err != nil {

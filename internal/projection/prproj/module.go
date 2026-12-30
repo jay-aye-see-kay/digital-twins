@@ -16,11 +16,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/typetable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
@@ -29,24 +28,30 @@ import (
 // type, which the log prevents; it guards the handler table.
 var ErrPayload = errors.New("unexpected payload type")
 
-// Module is the pull request domain's projection module. Create one with New.
-type Module struct {
-	wiring projection.Wiring[rule]
-	// everywhere has the systems skip nothing, for the test of what they skip (scope.go).
-	everywhere bool
+// New returns the pull request domain's module, which takes every write, and makes none by
+// itself: its checks, follow-ups and deadlines come back in tasks/ready/396-github-thin-path.md
+// and area by area after it.
+func New() projection.Module { return module(false) }
+
+func module(everywhere bool) projection.Module {
+	w := wiring()
+	return projection.Module{
+		Name:     "pr",
+		Payloads: new(prdomain.Domain).Payloads(),
+		Schema:   w.Tables,
+		Apply:    func(tx projection.Tx, ev eventlog.Event) error { return apply(w, tx, ev) },
+		Systems:  systems(w, everywhere),
+	}
 }
 
-var _ projection.Module = (*Module)(nil)
-
-// New returns the pull request domain's module. It panics on features that
-// don't fit together (projection.Wire), a mistake in this package that no
-// input makes.
-func New() *Module {
+// wiring is the features put together. It panics on ones that don't fit together
+// (projection.Wire), a mistake in this package that no input makes.
+func wiring() projection.Wiring[rule] {
 	w, err := projection.Wire(features())
 	if err != nil {
 		panic(fmt.Errorf("prproj: %w", err))
 	}
-	return &Module{wiring: w}
+	return w
 }
 
 // features are the module's features, in the order their tables are made: a
@@ -97,18 +102,10 @@ func features() []feature {
 	}
 }
 
-// Name implements projection.Module.
-func (*Module) Name() string { return "pr" }
-
-// Types implements projection.Module: every event type of prdomain.
-func (m *Module) Types() []eventlog.Type { return slices.Sorted(maps.Keys(m.wiring.Handlers)) }
-
-// Apply implements projection.Module.
-func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-	h, ok := m.wiring.Handlers[ev.Type()]
-	if !ok {
-		return fmt.Errorf("%w: %s", projection.ErrNoModule, ev.Type())
-	}
+// apply has an event's feature change the rows, and records what is seen from both sides of
+// that.
+func apply(w projection.Wiring[rule], tx projection.Tx, ev eventlog.Event) error {
+	ctx := tx.Context()
 	pre, err := preIssueEvents(ctx, tx, ev)
 	if err != nil {
 		return err
@@ -117,8 +114,8 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 	if err != nil {
 		return err
 	}
-	if err := h(ctx, tx, ev); err != nil {
-		return err
+	if err := w.Apply(tx, ev); err != nil {
+		return err //nolint:wrapcheck // the feature says what it is
 	}
 	if pushed {
 		// The push system (card 141): in the push's tick, from what the
@@ -133,7 +130,7 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 	return mergeReached(ctx, tx, ev)
 }
 
-// Systems implements projection.Module. They run after the event is applied,
+// systems are the module's. They run after the event is applied,
 // in this order, each reading what the ones above it wrote:
 //
 //  1. forget_stores: the git stores kept in memory of deleted repositories
@@ -203,48 +200,56 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 // The subscriptions a cause makes (an issue's author, commenters, assignees
 // and mentioned users) are written with the event itself
 // (apply_issue_subscription.go), as its issue events are.
-func (m *Module) Systems() []projection.System {
-	own := func(ev eventlog.Event) bool { _, ok := m.wiring.Handlers[ev.Type()]; return ok }
-	types := typetable.Must()
-	rules := types.Runs(func(r typetable.Row) bool { return r.Rules })
-	systems := []projection.System{
-		{Name: "forget_stores", Run: runForgetStores},
-		{Name: "initial_commits", Run: runInitialCommits},
-		{Name: "default_labels", Run: runDefaultLabels},
-		{Name: "repo_size", Runs: types.Runs(func(r typetable.Row) bool { return r.Size }), Run: runRepoSize},
-		{Name: "effective_rules", Runs: rules, Run: ifOwn(own, runEffectiveRules)},
-		{Name: "branch_layers", Runs: rules, Run: runBranchLayers},
-		{Name: "merge_queue", Run: ifOwn(own, runMergeQueues)},
-		{Name: "pull_git", Run: ifOwn(own, runPullGit)},
-		{Name: "code_owners", Run: ifOwn(own, runCodeOwners)},
-		{Name: "auto_merge", Run: ifOwn(own, runAutoMerge)},
-		{Name: "threads", Run: ifOwn(own, runThreads)},
-		{Name: "counts", Run: ifOwn(own, runCounts)},
-		{Name: "total_comments", Run: ifOwn(own, runTotalComments)},
-		{Name: "reviews", Runs: rules, Run: runReviews},
-		{Name: "updated_at", Run: runBumps(m.wiring.Bumps)},
-		{Name: "mergeable", Run: ifOwn(own, runMergeability)},
-		{Name: "checks_gate", Runs: types.Runs(func(r typetable.Row) bool { return r.Gate }), Run: runChecksGate},
-		{Name: "deleted_labels", Run: ifOwn(own, runDeletedLabels)},
-		{Name: "deleted_milestones", Run: ifOwn(own, runDeletedMilestones)},
-		{Name: "issue_types_cleared", Run: runIssueTypesCleared},
-		{Name: "collaborator_unassigned", Run: runCollaboratorUnassigned},
-		{Name: "mentions", Run: ifOwn(own, runMentions)},
-		{Name: "closing_refs", Run: ifOwn(own, runClosingRefs)},
-		{Name: "on_behalf_of", Run: ifOwn(own, runOnBehalf)},
-		{Name: "latest_push", Run: runLatestPush},
-		{Name: "workflow_files", Run: runWorkflowFiles},
-	}
-	if !m.everywhere {
-		return systems
-	}
-	for i, s := range systems {
-		systems[i].Runs = nil
-		systems[i].Run = func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-			return s.Run(context.WithValue(ctx, everywhereKey{}, true), tx, ev)
+//
+// everywhere has them skip nothing, for the test of what they skip (scope.go).
+func systems(w projection.Wiring[rule], everywhere bool) []projection.System {
+	all := func(run handler) func(projection.Tx, eventlog.Event) error {
+		return func(tx projection.Tx, ev eventlog.Event) error {
+			ctx := tx.Context()
+			if everywhere {
+				ctx = context.WithValue(ctx, everywhereKey{}, true)
+			}
+			return run(ctx, tx, ev)
 		}
 	}
-	return systems
+	own := func(run handler) func(projection.Tx, eventlog.Event) error { // for this module's writes alone
+		return func(tx projection.Tx, ev eventlog.Event) error {
+			if w.Handlers[ev.Type()] == nil {
+				return nil
+			}
+			return all(run)(tx, ev)
+		}
+	}
+	types := typetable.Must()
+	rules := types.Runs(func(r typetable.Row) bool { return r.Rules })
+	return []projection.System{
+		{Name: "forget_stores", Run: all(runForgetStores)},
+		{Name: "initial_commits", Run: all(runInitialCommits)},
+		{Name: "default_labels", Run: all(runDefaultLabels)},
+		{Name: "repo_size", Runs: types.Runs(func(r typetable.Row) bool { return r.Size }), Run: all(runRepoSize)},
+		{Name: "effective_rules", Runs: rules, Run: own(runEffectiveRules)},
+		{Name: "branch_layers", Runs: rules, Run: all(runBranchLayers)},
+		{Name: "merge_queue", Run: own(runMergeQueues)},
+		{Name: "pull_git", Run: own(runPullGit)},
+		{Name: "code_owners", Run: own(runCodeOwners)},
+		{Name: "auto_merge", Run: own(runAutoMerge)},
+		{Name: "threads", Run: own(runThreads)},
+		{Name: "counts", Run: own(runCounts)},
+		{Name: "total_comments", Run: own(runTotalComments)},
+		{Name: "reviews", Runs: rules, Run: all(runReviews)},
+		{Name: "updated_at", Run: all(runBumps(w.Bumps))},
+		{Name: "mergeable", Run: own(runMergeability)},
+		{Name: "checks_gate", Runs: types.Runs(func(r typetable.Row) bool { return r.Gate }), Run: all(runChecksGate)},
+		{Name: "deleted_labels", Run: own(runDeletedLabels)},
+		{Name: "deleted_milestones", Run: own(runDeletedMilestones)},
+		{Name: "issue_types_cleared", Run: all(runIssueTypesCleared)},
+		{Name: "collaborator_unassigned", Run: all(runCollaboratorUnassigned)},
+		{Name: "mentions", Run: own(runMentions)},
+		{Name: "closing_refs", Run: own(runClosingRefs)},
+		{Name: "on_behalf_of", Run: own(runOnBehalf)},
+		{Name: "latest_push", Run: all(runLatestPush)},
+		{Name: "workflow_files", Run: all(runWorkflowFiles)},
+	}
 }
 
 // feature is one part of the domain: its event types' applies and bump rules,
@@ -255,8 +260,8 @@ type feature = projection.Feature[rule]
 type handler = projection.Handler
 
 // handle adapts a typed apply function to a handler.
-func handle[P eventlog.Payload](f func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p P) error) handler {
-	return func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func handle[P eventlog.Payload](f func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p P) error) handler {
+	return func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 		p, ok := ev.Payload.(P)
 		if !ok {
 			return fmt.Errorf("%w: %T for %s", ErrPayload, ev.Payload, ev.Type())
@@ -266,7 +271,7 @@ func handle[P eventlog.Payload](f func(ctx context.Context, tx *sql.Tx, ev event
 }
 
 // exec runs a statement that must succeed.
-func exec(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
+func exec(ctx context.Context, tx projection.Tx, query string, args ...any) error {
 	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 		return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
@@ -276,7 +281,7 @@ func exec(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
 // execOne runs an apply statement that must change exactly one row: the log's
 // validation guarantees its target exists, so finding none means the
 // projection and the log disagree, which fails the tick (orgproj's rule).
-func execOne(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
+func execOne(ctx context.Context, tx projection.Tx, query string, args ...any) error {
 	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
@@ -286,7 +291,7 @@ func execOne(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
 		return fmt.Errorf("%w: rows affected: %w", projection.ErrDatabase, err)
 	}
 	if n != 1 {
-		return fmt.Errorf("%w: expected to change 1 row, changed %d rows", projection.ErrApply, n)
+		return fmt.Errorf("%w: expected to change 1 row, changed %d rows", projection.ErrFault, n)
 	}
 	return nil
 }
@@ -306,7 +311,7 @@ func one[T any](ctx context.Context, q rowQuerier, query string, args ...any) (T
 	var v T
 	if err := q.QueryRowContext(ctx, query, args...).Scan(&v); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return v, fmt.Errorf("%w: lookup found no row", projection.ErrApply)
+			return v, fmt.Errorf("%w: lookup found no row", projection.ErrFault)
 		}
 		return v, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
@@ -340,13 +345,3 @@ func b2i(b bool) int {
 }
 
 func ts(ev eventlog.Event) string { return projection.FormatTime(ev.At) }
-
-// ifOwn runs a system only for this module's own event types.
-func ifOwn(own func(eventlog.Event) bool, run func(context.Context, *sql.Tx, eventlog.Event) error) func(context.Context, *sql.Tx, eventlog.Event) error {
-	return func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-		if !own(ev) {
-			return nil
-		}
-		return run(ctx, tx, ev)
-	}
-}

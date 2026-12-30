@@ -15,7 +15,7 @@ import (
 // no capture has a pull request's timeline or these events' REST shapes.
 
 // preMove reads the tip of the branch a cause is about to move.
-func preMove(ctx context.Context, tx *sql.Tx, repo, branch string) (movedBranch, error) {
+func preMove(ctx context.Context, tx projection.Tx, repo, branch string) (movedBranch, error) {
 	repoID, err := repoIDOf(ctx, tx, repo)
 	if err != nil {
 		return movedBranch{}, err

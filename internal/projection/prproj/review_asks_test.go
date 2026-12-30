@@ -51,15 +51,6 @@ func askedWorld(rule prdomain.ProtectionRule) (*story.World, *story.RepoRef, *st
 	return w, api, pr
 }
 
-func (s *stepper) agrees(repos ...string) {
-	s.t.Helper()
-	events, err := s.w.Events()
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	prtest.CheckDomainAgreement(s.t, events, repos)
-}
-
 // TestLastPush follows who pushed last through every way a head moves.
 func TestLastPush(t *testing.T) { //nolint:funlen // one pull request, step by step
 	t.Parallel()
@@ -122,7 +113,6 @@ func TestLastPush(t *testing.T) { //nolint:funlen // one pull request, step by s
 	s.want("a base that branched off earlier moves it", unknown)
 	pr.By("carol").Approve("")
 	s.want("and asks for another approval", yes)
-	s.agrees("acme/api")
 }
 
 // TestLastPushMergeBase: a merge base that moves under an approval, with the
@@ -143,7 +133,6 @@ func TestLastPushMergeBase(t *testing.T) {
 	pr.By("bob").Comment("Again, please.")
 	pr.By("erin").Approve("")
 	s.want("approved since by someone who didn't push last", yes)
-	s.agrees("acme/api")
 }
 
 // TestLastPushOldCommit: an approval sent for a commit the head has left, and
@@ -158,7 +147,6 @@ func TestLastPushOldCommit(t *testing.T) {
 	s.want("a review started before the push and sent after", unknown)
 	pr.By("carol").Approve("")
 	s.want("and one of the head", yes)
-	s.agrees("acme/api")
 }
 
 // TestLastPushFork: a fork's branch, whose pushes are in another repository, and
@@ -189,7 +177,6 @@ func TestLastPushFork(t *testing.T) {
 	if got := state(); got != yes {
 		t.Errorf("the branch renamed: %s", got)
 	}
-	s.agrees("acme/api", "dave/api")
 }
 
 // TestOwnersAsked follows a code owner's approval through what decides whose it
@@ -228,7 +215,6 @@ func TestOwnersAsked(t *testing.T) {
 	s.want("who changes her mind", prdomain.DecisionChangesRequested)
 	owners("/docs/ @alice\n")
 	s.want("and owns none of it", prdomain.DecisionChangesRequested)
-	s.agrees("acme/api")
 }
 
 // TestRenameNeedsBothOwners: a renamed file needs an owner of its old name and
@@ -245,7 +231,6 @@ func TestRenameNeedsBothOwners(t *testing.T) {
 	s.want("the new name's owner alone", no)
 	pr.By("carol").Approve("")
 	s.want("and the old one's", yes)
-	s.agrees("acme/api")
 }
 
 // TestReviewAsksAgree runs the oracle with the three settings, a number and
@@ -271,5 +256,4 @@ func TestReviewAsksAgree(t *testing.T) {
 	s.want("and dismisses it", yes)
 	pr.By("bob").Merge(gitmodel.MergeCommit)
 	s.want("merged", yes)
-	s.agrees("acme/api")
 }

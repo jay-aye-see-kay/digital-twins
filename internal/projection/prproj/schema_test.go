@@ -5,7 +5,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -14,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 )
 
 // onDelete is a REFERENCES clause, and the ON DELETE action it names, if any.
@@ -80,7 +80,7 @@ func schemaTables(t *testing.T) []schemaTable {
 			t.Error(err)
 		}
 	})
-	p.Bind(func() (time.Time, error) { return time.Time{}, nil })
+	p.Bind(prtest.Start)
 	ctx := t.Context()
 	db, err := p.Read(ctx)
 	if err != nil {

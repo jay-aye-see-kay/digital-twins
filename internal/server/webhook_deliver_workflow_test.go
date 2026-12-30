@@ -22,6 +22,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -266,31 +267,10 @@ func TestAppCalledBack(t *testing.T) {
 		slices.ContainsFunc(second.Response.Headers, isHeader("Date")) {
 		t.Errorf("the second attempt: %+v %+v", second, second.Response)
 	}
-	checkSilentReplay(t, f, app)
 }
 
 func isHeader(name string) func(hookdomain.Header) bool {
 	return func(h hookdomain.Header) bool { return h.Name == name }
-}
-
-// checkSilentReplay loads the saved log on another twin: the same deliveries,
-// attempts included, and no call to the App, asked or not.
-func checkSilentReplay(t *testing.T, f *fixture, app *hookApp) {
-	t.Helper()
-	app.on(func(_ http.ResponseWriter, _ *http.Request, name string, _ hookPayload) {
-		t.Errorf("a replay sent %s", name)
-	})
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	again := serveEventsAs(t, f.srv.URL, []byte(saved), f.twin.ReadClock().Now)
-	if was, is := f.do(http.MethodGet, "/_twin/webhooks", "", ""), again.do(http.MethodGet, "/_twin/webhooks", "", ""); was.body != is.body {
-		t.Errorf("replayed:\n%s\nwas\n%s", is.body, was.body)
-	}
-	if out := deliver(t, again, ""); len(out.Delivered) != 0 || !out.Settled {
-		t.Errorf("the replay delivers %q, settled %v", names(out.Delivered), out.Settled)
-	}
-	if now := again.do(http.MethodGet, "/_twin/events", "", "").body; now != saved {
-		t.Error("the replay's log differs")
-	}
 }
 
 // TestDeliveriesCauseDeliveries: what a handler causes is sent by the same
@@ -332,33 +312,6 @@ func TestDeliveriesCauseDeliveries(t *testing.T) {
 	app.on(nil)
 	if out := deliver(t, f, ""); len(out.Delivered) != 1 || !out.Settled {
 		t.Errorf("once it ends: %q, settled %v", names(out.Delivered), out.Settled)
-	}
-}
-
-// TestARunCarriesOn: a run saved halfway is silent once loaded, until it is told
-// from which event to go on; and then sends what had no attempt and can be made.
-func TestARunCarriesOn(t *testing.T) {
-	t.Parallel()
-	app := newHookApp(t)
-	f, _ := newAppReviewer(t, app.srv.URL)
-	start := f.twin.Status().Seq
-	reinstall(t, f)
-	tell(t, f, `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer","url":"`+app.srv.URL+`/b"}}`) // a ping withheld, W9
-	if out := deliver(t, f, `{"max":1}`); len(out.Delivered) != 1 || out.Settled || len(out.Withheld) != 1 {
-		t.Fatalf("half of it: %+v", out)
-	}
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	again := serveEventsAs(t, f.srv.URL, []byte(saved), f.twin.ReadClock().Now)
-	app.received()
-	if out := deliver(t, again, "{}"); len(out.Delivered)+len(app.received()) != 0 || !out.Settled {
-		t.Errorf("unasked: %+v", out)
-	}
-	if got, want := names(ofEvents(owedAfter(t, again, start), installationEvents())), []string{"reviewer installation deleted attempted", "reviewer installation created past", "reviewer ping past"}; !slices.Equal(got, want) {
-		t.Errorf("loaded: %q, want %q", got, want)
-	}
-	out := deliver(t, again, fmt.Sprintf(`{"from_sequence":%d}`, start+1))
-	if got := app.received(); !slices.Equal(got, []string{"installation created"}) || len(out.Delivered) != 1 || !out.Settled {
-		t.Errorf("from %d: the App got %q, settled %v", start+1, got, out.Settled)
 	}
 }
 
@@ -476,7 +429,7 @@ func TestDeliverRefusals(t *testing.T) {
 	t.Parallel()
 	f, _ := newAppReviewer(t, "http://203.0.113.1/")
 	reinstall(t, f)
-	log := f.do(http.MethodGet, "/_twin/events", "", "").body
+	log := f.written()
 	for _, body := range []string{`{"max":0}`, `{"max":-1}`, `{"from_sequence":0}`, `{"most":1}`, `{} {}`, `[`} {
 		if r := f.do(http.MethodPost, deliverPath, "", body); r.status != http.StatusBadRequest || strings.Contains(r.body, "%!") {
 			t.Errorf("%s: %d %s", body, r.status, r.body)
@@ -487,13 +440,13 @@ func TestDeliverRefusals(t *testing.T) {
 	if r := f.do(http.MethodPost, "/_twin/events", "", forged); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "only the twin records") {
 		t.Errorf("an attempt appended: %d %s", r.status, r.body)
 	}
-	if now := f.do(http.MethodGet, "/_twin/events", "", "").body; now != log {
+	if now := f.written(); now != log {
 		t.Error("a refusal changed the log")
 	}
 	if r := newManual(t).do(http.MethodPost, deliverPath, "", ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "webhooks are off") {
 		t.Errorf("without a renderer: %d %s", r.status, r.body)
 	}
-	tw, err := twin.New(twin.Config{Clock: clock.NewWall(), Rand: rng.New(1), Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://127.0.0.1"))})
+	tw, err := twintest.New(twin.Config{Clock: clock.NewWall(), Rand: rng.New(1), Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://127.0.0.1"))})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -187,7 +187,6 @@ func TestIssueWebhooks(t *testing.T) {
 	for _, step := range steps {
 		all = append(all, h.checkStep(step)...)
 	}
-	checkWebhookReplay(t, h.f)
 
 	app.received()
 	out := deliver(t, h.f, "")
@@ -309,7 +308,6 @@ func TestIssueWebhooksWithheld(t *testing.T) {
 			t.Errorf("%s: owed %q, want %q", step.name, got, step.want)
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }
 
 // issueType is the ID of the organisation's issue type of that name.

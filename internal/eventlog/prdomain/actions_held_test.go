@@ -99,11 +99,7 @@ func TestHeldRunsByTheClock(t *testing.T) {
 	s := startHeld(t, 10, onPush)
 	s.api.Branch("main").Push(story.Commit("Go").File("y.go", "package main\n"))
 	of := int64(len(s.events()))
-	saved, err := s.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	log := loadedAt(t, saved, s.events()[of-1].At).log
+	log := replayed(t, s.World)
 	last := func() []eventlog.Type {
 		since := log.Events()[of:]
 		out := make([]eventlog.Type, 0, len(since))

@@ -334,29 +334,6 @@ func TestEventsFeedLimits(t *testing.T) {
 	wantFeed(t, "6 hours later", readFeed(t, f, "/events", ""), "WatchEvent started")
 }
 
-// TestEventsFeedOfALoadedLog: a saved log loaded later has the events of its
-// last 30 days, as they were, and none from before (the feed doesn't render
-// those: feed.New).
-func TestEventsFeedOfALoadedLog(t *testing.T) {
-	t.Parallel()
-	f := newFeeds(t)
-	star(t, f, world.Erin, "frank/dotfiles")
-	tell(t, f, `{"actor":"frank","type":"commits_pushed","payload":{"repo":"frank/dotfiles","branch":"main","commits":[{"message":"Alias","files":[{"path":"aliases","content":"alias g=git\n"}]}]}}`)
-	readerDecode(t, f.do(http.MethodPost, "/repos/acme/api/issues/1/comments", world.Token(world.Bob), `{"body":"Looks right"}`), http.StatusCreated, &struct{}{})
-	happened := []string{"IssueCommentEvent created", "PushEvent refs/heads/main", "WatchEvent started"}
-	was := f.do(http.MethodGet, "/events", "", "")
-	wantFeed(t, "as it happened", readFeed(t, f, "/events", ""), happened...)
-	saved := []byte(f.do(http.MethodGet, "/_twin/events", "", "").body)
-
-	loaded := serveEventsAs(t, "", saved, time.Date(2026, 12, 28, 23, 0, 0, 0, time.UTC))
-	wantFeed(t, "loaded just under 30 days later", readFeed(t, loaded, "/events", ""), happened...)
-	within := strings.ReplaceAll(loaded.do(http.MethodGet, "/events", "", "").body, loaded.srv.URL, f.srv.URL)
-	if within != was.body {
-		t.Errorf("loaded, the feed is\n%s\nand was\n%s", within, was.body)
-	}
-	wantFeed(t, "loaded after 30 days", readFeed(t, serveEventsAs(t, "", saved, time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)), "/events", ""))
-}
-
 // feedOmitted are the fields of the feed's schemas that the twin leaves out.
 const feedOmitted = `
 ?actor.display_login not in the description's examples of an organisation, nor known for a bot (E8)

@@ -103,7 +103,6 @@ func TestMergedAnotherWay(t *testing.T) { //nolint:funlen // a table of short st
 			if err != nil {
 				t.Fatal(err)
 			}
-			prtest.CheckDomainAgreement(t, events, []string{"acme/api"})
 			tw := newTwin(t)
 			tw.replay(events, func(int, eventlog.Event) {})
 			got := tw.strings(`SELECT i.state || COALESCE(' by ' || a.login || ' at ' || (SELECT MIN(b.name) FROM git_branches b WHERE b.repo_id = p.repo_id AND b.tip_sha = p.merge_commit_sha), '')
@@ -147,7 +146,6 @@ func TestForkMergedAnotherWay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prtest.CheckDomainAgreement(t, events, []string{"acme/api", "dave/api"})
 	tw := newTwin(t)
 	tw.replay(events, func(int, eventlog.Event) {})
 	got := tw.strings(`SELECT r.full_name_key || ' ' || i.state || ' ' || p.commit_count FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repos r ON r.id = p.repo_id ORDER BY 1`)
@@ -177,7 +175,6 @@ func TestQueueLandsWhatIsMergedWithIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prtest.CheckDomainAgreement(t, events, []string{queueRepo})
 	tw := newTwin(t)
 	tw.replay(events, func(int, eventlog.Event) {})
 	got := tw.strings(`SELECT p.number || ' ' || a.login || COALESCE(' ' || (SELECT e.state_reason FROM issue_events e WHERE e.issue_id = i.id AND e.kind = 'removed_from_merge_queue'), '')

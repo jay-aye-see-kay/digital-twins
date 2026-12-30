@@ -153,7 +153,7 @@ func TestRunnerStopsACancelledJob(t *testing.T) { //nolint:funlen // two runs, s
 	}
 
 	// Each step was told as it started: the log has a report for each.
-	events := f.do(http.MethodGet, "/_twin/events", "", "").body
+	events := f.written()
 	if n := strings.Count(events, `"status":"in_progress"}]`); n != 7 {
 		t.Errorf("%d reports have a step in progress, want one for each step that was begun, 7", n)
 	}

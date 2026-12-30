@@ -37,11 +37,9 @@ func (a *actionsLog) rule(body string) {
 
 // ran is what runners reported since the run was requested: a line for each report, with the
 // seconds since then, the job, and its steps and logs.
-func (a *actionsLog) ran() []string { //nolint:gocognit // a line for all there is in a report
+func (a *actionsLog) ran() []string {
 	a.t.Helper()
-	if _, err := a.Release(); err != nil {
-		a.t.Fatal(err)
-	}
+	a.wait(0)
 	var out []string
 	names := map[int64]string{}
 	var began time.Time
@@ -279,7 +277,7 @@ func TestRulesHeldUp(t *testing.T) {
 	a = playRun(t, plan("a", "b"))
 	a.rule(`{"run_for":5,"outcome":{"conclusion":"success","steps":[{"name":"One","log":""},{"name":"Two","log":"x\n"}],"artifacts":[{"name":"report","files":{"a":"b"}}]}}`)
 	a.wait(time.Hour)
-	if got := a.ran(); !strings.Contains(got[3], `| One success 0-2 "" | Two failure 2-5 "x\n##[error]The runner`) {
+	if got := a.ran(); len(got) < 4 || !strings.Contains(got[3], `| One success 0-2 "" | Two failure 2-5 "x\n##[error]The runner`) {
 		t.Errorf("a name that is taken, by steps: %q", got)
 	}
 

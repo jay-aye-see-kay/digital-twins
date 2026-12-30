@@ -198,7 +198,7 @@ func TestHeadRootLength(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := New(tw, WithAPIURL("https://api.github.com"))
+	h, err := New(tw.Twin, WithAPIURL("https://api.github.com"))
 	if err != nil {
 		t.Fatal(err)
 	}

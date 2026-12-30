@@ -119,19 +119,14 @@ func TestAWorldOfYourOwn(t *testing.T) {
 	t.Parallel()
 	const page = "../../docs/your-own-world.md"
 	steps := doccmds.Read(t, page, "## For the GitHub twin", "github-twin")
-	if len(steps) != 2 {
+	if len(steps) != 1 {
 		t.Fatalf("the page starts %d twins", len(steps))
 	}
 	dir := t.TempDir()
-	for i, wanted := range [][]string{
-		{`"title":"Say hello"`, `"status":"completed"`, `"conclusion":"success"`, `"state":"APPROVED"`, `"merged":true`},
-		{`"merged_at":"2026-01-06T10:03:01Z"`},
-	} {
-		printed := doDocument(t, steps[i], dir)
-		for _, want := range wanted {
-			if !strings.Contains(printed, want) {
-				t.Errorf("step %d: no %s in\n%s", i+1, want, printed)
-			}
+	printed := doDocument(t, steps[0], dir)
+	for _, want := range []string{`"title":"Say hello"`, `"status":"completed"`, `"conclusion":"success"`, `"state":"APPROVED"`, `"merged":true`} {
+		if !strings.Contains(printed, want) {
+			t.Errorf("no %s in\n%s", want, printed)
 		}
 	}
 

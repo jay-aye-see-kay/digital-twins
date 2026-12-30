@@ -11,7 +11,7 @@ import (
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
@@ -20,7 +20,7 @@ import (
 
 type world struct {
 	t   *testing.T
-	log *eventlog.Log
+	log *domainstest.Old
 }
 
 // newWorld is alice, who owns acme (with api) and tools of her own, bob, a member
@@ -31,11 +31,7 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := eventlog.New(nil, domains.With(store))
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := &world{t: t, log: l}
+	w := &world{t: t, log: domainstest.NewOld(t, store, nil)}
 	w.do("alice", orgdomain.UserCreated{Login: "alice"})
 	w.do("bob", orgdomain.UserCreated{Login: "bob"})
 	w.do("carol", orgdomain.UserCreated{Login: "carol"})

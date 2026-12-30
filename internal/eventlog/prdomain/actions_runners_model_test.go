@@ -1,7 +1,6 @@
 package prdomain_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -12,8 +11,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
@@ -71,8 +69,7 @@ type handRule struct {
 }
 
 type hand struct {
-	log   *eventlog.Log
-	clock *clock.Clock
+	log   *domainstest.Old
 	read  int64
 	runs  map[int64]*handRun // by suite
 	jobs  map[int64]*handJob // that aren't over
@@ -104,7 +101,7 @@ func (h *hand) meets(r *handRule, j *handJob, at time.Time) {
 
 // reads hears of what was recorded since it last did.
 func (h *hand) reads() {
-	for _, ev := range h.log.After(h.read) {
+	for _, ev := range h.log.Events()[h.read:] {
 		h.read = ev.Seq
 		switch p := ev.Payload.(type) {
 		case prdomain.WorkflowRunRequested:
@@ -289,43 +286,23 @@ func (h *hand) plays(t *testing.T, before time.Time) {
 	for {
 		h.reads()
 		j, at := h.next()
-		own, ok := h.log.NextDue()
-		switch {
-		case ok && own.Before(before) && (j == nil || own.Before(at)):
-			h.sets(t, own)
-			if _, err := h.log.Release(); err != nil {
+		is, err := h.log.Status()
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch own := is.NextDue; {
+		case own != nil && own.Before(before) && (j == nil || own.Before(at)):
+			if _, err := h.log.SetClock(*own); err != nil {
 				t.Fatal(err)
 			}
 		case j == nil || !at.Before(before):
 			return
 		default:
-			h.sets(t, at)
 			if _, err := h.log.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, At: at, Payload: j.says(at)}); err != nil {
 				t.Fatalf("by hand: %v", err)
 			}
 		}
 	}
-}
-
-// sets moves the clock and has the log do nothing yet.
-func (h *hand) sets(t *testing.T, at time.Time) {
-	t.Helper()
-	if err := h.clock.Set(at); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func modelLog(t *testing.T, seed []byte, at time.Time) (*eventlog.Log, *clock.Clock) {
-	t.Helper()
-	clk, err := clock.NewManual(at)
-	if err != nil {
-		t.Fatal(err)
-	}
-	l, err := eventlog.Load(bytes.NewReader(seed), clk, domains.All)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return l, clk
 }
 
 // someModelRule is one of a harness's, of few words.
@@ -355,17 +332,12 @@ func TestRulesBesideAHand(t *testing.T) { //nolint:gocognit,funlen // one schedu
 	w.Org("acme", "alice").Repo("api").AutoInit()
 	w.Wait(orgdomain.SetupTime)
 	w.Repo("acme/api").By("alice").Branch("main").Push(story.Commit("CI").File(".github/workflows/ci.yml", modelWorkflow))
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
 	reports, stopped := 0, 0
 	for n := range 150 {
 		r := rng.New(uint64(n))
 		now := w.Now()
-		ruled, clk := modelLog(t, seed, now)
-		byHand, handClock := modelLog(t, seed, now)
-		h := &hand{log: byHand, clock: handClock, runs: map[int64]*handRun{}, jobs: map[int64]*handJob{}}
+		ruled, byHand := replayed(t, w), replayed(t, w)
+		h := &hand{log: byHand, runs: map[int64]*handRun{}, jobs: map[int64]*handJob{}}
 		const steps = 14
 		said := make([]string, 0, steps)
 		for step := range steps {
@@ -375,6 +347,9 @@ func TestRulesBesideAHand(t *testing.T) { //nolint:gocognit,funlen // one schedu
 			var p, instead eventlog.Payload
 			runID := func() int64 {
 				all := slices.Sorted(maps.Keys(h.runs))
+				if len(all) == 0 {
+					t.Fatal("no push started a run")
+				}
 				return all[r.IntN(len(all))] + 1
 			}
 			switch k := r.IntN(14); {
@@ -392,11 +367,7 @@ func TestRulesBesideAHand(t *testing.T) { //nolint:gocognit,funlen // one schedu
 				actor, p = "alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: []string{"main", "dev"}[r.IntN(2)], Commits: []prdomain.PushedCommit{story.Commit("Push").File("a.txt", strconv.Itoa(step)).Pushed()}}
 			}
 			said = append(said, fmt.Sprintf("%s %+v", now.Format(time.TimeOnly), p))
-			if err := clk.Set(now); err != nil {
-				t.Fatal(err)
-			}
 			_, err := ruled.Append(eventlog.Draft{Actor: actor, At: now, Payload: p})
-			h.sets(t, now)
 			if instead != nil {
 				p, instead = instead, p
 			}
@@ -440,9 +411,9 @@ func TestRulesBesideAHand(t *testing.T) { //nolint:gocognit,funlen // one schedu
 	}
 }
 
-func compareLogs(t *testing.T, seed int, ruled, byHand *eventlog.Log, said []string) {
+func compareLogs(t *testing.T, seed int, ruled, byHand *domainstest.Old, said []string) {
 	t.Helper()
-	lines := func(l *eventlog.Log) []string {
+	lines := func(l *domainstest.Old) []string {
 		out := make([]string, 0, l.Len())
 		for _, ev := range l.Events() {
 			payload := ev.Payload

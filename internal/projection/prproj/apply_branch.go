@@ -2,7 +2,6 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -23,7 +22,7 @@ import (
 // apply_retarget.go) and the head of each open pull request from it, a
 // fork's into its parent included. A closed or merged pull request keeps the
 // old names.
-func applyBranchRenamed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.BranchRenamed) error {
+func applyBranchRenamed(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.BranchRenamed) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -68,7 +67,7 @@ func applyBranchRenamed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 
 // applyBranchesMerged makes the merge commit and moves the base to it, as
 // the domain's apply does with the same PlanBranchMerge.
-func applyBranchesMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.BranchesMerged) error {
+func applyBranchesMerged(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.BranchesMerged) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -83,7 +82,7 @@ func applyBranchesMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	}
 	c, err := prdomain.PlanBranchMerge(store, p, prdomain.ActorIdentity(ev.Actor, merger), ev)
 	if err != nil {
-		return fmt.Errorf("%w: %w", projection.ErrApply, err)
+		return fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	if err := insertCommit(ctx, tx, repoID, c); err != nil {
 		return err
@@ -99,7 +98,7 @@ func applyBranchesMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 
 // applyForkSynced fetches the upstream's branch into the fork and moves the
 // fork's to it, which the domain's check found to be a fast-forward (PlanSync).
-func applyForkSynced(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ForkSynced) error {
+func applyForkSynced(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ForkSynced) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -114,7 +113,7 @@ func applyForkSynced(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdom
 	}
 	tip, ok := upstream.Tip(p.Branch)
 	if !ok {
-		return fmt.Errorf("%w: upstream branch %q of repository %d has no tip", projection.ErrApply, p.Branch, parentID)
+		return fmt.Errorf("%w: upstream branch %q of repository %d has no tip", projection.ErrFault, p.Branch, parentID)
 	}
 	if err := fetchHead(ctx, tx, repoID, parentID, p.Branch); err != nil {
 		return err
@@ -131,7 +130,7 @@ func applyForkSynced(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdom
 // applyCommitReverted makes the revert commit and puts the new branch at it,
 // as the domain's apply does with the same PlanRevert (card 124). The
 // branch is new, so no pull request's head or base moves.
-func applyCommitReverted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CommitReverted) error {
+func applyCommitReverted(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitReverted) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -146,7 +145,7 @@ func applyCommitReverted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	}
 	c, err := prdomain.PlanRevert(store, p, prdomain.ActorIdentity(ev.Actor, reverter), ev)
 	if err != nil {
-		return fmt.Errorf("%w: %w", projection.ErrApply, err)
+		return fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	if err := insertCommit(ctx, tx, repoID, c); err != nil {
 		return err

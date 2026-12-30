@@ -2,7 +2,6 @@ package orgproj
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -21,7 +20,7 @@ func teamBumpRules() map[eventlog.Type]rule {
 		orgdomain.TypeTeamCreated: none("creation sets it"),
 		orgdomain.TypeTeamChanged: {
 			Bumps: "the team", Status: projection.Believed, Source: "domain.md Teams: editing a team",
-			rows: func(ctx context.Context, tx *sql.Tx, p eventlog.Payload) ([]bump, error) {
+			rows: func(ctx context.Context, tx projection.Tx, p eventlog.Payload) ([]bump, error) {
 				c, ok := p.(orgdomain.TeamChanged)
 				if !ok {
 					return nil, fmt.Errorf("%w: %T", ErrPayload, p)

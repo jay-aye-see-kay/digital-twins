@@ -101,7 +101,7 @@ func grants() []string {
 // lab is the twin with its world, and what a test may ask about.
 type lab struct {
 	t   *testing.T
-	tw  *twin.Twin
+	tw  *twintest.Twin
 	api http.Handler
 	// values are what a path's or a field's argument can be, by the parameter's name.
 	values map[string][]string
@@ -209,7 +209,7 @@ func newLab(t *testing.T) *lab {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := server.New(tw)
+	h, err := server.New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,6 +15,9 @@ type Writes struct {
 	all []eventlog.Event
 }
 
+// Wrote is Writes that begins with some, of the image that its twin goes on from.
+func Wrote(before []eventlog.Event) *Writes { return &Writes{all: slices.Clone(before)} }
+
 // Around is the engine's Config.Around.
 func (w *Writes) Around(tx projection.Tx, ev eventlog.Event) (after func() error, err error) {
 	return func() error {

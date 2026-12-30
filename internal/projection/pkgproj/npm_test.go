@@ -18,7 +18,7 @@ import (
 )
 
 // TestNPMStory: versions, tags that move, a deletion and its undoing, as each
-// event leaves them, with the domain and the projection asked after each.
+// event leaves them.
 func TestNPMStory(t *testing.T) { //nolint:funlen // one story, each step from the last
 	t.Parallel()
 	a, ctx := newAccessWorld(t), t.Context()
@@ -120,7 +120,6 @@ func TestNPMStory(t *testing.T) { //nolint:funlen // one story, each step from t
 	if _, err := a.reader.Packument(ctx, world.Bob, web); !errors.Is(err, pkgproj.ErrNotFound) {
 		t.Errorf("bob: %v", err)
 	}
-	a.checkReplay()
 }
 
 // TestNPMAccess: each rule reads npm's packages as it does containers, but that
@@ -167,5 +166,4 @@ func TestNPMAccess(t *testing.T) {
 	if err != nil || page.Total != len(names) {
 		t.Errorf("acme's npm packages: %+v, %v", page, err)
 	}
-	a.checkReplay()
 }

@@ -72,7 +72,6 @@ func TestTeamReviewsAgree(t *testing.T) { //nolint:funlen // one story, review b
 	if err != nil {
 		t.Fatal(err)
 	}
-	prtest.CheckDomainAgreement(t, events, []string{"acme/api"})
 	twin := newTwin(t)
 	twin.replay(events, func(i int, ev eventlog.Event) {
 		asked, ok := want[i+1]

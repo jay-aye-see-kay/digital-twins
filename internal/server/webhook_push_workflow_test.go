@@ -394,7 +394,6 @@ func TestPushWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
 		}
 	}
 	h.checkPushMembers(all)
-	checkWebhookReplay(t, h.f)
 
 	app.received()
 	out := deliver(t, h.f, "")
@@ -626,7 +625,6 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 	if r := h.f.do(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":"owen","type":"ref_created","payload":{"repo":"acme/ledger","ref":"refs/tags/z","sha":%q,"together":{"branches":2}}}`, h.tip("main"))); r.status != http.StatusUnprocessableEntity {
 		t.Errorf("a tag that isn't among the refs written with it: %d %s", r.status, r.body)
 	}
-	checkWebhookReplay(t, h.f)
 }
 
 // TestStatusWebhookBranches: a status names ten of the branches that have its

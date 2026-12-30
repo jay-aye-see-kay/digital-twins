@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -229,7 +228,7 @@ func TestWhoMergesPastARule(t *testing.T) {
 
 // tellMerger installs an App on all of acme that may merge, with more
 // permissions, whose token is named as a person's is.
-func tellMerger(t *testing.T, tw *twin.Twin, slug, more string) {
+func tellMerger(t *testing.T, tw *twintest.Twin, slug, more string) {
 	t.Helper()
 	grants := `"permissions":{` + more + `"contents":"write","pull_requests":"write","metadata":"read"}`
 	if _, line, err := tw.Append(strings.NewReader(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%[1]q,"name":%[1]q,"owner":"acme","url":"https://acme.test/%[1]s",%[2]s}}

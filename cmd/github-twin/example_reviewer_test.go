@@ -97,13 +97,28 @@ func TestReviewerAppOnAWallClock(t *testing.T) { //nolint:funlen // one pull req
 	stopApp := startReviewer(t, api, hookURL)
 
 	// after does something, and waits until the App has done its part.
-	after := func(do func(), until string) {
+	after := func(do func(), done func() bool) {
 		t.Helper()
-		var status struct{ Seq int64 }
-		request(t, http.MethodGet, api+"/_twin/status", "", "", http.StatusOK, &status)
 		do()
-		request(t, http.MethodPost, api+"/_twin/webhooks/wait", "", fmt.Sprintf(`{"until":{"type":%q,"after":%d},"timeout":60}`, until, status.Seq), http.StatusOK, nil)
+		awaited(t, done)
 		request(t, http.MethodPost, api+"/_twin/webhooks/wait", "", `{"settled":true,"timeout":60}`, http.StatusOK, nil)
+	}
+	feesChecked := func() bool { return checked(t, ledger, "fees") }
+	// said is what the App says in the conversation, which it edits.
+	said := func() string {
+		t.Helper()
+		var comments []struct {
+			Body string
+			User struct{ Login string }
+		}
+		request(t, http.MethodGet, ledger+"/issues/2/comments", bob, "", http.StatusOK, &comments)
+		var out strings.Builder
+		for _, c := range comments {
+			if c.User.Login == world.Reviewer+"[bot]" {
+				out.WriteString(c.Body)
+			}
+		}
+		return out.String()
 	}
 	wantPull := func(state, by string) {
 		t.Helper()
@@ -142,16 +157,17 @@ func TestReviewerAppOnAWallClock(t *testing.T) { //nolint:funlen // one pull req
 	after(func() {
 		push("TODO: agree on a fee")
 		request(t, http.MethodPost, ledger+"/pulls", alice, `{"title":"Charge a fee","head":"fees","base":"main"}`, http.StatusCreated, nil)
-	}, "check_run_updated")
+	}, feesChecked)
 	wantPull("blocked", "")
 	request(t, http.MethodPut, ledger+"/pulls/2/merge", owen, `{}`, http.StatusMethodNotAllowed, nil)
 
-	after(func() { push("The fee is 1%") }, "check_run_updated")
+	after(func() { push("The fee is 1%") }, feesChecked)
 	wantPull("clean", "")
 
+	before := said()
 	after(func() {
 		request(t, http.MethodPost, ledger+"/issues/2/comments", bob, `{"body":"/merge"}`, http.StatusCreated, nil)
-	}, "issue_comment_edited")
+	}, func() bool { return said() != before })
 	wantPull("unknown", world.Reviewer+"[bot]")
 	checkReviewerHeard(t, api)
 

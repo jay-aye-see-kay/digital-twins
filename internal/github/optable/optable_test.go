@@ -27,7 +27,7 @@ func check(rows ...string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(t.CheckOperations(methods()), t.CheckEvents(domains.All()))
+	return errors.Join(t.CheckOperations(methods()), t.CheckEvents(domains.Payloads()))
 }
 
 func TestColumns(t *testing.T) {
@@ -111,7 +111,7 @@ func TestEmbeddedTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := table.CheckEvents(domains.All()); err != nil {
+	if err := table.CheckEvents(domains.Payloads()); err != nil {
 		t.Error(err)
 	}
 }

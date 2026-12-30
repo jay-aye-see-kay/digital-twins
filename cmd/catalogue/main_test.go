@@ -9,8 +9,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	bktwin "github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	npmtwin "github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // TestCataloguesAreCurrent: each is what the payloads and the seeds say now, and has every
@@ -29,11 +29,11 @@ func TestCataloguesAreCurrent(t *testing.T) {
 			t.Errorf("%s isn't what the payloads say (%v): run mise run gen", path, err)
 		}
 	}
-	for path, all := range map[string][]eventlog.Domain{
-		"docs/events-github.md": domains.All(), "docs/events-buildkite.md": bktwin.Domains(blob.InlineOnly{})(), "docs/events-npm.md": npmtwin.Domains(),
+	for path, all := range map[string][]projection.Module{
+		"docs/events-github.md": domains.Modules(blob.InlineOnly{}), "docs/events-buildkite.md": bktwin.Modules(), "docs/events-npm.md": npmtwin.Modules(nil),
 	} {
 		for _, d := range all {
-			for _, p := range d.Payloads() {
+			for _, p := range d.Payloads {
 				if heading := "\n### `" + string(p.EventType()) + "`\n"; strings.Count(string(docs[path]), heading) != 1 {
 					t.Errorf("%s doesn't have %s, once", path, p.EventType())
 				}

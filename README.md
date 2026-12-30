@@ -27,7 +27,6 @@ With the supplied seed, try:
     curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/graphql \
       -d '{"query":"{ viewer { login } organization(login: \"acme\") { repositories(first: 5) { nodes { name } } } }"}'
     curl -s -X POST localhost:8080/_twin/clock -d '{"advance":"1h"}'
-    curl -s localhost:8080/_twin/events                                         # the log, as a seed
 
 A repository's workflow files start their runs, and rules say how the jobs go ([how](docs/actions.md#rules-that-run-jobs)), so a push has its checks with nobody playing CI:
 

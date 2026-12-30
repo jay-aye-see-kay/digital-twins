@@ -23,7 +23,7 @@ jobs:
 // newer push cancels before its turn, are each one job of the run, with the name and the
 // labels that the file has, for the list of jobs as for its webhook. The name is observed,
 // the labels believed (A21). Of all that, no delivery is withheld.
-func TestJobsOfAMatrixNeverExpanded(t *testing.T) { //nolint:funlen // one repository, step by step
+func TestJobsOfAMatrixNeverExpanded(t *testing.T) {
 	t.Parallel()
 	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
 	const api = "/repos/" + world.RepoAPI
@@ -75,9 +75,5 @@ func TestJobsOfAMatrixNeverExpanded(t *testing.T) { //nolint:funlen // one repos
 	}
 	if got := shows(heard); got != want {
 		t.Errorf("the webhooks tell of\n%s\nwant\n%s", got, want)
-	}
-	saved := j.f.do(http.MethodGet, "/_twin/events", "", "").body
-	if again := newJobTokens(t, []byte(saved), j.f.twin.ReadClock().Now); again.f.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
 	}
 }

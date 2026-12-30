@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
@@ -17,11 +18,11 @@ const wantFault = `a fault rule, such as {"method": "GET", "path": "/repos/{owne
 // scriptFaultRequest is a rule, and optionally when it starts: a time after
 // the clock's now schedules it.
 type scriptFaultRequest struct {
-	At *string `json:"at,omitempty"`
+	At *time.Time `json:"at,omitempty"`
 	faultdomain.Rule
 }
 
-func scriptFault(body *json.Decoder) (*string, eventlog.Payload, error) {
+func scriptFault(body *json.Decoder) (*time.Time, eventlog.Payload, error) {
 	var req scriptFaultRequest
 	err := body.Decode(&req)
 	return req.At, faultdomain.FaultScripted{Rule: req.Rule}, err //nolint:wrapcheck // control.Causes says what it is

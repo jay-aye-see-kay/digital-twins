@@ -160,20 +160,6 @@ func askedLaterStory() *story.World { //nolint:funlen // one story
 	return w
 }
 
-func TestCodeOwnersAgree(t *testing.T) {
-	t.Parallel()
-	for name, tell := range map[string]func() *story.World{"at the opening": ownedStory, "later": askedLaterStory} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			events, err := tell().Events()
-			if err != nil {
-				t.Fatal(err)
-			}
-			prtest.CheckDomainAgreement(t, events, []string{"acme/api", "dave/api"})
-		})
-	}
-}
-
 // TestOwnersAskedByLaterCauses is who each cause of the story asks, by its own
 // actor, with IDs that are its children, and updated_at no later than the cause.
 func TestOwnersAskedByLaterCauses(t *testing.T) {

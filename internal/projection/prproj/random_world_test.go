@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
@@ -71,7 +73,7 @@ func (s *soup) gone() []eventlog.Draft {
 		if p, ok := d.Payload.(orgdomain.RepoCreated); ok {
 			name = p.Owner + "/" + p.Name
 		}
-		if _, there := s.org.Repo(name); !there {
+		if len(s.strings(`SELECT 1 FROM repos WHERE full_name_key = ?`, name)) == 0 {
 			out = append(out, d)
 		}
 	}
@@ -84,12 +86,15 @@ func (s *soup) step() {
 	for range 1000 {
 		s.at = s.at.Add(time.Duration(s.r.IntN(2)) * time.Second)
 		actor, p := s.draft()
-		_, err := s.log.Append(eventlog.Draft{Actor: actor, At: s.at, Payload: p})
-		if errors.Is(err, eventlog.ErrBroken) || errors.Is(err, eventlog.ErrObserver) {
+		ev, err := s.tell(actor, s.at, p)
+		if errors.Is(err, projection.ErrFault) { // a check should have refused it
 			s.t.Fatalf("%s %+v: %v", p.EventType(), p, err)
 		}
 		if err == nil {
 			s.made[p.EventType()]++
+			if s.After != nil {
+				s.After(ev)
+			}
 			return
 		}
 		s.refused++
@@ -105,7 +110,7 @@ func (s *soup) repo() string {
 
 // commit is a commit of the repository, any or a branch's tip.
 func (s *soup) commit(repo string) string {
-	g := s.pr.Git(repo)
+	g := s.Git(repo)
 	if tip, ok := g.Tip(s.branch()); ok && s.r.IntN(3) > 0 {
 		return tip.SHA
 	}
@@ -116,8 +121,12 @@ func (s *soup) commit(repo string) string {
 }
 
 func (s *soup) number(repo string) int {
-	if all := s.pr.PullNumbers(repo); len(all) > 0 {
-		return pick(s.r, all...)
+	if all := s.strings(`SELECT p.number FROM pulls p JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ? ORDER BY p.number`, repo); len(all) > 0 {
+		n, err := strconv.Atoi(pick(s.r, all...))
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		return n
 	}
 	return 1
 }
@@ -189,7 +198,7 @@ func (s *soup) pullDraft(repo string) eventlog.Payload {
 
 func (s *soup) gitDraft(repo string) eventlog.Payload {
 	branch, sha, path := s.branch(), s.commit(repo), s.path()
-	g := s.pr.Git(repo)
+	g := s.Git(repo)
 	var had string // the blob that a contents write replaces
 	if tip, ok := g.Tip(branch); ok {
 		if content, there := tip.Files[path]; there {
@@ -223,7 +232,7 @@ func (s *soup) gitDraft(repo string) eventlog.Payload {
 func (s *soup) object(repo, sha string) eventlog.Payload {
 	who := prdomain.GitSignature{Name: "Alice", Email: "alice@acme.test", Date: s.at.Format(time.RFC3339)}
 	content := s.text()
-	c, ok := s.pr.Git(repo).Commit(sha)
+	c, ok := s.Git(repo).Commit(sha)
 	if !ok {
 		return prdomain.BlobCreated{Repo: repo, Content: ""}
 	}
@@ -237,11 +246,11 @@ func (s *soup) object(repo, sha string) eventlog.Payload {
 
 // verbatim is a git push of a commit on another, with its objects.
 func (s *soup) verbatim(repo, branch, parent string) eventlog.Payload {
-	c, ok := s.pr.Git(repo).Commit(parent)
+	c, ok := s.Git(repo).Commit(parent)
 	if !ok {
 		return prdomain.CommitsPushed{Repo: repo, Branch: branch}
 	}
-	store := s.pr.Git(repo).Clone()
+	store := s.Git(repo).Clone()
 	content := s.text()
 	tree, objs, err := store.BuildTree(c.Tree, []gitmodel.TreeChange{{Path: s.path(), Mode: gitmodel.ModeFile, Content: &content}})
 	if err != nil {
@@ -266,8 +275,8 @@ func TestKeptStoresAreAsLoaded(t *testing.T) {
 	for seed := range uint64(8) {
 		s := newSoup(t, seed)
 		check := func() {
-			if err := prproj.CheckStores(t.Context(), s.proj, int64(s.log.Len())); err != nil {
-				last := s.log.Events()[s.log.Len()-1]
+			last := s.Events()[len(s.Events())-1]
+			if err := prproj.CheckStores(t.Context(), s.proj, last.Seq); err != nil {
 				t.Fatalf("seed %d, event %d (%s): %v", seed, last.Seq, last.Type(), err)
 			}
 		}
@@ -281,16 +290,6 @@ func TestKeptStoresAreAsLoaded(t *testing.T) {
 			}
 		}
 		s.After = nil
-		if got, want := s.dump(), s.rebuilt(); got != want {
-			t.Fatalf("seed %d: the database isn't what a rebuild makes", seed)
-		}
-		// A rebuild keeps what its own ticks did.
-		if err := s.proj.Rebuild(s.log.Events()); err != nil {
-			t.Fatal(err)
-		}
-		check()
-		s.step()
-		check()
 		for typ, n := range s.made {
 			made[typ] += n
 		}

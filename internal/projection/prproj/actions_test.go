@@ -14,7 +14,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -23,7 +22,7 @@ import (
 // the rollup and the merge gate tell one story, and the domain has the same
 // state. In particular the run isn't over between two jobs, when none is queued or
 // running.
-func TestWorkflowRunStates(t *testing.T) { //nolint:funlen // one run, event by event
+func TestWorkflowRunStates(t *testing.T) {
 	t.Parallel()
 	w := gateStory()
 	api := w.Repo("acme/api")
@@ -57,10 +56,6 @@ func TestWorkflowRunStates(t *testing.T) { //nolint:funlen // one run, event by 
 			id = last.SuiteID()
 		}
 		suite := mustSuite(t, r, "bob", api, id)
-		info := tw.pr.CheckSuites("acme/api")[id]
-		if status, conclusion := info.Plan.State(info.Jobs, info.Stop, info.Waits); status != suite.Status || conclusion != suite.Conclusion {
-			t.Errorf("event %d: the domain has %s %q, the projection %s %q", ev.Seq, status, conclusion, suite.Status, suite.Conclusion)
-		}
 		if state, err := r.CheckSuiteState(t.Context(), id); err != nil || state.Status != suite.Status {
 			t.Errorf("event %d: webhooks read %s (%v), the API %s", ev.Seq, state.Status, err, suite.Status)
 		}
@@ -104,10 +99,9 @@ func TestWorkflowRunStates(t *testing.T) { //nolint:funlen // one run, event by 
 	if !slices.Equal(got, want) {
 		t.Errorf("states\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	prtest.CheckDomainAgreement(t, events, []string{"acme/api"})
 }
 
-// TestCancelledRunStates: a run cancelled twice over reads the same in the domain, over
+// TestCancelledRunStates: a run cancelled twice over reads the same over
 // the APIs and to the webhooks' rules after every event, and its steps end with it.
 func TestCancelledRunStates(t *testing.T) {
 	t.Parallel()
@@ -127,15 +121,12 @@ func TestCancelledRunStates(t *testing.T) {
 	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
 	var got []string
 	tw.replay(mustEvents(t, w), func(_ int, ev eventlog.Event) {
-		info, ok := tw.pr.CheckSuites("acme/api")[run.SuiteID()]
-		if !ok || ev.Type() == orgdomain.TypeUserCreated {
+		if ev.Seq < run.SuiteID()/1000 || ev.Type() == orgdomain.TypeUserCreated {
 			return
 		}
 		suite := mustSuite(t, r, "bob", repoID(t, tw, "acme/api"), run.SuiteID())
-		status, conclusion := info.Plan.State(info.Jobs, info.Stop, info.Waits)
-		state, err := r.CheckSuiteState(t.Context(), run.SuiteID())
-		if err != nil || status != suite.Status || conclusion != suite.Conclusion || state.Status != status {
-			t.Errorf("event %d: the domain has %s %q, the API %s %q, webhooks %s (%v)", ev.Seq, status, conclusion, suite.Status, suite.Conclusion, state.Status, err)
+		if state, err := r.CheckSuiteState(t.Context(), run.SuiteID()); err != nil || state.Status != suite.Status {
+			t.Errorf("event %d: the API has %s, webhooks %s (%v)", ev.Seq, suite.Status, state.Status, err)
 		}
 		if !suite.UpdatedAt.Equal(ev.At) {
 			t.Errorf("event %d at %s leaves the run updated at %s", ev.Seq, ev.At, suite.UpdatedAt)
@@ -200,7 +191,6 @@ func TestSkippedMatrixAsRequired(t *testing.T) {
 		if p.MergeState() != want {
 			t.Errorf("%s required: %s, want %s", required, p.MergeState(), want)
 		}
-		prtest.CheckDomainAgreement(t, events, []string{"acme/api"})
 	}
 }
 
@@ -375,7 +365,7 @@ func TestQueueLosesADeletedRun(t *testing.T) {
 	r.By("alice").Ruleset("queue", queueRuleset(gitmodel.Squash, 2))
 	r.Queue("main").Enqueue(1)
 	group := w.Repo(queueRepo).By("bob")
-	entry := domainQueue(t, w)[0]
+	entry := queueOf(t, w)[0]
 	run := group.Workflow(".github/workflows/ci.yml", "CI").Plans("ci").On(prdomain.QueueBranch("main", 1, entry.Group.Parent)).RunTitled(entry.Group.Commit, "merge_group", "Merge #1")
 	run.Job("ci").Succeeds()
 	before := len(mustEvents(t, w))
@@ -398,12 +388,16 @@ func TestQueueLosesADeletedRun(t *testing.T) {
 	})
 }
 
-// domainQueue is main's queue as the domain has it at the end of a story.
-func domainQueue(t *testing.T, w *story.World) []prdomain.QueuedInfo {
+// queueOf is main's queue at the end of a story.
+func queueOf(t *testing.T, w *story.World) []prproj.QueueEntry {
 	t.Helper()
 	tw := newTwin(t)
 	tw.replay(mustEvents(t, w), func(int, eventlog.Event) {})
-	return tw.pr.MergeQueue(queueRepo, "main")
+	queue, err := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj)).MergeQueue(t.Context(), "alice", repoID(t, tw, queueRepo), "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return queue
 }
 
 // TestWorkflowFilesAreMany: a push may bring more workflow files than an event has

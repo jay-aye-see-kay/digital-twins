@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -39,6 +40,28 @@ func reviewerSeed(t *testing.T, hookURL string) string {
 		t.Fatal(err)
 	}
 	return seed
+}
+
+// awaited asks again until something is so, for a minute at most.
+func awaited(t *testing.T, is func() bool) {
+	t.Helper()
+	ctx, stop := context.WithTimeout(t.Context(), time.Minute)
+	defer stop()
+	for !is() {
+		if ctx.Err() != nil || t.Failed() {
+			t.Fatal("gave up waiting")
+		}
+	}
+}
+
+// checked is whether all of a commit's check runs, of which there are some, are over.
+func checked(t *testing.T, repo, ref string) bool {
+	t.Helper()
+	var checks struct {
+		CheckRuns []struct{ Status string } `json:"check_runs"`
+	}
+	request(t, http.MethodGet, repo+"/commits/"+ref+"/check-runs", world.Token(world.Alice), "", http.StatusOK, &checks)
+	return len(checks.CheckRuns) > 0 && !slices.ContainsFunc(checks.CheckRuns, func(c struct{ Status string }) bool { return c.Status != "completed" })
 }
 
 // request sends JSON and decodes the answer into out, if it isn't nil. It
@@ -156,22 +179,13 @@ func TestConsumerReviewsOnAWallClock(t *testing.T) {
 		}
 	}()
 
-	var before, after struct {
-		Seq     int64
-		Settled bool
-		Event   struct {
-			Type    string
-			Payload struct{ Conclusion string }
-		}
+	var after struct {
+		Settled  bool
 		Withheld []struct{ Event string }
 	}
-	request(t, http.MethodGet, app.api+"/_twin/status", "", "", http.StatusOK, &before)
 	const ledger = "/repos/" + world.RepoLedger
 	request(t, http.MethodPut, app.api+ledger+"/contents/notes.md", world.Token(world.Alice), `{"message":"Take notes","content":"bm90ZXMK","branch":"skip-voided"}`, http.StatusCreated, nil)
-	request(t, http.MethodPost, app.api+"/_twin/webhooks/wait", "", fmt.Sprintf(`{"until":{"type":"check_run_updated","after":%d},"timeout":60}`, before.Seq), http.StatusOK, &after)
-	if after.Event.Type != "check_run_updated" || after.Event.Payload.Conclusion != "success" {
-		t.Errorf("waited for %+v", after.Event)
-	}
+	awaited(t, func() bool { return checked(t, app.api+ledger, "skip-voided") })
 	request(t, http.MethodPost, app.api+"/_twin/webhooks/wait", "", `{"settled":true,"timeout":60}`, http.StatusOK, &after)
 	if !after.Settled {
 		t.Errorf("%+v", after)

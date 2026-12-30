@@ -1,6 +1,6 @@
 package prproj
 
-// Schema implements projection.Module: the pull request domain's tables, from
+// The pull request domain's tables, from
 // docs/domain-pull-requests.md, each in its feature (features). It must come
 // after orgproj's, whose tables it references. Both APIs read these rows.
 //
@@ -26,4 +26,3 @@ package prproj
 // pulls.id is the pull's, the sequence of pr_opened; issues.id is ids.Child
 // of the opening event's sequence, a plain issue's as a pull request's, so
 // issue IDs rise with the numbers they were opened with.
-func (m *Module) Schema() []string { return m.wiring.Tables }

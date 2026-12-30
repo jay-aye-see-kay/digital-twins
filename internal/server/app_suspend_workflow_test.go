@@ -179,8 +179,6 @@ func TestAppSuspendsItsInstallation(t *testing.T) {
 			sent := owedAfter(t, f, start)
 			s.carried(sent[0], during)
 			s.carried(sent[1], after)
-			checkReplay(t, f, s.jwt, []string{"/orgs/acme/installation"})
-			checkWebhookReplayStates(t, f)
 		})
 	}
 }

@@ -60,7 +60,7 @@ func TestStatuses(t *testing.T) {
 	if got, err := rd.MemberStatuses(ctx, "carol", "acme", all); err != nil || len(got.Items) != 0 {
 		t.Errorf("carol sees no member's status: concealed members, and one limited to acme: %v %v", statusMessages(got), err)
 	}
-	soon := w.clock.Now().Add(10 * time.Second)
+	soon := w.ReadClock().Now.Add(10 * time.Second)
 	w.do("alice", orgdomain.UserStatusChanged{Login: "alice", Message: "Back soon", ExpiresAt: &soon})
 	w.do("carol", orgdomain.UserStatusChanged{Login: "carol", Message: "Outside"})
 	if got, err := rd.MemberStatuses(ctx, "bob", "acme", all); err != nil || !slices.Equal(statusMessages(got), []string{"alice: Back soon", "bob: Shipping"}) {

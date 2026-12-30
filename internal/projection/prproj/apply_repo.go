@@ -49,7 +49,7 @@ func repoBumpRules() map[eventlog.Type]rule {
 		prdomain.TypeLabelDeleted: {
 			Bumps: "the issues and pull requests that carried it", Delayed: true, Status: projection.Captured,
 			Source: "domain-pull-requests.md updatedAt: a label on the PR deleted from the repository; a plain issue's is captured too (new-repos: #1's updated_at moved to the deletion's 04:04:49)",
-			rows: func(ctx context.Context, tx *sql.Tx, p eventlog.Payload) ([]bump, error) {
+			rows: func(ctx context.Context, tx projection.Tx, p eventlog.Payload) ([]bump, error) {
 				d, ok := p.(prdomain.LabelDeleted)
 				if !ok {
 					return nil, fmt.Errorf("%w: %T", ErrPayload, p)
@@ -93,7 +93,7 @@ func milestoneDeletedRule() rule {
 	return rule{
 		Bumps: "the issues and pull requests in it", Status: projection.Believed,
 		Source: "domain-issues.md updatedAt: milestone_deleted",
-		rows: func(ctx context.Context, tx *sql.Tx, p eventlog.Payload) ([]bump, error) {
+		rows: func(ctx context.Context, tx projection.Tx, p eventlog.Payload) ([]bump, error) {
 			d, ok := p.(prdomain.MilestoneDeleted)
 			if !ok {
 				return nil, fmt.Errorf("%w: %T", ErrPayload, p)
@@ -118,7 +118,7 @@ func milestoneDeletedRule() rule {
 	}
 }
 
-func applyLabelCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.LabelCreated) error {
+func applyLabelCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.LabelCreated) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -130,7 +130,7 @@ func applyLabelCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prd
 // applyLabelDeleted marks the label deleted. The updated_at system then bumps
 // the pull requests that carry it, and the deleted_labels system removes it
 // (and, by cascade, from those pull requests) in the same tick.
-func applyLabelDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.LabelDeleted) error {
+func applyLabelDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.LabelDeleted) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -139,7 +139,7 @@ func applyLabelDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdo
 }
 
 // applyLabelChanged changes the label; its updated_at is its bump rule's.
-func applyLabelChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.LabelChanged) error {
+func applyLabelChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.LabelChanged) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -171,7 +171,7 @@ func dueText(t *time.Time) any {
 	return projection.FormatTime(*t)
 }
 
-func applyMilestoneCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.MilestoneCreated) error {
+func applyMilestoneCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.MilestoneCreated) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -189,7 +189,7 @@ func applyMilestoneCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p
 
 // applyMilestoneChanged changes the milestone (closed_at is the event's time
 // when it closes); its updated_at is its bump rule's.
-func applyMilestoneChanged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.MilestoneChanged) error {
+func applyMilestoneChanged(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.MilestoneChanged) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -219,7 +219,7 @@ func applyMilestoneChanged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p
 // then bumps the issues and pull requests in it, and the deleted_milestones
 // system removes it (taking it off them, as the milestone_id column's
 // ON DELETE SET NULL does) in the same tick.
-func applyMilestoneDeleted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.MilestoneDeleted) error {
+func applyMilestoneDeleted(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.MilestoneDeleted) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err

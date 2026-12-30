@@ -13,10 +13,6 @@ type made struct{}
 
 func (made) EventType() eventlog.Type { return "thing_made" }
 
-type things struct{ eventlog.Domain }
-
-func (things) Payloads() []eventlog.Payload { return []eventlog.Payload{made{}} }
-
 func table(t *testing.T, files map[string]string) (Table, error) {
 	t.Helper()
 	fsys := fstest.MapFS{}
@@ -44,11 +40,11 @@ func TestRows(t *testing.T) {
 	if s := got.ConstantsSafe(); len(s) != 2 || s[0] != "thing_hidden" || s[1] != "thing_made" {
 		t.Errorf("ConstantsSafe = %v", s)
 	}
-	if err := got.Check([]eventlog.Domain{things{}}); !errors.Is(err, ErrTable) || !strings.Contains(err.Error(), "typetable.txt:4: thing_hidden: no domain has the event type") {
+	if err := got.Check([]eventlog.Payload{made{}}); !errors.Is(err, ErrTable) || !strings.Contains(err.Error(), "typetable.txt:4: thing_hidden: no domain has the event type") {
 		t.Errorf("a row for no type: %v", err)
 	}
 	delete(got, "thing_hidden")
-	if err := got.Check([]eventlog.Domain{things{}}); err != nil {
+	if err := got.Check([]eventlog.Payload{made{}}); err != nil {
 		t.Errorf("the domain's own table: %v", err)
 	}
 }
@@ -77,14 +73,14 @@ func TestBadRows(t *testing.T) {
 
 func TestCheckNamesWhatIsMissing(t *testing.T) {
 	t.Parallel()
-	if err := (Table{}).Check([]eventlog.Domain{things{}}); !errors.Is(err, ErrTable) || !strings.Contains(err.Error(), "event type thing_made has no row: add one to typetable.txt") {
+	if err := (Table{}).Check([]eventlog.Payload{made{}}); !errors.Is(err, ErrTable) || !strings.Contains(err.Error(), "event type thing_made has no row: add one to typetable.txt") {
 		t.Errorf("a type without a row: %v", err)
 	}
 	elsewhere, err := table(t, map[string]string{"org.txt": "thing_made | safe | gate | no size | rules | family\n"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := elsewhere.Check([]eventlog.Domain{things{}}); !errors.Is(err, ErrTable) || !strings.Contains(err.Error(), "org.txt:1: thing_made: its domain's file is typetable.txt") {
+	if err := elsewhere.Check([]eventlog.Payload{made{}}); !errors.Is(err, ErrTable) || !strings.Contains(err.Error(), "org.txt:1: thing_made: its domain's file is typetable.txt") {
 		t.Errorf("a row in another domain's file: %v", err)
 	}
 }

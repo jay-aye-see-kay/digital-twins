@@ -18,8 +18,7 @@ import (
 )
 
 // TestDeletedAndRestored: what is deleted is in no read but those of deleted
-// versions, and a restore brings it back as it was. The domain and the projection
-// agree on who may do what after each step.
+// versions, and a restore brings it back as it was.
 func TestDeletedAndRestored(t *testing.T) { //nolint:funlen // one story, each step from the last
 	t.Parallel()
 	a, kind, ctx := newAccessWorld(t), pkgdomain.Container, t.Context()
@@ -111,7 +110,7 @@ func TestDeletedAndRestored(t *testing.T) { //nolint:funlen // one story, each s
 		t.Errorf("acme's packages: %+v, %v", page, err)
 	}
 	a.do(world.Tom, pkgdomain.PackageRestored{Kind: kind, Package: name})
-	if got := a.pkg("web"); got.ID != pkg.ID || got.Versions != 1 || a.pkgs.RoleOf(world.Tom, web) != pkgdomain.RoleAdmin {
+	if got := a.pkg("web"); got.ID != pkg.ID || got.Versions != 1 || a.role(world.Tom, web) != pkgdomain.RoleAdmin {
 		t.Errorf("restored %+v", got)
 	}
 	want("the package restored", "[2]", "[1 latest]")
@@ -126,7 +125,6 @@ func TestDeletedAndRestored(t *testing.T) { //nolint:funlen // one story, each s
 	// Time takes away what was deleted.
 	a.now = a.now.Add(pkgdomain.RestoreWindow + time.Second)
 	a.refused(world.Dana, pkgdomain.PackageRestored{Kind: kind, Package: name}, pkgdomain.ErrDeclined)
-	a.checkReplay()
 }
 
 // TestDeletedVersionsExpire by the read clock, with no event.
@@ -161,5 +159,4 @@ func TestDeletedVersionsExpire(t *testing.T) {
 	if v, err := w.reader.VersionByTag(t.Context(), "alice", web, "b"); err != nil || v.ID != ids[0] || second == ids[0] {
 		t.Errorf("restored by its ID: %+v, %v", v, err)
 	}
-	w.checkReplay()
 }

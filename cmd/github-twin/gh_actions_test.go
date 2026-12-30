@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -230,8 +229,8 @@ func TestConsumerWatchesARunWithGh(t *testing.T) {
 	g := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Alice})
 	var main struct{ Object struct{ SHA string } }
 	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
-	g.postFixture(control.RunnersPath, http.StatusOK, `{"name":"ship","run_for":1,"outcome":{"conclusion":"failure","steps":[{"name":"Set up job","log":"ready\n"},{"name":"Run make ship","conclusion":"failure","log":"##[error]no space left\n"}]}}`)
-	g.postFixture(control.RunnersPath, http.StatusOK, `{"start_after":1,"run_for":1,"outcome":{"conclusion":"success","steps":[{"name":"Set up job","log":""}]}}`)
+	g.postFixture("/_twin/runners", http.StatusOK, `{"name":"ship","run_for":1,"outcome":{"conclusion":"failure","steps":[{"name":"Set up job","log":"ready\n"},{"name":"Run make ship","conclusion":"failure","log":"##[error]no space left\n"}]}}`)
+	g.postFixture("/_twin/runners", http.StatusOK, `{"start_after":1,"run_for":1,"outcome":{"conclusion":"success","steps":[{"name":"Set up job","log":""}]}}`)
 	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":%q,"name":"CI","event":"push","sha":%q,"branch":"main","title":"Ship",`+
 		`"jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]},{"key":"ship","name":"ship","labels":["ubuntu-latest"],"needs":["build"]}]}}`,
 		world.RepoAPI, world.CIWorkflow, main.Object.SHA))

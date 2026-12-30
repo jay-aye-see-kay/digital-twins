@@ -2,7 +2,6 @@ package orgproj
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -26,7 +25,7 @@ func profileFeature() feature {
 
 // applyUserEmailVisibilitySet sets the primary address's visibility (the
 // domain checked there is one).
-func applyUserEmailVisibilitySet(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.UserEmailVisibilitySet) error {
+func applyUserEmailVisibilitySet(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.UserEmailVisibilitySet) error {
 	return execOne(ctx, tx, `UPDATE emails SET visibility = ? WHERE is_primary = 1 AND user_id = `+userByLogin,
 		string(p.Visibility), key(p.Login))
 }
@@ -34,7 +33,7 @@ func applyUserEmailVisibilitySet(ctx context.Context, tx *sql.Tx, _ eventlog.Eve
 // applyUserStatusChanged sets, changes or clears the user's status. A
 // status that has expired by the event's time is gone: the new one starts
 // afresh, with the event's ID and creation time.
-func applyUserStatusChanged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.UserStatusChanged) error {
+func applyUserStatusChanged(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.UserStatusChanged) error {
 	at := ts(ev)
 	if err := exec(ctx, tx, `DELETE FROM user_statuses WHERE user_id = `+userByLogin+`
 		AND (? OR (expires_at IS NOT NULL AND expires_at <= ?))`, key(p.Login), p.Clears(), at); err != nil {

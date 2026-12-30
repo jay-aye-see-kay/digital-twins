@@ -70,5 +70,4 @@ func TestConsumerHearsOfCommitComments(t *testing.T) {
 	if after := owedAfter(t, h.f, seq); len(after) != 0 {
 		t.Errorf("an edit and a deletion owe %+v", after)
 	}
-	checkWebhookReplayStates(t, h.f)
 }

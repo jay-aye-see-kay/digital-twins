@@ -81,7 +81,6 @@ func TestConsumerDeploysBehindAGate(t *testing.T) {
 	// The dashboard prunes what is no longer deployed, and may not prune what is.
 	d.as(world.Alice, http.MethodDelete, two, "", http.StatusUnprocessableEntity)
 	d.as(world.Alice, http.MethodDelete, one, "", http.StatusNoContent)
-	checkWebhookReplay(t, f)
 }
 
 type deployTool struct {

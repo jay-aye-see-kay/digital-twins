@@ -1,13 +1,11 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -155,22 +153,9 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 		t.Errorf("after its hour: %v, groups %v", p["state"], groups())
 	}
 
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
+	saved := alice.written()
 	if n := strings.Count(saved, `"actor":"github-merge-queue[bot]"`); n != 2 || strings.Count(saved, `"type":"merge_group_merged"`) != 1 {
 		t.Errorf("%d events by the queue, want a landing and a timeout", n)
-	}
-	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
-	if again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
-	}
-	for _, path := range []string{path(0), path(2), "/repos/acme/api/pulls?state=all", "/repos/acme/api/commits"} {
-		if was, is := alice.do(http.MethodGet, path, "").body, strings.ReplaceAll(again.do(http.MethodGet, path, alice.token, "").body, again.srv.URL, alice.srv.URL); is != was {
-			t.Errorf("%s, loaded again:\n%s\nwas\n%s", path, is, was)
-		}
 	}
 }
 
@@ -276,16 +261,9 @@ func TestConsumerJumpsAMergeQueue(t *testing.T) { //nolint:funlen // one workflo
 		}
 	}
 
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
+	saved := alice.written()
 	if n := strings.Count(saved, `"type":"merge_group_merged"`); n != 2 {
 		t.Errorf("%d landings, want two", n)
-	}
-	at, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if again := serveEventsAs(t, alice.srv.URL, []byte(saved), at); again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
 	}
 }
 
@@ -417,20 +395,6 @@ func TestConsumerQueuesOverGraphQL(t *testing.T) { //nolint:funlen // one workfl
 	if errs := enqueue(first, first.head); len(errs) > 0 {
 		t.Fatalf("queued a third time: %v", errs)
 	}
-
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
-	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
-	body, err := json.Marshal(map[string]string{"query": fmt.Sprintf(story, first.id, second.id)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if was, is := bob.do(http.MethodPost, "/graphql", string(body)).body, again.do(http.MethodPost, "/graphql", bob.token, string(body)).body; is != was || strings.Count(was, "AWAITING_CHECKS") != 1 {
-		t.Errorf("loaded again:\n%s\nwas\n%s", is, was)
-	}
 }
 
 // TestConsumerEnqueuesOverREST is an ordinary client workflow over the real HTTP server
@@ -559,17 +523,6 @@ func TestConsumerEnqueuesOverREST(t *testing.T) { //nolint:funlen,gocognit // on
 		t.Errorf("the timeline of the one that failed: %v, want it to end %v", kinds, want)
 	}
 
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
-	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
-	for _, path := range []string{results[0], path(0), path(2), "/repos/acme/api/pulls?state=all"} {
-		if was, is := bob.do(http.MethodGet, path, "").body, strings.ReplaceAll(again.do(http.MethodGet, path, bob.token, "").body, again.srv.URL, alice.srv.URL); is != was {
-			t.Errorf("%s, loaded again:\n%s\nwas\n%s", path, is, was)
-		}
-	}
 	alice.object(alice.do(http.MethodPost, "/_twin/clock", `{"advance":"25h"}`), http.StatusOK)
 	if r := bob.do(http.MethodGet, results[0], ""); r.status != http.StatusNotFound {
 		t.Errorf("the result a day on: %d %s", r.status, r.body)

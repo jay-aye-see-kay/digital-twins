@@ -48,7 +48,7 @@ jobs:
 // TestJobDeploys: a job with an environment has a deployment as it is queued, by who the
 // run is by, and a status as it starts and as it ends; a later job's success makes it
 // inactive; a job that is skipped, or says `deployment: false`, has none.
-func TestJobDeploys(t *testing.T) { //nolint:funlen // two runs of one workflow, step by step
+func TestJobDeploys(t *testing.T) {
 	t.Parallel()
 	s := startWorld(t, shipText)
 	push := func(by, message string) *story.WorkflowRunRef {
@@ -57,6 +57,7 @@ func TestJobDeploys(t *testing.T) { //nolint:funlen // two runs of one workflow,
 	}
 	s.mark()
 	first := push("bob", "one")
+	s.Check(t)
 	sha := s.api.RefSHA("main")[:7]
 	if got := s.deployed(); len(got) != 0 {
 		t.Errorf("before a job that deploys is queued: %q", got)
@@ -96,12 +97,9 @@ func TestJobDeploys(t *testing.T) { //nolint:funlen // two runs of one workflow,
 	s.Check(t)
 
 	// Nobody else makes a job's deployment, and a run isn't made for an environment that has a protection.
-	log, err := s.Log()
-	if err != nil {
-		t.Fatal(err)
-	}
+	log := replayed(t, s.World)
 	off := false
-	_, err = log.Append(eventlog.Draft{At: s.Now(), Actor: "alice", Payload: prdomain.DeploymentCreated{Repo: "acme/api", Ref: "main", SHA: s.api.RefSHA("main"), Task: "deploy", Environment: "staging", Job: second.Job("ship").ID(), RequiredContexts: []string{}, AutoMerge: &off}})
+	_, err := log.Append(eventlog.Draft{At: s.Now(), Actor: "alice", Payload: prdomain.DeploymentCreated{Repo: "acme/api", Ref: "main", SHA: s.api.RefSHA("main"), Task: "deploy", Environment: "staging", Job: second.Job("ship").ID(), RequiredContexts: []string{}, AutoMerge: &off}})
 	if err == nil || !strings.Contains(err.Error(), "GitHub Actions' to make") {
 		t.Errorf("a job's deployment by another: %v", err)
 	}
@@ -159,6 +157,7 @@ func TestJobWaitsForItsEnvironment(t *testing.T) { //nolint:funlen // three runs
 	}
 	s.mark()
 	first := run("bob", "main", "one")
+	s.Check(t)
 	sha := s.api.RefSHA("main")[:7]
 	is("made", "build: queued; job: in_progress; job: success; ship: waiting", "bob: deploys main at "+sha+" to production; bob: waiting")
 	review("alice", first, prdomain.ReviewApproved)
@@ -177,10 +176,7 @@ func TestJobWaitsForItsEnvironment(t *testing.T) { //nolint:funlen // three runs
 
 	// Who may not review: who isn't a reviewer; and nobody twice, or of a job that doesn't wait.
 	third := run("bob", "main", "three")
-	log, err := s.Log()
-	if err != nil {
-		t.Fatal(err)
-	}
+	log := replayed(t, s.World)
 	for name, c := range map[string]struct {
 		by   string
 		p    prdomain.DeploymentsReviewed

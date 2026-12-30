@@ -32,7 +32,7 @@ const countReached = `UPDATE repos SET open_issues = (SELECT COUNT(*) FROM issue
 
 // mergeReached merges the open pull requests whose head the event, which is applied, brought
 // into their base, each with a merge's two events after those the cause made.
-func mergeReached(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func mergeReached(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	name, branch, number, ok := prdomain.LandedOn(ev.Payload)
 	if !ok {
 		return nil
@@ -63,7 +63,7 @@ func mergeReached(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	}
 	tip, ok := store.Tip(branch)
 	if !ok {
-		return fmt.Errorf("%w: branch %q that moved has no tip", projection.ErrApply, branch)
+		return fmt.Errorf("%w: branch %q that moved has no tip", projection.ErrFault, branch)
 	}
 	by, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {

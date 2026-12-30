@@ -2,7 +2,6 @@ package pkgproj
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -15,10 +14,10 @@ func linkFeature() projection.Feature[rule] {
 	return projection.Feature[rule]{
 		Name: "links",
 		Handlers: map[eventlog.Type]projection.Handler{
-			pkgdomain.TypePackageLinked: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p pkgdomain.PackageLinked) error {
+			pkgdomain.TypePackageLinked: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageLinked) error {
 				return setRepo(ctx, tx, p.Kind, p.Package, p.Repo)
 			}),
-			pkgdomain.TypePackageUnlinked: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p pkgdomain.PackageUnlinked) error {
+			pkgdomain.TypePackageUnlinked: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageUnlinked) error {
 				return setRepo(ctx, tx, p.Kind, p.Package, "")
 			}),
 		},
@@ -28,6 +27,6 @@ func linkFeature() projection.Feature[rule] {
 
 // setRepo links a package to a repository, or to none for "". Neither gives it
 // the repository's access.
-func setRepo(ctx context.Context, tx *sql.Tx, kind pkgdomain.Kind, name, repo string) error {
+func setRepo(ctx context.Context, tx projection.Tx, kind pkgdomain.Kind, name, repo string) error {
 	return updatePackage(ctx, tx, kind, name, `linked = 1, inherits = 0, repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, orgdomain.Fold(repo))
 }

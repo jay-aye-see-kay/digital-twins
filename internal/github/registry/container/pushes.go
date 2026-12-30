@@ -64,7 +64,7 @@ func (h *handler) push(r *http.Request, on target) (origin.Answer, error) {
 		case want != "" && digest.FromBytes(m.data) != want:
 			digestInvalid(w, r)
 		default:
-			h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) { return h.record(r, on, m) })
+			h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) { return h.record(r, on, m) }) //nolint:contextcheck // a write isn't the request's to cancel
 		}
 	}, nil
 }

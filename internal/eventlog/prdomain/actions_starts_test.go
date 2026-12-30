@@ -73,7 +73,7 @@ func (s *started) want(what string, want ...string) {
 			got = append(got, fmt.Sprintf("%s %s %s %s: %s", strings.TrimPrefix(p.Path, ".github/workflows/"), p.Event, ev.Actor, p.Branch, p.Title))
 		}
 	}
-	for _, n := range prDomain(s.t, s.World).AllNotStarted() {
+	for _, n := range domainOf(s.t, s.World).AllNotStarted() {
 		if n.Seq > int64(s.from) {
 			reason := ""
 			for part := range strings.SplitSeq(n.Why[0], ": ") {
@@ -236,13 +236,13 @@ func TestQueueStartsRuns(t *testing.T) {
 	s.api.Status(s.api.RefSHA("x"), "build").Success()
 	s.mark()
 	s.api.Queue("main").By("bob").Enqueue(1)
-	group := prDomain(t, s.World).MergeQueue("acme/api", "main")[0].Group
+	group := domainOf(t, s.World).MergeQueue("acme/api", "main")[0].Group
 	branch := prdomain.QueueBranch("main", 1, group.Parent)
 	s.want("a group", "c.yml push github-merge-queue[bot] "+branch+": On x (#1)", "a.yml merge_group github-merge-queue[bot] "+branch+": On x (#1)")
 	s.api.Workflow(".github/workflows/a.yml", "CI").Started(group.Commit, "merge_group").Job("build").Starts().Succeeds()
 	s.want("the push's job has the same name", nil...)
 	s.api.Workflow(".github/workflows/c.yml", "CI").Started(group.Commit, "push").Job("build").Starts().Succeeds()
-	if left := prDomain(t, s.World).MergeQueue("acme/api", "main"); len(left) > 0 {
+	if left := domainOf(t, s.World).MergeQueue("acme/api", "main"); len(left) > 0 {
 		t.Errorf("it doesn't land: %+v", left)
 	}
 	s.want("it lands on the group's check", "b.yml push github-merge-queue[bot] main: On x (#1)",
@@ -345,7 +345,7 @@ func TestToldRuns(t *testing.T) {
 	other := told
 	other.Event = "workflow_dispatch"
 	s.Do("alice", other)
-	missing := func() int { return len(prDomain(t, s.World).NotStarted("acme/api")) }
+	missing := func() int { return len(domainOf(t, s.World).NotStarted("acme/api")) }
 	if missing() != 1 {
 		t.Fatalf("%d", missing())
 	}
@@ -447,7 +447,7 @@ func TestTooManyRuns(t *testing.T) {
 			runs++
 		}
 	}
-	missing := prDomain(t, s.World).NotStarted("acme/api")
+	missing := domainOf(t, s.World).NotStarted("acme/api")
 	if runs != 500 || len(missing) != 1 || !missing[0].None || missing[0].Path != ".github/workflows/0500.yml" || missing[0].Whose != "GitHub" {
 		t.Errorf("%d runs, and %+v", runs, missing)
 	}
@@ -535,7 +535,7 @@ jobs:
 			pr := s.pull()
 			s.mark()
 			s.from-- // the opening
-			missing := prDomain(t, s.World).NotStarted("acme/api")
+			missing := domainOf(t, s.World).NotStarted("acme/api")
 			if want := []string{"build", "test 1", "test 2"}; len(missing) != 1 || !slices.Equal(missing[0].Checks, want) {
 				t.Fatalf("%+v, want %q", missing, want)
 			}
@@ -565,7 +565,7 @@ jobs:
 
 func pullGate(t *testing.T, w *story.World) string {
 	t.Helper()
-	pr, ok := prDomain(t, w).Pull("acme/api", 1)
+	pr, ok := domainOf(t, w).Pull("acme/api", 1)
 	if !ok {
 		t.Fatal("no pull request")
 	}

@@ -9,11 +9,8 @@ package pkgproj
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -26,68 +23,53 @@ import (
 // type, which the log prevents.
 var ErrPayload = errors.New("unexpected payload type")
 
-// Module is the package domain's projection module. Create one with New.
-type Module struct {
-	wiring projection.Wiring[rule]
-	// roles are the event types a role may follow from: this module's and the
-	// organisation domain's.
-	roles map[eventlog.Type]bool
+// New returns the module, which reads manifests and configs from blobs, and takes every
+// write: its checks come back in tasks/ready/404-packages-and-harness.md.
+func New(blobs blob.Source) projection.Module {
+	w := wiring(blobs)
+	return projection.Module{
+		Name:     "packages",
+		Payloads: new(pkgdomain.Domain).Payloads(),
+		Schema:   w.Tables,
+		Apply:    w.Apply,
+		Systems:  systems(w),
+	}
 }
 
-var _ projection.Module = (*Module)(nil)
-
-// New returns the module, which reads manifests and configs from blobs: the ones
-// the log's domains check against. It panics on features that don't fit together
+// wiring is the features put together. It panics on features that don't fit together
 // (projection.Wire), a mistake in this package that no input makes.
-func New(blobs blob.Source) *Module {
+func wiring(blobs blob.Source) projection.Wiring[rule] {
 	w, err := projection.Wire([]projection.Feature[rule]{containerFeature(blobs), npmFeature(), linkFeature(), accessFeature(), deleteFeature()})
 	if err != nil {
 		panic(fmt.Errorf("pkgproj: %w", err))
 	}
-	m := &Module{wiring: w, roles: map[eventlog.Type]bool{}}
-	for typ := range w.Handlers {
-		m.roles[typ] = true
-	}
-	for _, p := range orgdomain.New().Payloads() {
-		m.roles[p.EventType()] = true
-	}
-	return m
+	return w
 }
 
-// Name implements projection.Module.
-func (*Module) Name() string { return "packages" }
-
-// Types implements projection.Module.
-func (m *Module) Types() []eventlog.Type { return slices.Sorted(maps.Keys(m.wiring.Handlers)) }
-
-// Schema implements projection.Module.
-func (m *Module) Schema() []string { return m.wiring.Tables }
-
-// Apply implements projection.Module.
-func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-	h, ok := m.wiring.Handlers[ev.Type()]
-	if !ok {
-		return fmt.Errorf("%w: %s", projection.ErrNoModule, ev.Type())
-	}
-	return h(ctx, tx, ev)
-}
-
-// Systems implements projection.Module: package_roles, which reads the
+// systems are package_roles, which reads the
 // organisation module's permissions, so that one is listed first
 // (projection.New); and updated_at, by the features' bump rules.
-func (m *Module) Systems() []projection.System {
-	roles := func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-		if !m.roles[ev.Type()] {
+func systems(w projection.Wiring[rule]) []projection.System {
+	// A role may follow from this module's writes and the organisation module's.
+	from := map[eventlog.Type]bool{}
+	for typ := range w.Handlers {
+		from[typ] = true
+	}
+	for _, p := range new(orgdomain.Domain).Payloads() {
+		from[p.EventType()] = true
+	}
+	roles := func(tx projection.Tx, ev eventlog.Event) error {
+		if !from[ev.Type()] {
 			return nil
 		}
-		return runRoles(ctx, tx, ev)
+		return runRoles(tx.Context(), tx, ev)
 	}
-	return []projection.System{{Name: "package_roles", Run: roles}, {Name: "updated_at", Run: func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-		r, ok := m.wiring.Bumps[ev.Type()]
+	return []projection.System{{Name: "package_roles", Run: roles}, {Name: "updated_at", Run: func(tx projection.Tx, ev eventlog.Event) error {
+		r, ok := w.Bumps[ev.Type()]
 		if !ok || r.bump == nil {
 			return nil // another module's event, or one that bumps nothing
 		}
-		return r.bump(ctx, tx, ev)
+		return r.bump(tx.Context(), tx, ev)
 	}}}
 }
 
@@ -99,8 +81,8 @@ type rule struct {
 }
 
 // handle adapts a typed apply function to a handler.
-func handle[P eventlog.Payload](f func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p P) error) projection.Handler {
-	return func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func handle[P eventlog.Payload](f func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p P) error) projection.Handler {
+	return func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 		p, ok := ev.Payload.(P)
 		if !ok {
 			return fmt.Errorf("%w: %T for %s", ErrPayload, ev.Payload, ev.Type())
@@ -110,7 +92,7 @@ func handle[P eventlog.Payload](f func(ctx context.Context, tx *sql.Tx, ev event
 }
 
 // exec runs a statement and returns how many rows it changed.
-func exec(ctx context.Context, tx *sql.Tx, query string, args ...any) (int64, error) {
+func exec(ctx context.Context, tx projection.Tx, query string, args ...any) (int64, error) {
 	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return 0, fmt.Errorf("%w: %w", projection.ErrDatabase, err)

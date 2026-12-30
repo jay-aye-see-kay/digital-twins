@@ -258,7 +258,7 @@ func TestActionsRerun(t *testing.T) { //nolint:gocognit,funlen // the three oper
 			wantStatus(t, w.send(http.MethodPut, "token:alice-token", workflowPath+"/disable", ""), http.StatusNoContent, "")
 			wantStatus(t, post("token:alice-token", w.again+"/rerun", ""), http.StatusForbidden, msgWorkflowOff)
 			wantStatus(t, w.send(http.MethodPut, "token:alice-token", workflowPath+"/enable", ""), http.StatusNoContent, "")
-			if _, _, err := w.tw.AdvanceClock(31 * 24 * time.Hour); err != nil {
+			if _, err := w.tw.AdvanceClock(31 * 24 * time.Hour); err != nil {
 				t.Fatal(err)
 			}
 			wantStatus(t, post("token:alice-token", w.again+"/rerun", ""), http.StatusForbidden, msgRunOld)

@@ -141,7 +141,7 @@ func layerScope(ev eventlog.Event) (string, bool) {
 }
 
 // gateIn are the pull requests whose gate an event can change, if there are any.
-func gateIn(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (in gatePulls, ok bool, err error) {
+func gateIn(ctx context.Context, tx projection.Tx, ev eventlog.Event) (in gatePulls, ok bool, err error) {
 	if everywhere(ctx) {
 		return gatePulls{where: `TRUE`}, true, nil
 	}
@@ -164,7 +164,7 @@ func gateIn(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (in gatePulls, o
 // event's scope, the gate on its head, and while a push is on its way to it
 // (lag.go) the gate on the older test merge's head and base. Rule edits and
 // reports can still change either verdict without moving the test merges.
-func runChecksGate(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runChecksGate(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	in, ok, err := gateIn(ctx, tx, ev)
 	if err != nil || !ok {
 		return err
@@ -185,7 +185,7 @@ func runChecksGate(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	}
 	for _, p := range pulls {
 		if !p.head.Valid {
-			return fmt.Errorf("%w: pull request %d has no head commit", projection.ErrSystem, p.id)
+			return fmt.Errorf("%w: pull request %d has no head commit", projection.ErrFault, p.id)
 		}
 		is, err := ruleVerdicts(ctx, tx, p.id, p.repoID, p.base, p.head.String, "pull_commits", now)
 		if err != nil {
@@ -200,7 +200,7 @@ func runChecksGate(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 			continue
 		}
 		if !p.beforeBase.Valid {
-			return fmt.Errorf("%w: pull request %d has no base branch before its pending push", projection.ErrSystem, p.id)
+			return fmt.Errorf("%w: pull request %d has no base branch before its pending push", projection.ErrFault, p.id)
 		}
 		if is, err = ruleVerdicts(ctx, tx, p.id, p.repoID, p.beforeBase.String, p.beforeHead.String, "pull_commits_before", now); err != nil {
 			return err
@@ -217,7 +217,7 @@ func runChecksGate(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 // ruleVerdicts are what the rule of a base branch makes of a pull request with
 // this head and the commits in this table, as its columns hold them: the checks
 // gate, whether a conversation holds it, and its commits' signatures.
-func ruleVerdicts(ctx context.Context, tx *sql.Tx, pullID, repoID int64, base, head, commits, now string) ([]any, error) {
+func ruleVerdicts(ctx context.Context, tx projection.Tx, pullID, repoID int64, base, head, commits, now string) ([]any, error) {
 	g, err := gateOf(ctx, tx, repoID, base, head, now)
 	if err != nil {
 		return nil, err

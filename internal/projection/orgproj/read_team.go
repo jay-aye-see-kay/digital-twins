@@ -98,11 +98,11 @@ const (
 )
 
 // descendants is a team and every team under it, one bind: the team's ID.
-const descendants = `(WITH RECURSIVE sub (id) AS (SELECT ? UNION ALL SELECT c.id FROM teams c JOIN sub ON c.parent_id = sub.id)
+const descendants = `(WITH RECURSIVE sub (id) AS (SELECT ? UNION SELECT c.id FROM teams c JOIN sub ON c.parent_id = sub.id)
 	SELECT id FROM sub)`
 
 // ancestors is a team and every team above it, one bind: the team's ID.
-const ancestors = `(WITH RECURSIVE up (id) AS (SELECT ? UNION ALL SELECT p.parent_id FROM teams p JOIN up ON p.id = up.id
+const ancestors = `(WITH RECURSIVE up (id) AS (SELECT ? UNION SELECT p.parent_id FROM teams p JOIN up ON p.id = up.id
 	WHERE p.parent_id IS NOT NULL) SELECT id FROM up)`
 
 // TeamVisible is teamVisible for another package's query that joins teams

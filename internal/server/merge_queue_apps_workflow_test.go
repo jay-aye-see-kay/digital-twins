@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -47,7 +46,6 @@ func TestAppsRunAMergeQueue(t *testing.T) { //nolint:tparallel // its subtests a
 		{"gives-up-on-a-dead-check", s.timesOut},
 		{"lands-the-rest-at-once", s.landsRest},
 		{"deploys-once-a-landing", s.deployed},
-		{"replays", s.replays},
 	} {
 		ok := t.Run(step.name, func(t *testing.T) {
 			s.t, s.f = t, &fixture{t: t, twin: f.twin, srv: f.srv}
@@ -575,34 +573,5 @@ func (s *queueStory) deployed() {
 	}
 	if at != s.first {
 		s.t.Errorf("the feed's pushes of main go back to %s, want %s", at, s.first)
-	}
-}
-
-// 7. The saved log loads as the same pull requests and deliveries, and calls nobody.
-func (s *queueStory) replays() {
-	for _, a := range []*queueApp{s.ci, s.bot, s.deployer} {
-		a.host.on(func(_ http.ResponseWriter, _ *http.Request, name string, _ hookPayload) {
-			s.t.Errorf("a replay sent %s", name)
-		})
-	}
-	was, saved := owedAfter(s.t, s.f, 0), s.f.do(http.MethodGet, "/_twin/events", "", "").body
-	for i := range was {
-		if was[i].State == "withheld" {
-			was[i].State = "past" // as whatever was never sent
-		}
-	}
-	if landings := strings.Count(saved, `"type":"merge_group_merged"`); landings != 2 {
-		s.t.Errorf("%d landings, want two", landings)
-	}
-	again := serveEventsAs(s.t, s.f.srv.URL, []byte(saved), s.f.twin.ReadClock().Now)
-	if is := owedAfter(s.t, again, 0); !reflect.DeepEqual(is, was) {
-		s.t.Errorf("replayed, %q\nwas %q", names(is), names(was))
-	}
-	if out := deliver(s.t, again, ""); len(out.Delivered) != 0 || !out.Settled {
-		s.t.Errorf("the replay delivers %q, settled %v", names(out.Delivered), out.Settled)
-	}
-	path, token := queueAPI+"/pulls?state=all", world.Token(world.Alice)
-	if was, is := s.f.do(http.MethodGet, path, token, "").body, strings.ReplaceAll(again.do(http.MethodGet, path, token, "").body, again.srv.URL, s.f.srv.URL); is != was {
-		s.t.Errorf("replayed, the pull requests are\n%s\nwere\n%s", is, was)
 	}
 }

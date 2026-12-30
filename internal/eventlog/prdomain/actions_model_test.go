@@ -1,14 +1,12 @@
 package prdomain_test
 
 import (
-	"bytes"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -301,9 +299,6 @@ func TestRunsBesideAModel(t *testing.T) {
 				t.Fatalf("check run %d of a past attempt was %+v, and is %+v", id, was, now)
 			}
 		}
-		if seed%20 == 0 {
-			a.checkReload()
-		}
 	}
 	for _, kind := range []string{"starts", "success", "failure", "timed_out", "cancelled", "cancel", "force", "wait", "rerun-all", "rerun-failed", "rerun-job", "refused", "untold"} {
 		if seen[kind] < 20 {
@@ -432,20 +427,4 @@ func (a *actionsLog) jobAt(place int) int64 {
 	}
 	a.t.Fatalf("no job at %d", place)
 	return 0
-}
-
-// checkReload saves the log and loads it, to the same bytes.
-func (a *actionsLog) checkReload() {
-	a.t.Helper()
-	var saved, again bytes.Buffer
-	if err := a.Save(&saved); err != nil {
-		a.t.Fatal(err)
-	}
-	log, err := eventlog.Load(bytes.NewReader(saved.Bytes()), a.clock, domains.All)
-	if err != nil {
-		a.t.Fatal(err)
-	}
-	if err := log.Save(&again); err != nil || !bytes.Equal(again.Bytes(), saved.Bytes()) {
-		a.t.Errorf("the saved log loads as another (%v)", err)
-	}
 }

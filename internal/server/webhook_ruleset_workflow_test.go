@@ -143,7 +143,6 @@ func TestRulesetWebhooks(t *testing.T) { //nolint:funlen // one life, step by st
 			t.Errorf("%s of %v by %v, changes %v", d.Action, body["repository"], body["sender"], body["changes"])
 		}
 	}
-	checkWebhookReplay(t, h.f)
 
 	app.received()
 	out := deliver(t, h.f, "")

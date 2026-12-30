@@ -2,11 +2,11 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // A repository's latest push (card 268), which a webhook's test push sends again
@@ -84,7 +84,7 @@ func touches(table, prefix, write string, rows ...string) string {
 
 // runLatestPush is the latest_push system. It runs after every system that
 // writes a ref or a commit.
-func runLatestPush(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runLatestPush(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	if err := exec(ctx, tx, `UPDATE git_commits SET seq = ? WHERE seq IS NULL`, ev.Seq); err != nil {
 		return err
 	}

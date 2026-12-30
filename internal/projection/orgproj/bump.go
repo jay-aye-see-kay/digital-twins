@@ -2,7 +2,6 @@ package orgproj
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -44,7 +43,7 @@ const (
 // bumps nothing.
 type rule struct {
 	projection.BumpRule
-	rows func(ctx context.Context, tx *sql.Tx, p eventlog.Payload) ([]bump, error)
+	rows func(ctx context.Context, tx projection.Tx, p eventlog.Payload) ([]bump, error)
 }
 
 // none is a rule that bumps nothing, believed for the reason given.
@@ -56,7 +55,7 @@ func none(why string) rule {
 func on[P eventlog.Payload](bumps, source string, f func(P) bump) rule {
 	return rule{
 		Bumps: bumps, Status: projection.Believed, Source: source,
-		rows: func(_ context.Context, _ *sql.Tx, p eventlog.Payload) ([]bump, error) {
+		rows: func(_ context.Context, _ projection.Tx, p eventlog.Payload) ([]bump, error) {
 			typed, ok := p.(P)
 			if !ok {
 				return nil, fmt.Errorf("%w: %T", ErrPayload, p)
@@ -79,7 +78,7 @@ func on[P eventlog.Payload](bumps, source string, f func(P) bump) rule {
 // Each feature declares its own event types' rules, beside their applies; this
 // is all of them, for the tests that observe each rule through the APIs.
 func BumpRules() map[eventlog.Type]projection.BumpRule {
-	rules := New().wiring.Bumps
+	rules := wiring().Bumps
 	out := make(map[eventlog.Type]projection.BumpRule, len(rules))
 	for t, r := range rules {
 		out[t] = r.BumpRule
@@ -94,8 +93,8 @@ func repoBump(fullName string) bump { return bump{tblRepos, fullNameKey, key(ful
 // time on every row the event's rule in the table names. The log keeps timestamps from decreasing as the sequence rises, so
 // updated_at never goes backwards. A time later than the event is a column of
 // its own (repos.set_up_at), which reads take the later of once it is reached.
-func runBumps(table map[eventlog.Type]rule) func(context.Context, *sql.Tx, eventlog.Event) error {
-	return func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runBumps(table map[eventlog.Type]rule) handler {
+	return func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 		r, ok := table[ev.Type()]
 		if !ok || r.rows == nil {
 			return nil // another module's event, or one that bumps nothing
@@ -109,7 +108,7 @@ func runBumps(table map[eventlog.Type]rule) func(context.Context, *sql.Tx, event
 }
 
 // applyBumps runs the bumps a rule named.
-func applyBumps(ctx context.Context, tx *sql.Tx, ev eventlog.Event, rows []bump) error {
+func applyBumps(ctx context.Context, tx projection.Tx, ev eventlog.Event, rows []bump) error {
 	for _, b := range rows {
 		query := "UPDATE " + string(b.table) + " SET updated_at = ? WHERE " + string(b.column) + " = ?"
 		if err := exec(ctx, tx, query, ts(ev), b.value); err != nil {

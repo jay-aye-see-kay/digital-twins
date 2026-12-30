@@ -16,6 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -148,7 +149,7 @@ func TestInstallationReadsItsOwnReach(t *testing.T) {
 	} {
 		seed.WriteString(`{"at":"2026-01-01T00:00:00Z","actor":` + line + "}\n")
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: &seed, Webhooks: webhooktest.Checked(t, NewPayloads("http://twin.test"))})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: &seed, Webhooks: webhooktest.Checked(t, NewPayloads("http://twin.test"))})
 	if err != nil {
 		t.Fatal(err)
 	}

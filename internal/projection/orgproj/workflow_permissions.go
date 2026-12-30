@@ -36,7 +36,7 @@ func workflowPermissionsFeature() feature {
 	}
 }
 
-func applyWorkflowPermissionsSet(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.WorkflowPermissionsSet) error {
+func applyWorkflowPermissionsSet(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.WorkflowPermissionsSet) error {
 	if p.Org != "" {
 		id, now, err := orgWorkflowPermissions(ctx, tx, `o.login_key = ?`, key(p.Org))
 		if err != nil {

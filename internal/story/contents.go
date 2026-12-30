@@ -37,16 +37,11 @@ func (b *Branch) DeleteFile(path, message string) *Branch {
 // content pairs) and the paths deleted in one commit on the branch's tip,
 // authored by the actor and committed by GitHub.
 func (b *Branch) CommitChanges(headline string, writes []string, deletes ...string) *Branch {
-	pd, ok := b.repo.w.domain("commit on " + b.name + " of " + b.repo.name + " in")
+	tip, ok := b.repo.w.refSHA(b.repo.name, b.name)
 	if !ok {
 		return b
 	}
-	tip, ok := pd.Git(b.repo.name).Tip(b.name)
-	if !ok {
-		b.repo.w.failf("no branch %s of %s to commit on", b.name, b.repo.name)
-		return b
-	}
-	p := prdomain.BranchCommitted{Repo: b.repo.name, Branch: b.name, ExpectedHeadID: tip.SHA, Headline: headline, Deletions: deletes}
+	p := prdomain.BranchCommitted{Repo: b.repo.name, Branch: b.name, ExpectedHeadID: tip, Headline: headline, Deletions: deletes}
 	for i := 0; i+1 < len(writes); i += 2 {
 		p.Additions = append(p.Additions, prdomain.File{Path: writes[i], ContentBase64: base64.StdEncoding.EncodeToString([]byte(writes[i+1]))})
 	}
@@ -55,18 +50,15 @@ func (b *Branch) CommitChanges(headline string, writes []string, deletes ...stri
 }
 
 // fileSHA is the blob SHA of path at the branch's tip, if it is there.
-func (b *Branch) fileSHA(path string) (string, bool) {
-	pd, ok := b.repo.w.domain("write " + path + " on " + b.name + " of " + b.repo.name + " in")
-	if !ok {
-		return "", false
-	}
-	tip, ok := pd.Git(b.repo.name).Tip(b.name)
-	if !ok {
-		return "", false
-	}
-	content, ok := tip.Files[path]
-	if !ok {
-		return "", false
-	}
-	return gitmodel.BlobSHA(content), true
+func (b *Branch) fileSHA(path string) (sha string, there bool) {
+	b.repo.w.git(b.repo.name, func(store *gitmodel.Store) error {
+		if tip, ok := store.Tip(b.name); ok {
+			var content string
+			if content, there = tip.Files[path]; there {
+				sha = gitmodel.BlobSHA(content)
+			}
+		}
+		return nil
+	})
+	return sha, there
 }

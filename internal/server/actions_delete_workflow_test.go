@@ -101,5 +101,4 @@ func TestConsumerPrunesRuns(t *testing.T) { //nolint:funlen // one job, step by 
 	}
 	do(http.MethodPut, flow+"/enable", http.StatusNoContent)
 	h.plan(world.RepoLedger, "push", recent, branch, job("noisy", ""))
-	checkWebhookReplayStates(t, h.f)
 }

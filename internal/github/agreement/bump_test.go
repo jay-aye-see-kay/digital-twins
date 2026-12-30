@@ -775,6 +775,9 @@ func actionsBumpCases() []bumpCase {
 func latestBumpJob(b *bumpRun) float64 {
 	run := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
 	jobs := obj(b.cl.get(b.owner, fmt.Sprintf("/repos/acme/api/actions/runs/%.0f/jobs", num(run["id"]))).body)["jobs"]
+	if len(list(jobs)) == 0 {
+		b.t.Fatal("the latest run has no jobs")
+	}
 	return num(obj(list(jobs)[0])["id"])
 }
 

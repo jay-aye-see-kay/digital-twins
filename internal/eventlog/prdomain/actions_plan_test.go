@@ -1,7 +1,6 @@
 package prdomain_test
 
 import (
-	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
@@ -10,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -238,10 +236,7 @@ func TestMatrixWithoutItsName(t *testing.T) {
 	}
 	for _, p := range []prdomain.Plan{unnamed("a", "m/1: a", "m/2: a"), unnamed("a", "b: a", "m/1: b", "m/2: b")} {
 		x := request(p)
-		log, err := x.w.Log()
-		if err != nil {
-			t.Fatal(err)
-		}
+		log := replayed(t, x.w)
 		before := log.Events()
 		report := func(c prdomain.CheckConclusion) error {
 			_, err := log.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, At: x.w.Now(), Payload: prdomain.CheckRunUpdated{
@@ -296,82 +291,6 @@ func TestPlanStatus(t *testing.T) {
 		if s, k := plan("a", "b", "c: a b").State(c.made, prdomain.StopNone, false); s != c.want || k != "" {
 			t.Errorf("%s: %s %q, want %s", c.name, s, k, c.want)
 		}
-	}
-}
-
-// ciChain has a run of build, then ship, a matrix, and report (always) on main,
-// whose build fails.
-func ciChain(t *testing.T) (x *suiteWorld, suite int64) {
-	t.Helper()
-	x = newSuiteWorld()
-	run := x.w.Repo("acme/api").Workflow(ciPath, "CI").By("alice").
-		PlansJobs(job("build"), job("ship/1: build"), job("ship/2: build"), job("report: ship ?always")).RunTitled(x.sha, "push", "Initial commit")
-	run.Job("build").Starts().Fails()
-	run.Job("report").Starts().Succeeds()
-	x.w.Check(t)
-	return x, run.SuiteID()
-}
-
-// The twin's own events are in the saved log, which loads to the same bytes; and a
-// log told without them has them made, at the same places and times.
-func TestRunToldOrLeftToTheTwin(t *testing.T) { //nolint:funlen // one log, told three ways
-	t.Parallel()
-	x, suite := ciChain(t)
-	saved, err := x.w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var told, left []string
-	for line := range strings.Lines(string(saved)) {
-		if !strings.Contains(line, `"type":"check_run_created"`) {
-			_, line, _ = strings.Cut(line, ",") // a seq counts the file's lines
-			left = append(left, "{"+line)
-			continue
-		}
-		told = append(told, line)
-	}
-	if len(told) != 3 || !strings.Contains(told[1], `"conclusion":"skipped"`) {
-		t.Fatalf("the jobs made:\n%s", strings.Join(told, ""))
-	}
-	for name, seed := range map[string]string{"saved": string(saved), "left to the twin": strings.Join(left, "")} {
-		log, err := eventlog.Load(strings.NewReader(seed), nil, domains.All)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		var again bytes.Buffer
-		if err := log.Save(&again); err != nil {
-			t.Fatal(err)
-		}
-		if again.String() != string(saved) {
-			t.Errorf("%s: loads to\n%s\nwant\n%s", name, again.String(), saved)
-		}
-	}
-
-	// Told event by event, each with its time, it is the same log too.
-	byHand, err := eventlog.New(nil, domains.All)
-	if err != nil {
-		t.Fatal(err)
-	}
-	events, err := x.w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, ev := range events {
-		got, err := byHand.Append(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload})
-		if err != nil || got.Seq != ev.Seq {
-			t.Fatalf("event %d told by hand: %d, %v", ev.Seq, got.Seq, err)
-		}
-	}
-
-	d := domainOf(t, x.w)
-	runs := d.CheckSuites("acme/api")[suite].Runs
-	got := make([]string, 0, len(runs))
-	for _, id := range runs {
-		r, _ := d.CheckRun("acme/api", id)
-		got = append(got, fmt.Sprint(r.Name, " ", r.Conclusion))
-	}
-	if want := []string{"build failure", "ship/${{ matrix.x }} skipped", "report success"}; !slices.Equal(got, want) {
-		t.Errorf("jobs %v, want %v", got, want)
 	}
 }
 

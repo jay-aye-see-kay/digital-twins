@@ -62,7 +62,7 @@ func TestDispatchesStartRuns(t *testing.T) {
 			jobs = append(jobs, p.Name+" "+string(p.Status))
 		}
 	}
-	if got := strings.Join(jobs[len(jobs)-4:], ", "); got != "try completed, ship queued, try queued, ship completed" {
+	if got := strings.Join(jobs[max(0, len(jobs)-4):], ", "); got != "try completed, ship queued, try queued, ship completed" {
 		t.Errorf("the jobs: %s", got)
 	}
 
@@ -258,7 +258,7 @@ func (s *started) states(sha string) string {
 			events[ids.Child(ev.Seq, 1)] = p.Event
 		}
 	}
-	suites := prDomain(s.t, s.World).CheckSuites("acme/api")
+	suites := domainOf(s.t, s.World).CheckSuites("acme/api")
 	var out []string
 	for _, id := range slices.Sorted(maps.Keys(events)) {
 		if c := suites[id]; c.HeadSHA == sha {

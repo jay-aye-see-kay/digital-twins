@@ -65,7 +65,7 @@ func deploymentTables() []string {
 	}
 }
 
-func applyDeploymentCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.DeploymentCreated) error {
+func applyDeploymentCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.DeploymentCreated) error {
 	repo, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -96,7 +96,7 @@ func applyDeploymentCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, 
 // (documented). Its log URL is the request's log_url, or the target_url that
 // it replaces. The deployment takes the environment and the time (believed:
 // a deployment's updated_at is its latest status's).
-func applyDeploymentStatusCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.DeploymentStatusCreated) error {
+func applyDeploymentStatusCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.DeploymentStatusCreated) error {
 	creator, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {
 		return err
@@ -125,7 +125,7 @@ func applyDeploymentStatusCreated(ctx context.Context, tx *sql.Tx, ev eventlog.E
 	return execOne(ctx, tx, `UPDATE deployments SET updated_at = ? WHERE id = ?`, ts(ev), p.Deployment)
 }
 
-func applyDeploymentDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.DeploymentDeleted) error {
+func applyDeploymentDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.DeploymentDeleted) error {
 	return execOne(ctx, tx, `DELETE FROM deployments WHERE id = ?`, p.Deployment)
 }
 

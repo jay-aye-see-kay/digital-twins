@@ -262,9 +262,6 @@ func TestDelaysAreFixedWhenTheEventHappens(t *testing.T) {
 	if got := tl.first(review.Add(10 * time.Second)).UpdatedAt; !got.Equal(review) {
 		t.Errorf("10 s after: %s, want %s", got, review)
 	}
-	if tw := tl.twinAt(review.Add(time.Hour)); tw.rebuilt() != tw.dump() {
-		t.Error("a rebuild differs from the projection built event by event")
-	}
 }
 
 // pushView is what a read of acme/api#1 shows of a push: the pull request's
@@ -411,9 +408,6 @@ func TestPushLagKeepsOneStateBack(t *testing.T) {
 	if !last.updated.Equal(twice.Add(2 * time.Second)) {
 		t.Errorf("2 s after the second push: updatedAt %s", last.updated)
 	}
-	if tw := tl.twinAt(twice.Add(time.Hour)); tw.rebuilt() != tw.dump() {
-		t.Error("a rebuild differs from the projection built event by event")
-	}
 }
 
 // A repository deleted while a push is on its way to one of its pull
@@ -434,9 +428,6 @@ func TestPushLagThenRepoDeleted(t *testing.T) {
 		if got := tw.value(`SELECT count(*) FROM ` + table); got != "0" {
 			t.Errorf("%s: %s rows after the delete", table, got)
 		}
-	}
-	if tw.rebuilt() != tw.dump() {
-		t.Error("a rebuild differs from the projection built event by event")
 	}
 }
 

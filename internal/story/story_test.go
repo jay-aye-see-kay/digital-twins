@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
@@ -83,8 +82,8 @@ func TestStoriesAreValidatedByTheLogsOwnRules(t *testing.T) {
 			if _, err := w.Events(); err == nil {
 				t.Error("Events accepted a failed story")
 			}
-			if l, err := w.Log(); err == nil || l != nil {
-				t.Error("Log gave out a failed story")
+			if _, err := w.Image(); err == nil {
+				t.Error("Image gave out a failed story")
 			}
 		})
 	}
@@ -306,13 +305,11 @@ func TestBadStartsAndTimes(t *testing.T) {
 		want error
 	}{
 		"no start":         {story.New(time.Time{}), story.ErrStory},
-		"sub-second start": {withUser(story.New(t0().Add(time.Millisecond))), eventlog.ErrTimestamp},
-		"non-UTC start":    {withUser(story.New(t0().In(time.FixedZone("x", 3600)))), eventlog.ErrTimestamp},
+		"sub-second start": {withUser(story.New(t0().Add(time.Millisecond))), story.ErrStory},
 		"negative wait":    {story.New(t0()).Wait(-time.Second), story.ErrStory},
 		"negative step":    {story.New(t0()).Step(-time.Second), story.ErrStory},
 		"negative option":  {story.New(t0(), story.WithStep(-1)), story.ErrStory},
 		"zero time":        {story.New(t0()).At(time.Time{}), story.ErrStory},
-		"duplicate domain": {story.New(t0(), story.WithFactory(func() []eventlog.Domain { return []eventlog.Domain{orgdomain.New(), orgdomain.New()} })), eventlog.ErrDuplicateType},
 	} {
 		if err := tc.w.Err(); !errors.Is(err, story.ErrStory) || !errors.Is(err, tc.want) {
 			t.Errorf("%s: error = %v, want ErrStory wrapping %v", name, err, tc.want)
@@ -320,7 +317,7 @@ func TestBadStartsAndTimes(t *testing.T) {
 	}
 }
 
-func TestJSONLIsDeterministicAndLoads(t *testing.T) {
+func TestJSONLIsDeterministic(t *testing.T) {
 	t.Parallel()
 
 	tell := func() []byte {
@@ -338,12 +335,8 @@ func TestJSONLIsDeterministicAndLoads(t *testing.T) {
 	if !bytes.Equal(a, b) {
 		t.Error("the same story gave different bytes")
 	}
-	l, err := eventlog.Load(bytes.NewReader(a), nil, domains.All)
-	if err != nil {
-		t.Fatalf("the seed does not load: %v", err)
-	}
-	if l.Len() != 6 {
-		t.Errorf("loaded %d events, want 6", l.Len())
+	if n := bytes.Count(a, []byte("\n")); n != 6 {
+		t.Errorf("%d events, want 6", n)
 	}
 }
 

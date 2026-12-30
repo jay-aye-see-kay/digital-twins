@@ -32,6 +32,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -60,7 +61,7 @@ func saysMissing(name string) string {
 // "<login>-publishes", which may publish them too.
 type registryOf struct {
 	t     *testing.T
-	twin  *twin.Twin
+	twin  *twintest.Twin
 	blobs *blob.Store
 	dir   string // the blobs'
 	srv   *httptest.Server
@@ -79,11 +80,11 @@ func newRegistry(t *testing.T) *registryOf {
 		t.Fatal(err)
 	}
 	store, dir := newStore(t)
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &registryOf{t: t, twin: tw, blobs: store, dir: dir, srv: httptest.NewServer(npm.New(tw, ""))}
+	f := &registryOf{t: t, twin: tw, blobs: store, dir: dir, srv: httptest.NewServer(npm.New(tw.Twin, ""))}
 	t.Cleanup(func() {
 		f.srv.Close()
 		if err := errors.Join(tw.Close(), store.Close()); err != nil {
@@ -347,7 +348,7 @@ func TestAnInstallIsCheckedEachTime(t *testing.T) {
 	if a := f.get(url, appTok); a.status != http.StatusTemporaryRedirect {
 		t.Errorf("an App's token, no longer suspended: %s", a)
 	}
-	if _, _, err := f.twin.AdvanceClock(time.Hour); err != nil {
+	if _, err := f.twin.AdvanceClock(time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	refused("a token that has expired", appTok, "(K16)")
@@ -369,7 +370,7 @@ func reads(name string) []string {
 func TestABadTokenTellsNothing(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)
-	if _, _, err := f.twin.AdvanceClock(time.Hour); err != nil { // which ends the App's
+	if _, err := f.twin.AdvanceClock(time.Hour); err != nil { // which ends the App's
 		t.Fatal(err)
 	}
 	f.do(orgdomain.HarnessActor, orgdomain.TokenRevoked{Token: "owen-packages"}) // whose owner reads them all

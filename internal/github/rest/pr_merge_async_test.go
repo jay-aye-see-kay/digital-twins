@@ -78,7 +78,7 @@ func TestPullRequestMergeAsync(t *testing.T) {
 		t.Errorf("asking again's details: %s", again.Raw)
 	}
 
-	if _, _, err := f.tw.AdvanceClock(24 * time.Hour); err != nil {
+	if _, err := f.tw.AdvanceClock(24 * time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	wantStatus(t, f.get(world.Alice, pull7MergeAsync+"/"+uuid), http.StatusNotFound, "")

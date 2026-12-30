@@ -20,15 +20,13 @@ import (
 // timeout is how long GitHub gives a consumer to answer.
 const timeout = hookdomain.TimeoutSeconds * time.Second
 
-// Outbox is the twin's outbox with GitHub's rules: every delivery the log has
-// caused. It watches the log through two observers, one on each side of the
-// projection (Before, and the outbox itself after), so that a rule reads the world
-// before its event and after it. Like the projection, it belongs to the twin's
+// Outbox is the twin's outbox with GitHub's rules: every delivery that writes have
+// caused. The engine tells it of each (outbox.Outbox.Around), and a rule reads the world
+// before its event and after it. Like the state, it belongs to the twin's
 // single writer.
 type Outbox struct {
 	*outbox.Outbox
 
-	pass      pass
 	world     World
 	renderer  Renderer
 	catalogue *catalogue
@@ -38,7 +36,7 @@ type Outbox struct {
 	settings *consistproj.Reader
 	hits     faultproj.Counts
 
-	// hooked is false until the log has a webhook, whosever. Until
+	// hooked is false until there is a webhook, whosever. Until
 	// then an event costs a few type assertions.
 	hooked bool
 }
@@ -54,7 +52,7 @@ func New(proj *projection.Projection, world World, r Renderer, cfg outbox.Config
 		return nil, err
 	}
 	o := &Outbox{
-		pass: pass{proj: proj}, world: world, renderer: r, catalogue: c,
+		world: world, renderer: r, catalogue: c,
 		rules: faultproj.NewReader(proj), settings: consistproj.NewReader(proj), hits: faultproj.Counts{},
 	}
 	cfg.Timeout = timeout
@@ -85,42 +83,6 @@ func deliveriesOf(calls []outbox.Call) []Delivery {
 	return out
 }
 
-// observer is one side of the projection.
-type observer func(ev eventlog.Event) error
-
-// Observe implements eventlog.Observer.
-func (f observer) Observe(ev eventlog.Event) error { return f(ev) }
-
-// Before is the observer to subscribe before the projection.
-func (o *Outbox) Before() eventlog.Observer { return observer(o.before) }
-
-func (o *Outbox) before(ev eventlog.Event) error {
-	if !o.hooked {
-		if !makesWebhook(ev.Payload) {
-			return nil
-		}
-		o.hooked = true
-	}
-	return o.pass.before(&Tick{Event: ev, World: o.world, renderer: o.renderer}, o.catalogue.rules[ev.Type()])
-}
-
-// Quiet reports whether an outbox that has seen these events and no other is as
-// New made it: none of them gives anyone a webhook, before which an event
-// causes nothing, and none is about a delivery, which there then isn't. It is
-// how a twin knows that events it doesn't show its outbox (twin.Image) are
-// events the outbox would have made nothing of.
-func Quiet(events []eventlog.Event) bool {
-	for _, ev := range events {
-		if _, ok := ev.Payload.(hookdomain.DeliveryAttempted); ok || makesWebhook(ev.Payload) {
-			return false
-		}
-		if _, ok := AskingOf(ev.Actor, ev.Payload); ok {
-			return false
-		}
-	}
-	return true
-}
-
 // makesWebhook reports whether an event gives an App, a repository or an
 // organisation a webhook.
 func makesWebhook(p eventlog.Payload) bool {
@@ -133,18 +95,32 @@ func makesWebhook(p eventlog.Payload) bool {
 	return false
 }
 
-// Owes implements outbox.Rules: a redelivery someone asked for, or what the
-// catalogue says. An attempt owes nothing, whatever came of it: GitHub never tries
+// Owes implements outbox.Rules: a redelivery someone asked for, if there can be one, or
+// what the catalogue says. An attempt owes nothing, whatever came of it: GitHub never tries
 // again by itself.
-func (o *Outbox) Owes(ev eventlog.Event) (owed []outbox.Call, err error) {
+func (o *Outbox) Owes(ev eventlog.Event) (after func() ([]outbox.Call, error), err error) {
+	ctx := context.Background() // nobody's to cancel, as the write isn't
 	if a, ok := AskingOf(ev.Actor, ev.Payload); ok {
-		return o.redeliver(ev, a)
+		if err := o.redeliverableAt(ctx, a, ev.At); err != nil {
+			return nil, err
+		}
+		return func() ([]outbox.Call, error) { return o.redeliver(ctx, ev, a) }, nil
 	}
-	err = o.pass.after(ev, func(ctx context.Context, t *Tick) error {
-		owed, err = o.owed(ctx, t)
-		return err
-	})
-	return owed, err
+	o.hooked = o.hooked || makesWebhook(ev.Payload)
+	if !o.hooked {
+		return nil, nil //nolint:nilnil // nobody is told of anything
+	}
+	t := &Tick{Event: ev, World: o.world, renderer: o.renderer}
+	rest, err := t.run(o.catalogue.rules[ev.Type()])
+	if rest == nil {
+		return nil, err
+	}
+	return func() ([]outbox.Call, error) {
+		if err := rest(); err != nil {
+			return nil, err
+		}
+		return o.owed(ctx, t)
+	}, nil
 }
 
 // Attempt implements outbox.Rules.

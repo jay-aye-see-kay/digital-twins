@@ -28,7 +28,7 @@ func TestRealDockerPushesAndPulls(t *testing.T) { //nolint:funlen // one story, 
 	deliver(t, h.f, "") // the App's own events
 	app.received()
 	var asked atomic.Int64
-	registry := container.New(h.f.twin, "")
+	registry := container.New(h.f.twin.Twin, "")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked.Add(1)
 		registry.ServeHTTP(w, r)

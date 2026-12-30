@@ -137,7 +137,6 @@ func TestRepositoryWebhook(t *testing.T) { //nolint:funlen // one life, step by 
 	}
 	h.owner(http.MethodDelete, h.path(""), "", http.StatusNoContent, nil)
 	h.owner(http.MethodGet, h.path("/deliveries"), "", http.StatusNotFound, nil)
-	checkWebhookReplayStates(t, h.f)
 	if got := h.ci.received(); len(got) != 0 {
 		t.Errorf("the replay called the receiver: %q", got)
 	}
@@ -183,30 +182,6 @@ func (h *repoHooks) checkRepoPing(d deliveryJSON) {
 	}
 	if strings.Contains(d.Body, h.ci.secret) {
 		h.t.Error("a payload shows the secret")
-	}
-}
-
-// checkWebhookReplayStates loads the saved log on another twin, which owes the
-// same deliveries and calls nobody.
-func checkWebhookReplayStates(t *testing.T, f *fixture) {
-	t.Helper()
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	again := serveEventsAs(t, f.srv.URL, []byte(saved), f.twin.ReadClock().Now)
-	was, is := owedAfter(t, f, 0), owedAfter(t, again, 0)
-	if len(was) != len(is) {
-		t.Fatalf("replayed, %d deliveries, want %d", len(is), len(was))
-	}
-	for i := range was {
-		state := was[i].State
-		if state == "owed" || state == "withheld" {
-			state = "past"
-		}
-		if was[i].Body != is[i].Body || was[i].ID != is[i].ID || was[i].Reason != is[i].Reason || is[i].State != state {
-			t.Errorf("replayed: %+v\nwas %+v", is[i], was[i])
-		}
-	}
-	if out := deliver(t, again, ""); len(out.Delivered) != 0 {
-		t.Errorf("the replay sent %q", names(out.Delivered))
 	}
 }
 

@@ -19,7 +19,7 @@ import (
 
 // AddJobToken adds the token of a job of a repository, with its permissions, made by the
 // event, and what it reaches.
-func AddJobToken(ctx context.Context, tx *sql.Tx, ev eventlog.Event, token string, job, repo int64, permissions map[string]string) error {
+func AddJobToken(ctx context.Context, tx projection.Tx, ev eventlog.Event, token string, job, repo int64, permissions map[string]string) error {
 	if err := execOne(ctx, tx, `INSERT INTO tokens (token, actor_id, created_at, oauth_client_id) VALUES (?, ?, ?, '')`,
 		token, orgdomain.ActionsAppID, ts(ev)); err != nil {
 		return err
@@ -40,7 +40,7 @@ func AddJobToken(ctx context.Context, tx *sql.Tx, ev eventlog.Event, token strin
 }
 
 // EndJobToken ends the token of a job that is over, if it was given one.
-func EndJobToken(ctx context.Context, tx *sql.Tx, ev eventlog.Event, job int64) error {
+func EndJobToken(ctx context.Context, tx projection.Tx, ev eventlog.Event, job int64) error {
 	res, err := tx.ExecContext(ctx, `UPDATE installation_tokens SET ended = 1 WHERE job_id = ? AND ended = 0`, job)
 	if err != nil {
 		return queryErr(err)

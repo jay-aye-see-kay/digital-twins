@@ -3,9 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"io"
 	"net/http"
@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -145,24 +144,8 @@ func TestRunServesTheSeedAndStopsCleanly(t *testing.T) {
 	if err := stop(); err != nil {
 		t.Errorf("run returned %v on shutdown", err)
 	}
-	if out := stderr.String(); !strings.Contains(out, "listening on http://"+addr) || !strings.Contains(out, "random seed 5") || !strings.Contains(out, "2 events, 0 scheduled") {
+	if out := stderr.String(); !strings.Contains(out, "listening on http://"+addr) || !strings.Contains(out, "random seed 5") || !strings.Contains(out, "2 events") {
 		t.Errorf("startup line missing or wrong:\n%s", out)
-	}
-}
-
-func TestAnEarlierClockStartSchedulesTheSeed(t *testing.T) {
-	t.Parallel()
-
-	seed := filepath.Join(t.TempDir(), "seed.jsonl")
-	lines := `{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"login":"alice"}}` + "\n" +
-		`{"at":"2026-01-01T00:00:09Z","actor":"bob","type":"user_created","payload":{"login":"bob"}}` + "\n"
-	if err := os.WriteFile(seed, []byte(lines), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	addr, _, stop := runInBackground(t, "-seed-file", seed, "-clock", "manual", "-clock-start", "2026-01-01T00:00:05Z")
-	defer func() { _ = stop() }()
-	if _, body := get(t, "http://"+addr+"/_twin/status"); !strings.Contains(body, `"seq":1`) || !strings.Contains(body, `"pending":1`) {
-		t.Errorf("status: %s", body)
 	}
 }
 
@@ -191,16 +174,13 @@ func TestRunServesAStoryFromItsFile(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want, err := w.JSONL()
+		events, err := w.Events()
 		if err != nil {
 			t.Fatal(err)
 		}
 		addr, _, stop := runInBackground(t, "-seed-file", "../../internal/world/stories/"+name+".jsonl", "-clock", "manual")
-		if status, body := get(t, "http://"+addr+"/_twin/events"); status != http.StatusOK || body != string(want) {
-			t.Errorf("%s: GET /_twin/events is %d and not the log the story tells", name, status)
-		}
-		if _, body := get(t, "http://"+addr+"/_twin/status"); !strings.Contains(body, `"pending":0`) {
-			t.Errorf("%s: status = %s, want nothing pending", name, body)
+		if _, body := get(t, "http://"+addr+"/_twin/status"); !strings.HasPrefix(body, fmt.Sprintf(`{"seq":%d,`, len(events))) {
+			t.Errorf("%s: status = %s, want the story's %d events", name, body, len(events))
 		}
 		if err := stop(); err != nil {
 			t.Errorf("%s: run returned %v on shutdown", name, err)
@@ -248,7 +228,9 @@ func TestRunFailsLoudlyOnABadSeed(t *testing.T) {
 	if err := os.WriteFile(seed, []byte(`{"at":"2026-01-01T00:00:00Z","actor":"ghost","type":"user_created","payload":{"login":"alice"}}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	err := run(t.Context(), []string{"-addr", "127.0.0.1:0", "-seed-file", seed}, env(nil), io.Discard, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	err := run(ctx, []string{"-addr", "127.0.0.1:0", "-seed-file", seed}, env(nil), io.Discard, func(addresses) { cancel() })
 	if err == nil || !strings.Contains(err.Error(), "line 1") {
 		t.Errorf("error = %v, want one naming line 1", err)
 	}
@@ -269,10 +251,10 @@ func TestRunServesTheBaseWorld(t *testing.T) {
 	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")
 	defer func() { _ = stop() }()
 	want := `"seq":` + strconv.Itoa(len(events)) + `,`
-	if _, body := get(t, "http://"+addr+"/_twin/status"); !strings.Contains(body, want) || !strings.Contains(body, `"pending":0`) {
-		t.Errorf("status = %s, want %s and nothing pending", body, want)
+	if _, body := get(t, "http://"+addr+"/_twin/status"); !strings.Contains(body, want) {
+		t.Errorf("status = %s, want %s", body, want)
 	}
-	if out := stderr.String(); !strings.Contains(out, strconv.Itoa(len(events))+" events, 0 scheduled") {
+	if out := stderr.String(); !strings.Contains(out, strconv.Itoa(len(events))+" events") {
 		t.Errorf("startup line:\n%s", out)
 	}
 }
@@ -360,75 +342,5 @@ func TestWebhookPayloadsNameTheTwin(t *testing.T) {
 		if err := stop(); err != nil {
 			t.Error(err)
 		}
-	}
-}
-
-// TestASavedLogGoesOnFromItsClock: a log says where its twin's clock was, so loaded alone it
-// goes on as the one that saved it, with what was scheduled still to come. -clock-start beats
-// it, and a log without that line goes on at its last event (docs/server.md#a-saved-log).
-func TestASavedLogGoesOnFromItsClock(t *testing.T) { //nolint:funlen // three twins, compared
-	t.Parallel()
-	serve := func(args ...string) (ask func(method, path, body string) string) {
-		t.Helper()
-		addr, stderr, stop := runInBackground(t, args...)
-		t.Cleanup(func() {
-			if err := stop(); err != nil {
-				t.Errorf("the twin: %v\n%s", err, stderr)
-			}
-		})
-		return func(method, path, body string) string {
-			t.Helper()
-			req, err := http.NewRequestWithContext(t.Context(), method, "http://"+addr+path, strings.NewReader(body))
-			if err != nil {
-				t.Fatal(err)
-			}
-			req.Header.Set("Authorization", "Bearer fake-token-alice")
-			resp, err := http.DefaultClient.Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = resp.Body.Close() }()
-			out, err := io.ReadAll(resp.Body)
-			if err != nil || resp.StatusCode >= http.StatusBadRequest {
-				t.Fatalf("%s %s: %d %s %v", method, path, resp.StatusCode, out, err)
-			}
-			return string(out)
-		}
-	}
-	at := func(ask func(method, path, body string) string) string {
-		t.Helper()
-		var is struct {
-			At string `json:"created_at"`
-		}
-		if err := json.Unmarshal([]byte(ask(http.MethodPost, "/repos/acme/api/issues/3/comments", `{"body":"b"}`)), &is); err != nil {
-			t.Fatal(err)
-		}
-		return is.At
-	}
-	first := serve("-seed-file", "../../internal/world/base.jsonl")
-	at(first)
-	first(http.MethodPost, "/_twin/clock", `{"advance":"3h"}`)
-	first(http.MethodPost, "/_twin/events", `{"actor":"alice","at":"2027-01-01T00:00:00Z","type":"issue_comment_posted","payload":{"repo":"acme/api","number":3,"body":"later"}}`)
-	log := first(http.MethodGet, "/_twin/events", "")
-	saved, without := filepath.Join(t.TempDir(), "saved.jsonl"), filepath.Join(t.TempDir(), "without.jsonl")
-	if err := errors.Join(os.WriteFile(saved, []byte(log), 0o600), os.WriteFile(without, []byte(controltest.Events(log)), 0o600)); err != nil {
-		t.Fatal(err)
-	}
-	const later = "2027-01-01T00:00:00Z"
-	alone, told, ended := serve("-seed-file", saved), serve("-seed-file", saved, "-clock-start", later), serve("-seed-file", without)
-	if got := alone(http.MethodGet, "/_twin/events", ""); got != log {
-		t.Error("the log saves as another")
-	}
-	if got, want := at(alone), at(first); got != want {
-		t.Errorf("it goes on at %s, and the one that saved it at %s", got, want)
-	}
-	if got, want := alone(http.MethodGet, "/_twin/events", ""), first(http.MethodGet, "/_twin/events", ""); got != want {
-		t.Error("the two logs differ")
-	}
-	if got := at(told); got != later {
-		t.Errorf("told to start at %s it goes on at %s", later, got)
-	}
-	if got := at(ended); got != later {
-		t.Errorf("with no word of its clock it goes on at %s", got)
 	}
 }

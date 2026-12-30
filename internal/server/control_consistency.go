@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
@@ -15,11 +16,11 @@ const wantConsistency = `consistency settings, such as {"updated_at_delay": 10, 
 // setConsistencyRequest is the settings to change, and optionally when: a
 // time after the clock's now schedules the change.
 type setConsistencyRequest struct {
-	At *string `json:"at,omitempty"`
+	At *time.Time `json:"at,omitempty"`
 	consistdomain.ConsistencySet
 }
 
-func setConsistency(body *json.Decoder) (*string, eventlog.Payload, error) {
+func setConsistency(body *json.Decoder) (*time.Time, eventlog.Payload, error) {
 	var req setConsistencyRequest
 	err := body.Decode(&req)
 	return req.At, req.ConsistencySet, err //nolint:wrapcheck // control.Causes says what it is

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -16,12 +17,12 @@ import (
 const wantActions = `whether to start workflow runs, such as {"start_runs": false} or {"repo": "acme/api", "start_runs": true}`
 
 type setActionsRequest struct {
-	At        *string `json:"at,omitempty"`
-	Repo      string  `json:"repo,omitempty"`
-	StartRuns *bool   `json:"start_runs"`
+	At        *time.Time `json:"at,omitempty"`
+	Repo      string     `json:"repo,omitempty"`
+	StartRuns *bool      `json:"start_runs"`
 }
 
-func setActions(body *json.Decoder) (*string, eventlog.Payload, error) {
+func setActions(body *json.Decoder) (*time.Time, eventlog.Payload, error) {
 	var req setActionsRequest
 	if err := body.Decode(&req); err != nil {
 		return nil, nil, err //nolint:wrapcheck // control.Causes says what it is
@@ -35,11 +36,11 @@ func setActions(body *json.Decoder) (*string, eventlog.Payload, error) {
 const wantDismissal = `the workflow runs to dismiss, such as {"repo": "acme/api"}, with "seq", "path" or "reason" for some of them, and with "standing": true for those to come too`
 
 type dismissRequest struct {
-	At *string `json:"at,omitempty"`
+	At *time.Time `json:"at,omitempty"`
 	orgdomain.WorkflowRunsDismissed
 }
 
-func dismissRuns(body *json.Decoder) (*string, eventlog.Payload, error) {
+func dismissRuns(body *json.Decoder) (*time.Time, eventlog.Payload, error) {
 	var req dismissRequest
 	err := body.Decode(&req)
 	return req.At, req.WorkflowRunsDismissed, err //nolint:wrapcheck // control.Causes says what it is

@@ -3,7 +3,6 @@ package pkgproj
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -23,7 +22,7 @@ func containerFeature(blobs blob.Source) projection.Feature[rule] {
 		Name:   "containers",
 		Tables: slices.Concat(packageTables(), containerTables()),
 		Handlers: map[eventlog.Type]projection.Handler{
-			pkgdomain.TypeContainerManifestPushed: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pkgdomain.ContainerManifestPushed) error {
+			pkgdomain.TypeContainerManifestPushed: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.ContainerManifestPushed) error {
 				return applyManifestPushed(ctx, tx, ev, p, blobs)
 			}),
 		},
@@ -39,7 +38,7 @@ func containerFeature(blobs blob.Source) projection.Feature[rule] {
 	}
 }
 
-func applyManifestPushed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pkgdomain.ContainerManifestPushed, blobs blob.Source) error {
+func applyManifestPushed(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.ContainerManifestPushed, blobs blob.Source) error {
 	contents, err := pkgdomain.Read(p, blobs)
 	if err != nil {
 		return fmt.Errorf("read the manifest: %w", err)
@@ -70,7 +69,7 @@ func applyManifestPushed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 
 // insertVersion adds a version that isn't there, and the package if it is the
 // first, which is private unless a job published it (pkgdomain.NewVisibility). created is whether it wasn't.
-func insertVersion(ctx context.Context, tx *sql.Tx, ev eventlog.Event, n pkgdomain.Name, name, description, license string) (created bool, err error) {
+func insertVersion(ctx context.Context, tx projection.Tx, ev eventlog.Event, n pkgdomain.Name, name, description, license string) (created bool, err error) {
 	id := packageArgs(n)
 	publisher := orgdomain.Fold(ev.Actor)
 	repo, public, err := jobRepo(ctx, tx, ev)
@@ -92,7 +91,7 @@ func insertVersion(ctx context.Context, tx *sql.Tx, ev eventlog.Event, n pkgdoma
 }
 
 // setTag puts a tag on a version, and does nothing to one that is there already.
-func setTag(ctx context.Context, tx *sql.Tx, ev eventlog.Event, n pkgdomain.Name, tag, version string) error {
+func setTag(ctx context.Context, tx projection.Tx, ev eventlog.Event, n pkgdomain.Name, tag, version string) error {
 	_, err := exec(ctx, tx, `INSERT INTO package_tags (package_id, name, version_id, set_by)
 		SELECT package_id, ?, id, ? FROM package_versions WHERE package_id = `+packageIDOf+` AND name = ? AND deleted_at IS NULL
 		ON CONFLICT (package_id, name) DO UPDATE SET version_id = excluded.version_id, set_by = excluded.set_by
@@ -105,7 +104,7 @@ func setTag(ctx context.Context, tx *sql.Tx, ev eventlog.Event, n pkgdomain.Name
 // names, if that is there, and gives it that repository's access, unless its
 // organisation turned that off or somebody has been given access already. What a job
 // publishes is linked to its own repository, whatever it names.
-func linkPublished(ctx context.Context, tx *sql.Tx, ev eventlog.Event, n pkgdomain.Name, source string) error {
+func linkPublished(ctx context.Context, tx projection.Tx, ev eventlog.Event, n pkgdomain.Name, source string) error {
 	own, _, err := jobRepo(ctx, tx, ev)
 	if err != nil {
 		return err
@@ -128,7 +127,7 @@ func linkPublished(ctx context.Context, tx *sql.Tx, ev eventlog.Event, n pkgdoma
 
 // jobRepo is the repository of the job whose token caused an event, and whether that is
 // public; "" if none did.
-func jobRepo(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (fullName string, public bool, err error) {
+func jobRepo(ctx context.Context, tx projection.Tx, ev eventlog.Event) (fullName string, public bool, err error) {
 	if ev.Job == 0 {
 		return "", false, nil
 	}
@@ -140,7 +139,7 @@ func jobRepo(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (fullName strin
 	return fullName, public, nil
 }
 
-func insertManifest(ctx context.Context, tx *sql.Tx, version int64, p pkgdomain.ContainerManifestPushed, contents pkgdomain.Contents) error {
+func insertManifest(ctx context.Context, tx projection.Tx, version int64, p pkgdomain.ContainerManifestPushed, contents pkgdomain.Contents) error {
 	var image *string
 	if contents.Layers != nil {
 		data, err := json.Marshal(Image{Config: contents.Names[0], Layers: contents.Layers, Labels: contents.Labels})
@@ -169,7 +168,7 @@ func insertManifest(ctx context.Context, tx *sql.Tx, version int64, p pkgdomain.
 
 // bumpPublished moves the version an event made or tagged, and its package. The
 // version a tag leaves keeps its time (believed).
-func bumpPublished(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func bumpPublished(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	const touched = `(SELECT id FROM package_versions WHERE id = ? UNION SELECT version_id FROM package_tags WHERE set_by = ?)`
 	if _, err := exec(ctx, tx, `UPDATE package_versions SET updated_at = ? WHERE id IN `+touched, ts(ev), ev.Seq, ev.Seq); err != nil {
 		return err

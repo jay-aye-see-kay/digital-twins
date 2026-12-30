@@ -78,7 +78,7 @@ func mergeQueueFeature() feature {
 	}
 }
 
-func applyPREnqueued(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.PREnqueued) error {
+func applyPREnqueued(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.PREnqueued) error {
 	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -109,7 +109,7 @@ func applyPREnqueued(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdom
 	return addPullEvent(ctx, tx, ev, id, issueEventRow{kind: evAddedToQueue, user: by, name: branch})
 }
 
-func applyPRDequeued(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.PRDequeued) error {
+func applyPRDequeued(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.PRDequeued) error {
 	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -120,7 +120,7 @@ func applyPRDequeued(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdom
 // applyMergeGroupMerged lands the pull requests: each is merged as by hand
 // (applyPRMerged), by the commit its group made already and as who enqueued it, and
 // their branch moves once.
-func applyMergeGroupMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.MergeGroupMerged) error {
+func applyMergeGroupMerged(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.MergeGroupMerged) error {
 	repo, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -136,7 +136,7 @@ func applyMergeGroupMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p
 			return err
 		}
 		if rule == nil || len(entries) != 1 || entries[0].Group == nil {
-			return fmt.Errorf("%w: #%d has no group to land", projection.ErrApply, n)
+			return fmt.Errorf("%w: #%d has no group to land", projection.ErrFault, n)
 		}
 		e := entries[0]
 		tip = e.Group.Commit
@@ -159,7 +159,7 @@ func applyMergeGroupMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p
 	return recordPush(ctx, tx, repo, ev)
 }
 
-func applyMergeGroupRefused(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.MergeGroupRefused) error {
+func applyMergeGroupRefused(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.MergeGroupRefused) error {
 	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -167,7 +167,7 @@ func applyMergeGroupRefused(ctx context.Context, tx *sql.Tx, ev eventlog.Event, 
 	return leaveQueue(ctx, tx, ev, id, prdomain.ExitProtections)
 }
 
-func applyMergeGroupTimedOut(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.MergeGroupTimedOut) error {
+func applyMergeGroupTimedOut(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.MergeGroupTimedOut) error {
 	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -177,13 +177,13 @@ func applyMergeGroupTimedOut(ctx context.Context, tx *sql.Tx, _ eventlog.Event, 
 
 // leaveQueue takes a pull request out of its queue, with its group's branch, and puts
 // that on its timeline.
-func leaveQueue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pull int64, why prdomain.QueueExit) error {
+func leaveQueue(ctx context.Context, tx projection.Tx, ev eventlog.Event, pull int64, why prdomain.QueueExit) error {
 	entries, err := queuedPulls(ctx, tx, `p.id = ?`, pull)
 	if err != nil {
 		return err
 	}
 	if len(entries) != 1 {
-		return fmt.Errorf("%w: pull request %d has %d merge queue entries", projection.ErrApply, pull, len(entries))
+		return fmt.Errorf("%w: pull request %d has %d merge queue entries", projection.ErrFault, pull, len(entries))
 	}
 	if err := entries[0].deleteBranch(ctx, tx); err != nil {
 		return err
@@ -192,7 +192,7 @@ func leaveQueue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pull int64, 
 }
 
 // removed takes the entry's row away and puts that on its pull request's timeline.
-func (x queuedPull) removed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, why prdomain.QueueExit) error {
+func (x queuedPull) removed(ctx context.Context, tx projection.Tx, ev eventlog.Event, why prdomain.QueueExit) error {
 	if err := execOne(ctx, tx, `DELETE FROM merge_queue_entries WHERE pull_id = ?`, x.id); err != nil {
 		return err
 	}
@@ -207,7 +207,7 @@ func (x queuedPull) removed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, 
 }
 
 // addPullEvent writes an event of a pull request after those the cause made already.
-func addPullEvent(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pull int64, row issueEventRow) error {
+func addPullEvent(ctx context.Context, tx projection.Tx, ev eventlog.Event, pull int64, row issueEventRow) error {
 	made, err := one[int](ctx, tx, `SELECT count(*) FROM issue_events WHERE seq = ?`, ev.Seq)
 	if err != nil {
 		return err
@@ -263,7 +263,7 @@ func readQueued(x *prdomain.QueueEntry, enqueued string, g groupColumns) (err er
 }
 
 // deleteBranch deletes the branch of the entry's group, if it has one.
-func (x queuedPull) deleteBranch(ctx context.Context, tx *sql.Tx) error {
+func (x queuedPull) deleteBranch(ctx context.Context, tx projection.Tx) error {
 	if x.Group == nil {
 		return nil
 	}
@@ -273,7 +273,7 @@ func (x queuedPull) deleteBranch(ctx context.Context, tx *sql.Tx) error {
 // runMergeQueues is the merge_queue system: every queue brought to where the event
 // leaves it. A group's branch is one like any other, so its layers are worked out
 // again.
-func runMergeQueues(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runMergeQueues(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	entries, err := queuedPulls(ctx, tx, `TRUE`)
 	if err != nil {
 		return err
@@ -299,7 +299,7 @@ func runMergeQueues(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 }
 
 // runMergeQueue is runMergeQueues for one queue with these entries.
-func runMergeQueue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, entries []queuedPull) error {
+func runMergeQueue(ctx context.Context, tx projection.Tx, ev eventlog.Event, entries []queuedPull) error {
 	repo, base := entries[0].repo, entries[0].base
 	rule, err := queueRule(ctx, tx, repo, base)
 	if err != nil {
@@ -311,7 +311,7 @@ func runMergeQueue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, entries [
 	}
 	tip, ok := store.Tip(base)
 	if !ok {
-		return fmt.Errorf("%w: the merge queue's branch %q has no tip", projection.ErrSystem, base)
+		return fmt.Errorf("%w: the merge queue's branch %q has no tip", projection.ErrFault, base)
 	}
 	byNumber := map[int]queuedPull{}
 	asked := make([]prdomain.QueueEntry, len(entries))
@@ -329,7 +329,7 @@ func runMergeQueue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, entries [
 		},
 	})
 	if err != nil {
-		return fmt.Errorf("%w: the merge queue of %q: %w", projection.ErrSystem, base, err)
+		return fmt.Errorf("%w: the merge queue of %q: %w", projection.ErrFault, base, err)
 	}
 	for _, e := range entries {
 		if err := e.deleteBranch(ctx, tx); err != nil {
@@ -352,7 +352,7 @@ func runMergeQueue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, entries [
 }
 
 // writeQueued writes an entry as the plan has it, and its group's branch.
-func writeQueued(ctx context.Context, tx *sql.Tx, was queuedPull, e prdomain.PlannedEntry) error {
+func writeQueued(ctx context.Context, tx projection.Tx, was queuedPull, e prdomain.PlannedEntry) error {
 	if e.Group == nil {
 		return execOne(ctx, tx, `UPDATE merge_queue_entries SET position = ?, state = ?, group_sha = NULL, parent_sha = NULL, built_at = NULL, timed_out = 0 WHERE pull_id = ?`, e.Position, string(e.State), was.id)
 	}
@@ -376,14 +376,14 @@ func queueRule(ctx context.Context, q projection.Querier, repo int64, branch str
 	}
 	rule, err := prdomain.QueueOf(layers)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", projection.ErrSystem, err)
+		return nil, fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	return rule, nil
 }
 
 // build makes the entry's commits on a parent (prdomain.BuildGroup), and is the
 // last's SHA, "" where they can't be made there.
-func (x queuedPull) build(ctx context.Context, tx *sql.Tx, ev eventlog.Event, store *gitmodel.Store, method gitmodel.MergeMethod, parent string) (string, error) {
+func (x queuedPull) build(ctx context.Context, tx projection.Tx, ev eventlog.Event, store *gitmodel.Store, method gitmodel.MergeMethod, parent string) (string, error) {
 	pr, err := mergingPullBy(ctx, tx, `p.id = ?`, x.id)
 	if err != nil {
 		return "", err

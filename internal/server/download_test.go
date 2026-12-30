@@ -67,7 +67,7 @@ func downloadServer(t *testing.T, override bool) (string, *http.Client) {
 	if override {
 		opts = append(opts, WithAPIURL(origin))
 	}
-	srv.Config.Handler, err = New(tw, opts...)
+	srv.Config.Handler, err = New(tw.Twin, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}

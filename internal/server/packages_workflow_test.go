@@ -48,7 +48,7 @@ func TestConsumerFindsATagsDigest(t *testing.T) {
 		t.Errorf("%d versions of %d, tagged %v", versions, got.VersionCount, tagged)
 	}
 
-	registry := httptest.NewServer(container.New(d.twin, ""))
+	registry := httptest.NewServer(container.New(d.twin.Twin, ""))
 	defer registry.Close()
 	bearer := signInToPull(t, registry, deployer, "acme/depot/server")
 	for tag, name := range tagged {

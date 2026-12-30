@@ -26,6 +26,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
 // syntheticPath is a recording of the twin itself, in the form a capture of the
@@ -56,18 +57,18 @@ func newTaker(t *testing.T, seed []byte) *taker {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = blobs.Close() })
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(2), Seed: bytes.NewReader(seed), Blobs: blobs})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(2), Seed: bytes.NewReader(seed), Blobs: blobs})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tw.Close() })
-	api, err := server.New(tw, server.WithAPIURL(githubAPI))
+	api, err := server.New(tw.Twin, server.WithAPIURL(githubAPI))
 	if err != nil {
 		t.Fatal(err)
 	}
 	k := &taker{t: t, clk: clk, hosts: map[string]http.Handler{githubAPI: api}, capture: &Capture{Name: "synthetic-registries", Synthetic: true}}
 	for _, o := range registryOrigins() {
-		k.hosts[o.url] = o.serve(tw, o.url)
+		k.hosts[o.url] = o.serve(tw.Twin, o.url)
 	}
 	return k
 }

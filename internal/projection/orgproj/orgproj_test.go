@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -24,51 +25,26 @@ import (
 func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
 type world struct {
-	t       *testing.T
-	log     *eventlog.Log
-	org     *orgdomain.Domain
-	proj    *projection.Projection
-	scratch *projection.Projection // rebuilt's
-	clock   *clock.Clock
+	*domainstest.State
+
+	t    *testing.T
+	proj *projection.Projection
 }
 
-// newWorld builds a log whose clock steps by step per event, with the
-// projection subscribed, as the server will.
+// newWorld is a world whose clock steps by step per event.
 func newWorld(t *testing.T, step time.Duration) *world {
 	t.Helper()
 	clk, err := clock.NewStep(start(), step)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var d *orgdomain.Domain
-	l, err := eventlog.New(clk, func() []eventlog.Domain {
-		dom := orgdomain.New()
-		if d == nil {
-			d = dom // the log's own domain; later calls are dry runs
-		}
-		return []eventlog.Domain{dom}
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := projection.New(orgproj.New(), consistproj.New())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := p.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	l.Subscribe(p)
-	// Reads release what the clock has reached, as the server will.
-	p.Bind(func() (time.Time, error) { _, err := l.Release(); return clk.Now(), err })
-	return &world{t: t, log: l, org: d, proj: p, clock: clk}
+	s := domainstest.New(t, clk, orgproj.New(), consistproj.New())
+	return &world{State: s, t: t, proj: s.Proj}
 }
 
 func (w *world) do(actor string, p eventlog.Payload) eventlog.Event {
 	w.t.Helper()
-	ev, err := w.log.Append(eventlog.Draft{Actor: actor, Payload: p})
+	ev, err := w.Tell(eventlog.Draft{Actor: actor, Payload: p})
 	if err != nil {
 		w.t.Fatalf("%s %T: %v", actor, p, err)
 	}
@@ -262,60 +238,12 @@ func teamSteps() []step {
 	}
 }
 
-func (w *world) db(ctx context.Context) projection.ReadDB {
-	w.t.Helper()
-	db, err := w.proj.Read(ctx)
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	return db
-}
-
-func (w *world) dump() string {
-	w.t.Helper()
-	s, err := w.proj.Dump(context.Background())
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	return s
-}
-
-// rebuilt returns the dump of a fresh projection built from the log's events. It
-// is one projection's Rebuild each time, which makes a database of its own from
-// nothing: a projection apiece would only make every table twice.
-func (w *world) rebuilt() string {
-	w.t.Helper()
-	if w.scratch == nil {
-		p, err := projection.New(orgproj.New(), consistproj.New())
-		if err != nil {
-			w.t.Fatal(err)
-		}
-		w.t.Cleanup(func() {
-			if err := p.Close(); err != nil {
-				w.t.Error(err)
-			}
-		})
-		w.scratch = p
-	}
-	if err := w.scratch.Rebuild(w.log.Events()); err != nil {
-		w.t.Fatal(err)
-	}
-	s, err := w.scratch.Dump(context.Background())
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	return s
-}
-
 // TestEveryOrgEventTypeIsHandled: every event type the domain owns has a
 // handler, and no other type has. A type two features handle fails New.
 func TestEveryOrgEventTypeIsHandled(t *testing.T) {
 	t.Parallel()
 
-	handled := map[eventlog.Type]bool{}
-	for _, typ := range orgproj.New().Types() {
-		handled[typ] = true
-	}
+	handled := orgproj.HandledTypes()
 	for _, p := range orgdomain.New().Payloads() {
 		if !handled[p.EventType()] {
 			t.Errorf("no feature handles %s", p.EventType())
@@ -359,41 +287,12 @@ func TestStoryCoversEveryEventType(t *testing.T) {
 		w.do(s.actor, s.p)
 	}
 	seen := map[eventlog.Type]bool{}
-	for _, ev := range w.log.Events() {
+	for _, ev := range w.Events() {
 		seen[ev.Type()] = true
 	}
-	for _, p := range w.org.Payloads() {
+	for _, p := range orgdomain.New().Payloads() {
 		if !seen[p.EventType()] {
 			t.Errorf("no event of type %s in the story", p.EventType())
-		}
-	}
-	if got, want := w.proj.Applied(), int64(w.log.Len()); got != want {
-		t.Errorf("applied %d events, the log has %d", got, want)
-	}
-}
-
-// TestIncrementalAndRebuildAgree is the key test: after every event of the
-// story, the database built tick by tick is identical to one rebuilt from the
-// log, and Rebuild in place gives the same again.
-func TestIncrementalAndRebuildAgree(t *testing.T) {
-	t.Parallel()
-
-	for _, step := range []time.Duration{0, time.Second} {
-		w := newWorld(t, step)
-		steps := slices.Concat(baseSteps(), story())
-		for i, s := range steps {
-			w.do(s.actor, s.p)
-			w.checkDerived(i+1, s.p)
-			if got, want := w.dump(), w.rebuilt(); got != want {
-				t.Fatalf("step %d (%T, clock step %v): incremental and rebuilt databases differ\nincremental:\n%s\nrebuilt:\n%s", i+1, s.p, step, got, want)
-			}
-		}
-		before := w.dump()
-		if err := w.proj.Rebuild(w.log.Events()); err != nil {
-			t.Fatal(err)
-		}
-		if after := w.dump(); after != before {
-			t.Errorf("Rebuild in place changed the database")
 		}
 	}
 }
@@ -417,52 +316,6 @@ func baseSteps() []step {
 			Permissions: map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"},
 		}},
 	)
-}
-
-// TestPermissionsAgreeWithOrgdomain checks, after every event, that the
-// projection's effective permission for every actor on every repository is
-// what orgdomain's index says, and that a viewer reads a repository exactly
-// when orgdomain says they can.
-func TestPermissionsAgreeWithOrgdomain(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-	w := newWorld(t, time.Second)
-	rd := orgproj.NewReader(w.proj)
-	// Whoever there has been so far, and every repository, gone ones among them.
-	actors, repos := []string{"nobody"}, []string{}
-	grow := func(all []string, query string) []string {
-		now, err := projection.QueryAll(ctx, w.db(ctx), str, query)
-		if err != nil {
-			t.Fatal(err)
-		}
-		all = append(all, now...)
-		slices.Sort(all)
-		return slices.Compact(all)
-	}
-	for i, s := range slices.Concat(baseSteps(), story()) {
-		w.do(s.actor, s.p)
-		actors = grow(actors, `SELECT login FROM actors WHERE kind IN ('User', 'Bot')`)
-		repos = grow(repos, `SELECT o.login || '/' || r.name FROM repos r JOIN actors o ON o.id = r.owner_id`)
-		for _, repo := range repos {
-			for _, actor := range actors {
-				want, exists := w.org.Permission(actor, repo)
-				got, err := rd.Permission(ctx, orgproj.Viewer(actor), repo)
-				switch {
-				case !exists:
-					if !errors.Is(err, orgproj.ErrNotFound) {
-						t.Fatalf("step %d: %s reading missing %s: %v", i+1, actor, repo, err)
-					}
-				case !want.AtLeast(orgdomain.Read):
-					if !errors.Is(err, orgproj.ErrNotFound) {
-						t.Fatalf("step %d (%T): %s can't read %s per orgdomain, but the projection gave %q, %v", i+1, s.p, actor, repo, got, err)
-					}
-				case err != nil || got != want:
-					t.Fatalf("step %d (%T): %s on %s: projection %q (%v), orgdomain %q", i+1, s.p, actor, repo, got, err, want)
-				}
-			}
-		}
-	}
 }
 
 func TestNewOrgStartsWithDefaultSettings(t *testing.T) {
@@ -508,7 +361,7 @@ func TestSettingsChange(t *testing.T) {
 		t.Errorf("repo settings = %+v, want %+v", repo, wantRepo)
 	}
 	var branch string
-	if err := w.db(context.Background()).QueryRowContext(context.Background(), `SELECT default_branch FROM repos`).Scan(&branch); err != nil {
+	if err := w.DB().QueryRowContext(context.Background(), `SELECT default_branch FROM repos`).Scan(&branch); err != nil {
 		t.Fatal(err)
 	}
 	if branch != trunk {
@@ -520,7 +373,7 @@ func TestSettingsChange(t *testing.T) {
 func (w *world) settings(query string, v any) {
 	w.t.Helper()
 	var raw string
-	if err := w.db(context.Background()).QueryRowContext(context.Background(), query).Scan(&raw); err != nil {
+	if err := w.DB().QueryRowContext(context.Background(), query).Scan(&raw); err != nil {
 		w.t.Fatal(err)
 	}
 	if err := json.Unmarshal([]byte(raw), v); err != nil {
@@ -535,7 +388,7 @@ func TestDerivedOrgState(t *testing.T) {
 	w := newWorld(t, time.Second).base()
 	counts := func() (pub, priv, seats int) {
 		t.Helper()
-		err := w.db(ctx).QueryRowContext(ctx, `SELECT public_repos, private_repos, filled_seats FROM orgs`).Scan(&pub, &priv, &seats)
+		err := w.DB().QueryRowContext(ctx, `SELECT public_repos, private_repos, filled_seats FROM orgs`).Scan(&pub, &priv, &seats) //nolint:contextcheck // a test
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -564,7 +417,7 @@ func TestUpdatedAtBumps(t *testing.T) {
 	updated := func(table, where, val string) string {
 		t.Helper()
 		var s string
-		if err := w.db(ctx).QueryRowContext(ctx, `SELECT updated_at FROM `+table+` WHERE `+where+` = ?`, val).Scan(&s); err != nil {
+		if err := w.DB().QueryRowContext(ctx, `SELECT updated_at FROM `+table+` WHERE `+where+` = ?`, val).Scan(&s); err != nil { //nolint:contextcheck // a test
 			t.Fatal(err)
 		}
 		return s
@@ -732,9 +585,6 @@ func TestRemovedCollaboratorUnstars(t *testing.T) {
 	if stars, subs := counts(); stars != beforeStars-1 || subs != beforeSubs {
 		t.Errorf("after removal: %d stars, %d subscribers; want %d and %d", stars, subs, beforeStars-1, beforeSubs)
 	}
-	if got, want := w.dump(), w.rebuilt(); got != want {
-		t.Error("the incremental projection differs from a rebuild after the removal")
-	}
 	w.do("alice", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "dave", Permission: orgdomain.Read})
 	w.do("dave", orgdomain.RepoStarred{Repo: "acme/api"})
 }
@@ -769,9 +619,6 @@ func TestGoingPrivateTakesStars(t *testing.T) {
 		t.Errorf("dave's ignoring: %v, %v; want it kept", s, err)
 	}
 	w.do("dave", orgdomain.RepoStarred{Repo: "acme/web"}) // the domain has forgotten his star
-	if got, want := w.dump(), w.rebuilt(); got != want {
-		t.Errorf("the rebuilt projection differs:\n%s\nwant:\n%s", got, want)
-	}
 }
 
 // TestBlockTakesStars covers the believed rule from card 078 (docs/domain.md
@@ -800,14 +647,11 @@ func TestBlockTakesStars(t *testing.T) {
 	if s, err := rd.ViewerSubscription(ctx, "dave", "acme/web"); err != nil || s != nil {
 		t.Errorf("dave's subscription after the block: %v, %v; want none", s, err)
 	}
-	if got, want := w.dump(), w.rebuilt(); got != want {
-		t.Error("the incremental projection differs from a rebuild after the block")
-	}
 	for _, p := range []eventlog.Payload{
 		orgdomain.RepoStarred{Repo: "acme/web"},
 		orgdomain.RepoSubscriptionSet{Repo: "acme/web", State: orgdomain.Subscribed},
 	} {
-		if _, err := w.log.Append(eventlog.Draft{Actor: "dave", Payload: p}); !errors.Is(err, orgdomain.ErrBlocked) {
+		if _, err := w.Tell(eventlog.Draft{Actor: "dave", Payload: p}); !errors.Is(err, orgdomain.ErrBlocked) {
 			t.Errorf("dave's %T once blocked: %v; want ErrBlocked", p, err)
 		}
 	}
@@ -815,58 +659,20 @@ func TestBlockTakesStars(t *testing.T) {
 	w.do("dave", orgdomain.RepoStarred{Repo: "acme/web"})
 }
 
-// checkDerived is an oracle independent of the systems: it recomputes the
-// derived tables from orgdomain's index and from the base tables with
-// different code, and compares. If the incremental and rebuilt databases
-// agreed but both were wrong, this fails.
-func (w *world) checkDerived(step int, p eventlog.Payload) {
-	w.t.Helper()
-	ctx := context.Background()
-	db := w.db(ctx)
-	w.checkPermissions(ctx, db, step, p)
-	w.checkCounts(ctx, db, step, p)
+// TestCountsAreWhatTheRowsSay recomputes the counts from the base tables with other code than
+// the systems', after every event of the story.
+func TestCountsAreWhatTheRowsSay(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, time.Second)
+	for i, s := range slices.Concat(baseSteps(), story()) {
+		w.do(s.actor, s.p)
+		w.checkCounts(t.Context(), w.DB(), i+1, s.p)
+	}
 }
 
 func str(r *sql.Rows) (string, error) {
 	var s string
 	return s, r.Scan(&s) //nolint:wrapcheck // a test
-}
-
-func (w *world) checkPermissions(ctx context.Context, db projection.ReadDB, step int, p eventlog.Payload) {
-	w.t.Helper()
-
-	// repo_permissions: every user and bot against every repository, by
-	// orgdomain's own answer.
-	logins, err := projection.QueryAll(ctx, db, str, `SELECT login FROM actors WHERE kind IN ('User', 'Bot')`)
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	repos, err := projection.QueryAll(ctx, db, str, `SELECT o.login || '/' || r.name FROM repos r JOIN actors o ON o.id = r.owner_id`)
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	var want []string
-	for _, repo := range repos {
-		for _, login := range logins {
-			perm, ok := w.org.Permission(login, repo)
-			if !ok {
-				w.t.Fatalf("step %d: the projection has repository %s that orgdomain doesn't", step, repo)
-			}
-			if perm.AtLeast(orgdomain.Read) {
-				want = append(want, fmt.Sprintf("%s|%s|%s|%d", login, repo, perm, perm.Rank()))
-			}
-		}
-	}
-	got, err := projection.QueryAll(ctx, db, str, `SELECT a.login || '|' || o.login || '/' || r.name || '|' || rp.permission || '|' || rp.rank
-		FROM repo_permissions rp JOIN actors a ON a.id = rp.actor_id JOIN repos r ON r.id = rp.repo_id JOIN actors o ON o.id = r.owner_id`)
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	slices.Sort(want)
-	slices.Sort(got)
-	if !slices.Equal(got, want) {
-		w.t.Fatalf("step %d (%T): repo_permissions differ from orgdomain's answers\n got %v\nwant %v", step, p, got, want)
-	}
 }
 
 func (w *world) checkCounts(ctx context.Context, db projection.ReadDB, step int, p eventlog.Payload) {
@@ -959,7 +765,6 @@ func TestPrivateForkAndUserRepoVisibility(t *testing.T) {
 func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
 	t.Parallel()
 
-	at := start()
 	for _, p := range []eventlog.Payload{
 		orgdomain.RepoArchived{Repo: "acme/api"},
 		orgdomain.RepoSettingsChanged{Repo: "acme/api", Description: new("x")},
@@ -970,21 +775,14 @@ func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
 		orgdomain.AppUninstalled{App: "builder", Org: "acme"},
 		orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api"},
 	} {
-		proj, err := projection.New(orgproj.New(), consistproj.New())
-		if err != nil {
-			t.Fatal(err)
-		}
-		err = proj.Observe(eventlog.Event{Seq: 1, At: at, Actor: "alice", Payload: p})
-		if cerr := proj.Close(); cerr != nil {
-			t.Error(cerr)
-		}
+		_, err := newWorld(t, 0).Tell(eventlog.Draft{Actor: "alice", Payload: p})
 		switch {
 		case err == nil:
-			t.Errorf("%T on an empty projection was applied", p)
+			t.Errorf("%T on an empty state was applied", p)
 		case !strings.Contains(err.Error(), "changed 0 rows") && !strings.Contains(err.Error(), "lookup found no row"):
 			t.Errorf("%T: %v, want a failure for hitting no row", p, err)
-		case !errors.Is(err, projection.ErrApply):
-			t.Errorf("%T: %v, want ErrApply", p, err)
+		case !errors.Is(err, projection.ErrFault):
+			t.Errorf("%T: %v, want a fault", p, err)
 		}
 	}
 }

@@ -46,7 +46,7 @@ func reviewAskFeature() feature {
 }
 
 // moveBranch is setBranch for a branch the event moves or makes.
-func moveBranch(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repoID int64, name, sha string) error {
+func moveBranch(ctx context.Context, tx projection.Tx, ev eventlog.Event, repoID int64, name, sha string) error {
 	if err := setBranch(ctx, tx, repoID, name, sha); err != nil {
 		return err
 	}
@@ -82,7 +82,7 @@ func movesOf(ctx context.Context, q projection.Querier, pull int64) ([]pullMove,
 
 // recordMoves adds what the event did to the commits an open pull request
 // spans, by prdomain.NextMoves.
-func recordMoves(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pull int64, store *gitmodel.Store, mergeBase, head string) error {
+func recordMoves(ctx context.Context, tx projection.Tx, ev eventlog.Event, pull int64, store *gitmodel.Store, mergeBase, head string) error {
 	moves, err := movesOf(ctx, tx, pull)
 	if err != nil {
 		return err
@@ -153,7 +153,7 @@ func (p askedPull) asks(ctx context.Context, q projection.Querier, files ownersF
 		}
 		f := files.of(ctx, q, ownedBranch{p.repo, p.base})
 		if out.Owned, err = prdomain.OwnedFiles(f.owners, f.err, paths); err != nil {
-			return out, fmt.Errorf("%w: %w", projection.ErrSystem, err)
+			return out, fmt.Errorf("%w: %w", projection.ErrFault, err)
 		}
 	}
 	if p.lastPush {

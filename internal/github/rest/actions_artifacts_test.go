@@ -256,7 +256,7 @@ func TestActionsArtifactsExpire(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := f.tw.SetClock(end.Add(more)); err != nil {
+		if _, err := f.tw.SetClock(end.Add(more)); err != nil {
 			t.Fatal(err)
 		}
 	}

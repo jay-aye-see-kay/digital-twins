@@ -21,7 +21,7 @@ import (
 // have changed is gitScope's answer, so a comment or a label costs nothing and
 // a push costs the pull requests on that branch. With the push lag on (lag.go)
 // a push keeps what each read before it, for reads until it arrives.
-func runPullGit(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runPullGit(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	scope, ok, err := gitScope(ctx, tx, ev)
 	if err != nil || !ok {
 		return err
@@ -63,7 +63,7 @@ func runPullGit(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		}
 		head, mergeBase, ok := store.PullRange(p.base, p.head, frozenHead, p.frozenMergeBse.String)
 		if !ok {
-			return fmt.Errorf("%w: pull request %d has no head or base commit", projection.ErrSystem, p.id)
+			return fmt.Errorf("%w: pull request %d has no head or base commit", projection.ErrFault, p.id)
 		}
 		var baseSHA string
 		if tip, ok := store.Tip(p.base); ok {
@@ -82,7 +82,7 @@ func runPullGit(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	return nil
 }
 
-func writePullGit(ctx context.Context, tx *sql.Tx, ev eventlog.Event, id int64, store *gitmodel.Store, baseSHA, mergeBase, head string) error {
+func writePullGit(ctx context.Context, tx projection.Tx, ev eventlog.Event, id int64, store *gitmodel.Store, baseSHA, mergeBase, head string) error {
 	commits := store.Between(mergeBase, head)
 	files := store.DiffRange(mergeBase, head)
 	var additions, deletions int
@@ -139,7 +139,7 @@ func shownPatch(f gitmodel.FileDiff) string {
 	return ""
 }
 
-// rowQuerier is a *sql.Tx or a read-only database handle.
+// rowQuerier is a projection.Tx or a read-only database handle.
 type rowQuerier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
@@ -168,7 +168,7 @@ func fileAt(ctx context.Context, q rowQuerier, repoID int64, sha, path string) (
 // when its file leaves the pull request. The line of an outdated thread is
 // NULL (observed). GitHub's own rule
 // is not documented, so this is the simplest one that fits what was observed.
-func runThreads(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runThreads(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	scope, ok, err := gitScope(ctx, tx, ev)
 	if err != nil || !ok {
 		return err
@@ -179,7 +179,7 @@ func runThreads(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 // refreshThreads places the review threads where (on t and p) holds at their
 // pull requests' heads: runThreads's work, and a new thread's made on an
 // earlier commit (card 134b).
-func refreshThreads(ctx context.Context, tx *sql.Tx, where string, args []any) error {
+func refreshThreads(ctx context.Context, tx projection.Tx, where string, args []any) error {
 	type threadRow struct {
 		id, pullID, repoID, line int64
 		path, side, origin, head string
@@ -228,7 +228,7 @@ func refreshThreads(ctx context.Context, tx *sql.Tx, where string, args []any) e
 // leftDiff reports whether a thread's current line, or its start line (on
 // startSide, a range's own), is in no hunk of its file's diff from the merge
 // base to the head.
-func leftDiff(ctx context.Context, tx *sql.Tx, repoID int64, mergeBase, head, path, side, startSide string, line, start any) (bool, error) {
+func leftDiff(ctx context.Context, tx projection.Tx, repoID int64, mergeBase, head, path, side, startSide string, line, start any) (bool, error) {
 	fd, err := fileDiffOf(ctx, tx, repoID, mergeBase, head, path)
 	if err != nil {
 		return false, err
@@ -261,7 +261,7 @@ func leftDiff(ctx context.Context, tx *sql.Tx, repoID int64, mergeBase, head, pa
 // start's, card 134): a line on the old side (LEFT) stays, one on the new
 // side (RIGHT) follows its line from the commit it was made on to the head,
 // and the thread is outdated if that line changed or went.
-func threadNow(ctx context.Context, tx *sql.Tx, repoID int64, path, side, startSide, origin, head string, line int, startLine sql.NullInt64, inDiff, wholeFile bool) (outdated bool, curLine, curStart any, err error) {
+func threadNow(ctx context.Context, tx projection.Tx, repoID int64, path, side, startSide, origin, head string, line int, startLine sql.NullInt64, inDiff, wholeFile bool) (outdated bool, curLine, curStart any, err error) {
 	if !inDiff {
 		return true, nil, nil, nil
 	}
@@ -323,7 +323,7 @@ type scope struct {
 // reopening, a base edit and a head deletion change the one pull request (and
 // whatever shares its branches); nothing else (a comment, a label, a review)
 // touches git, so those events cost nothing here.
-func gitScope(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (scope, bool, error) {
+func gitScope(ctx context.Context, tx projection.Tx, ev eventlog.Event) (scope, bool, error) {
 	var repo string
 	var number int
 	var branch string
@@ -392,7 +392,7 @@ func eventRepo(ev eventlog.Event) (string, bool) {
 // issues and pull requests, as GitHub's: a column of the organisation
 // module's table that only this system writes). Only the event's repository
 // can have changed, so only it is touched.
-func runCounts(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runCounts(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	if _, _, _, lands := prdomain.LandedOn(ev.Payload); lands {
 		if err := exec(ctx, tx, countReached, ev.Seq); err != nil {
 			return err
@@ -412,7 +412,7 @@ func runCounts(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 }
 
 // countRepo is runCounts for one repository, and those of its issues for which where holds.
-func countRepo(ctx context.Context, tx *sql.Tx, repo, where string, args []any) error {
+func countRepo(ctx context.Context, tx projection.Tx, repo, where string, args []any) error {
 	repoID, err := repoIDOf(ctx, tx, repo)
 	if err != nil {
 		return err
@@ -455,7 +455,7 @@ const totalComments = `total_comment_count = (SELECT COUNT(*) FROM issue_comment
 // submission recounts when it holds comments (captured 2026-12-02,
 // review-extras); starting and deleting one change nothing counted. believed: the events
 // not seen either way (an edit, a merge) don't recount.
-func runTotalComments(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runTotalComments(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	switch p := ev.Payload.(type) {
 	case prdomain.BranchMove:
 		repo, branch, ok := prdomain.MovedBranchOf(p)
@@ -482,7 +482,7 @@ func runTotalComments(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error 
 	return nil
 }
 
-func recountPull(ctx context.Context, tx *sql.Tx, repo string, number int) error {
+func recountPull(ctx context.Context, tx projection.Tx, repo string, number int) error {
 	id, err := issueIDOf(ctx, tx, repo, number)
 	if err != nil {
 		return err

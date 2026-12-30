@@ -18,9 +18,6 @@ type twin struct {
 	*prtest.Twin
 
 	t    *testing.T
-	log  *eventlog.Log
-	org  *orgdomain.Domain
-	pr   *prdomain.Domain
 	proj *projection.Projection
 }
 
@@ -30,7 +27,7 @@ func newTwin(t *testing.T) *twin {
 }
 
 func named(w *prtest.Twin) *twin {
-	return &twin{Twin: w, t: w.T, log: w.Log, org: w.Org, pr: w.PR, proj: w.Proj}
+	return &twin{Twin: w, t: w.T, proj: w.Proj}
 }
 
 func (w *twin) replay(events []eventlog.Event, after func(i int, ev eventlog.Event)) {
@@ -43,8 +40,16 @@ func (w *twin) strings(query string, args ...any) []string {
 	return w.Strings(query, args...)
 }
 
-func (w *twin) dump() string          { w.t.Helper(); return w.Dump() }
-func (w *twin) rebuilt() string       { w.t.Helper(); return w.Rebuilt() }
+func (w *twin) dump() string { w.t.Helper(); return w.Dump() }
+
+// tell does one write, at a time.
+func (w *twin) tell(actor string, at time.Time, p eventlog.Payload) (eventlog.Event, error) {
+	return w.Tell(eventlog.Draft{Actor: actor, At: at, Payload: p}) //nolint:wrapcheck // a test
+}
+
+// last is when the last write was.
+func (w *twin) last() time.Time { return w.ReadClock().Now }
+
 func (w *twin) db() projection.ReadDB { w.t.Helper(); return w.DB() }
 
 func TestMain(m *testing.M) { prtest.Main(m) }
@@ -54,10 +59,7 @@ func TestMain(m *testing.M) { prtest.Main(m) }
 func TestEveryPullRequestEventTypeIsHandled(t *testing.T) {
 	t.Parallel()
 
-	handled := map[eventlog.Type]bool{}
-	for _, typ := range prproj.New().Types() {
-		handled[typ] = true
-	}
+	handled := prproj.HandledTypes()
 	for _, p := range prdomain.New(orgdomain.New()).Payloads() {
 		if !handled[p.EventType()] {
 			t.Errorf("no feature handles %s", p.EventType())
@@ -96,7 +98,7 @@ func TestEveryEventTypeHasABumpRule(t *testing.T) {
 func TestStoryCoversEveryEventType(t *testing.T) {
 	t.Parallel()
 
-	events, err := prtest.Story(time.Second).Events()
+	events, err := prtest.WholeStory(time.Second).Events()
 	if err != nil {
 		t.Fatal(err)
 	}
