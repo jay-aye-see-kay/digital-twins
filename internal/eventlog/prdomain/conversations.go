@@ -44,12 +44,3 @@ func ConversationsOpen(required bool, threads []GateThread) bool {
 	}
 	return false
 }
-
-// conversationsOpen is the block on the pull request now, under these layers.
-func (*repoState) conversationsOpen(pr *pull, layers []Layer) bool {
-	threads := make([]GateThread, 0, len(pr.threads))
-	for id, t := range pr.threads { // a thread's ID is its first comment's
-		threads = append(threads, GateThread{Resolved: t.resolved, Pending: pr.pendingComment(id)})
-	}
-	return ConversationsOpen(AsksOf(layers).Conversations, threads)
-}

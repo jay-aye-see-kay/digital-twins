@@ -43,15 +43,15 @@ func (l Layer) mayDismiss(a RuleActor) (bool, error) {
 		return true, nil
 	case l.Ruleset != nil:
 		if bypassOf(a, l.Ruleset.Bypass) != (listedMode{}) {
-			return false, unmodelledRule("dismissing a review as a bypass actor the ruleset doesn't let dismiss (R30)")
+			return false, UnmodelledRule("dismissing a review as a bypass actor the ruleset doesn't let dismiss (R30)")
 		}
 		return false, nil
 	case !a.Role.AtLeast(orgdomain.Admin):
 		return false, nil
 	case a.Bot:
-		return false, unmodelledRule("dismissing a review as an App with administration:write that the rule doesn't name")
+		return false, UnmodelledRule("dismissing a review as an App with administration:write that the rule doesn't name")
 	case r.EnforceAdmins:
-		return false, unmodelledRule("dismissing a review as an admin the rule doesn't name, with admins included (enforce_admins)")
+		return false, UnmodelledRule("dismissing a review as an admin the rule doesn't name, with admins included (enforce_admins)")
 	}
 	return true, nil
 }
@@ -61,7 +61,7 @@ func (l Layer) mayDismiss(a RuleActor) (bool, error) {
 func (d *Domain) checkDismissal(ev eventlog.Event, a access, pr *pull) error {
 	may, err := MayDismiss(d.ruleActor(ev, a), d.layers(a.rs, pr.base))
 	if err == nil && !may {
-		err = unmodelledRule("GitHub's answer to dismissing a review without being one of those the rule lets")
+		err = UnmodelledRule("GitHub's answer to dismissing a review without being one of those the rule lets")
 	}
 	return err
 }

@@ -2,6 +2,7 @@ package prproj
 
 import (
 	"cmp"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -107,7 +108,7 @@ func runRunStarts(tx projection.Tx, ev eventlog.Event) error {
 		return nil
 	}
 	// A run that couldn't be started is missing on whatever is at its commit.
-	return gateAgain(tx.Context(), tx, ev, gatePulls{
+	return missingChanged(tx.Context(), tx, ev, gatePulls{
 		where: `id IN (SELECT p.id FROM runs_not_started n JOIN pulls p ON p.repo_id = n.repo_id AND p.head_sha = n.sha WHERE n.seq = ?2)`, args: []any{ev.Seq},
 	})
 }
@@ -120,11 +121,20 @@ func forgetNotStarted(tx projection.Tx, ev eventlog.Event) error {
 			continue
 		}
 		tx.ExecAll(`DELETE FROM runs_not_started WHERE repo_id = ?`, repo)
-		if err := gateAgain(tx.Context(), tx, ev, gatePulls{where: `repo_id = ?2`, args: []any{repo}}); err != nil {
+		if err := missingChanged(tx.Context(), tx, ev, gatePulls{where: `repo_id = ?2`, args: []any{repo}}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// missingChanged has what the missing runs hold worked out again: the gate of these pull requests,
+// and what the entries of the merge queues wait for, whose groups may be what a run is missing on.
+func missingChanged(ctx context.Context, tx projection.Tx, ev eventlog.Event, in gatePulls) error {
+	if err := runMergeQueues(ctx, tx, ev); err != nil {
+		return err
+	}
+	return gateAgain(ctx, tx, ev, in)
 }
 
 // starting is the runs that one write starts, and whether it noted one that it can't.

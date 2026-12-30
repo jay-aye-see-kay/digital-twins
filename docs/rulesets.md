@@ -38,7 +38,7 @@ A fork doesn't get its parent's rulesets (D _organisation_).
 
 ### The model
 
-- **Domain**: `prdomain.Ruleset` is what one says (`ruleset.go`), checked in `ruleset_check.go`, its conditions in `ruleset_conditions.go`, its events in `events_ruleset.go`. `Domain.Rulesets` has a repository's, by ID, and `Domain.MatchingRulesets` the active ones that match a branch or a tag, named in full.
+- **Domain**: `prdomain.Ruleset` is what one says (`ruleset.go`), its conditions in `ruleset_conditions.go`, its events in `events_ruleset.go`. Who may write one, and what it may say, is [`check_rule.go`](../internal/projection/prproj/check_rule.go)'s, with `ruleset_check.go` for what needs no facts.
 - **Projection**: `rulesets`, `ruleset_conditions`, `ruleset_checks`, `ruleset_dismissers` and `ruleset_bypass` hold what the events say, nothing derived. `prproj.Reader` has `Rulesets`, `RulesetByID` and `MatchingRulesets`, with the bypass actors' IDs. `Ruleset.AppliesTo` is the one rule for which branches and tags, on both sides.
 - **The refused list** is `refusedParts` in `ruleset.go`, one line for each part, and `UnmodelledRuleTypes` for the rules with no model. A card that builds an effect takes its line off.
 - **A ruleset without rules** asks nothing of a branch, whoever it lets past, so it is no layer, and none of the refusals below for a branch that a ruleset matches (R9, R18) arise (I).

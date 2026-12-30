@@ -85,13 +85,3 @@ func (d *Domain) pushAccess(ev eventlog.Event, repo string) (access, error) {
 	}
 	return a, err
 }
-
-// pullPushAccess is pushAccess for an event on a pull request.
-func (d *Domain) pullPushAccess(ev eventlog.Event, repo string, number int) (access, *pull, error) {
-	a, err := d.pushAccess(ev, repo)
-	if err != nil {
-		return access{}, nil, err
-	}
-	pr, err := a.rs.pull(number)
-	return a, pr, err
-}

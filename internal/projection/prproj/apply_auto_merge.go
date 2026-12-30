@@ -86,8 +86,7 @@ func autoMergeEnabledKind(m gitmodel.MergeMethod) string {
 	return evAutoMergeEnabled
 }
 
-// runAutoMerge disables the auto-merges the event ended, as the domain does
-// (prdomain's autoMergeEnded): of the pull request it names, or of those whose
+// runAutoMerge disables the auto-merges the event ended: of the pull request it names, or of those whose
 // head it pushed, by someone who can't write to the base repository. It follows
 // pull_git, whose moves say who pushed. Each has a timeline event, whose actor is
 // who enabled it unless someone disabled it themselves.

@@ -11,9 +11,9 @@ import (
 )
 
 // What the twin owes right after a write, that no other row says (docs/projection.md#follow-ups):
-// the workflow runs that a push starts, and the deletion of a head branch that auto-merge landed.
-// Only who sees the write can tell that they are to come, so a system works them out and owes
-// them. Whatever the rows do say is asked of them instead, as the jobs of a run are.
+// the workflow runs that a push starts, and the deletion of a head branch that auto-merge or a
+// merge queue landed. Only who sees the write can tell that they are to come, so a system works
+// them out and owes them. Whatever the rows do say is asked of them instead, as the jobs of a run are.
 
 func owedFeature() feature {
 	return feature{Name: "owed", Tables: []string{
@@ -75,6 +75,7 @@ func runOwed(tx projection.Tx, ev eventlog.Event) error {
 
 // followOwed offers what is owed.
 func followOwed(db projection.DB, offer func(eventlog.Draft) (goOn bool)) {
+	_, now := db.LastWrite()
 	for _, d := range projection.All(db, func(r *sql.Rows) (d eventlog.Draft, err error) {
 		var kind, repo string
 		var number int
@@ -89,6 +90,10 @@ func followOwed(db projection.DB, offer func(eventlog.Draft) (goOn bool)) {
 	}, `SELECT w.kind, COALESCE(w.actor, a.login), COALESCE(w.run, '{}'), COALESCE(o.login || '/' || r.name, ''), COALESCE(p.number, 0)
 		FROM owed w LEFT JOIN pulls p ON p.id = w.pull_id LEFT JOIN actors a ON a.id = p.merged_by_id LEFT JOIN repos r ON r.id = p.repo_id LEFT JOIN actors o ON o.id = r.owner_id
 		ORDER BY w.id`) {
+		// A queue lands several at once, and the deletion of one's head can leave another's to be kept.
+		if p, ok := d.Payload.(prdomain.HeadRefDeleted); ok && checkHeadRefDeleted(db, eventlog.Event{At: now, Actor: d.Actor}, p) != nil {
+			continue
+		}
 		if !offer(d) {
 			return
 		}

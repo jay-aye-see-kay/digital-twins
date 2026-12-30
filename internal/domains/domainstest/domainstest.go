@@ -22,8 +22,8 @@ type State struct {
 	Proj  *projection.Projection
 	tb    testing.TB
 	wrote *controltest.Writes
-	// each is ReplayEach's.
-	each func(ev eventlog.Event)
+	// Each is called for every write, as ReplayEach has it.
+	Each func(ev eventlog.Event)
 }
 
 // New is an empty one on a clock, which it takes over.
@@ -48,8 +48,8 @@ func New(tb testing.TB, clk *clock.Clock, modules ...projection.Module) *State {
 func (s *State) around(tx projection.Tx, ev eventlog.Event) (func() error, error) {
 	keep, err := s.wrote.Around(tx, ev)
 	return func() error {
-		if s.each != nil {
-			s.each(ev)
+		if s.Each != nil {
+			s.Each(ev)
 		}
 		return keep()
 	}, err //nolint:wrapcheck // a test
@@ -92,8 +92,8 @@ func (s *State) Replay(events []eventlog.Event, after func(i int, ev eventlog.Ev
 // too, with the state as that one leaves it.
 func (s *State) ReplayEach(events []eventlog.Event, each func(ev eventlog.Event)) {
 	s.tb.Helper()
-	s.each = each
-	defer func() { s.each = nil }()
+	s.Each = each
+	defer func() { s.Each = nil }()
 	s.Replay(events, nil)
 }
 

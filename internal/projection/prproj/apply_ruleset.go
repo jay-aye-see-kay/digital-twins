@@ -2,7 +2,6 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 
@@ -113,9 +112,9 @@ func rulesetFeature() feature {
 		Name:   "rulesets",
 		Tables: rulesetTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeRepositoryRulesetCreated: projection.Unchecked(applyRulesetCreated),
-			prdomain.TypeRepositoryRulesetEdited:  projection.Unchecked(applyRulesetEdited),
-			prdomain.TypeRepositoryRulesetDeleted: projection.Unchecked(applyRulesetDeleted),
+			prdomain.TypeRepositoryRulesetCreated: projection.Checked(checkRulesetCreated, applyRulesetCreated),
+			prdomain.TypeRepositoryRulesetEdited:  projection.Checked(checkRulesetEdited, applyRulesetEdited),
+			prdomain.TypeRepositoryRulesetDeleted: projection.Checked(checkRulesetDeleted, applyRulesetDeleted),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypeRepositoryRulesetCreated: none(projection.Believed, source),
@@ -220,10 +219,7 @@ func writeRulesetDismissers(ctx context.Context, tx projection.Tx, id int64, own
 		return nil
 	}
 	for i, a := range listedActors(*who) {
-		actor, team, err := namedIDs(ctx, tx, owner, a)
-		if err != nil {
-			return err
-		}
+		actor, team := namedIDs(tx.DB, owner, a)
 		if err := execOne(ctx, tx, `INSERT INTO ruleset_dismissers (ruleset_id, position, actor_id, team_id) VALUES (?, ?, ?, ?)`, id, i, actor, team); err != nil {
 			return err
 		}
@@ -248,10 +244,7 @@ func listedActors(who prdomain.ActorList) []prdomain.BypassActor {
 
 func writeRulesetBypass(ctx context.Context, tx projection.Tx, id int64, owner string, actors []prdomain.BypassActor) error {
 	for i, b := range actors {
-		actor, team, err := namedIDs(ctx, tx, owner, b)
-		if err != nil {
-			return err
-		}
+		actor, team := namedIDs(tx.DB, owner, b)
 		if err := execOne(ctx, tx, `INSERT INTO ruleset_bypass (ruleset_id, position, role, actor_id, team_id, mode) VALUES (?, ?, ?, ?, ?, ?)`,
 			id, i, null(string(b.Role)), actor, team, string(b.Mode)); err != nil {
 			return err
@@ -261,20 +254,24 @@ func writeRulesetBypass(ctx context.Context, tx projection.Tx, id int64, owner s
 }
 
 // namedIDs are the IDs of the actor (a user, or an App's bot) and of the team
-// that b names, each invalid for not.
-func namedIDs(ctx context.Context, tx projection.Tx, owner string, b prdomain.BypassActor) (actor, team sql.NullInt64, err error) {
+// that b names, each nil for not, and for one who isn't there, which a check refuses.
+func namedIDs(db projection.DB, owner string, b prdomain.BypassActor) (actor, team *int64) {
+	find := func(query string, args ...any) *int64 {
+		var id int64
+		if !db.Get(query, args, &id) {
+			return nil
+		}
+		return &id
+	}
 	switch {
 	case b.Team != "":
-		team.Valid = true
-		team.Int64, err = one[int64](ctx, tx, `SELECT t.id FROM teams t JOIN actors o ON o.id = t.org_id WHERE o.login_key = ? AND t.slug_key = ?`, key(owner), key(b.Team))
+		team = find(`SELECT t.id FROM teams t JOIN actors o ON o.id = t.org_id WHERE o.login_key = ? AND t.slug_key = ?`, key(owner), key(b.Team))
 	case b.App != "":
-		actor.Valid = true
-		actor.Int64, err = actorIDOf(ctx, tx, b.App+orgdomain.BotSuffix)
+		actor = find(`SELECT id FROM apps WHERE slug_key = ?`, key(b.App))
 	case b.User != "":
-		actor.Valid = true
-		actor.Int64, err = actorIDOf(ctx, tx, b.User)
+		actor = find(`SELECT id FROM actors WHERE login_key = ? AND kind = 'User'`, key(b.User))
 	}
-	return actor, team, err
+	return actor, team
 }
 
 // sent stores a parameter that may not have been given: NULL for not.

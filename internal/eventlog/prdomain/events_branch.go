@@ -116,7 +116,7 @@ func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
 		if !l.Rule.Lock {
 			continue
 		}
-		if err := (Merging{By: d.ruleActor(ev, a)}).held(l, BlockLock, unmodelledRule("renaming a locked branch")); err != nil {
+		if err := (Merging{By: d.ruleActor(ev, a)}).held(l, BlockLock, UnmodelledRule("renaming a locked branch")); err != nil {
 			return err
 		}
 	}
@@ -150,7 +150,7 @@ func (d *Domain) renameUnderRuleset(ev eventlog.Event, a access, p BranchRenamed
 	for _, name := range []string{p.Branch, p.NewName} {
 		for _, l := range d.layers(a.rs, name) {
 			if l.Ruleset != nil && WhoPasses(actor, l, BlockUpdate, false) != Skipped {
-				return unmodelledRuleset("renaming %q to %q, where the ruleset %q matches %q (R9)", p.Branch, p.NewName, l.Source.Name, name)
+				return UnmodelledRuleset("renaming %q to %q, where the ruleset %q matches %q (R9)", p.Branch, p.NewName, l.Source.Name, name)
 			}
 		}
 	}

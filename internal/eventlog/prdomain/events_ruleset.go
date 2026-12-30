@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // Repository rulesets (card 224, docs/rulesets.md#causes): an admin making,
@@ -53,37 +52,11 @@ func (RepositoryRulesetEdited) EventType() eventlog.Type { return TypeRepository
 // EventType implements eventlog.Payload.
 func (RepositoryRulesetDeleted) EventType() eventlog.Type { return TypeRepositoryRulesetDeleted }
 
-func (p RepositoryRulesetCreated) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.rulesetAccess(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	if err := d.checkRuleset(a, p.Ruleset, nil); err != nil {
-		return err
-	}
-	if len(a.rs.rulesets) >= MaxRulesets {
-		return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrTooManyRulesets, a.info.FullName)
-	}
-	return nil
-}
-
 func (p RepositoryRulesetCreated) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	r := &ruleset{id: ev.Seq}
 	d.setRuleset(rs, r, p.Ruleset)
 	rs.rulesets = append(rs.rulesets, r)
-}
-
-func (p RepositoryRulesetEdited) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.rulesetAccess(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	was, err := a.rs.rulesetByID(p.ID)
-	if err != nil {
-		return err
-	}
-	return d.checkRuleset(a, p.Ruleset, was)
 }
 
 func (p RepositoryRulesetEdited) apply(d *Domain, _ eventlog.Event) {
@@ -93,47 +66,9 @@ func (p RepositoryRulesetEdited) apply(d *Domain, _ eventlog.Event) {
 	}
 }
 
-func (p RepositoryRulesetDeleted) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.rulesetAccess(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	_, err = a.rs.rulesetByID(p.ID)
-	return err
-}
-
 func (p RepositoryRulesetDeleted) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)
 	rs.rulesets = slices.DeleteFunc(rs.rulesets, func(r *ruleset) bool { return r.id == p.ID })
-}
-
-// rulesetAccess is ruleAccess for a ruleset: the same role and the same plans
-// (docs/rulesets.md#causes).
-func (d *Domain) rulesetAccess(ev eventlog.Event, repo string) (access, error) {
-	a, err := d.ruleAccess(ev, repo)
-	return a, asRuleset(err)
-}
-
-// checkRuleset checks a ruleset as it is to stand: its model, a name no other
-// has, and nothing the twin refuses. was is the one it changes, nil for a new
-// one.
-func (d *Domain) checkRuleset(a access, r Ruleset, was *ruleset) error {
-	if err := d.checkRulesetModel(a.info, r, was); err != nil {
-		return err
-	}
-	for _, other := range a.rs.rulesets {
-		switch {
-		case other == was || fold(other.set.Name) != fold(r.Name):
-		case other.set.Name == r.Name:
-			return fmt.Errorf("%w: a ruleset called %q in %s", eventlog.ErrExists, r.Name, a.info.FullName)
-		default:
-			return unmodelledRuleset("the names %q and %q, which differ only in case (R21)", other.set.Name, r.Name)
-		}
-	}
-	if err := r.Kept().refused(); err != nil {
-		return err
-	}
-	return d.checkQueues(a.rs, a.info, r.Kept(), was)
 }
 
 // ruleset is one of a repository's rulesets.
@@ -159,8 +94,7 @@ func (d *Domain) setRuleset(rs *repoState, r *ruleset, set Ruleset) {
 		r.dismissers, _ = d.resolve(info, *who) // Check passed, so everyone is there
 	}
 	for _, b := range set.Bypass {
-		k, _ := d.bypassKey(info, b)
-		r.bypass = append(r.bypass, listedBypass{key: k, mode: b.Mode})
+		r.bypass = append(r.bypass, listedBypass{key: d.bypassKey(info, b), mode: b.Mode})
 	}
 }
 
@@ -199,32 +133,6 @@ func (d *Domain) rulesetInfo(r *ruleset) RulesetInfo {
 		}
 		if there {
 			out.Ruleset.Bypass = append(out.Ruleset.Bypass, b)
-		}
-	}
-	return out
-}
-
-// Rulesets are a repository's rulesets, by ID: the order they were made in.
-func (d *Domain) Rulesets(repo string) []RulesetInfo {
-	return d.rulesetsWhere(repo, func(orgdomain.RepoInfo, Ruleset) bool { return true })
-}
-
-// MatchingRulesets are the active rulesets of a repository that match a branch
-// or a tag, named in full, existing or not, by ID.
-func (d *Domain) MatchingRulesets(repo, ref string) []RulesetInfo {
-	return d.rulesetsWhere(repo, func(info orgdomain.RepoInfo, r Ruleset) bool { return r.AppliesTo(info.DefaultBranch, ref) })
-}
-
-func (d *Domain) rulesetsWhere(repo string, in func(orgdomain.RepoInfo, Ruleset) bool) []RulesetInfo {
-	rs := d.current(repo)
-	if rs == nil {
-		return nil
-	}
-	info, _ := d.org.Repo(repo)
-	var out []RulesetInfo
-	for _, r := range rs.rulesets {
-		if in(info, r.set) {
-			out = append(out, d.rulesetInfo(r))
 		}
 	}
 	return out
