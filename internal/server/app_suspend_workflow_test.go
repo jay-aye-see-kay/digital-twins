@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // installationBody is an installation as a consumer reads its suspension.
@@ -60,7 +60,7 @@ func wantUndocumented(t *testing.T, f *fixture, question string, ask func() repl
 		t.Errorf("%d %s, want a 501 that names %s", r.status, r.body, question)
 	}
 	if after := f.twin.Status().Seq; after != before {
-		t.Errorf("a refusal (%s) appended %d events", question, after-before)
+		t.Errorf("a refusal (%s) wrote %d writes", question, after-before)
 	}
 }
 
@@ -202,7 +202,7 @@ func TestSuspendedInstallationIsRefusedByName(t *testing.T) {
 	heard := deliver(t, f, "").Delivered[0].ID
 
 	wantUndocumented(t, f, "W161", call(http.MethodDelete, path+"/suspended", jwt, ""))
-	f.tell(eventlog.By("owen", orgdomain.AppInstallationSuspended{App: "reviewer", Org: "acme"}))
+	f.tell(write.By("owen", orgdomain.AppInstallationSuspended{App: "reviewer", Org: "acme"}))
 	if in := suspensionOf(t, f, jwt, token.Installation); in.SuspendedBy == nil || in.SuspendedBy.Login != world.Owner {
 		t.Errorf("suspended by its owner: %+v", in)
 	}
@@ -229,8 +229,8 @@ func TestSuspendedInstallationIsRefusedByName(t *testing.T) {
 
 	// What happens to the installation meanwhile is withheld from its App.
 	seq := f.twin.Status().Seq
-	f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger", "api"}, Permissions: map[string]string{"metadata": "read"}}))
-	f.tell(eventlog.By("owen", orgdomain.AppUninstalled{App: "reviewer", Org: "acme"}))
+	f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger", "api"}, Permissions: map[string]string{"metadata": "read"}}))
+	f.tell(write.By("owen", orgdomain.AppUninstalled{App: "reviewer", Org: "acme"}))
 	got := ofEvents(owedAfter(t, f, seq), installationEvents())
 	if want := []string{"reviewer installation withheld", "reviewer installation_repositories added withheld", "reviewer installation deleted withheld"}; !slices.Equal(names(got), want) {
 		t.Fatalf("meanwhile: %q, want %q", names(got), want)

@@ -8,16 +8,15 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 )
 
-// ErrConfiguration means that a pipeline in the projection has a configuration that
+// ErrConfiguration means that a pipeline in the state has a configuration that
 // can't be read, which its event's check prevents.
 var ErrConfiguration = errors.New("a pipeline's configuration can't be read")
 
@@ -28,7 +27,7 @@ const deliveries = "/deliver/"
 func (s *service) PipelinesListPipelines(ctx context.Context, _ oas.PipelinesListPipelinesParams) ([]oas.Pipeline, error) {
 	x := exchangeFrom(ctx)
 	p := x.page()
-	filter := pipeproj.PipelineFilter{Name: x.query.Get("name"), Repository: x.query.Get("repository")}
+	filter := pipedomain.PipelineFilter{Name: x.query.Get("name"), Repository: x.query.Get("repository")}
 	got, err := s.Read.Pipelines.Pipelines(ctx, x.token.Organization.ID, filter, p.args())
 	if err != nil {
 		return nil, fmt.Errorf("list: %w", err)
@@ -72,7 +71,7 @@ type pipelineRequest struct {
 	Visibility     string                      `json:"visibility"`
 }
 
-// faults are what is wrong with the request but isn't the event's to say: a feature
+// faults are what is wrong with the request but isn't the write's to say: a feature
 // that an organisation of the twin's doesn't have.
 func (in pipelineRequest) faults() (own wrong) {
 	if in.CloneMirrorURL != nil && strings.TrimSpace(*in.CloneMirrorURL) != "" {
@@ -86,14 +85,14 @@ func (in pipelineRequest) faults() (own wrong) {
 	return own
 }
 
-// clusterNamed is what an event has for a request's cluster_id: the cluster's name, which is
-// empty for one that isn't there. No cluster has that name, so the domain refuses it.
+// clusterNamed is what a write has for a request's cluster_id: the cluster's name, which is
+// empty for one that isn't there. No cluster has that name, so the check refuses it.
 func (s *service) clusterNamed(ctx context.Context, id pipedomain.Nullable[string]) (pipedomain.Nullable[string], error) {
 	if id.Value == nil {
 		return id, nil
 	}
 	c, err := s.Read.Pipelines.Cluster(ctx, exchangeFrom(ctx).token.Organization.ID, *id.Value)
-	if err != nil && !errors.Is(err, orgproj.ErrNotFound) {
+	if err != nil && !errors.Is(err, orgdomain.ErrNotFound) {
 		return id, fmt.Errorf("a pipeline's cluster: %w", err)
 	}
 	id.Value = &c.Name
@@ -134,11 +133,11 @@ func (s *service) PipelinesCreatePipeline(ctx context.Context, _ oas.PipelinesCr
 		return nil, err
 	}
 	made.Cluster = *cluster.Value // which the body has to have
-	ev, err := s.appendUnless(ctx, in.faults(), made)
+	w, err := s.writeUnless(ctx, in.faults(), made)
 	if err != nil {
 		return nil, err
 	}
-	return s.answerPipeline(ctx, ev.Seq)
+	return s.answerPipeline(ctx, w.Seq)
 }
 
 func (s *service) PipelinesUpdatePipeline(ctx context.Context, params oas.PipelinesUpdatePipelineParams) (*oas.Pipeline, error) {
@@ -173,7 +172,7 @@ func (s *service) PipelinesUpdatePipeline(ctx context.Context, params oas.Pipeli
 	if reflect.DeepEqual(change, pipedomain.PipelineUpdated{Organization: change.Organization, Pipeline: change.Pipeline}) {
 		err = x.refused(s.judge(ctx, change), in.faults()) // it can be refused, and is nothing to record
 	} else {
-		_, err = s.appendUnless(ctx, in.faults(), change)
+		_, err = s.writeUnless(ctx, in.faults(), change)
 	}
 	if err != nil {
 		return nil, err
@@ -186,7 +185,7 @@ func (s *service) PipelinesArchivePipeline(ctx context.Context, params oas.Pipel
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.append(ctx, pipedomain.PipelineArchived{Organization: exchangeFrom(ctx).token.Organization.Slug, Pipeline: p.Slug}); err != nil {
+	if _, err := s.write(ctx, pipedomain.PipelineArchived{Organization: exchangeFrom(ctx).token.Organization.Slug, Pipeline: p.Slug}); err != nil {
 		return nil, err
 	}
 	return s.answerPipeline(ctx, p.ID)
@@ -197,7 +196,7 @@ func (s *service) PipelinesUnarchivePipeline(ctx context.Context, params oas.Pip
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.append(ctx, pipedomain.PipelineUnarchived{Organization: exchangeFrom(ctx).token.Organization.Slug, Pipeline: p.Slug}); err != nil {
+	if _, err := s.write(ctx, pipedomain.PipelineUnarchived{Organization: exchangeFrom(ctx).token.Organization.Slug, Pipeline: p.Slug}); err != nil {
 		return nil, err
 	}
 	return s.answerPipeline(ctx, p.ID)
@@ -222,12 +221,12 @@ func (s *service) PipelinesDeletePipeline(ctx context.Context, params oas.Pipeli
 	if len(underWay) > 0 {
 		return x.notImplemented(fmt.Sprintf("build %d of the pipeline isn't over, and no page says whether it is cancelled, or told of, as the pipeline is deleted (K73): cancel it first, and end its jobs", underWay[0]))
 	}
-	_, err = s.append(ctx, gone)
+	_, err = s.write(ctx, gone)
 	return err
 }
 
 // pipeline is the token's organisation's pipeline with a slug, or the 404.
-func (s *service) pipeline(ctx context.Context, slug string) (pipeproj.Pipeline, error) {
+func (s *service) pipeline(ctx context.Context, slug string) (pipedomain.Pipeline, error) {
 	x := exchangeFrom(ctx)
 	p, err := s.Read.Pipelines.Pipeline(ctx, x.token.Organization.ID, slug)
 	return p, x.found(err, msgNoPipeline)
@@ -242,7 +241,7 @@ func (s *service) answerPipeline(ctx context.Context, id int64) (*oas.Pipeline, 
 	return s.showPipeline(ctx, all[id])
 }
 
-func (s *service) showPipeline(ctx context.Context, p pipeproj.Pipeline) (*oas.Pipeline, error) {
+func (s *service) showPipeline(ctx context.Context, p pipedomain.Pipeline) (*oas.Pipeline, error) {
 	counts, err := s.Read.Builds.Counts(ctx, []int64{p.ID})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
@@ -254,7 +253,7 @@ func (s *service) showPipeline(ctx context.Context, p pipeproj.Pipeline) (*oas.P
 	return represent[oas.Pipeline](o)
 }
 
-func (x *exchange) pipeline(p pipeproj.Pipeline, counts buildproj.Counts) (object, error) {
+func (x *exchange) pipeline(p pipedomain.Pipeline, counts builddomain.Counts) (object, error) {
 	read, err := x.configured.read(p.Configuration)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", p.Slug, err)
@@ -274,13 +273,13 @@ func (x *exchange) pipeline(p pipeproj.Pipeline, counts buildproj.Counts) (objec
 	return o, nil
 }
 
-func (x *exchange) pipelineURL(p pipeproj.Pipeline) string {
+func (x *exchange) pipelineURL(p pipedomain.Pipeline) string {
 	return x.api + "/v2/organizations/" + x.token.Organization.Slug + "/pipelines/" + p.Slug
 }
 
 // provider is where a pipeline's code comes from. The address of its webhook is for a
 // token that may change it.
-func (x *exchange) provider(p pipeproj.Pipeline) object {
+func (x *exchange) provider(p pipedomain.Pipeline) object {
 	webhook := ""
 	if x.token.Has([]string{"write_pipelines"}) {
 		webhook = x.api + deliveries + ids.Secret(p.ID, "webhook")

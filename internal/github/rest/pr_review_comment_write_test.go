@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -42,7 +42,7 @@ func TestPullRequestUpdateReviewComment(t *testing.T) {
 	c := danasComment(t, f)
 	pullAt := pull7UpdatedAt(t, f)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Dana, reviewComment(c["id"]), `{"body":"On line three, edited."}`)
 	}, twintest.Want{Actor: world.Dana, Payload: prdomain.ReviewCommentEdited{
 		Repo: "acme/api", Number: 7, Comment: mustInt64(t, jsonNumber(c["id"])), Body: "On line three, edited.",
@@ -78,7 +78,7 @@ func TestPullRequestUpdateReviewComment(t *testing.T) {
 // 404, the archived 403) is answered so; someone else's comment by a viewer
 // without admin is issue comments' 403 (believed); what the twin doesn't
 // model, or no capture shows, is not implemented, naming it. Nothing is
-// appended, and the comment stands.
+// written, and the comment stands.
 func TestPullRequestUpdateReviewCommentRefusals(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -134,7 +134,7 @@ func TestPullRequestDeleteReviewComment(t *testing.T) {
 	pullAt := pull7UpdatedAt(t, f)
 	got := re.object(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Alice, reviewComment(got["id"]), "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Alice, reviewComment(got["id"]), "") },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.ReviewCommentDeleted{Repo: "acme/api", Number: 7, Comment: mustInt64(t, jsonNumber(got["id"]))}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	if r.Raw != "" {
@@ -156,7 +156,7 @@ func TestPullRequestDeleteReviewComment(t *testing.T) {
 	f.refused(t, http.MethodDelete, world.Alice, reviewComment(got["id"]), "", http.StatusNotFound)
 
 	// bob, with write, deletes dana's comment, now with no replies.
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Bob, reviewComment(to["id"]), "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Bob, reviewComment(to["id"]), "") },
 		twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewCommentDeleted{Repo: "acme/api", Number: 7, Comment: mustInt64(t, jsonNumber(to["id"]))}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	wantStatus(t, f.get(world.Dana, reviewComment(to["id"])), http.StatusNotFound, "")
@@ -169,7 +169,7 @@ func TestPullRequestDeleteReviewComment(t *testing.T) {
 // 403 as the other writes; someone else's comment by a viewer without write
 // is issue comments' 403 (believed); a pending review's comment and a
 // thread's first comment while it has replies are not implemented, naming
-// it. Nothing is appended, and the thread stands.
+// it. Nothing is written, and the thread stands.
 func TestPullRequestDeleteReviewCommentRefusals(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -215,7 +215,7 @@ func TestPullRequestUpdateReview(t *testing.T) {
 	for _, event := range []string{"COMMENT", "APPROVE", "REQUEST_CHANGES"} {
 		review := submitted(t, f, event, "Review body.")
 		var r reply
-		twintest.WantAppended(t, f.tw, func() {
+		twintest.WantWrites(t, f.tw, func() {
 			r = f.send(http.MethodPut, world.Bob, reviews7+"/"+jsonNumber(review["id"]), `{"body":"Review body, edited."}`)
 		}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewEdited{
 			Repo: "acme/api", Number: 7, Review: mustInt64(t, jsonNumber(review["id"])), Body: "Review body, edited.",
@@ -242,7 +242,7 @@ func TestPullRequestUpdateReview(t *testing.T) {
 // TestPullRequestUpdateReviewRefusals: 401, 404 (someone else's pending
 // review the node 404 pulls/get-review gives) and the archived 403 as the
 // other writes; someone else's review, a pending one and an empty or blank
-// body are not implemented, naming it; nothing is appended.
+// body are not implemented, naming it; nothing is written.
 func TestPullRequestUpdateReviewRefusals(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)

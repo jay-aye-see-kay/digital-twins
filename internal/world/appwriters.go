@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -124,7 +124,7 @@ func tellAppWriters(w *story.World) {
 	shop.OpenIssue(Dana, "Say what currency prices are in").Number()
 
 	// A private repository has branch protection on a paid plan only. Last, so
-	// that no other event's sequence moves.
+	// that no other write's sequence moves.
 	w.Do(orgdomain.HarnessActor, orgdomain.OrgPlanSet{Org: Org, Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10})
 }
 

@@ -8,13 +8,13 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func day(t *testing.T, text string) countdomain.Day {
@@ -151,13 +151,13 @@ func world(t *testing.T) *npmtest.World {
 	t.Helper()
 	d := npmtest.New(t)
 	noon := npmtest.Start().Add(12 * time.Hour)
-	all := append(make([]eventlog.Draft, 0, 3), eventlog.Draft{At: noon, Actor: "ann", Payload: orgdomain.UserCreated{Name: "ann", Email: "ann@acme.test"}})
+	all := append(make([]write.Draft, 0, 3), write.Draft{At: noon, Actor: "ann", Payload: orgdomain.UserCreated{Name: "ann", Email: "ann@acme.test"}})
 	for i, version := range []string{"1.0.0", "1.1.0"} {
 		packed, err := npmpack.Package{Name: "web", Version: version}.Pack("")
 		if err != nil {
 			t.Fatal(err)
 		}
-		all = append(all, eventlog.Draft{At: noon.AddDate(0, 0, 4*i), Actor: "ann", Payload: pkgdomain.VersionPublished{Package: "web", Version: version, Manifest: packed.Manifest, Tarball: blob.NewRef(packed.Tarball)}})
+		all = append(all, write.Draft{At: noon.AddDate(0, 0, 4*i), Actor: "ann", Payload: pkgdomain.VersionPublished{Package: "web", Version: version, Manifest: packed.Manifest, Tarball: blob.NewRef(packed.Tarball)}})
 	}
 	if _, _, err := d.Do(all...); err != nil {
 		t.Fatal(err)
@@ -167,7 +167,7 @@ func world(t *testing.T) *npmtest.World {
 
 type nobodys struct{}
 
-func (nobodys) EventType() eventlog.Type { return "nobodys" }
+func (nobodys) WriteType() write.Type { return "nobodys" }
 
 func TestRefusals(t *testing.T) {
 	t.Parallel()
@@ -181,10 +181,10 @@ func TestRefusals(t *testing.T) {
 		return p
 	}
 	delay := func(n int64) countdomain.ConsistencySet { return countdomain.ConsistencySet{DownloadsDelay: &n} }
-	const twin = eventlog.HarnessActor
+	const twin = write.HarnessActor
 	for name, c := range map[string]struct {
 		by   string
-		p    eventlog.Payload
+		p    write.Payload
 		want error
 	}{
 		"a run": {twin, run(), nil},
@@ -195,33 +195,33 @@ func TestRefusals(t *testing.T) {
 		"none at all, before it was":  {twin, run(func(p *countdomain.DownloadsCounted) { p.From, p.Days = "2025-12-01", []int64{0, 0} }), nil},
 		"years ahead":                 {twin, run(func(p *countdomain.DownloadsCounted) { p.From = "2030-01-01" }), nil},
 		"the most days":               {twin, run(func(p *countdomain.DownloadsCounted) { p.Days = make([]int64, countdomain.MaxDays) }), nil},
-		"by its owner":                {"ann", run(), eventlog.ErrNotAllowed},
-		"too many days":               {twin, run(func(p *countdomain.DownloadsCounted) { p.Days = make([]int64, countdomain.MaxDays+1) }), eventlog.ErrInvalid},
-		"no days":                     {twin, run(func(p *countdomain.DownloadsCounted) { p.Days = nil }), eventlog.ErrInvalid},
+		"by its owner":                {"ann", run(), write.ErrNotAllowed},
+		"too many days":               {twin, run(func(p *countdomain.DownloadsCounted) { p.Days = make([]int64, countdomain.MaxDays+1) }), write.ErrInvalid},
+		"no days":                     {twin, run(func(p *countdomain.DownloadsCounted) { p.Days = nil }), write.ErrInvalid},
 		"no such day":                 {twin, run(func(p *countdomain.DownloadsCounted) { p.From = "2026-02-29" }), countdomain.ErrDay},
-		"before npm counted":          {twin, run(func(p *countdomain.DownloadsCounted) { p.From = "2015-01-09" }), eventlog.ErrInvalid},
-		"below none":                  {twin, run(func(p *countdomain.DownloadsCounted) { p.Days = []int64{-1} }), eventlog.ErrInvalid},
-		"too many on a day":           {twin, run(func(p *countdomain.DownloadsCounted) { p.Days = []int64{countdomain.MaxDownloads + 1} }), eventlog.ErrInvalid},
-		"of no version":               {twin, run(func(p *countdomain.DownloadsCounted) { p.Versions = nil }), eventlog.ErrInvalid},
-		"no weight":                   {twin, run(func(p *countdomain.DownloadsCounted) { p.Versions = countdomain.Shares{"1.0.0": 0} }), eventlog.ErrInvalid},
+		"before npm counted":          {twin, run(func(p *countdomain.DownloadsCounted) { p.From = "2015-01-09" }), write.ErrInvalid},
+		"below none":                  {twin, run(func(p *countdomain.DownloadsCounted) { p.Days = []int64{-1} }), write.ErrInvalid},
+		"too many on a day":           {twin, run(func(p *countdomain.DownloadsCounted) { p.Days = []int64{countdomain.MaxDownloads + 1} }), write.ErrInvalid},
+		"of no version":               {twin, run(func(p *countdomain.DownloadsCounted) { p.Versions = nil }), write.ErrInvalid},
+		"no weight":                   {twin, run(func(p *countdomain.DownloadsCounted) { p.Versions = countdomain.Shares{"1.0.0": 0} }), write.ErrInvalid},
 		"too much weight": {twin, run(func(p *countdomain.DownloadsCounted) {
 			p.Versions = countdomain.Shares{"1.0.0": countdomain.MaxWeight + 1}
-		}), eventlog.ErrInvalid},
-		"no such package":         {twin, run(func(p *countdomain.DownloadsCounted) { p.Package = "nothing" }), eventlog.ErrReference},
-		"no such version":         {twin, run(func(p *countdomain.DownloadsCounted) { p.Versions["2.0.0"] = 1 }), eventlog.ErrReference},
-		"before it was published": {twin, run(func(p *countdomain.DownloadsCounted) { p.From = "2025-12-31" }), eventlog.ErrInvalid},
-		"before one of two was":   {twin, run(func(p *countdomain.DownloadsCounted) { p.Versions["1.1.0"] = 1 }), eventlog.ErrInvalid},
+		}), write.ErrInvalid},
+		"no such package":         {twin, run(func(p *countdomain.DownloadsCounted) { p.Package = "nothing" }), write.ErrReference},
+		"no such version":         {twin, run(func(p *countdomain.DownloadsCounted) { p.Versions["2.0.0"] = 1 }), write.ErrReference},
+		"before it was published": {twin, run(func(p *countdomain.DownloadsCounted) { p.From = "2025-12-31" }), write.ErrInvalid},
+		"before one of two was":   {twin, run(func(p *countdomain.DownloadsCounted) { p.Versions["1.1.0"] = 1 }), write.ErrInvalid},
 		"a download by nobody":    {orgdomain.Anonymous, countdomain.TarballDownloaded{Package: "web", Version: "1.0.0"}, nil},
 		"a download by ann":       {"ann", countdomain.TarballDownloaded{Package: "web", Version: "1.0.0"}, nil},
 		"a download that is told": {twin, countdomain.TarballDownloaded{Package: "web", Version: "1.0.0"}, nil},
-		"by who isn't there":      {"zed", countdomain.TarballDownloaded{Package: "web", Version: "1.0.0"}, eventlog.ErrReference},
-		"a download of nothing":   {twin, countdomain.TarballDownloaded{Package: "web", Version: "latest"}, eventlog.ErrReference},
+		"by who isn't there":      {"zed", countdomain.TarballDownloaded{Package: "web", Version: "1.0.0"}, write.ErrReference},
+		"a download of nothing":   {twin, countdomain.TarballDownloaded{Package: "web", Version: "latest"}, write.ErrReference},
 		"a week's delay":          {twin, delay(countdomain.MaxDelay), nil},
-		"a longer one":            {twin, delay(countdomain.MaxDelay + 1), eventlog.ErrInvalid},
-		"a delay below none":      {twin, delay(-1), eventlog.ErrInvalid},
-		"a delay by ann":          {"ann", delay(1), eventlog.ErrNotAllowed},
-		"no setting":              {twin, countdomain.ConsistencySet{}, eventlog.ErrInvalid},
-		"what no module has":      {"ann", nobodys{}, eventlog.ErrUnknownType},
+		"a longer one":            {twin, delay(countdomain.MaxDelay + 1), write.ErrInvalid},
+		"a delay below none":      {twin, delay(-1), write.ErrInvalid},
+		"a delay by ann":          {"ann", delay(1), write.ErrNotAllowed},
+		"no setting":              {twin, countdomain.ConsistencySet{}, write.ErrInvalid},
+		"what no module has":      {"ann", nobodys{}, write.ErrUnknownType},
 	} {
 		if err := d.Judge(c.by, c.p); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)

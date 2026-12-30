@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/signed"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
@@ -61,7 +61,7 @@ func (t *tokens) issue(g grant) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("a registry token: %w", err)
 	}
-	return token, t.twin.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
+	return token, t.twin.UseUp(func(tx statedb.Tx) error { //nolint:wrapcheck // it says what it is
 		tx.Exec(`INSERT OR REPLACE INTO registry_tokens (token, credential, scopes) VALUES (?, ?, ?)`, token, g.credential, string(raw))
 		return nil
 	})
@@ -70,8 +70,8 @@ func (t *tokens) issue(g grant) (string, error) {
 // find is what a token stands for, or ok false for one that wasn't given out.
 func (t *tokens) find(ctx context.Context, token string) (g grant, ok bool, err error) {
 	var scopes []told
-	err = t.twin.Ask(ctx, func(db projection.DB) error {
-		ok = db.Get(`SELECT credential, scopes FROM registry_tokens WHERE token = ?`, []any{strings.TrimSpace(token)}, &g.credential, projection.ScanJSON(&scopes))
+	err = t.twin.Ask(ctx, func(db statedb.DB) error {
+		ok = db.Get(`SELECT credential, scopes FROM registry_tokens WHERE token = ?`, []any{strings.TrimSpace(token)}, &g.credential, statedb.ScanJSON(&scopes))
 		return nil
 	})
 	for _, s := range scopes {

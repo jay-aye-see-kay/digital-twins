@@ -16,7 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/dated"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // World is all that stands on one database: the twin, and who serves it. A restore makes a
@@ -38,7 +38,7 @@ type Place struct {
 	DBFile string
 	// From is the snapshot that it is made of, whose clock and random source it goes on with.
 	// Nil is for the world that the command's flags tell of.
-	From *projection.Image
+	From *statedb.Image
 }
 
 // Worlds are the worlds of a command, one at a time: the one that it starts with, and then
@@ -46,7 +46,7 @@ type Place struct {
 // (docs/server.md#snapshots). A request is seen through by the world that it came to, which
 // is closed once it has no more of them.
 type Worlds struct {
-	flags  *Seeded
+	flags  *From
 	make   func(at Place) (World, error)
 	dir    string
 	failed chan error     // the first failure of who sends webhooks
@@ -69,8 +69,8 @@ var errReplaced = errors.New("a snapshot has taken the place of the twin's world
 
 // Begin makes the first world of the command called name, with a function that makes each
 // later one too. Close them once nothing serves them.
-func Begin(name string, flags *Seeded, build func(at Place) (World, error)) (*Worlds, error) {
-	var from *projection.Image
+func Begin(name string, flags *From, build func(at Place) (World, error)) (*Worlds, error) {
+	var from *statedb.Image
 	if flags.FromSnapshot != "" {
 		if _, err := os.Stat(flags.FromSnapshot); err != nil { // SQLite wouldn't say what is wrong
 			return nil, fmt.Errorf("--from-snapshot: %w", err)
@@ -93,7 +93,7 @@ func Begin(name string, flags *Seeded, build func(at Place) (World, error)) (*Wo
 
 // begin has a new world, of a snapshot or of nil, take the place of the one there is. If it
 // fails that one stays as it is.
-func (w *Worlds) begin(from *projection.Image) error {
+func (w *Worlds) begin(from *statedb.Image) error {
 	at := Place{From: from}
 	var err error
 	if at.Dir, err = os.MkdirTemp(w.dir, "world-"); err != nil {
@@ -256,9 +256,9 @@ func (w *Worlds) restore(rw http.ResponseWriter, r *http.Request, file *os.File)
 	return nil
 }
 
-func saved(file string) (*projection.Image, error) {
+func saved(file string) (*statedb.Image, error) {
 	build, err := thisBuild()
-	return projection.Saved(file, build), err
+	return statedb.Saved(file, build), err
 }
 
 // thisBuild is Build of the command itself.

@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Regression tests for the security review of card 081's installation
@@ -19,7 +19,7 @@ import (
 // installationOn is the ID of the App's installation on acme.
 func (f *fixture) installationOn(slug string) int64 {
 	f.t.Helper()
-	var in orgproj.Installation
+	var in orgdb.Installation
 	if err := f.tw.Exclusive(func() error {
 		var err error
 		in, err = f.tw.Reader().AppInstallationOn(f.t.Context(), slug, world.Org)
@@ -42,18 +42,18 @@ func TestRepositoryMutationsFollowANarrowedToken(t *testing.T) {
 	f := newBase(t)
 	ops := lookup(f.ask(world.Owner, `{ repository(owner: "acme", name: "ops") { id } }`).Data, "repository", "id")
 	api := lookup(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { id } }`).Data, "repository", "id")
-	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "builder", Name: "Builder", Owner: "acme"}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "builder", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read"}}))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "builder", Name: "Builder", Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: "builder", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read"}}))
 	in := f.installationOn("builder")
-	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "to-api", Login: "builder[bot]", Installation: in, Repositories: []string{"api"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "to-ops", Login: "builder[bot]", Installation: in, Repositories: []string{"ops"}}))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "to-api", Login: "builder[bot]", Installation: in, Repositories: []string{"api"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "to-ops", Login: "builder[bot]", Installation: in, Repositories: []string{"ops"}}))
 	update := func(id any) string {
 		return fmt.Sprintf(`mutation { updateRepository(input: {repositoryId: %q, description: "pwned"}) { clientMutationId } }`, id)
 	}
 	topics := func(id any) string {
 		return fmt.Sprintf(`mutation { updateTopics(input: {repositoryId: %q, topicNames: ["pwned"]}) { clientMutationId } }`, id)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask("token:to-api", update(ops)).wantError(t, "NOT_FOUND", `["updateRepository"]`, fmt.Sprintf("Could not resolve to a node with the global id of '%s'.", ops))
 		f.ask("token:to-api", topics(ops)).wantError(t, "NOT_FOUND", `["updateTopics"]`, fmt.Sprintf("Could not resolve to a node with the global id of '%s'.", ops))
 		for _, q := range []string{update(api), topics(api)} {
@@ -71,12 +71,12 @@ func TestRepositoryMutationsFollowANarrowedToken(t *testing.T) {
 func TestATokenReachesItsInstallationsAccountOnly(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("frank", orgdomain.OrgCreated{Login: "zeta", Name: "Zeta"}),
-		eventlog.By("frank", orgdomain.RepoCreated{Owner: "zeta", Name: "secret", Visibility: orgdomain.Private, AutoInit: true}),
-		eventlog.By("owen", orgdomain.AppRegistered{Slug: "roamer", Name: "Roamer", Owner: "acme", Public: true}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "roamer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "read", "metadata": "read"}}),
-		eventlog.By("frank", orgdomain.AppInstalled{App: "roamer", Org: "zeta", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "read", "metadata": "read"}}))
-	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "acme-tok", Login: "roamer[bot]", Installation: f.installationOn("roamer")}))
+	f.tell(write.By("frank", orgdomain.OrgCreated{Login: "zeta", Name: "Zeta"}),
+		write.By("frank", orgdomain.RepoCreated{Owner: "zeta", Name: "secret", Visibility: orgdomain.Private, AutoInit: true}),
+		write.By("owen", orgdomain.AppRegistered{Slug: "roamer", Name: "Roamer", Owner: "acme", Public: true}),
+		write.By("owen", orgdomain.AppInstalled{App: "roamer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "read", "metadata": "read"}}),
+		write.By("frank", orgdomain.AppInstalled{App: "roamer", Org: "zeta", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "read", "metadata": "read"}}))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "acme-tok", Login: "roamer[bot]", Installation: f.installationOn("roamer")}))
 	f.ask("token:acme-tok", `{ repository(owner: "zeta", name: "secret") { name } }`).
 		wantError(t, "NOT_FOUND", `["repository"]`, "Could not resolve to a Repository with the name 'zeta/secret'.")
 	f.ask("token:acme-tok", `{ repository(owner: "acme", name: "ops") { name } }`).want(t, `{"repository":{"name":"ops"}}`)
@@ -89,7 +89,7 @@ func TestATokenReachesItsInstallationsAccountOnly(t *testing.T) {
 }
 
 // TestPermissionsFollowTheObjectNotTheEntryField (M2): a token without
-// members can't reach a team through node(id:) (NOT_FOUND: the projection
+// members can't reach a team through node(id:) (NOT_FOUND: the state
 // shows teams by the token's own members permission), nor without
 // pull_requests a pull request (FORBIDDEN, by the object's type), though it
 // may resolve node(id:) itself.
@@ -100,7 +100,7 @@ func TestPermissionsFollowTheObjectNotTheEntryField(t *testing.T) {
 	_, in := f.readerApp()
 	team := lookup(f.ask(world.Owner, `{ organization(login: "acme") { team(slug: "security") { id } } }`).Data, "organization", "team", "id")
 	pull := lookup(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 1) { id } } }`).Data, "repository", "pullRequest", "id")
-	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "contents", Login: world.AppBot, Installation: in.ID, Permissions: map[string]string{"contents": "read", "metadata": "read"}}))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "contents", Login: world.AppBot, Installation: in.ID, Permissions: map[string]string{"contents": "read", "metadata": "read"}}))
 	f.ask("token:contents", `{ organization(login: "acme") { teams(first: 5) { totalCount } } }`).
 		wantError(t, "FORBIDDEN", `["organization","teams"]`, "Resource not accessible by integration")
 	f.ask("token:contents", fmt.Sprintf(`{ node(id: %q) { ... on Team { slug members(first: 5) { nodes { login } } repositories(first: 5) { nodes { name } } } } }`, team)).

@@ -1,6 +1,6 @@
 package story
 
-import "github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+import "github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 
 // Branches renamed and merged (card 110).
 

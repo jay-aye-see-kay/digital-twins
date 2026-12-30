@@ -35,8 +35,8 @@ The pattern is [396](396-github-thin-path.md)'s, and [395's list](395-red-tests.
 
 ### The shape
 
-- **[`check_rule.go`](../../internal/projection/prproj/check_rule.go)**: who may write a rule or a ruleset, and what each may say. A ruleset asks protection's functions, and says a refusal as its own (`prdomain.AsRuleset`). What needs no facts is a `Valid` in `prdomain`. `namedIDs` finds whom a list names, for the check and the change.
-- **[`check_queue.go`](../../internal/projection/prproj/check_queue.go)**: getting in and out, and `queueNow`, a queue with entries as it is. Its `landing` and `timeout` say what it calls for. The follow-up, the two deadlines and the checks of the queue's own writes all ask those two.
+- **[`check_rule.go`](../../internal/github/prdb/check_rule.go)**: who may write a rule or a ruleset, and what each may say. A ruleset asks protection's functions, and says a refusal as its own (`prdomain.AsRuleset`). What needs no facts is a `Valid` in `prdomain`. `namedIDs` finds whom a list names, for the check and the change.
+- **[`check_queue.go`](../../internal/github/prdb/check_queue.go)**: getting in and out, and `queueNow`, a queue with entries as it is. Its `landing` and `timeout` say what it calls for. The follow-up, the two deadlines and the checks of the queue's own writes all ask those two.
 - **Pure rules** beside the merge's: `Merging.QueueRefuses` (may it be enqueued) and `Merging.StillMet` (may it still land), with `QueueFits` (may a branch have this queue).
 - **Auto-merge** enqueues where the base has a queue. A landing owes the deletion of each head (`owed`). One that can't be deleted any more, as another's went first, is left out, as before.
 - **Merge groups and runs** (with 406): the queue's system stays before `run_starts`. When that notes a run that it can't start, or forgets one, it calls `missingChanged`, which works out the queues and the gate again. So an entry's state in the rows is right, and `groupWaits` is gone.

@@ -33,7 +33,7 @@ Moving any other write. Changing any answer.
 
 - **The append** is `s.appender` and `r.appender`, taken out of `commandAll` and `commandAllEvents`, which use them too, so each API's gates (the write gate, an App that can't be rendered, an installation's reach) still stand in front of every append.
 - **The asynchronous merge fits**, with two marks. Its rule about an admin without `bypass_rules` is in the command (`asyncBypass`), run only when the merge is asynchronous. The refusal of a merge queue stays in its handler, as input the twin doesn't model, and looks at the caller's role so that a caller without write is still refused for that first.
-- **The pattern** is in [event log: commands](../../docs/event-log.md#commands).
+- **The pattern** is in [event log: commands](../../docs/writes.md#commands).
 
 **Tests, written and passing against the old code first**:
 

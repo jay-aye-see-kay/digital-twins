@@ -2,12 +2,12 @@
 # search and Apps.
 # One row per operation; optable.go says what each column means.
 #   REST read:  operationId | scopes | scopes on a 404 | App permissions
-#   REST write: the same, then | how it treats an App | events it appends
-#   Mutation:   Mutation.name | events it appends
+#   REST write: the same, then | how it treats an App | types it writes
+#   Mutation:   Mutation.name | types it writes
 # How a write treats an App, believed, from GitHub's docs on which endpoints
 # installation tokens may call; no capture has an installation token writing. A
 # repository's own writes (its settings, deleting it, its collaborators and
-# invitations) are the bot's to make with administration=write: the domain
+# invitations) are the bot's to make with administration=write: the check
 # checks its role (orgdomain.BotLevel, admin with administration=write) as for
 # anyone. An organisation's (its settings, its blocks, a new repository in it,
 # its invitations and members: card 076; its teams: card 077; its issue types:
@@ -123,7 +123,7 @@ Mutation.createRepository           | repo_created
 # its administration, the organisation's settings its
 # organization_administration; an invitee's accept and decline are a user's
 # own.
-# Events: Adding a collaborator invites, grants or changes a grant, by where
+# Writes: Adding a collaborator invites, grants or changes a grant, by where
 # the user stands.
 repos/add-collaborator                          | ""                             | =    | administration=write | allowed | collaborator_invited, collaborator_added, collaborator_permission_changed
 repos/remove-collaborator                       | ""                             | =    | administration=write | allowed | collaborator_removed
@@ -198,7 +198,7 @@ orgs/list-invitation-teams | admin:org | repo | members=read
 # Permissions: an organisation's members permission, as the team reads'
 # members=read (believed, from GitHub's "Permissions required for GitHub Apps":
 # the team endpoints are under Members).
-# Events: Adding a member adds an organisation member, or invites a non-member
+# Writes: Adding a member adds an organisation member, or invites a non-member
 # with the team.
 teams/create                                   | admin:org, repo                            | - | members=write | unmodelled | team_created
 teams/update-in-org                            | admin:org, repo                            | = | members=write | unmodelled | team_changed
@@ -221,7 +221,7 @@ Mutation.updateTeamReviewAssignment            | team_review_assignment_changed
 # every org scope and repo, and the cancel's 404.
 # Permissions: an organisation's members permission; a user's own membership
 # (accepting, its visibility) needs none.
-# Events: set-membership invites a non-member or changes a member's role;
+# Writes: set-membership invites a non-member or changes a member's role;
 # remove-membership removes a member or cancels an invitee's invitation.
 orgs/create-invitation                               | admin:org                        | -    | members=write  | unmodelled | member_invited
 orgs/cancel-invitation                               | admin:org                        | =    | members=write  | unmodelled | org_invitation_cancelled
@@ -254,7 +254,7 @@ activity/list-watched-repos-for-authenticated-user   | ""                  | - |
 activity/list-repos-watched-by-user                  | ""                  | - | permissionless
 
 # Stars, watching and follows writes (card 079): the viewer's own star,
-# subscription and follow, appending card 069's and 068's events
+# subscription and follow, writing card 069's and 068's events
 # Scopes: captured (org-writes repo, 2026-12-13): a star public_repo and repo
 # on a public repository (search 082 and 086) and repo alone on a private one
 # (service_social_write.go, as the starred check); a subscription's set
@@ -298,7 +298,7 @@ users/delete-social-account-for-authenticated-user        | user                
 Mutation.changeUserStatus                                 | user_status_changed
 
 # Search (card 071; docs/rest-organisation.md "Search"): users and
-# repositories, from the projection, with the qualifiers the twin models
+# repositories, from the state, with the qualifiers the twin models
 # Scopes (org-users, every persona): "" on every 200 and on charlie's flagged
 # 422; a search without q names repo (service_search.go sets it). No 404 was
 # captured.
@@ -315,7 +315,7 @@ search/repos | "" | - | permissionless
 # operations send no OAuth headers (jwt); the installation token's send "" on a
 # user's 403 (captured: org-apps 035 and 036), and their 404 can't happen to a
 # user.
-# Events: an App's installation tokens, made with its JWT and revoked by
+# Writes: an App's installation tokens, made with its JWT and revoked by
 # themselves, and its installations, suspended and unsuspended (card 266).
 apps/get-authenticated                | (none)                         | - | jwt
 apps/list-installations               | (none)                         | - | jwt
@@ -350,7 +350,7 @@ apps/redeliver-webhook-delivery       | (none)                         | - | jwt
 # configuration and write:repo_hook or repo for changing one, and the others are
 # taken to be alike (W97). No recording has one.
 # Permissions: believed: the permission is the description's repository_hooks;
-# that a read needs read and every write write is inferred (W97).
+# that a read needs read and every write needs write is inferred (W97).
 # App: an installation that covers the repository, with that permission.
 # Events: the webhook as it stands after, or what was asked of it.
 repos/list-webhooks                   | read:repo_hook, repo           | - | repository_hooks=read
@@ -371,7 +371,7 @@ repos/redeliver-webhook-delivery      | write:repo_hook, repo          | - | rep
 # Scopes: the description's: every operation "need[s] admin:org_hook scope". That
 # X-Accepted-OAuth-Scopes says the same is believed: no recording has one.
 # Permissions: believed: the permission is the description's organization_hooks;
-# that a read needs read and every write write is inferred (W130).
+# that a read needs read and every write needs write is inferred (W130).
 # App: an installation on the organisation with that permission, whichever
 # repositories it covers.
 # Events: the webhook as it stands after.
@@ -399,7 +399,7 @@ orgs/redeliver-webhook-delivery    | admin:org_hook | - | organization_hooks=wri
 # the organisation's issue types under issue_types, and the repository's list
 # under metadata (its description). The viewer's own list is not enabled for
 # Apps (an installation token gets the integration 403), so it needs none.
-# Events: No lab act told one (the twin had no event for them), so the issue
+# Writes: No lab act told one (the twin had no write for them), so the issue
 # captures' writes now make them.
 orgs/list-issue-types                         | admin:org, read:org, write:org | = | issue_types=read
 orgs/create-issue-type                        | admin:org                      | = | issue_types=write | unmodelled | issue_type_created

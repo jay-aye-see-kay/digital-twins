@@ -61,7 +61,7 @@ func TestConsumerPushIsProtected(t *testing.T) {
 	fix := git("rev-parse", "HEAD")
 
 	for who, token := range map[string]string{"alice": alice, "an App": apps.Token(world.Mender, world.Org, apptest.Ask{}).Token} {
-		twintest.WantNothingAppended(t, f.twin, func() {
+		twintest.WantNoWrite(t, f.twin, func() {
 			if got := refusedPush(t, dir, env, remote(token), "main"); got != ghPush {
 				t.Errorf("%s's push says\n%s\nwant\n%s", who, got, ghPush)
 			}

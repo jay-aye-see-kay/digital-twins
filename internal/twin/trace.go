@@ -3,7 +3,7 @@ package twin
 // Read traces (card 060, internal/readtrace): what one API request read, so
 // a test can tell whether it would answer the same in a later state.
 //
-// The projection records the request's SQL (internal/projection). The twin
+// The state records the request's SQL (internal/statedb). The twin
 // records the rest, the inputs a request reads in Go, through the Clock (the
 // engine's, internal/engine/trace.go) and Limits it hands the server: it is their
 // only way in (a lint rule keeps the handlers off *clock.Clock and
@@ -31,7 +31,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -64,7 +64,7 @@ type verifier struct {
 }
 
 func (v verifier) Rows(query string, args []any) ([]readtrace.Row, error) {
-	return v.seen.Rows(query, args, func() ([]readtrace.Row, error) { //nolint:wrapcheck // the projection's own error
+	return v.seen.Rows(query, args, func() ([]readtrace.Row, error) { //nolint:wrapcheck // the state's own error
 		return v.t.state.Rows(v.ctx, query, args)
 	})
 }
@@ -190,7 +190,7 @@ func (d Draws) Seed(name string) [32]byte {
 }
 
 // Token draws the string of an installation token that no token has or had. It is drawn for
-// the number of the event that will issue it, and not from the stream, so one
+// the number of the write that will issue it, and not from the stream, so one
 // twin's differ from each other. A story or the harness may have told that very one: the next is
 // drawn then.
 func (d Draws) Token(ctx context.Context) (string, error) {

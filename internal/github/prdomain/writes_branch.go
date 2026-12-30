@@ -1,0 +1,168 @@
+package prdomain
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// Branches renamed and merged (card 110, docs/domain-git.md#branches):
+// REST's repos/rename-branch and repos/merge, and GraphQL's mergeBranch.
+// A merge moves its base as a push does (BranchMove); a rename moves no
+// commit. A rename moves what names the branch with it (card 135, from
+// GitHub's docs "Renaming a branch", all believed): the default branch, the
+// exact-name protection rule, the base of each open pull request and the head of each open pull
+// request from it; a closed or merged pull request keeps the old name.
+
+// The branch write types.
+const (
+	TypeBranchRenamed  write.Type = "branch_renamed"
+	TypeBranchesMerged write.Type = "branches_merged"
+)
+
+func branchPayloads() []write.Payload {
+	return []write.Payload{BranchRenamed{}, BranchesMerged{}}
+}
+
+// Branch refusals, each wrapped beside package write's sentinel that classifies
+// it, so an operation that words them apart can tell which.
+var (
+	// ErrBaseMissing is a merge into a branch that isn't there.
+	ErrBaseMissing = errors.New("base does not exist")
+	// ErrHeadMissing is a merge of a branch or commit that isn't there.
+	ErrHeadMissing = errors.New("head does not exist")
+	// ErrNothingToMerge is a merge whose head is already in the base's
+	// history: GitHub answers 204 and makes nothing (captured git-rest 333).
+	ErrNothingToMerge = errors.New("nothing to merge")
+	// ErrBranchConflict is a merge whose three-way merge conflicts.
+	ErrBranchConflict = errors.New("merge conflict")
+	// ErrDefaultBranchNeedsAdmin is a rename of the default branch by someone
+	// with write but not admin: GitHub's docs say it needs admin, and no
+	// capture shows its answer.
+	ErrDefaultBranchNeedsAdmin = errors.New("renaming the default branch needs admin")
+	// ErrProtectedBranchNeedsAdmin is the same for a branch with a
+	// protection rule, as the same docs say.
+	ErrProtectedBranchNeedsAdmin = errors.New("renaming a protected branch needs admin")
+)
+
+// BranchRenamed is someone with write renaming a branch (GitHub's
+// rename-branch). Its commit stays; the old name answers with a redirect to
+// the new one (captured git-rest 657).
+type BranchRenamed struct {
+	Repo    string `json:"repo"`
+	Branch  string `json:"branch"`
+	NewName string `json:"new_name"`
+}
+
+// BranchesMerged is someone with write (an App with contents:write) merging a
+// branch or a commit into a branch (GitHub's merges endpoint): a merge commit with parents the base's
+// tip and the head, authored by the merger and committed by GitHub, whose
+// message is CommitMessage or "Merge <head> into <base>" (captured git-rest
+// 337 and 660). GitHub makes a merge commit even when the base could fast
+// forward (captured 337).
+type BranchesMerged struct {
+	Repo          string `json:"repo"`
+	Base          string `json:"base"`
+	Head          string `json:"head"`
+	CommitMessage string `json:"commit_message,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (BranchRenamed) WriteType() write.Type { return TypeBranchRenamed }
+
+// WriteType implements write.Payload.
+func (BranchesMerged) WriteType() write.Type { return TypeBranchesMerged }
+
+// MovedBranch implements BranchMove: the base, at the merge commit.
+func (p BranchesMerged) MovedBranch() (repo, branch string) { return p.Repo, p.Base }
+
+// Fits refuses to rename a branch that isn't there, or to a name that is none, or that another has.
+// tip is where the branch is.
+func (p BranchRenamed) Fits(store *gitmodel.Store) (tip string, err error) {
+	c, ok := store.Tip(p.Branch)
+	if !ok {
+		return "", fmt.Errorf("%w: branch %q in %s", write.ErrReference, p.Branch, p.Repo)
+	}
+	if err := validBranch(p.NewName); err != nil {
+		return "", err
+	}
+	if _, ok := store.Tip(p.NewName); ok {
+		return "", fmt.Errorf("%w: branch %q in %s", write.ErrExists, p.NewName, p.Repo)
+	}
+	return c.SHA, nil
+}
+
+// UnlockedFor refuses somebody's renaming of a branch that a layer locks, by name: it moves no
+// commit, but what a lock, which is protection's alone, does to it isn't documented.
+func (BranchRenamed) UnlockedFor(by RuleActor, layers []Layer) error {
+	for _, l := range layers {
+		if !l.Rule.Lock {
+			continue
+		}
+		if err := (Merging{By: by}).held(l, BlockLock, UnmodelledRule("renaming a locked branch")); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// UnruledFor refuses somebody's renaming, by name, where a ruleset holds the branch, or the name
+// it is to have, whose layers these are, unless they always get past it (R9). A condition that
+// names a branch stays as it was written.
+func (p BranchRenamed) UnruledFor(by RuleActor, name string, layers []Layer) error {
+	for _, l := range layers {
+		if l.Ruleset != nil && WhoPasses(by, l, BlockUpdate, false) != Skipped {
+			return UnmodelledRuleset("renaming %q to %q, where the ruleset %q matches %q (R9)", p.Branch, p.NewName, l.Source.Name, name)
+		}
+	}
+	return nil
+}
+
+// PlanBranchMerge is the merge commit merging p.Head into p.Base makes, or
+// the refusal: a base or head that isn't there (ErrReference), a head
+// already in the base (ErrNothingToMerge) or a conflict
+// (ErrBranchConflict). The check and the change both call it.
+// believed: the base is checked before the head.
+func PlanBranchMerge(g *gitmodel.Store, p BranchesMerged, merger gitmodel.Identity, w write.Write) (*gitmodel.Commit, error) {
+	base, ok := g.Tip(p.Base)
+	if !ok {
+		return nil, fmt.Errorf("%w: %w: %q in %s", write.ErrReference, ErrBaseMissing, p.Base, p.Repo)
+	}
+	head, ok := resolveCommit(g, p.Head)
+	if !ok {
+		return nil, fmt.Errorf("%w: %w: %q in %s", write.ErrReference, ErrHeadMissing, p.Head, p.Repo)
+	}
+	if head == base.SHA || g.IsAncestor(head, base.SHA) {
+		return nil, fmt.Errorf("%w: %w: %s is in %s", write.ErrInvalid, ErrNothingToMerge, p.Head, p.Base)
+	}
+	msg := p.CommitMessage
+	if msg == "" {
+		msg = "Merge " + p.Head + " into " + p.Base
+	}
+	commits, err := g.PlanMerge(gitmodel.MergeSpec{
+		Method: gitmodel.MergeCommit, Base: base.SHA, Head: head, Message: msg,
+		Author: merger, Committer: GitHubIdentity(), Merger: gitmodel.Signature{Identity: merger, When: w.At},
+	})
+	if errors.Is(err, gitmodel.ErrConflict) {
+		return nil, fmt.Errorf("%w: %w: %s into %s: %w", write.ErrNotAllowed, ErrBranchConflict, p.Head, p.Base, err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", write.ErrInvalid, err)
+	}
+	return commits[0], nil
+}
+
+// resolveCommit is the commit a merge's head names: a branch, or a commit's
+// full SHA. believed: a tag or an abbreviated SHA (git's rev-parse) is not
+// taken.
+func resolveCommit(g *gitmodel.Store, name string) (string, bool) {
+	if tip, ok := g.Tip(name); ok {
+		return tip.SHA, true
+	}
+	if c, ok := g.Commit(name); ok {
+		return c.SHA, true
+	}
+	return "", false
+}

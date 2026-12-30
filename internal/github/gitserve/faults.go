@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 )
 
 // fault counts the request against the fault rules, holding the twin and before
@@ -12,9 +12,9 @@ import (
 // answered in place of git. A cut_off hasn't: git serves the request, a push
 // included, and the answer is cut when it is sent (buffer.writeTo).
 func (h *Handler) fault(w *buffer, r *http.Request, req Request) (bool, error) {
-	rule, err := h.twin.MatchFault(r.Context(), faultdomain.Request{
+	rule, err := h.twin.MatchFault(r.Context(), faults.Request{
 		Method: r.Method, Path: r.URL.Path,
-		Git: &faultdomain.GitMatch{Repo: req.Repo, Request: faultdomain.GitRequest(req.Rest)},
+		Git: &faults.GitMatch{Repo: req.Repo, Request: faults.GitRequest(req.Rest)},
 	})
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", ErrServe, err)
@@ -22,7 +22,7 @@ func (h *Handler) fault(w *buffer, r *http.Request, req Request) (bool, error) {
 	if rule == nil {
 		return false, nil
 	}
-	if rule.Effect == faultdomain.CutOff {
+	if rule.Effect == faults.CutOff {
 		n := rule.BytesOr()
 		w.cutAt = &n
 		return false, nil

@@ -7,14 +7,14 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // An issue comment's writes (card 094, docs/domain-issues.md#issue-comments):
@@ -103,12 +103,12 @@ func (s *service) IssuesCreateComment(ctx context.Context, req *oas.IssuesCreate
 	if req.Body == "" {
 		return nil, x.blankCommentOnCreate()
 	}
-	ev, err := s.commandEvent(x, v, prdomain.IssueCommentPosted{Repo: is.Repo, Number: is.Number, Body: req.Body},
+	w, err := s.commandWrite(x, v, prdomain.IssueCommentPosted{Repo: is.Repo, Number: is.Number, Body: req.Body},
 		refusals{notAllowed: locked, invalid: x.blankCommentOnCreate, reference: x.notFound})
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.commentRead(ctx, x, v, ev.Seq)
+	out, err := s.commentRead(ctx, x, v, w.Seq)
 	if err != nil {
 		return nil, err
 	}
@@ -118,33 +118,33 @@ func (s *service) IssuesCreateComment(ctx context.Context, req *oas.IssuesCreate
 // commentForWrite finds the comment a write names, in the path's repository
 // and as the viewer sees it, with the repository (for the viewer's
 // permission): the same 404 for another repository's (observed).
-func (s *service) commentForWrite(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prproj.IssueComment, orgproj.Repo, error) {
+func (s *service) commentForWrite(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prdb.IssueComment, orgdb.Repo, error) {
 	r, err := s.repo(ctx, x, v, owner, repo)
 	if err != nil {
-		return prproj.IssueComment{}, orgproj.Repo{}, err
+		return prdb.IssueComment{}, orgdb.Repo{}, err
 	}
 	c, err := s.pulls.IssueCommentByID(ctx, v, id)
-	if errors.Is(err, prproj.ErrNotFound) || (err == nil && c.RepoID != r.ID) {
-		return prproj.IssueComment{}, orgproj.Repo{}, x.notFound()
+	if errors.Is(err, prdb.ErrNotFound) || (err == nil && c.RepoID != r.ID) {
+		return prdb.IssueComment{}, orgdb.Repo{}, x.notFound()
 	}
 	if err != nil {
-		return prproj.IssueComment{}, orgproj.Repo{}, fmt.Errorf("issue comment: %w", err)
+		return prdb.IssueComment{}, orgdb.Repo{}, fmt.Errorf("issue comment: %w", err)
 	}
 	if err := x.issueWritable(r, !c.IsPull()); err != nil {
-		return prproj.IssueComment{}, orgproj.Repo{}, err
+		return prdb.IssueComment{}, orgdb.Repo{}, err
 	}
 	if !c.IsPull() {
 		if err := x.plainIssueComment(ctx); err != nil {
-			return prproj.IssueComment{}, orgproj.Repo{}, err
+			return prdb.IssueComment{}, orgdb.Repo{}, err
 		}
 	}
 	if x.cred.Installation != nil {
 		p, err := s.pull(ctx, x, v, owner, repo, c.Number)
 		if err != nil {
-			return prproj.IssueComment{}, orgproj.Repo{}, err
+			return prdb.IssueComment{}, orgdb.Repo{}, err
 		}
 		if err := x.appWrite(c.Author.Login, p.Locked); err != nil {
-			return prproj.IssueComment{}, orgproj.Repo{}, err
+			return prdb.IssueComment{}, orgdb.Repo{}, err
 		}
 	}
 	return c, r, nil
@@ -168,7 +168,7 @@ func (x *exchange) appWrite(author string, locked bool) error {
 // conversation only), and with it not implemented
 // (docs/app-writers.md#refusals; believed). A person's write passes.
 func (x *exchange) plainIssueComment(ctx context.Context) error {
-	if err := x.plainIssueWriteHidden(ctx, prproj.Issue{}); err != nil {
+	if err := x.plainIssueWriteHidden(ctx, prdb.Issue{}); err != nil {
 		return err
 	}
 	if auth.CredentialFrom(ctx).Installation != nil {

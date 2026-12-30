@@ -13,8 +13,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -50,9 +50,9 @@ func TestNPMInstalls(t *testing.T) {
 
 	// With nothing kept, npm gets past a failure by itself, and not past a tarball
 	// that is cut off, which it had begun to unpack. The next install does.
-	f.script(faultdomain.Rule{Path: "/download/**", Effect: faultdomain.ServiceUnavailable, Times: new(1)})
+	f.script(faults.Rule{Path: "/download/**", Effect: faults.ServiceUnavailable, Times: new(1)})
 	half := int64(100)
-	f.script(faultdomain.Rule{Path: "/_blobs/*", Effect: faultdomain.CutOff, Bytes: &half, Times: new(1)})
+	f.script(faults.Rule{Path: "/_blobs/*", Effect: faults.CutOff, Bytes: &half, Times: new(1)})
 	if out, err := c.Run("npm", "ci", "--cache", t.TempDir()); err == nil || !strings.Contains(out, "ECONNRESET") {
 		t.Errorf("a tarball that is cut off: %v, %s", err, out)
 	}
@@ -79,13 +79,13 @@ func TestNPMCutOff(t *testing.T) {
 	half := int64(400)
 	cut := func(method string) {
 		t.Helper()
-		f.script(faultdomain.Rule{Method: method, Path: "/@acme/label", Effect: faultdomain.CutOff, Bytes: &half, Times: new(1)})
+		f.script(faults.Rule{Method: method, Path: "/@acme/label", Effect: faults.CutOff, Bytes: &half, Times: new(1)})
 	}
 	cut(http.MethodPut)
 	before := f.twin.Status().Seq
 	c.Must("npm", "publish")
 	if after := f.twin.Status().Seq; after != before+1 {
-		t.Errorf("a publish that was cut off once is %d events", after-before)
+		t.Errorf("a publish that was cut off once is %d writes", after-before)
 	}
 	cut(http.MethodGet)
 	if out, err := c.Run("npm", "view", world.NPMLabel, "version"); err == nil || !strings.Contains(out, "ECONNRESET") {
@@ -273,7 +273,7 @@ func TestNPMPublishes(t *testing.T) {
 			t.Errorf("%s, npm %v: %v, %s", refused.token, refused.args, err, out)
 		}
 		if after := f.twin.Status().Seq; after != before {
-			t.Errorf("%s, npm %v: %d events", refused.token, refused.args, after-before)
+			t.Errorf("%s, npm %v: %d writes", refused.token, refused.args, after-before)
 		}
 	}
 }

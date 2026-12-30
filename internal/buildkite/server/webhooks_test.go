@@ -82,7 +82,7 @@ func (r *receiver) heard() []received {
 	return out
 }
 
-// events are their names, with a job's step key and the state of the build.
+// writes are their names, with a job's step key and the state of the build.
 func events(all []received) string {
 	out := make([]string, len(all))
 	for i, one := range all {
@@ -163,7 +163,7 @@ func TestConsumerHearsItsBuilds(t *testing.T) { //nolint:funlen // one story
 	h.tell("builds/create-build", gated, all, `{"commit":"HEAD","branch":"main","message":"<Ship> it"}`, http.StatusCreated)
 	do := func(kind string, job int, more, want string) {
 		t.Helper()
-		if err := h.event("twin", payload(t, kind, fmt.Sprintf(`{"organization":"acme","pipeline":"gated","build":1,"job":%d%s}`, job, more))); err != nil {
+		if err := h.makes("twin", payload(t, kind, fmt.Sprintf(`{"organization":"acme","pipeline":"gated","build":1,"job":%d%s}`, job, more))); err != nil {
 			t.Fatalf("%s: %v", kind, err)
 		}
 		done := h.deliver()
@@ -198,7 +198,7 @@ func TestConsumerHearsItsBuilds(t *testing.T) { //nolint:funlen // one story
 // unblocks opens a block of a pipeline's first build.
 func (h pipedFixture) unblocks(pipeline string, job int) {
 	h.t.Helper()
-	if err := h.event(alice, builddomain.JobUnblocked{Organization: "acme", Pipeline: pipeline, Build: 1, Job: new(job)}); err != nil {
+	if err := h.makes(alice, builddomain.JobUnblocked{Organization: "acme", Pipeline: pipeline, Build: 1, Job: new(job)}); err != nil {
 		h.t.Fatalf("opening job %d of %s: %v", job, pipeline, err)
 	}
 }
@@ -348,7 +348,7 @@ func TestFailures(t *testing.T) {
 		t.Errorf("listed as %s", listed)
 	}
 	// Only the twin records what came of one, and only of one there is.
-	if err := h.event("twin", hookdomain.DeliveryAttempted{Delivery: 1001, Ended: hookdomain.TimedOut}); err == nil {
+	if err := h.makes("twin", hookdomain.DeliveryAttempted{Delivery: 1001, Ended: hookdomain.TimedOut}); err == nil {
 		t.Error("told of an attempt")
 	}
 
@@ -386,7 +386,7 @@ func TestTimeout(t *testing.T) {
 	}})
 	ended := make(chan error, 1)
 	go func() { ended <- f.twin.Outbox().KeepDelivering(t.Context()) }()
-	if err := f.event(alice, hookdomain.ServiceCreated{Organization: "acme", Provider: "webhook", URL: new(bot.url), Token: new("t"), Events: []string{"ping"}}); err != nil {
+	if err := f.makes(alice, hookdomain.ServiceCreated{Organization: "acme", Provider: "webhook", URL: new(bot.url), Token: new("t"), Events: []string{"ping"}}); err != nil {
 		t.Fatal(err)
 	}
 	<-hung
@@ -426,7 +426,7 @@ func TestAgentEvents(t *testing.T) {
 		{"agent:acme/ci-1", "job_started", `"pipeline":"first","build":1,"job":0`, "job.started(<nil>) build.running(running)"},
 		{"twin", "agent_lost", `"agent":"ci-1"`, "agent.lost job.finished(<nil>) build.finished(failed)"},
 	} {
-		if err := h.event(c.actor, payload(t, c.kind, `{"organization":"acme",`+c.payload+`}`)); err != nil {
+		if err := h.makes(c.actor, payload(t, c.kind, `{"organization":"acme",`+c.payload+`}`)); err != nil {
 			t.Fatalf("%s: %v", c.kind, err)
 		}
 		h.deliver()
@@ -449,7 +449,7 @@ func TestAgentEvents(t *testing.T) {
 	}
 }
 
-// TestWhoHears: by events, pipelines, clusters, branches and queues.
+// TestWhoHears: by writes, pipelines, clusters, branches and queues.
 func TestWhoHears(t *testing.T) { //nolint:funlen // a table
 	t.Parallel()
 	h := built(t, func(w *story.World, acme *story.Organization) {
@@ -499,7 +499,7 @@ func TestWhoHears(t *testing.T) { //nolint:funlen // a table
 		h.tell("builds/create-build", pipelines+"/"+b[0]+"/builds", all, `{"commit":"HEAD","branch":"`+b[1]+`"}`, http.StatusCreated)
 	}
 	for _, a := range [][2]string{{"ci-1", "Linux"}, {"mac-1", "Mac"}} {
-		if err := h.event(alice, builddomain.AgentConnected{Organization: "acme", Name: a[0], Cluster: a[1]}); err != nil {
+		if err := h.makes(alice, builddomain.AgentConnected{Organization: "acme", Name: a[0], Cluster: a[1]}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -561,7 +561,7 @@ func TestNotificationServices(t *testing.T) { //nolint:funlen // one service's l
 	// "a get-update round trip does not overwrite secrets", and here records nothing.
 	h.want(h.tell("notification-services/update-notification-service", at, all, send("description", "scope", "scope_uuids", "branch_configuration", "build_states", "settings"), http.StatusOK), made.raw)
 	if after := h.seq(); after != before {
-		t.Errorf("sent back, it made %d events", after-before)
+		t.Errorf("sent back, it made %d writes", after-before)
 	}
 
 	first := fmt.Sprint(h.ask("pipelines/get-pipeline", pipelines+"/first", all, http.StatusOK).object(t)["id"])
@@ -642,9 +642,9 @@ func TestBadServices(t *testing.T) {
 	h.want(h.tell("notification-services/update-notification-service", services+"/"+id, all, `{"settings":{"version":2}}`, http.StatusUnprocessableEntity), `{"message":"Validation failed: Settings version can't be downgraded"}`)
 	h.want(h.tell("notification-services/update-notification-service", services+"/"+id, all, `{"provider":"slack","settings":{"theme":"text"}}`, http.StatusUnprocessableEntity), `{"message":"Validation failed: Provider can't be changed"}`)
 	if after := h.seq(); after != before {
-		t.Errorf("refusals made %d events", after-before)
+		t.Errorf("refusals made %d writes", after-before)
 	}
-	// An event is held to the same.
+	// A write is held to the same.
 	for said, want := range map[string]string{
 		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["build.started"]}`:                                      "settings.events[0] is not included in the list",
 		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"scope":"some_projects","pipelines":["nope"]}`:  `no pipeline "nope"`,
@@ -652,11 +652,11 @@ func TestBadServices(t *testing.T) {
 		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"queues":[{"cluster":"Linux","queue":"nope"}]}`: `no queue "nope"`,
 		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"clusters":["Linux"]}`:                          "scope_uuids must be of what the scope is about",
 	} {
-		if err := h.event(alice, payload(t, "notification_service_created", said)); err == nil || !strings.Contains(err.Error(), want) {
+		if err := h.makes(alice, payload(t, "notification_service_created", said)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", said, err)
 		}
 	}
-	if err := h.event("twin", hookdomain.ServiceCreated{Organization: "acme", Provider: "webhook", URL: new("http://x/"), Token: new("t"), Events: []string{"ping"}}); err == nil {
+	if err := h.makes("twin", hookdomain.ServiceCreated{Organization: "acme", Provider: "webhook", URL: new("http://x/"), Token: new("t"), Events: []string{"ping"}}); err == nil {
 		t.Error("the harness made one, and a webhook always says who did")
 	}
 }
@@ -676,7 +676,7 @@ func TestRetriesAndTimeouts(t *testing.T) {
 		if kind == "job_retried" {
 			actor = alice
 		}
-		if err := h.event(actor, payload(t, kind, fmt.Sprintf(`{"organization":"acme","pipeline":"flaky","build":1,"job":%d%s}`, job, more))); err != nil {
+		if err := h.makes(actor, payload(t, kind, fmt.Sprintf(`{"organization":"acme","pipeline":"flaky","build":1,"job":%d%s}`, job, more))); err != nil {
 			t.Fatalf("%s: %v", kind, err)
 		}
 		h.deliver()
@@ -761,7 +761,7 @@ func TestScheduledOnce(t *testing.T) {
 	})
 	h.tell("builds/create-build", pipelines+"/up/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
 	for _, step := range [][2]string{{"job_accepted"}, {"job_started"}, {"steps_uploaded", `,"definition":"steps: [wait]"`}, {"job_finished", `,"exit_status":0`}} {
-		h.tellEvent("twin", step[0], `{"organization":"acme","pipeline":"up","build":1,"job":0`+step[1]+`}`)
+		h.tellWrite("twin", step[0], `{"organization":"acme","pipeline":"up","build":1,"job":0`+step[1]+`}`)
 	}
 	done := h.deliver()
 	if got := events(bot.heard()); got != "job.scheduled(up) job.scheduled(late)" || strings.Count(fmt.Sprint(done["withheld"]), "K68") != 1 {

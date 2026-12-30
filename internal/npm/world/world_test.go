@@ -32,7 +32,7 @@ func serve(t *testing.T) served {
 	if err != nil {
 		t.Fatal(err)
 	}
-	told := w.Events()
+	told := w.Writes()
 	clk, err := clock.NewManual(told[len(told)-1].At)
 	if err != nil {
 		t.Fatal(err)

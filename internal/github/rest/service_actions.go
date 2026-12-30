@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Reads of GitHub Actions (card 300, docs/actions.md#reading-it): a workflow run, a
@@ -65,7 +65,7 @@ func (s *service) ActionsGetWorkflowRunAttempt(ctx context.Context, params oas.A
 }
 
 // runPulls are a run's pull_requests, none if they are excluded.
-func (s *service) runPulls(ctx context.Context, v auth.Viewer, suite prproj.CheckSuite, exclude *bool) ([]prproj.Pull, error) {
+func (s *service) runPulls(ctx context.Context, v auth.Viewer, suite prdb.CheckSuite, exclude *bool) ([]prdb.Pull, error) {
 	if exclude != nil && *exclude {
 		return nil, nil
 	}
@@ -107,17 +107,17 @@ func (s *service) ActionsGetWorkflow(ctx context.Context, params oas.ActionsGetW
 }
 
 // workflow is the repository's workflow that a path names.
-func (s *service) workflow(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, name string) (prproj.Workflow, error) {
+func (s *service) workflow(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, name string) (prdb.Workflow, error) {
 	if allDigits(name) {
 		id, ok := wholeNumber(name)
 		if !ok {
-			return prproj.Workflow{}, x.notFound()
+			return prdb.Workflow{}, x.notFound()
 		}
 		w, err := s.pulls.Workflow(ctx, v, r.ID, id)
 		return w, actionsReadError(x, err)
 	}
 	if strings.Contains(name, "/") {
-		return prproj.Workflow{}, x.notImplemented("a workflow asked for by its path, not its file's name")
+		return prdb.Workflow{}, x.notImplemented("a workflow asked for by its path, not its file's name")
 	}
 	w, err := s.pulls.WorkflowAt(ctx, v, r.ID, workflowDir+name)
 	return w, actionsReadError(x, err)
@@ -127,9 +127,9 @@ func actionsReadError(x *exchange, err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, prproj.ErrNotFound):
+	case errors.Is(err, prdb.ErrNotFound):
 		return x.notFound()
-	case errors.Is(err, prproj.ErrRunNotStarted):
+	case errors.Is(err, prdb.ErrRunNotStarted):
 		return x.notImplemented(err.Error())
 	}
 	return fmt.Errorf("actions: %w", err)

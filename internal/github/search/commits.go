@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 )
 
 // Commit search (card 112): GET /search/commits. The syntax is GitHub's
@@ -24,8 +24,8 @@ import (
 // CommitHit is a commit on a repository's default branch, and the
 // repository.
 type CommitHit struct {
-	Repo   orgproj.Repo
-	Commit prproj.Commit
+	Repo   orgdb.Repo
+	Commit prdb.Commit
 }
 
 // Commits is a parsed commit search.
@@ -126,7 +126,7 @@ const (
 // without case (believed), or a date range of the commit's own dates.
 func identityFilter(t token) (func(CommitHit) bool, error) {
 	role, field, _ := strings.Cut(t.key, "-")
-	who := func(h CommitHit) prproj.GitIdentity {
+	who := func(h CommitHit) prdb.GitIdentity {
 		if role == roleAuthor {
 			return h.Commit.Author
 		}

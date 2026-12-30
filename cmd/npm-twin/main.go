@@ -42,7 +42,7 @@ const grace = 5 * time.Second
 
 // options is everything the command line decides.
 type options struct {
-	command.Seeded
+	command.From
 
 	addr, downloadsAddr, registryURL string
 	version                          bool
@@ -69,7 +69,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 func (o options) newTwin(stderr io.Writer, at command.Place) (*twin.Twin, error) {
 	cfg := twin.Config{From: at.From, DBFile: at.DBFile, Logger: command.Logger(stderr)}
 	if at.From == nil {
-		if err := o.seed(&cfg); err != nil {
+		if err := o.from(&cfg); err != nil {
 			return nil, err
 		}
 	}
@@ -80,8 +80,8 @@ func (o options) newTwin(stderr io.Writer, at command.Place) (*twin.Twin, error)
 	return t, nil
 }
 
-// seed has a twin start as the options say.
-func (o options) seed(cfg *twin.Config) (err error) {
+// from has a twin start as the options say.
+func (o options) from(cfg *twin.Config) (err error) {
 	cfg.Rand = rng.New(randomSeed)
 	var end time.Time // of nothing
 	if o.ExampleWorld {
@@ -89,7 +89,7 @@ func (o options) seed(cfg *twin.Config) (err error) {
 		if cfg.From, err = w.Image(); err != nil {
 			return fmt.Errorf("the example world: %w", err)
 		}
-		told := w.Events()
+		told := w.Writes()
 		end = told[len(told)-1].At
 	}
 	cfg.Clock, err = o.Clock(end)
@@ -110,7 +110,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		_, _ = fmt.Fprintf(stderr, "npm-twin %s\n", engine.Version)
 		return nil
 	}
-	worlds, err := command.Begin("npm-twin", &o.Seeded, func(at command.Place) (command.World, error) { //nolint:contextcheck // a world is nobody's request
+	worlds, err := command.Begin("npm-twin", &o.From, func(at command.Place) (command.World, error) { //nolint:contextcheck // a world is nobody's request
 		t, err := o.newTwin(stderr, at)
 		if err != nil {
 			return command.World{}, err

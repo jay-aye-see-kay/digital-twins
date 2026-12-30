@@ -2,7 +2,7 @@
 //
 // The organisation domain answers differently for each kind of viewer
 // (docs/domain.md "Viewers"), so both APIs ask here first. A bearer token maps
-// to an actor (a user, or an App's bot) by a token_issued event; no Authorization header is the
+// to an actor (a user, or an App's bot) by a token_issued write; no Authorization header is the
 // anonymous viewer; a token nobody issued is GitHub's 401. The viewer travels in the request
 // context: handlers read it with ViewerFrom.
 //
@@ -33,10 +33,10 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/edge"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // Sentinel errors.
@@ -55,18 +55,18 @@ var (
 )
 
 // Viewer is who is calling: a login, or empty for anonymous. It is the type
-// the projection's reads take.
-type Viewer = orgproj.Viewer
+// the state's reads take.
+type Viewer = orgdb.Viewer
 
 // IsBot reports whether v is an App's bot (its installation token).
 func IsBot(v Viewer) bool { return strings.HasSuffix(string(v), orgdomain.BotSuffix) }
 
 // Credential is the caller's token: the viewer, and a user's OAuth scopes.
 // The anonymous caller's is the zero Credential.
-type Credential = orgproj.Credential
+type Credential = orgdb.Credential
 
-// Tokens looks a bearer token up. *orgproj.Reader implements it. It returns
-// an error wrapping orgproj.ErrNotFound for a token nobody issued.
+// Tokens looks a bearer token up. *orgdb.Reader implements it. It returns
+// an error wrapping orgdb.ErrNotFound for a token nobody issued.
 type Tokens interface {
 	CredentialForToken(ctx context.Context, token string) (Credential, error)
 }
@@ -76,9 +76,9 @@ type Clock interface {
 	Now() time.Time
 }
 
-// Authenticator resolves requests to viewers. Like the projection that it reads, it must only be
+// Authenticator resolves requests to viewers. Like the state that it reads, it must only be
 // used while the server holds the twin (internal/twin), because looking a token up reads the
-// projection.
+// state.
 type Authenticator struct {
 	tokens Tokens
 	clock  Clock
@@ -95,11 +95,11 @@ func WithViewer(ctx context.Context, v Viewer) context.Context {
 	return WithCredential(ctx, Credential{Viewer: v})
 }
 
-// WithCredential returns ctx carrying c. The projection's reads take their
-// access key from it (orgproj.AccessKey), so a read with an installation
+// WithCredential returns ctx carrying c. The state's reads take their
+// access key from it (orgdb.AccessKey), so a read with an installation
 // token reaches only what the token does.
 func WithCredential(ctx context.Context, c Credential) context.Context {
-	return orgproj.WithCredential(ctx, c)
+	return orgdb.WithCredential(ctx, c)
 }
 
 // ViewerFrom is the viewer an Authenticator put in the request's context. A
@@ -109,7 +109,7 @@ func ViewerFrom(ctx context.Context) Viewer { return CredentialFrom(ctx).Viewer 
 
 // CredentialFrom is the credential in the request's context: the zero one,
 // anonymous, if there is none.
-func CredentialFrom(ctx context.Context) Credential { return orgproj.CredentialFrom(ctx) }
+func CredentialFrom(ctx context.Context) Credential { return orgdb.CredentialFrom(ctx) }
 
 // Resolve is the credential for a request's Authorization header: the zero
 // one (anonymous) if there is none, ErrBadCredentials for an unknown token,
@@ -142,7 +142,7 @@ func SuspendedMessage() string {
 func (a *Authenticator) Credential(ctx context.Context, token string) (Credential, error) {
 	c, err := a.tokens.CredentialForToken(ctx, token)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return Credential{}, ErrBadCredentials
 	case err != nil:
 		return Credential{}, fmt.Errorf("resolve token: %w", err)
@@ -160,7 +160,7 @@ func (a *Authenticator) Credential(ctx context.Context, token string) (Credentia
 // refused it writes GitHub's 401 and returns false, and the caller must stop.
 // On success the caller puts it in the context with WithCredential, for the
 // handler to read with ViewerFrom and CredentialFrom. An error that isn't a
-// refusal (the projection failing) is a 500 in the twin's own shape.
+// refusal (the state failing) is a 500 in the twin's own shape.
 func (a *Authenticator) Authenticate(w http.ResponseWriter, r *http.Request) (Credential, bool) {
 	c, err := a.Resolve(r)
 	if err != nil {

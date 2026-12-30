@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Representations of accounts: the simple-user a member, an owner and a
@@ -20,7 +20,7 @@ import (
 // Each is built as an obj and decoded into the generated type by the
 // operation (rep.go), so it can't hold a field fields.txt doesn't serve.
 
-func timestamp(t time.Time) string { return projection.FormatTime(t) }
+func timestamp(t time.Time) string { return statedb.FormatTime(t) }
 
 // zoneOf is the time zone of the few timestamps GitHub renders in local time
 // rather than UTC: an organisation invitation's, an App installation's and a
@@ -39,7 +39,7 @@ func (s *service) zoneOf(ctx context.Context, login auth.Viewer) (*time.Location
 		return time.UTC, nil
 	}
 	a, err := s.reader.User(ctx, string(login))
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return time.UTC, nil
 	}
 	if err != nil {
@@ -69,9 +69,9 @@ func optString(s *string) any {
 const nextGlobalIDHeader = "X-Github-Next-Global-Id"
 
 // accountNode is an account's node ID: its own (legacy for GitHub's oldest
-// accounts, orgproj.LegacyNodesBefore), or the current format when the
+// accounts, orgdb.LegacyNodesBefore), or the current format when the
 // request asks with X-Github-Next-Global-ID.
-func (x *exchange) accountNode(a orgproj.Actor) string {
+func (x *exchange) accountNode(a orgdb.Actor) string {
 	if x.nextGlobalID {
 		return a.NextNodeID()
 	}
@@ -87,7 +87,7 @@ func (x *exchange) accountNode(a orgproj.Actor) string {
 // copilot-pull-request-reviewer[bot]: url /users/copilot-pull-request-reviewer%5Bbot%5D,
 // html_url https://github.com/apps/copilot-pull-request-reviewer and avatar
 // /in/<app id>). The twin gives a bot its App's ID, so the avatar is by ID.
-func (x *exchange) simpleUser(a orgproj.Actor) *obj {
+func (x *exchange) simpleUser(a orgdb.Actor) *obj {
 	html, av := accountPage(a)
 	o := newObj().
 		set("login", a.Login).set("id", a.ID).set("node_id", x.accountNode(a)).
@@ -100,8 +100,8 @@ func (x *exchange) simpleUser(a orgproj.Actor) *obj {
 }
 
 // accountPage is an account's web page and avatar: a bot's are its App's.
-func accountPage(a orgproj.Actor) (html, av string) {
-	if slug, ok := strings.CutSuffix(a.Login, orgdomain.BotSuffix); ok && a.Kind == orgproj.KindBot {
+func accountPage(a orgdb.Actor) (html, av string) {
+	if slug, ok := strings.CutSuffix(a.Login, orgdomain.BotSuffix); ok && a.Kind == orgdb.KindBot {
 		return webURL + "apps/" + slug, urls.AppAvatar(a.ID, nil)
 	}
 	return webURL + a.Login, avatar(a.ID)
@@ -146,7 +146,7 @@ func legacyPermission(p orgdomain.Permission) string {
 
 // collaborator is a collaborator: the simple-user fields with the
 // collaborator's permissions and role.
-func (x *exchange) collaborator(a orgproj.Account, p orgdomain.Permission) *obj {
+func (x *exchange) collaborator(a orgdb.Account, p orgdomain.Permission) *obj {
 	return x.simpleUser(a.Actor).set("permissions", permissions(p)).set("role_name", roleName(p))
 }
 
@@ -156,7 +156,7 @@ func (x *exchange) collaborator(a orgproj.Account, p orgdomain.Permission) *obj 
 // profile's unset fields are null, but blog, which is "" (observed; card 067
 // for the rest). followers and following are counted from the follows
 // (card 068).
-func (x *exchange) publicUser(a orgproj.Account, p orgproj.Profile, publicRepos int, f follows, withNotificationEmail bool) *obj {
+func (x *exchange) publicUser(a orgdb.Account, p orgdb.Profile, publicRepos int, f follows, withNotificationEmail bool) *obj {
 	blog := any(userBlog)
 	if p.Blog != nil {
 		blog = *p.Blog
@@ -196,7 +196,7 @@ const (
 // privateUser adds what a user sees of their own account to its
 // public-user o: user_view_type "private", the private counts, two-factor
 // authentication and the plan (captured: org-writes profile-1).
-func (x *exchange) privateUser(o *obj, p orgproj.UserPrivate) {
+func (x *exchange) privateUser(o *obj, p orgdb.UserPrivate) {
 	o.set("user_view_type", "private").
 		set("private_gists", 0). // nothing makes a gist
 		set("total_private_repos", p.PrivateRepos).set("owned_private_repos", p.PrivateRepos).
@@ -208,7 +208,7 @@ func (x *exchange) privateUser(o *obj, p orgproj.UserPrivate) {
 
 // orgSimple is organization-simple: an organisation in a list or inside a
 // membership.
-func (x *exchange) orgSimple(a orgproj.Account) *obj {
+func (x *exchange) orgSimple(a orgdb.Account) *obj {
 	o := newObj().
 		set("login", a.Login).set("id", a.ID).set("node_id", x.accountNode(a.Actor)).
 		set("url", x.orgAPI(a.Actor))
@@ -240,7 +240,7 @@ func (x *exchange) orgSimple(a orgproj.Account) *obj {
 //
 // followers is counted from the follows (card 068); following is 0, as an
 // organisation follows no one.
-func (x *exchange) orgFull(o orgproj.Org, f follows) *obj {
+func (x *exchange) orgFull(o orgdb.Org, f follows) *obj {
 	r := x.orgSimple(o.Account)
 	r.setIf(o.Name != nil, "name", optString(o.Name))
 	r.set("company", nil).set("blog", nil).set("location", optString(o.Location)).
@@ -303,7 +303,7 @@ func memberSettings(r *obj, ms orgdomain.Settings) {
 }
 
 // ownerSettings sets the values only an owner sees.
-func (x *exchange) ownerSettings(r *obj, o orgproj.Org) *obj {
+func (x *exchange) ownerSettings(r *obj, o orgdb.Org) *obj {
 	s := o.Settings
 	link := any(nil)
 	if s.SecretScanningPushProtectionCustomLink != "" {

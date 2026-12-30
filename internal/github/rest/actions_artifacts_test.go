@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // leaveArtifacts has the jobs of the world that still wait leave artifacts, and is their IDs:
@@ -19,7 +19,7 @@ import (
 // dave's fork's run one and acme/vault's one.
 func (f actionsWorld) leaveArtifacts() map[string]int64 {
 	report := func(repo string, job int64, left ...prdomain.JobArtifact) int64 {
-		return f.appended(eventlog.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: repo, Run: job, Conclusion: "failure", Runner: &prdomain.JobRunner{ID: 1, Name: "r", GroupID: 1, GroupName: "g"}, Artifacts: left})) * 1000
+		return f.told(write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: repo, Run: job, Conclusion: "failure", Runner: &prdomain.JobRunner{ID: 1, Name: "r", GroupID: 1, GroupName: "g"}, Artifacts: left})) * 1000
 	}
 	file := func(name, text string) prdomain.JobArtifact {
 		return prdomain.JobArtifact{Name: name, Files: map[string]string{"a.txt": text}}
@@ -32,7 +32,7 @@ func (f actionsWorld) leaveArtifacts() map[string]int64 {
 		"fork":  report("acme/api", f.job["fork/build"], file("report", "fork")) + 1,
 		"vault": report("acme/vault", f.job["vault/build"], file("report", "v")) + 1,
 	}
-	f.append(eventlog.By("alice", prdomain.WorkflowRunRerequested{Repo: "acme/api", Run: f.run["main"]}))
+	f.tell(write.By("alice", prdomain.WorkflowRunRerequested{Repo: "acme/api", Run: f.run["main"]}))
 	jobs := objects(f.t, f.read(f.t, f.runPath("main")+"/jobs"), "jobs")
 	ids["again"] = report("acme/api", int64(num(f.t, jobs[0], "id")), file("report", "two")) + 1
 	return ids
@@ -155,7 +155,7 @@ func TestActionsArtifactsViewers(t *testing.T) {
 	t.Parallel()
 	f := newActionsWorld(t)
 	ids := f.leaveArtifacts()
-	f.append(actionsApps()...)
+	f.tell(actionsApps()...)
 	const scope = "You must have the actions scope to download artifacts."
 	vault := fmt.Sprintf("/repos/acme/vault/actions/artifacts/%d", ids["vault"])
 	vaultRun := fmt.Sprintf("/repos/acme/vault/actions/runs/%d/artifacts", f.run["vault"])
@@ -203,7 +203,7 @@ func TestActionsDeleteArtifact(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
 			ids := f.leaveArtifacts()
-			f.append(actionsApps()...)
+			f.tell(actionsApps()...)
 			report, site := artifactPath(ids["report"]), artifactPath(ids["site"])
 			for _, c := range []struct {
 				viewer, path string

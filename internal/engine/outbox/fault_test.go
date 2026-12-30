@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // swapping has a reordered call swapped with one that its rule, a text, is the beginning of.
@@ -26,7 +26,7 @@ func (swapping) Stamp(Call, time.Time) []Header { return nil }
 // having is an outbox that has these calls, whose IDs are their places from 1.
 func having(t *testing.T, now time.Time, calls []Call) *Outbox {
 	t.Helper()
-	state, err := engine.NewState(nil, Module(), projection.Module{Name: "tries", Payloads: []eventlog.Payload{tried{}}})
+	state, err := engine.NewState(nil, Module(), statedb.Module{Name: "tries", Payloads: []write.Payload{tried{}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func having(t *testing.T, now time.Time, calls []Call) *Outbox {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := state.Atomically(func(tx projection.Tx) error {
+	if err := state.Atomically(func(tx statedb.Tx) error {
 		for i, c := range calls {
 			c.ID = int64(i + 1)
 			if c.State == "" {
@@ -61,7 +61,7 @@ func about(text string) json.RawMessage { return json.RawMessage(`"` + text + `"
 // sent is that the call in flight was attempted, or refuses it.
 func (o *Outbox) sent(t *testing.T) {
 	t.Helper()
-	if err := o.state.Atomically(func(tx projection.Tx) error {
+	if err := o.state.Atomically(func(tx statedb.Tx) error {
 		tx.Exec(`UPDATE calls SET state = 'attempted' WHERE id = ?`, o.inFlight)
 		return nil
 	}); err != nil {
@@ -133,9 +133,9 @@ type tried struct {
 	Call int64 `json:"call"`
 }
 
-func (tried) EventType() eventlog.Type { return "tried" }
-func (tried) Unstepped()               {}
-func (p tried) AttemptOf() int64       { return p.Call }
+func (tried) WriteType() write.Type { return "tried" }
+func (tried) Unstepped()            {}
+func (p tried) AttemptOf() int64    { return p.Call }
 
 // TestInFlight: a call that is being sent is owed still to whoever goes on from the rows, and
 // only it can be attempted.
@@ -156,8 +156,8 @@ func TestInFlight(t *testing.T) {
 		}
 	}
 	attempt := func(call int64) error {
-		return o.state.Atomically(func(tx projection.Tx) error {
-			return o.attempted(tx, eventlog.Event{Seq: 9, At: now, Actor: "twin", Payload: tried{call}}, call)
+		return o.state.Atomically(func(tx statedb.Tx) error {
+			return o.attempted(tx, write.Write{Seq: 9, At: now, Actor: "twin", Payload: tried{call}}, call)
 		})
 	}
 	if c, ok, err := o.take(now); err != nil || !ok || c.ID != 1 || c.State != InFlight {
@@ -183,7 +183,7 @@ func TestInFlight(t *testing.T) {
 
 func countOf(t *testing.T, o *Outbox, query string) (n int) {
 	t.Helper()
-	if err := o.state.Ask(t.Context(), func(db projection.DB) error { db.Get(query, nil, &n); return nil }); err != nil {
+	if err := o.state.Ask(t.Context(), func(db statedb.DB) error { db.Get(query, nil, &n); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	return n

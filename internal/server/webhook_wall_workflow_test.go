@@ -120,7 +120,7 @@ func TestWebhookTimesOut(t *testing.T) {
 }
 
 // TestFaultsOnAWallClock: the twin that sends by itself has the same faults, and
-// settles. A push owes a push, a pull_request and then a check_suite in one tick;
+// settles. A push owes a push, a pull_request and then a check_suite in one write;
 // the first is held back until the next has gone. How it waits for one that is due later is
 // internal/twin's TestReorderedOnAWallClock.
 func TestFaultsOnAWallClock(t *testing.T) {

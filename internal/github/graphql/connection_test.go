@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // These tests pin how connections behave, from what GitHub was observed to do
@@ -188,7 +188,7 @@ func TestCursorsAreGitHubsFormat(t *testing.T) {
 func TestOrderBy(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", Description: new("touched")}))
+	f.tell(write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", Description: new("touched")}))
 	for _, tc := range []struct {
 		orderBy string
 		want    []string
@@ -212,8 +212,8 @@ func TestOrderBy(t *testing.T) {
 func TestRepositoryFilters(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/ops"}),
-		eventlog.By("bob", orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api-fork"}))
+	f.tell(write.By("owen", orgdomain.RepoArchived{Repo: "acme/ops"}),
+		write.By("bob", orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api-fork"}))
 	for _, tc := range []struct {
 		owner, args string
 		want        []string
@@ -308,7 +308,7 @@ func TestUserRepositoriesAffiliations(t *testing.T) {
 // ---- Paging while the world changes ----
 
 // pager reads one page at a time and hands back the cursor, so a test can
-// append events between pages.
+// append writes between pages.
 type pager struct {
 	t       *testing.T
 	f       *fixture
@@ -361,7 +361,7 @@ func TestPagingWhileARepositoryIsCreated(t *testing.T) {
 	if got := p.next(); !slices.Equal(got, []string{"api"}) || !p.hasNext || p.total != 3 {
 		t.Fatalf("page 1: %v next %v total %v", got, p.hasNext, p.total)
 	}
-	f.append(eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public}))
+	f.tell(write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public}))
 	var rest []string
 	for p.hasNext {
 		rest = append(rest, p.next()...)
@@ -378,8 +378,8 @@ func TestPagingWhileARepositoryIsCreated(t *testing.T) {
 // duplicates and gaps a keyset cursor implies (docs/domain.md "Pagination").
 func TestPagingWhileARepositoryIsUpdated(t *testing.T) {
 	t.Parallel()
-	touch := func(repo string) eventlog.Draft {
-		return eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/" + repo, Description: new("touched")})
+	touch := func(repo string) write.Draft {
+		return write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/" + repo, Description: new("touched")})
 	}
 	run := func(t *testing.T, touched string) []string {
 		t.Helper()
@@ -392,7 +392,7 @@ func TestPagingWhileARepositoryIsUpdated(t *testing.T) {
 		if !slices.Equal(got, []string{"ops", "api"}) {
 			t.Fatalf("page 1: %v", got)
 		}
-		f.append(touch(touched))
+		f.tell(touch(touched))
 		for p.hasNext {
 			got = append(got, p.next()...)
 		}
@@ -418,7 +418,7 @@ func TestPagingWhileAMemberJoins(t *testing.T) {
 	}
 	// carol accepts: her user ID is between dana's and mia's, so she comes
 	// after dana, on a page not yet read.
-	f.append(eventlog.By("carol", orgdomain.InvitationAccepted{Org: "acme", Invitee: "carol"}))
+	f.tell(write.By("carol", orgdomain.InvitationAccepted{Org: "acme", Invitee: "carol"}))
 	var rest []string
 	for p.hasNext {
 		rest = append(rest, p.next()...)
@@ -437,7 +437,7 @@ func TestPagingWhileAViewerLosesAccess(t *testing.T) {
 	if got := p.next(); !slices.Equal(got, []string{"api"}) || !p.hasNext {
 		t.Fatalf("page 1: %v", got)
 	}
-	f.append(eventlog.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/billing", User: "dave"}))
+	f.tell(write.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/billing", User: "dave"}))
 	if got := p.next(); len(got) != 0 || p.hasNext || p.total != 1 {
 		t.Errorf("page 2: %v next %v total %v; want nothing left", got, p.hasNext, p.total)
 	}

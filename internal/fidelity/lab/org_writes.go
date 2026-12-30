@@ -6,11 +6,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // CapWrites is the repository org-writes.sh's create piece makes, its repo,
@@ -29,7 +29,7 @@ func dec13(hour, minute, second int) time.Time {
 // The org-writes chapters tell each write GitHub answered with a 2xx at the
 // answer's Date. A write that changed nothing (a second PUT of the same
 // public membership, PATCH /orgs/{org} with {}, a second DELETE of a block
-// or a collaborator that is already gone) is no event. What the script did
+// or a collaborator that is already gone) is no write. What the script did
 // off the record (its undo, restore_profile) is told a second after its
 // piece's last step.
 
@@ -63,12 +63,12 @@ func orgWritesPartial() []act {
 			// second creation of u1 (074, 03:20:33), before checking the name:
 			// a one-call rule, cleared after it, so no later replay meets it.
 			{dec10(3, 20, 30), func(w *story.World) {
-				w.Do(orgdomain.HarnessActor, faultdomain.FaultScripted{
-					Method: http.MethodPost, Path: "/user/repos", Times: new(1), Effect: faultdomain.ContentCreationLimit,
+				w.Do(orgdomain.HarnessActor, faults.FaultScripted{
+					Method: http.MethodPost, Path: "/user/repos", Times: new(1), Effect: faults.ContentCreationLimit,
 				})
 			}},
 			{dec10(3, 20, 34), func(w *story.World) {
-				w.Do(orgdomain.HarnessActor, faultdomain.FaultsCleared{})
+				w.Do(orgdomain.HarnessActor, faults.FaultsCleared{})
 				w.Do(Admin, orgdomain.RepoDeleted{Repo: Org + "/" + w1})
 				w.Do(Admin, orgdomain.RepoDeleted{Repo: Admin + "/" + u1})
 			}},
@@ -126,7 +126,7 @@ func orgWritesCreate() []act {
 func repoPass(t []time.Time) []act {
 	no, yes := false, true
 	r := CapWrites
-	do := func(actor string, ps ...eventlog.Payload) func(w *story.World) {
+	do := func(actor string, ps ...write.Payload) func(w *story.World) {
 		return func(w *story.World) {
 			for _, p := range ps {
 				w.Do(actor, p)
@@ -154,7 +154,7 @@ func repoPass(t []time.Time) []act {
 		{t[13], do(Charlie, orgdomain.CollaboratorInvitationDeclined{Repo: r, User: Charlie})},
 		{t[14], do(Admin, orgdomain.CollaboratorInvited{Repo: r, User: Charlie, Permission: orgdomain.Write})},
 		// t[15] is PATCH .../invitations/{id} with {"permissions":"write"},
-		// what it already was: no change, so no event.
+		// what it already was: no change, so no write.
 		{t[16], do(Admin, orgdomain.CollaboratorInvitationRemoved{Repo: r, User: Charlie})},
 		{t[17], do(Admin, orgdomain.CollaboratorInvited{Repo: r, User: Charlie, Permission: orgdomain.Read})},
 		{t[18], do(Charlie, orgdomain.CollaboratorInvitationAccepted{Repo: r, User: Charlie})},
@@ -277,7 +277,7 @@ func orgWritesTeams2() []act {
 
 // blocksPass is the blocks pieces' writes: bravo blocks charlie and
 // unblocks him. Admin's DELETE of the organisation's block of bravo (who
-// isn't blocked: the PUT was refused) was answered 204 and is no event.
+// isn't blocked: the PUT was refused) was answered 204 and is no write.
 func blocksPass(block, unblock time.Time) []act {
 	return []act{
 		{block, func(w *story.World) { w.Do(Bravo, orgdomain.UserBlocked{Blocker: Bravo, User: Charlie}) }},
@@ -348,7 +348,7 @@ func orgWritesProfile2() []act {
 func orgWritesGraphQL() []act {
 	no := false
 	expires := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
-	one := func(actor string, p eventlog.Payload) func(w *story.World) {
+	one := func(actor string, p write.Payload) func(w *story.World) {
 		return func(w *story.World) { w.Do(actor, p) }
 	}
 	return []act{
@@ -357,7 +357,7 @@ func orgWritesGraphQL() []act {
 			HasIssues: &no, HasWiki: &no,
 		})},
 		// 015, archiving it again, and 011 and 022, changing nothing, are no
-		// events.
+		// writes.
 		{dec13(17, 2, 17), one(Admin, orgdomain.RepoArchived{Repo: CapWrites})},
 		{dec13(17, 2, 33), one(Admin, orgdomain.RepoUnarchived{Repo: CapWrites})},
 		{dec13(17, 3, 5), one(Alpha, orgdomain.RepoStarred{Repo: CapWrites})},
@@ -373,11 +373,11 @@ func orgWritesGraphQL() []act {
 		// after the last of the run's creates: a one-call rule, cleared
 		// after it, so no later replay meets it.
 		{dec13(17, 4, 30), func(w *story.World) {
-			w.Do(orgdomain.HarnessActor, faultdomain.FaultScripted{
-				Operation: "Create", Times: new(1), Effect: faultdomain.RepositoryCreationLimit,
+			w.Do(orgdomain.HarnessActor, faults.FaultScripted{
+				Operation: "Create", Times: new(1), Effect: faults.RepositoryCreationLimit,
 			})
 		}},
-		{dec13(17, 4, 50), func(w *story.World) { w.Do(orgdomain.HarnessActor, faultdomain.FaultsCleared{}) }},
+		{dec13(17, 4, 50), func(w *story.World) { w.Do(orgdomain.HarnessActor, faults.FaultsCleared{}) }},
 	}
 }
 
@@ -403,13 +403,13 @@ func orgWritesDelete() []act {
 const searchDelay = 5
 
 func search() []act {
-	one := func(actor string, p eventlog.Payload) func(w *story.World) {
+	one := func(actor string, p write.Payload) func(w *story.World) {
 		return func(w *story.World) { w.Do(actor, p) }
 	}
 	return []act{
 		{dec13(18, 7, 23), func(w *story.World) {
 			delay := searchDelay
-			w.Do(orgdomain.HarnessActor, consistdomain.ConsistencySet{SearchDelay: &delay})
+			w.Do(orgdomain.HarnessActor, consistency.ConsistencySet{SearchDelay: &delay})
 		}},
 		{dec13(18, 12, 5), one(Alpha, orgdomain.RepoStarred{Repo: SandboxA})},
 		{dec13(18, 12, 43), one(Alpha, orgdomain.RepoUnstarred{Repo: SandboxA})},

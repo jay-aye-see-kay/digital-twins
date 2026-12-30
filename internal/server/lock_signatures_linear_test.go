@@ -68,7 +68,7 @@ func TestMergesUnderLockSignaturesLinear(t *testing.T) {
 					id, pull := fmt.Sprint(made["node_id"]), linkPath(client, made)
 					wantMergeState(as, pull, c.state, "")
 					var got string
-					twintest.WantNothingAppended(t, tw, func() { got = restMerge(as, pull+"/merge-async") })
+					twintest.WantNoWrite(t, tw, func() { got = restMerge(as, pull+"/merge-async") })
 					if got != async {
 						t.Errorf("merge-async: %q, want %q", got, async)
 					}
@@ -76,7 +76,7 @@ func TestMergesUnderLockSignaturesLinear(t *testing.T) {
 					if words == "" {
 						do()
 					} else {
-						twintest.WantNothingAppended(t, tw, do)
+						twintest.WantNoWrite(t, tw, do)
 					}
 					if got != words {
 						t.Errorf("merge %d: %q, want %q", i, got, words)
@@ -164,7 +164,7 @@ func (d *doors) held(door, words string, write func() string) {
 		}
 	} else {
 		var got string
-		twintest.WantNothingAppended(t, d.tw, func() { got = write() })
+		twintest.WantNoWrite(t, d.tw, func() { got = write() })
 		if !strings.Contains(got, words) {
 			t.Errorf("%s: %q, want %q", door, got, words)
 		}
@@ -187,7 +187,7 @@ func TestLockedHeadOutlivesItsMerge(t *testing.T) {
 	newHead(c, "kept")
 	owner.object(owner.do(http.MethodPut, doorsRepo+"/branches/kept/protection", `{"required_status_checks":null,"enforce_admins":false,"required_pull_request_reviews":null,"restrictions":null,"lock_branch":true,"allow_deletions":true}`), http.StatusOK)
 	pull := linkPath(c, c.object(c.do(http.MethodPost, doorsRepo+"/pulls", `{"title":"Change","head":"kept","base":"main"}`), http.StatusCreated))
-	twintest.WantNothingAppended(t, tw, func() {
+	twintest.WantNoWrite(t, tw, func() {
 		if got := restMerge(c, pull+"/merge"); !strings.HasPrefix(got, "not implemented: ") || !strings.Contains(got, "head branch") {
 			t.Errorf("a writer's merge: %q", got)
 		}

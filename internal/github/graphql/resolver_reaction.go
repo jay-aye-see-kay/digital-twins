@@ -3,14 +3,14 @@ package graphql
 import (
 	"context"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // What can be reacted to over GraphQL (card 096, docs/domain-issues.md#assignees-and-reactions):
@@ -67,7 +67,7 @@ func (r *Resolver) reactTargetOfNode(ctx context.Context, id string) (reactTarge
 	case ids.PullRequestReview:
 		rv, err := r.pulls.ReviewByID(ctx, v, n)
 		if err == nil && rv.RepoID != repoID {
-			err = prproj.ErrNotFound
+			err = prdb.ErrNotFound
 		}
 		if err != nil {
 			return reactTarget{}, fail(err, missing)
@@ -91,7 +91,7 @@ func (r *Resolver) reactTargetOfNode(ctx context.Context, id string) (reactTarge
 func (r *Resolver) reviewCommentTarget(ctx context.Context, repoID, n int64, missing string) (reactTarget, error) {
 	c, err := r.pulls.ReviewCommentByID(ctx, viewerOf(ctx), n)
 	if err == nil && c.RepoID != repoID {
-		err = prproj.ErrNotFound
+		err = prdb.ErrNotFound
 	}
 	if err != nil {
 		return reactTarget{}, fail(err, missing)
@@ -104,7 +104,7 @@ func (r *Resolver) reviewCommentTarget(ctx context.Context, repoID, n int64, mis
 func (r *Resolver) commitCommentTarget(ctx context.Context, repoID, n int64, missing string) (reactTarget, error) {
 	c, err := r.pulls.CommitCommentByID(ctx, viewerOf(ctx), n)
 	if err == nil && c.RepoID != repoID {
-		err = prproj.ErrNotFound
+		err = prdb.ErrNotFound
 	}
 	if err != nil {
 		return reactTarget{}, fail(err, missing)
@@ -140,11 +140,11 @@ func (rg reactionGroupResolver) Reactors(ctx context.Context, obj *model.Reactio
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "reactors"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.Reaction], error) {
-			return rg.r.pulls.Reactions(ctx, v, t.issueID, t.kind, t.id, prproj.ReactionQuery{Content: content, Page: p})
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Reaction], error) {
+			return rg.r.pulls.Reactions(ctx, v, t.issueID, t.kind, t.id, prdb.ReactionQuery{Content: content, Page: p})
 		},
-		connModel[prproj.Reaction, reactorItem, model.ReactorEdge, model.ReactorConnection]{
-			node: func(rc prproj.Reaction) (*reactorItem, error) {
+		connModel[prdb.Reaction, reactorItem, model.ReactorEdge, model.ReactorConnection]{
+			node: func(rc prdb.Reaction) (*reactorItem, error) {
 				return &reactorItem{actor: reactorModel(rc), at: timestamp(rc.CreatedAt)}, nil
 			},
 			edge: func(c string, n *reactorItem) *model.ReactorEdge {
@@ -161,8 +161,8 @@ func (rg reactionGroupResolver) Reactors(ctx context.Context, obj *model.Reactio
 }
 
 // reactorModel is the actor of a reaction: a user, or an App's bot.
-func reactorModel(rc prproj.Reaction) model.Reactor {
-	if rc.User.Kind == orgproj.KindBot {
+func reactorModel(rc prdb.Reaction) model.Reactor {
+	if rc.User.Kind == orgdb.KindBot {
 		return botModel(rc.User)
 	}
 	return userModel(rc.User)

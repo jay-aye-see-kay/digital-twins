@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // An anonymous read answered from the shared cache: the earlier answer,
@@ -17,7 +17,7 @@ func TestAnonymousCache(t *testing.T) {
 
 	f := newManual(t)
 	const path = "/repos/acme/web"
-	private := eventlog.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Private})
+	private := write.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Private})
 
 	// Off by default: a read after the change sees it.
 	first := f.do(http.MethodGet, path, "", "")
@@ -28,7 +28,7 @@ func TestAnonymousCache(t *testing.T) {
 	if r := f.do(http.MethodGet, path, "", ""); r.status != http.StatusNotFound {
 		t.Fatalf("with the cache off: %d, want 404", r.status)
 	}
-	f.tell(eventlog.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Public}))
+	f.tell(write.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Public}))
 
 	if r := f.do(http.MethodPut, "/__control/consistency", "", `{"anonymous_cache":60}`); r.status != http.StatusOK {
 		t.Fatalf("set: %d %s", r.status, r.body)
@@ -57,13 +57,13 @@ func TestAnonymousCache(t *testing.T) {
 	if r := f.do(http.MethodGet, path, "alice-token", ""); r.status != http.StatusOK || !strings.Contains(r.body, `"private":true`) || r.header.Get("Date") != "Thu, 01 Jan 2026 00:01:07 GMT" {
 		t.Errorf("alice: %d %s %s, want the private repository, now", r.status, r.header.Get("Date"), r.body)
 	}
-	// Once the entry is max-age old, the projection answers.
+	// Once the entry is max-age old, the state answers.
 	f.do(http.MethodPost, "/__control/clock", "", `{"advance":"53s"}`)
 	if r := f.do(http.MethodGet, path, "", ""); r.status != http.StatusNotFound {
 		t.Errorf("60 s after: %d, want 404", r.status)
 	}
 	// A 404 isn't cached: GitHub tags it no public cache.
-	f.tell(eventlog.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Public}))
+	f.tell(write.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Public}))
 	if r := f.do(http.MethodGet, path, "", ""); r.status != http.StatusOK {
 		t.Errorf("made public again: %d, want 200", r.status)
 	}

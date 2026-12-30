@@ -5,31 +5,31 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// TestWriterAppends: a write handler's append is the one way in:
+// TestWriterWrites: a write handler's write is the one way in:
 // stamped with the clock's now (a step clock then steps), applied before it
-// returns, and refused by the domain like a seeded event, appending nothing
+// returns, and refused by the domain like a seeded write, writing nothing
 // and leaving the clock. A request that writes has an incomplete read trace.
-func TestWriterAppends(t *testing.T) {
+func TestWriterWrites(t *testing.T) {
 	tw := newTwin(t)
 	now := tw.ReadClock().Now
 	tr := readtrace.New()
-	var ev eventlog.Event
+	var w write.Write
 	err := tw.Traced(tr, func() error {
 		var err error
-		ev, err = tw.Writer().Append(orgproj.Credential{Viewer: "alice"}, orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public})
+		w, err = tw.Writer().Write(orgdb.Credential{Viewer: "alice"}, orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public})
 		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !ev.At.Equal(now) || ev.Seq == 0 || ev.Actor != "alice" {
-		t.Errorf("event %+v, want alice's at %s with a sequence number", ev, now)
+	if !w.At.Equal(now) || w.Seq == 0 || w.Actor != "alice" {
+		t.Errorf("write %+v, want alice's at %s with a sequence number", w, now)
 	}
 	if got := tw.ReadClock().Now; !got.After(now) {
 		t.Errorf("the step clock didn't step: %s", got)
@@ -43,19 +43,19 @@ func TestWriterAppends(t *testing.T) {
 		}
 		return nil
 	}); err != nil {
-		t.Errorf("the projection hasn't applied the write: %v", err)
+		t.Errorf("the state hasn't applied the write: %v", err)
 	}
 
 	seq, at := statusOf(t, tw).Seq, tw.ReadClock().Now
 	err = tw.Exclusive(func() error {
-		_, err := tw.Writer().Append(orgproj.Credential{Viewer: "bob"}, orgdomain.RepoCreated{Owner: "acme", Name: "WEB", Visibility: orgdomain.Public})
+		_, err := tw.Writer().Write(orgdb.Credential{Viewer: "bob"}, orgdomain.RepoCreated{Owner: "acme", Name: "WEB", Visibility: orgdomain.Public})
 		return err
 	})
-	if !errors.Is(err, eventlog.ErrExists) && !errors.Is(err, eventlog.ErrNotAllowed) {
-		t.Errorf("a refused write: %v, want the domain's refusal", err)
+	if !errors.Is(err, write.ErrExists) && !errors.Is(err, write.ErrNotAllowed) {
+		t.Errorf("a refused write: %v, want the check's refusal", err)
 	}
 	if statusOf(t, tw).Seq != seq || !tw.ReadClock().Now.Equal(at) {
-		t.Error("a refused write appended or moved the clock")
+		t.Error("a refused write was made, or moved the clock")
 	}
 }
 
@@ -66,7 +66,7 @@ func TestARepositoryTakesTime(t *testing.T) {
 	tw := newTwin(t)
 	began := tw.ReadClock().Now
 	if err := tw.Exclusive(func() error {
-		_, err := tw.Writer().Append(orgproj.Credential{Viewer: "alice"}, orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public})
+		_, err := tw.Writer().Write(orgdb.Credential{Viewer: "alice"}, orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public})
 		if err != nil {
 			return err
 		}

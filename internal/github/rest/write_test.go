@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // send makes a write as a viewer (see get), with a JSON body unless body is
@@ -52,13 +52,13 @@ func wantStatus(t *testing.T, r reply, status int, message string) {
 	}
 }
 
-// TestCreateInOrg: the owner's create appends one RepoCreated, stamped
+// TestCreateInOrg: the owner's create writes one RepoCreated, stamped
 // with the clock's now, and answers 201 with the repository as a read
 // shows it and its URL in Location.
 func TestCreateInOrg(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/repos", `{"name":"web","description":"The website","private":true,"auto_init":true,"has_issues":false}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoCreated{
 		Owner: "acme", Name: "web", Visibility: orgdomain.Private, AutoInit: true, Description: "The website", HasIssues: new(false),
@@ -94,7 +94,7 @@ func TestCreateInOrg(t *testing.T) {
 		t.Error("the new repository isn't in acme's list")
 	}
 	// The name is taken now, case folded.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/repos", `{"name":"WEB"}`)
 	})
 	wantStatus(t, r, http.StatusUnprocessableEntity, msgCreateFailed)
@@ -104,19 +104,19 @@ func TestCreateInOrg(t *testing.T) {
 }
 
 // TestCreateBodyDefaults: the generated decoder fills no default (the
-// generator strips them from request bodies), so the event records the
+// generator strips them from request bodies), so the write records the
 // flags the body sent, the default included, and none it didn't; a flag the
 // twin doesn't model, sent as GitHub's default, asks for nothing.
 func TestCreateBodyDefaults(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/repos", `{"name":"sent","has_issues":true,"has_wiki":true,"allow_merge_commit":true,"has_downloads":true}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoCreated{
 		Owner: "acme", Name: "sent", Visibility: orgdomain.Public, HasIssues: new(true), HasWiki: new(true),
 	}})
 	wantStatus(t, r, http.StatusCreated, "")
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/repos", `{"name":"unsent"}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoCreated{Owner: "acme", Name: "unsent", Visibility: orgdomain.Public}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -128,13 +128,13 @@ func TestCreateBodyDefaults(t *testing.T) {
 
 // TestEveryWritePassesTheWriteGate: every write operation served says how it
 // treats an App (optable), and passes the one gate (writeGate,
-// auth.MayWrite) before it appends: sent with the base world's read-only
-// installation token, each is GitHub's integration 403 and appends nothing,
+// auth.MayWrite) before it writes: sent with the base world's read-only
+// installation token, each is GitHub's integration 403 and writes nothing,
 // but the App's own, revoking its token (204) and making one (a JWT's
 // alone: the token is a 401). Then, with an installation that may write
 // everything, a write the twin doesn't model for a bot is not implemented
 // and a user's own is still the 403. A new write that skips the gate fails
-// here, and command refuses to append for it (errUngated).
+// here, and command refuses to write for it (errUngated).
 func TestEveryWritePassesTheWriteGate(t *testing.T) {
 	f := newBase(t)
 	// The gate comes before any lookup, so a parameter left as its
@@ -157,7 +157,7 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 		t.Run(op.id, func(t *testing.T) {
 			body := gateBody(op)
 			tok := fmt.Sprintf("gate-%d", i)
-			f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: tok, Login: world.AppBot}))
+			f.tell(write.By("twin", orgdomain.TokenIssued{Token: tok, Login: world.AppBot}))
 			var r reply
 			switch {
 			case op.id == revokeTokenOp:
@@ -165,11 +165,11 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 				wantStatus(t, r, http.StatusNoContent, "")
 				return
 			case f.h.table[op.id].Permissions.JWT:
-				twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, "token:"+tok, params.Replace(op.path), body) })
+				twintest.WantNoWrite(t, f.tw, func() { r = f.send(op.method, "token:"+tok, params.Replace(op.path), body) })
 				wantStatus(t, r, http.StatusUnauthorized, "A JSON web token could not be decoded")
 				return
 			}
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, "token:"+tok, params.Replace(op.path), body) })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(op.method, "token:"+tok, params.Replace(op.path), body) })
 			if op.id == "repos/create-commit-comment" || op.id == opReactionsCreateForRelease || op.id == "reactions/delete-for-release" {
 				// The writes that take a permission at read (Contents), which this bot holds, or
 				// none at all (a release's reactions): its commit comment and its reaction aren't
@@ -287,9 +287,9 @@ func (f *fixture) writeAsEverything(t *testing.T, params *strings.Replacer) {
 			}
 		}
 	}
-	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "everything", Name: "Everything", Owner: "acme"}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "everything", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: all}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "everything-token", Login: "everything[bot]"}))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "everything", Name: "Everything", Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: "everything", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: all}),
+		write.By("twin", orgdomain.TokenIssued{Token: "everything-token", Login: "everything[bot]"}))
 	for _, op := range operations {
 		app := f.h.table[op.id].App
 		if app != optable.AppUnmodelled && app != optable.AppRefused {
@@ -297,7 +297,7 @@ func (f *fixture) writeAsEverything(t *testing.T, params *strings.Replacer) {
 		}
 		t.Run("writer/"+op.id, func(t *testing.T) {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, "token:everything-token", params.Replace(op.path), gateBody(op)) })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(op.method, "token:everything-token", params.Replace(op.path), gateBody(op)) })
 			if app == optable.AppUnmodelled {
 				wantStatus(t, r, http.StatusNotImplemented, "")
 			} else {
@@ -307,11 +307,11 @@ func (f *fixture) writeAsEverything(t *testing.T, params *strings.Replacer) {
 	}
 }
 
-// TestCreateRefusals: every refusal appends nothing and leaves the clock.
+// TestCreateRefusals: every refusal writes nothing and leaves the clock.
 func TestCreateRefusals(t *testing.T) {
 	f := newBase(t)
-	f.append(eventlog.By("alice", orgdomain.TokenIssued{Token: "alice-gist", Login: "alice", Scopes: []string{"gist"}}),
-		eventlog.By("owen", orgdomain.TokenIssued{Token: "owen-public", Login: "owen", Scopes: []string{"public_repo"}}))
+	f.tell(write.By("alice", orgdomain.TokenIssued{Token: "alice-gist", Login: "alice", Scopes: []string{"gist"}}),
+		write.By("owen", orgdomain.TokenIssued{Token: "owen-public", Login: "owen", Scopes: []string{"public_repo"}}))
 	cases := []struct {
 		name, login, path, body string
 		status                  int
@@ -338,7 +338,7 @@ func TestCreateRefusals(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, c.login, c.path, c.body) })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPost, c.login, c.path, c.body) })
 			wantStatus(t, r, c.status, c.message)
 		})
 	}
@@ -350,9 +350,9 @@ func TestCreateRefusals(t *testing.T) {
 // default_repository_branch with the default repository settings.
 func TestCreateFollowsOrgSettings(t *testing.T) {
 	f := newBase(t)
-	f.append(eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", MembersCanCreatePrivateRepositories: new(true), DefaultRepositoryBranch: new("trunk")}))
+	f.tell(write.By("owen", orgdomain.OrgSettingChanged{Org: "acme", MembersCanCreatePrivateRepositories: new(true), DefaultRepositoryBranch: new("trunk")}))
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, "alice", "/orgs/acme/repos", `{"name":"site"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPost, "alice", "/orgs/acme/repos", `{"name":"site"}`) })
 	wantStatus(t, r, http.StatusForbidden, msgNeedOrgAdmin)
 	r = f.send(http.MethodPost, "alice", "/orgs/acme/repos", `{"name":"site","private":true}`)
 	wantStatus(t, r, http.StatusCreated, "")
@@ -374,8 +374,8 @@ func TestCreateFollowsOrgSettings(t *testing.T) {
 // counts toward the organisation's collaborators.
 func TestCreatorIsAdmin(t *testing.T) {
 	f := newBase(t)
-	f.append(eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.None), MembersCanCreatePrivateRepositories: new(true)}),
-		eventlog.By("dana", orgdomain.TokenIssued{Token: "dana-delete", Login: "dana", Scopes: []string{"repo", "delete_repo"}}))
+	f.tell(write.By("owen", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.None), MembersCanCreatePrivateRepositories: new(true)}),
+		write.By("dana", orgdomain.TokenIssued{Token: "dana-delete", Login: "dana", Scopes: []string{"repo", "delete_repo"}}))
 	collaborators := func() float64 {
 		n, _ := f.get(world.Owner, "/orgs/acme").object(t)["collaborators"].(float64)
 		return n
@@ -409,7 +409,7 @@ func TestCreatorIsAdmin(t *testing.T) {
 func TestCreateForUser(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, "frank", "/user/repos", `{"name":"blog","has_wiki":false,"has_discussions":true}`, "Content-Type", "application/x-www-form-urlencoded")
 	}, twintest.Want{Actor: "frank", Payload: orgdomain.RepoCreated{
 		Owner: "frank", Name: "blog", Visibility: orgdomain.Public, HasWiki: new(false), HasDiscussions: new(true),
@@ -429,7 +429,7 @@ func TestCreateForUser(t *testing.T) {
 func TestDelete(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodDelete, world.Owner, "/repos/acme/billing", "")
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoDeleted{Repo: "acme/billing"}})
 	if r.Status != http.StatusNoContent || r.Raw != "" {
@@ -447,7 +447,7 @@ func TestDelete(t *testing.T) {
 	if strings.Contains(f.get(world.Owner, "/orgs/acme/repos").Raw, "acme/billing") {
 		t.Error("the deleted repository is still in acme's list")
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/repos/acme/billing", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/repos/acme/billing", "") })
 	wantStatus(t, r, http.StatusNotFound, "Not Found")
 	// Its name is free again.
 	r = f.send(http.MethodPost, world.Owner, "/orgs/acme/repos", `{"name":"billing","visibility":"public"}`)
@@ -462,7 +462,7 @@ func TestDelete(t *testing.T) {
 // TestDeleteRefusals: who may not delete, and what each is told.
 func TestDeleteRefusals(t *testing.T) {
 	f := newBase(t)
-	f.append(eventlog.By("alice", orgdomain.RepoForked{Source: "acme/api", Owner: "alice", Name: "api"}))
+	f.tell(write.By("alice", orgdomain.RepoForked{Source: "acme/api", Owner: "alice", Name: "api"}))
 	cases := []struct {
 		name, login, repo string
 		status            int
@@ -481,7 +481,7 @@ func TestDeleteRefusals(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, c.login, "/repos/"+c.repo, "") })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, c.login, "/repos/"+c.repo, "") })
 			wantStatus(t, r, c.status, c.message)
 		})
 	}
@@ -489,7 +489,7 @@ func TestDeleteRefusals(t *testing.T) {
 
 // TestWikiFollowsPlanAndVisibility: a private repository of an organisation
 // on GitHub Free shows no wiki, and one created there starts without one, so
-// making it public shows none until it is asked for (orgproj's noWiki); one
+// making it public shows none until it is asked for (orgdb's noWiki); one
 // asked for while public is kept but hidden while private on Free.
 func TestWikiFollowsPlanAndVisibility(t *testing.T) {
 	f := newBase(t)
@@ -498,19 +498,19 @@ func TestWikiFollowsPlanAndVisibility(t *testing.T) {
 	if got := wiki(); got != false {
 		t.Errorf("private on Free: has_wiki %v", got)
 	}
-	f.append(eventlog.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Public}))
+	f.tell(write.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Public}))
 	if got := wiki(); got != false {
 		t.Errorf("made public: has_wiki %v", got)
 	}
-	f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/web", HasWiki: new(true)}))
+	f.tell(write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/web", HasWiki: new(true)}))
 	if got := wiki(); got != true {
 		t.Errorf("asked for once public: has_wiki %v", got)
 	}
-	f.append(eventlog.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Private}))
+	f.tell(write.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Private}))
 	if got := wiki(); got != false {
 		t.Errorf("private again: has_wiki %v", got)
 	}
-	f.append(eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10}))
+	f.tell(write.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10}))
 	if got := wiki(); got != true {
 		t.Errorf("on Team: has_wiki %v", got)
 	}

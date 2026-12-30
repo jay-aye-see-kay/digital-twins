@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // script posts a fault rule, which must be accepted, and returns its ID.
@@ -265,7 +265,7 @@ func TestFaultControlErrors(t *testing.T) {
 		}
 	}
 	// Only the harness scripts faults.
-	f.refuses(eventlog.By("alice", faultdomain.FaultScripted{Path: "/x", Effect: faultdomain.Timeout}), "only the harness")
+	f.refuses(write.By("alice", faults.FaultScripted{Path: "/x", Effect: faults.Timeout}), "only the harness")
 	if r := f.do(http.MethodPut, "/__control/faults", "", ""); r.status != http.StatusMethodNotAllowed || r.header.Get("Allow") != "DELETE, GET, POST" {
 		t.Errorf("PUT: %d %q", r.status, r.header.Get("Allow"))
 	}
@@ -276,11 +276,11 @@ func TestFaultControlErrors(t *testing.T) {
 func TestFaultNamesABotsInstallation(t *testing.T) {
 	t.Parallel()
 	f := newManual(t)
-	f.tell(eventlog.By("alice", orgdomain.AppRegistered{Slug: "ci", Name: "CI", Owner: "acme"}),
-		eventlog.By("alice", orgdomain.AppInstalled{App: "ci", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"pull_requests": "read"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "ci-token", Login: "ci[bot]"}))
+	f.tell(write.By("alice", orgdomain.AppRegistered{Slug: "ci", Name: "CI", Owner: "acme"}),
+		write.By("alice", orgdomain.AppInstalled{App: "ci", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"pull_requests": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "ci-token", Login: "ci[bot]"}))
 	f.script(`{"operation":"Repo","effect":"primary_rate_limit"}`)
-	// The App is event 10, so its bot is 10; the installation is 11.
+	// The App is write 10, so its bot is 10; the installation is 11.
 	if r := f.query("ci-token", repoQuery); r.body != `{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded for installation ID 11."}]}` {
 		t.Errorf("bot: %d %s", r.status, r.body)
 	}
@@ -298,7 +298,7 @@ func TestFaultRulesDontStepTheClock(t *testing.T) {
 	if after := f.do(http.MethodGet, "/__control/clock", "", "").body; after != before {
 		t.Errorf("clock moved: %s, then %s", before, after)
 	}
-	f.tell(eventlog.By("alice", orgdomain.UserProfileChanged{Login: "alice", Name: new("A")}))
+	f.tell(write.By("alice", orgdomain.UserProfileChanged{Login: "alice", Name: new("A")}))
 	if f.do(http.MethodGet, "/__control/clock", "", "").body == before {
 		t.Error("a GitHub write should still step the clock")
 	}

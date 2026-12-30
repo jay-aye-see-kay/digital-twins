@@ -5,8 +5,8 @@ import (
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
@@ -45,7 +45,7 @@ type ownControl struct {
 func (c *ownControl) routes() control.Routes {
 	s := c.twin.Shell
 	out := control.Routes{
-		"/__control/faults":            control.Rules(s, c.faults, wantFault, scriptFault, faultdomain.FaultsCleared{}),
+		"/__control/faults":            control.Rules(s, c.faults, wantFault, scriptFault, faults.FaultsCleared{}),
 		"/__control/consistency":       control.Settings(s, c.consistency, wantConsistency, setConsistency),
 		"/__control/actions":           control.Settings(s, c.actions, wantActions, setActions),
 		"/__control/actions/dismiss":   {http.MethodPost: control.Causes(s, c.actions, wantDismissal, dismissRuns)},

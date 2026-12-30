@@ -1,5 +1,5 @@
-// Package ids makes Buildkite's identifiers: a UUID for each thing an event makes,
-// and the GraphQL ID made from it. They depend on the event alone, never on chance,
+// Package ids makes Buildkite's identifiers: a UUID for each thing a write makes,
+// and the GraphQL ID made from it. They depend on the write alone, never on chance,
 // so the same script gives the same ones.
 package ids
 
@@ -30,7 +30,7 @@ const (
 	Queue Kind = "ClusterQueue"
 )
 
-// UUID is the ID of the nth thing, from 0, that the event seq made at a time.
+// UUID is the ID of the nth thing, from 0, that the write seq made at a time.
 //
 // It has the shape of a job's on public repositories (docs/buildkite.md, K2): 48
 // bits of the time in milliseconds, then what looks like chance, with the version

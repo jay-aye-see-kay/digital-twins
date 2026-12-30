@@ -52,7 +52,7 @@ var ErrUsage = command.ErrUsage
 
 // options is everything the command line decides.
 type options struct {
-	command.Seeded
+	command.From
 
 	addr       string
 	randomSeed uint64
@@ -122,7 +122,7 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr, at command.Place) (*tw
 	}
 	cfg := twin.Config{From: at.From, DBFile: at.DBFile, Logger: command.Logger(stderr), LeaveOut: command.LeaveOut(), Webhooks: rest.NewPayloads(command.Origin(o.apiURL, addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow}
 	if at.From == nil {
-		if err := o.seed(&cfg); err != nil {
+		if err := o.from(&cfg); err != nil {
 			return nil, err
 		}
 	}
@@ -133,8 +133,8 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr, at command.Place) (*tw
 	return t, nil
 }
 
-// seed has a twin start as the options say.
-func (o options) seed(cfg *twin.Config) (err error) {
+// from has a twin start as the options say.
+func (o options) from(cfg *twin.Config) (err error) {
 	cfg.Rand = rng.New(o.randomSeed)
 	var end time.Time
 	if o.ExampleWorld || o.stories != "" {
@@ -205,8 +205,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return err
 	}
-	defer ls.close()                                                                                       // for a return before serve, which closes them itself
-	worlds, err := command.Begin("github-twin", &o.Seeded, func(at command.Place) (command.World, error) { //nolint:contextcheck // a world is nobody's request
+	defer ls.close()                                                                                     // for a return before serve, which closes them itself
+	worlds, err := command.Begin("github-twin", &o.From, func(at command.Place) (command.World, error) { //nolint:contextcheck // a world is nobody's request
 		return o.world(stderr, ls.api.Addr(), at)
 	})
 	if err != nil {

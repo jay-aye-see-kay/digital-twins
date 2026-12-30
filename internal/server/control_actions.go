@@ -5,14 +5,14 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The workflow runs that the twin starts by itself (card 324, docs/actions.md#the-switch):
-// whether it does, a workflow_runs_set event, and those it couldn't start.
+// whether it does, a workflow_runs_set write, and those it couldn't start.
 
 const wantActions = `whether to start workflow runs, such as {"start_runs": false} or {"repo": "acme/api", "start_runs": true}`
 
@@ -21,7 +21,7 @@ type setActionsRequest struct {
 	StartRuns *bool  `json:"start_runs"`
 }
 
-func setActions(req setActionsRequest) (eventlog.Payload, error) {
+func setActions(req setActionsRequest) (write.Payload, error) {
 	if req.StartRuns == nil {
 		return nil, fmt.Errorf("%w: start_runs isn't said", control.ErrBadRequest)
 	}
@@ -30,7 +30,7 @@ func setActions(req setActionsRequest) (eventlog.Payload, error) {
 
 const wantDismissal = `the workflow runs to dismiss, such as {"repo": "acme/api"}, with "seq", "path" or "reason" for some of them, and with "standing": true for those to come too`
 
-func dismissRuns(p prdomain.WorkflowRunsDismissed) (eventlog.Payload, error) { return p, nil }
+func dismissRuns(p prdomain.WorkflowRunsDismissed) (write.Payload, error) { return p, nil }
 
 type actionsJSON struct {
 	// StartRuns is the twin's switch, and Repositories those the harness named.
@@ -40,7 +40,7 @@ type actionsJSON struct {
 	Standing     []standingDismissalJSON `json:"standing_dismissals"`
 }
 
-// standingDismissalJSON is a standing dismissal, as it was asked for, the event that told it and how
+// standingDismissalJSON is a standing dismissal, as it was asked for, the write that told it and how
 // many runs it dismissed since.
 type standingDismissalJSON struct {
 	Repo      string `json:"repo"`
@@ -80,7 +80,7 @@ func (c *ownControl) actions(ctx context.Context) (any, error) {
 	}
 	for _, n := range is.NotStarted {
 		out.NotStarted = append(out.NotStarted, notStartedJSON{
-			Seq: n.Seq, At: projection.FormatTime(n.At), Actor: n.Actor, Repo: n.Repo, Path: n.Path, Event: n.Event, Activity: n.Activity,
+			Seq: n.Seq, At: statedb.FormatTime(n.At), Actor: n.Actor, Repo: n.Repo, Path: n.Path, Event: n.Event, Activity: n.Activity,
 			SHA: n.SHA, Branch: n.Branch, Whose: string(n.Whose), Why: n.Why, Lists: !n.None, Checks: n.Checks,
 		})
 	}

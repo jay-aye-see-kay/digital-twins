@@ -1,7 +1,7 @@
 package story
 
 import (
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
@@ -28,11 +28,11 @@ func (u *User) Unfollow(target string) *User {
 // failed.
 func (u *User) SSHKey(use orgdomain.SSHKeyUse, title, key string) int64 {
 	u.w.settle()
-	ev := u.w.emitEvent(u.login, orgdomain.SSHKeyAdded{Login: u.login, Use: use, Title: title, Key: key})
-	if ev.Seq == 0 {
+	w := u.w.does(u.login, orgdomain.SSHKeyAdded{Login: u.login, Use: use, Title: title, Key: key})
+	if w.Seq == 0 {
 		return 0
 	}
-	return ids.Database(ev.Seq)
+	return ids.Database(w.Seq)
 }
 
 // RemoveSSHKey has the user delete one of their SSH keys by its ID.

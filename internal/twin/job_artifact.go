@@ -6,32 +6,32 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // JobArtifact has a job of a workflow run that runs leave an artifact, whose archive is an
 // upload (docs/actions.md#artifacts): a report of the job's (check_run_updated) with nothing
 // else in it. It is the control plane's: no API of GitHub's makes one.
 //
-// A job that isn't there is eventlog.ErrReference, and what the state refuses
-// eventlog.ErrInvalid: the upload is then the caller's still, to cancel.
-func (t *Twin) JobArtifact(ctx context.Context, job int64, a prdomain.JobArtifact, zip *blob.Upload) (made prproj.Artifact, repo string, err error) {
+// A job that isn't there is write.ErrReference, and what the state refuses
+// write.ErrInvalid: the upload is then the caller's still, to cancel.
+func (t *Twin) JobArtifact(ctx context.Context, job int64, a prdomain.JobArtifact, zip *blob.Upload) (made prdb.Artifact, repo string, err error) {
 	a.Zip = new(zip.Ref())
 	err = t.Exclusive(func() error {
 		repo, err = t.pulls.RepoOfJob(ctx, job)
-		if errors.Is(err, prproj.ErrNotFound) {
-			return fmt.Errorf("%w: job %d", eventlog.ErrReference, job)
+		if errors.Is(err, prdb.ErrNotFound) {
+			return fmt.Errorf("%w: job %d", write.ErrReference, job)
 		}
 		if err != nil {
 			return fmt.Errorf("the job's repository: %w", err)
 		}
-		done, _, err := t.held.Do(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: repo, Run: job, Artifacts: []prdomain.JobArtifact{a}}})
+		done, _, err := t.held.Do(write.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: repo, Run: job, Artifacts: []prdomain.JobArtifact{a}}})
 		if err != nil {
-			return err //nolint:wrapcheck // it names the event
+			return err //nolint:wrapcheck // it names the write
 		}
 		if made, err = t.pulls.ArtifactFile(ctx, ids.Child(done[0].Seq, 1)); err != nil {
 			return fmt.Errorf("the artifact just made: %w", err)
@@ -42,11 +42,11 @@ func (t *Twin) JobArtifact(ctx context.Context, job int64, a prdomain.JobArtifac
 }
 
 // RunArtifacts are the artifacts of the workflow run that a job is of, the newest first,
-// for the job's runner. A job that isn't there is eventlog.ErrReference.
-func (t *Twin) RunArtifacts(ctx context.Context, job int64) (out []prproj.Artifact, err error) {
+// for the job's runner. A job that isn't there is write.ErrReference.
+func (t *Twin) RunArtifacts(ctx context.Context, job int64) (out []prdb.Artifact, err error) {
 	err = t.Exclusive(func() error {
-		if _, err := t.pulls.RepoOfJob(ctx, job); errors.Is(err, prproj.ErrNotFound) {
-			return fmt.Errorf("%w: job %d", eventlog.ErrReference, job)
+		if _, err := t.pulls.RepoOfJob(ctx, job); errors.Is(err, prdb.ErrNotFound) {
+			return fmt.Errorf("%w: job %d", write.ErrReference, job)
 		} else if err != nil {
 			return fmt.Errorf("the job's repository: %w", err)
 		}

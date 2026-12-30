@@ -33,8 +33,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Routes are endpoints of the control plane: a handler for each method of each
@@ -105,7 +105,7 @@ type Read func(ctx context.Context) (any, error)
 // Reads is an endpoint that answers what read gives.
 func Reads(s *engine.Shell, read Read) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		arrange(w, r, s, func(ctx context.Context, _ projection.DB, _ engine.Doer) (any, error) { return read(ctx) })
+		arrange(w, r, s, func(ctx context.Context, _ statedb.DB, _ engine.Doer) (any, error) { return read(ctx) })
 	}
 }
 
@@ -125,27 +125,27 @@ func Beside(api, control http.Handler) http.Handler {
 // Settings are the endpoints of settings: read gives those in force, and a PUT of a T changes
 // them by the write that is made of it. want says what the body should be, for the refusal of
 // one that isn't.
-func Settings[T any](s *engine.Shell, read Read, want string, write func(body T) (eventlog.Payload, error)) map[string]http.HandlerFunc {
-	return map[string]http.HandlerFunc{http.MethodGet: Reads(s, read), http.MethodPut: Causes(s, read, want, write)}
+func Settings[T any](s *engine.Shell, read Read, want string, made func(body T) (write.Payload, error)) map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{http.MethodGet: Reads(s, read), http.MethodPut: Causes(s, read, want, made)}
 }
 
 // Rules are the endpoints of a list of rules: read gives those in force, a POST of a T adds
 // one, and a DELETE does the write that clears them. want is Settings's.
-func Rules[T any](s *engine.Shell, read Read, want string, write func(body T) (eventlog.Payload, error), clears eventlog.Payload) map[string]http.HandlerFunc {
+func Rules[T any](s *engine.Shell, read Read, want string, made func(body T) (write.Payload, error), clears write.Payload) map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
-		http.MethodGet: Reads(s, read), http.MethodPost: Causes(s, read, want, write),
+		http.MethodGet: Reads(s, read), http.MethodPost: Causes(s, read, want, made),
 		http.MethodDelete: func(w http.ResponseWriter, r *http.Request) { cause(w, r, s, read, clears) },
 	}
 }
 
 // Causes is an endpoint that does one write as the harness, made of a T that the body has,
 // and then answers what read gives. want is Settings's.
-func Causes[T any](s *engine.Shell, read Read, want string, write func(body T) (eventlog.Payload, error)) http.HandlerFunc {
+func Causes[T any](s *engine.Shell, read Read, want string, made func(body T) (write.Payload, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, err := Body[T](r)
-		var p eventlog.Payload
+		var p write.Payload
 		if err == nil {
-			p, err = write(body)
+			p, err = made(body)
 		}
 		if err != nil {
 			Fail(w, Wants(want, err))
@@ -194,12 +194,12 @@ func Wants(want string, err error) error { return fmt.Errorf("%w; want %s", err,
 // Write is a write, and the member of the body that asks for it, which a refusal of it names.
 type Write struct {
 	Member string
-	eventlog.Draft
+	write.Draft
 }
 
 // By is a write that somebody does for a member of the body, "" for no one of them.
-func By(actor, member string, p eventlog.Payload) Write {
-	return Write{Member: member, Draft: eventlog.By(actor, p)}
+func By(actor, member string, p write.Payload) Write {
+	return Write{Member: member, Draft: write.By(actor, p)}
 }
 
 // Of is an error with the member of the body that it is about, "" for none.
@@ -212,29 +212,29 @@ func Of(member string, err error) error {
 
 // OfReference is Of for a write that names nothing but who does it, which the member says.
 func OfReference(member string, err error) error {
-	if errors.Is(err, eventlog.ErrReference) {
+	if errors.Is(err, write.ErrReference) {
 		return Of(member, err)
 	}
 	return err
 }
 
 // Doer does writes, all or none, for who Arranges has hold the twin.
-type Doer func(writes ...Write) ([]eventlog.Event, error)
+type Doer func(writes ...Write) ([]write.Write, error)
 
 // Arranges is an endpoint that has a part of the twin's world be as the T in the body says, or
 // does what it says there: fn asks how things are, does the writes that it takes, all or none
 // (engine.Shell.Arrange), and gives the answer, nil for none. No body is an empty one. The
 // path's parts are r's (http.Request.PathValue), and want is Settings's.
-func Arranges[T any](s *engine.Shell, want string, fn func(r *http.Request, db projection.DB, do Doer, body T) (answer any, err error)) http.HandlerFunc {
+func Arranges[T any](s *engine.Shell, want string, fn func(r *http.Request, db statedb.DB, do Doer, body T) (answer any, err error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, err := Body[T](r)
 		if err != nil {
 			Fail(w, Wants(want, err))
 			return
 		}
-		arrange(w, r, s, func(_ context.Context, db projection.DB, do engine.Doer) (any, error) {
-			return fn(r, db, func(writes ...Write) ([]eventlog.Event, error) {
-				drafts := make([]eventlog.Draft, len(writes))
+		arrange(w, r, s, func(_ context.Context, db statedb.DB, do engine.Doer) (any, error) {
+			return fn(r, db, func(writes ...Write) ([]write.Write, error) {
+				drafts := make([]write.Draft, len(writes))
 				for i, w := range writes {
 					drafts[i] = w.Draft
 				}
@@ -249,10 +249,10 @@ func Arranges[T any](s *engine.Shell, want string, fn func(r *http.Request, db p
 }
 
 // arrange answers what fn gives, nil for none, of which all is one transaction.
-func arrange(w http.ResponseWriter, r *http.Request, s *engine.Shell, fn func(ctx context.Context, db projection.DB, do engine.Doer) (any, error)) {
+func arrange(w http.ResponseWriter, r *http.Request, s *engine.Shell, fn func(ctx context.Context, db statedb.DB, do engine.Doer) (any, error)) {
 	var answer any
 	ctx := r.Context()
-	if err := s.Arrange(ctx, func(db projection.DB, do engine.Doer) (err error) {
+	if err := s.Arrange(ctx, func(db statedb.DB, do engine.Doer) (err error) {
 		answer, err = fn(ctx, db, do)
 		return err
 	}); err != nil {
@@ -266,9 +266,9 @@ func arrange(w http.ResponseWriter, r *http.Request, s *engine.Shell, fn func(ct
 	WriteJSON(w, http.StatusOK, answer)
 }
 
-func cause(w http.ResponseWriter, r *http.Request, s *engine.Shell, read Read, p eventlog.Payload) {
-	arrange(w, r, s, func(ctx context.Context, _ projection.DB, do engine.Doer) (any, error) {
-		if _, _, err := do(eventlog.Draft{Actor: eventlog.HarnessActor, Payload: p}); err != nil {
+func cause(w http.ResponseWriter, r *http.Request, s *engine.Shell, read Read, p write.Payload) {
+	arrange(w, r, s, func(ctx context.Context, _ statedb.DB, do engine.Doer) (any, error) {
+		if _, _, err := do(write.Draft{Actor: write.HarnessActor, Payload: p}); err != nil {
 			return nil, err
 		}
 		return read(ctx)
@@ -301,14 +301,14 @@ func Fail(w http.ResponseWriter, err error) {
 func FailWith(w http.ResponseWriter, status int, err error) {
 	message := err.Error()
 	if status != http.StatusInternalServerError {
-		message = strings.ReplaceAll(ours.ReplaceAllString(message, ""), eventlog.ErrReference.Error()+": ", "not found: ")
+		message = strings.ReplaceAll(ours.ReplaceAllString(message, ""), write.ErrReference.Error()+": ", "not found: ")
 	}
 	WriteJSON(w, status, messageJSON{Message: message})
 }
 
 // ours is what a refusal says to us and to nobody else: the number and the type of a write that
 // never was, and the class that the status says.
-var ours = regexp.MustCompile(`event \d+ \(\w+\): |(` + eventlog.ErrInvalid.Error() + `|` + ErrBadRequest.Error() + `): |: ` + eventlog.ErrInvalid.Error() + `$`)
+var ours = regexp.MustCompile(`event \d+ \(\w+\): |(` + write.ErrInvalid.Error() + `|` + ErrBadRequest.Error() + `): |: ` + write.ErrInvalid.Error() + `$`)
 
 // StatusFor is the status an error of the engine's deserves, and 500 for any
 // other.
@@ -317,7 +317,7 @@ func StatusFor(err error) int {
 	switch {
 	case errors.As(err, &tooBig):
 		return http.StatusRequestEntityTooLarge
-	case errors.Is(err, projection.ErrFault):
+	case errors.Is(err, statedb.ErrFault):
 		return http.StatusInternalServerError
 	case errors.Is(err, clock.ErrPrecision), errors.Is(err, clock.ErrRange),
 		errors.Is(err, ErrBadRequest):
@@ -326,8 +326,8 @@ func StatusFor(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, clock.ErrBackwards):
 		return http.StatusConflict
-	case errors.Is(err, projection.ErrImage), errors.Is(err, eventlog.ErrInvalid), errors.Is(err, eventlog.ErrReference), errors.Is(err, eventlog.ErrExists),
-		errors.Is(err, eventlog.ErrNotAllowed), errors.Is(err, eventlog.ErrTimestamp):
+	case errors.Is(err, statedb.ErrImage), errors.Is(err, write.ErrInvalid), errors.Is(err, write.ErrReference), errors.Is(err, write.ErrExists),
+		errors.Is(err, write.ErrNotAllowed), errors.Is(err, write.ErrTimestamp):
 		return http.StatusUnprocessableEntity
 	}
 	return http.StatusInternalServerError
@@ -336,7 +336,7 @@ func StatusFor(err error) int {
 // ErrBadRequest is a request the control plane can't understand.
 var ErrBadRequest = errors.New("bad request")
 
-// ErrNotThere is a path that names what isn't there. What a body names is eventlog.ErrReference.
+// ErrNotThere is a path that names what isn't there. What a body names is write.ErrReference.
 var ErrNotThere = errors.New("not found")
 
 type clockJSON struct {
@@ -346,7 +346,7 @@ type clockJSON struct {
 }
 
 func clockBody(s engine.ClockState) clockJSON {
-	return clockJSON{Now: projection.FormatTime(s.Now), Running: s.Runs, StepSeconds: int64(s.Step / time.Second)}
+	return clockJSON{Now: statedb.FormatTime(s.Now), Running: s.Runs, StepSeconds: int64(s.Step / time.Second)}
 }
 
 type statusJSON struct {
@@ -366,7 +366,7 @@ func (c *control) status(context.Context) (any, error) {
 	}
 	out := statusJSON{Version: engine.Version, Seq: s.Seq, Clock: clockBody(s.Clock), RefusedFollowUps: s.RefusedOwn}
 	if s.NextDue != nil {
-		out.NextDue = new(projection.FormatTime(*s.NextDue))
+		out.NextDue = new(statedb.FormatTime(*s.NextDue))
 	}
 	if c.waiting != nil {
 		n, err := c.waiting()

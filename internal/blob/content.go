@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 )
 
-// Content is a blob that an event may tell as its text, such as a log. In JSON it is
+// Content is a blob that a write may tell as its text, such as a log. In JSON it is
 // the text itself, or an object that names the blob (Ref). It is written as its text if it
 // has its bytes and they are one, so that a rule or a report can be written, and read, by
 // hand.
@@ -25,7 +25,7 @@ func (c Content) MarshalJSON() ([]byte, error) {
 }
 
 // UnmarshalJSON implements json.Unmarshaler. It refuses a field that a Ref hasn't, as
-// a line's own decoder does (eventlog.Types).
+// a line's own decoder does (write.Types).
 func (c *Content) UnmarshalJSON(data []byte) error {
 	if len(data) > 0 && data[0] == '"' {
 		var text string

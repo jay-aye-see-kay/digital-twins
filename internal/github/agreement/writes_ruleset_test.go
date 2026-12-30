@@ -8,7 +8,7 @@ import (
 
 // TestRulesetWritesReadBack (cards 227 and 233): each write of a ruleset, over
 // REST and then by its mutation, reads back as it was meant, over both APIs.
-// That the two make the same events is TestRulesetWritesAreTheSameEvent in
+// That the two make the same events is TestRulesetWritesAreTheSameOverBoth in
 // internal/server.
 func TestRulesetWritesReadBack(t *testing.T) { //nolint:funlen // one ruleset over each API, step by step
 	t.Parallel()

@@ -38,7 +38,7 @@ Not reviewed by the owner, so the card stays in `ready/`. Nothing was built and 
 - [The CI plan](../../docs/ci-plan.md): Actions and Buildkite together. What is one piece of engine (the shell, the outbox, runner rules) and what only looks alike (the plan of jobs, the file, the executors), the link between the twins, both designs' decisions in one list of 20, nine waves of work, and what needs the owner's hands.
 - [Buildkite cards](../backlog/buildkite-cards.md): three for the engine and ten for the first slice.
 
-**Recommended** ([with reasons](../../docs/buildkite.md#decisions-to-make)): the same repository with a binary for each twin; two event logs on one clock, in one process when linked; twins that talk only over HTTP; the engine opened by parameter without moving GitHub's packages; jobs run by the story or a runner rule, a real agent late; a REST description written from the documentation; REST before GraphQL; jobs derived, not events.
+**Recommended** ([with reasons](../../docs/buildkite.md#decisions-to-make)): the same repository with a binary for each twin; two write logs on one clock, in one process when linked; twins that talk only over HTTP; the engine opened by parameter without moving GitHub's packages; jobs run by the story or a runner rule, a real agent late; a REST description written from the documentation; REST before GraphQL; jobs derived, not writes.
 
 **Found**
 

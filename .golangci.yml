@@ -68,8 +68,8 @@ linters:
         - refusal.Because( # a domain's own error: there is nothing to say before it
       ignore-package-globs:
         # A write's check passes on the refusal of the rule that it asked, which says it all.
-        - github.com/jay-aye-see-kay/digital-twins/internal/eventlog/*
-        - github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj
+        - github.com/jay-aye-see-kay/digital-twins/internal/github/*domain
+        - github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb
         # What a twin's own endpoints share, whose errors are answers already.
         - github.com/jay-aye-see-kay/digital-twins/internal/engine/control
 
@@ -111,31 +111,31 @@ linters:
         # The engine imports no twin, and no twin another (docs/server.md#the-engine): a
         # twin's list is the engine, what a protocol or a description says (npmdoc,
         # restdesc), and itself. A package the engine gains is added to its files and to
-        # each list. $ ends a path that is allowed without what is under it:
-        # eventlog/orgdomain is GitHub's.
+        # each list. $ ends a path that is allowed without what is under it, or begins as it
+        # does.
         engine:
           list-mode: lax
           files:
             - "**/internal/blob/**"
             - "**/internal/clock/**"
             - "**/internal/engine/**"
-            - "**/internal/eventlog/*.go"
+            - "**/internal/write/*.go"
             - "**/internal/genfile/**"
             - "**/internal/msgpack/**"
-            - "**/internal/projection/*.go"
+            - "**/internal/statedb/*.go"
             - "**/internal/readtrace/**"
             - "**/internal/restdesc/**"
             - "**/internal/rng/**"
-            - "!**/internal/projection/*_test.go" # tested with GitHub's domains
+            - "!**/internal/statedb/*_test.go" # tested with GitHub's domains
           allow:
             - github.com/jay-aye-see-kay/digital-twins/internal/blob
             - github.com/jay-aye-see-kay/digital-twins/internal/clock
             - github.com/jay-aye-see-kay/digital-twins/internal/doccmds
             - github.com/jay-aye-see-kay/digital-twins/internal/engine
-            - github.com/jay-aye-see-kay/digital-twins/internal/eventlog$
+            - github.com/jay-aye-see-kay/digital-twins/internal/write$
             - github.com/jay-aye-see-kay/digital-twins/internal/genfile
             - github.com/jay-aye-see-kay/digital-twins/internal/msgpack
-            - github.com/jay-aye-see-kay/digital-twins/internal/projection$
+            - github.com/jay-aye-see-kay/digital-twins/internal/statedb$
             - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
             - github.com/jay-aye-see-kay/digital-twins/internal/restdesc
             - github.com/jay-aye-see-kay/digital-twins/internal/rng
@@ -155,11 +155,11 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/internal/clock
             - github.com/jay-aye-see-kay/digital-twins/internal/doccmds
             - github.com/jay-aye-see-kay/digital-twins/internal/engine
-            - github.com/jay-aye-see-kay/digital-twins/internal/eventlog$
+            - github.com/jay-aye-see-kay/digital-twins/internal/write$
             - github.com/jay-aye-see-kay/digital-twins/internal/genfile
             - github.com/jay-aye-see-kay/digital-twins/internal/msgpack
             - github.com/jay-aye-see-kay/digital-twins/internal/npmdoc
-            - github.com/jay-aye-see-kay/digital-twins/internal/projection$
+            - github.com/jay-aye-see-kay/digital-twins/internal/statedb$
             - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
             - github.com/jay-aye-see-kay/digital-twins/internal/restdesc
             - github.com/jay-aye-see-kay/digital-twins/internal/rng
@@ -181,13 +181,13 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/internal/clock
             - github.com/jay-aye-see-kay/digital-twins/internal/doccmds
             - github.com/jay-aye-see-kay/digital-twins/internal/engine
-            - github.com/jay-aye-see-kay/digital-twins/internal/eventlog$
+            - github.com/jay-aye-see-kay/digital-twins/internal/write$
             - github.com/jay-aye-see-kay/digital-twins/internal/genfile
             - github.com/jay-aye-see-kay/digital-twins/internal/msgpack
             - github.com/jay-aye-see-kay/digital-twins/internal/npm$
             - github.com/jay-aye-see-kay/digital-twins/internal/npm/
             - github.com/jay-aye-see-kay/digital-twins/internal/npmdoc
-            - github.com/jay-aye-see-kay/digital-twins/internal/projection$
+            - github.com/jay-aye-see-kay/digital-twins/internal/statedb$
             - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
             - github.com/jay-aye-see-kay/digital-twins/internal/restdesc
             - github.com/jay-aye-see-kay/digital-twins/internal/rng
@@ -258,7 +258,7 @@ linters:
       - path-except: internal/(github|server)/
         linters: [forbidigo]
         text: "read traces:"
-      - path: _test\.go$
+      - path: _test\.go$|internal/github/prdb/prtest/
         linters: [forbidigo]
         text: "read traces:"
       # Tests spell out GitHub's literal values (versions, field names, bodies)
@@ -274,8 +274,8 @@ linters:
       # literal values as the tests do.
       - path: internal/github/agreement/
         linters: [goconst]
-      # So is what the pull request projection's tests share.
-      - path: internal/projection/prproj/prtest/
+      # So is what the pull request module's tests share.
+      - path: internal/github/prdb/prtest/
         linters: [goconst]
       # A body's keys are the description's, spelled out where the body is built. A
       # misspelt one doesn't fit its schema (rep.go), so no constant is needed.
@@ -289,7 +289,7 @@ linters:
       - path: internal/buildkite/(jobs|server)/.*_test\.go$
         linters: [dupword]
       # Tests use fixture tokens such as "alice-token" for the twin's
-      # token_issued events. They are not credentials.
+      # token_issued writes. They are not credentials.
       - path: _test\.go$
         linters: [gosec]
         text: G101

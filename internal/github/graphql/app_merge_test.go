@@ -10,28 +10,28 @@ import (
 	gqlgen "github.com/99designs/gqlgen/graphql"
 	"github.com/vektah/gqlparser/v2/ast"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // installed tells an App on every repository of acme with the permissions
 // (JSON), and its token, "<slug>-token".
-func installed(slug string, permissions map[string]string) []eventlog.Draft {
+func installed(slug string, permissions map[string]string) []write.Draft {
 	return installedBy(world.Owner, slug, permissions)
 }
 
 // installedBy is installed, by another owner of acme.
-func installedBy(owner, slug string, permissions map[string]string) []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By(owner, orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: permissions}),
-		eventlog.By(owner, orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: permissions}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}),
+func installedBy(owner, slug string, permissions map[string]string) []write.Draft {
+	return []write.Draft{
+		write.By(owner, orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: permissions}),
+		write.By(owner, orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: permissions}),
+		write.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}),
 	}
 }
 
@@ -42,16 +42,16 @@ const (
 
 // mainMoves gives acme/shop's main a commit that acme/shop#1's branch
 // hasn't, so that there is something to update it with.
-func mainMoves() []eventlog.Draft {
-	return []eventlog.Draft{eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/shop", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Move on", Files: []prdomain.File{{Path: "NEWS.md", Content: "news\n"}}}}})}
+func mainMoves() []write.Draft {
+	return []write.Draft{write.By("alice", prdomain.CommitsPushed{Repo: "acme/shop", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Move on", Files: []prdomain.File{{Path: "NEWS.md", Content: "news\n"}}}}})}
 }
 
 // forkPull is a pull request to acme/api from dave's fork of it.
-func forkPull() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"}),
-		eventlog.By("dave", prdomain.CommitsPushed{Repo: "dave/api", Branch: "fix", From: "main", Commits: []prdomain.PushedCommit{{Message: "Fix", Files: []prdomain.File{{Path: "fix.txt", Content: "fix\n"}}}}}),
-		eventlog.By("dave", prdomain.PROpened{Repo: "acme/api", Title: "Fix", Base: "main", Head: "fix", HeadRepo: "dave/api"}),
+func forkPull() []write.Draft {
+	return []write.Draft{
+		write.By("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"}),
+		write.By("dave", prdomain.CommitsPushed{Repo: "dave/api", Branch: "fix", From: "main", Commits: []prdomain.PushedCommit{{Message: "Fix", Files: []prdomain.File{{Path: "fix.txt", Content: "fix\n"}}}}}),
+		write.By("dave", prdomain.PROpened{Repo: "acme/api", Title: "Fix", Base: "main", Head: "fix", HeadRepo: "dave/api"}),
 	}
 }
 
@@ -62,11 +62,11 @@ func forkPull() []eventlog.Draft {
 func TestAppMergeAccessGraphQL(t *testing.T) { //nolint:tparallel // its subtests share a world, and each checks what was appended
 	t.Parallel()
 	f, apps := newAppWriters(t)
-	f.append(mainMoves()...)
-	f.append(forkPull()...)
-	f.append(installed("pusher", map[string]string{"contents": "write", "metadata": "read"})...)
-	f.append(installed("keeper", map[string]string{"administration": "write", "contents": "read", "metadata": "read", "pull_requests": "write"})...)
-	f.append(installed("roamer", map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"})...)
+	f.tell(mainMoves()...)
+	f.tell(forkPull()...)
+	f.tell(installed("pusher", map[string]string{"contents": "write", "metadata": "read"})...)
+	f.tell(installed("keeper", map[string]string{"administration": "write", "contents": "read", "metadata": "read", "pull_requests": "write"})...)
+	f.tell(installed("roamer", map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"})...)
 	r := f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequests(last: 1) { nodes { id isCrossRepository } } } }`)
 	nodes, _ := obj(obj(obj(r.Data)["repository"])["pullRequests"])["nodes"].([]any)
 	if len(nodes) != 1 || obj(nodes[0])["isCrossRepository"] != true {
@@ -119,13 +119,13 @@ func TestAppMergeAccessGraphQL(t *testing.T) { //nolint:tparallel // its subtest
 // locked conversation: a lock is on comments, not on a merge.
 func wantAppMerges(t *testing.T, f *fixture, mender, pull string) {
 	t.Helper()
-	f.append(eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
-	twintest.WantAppended(t, f.tw, func() {
+	f.tell(write.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
+	twintest.WantWrites(t, f.tw, func() {
 		mutate(f, mender, updates, fmt.Sprintf(`pullRequestId: %q`, pull), `pullRequest { number }`)
 	}, twintest.Want{Actor: "mender[bot]", Payload: prdomain.BranchesMerged{
 		Repo: world.RepoShop, Base: "bulk-discount", Head: "main", CommitMessage: "Merge branch 'main' into bulk-discount",
 	}})
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		got := mutate(f, mender, merges, fmt.Sprintf(`pullRequestId: %q`, pull),
 			`actor { __typename login } pullRequest { merged mergedBy { __typename login } mergeCommit { author { name } committer { name } }
 			timelineItems(last: 1, itemTypes: [MERGED_EVENT]) { nodes { ... on MergedEvent { actor { __typename login } } } } }`)
@@ -143,10 +143,10 @@ func wantAppMerges(t *testing.T, f *fixture, mender, pull string) {
 func TestAppMergeContentsAlone(t *testing.T) {
 	t.Parallel()
 	f, _ := newAppWriters(t)
-	f.append(installed("pusher", map[string]string{"contents": "write", "metadata": "read"})...)
+	f.tell(installed("pusher", map[string]string{"contents": "write", "metadata": "read"})...)
 	pull := f.subjectID(world.Owner, world.RepoShop, 1)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask("token:pusher-token", fmt.Sprintf(`mutation { mergePullRequest(input: {pullRequestId: %q}) { clientMutationId pullRequest { merged } } }`, pull))
 	}, twintest.Want{Actor: "pusher[bot]", Payload: prdomain.PRMerged{Repo: world.RepoShop, Number: 1, Method: gitmodel.MergeCommit}})
 	if len(r.Errors) != 1 || r.Errors[0]["type"] != typeForbidden || jsonString(t, r.Errors[0]["path"]) != `["mergePullRequest","pullRequest"]` {
@@ -156,7 +156,7 @@ func TestAppMergeContentsAlone(t *testing.T) {
 	r.want(t, `{"node":{"merged":true,"mergedBy":{"login":"pusher"}}}`)
 }
 
-// TestAppPermissionInABatch: a write of several causes whose App the domain
+// TestAppPermissionInABatch: a write of several causes whose App the check
 // refuses is FORBIDDEN, as one of a single cause is (commandEvent). The gate
 // refuses first in every mutation served, so this asks the appender itself.
 func TestAppPermissionInABatch(t *testing.T) {
@@ -173,8 +173,8 @@ func TestAppPermissionInABatch(t *testing.T) {
 		Field: gqlgen.CollectedField{Field: &ast.Field{Name: merges}},
 	}))
 	reachedOf(ctx)[world.RepoShop] = true
-	twintest.WantNothingAppended(t, f.tw, func() {
-		_, _, err := r.appender(ctx, merges)(merge, prdomain.HeadRefDeleted{Repo: world.RepoShop, Number: 1})
+	twintest.WantNoWrite(t, f.tw, func() {
+		_, _, err := r.writeAll(ctx, merges)(merge, prdomain.HeadRefDeleted{Repo: world.RepoShop, Number: 1})
 		if !errors.Is(err, ErrForbidden) || !strings.Contains(fmt.Sprint(err), noGrantMessage) {
 			t.Errorf("refused with %v", err)
 		}
@@ -189,11 +189,11 @@ type mergeAsk struct{ field, want string }
 // update is what each then does (believed).
 func TestAppMergeViewerCan(t *testing.T) {
 	t.Parallel()
-	reviews := []eventlog.Draft{eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}})}
+	reviews := []write.Draft{write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}})}
 	const asAdmin, update, headline, unmodelled = "viewerCanMergeAsAdmin", "viewerCanUpdateBranch", "viewerMergeHeadlineText(mergeType: MERGE)", "not implemented: PullRequest."
 	for _, c := range []struct {
 		name, permissions string
-		then              []eventlog.Draft
+		then              []write.Draft
 		asks              []mergeAsk
 	}{
 		{"both grants", `{"contents":"write","pull_requests":"write"}`, nil, []mergeAsk{{asAdmin, "no"}, {update, "yes"}, {headline, "yes"}}},
@@ -202,17 +202,17 @@ func TestAppMergeViewerCan(t *testing.T) {
 		{"pull_requests read", `{"contents":"write","pull_requests":"read"}`, nil, []mergeAsk{{asAdmin, "no"}, {update, "no"}, {headline, "yes"}}},
 		{"administration, and contents read", `{"administration":"write","contents":"read","pull_requests":"write"}`, reviews, []mergeAsk{{asAdmin, "no"}, {update, "no"}}},
 		{"administration", `{"administration":"write","contents":"write","pull_requests":"write"}`, reviews, []mergeAsk{{asAdmin, unmodelled}, {update, "yes"}}},
-		{"administration, included", `{"administration":"write","contents":"write","pull_requests":"write"}`, []eventlog.Draft{eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, EnforceAdmins: true}})}, []mergeAsk{{asAdmin, "no"}, {update, "yes"}}},
-		{"locked", `{"contents":"write","pull_requests":"write"}`, []eventlog.Draft{eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1})}, []mergeAsk{{asAdmin, "no"}, {update, "yes"}}},
-		{"archived", `{"contents":"write","pull_requests":"write"}`, []eventlog.Draft{eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/shop"})}, []mergeAsk{{asAdmin, "no"}, {update, "no"}}},
+		{"administration, included", `{"administration":"write","contents":"write","pull_requests":"write"}`, []write.Draft{write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, EnforceAdmins: true}})}, []mergeAsk{{asAdmin, "no"}, {update, "yes"}}},
+		{"locked", `{"contents":"write","pull_requests":"write"}`, []write.Draft{write.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1})}, []mergeAsk{{asAdmin, "no"}, {update, "yes"}}},
+		{"archived", `{"contents":"write","pull_requests":"write"}`, []write.Draft{write.By("owen", orgdomain.RepoArchived{Repo: "acme/shop"})}, []mergeAsk{{asAdmin, "no"}, {update, "no"}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f, _ := newAppWriters(t)
-			f.append(mainMoves()...)
-			f.append(installed("asker", twintest.JSON[map[string]string](t, c.permissions))...)
+			f.tell(mainMoves()...)
+			f.tell(installed("asker", twintest.JSON[map[string]string](t, c.permissions))...)
 			if c.then != nil {
-				f.append(c.then...)
+				f.tell(c.then...)
 			}
 			pull := f.subjectID(world.Owner, world.RepoShop, 1)
 			for _, a := range c.asks {

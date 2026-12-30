@@ -4,14 +4,14 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // A pull request's Projects (v2) items, which gh's `pr view` reads in a
 // query of its own (PullRequestProjectItems). Projects is not a domain of
-// the twin: no event creates a project or puts an issue or a pull request
+// the twin: no write creates a project or puts an issue or a pull request
 // in one (TestNoProjectCause names the limit), and every write that would
 // (createIssue's projectIds and projectV2Ids, updateIssue's and
 // updatePullRequest's projectIds, the Projects mutations and REST

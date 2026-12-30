@@ -1,8 +1,8 @@
 # Deployments and environments (docs/domain-deployments.md).
 # One row per operation; optable.go says what each column means.
 #   REST read:  operationId | scopes | scopes on a 404 | App permissions
-#   REST write: the same, then | how it treats an App | events it appends
-#   Mutation:   Mutation.name | events it appends
+#   REST write: the same, then | how it treats an App | types it writes
+#   Mutation:   Mutation.name | types it writes
 
 # Deployments and their statuses (card 370)
 # Scopes: believed, not captured: the operations' descriptions say "OAuth app
@@ -20,7 +20,7 @@ repos/list-deployments         | repo, repo_deployment | - | deployments=read or
 repos/get-deployment           | repo, repo_deployment | - | deployments=read or public
 repos/list-deployment-statuses | repo, repo_deployment | - | deployments=read or public
 repos/get-deployment-status    | repo, repo_deployment | - | deployments=read or public
-# The same events over GraphQL.
+# The same writes over GraphQL.
 Mutation.createDeployment       | deployment_created
 Mutation.createDeploymentStatus | deployment_status_created
 Mutation.deleteDeployment       | deployment_deleted
@@ -41,7 +41,7 @@ repos/get-deployment-branch-policy      | repo | - | actions=read or public
 repos/create-deployment-branch-policy   | repo | - | administration=write | allowed | deployment_branch_policy_created
 repos/update-deployment-branch-policy   | repo | - | administration=write | allowed | deployment_branch_policy_updated
 repos/delete-deployment-branch-policy   | repo | - | administration=write | allowed | deployment_branch_policy_deleted
-# Card 375: the same events over GraphQL.
+# Card 375: the same writes over GraphQL.
 Mutation.createEnvironment | environment_configured
 Mutation.updateEnvironment | environment_configured
 Mutation.deleteEnvironment | environment_deleted

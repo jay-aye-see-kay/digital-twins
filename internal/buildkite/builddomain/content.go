@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // checkContent refuses a content whose bytes aren't there, naming them.
@@ -14,8 +14,8 @@ func (d state) checkContent(c blob.Content) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, blob.ErrMissing):
-		return fmt.Errorf("%w: %w", eventlog.ErrReference, err)
+		return fmt.Errorf("%w: %w", write.ErrReference, err)
 	default:
-		return fmt.Errorf("%w: %w", eventlog.ErrInvalid, err)
+		return fmt.Errorf("%w: %w", write.ErrInvalid, err)
 	}
 }

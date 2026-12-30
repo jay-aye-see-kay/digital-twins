@@ -20,35 +20,35 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// New returns the module of builds and that of the runner rules which run their jobs, after
+// Modules returns the module of builds and that of the runner rules which run their jobs, after
 // orgdomain's and pipedomain's.
-func New() (builds, rules projection.Module) {
-	all := []write{
+func Modules() (builds, rules statedb.Module) {
+	all := []payload{
 		BuildCreated{}, BuildCanceled{}, BuildLifetimeReached{}, TimeoutsSet{},
 		JobUnblocked{}, JobRetried{}, JobsRetried{}, JobCanceled{}, JobTimedOut{}, JobExpired{}, JobAccepted{}, JobStarted{}, JobLogWritten{}, StepsUploaded{}, JobFinished{},
 		AgentConnected{}, AgentDisconnected{}, AgentLost{}, AgentStopping{}, AgentPaused{}, AgentResumed{},
 		ArtifactUploaded{}, ArtifactDeleted{},
 	}
-	builds = projection.Module{
+	builds = statedb.Module{
 		Name:   "builds",
 		Schema: schema(),
-		Check: func(db projection.DB, ev eventlog.Event) error {
-			return ev.Payload.(write).check(state{db}, ev) //nolint:forcetypeassert // it is one of Payloads
+		Check: func(db statedb.DB, w write.Write) error {
+			return w.Payload.(payload).check(state{db}, w) //nolint:forcetypeassert // it is one of Payloads
 		},
-		Apply: func(tx projection.Tx, ev eventlog.Event) error {
-			ev.Payload.(write).apply(tx, ev) //nolint:forcetypeassert // as above
+		Apply: func(tx statedb.Tx, w write.Write) error {
+			w.Payload.(payload).apply(tx, w) //nolint:forcetypeassert // as above
 			return nil
 		},
-		Systems:   []projection.System{{Name: "jobs that went with their pipeline", Run: forgetJobs}},
-		FollowUps: []projection.FollowUp{retries},
+		Systems:   []statedb.System{{Name: "jobs that went with their pipeline", Run: forgetJobs}},
+		FollowUps: []statedb.FollowUp{retries},
 		// What a runner rule has a job do at a second comes before what time brings on at it: a
 		// job that ends as its timeout does has made it (twin).
-		Deadlines: []projection.Deadline{
-			func(db projection.DB, until time.Time, offer func(time.Time, func() eventlog.Draft) bool) {
+		Deadlines: []statedb.Deadline{
+			func(db statedb.DB, until time.Time, offer func(time.Time, func() write.Draft) bool) {
 				ruled(state{db}, until, offer)
 			},
 			deadlines,
@@ -57,7 +57,7 @@ func New() (builds, rules projection.Module) {
 	for _, p := range all {
 		builds.Payloads = append(builds.Payloads, p)
 	}
-	return builds, runners.Module(func(db projection.DB, r runners.Rule[Outcome]) error {
+	return builds, runners.Module(func(db statedb.DB, r runners.Rule[Outcome]) error {
 		if r.Outcome == nil {
 			return nil
 		}
@@ -66,13 +66,13 @@ func New() (builds, rules projection.Module) {
 }
 
 // state is what a rule asks: the rows.
-type state struct{ projection.DB }
+type state struct{ statedb.DB }
 
-// write is a payload of this package: its rules, and what it does.
-type write interface {
-	eventlog.Payload
-	check(d state, ev eventlog.Event) error
-	apply(tx projection.Tx, ev eventlog.Event)
+// payload is one of this package: its rules, and what it does.
+type payload interface {
+	write.Payload
+	check(d state, w write.Write) error
+	apply(tx statedb.Tx, w write.Write)
 }
 
 // schema has the tables. What is derived is marked so; the rest is what the writes say. A
@@ -292,7 +292,7 @@ func why(k refusal.Kind, words string) error {
 
 // missing is the refusal of what names something that isn't there.
 func missing(k refusal.Kind, format string, args ...any) error {
-	return refusal.Because(refusal.Reason{Kind: k, Words: fmt.Sprintf(format, args...), As: eventlog.ErrReference})
+	return refusal.Because(refusal.Reason{Kind: k, Words: fmt.Sprintf(format, args...), As: write.ErrReference})
 }
 
 // encoded is a value as a column of JSON has it.
@@ -322,7 +322,7 @@ type build struct {
 	rest          string // that as REST has it
 }
 
-func (r BuildRef) find(db projection.DB) (b build, err error) {
+func (r BuildRef) find(db statedb.DB) (b build, err error) {
 	var (
 		created time.Time
 		minutes int
@@ -330,11 +330,11 @@ func (r BuildRef) find(db projection.DB) (b build, err error) {
 	if db.Get(`SELECT b.id, b.pipeline_id, b.cluster_id, b.created_at, b.lifetime, b.jobs_made, b.uploads, b.canceled_at IS NOT NULL, b.state, b.rest_state
 		FROM organizations o JOIN pipelines p ON p.organization_id = o.id JOIN builds b ON b.pipeline_id = p.id WHERE o.slug = ? AND p.slug = ? AND b.number = ?`,
 		[]any{r.Organization, r.Pipeline, r.Build},
-		&b.id, &b.pipeline, &b.cluster, projection.ScanTime(&created), &minutes, &b.made, &b.uploads, &b.canceled, &b.state, &b.rest) {
+		&b.id, &b.pipeline, &b.cluster, statedb.ScanTime(&created), &minutes, &b.made, &b.uploads, &b.canceled, &b.state, &b.rest) {
 		b.lifetime = MinutesAfter(created, minutes)
 		return b, nil
 	}
-	if _, err := pipedomain.Pipeline(db, r.Organization, r.Pipeline); err != nil {
+	if _, err := pipedomain.PipelineID(db, r.Organization, r.Pipeline); err != nil {
 		return b, err //nolint:wrapcheck // it says what it is
 	}
 	return b, missing(NoBuild, "%s/%s has no build %d", r.Organization, r.Pipeline, r.Build)
@@ -383,12 +383,12 @@ type job struct {
 	left        int // how much of what its runner rule says it has left by now
 }
 
-func (r JobRef) find(db projection.DB) (b build, j job, err error) {
+func (r JobRef) find(db statedb.DB) (b build, j job, err error) {
 	if b, err = r.BuildRef.find(db); err != nil {
 		return b, j, err
 	}
 	if r.Job == nil {
-		return b, j, fmt.Errorf("%w: which job of build %d isn't said", eventlog.ErrInvalid, r.Build)
+		return b, j, fmt.Errorf("%w: which job of build %d isn't said", write.ErrInvalid, r.Build)
 	}
 	j, there := jobWhere(db, `j.build_id = ? AND j.number = ?`, b.id, *r.Job)
 	switch {
@@ -400,7 +400,7 @@ func (r JobRef) find(db projection.DB) (b build, j job, err error) {
 	return b, j, missing(NoJob, "job %d of build %d of %s was replaced by an upload", *r.Job, r.Build, r.Pipeline)
 }
 
-func jobWhere(db projection.DB, where string, args ...any) (j job, there bool) {
+func jobWhere(db statedb.DB, where string, args ...any) (j job, there bool) {
 	var (
 		created time.Time
 		expiry  int
@@ -409,14 +409,14 @@ func jobWhere(db projection.DB, where string, args ...any) (j job, there bool) {
 			coalesce((SELECT key FROM queues WHERE id = j.queue_id), ''), (SELECT paused_at FROM queues WHERE id = j.queue_id) IS NOT NULL, j.agent_id, j.exit_status, j.timeout,
 			coalesce(j.started_at, j.created_at), j.created_at, j.expiry, j.canceled, j.timed_out_at IS NOT NULL, j.retried_in IS NOT NULL, j.retrying IS NOT NULL, j.log_size, j.rule_left
 		FROM jobs j WHERE `+where, args, // no LEFT JOIN, with which SQLite plans it again for every other job
-		&j.id, &j.step, &j.kind, &j.place, &j.state, &j.unblockable, projection.ScanJSON(&j.agents), &j.queue, &j.queueKey, &j.paused, &j.agent, &j.exit, &j.timeout,
-		projection.ScanTime(&j.started), projection.ScanTime(&created), &expiry, &j.canceled, &j.timedOut, &j.retried, &j.retrying, &j.log, &j.left)
+		&j.id, &j.step, &j.kind, &j.place, &j.state, &j.unblockable, statedb.ScanJSON(&j.agents), &j.queue, &j.queueKey, &j.paused, &j.agent, &j.exit, &j.timeout,
+		statedb.ScanTime(&j.started), statedb.ScanTime(&created), &expiry, &j.canceled, &j.timedOut, &j.retried, &j.retrying, &j.log, &j.left)
 	j.expires = MinutesAfter(created, expiry)
 	return j, there
 }
 
 // checked is the job of a write that its rules have taken.
-func (r JobRef) checked(tx projection.Tx) (build, job) {
+func (r JobRef) checked(tx statedb.Tx) (build, job) {
 	b, j, err := r.find(tx.DB)
 	if err != nil {
 		panic(err)
@@ -425,7 +425,7 @@ func (r JobRef) checked(tx projection.Tx) (build, job) {
 }
 
 // checked is the build of a write that its rules have taken.
-func (r BuildRef) checked(tx projection.Tx) build {
+func (r BuildRef) checked(tx statedb.Tx) build {
 	b, err := r.find(tx.DB)
 	if err != nil {
 		panic(err)

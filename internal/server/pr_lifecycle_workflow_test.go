@@ -12,11 +12,11 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerPullRequestLifecycle is an ordinary client workflow over the
@@ -63,7 +63,7 @@ func TestConsumerPullRequestLifecycle(t *testing.T) {
 		kinds = append(kinds, fmt.Sprint(e["event"]))
 	}
 	if n := len(kinds); n < 3 || !slices.Equal(kinds[n-3:], []string{"renamed", "closed", "reopened"}) {
-		t.Errorf("the issue's last events: %v", kinds)
+		t.Errorf("the issue's last writes: %v", kinds)
 	}
 }
 
@@ -75,7 +75,7 @@ func newLifecycleClient(t *testing.T) lifecycleClient {
 }
 
 // newLifecycleTwin is newLifecycleClient with the twin behind it, for a test
-// that asks what its writes appended.
+// that asks what its writes written.
 func newLifecycleTwin(t *testing.T, opts ...Option) (lifecycleClient, *twintest.Twin) {
 	t.Helper()
 	clk, err := clock.NewStep(time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC), time.Second)
@@ -109,18 +109,18 @@ type lifecycleClient struct {
 
 // written and wrote are fixture's.
 func (c lifecycleClient) written() string { return c.twin.Written() }
-func (c lifecycleClient) wrote(typed string) []eventlog.Event {
+func (c lifecycleClient) wrote(typed string) []write.Write {
 	return (&fixture{twin: c.twin}).wrote(typed)
 }
 
 // refuses is fixture's.
-func (c lifecycleClient) refuses(d eventlog.Draft, words string) {
+func (c lifecycleClient) refuses(d write.Draft, words string) {
 	c.t.Helper()
 	(&fixture{t: c.t, twin: c.twin}).refuses(d, words)
 }
 
 // tell is fixture's.
-func (c lifecycleClient) tell(drafts ...eventlog.Draft) []eventlog.Event {
+func (c lifecycleClient) tell(drafts ...write.Draft) []write.Write {
 	c.t.Helper()
 	return c.twin.Tell(c.t, drafts...)
 }

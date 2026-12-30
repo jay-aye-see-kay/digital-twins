@@ -9,16 +9,16 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // What the engine itself has in the state: where the clock and the random streams stand, what
 // the twin refused of its own, and the blobs. The clock, the seed and the refused are in
 // memory too, and stand reads them again.
 
-func module() projection.Module {
-	return projection.Module{Name: "engine", Schema: append([]string{
+func module() statedb.Module {
+	return statedb.Module{Name: "engine", Schema: append([]string{
 		`CREATE TABLE clock (one INTEGER PRIMARY KEY, now TEXT NOT NULL, runs INTEGER NOT NULL, step INTEGER NOT NULL, seed TEXT NOT NULL) STRICT`,
 		`CREATE TABLE streams (name TEXT PRIMARY KEY, position BLOB NOT NULL) STRICT`,
 		// By what was offered (keyOf), or the question. left_out is own.refused's value.
@@ -28,13 +28,13 @@ func module() projection.Module {
 
 // NewState is a state for Config.State: of a twin's modules with the engine's own before them, as
 // an image has it, or if from is nil an empty one.
-func NewState(from *projection.Image, modules ...projection.Module) (*projection.Projection, error) {
+func NewState(from *statedb.Image, modules ...statedb.Module) (*statedb.State, error) {
 	return NewStateIn("", from, modules...)
 }
 
-// NewStateIn is NewState with its database in a file (projection.Make).
-func NewStateIn(file string, from *projection.Image, modules ...projection.Module) (*projection.Projection, error) {
-	return projection.Make(file, from, append([]projection.Module{module()}, modules...)...) //nolint:wrapcheck // it says what it is
+// NewStateIn is NewState with its database in a file (statedb.Make).
+func NewStateIn(file string, from *statedb.Image, modules ...statedb.Module) (*statedb.State, error) {
+	return statedb.Make(file, from, append([]statedb.Module{module()}, modules...)...) //nolint:wrapcheck // it says what it is
 }
 
 // standing is a clock and a story, as their row has them.
@@ -51,7 +51,7 @@ type standing struct {
 func (s *Shell) stand(clk *clock.Clock, random *rng.Source) error {
 	var row standing
 	there := false
-	if err := s.state.Atomically(func(tx projection.Tx) error {
+	if err := s.state.Atomically(func(tx statedb.Tx) error {
 		there = tx.Get(`SELECT now, runs, step, seed FROM clock`, nil, &row.now, &row.runs, &row.step, &row.seed)
 		if random != nil {
 			tx.ExecAll(`DELETE FROM streams`)
@@ -66,7 +66,7 @@ func (s *Shell) stand(clk *clock.Clock, random *rng.Source) error {
 	if random == nil {
 		seed, err := strconv.ParseUint(row.seed, 10, 64)
 		if err != nil {
-			return fmt.Errorf("%w: a random seed: %w", projection.ErrDatabase, err)
+			return fmt.Errorf("%w: a random seed: %w", statedb.ErrDatabase, err)
 		}
 		random = rng.New(seed)
 	}
@@ -77,7 +77,7 @@ func (s *Shell) stand(clk *clock.Clock, random *rng.Source) error {
 	if s.clock = clk; !there {
 		return nil
 	}
-	at, err := projection.ParseTime(row.now)
+	at, err := statedb.ParseTime(row.now)
 	if err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
@@ -101,9 +101,9 @@ func notBefore(clk *clock.Clock, seen time.Time) error {
 }
 
 // writeClock has the row say where the clock stands.
-func (s *Shell) writeClock(tx projection.Tx) {
+func (s *Shell) writeClock(tx statedb.Tx) {
 	now := standing{
-		now: projection.FormatTime(s.clock.Now()), runs: s.clock.Runs(), step: int64(s.clock.StepSize()),
+		now: statedb.FormatTime(s.clock.Now()), runs: s.clock.Runs(), step: int64(s.clock.StepSize()),
 		seed: strconv.FormatUint(s.random.Seed(), 10),
 	}
 	if now == s.stood {
@@ -115,8 +115,8 @@ func (s *Shell) writeClock(tx projection.Tx) {
 
 func (s *Shell) readRefused() error {
 	s.own.refused = map[string]bool{}
-	return s.state.Joined(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
-		projection.All(tx.Untraced().DB, func(r *sql.Rows) (struct{}, error) {
+	return s.state.Joined(func(tx statedb.Tx) error { //nolint:wrapcheck // it says what it is
+		statedb.All(tx.Untraced().DB, func(r *sql.Rows) (struct{}, error) {
 			var offer string
 			var left bool
 			err := r.Scan(&offer, &left)
@@ -128,7 +128,7 @@ func (s *Shell) readRefused() error {
 }
 
 // offerAgain lets what was refused be offered again, now that somebody wrote.
-func (s *Shell) offerAgain(tx projection.Tx) {
+func (s *Shell) offerAgain(tx statedb.Tx) {
 	if len(s.own.refused) == 0 {
 		return
 	}
@@ -148,19 +148,19 @@ func (s *Shell) offerAgain(tx projection.Tx) {
 // tables that fn does, and what fn does has no actor and no number, so a list of the writes
 // would miss nothing of it. Nor is it in a request's read trace: who calls it says there what
 // the answer came to depend on.
-func (h Held) UseUp(fn func(tx projection.Tx) error) error {
-	return h.s.state.Joined(func(tx projection.Tx) error { return fn(tx.Untraced()) }) //nolint:wrapcheck // fn's own, or it says what it is
+func (h Held) UseUp(fn func(tx statedb.Tx) error) error {
+	return h.s.state.Joined(func(tx statedb.Tx) error { return fn(tx.Untraced()) }) //nolint:wrapcheck // fn's own, or it says what it is
 }
 
 // Draw has fn draw from the twin's random stream of a name, a fork of its source, where the last
 // draw left it.
 func (h Held) Draw(stream string, fn func(from *rng.Source)) error {
-	return h.UseUp(func(tx projection.Tx) error {
+	return h.UseUp(func(tx statedb.Tx) error {
 		from := h.s.random.Fork(stream)
 		var position []byte
 		if tx.Get(`SELECT position FROM streams WHERE name = ?`, []any{stream}, &position) {
 			if err := from.GoOn(position); err != nil {
-				return fmt.Errorf("%w: %w", projection.ErrFault, err)
+				return fmt.Errorf("%w: %w", statedb.ErrFault, err)
 			}
 		}
 		fn(from)
@@ -178,11 +178,11 @@ func (s *Shell) Rand() *rng.Source { return s.random }
 //
 //nolint:contextcheck,nolintlint // contextcheck reads it at the callers: a chunk is no request's
 func (s *Shell) Blobs() blob.Store {
-	return blob.NewStore(func(ask func(db projection.DB) error) error {
+	return blob.NewStore(func(ask func(db statedb.DB) error) error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.Ask(context.Background(), ask)
-	}, func(fn func(tx projection.Tx) error) error {
+	}, func(fn func(tx statedb.Tx) error) error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return Held{s}.UseUp(fn)
@@ -190,6 +190,6 @@ func (s *Shell) Blobs() blob.Store {
 }
 
 // Ask has fn ask the state. Only use it inside Exclusive.
-func (s *Shell) Ask(ctx context.Context, fn func(db projection.DB) error) error {
+func (s *Shell) Ask(ctx context.Context, fn func(db statedb.DB) error) error {
 	return s.state.Ask(ctx, fn) //nolint:wrapcheck // fn's own, or it says what it is
 }

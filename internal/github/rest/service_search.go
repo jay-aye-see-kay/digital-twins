@@ -8,13 +8,13 @@ import (
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/search"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Search (card 071, docs/rest-organisation.md#search): GET /search/users and
-// GET /search/repositories, from the projection, read with
+// GET /search/repositories, from the state, read with
 // internal/github/search's syntax. What was captured (org-users,
 // 2026-12-03, both versions, as admin, alpha, bravo, charlie and
 // anonymously): q=ghtwin+in:login, q=ghtwin-alpha, q=org:ghtwin-lab,
@@ -141,7 +141,7 @@ func (x *exchange) searchResult(path string, p pagination, total int, items []*o
 }
 
 // SearchUsers is GET /search/users: users and organisations (never bots),
-// to anyone, never a flagged account (orgproj.SearchableAccounts).
+// to anyone, never a flagged account (orgdb.SearchableAccounts).
 func (s *service) SearchUsers(ctx context.Context, params oas.SearchUsersParams) (oas.SearchUsersRes, error) {
 	x := exchangeFrom(ctx)
 	q, err := search.ParseUsers(params.Q.Value)
@@ -159,7 +159,7 @@ func (s *service) SearchUsers(ctx context.Context, params oas.SearchUsersParams)
 	if err != nil {
 		return nil, fmt.Errorf("search users: %w", err)
 	}
-	var found []orgproj.SearchAccount
+	var found []orgdb.SearchAccount
 	for _, a := range all {
 		if q.Match(a) {
 			found = append(found, a)
@@ -225,7 +225,7 @@ func (s *service) SearchRepos(ctx context.Context, params oas.SearchReposParams)
 	if err != nil {
 		return nil, fmt.Errorf("search repositories: %w", err)
 	}
-	var found []orgproj.SearchRepo
+	var found []orgdb.SearchRepo
 	for _, r := range all {
 		if q.Match(r) {
 			found = append(found, r)
@@ -262,13 +262,13 @@ func (s *service) searchable(ctx context.Context, x *exchange, v auth.Viewer, sc
 		case search.ScopeRepo:
 			_, err = s.reader.Repo(ctx, v, sc.Name)
 		default:
-			var a orgproj.Account
+			var a orgdb.Account
 			a, err = s.reader.Owner(ctx, sc.Name)
-			if err == nil && sc.Kind == search.ScopeOrg && a.Kind != orgproj.KindOrganization {
+			if err == nil && sc.Kind == search.ScopeOrg && a.Kind != orgdb.KindOrganization {
 				return x.notImplemented("org: naming a user")
 			}
 		}
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			return x.searchFailed(searchDocsSlash, fieldError{Resource: resourceSearch, Field: "q", Code: codeInvalid, Message: msgCannotSearch})
 		}
 		if err != nil {

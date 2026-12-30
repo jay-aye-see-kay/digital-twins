@@ -10,7 +10,7 @@ import (
 // The chapters of the 2026-12-02 captures (card 029) are one file each, so
 // the cards that model what they show (030 to 037) can change one without
 // touching the others. Each leaves out, with a comment, the writes the twin
-// has no event for; their effects are declared in internal/fidelity, in the
+// has no write for; their effects are declared in internal/fidelity, in the
 // file of the card that will model them.
 
 // dec2 is a moment on 2026-12-02, the day of the nine captures.

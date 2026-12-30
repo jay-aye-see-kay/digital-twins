@@ -7,7 +7,7 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 )
 
 // account is how an operation that is for somebody refuses the rest: a body, or "" for
@@ -101,29 +101,29 @@ const (
 )
 
 // look finds whose token a request has, and what it is worth.
-func (h *Handler) look(r *request) (orgproj.Token, standing, error) {
+func (h *Handler) look(r *request) (orgdomain.Token, standing, error) {
 	scheme, value, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 	switch { // the scheme in any case, as HTTP has it (believed)
 	case strings.EqualFold(scheme, "Basic"):
-		return orgproj.Token{}, password, nil
+		return orgdomain.Token{}, password, nil
 	case !strings.EqualFold(scheme, "Bearer") || value == "":
-		return orgproj.Token{}, none, nil
+		return orgdomain.Token{}, none, nil
 	}
 	token, err := h.twin.Who().Token(r.Context(), value)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
-		return orgproj.Token{}, stranger, nil
+	case errors.Is(err, orgdomain.ErrNotFound):
+		return orgdomain.Token{}, stranger, nil
 	case err != nil:
-		return orgproj.Token{}, stranger, fmt.Errorf("identify: %w", err)
+		return orgdomain.Token{}, stranger, fmt.Errorf("identify: %w", err)
 	case token.Expired(h.twin.Clock().Now()):
-		return orgproj.Token{}, stranger, nil
+		return orgdomain.Token{}, stranger, nil
 	}
 	from, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
-		return orgproj.Token{}, stranger, fmt.Errorf("the caller's address: %w", err)
+		return orgdomain.Token{}, stranger, fmt.Errorf("the caller's address: %w", err)
 	}
 	if !token.From(from.Addr()) {
-		return orgproj.Token{}, elsewhere, nil
+		return orgdomain.Token{}, elsewhere, nil
 	}
 	return token, good, nil
 }

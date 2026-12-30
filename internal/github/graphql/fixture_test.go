@@ -14,14 +14,14 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // fixture is the base world (docs/base-world.md) behind the real handler,
@@ -62,8 +62,8 @@ func newSeeded(t *testing.T, limits *ratelimit.Limiter, from *twin.Image) *fixtu
 
 // seeded is the twin and handler of newSeeded.
 func seeded(limits *ratelimit.Limiter, from *twin.Image) (*twintest.Twin, http.Handler, error) {
-	// A step clock starting after the seed's last event (2025-04-15), so the
-	// whole base world is visible and events appended by a test come later.
+	// A step clock starting after the seed's last write (2025-04-15), so the
+	// whole base world is visible and writes made by a test come later.
 	clk, err := clock.NewStep(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
 		return nil, nil, fmt.Errorf("clock: %w", err)
@@ -97,7 +97,7 @@ var sharedBase = sync.OnceValues(func() (*fixture, error) { //nolint:gochecknogl
 // readBase is newBase for a test that only reads: it asks the base world the
 // package's other reading tests ask, which saves building one (most of such
 // a test's cost). The world is the same for each of them only while none
-// changes it, so a test fails if an event was appended or the clock moved
+// changes it, so a test fails if a write was made or the clock moved
 // while it ran: a test that writes, or replaces or changes the handler,
 // takes newBase. So does one whose answers depend on what was asked before
 // (budgets spent, random draws).
@@ -174,12 +174,12 @@ func (f *fixture) ask(login, query string) reply {
 func (f *fixture) notifier(login string) string {
 	f.t.Helper()
 	tok := login + "-notifications"
-	f.append(eventlog.By(login, orgdomain.TokenIssued{Token: tok, Login: login, Scopes: append(world.Scopes(login), "notifications")}))
+	f.tell(write.By(login, orgdomain.TokenIssued{Token: tok, Login: login, Scopes: append(world.Scopes(login), "notifications")}))
 	return "token:" + tok
 }
 
-// append does writes, each now and by itself.
-func (f *fixture) append(drafts ...eventlog.Draft) []eventlog.Event {
+// tell does writes, each now and by itself.
+func (f *fixture) tell(drafts ...write.Draft) []write.Write {
 	f.t.Helper()
 	return f.tw.Tell(f.t, drafts...)
 }

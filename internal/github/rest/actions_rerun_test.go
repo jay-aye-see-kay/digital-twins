@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Re-running a workflow run over REST (card 313, docs/actions.md#re-running).
@@ -34,7 +34,7 @@ func newRerunWorld(t *testing.T) rerunWorld {
 	hosted := []string{"ubuntu-latest"}
 	own := []string{"self-hosted"}
 	w := rerunWorld{actionsWorld: f}
-	w.id = f.event("alice", prdomain.WorkflowRunRequested{
+	w.id = f.does("alice", prdomain.WorkflowRunRequested{
 		Repo: "acme/api", Path: ".github/workflows/ci.yml", Name: "CI & tests", Event: "push", SHA: sha, Branch: "feature", Title: "Again",
 		Jobs: prdomain.Plan{
 			{Key: "lint", Name: "lint", Labels: hosted}, {Key: "docs", Name: "docs", When: prdomain.WhenNever, Labels: hosted}, {Key: "unit", Name: "unit", Labels: own},
@@ -63,9 +63,9 @@ func (w rerunWorld) jobs(t *testing.T, path string) map[string]map[string]any {
 func (w rerunWorld) ran(t *testing.T, name string, conclusion prdomain.CheckConclusion, on prdomain.JobRunner) {
 	t.Helper()
 	id := int64(num(t, w.jobs(t, w.again+"/jobs")[name], "id"))
-	w.event(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Status: prdomain.CheckInProgress, Runner: &on})
+	w.does(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Status: prdomain.CheckInProgress, Runner: &on})
 	at := w.tw.Clock().Now().Truncate(time.Second)
-	w.event(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: conclusion, Steps: []prdomain.CheckStep{
+	w.does(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: conclusion, Steps: []prdomain.CheckStep{
 		{Name: "Set up job", Number: 1, Status: prdomain.CheckCompleted, Conclusion: conclusion, StartedAt: &at, CompletedAt: &at},
 	}})
 }
@@ -80,7 +80,7 @@ func TestActionsRerunsMatchPublic(t *testing.T) { //nolint:gocognit,funlen // on
 	w := newRerunWorld(t)
 	was := w.asPublic(t, w.again)
 	wantStatus(t, w.send(http.MethodPost, "token:dave-token", w.again+"/rerun-failed-jobs", ""), http.StatusForbidden, "")
-	w.append(eventlog.By("alice", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "erin", Permission: orgdomain.Write}))
+	w.tell(write.By("alice", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "erin", Permission: orgdomain.Write}))
 	wantStatus(t, w.send(http.MethodPost, "token:erin-token", w.again+"/rerun-failed-jobs", ""), http.StatusCreated, "")
 	arm := prdomain.JobRunner{ID: 10, Name: "arm-10", GroupID: 1, GroupName: "Default"}
 	w.ran(t, "build", prdomain.ConclusionSuccess, arm)
@@ -190,7 +190,7 @@ func TestActionsRerun(t *testing.T) { //nolint:gocognit,funlen // the three oper
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			w := newRerunWorld(t)
-			w.append(actionsApps()...)
+			w.tell(actionsApps()...)
 			post := func(viewer, path, body string) reply {
 				return w.send(http.MethodPost, viewer, path, body, "X-GitHub-Api-Version", version)
 			}
@@ -355,7 +355,7 @@ func TestActionsAttempts(t *testing.T) { //nolint:gocognit,funlen // one run, re
 			t.Errorf("%s: %d %s", path, r.Status, r.Raw)
 		}
 	}
-	w.append(actionsApps()...)
+	w.tell(actionsApps()...)
 	vault := "/repos/acme/vault/actions/runs/" + strconv.FormatInt(w.run["vault"], 10) + "/attempts/1"
 	for viewer, status := range map[string]int{"": 404, "token:erin-token": 404, "token:rita-token": 200, "token:watcher-token": 200, "token:alice-public": 404} {
 		for _, path := range []string{vault, vault + "/jobs"} {
@@ -379,9 +379,9 @@ func TestActionsRerequested(t *testing.T) {
 	t.Parallel()
 	w := newRerunWorld(t)
 	perms := map[string]string{"actions": "write", "checks": "write", "metadata": "read"}
-	w.append(eventlog.By("alice", orgdomain.AppRegistered{Slug: "both", Name: "both", Owner: "acme", URL: "https://acme.test/", Permissions: perms}),
-		eventlog.By("alice", orgdomain.AppInstalled{App: "both", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: perms}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "both-token", Login: "both[bot]"}))
+	w.tell(write.By("alice", orgdomain.AppRegistered{Slug: "both", Name: "both", Owner: "acme", URL: "https://acme.test/", Permissions: perms}),
+		write.By("alice", orgdomain.AppInstalled{App: "both", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: perms}),
+		write.By("twin", orgdomain.TokenIssued{Token: "both-token", Login: "both[bot]"}))
 	run := w.read(t, w.again)
 	suite := checkPath(t, run, "check_suite_url") + "/rerequest"
 	job := checkPath(t, w.jobs(t, w.again+"/jobs")["build"], "check_run_url") + "/rerequest"
@@ -393,7 +393,7 @@ func TestActionsRerequested(t *testing.T) {
 	if r := post("token:alice-token", job); r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, "Re-run the job") {
 		t.Errorf("a job rerequested: %d %s", r.Status, r.Raw)
 	}
-	asked := twintest.Appended(t, w.tw, func() { wantStatus(t, post("token:alice-token", suite), http.StatusCreated, "") })[0]
+	asked := twintest.Wrote(t, w.tw, func() { wantStatus(t, post("token:alice-token", suite), http.StatusCreated, "") })[0]
 	if want := (prdomain.WorkflowRunRerequested{Repo: "acme/api", Run: w.id}); asked.Actor != "alice" || asked.Payload != any(want) {
 		t.Errorf("recorded %+v by %s", asked.Payload, asked.Actor)
 	}

@@ -10,12 +10,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Concurrency groups of GitHub Actions (card 332, docs/actions.md#concurrency-over-rest), after
@@ -41,7 +41,7 @@ func (s *service) ActionsListConcurrencyGroupsForRepository(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	page, err := s.pulls.ConcurrencyGroups(ctx, v, r.ID, projection.PageArgs{Size: int(pg.perPage), After: p.After.Value})
+	page, err := s.pulls.ConcurrencyGroups(ctx, v, r.ID, statedb.PageArgs{Size: int(pg.perPage), After: p.After.Value})
 	if err != nil {
 		return nil, concurrencyError(x, err)
 	}
@@ -64,12 +64,12 @@ func (x *exchange) cursorLink(path, rel, set, drop, cursor string) string {
 	return fmt.Sprintf("<%s>; rel=%q", x.api+path+"?"+x.queryWith([][2]string{{set, cursor}}, drop), rel)
 }
 
-func (x *exchange) concurrencyURL(r orgproj.Repo, group string) string {
+func (x *exchange) concurrencyURL(r orgdb.Repo, group string) string {
 	return x.repoAPI(r.FullName()) + "/actions/concurrency_groups/" + url.PathEscape(group)
 }
 
 func concurrencyError(x *exchange, err error) error {
-	if errors.Is(err, projection.ErrCursor) {
+	if errors.Is(err, statedb.ErrCursor) {
 		return x.notImplemented("a cursor the twin didn't give")
 	}
 	return actionsReadError(x, err)
@@ -100,7 +100,7 @@ func (s *service) ActionsGetConcurrencyGroupForRepository(ctx context.Context, p
 		return nil, concurrencyError(x, err)
 	}
 	if ofRun || ofJob {
-		i := slices.IndexFunc(g.Members, func(m prproj.ConcurrencyMember) bool {
+		i := slices.IndexFunc(g.Members, func(m prdb.ConcurrencyMember) bool {
 			return ofRun && m.JobID == 0 && m.RunID == id || ofJob && m.JobID == id
 		})
 		if i < 0 {
@@ -117,7 +117,7 @@ func (s *service) ActionsGetConcurrencyGroupForRepository(ctx context.Context, p
 }
 
 // memberObj is what is in a group: a run, or with four fields more a job.
-func (x *exchange) memberObj(r orgproj.Repo, m prproj.ConcurrencyMember) *obj {
+func (x *exchange) memberObj(r orgdb.Repo, m prdb.ConcurrencyMember) *obj {
 	repo, status := r.FullName(), prdomain.CheckInProgress // it holds the group, though no runner has it
 	if m.Position > 0 {
 		status = prdomain.CheckPending
@@ -173,17 +173,17 @@ func (s *service) ActionsListConcurrencyGroupsForWorkflowRun(ctx context.Context
 // groupPage is a page of a run's groups, which are in the order of their names, with its Link.
 // "The after cursor paginates forward only and does not emit a rel="prev" Link; use before to
 // page backward from a forward page's next cursor." So that names the last of its page.
-func (x *exchange) groupPage(all []prproj.ConcurrencyGroup, size int, after, before, path string) ([]prproj.ConcurrencyGroup, string, error) {
+func (x *exchange) groupPage(all []prdb.ConcurrencyGroup, size int, after, before, path string) ([]prdb.ConcurrencyGroup, string, error) {
 	if after != "" && before != "" {
 		return nil, "", x.notImplemented("GitHub's answer to after with before")
 	}
 	from, to := 0, len(all)
 	if at := after + before; at != "" {
-		c, err := projection.DecodeCursor(at)
+		c, err := statedb.DecodeCursor(at)
 		if err != nil || !c.HasKey {
 			return nil, "", x.notImplemented("a cursor the twin didn't give")
 		}
-		i, found := slices.BinarySearchFunc(all, c.Key, func(g prproj.ConcurrencyGroup, name string) int { return strings.Compare(g.Name, name) })
+		i, found := slices.BinarySearchFunc(all, c.Key, func(g prdb.ConcurrencyGroup, name string) int { return strings.Compare(g.Name, name) })
 		if to = i; before == "" {
 			from, to = i, len(all)
 			if found {
@@ -196,7 +196,7 @@ func (x *exchange) groupPage(all []prproj.ConcurrencyGroup, size int, after, bef
 	} else {
 		to = min(to, from+size)
 	}
-	cursor := func(i int) string { return projection.Cursor{Key: all[i].Name, HasKey: true}.Encode() }
+	cursor := func(i int) string { return statedb.Cursor{Key: all[i].Name, HasKey: true}.Encode() }
 	var rels []string
 	if to < len(all) && to > from {
 		rels = append(rels, x.cursorLink(path, "next", paramAfter, paramBefore, cursor(to-1)))

@@ -3,9 +3,9 @@ package story
 import (
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // packageHandle is what a handle on a package of any kind has: who acts, and the
@@ -28,7 +28,7 @@ func (p *packageHandle[P]) By(actor string) P {
 	return p.self
 }
 
-// At sets the time of the next event.
+// At sets the time of the next write.
 func (p *packageHandle[P]) At(t time.Time) P {
 	p.w.settle()
 	p.w.setCursor(t)
@@ -87,7 +87,7 @@ func (p *packageHandle[P]) Restore() P {
 }
 
 // set emits an administrator's change of the package or its settings.
-func (p *packageHandle[P]) set(change eventlog.Payload) P {
+func (p *packageHandle[P]) set(change write.Payload) P {
 	p.w.settle()
 	p.w.emit(p.actor, change)
 	return p.self

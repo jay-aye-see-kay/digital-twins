@@ -15,8 +15,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // SnapshotPath is where a snapshot is had, and put back.
@@ -51,7 +51,7 @@ func build(t *testing.T) string {
 // Tell has a running command's twin go on with writes that it has no request for: they are done to
 // a twin that open makes of a snapshot, and the outcome is put back. api is the origin that has
 // SnapshotPath.
-func Tell(t *testing.T, api string, open func(from *projection.Image) (*engine.Shell, error), drafts ...eventlog.Draft) {
+func Tell(t *testing.T, api string, open func(from *statedb.Image) (*engine.Shell, error), drafts ...write.Draft) {
 	t.Helper()
 	ask := func(method, body string) string {
 		t.Helper()
@@ -74,12 +74,12 @@ func Tell(t *testing.T, api string, open func(from *projection.Image) (*engine.S
 	if err := os.WriteFile(file, []byte(ask(http.MethodGet, "")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	twin, err := open(projection.Saved(file, build(t)))
+	twin, err := open(statedb.Saved(file, build(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, n, err := twin.Do(drafts...); err != nil {
-		t.Fatalf("%s: %v", drafts[n].Payload.EventType(), err)
+		t.Fatalf("%s: %v", drafts[n].Payload.WriteType(), err)
 	}
 	told, err := os.ReadFile(Saved(t, twin))
 	if err != nil {
@@ -207,7 +207,7 @@ type Story struct {
 	// Seed is the flags of the world that it starts from, of which a snapshot needs none.
 	Seed func(c *Consumer) []string
 	// Modules are the twin's.
-	Modules []projection.Module
+	Modules []statedb.Module
 	// SetUp makes the world, and each of Then goes on from it in its own way.
 	SetUp func(c *Consumer)
 	Then  []func(c *Consumer)
@@ -271,7 +271,7 @@ func (s Story) goesOn(t *testing.T, inMemory bool) {
 
 func (s Story) rows(t *testing.T, snapshot []byte) string {
 	t.Helper()
-	state, err := engine.NewState(projection.ImageOf(snapshot), s.Modules...)
+	state, err := engine.NewState(statedb.ImageOf(snapshot), s.Modules...)
 	if err != nil {
 		t.Fatal(err)
 	}

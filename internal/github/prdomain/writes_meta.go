@@ -1,0 +1,84 @@
+package prdomain
+
+import (
+	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// PRReadyForReview is the author, or someone with write, marking a draft pull
+// request ready.
+type PRReadyForReview struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+}
+
+// WriteType implements write.Payload.
+func (PRReadyForReview) WriteType() write.Type { return TypePRReadyForReview }
+
+// PRConvertedToDraft is the author, or someone with write, converting a pull
+// request back to a draft. A merged pull request can't be.
+type PRConvertedToDraft struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+}
+
+// WriteType implements write.Payload.
+func (PRConvertedToDraft) WriteType() write.Type { return TypePRConvertedToDraft }
+
+// PRReviewRequested is someone with write asking a user, or a team of the
+// repository's organisation, to review: Reviewer names a user, Team a
+// team's slug, and exactly one is set. The author can't be asked to review
+// their own pull request. A team is asked by slug (the actor sees it and it has access to the
+// repository) and kept by its ID, so a team renamed is still asked and a team deleted is asked no
+// longer.
+type PRReviewRequested struct {
+	Repo     string `json:"repo"`
+	Number   int    `json:"number"`
+	Reviewer string `json:"reviewer,omitempty"`
+	Team     string `json:"team,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (PRReviewRequested) WriteType() write.Type { return TypePRReviewRequested }
+
+// OneReviewer refuses a review request, or its removal, naming both a user
+// and a team, or neither.
+func OneReviewer(user, team string) error {
+	if (user == "") == (team == "") {
+		return fmt.Errorf("%w: a review request names a user or a team (reviewer %q, team %q)", write.ErrInvalid, user, team)
+	}
+	return nil
+}
+
+// PRReviewRequestRemoved is someone with write withdrawing a review request:
+// a user's (Reviewer) or a team's (Team, by slug), exactly one.
+type PRReviewRequestRemoved struct {
+	Repo     string `json:"repo"`
+	Number   int    `json:"number"`
+	Reviewer string `json:"reviewer,omitempty"`
+	Team     string `json:"team,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (PRReviewRequestRemoved) WriteType() write.Type { return TypePRReviewRequestRemoved }
+
+// HeadRefDeleted is someone with write deleting a pull request's head branch,
+// as the "delete branch" button does after a merge. The pull request keeps
+// the head commit. It is not a core field but a timeline event that bumps
+// updatedAt (observed), so it is a cause. Every other open pull request from
+// the same branch is frozen too, as it would lose its head: in this
+// repository and, when it is a fork, upstream in its network (believed:
+// GitHub's upstream pull request shows its head deleted). Deleting a head
+// branch in a fork (which needs write on the fork) through the upstream pull
+// request is not modelled, so it is refused. A merged pull request's head
+// deleted retargets the open pull requests based on it onto its base (card
+// 133c), as GitHub's automatic base change does; deleting any other pull request's head while an
+// open one is based on it is refused.
+type HeadRefDeleted struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+}
+
+// WriteType implements write.Payload.
+func (HeadRefDeleted) WriteType() write.Type { return TypeHeadRefDeleted }

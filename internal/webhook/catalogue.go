@@ -7,30 +7,30 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Family is one webhook event: what each event type that can cause it owes.
+// Family is one webhook event: what each write type that can cause it owes.
 // It is declared in the event's own file (family_<event>.go) and listed once,
-// in families. An event type can be in several families.
+// in families. A write type can be in several families.
 type Family struct {
 	// Event is the webhook event's name, one of orgdomain.WebhookEvents.
 	Event string
-	// Causes are the event types that cause it, each with its rule.
-	Causes map[eventlog.Type]Rule
+	// Causes are the write types that cause it, each with its rule.
+	Causes map[write.Type]Rule
 }
 
 // Rule says what one event owes of its family's webhook event. It runs before
-// the event is applied, so the World it reads is the old one: a rule that
-// announces what the event removes calls Tick.Owe there. It returns what to do
-// once the event is applied, nil for nothing, which can close over what the
+// the write is applied, so the World it reads is the old one: a rule that
+// announces what the event removes calls Cause.Owe there. It returns what to do
+// once the write is applied, nil for nothing, which can close over what the
 // rule read before.
 //
 // Make one with before, after or withheld.
-type Rule func(ctx context.Context, t *Tick) (After, error)
+type Rule func(ctx context.Context, c *Cause) (After, error)
 
-// After is the part of a rule that runs once the event is applied.
+// After is the part of a rule that runs once the write is applied.
 type After func(ctx context.Context) error
 
 // families are the webhook events, in the order one cause's deliveries come in
@@ -86,27 +86,27 @@ func families() []Family {
 }
 
 // before is a rule for one payload type that needs the old world: f runs before
-// the event is applied, and what it returns after.
-func before[P eventlog.Payload](f func(ctx context.Context, t *Tick, p P) (After, error)) Rule {
-	return func(ctx context.Context, t *Tick) (After, error) {
-		p, ok := t.Event.Payload.(P)
+// the write is applied, and what it returns after.
+func before[P write.Payload](f func(ctx context.Context, c *Cause, p P) (After, error)) Rule {
+	return func(ctx context.Context, c *Cause) (After, error) {
+		p, ok := c.Write.Payload.(P)
 		if !ok {
-			return nil, fmt.Errorf("%w: %s holds a %T", ErrRule, t.Event.Type(), t.Event.Payload)
+			return nil, fmt.Errorf("%w: %s holds a %T", ErrRule, c.Write.Type(), c.Write.Payload)
 		}
-		return f(ctx, t, p)
+		return f(ctx, c, p)
 	}
 }
 
 // after is a rule for one payload type that needs only the new world: f runs
-// once the event is applied.
-func after[P eventlog.Payload](f func(ctx context.Context, t *Tick, p P) error) Rule {
-	return before(func(_ context.Context, t *Tick, p P) (After, error) {
-		return func(ctx context.Context) error { return f(ctx, t, p) }, nil
+// once the write is applied.
+func after[P write.Payload](f func(ctx context.Context, c *Cause, p P) error) Rule {
+	return before(func(_ context.Context, c *Cause, p P) (After, error) {
+		return func(ctx context.Context) error { return f(ctx, c, p) }, nil
 	})
 }
 
-// also adds a rule for an event type to those a family has, to run after its own.
-func also(causes map[eventlog.Type]Rule, typ eventlog.Type, next Rule) {
+// also adds a rule for a write type to those a family has, to run after its own.
+func also(causes map[write.Type]Rule, typ write.Type, next Rule) {
 	first, ok := causes[typ]
 	if !ok {
 		causes[typ] = next
@@ -117,10 +117,10 @@ func also(causes map[eventlog.Type]Rule, typ eventlog.Type, next Rule) {
 
 // both is one rule, then the other.
 func both(first, next Rule) Rule {
-	return func(ctx context.Context, t *Tick) (After, error) {
+	return func(ctx context.Context, c *Cause) (After, error) {
 		var afters []After
 		for _, r := range []Rule{first, next} {
-			run, err := r(ctx, t)
+			run, err := r(ctx, c)
 			if err != nil {
 				return nil, err
 			}
@@ -139,7 +139,7 @@ func both(first, next Rule) Rule {
 	}
 }
 
-// rule is a family's rule for one event type, with the family's place in the
+// rule is a family's rule for one write type, with the family's place in the
 // catalogue.
 type rule struct {
 	family int
@@ -147,17 +147,17 @@ type rule struct {
 	run    Rule
 }
 
-// catalogue is what every event type owes.
+// catalogue is what every write type owes.
 type catalogue struct {
-	rules map[eventlog.Type][]rule
+	rules map[write.Type][]rule
 }
 
 // newCatalogue puts the families and the silent types together. It refuses,
 // naming each: a type with no row or in both, a row for a type that there isn't, a silent type
 // without a reason, a family listed twice, and families that aren't exactly the webhook events of
 // orgdomain.WebhookEvents.
-func newCatalogue(families []Family, silent map[eventlog.Type]string, types []eventlog.Type) (*catalogue, error) {
-	c := &catalogue{rules: map[eventlog.Type][]rule{}}
+func newCatalogue(families []Family, silent map[write.Type]string, types []write.Type) (*catalogue, error) {
+	c := &catalogue{rules: map[write.Type][]rule{}}
 	var errs []error
 	refuse := func(format string, args ...any) {
 		errs = append(errs, fmt.Errorf("%w: %s", ErrCatalogue, fmt.Sprintf(format, args...)))
@@ -187,7 +187,7 @@ func newCatalogue(families []Family, silent map[eventlog.Type]string, types []ev
 		case owes && quiet:
 			refuse("event type %s is both in a family and silent", typ)
 		case !owes && !quiet:
-			refuse("event type %s has no row: add it to the families it causes and say family in its row of internal/eventlog/typetable, or say silent: there with the reason (docs/webhooks.md#adding-an-event)", typ)
+			refuse("write type %s has no row: add it to the families it causes and say family in its row of internal/github/writetypes, or say silent: there with the reason (docs/webhooks.md#adding-an-event)", typ)
 		case quiet && reason == "":
 			refuse("event type %s is silent without a reason", typ)
 		}

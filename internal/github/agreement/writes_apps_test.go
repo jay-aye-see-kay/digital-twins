@@ -8,12 +8,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestAppTokensReadBackAcrossAPIs: the App makes an installation token with
@@ -103,7 +103,7 @@ func TestAppWebhookReadsBack(t *testing.T) {
 	en := newEnv(t)
 	cl := en.client(t, "", 100)
 	const slug = "acme-hooked"
-	en.appendEvents(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: "Acme Hooked", Owner: "acme", ClientID: world.WriterClientID(slug), PublicKey: appkey.PublicPEM(appkey.For(slug)), Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://localhost:8181/hook", ContentType: orgdomain.HookJSON}}))
+	en.tell(write.By("owen", orgdomain.AppRegistered{Slug: slug, Name: "Acme Hooked", Owner: "acme", ClientID: world.WriterClientID(slug), PublicKey: appkey.PublicPEM(appkey.For(slug)), Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://localhost:8181/hook", ContentType: orgdomain.HookJSON}}))
 	jwt := hookedJWT(t, slug)
 	const path = "/app/hook/config"
 	wrote := cl.send(http.MethodPatch, path, jwt, "", `{"url":"http://localhost:8182/hook","secret":"fake-secret"}`)
@@ -135,7 +135,7 @@ func TestAppRedeliveryReadsBack(t *testing.T) {
 	en := newEnvFor(t, t, withWebhooks(webhooktest.Checked(t, rest.NewPayloads("http://twin.test"))))
 	cl := en.client(t, "", 100)
 	const slug = "acme-down"
-	en.appendEvents(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: "Acme Down", Owner: "acme", ClientID: world.WriterClientID(slug), PublicKey: appkey.PublicPEM(appkey.For(slug)), Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/hook", ContentType: orgdomain.HookJSON}}))
+	en.tell(write.By("owen", orgdomain.AppRegistered{Slug: slug, Name: "Acme Down", Owner: "acme", ClientID: world.WriterClientID(slug), PublicKey: appkey.PublicPEM(appkey.For(slug)), Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/hook", ContentType: orgdomain.HookJSON}}))
 	jwt := hookedJWT(t, slug)
 	type item struct {
 		ID         int64  `json:"id"`
@@ -174,9 +174,9 @@ func TestInstallationSuspensionReadsBack(t *testing.T) {
 	en := newEnv(t)
 	cl := en.client(t, "", 100)
 	const slug, token = "acme-paused", "paused-token"
-	en.appendEvents(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: "Acme Paused", Owner: "acme", ClientID: world.WriterClientID(slug), PublicKey: appkey.PublicPEM(appkey.For(slug)), Permissions: map[string]string{"metadata": "read"}}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: token, Login: slug + "[bot]"}))
+	en.tell(write.By("owen", orgdomain.AppRegistered{Slug: slug, Name: "Acme Paused", Owner: "acme", ClientID: world.WriterClientID(slug), PublicKey: appkey.PublicPEM(appkey.For(slug)), Permissions: map[string]string{"metadata": "read"}}),
+		write.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: token, Login: slug + "[bot]"}))
 	jwt := hookedJWT(t, slug)
 	type installation struct {
 		ID          int64   `json:"id"`

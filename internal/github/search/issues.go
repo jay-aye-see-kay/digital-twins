@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 )
 
 // Issue search (card 098): GET /search/issues and GraphQL's
@@ -50,11 +50,11 @@ type Issues struct {
 	// issue's repository must meet.
 	Scopes []Scope
 	// Facets says that a pull request is found as an issue, as over REST
-	// (prproj.SearchAs).
+	// (prdb.SearchAs).
 	Facets             bool
-	filters            []func(prproj.SearchIssue) bool
+	filters            []func(prdb.SearchIssue) bool
 	statusFilters      []issueStatusFilter
-	usesReviewRequests bool // whether the projection needs to read current review requests
+	usesReviewRequests bool // whether the state needs to read current review requests
 	sorting                 // created, updated or comments
 }
 
@@ -68,7 +68,7 @@ type Issues struct {
 // comments:, each negatable with "-" but the scopes and in:. Every other
 // qualifier (involves:, commenter:, reactions:, project:, language:, is:draft
 // and the rest) is not implemented, as are AND and OR.
-func ParseIssues(q string, viewer prproj.Viewer) (Issues, error) {
+func ParseIssues(q string, viewer prdb.Viewer) (Issues, error) {
 	p, err := parse(q)
 	if err != nil {
 		return Issues{}, err
@@ -82,7 +82,7 @@ func ParseIssues(q string, viewer prproj.Viewer) (Issues, error) {
 	return out, nil
 }
 
-func (is *Issues) qualifier(t token, viewer prproj.Viewer) error {
+func (is *Issues) qualifier(t token, viewer prdb.Viewer) error {
 	switch t.key {
 	case ScopeUser, ScopeOrg, ScopeRepo:
 		if t.negated {
@@ -113,7 +113,7 @@ func (is *Issues) qualifier(t token, viewer prproj.Viewer) error {
 		return err
 	}
 	if t.negated {
-		is.filters = append(is.filters, func(d prproj.SearchIssue) bool { return !f(d) })
+		is.filters = append(is.filters, func(d prdb.SearchIssue) bool { return !f(d) })
 	} else {
 		is.filters = append(is.filters, f)
 	}
@@ -121,14 +121,14 @@ func (is *Issues) qualifier(t token, viewer prproj.Viewer) error {
 }
 
 // issueFilter is a filtering qualifier's test.
-func issueFilter(t token) (func(prproj.SearchIssue) bool, error) {
+func issueFilter(t token) (func(prdb.SearchIssue) bool, error) {
 	switch t.key {
 	case qualIs:
 		return isFilter(t)
 	case qualState:
 		switch strings.ToLower(t.value) {
 		case stateOpen:
-			return func(d prproj.SearchIssue) bool { return d.State == prdomain.Open }, nil
+			return func(d prdb.SearchIssue) bool { return d.State == prdomain.Open }, nil
 		case stateClosed:
 			return closedIssue, nil
 		}
@@ -136,19 +136,19 @@ func issueFilter(t token) (func(prproj.SearchIssue) bool, error) {
 	case qualType:
 		return issueTypeFilter(t.value), nil
 	case "author":
-		return func(d prproj.SearchIssue) bool { return t.value != "" && strings.EqualFold(d.Author.Login, t.value) }, nil
+		return func(d prdb.SearchIssue) bool { return t.value != "" && strings.EqualFold(d.Author.Login, t.value) }, nil
 	case "assignee":
-		return func(d prproj.SearchIssue) bool { return hasFold(d.Assignees, t.value) }, nil
+		return func(d prdb.SearchIssue) bool { return hasFold(d.Assignees, t.value) }, nil
 	case "mentions":
-		return func(d prproj.SearchIssue) bool { return hasFold(d.Mentions, t.value) }, nil
+		return func(d prdb.SearchIssue) bool { return hasFold(d.Mentions, t.value) }, nil
 	case qualReviewRequested:
-		return func(d prproj.SearchIssue) bool {
+		return func(d prdb.SearchIssue) bool {
 			return d.Pull != nil && t.value != "" && hasFold(d.RequestedReviewers, t.value)
 		}, nil
 	case "label":
 		return labelFilter(t), nil
 	case "milestone":
-		return func(d prproj.SearchIssue) bool {
+		return func(d prdb.SearchIssue) bool {
 			return d.Milestone != nil && strings.EqualFold(d.Milestone.Title, t.value)
 		}, nil
 	case "no":
@@ -162,75 +162,75 @@ func issueFilter(t token) (func(prproj.SearchIssue) bool, error) {
 		if err != nil {
 			return nil, err
 		}
-		return func(d prproj.SearchIssue) bool { return in(d.Comments) }, nil
+		return func(d prdb.SearchIssue) bool { return in(d.Comments) }, nil
 	}
 	return nil, notImplemented(t)
 }
 
 // issueTypeFilter matches the issue/PR kind or a named issue type.
-func issueTypeFilter(value string) func(prproj.SearchIssue) bool {
+func issueTypeFilter(value string) func(prdb.SearchIssue) bool {
 	switch strings.ToLower(value) {
 	case kindIssue:
-		return func(d prproj.SearchIssue) bool { return d.Pull == nil }
+		return func(d prdb.SearchIssue) bool { return d.Pull == nil }
 	case kindPull:
-		return func(d prproj.SearchIssue) bool { return d.Pull != nil }
+		return func(d prdb.SearchIssue) bool { return d.Pull != nil }
 	default:
-		return func(d prproj.SearchIssue) bool { return d.TypeName != "" && strings.EqualFold(d.TypeName, value) }
+		return func(d prdb.SearchIssue) bool { return d.TypeName != "" && strings.EqualFold(d.TypeName, value) }
 	}
 }
 
 // closedIssue is is:closed: a closed issue or pull request, a merged one
 // included (believed: GitHub's docs, "is:closed").
-func closedIssue(d prproj.SearchIssue) bool { return d.State != prdomain.Open }
+func closedIssue(d prdb.SearchIssue) bool { return d.State != prdomain.Open }
 
 // isFilter reads is:'s values.
-func isFilter(t token) (func(prproj.SearchIssue) bool, error) {
+func isFilter(t token) (func(prdb.SearchIssue) bool, error) {
 	switch strings.ToLower(t.value) {
 	case kindIssue:
-		return func(d prproj.SearchIssue) bool { return d.Pull == nil }, nil
+		return func(d prdb.SearchIssue) bool { return d.Pull == nil }, nil
 	case kindPull:
-		return func(d prproj.SearchIssue) bool { return d.Pull != nil }, nil
+		return func(d prdb.SearchIssue) bool { return d.Pull != nil }, nil
 	case stateOpen:
-		return func(d prproj.SearchIssue) bool { return d.State == prdomain.Open }, nil
+		return func(d prdb.SearchIssue) bool { return d.State == prdomain.Open }, nil
 	case stateClosed:
 		return closedIssue, nil
 	case "merged":
-		return func(d prproj.SearchIssue) bool { return d.State == prdomain.Merged }, nil
+		return func(d prdb.SearchIssue) bool { return d.State == prdomain.Merged }, nil
 	case "unmerged":
-		return func(d prproj.SearchIssue) bool { return d.Pull != nil && d.State != prdomain.Merged }, nil
+		return func(d prdb.SearchIssue) bool { return d.Pull != nil && d.State != prdomain.Merged }, nil
 	case "locked":
-		return func(d prproj.SearchIssue) bool { return d.Locked }, nil
+		return func(d prdb.SearchIssue) bool { return d.Locked }, nil
 	case "unlocked":
-		return func(d prproj.SearchIssue) bool { return !d.Locked }, nil
+		return func(d prdb.SearchIssue) bool { return !d.Locked }, nil
 	}
 	return nil, badValue(t)
 }
 
 // labelFilter is label:'s test: the issue has any of the names, comma
 // separated, ignoring case.
-func labelFilter(t token) func(prproj.SearchIssue) bool {
+func labelFilter(t token) func(prdb.SearchIssue) bool {
 	names := strings.Split(t.value, ",")
-	return func(d prproj.SearchIssue) bool {
+	return func(d prdb.SearchIssue) bool {
 		return slices.ContainsFunc(names, func(n string) bool { return hasFold(d.Labels, n) })
 	}
 }
 
 // noFilter is no:label, no:milestone and no:assignee.
-func noFilter(t token) (func(prproj.SearchIssue) bool, error) {
+func noFilter(t token) (func(prdb.SearchIssue) bool, error) {
 	switch strings.ToLower(t.value) {
 	case noLabel:
-		return func(d prproj.SearchIssue) bool { return len(d.Labels) == 0 }, nil
+		return func(d prdb.SearchIssue) bool { return len(d.Labels) == 0 }, nil
 	case noMilest:
-		return func(d prproj.SearchIssue) bool { return d.Milestone == nil }, nil
+		return func(d prdb.SearchIssue) bool { return d.Milestone == nil }, nil
 	case noAssign:
-		return func(d prproj.SearchIssue) bool { return len(d.Assignees) == 0 }, nil
+		return func(d prdb.SearchIssue) bool { return len(d.Assignees) == 0 }, nil
 	}
 	return nil, badValue(t)
 }
 
 // reasonFilter is reason:completed, reason:"not planned", reason:duplicate
 // and reason:reopened, which a plain issue's state reason answers.
-func reasonFilter(t token) (func(prproj.SearchIssue) bool, error) {
+func reasonFilter(t token) (func(prdb.SearchIssue) bool, error) {
 	var want prdomain.StateReason
 	switch strings.ToLower(strings.ReplaceAll(t.value, "_", " ")) {
 	case "completed":
@@ -244,23 +244,23 @@ func reasonFilter(t token) (func(prproj.SearchIssue) bool, error) {
 	default:
 		return nil, badValue(t)
 	}
-	return func(d prproj.SearchIssue) bool { return d.StateReason == want }, nil
+	return func(d prdb.SearchIssue) bool { return d.StateReason == want }, nil
 }
 
 // issueDate is created:, updated: and closed:; a closed: test never matches
 // an issue that is open.
-func issueDate(t token) (func(prproj.SearchIssue) bool, error) {
+func issueDate(t token) (func(prdb.SearchIssue) bool, error) {
 	in, err := dateRange(t)
 	if err != nil {
 		return nil, err
 	}
 	switch t.key {
 	case qualCreated:
-		return func(d prproj.SearchIssue) bool { return in(d.CreatedAt) }, nil
+		return func(d prdb.SearchIssue) bool { return in(d.CreatedAt) }, nil
 	case "updated":
-		return func(d prproj.SearchIssue) bool { return in(d.UpdatedAt) }, nil
+		return func(d prdb.SearchIssue) bool { return in(d.UpdatedAt) }, nil
 	}
-	return func(d prproj.SearchIssue) bool { return d.ClosedAt != nil && in(*d.ClosedAt) }, nil
+	return func(d prdb.SearchIssue) bool { return d.ClosedAt != nil && in(*d.ClosedAt) }, nil
 }
 
 // hasFold says whether the list has the name, ignoring case.
@@ -272,12 +272,12 @@ func hasFold(list []string, name string) bool {
 // pagination. Read rollups only for status searches and only after the
 // other predicates match, so an unmodelled rollup outside the search
 // cannot fail the query.
-func (is *Issues) Find(ctx context.Context, r *prproj.Reader, v prproj.Viewer) ([]prproj.SearchIssue, error) {
-	all, err := r.SearchableIssues(ctx, v, prproj.SearchAs{Facets: is.Facets, ReviewRequests: is.usesReviewRequests})
+func (is *Issues) Find(ctx context.Context, r *prdb.Reader, v prdb.Viewer) ([]prdb.SearchIssue, error) {
+	all, err := r.SearchableIssues(ctx, v, prdb.SearchAs{Facets: is.Facets, ReviewRequests: is.usesReviewRequests})
 	if err != nil {
 		return nil, fmt.Errorf("read search candidates: %w", err)
 	}
-	var found []prproj.SearchIssue
+	var found []prdb.SearchIssue
 	for _, d := range all {
 		if !is.matchFields(d) {
 			continue
@@ -321,19 +321,19 @@ func (is *Issues) CheckPermissions(ctx context.Context) error {
 func (is *Issues) addStatusFilter(t token) error {
 	v := strings.ToLower(t.value)
 	switch v {
-	case string(prproj.RollupSuccess), string(prproj.RollupFailure), string(prproj.RollupPending):
-		is.statusFilters = append(is.statusFilters, issueStatusFilter{state: prproj.RollupState(v), negated: t.negated})
+	case string(prdb.RollupSuccess), string(prdb.RollupFailure), string(prdb.RollupPending):
+		is.statusFilters = append(is.statusFilters, issueStatusFilter{state: prdb.RollupState(v), negated: t.negated})
 		return nil
 	}
 	return badValue(t)
 }
 
 type issueStatusFilter struct {
-	state   prproj.RollupState
+	state   prdb.RollupState
 	negated bool
 }
 
-func (is *Issues) matchStatus(state prproj.RollupState) bool {
+func (is *Issues) matchStatus(state prdb.RollupState) bool {
 	for _, f := range is.statusFilters {
 		if (state == f.state) == f.negated {
 			return false
@@ -343,7 +343,7 @@ func (is *Issues) matchStatus(state prproj.RollupState) bool {
 }
 
 // matchFields applies all predicates that don't need a rollup.
-func (is *Issues) matchFields(d prproj.SearchIssue) bool {
+func (is *Issues) matchFields(d prdb.SearchIssue) bool {
 	if len(is.Scopes) > 0 && !slices.ContainsFunc(is.Scopes, func(s Scope) bool { return s.covers(d.Repository) }) {
 		return false
 	}
@@ -366,7 +366,7 @@ func (is *Issues) matchFields(d prproj.SearchIssue) bool {
 }
 
 // issueHas says whether an issue's field has the keyword.
-func issueHas(d prproj.SearchIssue, field string, term []string) bool {
+func issueHas(d prdb.SearchIssue, field string, term []string) bool {
 	switch field {
 	case inTitle:
 		return contains(d.Title, term)
@@ -393,23 +393,23 @@ const (
 // (captured once: issues-rest 666 listed #7 before #1; created, updated and
 // ID order can't be told apart there, and it is the opposite of the sorts'
 // ties).
-func SortIssues(items []prproj.SearchIssue, sort, order string) error {
-	var key func(prproj.SearchIssue) int64
+func SortIssues(items []prdb.SearchIssue, sort, order string) error {
+	var key func(prdb.SearchIssue) int64
 	switch sort {
 	case "":
-		sortBy(items, func(d prproj.SearchIssue) int64 { return unixNano(d.CreatedAt) }, func(d prproj.SearchIssue) int64 { return d.ID }, orderDesc)
+		sortBy(items, func(d prdb.SearchIssue) int64 { return unixNano(d.CreatedAt) }, func(d prdb.SearchIssue) int64 { return d.ID }, orderDesc)
 		return nil
 	case SortComments:
-		key = func(d prproj.SearchIssue) int64 { return int64(d.TotalComments) }
+		key = func(d prdb.SearchIssue) int64 { return int64(d.TotalComments) }
 	case SortCreated:
-		key = func(d prproj.SearchIssue) int64 { return unixNano(d.CreatedAt) }
+		key = func(d prdb.SearchIssue) int64 { return unixNano(d.CreatedAt) }
 	case SortUpdated:
-		key = func(d prproj.SearchIssue) int64 { return unixNano(d.UpdatedAt) }
+		key = func(d prdb.SearchIssue) int64 { return unixNano(d.UpdatedAt) }
 	default:
 		return fmt.Errorf("%w: sort=%s", ErrNotImplemented, sort)
 	}
 	desc := order != orderAsc
-	slices.SortStableFunc(items, func(a, b prproj.SearchIssue) int {
+	slices.SortStableFunc(items, func(a, b prdb.SearchIssue) int {
 		c := cmp.Compare(key(a), key(b))
 		if desc {
 			c = -c

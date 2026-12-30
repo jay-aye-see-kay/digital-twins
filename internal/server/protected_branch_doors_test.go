@@ -319,7 +319,7 @@ func TestProtectedBranchDoors(t *testing.T) {
 				if door.want == "" {
 					got = write()
 				} else {
-					twintest.WantNothingAppended(t, d.tw, func() { got = write() })
+					twintest.WantNoWrite(t, d.tw, func() { got = write() })
 				}
 				if got != door.want {
 					t.Errorf("%s: %q, want %q", door.name, got, door.want)

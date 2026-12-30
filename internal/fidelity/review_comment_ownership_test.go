@@ -8,15 +8,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The review comment writes (milestone 4): pulls/create-review-comment and
-// pulls/create-reply-for-review-comment each append review_submitted with
-// one comment, which pulls/create-review and pulls/submit-review append
+// pulls/create-reply-for-review-comment each write review_submitted with
+// one comment, which pulls/create-review and pulls/submit-review write
 // too, so each claims only the acts lab/review_sources.go attributes to it.
 
 var reviewCommentsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/\d+/comments$`)
@@ -30,7 +30,7 @@ func TestReviewCommentOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	claim := claimed(map[string][]eventlog.Type{"pulls/create-review-comment": {prdomain.TypeReviewSubmitted}})
+	claim := claimed(map[string][]write.Type{"pulls/create-review-comment": {prdomain.TypeReviewSubmitted}})
 	left, changed := plan.Without(scReviewExtras, claim)
 	if !changed {
 		t.Fatal("nothing moved")
@@ -111,7 +111,7 @@ func TestReviewReplyOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	claim := claimed(map[string][]eventlog.Type{"pulls/create-reply-for-review-comment": {prdomain.TypeReviewSubmitted}})
+	claim := claimed(map[string][]write.Type{"pulls/create-reply-for-review-comment": {prdomain.TypeReviewSubmitted}})
 	left, changed := plan.Without(scPRBumps, claim)
 	if !changed {
 		t.Fatal("nothing moved")
@@ -192,8 +192,8 @@ var (
 )
 
 // reviewEditOps are card 126's operations, with the type each claims.
-func reviewEditOps() map[string][]eventlog.Type {
-	return map[string][]eventlog.Type{
+func reviewEditOps() map[string][]write.Type {
+	return map[string][]write.Type{
 		"pulls/update-review-comment": {prdomain.TypeReviewCommentEdited},
 		"pulls/delete-review-comment": {prdomain.TypeReviewCommentDeleted},
 		"pulls/update-review":         {prdomain.TypeReviewEdited},

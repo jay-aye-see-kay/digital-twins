@@ -4,15 +4,15 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
 )
 
 // Settings are the consistency settings in force, as an API request reads
 // them (card 023). Only use it inside Exclusive.
-func (t *Twin) Settings(ctx context.Context) (consistdomain.Settings, error) {
+func (t *Twin) Settings(ctx context.Context) (consistency.Settings, error) {
 	s, err := t.consistency.Settings(ctx)
 	if err != nil {
-		return consistdomain.Settings{}, fmt.Errorf("consistency: %w", err)
+		return consistency.Settings{}, fmt.Errorf("consistency: %w", err)
 	}
 	return s, nil
 }

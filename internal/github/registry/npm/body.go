@@ -9,7 +9,7 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
 
@@ -39,8 +39,8 @@ type Publish struct {
 	Cancel func()
 }
 
-// Event is the publish as a write.
-func (p Publish) Event() pkgdomain.NPMVersionPublished {
+// Published is what it writes.
+func (p Publish) Published() pkgdomain.NPMVersionPublished {
 	return pkgdomain.NPMVersionPublished{Package: p.Name, Version: p.Version, Manifest: p.Manifest, Tags: p.Tags, Tarball: p.Tarball}
 }
 
@@ -49,7 +49,7 @@ func (p Publish) Event() pkgdomain.NPMVersionPublished {
 // what isn't the tarball, a little over pkgdomain.MaxDocument at most, so call it
 // without the twin's lock. Unless it returns no error nothing is left of it.
 //
-// The error is ErrBody; blob.ErrCut, if reading failed; projection.ErrFault;
+// The error is ErrBody; blob.ErrCut, if reading failed; statedb.ErrFault;
 // pkgdomain.ErrTooLarge; pkgdomain.ErrManifest, for a manifest that isn't its
 // version's or its tarball's; or pkgdomain.ErrDeclined, for what the twin doesn't
 // take, such as a body with no tarball (npm deprecate and unpublish, K15).

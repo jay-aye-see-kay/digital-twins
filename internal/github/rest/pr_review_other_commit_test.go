@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Review comments on a commit other than the head (card 134b; believed from
@@ -37,7 +37,7 @@ func pushOver11(t *testing.T, f *fixture) string {
 		t.Fatalf("routes.go at #11's head: %q", raw)
 	}
 	content := strings.Replace(string(raw), metrics, "\tmux.Handle(\"/metrics\", Metrics(prometheus.DefaultRegisterer))\n\tmux.Handle(\"/debug\", Debug())\n", 1)
-	f.append(eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "rework-routes", Commits: []prdomain.PushedCommit{{Message: "Register metrics, serve /debug", Files: []prdomain.File{{Path: "routes.go", Content: content}}}}}))
+	f.tell(write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "rework-routes", Commits: []prdomain.PushedCommit{{Message: "Register metrics, serve /debug", Files: []prdomain.File{{Path: "routes.go", Content: content}}}}}))
 	if head11(t, f) == first {
 		t.Fatal("the push didn't move #11's head")
 	}
@@ -83,7 +83,7 @@ func TestPullRequestReviewCommentOnEarlierCommit(t *testing.T) {
 		},
 	} {
 		var r reply
-		twintest.WantAppended(t, f.tw, func() {
+		twintest.WantWrites(t, f.tw, func() {
 			r = f.send(http.MethodPost, world.Bob, comments11, `{"commit_id":"`+strings.ToUpper(first)+`","path":"routes.go",`+c.body+`,"body":"Here"}`)
 		}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewSubmitted{
 			Repo: "acme/api", Number: 11, State: prdomain.Commented, Commit: first,
@@ -118,7 +118,7 @@ func TestPullRequestReviewOnEarlierCommit(t *testing.T) {
 	first := pushOver11(t, f)
 	for _, event := range []string{`"event":"COMMENT",`, ``} {
 		var r reply
-		var want eventlog.Payload = prdomain.ReviewSubmitted{
+		var want write.Payload = prdomain.ReviewSubmitted{
 			Repo: "acme/api", Number: 11, State: prdomain.Commented, Commit: first,
 			Comments: []prdomain.InlineComment{{Path: "routes.go", Line: 9, Side: prdomain.Right, Body: "There"}},
 		}
@@ -126,7 +126,7 @@ func TestPullRequestReviewOnEarlierCommit(t *testing.T) {
 			want = prdomain.ReviewStarted{Repo: "acme/api", Number: 11, Commit: first,
 				Comments: []prdomain.InlineComment{{Path: "routes.go", Line: 9, Side: prdomain.Right, Body: "There"}}}
 		}
-		twintest.WantAppended(t, f.tw, func() {
+		twintest.WantWrites(t, f.tw, func() {
 			r = f.send(http.MethodPost, world.Dana, "/repos/acme/api/pulls/11/reviews", `{`+event+`"commit_id":"`+first+`","comments":[{"path":"routes.go","position":5,"body":"There"}]}`)
 		}, twintest.Want{Actor: world.Dana, Payload: want})
 		wantStatus(t, r, http.StatusOK, "")
@@ -152,7 +152,7 @@ func TestPullRequestReviewOnEarlierCommit(t *testing.T) {
 // one of the pull request's commits (the base's tip, an unknown SHA) is
 // still not implemented (GitHub's answer, believed a 422 "commit_id is
 // not part of the pull request", isn't captured), as is a line that isn't
-// in the earlier commit's diff, and nothing is appended.
+// in the earlier commit's diff, and nothing is written.
 func TestPullRequestReviewCommentOnOtherCommitRefused(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)

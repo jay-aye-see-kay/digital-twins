@@ -21,12 +21,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // syntheticPath is a recording of the twin itself, in the form a capture of the
@@ -46,7 +46,7 @@ type taker struct {
 	last    *httptest.ResponseRecorder
 }
 
-func newTaker(t *testing.T, writes []eventlog.Draft) *taker {
+func newTaker(t *testing.T, writes []write.Draft) *taker {
 	t.Helper()
 	clk, err := clock.NewManual(writes[0].At)
 	if err != nil {
@@ -314,7 +314,7 @@ func takeNPM(k *taker) {
 	alpha(http.MethodGet, web, nil)
 }
 
-func packagesLab(t *testing.T) []eventlog.Draft {
+func packagesLab(t *testing.T) []write.Draft {
 	t.Helper()
 	plan, err := lab.NewPackagesPlan()
 	if err != nil {
@@ -368,7 +368,7 @@ func TestSyntheticRecording(t *testing.T) {
 // replaySynthetic replays the synthetic recording, with a change to its steps,
 // against a twin whose tokens, tickets and upload sessions aren't those of the one
 // it was made from. It gives the divergences by step.
-func replaySynthetic(t *testing.T, writes []eventlog.Draft, change func([]Step)) map[int][]Divergence {
+func replaySynthetic(t *testing.T, writes []write.Draft, change func([]Step)) map[int][]Divergence {
 	t.Helper()
 	rec := readSynthetic(t)
 	change(rec.Steps)
@@ -621,7 +621,7 @@ func TestProtocolBlock(t *testing.T) {
 }
 
 // A replayed registry write takes its act's place, as an API write does.
-func TestRegistryWritesClaimTheirEvents(t *testing.T) {
+func TestRegistryWritesClaimTheirTypes(t *testing.T) {
 	t.Parallel()
 	got := slices.Sorted(maps.Keys(sent(readSynthetic(t), nil, nil)))
 	if want := "container/push-manifest npm/publish npm/remove-dist-tag npm/set-dist-tag"; strings.Join(got, " ") != want {

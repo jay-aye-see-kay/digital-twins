@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/sealedbox"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Secrets of GitHub Actions (card 381, docs/actions-config.md#secrets): a repository's and
@@ -75,12 +75,12 @@ func (x *exchange) secretRefusals(forbidden func() error) refusals {
 	return x.actionsRefusals("secret", forbidden, nil)
 }
 
-func secretObj(e orgproj.ActionsEntry) *obj {
+func secretObj(e orgdb.ActionsEntry) *obj {
 	return newObj().set("name", e.Name).set("created_at", timestamp(e.CreatedAt)).set("updated_at", timestamp(e.UpdatedAt))
 }
 
 // orgSecretObj is an organisation's: as orgVariableObj.
-func (x *exchange) orgSecretObj(o orgproj.Org, e orgproj.ActionsEntry) *obj {
+func (x *exchange) orgSecretObj(o orgdb.Org, e orgdb.ActionsEntry) *obj {
 	return secretObj(e).set("visibility", e.Visibility).
 		setIf(e.Visibility == orgdomain.ActionsVisibilitySelected, "selected_repositories_url", x.orgAPI(o.Actor)+"/actions/secrets/"+e.Name+"/repositories")
 }
@@ -115,7 +115,7 @@ func (s *service) ActionsListRepoSecrets(ctx context.Context, p oas.ActionsListR
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.RepoActionsValues(ctx, orgproj.ActionsSecrets, r.ID)
+	all, err := s.reader.RepoActionsValues(ctx, orgdb.ActionsSecrets, r.ID)
 	if err != nil {
 		return nil, fmt.Errorf("secrets: %w", err)
 	}
@@ -128,7 +128,7 @@ func (s *service) ActionsListRepoSecrets(ctx context.Context, p oas.ActionsListR
 
 // repoSecrets is a page of secrets as a repository's, 30 to a page and 100 at most
 // (documented: these lists have the common parameter, unlike the variables').
-func repoSecrets(x *exchange, all []orgproj.ActionsEntry, perPage, pageNo oas.OptString, path string) ([]oas.ActionsSecret, oas.OptString, error) {
+func repoSecrets(x *exchange, all []orgdb.ActionsEntry, perPage, pageNo oas.OptString, path string) ([]oas.ActionsSecret, oas.OptString, error) {
 	return actionsList[oas.ActionsSecret](x, all, perPage, pageNo, defaultPerPage, maxPerPage, path, secretObj)
 }
 
@@ -141,7 +141,7 @@ func (s *service) ActionsListRepoOrganizationSecrets(ctx context.Context, p oas.
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.OrgActionsValuesFor(ctx, orgproj.ActionsSecrets, r.ID)
+	all, err := s.reader.OrgActionsValuesFor(ctx, orgdb.ActionsSecrets, r.ID)
 	if err != nil {
 		return nil, fmt.Errorf("secrets: %w", err)
 	}
@@ -152,8 +152,8 @@ func (s *service) ActionsListRepoOrganizationSecrets(ctx context.Context, p oas.
 	return &oas.ActionsListRepoOrganizationSecretsOKHeaders{Link: link, Response: oas.ActionsListRepoOrganizationSecretsOK{TotalCount: len(all), Secrets: list}}, nil
 }
 
-func (s *service) repoSecret(ctx context.Context, x *exchange, r orgproj.Repo, name string) (orgproj.ActionsEntry, error) {
-	e, err := s.reader.RepoActionsValue(ctx, orgproj.ActionsSecrets, r.ID, name)
+func (s *service) repoSecret(ctx context.Context, x *exchange, r orgdb.Repo, name string) (orgdb.ActionsEntry, error) {
+	e, err := s.reader.RepoActionsValue(ctx, orgdb.ActionsSecrets, r.ID, name)
 	return actionsValueOf(x, e, err)
 }
 
@@ -190,7 +190,7 @@ func (s *service) ActionsCreateOrUpdateRepoSecret(ctx context.Context, req *oas.
 	if set.Value, set.Sealed, err = x.opened(key, req.KeyID, req.EncryptedValue); err != nil {
 		return nil, err
 	}
-	was, err := s.reader.RepoActionsValue(ctx, orgproj.ActionsSecrets, r.ID, p.SecretName)
+	was, err := s.reader.RepoActionsValue(ctx, orgdb.ActionsSecrets, r.ID, p.SecretName)
 	if err != nil && !isNotFound(err) {
 		return nil, fmt.Errorf("secret: %w", err)
 	}
@@ -234,33 +234,33 @@ func (s *service) ActionsGetOrgPublicKey(ctx context.Context, p oas.ActionsGetOr
 
 // ActionsListOrgSecrets is GET /orgs/{org}/actions/secrets.
 func (s *service) ActionsListOrgSecrets(ctx context.Context, p oas.ActionsListOrgSecretsParams) (*oas.ActionsListOrgSecretsOKHeaders, error) {
-	list, total, link, err := orgActionsList[oas.OrganizationActionsSecret](ctx, s, p.Org, orgproj.ActionsSecrets, p.PerPage, p.Page, defaultPerPage, maxPerPage, (*exchange).orgSecretObj)
+	list, total, link, err := orgActionsList[oas.OrganizationActionsSecret](ctx, s, p.Org, orgdb.ActionsSecrets, p.PerPage, p.Page, defaultPerPage, maxPerPage, (*exchange).orgSecretObj)
 	if err != nil {
 		return nil, err
 	}
 	return &oas.ActionsListOrgSecretsOKHeaders{Link: link, Response: oas.ActionsListOrgSecretsOK{TotalCount: total, Secrets: list}}, nil
 }
 
-func (s *service) orgSecret(ctx context.Context, x *exchange, o orgproj.Org, name string) (orgproj.ActionsEntry, error) {
-	e, err := s.reader.OrgActionsValue(ctx, orgproj.ActionsSecrets, o.ID, name)
+func (s *service) orgSecret(ctx context.Context, x *exchange, o orgdb.Org, name string) (orgdb.ActionsEntry, error) {
+	e, err := s.reader.OrgActionsValue(ctx, orgdb.ActionsSecrets, o.ID, name)
 	return actionsValueOf(x, e, err)
 }
 
 // readsOrgSecret is an owner's read of one of them.
-func (s *service) readsOrgSecret(ctx context.Context, x *exchange, org, name string) (orgproj.Org, orgproj.ActionsEntry, error) {
+func (s *service) readsOrgSecret(ctx context.Context, x *exchange, org, name string) (orgdb.Org, orgdb.ActionsEntry, error) {
 	o, err := s.actionsOrg(ctx, x, org)
 	if err != nil {
-		return o, orgproj.ActionsEntry{}, err
+		return o, orgdb.ActionsEntry{}, err
 	}
 	e, err := s.orgSecret(ctx, x, o, name)
 	return o, e, err
 }
 
 // writesOrgSecret is an owner's write of one of them.
-func (s *service) writesOrgSecret(ctx context.Context, x *exchange, org, name string) (orgproj.Org, orgproj.ActionsEntry, error) {
+func (s *service) writesOrgSecret(ctx context.Context, x *exchange, org, name string) (orgdb.Org, orgdb.ActionsEntry, error) {
 	o, err := s.writesActionsOrg(ctx, x, org)
 	if err != nil {
-		return o, orgproj.ActionsEntry{}, err
+		return o, orgdb.ActionsEntry{}, err
 	}
 	e, err := s.orgSecret(ctx, x, o, name)
 	return o, e, err
@@ -299,7 +299,7 @@ func (s *service) ActionsCreateOrUpdateOrgSecret(ctx context.Context, req *oas.A
 	if set.SelectedRepositories, err = s.selectedRepoNames(ctx, x, o, req.SelectedRepositoryIds); err != nil {
 		return nil, err
 	}
-	was, err := s.reader.OrgActionsValue(ctx, orgproj.ActionsSecrets, o.ID, p.SecretName)
+	was, err := s.reader.OrgActionsValue(ctx, orgdb.ActionsSecrets, o.ID, p.SecretName)
 	if err != nil && !isNotFound(err) {
 		return nil, fmt.Errorf("secret: %w", err)
 	}
@@ -404,4 +404,4 @@ func (s *service) ActionsRemoveSelectedRepoFromOrgSecret(ctx context.Context, p 
 	return &oas.ActionsRemoveSelectedRepoFromOrgSecretNoContent{}, nil
 }
 
-func isNotFound(err error) bool { return errors.Is(err, orgproj.ErrNotFound) }
+func isNotFound(err error) bool { return errors.Is(err, orgdb.ErrNotFound) }

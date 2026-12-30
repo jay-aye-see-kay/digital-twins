@@ -13,7 +13,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // long is more than is in memory of a stream, and no whole number of that.
@@ -125,7 +125,7 @@ func TestUpload(t *testing.T) {
 	if u.Size() != 5 || r.Digest != digest.FromString("hello") || r.Size != 5 {
 		t.Errorf("size %d, %+v", u.Size(), r)
 	}
-	if err := s.Change(func(tx projection.Tx) error {
+	if err := s.Change(func(tx statedb.Tx) error {
 		again, err := blob.Uploaded(tx.DB, u.ID())
 		if err != nil || !reflect.DeepEqual(again, r) {
 			t.Errorf("by its ID it is %+v, %v", again, err)

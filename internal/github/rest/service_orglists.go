@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // The organisation lists card 065 adds: GitHub's whole list, a user's public
@@ -70,7 +70,7 @@ func (s *service) OrgsListForUser(ctx context.Context, params oas.OrgsListForUse
 	}
 	page, err := s.reader.PublicOrgs(ctx, v, params.Username, p.args())
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return nil, x.notFound()
 	case err != nil:
 		return nil, fmt.Errorf("organizations: %w", err)
@@ -105,7 +105,7 @@ func (s *service) OrgsListFailedInvitations(ctx context.Context, params oas.Orgs
 	}
 	page, err := s.reader.FailedInvitations(ctx, v, params.Org, p.args())
 	switch {
-	case errors.Is(err, orgproj.ErrForbidden):
+	case errors.Is(err, orgdb.ErrForbidden):
 		return nil, x.fail(http.StatusForbidden, "You must be an admin to view organization failed invitations.")
 	case err != nil:
 		return nil, fmt.Errorf("failed invitations: %w", err)

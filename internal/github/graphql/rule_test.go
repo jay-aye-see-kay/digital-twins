@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 144's reads: a branch's rule (the base world's review rule on
@@ -66,7 +66,7 @@ func TestBranchProtectionRule(t *testing.T) {
 		t.Errorf("branchProtectionRules %v", list)
 	}
 
-	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Strict: true, Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "build", AppID: new(app)}}}}}))
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Strict: true, Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "build", AppID: new(app)}}}}}))
 	rule = obj(obj(ask()["ref"])["branchProtectionRule"])
 	if str(rule["id"]) != id || !flag(rule["requiresStatusChecks"]) || !flag(rule["requiresStrictStatusChecks"]) ||
 		jsonString(t, rule["requiredStatusCheckContexts"]) != `["ci/build","build"]` ||
@@ -85,7 +85,7 @@ func TestBranchProtectionRule(t *testing.T) {
 	r.wantError(t, "NOT_FOUND", `["node"]`, fmt.Sprintf("Could not resolve to a node with the global id of '%s'.", zeroID))
 	r.wantData(t, `{"node":null}`)
 
-	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}}}))
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}}}))
 	rule = obj(obj(ask()["ref"])["branchProtectionRule"])
 	if str(rule["id"]) != id || flag(rule["requiresStatusChecks"]) || len(arr(rule["requiredStatusChecks"])) != 0 {
 		t.Errorf("cleared: %v", rule)
@@ -139,7 +139,7 @@ func TestIsRequired(t *testing.T) {
 	head := shaOf(f, "head")
 	checkRun(f, "acme/api", head, "build", `,"conclusion":"success"`)
 	checkRun(f, "acme/api", head, "test", `,"status":"in_progress"`)
-	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "build", AppID: new(app)}, {Context: "ci/lint", AppID: new(app)}}}}}))
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "build", AppID: new(app)}, {Context: "ci/lint", AppID: new(app)}}}}}))
 	pr := f.ask("alice", `{ `+rollupOf3+`id } } }`)
 	prID := str(obj(obj(obj(pr.Data)["repository"])["pullRequest"])["id"])
 
@@ -163,9 +163,9 @@ func TestIsRequired(t *testing.T) {
 		}
 	}
 	required("the rule", "ci/build=true/true/false ci/lint=false/false/false test=false/false/false build=true/true/false")
-	f.append(eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "checks", Enforcement: prdomain.EnforcementActive, Include: []string{"~DEFAULT_BRANCH"}, Rules: prdomain.RulesetRules{Checks: &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "CI/lint"}, {Context: "test", AppID: new(app)}}}}}}))
+	f.tell(write.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "checks", Enforcement: prdomain.EnforcementActive, Include: []string{"~DEFAULT_BRANCH"}, Rules: prdomain.RulesetRules{Checks: &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "CI/lint"}, {Context: "test", AppID: new(app)}}}}}}))
 	required("both", "ci/build=true/true/false ci/lint=true/true/false test=true/true/false build=true/true/false")
-	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleDeleted{Repo: "acme/api", Pattern: "main"}))
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleDeleted{Repo: "acme/api", Pattern: "main"}))
 	required("the ruleset", "ci/build=false/false/false ci/lint=true/true/false test=true/true/false build=false/false/false")
 
 	for _, tc := range []struct{ name, args, want string }{
@@ -187,9 +187,9 @@ func TestIsRequiredPullRequestAccess(t *testing.T) {
 	// Both repositories have matching requirements, so reading the wrong
 	// branch would disclose a positive result. acme/ops is private, which
 	// needs a paid plan.
-	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "build"}}}}}),
-		eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10}),
-		eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/ops", Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "build"}}}}}))
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "build"}}}}}),
+		write.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10}),
+		write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/ops", Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "build"}}}}}))
 	pr := f.ask("alice", `{ `+rollupOf3+`id } } other: repository(owner: "acme", name: "ops") { pullRequest(number: 2) { id } } }`)
 	prID := str(lookup(pr.Data, "repository", "pullRequest", "id"))
 	otherID := str(lookup(pr.Data, "other", "pullRequest", "id"))

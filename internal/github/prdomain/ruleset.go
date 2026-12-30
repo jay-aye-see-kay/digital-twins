@@ -1,0 +1,194 @@
+package prdomain
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// What a ruleset says (card 224, docs/rulesets.md), and which of it the twin
+// refuses by name. The events that carry one are in events_ruleset.go, which
+// branches it matches in ruleset_conditions.go, and what it may say in
+// ruleset_check.go. All of it is believed: nothing about rulesets is captured.
+
+// ErrRulesetUnmodelled is a ruleset that says something the twin doesn't model
+// or hasn't built: it is refused whole. It is wrapped with
+// write.ErrInvalid, and is the twin's refusal, not GitHub's.
+var ErrRulesetUnmodelled = errors.New("ruleset not modelled")
+
+// UnmodelledRuleset refuses something a ruleset says that no source settles, and says which.
+func UnmodelledRuleset(format string, args ...any) error {
+	return fmt.Errorf("%w: %w: %s", write.ErrInvalid, ErrRulesetUnmodelled, fmt.Sprintf(format, args...))
+}
+
+// Ruleset is all that a ruleset says, as its writes carry it.
+type Ruleset struct {
+	Name string `json:"name"`
+	// Target is what kind of ref it is about, "" for TargetBranch (Kept).
+	Target      RulesetTarget `json:"target,omitempty"`
+	Enforcement Enforcement   `json:"enforcement"`
+	// Include and Exclude are its condition on a ref's name
+	// (RulesetMatches). An empty Include matches nothing; none at all isn't
+	// modelled (R1).
+	Include []string     `json:"include,omitzero"`
+	Exclude []string     `json:"exclude,omitempty"`
+	Rules   RulesetRules `json:"rules"`
+	// Bypass is who gets past it, in the order given.
+	Bypass []BypassActor `json:"bypass,omitempty"`
+}
+
+// RulesetTarget is the kind of ref a ruleset is about.
+type RulesetTarget string
+
+// The targets GitHub has.
+const (
+	TargetBranch     RulesetTarget = "branch"
+	TargetTag        RulesetTarget = "tag"
+	TargetPush       RulesetTarget = "push"
+	TargetRepository RulesetTarget = "repository"
+)
+
+// Enforcement is whether a ruleset is in force.
+type Enforcement string
+
+// The enforcements GitHub has.
+const (
+	EnforcementActive   Enforcement = "active"
+	EnforcementDisabled Enforcement = "disabled"
+	EnforcementEvaluate Enforcement = "evaluate"
+)
+
+// RulesetRules are a ruleset's rules, by type: one left out isn't there, and
+// what it would forbid is allowed. A parameter GitHub's request may leave out
+// is nil when it was: what it reads back as isn't known (R16).
+type RulesetRules struct {
+	PullRequest *PullRequestRule `json:"pull_request,omitempty"`
+	Checks      *RulesetChecks   `json:"checks,omitempty"`
+	// Deletion and NonFastForward forbid a deletion and a force push.
+	Deletion       bool `json:"deletion,omitempty"`
+	NonFastForward bool `json:"non_fast_forward,omitempty"`
+	LinearHistory  bool `json:"linear_history,omitempty"`
+	Signatures     bool `json:"signatures,omitempty"`
+	// Creation forbids making a matching branch, and Update moving one, by a
+	// merge too.
+	Creation bool        `json:"creation,omitempty"`
+	Update   *UpdateRule `json:"update,omitempty"`
+	// MergeQueue has pull requests merged by a queue (ruleset_queue.go).
+	MergeQueue *MergeQueueRule `json:"merge_queue,omitempty"`
+	// Unmodelled are the types of the other rules it has, as GitHub's API
+	// names them. A ruleset with any is refused.
+	Unmodelled []string `json:"-"`
+}
+
+// PullRequestRule is a pull request required, and what it asks.
+type PullRequestRule struct {
+	// Reviews has no Bypassers: a ruleset's bypass is its own.
+	Reviews       ReviewRule `json:"reviews"`
+	Conversations bool       `json:"conversations,omitempty"`
+	// Methods are the merge methods allowed, in the order given.
+	Methods []gitmodel.MergeMethod `json:"methods,omitzero"`
+	// ExtraApproval is require_extra_approval_for_unattributed_changes, which
+	// is kept and shown alone: it acts on what Copilot opens, which no write
+	// makes.
+	ExtraApproval *bool `json:"extra_approval,omitempty"`
+	// RequiredReviewers is required_reviewers as GitHub's API has it. One given,
+	// empty too, is refused.
+	RequiredReviewers []json.RawMessage `json:"required_reviewers,omitzero"`
+}
+
+// RulesetChecks is status checks required.
+type RulesetChecks struct {
+	Strict   bool            `json:"strict,omitempty"`
+	Required []RequiredCheck `json:"required,omitempty"`
+	// NotOnCreate is do_not_enforce_on_create.
+	NotOnCreate *bool `json:"not_on_create,omitempty"`
+}
+
+// UpdateRule is updates forbidden. FetchAndMerge, a fork's branch taking its
+// upstream's commits, lets ForkSynced past it, as ProtectionRule.ForkSyncing does.
+type UpdateRule struct {
+	FetchAndMerge *bool `json:"fetch_and_merge,omitempty"`
+}
+
+// BypassActor is someone who gets past a ruleset: exactly one of Role,
+// OrgAdmins, Team, App, User and DeployKeys, and the mode.
+type BypassActor struct {
+	// Role is everyone with this role on the repository.
+	Role orgdomain.Permission `json:"role,omitempty"`
+	// OrgAdmins is the organisation's owners.
+	OrgAdmins bool `json:"org_admins,omitempty"`
+	// Team and App are slugs, and User a login.
+	Team       string     `json:"team,omitempty"`
+	App        string     `json:"app,omitempty"`
+	User       string     `json:"user,omitempty"`
+	DeployKeys bool       `json:"deploy_keys,omitempty"`
+	Mode       BypassMode `json:"mode"`
+}
+
+// BypassMode is when a bypass actor gets past.
+type BypassMode string
+
+// The modes GitHub has.
+const (
+	BypassAlways      BypassMode = "always"
+	BypassPullRequest BypassMode = "pull_request"
+	BypassExempt      BypassMode = "exempt"
+)
+
+// Kept is the ruleset as it is kept once written: with its target.
+// Everything that stores or compares one asks it.
+func (r Ruleset) Kept() Ruleset {
+	if r.Target == "" {
+		r.Target = TargetBranch
+	}
+	return r
+}
+
+// refusedPart is something a ruleset may say that the twin refuses.
+type refusedPart struct {
+	what string
+	in   func(Ruleset) bool
+}
+
+// refusedParts is ErrRulesetUnmodelled's one list, beside RulesetRules.Unmodelled:
+// what a ruleset may say that no card has built yet. A card that builds one takes
+// its line off, and nothing else. (A value no document settles is refused where it
+// is checked, by its open question.)
+func refusedParts() []refusedPart {
+	return []refusedPart{
+		{"the target push", func(r Ruleset) bool { return r.Target == TargetPush }},
+		{"the target repository", func(r Ruleset) bool { return r.Target == TargetRepository }},
+		{"the enforcement evaluate", func(r Ruleset) bool { return r.Enforcement == EnforcementEvaluate }},
+		{"a deploy key as a bypass actor", func(r Ruleset) bool {
+			return slices.ContainsFunc(r.Bypass, func(b BypassActor) bool { return b.DeployKeys })
+		}},
+		{"required_reviewers", func(r Ruleset) bool {
+			return r.Rules.PullRequest != nil && r.Rules.PullRequest.RequiredReviewers != nil
+		}},
+	}
+}
+
+// none says there are no rules.
+func (r RulesetRules) none() bool {
+	return r.PullRequest == nil && r.Checks == nil && r.Update == nil && r.MergeQueue == nil && len(r.Unmodelled) == 0 &&
+		!r.Deletion && !r.NonFastForward && !r.LinearHistory && !r.Signatures && !r.Creation
+}
+
+// Refused is ErrRulesetUnmodelled for the first thing a ruleset says that the
+// twin refuses, active or disabled: a disabled one could be switched on.
+func (r Ruleset) Refused() error {
+	if len(r.Rules.Unmodelled) > 0 {
+		return UnmodelledRuleset("the rule %s", r.Rules.Unmodelled[0])
+	}
+	for _, p := range refusedParts() {
+		if p.in(r) {
+			return UnmodelledRuleset("%s", p.what)
+		}
+	}
+	return nil
+}

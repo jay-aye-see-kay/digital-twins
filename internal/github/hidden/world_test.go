@@ -13,9 +13,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
@@ -24,6 +23,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -127,9 +127,9 @@ func (l *lab) send(method, path, token, body string) answer {
 }
 
 // tell does a write.
-func (l *lab) tell(actor string, p eventlog.Payload) {
+func (l *lab) tell(actor string, p write.Payload) {
 	l.t.Helper()
-	l.tw.Tell(l.t, eventlog.By(actor, p))
+	l.tw.Tell(l.t, write.By(actor, p))
 }
 
 // act is one of owen's writes, or reads, over REST.

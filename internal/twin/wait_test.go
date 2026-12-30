@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // These run in synctest bubbles: real time is the test's, moves only when every
@@ -21,8 +21,8 @@ import (
 // over a network, which a bubble can't see: a target that isn't allowed is as far
 // as a delivery gets here. internal/server's tests have an App.
 
-func farApp() eventlog.Draft {
-	return eventlog.By("alice", orgdomain.AppRegistered{Slug: "far", Name: "Far", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://203.0.113.1/", ContentType: orgdomain.HookJSON}})
+func farApp() write.Draft {
+	return write.By("alice", orgdomain.AppRegistered{Slug: "far", Name: "Far", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://203.0.113.1/", ContentType: orgdomain.HookJSON}})
 }
 
 // onWall is a twin on a wall clock that begins at start, in a bubble.

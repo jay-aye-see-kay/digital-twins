@@ -4,10 +4,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func TestPullRequestStepsAreValidatedByTheLog(t *testing.T) {
@@ -19,19 +19,19 @@ func TestPullRequestStepsAreValidatedByTheLog(t *testing.T) {
 	}{
 		"a pull request that isn't there": {func(w *story.World) {
 			w.Repo("acme/api").PR(9).By("alice").Comment("hi")
-		}, eventlog.ErrReference},
+		}, write.ErrReference},
 		"a step with no actor": {func(w *story.World) {
 			w.Repo("acme/api").PR(1).Comment("hi")
-		}, eventlog.ErrInvalid},
+		}, write.ErrInvalid},
 		"a line that isn't in the diff": {func(w *story.World) {
 			w.Repo("acme/api").PR(1).By("alice").Review(prdomain.Commented, "", story.Inline("greet.go", 99, "x"))
-		}, eventlog.ErrInvalid},
+		}, write.ErrInvalid},
 		"approving your own pull request": {func(w *story.World) {
 			w.Repo("acme/api").PR(1).By("alice").Approve("")
-		}, eventlog.ErrNotAllowed},
+		}, write.ErrNotAllowed},
 		"a push by someone without write": {func(w *story.World) {
 			w.Repo("acme/api").Branch("x").From("main").By("carol").Push(story.Commit("x").File("x", "x"))
-		}, eventlog.ErrNotAllowed},
+		}, write.ErrNotAllowed},
 	}
 	for name, c := range cases {
 		w := acmeWithAPI()
@@ -59,10 +59,10 @@ func TestAnOpenedPullRequestIsDescribedFirst(t *testing.T) {
 		t.Errorf("numbers: %d, %d", pr.Number(), second.Number())
 	}
 	w.Check(t)
-	events, _ := w.Events()
-	opened, ok := events[len(events)-2].Payload.(prdomain.PROpened)
+	writes, _ := w.Writes()
+	opened, ok := writes[len(writes)-2].Payload.(prdomain.PROpened)
 	if !ok || !opened.Draft || opened.Body != "text" || opened.Head != "feature" {
-		t.Errorf("the first opening: %+v", events[len(events)-2].Payload)
+		t.Errorf("the first opening: %+v", writes[len(writes)-2].Payload)
 	}
 	// A creation modifier after the opening is a misuse, as for a repository.
 	pr.Head("elsewhere")
@@ -88,13 +88,13 @@ func TestByDoesNotChangeTheHandleItCameFrom(t *testing.T) {
 		pr.By("carol").Comment("a comment, after the review handle was made")
 		dismiss(review)
 		w.Check(t)
-		events, err := w.Events()
+		writes, err := w.Writes()
 		if err != nil {
 			t.Fatal(err)
 		}
-		last := events[len(events)-1]
+		last := writes[len(writes)-1]
 		if last.Type() != prdomain.TypeReviewDismissed {
-			t.Fatalf("the last event is %s", last.Type())
+			t.Fatalf("the last write is %s", last.Type())
 		}
 		return last.Actor
 	}
@@ -117,12 +117,12 @@ func TestHandlesKnowTheirDatabaseIDs(t *testing.T) {
 	review := pr.By("bob").Review(prdomain.Commented, "", story.Inline("a.txt", 1, "x"), story.Inline("a.txt", 2, "y"))
 	pr.By("alice").Merge(gitmodel.Squash)
 	w.Check(t)
-	events, err := w.Events()
+	writes, err := w.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if events[comment.ID()-1].Type() != prdomain.TypeIssueCommentPosted || events[review.ID()-1].Type() != prdomain.TypeReviewSubmitted {
-		t.Error("the handles' IDs are the sequence of the events that made them")
+	if writes[comment.ID()-1].Type() != prdomain.TypeIssueCommentPosted || writes[review.ID()-1].Type() != prdomain.TypeReviewSubmitted {
+		t.Error("the handles' IDs are the sequence of the writes that made them")
 	}
 	if review.Comment(1) != review.Comment(0)+1 || review.Comment(0) <= review.ID() {
 		t.Errorf("review comments: %d, %d (review %d)", review.Comment(0), review.Comment(1), review.ID())

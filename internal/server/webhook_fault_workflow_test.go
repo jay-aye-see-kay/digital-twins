@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const commentsAPI = ledgerAPI + "/issues/1/comments"
@@ -148,7 +148,7 @@ func (h *commentHooks) dropped() {
 	if r := redeliver(h.f, h.jwt, two.ID); r.status != http.StatusNotFound {
 		h.t.Errorf("it can be redelivered: %d %s", r.status, r.body)
 	}
-	if said := h.f.refusal(eventlog.By("reviewer[bot]", hookdomain.RedeliveryRequested{Delivery: two.ID})); !strings.Contains(said, "dropped it") {
+	if said := h.f.refusal(write.By("reviewer[bot]", hooks.RedeliveryRequested{Delivery: two.ID})); !strings.Contains(said, "dropped it") {
 		h.t.Errorf("told to redeliver it: %s", said)
 	}
 }
@@ -271,7 +271,7 @@ func TestDeliveryRulesOverlap(t *testing.T) {
 	}
 	want[3].Fired++
 	check("one sent again")
-	h.f.tell(eventlog.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", URL: new(h.app.srv.URL + "/b")})) // a ping withheld, W9
+	h.f.tell(write.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", URL: new(h.app.srv.URL + "/b")})) // a ping withheld, W9
 	check("one that can't be made")
 
 	h.f.do(http.MethodDelete, "/__control/faults", "", "")

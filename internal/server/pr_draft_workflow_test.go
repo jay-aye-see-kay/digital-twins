@@ -50,7 +50,7 @@ func TestConsumerTogglesDraft(t *testing.T) {
 		kinds = append(kinds, fmt.Sprint(e["event"]))
 	}
 	if n := len(kinds); n < 2 || !slices.Equal(kinds[n-2:], []string{"convert_to_draft", "ready_for_review"}) {
-		t.Errorf("the issue's last events: %v", kinds)
+		t.Errorf("the issue's last writes: %v", kinds)
 	}
 
 	// Again, on a ready pull request: refused before anything changes.

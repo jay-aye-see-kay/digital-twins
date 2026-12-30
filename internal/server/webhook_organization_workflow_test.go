@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -29,16 +29,16 @@ type peopleLife struct{ repoLife }
 func newPeopleLife(t *testing.T, hookURL string) peopleLife {
 	t.Helper()
 	h := peopleLife{repoLife{newPullHooks(t, hookURL)}}
-	h.f.tell(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: map[string]string{"members": "read", "metadata": "read", "organization_administration": "read"}}))
+	h.f.tell(write.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: map[string]string{"members": "read", "metadata": "read", "organization_administration": "read"}}))
 	h.installed()
-	h.f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"member", "membership", "organization", "team", "team_add", "org_block"}}))
+	h.f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"member", "membership", "organization", "team", "team_add", "org_block"}}))
 	h.token = issuerOn(t, h.f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 	return h
 }
 
 func (h peopleLife) installed(repos ...string) {
 	h.t.Helper()
-	h.f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: selectionOf(repos), Repos: repos, Permissions: twintest.JSON[map[string]string](h.t, peopleMay)}))
+	h.f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: selectionOf(repos), Repos: repos, Permissions: twintest.JSON[map[string]string](h.t, peopleMay)}))
 }
 
 // told is what a step owes of the six.
@@ -270,7 +270,7 @@ func (h peopleLife) says(step string, d deliveryJSON, own func(map[string]any) m
 func TestOrganizationEventWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	refused := func(name string, d eventlog.Draft, words ...string) {
+	refused := func(name string, d write.Draft, words ...string) {
 		t.Helper()
 		if said := h.f.refusal(d); slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(said, w) }) {
 			t.Errorf("%s: %s", name, said)
@@ -282,10 +282,10 @@ func TestOrganizationEventWebhookAudience(t *testing.T) {
 		"team": {admin, "members: read"}, "team_add": {admin, "members: read"},
 		"org_block": {members, "organization_administration: read"},
 	} {
-		refused(event, eventlog.By("owen", orgdomain.AppRegistered{Slug: "unable", Name: "unable", Owner: "acme", URL: "https://acme.test/unable", Permissions: twintest.JSON[map[string]string](t, tc.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/unable", ContentType: orgdomain.HookJSON}, Events: []string{event}}), event, tc.needs)
+		refused(event, write.By("owen", orgdomain.AppRegistered{Slug: "unable", Name: "unable", Owner: "acme", URL: "https://acme.test/unable", Permissions: twintest.JSON[map[string]string](t, tc.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/unable", ContentType: orgdomain.HookJSON}, Events: []string{event}}), event, tc.needs)
 	}
 	for _, event := range []string{"membership", "organization", "team", "org_block"} {
-		refused("a repository's "+event, eventlog.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/ledger", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:9/own", ContentType: orgdomain.HookJSON}, Events: []string{event}}), "a repository's webhook can't subscribe", event)
+		refused("a repository's "+event, write.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/ledger", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:9/own", ContentType: orgdomain.HookJSON}, Events: []string{event}}), "a repository's webhook can't subscribe", event)
 	}
 	for _, app := range []struct {
 		slug, events, granted string
@@ -296,24 +296,24 @@ func TestOrganizationEventWebhookAudience(t *testing.T) {
 		{"held-back", peopleEvents, `{"metadata":"read"}`, nil},
 		{"not-asking", `[]`, peopleMay, nil},
 	} {
-		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: map[string]string{"members": "read", "metadata": "read", "organization_administration": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](t, app.events)}))
-		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: selectionOf(app.repos), Repos: app.repos, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
+		h.f.tell(write.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: map[string]string{"members": "read", "metadata": "read", "organization_administration": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](t, app.events)}))
+		h.f.tell(write.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: selectionOf(app.repos), Repos: app.repos, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
 	}
-	h.f.tell(eventlog.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/ledger", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:9/own", ContentType: orgdomain.HookJSON}, Events: []string{"*"}}))
+	h.f.tell(write.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/ledger", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:9/own", ContentType: orgdomain.HookJSON}, Events: []string{"*"}}))
 	for _, step := range []struct {
 		name string
-		do   []eventlog.Draft
+		do   []write.Draft
 		want []string
 	}{
-		{"a team made", []eventlog.Draft{eventlog.By("owen", orgdomain.TeamCreated{Org: "acme", Name: "Crew"})}, []string{
+		{"a team made", []write.Draft{write.By("owen", orgdomain.TeamCreated{Org: "acme", Name: "Crew"})}, []string{
 			"elsewhere membership added withheld", "elsewhere team created owed", "everywhere membership added withheld", "everywhere team created owed",
 		}},
-		{"on a repository", []eventlog.Draft{eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "crew", Repo: "acme/ledger", Permission: orgdomain.Read})}, []string{
+		{"on a repository", []write.Draft{write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "crew", Repo: "acme/ledger", Permission: orgdomain.Read})}, []string{
 			"elsewhere team added_to_repository withheld", "everywhere team added_to_repository owed", "everywhere team_add owed", "team_add owed",
 		}},
-		{"a collaborator removed", []eventlog.Draft{eventlog.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/ledger", User: "bob"})}, []string{"everywhere member removed owed", "member removed owed"}},
-		{"a user blocked", []eventlog.Draft{eventlog.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "erin"})}, []string{"elsewhere org_block blocked owed", "everywhere org_block blocked owed"}},
-		{"a user's own block", []eventlog.Draft{eventlog.By("bob", orgdomain.UserBlocked{Blocker: "bob", User: "erin"})}, []string{}},
+		{"a collaborator removed", []write.Draft{write.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/ledger", User: "bob"})}, []string{"everywhere member removed owed", "member removed owed"}},
+		{"a user blocked", []write.Draft{write.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "erin"})}, []string{"elsewhere org_block blocked owed", "everywhere org_block blocked owed"}},
+		{"a user's own block", []write.Draft{write.By("bob", orgdomain.UserBlocked{Blocker: "bob", User: "erin"})}, []string{}},
 	} {
 		seq := h.f.twin.Status().Seq
 		h.f.tell(step.do...)
@@ -330,10 +330,10 @@ func TestOrganizationEventWebhookAudience(t *testing.T) {
 func TestOrganizationEventWebhooksWithheld(t *testing.T) {
 	t.Parallel()
 	h := newPeopleLife(t, world.ReviewerHookURL)
-	by := func(login string, p eventlog.Payload) func() {
+	by := func(login string, p write.Payload) func() {
 		return func() {
 			t.Helper()
-			h.f.tell(eventlog.By(login, p))
+			h.f.tell(write.By(login, p))
 		}
 	}
 	by(world.Owner, orgdomain.OrgSettingChanged{Org: "acme", MembersCanCreatePublicRepositories: new(true)})()

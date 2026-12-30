@@ -5,19 +5,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 123: the pull request lifecycle and review request mutations. No
 // capture sends them, so each answer is believed (REST's captured writes of
 // the same causes), and each case the twin doesn't model is NOT_IMPLEMENTED
-// with nothing appended.
+// with nothing written.
 
 // openWorld is REST's pulls/create world: acme/api (public) has main,
 // feature and draft (each a commit ahead of main); acme/vault is private.
@@ -45,11 +45,11 @@ const createPR = `mutation { createPullRequest(input: {repositoryId: %q, baseRef
 	clientMutationId pullRequest { number title isDraft headRefName baseRefName maintainerCanModify isCrossRepository author { login } } } }`
 
 // wantNI asks query as login and wants NOT_IMPLEMENTED at field, with
-// nothing appended.
+// nothing written.
 func wantNI(t *testing.T, f *fixture, login, query, field, why string) {
 	t.Helper()
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(login, query) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.ask(login, query) })
 	if len(r.Errors) != 1 || r.Errors[0]["type"] != typeNotImplemented || jsonString(t, r.Errors[0]["path"]) != `["`+field+`"]` {
 		t.Errorf("%s (%s): want NOT_IMPLEMENTED at %s: %s", why, query, field, r.Raw)
 	}
@@ -68,26 +68,26 @@ func TestCreatePullRequestGraphQL(t *testing.T) {
 	}
 	api, fork, vault := repoID("acme", "api"), repoID("dave", "api"), repoID("acme", "vault")
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(alice, fmt.Sprintf(createPR, api, "feature", "Add a feature", `, body: "It adds one."`))
 	},
 		twintest.Want{Actor: "alice", Payload: prdomain.PROpened{Repo: "acme/api", Title: "Add a feature", Body: "It adds one.", Base: "main", Head: "feature"}})
 	r.want(t, `{"createPullRequest":{"clientMutationId":"c","pullRequest":{"number":1,"title":"Add a feature","isDraft":false,"headRefName":"feature","baseRefName":"main","maintainerCanModify":false,"isCrossRepository":false,"author":{"login":"alice"}}}}`)
 	// "acme:draft" is the repository's own branch; maintainerCanModify is
 	// ignored there.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(alice, fmt.Sprintf(createPR, api, "acme:draft", "Sketch", `, draft: true, headRepositoryId: "`+api+`"`))
 	},
 		twintest.Want{Actor: "alice", Payload: prdomain.PROpened{Repo: "acme/api", Title: "Sketch", Base: "main", Head: "draft", Draft: true}})
 	r.want(t, `{"createPullRequest":{"clientMutationId":"c","pullRequest":{"number":2,"title":"Sketch","isDraft":true,"headRefName":"draft","baseRefName":"main","maintainerCanModify":false,"isCrossRepository":false,"author":{"login":"alice"}}}}`)
 	// dave's fork, with maintainerCanModify true by default.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(dave, fmt.Sprintf(createPR, api, "dave:fix", "Fix", `, headRepositoryId: "`+fork+`"`))
 	},
 		twintest.Want{Actor: "dave", Payload: prdomain.PROpened{Repo: "acme/api", Title: "Fix", Base: "main", Head: "fix", HeadRepo: "dave/api", MaintainerCanModify: true}})
 	r.want(t, `{"createPullRequest":{"clientMutationId":"c","pullRequest":{"number":3,"title":"Fix","isDraft":false,"headRefName":"fix","baseRefName":"main","maintainerCanModify":true,"isCrossRepository":true,"author":{"login":"dave"}}}}`)
 	// headRepositoryId alone names the fork a plain branch is in.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(alice, fmt.Sprintf(createPR, api, "draft", "From the fork", `, headRepositoryId: "`+fork+`", maintainerCanModify: false`))
 	},
 		twintest.Want{Actor: "alice", Payload: prdomain.PROpened{Repo: "acme/api", Title: "From the fork", Base: "main", Head: "draft", HeadRepo: "dave/api"}})
@@ -103,7 +103,7 @@ func TestCreatePullRequestGraphQL(t *testing.T) {
 	} {
 		wantNI(t, f, c.login, fmt.Sprintf(createPR, api, c.head, c.title, c.more), "createPullRequest", c.why)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask("token:erin-token", fmt.Sprintf(createPR, vault, "main", "x", "")) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.ask("token:erin-token", fmt.Sprintf(createPR, vault, "main", "x", "")) })
 	r.wantError(t, typeNotFound, `["createPullRequest"]`, fmt.Sprintf("Could not resolve to a node with the global id of '%s'.", vault))
 }
 
@@ -118,17 +118,17 @@ func TestUpdatePullRequestGraphQL(t *testing.T) {
 	docs := f.id(`{ repository(owner: "acme", name: "api") { label(name: "docs") { id } } }`, "repository", "label", "id")
 	feature := f.id(`{ repository(owner: "acme", name: "api") { label(name: "feature") { id } } }`, "repository", "label", "id")
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(updatePR, pr3, `, title: "Rework config", body: "Moves the configuration into a file named by `+"`CONFIG`"+`, with defaults.\n\nRefs the v1.1 plan.", labelIds: ["`+feature+`", "`+docs+`"], state: CLOSED`))
 	},
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PREdited{Repo: "acme/api", Number: 3, Title: new("Rework config")}},
 		twintest.Want{Actor: world.Alice, Payload: prdomain.IssueLabeled{Repo: "acme/api", Number: 3, Label: "docs"}},
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PRClosed{Repo: "acme/api", Number: 3}})
 	r.want(t, `{"updatePullRequest":{"actor":{"login":"alice"},"pullRequest":{"title":"Rework config","state":"CLOSED","labels":{"nodes":[{"name":"feature"},{"name":"docs"}]}}}}`)
-	twintest.WantAppended(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(updatePR, pr3, `, state: OPEN, baseRefName: "main"`)) },
+	twintest.WantWrites(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(updatePR, pr3, `, state: OPEN, baseRefName: "main"`)) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PRReopened{Repo: "acme/api", Number: 3}})
-	// Nothing changes: nothing appended, the pull request answered.
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(updatePR, pr3, `, title: "Rework config"`)) })
+	// Nothing changes: nothing written, the pull request answered.
+	twintest.WantNoWrite(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(updatePR, pr3, `, title: "Rework config"`)) })
 	r.want(t, `{"updatePullRequest":{"actor":{"login":"alice"},"pullRequest":{"title":"Rework config","state":"OPEN","labels":{"nodes":[{"name":"feature"},{"name":"docs"}]}}}}`)
 
 	for _, c := range []struct{ more, why string }{
@@ -142,12 +142,12 @@ func TestUpdatePullRequestGraphQL(t *testing.T) {
 	pr1 := pullNodeID(t, f, "api", 1) // merged
 	wantNI(t, f, world.Alice, fmt.Sprintf(updatePR, pr1, `, state: OPEN`), "updatePullRequest", "reopening a merged one")
 	// Dana reads, and isn't the author: refused.
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Dana, fmt.Sprintf(updatePR, pr3, `, title: "Mine"`)) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.ask(world.Dana, fmt.Sprintf(updatePR, pr3, `, title: "Mine"`)) })
 	r.wantError(t, typeForbidden, `["updatePullRequest"]`, "dana does not have the correct permissions to execute `UpdatePullRequest`")
 	// All or nothing: alice's edit with a label she can set but an assignee
-	// who can't be assigned appends neither.
+	// who can't be assigned writes neither.
 	erin := f.id(`{ user(login: "erin") { id } }`, "user", "id")
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(updatePR, pr3, `, title: "Both", assigneeIds: ["`+erin+`"]`))
 	})
 	if len(r.Errors) != 1 {
@@ -160,27 +160,27 @@ const (
 	reopenPR = `mutation { reopenPullRequest(input: {pullRequestId: %q}) { pullRequest { number state closed } } }`
 )
 
-// TestCloseReopenPullRequestGraphQL: close and reopen as their events; the
+// TestCloseReopenPullRequestGraphQL: close and reopen as their writes; the
 // same state again changes nothing; a merged pull request is refused.
 func TestCloseReopenPullRequestGraphQL(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	pr3 := pullNodeID(t, f, "api", 3)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(closePR, pr3)) },
+	twintest.WantWrites(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(closePR, pr3)) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PRClosed{Repo: "acme/api", Number: 3}})
 	r.want(t, `{"closePullRequest":{"pullRequest":{"number":3,"state":"CLOSED","closed":true}}}`)
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(closePR, pr3)) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(closePR, pr3)) })
 	r.want(t, `{"closePullRequest":{"pullRequest":{"number":3,"state":"CLOSED","closed":true}}}`)
-	twintest.WantAppended(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(reopenPR, pr3)) },
+	twintest.WantWrites(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(reopenPR, pr3)) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PRReopened{Repo: "acme/api", Number: 3}})
 	r.want(t, `{"reopenPullRequest":{"pullRequest":{"number":3,"state":"OPEN","closed":false}}}`)
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(reopenPR, pr3)) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(reopenPR, pr3)) })
 
 	pr1 := pullNodeID(t, f, "api", 1)
 	wantNI(t, f, world.Alice, fmt.Sprintf(closePR, pr1), "closePullRequest", "a merged one")
 	wantNI(t, f, world.Alice, fmt.Sprintf(reopenPR, pr1), "reopenPullRequest", "a merged one")
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Dana, fmt.Sprintf(closePR, pr3)) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.ask(world.Dana, fmt.Sprintf(closePR, pr3)) })
 	r.wantError(t, typeForbidden, `["closePullRequest"]`, "dana does not have the correct permissions to execute `ClosePullRequest`")
 }
 
@@ -201,15 +201,15 @@ func TestRequestReviewsGraphQL(t *testing.T) {
 	owen := f.id(`{ user(login: "owen") { id } }`, "user", "id")
 	bob := f.id(`{ user(login: "bob") { id } }`, "user", "id")
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(requestByID, pr3, `, userIds: ["`+dana+`"], union: true`)) },
+	twintest.WantWrites(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(requestByID, pr3, `, userIds: ["`+dana+`"], union: true`)) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PRReviewRequested{Repo: "acme/api", Number: 3, Reviewer: "dana"}})
 	r.want(t, `{"requestReviews":{"actor":{"login":"alice"},"pullRequest":{"reviewRequests":{"nodes":[{"requestedReviewer":{"login":"dana"}}]}}}}`)
 	// Replacing: dana taken off, owen asked; dana asked again with union
 	// changes nothing.
-	twintest.WantAppended(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(requestByID, pr3, `, userIds: ["`+owen+`"]`)) },
+	twintest.WantWrites(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(requestByID, pr3, `, userIds: ["`+owen+`"]`)) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PRReviewRequestRemoved{Repo: "acme/api", Number: 3, Reviewer: "dana"}},
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PRReviewRequested{Repo: "acme/api", Number: 3, Reviewer: "owen"}})
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(requestByLogin, pr3, `, userLogins: ["OWEN", "dana"], teamSlugs: ["acme/engineering"], union: true`))
 	},
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PRReviewRequested{Repo: "acme/api", Number: 3, Reviewer: "dana"}},
@@ -217,7 +217,7 @@ func TestRequestReviewsGraphQL(t *testing.T) {
 	r.want(t, `{"requestReviewsByLogin":{"pullRequest":{"reviewRequests":{"nodes":[{"requestedReviewer":{"login":"owen"}},{"requestedReviewer":{"login":"dana"}},{"requestedReviewer":{"slug":"engineering"}}]}}}}`)
 
 	// Bob reviewed, and isn't asked: a rerequest asks him again.
-	twintest.WantAppended(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(rerequest, pr3, `, userIds: ["`+bob+`"]`)) },
+	twintest.WantWrites(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(rerequest, pr3, `, userIds: ["`+bob+`"]`)) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PRReviewRequested{Repo: "acme/api", Number: 3, Reviewer: "bob"}})
 
 	alice := f.id(`{ user(login: "alice") { id } }`, "user", "id")
@@ -239,10 +239,10 @@ func TestRequestReviewsGraphQL(t *testing.T) {
 		wantNI(t, f, world.Alice, c.query, c.field, c.why)
 	}
 	// A member's review ends the team's request, so it can be asked again.
-	f.append(eventlog.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, State: prdomain.Commented, Body: "x"}))
-	twintest.WantAppended(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(rerequest, pr3, `, teamIds: ["`+team+`"]`)) },
+	f.tell(write.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, State: prdomain.Commented, Body: "x"}))
+	twintest.WantWrites(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(rerequest, pr3, `, teamIds: ["`+team+`"]`)) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PRReviewRequested{Repo: "acme/api", Number: 3, Team: "engineering"}})
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Dana, fmt.Sprintf(requestByID, pr3, `, userIds: ["`+owen+`"], union: true`)) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.ask(world.Dana, fmt.Sprintf(requestByID, pr3, `, userIds: ["`+owen+`"], union: true`)) })
 	r.wantError(t, typeForbidden, `["requestReviews"]`, "dana does not have the correct permissions to execute `RequestReviews`")
 }
 
@@ -250,22 +250,22 @@ const updateBase = `mutation { updatePullRequest(input: {pullRequestId: %q, base
 	timelineItems(last: 1, itemTypes: [BASE_REF_CHANGED_EVENT]) { nodes { ... on BaseRefChangedEvent { actor { login } previousRefName currentRefName } } } } } }`
 
 // TestUpdatePullRequestBaseGraphQL (card 132): a new baseRefName is one
-// pr_edited, read back with the base_ref_changed item the projection
-// derives; what isn't recorded or modelled is NOT_IMPLEMENTED, appending
+// pr_edited, read back with the base_ref_changed item the state
+// derives; what isn't recorded or modelled is NOT_IMPLEMENTED, writing
 // nothing.
 func TestUpdatePullRequestBaseGraphQL(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	pr7 := pullNodeID(t, f, "api", 7) // alice's, open, no approval
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(updateBase, pr7, "release")) },
+	twintest.WantWrites(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(updateBase, pr7, "release")) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PREdited{Repo: "acme/api", Number: 7, Base: new("release")}})
 	r.want(t, `{"updatePullRequest":{"pullRequest":{"baseRefName":"release","commits":{"totalCount":1},"changedFiles":1,"timelineItems":{"nodes":[{"actor":{"login":"alice"},"previousRefName":"main","currentRefName":"release"}]}}}}`)
-	twintest.WantAppended(t, f.tw, func() { r = f.ask(world.Bob, fmt.Sprintf(updateBase, pr7, "main")) },
+	twintest.WantWrites(t, f.tw, func() { r = f.ask(world.Bob, fmt.Sprintf(updateBase, pr7, "main")) },
 		twintest.Want{Actor: world.Bob, Payload: prdomain.PREdited{Repo: "acme/api", Number: 7, Base: new("main")}})
 	r.want(t, `{"updatePullRequest":{"pullRequest":{"baseRefName":"main","commits":{"totalCount":1},"changedFiles":1,"timelineItems":{"nodes":[{"actor":{"login":"bob"},"previousRefName":"release","currentRefName":"main"}]}}}}`)
 	// The same base again: nothing.
-	twintest.WantNothingAppended(t, f.tw, func() { f.ask(world.Alice, fmt.Sprintf(updateBase, pr7, "main")) })
+	twintest.WantNoWrite(t, f.tw, func() { f.ask(world.Alice, fmt.Sprintf(updateBase, pr7, "main")) })
 
 	for _, c := range []struct {
 		number    int
@@ -281,6 +281,6 @@ func TestUpdatePullRequestBaseGraphQL(t *testing.T) {
 		wantNI(t, f, world.Alice, fmt.Sprintf(updateBase, pullNodeID(t, f, "api", c.number), c.base), "updatePullRequest", c.why)
 	}
 	// Dana reads and isn't the author: FORBIDDEN, as for any edit.
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Dana, fmt.Sprintf(updateBase, pr7, "release")) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.ask(world.Dana, fmt.Sprintf(updateBase, pr7, "release")) })
 	r.wantError(t, typeForbidden, `["updatePullRequest"]`, "dana does not have the correct permissions to execute `UpdatePullRequest`")
 }

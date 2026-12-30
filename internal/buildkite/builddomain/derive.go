@@ -11,8 +11,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // changesTable holds what the last write changed of builds and jobs, for who tells others of
@@ -50,8 +50,8 @@ type jobRow struct {
 // jobsOf gives the job of each of a build's steps, in the build's order: the latest,
 // where a step has several, as what came of an earlier one is over and stays. A step that
 // an upload has replaced since is none of them, whatever is left of it.
-func jobsOf(db projection.DB, build int64) []jobRow {
-	rows := projection.All(db, func(r *sql.Rows) (jobRow, error) {
+func jobsOf(db statedb.DB, build int64) []jobRow {
+	rows := statedb.All(db, func(r *sql.Rows) (jobRow, error) {
 		j := jobRow{build: build}
 		var rule string
 		err := r.Scan(&j.id, &j.number, &j.place, &rule, &j.report.Accepted, &j.startedAt, &j.report.Exit, &j.report.Late,
@@ -82,14 +82,14 @@ type readRules map[string]jobs.Step
 
 const maxRulesRead = 10_000
 
-func readRule(db projection.DB, text string) (rule jobs.Step, err error) {
-	err = projection.KeptBy(db, "rules of steps", func() *readRules { return &readRules{} }, func(read *readRules) error {
+func readRule(db statedb.DB, text string) (rule jobs.Step, err error) {
+	err = statedb.KeptBy(db, "rules of steps", func() *readRules { return &readRules{} }, func(read *readRules) error {
 		var ok bool
 		if rule, ok = (*read)[text]; ok {
 			return nil
 		}
 		if err := json.Unmarshal([]byte(text), &rule); err != nil { //nolint:musttag // the twin's own, read back as it was written
-			return fmt.Errorf("%w: a step's rule: %w", projection.ErrDatabase, err)
+			return fmt.Errorf("%w: a step's rule: %w", statedb.ErrDatabase, err)
 		}
 		if len(*read) >= maxRulesRead {
 			clear(*read)
@@ -105,7 +105,7 @@ type cause struct{ unblocked, retried bool }
 
 // derive works out again what a build and its jobs are doing, as a write leaves them, and
 // what time brings on, and has the runner rules know.
-func derive(tx projection.Tx, ev eventlog.Event, build int64, by cause) { //nolint:funlen // one reading of a build
+func derive(tx statedb.Tx, w write.Write, build int64, by cause) { //nolint:funlen // one reading of a build
 	var (
 		told                             jobs.Told
 		was                              jobs.BuildState
@@ -114,7 +114,7 @@ func derive(tx projection.Tx, ev eventlog.Event, build int64, by cause) { //noli
 		created                          time.Time
 	)
 	tx.Get(`SELECT canceled_at IS NOT NULL, closed, started_at IS NOT NULL, state, finishes, started_at, failing_at, finished_at, created_at, lifetime FROM builds WHERE id = ?`, []any{build},
-		&told.Canceled, &told.Closed, &told.Started, &was, &finishes, &startedAt, &failingAt, &finishedAt, projection.ScanTime(&created), &lifetime)
+		&told.Canceled, &told.Closed, &told.Started, &was, &finishes, &startedAt, &failingAt, &finishedAt, statedb.ScanTime(&created), &lifetime)
 	rows := jobsOf(tx.DB, build)
 	reports, rules := make([]jobs.Report, len(rows)), make([]jobs.Step, len(rows))
 	for i, r := range rows {
@@ -124,9 +124,9 @@ func derive(tx projection.Tx, ev eventlog.Event, build int64, by cause) { //noli
 	if err != nil {
 		panic(err) // the checks refuse them
 	}
-	at, now := projection.FormatTime(ev.At), plan.Derive(reports, told)
+	at, now := statedb.FormatTime(w.At), plan.Derive(reports, told)
 	due := deadline{at: MinutesAfter(created, lifetime), comes: ages(now.State)}
-	tx.ExecAll(`DELETE FROM state_changes WHERE seq < ?`, ev.Seq)
+	tx.ExecAll(`DELETE FROM state_changes WHERE seq < ?`, w.Seq)
 	scheduled, running := 0, 0
 	var waits []int64
 	for i, j := range now.Jobs {
@@ -140,16 +140,16 @@ func derive(tx projection.Tx, ev eventlog.Event, build int64, by cause) { //noli
 			}
 		}
 		if j != rows[i].was {
-			rows[i].update(tx, ev, j)
+			rows[i].update(tx, w, j)
 		}
-		if j.State != rows[i].was.State && !rows[i].tell(tx, ev.At, j.State) {
+		if j.State != rows[i].was.State && !rows[i].tell(tx, w.At, j.State) {
 			waits = append(waits, rows[i].id)
 		}
 		if one := rows[i].deadline(j.State); one.before(due) {
 			due = one
 		}
 	}
-	offer(tx, ev.At, waits)
+	offer(tx, w.At, waits)
 	if now.State == jobs.BuildFailing && failingAt == nil {
 		failingAt = &at // "Once set, this timestamp is not cleared"
 	}
@@ -167,20 +167,20 @@ func derive(tx projection.Tx, ev eventlog.Event, build int64, by cause) { //noli
 		finishedAt = &at
 		finishes++
 	}
-	tx.Exec(noteChange, ev.Seq, build, 0, string(was), string(now.State), 0, 0)
+	tx.Exec(noteChange, w.Seq, build, 0, string(was), string(now.State), 0, 0)
 	dueAt := any(nil)
-	if due.comes && eventlog.Holds(due.at) { // which nothing later does
-		dueAt = projection.FormatTime(due.at)
+	if due.comes && write.Holds(due.at) { // which nothing later does
+		dueAt = statedb.FormatTime(due.at)
 	}
 	tx.Exec(`UPDATE builds SET state = ?, rest_state = ?, started_at = ?, failing_at = ?, finished_at = ?, finishes = ?, scheduled_jobs = ?, running_jobs = ?, due_at = ?, due_job = ? WHERE id = ?`,
 		string(now.State), now.REST(), startedAt, failingAt, finishedAt, finishes, scheduled, running, dueAt, due.job, build)
 }
 
 // update writes what a job is doing by now.
-func (r jobRow) update(tx projection.Tx, ev eventlog.Event, now jobs.Job) {
-	at := projection.FormatTime(ev.At)
+func (r jobRow) update(tx statedb.Tx, w write.Write, now jobs.Job) {
+	at := statedb.FormatTime(w.At)
 	if r.was.State != now.State {
-		tx.Exec(noteChange, ev.Seq, r.build, r.id, string(r.was.State), string(now.State), r.was.Unblockable, r.runnableAt != nil)
+		tx.Exec(noteChange, w.Seq, r.build, r.id, string(r.was.State), string(now.State), r.was.Unblockable, r.runnableAt != nil)
 	}
 	if now.State == jobs.Scheduled && r.runnableAt == nil {
 		r.runnableAt = &at
@@ -194,7 +194,7 @@ func (r jobRow) update(tx projection.Tx, ev eventlog.Event, now jobs.Job) {
 
 // tell has the runner rules know what a job does by now, but for one that waits for a runner,
 // which is told with the build's others (offer).
-func (r jobRow) tell(tx projection.Tx, at time.Time, now jobs.State) bool {
+func (r jobRow) tell(tx statedb.Tx, at time.Time, now jobs.State) bool {
 	id := runnerJob(r.id)
 	switch {
 	case now == jobs.Scheduled:
@@ -217,11 +217,11 @@ func (r jobRow) tell(tx projection.Tx, at time.Time, now jobs.State) bool {
 func runnerJob(id int64) string { return strconv.FormatInt(id, 10) }
 
 // offer has the runner rules know of jobs that anyone could start now.
-func offer(tx projection.Tx, at time.Time, waits []int64) {
+func offer(tx statedb.Tx, at time.Time, waits []int64) {
 	if len(waits) == 0 {
 		return
 	}
-	runners.Wait(tx, at, projection.All(tx.DB, func(r *sql.Rows) (out runners.Job, err error) {
+	runners.Wait(tx, at, statedb.All(tx.DB, func(r *sql.Rows) (out runners.Job, err error) {
 		var (
 			id, build                                         int64
 			scheduled                                         time.Time
@@ -230,7 +230,7 @@ func offer(tx projection.Tx, at time.Time, waits []int64) {
 			attempt                                           int
 			cluster                                           *int64
 		)
-		if err = r.Scan(&id, &build, projection.ScanTime(&scheduled), &place, &out.Priority, &key, &label, projection.ScanJSON(&out.Labels), &queue, &organization, &pipeline, &branch, &attempt, &cluster); err != nil {
+		if err = r.Scan(&id, &build, statedb.ScanTime(&scheduled), &place, &out.Priority, &key, &label, statedb.ScanJSON(&out.Labels), &queue, &organization, &pipeline, &branch, &attempt, &cluster); err != nil {
 			return out, err //nolint:wrapcheck // All says what it is of
 		}
 		// "1. Job priority in descending order … 2. Date and time scheduled … 3. Upload order in
@@ -256,9 +256,9 @@ func offer(tx projection.Tx, at time.Time, waits []int64) {
 }
 
 // forgetJobs has the runner rules say no more of jobs that went with their pipeline.
-func forgetJobs(tx projection.Tx, ev eventlog.Event) error {
-	if ev.Type() == pipedomain.TypePipelineDeleted {
-		runners.Over(tx, projection.All(tx.DB, func(r *sql.Rows) (id string, err error) { return id, r.Scan(&id) },
+func forgetJobs(tx statedb.Tx, w write.Write) error {
+	if w.Type() == pipedomain.TypePipelineDeleted {
+		runners.Over(tx, statedb.All(tx.DB, func(r *sql.Rows) (id string, err error) { return id, r.Scan(&id) },
 			`SELECT r.id FROM runner_jobs r WHERE NOT EXISTS (SELECT 1 FROM jobs WHERE id = CAST(r.id AS INTEGER))`)...)
 	}
 	return nil

@@ -9,7 +9,6 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
@@ -17,8 +16,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // mover is a twin whose clock is moved in one way.
@@ -30,7 +29,7 @@ type mover struct {
 }
 
 // kept is all that the state has of the builds, and what was written.
-func (m mover) kept(t *testing.T) (writes []eventlog.Event, builds []buildproj.Build, of map[int64][]buildproj.Job) {
+func (m mover) kept(t *testing.T) (writes []write.Write, builds []builddomain.Build, of map[int64][]builddomain.Job) {
 	t.Helper()
 	s, err := m.Status()
 	if err != nil {
@@ -58,7 +57,7 @@ func (m mover) kept(t *testing.T) (writes []eventlog.Event, builds []buildproj.B
 // small steps with reads between them.
 func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit,funlen // one story
 	t.Parallel()
-	kinds := map[eventlog.Type]int{}
+	kinds := map[write.Type]int{}
 	for run := range 8 {
 		w := story.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)).User("ann@acme.test", "Ann")
 		w.Organization("acme", "Acme", "ann@acme.test").Cluster("Linux", "small").Agent("ci-0", "Linux").Agent("ci-1", "Linux").Pipeline("P", "Linux", "git@github.com:acme/api.git", `steps:
@@ -122,7 +121,7 @@ func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit,funlen // one st
 			for i, m := range []*mover{jumps, small} {
 				m.move(d)
 				if err := m.Exclusive(func() error {
-					_, err := m.Writer().Append(actor, p)
+					_, err := m.Writer().Write(actor, p)
 					answers[i] = fmt.Sprint(err)
 					return nil
 				}); err != nil {
@@ -130,21 +129,21 @@ func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit,funlen // one st
 				}
 			}
 			if answers[0] != answers[1] {
-				t.Fatalf("run %d: a jump and then %s: %s, and with steps %s", run, p.EventType(), answers[0], answers[1])
+				t.Fatalf("run %d: a jump and then %s: %s, and with steps %s", run, p.WriteType(), answers[0], answers[1])
 			}
 		}
 		jumps.move(40 * 24 * time.Hour)
 		small.move(40 * 24 * time.Hour)
-		log, builds, of := jumps.kept(t)
+		writes, builds, of := jumps.kept(t)
 		log2, builds2, of2 := small.kept(t)
-		if !reflect.DeepEqual(log, log2) || !reflect.DeepEqual(builds, builds2) || !reflect.DeepEqual(of, of2) {
-			t.Fatalf("run %d: with a jump\n%v\nand with steps\n%v", run, log, log2)
+		if !reflect.DeepEqual(writes, log2) || !reflect.DeepEqual(builds, builds2) || !reflect.DeepEqual(of, of2) {
+			t.Fatalf("run %d: with a jump\n%v\nand with steps\n%v", run, writes, log2)
 		}
-		for _, ev := range log {
-			kinds[ev.Type()]++
+		for _, wr := range writes {
+			kinds[wr.Type()]++
 		}
 	}
-	for _, kind := range []eventlog.Type{
+	for _, kind := range []write.Type{
 		runners.TypeScripted, runners.TypeCleared, builddomain.TypeStepsUploaded, builddomain.TypeArtifactUploaded, builddomain.TypeAgentPaused,
 		builddomain.TypeJobRetried, builddomain.TypeJobTimedOut, builddomain.TypeJobExpired, builddomain.TypeBuildLifetimeReached, builddomain.TypeJobUnblocked, builddomain.TypeJobCanceled,
 	} {
@@ -156,12 +155,12 @@ func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit,funlen // one st
 
 // ruling is something that a harness does to the runner rules, or an administrator to what
 // they run jobs with.
-func ruling(r *rng.Source) (string, eventlog.Payload) {
+func ruling(r *rng.Source) (string, write.Payload) {
 	const ann = "ann@acme.test"
 	agent := builddomain.AgentRef{Organization: "acme", Agent: "ci-" + strconv.Itoa(r.IntN(2))}
 	switch r.IntN(12) {
 	case 0:
-		return eventlog.HarnessActor, runners.Cleared{}
+		return write.HarnessActor, runners.Cleared{}
 	case 1:
 		return ann, pipedomain.QueueDispatchPaused{Organization: "acme", Cluster: "Linux", Queue: "small"}
 	case 2, 3:
@@ -169,11 +168,11 @@ func ruling(r *rng.Source) (string, eventlog.Payload) {
 	case 4, 5:
 		return ann, builddomain.AgentPaused{AgentRef: agent, TimeoutInMinutes: new(1 + r.IntN(30))}
 	case 6:
-		return eventlog.HarnessActor, builddomain.AgentLost{AgentRef: agent}
+		return write.HarnessActor, builddomain.AgentLost{AgentRef: agent}
 	case 7:
 		return ann, builddomain.AgentConnected{Organization: "acme", Name: agent.Agent, Cluster: "Linux"}
 	}
-	return eventlog.HarnessActor, scripted(anyRule(r))
+	return write.HarnessActor, scripted(anyRule(r))
 }
 
 func anyRule(r *rng.Source) runners.Rule[builddomain.Outcome] {
@@ -207,7 +206,7 @@ func anyRule(r *rng.Source) runners.Rule[builddomain.Outcome] {
 }
 
 // anything is something that somebody may do to one of some builds, as they are.
-func anything(r *rng.Source, builds []buildproj.Build, of map[int64][]buildproj.Job) (string, eventlog.Payload) {
+func anything(r *rng.Source, builds []builddomain.Build, of map[int64][]builddomain.Job) (string, write.Payload) {
 	const ann = "ann@acme.test"
 	if len(builds) == 0 || len(builds) < 5 && r.IntN(20) == 0 {
 		return ann, builddomain.BuildCreated{Organization: "acme", Pipeline: "p", Commit: "HEAD", Branch: "main"}
@@ -219,11 +218,11 @@ func anything(r *rng.Source, builds []buildproj.Build, of map[int64][]buildproj.
 	case r.IntN(12) == 0:
 		return ann, builddomain.JobCanceled{JobRef: job}
 	case j.State == jobs.Scheduled:
-		return eventlog.HarnessActor, builddomain.JobAccepted{JobRef: job}
+		return write.HarnessActor, builddomain.JobAccepted{JobRef: job}
 	case j.State == jobs.Accepted:
-		return eventlog.HarnessActor, builddomain.JobStarted{JobRef: job}
+		return write.HarnessActor, builddomain.JobStarted{JobRef: job}
 	case j.State.AtWork():
-		return eventlog.HarnessActor, builddomain.JobFinished{JobRef: job, ExitStatus: new([]int{0, 0, 0, 0, 0, 0, 1, -1}[r.IntN(8)])}
+		return write.HarnessActor, builddomain.JobFinished{JobRef: job, ExitStatus: new([]int{0, 0, 0, 0, 0, 0, 1, -1}[r.IntN(8)])}
 	case j.Unblockable:
 		return ann, builddomain.JobUnblocked{JobRef: job}
 	default:

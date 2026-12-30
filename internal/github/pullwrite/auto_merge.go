@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // GitHub's words for refusing auto-merge, all believed: observed in public
@@ -41,9 +41,9 @@ type AutoMergeAnswer struct {
 }
 
 // EnableAutoMerge decides whether the viewer can enable auto-merge on p, which
-// they have read, with the method. The domain refuses the same again, and the few
+// they have read, with the method. The check refuses the same again, and the few
 // cases only it can tell.
-func EnableAutoMerge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, method gitmodel.MergeMethod) (AutoMergeAnswer, error) {
+func EnableAutoMerge(ctx context.Context, reader *prdb.Reader, v prdb.Viewer, p prdb.Pull, method gitmodel.MergeMethod) (AutoMergeAnswer, error) {
 	refused := func(message string) (AutoMergeAnswer, error) { return AutoMergeAnswer{Message: message}, nil }
 	unknown := func(what string) (AutoMergeAnswer, error) { return autoMergeUnknown(what), nil }
 	switch {
@@ -81,7 +81,7 @@ func EnableAutoMerge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer
 }
 
 // autoMergeWith is EnableAutoMerge's answer where the merge will be made with the method.
-func autoMergeWith(p prproj.Pull, layers []prdomain.Layer, method gitmodel.MergeMethod) AutoMergeAnswer {
+func autoMergeWith(p prdb.Pull, layers []prdomain.Layer, method gitmodel.MergeMethod) AutoMergeAnswer {
 	switch {
 	case !prdomain.MethodAllowed(p.Repository.Settings, layers, method):
 		if method == gitmodel.MergeCommit {
@@ -105,7 +105,7 @@ func autoMergeUnknown(what string) AutoMergeAnswer {
 // passed, auto-merge will be enabled. If required checks have passed, the pull request
 // will be added to the merge queue", docs/merge-queue.md Q16). The queue doesn't ask for
 // an up-to-date head, nor for what isn't required.
-func autoMergeQueued(p prproj.Pull) AutoMergeAnswer {
+func autoMergeQueued(p prdb.Pull) AutoMergeAnswer {
 	switch {
 	case p.Queued:
 		return autoMergeUnknown("on a pull request in a merge queue (docs/merge-queue.md Q82)")
@@ -113,11 +113,11 @@ func autoMergeQueued(p prproj.Pull) AutoMergeAnswer {
 		return autoMergeUnknown("on a pull request whose head branch is gone")
 	}
 	switch p.MergeState() {
-	case prproj.MergeStateDirty:
+	case prdb.MergeStateDirty:
 		return autoMergeUnknown("on a pull request that conflicts with its base")
-	case prproj.MergeStateUnknown:
+	case prdb.MergeStateUnknown:
 		return autoMergeUnknown("while the pull request's merge state is unknown")
-	case prproj.MergeStateBlocked:
+	case prdb.MergeStateBlocked:
 		return AutoMergeAnswer{}
 	}
 	return AutoMergeAnswer{Enqueue: true}
@@ -125,15 +125,15 @@ func autoMergeQueued(p prproj.Pull) AutoMergeAnswer {
 
 // autoMergeState is EnableAutoMerge's answer by p's merge state, once nothing
 // else refuses: there has to be something to wait for.
-func autoMergeState(p prproj.Pull, method gitmodel.MergeMethod) AutoMergeAnswer {
+func autoMergeState(p prdb.Pull, method gitmodel.MergeMethod) AutoMergeAnswer {
 	switch p.MergeState() {
-	case prproj.MergeStateClean:
+	case prdb.MergeStateClean:
 		return AutoMergeAnswer{Message: msgAutoMergeClean}
-	case prproj.MergeStateUnstable:
+	case prdb.MergeStateUnstable:
 		return AutoMergeAnswer{Message: msgAutoMergeUnstable}
-	case prproj.MergeStateDirty:
+	case prdb.MergeStateDirty:
 		return autoMergeUnknown("on a pull request that conflicts with its base")
-	case prproj.MergeStateUnknown:
+	case prdb.MergeStateUnknown:
 		return autoMergeUnknown("while the pull request's merge state is unknown")
 	}
 	if known, ok := p.Rebaseable(); method == gitmodel.Rebase && known && !ok {
@@ -145,7 +145,7 @@ func autoMergeState(p prproj.Pull, method gitmodel.MergeMethod) AutoMergeAnswer 
 // AutoMergeMethod is a method auto-merge could be enabled with on p, for a viewer
 // asking whether it can at all: the first the settings and the base branch's layers
 // all allow, else a merge commit.
-func AutoMergeMethod(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull) (gitmodel.MergeMethod, error) {
+func AutoMergeMethod(ctx context.Context, reader *prdb.Reader, v prdb.Viewer, p prdb.Pull) (gitmodel.MergeMethod, error) {
 	_, layers, err := reader.LayersFor(ctx, v, p.Repository, p.BaseBranch)
 	if err != nil {
 		return "", fmt.Errorf("the rule on %s: %w", p.BaseBranch, err)
@@ -160,7 +160,7 @@ func AutoMergeMethod(ctx context.Context, reader *prproj.Reader, v prproj.Viewer
 // DisableAutoMerge names why the viewer can't disable p's auto-merge; nil when
 // they can: the author, or anyone with write (GitHub's docs), while it is open
 // with auto-merge enabled.
-func DisableAutoMerge(p prproj.Pull, author bool) *reviewwrite.Unsupported {
+func DisableAutoMerge(p prdb.Pull, author bool) *reviewwrite.Unsupported {
 	var what string
 	switch {
 	case p.AutoMerge == nil:

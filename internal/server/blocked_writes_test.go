@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Every write to an issue or a pull request that someone blocked could make, side by side:
@@ -29,7 +29,7 @@ import (
 // over REST.
 type blockedAsk struct{ rest, graphql string }
 
-// A blockedWrite is a write and what comes of it: the answer, and the events appended.
+// A blockedWrite is a write and what comes of it: the answer, and the writes made.
 type blockedWrite struct {
 	name string
 	ask  blockedAsk
@@ -322,7 +322,7 @@ type blockedScene struct {
 func newBlockedScene(t *testing.T, owner, admin string, shared bool, blockers ...string) *blockedScene {
 	t.Helper()
 	c, tw := newLifecycleTwin(t)
-	c.tell(eventlog.By("erin", orgdomain.TokenIssued{Token: "erin-all", Login: "erin", Scopes: []string{"repo", "notifications"}}))
+	c.tell(write.By("erin", orgdomain.TokenIssued{Token: "erin-all", Login: "erin", Scopes: []string{"repo", "notifications"}}))
 	c.token = "erin-all"
 	repo := owner + "/blocks"
 	s := &blockedScene{c: c, tw: tw, repo: repo, node: map[string]string{}, rest: map[string]string{"repo": repo}}
@@ -417,9 +417,9 @@ func (s *blockedScene) tellHerPulls(admin string) {
 }
 
 // say does a write, and is its number.
-func (s *blockedScene) say(actor string, p eventlog.Payload) int64 {
+func (s *blockedScene) say(actor string, p write.Payload) int64 {
 	s.c.t.Helper()
-	return s.c.tell(eventlog.By(actor, p))[0].Seq
+	return s.c.tell(write.By(actor, p))[0].Seq
 }
 
 // named names a thing by its IDs.
@@ -459,7 +459,7 @@ func (s *blockedScene) push(actor, repo, branch, path string) {
 	s.say(actor, prdomain.CommitsPushed{Repo: repo, Branch: branch, From: "main", Commits: []prdomain.PushedCommit{{Message: "m", Files: []prdomain.File{{Path: path, Content: "1\n2\n3\n"}}}}})
 }
 
-// send makes the write one way, and is its answer and the events it appended.
+// send makes the write one way, and is its answer and the writes it written.
 func (s *blockedScene) send(t *testing.T, ask string, graphql bool) string {
 	t.Helper()
 	names := s.rest
@@ -487,10 +487,10 @@ func (s *blockedScene) send(t *testing.T, ask string, graphql bool) string {
 			got = strings.ReplaceAll(got, id, "ID")
 		}
 	}
-	events := s.tw.EventsAfter(before.Seq)
-	said := append(make([]string, 0, 1+len(events)), got)
-	for _, ev := range events {
-		said = append(said, "+"+string(ev.Type()))
+	writes := s.tw.WritesAfter(before.Seq)
+	said := append(make([]string, 0, 1+len(writes)), got)
+	for _, w := range writes {
+		said = append(said, "+"+string(w.Type()))
 	}
 	wantOneStep(t, before, s.tw.Status())
 	return strings.Join(said, " ")
@@ -707,7 +707,7 @@ func TestBlockedWritesArchived(t *testing.T) {
 	sameBlocked(t, true, sharedWrites, archive)
 }
 
-// sameBlocked makes each write, none of which appends anything after a change to the scene, and
+// sameBlocked makes each write, none of which writes anything after a change to the scene, and
 // checks that the owner's block and bob's change nothing of the answer nobody's has. It is the
 // writes answered as made: those that ask for what is so.
 func sameBlocked(t *testing.T, shared bool, writes []blockedWrite, change func(*blockedScene)) (ok []string) {
@@ -751,7 +751,7 @@ func TestBlockedWritesAreAll(t *testing.T) {
 	if got := unasked(all); len(got) > 0 {
 		t.Errorf("no row of blockedWrites or sharedWrites writes %v to an issue or a pull request, nor has blockedNeedRole them", got)
 	}
-	// It sees a row go whose event is a branch's.
+	// It sees a row go whose write is a branch's.
 	without := slices.DeleteFunc(all, func(w blockedWrite) bool { return w.name == "update its branch" })
 	if got, want := unasked(without), []string{"Mutation.updatePullRequestBranch", "pulls/update-branch"}; !slices.Equal(got, want) {
 		t.Errorf("without a branch's update: %v, want %v", got, want)
@@ -799,14 +799,14 @@ func unasked(rows []blockedWrite) []string {
 }
 
 // toConversation says a write is to an issue or a pull request: by its name, as updating a
-// pull request's branch appends only a branch's event, or by one of its events. An
+// pull request's branch writes only a branch's write, or by one of its writes. An
 // organisation's issue types, made and changed, are neither.
 func toConversation(id string, row optable.Row) bool {
-	if len(row.Events) > 0 && (strings.HasPrefix(id, "pulls/") || strings.Contains(id, "PullRequest")) {
+	if len(row.Writes) > 0 && (strings.HasPrefix(id, "pulls/") || strings.Contains(id, "PullRequest")) {
 		return true
 	}
-	return slices.ContainsFunc(row.Events, func(typ eventlog.Type) bool {
-		if slices.Contains([]eventlog.Type{orgdomain.TypeIssueTypeCreated, orgdomain.TypeIssueTypeUpdated, orgdomain.TypeIssueTypeDeleted}, typ) {
+	return slices.ContainsFunc(row.Writes, func(typ write.Type) bool {
+		if slices.Contains([]write.Type{orgdomain.TypeIssueTypeCreated, orgdomain.TypeIssueTypeUpdated, orgdomain.TypeIssueTypeDeleted}, typ) {
 			return false
 		}
 		return slices.ContainsFunc([]string{"issue_", "pr_", "review_", "comment_", "reaction_", "auto_merge_", "sub_issue_", "blocked_by_"},

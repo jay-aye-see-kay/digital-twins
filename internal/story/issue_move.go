@@ -1,6 +1,6 @@
 package story
 
-import "github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+import "github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 
 // Card 092: an issue opened with a type, and an issue deleted or
 // transferred.

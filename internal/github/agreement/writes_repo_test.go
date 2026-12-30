@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestRepoWritesReadBackAcrossAPIs (card 072): a write made through one API
@@ -59,7 +59,7 @@ func TestRepoWritesReadBackAcrossAPIs(t *testing.T) {
 	// REST deletes each, with a token that has delete_repo (frank's base
 	// token hasn't); neither API shows it to anyone. acme/api is the base
 	// world's busiest repository, with everything that goes with it.
-	en.appendEvents(eventlog.By("frank", orgdomain.TokenIssued{Token: "frank-delete", Login: "frank", Scopes: []string{"repo", "delete_repo"}}))
+	en.tell(write.By("frank", orgdomain.TokenIssued{Token: "frank-delete", Login: "frank", Scopes: []string{"repo", "delete_repo"}}))
 	for _, d := range []struct{ repo, token string }{
 		{"acme/made-by-rest", owen.Token},
 		{"frank/made-by-graphql", "frank-delete"},

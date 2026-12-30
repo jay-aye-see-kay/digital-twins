@@ -10,7 +10,7 @@ import (
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // fieldPageInfo is the name of a connection's page-info field.
@@ -51,8 +51,8 @@ type connArgs struct {
 //     page selected, any cursor is ignored (recorded).
 //
 // believed: the order those checks run in, as only single faults were tried.
-func (a connArgs) page(ctx context.Context) (projection.PageArgs, error) {
-	var p projection.PageArgs
+func (a connArgs) page(ctx context.Context) (statedb.PageArgs, error) {
+	var p statedb.PageArgs
 	named := a.named && selects(ctx, "totalCount")
 	if a.first != nil && a.last != nil {
 		if named {
@@ -116,22 +116,22 @@ func selects(ctx context.Context, fields ...string) bool {
 // it can't use: its own wording for one that isn't a cursor at all, and
 // another for one that is a cursor but not of this ordering (both observed
 // 2026-11-29). Any other error is returned as it is.
-func cursorError(err error, p projection.PageArgs) error {
-	if !errors.Is(err, projection.ErrCursor) {
+func cursorError(err error, p statedb.PageArgs) error {
+	if !errors.Is(err, statedb.ErrCursor) {
 		return err
 	}
 	for _, c := range []string{p.After, p.Before} {
 		if c == "" {
 			continue
 		}
-		if _, derr := projection.DecodeCursor(c); derr != nil {
+		if _, derr := statedb.DecodeCursor(c); derr != nil {
 			return newError(ErrPagination, typeInvalidCursorArguments, "`%s` does not appear to be a valid cursor.", c)
 		}
 	}
 	return newError(ErrPagination, typeInvalidCursorArguments, "The cursor does not appear to be a valid cursor.")
 }
 
-func pageInfo[T any](p projection.Paged[T]) *model.PageInfo {
+func pageInfo[T any](p statedb.Paged[T]) *model.PageInfo {
 	info := &model.PageInfo{HasNextPage: p.HasNext, HasPreviousPage: p.HasPrevious}
 	if p.StartCursor != "" {
 		info.StartCursor, info.EndCursor = &p.StartCursor, &p.EndCursor
@@ -140,7 +140,7 @@ func pageInfo[T any](p projection.Paged[T]) *model.PageInfo {
 }
 
 // mapPage converts a page's items and cursors to model nodes and edges.
-func mapPage[T, N, E any](p projection.Paged[T], node func(T) *N, edge func(cursor string, n *N) *E) ([]*N, []*E) {
+func mapPage[T, N, E any](p statedb.Paged[T], node func(T) *N, edge func(cursor string, n *N) *E) ([]*N, []*E) {
 	nodes := make([]*N, len(p.Items))
 	edges := make([]*E, len(p.Items))
 	for i, it := range p.Items {
@@ -163,21 +163,21 @@ func mapPage[T, N, E any](p projection.Paged[T], node func(T) *N, edge func(curs
 //
 // build makes the connection from a page; with fault set the page holds only
 // the total and the connection must leave edges and nodes null.
-func serve[T, C any](ctx context.Context, a connArgs, positional bool, read func(projection.PageArgs) (projection.Paged[T], error),
-	build func(page projection.Paged[T], fault bool) (*C, error)) (*C, error) {
+func serve[T, C any](ctx context.Context, a connArgs, positional bool, read func(statedb.PageArgs) (statedb.Paged[T], error),
+	build func(page statedb.Paged[T], fault bool) (*C, error)) (*C, error) {
 	p, err := a.page(ctx)
 	if err != nil {
 		return nil, err
 	}
 	page, err := read(p)
-	if !errors.Is(err, projection.ErrCursor) {
+	if !errors.Is(err, statedb.ErrCursor) {
 		if err != nil {
 			return nil, err
 		}
 		return build(page, false)
 	}
 	fault := cursorFault(err, p, positional)
-	total, terr := read(projection.PageArgs{})
+	total, terr := read(statedb.PageArgs{})
 	if terr != nil {
 		return nil, terr
 	}
@@ -199,7 +199,7 @@ func serve[T, C any](ctx context.Context, a connArgs, positional bool, read func
 }
 
 // cursorFault is the error for a cursor the connection can't read.
-func cursorFault(err error, p projection.PageArgs, positional bool) *gqlerror.Error {
+func cursorFault(err error, p statedb.PageArgs, positional bool) *gqlerror.Error {
 	if !positional {
 		var gerr *gqlerror.Error
 		if e := cursorError(err, p); errors.As(e, &gerr) {
@@ -211,7 +211,7 @@ func cursorFault(err error, p projection.PageArgs, positional bool) *gqlerror.Er
 		if c == "" {
 			continue
 		}
-		if _, derr := projection.DecodePosition(c); derr != nil {
+		if _, derr := statedb.DecodePosition(c); derr != nil {
 			return newError(ErrPagination, "", "Invalid input: %q", c)
 		}
 	}
@@ -268,8 +268,8 @@ func infallible[T, N any](f func(T) *N) func(T) (*N, error) {
 }
 
 // serveConn is serve for a connection described by m.
-func serveConn[T, N, E, C any](ctx context.Context, a connArgs, positional bool, read func(projection.PageArgs) (projection.Paged[T], error), m connModel[T, N, E, C]) (*C, error) {
-	return serve(ctx, a, positional, read, func(p projection.Paged[T], fault bool) (*C, error) {
+func serveConn[T, N, E, C any](ctx context.Context, a connArgs, positional bool, read func(statedb.PageArgs) (statedb.Paged[T], error), m connModel[T, N, E, C]) (*C, error) {
+	return serve(ctx, a, positional, read, func(p statedb.Paged[T], fault bool) (*C, error) {
 		if fault {
 			return m.assemble(nil, nil, p.Total, pageInfo(p)), nil
 		}
@@ -282,7 +282,7 @@ func serveConn[T, N, E, C any](ctx context.Context, a connArgs, positional bool,
 }
 
 // mapPageErr is mapPage for a conversion that can fail.
-func mapPageErr[T, N, E any](p projection.Paged[T], node func(T) (*N, error), edge func(cursor string, n *N) *E) ([]*N, []*E, error) {
+func mapPageErr[T, N, E any](p statedb.Paged[T], node func(T) (*N, error), edge func(cursor string, n *N) *E) ([]*N, []*E, error) {
 	nodes := make([]*N, len(p.Items))
 	edges := make([]*E, len(p.Items))
 	for i, it := range p.Items {

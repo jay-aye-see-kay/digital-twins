@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 146: GitHub Actions as a check source, in the base world: the CI
@@ -87,7 +87,7 @@ func TestActionsGraphQL(t *testing.T) {
 
 // TestActionsGraphQLGh reads the rollup of acme/api#11 as gh's pr checks
 // selects it (without isRequired, card 144's): each job's workflow and
-// event.
+// write.
 func TestActionsGraphQLGh(t *testing.T) {
 	t.Parallel()
 	f := readBase(t)
@@ -133,12 +133,12 @@ func TestActionsPrivateNodes(t *testing.T) {
 	t.Parallel()
 	f := rollupPermissionsFixture(t)
 	in := f.installationOn("rollup-reader")
-	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "ops-checks", Login: "rollup-reader[bot]", Installation: in, Repositories: []string{"ops"}, Permissions: map[string]string{"checks": "read"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "ops-metadata", Login: "rollup-reader[bot]", Installation: in, Repositories: []string{"ops"}, Permissions: map[string]string{"metadata": "read"}}))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "ops-checks", Login: "rollup-reader[bot]", Installation: in, Repositories: []string{"ops"}, Permissions: map[string]string{"checks": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "ops-metadata", Login: "rollup-reader[bot]", Installation: in, Repositories: []string{"ops"}, Permissions: map[string]string{"metadata": "read"}}))
 	const ops = `repository(owner: "acme", name: "ops")`
 	ref := f.ask(world.Alice, `{ `+ops+` { ref(qualifiedName: "main") { target { oid } } } }`)
 	sha := str(lookup(ref.Data, "repository", "ref", "target", "oid"))
-	f.append(eventlog.By(world.Alice, prdomain.WorkflowRunRequested{Repo: "acme/ops", Path: ".github/workflows/ci #100%?.yaml", Name: "Operations CI", Event: "push", SHA: sha, Branch: "main", Title: "Initialize ops", Jobs: prdomain.Plan{{Key: "check", Name: "check", Labels: []string{"ubuntu-latest"}}}}))
+	f.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{Repo: "acme/ops", Path: ".github/workflows/ci #100%?.yaml", Name: "Operations CI", Event: "push", SHA: sha, Branch: "main", Title: "Initialize ops", Jobs: prdomain.Plan{{Key: "check", Name: "check", Labels: []string{"ubuntu-latest"}}}}))
 	r := f.ask(world.Alice, fmt.Sprintf(`{ %s { object(oid: %q) { ... on Commit {
 		checkSuites(first: 1) { nodes { workflowRun { id workflow { id } } } }
 	} } } }`, ops, sha))
@@ -248,11 +248,11 @@ func TestActionsRerequestSuite(t *testing.T) {
 	f := newBase(t)
 	const api = `repository(owner: "acme", name: "api")`
 	main := str(lookup(f.ask(world.Alice, `{ `+api+` { ref(qualifiedName: "main") { target { oid } } } }`).Data, "repository", "ref", "target", "oid"))
-	f.append(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: main, Branch: "main", Title: "CI", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"ubuntu-latest"}}, {Key: "lint", Name: "lint", Labels: []string{"ubuntu-latest"}}}}))
+	f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: main, Branch: "main", Title: "CI", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"ubuntu-latest"}}, {Key: "lint", Name: "lint", Labels: []string{"ubuntu-latest"}}}}))
 	r := f.ask(world.Alice, fmt.Sprintf(`{ %s { id object(oid: %q) { ... on Commit { checkSuites(first: 1) { nodes { id workflowRun { databaseId } } } } } } }`, api, main))
 	node := lookup(r.Data, "repository", "object", "checkSuites", "nodes", 0)
 	suite := str(lookup(node, "id"))
-	f.append(eventlog.By("alice", prdomain.WorkflowRunCancelRequested{Repo: "acme/api", Run: int64(num(lookup(node, "workflowRun", "databaseId")))}))
+	f.tell(write.By("alice", prdomain.WorkflowRunCancelRequested{Repo: "acme/api", Run: int64(num(lookup(node, "workflowRun", "databaseId")))}))
 	input := fmt.Sprintf(`repositoryId: %q, checkSuiteId: %q`, str(lookup(r.Data, "repository", "id")), suite)
 	got := mutate(f, world.Alice, "rerequestCheckSuite", input, `checkSuite { id status conclusion checkRuns(first: 5) { totalCount } workflowRun { runAttempt } }`)
 	reply{Data: got}.wantData(t, fmt.Sprintf(`{"checkSuite":{"id":%q,"status":"QUEUED","conclusion":null,"checkRuns":{"totalCount":2},"workflowRun":{"runAttempt":2}}}`, suite))

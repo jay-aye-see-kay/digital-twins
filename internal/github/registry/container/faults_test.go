@@ -14,15 +14,15 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/validate"
 	"github.com/opencontainers/go-digest"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // script scripts a fault rule on the container registry.
-func (f *registryOf) script(rule faultdomain.Rule) {
+func (f *registryOf) script(rule faults.Rule) {
 	f.t.Helper()
-	rule.Registry = faultdomain.RegistryContainer
-	f.do(orgdomain.HarnessActor, faultdomain.FaultScripted{Rule: rule})
+	rule.Registry = faults.RegistryContainer
+	f.do(orgdomain.HarnessActor, faults.FaultScripted{Rule: rule})
 }
 
 // allFired is a check that every rule in force faulted something.
@@ -89,13 +89,13 @@ func TestGoContainerRegistryRetries(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)
 	once := 1
-	fail := func(method, path string, e faultdomain.Effect) {
-		f.script(faultdomain.Rule{Method: method, Path: path, Times: &once, Effect: e})
+	fail := func(method, path string, e faults.Effect) {
+		f.script(faults.Rule{Method: method, Path: path, Times: &once, Effect: e})
 	}
-	fail(http.MethodHead, "/v2/acme/team/tool/blobs/*", faultdomain.ServiceUnavailable)
-	fail(http.MethodPost, "/v2/acme/team/tool/blobs/uploads", faultdomain.BadGateway)
-	fail(http.MethodPatch, "/v2/acme/team/tool/blobs/uploads/*", faultdomain.TooManyRequests)
-	fail(http.MethodPut, "/v2/acme/team/tool/manifests/*", faultdomain.ServiceUnavailable)
+	fail(http.MethodHead, "/v2/acme/team/tool/blobs/*", faults.ServiceUnavailable)
+	fail(http.MethodPost, "/v2/acme/team/tool/blobs/uploads", faults.BadGateway)
+	fail(http.MethodPatch, "/v2/acme/team/tool/blobs/uploads/*", faults.TooManyRequests)
+	fail(http.MethodPut, "/v2/acme/team/tool/manifests/*", faults.ServiceUnavailable)
 	// One upload at a time, so that a layer meets no more failures than it retries.
 	tag, _, err := f.pushTool(append(f.impatient(), remote.WithJobs(1), remote.WithRetryBackoff(remote.Backoff{Steps: 5})))
 	if err != nil {
@@ -103,21 +103,21 @@ func TestGoContainerRegistryRetries(t *testing.T) {
 	}
 	f.allFired("the push")
 
-	fail("", "/token", faultdomain.BadGateway)
-	fail(http.MethodGet, "/v2/acme/team/tool/manifests/*", faultdomain.ServiceUnavailable)
-	fail(http.MethodGet, "/v2/acme/team/tool/blobs/*", faultdomain.TooManyRequests)
-	fail(http.MethodGet, "/_blobs/*", faultdomain.ServiceUnavailable)
+	fail("", "/token", faults.BadGateway)
+	fail(http.MethodGet, "/v2/acme/team/tool/manifests/*", faults.ServiceUnavailable)
+	fail(http.MethodGet, "/v2/acme/team/tool/blobs/*", faults.TooManyRequests)
+	fail(http.MethodGet, "/_blobs/*", faults.ServiceUnavailable)
 	if err := pullWhole(tag, f.impatient()); err != nil {
 		t.Error(err)
 	}
 	f.allFired("the pull")
 
-	f.script(faultdomain.Rule{Path: "/v2/**", Effect: faultdomain.BadGateway})
+	f.script(faults.Rule{Path: "/v2/**", Effect: faults.BadGateway})
 	var failed *transport.Error
 	if err := pullWhole(tag, f.impatient()); !errors.As(err, &failed) || failed.StatusCode != http.StatusBadGateway {
 		t.Errorf("while all of it fails: %v", err)
 	}
-	f.do(orgdomain.HarnessActor, faultdomain.FaultsCleared{})
+	f.do(orgdomain.HarnessActor, faults.FaultsCleared{})
 	if err := pullWhole(tag, f.impatient()); err != nil {
 		t.Errorf("afterwards: %v", err)
 	}
@@ -134,7 +134,7 @@ func TestGoContainerRegistryPullCutOff(t *testing.T) {
 	}
 	d, size := firstLayer(t, image)
 	once, half := 1, size/2
-	f.script(faultdomain.Rule{Method: http.MethodGet, Path: "/_blobs/" + d.String(), Times: &once, Effect: faultdomain.CutOff, Bytes: &half})
+	f.script(faults.Rule{Method: http.MethodGet, Path: "/_blobs/" + d.String(), Times: &once, Effect: faults.CutOff, Bytes: &half})
 
 	pulled, err := remote.Image(tag, as...)
 	if err != nil {
@@ -164,8 +164,8 @@ func TestGoContainerRegistryPushCutOff(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)
 	once, some := 1, int64(100) // less than any blob of it
-	f.script(faultdomain.Rule{Method: http.MethodPatch, Path: "/v2/acme/team/tool/blobs/uploads/*", Times: &once, Effect: faultdomain.CutOff, Bytes: &some})
-	f.script(faultdomain.Rule{Method: http.MethodPut, Path: "/v2/acme/team/tool/manifests/*", Times: &once, Effect: faultdomain.CutOff, Bytes: new(int64)})
+	f.script(faults.Rule{Method: http.MethodPatch, Path: "/v2/acme/team/tool/blobs/uploads/*", Times: &once, Effect: faults.CutOff, Bytes: &some})
+	f.script(faults.Rule{Method: http.MethodPut, Path: "/v2/acme/team/tool/manifests/*", Times: &once, Effect: faults.CutOff, Bytes: new(int64)})
 	before := f.twin.Status().Seq
 	tag, image, err := f.pushTool(f.impatient())
 	if err != nil {
@@ -173,7 +173,7 @@ func TestGoContainerRegistryPushCutOff(t *testing.T) {
 	}
 	f.allFired("the push")
 	if n := f.twin.Status().Seq - before; n != 1 {
-		t.Errorf("%d events for one image", n)
+		t.Errorf("%d writes for one image", n)
 	}
 	want, err := image.Digest()
 	if err != nil {
@@ -198,7 +198,7 @@ func TestAnUploadARuleCutsOffGoesOn(t *testing.T) {
 	bearer := f.signIn("alice-packages", scope(fresh, "push,pull"))
 	at, d := f.begin(bearer), digest.FromString("half and half")
 	once, five := 1, int64(5)
-	f.script(faultdomain.Rule{Method: http.MethodPut, Path: "/v2/acme/new/blobs/uploads/*", Times: &once, Effect: faultdomain.CutOff, Bytes: &five})
+	f.script(faults.Rule{Method: http.MethodPut, Path: "/v2/acme/new/blobs/uploads/*", Times: &once, Effect: faults.CutOff, Bytes: &five})
 	if a, err := f.slowly(bearer, ending(at, d), strings.NewReader("half and half"), 13); err == nil {
 		t.Fatalf("a request cut off is answered: %s", a)
 	}

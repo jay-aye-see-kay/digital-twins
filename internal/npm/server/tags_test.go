@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const tagged = `{"ok":"dist-tags updated"}`
@@ -31,44 +31,44 @@ func line() *story.World {
 	return w
 }
 
-// one is the only event that something made.
-func (f *fixture) one(what string, do func()) eventlog.Event {
+// one is the only write that something made.
+func (f *fixture) one(what string, do func()) write.Write {
 	f.t.Helper()
 	before := f.seq()
 	do()
-	events := f.wrote(before)
-	if len(events) != 1 {
-		f.t.Fatalf("%s made %d events: %+v", what, len(events), events)
+	writes := f.wrote(before)
+	if len(writes) != 1 {
+		f.t.Fatalf("%s made %d writes: %+v", what, len(writes), writes)
 	}
-	return events[0]
+	return writes[0]
 }
 
-// none has something make no event.
+// none has something make no write.
 func (f *fixture) none(what string, do func()) {
 	f.t.Helper()
 	before := f.seq()
 	do()
-	if events := f.wrote(before); len(events) > 0 {
-		f.t.Errorf("%s made events: %+v", what, events)
+	if writes := f.wrote(before); len(writes) > 0 {
+		f.t.Errorf("%s made writes: %+v", what, writes)
 	}
 }
 
 // TestConsumerMovesTagsAndDeprecates is what a CI job does after a release, by npm's own
 // client: it moves dist-tags, and deprecates old versions and thinks better of it. Each is
-// one event.
+// one write.
 func TestConsumerMovesTagsAndDeprecates(t *testing.T) { //nolint:funlen // one job, step by step
 	t.Parallel()
 	f := serve(t, line(), manual(t))
 	npm := npmtest.New(t, f.url, "bob-ci")
-	does := func(want eventlog.Payload, says string, args ...string) {
+	does := func(want write.Payload, says string, args ...string) {
 		t.Helper()
-		ev := f.one(fmt.Sprint(args), func() {
+		w := f.one(fmt.Sprint(args), func() {
 			if out := npm.Must("npm", append(args, "--loglevel=notice")...); !strings.Contains(out, says) {
 				t.Errorf("npm %v: %s", args, out)
 			}
 		})
-		if ev.Actor != "bob" || !reflect.DeepEqual(ev.Payload, want) {
-			t.Errorf("npm %v: %+v, want %+v", args, ev, want)
+		if w.Actor != "bob" || !reflect.DeepEqual(w.Payload, want) {
+			t.Errorf("npm %v: %+v, want %+v", args, w, want)
 		}
 	}
 	refused := func(words string, args ...string) {
@@ -146,7 +146,7 @@ func TestDistTagsOverHTTP(t *testing.T) { //nolint:funlen // a table
 		what, method, path, body string
 		status                   int
 		raw                      string
-		events                   int64
+		writes                   int64
 		tags                     string // from then on, if it says
 	}{
 		{"a new one", "PUT", "/next", `"2.0.0-rc.1"`, 201, tagged, 1, `{"latest":"2.0.0","next":"2.0.0-rc.1"}`},
@@ -176,8 +176,8 @@ func TestDistTagsOverHTTP(t *testing.T) { //nolint:funlen // a table
 		if got.status != c.status || !strings.Contains(got.raw, c.raw) || strings.HasPrefix(c.raw, "{") && got.raw != c.raw {
 			t.Errorf("%s: %d %s, want %d %s", c.what, got.status, got.raw, c.status, c.raw)
 		}
-		if made := f.seq() - before; made != c.events {
-			t.Errorf("%s: %d events, want %d", c.what, made, c.events)
+		if made := f.seq() - before; made != c.writes {
+			t.Errorf("%s: %d writes, want %d", c.what, made, c.writes)
 		}
 		if c.tags != "" {
 			f.want(c.what+", then the list", f.send(http.MethodGet, tagsOf("@acme/web"), "", ""), 200, c.tags)
@@ -314,9 +314,9 @@ func TestWhoChangesAPackage(t *testing.T) {
 			} {
 				what := user + " " + c.what + " " + name
 				if want == "" {
-					ev := f.one(what, func() { f.want(what, c.do(), c.done, c.words) })
-					if ev.Actor != user {
-						t.Errorf("%s, by %s", what, ev.Actor)
+					w := f.one(what, func() { f.want(what, c.do(), c.done, c.words) })
+					if w.Actor != user {
+						t.Errorf("%s, by %s", what, w.Actor)
 					}
 					continue
 				}

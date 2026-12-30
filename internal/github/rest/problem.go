@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/edge"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // ErrProblem is what an operation returns after describing its error response
@@ -99,7 +99,7 @@ type exchange struct {
 	// sends it with the redirect's other headers).
 	expires time.Time
 	// writeGated says the operation passed writeGate, which command
-	// requires before it appends.
+	// requires before it writes.
 	writeGated bool
 	// needs is what an installation token needs to call the operation
 	// (its row in optable), for installationGate and writeGate.

@@ -16,7 +16,7 @@
 // twin is released.
 //
 // A handler gets the viewer from auth.ViewerFrom(r.Context()) and reads
-// through the *orgproj.Reader it was constructed with (Twin.Reader). See
+// through the *orgdb.Reader it was constructed with (Twin.Reader). See
 // docs/server.md.
 package server
 
@@ -29,19 +29,19 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/dated"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/releaseasset"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/served"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
@@ -107,7 +107,7 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 // countOf counts one more request of the twin's, holding it, and is how many there were with it.
 func countOf(t *twin.Twin) func() (int64, error) {
 	return func() (n int64, err error) {
-		err = t.UseUp(func(tx projection.Tx) error {
+		err = t.UseUp(func(tx statedb.Tx) error {
 			n = served.Count(tx, served.API)
 			return nil
 		})
@@ -153,7 +153,7 @@ type holder interface {
 func exclusive(t holder, next http.Handler, graphQL bool, count func() (int64, error), in *injector, cache *sharedCache) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		buf := origin.NewBuffer()
-		var freq faultdomain.Request
+		var freq faults.Request
 		if in != nil {
 			freq = faultRequest(r, graphQL)
 		}
@@ -174,7 +174,7 @@ func exclusive(t holder, next http.Handler, graphQL bool, count func() (int64, e
 				}
 			}
 			if !faulted {
-				ctx, missing := prproj.WithMissingRuns(r.Context())
+				ctx, missing := prdb.WithMissingRuns(r.Context())
 				next.ServeHTTP(buf, r.WithContext(ctx))
 				if !graphQL { // whose answer has them itself
 					sayMissing(buf.Head, missing.Runs(false))

@@ -4,16 +4,16 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
 // The payloads of check runs and check suites.
 
-func (s *service) aboutCheck(ctx context.Context, x *exchange, p webhook.Payload) (webhook.AboutCheck, orgproj.Repo, error) {
+func (s *service) aboutCheck(ctx context.Context, x *exchange, p webhook.Payload) (webhook.AboutCheck, orgdb.Repo, error) {
 	about, ok := p.About.(webhook.AboutCheck)
 	if !ok {
-		return about, orgproj.Repo{}, fmt.Errorf("%w: %s about a %T", ErrRepresentation, p.Event, p.About)
+		return about, orgdb.Repo{}, fmt.Errorf("%w: %s about a %T", ErrRepresentation, p.Event, p.About)
 	}
 	r, err := s.reader.RepoByID(ctx, x.viewer, p.Repo)
 	if err != nil {
@@ -24,7 +24,7 @@ func (s *service) aboutCheck(ctx context.Context, x *exchange, p webhook.Payload
 
 // payloadSuite is a check suite as REST has it, without its repository, which
 // a webhook's payload has beside it.
-func (s *service) payloadSuite(ctx context.Context, x *exchange, r orgproj.Repo, id int64) (*obj, error) {
+func (s *service) payloadSuite(ctx context.Context, x *exchange, r orgdb.Repo, id int64) (*obj, error) {
 	suite, err := s.pulls.CheckSuite(ctx, x.viewer, r.ID, id)
 	if err != nil {
 		return nil, fmt.Errorf("payload check suite: %w", err)

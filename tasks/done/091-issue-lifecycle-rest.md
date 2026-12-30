@@ -15,7 +15,7 @@ A plain issue can be opened, edited, closed with each reason, reopened, locked a
 - Recorded in `issues-rest` (once per version): "create: as each kind of author" and "create: refusals and validation", "edit: each field, and its bump" (each field, a no-change edit, then a read), "state: close with each reason, reopen", "lock and unlock" as each viewer, "get: as each viewer". The pull request side: `pr-bumps`' `issues/update`, `lock` and `unlock` steps, and `new-repos`' `issues/create` (steps 68 on).
 - From card 050's notes ([raw captures](../../docs/raw-captures.md#card-050-progress)): charlie's issue is created (201) but admin and bravo get 404 for it, so his content is shadowed (`causeFlagged`, nothing to fix: the twin doesn't model the flag). A locked issue refuses a non-collaborator's comment with 403 (card 094 serves comments).
 - Card 089's events (`issue_opened`, `issue_edited`, `issue_closed`, `issue_reopened`, `issue_locked`, `issue_unlocked`, the facet events) and reads (`prproj.Reader.Issue`), and `docs/domain-issues.md`. Card 090's issue types.
-- The write pattern: [event log: the pieces every write uses](../../docs/event-log.md#the-pieces-every-write-uses). Copy `ReposDelete` and `createRepo`; a PATCH causes at most one event per cause, and request bodies carry no defaults (the same section).
+- The write pattern: [event log: the pieces every write uses](../../docs/writes.md#the-pieces-every-write-uses). Copy `ReposDelete` and `createRepo`; a PATCH causes at most one event per cause, and request bodies carry no defaults (the same section).
 
 ## In scope
 

@@ -9,13 +9,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // GitHub Actions' workflow runs, workflows and job steps (card 146,
@@ -36,8 +36,8 @@ func workflowRunPath(repo string, runID int64) string {
 
 // workflowModel is a workflow as GraphQL shows it. Its page is its file's
 // name under the repository's actions (believed). Its state is REST's word, in the
-// enum's case (prproj.Workflow). Its name is workflowResolver.Name's.
-func workflowModel(w prproj.Workflow, repo string) *model.Workflow {
+// enum's case (prdb.Workflow). Its name is workflowResolver.Name's.
+func workflowModel(w prdb.Workflow, repo string) *model.Workflow {
 	p := "/" + repo + "/actions/workflows/" + url.PathEscape(path.Base(w.Path))
 	return &model.Workflow{
 		ID: w.NodeID(), DatabaseID: intp(w.ID), Name: w.RunName, Path: w.Path, BlobSHA: w.BlobSHA, State: model.WorkflowState(strings.ToUpper(string(w.State))),
@@ -48,7 +48,7 @@ func workflowModel(w prproj.Workflow, repo string) *model.Workflow {
 
 // workflowRunModel is the workflow run a suite is, with suite as its
 // checkSuite. Its times are the suite's (believed).
-func workflowRunModel(w prproj.WorkflowRun, suite *model.CheckSuite) *model.WorkflowRun {
+func workflowRunModel(w prdb.WorkflowRun, suite *model.CheckSuite) *model.WorkflowRun {
 	p := workflowRunPath(w.Repo, w.ID)
 	title := w.DisplayTitle
 	return &model.WorkflowRun{
@@ -69,9 +69,9 @@ type workflowResolver struct {
 // Name is what GitHub calls the workflow, which its file on the default branch says
 // (docs/actions.md#which-workflows-there-are).
 func (wr workflowResolver) Name(ctx context.Context, obj *model.Workflow) (string, error) {
-	name, err := wr.r.pulls.WorkflowName(ctx, prproj.Workflow{Path: obj.Path, BlobSHA: obj.BlobSHA, RunName: obj.Name})
+	name, err := wr.r.pulls.WorkflowName(ctx, prdb.Workflow{Path: obj.Path, BlobSHA: obj.BlobSHA, RunName: obj.Name})
 	switch {
-	case errors.Is(err, prproj.ErrNameUnknown):
+	case errors.Is(err, prdb.ErrNameUnknown):
 		return "", notImplementedArg("Workflow.name: " + err.Error())
 	case err != nil:
 		return "", fmt.Errorf("workflow name: %w", err)
@@ -114,10 +114,10 @@ func escapedFile(file string) string { return path.Dir(file) + "/" + url.PathEsc
 
 // runOfNode is the check suite that the workflow run of a node ID is, and its
 // repository's name.
-func (r *Resolver) runOfNode(ctx context.Context, id string) (prproj.CheckSuite, string, error) {
+func (r *Resolver) runOfNode(ctx context.Context, id string) (prdb.CheckSuite, string, error) {
 	kind, repoID, n, err := ids.ParseRepoNode(id)
 	if err != nil || kind != ids.WorkflowRun {
-		return prproj.CheckSuite{}, "", fmt.Errorf("%w: %q is not a workflow run's node ID", ErrUnexpected, id)
+		return prdb.CheckSuite{}, "", fmt.Errorf("%w: %q is not a workflow run's node ID", ErrUnexpected, id)
 	}
 	suite, err := r.pulls.WorkflowRunSuite(ctx, viewerOf(ctx), repoID, n)
 	if err != nil {
@@ -160,17 +160,17 @@ func (wr workflowResolver) Runs(ctx context.Context, obj *model.Workflow, after,
 	}
 	oldest := orderBy != nil && orderBy.Direction == model.OrderDirectionAsc
 	return serveConn(ctx, prArgs(first, last, after, before, "runs"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.CheckSuite], error) {
-			runs, err := wr.r.pulls.WorkflowRuns(ctx, viewerOf(ctx), repoID, prproj.WorkflowRunFilter{WorkflowID: id}, oldest, p)
-			if errors.Is(err, prproj.ErrNotFound) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.CheckSuite], error) {
+			runs, err := wr.r.pulls.WorkflowRuns(ctx, viewerOf(ctx), repoID, prdb.WorkflowRunFilter{WorkflowID: id}, oldest, p)
+			if errors.Is(err, prdb.ErrNotFound) {
 				err = fail(err, "Could not resolve to a Workflow.")
 			}
-			if errors.Is(err, prproj.ErrRunNotStarted) {
+			if errors.Is(err, prdb.ErrRunNotStarted) {
 				err = notImplementedArg(err.Error())
 			}
 			return runs, err
 		},
-		plainConn[model.WorkflowRunEdge, model.WorkflowRunConnection](func(s prproj.CheckSuite) (*model.WorkflowRun, error) {
+		plainConn[model.WorkflowRunEdge, model.WorkflowRunConnection](func(s prdb.CheckSuite) (*model.WorkflowRun, error) {
 			m, err := checkSuiteModel(s)
 			if err != nil {
 				return nil, err
@@ -193,7 +193,7 @@ func (cr checkRunResolver) Steps(ctx context.Context, obj *model.CheckRun, after
 		return nil, fail(err, "Could not resolve to a CheckRun.")
 	}
 	if number != nil {
-		kept := []prproj.CheckStep{}
+		kept := []prdb.CheckStep{}
 		for _, s := range steps {
 			if s.Number == *number {
 				kept = append(kept, s)
@@ -202,13 +202,13 @@ func (cr checkRunResolver) Steps(ctx context.Context, obj *model.CheckRun, after
 		steps = kept
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "steps"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.CheckStep], error) {
-			return projection.PaginatePositions(steps, p)
+		func(p statedb.PageArgs) (statedb.Paged[prdb.CheckStep], error) {
+			return statedb.PaginatePositions(steps, p)
 		},
 		plainConn[model.CheckStepEdge, model.CheckStepConnection](checkStepModel))
 }
 
-func checkStepModel(s prproj.CheckStep) (*model.CheckStep, error) {
+func checkStepModel(s prdb.CheckStep) (*model.CheckStep, error) {
 	status := model.CheckStatusState(strings.ToUpper(string(s.Status)))
 	if !status.IsValid() {
 		return nil, fmt.Errorf("%w: check step status %q", ErrUnexpected, s.Status)

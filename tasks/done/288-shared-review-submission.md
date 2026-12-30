@@ -8,7 +8,7 @@ REST and GraphQL submit a review through one command, so the order in which it i
 
 ## Context
 
-Item 1 of [the next shared write commands](../backlog/shared-write-commands-next.md). [Commands](../../docs/event-log.md#commands) says what goes in one and what stays each API's. `reviewwrite` has each refusal already; `pulls/create-review`, `pulls/submit-review`, `addPullRequestReview` and `submitPullRequestReview` each have their own order of them. Needs no account.
+Item 1 of [the next shared write commands](../backlog/shared-write-commands-next.md). [Commands](../../docs/writes.md#commands) says what goes in one and what stays each API's. `reviewwrite` has each refusal already; `pulls/create-review`, `pulls/submit-review`, `addPullRequestReview` and `submitPullRequestReview` each have their own order of them. Needs no account.
 
 ## In scope
 
@@ -24,14 +24,14 @@ Item 1 of [the next shared write commands](../backlog/shared-write-commands-next
 
 - [x] The tests were written first, and pass unchanged after.
 - [x] One command, or the Outcome says why not.
-- [x] [Commands](../../docs/event-log.md#commands) and the backlog note say what is so now.
+- [x] [Commands](../../docs/writes.md#commands) and the backlog note say what is so now.
 - [x] `mise run verify` passes; `mise run fidelity` 0 unexplained, no recording moved. Never run `mise run mutants`: the Outcome says whether the card changes what the agreement suite selects, samples or skips, or text that a mutant names.
 
 ## Outcome
 
 **Submitting a review is one command**, `pullwrite.Review` ([review.go](../../internal/github/pullwrite/review.go)), called by `pulls/create-review`, `pulls/submit-review`, `addPullRequestReview` and `submitPullRequestReview`. It takes a new review or a pending one, with or without an event. It holds the order: the commit, the comments in turn, the event, what an App's verdict counts for, the pending review's state, commit and body (or a new one's body), the teams asked, then the domain. It also holds which event is made. Each API keeps who may write, finding the pull request and the review, and its words, in a `switch` on the result.
 
-**The APIs already had one order**, so nothing about it comes from the caller. One thing does: a thread without a path and a null comment are inputs only GraphQL takes, refused when their turn among the comments comes. The command takes that refusal with the comment ([Commands](../../docs/event-log.md#commands)).
+**The APIs already had one order**, so nothing about it comes from the caller. One thing does: a thread without a path and a null comment are inputs only GraphQL takes, refused when their turn among the comments comes. The command takes that refusal with the comment ([Commands](../../docs/writes.md#commands)).
 
 **Tests, in their own commit, passing on the old code and unedited since**: `TestReviewCreateAnswers`, `TestReviewSubmitAnswers`, `TestReviewCreateChoices` and `TestReviewSubmitChoices` (`internal/server/pr_review_answers_test.go`). Each ask goes each way to a twin of its own, and what is compared is the answer and every event appended, with its second; a refused one appends none and leaves the clock. `submitPullRequestReview` is asked by the review and by the pull request. That commit also splits two helpers out of `update_answers_test.go` and gives `climb` the App's token; no expectation there changed.
 

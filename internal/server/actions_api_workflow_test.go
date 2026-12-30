@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ciJob and ciRun are what an analytics backend keeps of a job and of its run.
@@ -69,7 +69,7 @@ func TestConsumerMeasuresARun(t *testing.T) { //nolint:funlen // one run, step b
 	c.object(c.do(http.MethodPut, "/repos/"+world.RepoAPI+"/contents/measured.txt", `{"branch":"rework-routes","message":"Measure","content":"Y2kK"}`), http.StatusCreated)
 	get("/repos/"+world.RepoAPI+"/pulls/11", &pr)
 	head := pr.Head.SHA
-	c.tell(eventlog.By(world.Alice, prdomain.WorkflowRunRequested{
+	c.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{
 		Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "pull_request", SHA: head, Branch: "rework-routes", Title: "Measure",
 		Jobs: prdomain.Plan{
 			{Key: "build", Name: "build", Labels: []string{"self-hosted", "arm64"}},
@@ -91,13 +91,13 @@ func TestConsumerMeasuresARun(t *testing.T) { //nolint:funlen // one run, step b
 	}
 	wait("90s")
 	runner := &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}
-	c.tell(eventlog.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: world.RepoAPI, Run: j.ID, Status: "in_progress", Runner: runner}))
+	c.tell(write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: world.RepoAPI, Run: j.ID, Status: "in_progress", Runner: runner}))
 	if _, r = job("build"); r.Status != "in_progress" {
 		t.Errorf("the run of a running job: %+v", r)
 	}
 	wait("10m")
 	started := j.CreatedAt.Add(2 * time.Minute)
-	c.tell(eventlog.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: world.RepoAPI, Run: j.ID, Conclusion: "failure", Steps: []prdomain.CheckStep{
+	c.tell(write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: world.RepoAPI, Run: j.ID, Conclusion: "failure", Steps: []prdomain.CheckStep{
 		{Number: 1, Name: "checkout", Status: "completed", Conclusion: "success", StartedAt: new(started), CompletedAt: new(started.Add(5 * time.Second))},
 		{Number: 2, Name: "make", Status: "completed", Conclusion: "failure", StartedAt: new(started.Add(5 * time.Second)), CompletedAt: new(started.Add(8 * time.Minute))},
 	}}))

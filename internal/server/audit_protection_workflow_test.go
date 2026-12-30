@@ -6,9 +6,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // auditedRule is what an audit keeps of a rule.
@@ -38,8 +38,8 @@ func TestConsumerAuditsProtection(t *testing.T) {
 	owner.object(owner.do(http.MethodPut, "/repos/acme/api/branches/main/protection", `{
 		"required_pull_request_reviews": {"required_approving_review_count": 1, "bypass_pull_request_allowances": {"users": ["bob"], "teams": ["platform"]}},
 		"required_status_checks": null, "enforce_admins": false, "restrictions": null, "required_linear_history": true}`), http.StatusOK)
-	owner.tell(eventlog.By(world.Owner, prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "re*", Rule: prdomain.ProtectionRule{Lock: true, EnforceAdmins: true}}),
-		eventlog.By(world.Owner, prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "rel*", Rule: prdomain.ProtectionRule{Deletions: true}}))
+	owner.tell(write.By(world.Owner, prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "re*", Rule: prdomain.ProtectionRule{Lock: true, EnforceAdmins: true}}),
+		write.By(world.Owner, prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "rel*", Rule: prdomain.ProtectionRule{Deletions: true}}))
 
 	want := []auditedRule{
 		{Pattern: "main", Creator: world.Owner, Bypassers: []string{"bob", "platform"}, Refs: []string{"main"}},

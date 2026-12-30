@@ -12,10 +12,9 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/dated"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/served"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
@@ -24,13 +23,13 @@ type holder interface {
 	origin.Holder
 	twin.FaultMatcher
 	dated.Clock
-	UseUp(fn func(tx projection.Tx) error) error
+	UseUp(fn func(tx statedb.Tx) error) error
 }
 
 // Config is how one registry differs from another.
 type Config struct {
 	// Name is what a fault rule calls the registry.
-	Name faultdomain.Registry
+	Name faults.Registry
 	// Number tells the registry's request IDs from the API's, which has 0.
 	Number int
 	// URL is the origin that what a client follows is rooted at. Empty is the
@@ -83,15 +82,15 @@ func (o *Origin) Front(next http.Handler) http.Handler {
 
 // meet counts a request, holding the twin, and is its number and the fault rule
 // that fires on it, or nil.
-func (o *Origin) meet(r *http.Request) (n int64, rule *faultproj.Rule, err error) {
+func (o *Origin) meet(r *http.Request) (n int64, rule *faults.InForce, err error) {
 	err = o.twin.Exclusive(func() error {
-		if err := o.twin.UseUp(func(tx projection.Tx) error {
+		if err := o.twin.UseUp(func(tx statedb.Tx) error {
 			n = served.Count(tx, o.cfg.Number)
 			return nil
 		}); err != nil {
 			return err //nolint:wrapcheck // it says what it is
 		}
-		rule, err = o.twin.MatchFault(r.Context(), faultdomain.Request{Registry: o.cfg.Name, Method: r.Method, Path: r.URL.Path})
+		rule, err = o.twin.MatchFault(r.Context(), faults.Request{Registry: o.cfg.Name, Method: r.Method, Path: r.URL.Path})
 		return err //nolint:wrapcheck // it says it was matching faults
 	})
 	return n, rule, err //nolint:wrapcheck // Front answers with it

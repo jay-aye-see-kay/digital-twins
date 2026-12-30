@@ -14,7 +14,7 @@ From the look for opportunities of 415, whose numbers these are. Names are those
 
 ## In scope
 
-- **(1) GitHub's changes and systems lose their `ctx` and their `error`**, as `pkgproj`'s, Buildkite's and npm's have: `tx.Exec`, `ExecAll`, `Get` and `All` panic into a fault, which is all that the errors could ever be. 376 functions return only such an error, with 601 blocks that hand it on, and 193 calls of four lookups have one each. `exec`, `execOne`, `one`, `scanErr` and the bridges between the styles go. Reads that handlers share keep both. `everywhere` needs another carrier.
+- **(1) GitHub's changes and systems lose their `ctx` and their `error`**, as `pkgdb`'s, Buildkite's and npm's have: `tx.Exec`, `ExecAll`, `Get` and `All` panic into a fault, which is all that the errors could ever be. 376 functions return only such an error, with 601 blocks that hand it on, and 193 calls of four lookups have one each. `exec`, `execOne`, `one`, `scanErr` and the bridges between the styles go. Reads that handlers share keep both. `everywhere` needs another carrier.
 - **(6) A module takes its writes**: `Payloads`, `Check` and `Apply` become one list, each entry a type with its check and change, and GitHub's `Feature`, `Wire` and `Wiring` go into it as far as that is less.
 - **(3)** `unopened` sorts every type's name once for each system, 1.5 ms for each new state. What it works out of the modules once is worked out once.
 - **(7)** The type table's `constants` column says `safe` in all 258 rows: it goes, with what reads it.

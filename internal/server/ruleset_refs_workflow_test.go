@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -28,7 +28,7 @@ const (
 // harness does.
 func ruleset(t *testing.T, tw *twintest.Twin, repo, name, include, rules string) {
 	t.Helper()
-	tw.Tell(t, eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: repo, Ruleset: prdomain.Ruleset{Name: name, Enforcement: prdomain.EnforcementActive, Include: []string{include}, Rules: twintest.JSON[prdomain.RulesetRules](t, rules)}}))
+	tw.Tell(t, write.By("owen", prdomain.RepositoryRulesetCreated{Repo: repo, Ruleset: prdomain.Ruleset{Name: name, Enforcement: prdomain.EnforcementActive, Include: []string{include}, Rules: twintest.JSON[prdomain.RulesetRules](t, rules)}}))
 }
 
 // TestConsumerRefsUnderARuleset is a release script on a repository whose
@@ -78,7 +78,7 @@ func TestConsumerRefsUnderARuleset(t *testing.T) { //nolint:funlen // one workfl
 			"remote:\n" +
 			"remote: - " + words + "\n" +
 			"! [remote rejected] " + change + " (push declined due to repository rule violations)"
-		twintest.WantNothingAppended(t, f.twin, func() {
+		twintest.WantNoWrite(t, f.twin, func() {
 			if got := refusedPush(t, dir, env, append([]string{"origin"}, args...)...); got != want {
 				t.Errorf("git push %v says\n%s\nwant\n%s", args, got, want)
 			}
@@ -297,9 +297,9 @@ func TestFirstFileUnderARuleset(t *testing.T) {
 		"bare": {refRules, cannotCreate}, "checked": {`{"checks":{"required":[{"context":"build"}]}}`, `Required status check \"build\" is expected.`},
 		"signed": {`{"signatures":true}`, notSigned},
 	} {
-		c.tell(eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: name, Visibility: orgdomain.Public}))
+		c.tell(write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: name, Visibility: orgdomain.Public}))
 		ruleset(t, tw, "acme/"+name, "keep", "~DEFAULT_BRANCH", held.rules)
-		twintest.WantNothingAppended(t, tw, func() {
+		twintest.WantNoWrite(t, tw, func() {
 			r := c.do(http.MethodPut, "/repos/acme/"+name+"/contents/README.md", `{"message":"Begin","content":"aGkK"}`)
 			if want := "GitHub's answer to making a branch its rule refuses (" + held.words + ")"; r.status != http.StatusNotImplemented || !strings.Contains(r.body, want) {
 				t.Errorf("the first file: %d %s, want %q", r.status, r.body, want)

@@ -20,7 +20,7 @@ func TestWebhookLimit(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newBase(t)
-			f.append(hookScope()...)
+			f.tell(hookScope()...)
 			n := 0
 			try := func(events string) reply {
 				n++
@@ -28,7 +28,7 @@ func TestWebhookLimit(t *testing.T) {
 			}
 			refused := func(what string, send func() reply) {
 				t.Helper()
-				twintest.WantNothingAppended(t, f.tw, func() {
+				twintest.WantNoWrite(t, f.tw, func() {
 					r := send()
 					want := `{"message":"Validation Failed","errors":[{"resource":"Hook","code":"custom","field":"events","message":"You cannot have more than 20 webhooks"}]`
 					if r.Status != http.StatusUnprocessableEntity || !strings.HasPrefix(r.Raw, want) {

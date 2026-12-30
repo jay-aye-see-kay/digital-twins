@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func newStep(t *testing.T) *fixture {
@@ -35,7 +35,7 @@ func TestStatus(t *testing.T) {
 	}
 
 	// Writes move the sequence and, on a step clock, the clock.
-	f.tell(eventlog.By("bob", orgdomain.TokenIssued{Token: "b", Login: "bob", Scopes: []string{"repo"}}))
+	f.tell(write.By("bob", orgdomain.TokenIssued{Token: "b", Login: "bob", Scopes: []string{"repo"}}))
 	r = f.do(http.MethodGet, "/__control/status", "", "")
 	if !strings.HasPrefix(r.body, `{"version":"dev","seq":10,"clock":{"now":"2026-01-01T00:01:01Z"`) {
 		t.Errorf("status after a write: %s", r.body)

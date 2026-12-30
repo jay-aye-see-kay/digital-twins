@@ -35,9 +35,9 @@ The pattern is [396](396-github-thin-path.md)'s, and [395's list](395-red-tests.
 
 ### The shape
 
-- **[`check_pull.go`](../../internal/projection/prproj/check_pull.go)**: `pullAccess` is who writes and the pull request that is there, and `changedPull` narrows it to its author or write. Opening, reopening and a new base end in one function, `opens`: is another open from the same head, and which code owners does it ask.
-- **[`check_review.go`](../../internal/projection/prproj/check_review.go)**: `reviewAccess`, `reviewing` (not when locked), `reviewIn` and `commentIn`, and `checkComments` for every way of making a comment.
-- **[`check_standing.go`](../../internal/projection/prproj/check_standing.go)** is what issues and pull requests ask alike, with 400.
+- **[`check_pull.go`](../../internal/github/prdb/check_pull.go)**: `pullAccess` is who writes and the pull request that is there, and `changedPull` narrows it to its author or write. Opening, reopening and a new base end in one function, `opens`: is another open from the same head, and which code owners does it ask.
+- **[`check_review.go`](../../internal/github/prdb/check_review.go)**: `reviewAccess`, `reviewing` (not when locked), `reviewIn` and `commentIn`, and `checkComments` for every way of making a comment.
+- **[`check_standing.go`](../../internal/github/prdb/check_standing.go)** is what issues and pull requests ask alike, with 400.
 - **Pure rules** stay with the content: `PROpened.Valid`, `ReviewSubmitted.Verdict`, `InlineComment.Fits`, `OneReviewer`.
 - **`ownersOf`** is the one answer to whom a pull request asks as code owners, for each check and for the system that asks them. That somebody withdrew such a request is read from the timeline's events. `teamRole` replaces three queries of what a team was given.
 

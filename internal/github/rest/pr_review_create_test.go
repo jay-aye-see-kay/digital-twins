@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -31,7 +31,7 @@ func head7(t *testing.T, f *fixture) string {
 	return str(t, head, "sha")
 }
 
-// TestPullRequestCreateReview: a review with an event is the domain's
+// TestPullRequestCreateReview: a review with a write is the domain's
 // review_submitted, its comments placed at lines (a range by start_line) on
 // the side given, answered 200 with the review as pulls/get-review shows it
 // (captured: pr-bumps 239, diffs 061); the reviewer's own review request
@@ -42,7 +42,7 @@ func TestPullRequestCreateReview(t *testing.T) {
 	wantStatus(t, f.send(http.MethodPost, world.Alice, reviewers7, `{"reviewers":["bob"]}`), http.StatusCreated, "")
 	head := head7(t, f)
 	var r reply
-	evs := twintest.WantAppended(t, f.tw, func() {
+	writes := twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Bob, reviews7, `{"commit_id":"`+strings.ToUpper(head)+`","body":"Please change these.","event":"REQUEST_CHANGES","comments":[`+
 			`{"path":"middleware.go","line":14,"side":"RIGHT","body":"On the log line."},`+
 			`{"path":"middleware.go","start_line":11,"start_side":"RIGHT","line":13,"body":"On the handler."}]}`)
@@ -55,7 +55,7 @@ func TestPullRequestCreateReview(t *testing.T) {
 	}})
 	wantStatus(t, r, http.StatusOK, "")
 	got := r.object(t)
-	if jsonNumber(got["id"]) != jsonNumber(float64(evs[0].Seq)) || got["state"] != "CHANGES_REQUESTED" || got["commit_id"] != head || got["submitted_at"] == nil || r.Header.Get("Location") != "" {
+	if jsonNumber(got["id"]) != jsonNumber(float64(writes[0].Seq)) || got["state"] != "CHANGES_REQUESTED" || got["commit_id"] != head || got["submitted_at"] == nil || r.Header.Get("Location") != "" {
 		t.Errorf("the 200: %s", r.Raw)
 	}
 	read := f.get(world.Bob, reviews7+"/"+jsonNumber(got["id"])).object(t)
@@ -82,7 +82,7 @@ func TestPullRequestCreateReview(t *testing.T) {
 	}
 }
 
-// TestPullRequestCreatePendingReview: without an event the review is
+// TestPullRequestCreatePendingReview: without a write the review is
 // review_started, a PENDING review without submitted_at that only its author
 // sees (captured: review-extras 007); a second review while it is pending is
 // a refusal no capture shows.
@@ -90,7 +90,7 @@ func TestPullRequestCreatePendingReview(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Dana, reviews7, `{"body":"Later.","comments":[{"path":"middleware.go","line":2,"body":"Pending line"}]}`)
 	}, twintest.Want{Actor: world.Dana, Payload: prdomain.ReviewStarted{
 		Repo: "acme/api", Number: 7, Body: "Later.", Comments: []prdomain.InlineComment{{Path: "middleware.go", Line: 2, Body: "Pending line"}},
@@ -129,7 +129,7 @@ func mapsEqualJSON(t *testing.T, a, b map[string]any) bool {
 }
 
 // TestPullRequestCreateReviewOwnApproval: the author's approval is GitHub's
-// 422 (captured: pr-bumps 319), appending nothing.
+// 422 (captured: pr-bumps 319), writing nothing.
 func TestPullRequestCreateReviewOwnApproval(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -155,7 +155,7 @@ func TestPullRequestCreateReviewOwnApproval(t *testing.T) {
 // TestPullRequestCreateReviewRefusals: what the captures show GitHub
 // answering (401, 404, the archived 403) is answered so; what the twin
 // doesn't model, or no capture shows, is not implemented, naming it, before
-// anything is appended.
+// anything is written.
 func TestPullRequestCreateReviewRefusals(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)

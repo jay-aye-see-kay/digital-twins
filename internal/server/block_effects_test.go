@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // What a block does to what was there before it, over both APIs: GitHub's two pages on
@@ -47,9 +47,9 @@ type blockScene struct {
 
 func newBlockScene(t *testing.T) blockScene {
 	t.Helper()
-	f := serveEventsAs(t, "", twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	f := serveImageAs(t, "", twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	s := blockScene{t, f}
-	f.tell(eventlog.By("erin", orgdomain.TokenIssued{Token: "erin-all", Login: "erin", Scopes: []string{"repo", "notifications"}}))
+	f.tell(write.By("erin", orgdomain.TokenIssued{Token: "erin-all", Login: "erin", Scopes: []string{"repo", "notifications"}}))
 	for _, o := range blockOwners {
 		owner, admin := o[0], o[1]
 		repo := owner + "/shared"
@@ -75,9 +75,9 @@ func newBlockScene(t *testing.T) blockScene {
 	return s
 }
 
-func (s blockScene) say(actor string, p eventlog.Payload) {
+func (s blockScene) say(actor string, p write.Payload) {
 	s.t.Helper()
-	s.f.tell(eventlog.By(actor, p))
+	s.f.tell(write.By(actor, p))
 }
 
 // hook gives the repository a webhook of what a block may change there.
@@ -92,7 +92,7 @@ func (s blockScene) hook(admin, repo string) {
 type blockSeen map[string]string
 
 // seen reads the scene over REST and GraphQL, which must agree: who each issue and pull
-// request is assigned to with when it was updated, how many of its events there are, and who
+// request is assigned to with when it was updated, how many of its writes there are, and who
 // collaborates on erin's repository.
 func (s blockScene) seen() blockSeen {
 	s.t.Helper()
@@ -234,7 +234,7 @@ func TestBlockEffects(t *testing.T) {
 				t.Fatalf("block: %d %s", r.status, r.body)
 			}
 			if got := s.f.twin.Status().Seq; got != seq+1 {
-				t.Errorf("the block appended %d events, want its own", got-seq)
+				t.Errorf("the block wrote %d writes, want its own", got-seq)
 			}
 			for at, was := range want {
 				if k.takes != "" && strings.HasPrefix(at, k.takes+"/shared#") {
@@ -247,7 +247,7 @@ func TestBlockEffects(t *testing.T) {
 				t.Errorf("told %q, want %q", told, k.told)
 			}
 			if k.takes != "" { // the domain has unassigned her too
-				s.f.refuses(eventlog.By(k.actor, prdomain.IssueUnassigned{Repo: k.takes + "/shared", Number: 1, User: "erin"}), "")
+				s.f.refuses(write.By(k.actor, prdomain.IssueUnassigned{Repo: k.takes + "/shared", Number: 1, User: "erin"}), "")
 			}
 			s.forks(k.takes)
 
@@ -279,8 +279,8 @@ func (s blockScene) forks(refused string) {
 		fork := func(body string) string {
 			seq := s.f.twin.Status().Seq
 			r := s.f.do(http.MethodPost, "/repos/"+repo+"/forks", "erin-all", body)
-			if appended := s.f.twin.Status().Seq - seq; (r.status == http.StatusAccepted) != (appended == 1) || appended > 1 {
-				s.t.Errorf("fork %s: %d, with %d events", repo, r.status, appended)
+			if wrote := s.f.twin.Status().Seq - seq; (r.status == http.StatusAccepted) != (wrote == 1) || wrote > 1 {
+				s.t.Errorf("fork %s: %d, with %d writes", repo, r.status, wrote)
 			}
 			return fmt.Sprint(r.status, " ", asMessage(s.t, r))
 		}
@@ -295,7 +295,7 @@ func (s blockScene) forks(refused string) {
 				s.t.Errorf("fork %s with %s: %s", repo, body, got)
 			}
 		}
-		s.f.refuses(eventlog.By("erin", orgdomain.RepoForked{Source: repo, Owner: "erin", Name: "told"}), orgdomain.ErrBlocked.Error())
+		s.f.refuses(write.By("erin", orgdomain.RepoForked{Source: repo, Owner: "erin", Name: "told"}), orgdomain.ErrBlocked.Error())
 	}
 }
 
@@ -317,7 +317,7 @@ func TestForkRoutes(t *testing.T) {
 	t.Parallel()
 	var makes []string
 	for id, row := range optable.Must() {
-		if slices.Contains(row.Events, orgdomain.TypeRepoForked) {
+		if slices.Contains(row.Writes, orgdomain.TypeRepoForked) {
 			makes = append(makes, id)
 		}
 	}
@@ -327,7 +327,7 @@ func TestForkRoutes(t *testing.T) {
 }
 
 // TestBlockTakesNothing checks that a block of somebody who has nothing in the blocker's
-// repositories is one event, which tells an App nothing but the block.
+// repositories is one write, which tells an App nothing but the block.
 func TestBlockTakesNothing(t *testing.T) {
 	t.Parallel()
 	s := newBlockScene(t)
@@ -335,7 +335,7 @@ func TestBlockTakesNothing(t *testing.T) {
 	seq := s.f.twin.Status().Seq
 	s.say(world.Dana, orgdomain.UserBlocked{Blocker: "dana", User: "frank"})
 	if got := s.f.twin.Status().Seq; got != seq+1 {
-		t.Errorf("appended %d events, want one", got-seq)
+		t.Errorf("wrote %d writes, want one", got-seq)
 	}
 	if told := owedAfter(t, s.f, seq); len(told) != 0 {
 		t.Errorf("told %q", withheldFor(told))

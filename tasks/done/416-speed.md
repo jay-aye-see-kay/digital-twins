@@ -67,7 +67,7 @@ In ms a write, the least of two runs in turn at a load of 2 to 3; processor time
 | Buildkite: 1,000 builds of 10 jobs; by a rule, in s (load 6 to 13) | 3.8 (5.1), 4.2 (5.9) | 7.4 (7.7), 11.2 (13.5) | 4.8 (5.7), 7.3 (8.5) |
 | `go test ./...`, in s | 343 |  | 613 (before `prdomain`'s and `fidelity`'s mends) |
 
-**The general mends**: no goroutine for each query of a write ([`reads.go`](../../internal/projection/reads.go)), which also took the reads' second cache of statements away; two statements that SQLite planned again for each other value ([the rule](../../docs/projection.md#writing-a-check)); what is due is asked once for each state (`Shell.quiet`); an item of the events feed is made once and not twice.
+**The general mends**: no goroutine for each query of a write ([`reads.go`](../../internal/statedb/reads.go)), which also took the reads' second cache of statements away; two statements that SQLite planned again for each other value ([the rule](../../docs/state.md#writing-a-check)); what is due is asked once for each state (`Shell.quiet`); an item of the events feed is made once and not twice.
 
 **The special ones** read less: an issue counts no other's comments, `run_starts` looks closer only if a file listens, a package's roles are worked out as its access changes, `merge_queue` runs after `MovesQueues`. New in `KeptBy`: a run's plan, a step's rule (Buildkite), and who has a commit in a history. `TestNarrowSystemsMissNothing` compares the queue's entries too.
 

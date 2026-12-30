@@ -11,11 +11,11 @@ import (
 
 	"github.com/go-faster/jx"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Who may push to a protected branch, read and changed on its own (card 175,
@@ -128,7 +128,7 @@ func (s *service) listable(ctx context.Context, x *exchange, v auth.Viewer, p pr
 		if err != nil {
 			return hiddenActor(x, "team", slug, err)
 		}
-		under, err := s.reader.ChildTeams(ctx, v, t, true, projection.PageArgs{Size: 1})
+		under, err := s.reader.ChildTeams(ctx, v, t, true, statedb.PageArgs{Size: 1})
 		if err != nil {
 			return fmt.Errorf("child teams of %q: %w", slug, err)
 		}
@@ -303,7 +303,7 @@ func (s *service) ReposRemoveAppAccessRestrictions(ctx context.Context, req jx.R
 // hiddenActor refuses by name someone a rule names whom the viewer can't see,
 // since leaving them out would show another rule.
 func hiddenActor(x *exchange, kind, name string, err error) error {
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return x.notImplemented(fmt.Sprintf("branch protection that names a %s the viewer can't see, %q", kind, name))
 	}
 	return fmt.Errorf("%s %q of a protection rule: %w", kind, name, err)

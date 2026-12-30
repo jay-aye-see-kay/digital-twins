@@ -3,8 +3,8 @@ package webhook
 import (
 	"context"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -16,13 +16,13 @@ const (
 // docs for the workflow trigger of the same name say so (docs/webhooks.md,
 // [S16]). Taking a star back sends none.
 func watch() Family {
-	return Family{Event: "watch", Causes: map[eventlog.Type]Rule{
+	return Family{Event: "watch", Causes: map[write.Type]Rule{
 		orgdomain.TypeRepoStarred: onRepo(started),
-		orgdomain.TypeRepoSubscriptionSet: after(func(ctx context.Context, t *Tick, p orgdomain.RepoSubscriptionSet) error {
+		orgdomain.TypeRepoSubscriptionSet: after(func(ctx context.Context, c *Cause, p orgdomain.RepoSubscriptionSet) error {
 			if p.State != orgdomain.Subscribed {
 				return nil // only started is an action
 			}
-			return t.oweIn(ctx, p.Repo, Notice{Action: started, Withheld: watchStarted})
+			return c.oweIn(ctx, p.Repo, Notice{Action: started, Withheld: watchStarted})
 		}),
 	}}
 }

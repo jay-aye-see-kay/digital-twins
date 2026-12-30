@@ -8,11 +8,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/scalar"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 )
 
 // Conversions from what the pull request reader returns to the models gqlgen
@@ -21,8 +21,8 @@ import (
 // for the rest before the struct is looked at.
 
 // actorModel is an author, merger or committer: a user, or an App's bot.
-func actorModel(a orgproj.Account) model.Actor {
-	if a.Kind == orgproj.KindBot {
+func actorModel(a orgdb.Account) model.Actor {
+	if a.Kind == orgdb.KindBot {
 		return botModel(a)
 	}
 	return userModel(a)
@@ -31,8 +31,8 @@ func actorModel(a orgproj.Account) model.Actor {
 // userOnly is an account where GraphQL's type says User, null for a bot: a
 // bot's reaction has no User to show (believed). A thread's resolver has one
 // (resolverModel).
-func userOnly(a orgproj.Account) *model.User {
-	if a.Kind == orgproj.KindBot {
+func userOnly(a orgdb.Account) *model.User {
+	if a.Kind == orgdb.KindBot {
 		return nil
 	}
 	return userModel(a)
@@ -43,16 +43,16 @@ func userOnly(a orgproj.Account) *model.User {
 // a Bot's has none), and the page of that login, escaped (observed on public
 // repositories, docs/app-writers.md#inline-comments-and-threads). Of its other
 // fields, those a Bot has too read as the bot's, and botAsUser refuses the rest.
-func resolverModel(a orgproj.Account) *model.User {
+func resolverModel(a orgdb.Account) *model.User {
 	m := userModel(a)
-	if a.Kind == orgproj.KindBot {
+	if a.Kind == orgdb.KindBot {
 		login := url.PathEscape(a.Login)
 		m.URL, m.ResourcePath = webURL+login, "/"+login
 	}
 	return m
 }
 
-func association(a prproj.Association) model.CommentAuthorAssociation {
+func association(a prdb.Association) model.CommentAuthorAssociation {
 	return model.CommentAuthorAssociation(a) // the same strings, a type of their own
 }
 
@@ -95,7 +95,7 @@ func lockReason(r *string) (*model.LockReason, error) {
 // mergeable is GraphQL's mergeable. UNKNOWN is a state GitHub really has
 // (docs/domain-pull-requests.md "Mergeability"), not a default for a missing
 // value: the reader says whether it knows.
-func mergeable(p prproj.Pull) model.MergeableState {
+func mergeable(p prdb.Pull) model.MergeableState {
 	known, ok := p.Mergeable()
 	switch {
 	case !known:
@@ -106,24 +106,24 @@ func mergeable(p prproj.Pull) model.MergeableState {
 	return model.MergeableStateConflicting
 }
 
-// canBeRebased is REST's rebaseable (prproj.Pull.Rebaseable) as GraphQL's
+// canBeRebased is REST's rebaseable (prdb.Pull.Rebaseable) as GraphQL's
 // non-null Boolean: false while REST's reads null, while mergeable is
 // UNKNOWN and once merged (believed: no capture asks for it, and the
 // schema leaves no null).
-func canBeRebased(p prproj.Pull) bool {
+func canBeRebased(p prdb.Pull) bool {
 	known, ok := p.Rebaseable()
 	return known && ok
 }
 
 // mergeStateStatus is what the twin models of GitHub's merge state
-// (prproj.Pull.MergeState, whose values are the enum's).
-func mergeStateStatus(p prproj.Pull) model.MergeStateStatus {
+// (prdb.Pull.MergeState, whose values are the enum's).
+func mergeStateStatus(p prdb.Pull) model.MergeStateStatus {
 	return model.MergeStateStatus(p.MergeState())
 }
 
 // threadSubjectType is whether a thread is on a line or a whole file (card
 // 034).
-func threadSubjectType(t prproj.Thread) model.PullRequestReviewThreadSubjectType {
+func threadSubjectType(t prdb.Thread) model.PullRequestReviewThreadSubjectType {
 	if t.SubjectType == prdomain.OnFile {
 		return model.PullRequestReviewThreadSubjectTypeFile
 	}
@@ -132,12 +132,12 @@ func threadSubjectType(t prproj.Thread) model.PullRequestReviewThreadSubjectType
 
 // isCollapsed is whether a thread shows collapsed: it equals isResolved, even
 // for an outdated thread that isn't resolved (observed in 51 threads).
-func isCollapsed(t prproj.Thread) bool { return t.IsResolved }
+func isCollapsed(t prdb.Thread) bool { return t.IsResolved }
 
 // autoMergeRequest is m's auto-merge as it was asked for, null while it isn't
 // enabled. The headline and body are null unless they were given (observed on
 // public pull requests); authorEmail is null too, as the twin takes none.
-func autoMergeRequest(p prproj.Pull, m *model.PullRequest) (*model.AutoMergeRequest, error) {
+func autoMergeRequest(p prdb.Pull, m *model.PullRequest) (*model.AutoMergeRequest, error) {
 	am := p.AutoMerge
 	if am == nil {
 		return nil, nil //nolint:nilnil // null
@@ -153,7 +153,7 @@ func autoMergeRequest(p prproj.Pull, m *model.PullRequest) (*model.AutoMergeRequ
 	return nil, fmt.Errorf("%w: merge method %q", ErrUnexpected, am.Method)
 }
 
-func pullModel(p prproj.Pull, viewer orgproj.Viewer) (*model.PullRequest, error) {
+func pullModel(p prdb.Pull, viewer orgdb.Viewer) (*model.PullRequest, error) {
 	state, err := pullState(p.State)
 	if err != nil {
 		return nil, err
@@ -220,7 +220,7 @@ func pullModel(p prproj.Pull, viewer orgproj.Viewer) (*model.PullRequest, error)
 	return m, nil
 }
 
-func milestoneModel(ms prproj.Milestone) *model.Milestone {
+func milestoneModel(ms prdb.Milestone) *model.Milestone {
 	state, closed := model.MilestoneStateOpen, ms.Closed
 	if closed {
 		state = model.MilestoneStateClosed
@@ -239,7 +239,7 @@ func milestoneModel(ms prproj.Milestone) *model.Milestone {
 // percentage, 0 for one with none (captured: 0.0, issues-graphql 153; the
 // formula is believed). It counts what REST's open_issues and closed_issues
 // do, pull requests included (believed).
-func progress(ms prproj.Milestone) float64 {
+func progress(ms prdb.Milestone) float64 {
 	total := ms.OpenIssues + ms.ClosedIssues
 	if total == 0 {
 		return 0
@@ -247,7 +247,7 @@ func progress(ms prproj.Milestone) float64 {
 	return 100 * float64(ms.ClosedIssues) / float64(total)
 }
 
-func labelModel(l prproj.Label) *model.Label {
+func labelModel(l prdb.Label) *model.Label {
 	path := fmt.Sprintf("/%s/labels/%s", l.Repo, url.PathEscape(l.Name))
 	return &model.Label{
 		ID: l.NodeID(), Name: l.Name, Color: l.Color, Description: l.Description, IsDefault: l.Default,
@@ -272,7 +272,7 @@ func changeType(status string) (model.PatchStatus, error) {
 	return "", fmt.Errorf("%w: file status %q", ErrUnexpected, status)
 }
 
-func fileModel(f prproj.File) (*model.PullRequestChangedFile, error) {
+func fileModel(f prdb.File) (*model.PullRequestChangedFile, error) {
 	ct, err := changeType(f.Status)
 	if err != nil {
 		return nil, err
@@ -314,7 +314,7 @@ func messageBody(message string) string {
 	return rest
 }
 
-func gitActor(g prproj.GitIdentity) *model.GitActor {
+func gitActor(g prdb.GitIdentity) *model.GitActor {
 	a := &model.GitActor{Name: &g.Name, Email: &g.Email, Date: new(timestamp(g.At))}
 	if g.User != nil {
 		a.User = userOnly(*g.User)
@@ -329,7 +329,7 @@ func gitActor(g prproj.GitIdentity) *model.GitActor {
 // committer have the same name and email; committedViaWeb is whether GitHub
 // committed it (GitHub <noreply@github.com>, the web-flow identity its web
 // edits, merges and generated commits carry).
-func commitModel(c prproj.Commit) *model.Commit {
+func commitModel(c prdb.Commit) *model.Commit {
 	path := fmt.Sprintf("/%s/commit/%s", c.Repo, c.SHA)
 	tree := fmt.Sprintf("/%s/tree/%s", c.Repo, c.SHA)
 	return &model.Commit{
@@ -349,7 +349,7 @@ func commitModel(c prproj.Commit) *model.Commit {
 // pullCommitModel is an entry of a pull request's commits. pull is the pull
 // request it is an entry of, which every caller has read
 // already (card 130).
-func pullCommitModel(c prproj.PullCommit, pull *model.PullRequest) *model.PullRequestCommit {
+func pullCommitModel(c prdb.PullCommit, pull *model.PullRequest) *model.PullRequestCommit {
 	path := fmt.Sprintf("%s/commits/%s", c.WebPath(), c.Commit.SHA)
 	return &model.PullRequestCommit{
 		ID: c.NodeID(), Commit: commitModel(c.Commit), URL: webURL + strings.TrimPrefix(path, "/"), ResourcePath: path,
@@ -364,7 +364,7 @@ func pullCommitModel(c prproj.PullCommit, pull *model.PullRequest) *model.PullRe
 // are the classifier it was hidden behind (believed: no capture minimized a
 // comment a viewer could read, so the reason's spelling, "off-topic" for
 // OFF_TOPIC, is a guess).
-func issueCommentModel(c prproj.IssueComment) *model.IssueComment {
+func issueCommentModel(c prdb.IssueComment) *model.IssueComment {
 	path := fmt.Sprintf("%s#issuecomment-%d", c.WebPath(), c.ID)
 	m := &model.IssueComment{
 		ID: c.NodeID(), DatabaseID: intp(c.ID), FullDatabaseID: new(strconv.FormatInt(c.ID, 10)),
@@ -390,26 +390,26 @@ func issueCommentModel(c prproj.IssueComment) *model.IssueComment {
 }
 
 // reviewState maps the reader's state to GraphQL's enum.
-func reviewState(s prproj.ReviewState) (model.PullRequestReviewState, error) {
+func reviewState(s prdb.ReviewState) (model.PullRequestReviewState, error) {
 	switch s {
-	case prproj.ReviewApproved:
+	case prdb.ReviewApproved:
 		return model.PullRequestReviewStateApproved, nil
-	case prproj.ReviewChangesRequested:
+	case prdb.ReviewChangesRequested:
 		return model.PullRequestReviewStateChangesRequested, nil
-	case prproj.ReviewCommented:
+	case prdb.ReviewCommented:
 		return model.PullRequestReviewStateCommented, nil
-	case prproj.ReviewDismissed:
+	case prdb.ReviewDismissed:
 		return model.PullRequestReviewStateDismissed, nil
-	case prproj.ReviewPending:
+	case prdb.ReviewPending:
 		return model.PullRequestReviewStatePending, nil
 	}
 	return "", fmt.Errorf("%w: review state %q", ErrUnexpected, s)
 }
 
 // reviewStateOf is the reader's name for a state a client asks for.
-func reviewStateOf(s model.PullRequestReviewState) prproj.ReviewState { return prproj.ReviewState(s) }
+func reviewStateOf(s model.PullRequestReviewState) prdb.ReviewState { return prdb.ReviewState(s) }
 
-func reviewModel(rv prproj.Review) (*model.PullRequestReview, error) {
+func reviewModel(rv prdb.Review) (*model.PullRequestReview, error) {
 	state, err := reviewState(rv.State)
 	if err != nil {
 		return nil, err
@@ -444,7 +444,7 @@ func diffSide(s string) (model.DiffSide, error) {
 	return "", fmt.Errorf("%w: diff side %q", ErrUnexpected, s)
 }
 
-func threadModel(t prproj.Thread) (*model.PullRequestReviewThread, error) {
+func threadModel(t prdb.Thread) (*model.PullRequestReviewThread, error) {
 	side, err := diffSide(t.Side)
 	if err != nil {
 		return nil, err
@@ -485,7 +485,7 @@ func threadModel(t prproj.Thread) (*model.PullRequestReviewThread, error) {
 // submission, null while pending (captured 2026-12-02); a file-level comment
 // has no line here (line and originalLine null, captured), though REST and the
 // thread read 1.
-func reviewCommentModel(c prproj.ReviewComment) *model.PullRequestReviewComment {
+func reviewCommentModel(c prdb.ReviewComment) *model.PullRequestReviewComment {
 	path := fmt.Sprintf("%s#discussion_r%d", c.WebPath(), c.ID)
 	m := &model.PullRequestReviewComment{
 		ID: c.NodeID(), DatabaseID: intp(c.ID), FullDatabaseID: new(strconv.FormatInt(c.ID, 10)), Author: actorModel(c.Author), AuthorAssociation: association(c.AuthorAssociation),
@@ -531,7 +531,7 @@ func reactionContent(c prdomain.Content) (model.ReactionContent, error) {
 
 // reactionContentOf is the reader's content for a GraphQL one.
 func reactionContentOf(c model.ReactionContent) (prdomain.Content, error) {
-	for _, k := range prproj.ReactionContents() {
+	for _, k := range prdb.ReactionContents() {
 		if g, err := reactionContent(k); err == nil && g == c {
 			return k, nil
 		}
@@ -540,7 +540,7 @@ func reactionContentOf(c model.ReactionContent) (prdomain.Content, error) {
 }
 
 // reactionModel is a reaction on the subject, which is its reactable.
-func reactionModel(r prproj.Reaction, subject model.Reactable) (*model.Reaction, error) {
+func reactionModel(r prdb.Reaction, subject model.Reactable) (*model.Reaction, error) {
 	content, err := reactionContent(r.Content)
 	if err != nil {
 		return nil, err
@@ -554,7 +554,7 @@ func reactionModel(r prproj.Reaction, subject model.Reactable) (*model.Reaction,
 // reactionGroupModels are the eight groups of the subject's reactions. A
 // group holds its subject (ReactionGroup.subject, and the identity its
 // reactors resolver reads), and whether the viewer is among its actors.
-func reactionGroupModels(groups []prproj.ReactionGroup, subject model.Reactable) ([]*model.ReactionGroup, error) {
+func reactionGroupModels(groups []prdb.ReactionGroup, subject model.Reactable) ([]*model.ReactionGroup, error) {
 	out := make([]*model.ReactionGroup, len(groups))
 	for i, g := range groups {
 		content, err := reactionContent(g.Content)
@@ -572,13 +572,13 @@ func reactionGroupModels(groups []prproj.ReactionGroup, subject model.Reactable)
 // reviewRequestModel is a request for a review. pull is the pull request it
 // was made on, which every caller has read already. One of a team that the
 // viewer can't see has no reviewer (reviewerSeen).
-func reviewRequestModel(q prproj.ReviewRequest, pull *model.PullRequest) *model.ReviewRequest {
+func reviewRequestModel(q prdb.ReviewRequest, pull *model.PullRequest) *model.ReviewRequest {
 	rr := &model.ReviewRequest{ID: q.NodeID(), DatabaseID: intp(q.ID), PullRequest: pull, AsCodeOwner: q.AsCodeOwner}
 	switch {
 	case q.Hidden:
 	case q.Team != nil:
 		rr.RequestedReviewer = teamModel(*q.Team)
-	case q.Reviewer.Kind == orgproj.KindBot:
+	case q.Reviewer.Kind == orgdb.KindBot:
 		rr.RequestedReviewer = botModel(q.Reviewer)
 	default:
 		rr.RequestedReviewer = userModel(q.Reviewer)

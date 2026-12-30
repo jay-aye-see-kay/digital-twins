@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Pagination, as GitHub does it (observed 2026-11-29 against the test org
@@ -77,18 +77,18 @@ func allDigits(s string) bool {
 	return s != ""
 }
 
-// args is the window for the projection: REST's offset mode.
-func (p pagination) args() projection.PageArgs {
+// args is the window for the state: REST's offset mode.
+func (p pagination) args() statedb.PageArgs {
 	offset := math.MaxInt32 // a page so far out is empty whatever the size
 	if (p.page - 1) <= math.MaxInt32/p.perPage {
 		offset = int((p.page - 1) * p.perPage)
 	}
-	return projection.PageArgs{Size: int(p.perPage), Offset: offset}
+	return statedb.PageArgs{Size: int(p.perPage), Offset: offset}
 }
 
 // link is the Link header for a page of a listing of total rows, whose path
 // (without the host) is path. The query is the one the request sent, in its
-// order, with page replaced or appended. Observed 2026-11-29:
+// order, with page replaced or wrote. Observed 2026-11-29:
 //
 //   - rels come in the order prev, next, last, first, and only those that
 //     apply: prev and first from page 2, next before the last page, and last

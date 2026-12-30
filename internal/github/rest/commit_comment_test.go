@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Commit comments over REST (card 354, docs/domain-git.md#commit-comments), in
@@ -19,14 +19,14 @@ import (
 // commitCommentsSeed tells of commit comments in the base world: erin's on the
 // tip of acme/api's main, alice's answer, erin's edit of hers, one of dana's on
 // rework-config that bob, with write, deletes, and bob's on the private acme/ops.
-func commitCommentsSeed(apiMain, apiOther, opsMain string, first int64) []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("erin", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: apiMain, Body: "Does this change the default timeout?"}),
-		eventlog.By("alice", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: apiMain, Body: "It doesn't: the default is in config.go."}),
-		eventlog.By("erin", prdomain.CommitCommentEdited{Repo: "acme/api", Comment: first, Body: "Does this change the default timeout for retries?"}),
-		eventlog.By("dana", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: apiOther, Body: "Wrong commit, sorry."}),
-		eventlog.By("bob", prdomain.CommitCommentDeleted{Repo: "acme/api", Comment: first + 3}),
-		eventlog.By("bob", prdomain.CommitCommentPosted{Repo: "acme/ops", SHA: opsMain, Body: "Rolled out on Tuesday."}),
+func commitCommentsSeed(apiMain, apiOther, opsMain string, first int64) []write.Draft {
+	return []write.Draft{
+		write.By("erin", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: apiMain, Body: "Does this change the default timeout?"}),
+		write.By("alice", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: apiMain, Body: "It doesn't: the default is in config.go."}),
+		write.By("erin", prdomain.CommitCommentEdited{Repo: "acme/api", Comment: first, Body: "Does this change the default timeout for retries?"}),
+		write.By("dana", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: apiOther, Body: "Wrong commit, sorry."}),
+		write.By("bob", prdomain.CommitCommentDeleted{Repo: "acme/api", Comment: first + 3}),
+		write.By("bob", prdomain.CommitCommentPosted{Repo: "acme/ops", SHA: opsMain, Body: "Rolled out on Tuesday."}),
 	}
 }
 
@@ -34,7 +34,7 @@ func commitCommentsSeed(apiMain, apiOther, opsMain string, first int64) []eventl
 func withCommitComments(t *testing.T) *fixture {
 	t.Helper()
 	f := newBase(t)
-	f.append(commitCommentsSeed(f.branchSHA(world.Owner, world.RepoAPI, "main"), f.branchSHA(world.Owner, world.RepoAPI, "rework-config"),
+	f.tell(commitCommentsSeed(f.branchSHA(world.Owner, world.RepoAPI, "main"), f.branchSHA(world.Owner, world.RepoAPI, "rework-config"),
 		f.branchSHA(world.Owner, world.RepoOps, "main"), f.tw.Status().Seq+1)...)
 	return f
 }
@@ -99,7 +99,7 @@ func TestCommitCommentReads(t *testing.T) {
 }
 
 // TestCommitCommentWrites: a reader comments, its author and an admin edit
-// it, its author and a writer delete it, each as one event; the rest is
+// it, its author and a writer delete it, each as one write; the rest is
 // refused, by GitHub's answer where one is known and by name where not.
 func TestCommitCommentWrites(t *testing.T) {
 	f := withCommitComments(t)
@@ -107,7 +107,7 @@ func TestCommitCommentWrites(t *testing.T) {
 	const comments = "/repos/acme/api/comments"
 	create := "/repos/acme/api/commits/" + main + "/comments"
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Erin, create, `{"body":"One more thing"}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPost, world.Erin, create, `{"body":"One more thing"}`) },
 		twintest.Want{Actor: world.Erin, Payload: prdomain.CommitCommentPosted{Repo: world.RepoAPI, SHA: main, Body: "One more thing"}})
 	wantStatus(t, r, http.StatusCreated, "")
 	made := r.object(t)
@@ -118,14 +118,14 @@ func TestCommitCommentWrites(t *testing.T) {
 	// Its author edits it, and then owen, an admin: updated_at moves.
 	for _, who := range []string{world.Erin, world.Owner} {
 		body := "Edited by " + who
-		twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, who, one, fmt.Sprintf(`{"body":%q}`, body)) },
+		twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPatch, who, one, fmt.Sprintf(`{"body":%q}`, body)) },
 			twintest.Want{Actor: who, Payload: prdomain.CommitCommentEdited{Repo: world.RepoAPI, Comment: int64(num(t, made, "id")), Body: body}})
 		wantStatus(t, r, http.StatusOK, "")
 		if got := r.object(t); got["body"] != body || got["updated_at"] == made["updated_at"] || got["created_at"] != made["created_at"] {
 			t.Errorf("edited by %s: %s", who, r.Raw)
 		}
 	}
-	// Refusals append nothing.
+	// Refusals write nothing.
 	const ni = http.StatusNotImplemented
 	for _, c := range []struct {
 		method, who, path, body string
@@ -149,15 +149,15 @@ func TestCommitCommentWrites(t *testing.T) {
 		{http.MethodDelete, world.Dana, one, "", ni, "not implemented: GitHub's answer to a deletion of somebody else's commit comment by one without write"},
 		{http.MethodDelete, "", one, "", http.StatusUnauthorized, "Requires authentication"},
 	} {
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, c.who, c.path, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(c.method, c.who, c.path, c.body) })
 		if r.Status != c.status || !strings.HasPrefix(str(t, r.object(t), "message"), c.message) {
 			t.Errorf("%s %s as %q with %s: %d %s, want %d %s", c.method, c.path, c.who, c.body, r.Status, r.Raw, c.status, c.message)
 		}
 	}
 	deleteCommitComments(t, f, one, int64(num(t, made, "id")))
 	// An archived repository takes none.
-	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Erin, create, `{"body":"x"}`) })
+	f.tell(write.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPost, world.Erin, create, `{"body":"x"}`) })
 	if r.Status != http.StatusForbidden {
 		t.Errorf("in an archived repository: %d %s", r.Status, r.Raw)
 	}
@@ -169,7 +169,7 @@ func deleteCommitComments(t *testing.T, f *fixture, one string, id int64) {
 	t.Helper()
 	const comments = "/repos/acme/api/comments"
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Alice, one, "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Alice, one, "") },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.CommitCommentDeleted{Repo: world.RepoAPI, Comment: id}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	wantStatus(t, f.get(world.Erin, one), http.StatusNotFound, "Not Found")
@@ -191,14 +191,14 @@ func TestCommitCommentReactions(t *testing.T) {
 	one := fmt.Sprintf("/repos/acme/api/comments/%d", num(t, c, "id"))
 	reactions := one + "/reactions"
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Dana, reactions, `{"content":"heart"}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPost, world.Dana, reactions, `{"content":"heart"}`) },
 		twintest.Want{Actor: world.Dana, Payload: prdomain.CommitCommentReactionAdded{Repo: world.RepoAPI, Comment: int64(num(t, c, "id")), Content: prdomain.Heart}})
 	wantStatus(t, r, http.StatusCreated, "")
 	first := r.object(t)
 	if first["content"] != "heart" || sub(t, first, "user")["login"] != "dana" || !strings.HasPrefix(str(t, first, "node_id"), "REA_") {
 		t.Errorf("created %s", r.Raw)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Dana, reactions, `{"content":"heart"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPost, world.Dana, reactions, `{"content":"heart"}`) })
 	wantStatus(t, r, http.StatusOK, "")
 	if r.object(t)["id"] != first["id"] {
 		t.Errorf("the same again: %s", r.Raw)
@@ -216,7 +216,7 @@ func TestCommitCommentReactions(t *testing.T) {
 	if got := page.list(t); len(got) != 1 || !strings.Contains(page.Header.Get("Link"), `rel="next"`) {
 		t.Errorf("hearts, a page of one: %s, Link %q", page.Raw, page.Header.Get("Link"))
 	}
-	// Refusals append nothing.
+	// Refusals write nothing.
 	del := fmt.Sprintf("%s/%d", reactions, num(t, first, "id"))
 	other := f.get(world.Bob, "/repos/acme/ops/comments").list(t)[0]
 	for _, c := range []struct {
@@ -234,12 +234,12 @@ func TestCommitCommentReactions(t *testing.T) {
 		{http.MethodDelete, world.Dana, fmt.Sprintf("/repos/acme/api/comments/%d/reactions/%d", num(t, f.get("", "/repos/acme/api/comments").list(t)[1], "id"), num(t, first, "id")), "", http.StatusNotFound, "Not Found"},
 		{http.MethodDelete, world.Dana, reactions + "/999999", "", http.StatusNotFound, "Not Found"},
 	} {
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, c.who, c.path, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(c.method, c.who, c.path, c.body) })
 		if r.Status != c.status || !strings.HasPrefix(str(t, r.object(t), "message"), c.message) {
 			t.Errorf("%s %s as %q with %s: %d %s, want %d %s", c.method, c.path, c.who, c.body, r.Status, r.Raw, c.status, c.message)
 		}
 	}
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Dana, del, "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Dana, del, "") },
 		twintest.Want{Actor: world.Dana, Payload: prdomain.CommitCommentReactionRemoved{Repo: world.RepoAPI, Comment: int64(num(t, c, "id")), Content: prdomain.Heart}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	wantStatus(t, f.send(http.MethodDelete, world.Dana, del, ""), http.StatusNotFound, "Not Found")

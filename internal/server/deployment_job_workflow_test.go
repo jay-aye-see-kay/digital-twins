@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerDeploysByAWorkflow is an ordinary client workflow over the real HTTP server
@@ -28,7 +28,7 @@ import (
 // that deploys; docs/domain-deployments.md#a-jobs-environment).
 func TestConsumerDeploysByAWorkflow(t *testing.T) { //nolint:funlen // one workflow, step by step
 	t.Parallel()
-	f := serveEvents(t, twintest.Base(t), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
+	f := serveImage(t, twintest.Base(t), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
 	d := deployTool{t: t, f: f}
 	d.as(world.Owner, http.MethodPost, "/hooks", `{"config":{"url":"http://127.0.0.1:9/","content_type":"json"},"events":["deployment","deployment_status"]}`, http.StatusCreated)
 	const file = "name: Ship\non: push\njobs: {ship: {runs-on: x, environment: {name: staging, url: '${{ steps.a.outputs.page }}'}, steps: [{id: a, run: ship}]}}\n"
@@ -166,7 +166,7 @@ func (d deployTool) heardOf(step func()) []string {
 // observed on a public repository: docs/domain-deployments.md#a-jobs-environment).
 func TestConsumerApprovesADeployment(t *testing.T) { //nolint:funlen // one workflow, step by step
 	t.Parallel()
-	f := serveEvents(t, twintest.Base(t), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
+	f := serveImage(t, twintest.Base(t), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
 	d := deployTool{t: t, f: f}
 	d.as(world.Owner, http.MethodPost, "/hooks", `{"config":{"url":"http://127.0.0.1:9/","content_type":"json"},"events":["workflow_job","deployment_review"]}`, http.StatusCreated)
 	bob := d.as(world.Owner, http.MethodGet, "/collaborators/bob/permission", "", http.StatusOK)
@@ -243,7 +243,7 @@ func TestConsumerApprovesADeployment(t *testing.T) { //nolint:funlen // one work
 	if r := f.do(http.MethodPost, pending, world.Token(world.Alice), review); r.status != http.StatusNotImplemented {
 		t.Errorf("a review by who may not: %d %s", r.status, r.body)
 	}
-	f.refuses(eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: numberOf(job["id"]), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}}), "is waiting")
+	f.refuses(write.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: numberOf(job["id"]), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}}), "is waiting")
 	var approved []map[string]any
 	if got := heard(func() {
 		readerDecode(t, f.do(http.MethodPost, pending, world.Token(world.Bob), review), http.StatusOK, &approved)
@@ -263,8 +263,8 @@ func TestConsumerApprovesADeployment(t *testing.T) { //nolint:funlen // one work
 	if len(none) != 0 || len(reviews) != 1 || reviews[0]["state"] != "approved" || reviews[0]["comment"] != "Ship it" || asObject(reviews[0]["user"])["login"] != world.Bob {
 		t.Errorf("after the review: pending %v, reviews %v", none, reviews)
 	}
-	f.tell(eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: numberOf(job["id"]), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}}))
-	f.tell(eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: numberOf(job["id"]), Conclusion: prdomain.ConclusionSuccess}))
+	f.tell(write.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: numberOf(job["id"]), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}}))
+	f.tell(write.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: numberOf(job["id"]), Conclusion: prdomain.ConclusionSuccess}))
 	if got := states(); got != "success in_progress queued waiting" {
 		t.Errorf("once it is over: %s", got)
 	}

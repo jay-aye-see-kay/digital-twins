@@ -11,11 +11,11 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The people and the organisations of a world (docs/server.md#accounts): what github.com has
@@ -66,12 +66,12 @@ type accountJSON struct {
 	Login string `json:"login"`
 }
 
-func (c *ownControl) putUser(r *http.Request, db projection.DB, do control.Doer, body userJSON) (any, error) {
+func (c *ownControl) putUser(r *http.Request, db statedb.DB, do control.Doer, body userJSON) (any, error) {
 	ctx, login := r.Context(), r.PathValue("login")
 	var writes []control.Write
-	var emails []orgproj.Email
+	var emails []orgdb.Email
 	switch u, err := c.twin.Reader().User(ctx, login); {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		writes = append(writes, control.By(login, "", orgdomain.UserCreated{Login: login}))
 	case err != nil:
 		return nil, err
@@ -102,7 +102,7 @@ func (c *ownControl) putUser(r *http.Request, db projection.DB, do control.Doer,
 		writes = append(writes, control.By(login, "two_factor", orgdomain.UserTwoFactorSet{Login: login, Method: *body.TwoFactor}))
 	}
 	if body.Flagged != nil {
-		writes = append(writes, control.By(eventlog.HarnessActor, "flagged", orgdomain.UserFlagged{Login: login, Lifted: !*body.Flagged}))
+		writes = append(writes, control.By(write.HarnessActor, "flagged", orgdomain.UserFlagged{Login: login, Lifted: !*body.Flagged}))
 	}
 	tokens, err := c.tokens(ctx, db, login, login, 0, body.Tokens)
 	if err != nil {
@@ -116,9 +116,9 @@ func (c *ownControl) putUser(r *http.Request, db projection.DB, do control.Doer,
 
 // emailTold is an address of somebody's as the body says, put onto how it is, and whether that is
 // so already.
-func emailTold(login, address string, told json.RawMessage, are []orgproj.Email) (p orgdomain.UserEmailSet, there bool, err error) {
+func emailTold(login, address string, told json.RawMessage, are []orgdb.Email) (p orgdomain.UserEmailSet, there bool, err error) {
 	if string(told) == "null" {
-		return p, false, fmt.Errorf("%w: the twin has nobody lose an address", eventlog.ErrInvalid)
+		return p, false, fmt.Errorf("%w: the twin has nobody lose an address", write.ErrInvalid)
 	}
 	var is emailJSON
 	for _, e := range are {
@@ -145,19 +145,19 @@ func (c *ownControl) account(r *http.Request, login string) (any, error) {
 // tokens are the writes that have a login, a user's or that of an App's bot at an installation,
 // hold these tokens (control.Tokens). who is the holder in words, which has the account of an
 // installation: its App's bot has the one login everywhere.
-func (c *ownControl) tokens(ctx context.Context, db projection.DB, who, login string, installation int64, tokens map[string]json.RawMessage) ([]control.Write, error) {
+func (c *ownControl) tokens(ctx context.Context, db statedb.DB, who, login string, installation int64, tokens map[string]json.RawMessage) ([]control.Write, error) {
 	return control.Tokens(who, tokens, func(token string) (holder string, t tokenJSON, err error) {
 		is, err := c.twin.Reader().CredentialForToken(ctx, token)
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			return "", t, nil
 		}
 		holder, t.Scopes, t.rest.OAuthClientID = string(is.Viewer), is.Scopes, is.ClientID
 		if g := is.Installation; g != nil {
 			holder, t.rest.ExpiresAt = botAt(holder, g.Org), g.ExpiresAt
-			t.Permissions, t.Repositories = orgproj.Narrowed(db, token)
+			t.Permissions, t.Repositories = orgdb.Narrowed(db, token)
 		}
 		return holder, t, err
-	}, func(token string, t tokenJSON) eventlog.Payload {
+	}, func(token string, t tokenJSON) write.Payload {
 		p := t.rest
 		p.Token, p.Login, p.Installation, p.Repositories = token, login, installation, t.Repositories
 		if p.Scopes = t.Scopes; p.Scopes != nil { // in any order
@@ -168,7 +168,7 @@ func (c *ownControl) tokens(ctx context.Context, db projection.DB, who, login st
 			p.Permissions = control.Merged(nil, t.Permissions)
 		}
 		return p
-	}, func(token string) eventlog.Payload { return orgdomain.TokenRevoked{Token: token} })
+	}, func(token string) write.Payload { return orgdomain.TokenRevoked{Token: token} })
 }
 
 func botAt(bot, account string) string { return bot + " on " + account }
@@ -208,12 +208,12 @@ type planJSON struct {
 	Seats        int    `json:"seats"`
 }
 
-func (c *ownControl) putOrg(r *http.Request, db projection.DB, do control.Doer, body orgJSON) (any, error) {
+func (c *ownControl) putOrg(r *http.Request, db statedb.DB, do control.Doer, body orgJSON) (any, error) {
 	ctx, login, owner := r.Context(), r.PathValue("login"), body.Owner
 	switch a, err := c.twin.Reader().Owner(ctx, login); {
-	case errors.Is(err, orgproj.ErrNotFound) || err == nil && a.Kind != orgproj.KindOrganization:
+	case errors.Is(err, orgdb.ErrNotFound) || err == nil && a.Kind != orgdb.KindOrganization:
 		if owner == "" {
-			return nil, control.Of("owner", fmt.Errorf("%w: there is no organisation %q, and a new one has an owner", eventlog.ErrInvalid, login))
+			return nil, control.Of("owner", fmt.Errorf("%w: there is no organisation %q, and a new one has an owner", write.ErrInvalid, login))
 		}
 		if _, err := do(control.By(owner, "", orgdomain.OrgCreated{Login: login})); err != nil {
 			return nil, control.OfReference("owner", err)
@@ -221,16 +221,16 @@ func (c *ownControl) putOrg(r *http.Request, db projection.DB, do control.Doer, 
 	case err != nil:
 		return nil, err
 	case owner == "":
-		if owner, err = orgproj.OwnerOf(db, login); err != nil {
+		if owner, err = orgdb.OwnerOf(db, login); err != nil {
 			return nil, err
 		}
 	default:
-		o, err := orgproj.InOrg(db, eventlog.Event{Actor: owner}, login)
+		o, err := orgdb.InOrg(db, write.Write{Actor: owner}, login)
 		if err != nil {
 			return nil, control.Of("owner", err)
 		}
 		if o.Role != orgdomain.RoleAdmin {
-			return nil, control.Of("owner", fmt.Errorf("%w: %s is there and %s doesn't own it", eventlog.ErrInvalid, login, owner))
+			return nil, control.Of("owner", fmt.Errorf("%w: %s is there and %s doesn't own it", write.ErrInvalid, login, owner))
 		}
 	}
 	var writes []control.Write
@@ -266,7 +266,7 @@ func (c *ownControl) putOrg(r *http.Request, db projection.DB, do control.Doer, 
 
 // planTold is the write that has an organisation's plan be so, put onto the one it has, or none.
 func (c *ownControl) planTold(ctx context.Context, org, owner string, told json.RawMessage) ([]control.Write, error) {
-	o, err := c.twin.Reader().Org(ctx, orgproj.Viewer(owner), org)
+	o, err := c.twin.Reader().Org(ctx, orgdb.Viewer(owner), org)
 	if err != nil {
 		return nil, err
 	}
@@ -278,13 +278,13 @@ func (c *ownControl) planTold(ctx context.Context, org, owner string, told json.
 	if err := control.Onto(told, &to); err != nil || to == is {
 		return nil, err
 	}
-	return []control.Write{control.By(eventlog.HarnessActor, "plan", orgdomain.OrgPlanSet{Org: org, Name: to.Name, Space: to.Space, PrivateRepos: to.PrivateRepos, Seats: to.Seats})}, nil
+	return []control.Write{control.By(write.HarnessActor, "plan", orgdomain.OrgPlanSet{Org: org, Name: to.Name, Space: to.Space, PrivateRepos: to.PrivateRepos, Seats: to.Seats})}, nil
 }
 
 // memberWrites have an organisation's members be so: its owners first, as one is always left, and
 // the one who does it last. Who joins is invited by an owner and accepts, as on GitHub, and an
 // invitation that waits is one to this role instead.
-func memberWrites(db projection.DB, org, owner string, members map[string]*orgdomain.Role) (writes []control.Write) {
+func memberWrites(db statedb.DB, org, owner string, members map[string]*orgdomain.Role) (writes []control.Write) {
 	turn := func(login string) int {
 		switch {
 		case valueOf(members[login]) == orgdomain.RoleAdmin:
@@ -297,8 +297,8 @@ func memberWrites(db projection.DB, org, owner string, members map[string]*orgdo
 	logins := slices.Sorted(maps.Keys(members))
 	slices.SortStableFunc(logins, func(a, b string) int { return turn(a) - turn(b) })
 	for _, login := range logins {
-		is, active := orgproj.RoleIn(db, org, login)
-		does := make([]eventlog.Payload, 0, 3) // at most
+		is, active := orgdb.RoleIn(db, org, login)
+		does := make([]write.Payload, 0, 3) // at most
 		switch to := members[login]; {
 		case to == nil && is == "", to != nil && active && *to == is:
 			continue

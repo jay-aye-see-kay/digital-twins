@@ -3,8 +3,8 @@ package rest
 import (
 	"net/url"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // The URLs in a body follow the rule in internal/github/urls: API URLs are
@@ -99,8 +99,8 @@ type template struct{ field, suffix string }
 
 // userAPI is an account's API URL, its login escaped as a path segment (a
 // bot's "[bot]" is "%5Bbot%5D", observed).
-func (x *exchange) userAPI(a orgproj.Actor) string {
+func (x *exchange) userAPI(a orgdb.Actor) string {
 	return x.api + "/users/" + url.PathEscape(a.Login)
 }
-func (x *exchange) orgAPI(a orgproj.Actor) string  { return x.api + "/orgs/" + a.Login }
+func (x *exchange) orgAPI(a orgdb.Actor) string    { return x.api + "/orgs/" + a.Login }
 func (x *exchange) repoAPI(fullName string) string { return x.api + "/repos/" + fullName }

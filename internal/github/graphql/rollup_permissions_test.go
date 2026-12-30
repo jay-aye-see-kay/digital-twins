@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -23,8 +23,8 @@ const (
 func rollupPermissionsFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newBase(t)
-	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "rollup-reader", Name: "Rollup Reader", Owner: "acme"}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "rollup-reader", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": "read", "contents": "read", "metadata": "read", "pull_requests": "read", "statuses": "read"}}))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "rollup-reader", Name: "Rollup Reader", Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: "rollup-reader", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": "read", "contents": "read", "metadata": "read", "pull_requests": "read", "statuses": "read"}}))
 	f.makeAPIPrivate() // a public one asks for none of these (TestAppsReadPublicRepositories)
 	in := f.installationOn("rollup-reader")
 	for _, tc := range []struct {
@@ -36,7 +36,7 @@ func rollupPermissionsFixture(t *testing.T) *fixture {
 		{"statuses-only", map[string]string{"contents": "read", "pull_requests": "read", "statuses": "read"}},
 		{"neither", map[string]string{"contents": "read", "pull_requests": "read"}},
 	} {
-		f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: tc.token, Login: "rollup-reader[bot]", Installation: in, Repositories: []string{"api"}, Permissions: tc.permissions}))
+		f.tell(write.By("twin", orgdomain.TokenIssued{Token: tc.token, Login: "rollup-reader[bot]", Installation: in, Repositories: []string{"api"}, Permissions: tc.permissions}))
 	}
 	return f
 }

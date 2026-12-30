@@ -8,18 +8,18 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // timeout is how long GitHub gives a consumer to answer.
-const timeout = hookdomain.TimeoutSeconds * time.Second
+const timeout = hooks.TimeoutSeconds * time.Second
 
 // Outbox is the twin's outbox with GitHub's rules: every delivery that writes have
 // caused. The engine tells it of each (outbox.Outbox.Around), and a rule reads the world
@@ -31,27 +31,27 @@ type Outbox struct {
 	renderer  Renderer
 	catalogue *catalogue
 	// rules and settings are the harness's faults and delay (fault.go).
-	rules    *faultproj.Reader
-	settings *consistproj.Reader
-	state    *projection.Projection
+	rules    *faults.Reader
+	settings *consistency.Reader
+	state    *statedb.State
 }
 
 var _ outbox.Rules = (*Outbox)(nil)
 
 // New is the outbox of a state, to be sent as cfg says, but for how
 // long a consumer has, which is GitHub's. It fails if the catalogue doesn't
-// cover the state's event types.
-func New(proj *projection.Projection, world World, r Renderer, cfg outbox.Config) (*Outbox, error) {
-	c, err := catalogueOf(proj.EventTypes())
+// cover the state's write types.
+func New(state *statedb.State, world World, r Renderer, cfg outbox.Config) (*Outbox, error) {
+	c, err := catalogueOf(state.WriteTypes())
 	if err != nil {
 		return nil, err
 	}
 	o := &Outbox{
-		world: world, renderer: r, catalogue: c, state: proj,
-		rules: faultproj.NewReader(proj), settings: consistproj.NewReader(proj),
+		world: world, renderer: r, catalogue: c, state: state,
+		rules: faults.NewReader(state), settings: consistency.NewReader(state),
 	}
 	cfg.Timeout = timeout
-	if o.Outbox, err = outbox.New(proj, o, cfg); err != nil {
+	if o.Outbox, err = outbox.New(state, o, cfg); err != nil {
 		return nil, err //nolint:wrapcheck // it names the config
 	}
 	return o, nil
@@ -83,7 +83,7 @@ func deliveriesOf(calls []outbox.Call) []Delivery {
 
 // makesWebhook reports whether an event gives an App, a repository or an
 // organisation a webhook.
-func makesWebhook(p eventlog.Payload) bool {
+func makesWebhook(p write.Payload) bool {
 	switch p := p.(type) {
 	case orgdomain.AppRegistered:
 		return p.Webhook != nil
@@ -96,19 +96,19 @@ func makesWebhook(p eventlog.Payload) bool {
 // Owes implements outbox.Rules: a redelivery someone asked for, if there can be one, or
 // what the catalogue says. An attempt owes nothing, whatever came of it: GitHub never tries
 // again by itself.
-func (o *Outbox) Owes(ev eventlog.Event) (after func() ([]outbox.Call, error), err error) {
+func (o *Outbox) Owes(w write.Write) (after func() ([]outbox.Call, error), err error) {
 	ctx := context.Background() // nobody's to cancel, as the write isn't
-	if a, ok := AskingOf(ev.Actor, ev.Payload); ok {
-		if err := o.redeliverableAt(ctx, a, ev.At); err != nil {
+	if a, ok := AskingOf(w.Actor, w.Payload); ok {
+		if err := o.redeliverableAt(ctx, a, w.At); err != nil {
 			return nil, err
 		}
-		return func() ([]outbox.Call, error) { return o.redeliver(ctx, ev, a) }, nil
+		return func() ([]outbox.Call, error) { return o.redeliver(ctx, w, a) }, nil
 	}
-	if hooked, err := o.hooked(ev.Payload); err != nil || !hooked {
+	if hooked, err := o.hooked(w.Payload); err != nil || !hooked {
 		return nil, err // nobody is told of anything
 	}
-	t := &Tick{Event: ev, World: o.world, renderer: o.renderer}
-	rest, err := t.run(o.catalogue.rules[ev.Type()])
+	c := &Cause{Write: w, World: o.world, renderer: o.renderer}
+	rest, err := c.run(o.catalogue.rules[w.Type()])
 	if rest == nil {
 		return nil, err
 	}
@@ -116,17 +116,17 @@ func (o *Outbox) Owes(ev eventlog.Event) (after func() ([]outbox.Call, error), e
 		if err := rest(); err != nil {
 			return nil, err
 		}
-		return o.owed(ctx, t)
+		return o.owed(ctx, c)
 	}, nil
 }
 
 // hooked is whether there is a webhook, whosever, once the write is done. While there is none,
 // that is all that a write costs here.
-func (o *Outbox) hooked(p eventlog.Payload) (hooked bool, err error) {
+func (o *Outbox) hooked(p write.Payload) (hooked bool, err error) {
 	if makesWebhook(p) {
 		return true, nil
 	}
-	err = o.state.Ask(context.Background(), func(db projection.DB) error {
+	err = o.state.Ask(context.Background(), func(db statedb.DB) error {
 		hooked = db.Has(`SELECT 1 FROM app_webhooks UNION ALL SELECT 1 FROM own_webhooks`)
 		return nil
 	})
@@ -138,40 +138,40 @@ func (*Outbox) Stamp(outbox.Call, time.Time) []outbox.Header { return nil }
 
 // Attempt implements outbox.Rules.
 func (*Outbox) Attempt(call int64, o outbox.Outcome) outbox.Attempt {
-	p := hookdomain.DeliveryAttempted{Delivery: call, Duration: int64(o.Took / time.Second)}
+	p := hooks.DeliveryAttempted{Delivery: call, Duration: int64(o.Took / time.Second)}
 	switch o.End {
 	case outbox.TimedOut:
-		return hookdomain.TimedOut(call) // which has a duration of its own
+		return hooks.TimedOut(call) // which has a duration of its own
 	case outbox.Refused:
-		p.Status, p.StatusCode = hookdomain.StatusRefused, hookdomain.CodeNoConnection
+		p.Status, p.StatusCode = hooks.StatusRefused, hooks.CodeNoConnection
 	case outbox.Unresolved:
-		p.Status, p.StatusCode = hookdomain.StatusUnresolved, hookdomain.CodeNoConnection
+		p.Status, p.StatusCode = hooks.StatusUnresolved, hooks.CodeNoConnection
 	case outbox.Untrusted:
-		p.Status, p.StatusCode = hookdomain.StatusCertificate, hookdomain.CodeNoConnection
+		p.Status, p.StatusCode = hooks.StatusCertificate, hooks.CodeNoConnection
 	case outbox.Answered:
-		var headers []hookdomain.Header
+		var headers []hooks.Header
 		for _, h := range o.Headers {
-			headers = append(headers, hookdomain.Header(h))
+			headers = append(headers, hooks.Header(h))
 		}
-		p.Status, p.StatusCode = hookdomain.Answered(o.Code), o.Code
-		p.Response = hookdomain.NewResponse(headers, o.Body, o.Cut)
+		p.Status, p.StatusCode = hooks.Answered(o.Code), o.Code
+		p.Response = hooks.NewResponse(headers, o.Body, o.Cut)
 	case outbox.Broken: // nothing, as no document describes one (W20)
 	}
 	return p
 }
 
-// owed are a tick's deliveries in order, by family, notice and webhook, with their
+// owed are a write's deliveries in order, by family, notice and webhook, with their
 // GUIDs and requests, and what the harness has go wrong. A notice's place counts
 // even when it goes to nobody, so a GUID doesn't depend on which webhooks there
 // are.
-func (o *Outbox) owed(ctx context.Context, t *Tick) ([]outbox.Call, error) {
-	if !slices.ContainsFunc(t.notices, func(n notice) bool { return len(n.deliveries) > 0 }) {
+func (o *Outbox) owed(ctx context.Context, cause *Cause) ([]outbox.Call, error) {
+	if !slices.ContainsFunc(cause.notices, func(n notice) bool { return len(n.deliveries) > 0 }) {
 		return nil, nil
 	}
-	slices.SortStableFunc(t.notices, func(a, b notice) int { return a.family - b.family })
+	slices.SortStableFunc(cause.notices, func(a, b notice) int { return a.family - b.family })
 	var out []outbox.Call
-	for place, n := range t.notices {
-		guid := ids.WebhookGUID(t.Event.Seq, place+1)
+	for place, n := range cause.notices {
+		guid := ids.WebhookGUID(cause.Write.Seq, place+1)
 		for _, d := range n.deliveries {
 			c, err := call(guid, d)
 			if err != nil {
@@ -183,7 +183,7 @@ func (o *Outbox) owed(ctx context.Context, t *Tick) ([]outbox.Call, error) {
 	return o.disturbed(ctx, out)
 }
 
-func hookConfig(h orgproj.Webhook) HookConfig {
+func hookConfig(h orgdb.Webhook) HookConfig {
 	return HookConfig{ID: h.ID, URL: h.URL, ContentType: string(h.ContentType), InsecureSSL: h.InsecureSSL}
 }
 

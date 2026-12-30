@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestOwnWebhookReadsBack: a repository's own webhook (card 251), and an
@@ -47,7 +47,7 @@ func ownWebhookReadsBack(t *testing.T, hooks, subscribe string, tests bool) {
 	t.Helper()
 	en := newEnvFor(t, t, withWebhooks(webhooktest.Checked(t, rest.NewPayloads("http://twin.test"))))
 	const token = "owen-hooks"
-	en.appendEvents(eventlog.By("owen", orgdomain.TokenIssued{Token: token, Login: "owen", Scopes: []string{"repo", "admin:org_hook"}}))
+	en.tell(write.By("owen", orgdomain.TokenIssued{Token: token, Login: "owen", Scopes: []string{"repo", "admin:org_hook"}}))
 	cl := en.client(t, "", 100)
 	send := func(method, path, body string, want int) string {
 		t.Helper()

@@ -11,14 +11,14 @@ import (
 	"strconv"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const wantPush = `a push, such as {"as": "ada", "branch": "fix", "from": "main", "commits": [{"message": "Fix it", "files": {"src/a.ts": "...", "old.ts": null}}]}`
@@ -59,7 +59,7 @@ func (f *fileJSON) UnmarshalJSON(data []byte) error {
 	return dec.Decode((*file)(f)) //nolint:wrapcheck // the decoder it is called by says of what
 }
 
-func (c *ownControl) push(r *http.Request, db projection.DB, do control.Doer, body pushJSON) (any, error) {
+func (c *ownControl) push(r *http.Request, db statedb.DB, do control.Doer, body pushJSON) (any, error) {
 	repo, _, err := c.repoNamed(r)
 	if err != nil {
 		return nil, err
@@ -83,14 +83,14 @@ func (c *ownControl) push(r *http.Request, db projection.DB, do control.Doer, bo
 	if err != nil {
 		return nil, control.OfReference("as", err)
 	}
-	return map[string][]string{"commits": prproj.PushedCommits(db, done[0].Seq, len(p.Commits))}, nil
+	return map[string][]string{"commits": prdb.PushedCommits(db, done[0].Seq, len(p.Commits))}, nil
 }
 
 // repoNamed is the repository that a path names, and its ID.
 func (c *ownControl) repoNamed(r *http.Request) (name string, id int64, err error) {
 	name = r.PathValue("owner") + "/" + r.PathValue("repo")
 	id, err = c.twin.Reader().RepoID(r.Context(), name)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		err = fmt.Errorf("%w: repository %q", control.ErrNotThere, name)
 	}
 	return name, id, err
@@ -99,7 +99,7 @@ func (c *ownControl) repoNamed(r *http.Request) (name string, id int64, err erro
 // requireAs refuses to do what somebody does if nobody is said to.
 func requireAs(as string) error {
 	if as == "" {
-		return fmt.Errorf("%w: as says which user does it", eventlog.ErrInvalid)
+		return fmt.Errorf("%w: as says which user does it", write.ErrInvalid)
 	}
 	return nil
 }
@@ -125,13 +125,13 @@ type buttonJSON struct {
 	Identifier string `json:"identifier"`
 }
 
-func (c *ownControl) requestAction(r *http.Request, _ projection.DB, do control.Doer, body buttonJSON) (any, error) {
+func (c *ownControl) requestAction(r *http.Request, _ statedb.DB, do control.Doer, body buttonJSON) (any, error) {
 	repo, id, err := c.repoNamed(r)
 	if err != nil {
 		return nil, err
 	}
 	run, _ := strconv.ParseInt(r.PathValue("check_run_id"), 10, 64) // 0 is none's
-	if is, err := c.twin.Pulls().CheckRunState(r.Context(), run); errors.Is(err, prproj.ErrNotFound) || err == nil && is.RepoID != id {
+	if is, err := c.twin.Pulls().CheckRunState(r.Context(), run); errors.Is(err, prdb.ErrNotFound) || err == nil && is.RepoID != id {
 		return nil, fmt.Errorf("%w: check run %s in %s", control.ErrNotThere, r.PathValue("check_run_id"), repo)
 	} else if err != nil {
 		return nil, err //nolint:wrapcheck // the twin's error says what it was doing
@@ -146,7 +146,7 @@ func (c *ownControl) requestAction(r *http.Request, _ projection.DB, do control.
 const wantReport = `what a runner says of a job, such as {"repo": "acme/api", "run": 292, "status": "in_progress"}`
 
 // jobReport is what a runner says of a job of GitHub Actions': the JSON of a check run's change.
-func (*ownControl) jobReport(_ *http.Request, _ projection.DB, do control.Doer, body prdomain.CheckRunUpdated) (any, error) {
+func (*ownControl) jobReport(_ *http.Request, _ statedb.DB, do control.Doer, body prdomain.CheckRunUpdated) (any, error) {
 	_, err := do(control.By(orgdomain.ActionsBot, "", body))
 	return nil, err
 }
@@ -166,13 +166,13 @@ type packageJSON struct {
 	Downloads map[string]int64 `json:"downloads"`
 }
 
-func (*ownControl) putPackage(r *http.Request, db projection.DB, do control.Doer, body packageJSON) (any, error) {
+func (*ownControl) putPackage(r *http.Request, db statedb.DB, do control.Doer, body packageJSON) (any, error) {
 	name := pkgdomain.Name{Kind: pkgdomain.Kind(r.PathValue("package_type")), Owner: r.PathValue("owner"), Name: r.PathValue("package_name")}
-	is, ok := pkgproj.SettingsOf(db, name)
+	is, ok := pkgdb.SettingsOf(db, name)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s package %s", control.ErrNotThere, name.Kind, name)
 	}
-	owner, err := orgproj.OwnerOf(db, name.Owner)
+	owner, err := orgdb.OwnerOf(db, name.Owner)
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +184,7 @@ func (*ownControl) putPackage(r *http.Request, db projection.DB, do control.Doer
 	for i, p := range changes {
 		writes[i] = control.By(owner, "", p)
 		if _, count := p.(pkgdomain.PackageDownloadsRecorded); count {
-			writes[i].Actor = eventlog.HarnessActor
+			writes[i].Actor = write.HarnessActor
 		}
 	}
 	_, err = do(writes...)
@@ -194,7 +194,7 @@ func (*ownControl) putPackage(r *http.Request, db projection.DB, do control.Doer
 // changes are what has a package's settings be these, given how they are: the link first, as
 // one linked anew inherits nothing, and then the access, as a change of who gives it takes away
 // what was given.
-func (p packageJSON) changes(n pkgdomain.Name, is pkgproj.Settings) (out []eventlog.Payload, err error) {
+func (p packageJSON) changes(n pkgdomain.Name, is pkgdb.Settings) (out []write.Payload, err error) {
 	kind, name := n.Kind, n.String()
 	repo := is.Repo
 	if p.Repository != nil {

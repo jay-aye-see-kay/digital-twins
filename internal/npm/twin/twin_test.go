@@ -9,32 +9,32 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func newYear() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
-// known are the events that the twin's domains have.
-func known() []eventlog.Type {
-	out := map[eventlog.Type]bool{}
+// known are the writes that the twin's domains have.
+func known() []write.Type {
+	out := map[write.Type]bool{}
 	for _, m := range twin.Modules(nil) {
 		for _, p := range m.Payloads {
-			out[p.EventType()] = true
+			out[p.WriteType()] = true
 		}
 	}
 	return slices.Sorted(maps.Keys(out))
 }
 
-// everyEvent is a story with an event of every type, and with every option given. Two of them are in one second.
-func everyEvent(t *testing.T) *story.World {
+// everyWrite is a story with a write of every type, and with every option given. Two of them are in one second.
+func everyWrite(t *testing.T) *story.World {
 	t.Helper()
 	w := story.New(newYear()).Step(0).User("alice", "alice+<&>@acme.test").User("npm-cli_ops.2", "O'Åke@acme.test").Step(time.Second)
 	acme := w.User("bob", "bob@acme.test").Org("acme", "alice").Member("bob", orgdomain.Developer).Member("bob", orgdomain.Admin).Team("web", "bob")
@@ -42,7 +42,7 @@ func everyEvent(t *testing.T) *story.World {
 	w.Do("bob", orgdomain.TeamMemberRemoved{Org: "acme", Team: "web", User: "bob"}).
 		Do("bob", orgdomain.TeamDeleted{Org: "acme", Team: "docs"}).
 		Do("alice", orgdomain.OrgMemberRemoved{Org: "acme", User: "npm-cli_ops.2"}).
-		Do(eventlog.HarnessActor, orgdomain.OrgCreated{Name: "empty"}).
+		Do(write.HarnessActor, orgdomain.OrgCreated{Name: "empty"}).
 		Session("alice", "alice-session").Session("bob", "gone").Do("bob", orgdomain.TokenRevoked{Token: "gone"}).
 		Granular("bob", "bob-ci", orgdomain.ReadWrite, "@acme", "@bob/x", "y")
 	w.Do("bob", orgdomain.TokenIssued{
@@ -57,8 +57,8 @@ func everyEvent(t *testing.T) *story.World {
 		Publish("bob", npmpack.Package{Name: "@acme/web", Version: "1.0.0"}, story.Public)
 	acme.Team("last", "bob").Access("last", "@acme/web", orgdomain.ReadOnly)
 	w.Do("alice", orgdomain.TeamAccessRemoved{Org: "acme", Team: "last", Package: "@acme/web"}).
-		Do(eventlog.HarnessActor, countdomain.ConsistencySet{DownloadsDelay: new(int64(3600))}).
-		Do(eventlog.HarnessActor, countdomain.DownloadsCounted{
+		Do(write.HarnessActor, countdomain.ConsistencySet{DownloadsDelay: new(int64(3600))}).
+		Do(write.HarnessActor, countdomain.DownloadsCounted{
 			Package: "@dans/web", From: "2026-01-01", Days: []int64{0, 12, 7}, Versions: countdomain.Shares{"1.0.0": 9, "1.0.0-rc.1": 1},
 		}).
 		Downloads("@acme/web", "2026-01-01", 400, story.Daily(1200).Weekends(0.3).Growing(1.5).Noise(1)).
@@ -69,9 +69,9 @@ func everyEvent(t *testing.T) *story.World {
 	if err := w.Err(); err != nil {
 		t.Fatal(err)
 	}
-	told := map[eventlog.Type]bool{}
-	for _, ev := range w.Events() {
-		told[ev.Type()] = true
+	told := map[write.Type]bool{}
+	for _, wr := range w.Writes() {
+		told[wr.Type()] = true
 	}
 	if got, want := slices.Sorted(maps.Keys(told)), known(); !slices.Equal(got, want) {
 		t.Fatalf("the story tells %v, and there are %v", got, want)
@@ -83,13 +83,13 @@ func everyEvent(t *testing.T) *story.World {
 // it is bytes, and it goes on alike from there.
 func TestOneWorldEachWay(t *testing.T) {
 	t.Parallel()
-	w := everyEvent(t)
+	w := everyWrite(t)
 	img, err := w.Image()
 	if err != nil {
 		t.Fatal(err)
 	}
 	worlds := map[string]string{}
-	for name, cfg := range map[string]twin.Config{"again": {}, "image": {From: img}, "bytes": {From: projection.ImageOf(img.Bytes())}} {
+	for name, cfg := range map[string]twin.Config{"again": {}, "image": {From: img}, "bytes": {From: statedb.ImageOf(img.Bytes())}} {
 		if cfg.Clock, err = clock.NewManual(newYear()); err != nil {
 			t.Fatal(err)
 		}
@@ -99,13 +99,13 @@ func TestOneWorldEachWay(t *testing.T) {
 			t.Fatal(err)
 		}
 		if cfg.From == nil {
-			for _, ev := range w.Events() {
-				if _, _, err := tw.Do(ev.Draft()); err != nil {
+			for _, wr := range w.Writes() {
+				if _, _, err := tw.Do(wr.Draft()); err != nil {
 					t.Fatal(err)
 				}
 			}
 		}
-		if err := tw.Exclusive(func() error { return tw.Append("zed", orgdomain.UserCreated{Name: "zed", Email: "zed@acme.test"}) }); err != nil {
+		if err := tw.Exclusive(func() error { return tw.Write("zed", orgdomain.UserCreated{Name: "zed", Email: "zed@acme.test"}) }); err != nil {
 			t.Fatal(err)
 		}
 		world, err := tw.Image()

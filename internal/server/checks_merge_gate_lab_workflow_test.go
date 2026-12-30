@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -38,7 +38,7 @@ func TestConsumerGatesMergeOnChecksLab(t *testing.T) {
 
 	// The same head would be mergeable without the local checks rule.
 	assertLabGatePoll(alpha, pr, "before rule", "CLEAN", "")
-	rule := []eventlog.Draft{eventlog.By(lab.Admin, prdomain.BranchProtectionRuleCreated{Repo: lab.SandboxA, Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: labGateContext}}}}})}
+	rule := []write.Draft{write.By(lab.Admin, prdomain.BranchProtectionRuleCreated{Repo: lab.SandboxA, Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: labGateContext}}}}})}
 	alpha.tell(rule...)
 
 	for _, phase := range []struct{ status, refusal string }{

@@ -17,11 +17,11 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -157,15 +157,15 @@ func TestConsumerReadsTestReports(t *testing.T) { //nolint:funlen // one story, 
 	if made.Repository != world.RepoAPI || made.ExpiresAt.Sub(l.f.twin.ReadClock().Now).Round(time.Hour) != 30*24*time.Hour {
 		t.Errorf("the artifact made is %+v", made)
 	}
-	l.f.tell(eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: jobs["e2e"], Conclusion: prdomain.ConclusionFailure}))
+	l.f.tell(write.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: jobs["e2e"], Conclusion: prdomain.ConclusionFailure}))
 	// In the report itself, of any size.
 	noise := make([]string, 6000)
 	for i := range noise {
 		noise[i] = fmt.Sprintf(`<property name="%s"/>`, digest.FromString(strconv.Itoa(i)).Encoded())
 	}
 	large := zipOf(t, "lint.xml", "<testsuites><!--"+strings.ReplaceAll(strings.Join(noise, ""), "--", "")+`--><testsuite name="s"><testcase name="TestLint"/></testsuite></testsuites>`)
-	lint := func(zip blob.Ref) eventlog.Draft {
-		return eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: jobs["lint"], Conclusion: "success", Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}, Artifacts: []prdomain.JobArtifact{{Name: "junit-lint", Zip: &zip}}})
+	lint := func(zip blob.Ref) write.Draft {
+		return write.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: jobs["lint"], Conclusion: "success", Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}, Artifacts: []prdomain.JobArtifact{{Name: "junit-lint", Zip: &zip}}})
 	}
 	whole := blob.NewRef([]byte(large))
 	l.f.refuses(lint(blob.Ref{Digest: whole.Digest, Size: whole.Size}), "blob not found")
@@ -284,7 +284,7 @@ func TestArtifactControl(t *testing.T) {
 		}
 	}
 	if now := l.f.twin.Status().Seq; now != before {
-		t.Errorf("%d events were recorded", now-before)
+		t.Errorf("%d writes were recorded", now-before)
 	}
 	if n := l.f.twin.Stored(t); n != stored {
 		t.Errorf("what was refused is stored: %d blobs, and there were %d", n, stored)

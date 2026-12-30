@@ -9,12 +9,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Deployments and their statuses (card 370, docs/domain-deployments.md): the
@@ -37,14 +37,14 @@ const (
 	resourceDeployment  = "Deployment"
 )
 
-// errDeploymentLost is a written deployment or status the projection can't
+// errDeploymentLost is a written deployment or status the state can't
 // read back.
-var errDeploymentLost = errors.New("the written deployment isn't in the projection")
+var errDeploymentLost = errors.New("the written deployment isn't in the state")
 
 // deploymentReadRepo is the repository of a deployment read as the viewer
 // sees it: a private one needs a classic token's repo or repo_deployment
 // scope (believed, from the scopes the writes' descriptions name).
-func (s *service) deploymentReadRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgproj.Repo, error) {
+func (s *service) deploymentReadRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
 		return r, err
@@ -57,15 +57,15 @@ func (s *service) deploymentReadRepo(ctx context.Context, x *exchange, v auth.Vi
 
 // deploymentWriteRepo is the repository of a deployment write: a user needs
 // push access ("Users with push access can create deployment statuses",
-// documented), and an App the deployments permission, which the domain
+// documented), and an App the deployments permission, which the check
 // checks. One who sees the repository and may not write is refused as a
 // status's poster is (statusNeedsPush, believed).
-func (s *service) deploymentWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgproj.Repo, error) {
+func (s *service) deploymentWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	if err := x.requireAccepted(x.notFound); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
@@ -80,16 +80,16 @@ func (s *service) deploymentWriteRepo(ctx context.Context, x *exchange, v auth.V
 	return r, nil
 }
 
-func (s *service) deploymentNeedsPush(x *exchange, r orgproj.Repo) error {
+func (s *service) deploymentNeedsPush(x *exchange, r orgdb.Repo) error {
 	if r.Private() {
 		return x.notFound()
 	}
 	return x.unrecorded("a deployment written by a viewer without push access to a public repository")()
 }
 
-// deploymentRefusals are the answers to what the domain refuses of a
+// deploymentRefusals are the answers to what the check refuses of a
 // deployment write, besides the operation's own cases.
-func (s *service) deploymentRefusals(x *exchange, v auth.Viewer, r orgproj.Repo, cases ...refusalCase) refusals {
+func (s *service) deploymentRefusals(x *exchange, v auth.Viewer, r orgdb.Repo, cases ...refusalCase) refusals {
 	return refusals{
 		cases: append(cases, refusalCase{err: prdomain.ErrDeploymentUnmodelled, detail: func(err error) error {
 			return x.notImplemented(prdomain.DeploymentCase(err))
@@ -106,7 +106,7 @@ func (s *service) deploymentRefusals(x *exchange, v auth.Viewer, r orgproj.Repo,
 
 // deploymentObj is a deployment as REST shows it. A deployment made without
 // a payload has an empty object (the description's example).
-func (x *exchange) deploymentObj(repo string, d prproj.Deployment) *obj {
+func (x *exchange) deploymentObj(repo string, d prdb.Deployment) *obj {
 	api := x.repoAPI(repo)
 	url := api + "/deployments/" + strconv.FormatInt(d.ID, 10)
 	payload := json.RawMessage(`{}`)
@@ -131,7 +131,7 @@ func (x *exchange) deploymentObj(repo string, d prproj.Deployment) *obj {
 // payload says the object is a webhook's: there a URL the status was made
 // without is left out, as the webhook's schema takes a URI alone
 // (docs/domain-deployments.md, DP8).
-func (x *exchange) deploymentStatusObj(repo string, st prproj.DeploymentStatus, payload bool) *obj {
+func (x *exchange) deploymentStatusObj(repo string, st prdb.DeploymentStatus, payload bool) *obj {
 	api := x.repoAPI(repo)
 	deployment := api + "/deployments/" + strconv.FormatInt(st.DeploymentID, 10)
 	text := func(s *string) string {
@@ -155,9 +155,9 @@ func (x *exchange) deploymentStatusObj(repo string, st prproj.DeploymentStatus, 
 	return o
 }
 
-func (s *service) deployment(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, id int) (prproj.Deployment, error) {
+func (s *service) deployment(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, id int) (prdb.Deployment, error) {
 	d, err := s.pulls.Deployment(ctx, v, r.ID, int64(id))
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return d, x.notFound()
 	}
 	if err != nil {
@@ -179,7 +179,7 @@ func (s *service) ReposListDeployments(ctx context.Context, params oas.ReposList
 	if err != nil {
 		return nil, err
 	}
-	f := prproj.DeploymentFilter{SHA: params.Sha.Value, Ref: params.Ref.Value, Task: params.Task.Value}
+	f := prdb.DeploymentFilter{SHA: params.Sha.Value, Ref: params.Ref.Value, Task: params.Task.Value}
 	if params.Environment.Value != "" {
 		f.Environments = []string{params.Environment.Value}
 	}
@@ -232,7 +232,7 @@ func (s *service) ReposCreateDeployment(ctx context.Context, req *oas.ReposCreat
 	if err != nil {
 		return nil, err
 	}
-	ev, err := s.commandEvent(x, v, p, s.deploymentRefusals(x, v, r, refusalCase{err: prdomain.ErrDeploymentContexts, detail: func(err error) error {
+	w, err := s.commandWrite(x, v, p, s.deploymentRefusals(x, v, r, refusalCase{err: prdomain.ErrDeploymentContexts, detail: func(err error) error {
 		contexts := []*obj{}
 		for _, c := range prdomain.RefusedDeploymentContexts(err) {
 			contexts = append(contexts, newObj().set("context", c.Context).set("state", string(c.State)))
@@ -245,9 +245,9 @@ func (s *service) ReposCreateDeployment(ctx context.Context, req *oas.ReposCreat
 	if err != nil {
 		return nil, err
 	}
-	d, err := s.pulls.Deployment(ctx, v, r.ID, ev.Seq)
+	d, err := s.pulls.Deployment(ctx, v, r.ID, w.Seq)
 	if err != nil {
-		return nil, fmt.Errorf("%w: deployment %d: %w", errDeploymentLost, ev.Seq, err)
+		return nil, fmt.Errorf("%w: deployment %d: %w", errDeploymentLost, w.Seq, err)
 	}
 	var out oas.Deployment
 	if err := decodeInto(x.deploymentObj(r.FullName(), d), &out); err != nil {
@@ -256,10 +256,10 @@ func (s *service) ReposCreateDeployment(ctx context.Context, req *oas.ReposCreat
 	return &out, nil
 }
 
-// deploymentPayload is the event a create-deployment body asks for, with
+// deploymentPayload is the write a create-deployment body asks for, with
 // GitHub's defaults for what it leaves out: the task "deploy", the
 // environment "production" and the description "" (documented).
-func (s *service) deploymentPayload(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, req *oas.ReposCreateDeploymentReq) (prdomain.DeploymentCreated, error) {
+func (s *service) deploymentPayload(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, req *oas.ReposCreateDeploymentReq) (prdomain.DeploymentCreated, error) {
 	p := prdomain.DeploymentCreated{
 		Repo: r.FullName(), Ref: req.Ref, Task: prdomain.DefaultDeploymentTask, Environment: prdomain.DefaultDeploymentEnvironment,
 		TransientEnvironment: req.TransientEnvironment.Value, RequiredContexts: req.RequiredContexts,
@@ -312,7 +312,7 @@ func (s *service) deploymentPayload(ctx context.Context, x *exchange, v auth.Vie
 
 // deploymentCommit is the commit a deployment's ref names, or the answer to
 // one that names none, or that the twin doesn't take.
-func (s *service) deploymentCommit(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, ref string) (string, error) {
+func (s *service) deploymentCommit(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, ref string) (string, error) {
 	for _, prefix := range []string{"refs/", "heads/", "tags/"} {
 		if strings.HasPrefix(ref, prefix) {
 			return "", x.notImplemented("a deployment of a ref named with its prefix, " + prefix + ": how GitHub then names the deployment's ref isn't known")
@@ -390,9 +390,9 @@ func (s *service) ReposListDeploymentStatuses(ctx context.Context, params oas.Re
 	return &oas.ReposListDeploymentStatusesOKHeaders{Link: optLink(x.link(path, pg, all.Total)), Response: items}, nil
 }
 
-func (s *service) deploymentStatus(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, deployment, id int64) (*oas.DeploymentStatus, error) {
+func (s *service) deploymentStatus(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, deployment, id int64) (*oas.DeploymentStatus, error) {
 	st, err := s.pulls.DeploymentStatus(ctx, v, r.ID, deployment, id)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {
@@ -421,7 +421,7 @@ func (s *service) ReposGetDeploymentStatus(ctx context.Context, params oas.Repos
 // /repos/{owner}/{repo}/deployments/{id}/statuses: 201 with the status and
 // its Location. A successful one makes the earlier successful deployments to
 // its environment inactive, unless auto_inactive is false or they are
-// transient or production ones (documented): each such status is an event of
+// transient or production ones (documented): each such status is a write of
 // its own, by the same actor, that the twin makes next.
 func (s *service) ReposCreateDeploymentStatus(ctx context.Context, req *oas.ReposCreateDeploymentStatusReq, params oas.ReposCreateDeploymentStatusParams) (oas.ReposCreateDeploymentStatusRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
@@ -459,13 +459,13 @@ func (s *service) ReposCreateDeploymentStatus(ctx context.Context, req *oas.Repo
 	if req.AutoInactive.Set {
 		p.AutoInactive = &req.AutoInactive.Value
 	}
-	ev, err := s.commandEvent(x, v, p, s.deploymentRefusals(x, v, r))
+	w, err := s.commandWrite(x, v, p, s.deploymentRefusals(x, v, r))
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.deploymentStatus(ctx, x, v, r, d.ID, ev.Seq)
+	out, err := s.deploymentStatus(ctx, x, v, r, d.ID, w.Seq)
 	if err != nil {
-		return nil, fmt.Errorf("%w: status %d: %w", errDeploymentLost, ev.Seq, err)
+		return nil, fmt.Errorf("%w: status %d: %w", errDeploymentLost, w.Seq, err)
 	}
 	return &oas.DeploymentStatusHeaders{Location: oas.NewOptString(out.URL), Response: *out}, nil
 }

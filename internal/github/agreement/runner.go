@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -32,10 +32,10 @@ type cast struct {
 	// milestones are "owner/name#number", each milestone made (card 095), a
 	// deleted one too: it reads as missing.
 	milestones []string
-	// checkRuns are "owner/name#id", one per creation event plus missing runs.
+	// checkRuns are "owner/name#id", one per creation write plus missing runs.
 	checkRuns []string
 	// checkSuites are "owner/name@ref#id", from fixture writes and Actions
-	// suite events, even when the viewer cannot read the ref's runs.
+	// suite writes, even when the viewer cannot read the ref's runs.
 	checkSuites []string
 	// workflowRuns, jobs and workflows are GitHub Actions', "owner/name#id" (card 300):
 	// each run and job made, and each workflow that a run named first, with one missing
@@ -90,8 +90,8 @@ func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 	numbers := map[string]int{}    // the last number of each repository: plain issues and pull requests share it
 	milestones := map[string]int{} // the last milestone number of each repository
 	at := func(repo string, id int64) string { return fmt.Sprintf("%s#%d", repo, id) }
-	for _, ev := range slices.Concat(twintest.Told(e.t), e.tw.EventsAfter(0)) {
-		switch p := ev.Payload.(type) {
+	for _, w := range slices.Concat(twintest.Told(e.t), e.tw.WritesAfter(0)) {
+		switch p := w.Payload.(type) {
 		case orgdomain.UserCreated:
 			c.users = append(c.users, p.Login)
 		case orgdomain.OrgCreated:
@@ -119,34 +119,34 @@ func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 			milestones[p.Repo]++
 			c.milestones = append(c.milestones, fmt.Sprintf("%s#%d", p.Repo, milestones[p.Repo]))
 		case prdomain.ReleaseCreated:
-			c.releases = append(c.releases, at(p.Repo, ev.Seq))
+			c.releases = append(c.releases, at(p.Repo, w.Seq))
 		case prdomain.ReleaseAssetUploaded:
-			c.releaseAssets = append(c.releaseAssets, fmt.Sprintf("%s#%d/%d", p.Repo, p.Release, ev.Seq))
+			c.releaseAssets = append(c.releaseAssets, fmt.Sprintf("%s#%d/%d", p.Repo, p.Release, w.Seq))
 		case prdomain.DeploymentCreated:
-			c.deployments = append(c.deployments, at(p.Repo, ev.Seq))
+			c.deployments = append(c.deployments, at(p.Repo, w.Seq))
 			c.environment(p.Repo, p.Environment)
 		case prdomain.DeploymentStatusCreated:
-			c.deploymentStatuses = append(c.deploymentStatuses, fmt.Sprintf("%s#%d/%d", p.Repo, p.Deployment, ev.Seq))
+			c.deploymentStatuses = append(c.deploymentStatuses, fmt.Sprintf("%s#%d/%d", p.Repo, p.Deployment, w.Seq))
 			if p.Environment != nil {
 				c.environment(p.Repo, *p.Environment)
 			}
 		case prdomain.EnvironmentConfigured:
 			c.environment(p.Repo, p.Name)
 		case prdomain.CheckRunCreated:
-			c.checkRuns = append(c.checkRuns, at(p.Repo, ids.Database(ev.Seq)))
-			if orgdomain.IsActions(ev.Actor) {
-				c.jobs = append(c.jobs, at(p.Repo, ids.Database(ev.Seq)))
+			c.checkRuns = append(c.checkRuns, at(p.Repo, ids.Database(w.Seq)))
+			if orgdomain.IsActions(w.Actor) {
+				c.jobs = append(c.jobs, at(p.Repo, ids.Database(w.Seq)))
 			}
 		case prdomain.WorkflowRunRequested:
-			c.workflowRuns = append(c.workflowRuns, at(p.Repo, ids.Child(ev.Seq, 2)))
+			c.workflowRuns = append(c.workflowRuns, at(p.Repo, ids.Child(w.Seq, 2)))
 			if file := p.Repo + "/" + p.Path; !named[file] {
 				named[file] = true
-				c.workflows = append(c.workflows, at(p.Repo, ids.Child(ev.Seq, 3)))
+				c.workflows = append(c.workflows, at(p.Repo, ids.Child(w.Seq, 3)))
 			}
 			// A suite belongs to the triggering commit, even if its branch moves.
-			c.checkSuites = append(c.checkSuites, fmt.Sprintf("%s@%s#%d", p.Repo, p.SHA, ids.Child(ev.Seq, 1)))
+			c.checkSuites = append(c.checkSuites, fmt.Sprintf("%s@%s#%d", p.Repo, p.SHA, ids.Child(w.Seq, 1)))
 		case prdomain.RepositoryRulesetCreated:
-			c.rulesets = append(c.rulesets, at(p.Repo, ids.Database(ev.Seq)))
+			c.rulesets = append(c.rulesets, at(p.Repo, ids.Database(w.Seq)))
 		}
 	}
 	return c

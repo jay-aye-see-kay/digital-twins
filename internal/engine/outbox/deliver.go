@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // A webhook's delivery is what most calls are, and so what the errors here and
@@ -89,7 +89,7 @@ func (o *Outbox) Deliver(ctx context.Context, limit int) (Delivered, error) {
 // KeepDelivering sends the deliveries as they fall due while the clock runs, one at a time,
 // until ctx ends, and sleeps while none is or the clock doesn't. It is the twin's
 // only goroutine, and the caller's to start and to wait for
-// (docs/server.md#concurrency). It also makes the deadlines (projection.Module) as a clock
+// (docs/server.md#concurrency). It also makes the deadlines (statedb.Module) as a clock
 // that runs reaches them, which nobody else may come to do.
 //
 // It returns nil once ctx has ended: a delivery that was in flight is then owed
@@ -288,7 +288,7 @@ func (o *Outbox) send(ctx context.Context, d taken) (attempted bool, err error) 
 		out = Outcome{End: TimedOut}
 	}
 	out.Took = o.held.Clock().Now().Sub(d.at)
-	if _, _, err := o.held.Do(eventlog.Draft{Actor: eventlog.HarnessActor, Payload: o.rules.Attempt(d.ID, out)}); err != nil {
+	if _, _, err := o.held.Do(write.Draft{Actor: write.HarnessActor, Payload: o.rules.Attempt(d.ID, out)}); err != nil {
 		return false, fmt.Errorf("record webhook delivery %d: %w", d.ID, err)
 	}
 	return true, nil

@@ -7,7 +7,7 @@ import (
 
 // TestLimits (card 076): GET /__control/invitation-limits is GitHub's, a
 // null rate limit, until the harness sets one; PUT keeps what it leaves
-// out, and the domain refuses a bad one.
+// out, and the check refuses a bad one.
 func TestLimits(t *testing.T) {
 	t.Parallel()
 

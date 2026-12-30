@@ -24,7 +24,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // certificate writes a certificate for 127.0.0.1 and its key as PEM files, and
@@ -239,7 +239,7 @@ func stopWithTransfers(t *testing.T, o options, scheme string, client *http.Clie
 		}
 		<-pushed
 	}
-	if err := h.blobs.Source(func(db projection.DB) error {
+	if err := h.blobs.Source(func(db statedb.DB) error {
 		if n := blobtest.Count(db); n != 1 {
 			t.Errorf("%d blobs, want the one pulled and no upload", n)
 		}
@@ -275,7 +275,7 @@ func transferOrigins(t *testing.T, o options) ([]*command.Server, *transfers) {
 		origin: registry.New(tw, registry.Config{Fail: func(_ http.ResponseWriter, message string) { t.Error(message) }}),
 	}
 	if err := tw.Exclusive(func() error {
-		return tw.UseUp(func(tx projection.Tx) error { return blob.Keep(tx, blob.NewRef(big)) })
+		return tw.UseUp(func(tx statedb.Tx) error { return blob.Keep(tx, blob.NewRef(big)) })
 	}); err != nil {
 		t.Fatal(err)
 	}

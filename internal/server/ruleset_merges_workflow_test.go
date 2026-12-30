@@ -191,7 +191,7 @@ func TestMergesUnderAnUpdateRule(t *testing.T) { //nolint:funlen // one world, c
 	wantMergeState(c, pull, "BLOCKED", "")
 	admin := &doors{owner: owner, who: owner, tw: tw, node: id}
 	for _, as := range []lifecycleClient{c, owner} {
-		twintest.WantNothingAppended(t, tw, func() {
+		twintest.WantNoWrite(t, tw, func() {
 			for _, got := range []string{restMerge(as, pull+"/merge"), graphqlMerge(as, id)} {
 				if got != violations+cannotUpdate {
 					t.Errorf("a merge: %q", got)

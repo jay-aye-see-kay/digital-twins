@@ -1,0 +1,321 @@
+package prdomain
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// A repository's refs made, moved and deleted directly (card 107,
+// docs/domain-git.md#refs): the Git Data API's refs operations and GraphQL's
+// createRef, updateRef and deleteRef. A ref is named in full (refs/heads/x,
+// refs/tags/v1, refs/notes/n or any refs/*) and points at an object the
+// repository has; a branch's (refs/heads/*) at a commit. Moving a branch is
+// a push to it, without new commits: the open pull requests from it move and
+// the repository's pushed_at with it (BranchMove).
+
+// The ref write types.
+const (
+	TypeRefCreated write.Type = "ref_created"
+	TypeRefUpdated write.Type = "ref_updated"
+	TypeRefDeleted write.Type = "ref_deleted"
+)
+
+func refPayloads() []write.Payload {
+	return []write.Payload{RefCreated{}, RefUpdated{}, RefDeleted{}}
+}
+
+// Ref refusals, each beside package write's sentinel that classifies it, so an
+// operation that words them apart can tell which.
+var (
+	// ErrRefConflict is a ref beside one it can't sit beside (refs/heads/a
+	// and refs/heads/a/b), or one GitHub won't point at what was named (a
+	// branch at a blob): GitHub's "Reference update failed".
+	ErrRefConflict = errors.New("reference update failed")
+	// ErrNotFastForward is a move without force to a commit that doesn't
+	// have the old one in its history.
+	ErrNotFastForward = errors.New("update is not a fast forward")
+	// ErrNotCommit is a branch moved to an object that isn't a commit.
+	ErrNotCommit = errors.New("object is not a commit")
+	// ErrRefUnmodelled is a ref write whose effects the twin doesn't model:
+	// deleting the default branch, or a branch a pull request names.
+	ErrRefUnmodelled = errors.New("a ref write the twin doesn't model")
+)
+
+// RefCreated is someone making a ref (GitHub's create-ref): Ref is the full
+// name and SHA the object it points at.
+type RefCreated struct {
+	Repo string `json:"repo"`
+	Ref  string `json:"ref"`
+	SHA  string `json:"sha"`
+	// Objects are what a git push brought with it (events_push.go).
+	Objects []PushedObject `json:"objects,omitempty"`
+	// Together is the write of several refs it came in.
+	Together *RefsTogether `json:"together,omitempty"`
+}
+
+// RefUpdated is someone moving a ref to another object. Without Force the
+// move must be a fast-forward: the old commit in the new one's history.
+type RefUpdated struct {
+	Repo  string `json:"repo"`
+	Ref   string `json:"ref"`
+	SHA   string `json:"sha"`
+	Force bool   `json:"force,omitempty"`
+	// Objects are what a git push brought with it (events_push.go).
+	Objects []PushedObject `json:"objects,omitempty"`
+	// Together is the write of several refs it came in.
+	Together *RefsTogether `json:"together,omitempty"`
+}
+
+// RefDeleted is someone deleting a ref; what it pointed at stays.
+type RefDeleted struct {
+	Repo string `json:"repo"`
+	Ref  string `json:"ref"`
+	// Together is the write of several refs it came in.
+	Together *RefsTogether `json:"together,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (RefCreated) WriteType() write.Type { return TypeRefCreated }
+
+// WriteType implements write.Payload.
+func (RefUpdated) WriteType() write.Type { return TypeRefUpdated }
+
+// WriteType implements write.Payload.
+func (RefDeleted) WriteType() write.Type { return TypeRefDeleted }
+
+// BranchMove is a write that moves a branch of a repository as a push does:
+// a push, or a branch's ref moved directly. The state's systems treat
+// them alike.
+type BranchMove interface {
+	MovedBranch() (repo, branch string)
+}
+
+// MovedBranch implements BranchMove.
+func (p CommitsPushed) MovedBranch() (repo, branch string) { return p.Repo, p.Branch }
+
+// MovedBranch implements BranchMove: the branch, or "" for a ref that isn't
+// one.
+func (p RefUpdated) MovedBranch() (repo, branch string) {
+	b, _ := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix)
+	if b == p.Ref {
+		return p.Repo, ""
+	}
+	return p.Repo, b
+}
+
+// MovedBranchOf is the repository and branch a write moves as a push does,
+// and whether it moves one.
+func MovedBranchOf(p any) (repo, branch string, ok bool) {
+	m, ok := p.(BranchMove)
+	if !ok {
+		return "", "", false
+	}
+	repo, branch = m.MovedBranch()
+	return repo, branch, branch != ""
+}
+
+// MovesRefs reports whether a write of the payload's type can make, move or
+// delete a branch or another ref, a new repository's first ones included. What
+// it moved is in the refs before it and after. A repository deleted takes its
+// refs with it, and moves none. The branches a merge queue makes for its groups are
+// apart: MovesQueues says what can move those.
+func MovesRefs(p write.Payload) bool {
+	switch p.(type) {
+	case BranchMove, RefCreated, RefDeleted, HeadRefDeleted, BranchRenamed, CommitReverted, PRMerged, MergeGroupMerged,
+		ReleaseCreated, ReleasePublished, // a published release makes its tag
+		orgdomain.RepoCreated, orgdomain.RepoForked, orgdomain.RepoGenerated:
+		return true
+	}
+	return false
+}
+
+// RefsTogether is how many branches and tags one write moved, made or deleted,
+// this one included: what the client sent together, recorded on each event of a
+// write of several refs and absent for a ref written alone. GitHub's webhooks
+// depend on it (docs/webhooks.md).
+type RefsTogether struct {
+	Branches int `json:"branches,omitempty"`
+	Tags     int `json:"tags,omitempty"`
+	// API is GraphQL's updateRefs, false for a git push.
+	API bool `json:"api,omitempty"`
+}
+
+// WriteTogether records on the writes of one write of refs, each a
+// CommitsPushed, RefCreated, RefUpdated or RefDeleted, how many it had. One
+// alone is left as it is.
+func WriteTogether(ps []write.Payload, api bool) {
+	if len(ps) < 2 {
+		return
+	}
+	t := &RefsTogether{API: api}
+	for i, p := range ps {
+		var ref string
+		switch p := p.(type) {
+		case CommitsPushed:
+			ref, p.Together = gitmodel.HeadsPrefix+p.Branch, t
+			ps[i] = p
+		case RefCreated:
+			ref, p.Together = p.Ref, t
+			ps[i] = p
+		case RefUpdated:
+			ref, p.Together = p.Ref, t
+			ps[i] = p
+		case RefDeleted:
+			ref, p.Together = p.Ref, t
+			ps[i] = p
+		}
+		switch {
+		case strings.HasPrefix(ref, gitmodel.HeadsPrefix):
+			t.Branches++
+		case strings.HasPrefix(ref, gitmodel.TagsPrefix):
+			t.Tags++
+		}
+	}
+}
+
+// WrittenTogether is the write of several refs a write came in, nil for one
+// that came alone.
+func WrittenTogether(p write.Payload) *RefsTogether {
+	switch p := p.(type) {
+	case CommitsPushed:
+		return p.Together
+	case RefCreated:
+		return p.Together
+	case RefUpdated:
+		return p.Together
+	case RefDeleted:
+		return p.Together
+	}
+	return nil
+}
+
+// WrittenRef is the repository and the ref of a write that a write of several refs may hold, ""
+// for one that is neither a branch nor a tag, which such a write doesn't count.
+func WrittenRef(p write.Payload) (repo, ref string) {
+	switch p := p.(type) {
+	case CommitsPushed:
+		return p.Repo, gitmodel.HeadsPrefix + p.Branch
+	case RefCreated:
+		repo, ref = p.Repo, p.Ref
+	case RefUpdated:
+		repo, ref = p.Repo, p.Ref
+	case RefDeleted:
+		repo, ref = p.Repo, p.Ref
+	}
+	if !strings.HasPrefix(ref, gitmodel.HeadsPrefix) && !strings.HasPrefix(ref, gitmodel.TagsPrefix) {
+		return repo, ""
+	}
+	return repo, ref
+}
+
+func (t *RefsTogether) check(ref string) error {
+	if t == nil {
+		return nil
+	}
+	if t.Branches < 0 || t.Tags < 0 ||
+		strings.HasPrefix(ref, gitmodel.HeadsPrefix) && t.Branches == 0 || strings.HasPrefix(ref, gitmodel.TagsPrefix) && t.Tags == 0 {
+		return fmt.Errorf("%w: %s isn't among the %d branches and %d tags written together", write.ErrInvalid, ref, t.Branches, t.Tags)
+	}
+	return nil
+}
+
+// checkRefName is GitHub's rule for a ref's name: under refs/, and valid to
+// git.
+func checkRefName(ref string) error {
+	if !strings.HasPrefix(ref, "refs/") {
+		return fmt.Errorf("%w: %q doesn't start with refs/", write.ErrInvalid, ref)
+	}
+	if err := gitmodel.CheckRefName(ref); err != nil {
+		return fmt.Errorf("%w: %w", write.ErrInvalid, err)
+	}
+	// refs/pull/ is GitHub's own, written from the pull requests: what it
+	// answers to a ref made there isn't captured.
+	if strings.HasPrefix(ref, "refs/pull/") {
+		return fmt.Errorf("%w: %w: %s is a pull request's", write.ErrInvalid, ErrRefUnmodelled, ref)
+	}
+	return nil
+}
+
+// refTarget checks what a ref is to point at: an object the repository has
+// (write.ErrReference for none), and for a branch a commit (refusal for
+// anything else).
+func refTarget(store *gitmodel.Store, ref, sha string, refusal error) error {
+	o, ok := store.Object(sha)
+	if !ok {
+		return fmt.Errorf("%w: object %s", write.ErrReference, sha)
+	}
+	if o.Kind == gitmodel.KindCommit {
+		return nil
+	}
+	if strings.HasPrefix(ref, gitmodel.HeadsPrefix) || o.Kind != gitmodel.KindTag {
+		return fmt.Errorf("%w: %w: %s is a %s", write.ErrInvalid, refusal, sha, o.Kind)
+	}
+	return nil
+}
+
+// Lands refuses the making of a ref that git or GitHub wouldn't take, whoever makes it. The store it
+// gives is the one given with the objects that come with it.
+func (p RefCreated) Lands(store *gitmodel.Store) (*gitmodel.Store, error) {
+	if err := checkRefName(p.Ref); err != nil {
+		return nil, err
+	}
+	if err := p.Together.check(p.Ref); err != nil {
+		return nil, err
+	}
+	store, err := withPushed(store, p.Objects)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := store.Ref(p.Ref); ok {
+		return nil, fmt.Errorf("%w: %s in %s", write.ErrExists, p.Ref, p.Repo)
+	}
+	if err := refTarget(store, p.Ref, p.SHA, ErrRefConflict); err != nil {
+		return nil, err
+	}
+	if other, ok := store.RefConflict(p.Ref); ok {
+		return nil, fmt.Errorf("%w: %w: %s beside %s", write.ErrInvalid, ErrRefConflict, p.Ref, other)
+	}
+	return store, nil
+}
+
+// Lands is RefCreated's for a move of a ref, which is at old before it.
+func (p RefUpdated) Lands(store *gitmodel.Store) (with *gitmodel.Store, old string, err error) {
+	if store, err = withPushed(store, p.Objects); err != nil {
+		return nil, "", err
+	}
+	old, ok := store.Ref(p.Ref)
+	if !ok {
+		return nil, "", fmt.Errorf("%w: %s in %s", write.ErrReference, p.Ref, p.Repo)
+	}
+	if err := p.Together.check(p.Ref); err != nil {
+		return nil, "", err
+	}
+	if err := refTarget(store, p.Ref, p.SHA, ErrNotCommit); err != nil {
+		return nil, "", err
+	}
+	if p.SHA == old {
+		return nil, "", fmt.Errorf("%w: %s already points at %s", write.ErrInvalid, p.Ref, p.SHA)
+	}
+	if !p.Force {
+		_, oldIsCommit := store.Commit(old)
+		_, newIsCommit := store.Commit(p.SHA)
+		if !oldIsCommit || !newIsCommit || !store.IsAncestor(old, p.SHA) {
+			return nil, "", fmt.Errorf("%w: %w: %s from %s to %s", write.ErrNotAllowed, ErrNotFastForward, p.Ref, old, p.SHA)
+		}
+	}
+	return store, old, nil
+}
+
+// Goes refuses the deletion of a ref that isn't there, which was at old.
+func (p RefDeleted) Goes(store *gitmodel.Store) (old string, err error) {
+	old, ok := store.Ref(p.Ref)
+	if !ok {
+		return "", fmt.Errorf("%w: %s in %s", write.ErrReference, p.Ref, p.Repo)
+	}
+	return old, p.Together.check(p.Ref)
+}

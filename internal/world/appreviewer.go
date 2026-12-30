@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -89,6 +89,6 @@ func tellAppReviewerTo(w *story.World, hookURL string) {
 	ledger.OpenPR(Alice, "Skip voided entries").Head("skip-voided").Body("A voided entry is zero.").Number()
 
 	// A private repository has branch protection on a paid plan only. Last, so
-	// that no other event's sequence moves.
+	// that no other write's sequence moves.
 	w.Do(orgdomain.HarnessActor, orgdomain.OrgPlanSet{Org: Org, Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10})
 }

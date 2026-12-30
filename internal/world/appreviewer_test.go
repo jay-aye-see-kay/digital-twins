@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -20,17 +20,17 @@ func TestAppReviewerHookURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := w.Events()
+	want, err := w.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := elsewhere.Events()
+	got, err := elsewhere.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
 	said := 0
-	for i, ev := range got {
-		if p, ok := ev.Payload.(orgdomain.AppRegistered); ok && p.Webhook != nil {
+	for i, wr := range got {
+		if p, ok := wr.Payload.(orgdomain.AppRegistered); ok && p.Webhook != nil {
 			said++
 			hook := *p.Webhook
 			hook.URL, p.Webhook = world.ReviewerHookURL, &hook

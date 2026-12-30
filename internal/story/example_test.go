@@ -5,28 +5,28 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func t0() time.Time { return time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC) }
 
-// show prints a story as one line per event: sequence, time, actor and type.
+// show prints a story as one line per write: sequence, time, actor and type.
 func show(w *story.World) {
-	events, err := w.Events()
+	writes, err := w.Writes()
 	if err != nil {
 		fmt.Println("error:", err)
 		return
 	}
-	for _, ev := range events {
-		fmt.Printf("%d %s %s %s\n", ev.Seq, ev.At.Format(time.TimeOnly), ev.Actor, ev.Type())
+	for _, wr := range writes {
+		fmt.Printf("%d %s %s %s\n", wr.Seq, wr.At.Format(time.TimeOnly), wr.Actor, wr.Type())
 	}
 }
 
-// A story is told with handles. Each step is an event, appended through the
+// A story is told with handles. Each step is a write, written through the
 // same validation as an API, so only a world GitHub could have is
-// built. The actor of each event defaults to the right person: a user acts as
+// built. The actor of each write defaults to the right person: a user acts as
 // themselves, an organisation as its owner, and a member accepts their own
 // invitation.
 func Example() {
@@ -48,7 +48,7 @@ func Example() {
 	// 8 09:00:07 alice collaborator_added
 }
 
-// A handle that creates something holds the event back, so the chain can say
+// A handle that creates something holds the write back, so the chain can say
 // how it is made first. The creation happens at the next step.
 func ExampleRepo() {
 	w := story.New(t0())
@@ -56,12 +56,12 @@ func ExampleRepo() {
 	w.Org("acme", "alice").
 		Repo("api").Private().AutoInit().Describe("The API")
 
-	events, err := w.Events()
+	writes, err := w.Writes()
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	created, ok := events[len(events)-1].Payload.(orgdomain.RepoCreated)
+	created, ok := writes[len(writes)-1].Payload.(orgdomain.RepoCreated)
 	if !ok {
 		fmt.Println("the last event is not a repo_created")
 		return
@@ -70,8 +70,8 @@ func ExampleRepo() {
 	// Output: acme/api private true The API
 }
 
-// At sets the time of the next event and Wait moves on from there; each event
-// then takes a step (one second by default, 0 to put events in the same
+// At sets the time of the next write and Wait moves on from there; each write
+// then takes a step (one second by default, 0 to put writes in the same
 // second).
 func ExampleWorld_At() {
 	w := story.New(t0()).Step(0)
@@ -86,7 +86,7 @@ func ExampleWorld_At() {
 	// 3 12:00:00 carol user_created
 }
 
-// Do appends any event as any actor, which is how to write a cause that has no
+// Do makes any write as any actor, which is how to write a cause that has no
 // method of its own.
 func ExampleWorld_Do() {
 	w := story.New(t0())
@@ -113,7 +113,7 @@ func ExampleWorld_Err() {
 
 	err := w.Err()
 	fmt.Println(err)
-	fmt.Println(errors.Is(err, story.ErrStory), errors.Is(err, eventlog.ErrReference))
+	fmt.Println(errors.Is(err, story.ErrStory), errors.Is(err, write.ErrReference))
 	// Output:
 	// invalid story: member_invited by "alice" at 2026-01-05T09:00:02Z: event 3 (member_invited): unknown reference: user "bob"
 	// true true

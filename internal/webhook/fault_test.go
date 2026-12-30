@@ -8,10 +8,9 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // TestDisturb: a delivery has the fault of the rule that fires, in the outbox's
@@ -26,19 +25,19 @@ func TestDisturb(t *testing.T) {
 		}
 		return outbox.Call{To: hook, About: about, Reason: reason}
 	}
-	for _, effect := range []faultdomain.Effect{
-		faultdomain.Drop, faultdomain.Delay, faultdomain.Reorder, faultdomain.Duplicate, faultdomain.DeliveryTimeout, faultdomain.ConnectionFailed,
+	for _, effect := range []faults.Effect{
+		faults.Drop, faults.Delay, faults.Reorder, faults.Duplicate, faults.DeliveryTimeout, faults.ConnectionFailed,
 	} {
-		p, err := projection.New(faultproj.New())
+		p, err := statedb.New(faults.Module())
 		if err != nil {
 			t.Fatal(err)
 		}
-		in := disorder{rules: []faultproj.Rule{{ID: 5, Effect: effect, Seconds: 60, Webhook: &faultdomain.WebhookMatch{Event: "push"}}}}
-		disturbed := func(c outbox.Call) (*outbox.Fault, faultproj.Hits) {
-			var hits faultproj.Hits
-			if err := p.Atomically(func(tx projection.Tx) (err error) {
+		in := disorder{rules: []faults.InForce{{ID: 5, Effect: effect, Seconds: 60, Webhook: &faults.WebhookMatch{Event: "push"}}}}
+		disturbed := func(c outbox.Call) (*outbox.Fault, faults.Hits) {
+			var hits faults.Hits
+			if err := p.Atomically(func(tx statedb.Tx) (err error) {
 				c, err = disturb(tx, c, in)
-				hits = faultproj.HitsOf(tx.DB, 5)
+				hits = faults.HitsOf(tx.DB, 5)
 				return err
 			}); err != nil {
 				t.Fatal(err)
@@ -79,16 +78,16 @@ func TestScriptedOutcomes(t *testing.T) {
 		panic(http.ErrAbortHandler)
 	})
 	for name, c := range map[string]struct {
-		effect faultdomain.Effect
+		effect faults.Effect
 		url    string
-		want   hookdomain.DeliveryAttempted
+		want   hooks.DeliveryAttempted
 		calls  int32
 	}{
-		"failed connection":              {faultdomain.ConnectionFailed, answers, hookdomain.Refused(7001), 0},
-		"failed connection, not allowed": {faultdomain.ConnectionFailed, "http://203.0.113.1/", hookdomain.Refused(7001), 0},
-		"timeout":                        {faultdomain.DeliveryTimeout, answers, hookdomain.TimedOut(7001), 1},
-		"timeout, hung up on":            {faultdomain.DeliveryTimeout, hangsUp, hookdomain.TimedOut(7001), 1},
-		"timeout, down":                  {faultdomain.DeliveryTimeout, closedPort(t), hookdomain.Refused(7001), 0},
+		"failed connection":              {faults.ConnectionFailed, answers, hooks.Refused(7001), 0},
+		"failed connection, not allowed": {faults.ConnectionFailed, "http://203.0.113.1/", hooks.Refused(7001), 0},
+		"timeout":                        {faults.DeliveryTimeout, answers, hooks.TimedOut(7001), 1},
+		"timeout, hung up on":            {faults.DeliveryTimeout, hangsUp, hooks.TimedOut(7001), 1},
+		"timeout, down":                  {faults.DeliveryTimeout, closedPort(t), hooks.Refused(7001), 0},
 	} {
 		calls.Store(0)
 		d := to(c.url)

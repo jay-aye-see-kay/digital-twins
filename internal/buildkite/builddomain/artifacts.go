@@ -10,14 +10,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Event types of artifacts.
+// Write types of artifacts.
 const (
-	TypeArtifactUploaded eventlog.Type = "artifact_uploaded"
-	TypeArtifactDeleted  eventlog.Type = "artifact_deleted"
+	TypeArtifactUploaded write.Type = "artifact_uploaded"
+	TypeArtifactDeleted  write.Type = "artifact_deleted"
 )
 
 // MaxArtifacts is how many a job can upload, and MaxArtifact the largest there is
@@ -46,14 +46,14 @@ func ArtifactStates() []ArtifactState {
 }
 
 // artifacts is how many the job has uploaded, deleted ones too.
-func (j job) artifacts(db projection.DB) (n int) {
+func (j job) artifacts(db statedb.DB) (n int) {
 	db.Get(`SELECT coalesce(max(number) + 1, 0) FROM artifacts WHERE job_id = ?`, []any{j.id}, &n)
 	return n
 }
 
 // begun is the ID of the job's first artifact of a path whose upload was begun and hasn't
 // ended, or 0.
-func (j job) begun(db projection.DB, path string) (id int64) {
+func (j job) begun(db statedb.DB, path string) (id int64) {
 	db.Get(`SELECT id FROM artifacts WHERE job_id = ? AND path = ? AND state = 'new' ORDER BY id LIMIT 1`, []any{j.id, path}, &id)
 	return id
 }
@@ -70,14 +70,14 @@ type ArtifactUploaded struct {
 	State   ArtifactState `json:"state,omitempty"`
 	Content *blob.Content `json:"content,omitempty"`
 	// SHA1Sum and Size are the file's, as the agent says. They have to be said where the
-	// event hasn't the bytes: of one that is new or failed, both, and of a blob too
-	// large for its event the sum.
+	// write hasn't the bytes: of one that is new or failed, both, and of a blob too
+	// large for its write the sum.
 	SHA1Sum string `json:"sha1sum,omitempty"`
 	Size    *int64 `json:"file_size,omitempty"`
 }
 
-// EventType implements eventlog.Payload.
-func (ArtifactUploaded) EventType() eventlog.Type { return TypeArtifactUploaded }
+// WriteType implements write.Payload.
+func (ArtifactUploaded) WriteType() write.Type { return TypeArtifactUploaded }
 
 // Blobs implements blob.Namer.
 func (p ArtifactUploaded) Blobs() []blob.Ref {
@@ -109,8 +109,8 @@ func (p ArtifactUploaded) Bytes() int64 {
 	return -1
 }
 
-func (p ArtifactUploaded) check(d state, ev eventlog.Event) error {
-	_, j, err := d.reported(ev, p.JobRef, "uploading artifacts", working()...)
+func (p ArtifactUploaded) check(d state, w write.Write) error {
+	_, j, err := d.reported(w, p.JobRef, "uploading artifacts", working()...)
 	if err != nil {
 		return err
 	}
@@ -121,7 +121,7 @@ func (p ArtifactUploaded) check(d state, ev eventlog.Event) error {
 }
 
 func (p ArtifactUploaded) invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: artifact %q: %s", eventlog.ErrInvalid, p.Path, fmt.Sprintf(format, args...))
+	return fmt.Errorf("%w: artifact %q: %s", write.ErrInvalid, p.Path, fmt.Sprintf(format, args...))
 }
 
 // checkFile is what can be said of the file whatever job left it.
@@ -159,7 +159,7 @@ func (p ArtifactUploaded) checkFile(d state) error {
 	return nil
 }
 
-func (p ArtifactUploaded) apply(tx projection.Tx, ev eventlog.Event) {
+func (p ArtifactUploaded) apply(tx statedb.Tx, w write.Write) {
 	b, j := p.checked(tx)
 	state, digest := p.State, any(nil)
 	if p.Content != nil {
@@ -167,10 +167,10 @@ func (p ArtifactUploaded) apply(tx projection.Tx, ev eventlog.Event) {
 	}
 	if id := j.begun(tx.DB, p.Path); id != 0 {
 		tx.Exec(`UPDATE artifacts SET state = ?, digest = ?, mime_type = ?, size = ?, sha1 = ?, uploaded_at = ? WHERE id = ?`,
-			string(state), digest, p.MimeType, p.Bytes(), p.Sum(), projection.FormatTime(ev.At), id)
+			string(state), digest, p.MimeType, p.Bytes(), p.Sum(), statedb.FormatTime(w.At), id)
 	} else {
 		tx.Exec(`INSERT INTO artifacts (id, uuid, job_id, build_id, number, path, mime_type, size, sha1, state, digest, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			ev.Seq, ids.UUID(ev.At, ev.Seq, 0), j.id, b.id, j.artifacts(tx.DB), p.Path, p.MimeType, p.Bytes(), p.Sum(), string(state), digest, projection.FormatTime(ev.At))
+			w.Seq, ids.UUID(w.At, w.Seq, 0), j.id, b.id, j.artifacts(tx.DB), p.Path, p.MimeType, p.Bytes(), p.Sum(), string(state), digest, statedb.FormatTime(w.At))
 	}
 	j.leaves(tx, p.JobRef, p)
 }
@@ -183,11 +183,11 @@ type ArtifactDeleted struct {
 	Artifact *int `json:"artifact"`
 }
 
-// EventType implements eventlog.Payload.
-func (ArtifactDeleted) EventType() eventlog.Type { return TypeArtifactDeleted }
+// WriteType implements write.Payload.
+func (ArtifactDeleted) WriteType() write.Type { return TypeArtifactDeleted }
 
-func (p ArtifactDeleted) check(d state, ev eventlog.Event) error {
-	if err := orgdomain.RequireAdministrator(d.DB, ev, p.Organization); err != nil {
+func (p ArtifactDeleted) check(d state, w write.Write) error {
+	if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
 	_, j, err := p.find(d.DB)
@@ -195,7 +195,7 @@ func (p ArtifactDeleted) check(d state, ev eventlog.Event) error {
 		return err
 	}
 	if p.Artifact == nil {
-		return fmt.Errorf("%w: which artifact of job %d isn't said", eventlog.ErrInvalid, *p.Job)
+		return fmt.Errorf("%w: which artifact of job %d isn't said", write.ErrInvalid, *p.Job)
 	}
 	if *p.Artifact < 0 || *p.Artifact >= j.artifacts(d.DB) {
 		return missing(NoArtifact, "job %d has no artifact %d", *p.Job, *p.Artifact)
@@ -206,7 +206,7 @@ func (p ArtifactDeleted) check(d state, ev eventlog.Event) error {
 	return nil
 }
 
-func (p ArtifactDeleted) apply(tx projection.Tx, _ eventlog.Event) {
+func (p ArtifactDeleted) apply(tx statedb.Tx, _ write.Write) {
 	_, j := p.checked(tx)
 	tx.Exec(`UPDATE artifacts SET state = 'deleted' WHERE job_id = ? AND number = ?`, j.id, *p.Artifact)
 }

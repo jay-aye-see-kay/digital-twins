@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Dist-tags, one at a time (docs/npm.md, "Dist-tags"). The list is in reads.go.
@@ -44,8 +44,8 @@ func (h *Handler) removeTag(r *request) (answer, error) {
 
 // move makes a change of a dist-tag. One that is so already is answered as one that is
 // made, and records nothing.
-func (h *Handler) move(r *request, p eventlog.Payload) (answer, error) {
-	if err := h.twin.Append(r.token.User, p); err != nil && !errors.Is(err, pkgdomain.ErrUnchanged) {
+func (h *Handler) move(r *request, p write.Payload) (answer, error) {
+	if err := h.twin.Write(r.token.User, p); err != nil && !errors.Is(err, pkgdomain.ErrUnchanged) {
 		return h.refusal(err, subject{name: r.Params["package"], tag: r.Params["tag"]})
 	}
 	return says(http.StatusCreated, tagsUpdated), nil

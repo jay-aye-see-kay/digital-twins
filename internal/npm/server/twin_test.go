@@ -7,7 +7,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"net/http"
 	"strings"
 	"testing"
@@ -142,7 +142,7 @@ func TestABusyWorldGoesOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second := serveTwin(t, twin.Config{From: projection.ImageOf(img.Bytes())})
+	second := serveTwin(t, twin.Config{From: statedb.ImageOf(img.Bytes())})
 	steps := []struct{ method, path, body string }{
 		{http.MethodGet, tarball, ""},
 		{http.MethodGet, "/web", ""},

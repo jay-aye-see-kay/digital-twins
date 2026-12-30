@@ -25,7 +25,7 @@ Behaviour. The pull request domain's packages and the rulesets docs, which other
 
 - `AGENTS.md`'s index and [packages](../../docs/packages.md) no longer call the registries a design; [milestones](../milestones.md) has milestone 8 as implemented for containers and npm, believed, with the cards that are left.
 - [server](../../docs/server.md)'s gh table: `gh repo view` works since card 111, and what `gh pr list --author` and `gh search prs` lack is gh's advanced search, as `gh_test.go` has it.
-- [domain](../../docs/domain.md): an empty repository's reads are served. [event log](../../docs/event-log.md) and [REST pull requests](../../docs/rest-pull-requests.md) named `botWrites` and `PullIssueComments`, which are gone.
+- [domain](../../docs/domain.md): an empty repository's reads are served. [event log](../../docs/writes.md) and [REST pull requests](../../docs/rest-pull-requests.md) named `botWrites` and `PullIssueComments`, which are gone.
 - `routes_gen.go`'s comment named `operations.txt`, as card 159 left it: the generator now names the operations table.
 - Ten comments that named a function, test or event under an old name (`twinOnlyHeaders`, `gqlType`, `canaryOneIn`, `labelRepoRefusals`, `viewerCanChangeUserPins`, `addPermissions`, `issueTypeBodyOps`, `accountURLs`, `InvitationLimitSet`, and `TestNoAutoMergeCause`, which card 222 removed).
 - Backlog: `teams-domain` (done by milestone 4 and card 178), `repository-contents-api` (cards 108, 109 and 111) and `agreement-mutation-check` (folded into card 057) are removed. Counts that had gone stale are taken out of `drop-recording-version`, `story-seed-deltas` and `package-registries`.

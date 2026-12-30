@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestRemovedCollaboratorIsAssignedNowhere (card 272): both APIs show the same
@@ -19,7 +19,7 @@ func TestRemovedCollaboratorIsAssignedNowhere(t *testing.T) {
 	t.Parallel()
 	en := newEnv(t)
 	en.advance(time.Second)
-	en.appendEvents(eventlog.By("owen", prdomain.IssueOpened{Repo: "acme/api", Title: "Shared", Assignees: []string{"alice", "bob"}}))
+	en.tell(write.By("owen", prdomain.IssueOpened{Repo: "acme/api", Title: "Shared", Assignees: []string{"alice", "bob"}}))
 	cl, owner := en.client(t, "", 100), viewerNamed(world.Owner)
 	issues, _ := cl.get(owner, "/repos/acme/api/issues?state=all&per_page=1").body.([]any)
 	if len(issues) != 1 {
@@ -49,7 +49,7 @@ func TestRemovedCollaboratorIsAssignedNowhere(t *testing.T) {
 	}
 	want("before", shared, "alice", "bob")
 	want("before", 3, "alice")
-	en.appendEvents(eventlog.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/api", User: "alice"}))
+	en.tell(write.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/api", User: "alice"}))
 	want("after", shared, "bob")
 	want("after", 3)
 }

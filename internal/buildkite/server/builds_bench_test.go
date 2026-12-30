@@ -18,18 +18,18 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // thousand is a thousand builds of ten jobs, all ended. Each of the hooks is
 // where a webhook hears of all of it.
-func thousand(b *testing.B, hooks ...string) []eventlog.Draft {
+func thousand(b *testing.B, hooks ...string) []write.Draft {
 	b.Helper()
 	w := story.New(newYear()).User(alice, "Alice")
 	o := w.Organization("acme", "Acme", alice).Token(alice, all, orgdomain.Scopes()...).Cluster("Linux", "small").
 		Pipeline("API", "Linux", repo, "steps:\n"+strings.Repeat("  - {command: make test, label: Tests, agents: {queue: small}}\n", 10))
-	w.Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(1 << 30), RESTUser: new(1 << 30)})
+	w.Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(1 << 30), RESTUser: new(1 << 30)})
 	for _, url := range hooks {
 		o.Webhook(url, "t", hookdomain.Events()...)
 	}
@@ -42,19 +42,19 @@ func thousand(b *testing.B, hooks ...string) []eventlog.Draft {
 	return draftsOf(b, w)
 }
 
-func draftsOf(b *testing.B, w *story.World) (writes []eventlog.Draft) {
+func draftsOf(b *testing.B, w *story.World) (writes []write.Draft) {
 	b.Helper()
 	if err := w.Err(); err != nil {
 		b.Fatal(err)
 	}
-	for _, ev := range w.Events() {
-		writes = append(writes, ev.Draft())
+	for _, wr := range w.Writes() {
+		writes = append(writes, wr.Draft())
 	}
 	return writes
 }
 
 // told is a twin that does the writes, and then has its clock at a time.
-func told(b *testing.B, writes []eventlog.Draft, then time.Time) *twin.Twin {
+func told(b *testing.B, writes []write.Draft, then time.Time) *twin.Twin {
 	b.Helper()
 	clk, err := clock.NewManual(newYear())
 	if err != nil {
@@ -74,7 +74,7 @@ func told(b *testing.B, writes []eventlog.Draft, then time.Time) *twin.Twin {
 	return tw
 }
 
-func big(b *testing.B, writes []eventlog.Draft) http.Handler {
+func big(b *testing.B, writes []write.Draft) http.Handler {
 	b.Helper()
 	tw := told(b, writes, newYear().AddDate(1, 0, 0))
 	h, err := server.New(tw, "")
@@ -152,7 +152,7 @@ func BenchmarkArtifacts(b *testing.B) {
 	w := story.New(newYear()).User(alice, "Alice")
 	o := w.Organization("acme", "Acme", alice).Token(alice, all, orgdomain.Scopes()...).Cluster("Linux", "small").Agent("ci-1", "Linux").
 		Pipeline("API", "Linux", repo, "steps: [{command: make}]")
-	w.Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(1 << 30), RESTUser: new(1 << 30)}).Step(0)
+	w.Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(1 << 30), RESTUser: new(1 << 30)}).Step(0)
 	build := o.Build("api", "main", "HEAD", "Try").By("ci-1").Accept(0).Start(0)
 	for n := range 5000 {
 		build.Artifact(0, fmt.Sprintf("log/%d/%d.txt", n%10, n), "text/plain", "fine")
@@ -178,7 +178,7 @@ func BenchmarkLargeBuild(b *testing.B) {
 }
 
 // BenchmarkRuledBuilds runs a thousand builds of ten jobs by one rule, from when they are
-// asked for to when the last is over: 32,000 events.
+// asked for to when the last is over: 32,000 writes.
 func BenchmarkRuledBuilds(b *testing.B) {
 	for name, c := range map[string]struct {
 		apart  time.Duration // from one build to the next
@@ -193,7 +193,7 @@ func BenchmarkRuledBuilds(b *testing.B) {
 				o.Agent(fmt.Sprintf("ci-%d", n), "Linux")
 				rule.Runner = "*"
 			}
-			w.Do(eventlog.HarnessActor, runners.Scripted[builddomain.Outcome]{Rule: rule}).Step(c.apart)
+			w.Do(write.HarnessActor, runners.Scripted[builddomain.Outcome]{Rule: rule}).Step(c.apart)
 			for range 1000 {
 				o.Build("api", "main", "HEAD", "Try")
 			}
@@ -204,7 +204,7 @@ func BenchmarkRuledBuilds(b *testing.B) {
 					b.Fatal(err)
 				}
 				if s, err := tw.Status(); err != nil || s.Seq < 31000 {
-					b.Fatalf("%d events, %v", s.Seq, err)
+					b.Fatalf("%d writes, %v", s.Seq, err)
 				}
 				_ = tw.Close()
 			}

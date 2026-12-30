@@ -5,15 +5,15 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The thread, review comment, viewed file and archive mutations (card 125,
@@ -22,7 +22,7 @@ import (
 // review_thread_resolved and review_thread_unresolved),
 // updatePullRequestReviewComment and deletePullRequestReviewComment
 // (review_comment_edited and review_comment_deleted, with the cases refused
-// before appending shared with REST's review comment writes, reviewwrite),
+// before writing shared with REST's review comment writes, reviewwrite),
 // markFileAsViewed and unmarkFileAsViewed (pr_file_viewed and
 // pr_file_unviewed), and archivePullRequest, unarchivePullRequest and
 // disablePullRequestAutoMerge, which refuse every case.
@@ -31,10 +31,10 @@ import (
 // thread (pr-bumps 287 and 295; bump-timing 152): the thread answers
 // isResolved, and the pull request's updatedAt doesn't move. Everything else
 // is believed, from the schema (specs/github/schema.docs.graphql) and the
-// domain's rules: someone the domain refuses is FORBIDDEN in GitHub's words
+// domain's rules: someone the check refuses is FORBIDDEN in GitHub's words
 // for other mutations, a node that names nothing the viewer can see
 // NOT_FOUND, and what no capture shows is NOT_IMPLEMENTED before anything is
-// appended.
+// written.
 
 // threadRefusals is a thread or review comment mutation's answer to the
 // domain's refusals: FORBIDDEN for a viewer it refuses, NOT_FOUND for what
@@ -57,33 +57,33 @@ func threadRefusals(ctx context.Context, mutation, id string) refusals {
 // threadSubject is the review thread a threadId names, its first comment and
 // its pull request, as the viewer sees them; the pull request is refused
 // where reviewPull refuses it.
-func (r *Resolver) threadSubject(ctx context.Context, field, id string) (prproj.Thread, prproj.ReviewComment, prproj.Pull, error) {
+func (r *Resolver) threadSubject(ctx context.Context, field, id string) (prdb.Thread, prdb.ReviewComment, prdb.Pull, error) {
 	repoID, n, err := repoNode(field, id, ids.ReviewThread, "pull request review thread")
 	if err != nil {
-		return prproj.Thread{}, prproj.ReviewComment{}, prproj.Pull{}, err
+		return prdb.Thread{}, prdb.ReviewComment{}, prdb.Pull{}, err
 	}
 	v := viewerOf(ctx)
 	t, err := r.pulls.ThreadByID(ctx, v, n)
 	if err == nil && t.RepoID != repoID {
-		err = prproj.ErrNotFound
+		err = prdb.ErrNotFound
 	}
 	if err != nil {
-		return prproj.Thread{}, prproj.ReviewComment{}, prproj.Pull{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return prdb.Thread{}, prdb.ReviewComment{}, prdb.Pull{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
 	}
 	root, err := r.pulls.ReviewCommentByID(ctx, v, t.ID)
 	if err != nil {
-		return prproj.Thread{}, prproj.ReviewComment{}, prproj.Pull{}, fmt.Errorf("twin: the thread's first comment: %w", err)
+		return prdb.Thread{}, prdb.ReviewComment{}, prdb.Pull{}, fmt.Errorf("twin: the thread's first comment: %w", err)
 	}
 	p, err := r.pulls.PullByID(ctx, v, t.PullRef.ID)
 	if err != nil {
-		return prproj.Thread{}, prproj.ReviewComment{}, prproj.Pull{}, fmt.Errorf("twin: the thread's pull request: %w", err)
+		return prdb.Thread{}, prdb.ReviewComment{}, prdb.Pull{}, fmt.Errorf("twin: the thread's pull request: %w", err)
 	}
 	return t, root, p, r.reviewPull(ctx, field, p)
 }
 
 // appResolution is reviewwrite.AppResolution's refusal of an App's token. A
 // person's write passes.
-func appResolution(ctx context.Context, field string, root prproj.ReviewComment) error {
+func appResolution(ctx context.Context, field string, root prdb.ReviewComment) error {
 	if auth.CredentialFrom(ctx).Installation == nil {
 		return nil
 	}
@@ -109,11 +109,11 @@ func (r *Resolver) resolution(ctx context.Context, mutation, id string, resolve 
 	if u := reviewwrite.Resolution(t, root, resolve); u != nil {
 		return nil, unsupportedArg(field, u)
 	}
-	var ev eventlog.Payload = prdomain.ReviewThreadUnresolved{Repo: p.Repo, Number: p.Number, Thread: t.ID}
+	var payload write.Payload = prdomain.ReviewThreadUnresolved{Repo: p.Repo, Number: p.Number, Thread: t.ID}
 	if resolve {
-		ev = prdomain.ReviewThreadResolved{Repo: p.Repo, Number: p.Number, Thread: t.ID}
+		payload = prdomain.ReviewThreadResolved{Repo: p.Repo, Number: p.Number, Thread: t.ID}
 	}
-	if err := r.command(ctx, "Mutation."+field, ev, threadRefusals(ctx, mutation, id)); err != nil {
+	if err := r.command(ctx, "Mutation."+field, payload, threadRefusals(ctx, mutation, id)); err != nil {
 		return nil, err
 	}
 	t, err = r.pulls.ThreadByID(ctx, viewerOf(ctx), t.ID)
@@ -155,9 +155,9 @@ func (m mutationResolver) UnresolveReviewThread(ctx context.Context, input model
 // reviewCommentSubject is the review comment an ID names and its pull
 // request, as the viewer sees them (someone else's pending comment is
 // NOT_FOUND). An App changes only its own (reviewwrite.AppWrite).
-func (r *Resolver) reviewCommentSubject(ctx context.Context, field, id string) (prproj.ReviewComment, prproj.Pull, error) {
+func (r *Resolver) reviewCommentSubject(ctx context.Context, field, id string) (prdb.ReviewComment, prdb.Pull, error) {
 	c, p, err := pullChild(ctx, r, field, id, ids.ReviewComment, "pull request review comment", r.pulls.ReviewCommentByID,
-		func(c prproj.ReviewComment) (int64, int64) { return c.RepoID, c.PullRef.ID })
+		func(c prdb.ReviewComment) (int64, int64) { return c.RepoID, c.PullRef.ID })
 	if err != nil {
 		return c, p, err
 	}
@@ -182,8 +182,8 @@ func (m mutationResolver) UpdatePullRequestReviewComment(ctx context.Context, in
 	if u := reviewwrite.CommentEdit(string(v), p.Repository.Permission.AtLeast(orgdomain.Admin), c, input.Body); u != nil {
 		return nil, unsupportedArg(field, u)
 	}
-	ev := prdomain.ReviewCommentEdited{Repo: p.Repo, Number: p.Number, Comment: c.ID, Body: input.Body}
-	if err := m.r.command(ctx, "Mutation."+field, ev, threadRefusals(ctx, mutation, id)); err != nil {
+	payload := prdomain.ReviewCommentEdited{Repo: p.Repo, Number: p.Number, Comment: c.ID, Body: input.Body}
+	if err := m.r.command(ctx, "Mutation."+field, payload, threadRefusals(ctx, mutation, id)); err != nil {
 		return nil, err
 	}
 	c, err = m.r.pulls.ReviewCommentByID(ctx, v, c.ID)
@@ -194,8 +194,8 @@ func (m mutationResolver) UpdatePullRequestReviewComment(ctx context.Context, in
 }
 
 // hasReplies says the thread of c has more than one comment.
-func (r *Resolver) hasReplies(ctx context.Context, c prproj.ReviewComment) (bool, error) {
-	thread, err := r.pulls.ThreadComments(ctx, viewerOf(ctx), c.ThreadID, projection.PageArgs{Size: 2})
+func (r *Resolver) hasReplies(ctx context.Context, c prdb.ReviewComment) (bool, error) {
+	thread, err := r.pulls.ThreadComments(ctx, viewerOf(ctx), c.ThreadID, statedb.PageArgs{Size: 2})
 	if err != nil {
 		return false, fmt.Errorf("twin: the comment's thread: %w", err)
 	}
@@ -228,17 +228,17 @@ func (m mutationResolver) DeletePullRequestReviewComment(ctx context.Context, in
 	if err != nil {
 		return nil, fmt.Errorf("twin: the comment's review: %w", err)
 	}
-	ev := prdomain.ReviewCommentDeleted{Repo: p.Repo, Number: p.Number, Comment: c.ID}
+	payload := prdomain.ReviewCommentDeleted{Repo: p.Repo, Number: p.Number, Comment: c.ID}
 	refused := threadRefusals(ctx, mutation, input.ID)
 	// A reply the viewer can't see (another actor's pending one) is refused as
 	// one it can.
 	refused.cases = []refusalCase{{err: prdomain.ErrThreadReplied, answer: func() error { return unsupportedArg(field, reviewwrite.CommentDeletion(c, true)) }}}
-	if err := m.r.command(ctx, "Mutation."+field, ev, refused); err != nil {
+	if err := m.r.command(ctx, "Mutation."+field, payload, refused); err != nil {
 		return nil, err
 	}
 	rv, err := m.r.pulls.ReviewByID(ctx, v, c.ReviewID)
 	switch {
-	case errors.Is(err, prproj.ErrNotFound):
+	case errors.Is(err, prdb.ErrNotFound):
 		rv = before
 	case err != nil:
 		return nil, fmt.Errorf("twin: the comment's review after: %w", err)
@@ -265,14 +265,14 @@ func (r *Resolver) fileView(ctx context.Context, mutation, pullID, path string, 
 	if err != nil {
 		return nil, err
 	}
-	if !p.Repository.Archived { // the domain refuses it there
+	if !p.Repository.Archived { // the check refuses it there
 		if err := r.notBlocked(ctx, field, p.Repository); err != nil {
 			return nil, err
 		}
 	}
 	f, err := r.pulls.FileAt(ctx, viewerOf(ctx), p.ID, path)
 	switch {
-	case errors.Is(err, prproj.ErrNotFound):
+	case errors.Is(err, prdb.ErrNotFound):
 		return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to a path that isn't one of the pull request's changed files")
 	case err != nil:
 		return nil, fmt.Errorf("twin: the pull request's changed file: %w", err)
@@ -281,11 +281,11 @@ func (r *Resolver) fileView(ctx context.Context, mutation, pullID, path string, 
 	case !viewed && f.ViewedState == string(model.FileViewedStateUnviewed):
 		return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to unmarking a file that isn't marked")
 	}
-	var ev eventlog.Payload = prdomain.PRFileUnviewed{Repo: p.Repo, Number: p.Number, Path: path}
+	var payload write.Payload = prdomain.PRFileUnviewed{Repo: p.Repo, Number: p.Number, Path: path}
 	if viewed {
-		ev = prdomain.PRFileViewed{Repo: p.Repo, Number: p.Number, Path: path}
+		payload = prdomain.PRFileViewed{Repo: p.Repo, Number: p.Number, Path: path}
 	}
-	if err := r.command(ctx, "Mutation."+field, ev, threadRefusals(ctx, mutation, pullID)); err != nil {
+	if err := r.command(ctx, "Mutation."+field, payload, threadRefusals(ctx, mutation, pullID)); err != nil {
 		return nil, err
 	}
 	return r.pullByID(ctx, p.ID)

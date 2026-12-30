@@ -1,4 +1,4 @@
-// Package story is a fluent builder for event stories: the small, readable
+// Package story is a fluent builder for write stories: the small, readable
 // worlds that tests and the example world are made of.
 //
 //	w := story.New(t0)
@@ -14,40 +14,40 @@
 // modules, as an API's and the control plane's are. A story that GitHub would refuse (a
 // collaborator who doesn't exist, a member who isn't invited, a timestamp that
 // goes backwards) fails, and the error wraps the check's own sentinel, so errors.Is(err,
-// eventlog.ErrReference) works.
+// write.ErrReference) works.
 //
 // # Failing loudly
 //
 // A fluent chain has no place to return an error, so the first failure is
 // remembered and every later step does nothing (one mistake isn't buried
 // under the errors it causes). Err reports it, and so does everything that
-// reads the story out: Events and Image. Tests can call Check to
+// reads the story out: Writes and Image. Tests can call Check to
 // fail at once.
 //
 // # Handles, and creation that waits
 //
 // User, Org, Repo and App return handles. A handle that creates something
-// (User, Org, Repo, App) holds its creation event back so the chain can
-// configure it first: Repo("api").Private().AutoInit(). The event is emitted
+// (User, Org, Repo, App) holds its creation write back so the chain can
+// configure it first: Repo("api").Private().AutoInit(). The write is emitted
 // when the next step of the world happens, or when the story is read out, so
-// events are in the order the code is written. Once created, a thing can only
-// be changed by events (SetVisibility, Archive), and a creation modifier called
+// writes are in the order the code is written. Once created, a thing can only
+// be changed by writes (SetVisibility, Archive), and a creation modifier called
 // after that fails the story.
 //
 // # Time
 //
-// The builder keeps a cursor, the time of the next event. It starts at the
+// The builder keeps a cursor, the time of the next write. It starts at the
 // time given to New and moves forward by the step (one second, as the
-// default clock does) after each event. At sets it; Wait moves it;
-// Step changes the step (0 for same-second ties). A cursor that moves behind an event already told
+// default clock does) after each write. At sets it; Wait moves it;
+// Step changes the step (0 for same-second ties). A cursor that moves behind a write already told
 // is refused.
 //
 // # Actors
 //
 // Each handle acts as the right actor by default: a user as themselves, an
 // organisation as the owner who created it (change it with By), a bot's
-// token as the harness. By on a handle changes who acts for its later events.
-// Do appends any event of any domain as any actor, which is how causes
+// token as the harness. By on a handle changes who acts for its later writes.
+// Do makes any write of any domain as any actor, which is how causes
 // without a method here, and a later domain's, are written.
 //
 // # Pull requests
@@ -68,7 +68,7 @@
 // patches and the place of review comments are derived from it. An opened pull
 // request, like a creation above, is described first (Head, Base, Body, AsDraft)
 // and opened at the next step; Number() opens it. The handles that come back
-// from a step (Review, IssueComment) know their database IDs, which later events
+// from a step (Review, IssueComment) know their database IDs, which later writes
 // refer to. PR.By returns a handle acting as someone else, so a review handle
 // taken earlier keeps acting as its author. RepoRef and PR(n) have no default
 // actor: say By. A line is part of the diff or the story fails.

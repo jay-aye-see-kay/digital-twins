@@ -1,6 +1,6 @@
 # GitHub releases domain
 
-> What the twin models of a repository's releases (milestone 10): the release and its tag, drafts, prereleases and the latest release, its assets and their downloads, the causes as events and who may cause them, what REST and GraphQL serve and refuse, and the open questions. It builds on the [git domain](domain-git.md), whose refs a release's tag is one of.
+> What the twin models of a repository's releases (milestone 10): the release and its tag, drafts, prereleases and the latest release, its assets and their downloads, the causes as writes and who may cause them, what REST and GraphQL serve and refuse, and the open questions. It builds on the [git domain](domain-git.md), whose refs a release's tag is one of.
 
 ## How to read this
 
@@ -32,7 +32,7 @@ A **release** is a title and notes for a tag of a repository. It is a **draft**,
 
 | Field | What it is | How sure |
 | --- | --- | --- |
-| `id` | The sequence of its `release_created` | [as every ID](event-log.md#identifiers) |
+| `id` | The sequence of its `release_created` | [as every ID](writes.md#identifiers) |
 | `node_id` | `RE_` and `[0, repository, id]` | O: `RE_kwDODKw3uc4c8DEt` is a release of `cli/cli`, and an asset's is `RA_kwDO…` (RL1) |
 | `tag_name` | As given. A tag of the repository once the release is published | D |
 | `target_commitish` | As given, or the default branch's name as it was when none was given. It is kept when the tag was there and it wasn't used | D: "Unused if the Git tag already exists. Default: the repository's default branch"; that the default is stored by name, believed |
@@ -62,7 +62,7 @@ A **release** is a title and notes for a tag of a repository. It is a **draft**,
 
 ### The latest release
 
-`prdomain.LatestRelease`, which the domain and the projection both ask:
+`prdomain.LatestRelease`, which checks and reads both ask:
 
 1. **A write can name it**: `make_latest: "true"`, which is also the default as a release is published (D: "Defaults to `true` for newly published releases"), for a release that is no draft and no prerelease.
 2. **It stays** while it is published and no prerelease, whatever is released after it with `make_latest: "false"`.
@@ -72,7 +72,7 @@ A draft takes any `make_latest` and it means nothing until the publishing says i
 
 ## Assets
 
-An **asset** is a file of a release: a binary, a checksum list. Who can push uploads it, renames it, labels it and deletes it; who can read the release downloads it. Its bytes are in [the blob store](packages.md#the-blob-store), named in the upload's event by their digest.
+An **asset** is a file of a release: a binary, a checksum list. Who can push uploads it, renames it, labels it and deletes it; who can read the release downloads it. Its bytes are in [the blob store](packages.md#the-blob-store), named in the upload's write by their digest.
 
 | Field | What it is | How sure |
 | --- | --- | --- |
@@ -111,7 +111,7 @@ sequenceDiagram
 - **By the API**: `repos/get-release-asset` with `Accept: application/octet-stream` (D: "The API will either redirect the client to the location, or stream it directly if possible. API clients should handle both a `200` or `302` response"). The twin always redirects, and whoever may read the asset may ask. C: `gh release download` does this.
 - **By its address on github.com** (D: "fetch the location specified in the `browser_download_url` key"; P: "the suffix is `/releases/latest/download/asset-name.zip`" for the latest release's). GitHub's is on `github.com`; the twin serves the same paths on its own origin, as it serves [clones](git.md), and says so in `browser_download_url`, so that following it comes back to the twin. It answers as nobody: a published release of a public repository redirects, and everything else is a 404. With a credential, for what nobody is shown, GitHub's answer isn't known and is refused by name (RL18).
 - **The link** needs no credential, lasts five minutes of the twin's clock (believed: remembered of GitHub's, which are on another host), takes a `Range`, and sends the bytes as `application/octet-stream` to be saved under the asset's name, whatever type it was uploaded as (believed). Altered or too late it is a 403, and a 404 once the asset is deleted. The twin isn't held while the bytes are sent, and a [fault rule](faults.md) can name `/_release-assets/**`.
-- **A download is counted** when a link's bytes are sent, a part of them too, and not by a redirect alone or a `HEAD` (believed, RL17). It is an event, `release_asset_downloaded`, that moves no clock.
+- **A download is counted** when a link's bytes are sent, a part of them too, and not by a redirect alone or a `HEAD` (believed, RL17). It is a write, `release_asset_downloaded`, that moves no clock.
 - **The archives of the tag** are [the contents' own](domain-git.md), which `tarball_url` and `zipball_url` lead to.
 
 ## Reactions
@@ -132,20 +132,20 @@ The causes are `release_reaction_added{repo, release, content}` and `release_rea
 
 ## Causes
 
-All of them are in `prdomain` ([events_release.go](../internal/eventlog/prdomain/events_release.go)), as they need the git store. The actor needs push access (D: "Users with push access to the repository can create a release", and the same of an edit and a deletion), an App `contents` at write through its installation, a job's token `contents: write`. An archived repository refuses each.
+All of them are in `prdomain` ([events_release.go](../internal/github/prdomain/writes_release.go)), as they need the git store. The actor needs push access (D: "Users with push access to the repository can create a release", and the same of an edit and a deletion), an App `contents` at write through its installation, a job's token `contents: write`. An archived repository refuses each.
 
-| Event | Says | Notes |
+| Write | Says | Notes |
 | --- | --- | --- |
 | `release_created` | `repo`, `tag_name`, `target_commitish`, `name`, `body`, `draft`, `prerelease`, `make_latest` | Its actor is the author. Published unless `draft`; one that is makes its tag |
 | `release_edited` | `repo`, `release`, and each of `tag_name`, `target_commitish`, `name`, `body`, `prerelease`, `make_latest` that changes | A published release's `tag_name` can't change (RL7) |
-| `release_published` | `repo`, `release`, `make_latest` | A draft becomes published, at the event's time, and its tag is made |
+| `release_published` | `repo`, `release`, `make_latest` | A draft becomes published, at the write's time, and its tag is made |
 | `release_deleted` | `repo`, `release` | Draft or published, with its assets |
 | `release_asset_uploaded` | `repo`, `release`, `name`, `label`, `content_type`, `file` (a blob: `digest`, `size`, and `data` when it is small) | Its actor is the uploader |
 | `release_asset_edited` | `repo`, `asset`, and `name` or `label` | An empty label takes it away |
 | `release_asset_deleted` | `repo`, `asset` | Its name is free again |
 | `release_asset_downloaded` | `repo`, `asset` | The twin's own, by the harness: nobody is known to have followed a link. It steps no clock |
 
-What the domain refuses, a story's event as an API's:
+What the check refuses, a story's write as an API's:
 
 | Refusal | When | REST answers |
 | --- | --- | --- |
@@ -236,7 +236,7 @@ Thirteen operations, in both API versions, whose bodies don't differ ([service_r
 | `repos/list-releases` | 200, paged with `Link`. Newest first by `created_at`, ties by ID (believed: no page says how the list is ordered, RL2) |
 | `repos/get-release`, `repos/get-latest-release`, `repos/get-release-by-tag` | 200, or 404 |
 | `repos/create-release` | 201 with `Location`, the release's own URL (D) |
-| `repos/update-release` | 200. What the body restates as it is changes nothing and appends nothing. `"draft": false` on a draft publishes it, after the other changes: an edit, then the publishing |
+| `repos/update-release` | 200. What the body restates as it is changes nothing and writes nothing. `"draft": false` on a draft publishes it, after the other changes: an edit, then the publishing |
 | `repos/delete-release` | 204 (D) |
 | `repos/generate-release-notes` | 200 with [the notes](#generated-notes) |
 | `repos/upload-release-asset` | `POST {upload_url}?name=…&label=…`, the file as the body and its type as `Content-Type`: 201 with the asset (D) |

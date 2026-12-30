@@ -12,8 +12,8 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
@@ -30,7 +30,7 @@ type handler struct {
 func New(t *twin.Twin, url string) http.Handler {
 	h := &handler{
 		origin: registry.New(t, registry.Config{
-			Name:   faultdomain.RegistryNPM,
+			Name:   faults.RegistryNPM,
 			Number: 2,
 			URL:    url,
 			Header: http.Header{"Server": {"github.com"}},

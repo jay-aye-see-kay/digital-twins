@@ -35,7 +35,7 @@ The pattern is [396](396-github-thin-path.md)'s, and [395's list](395-red-tests.
 
 ### The shape
 
-- **[`check_suites.go`](../../internal/projection/prproj/check_suites.go)** and **[`check_deployment.go`](../../internal/projection/prproj/check_deployment.go)**, which has environments too. A status's check is beside its change.
+- **[`check_suites.go`](../../internal/github/prdb/check_suites.go)** and **[`check_deployment.go`](../../internal/github/prdb/check_deployment.go)**, which has environments too. A status's check is beside its change.
 - **`grantAccess`** is who may write what an App needs one permission for, whatever its role, and a person write: for statuses, checks, deployments and Actions.
 - **One function for each question**: `appSuite`, `suiteStatus` (the check and the webhooks), `latestStatuses` (the gate and a deployment), `reviewTeam` (a pull request's reviewers and an environment's).
 - **Pure rules** stay with the content: `Valid`, `DeploymentCreated.Meets`, `DeploymentDeleted.Refuses`, `EnvironmentConfigured.PlanHas`.
@@ -64,4 +64,4 @@ In ms, main and then now, on a machine with a load of 14: a status 0.4 and 0.6; 
 ### For the later cards
 
 - **408**: nothing of `internal/eventlog` decides or keeps anything. `TestStoryCoversEveryEventType` is the one red test left: it wants five types that the twin or the harness writes (`workflow_runs_due`, `workflow_runs_dismissed` and a merge group's three) in one story, where "every cell is seen" of `TestNarrowSystemsMissNothing` asks every type of all stories. It can go. That test's last part was red behind the others' refusals: it compared after what a write brought on, which hid a wrong no, and now compares after the write itself.
-- **408 and 412**: [event-log.md](../../docs/event-log.md) and [pull-request-events.md](../../docs/pull-request-events.md) still tell of the log. Comments of handlers say "the domain" for the check.
+- **408 and 412**: [event-log.md](../../docs/writes.md) and [pull-request-events.md](../../docs/pull-request-writes.md) still tell of the log. Comments of handlers say "the domain" for the check.

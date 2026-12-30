@@ -19,8 +19,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // rule scripts a runner rule.
@@ -44,14 +44,14 @@ func (h pipedFixture) held(why string, jobs int) {
 func (h pipedFixture) ran(after int64) string {
 	h.t.Helper()
 	h.seq()
-	events := h.wrote(after)
-	out := make([]string, 0, len(events))
-	for _, ev := range events {
+	writes := h.wrote(after)
+	out := make([]string, 0, len(writes))
+	for _, w := range writes {
 		var (
 			job  *int
 			what string
 		)
-		switch p := ev.Payload.(type) {
+		switch p := w.Payload.(type) {
 		case builddomain.JobAccepted:
 			job, what = p.Job, "accepted"
 		case builddomain.JobStarted:
@@ -64,10 +64,10 @@ func (h pipedFixture) ran(after int64) string {
 		default:
 			continue
 		}
-		if name := builddomain.AgentName("acme", ev.Actor); name != "" {
+		if name := builddomain.AgentName("acme", w.Actor); name != "" {
 			what += " by " + name
 		}
-		out = append(out, fmt.Sprintf("%d %s at %d", *job, what, int(ev.At.Sub(madeAt()).Seconds())))
+		out = append(out, fmt.Sprintf("%d %s at %d", *job, what, int(w.At.Sub(madeAt()).Seconds())))
 	}
 	return strings.Join(out, ", ")
 }
@@ -84,7 +84,7 @@ func (h pipedFixture) sameAgain(later time.Duration) {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	again := pipedFixture{fixture: loadConfig(h.t, twin.Config{Clock: manual(h.t), From: projection.ImageOf(img.Bytes())})}
+	again := pipedFixture{fixture: loadConfig(h.t, twin.Config{Clock: manual(h.t), From: statedb.ImageOf(img.Bytes())})}
 	for _, when := range []string{"at first", "and later"} {
 		if was, is := is(h.fixture), is(again.fixture); is != was {
 			h.t.Errorf("%s:\n%s\nwant\n%s", when, is, was)
@@ -224,7 +224,7 @@ func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 	last := h.seq()
 	agent := func(name, more string) {
 		t.Helper()
-		h.tellEvent("twin", "agent_connected", `{"organization":"acme","cluster":"Linux","name":"`+name+`"`+more+`}`)
+		h.tellWrite("twin", "agent_connected", `{"organization":"acme","cluster":"Linux","name":"`+name+`"`+more+`}`)
 	}
 	does := func(want string) {
 		t.Helper()
@@ -292,7 +292,7 @@ func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 	agent("ci-4", "")
 	make1()
 	h.advance(time.Second)
-	h.tellEvent("twin", "agent_lost", `{"organization":"acme","agent":"ci-4"}`)
+	h.tellWrite("twin", "agent_lost", `{"organization":"acme","agent":"ci-4"}`)
 	h.advance(time.Minute)
 	does("0 accepted by ci-4 at 3735, 0 started by ci-4 at 3735")
 	h.sameAgain(time.Hour)
@@ -339,9 +339,9 @@ func TestRetriesGoToAnAgent(t *testing.T) {
 		h.advance(time.Minute)
 		h.seq()
 		var by []string
-		for _, ev := range h.wrote(last) {
-			if ev.Type() == builddomain.TypeJobAccepted {
-				by = append(by, builddomain.AgentName("acme", ev.Actor))
+		for _, wr := range h.wrote(last) {
+			if wr.Type() == builddomain.TypeJobAccepted {
+				by = append(by, builddomain.AgentName("acme", wr.Actor))
 			}
 		}
 		if got := strings.Join(by, " "); got != want {
@@ -462,7 +462,7 @@ func TestARulesLargeLog(t *testing.T) {
 }
 
 // withP is a world with a pipeline called P.
-func withP(t *testing.T) *projection.Image {
+func withP(t *testing.T) *statedb.Image {
 	t.Helper()
 	w := base().Do(alice, orgdomain.APITokenIssued{Token: all, User: alice, Organization: "acme", Description: "All", Scopes: orgdomain.Scopes()})
 	w.TheOrganization("acme", alice).Cluster("Linux", "small").Pipeline("P", "Linux", repo, "steps: [{command: a}]")
@@ -471,7 +471,7 @@ func withP(t *testing.T) *projection.Image {
 
 // served is a twin of a world, on a clock, with no connection between it and who asks
 // (through).
-func served(t *testing.T, world *projection.Image, clk *clock.Clock) http.Handler {
+func served(t *testing.T, world *statedb.Image, clk *clock.Clock) http.Handler {
 	t.Helper()
 	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), From: world})
 	if err != nil {

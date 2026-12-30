@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/limits"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Sentinel errors.
@@ -225,8 +225,8 @@ func Exhausted(limit int, r Resource, reset time.Time) Budget {
 const Table = "budgets"
 
 // Module is where they are, and the switch of all limits.
-func Module() projection.Module {
-	return projection.Module{Name: "rate limits", Schema: []string{limits.Table, `CREATE TABLE ` + Table + ` (
+func Module() statedb.Module {
+	return statedb.Module{Name: "rate limits", Schema: []string{limits.Table, `CREATE TABLE ` + Table + ` (
 		kind INTEGER NOT NULL, -- a Subject, and a Resource
 		subject TEXT NOT NULL,
 		resource TEXT NOT NULL,
@@ -248,9 +248,9 @@ type Limiter struct{ overrides []Override }
 func New(overrides ...Override) *Limiter { return &Limiter{overrides: overrides} }
 
 // open is the subject's window for a rule at now, or nil if none is open.
-func open(db projection.DB, s Subject, x rule, now time.Time) *window {
+func open(db statedb.DB, s Subject, x rule, now time.Time) *window {
 	var w window
-	if !db.Get(`SELECT opened, used FROM budgets WHERE kind = ? AND subject = ? AND resource = ?`, []any{int(s.Kind), s.Key, string(x.counter())}, projection.ScanTime(&w.opened), &w.used) ||
+	if !db.Get(`SELECT opened, used FROM budgets WHERE kind = ? AND subject = ? AND resource = ?`, []any{int(s.Kind), s.Key, string(x.counter())}, statedb.ScanTime(&w.opened), &w.used) ||
 		!now.Before(w.opened.Add(x.period)) {
 		return nil
 	}
@@ -276,7 +276,7 @@ func (x rule) budget(w *window, now time.Time) Budget {
 // Budget is the subject's budget for a resource at now. A resource GitHub
 // doesn't list for the subject's kind is an error: the twin has no rule for
 // it.
-func (l *Limiter) Budget(db projection.DB, s Subject, r Resource, now time.Time) (Budget, error) {
+func (l *Limiter) Budget(db statedb.DB, s Subject, r Resource, now time.Time) (Budget, error) {
 	x, ok := l.ruleFor(s.Kind, r)
 	if !ok {
 		return Budget{}, fmt.Errorf("%w: no %s budget for kind %d", ErrNoResource, r, s.Kind)
@@ -286,7 +286,7 @@ func (l *Limiter) Budget(db projection.DB, s Subject, r Resource, now time.Time)
 
 // Overview is every budget the subject has, in GitHub's order, for
 // GET /rate_limit.
-func (l *Limiter) Overview(db projection.DB, s Subject, now time.Time) []Budget {
+func (l *Limiter) Overview(db statedb.DB, s Subject, now time.Time) []Budget {
 	rs := l.rules(s.Kind)
 	out := make([]Budget, 0, len(rs))
 	for _, x := range rs {
@@ -299,7 +299,7 @@ func (l *Limiter) Overview(db projection.DB, s Subject, now time.Time) []Budget 
 // A cost of 0 spends nothing and opens no window, nor does any while the limits are off
 // (limits.Off). A cost over what's left is ErrExceeded, with the budget as it stands, and
 // spends nothing.
-func (l *Limiter) Spend(tx projection.Tx, s Subject, r Resource, cost int, now time.Time) (Budget, error) {
+func (l *Limiter) Spend(tx statedb.Tx, s Subject, r Resource, cost int, now time.Time) (Budget, error) {
 	x, ok := l.ruleFor(s.Kind, r)
 	if !ok {
 		return Budget{}, fmt.Errorf("%w: no %s budget for kind %d", ErrNoResource, r, s.Kind)
@@ -316,7 +316,7 @@ func (l *Limiter) Spend(tx projection.Tx, s Subject, r Resource, cost int, now t
 		w = &window{opened: now.Truncate(time.Second)}
 	}
 	tx.Exec(`INSERT OR REPLACE INTO budgets (kind, subject, resource, opened, used) VALUES (?, ?, ?, ?, ?)`,
-		int(s.Kind), s.Key, string(x.counter()), projection.FormatTime(w.opened), w.used+cost)
+		int(s.Kind), s.Key, string(x.counter()), statedb.FormatTime(w.opened), w.used+cost)
 	w.used += cost
 	return x.budget(w, now), nil
 }
@@ -339,7 +339,7 @@ type Clock interface {
 
 // Rows are a state's budgets (engine.Held.UseUp).
 type Rows interface {
-	UseUp(fn func(tx projection.Tx) error) error
+	UseUp(fn func(tx statedb.Tx) error) error
 }
 
 // On is l over a state's budgets, at c's now.
@@ -354,7 +354,7 @@ type Clocked struct {
 
 // Covers says whether s has cost left of r now, or the limits are off.
 func (c Clocked) Covers(s Subject, r Resource, cost int) (ok bool, err error) {
-	err = c.rows.UseUp(func(tx projection.Tx) error {
+	err = c.rows.UseUp(func(tx statedb.Tx) error {
 		b, err := c.l.Budget(tx.DB, s, r, c.c.Now())
 		ok = err == nil && (cost <= b.Remaining() || limits.Off(tx.DB))
 		return err
@@ -365,7 +365,7 @@ func (c Clocked) Covers(s Subject, r Resource, cost int) (ok bool, err error) {
 // Spend is Limiter.Spend now.
 func (c Clocked) Spend(s Subject, r Resource, cost int) (b Budget, err error) {
 	var spent error // a refusal, and no fault of the rows'
-	err = c.rows.UseUp(func(tx projection.Tx) error {
+	err = c.rows.UseUp(func(tx statedb.Tx) error {
 		b, spent = c.l.Spend(tx, s, r, cost, c.c.Now())
 		return nil
 	})
@@ -374,7 +374,7 @@ func (c Clocked) Spend(s Subject, r Resource, cost int) (b Budget, err error) {
 
 // Budget is Limiter.Budget now.
 func (c Clocked) Budget(s Subject, r Resource) (b Budget, err error) {
-	err = c.rows.UseUp(func(tx projection.Tx) (err error) {
+	err = c.rows.UseUp(func(tx statedb.Tx) (err error) {
 		b, err = c.l.Budget(tx.DB, s, r, c.c.Now())
 		return err
 	})
@@ -383,7 +383,7 @@ func (c Clocked) Budget(s Subject, r Resource) (b Budget, err error) {
 
 // Overview is Limiter.Overview now.
 func (c Clocked) Overview(s Subject) (all []Budget, err error) {
-	err = c.rows.UseUp(func(tx projection.Tx) error {
+	err = c.rows.UseUp(func(tx statedb.Tx) error {
 		all = c.l.Overview(tx.DB, s, c.c.Now())
 		return nil
 	})

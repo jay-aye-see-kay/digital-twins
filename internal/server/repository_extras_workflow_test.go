@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerSyncsFork is an ordinary client workflow over the real HTTP server
@@ -69,7 +69,7 @@ type forkSync struct{ *pullHooks }
 func newForkSync(t *testing.T) forkSync {
 	t.Helper()
 	h := forkSync{newPullHooks(t, world.ReviewerHookURL)}
-	h.f.tell(eventlog.By("owen", orgdomain.RepoForked{Source: "frank/dotfiles", Owner: "acme", Name: "dotfiles"}))
+	h.f.tell(write.By("owen", orgdomain.RepoForked{Source: "frank/dotfiles", Owner: "acme", Name: "dotfiles"}))
 	h.rest(world.Owner, http.MethodPost, forkAPI+"/hooks", `{"config":{"url":"http://127.0.0.1:9/fork","content_type":"json"},"events":["push"]}`)
 	return h
 }
@@ -101,7 +101,7 @@ func (h forkSync) sync() map[string]any {
 	return out
 }
 
-// refused is a sync refused, which appends nothing.
+// refused is a sync refused, which writes nothing.
 func (h forkSync) refused(step string, status int, words string) {
 	h.t.Helper()
 	seq := h.f.twin.Status().Seq
@@ -109,7 +109,7 @@ func (h forkSync) refused(step string, status int, words string) {
 		h.t.Errorf("%s: %d %s, want %d %q", step, r.status, r.body, status, words)
 	}
 	if h.f.twin.Status().Seq != seq {
-		h.t.Errorf("%s: the refusal appended an event", step)
+		h.t.Errorf("%s: the refusal made a write", step)
 	}
 }
 
@@ -194,10 +194,10 @@ func TestConsumerSeesWhoCommitted(t *testing.T) {
 func TestConsumerReadsInvitationInItsZone(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	h.f.tell(eventlog.By("zed", orgdomain.UserCreated{Login: "zed", TimeZone: "America/New_York"}))
-	h.f.tell(eventlog.By("zed", orgdomain.TokenIssued{Token: "zed-token", Login: "zed", Scopes: []string{"admin:org"}}))
-	h.f.tell(eventlog.By("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "zed", Role: orgdomain.RoleAdmin}))
-	h.f.tell(eventlog.By("zed", orgdomain.InvitationAccepted{Org: "acme", Invitee: "zed"}))
+	h.f.tell(write.By("zed", orgdomain.UserCreated{Login: "zed", TimeZone: "America/New_York"}))
+	h.f.tell(write.By("zed", orgdomain.TokenIssued{Token: "zed-token", Login: "zed", Scopes: []string{"admin:org"}}))
+	h.f.tell(write.By("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "zed", Role: orgdomain.RoleAdmin}))
+	h.f.tell(write.By("zed", orgdomain.InvitationAccepted{Org: "acme", Invitee: "zed"}))
 	read := func(token string) string {
 		t.Helper()
 		var list []map[string]any

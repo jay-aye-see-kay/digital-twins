@@ -32,7 +32,7 @@ func (c fixedClock) Before(t time.Time) bool { return time.Time(c).Before(t) }
 
 // newHandler is the REST handler over the base world, with the simulated
 // time the REST API versions follow set to now (the twin's own clock, which
-// dates events, is the fixture's).
+// dates writes, is the fixture's).
 func newHandler(t *testing.T, now time.Time) (*Handler, *fixture) {
 	t.Helper()
 	f := newBase(t)

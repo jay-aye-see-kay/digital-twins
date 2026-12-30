@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The issue lists across repositories (card 093, docs/domain-issues.md#issue-lists)
@@ -245,7 +245,7 @@ func TestMentionedStaysAfterTheTextChanges(t *testing.T) {
 	if got := fmt.Sprint(where(t, f.get(world.Bob, "/issues?filter=mentioned&state=all"))); got != "[acme/api#14]" {
 		t.Errorf("the edit took the mention away, GitHub kept it: %s", got)
 	}
-	f.append(eventlog.By("alice", prdomain.IssueCommentPosted{Repo: "acme/api", Number: 13, Body: "thanks @dana\nand @nobody-here"}))
+	f.tell(write.By("alice", prdomain.IssueCommentPosted{Repo: "acme/api", Number: 13, Body: "thanks @dana\nand @nobody-here"}))
 	if got := fmt.Sprint(where(t, f.get(world.Dana, "/issues?filter=mentioned&state=all"))); got != "[acme/api#13]" {
 		t.Errorf("mentioned in a comment: %s", got)
 	}
@@ -278,7 +278,7 @@ func TestIssueListsExcludePullsSetting(t *testing.T) {
 			t.Errorf("%s lists no pull request by default", p)
 		}
 	}
-	f.append(eventlog.By("twin", consistdomain.ConsistencySet{IssueListsExcludePulls: new(true)}))
+	f.tell(write.By("twin", consistency.ConsistencySet{IssueListsExcludePulls: new(true)}))
 	if got := pulls(); len(got) != 0 {
 		t.Errorf("pull requests still listed: %v", got)
 	}
@@ -288,7 +288,7 @@ func TestIssueListsExcludePullsSetting(t *testing.T) {
 	if r := f.get(world.Alice, "/repos/acme/api/issues/3").object(t); r["pull_request"] == nil {
 		t.Errorf("issues/get of a pull request's number is unaffected: %v", r)
 	}
-	f.append(eventlog.By("twin", consistdomain.ConsistencySet{IssueListsExcludePulls: new(false)}))
+	f.tell(write.By("twin", consistency.ConsistencySet{IssueListsExcludePulls: new(false)}))
 	if got := pulls(); len(got) != len(paths) {
 		t.Errorf("turned off again: %v", got)
 	}

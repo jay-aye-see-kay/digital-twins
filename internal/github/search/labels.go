@@ -3,7 +3,7 @@ package search
 import (
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 )
 
 // Label search (card 098): GET /search/labels finds the labels of one
@@ -38,7 +38,7 @@ func ParseLabels(q string) (Labels, error) {
 }
 
 // Match says whether a label meets the search.
-func (ls Labels) Match(l prproj.Label) bool {
+func (ls Labels) Match(l prdb.Label) bool {
 	for _, term := range ls.terms {
 		if !contains(l.Name, term) && (l.Description == nil || !contains(*l.Description, term)) {
 			return false
@@ -54,17 +54,17 @@ func (ls Labels) Match(l prproj.Label) bool {
 // it is the ID, ascending (believed; GitHub's order among equal scores
 // followed no rule that issues-rest's first page shows: cap-new-a, the newest
 // of the three, then cap-a-a, the oldest).
-func SortLabels(labels []prproj.Label, sort, order string) error {
-	var key func(prproj.Label) int64
+func SortLabels(labels []prdb.Label, sort, order string) error {
+	var key func(prdb.Label) int64
 	switch sort {
 	case "":
 	case SortCreated:
-		key = func(l prproj.Label) int64 { return unixNano(l.CreatedAt) }
+		key = func(l prdb.Label) int64 { return unixNano(l.CreatedAt) }
 	case SortUpdated:
-		key = func(l prproj.Label) int64 { return unixNano(l.UpdatedAt) }
+		key = func(l prdb.Label) int64 { return unixNano(l.UpdatedAt) }
 	default:
 		return fmt.Errorf("%w: sort=%s", ErrNotImplemented, sort)
 	}
-	sortBy(labels, key, func(l prproj.Label) int64 { return l.ID }, order)
+	sortBy(labels, key, func(l prdb.Label) int64 { return l.ID }, order)
 	return nil
 }

@@ -24,7 +24,7 @@ type teller struct {
 
 func newTeller(t *testing.T) teller {
 	t.Helper()
-	return teller{serveEvents(t, nil, time.Date(2026, time.January, 5, 9, 0, 0, 0, time.UTC))}
+	return teller{serveImage(t, nil, time.Date(2026, time.January, 5, 9, 0, 0, 0, time.UTC))}
 }
 
 // ask sends a request that has to succeed, and is its answer. A path that begins with neither
@@ -375,7 +375,7 @@ func TestButtonByRequest(t *testing.T) {
 func newPackages(t *testing.T) teller {
 	t.Helper()
 	img := twintest.Stories(t, world.StoryPackages)
-	s := teller{serveEvents(t, img, start())}
+	s := teller{serveImage(t, img, start())}
 	for _, name := range []string{"bob", "dana", "owen"} {
 		s.put("users/"+name, fmt.Sprintf(`{"tokens":{"packages-%s":{"scopes":["read:packages","delete:packages","repo"]}}}`, name))
 	}

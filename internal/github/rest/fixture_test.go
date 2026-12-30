@@ -13,16 +13,16 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // fixture is the base world (docs/base-world.md) behind the real REST
@@ -70,8 +70,8 @@ func newSeeded(t *testing.T, limits *ratelimit.Limiter, from *twin.Image) *fixtu
 
 // seeded is the twin and handler of newSeeded.
 func seeded(limits *ratelimit.Limiter, from *twin.Image) (*twintest.Twin, *Handler, error) {
-	// A step clock starting after the seed's last event (2025-04-15), so the
-	// whole base world is visible and events a test appends come later. It is
+	// A step clock starting after the seed's last write (2025-04-15), so the
+	// whole base world is visible and writes a test writes come later. It is
 	// the day the REST behaviour was observed, when both API versions exist.
 	clk, err := clock.NewStep(time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
@@ -106,7 +106,7 @@ var sharedBase = sync.OnceValues(func() (*fixture, error) { //nolint:gochecknogl
 // readBase is newBase for a test that only reads: it asks the base world the
 // package's other reading tests ask, which saves building one (most of such
 // a test's cost). The world is the same for each of them only while none
-// changes it, so a test fails if an event was appended or the clock moved
+// changes it, so a test fails if a write was made or the clock moved
 // while it ran: a test that writes, or replaces or changes the handler,
 // takes newBase. So does one whose answers depend on what was asked before
 // (budgets spent, random draws).
@@ -168,8 +168,8 @@ func (f *fixture) get(login, path string, headers ...string) reply {
 	return reply{Status: w.Code, Header: w.Header(), Raw: w.Body.String()}
 }
 
-// append does writes, each now and by itself.
-func (f *fixture) append(drafts ...eventlog.Draft) []eventlog.Event {
+// tell does writes, each now and by itself.
+func (f *fixture) tell(drafts ...write.Draft) []write.Write {
 	f.t.Helper()
 	return f.tw.Tell(f.t, drafts...)
 }

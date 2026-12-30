@@ -12,7 +12,7 @@ The 14 REST reads of followers, SSH and signing keys and social accounts are ser
 
 - Recorded in `org-users`, both versions, every persona: `users/list-followers-for-authenticated-user`, `list-followed-by-authenticated-user`, `check-person-is-followed-by-authenticated`, `list-followers-for-user`, `list-following-for-user`, `check-following-for-user`, `list-public-ssh-keys-for-authenticated-user`, `get-public-ssh-key-for-authenticated-user`, `list-public-keys-for-user`, `list-social-accounts-for-authenticated-user`, `list-social-accounts-for-user`, `list-ssh-signing-keys-for-authenticated-user`, `get-ssh-signing-key-for-authenticated-user`, `list-ssh-signing-keys-for-user`.
 - The lab's answers are empty lists, 404s for checks and for a key ID that doesn't exist (card 063 keeps `/user/keys/1` an ID). Shapes for non-empty answers come from the description and docs: believed.
-- No event exists for any of these yet ([event log](../../docs/event-log.md#adding-an-event-type), [not yet in the log](../../docs/event-log.md#not-yet-in-the-log)).
+- No event exists for any of these yet ([event log](../../docs/writes.md#adding-a-write-type), [not yet in the log](../../docs/writes.md#not-yet-in-the-log)).
 
 ## In scope
 
@@ -60,7 +60,7 @@ Done 2026-12-08, offline from `captures/` and the specs. An interrupted agent's 
   This changes what the suite selects (new entities, shard and change step). Mutants: run by the orchestrator after merge.
 
 - **Rebase.** Hand-merged: `state.go`, `module.go`, `bump.go` (`socialBumpRules` beside 070's `teamBumpRules`), `schema.go`, `registry.go` (`slices.Concat`), `shards.go`, `gqlgen.yml`, `fields.txt`, `constants.go`, `coverage_test.go`, `bump_test.go`, `orgproj_test.go`'s story, `base.go`, `rep_account.go` (`orgFull` takes the counts) and the three docs. Every list was unioned in file order. The generated files and seeds were main's, regenerated with `mise run -f gen`. The recordings didn't change. The WIP had also left a missing `strconv` import in the agreement entities.
-- **Docs.** [Domain](../../docs/domain.md), [event log](../../docs/event-log.md), [projection](../../docs/projection.md), [REST organisation](../../docs/rest-organisation.md), [GraphQL organisation](../../docs/graphql-organisation.md), [API agreement](../../docs/api-agreement.md), [base world](../../docs/base-world.md) and [raw captures](../../docs/raw-captures.md). The constants rows for `followers` and `following` are gone.
+- **Docs.** [Domain](../../docs/domain.md), [event log](../../docs/writes.md), [projection](../../docs/state.md), [REST organisation](../../docs/rest-organisation.md), [GraphQL organisation](../../docs/graphql-organisation.md), [API agreement](../../docs/api-agreement.md), [base world](../../docs/base-world.md) and [raw captures](../../docs/raw-captures.md). The constants rows for `followers` and `following` are gone.
 - **Believed, not captured.** Each would be confirmed on a machine with the test org:
   - every non-empty body and its order: follow lists, keys (`verified`, `read_only`, `last_used`), signing keys and social accounts. `org-writes.sh`'s follow pass (card 079) and card 080's capture of a key and a social account confirm them;
   - the counts after a follow, an organisation's `followers`, and `following` leaving out organisations;

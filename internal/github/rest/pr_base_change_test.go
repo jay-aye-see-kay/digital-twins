@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
 // Base changes over REST (card 132): pulls/update with another base is one
-// pr_edited, and the projection derives the rest. The base world's acme/api#7
+// pr_edited, and the state derives the rest. The base world's acme/api#7
 // is alice's open pull request from request-logging into main, with dana's
 // inline comment on middleware.go and no approval.
 
@@ -35,7 +35,7 @@ func TestPullBaseChange(t *testing.T) {
 	}
 
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, pull7, `{"base":"logging-base"}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, pull7, `{"base":"logging-base"}`) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PREdited{Repo: "acme/api", Number: 7, Base: new("logging-base")}})
 	wantStatus(t, r, http.StatusOK, "")
 	got := r.object(t)
@@ -67,7 +67,7 @@ func TestPullBaseChange(t *testing.T) {
 
 	// Back to main: middleware.go is in the pull request again, and the
 	// thread follows its line.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Alice, pull7, `{"base":"main","title":"Add request logging, documented"}`)
 	},
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PREdited{Repo: "acme/api", Number: 7, Title: new("Add request logging, documented"), Base: new("main")}})
@@ -82,7 +82,7 @@ func TestPullBaseChange(t *testing.T) {
 }
 
 // TestPullBaseChangeRefusals: what no capture shows GitHub's answer to, or
-// the twin doesn't model, is a named 501 that appends nothing.
+// the twin doesn't model, is a named 501 that writes nothing.
 func TestPullBaseChangeRefusals(t *testing.T) {
 	f := newBase(t)
 	for _, c := range []struct{ login, path, body, says string }{
@@ -96,7 +96,7 @@ func TestPullBaseChangeRefusals(t *testing.T) {
 		{world.Alice, "/repos/acme/api/pulls/11", `{"base":"release"}`, "stale-approval"}, // approved after the force push
 	} {
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, c.login, c.path, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, c.login, c.path, c.body) })
 		wantStatus(t, r, http.StatusNotImplemented, "")
 		if msg := str(t, r.object(t), "message"); !strings.Contains(msg, c.says) {
 			t.Errorf("%s %s %s: %q, want it to say %q", c.login, c.path, c.body, msg, c.says)

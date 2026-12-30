@@ -5,23 +5,23 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Asking users and teams to review a pull request, and taking the requests
 // back (milestone 4, docs/rest-pull-requests.md#writes): POST and DELETE
 // /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers as command
 // handlers (write.go) on the domain's pr_review_requested and
-// pr_review_request_removed, the events a story tells, one per user or team.
+// pr_review_request_removed, the writes a story tells, one per user or team.
 // Who may, and who may be asked, is the domain's rule
 // (prdomain.PRReviewRequested): someone with write asks a user who can see
 // the repository and didn't write the pull request, or a team of the
 // repository's organisation that they can see and that has access to the
-// repository. The projection's pull_review_requests and
+// repository. The state's pull_review_requests and
 // pull_team_review_requests are what REST's requested_reviewers and
 // requested_teams (on the pull request and its list) and GraphQL's
 // reviewRequests read, so both APIs see a write at once.
@@ -151,13 +151,13 @@ func (s *service) reviewersSent(ctx context.Context, x *exchange, v auth.Viewer,
 
 // reviewTeamSlugs are the team slugs sent, each once, as the teams' own
 // slugs. One that names no team of the owner the caller can see is not
-// implemented (the domain refuses it too).
+// implemented (the check refuses it too).
 func (s *service) reviewTeamSlugs(ctx context.Context, x *exchange, v auth.Viewer, owner string, sent []string) ([]string, error) {
 	slugs := distinct(sent)
 	out := make([]string, len(slugs))
 	for i, slug := range slugs {
 		t, err := s.reader.Team(ctx, v, owner, slug)
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			return nil, x.unrecorded("asking a team the caller can't see")()
 		}
 		if err != nil {
@@ -171,16 +171,16 @@ func (s *service) reviewTeamSlugs(ctx context.Context, x *exchange, v auth.Viewe
 // reviewRequestTarget is the pull request a review request write is on:
 // 404 for one the viewer can't see, the 403 of an archived repository as
 // the other pull request writes give it.
-func (s *service) reviewRequestTarget(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prproj.Pull, error) {
+func (s *service) reviewRequestTarget(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prdb.Pull, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return prproj.Pull{}, err
+		return prdb.Pull{}, err
 	}
 	p, err := s.pull(ctx, x, v, owner, repo, number)
 	if err != nil {
-		return prproj.Pull{}, err
+		return prdb.Pull{}, err
 	}
 	if err := x.issueWritable(p.Repository, false); err != nil {
-		return prproj.Pull{}, err
+		return prdb.Pull{}, err
 	}
 	return p, nil
 }
@@ -193,7 +193,7 @@ func (s *service) reviewerLogins(ctx context.Context, x *exchange, sent []string
 	out := make([]string, len(logins))
 	for i, l := range logins {
 		a, err := s.reader.User(ctx, l)
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			return nil, x.unrecorded("a reviewer who isn't a user")()
 		}
 		if err != nil {

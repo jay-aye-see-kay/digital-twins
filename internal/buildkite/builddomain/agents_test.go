@@ -15,7 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -30,7 +30,7 @@ func theAgent() builddomain.AgentRef {
 
 func TestAgentsThatCantBe(t *testing.T) {
 	t.Parallel()
-	invalid, todo := eventlog.ErrInvalid, orgdomain.ErrNotImplemented
+	invalid, todo := write.ErrInvalid, orgdomain.ErrNotImplemented
 	connected := func(change func(c *builddomain.AgentConnected)) builddomain.AgentConnected {
 		c := builddomain.AgentConnected{Organization: "acme", Name: "new", Cluster: "Linux"}
 		change(&c)
@@ -44,19 +44,19 @@ func TestAgentsThatCantBe(t *testing.T) {
 		refusal
 		before func(b *story.Build, w *story.World)
 	}{
-		{refusal{"by no member", eve, connected(func(*builddomain.AgentConnected) {}), eventlog.ErrNotAllowed, ""}, nil},
-		{refusal{"by an agent", ci1, connected(func(*builddomain.AgentConnected) {}), eventlog.ErrNotAllowed, ""}, nil},
+		{refusal{"by no member", eve, connected(func(*builddomain.AgentConnected) {}), write.ErrNotAllowed, ""}, nil},
+		{refusal{"by an agent", ci1, connected(func(*builddomain.AgentConnected) {}), write.ErrNotAllowed, ""}, nil},
 		{refusal{"with no name", ann, connected(func(c *builddomain.AgentConnected) { c.Name = " " }), invalid, "a name"}, nil},
-		{refusal{"with a name that is taken", ann, connected(func(c *builddomain.AgentConnected) { c.Name = "ci-1" }), eventlog.ErrExists, "ci-1"}, nil},
-		{refusal{"in no cluster", ann, connected(func(c *builddomain.AgentConnected) { c.Cluster = "" }), eventlog.ErrReference, "cluster"}, nil},
-		{refusal{"in no such queue", ann, connected(func(c *builddomain.AgentConnected) { c.Tags = []string{"queue=x"} }), eventlog.ErrReference, `queue "x"`}, nil},
+		{refusal{"with a name that is taken", ann, connected(func(c *builddomain.AgentConnected) { c.Name = "ci-1" }), write.ErrExists, "ci-1"}, nil},
+		{refusal{"in no cluster", ann, connected(func(c *builddomain.AgentConnected) { c.Cluster = "" }), write.ErrReference, "cluster"}, nil},
+		{refusal{"in no such queue", ann, connected(func(c *builddomain.AgentConnected) { c.Tags = []string{"queue=x"} }), write.ErrReference, `queue "x"`}, nil},
 		{refusal{"where there is no default queue", ann, connected(func(c *builddomain.AgentConnected) { c.Cluster = "Bare" }), invalid, "no default queue"}, nil},
 		{refusal{"with a tag of no value", ann, connected(func(c *builddomain.AgentConnected) { c.Tags = []string{"linux"} }), invalid, "key=value"}, nil},
 		{refusal{"with two of one tag", ann, connected(func(c *builddomain.AgentConnected) { c.Tags = []string{"a=1", "a=2"} }), todo, "two tags"}, nil},
 		{refusal{"a job of another queue", ci1, accept(1), invalid, `queue "big"`}, nil},
 		{refusal{"a job for another system", ci1, accept(2), invalid, "it lacks os=linux"}, nil},
 		{refusal{"a job for any that has the tag", ci1, accept(3), invalid, "it lacks arch=*"}, nil},
-		{refusal{"a job of an agent that isn't", "agent:acme/x", accept(0), eventlog.ErrReference, "isn't connected"}, nil},
+		{refusal{"a job of an agent that isn't", "agent:acme/x", accept(0), write.ErrReference, "isn't connected"}, nil},
 		{refusal{"a second job", ci1, accept(4), invalid, "it has a job"}, func(b *story.Build, _ *story.World) {
 			b.By("ci-1").Accept(0).Start(0).Upload(0, "[{command: e, depends_on: []}]")
 		}},
@@ -64,18 +64,18 @@ func TestAgentsThatCantBe(t *testing.T) {
 		{refusal{"a job while it is paused", ci1, accept(0), invalid, "paused"}, func(_ *story.Build, w *story.World) {
 			w.Do(ann, builddomain.AgentPaused{AgentRef: theAgent()}).Wait(5*time.Minute - 2*time.Second)
 		}},
-		{refusal{"another's job", ci2, finish, eventlog.ErrNotAllowed, "isn't"}, func(b *story.Build, _ *story.World) { b.By("ci-1").Accept(0).Start(0) }},
-		{refusal{"one that the harness took", ci1, finish, eventlog.ErrNotAllowed, "isn't"}, func(b *story.Build, _ *story.World) { b.Accept(0).Start(0) }},
+		{refusal{"another's job", ci2, finish, write.ErrNotAllowed, "isn't"}, func(b *story.Build, _ *story.World) { b.By("ci-1").Accept(0).Start(0) }},
+		{refusal{"one that the harness took", ci1, finish, write.ErrNotAllowed, "isn't"}, func(b *story.Build, _ *story.World) { b.Accept(0).Start(0) }},
 		{refusal{"leaving with a job", ci1, builddomain.AgentDisconnected{AgentRef: theAgent()}, invalid, "finishes first"}, func(b *story.Build, _ *story.World) { b.By("ci-1").Accept(0) }},
-		{refusal{"sent away by another", ci2, builddomain.AgentDisconnected{AgentRef: theAgent()}, eventlog.ErrNotAllowed, ""}, nil},
-		{refusal{"gone twice", twin, builddomain.AgentDisconnected{AgentRef: theAgent()}, eventlog.ErrReference, "no agent"}, func(_ *story.Build, w *story.World) {
+		{refusal{"sent away by another", ci2, builddomain.AgentDisconnected{AgentRef: theAgent()}, write.ErrNotAllowed, ""}, nil},
+		{refusal{"gone twice", byTwin, builddomain.AgentDisconnected{AgentRef: theAgent()}, write.ErrReference, "no agent"}, func(_ *story.Build, w *story.World) {
 			w.Do(ci1, builddomain.AgentDisconnected{AgentRef: theAgent()})
 		}},
-		{refusal{"lost, says a user", ann, builddomain.AgentLost{AgentRef: theAgent()}, eventlog.ErrNotAllowed, "heartbeat"}, nil},
+		{refusal{"lost, says a user", ann, builddomain.AgentLost{AgentRef: theAgent()}, write.ErrNotAllowed, "heartbeat"}, nil},
 		{refusal{"stopped twice", ann, builddomain.AgentStopping{AgentRef: theAgent()}, invalid, "stopping"}, func(_ *story.Build, w *story.World) { w.Do(ann, builddomain.AgentStopping{AgentRef: theAgent()}) }},
 		{refusal{"paused twice", ann, builddomain.AgentPaused{AgentRef: theAgent()}, invalid, "already"}, func(_ *story.Build, w *story.World) { w.Do(ann, builddomain.AgentPaused{AgentRef: theAgent()}) }},
 		{refusal{"paused for too long", ann, builddomain.AgentPaused{AgentRef: theAgent(), TimeoutInMinutes: new(10081)}, invalid, "10080"}, nil},
-		{refusal{"paused by the harness", twin, builddomain.AgentPaused{AgentRef: theAgent()}, eventlog.ErrNotAllowed, ""}, nil},
+		{refusal{"paused by the harness", byTwin, builddomain.AgentPaused{AgentRef: theAgent()}, write.ErrNotAllowed, ""}, nil},
 		{refusal{"resumed when its time is over", ann, builddomain.AgentResumed{AgentRef: theAgent()}, invalid, "isn't paused"}, func(_ *story.Build, w *story.World) {
 			w.Do(ann, builddomain.AgentPaused{AgentRef: theAgent()}).Wait(5 * time.Minute)
 		}},
@@ -98,7 +98,7 @@ func TestAnotherOrganizationsAgent(t *testing.T) {
 	const theirs = "agent:evil/ci-1"
 	ref := builddomain.JobRef{Organization: "acme", Pipeline: "p", Build: 1, Job: new(0)}
 	file := blob.Text("x")
-	for state, events := range map[string][]eventlog.Payload{
+	for state, payloads := range map[string][]write.Payload{
 		"scheduled": {builddomain.JobAccepted{JobRef: ref}},
 		"accepted":  {builddomain.JobStarted{JobRef: ref}},
 		"running": {
@@ -107,7 +107,7 @@ func TestAnotherOrganizationsAgent(t *testing.T) {
 		},
 		"any": {builddomain.AgentDisconnected{AgentRef: theAgent()}, builddomain.ArtifactDeleted{JobRef: ref, Artifact: new(0)}},
 	} {
-		for _, p := range events {
+		for _, p := range payloads {
 			w, acme := world("steps: [{command: a}]", pipedomain.Options{})
 			acme.Agent("ci-1", "Linux")
 			w.Organization("evil", "Evil", eve).Cluster("Linux", "small", "big").Agent("ci-1", "Linux")
@@ -118,7 +118,7 @@ func TestAnotherOrganizationsAgent(t *testing.T) {
 			if state == "running" {
 				b.Start(0)
 			}
-			refusal{"another's agent, of a job that is " + state, theirs, p, eventlog.ErrNotAllowed, ""}.try(t, w)
+			refusal{"another's agent, of a job that is " + state, theirs, p, write.ErrNotAllowed, ""}.try(t, w)
 		}
 	}
 }
@@ -135,7 +135,7 @@ func TestAgentsAtWork(t *testing.T) {
 	acme.Build("gone", "main", "HEAD", "2").By("ci-1").Accept(0).Start(0)
 	w.Do(ann, pipedomain.PipelineDeleted{Organization: "acme", Pipeline: "gone"})
 	acme.Build("p", "main", "HEAD", "3").By("ci-1").Accept(0).Start(0)
-	w.Do(twin, builddomain.AgentLost{AgentRef: theAgent()})
+	w.Do(byTwin, builddomain.AgentLost{AgentRef: theAgent()})
 	acme.Agent("ci-1", "Linux", "queue=small")
 	last := acme.TheBuild("p", 2).By("ci-1").Accept(1)
 	w.Do(ann, builddomain.AgentPaused{AgentRef: theAgent(), TimeoutInMinutes: new(60)}) // "Jobs already started … will continue to run"
@@ -144,12 +144,12 @@ func TestAgentsAtWork(t *testing.T) {
 	if err := w.Err(); err != nil {
 		t.Fatal(err)
 	}
-	refusal{"still paused", ci1, builddomain.JobAccepted{Organization: "acme", Pipeline: "p", Build: 2, Job: new(2)}, eventlog.ErrInvalid, "paused"}.try(t, w)
+	refusal{"still paused", ci1, builddomain.JobAccepted{Organization: "acme", Pipeline: "p", Build: 2, Job: new(2)}, write.ErrInvalid, "paused"}.try(t, w)
 }
 
 func TestUploadsThatCantBe(t *testing.T) {
 	t.Parallel()
-	invalid, todo := eventlog.ErrInvalid, orgdomain.ErrNotImplemented
+	invalid, todo := write.ErrInvalid, orgdomain.ErrNotImplemented
 	upload := func(job int, definition string) builddomain.StepsUploaded {
 		return builddomain.StepsUploaded{Organization: "acme", Pipeline: "p", Build: 1, Job: &job, Definition: definition}
 	}
@@ -160,31 +160,31 @@ func TestUploadsThatCantBe(t *testing.T) {
 		refusal
 		before func(b *story.Build, w *story.World)
 	}{
-		{refusal{"by a user", ann, upload(0, "[]"), eventlog.ErrNotAllowed, "agents do"}, nil},
-		{refusal{"by a job that hasn't begun", twin, upload(1, "[]"), invalid, "is waiting"}, nil},
-		{refusal{"by one that is over", twin, upload(0, "[]"), invalid, "is finished"}, func(b *story.Build, _ *story.World) { b.Finish(0, 0) }},
-		{refusal{"to a cancelled build", twin, upload(0, "[]"), invalid, "You can only change the pipeline of a running build"}, func(b *story.Build, _ *story.World) { b.Cancel() }},
-		{refusal{"of nothing", twin, upload(0, " "), invalid, "blank"}, nil},
-		{refusal{"of what isn't built", twin, upload(0, `[{"trigger":"x"}]`), todo, "definition: [0]: step-waits"}, nil},
-		{refusal{"to no such queue", twin, upload(0, "[{command: x, agents: {queue: x}}]"), todo, "no queue `x`"}, nil},
-		{refusal{"with a key that is taken", twin, upload(0, "[{command: x, key: b}]"), invalid, `The key "b" has already been used by another step in this build`}, nil},
-		{refusal{"with its uploader's key", twin, replace, invalid, `The key "a" has already`}, nil},
-		{refusal{"of steps that wait for each other", twin, upload(0, "[{command: x, depends_on: last}]"), todo, "wait for each other"}, nil},
-		{refusal{"of too many", twin, upload(0, some(501)), invalid, "501 jobs"}, nil},
-		{refusal{"of too many for the build", twin, upload(0, some(500)), invalid, "a build has 4000"}, func(b *story.Build, _ *story.World) {
+		{refusal{"by a user", ann, upload(0, "[]"), write.ErrNotAllowed, "agents do"}, nil},
+		{refusal{"by a job that hasn't begun", byTwin, upload(1, "[]"), invalid, "is waiting"}, nil},
+		{refusal{"by one that is over", byTwin, upload(0, "[]"), invalid, "is finished"}, func(b *story.Build, _ *story.World) { b.Finish(0, 0) }},
+		{refusal{"to a cancelled build", byTwin, upload(0, "[]"), invalid, "You can only change the pipeline of a running build"}, func(b *story.Build, _ *story.World) { b.Cancel() }},
+		{refusal{"of nothing", byTwin, upload(0, " "), invalid, "blank"}, nil},
+		{refusal{"of what isn't built", byTwin, upload(0, `[{"trigger":"x"}]`), todo, "definition: [0]: step-waits"}, nil},
+		{refusal{"to no such queue", byTwin, upload(0, "[{command: x, agents: {queue: x}}]"), todo, "no queue `x`"}, nil},
+		{refusal{"with a key that is taken", byTwin, upload(0, "[{command: x, key: b}]"), invalid, `The key "b" has already been used by another step in this build`}, nil},
+		{refusal{"with its uploader's key", byTwin, replace, invalid, `The key "a" has already`}, nil},
+		{refusal{"of steps that wait for each other", byTwin, upload(0, "[{command: x, depends_on: last}]"), todo, "wait for each other"}, nil},
+		{refusal{"of too many", byTwin, upload(0, some(501)), invalid, "501 jobs"}, nil},
+		{refusal{"of too many for the build", byTwin, upload(0, some(500)), invalid, "a build has 4000"}, func(b *story.Build, _ *story.World) {
 			for range 7 {
 				b.Upload(0, some(500))
 			}
 		}},
-		{refusal{"the 501st", twin, upload(0, "[]"), invalid, "500 uploads"}, func(b *story.Build, _ *story.World) {
+		{refusal{"the 501st", byTwin, upload(0, "[]"), invalid, "500 uploads"}, func(b *story.Build, _ *story.World) {
 			for range 500 {
 				b.Upload(0, "[]")
 			}
 		}},
-		{refusal{"a job that was replaced", twin, builddomain.JobAccepted{Organization: "acme", Pipeline: "p", Build: 1, Job: new(1)}, eventlog.ErrReference, "was replaced"}, func(_ *story.Build, w *story.World) {
+		{refusal{"a job that was replaced", byTwin, builddomain.JobAccepted{Organization: "acme", Pipeline: "p", Build: 1, Job: new(1)}, write.ErrReference, "was replaced"}, func(_ *story.Build, w *story.World) {
 			r := replace
 			r.Definition = "[{command: b, key: b}]" // whose key is free now
-			w.Do(twin, r)
+			w.Do(byTwin, r)
 		}},
 	} {
 		w, acme := world("steps: [{command: up, key: a}, wait, {command: b, key: b}, {command: c, key: last, depends_on: a}]", pipedomain.Options{})
@@ -207,7 +207,7 @@ func TestUploadsThatCantBe(t *testing.T) {
 
 func TestLogsAndArtifactsThatCantBe(t *testing.T) {
 	t.Parallel()
-	invalid := eventlog.ErrInvalid
+	invalid := write.ErrInvalid
 	ref := builddomain.JobRef{Organization: "acme", Pipeline: "p", Build: 1, Job: new(0)}
 	text := blob.Text("hi")
 	named := blob.Content{Digest: text.Digest, Size: text.Size}
@@ -220,37 +220,37 @@ func TestLogsAndArtifactsThatCantBe(t *testing.T) {
 	}
 	sum := strings.Repeat("a", 40)
 	for _, c := range []refusal{
-		{"a log of a user's", ann, builddomain.JobLogWritten{JobRef: ref, Log: text}, eventlog.ErrNotAllowed, "agents do"},
-		{"a log that isn't there", twin, builddomain.JobLogWritten{JobRef: ref, Log: named}, eventlog.ErrReference, text.Digest.String()},
-		{"at the end too", twin, builddomain.JobFinished{JobRef: ref, ExitStatus: new(0), Log: &named}, eventlog.ErrReference, "blob not found"},
-		{"a log that isn't its digest's", twin, builddomain.JobLogWritten{JobRef: ref, Log: wrong}, invalid, "doesn't match"},
-		{"no log", twin, builddomain.JobLogWritten{JobRef: ref}, invalid, "no log"},
-		{"a file with no name", twin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "/" }), invalid, "names a file"},
-		{"from the root", twin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "/etc/x" }), invalid, "names a file"},
-		{"above the job's directory", twin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "../x" }), invalid, "names a file"},
-		{"by a way that folds", twin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "log/./x" }), invalid, "names a file"},
-		{"by an empty one", twin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "log//x" }), invalid, "names a file"},
-		{"with no type", twin, file(func(a *builddomain.ArtifactUploaded) { a.MimeType = "" }), invalid, "mime_type"},
-		{"new, with content", twin, file(func(a *builddomain.ArtifactUploaded) { a.State = builddomain.ArtifactNew }), invalid, "says no state"},
-		{"of a size of its own", twin, file(func(a *builddomain.ArtifactUploaded) { a.Size = new(int64(3)) }), invalid, "says its size"},
-		{"with another's sum", twin, file(func(a *builddomain.ArtifactUploaded) { a.SHA1Sum = sum }), invalid, "its sha1sum is c22b5f9178342609428d6f51b2c5af4c0bde6a42"},
-		{"with nothing", twin, file(func(a *builddomain.ArtifactUploaded) { a.Content = nil }), invalid, "new or error"},
-		{"expired", twin, file(func(a *builddomain.ArtifactUploaded) { a.Content, a.State = nil, builddomain.ArtifactExpired }), invalid, "new or error"},
-		{"new, of no size", twin, file(func(a *builddomain.ArtifactUploaded) {
+		{"a log of a user's", ann, builddomain.JobLogWritten{JobRef: ref, Log: text}, write.ErrNotAllowed, "agents do"},
+		{"a log that isn't there", byTwin, builddomain.JobLogWritten{JobRef: ref, Log: named}, write.ErrReference, text.Digest.String()},
+		{"at the end too", byTwin, builddomain.JobFinished{JobRef: ref, ExitStatus: new(0), Log: &named}, write.ErrReference, "blob not found"},
+		{"a log that isn't its digest's", byTwin, builddomain.JobLogWritten{JobRef: ref, Log: wrong}, invalid, "doesn't match"},
+		{"no log", byTwin, builddomain.JobLogWritten{JobRef: ref}, invalid, "no log"},
+		{"a file with no name", byTwin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "/" }), invalid, "names a file"},
+		{"from the root", byTwin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "/etc/x" }), invalid, "names a file"},
+		{"above the job's directory", byTwin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "../x" }), invalid, "names a file"},
+		{"by a way that folds", byTwin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "log/./x" }), invalid, "names a file"},
+		{"by an empty one", byTwin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "log//x" }), invalid, "names a file"},
+		{"with no type", byTwin, file(func(a *builddomain.ArtifactUploaded) { a.MimeType = "" }), invalid, "mime_type"},
+		{"new, with content", byTwin, file(func(a *builddomain.ArtifactUploaded) { a.State = builddomain.ArtifactNew }), invalid, "says no state"},
+		{"of a size of its own", byTwin, file(func(a *builddomain.ArtifactUploaded) { a.Size = new(int64(3)) }), invalid, "says its size"},
+		{"with another's sum", byTwin, file(func(a *builddomain.ArtifactUploaded) { a.SHA1Sum = sum }), invalid, "its sha1sum is c22b5f9178342609428d6f51b2c5af4c0bde6a42"},
+		{"with nothing", byTwin, file(func(a *builddomain.ArtifactUploaded) { a.Content = nil }), invalid, "new or error"},
+		{"expired", byTwin, file(func(a *builddomain.ArtifactUploaded) { a.Content, a.State = nil, builddomain.ArtifactExpired }), invalid, "new or error"},
+		{"new, of no size", byTwin, file(func(a *builddomain.ArtifactUploaded) {
 			a.Content, a.State, a.SHA1Sum = nil, builddomain.ArtifactNew, sum
 		}), invalid, "file_size"},
-		{"new, of no sum", twin, file(func(a *builddomain.ArtifactUploaded) {
+		{"new, of no sum", byTwin, file(func(a *builddomain.ArtifactUploaded) {
 			a.Content, a.State, a.Size = nil, builddomain.ArtifactNew, new(int64(3))
 		}), invalid, "sha1sum"},
-		{"a missing file", twin, file(func(a *builddomain.ArtifactUploaded) { a.Content, a.SHA1Sum = &named, sum }), eventlog.ErrReference, "blob not found"},
+		{"a missing file", byTwin, file(func(a *builddomain.ArtifactUploaded) { a.Content, a.SHA1Sum = &named, sum }), write.ErrReference, "blob not found"},
 		{"deleted, but which", ann, builddomain.ArtifactDeleted{JobRef: ref}, invalid, "isn't said"},
-		{"deleted, and there is none", ann, builddomain.ArtifactDeleted{JobRef: ref, Artifact: new(1)}, eventlog.ErrReference, "no artifact 1"},
+		{"deleted, and there is none", ann, builddomain.ArtifactDeleted{JobRef: ref, Artifact: new(1)}, write.ErrReference, "no artifact 1"},
 		{"deleted twice", ann, builddomain.ArtifactDeleted{JobRef: ref, Artifact: new(0)}, invalid, "is deleted"},
 	} {
 		w, acme := world("steps: [{command: a}]", pipedomain.Options{})
 		acme.Build("p", "main", "HEAD", "Try").Accept(0).Start(0).Artifact(0, "x", "text/plain", "x")
 		if c.name == "deleted twice" {
-			w.Do(ann, c.event)
+			w.Do(ann, c.does)
 		}
 		c.try(t, w)
 	}

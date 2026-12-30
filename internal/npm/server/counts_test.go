@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/route"
@@ -23,10 +22,11 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
-	harness = eventlog.HarnessActor
+	harness = write.HarnessActor
 
 	invalidDate = `{"error":"invalid date"}`
 	reversed    = `{"error":"end date > start date"}`
@@ -193,7 +193,7 @@ func TestADayLandsLate(t *testing.T) {
 	f.counts("/downloads/point/last-day/web", http.StatusOK, point(16, "2026-12-24", "2026-12-24", "web"))
 	// As npm runs late, a harness may say so as it goes; and that it has caught up.
 	for delay, want := range map[int64]string{2 * 86400: point(4, "2026-12-22", "2026-12-22", "web"), 0: point(16, "2026-12-24", "2026-12-24", "web")} {
-		f.tell(eventlog.By("twin", countdomain.ConsistencySet{DownloadsDelay: new(delay)}))
+		f.tell(write.By("twin", countdomain.ConsistencySet{DownloadsDelay: new(delay)}))
 		f.counts("/downloads/point/last-day/web", http.StatusOK, want)
 	}
 }
@@ -300,7 +300,7 @@ func TestATarballIsADownload(t *testing.T) {
 	packument := f.ask(http.MethodGet, "/web")
 	whole := f.ask(http.MethodGet, tarball)
 	if whole.status != http.StatusOK || f.seq() != before+1 {
-		t.Fatalf("%d, and %d events", whole.status, f.seq()-before)
+		t.Fatalf("%d, and %d writes", whole.status, f.seq()-before)
 	}
 	for what, got := range map[string]answer{
 		"a HEAD":               f.ask(http.MethodHead, tarball),
@@ -318,7 +318,7 @@ func TestATarballIsADownload(t *testing.T) {
 	f.ask(http.MethodGet, closed, "Authorization", "Bearer ann-session")
 	at := time.Date(2026, 12, 25, 23, 59, 58, 0, time.UTC)
 	web, private := countdomain.TarballDownloaded{Package: "web", Version: "1.1.0"}, countdomain.TarballDownloaded{Package: "@acme/closed", Version: "1.0.0"}
-	want := []eventlog.Event{
+	want := []write.Write{
 		{Seq: before + 1, At: at, Actor: orgdomain.Anonymous, Payload: web}, {Seq: before + 2, At: at, Actor: orgdomain.Anonymous, Payload: web}, {Seq: before + 3, At: at, Actor: "ann", Payload: private},
 	}
 	if got := f.wrote(before); !reflect.DeepEqual(got, want) {
@@ -649,21 +649,21 @@ func years(packages int) *story.World {
 	return w
 }
 
-// TestAYearIsAnEvent for each package.
-func TestAYearIsAnEvent(t *testing.T) {
+// TestAYearIsOneWrite for each package.
+func TestAYearIsOneWrite(t *testing.T) {
 	t.Parallel()
 	w := years(100)
 	if err := w.Err(); err != nil {
 		t.Fatal(err)
 	}
-	told, runs := w.Events(), 0
-	for _, ev := range told {
-		if _, ok := ev.Payload.(countdomain.DownloadsCounted); ok {
+	told, runs := w.Writes(), 0
+	for _, wr := range told {
+		if _, ok := wr.Payload.(countdomain.DownloadsCounted); ok {
 			runs++
 		}
 	}
 	if len(told) != 201 || runs != 100 {
-		t.Errorf("%d events, %d of them runs", len(told), runs)
+		t.Errorf("%d writes, %d of them runs", len(told), runs)
 	}
 }
 

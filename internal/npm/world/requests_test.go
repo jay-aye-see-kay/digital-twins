@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
@@ -18,6 +17,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 type fields = map[string]any
@@ -52,9 +52,9 @@ func escaped(name string) string { return strings.ReplaceAll(name, "/", "%2f") }
 
 // change does over npm's API what npm publish, npm dist-tag and npm deprecate do, with a token
 // of who did it.
-func (s served) change(token string, ev eventlog.Event) {
+func (s served) change(token string, w write.Write) {
 	s.t.Helper()
-	switch p := ev.Payload.(type) {
+	switch p := w.Payload.(type) {
 	case pkgdomain.VersionPublished:
 		access := any(nil)
 		if p.Access != "" {
@@ -79,7 +79,7 @@ func (s served) change(token string, ev eventlog.Event) {
 		}
 		s.send(http.MethodPut, "/"+escaped(p.Package), token, doc)
 	default:
-		s.t.Fatalf("a %s", p.EventType())
+		s.t.Fatalf("a %s", p.WriteType())
 	}
 }
 
@@ -103,24 +103,24 @@ func TestExampleWorldByRequests(t *testing.T) { //nolint:funlen // one script
 	})
 	var runs []countdomain.DownloadsCounted
 	since := map[string]time.Time{} // that each has a token to publish, tag and deprecate with, which lasts a week
-	for _, ev := range world.Base().Events() {
+	for _, w := range world.Base().Writes() {
 		clock := func(at time.Time) { s.send(http.MethodPost, "clock", "", fields{"set": at}) }
-		switch p := ev.Payload.(type) {
+		switch p := w.Payload.(type) {
 		case pkgdomain.VersionPublished, pkgdomain.DistTagSet, pkgdomain.VersionsDeprecated:
-			if ev.At.Sub(since[ev.Actor]) > 6*24*time.Hour {
-				since[ev.Actor] = ev.At
-				clock(ev.At.Add(-time.Second))
-				s.send(http.MethodPut, "users/"+ev.Actor, "", fields{"tokens": fields{ev.Actor + ev.At.Format("-2006-01-02"): fields{
+			if w.At.Sub(since[w.Actor]) > 6*24*time.Hour {
+				since[w.Actor] = w.At
+				clock(w.At.Add(-time.Second))
+				s.send(http.MethodPut, "users/"+w.Actor, "", fields{"tokens": fields{w.Actor + w.At.Format("-2006-01-02"): fields{
 					"name": "Setup", "packages": []string{"*"}, "packages_and_scopes_permission": "read-write", "bypass_2fa": true,
 				}}})
 			}
-			clock(ev.At)
-			s.change(ev.Actor+since[ev.Actor].Format("-2006-01-02"), ev)
+			clock(w.At)
+			s.change(w.Actor+since[w.Actor].Format("-2006-01-02"), w)
 		case countdomain.DownloadsCounted:
 			runs = append(runs, p)
 		case orgdomain.TokenIssued:
 			if p.Token == world.EndedToken {
-				clock(ev.At)
+				clock(w.At)
 				s.send(http.MethodPut, "users/"+world.Alice, "", fields{"tokens": fields{p.Token: fields{
 					"name": "Old CI", "scopes": []string{"@acme"}, "packages_and_scopes_permission": "read-write", "bypass_2fa": true, "expires_at": "2025-09-20T00:00:00Z",
 				}}})

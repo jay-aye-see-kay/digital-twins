@@ -70,11 +70,11 @@ The review took the store's reload for the whole cost of a read. Most of it was 
 
 **What still grows**, in [the backlog](../backlog/twin-read-hotspots.md#at-a-real-repositorys-size): a test merge for each open pull request at a push to its base, 0.3 to 0.4 ms each; the push webhooks' states, which read every commit; merge bases across merge commits, as this world's history has none; and memory, 370 MB resident at 50,000 events (the old code's wasn't measured alike; at 5,000 it is 156 MB against 164).
 
-**Decisions**, in [the projection's doc](../../docs/projection.md#what-is-kept-in-memory):
+**Decisions**, in [the projection's doc](../../docs/state.md#what-is-kept-in-memory):
 
 - What is kept is only what never changes, commits and objects by their content. Branches and refs are read at each load, so no writer can forget to tell the memory. It belongs to a database, and goes with a rollback, a rebuild and an image.
 - A traced request is given nothing kept, so its trace is whole.
-- [What a system skips is listed](../../docs/projection.md#systems-that-look-narrowly), never what it does. Triggers note the refs that were written.
+- [What a system skips is listed](../../docs/state.md#systems-that-look-narrowly), never what it does. Triggers note the refs that were written.
 - The start still ticks every event. An image for the command (finding 2) wasn't needed for this.
 - `prdomain` is untouched. Finding 12's checks at every release cost 2 to 3% of a start here, where few runs are unfinished.
 

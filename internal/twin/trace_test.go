@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // tracedRequest runs fn as a request traced into a new trace, and returns
@@ -52,14 +52,14 @@ func TestTracedRecordsEveryInput(t *testing.T) {
 			return err
 		}, func(t *testing.T, tw *Twin) {
 			t.Helper()
-			tell(t, tw, eventlog.By("alice", orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public}))
+			tell(t, tw, write.By("alice", orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public}))
 		}, true, ""},
 		{"a repository, then it goes public", func(tw *Twin) error {
 			_, err := tw.Reader().Repo(ctx, "alice", "acme/api")
 			return err
 		}, func(t *testing.T, tw *Twin) {
 			t.Helper()
-			tell(t, tw, eventlog.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/api", Visibility: orgdomain.Public}))
+			tell(t, tw, write.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/api", Visibility: orgdomain.Public}))
 		}, false, "the rows of"},
 		{"before a date, then a day on", func(tw *Twin) error {
 			tw.Clock().Before(release)
@@ -131,14 +131,14 @@ func TestTraceIncompleteInputs(t *testing.T) {
 			return err
 		}, "refused"},
 		{"a fault rule", func(tw *Twin) error {
-			_, err := tw.MatchFault(ctx, faultdomain.Request{Method: "GET", Path: "/x"})
+			_, err := tw.MatchFault(ctx, faults.Request{Method: "GET", Path: "/x"})
 			return err
 		}, "fault rule"},
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			t.Parallel()
 			tw := newTwin(t)
-			tell(t, tw, eventlog.By("twin", faultdomain.FaultScripted{Path: "/x", Effect: faultdomain.Timeout}))
+			tell(t, tw, write.By("twin", faults.FaultScripted{Path: "/x", Effect: faults.Timeout}))
 			tr := tracedRequest(t, tw, func() error { return x.read(tw) })
 			if !strings.Contains(tr.Why(), x.why) {
 				t.Errorf("incomplete %q, want it to say %q", tr.Why(), x.why)

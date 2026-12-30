@@ -18,23 +18,23 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func newYear() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
-// everyEvent is a story with an event of every type, of which the twin makes some itself, and
+// everyWrite is a story with a write of every type, of which the twin makes some itself, and
 // two of one type in one second.
-func everyEvent(t *testing.T) *story.World {
+func everyWrite(t *testing.T) *story.World {
 	t.Helper()
 	at := newYear()
 	w := story.New(at).Step(0).User("alice@acme.test", "Alice <&> O'Åke").User("bob@acme.test", "Bob").Step(time.Second)
 	w.Organization("acme", "Acme", "alice@acme.test").Admin("bob@acme.test").
 		Token("bob@acme.test", "bobs", "read_user", "graphql").Token("bob@acme.test", "gone")
 	w.Do("bob@acme.test", orgdomain.APITokenRevoked{Token: "gone"}).
-		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(7)}).
+		Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(7)}).
 		Do("alice@acme.test", orgdomain.APITokenIssued{
 			Token: "week", User: "alice@acme.test", Organization: "acme", Description: "A week", Scopes: []string{}, ExpiresAt: new(at.AddDate(0, 0, 7)),
 		})
@@ -45,7 +45,7 @@ func everyEvent(t *testing.T) *story.World {
 	return w
 }
 
-// tellPipelines has every event of clusters, queues and pipelines, with every option
+// tellPipelines has every write of clusters, queues and pipelines, with every option
 // given, a null among them.
 func tellPipelines(w *story.World) {
 	const alice, repository = "alice@acme.test", "git@github.com:acme/api.git"
@@ -67,7 +67,7 @@ func tellPipelines(w *story.World) {
 	tellBuilds(w)
 }
 
-// tellBuilds has every event of builds, with every option given, and a pipeline with
+// tellBuilds has every write of builds, with every option given, and a pipeline with
 // builds that is renamed and one that is deleted.
 func tellBuilds(w *story.World) {
 	const alice, repository = "alice@acme.test", "git@github.com:acme/api.git"
@@ -78,7 +78,7 @@ func tellBuilds(w *story.World) {
 	acme.Build("app", "main", "HEAD", "One <&> two").Run(0, 1).Accept(1).Start(1)
 	w.Do(alice, pipedomain.PipelineUpdated{Organization: "late", Pipeline: "app", Name: new("Web"), Configuration: new("steps: [wait]")})
 	acme.TheBuild("web", 1).Cancel()
-	w.Do(eventlog.HarnessActor, builddomain.JobFinished{
+	w.Do(write.HarnessActor, builddomain.JobFinished{
 		Organization: "late", Pipeline: "web", Build: 1, Job: new(1),
 		ExitStatus: new(255), Signal: "SIGTERM", SignalReason: "cancel",
 	})
@@ -94,25 +94,25 @@ func tellBuilds(w *story.World) {
 	tellRules(w)
 }
 
-// tellRules has both events of runner rules, with every option given, and builds that they
+// tellRules has both writes of runner rules, with every option given, and builds that they
 // run: one whole, and one whose job is cancelled as it runs.
 func tellRules(w *story.World) {
 	const alice, repository = "alice@acme.test", "git@github.com:acme/api.git"
 	ruled := w.Organization("ruled", "Ruled", alice).Cluster("Linux", "small").Agent("ci-1", "Linux").
 		Pipeline("App", "Linux", repository, "steps: [{command: up, key: up, retry: {automatic: {limit: 1}}}]")
 	log, file := blob.Text("--- <a>\n"), blob.Content{Ref: blob.NewRef([]byte{0xff, 0})}
-	w.Do(eventlog.HarnessActor, scripted(runners.Rule[builddomain.Outcome]{
+	w.Do(write.HarnessActor, scripted(runners.Rule[builddomain.Outcome]{
 		Name: "up", Labels: []string{"pipeline=app"}, Times: new(1), Runner: "ci-*", StartAfter: 1, RunFor: new(int64(2)),
 		Outcome: &builddomain.Outcome{ExitStatus: new(1), Signal: "SIGTERM", SignalReason: "agent_stop", Log: &log,
 			Uploads:   []builddomain.OutcomeSteps{{Definition: "[{command: b, key: b}]"}, {Definition: "[{command: c}]", Replace: true}},
 			Artifacts: []builddomain.OutcomeFile{{Path: "a/b", MimeType: "x/y", Content: &file, SHA1Sum: "da33e41954997c24ad31f6c1845e18510b384f67"}}},
-	})).Do(eventlog.HarnessActor, scripted(runners.Rule[builddomain.Outcome]{StartAfter: 1, RunFor: new(int64(60)), Outcome: &builddomain.Outcome{ExitStatus: new(0)}}))
+	})).Do(write.HarnessActor, scripted(runners.Rule[builddomain.Outcome]{StartAfter: 1, RunFor: new(int64(60)), Outcome: &builddomain.Outcome{ExitStatus: new(0)}}))
 	ruled.Build("app", "main", "HEAD", "One")
 	w.Wait(5 * time.Second)
 	ruled.Build("app", "main", "HEAD", "Two")
 	w.Wait(5 * time.Second)
 	ruled.TheBuild("app", 2).CancelJob(0)
-	w.Do(eventlog.HarnessActor, runners.Cleared{}).Wait(5 * time.Minute)
+	w.Do(write.HarnessActor, runners.Cleared{}).Wait(5 * time.Minute)
 	ruled.Pipeline("Last", "Linux", repository, "steps: [wait]")
 }
 
@@ -120,7 +120,7 @@ func scripted(r runners.Rule[builddomain.Outcome]) runners.Scripted[builddomain.
 	return runners.Scripted[builddomain.Outcome]{Rule: r}
 }
 
-// tellTime has every event of retries, unblocking and time, with every option given. The twin
+// tellTime has every write of retries, unblocking and time, with every option given. The twin
 // makes some of them itself.
 func tellTime(w *story.World) {
 	const alice, repository = "alice@acme.test", "git@github.com:acme/api.git"
@@ -131,9 +131,9 @@ func tellTime(w *story.World) {
   - {command: c}
 `)
 	w.Do(alice, builddomain.TimeoutsSet{Organization: "soon", Default: new(1), Maximum: new(2), Expiry: new(3)}).
-		Do(eventlog.HarnessActor, builddomain.TimeoutsSet{Organization: "soon", Lifetime: new(5)})
+		Do(write.HarnessActor, builddomain.TimeoutsSet{Organization: "soon", Lifetime: new(5)})
 	b := soon.Build("app", "main", "HEAD", "Retry").Accept(0).Start(0)
-	w.Do(eventlog.HarnessActor, builddomain.JobFinished{JobRef: b.Job(0), ExitStatus: new(7), Signal: "SIGKILL"})
+	w.Do(write.HarnessActor, builddomain.JobFinished{JobRef: b.Job(0), ExitStatus: new(7), Signal: "SIGKILL"})
 	b.Run(3, 0).Retry(3).Run(4, 0)
 	w.Do(alice, builddomain.JobUnblocked{JobRef: b.Job(1), Fields: map[string]string{"s": "x\ny"}, Unblocker: alice})
 	b.Accept(2).Start(2)
@@ -147,7 +147,7 @@ func tellTime(w *story.World) {
 	soon.Pipeline("Last", "Linux", repository, "steps: [wait]")
 }
 
-// tellAgents has every event of agents, logs, uploads and artifacts, with every option
+// tellAgents has every write of agents, logs, uploads and artifacts, with every option
 // given, and an agent that is lost with a job.
 func tellAgents(w *story.World, late *story.Organization) {
 	const alice = "alice@acme.test"
@@ -159,23 +159,23 @@ func tellAgents(w *story.World, late *story.Organization) {
 	}).
 		Do(alice, builddomain.AgentPaused{AgentRef: bot, Note: new("why"), TimeoutInMinutes: new(1)}).
 		Do(alice, builddomain.AgentResumed{AgentRef: bot}).
-		Do(eventlog.HarnessActor, builddomain.AgentConnected{Organization: "late", Name: "bare", Cluster: "Linux"})
+		Do(write.HarnessActor, builddomain.AgentConnected{Organization: "late", Name: "bare", Cluster: "Linux"})
 	b := late.Build("up", "main", "HEAD", "Up").By(bot.Agent).Accept(0).Start(0).Log(0, "\x1b_bk;t=1796774400000\x07--- <a> & \u2028 b\r\n").Upload(0, `{"env":{"C":"3"},"steps":[{"command":"d","key":"d"}]}`)
 	first, one := b.Job(0), 1
 	bytes := blob.Content{Ref: blob.NewRef([]byte{0xff, 0, '<'})}
 	w.Do(builddomain.AgentActor("late", bot.Agent), builddomain.StepsUploaded{JobRef: first, Definition: "steps:\n  - wait\n", Replace: true}).
-		Do(eventlog.HarnessActor, builddomain.ArtifactUploaded{JobRef: first, Path: "a/b.txt", MimeType: "text/plain", State: builddomain.ArtifactNew, SHA1Sum: strings.Repeat("0", 40), Size: new(int64(3))}).
-		Do(eventlog.HarnessActor, builddomain.ArtifactUploaded{JobRef: first, Path: "c", MimeType: "text/plain", State: builddomain.ArtifactError, SHA1Sum: strings.Repeat("0", 40), Size: new(int64(0))}).
-		Do(eventlog.HarnessActor, builddomain.ArtifactUploaded{JobRef: first, Path: "a/b.txt", MimeType: "x/y", Content: &bytes}).
+		Do(write.HarnessActor, builddomain.ArtifactUploaded{JobRef: first, Path: "a/b.txt", MimeType: "text/plain", State: builddomain.ArtifactNew, SHA1Sum: strings.Repeat("0", 40), Size: new(int64(3))}).
+		Do(write.HarnessActor, builddomain.ArtifactUploaded{JobRef: first, Path: "c", MimeType: "text/plain", State: builddomain.ArtifactError, SHA1Sum: strings.Repeat("0", 40), Size: new(int64(0))}).
+		Do(write.HarnessActor, builddomain.ArtifactUploaded{JobRef: first, Path: "a/b.txt", MimeType: "x/y", Content: &bytes}).
 		Do(alice, builddomain.ArtifactDeleted{JobRef: first, Artifact: &one}).
 		Do(builddomain.AgentActor("late", bot.Agent), builddomain.JobFinished{JobRef: first, ExitStatus: new(0), Log: &bytes})
 	w.Do(alice, builddomain.AgentStopping{AgentRef: bot, Force: true}).Do(builddomain.AgentActor("late", bot.Agent), builddomain.AgentDisconnected{AgentRef: bot})
 	late.Build("up", "main", "HEAD", "Lost").By("bare").Accept(0).Start(0)
-	w.Do(eventlog.HarnessActor, builddomain.AgentLost{Organization: "late", Agent: "bare"})
+	w.Do(write.HarnessActor, builddomain.AgentLost{Organization: "late", Agent: "bare"})
 	tellServices(w)
 }
 
-// tellServices has every event of notification services, with every option given.
+// tellServices has every write of notification services, with every option given.
 func tellServices(w *story.World) {
 	const alice = "alice@acme.test"
 	first := hookdomain.ServiceRef{Organization: "late", Service: 1}
@@ -192,16 +192,16 @@ func tellServices(w *story.World) {
 }
 
 // TestOneWorldEachWay: a story's world is the same done again, as its image, and as that is once
-// it is bytes, and it goes on alike from there. Every type of event is in it.
+// it is bytes, and it goes on alike from there. Every type of write is in it.
 func TestOneWorldEachWay(t *testing.T) { //nolint:gocognit // one world, made three ways
 	t.Parallel()
-	w := everyEvent(t)
+	w := everyWrite(t)
 	img, err := w.Image()
 	if err != nil {
 		t.Fatal(err)
 	}
 	worlds := map[string]string{}
-	for name, cfg := range map[string]twin.Config{"again": {}, "image": {From: img}, "bytes": {From: projection.ImageOf(img.Bytes())}} {
+	for name, cfg := range map[string]twin.Config{"again": {}, "image": {From: img}, "bytes": {From: statedb.ImageOf(img.Bytes())}} {
 		if cfg.Clock, err = clock.NewManual(newYear()); err != nil {
 			t.Fatal(err)
 		}
@@ -212,8 +212,8 @@ func TestOneWorldEachWay(t *testing.T) { //nolint:gocognit // one world, made th
 			t.Fatal(err)
 		}
 		if cfg.From == nil {
-			for _, ev := range w.Events() {
-				if _, _, err := tw.Do(ev.Draft()); err != nil {
+			for _, wr := range w.Writes() {
+				if _, _, err := tw.Do(wr.Draft()); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -237,11 +237,11 @@ func TestOneWorldEachWay(t *testing.T) { //nolint:gocognit // one world, made th
 		if name != "again" {
 			continue
 		}
-		told := map[eventlog.Type]bool{hookdomain.TypeDeliveryAttempted: true} // which nobody but the outbox makes
-		for _, ev := range writes.Between(0, state.Applied()) {
-			told[ev.Type()] = true
+		told := map[write.Type]bool{hookdomain.TypeDeliveryAttempted: true} // which nobody but the outbox makes
+		for _, wr := range writes.Between(0, state.Applied()) {
+			told[wr.Type()] = true
 		}
-		if got, want := slices.Sorted(maps.Keys(told)), state.EventTypes(); !slices.Equal(got, want) {
+		if got, want := slices.Sorted(maps.Keys(told)), state.WriteTypes(); !slices.Equal(got, want) {
 			t.Errorf("the story has %v, and there are %v", got, want)
 		}
 	}

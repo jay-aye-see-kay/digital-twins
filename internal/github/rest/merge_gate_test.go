@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The checks merge gate over REST (card 145, believed: C7). acme/api#7 is
@@ -24,7 +24,7 @@ func TestPullRequestMergeGateOnChecks(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	wantStatus(t, f.send(http.MethodPost, world.Bob, reviews7, `{"event":"APPROVE"}`), http.StatusOK, "")
-	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}}}}}))
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}}}}}))
 	head, _ := f.get(world.Alice, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any)
 	sha := str(t, head, "sha")
 	state := func(want string) {
@@ -57,8 +57,8 @@ func TestPullRequestMergeGateOnChecks(t *testing.T) {
 	post("failure", "ci/lint")
 	state("unstable")
 
-	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Strict: true, Required: []prdomain.RequiredCheck{{Context: "ci/build"}}}}}),
-		eventlog.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Elsewhere", Files: []prdomain.File{{Path: "elsewhere.txt", Content: "e\n"}}}}}))
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Strict: true, Required: []prdomain.RequiredCheck{{Context: "ci/build"}}}}}),
+		write.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Elsewhere", Files: []prdomain.File{{Path: "elsewhere.txt", Content: "e\n"}}}}}))
 	state("behind")
 	refused("Head branch is not up to date with the base branch")
 
@@ -69,19 +69,19 @@ func TestPullRequestMergeGateOnChecks(t *testing.T) {
 	}
 }
 
-// A check can pass between the append refusal and response mapping. The
+// A check can pass between the write refusal and response mapping. The
 // response must still describe the gate that refused the merge.
 func TestPullRequestMergeKeepsRefusedChecksMessage(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	wantStatus(t, f.send(http.MethodPost, world.Bob, reviews7, `{"event":"APPROVE"}`), http.StatusOK, "")
-	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}}}}}))
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}}}}}))
 	const pull7 = "/repos/acme/api/pulls/7"
 	head, _ := f.get(world.Alice, pull7).object(t)["head"].(map[string]any)
 	pass := prdomain.StatusPosted{Repo: "acme/api", SHA: str(t, head, "sha"), Context: "ci/build", State: prdomain.StatusSuccess}
 	writer := f.tw.Writer()
 	w := mergeCheckWriter{Writer: writer, afterRefusal: func() {
-		if _, err := writer.Append(auth.Credential{Viewer: world.Bob}, pass); err != nil {
+		if _, err := writer.Write(auth.Credential{Viewer: world.Bob}, pass); err != nil {
 			t.Fatal(err)
 		}
 	}}
@@ -91,7 +91,7 @@ func TestPullRequestMergeKeepsRefusedChecksMessage(t *testing.T) {
 	}
 	f.h = h
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Alice, pull7Merge, `{}`)
 	}, twintest.Want{Actor: world.Bob, Payload: pass})
 	wantStatus(t, r, http.StatusMethodNotAllowed, "")
@@ -108,15 +108,15 @@ type mergeCheckWriter struct {
 	afterRefusal func()
 }
 
-func (w mergeCheckWriter) AppendAll(c auth.Credential, ps ...eventlog.Payload) ([]eventlog.Event, int, error) {
-	evs, failed, err := w.Writer.AppendAll(c, ps...)
+func (w mergeCheckWriter) WriteAll(c auth.Credential, ps ...write.Payload) ([]write.Write, int, error) {
+	writes, failed, err := w.Writer.WriteAll(c, ps...)
 	if errors.Is(err, prdomain.ErrChecksRequired) {
 		w.afterRefusal()
 	}
 	if err != nil {
-		return evs, failed, fmt.Errorf("merge attempt: %w", err)
+		return writes, failed, fmt.Errorf("merge attempt: %w", err)
 	}
-	return evs, failed, nil
+	return writes, failed, nil
 }
 
 // TestPullRequestMergeAsyncPastChecks: an admin's asynchronous merge past
@@ -126,7 +126,7 @@ func TestPullRequestMergeAsyncPastChecks(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	wantStatus(t, f.send(http.MethodPost, world.Bob, reviews7, `{"event":"APPROVE"}`), http.StatusOK, "")
-	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}}}}}))
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}}}}}))
 	f.refused(t, http.MethodPut, world.Owner, "/repos/acme/api/pulls/7/merge-async", `{}`, http.StatusNotImplemented)
 	f.refused(t, http.MethodPut, world.Alice, "/repos/acme/api/pulls/7/merge-async", `{}`, http.StatusNotImplemented)
 }

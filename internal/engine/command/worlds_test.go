@@ -32,7 +32,7 @@ type toyWorlds struct {
 	fails       error         // how the next of them ends
 }
 
-func newToyWorlds(t *testing.T, flags command.Seeded) *toyWorlds {
+func newToyWorlds(t *testing.T, flags command.From) *toyWorlds {
 	t.Helper()
 	w := &toyWorlds{t: t, dir: t.TempDir(), held: make(chan struct{}), letGo: make(chan struct{}), sending: make(chan struct{}, 10)}
 	flags.DBDir = w.dir
@@ -126,7 +126,7 @@ const snapshot = "/__control/snapshot"
 // seen through by the world it came to, and one that waits for webhooks gives up.
 func TestARequestStaysInItsWorld(t *testing.T) {
 	t.Parallel()
-	w := newToyWorlds(t, command.Seeded{})
+	w := newToyWorlds(t, command.From{})
 	<-w.sending
 	base := w.must(http.MethodGet, snapshot, "")
 	w.must(http.MethodPost, "/__control/clock", `{"advance":"1h"}`)
@@ -154,7 +154,7 @@ func TestARequestStaysInItsWorld(t *testing.T) {
 // TestWhatIsNoSnapshot is refused in plain words, and changes nothing.
 func TestWhatIsNoSnapshot(t *testing.T) {
 	t.Parallel()
-	w := newToyWorlds(t, command.Seeded{})
+	w := newToyWorlds(t, command.From{})
 	base := w.must(http.MethodGet, snapshot, "")
 	w.must(http.MethodPost, "/__control/clock", `{"advance":"1h"}`)
 	at := strings.Index(base, "version dev (build ")
@@ -176,11 +176,11 @@ func TestWhatIsNoSnapshot(t *testing.T) {
 		if err := os.WriteFile(file, []byte(bad.body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := command.Begin("a-twin", &command.Seeded{FromSnapshot: file, DBDir: w.dir}, w.world); err == nil || !strings.Contains(err.Error(), bad.says) {
+		if _, err := command.Begin("a-twin", &command.From{FromSnapshot: file, DBDir: w.dir}, w.world); err == nil || !strings.Contains(err.Error(), bad.says) {
 			t.Errorf("%s, by the flag: %v", what, err)
 		}
 	}
-	if _, err := command.Begin("a-twin", &command.Seeded{FromSnapshot: filepath.Join(w.dir, "none")}, w.world); !errors.Is(err, os.ErrNotExist) {
+	if _, err := command.Begin("a-twin", &command.From{FromSnapshot: filepath.Join(w.dir, "none")}, w.world); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("no file: %v", err)
 	}
 	if status, got := w.ask(http.MethodDelete, snapshot, ""); status != http.StatusMethodNotAllowed {
@@ -199,7 +199,7 @@ var errSending = errors.New("a delivery nobody can make sense of")
 // TestSendingFails: what ends who sends the webhooks is told, and the end of a world is none.
 func TestSendingFails(t *testing.T) {
 	t.Parallel()
-	w := newToyWorlds(t, command.Seeded{DBInMemory: true})
+	w := newToyWorlds(t, command.From{DBInMemory: true})
 	w.fails = errSending
 	w.must(http.MethodPut, snapshot, w.must(http.MethodGet, snapshot, ""))
 	if err := <-w.Failed(); !errors.Is(err, errSending) {

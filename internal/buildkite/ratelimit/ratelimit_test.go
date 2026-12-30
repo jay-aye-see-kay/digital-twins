@@ -5,19 +5,19 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ratelimit"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // rows are a state's, outside a request.
-type rows struct{ *projection.Projection }
+type rows struct{ *statedb.State }
 
-func (r rows) UseUp(fn func(tx projection.Tx) error) error {
+func (r rows) UseUp(fn func(tx statedb.Tx) error) error {
 	return r.Atomically(fn) //nolint:wrapcheck // for the test to see
 }
 
 func TestTwoUsersShareTheirOrganizationsLimit(t *testing.T) {
 	t.Parallel()
-	p, err := projection.New(ratelimit.Module())
+	p, err := statedb.New(ratelimit.Module())
 	if err != nil {
 		t.Fatal(err)
 	}

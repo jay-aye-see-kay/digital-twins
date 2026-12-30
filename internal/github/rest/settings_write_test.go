@@ -5,21 +5,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestRepoUpdate (card 073): an admin's PATCH of settings is one
 // RepoSettingsChanged with what the body sends, and a 200 with the
 // repository as a read shows it; a visibility change and archiving are
-// their own events, and a body that changes nothing appends nothing (as
+// their own writes, and a body that changes nothing writes nothing (as
 // has_wiki false does here: a private repository on Free has none).
 func TestRepoUpdate(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Owner, "/repos/acme/ops", `{"description":"Ops","homepage":"https://ops.example","has_wiki":false,
 			"private":true,"archived":false,"allow_auto_merge":true,"squash_merge_commit_title":"PR_TITLE","squash_merge_commit_message":"PR_BODY",
 			"allow_merge_commit":true,"name":"ops","default_branch":"main"}`)
@@ -46,16 +46,16 @@ func TestRepoUpdate(t *testing.T) {
 		t.Errorf("read after: %v", read)
 	}
 
-	// Nothing changes: nothing appended, the repository as it is.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	// Nothing changes: nothing written, the repository as it is.
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Owner, "/repos/acme/ops", `{"private":true,"archived":false}`)
 	})
 	wantStatus(t, r, http.StatusOK, "")
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, "/repos/acme/ops", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, "/repos/acme/ops", "") })
 	wantStatus(t, r, http.StatusOK, "")
 
-	// The visibility, and archiving and unarchiving, each their own event.
-	twintest.WantAppended(t, f.tw, func() {
+	// The visibility, and archiving and unarchiving, each their own write.
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Owner, "/repos/acme/ops", `{"visibility":"public","description":"Ops"}`)
 	},
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoVisibilityChanged{Repo: "acme/ops", Visibility: orgdomain.Public}})
@@ -63,25 +63,25 @@ func TestRepoUpdate(t *testing.T) {
 	if r.object(t)["private"] != false {
 		t.Errorf("not public: %s", r.Raw)
 	}
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, "/repos/acme/ops", `{"archived":true}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, "/repos/acme/ops", `{"archived":true}`) },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoArchived{Repo: "acme/ops"}})
 	if r.object(t)["archived"] != true {
 		t.Errorf("not archived: %s", r.Raw)
 	}
 	// An archived repository refuses every change but unarchiving.
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, "/repos/acme/ops", `{"description":"later"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, "/repos/acme/ops", `{"description":"later"}`) })
 	wantStatus(t, r, http.StatusForbidden, msgArchived)
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, "/repos/acme/ops", `{"archived":false}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, "/repos/acme/ops", `{"archived":false}`) },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoUnarchived{Repo: "acme/ops"}})
 	wantStatus(t, r, http.StatusOK, "")
 }
 
-// TestRepoUpdateRefusals: each refusal appends nothing.
+// TestRepoUpdateRefusals: each refusal writes nothing.
 func TestRepoUpdateRefusals(t *testing.T) {
 	f := newBase(t)
-	f.append(eventlog.By("owen", orgdomain.TokenIssued{Token: "owen-gist", Login: "owen", Scopes: []string{"gist"}}),
-		eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", MembersCanChangeRepoVisibility: new(false)}),
-		eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/billing", User: "mia", Permission: orgdomain.CreatorGrant}))
+	f.tell(write.By("owen", orgdomain.TokenIssued{Token: "owen-gist", Login: "owen", Scopes: []string{"gist"}}),
+		write.By("owen", orgdomain.OrgSettingChanged{Org: "acme", MembersCanChangeRepoVisibility: new(false)}),
+		write.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/billing", User: "mia", Permission: orgdomain.CreatorGrant}))
 	cases := []struct {
 		name, login, path, body string
 		status                  int
@@ -107,7 +107,7 @@ func TestRepoUpdateRefusals(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, c.login, c.path, c.body) })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, c.login, c.path, c.body) })
 			wantStatus(t, r, c.status, c.message)
 		})
 	}
@@ -123,7 +123,7 @@ func TestRepoUpdateRefusals(t *testing.T) {
 func TestCreateWithMergeSettings(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/repos", `{"name":"web","allow_auto_merge":true,"delete_branch_on_merge":true,
 			"use_squash_pr_title_as_default":true,"merge_commit_title":"PR_TITLE","merge_commit_message":"PR_BODY"}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoCreated{
@@ -139,7 +139,7 @@ func TestCreateWithMergeSettings(t *testing.T) {
 		body["merge_commit_message"] != "PR_BODY" || body["use_squash_pr_title_as_default"] != true {
 		t.Errorf("body: %s", r.Raw)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/repos", `{"name":"site","squash_merge_commit_message":"PR_BODY"}`)
 	})
 	wantStatus(t, r, http.StatusUnprocessableEntity, msgCreateFailed)
@@ -151,7 +151,7 @@ func TestCreateWithMergeSettings(t *testing.T) {
 func TestOrgUpdate(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Owner, "/orgs/acme", `{"description":"Changed","name":"Acme","location":"Melbourne"}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.OrgProfileChanged{Org: "acme", Description: new("Changed"), Location: new("Melbourne")}})
 	wantStatus(t, r, http.StatusOK, "")
@@ -159,7 +159,7 @@ func TestOrgUpdate(t *testing.T) {
 	if body["description"] != "Changed" || body["location"] != "Melbourne" || body["billing_email"] != "billing@acme.test" {
 		t.Errorf("body: %s", r.Raw)
 	}
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Owner, "/orgs/acme", `{"members_allowed_repository_creation_type":"private","members_can_fork_private_repositories":true,"default_repository_permission":"write"}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.OrgSettingChanged{
 		Org: "acme", MembersCanCreatePublicRepositories: new(false), MembersCanCreatePrivateRepositories: new(true),
@@ -189,7 +189,7 @@ func TestOrgUpdate(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, c.login, "/orgs/acme", c.body) })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, c.login, "/orgs/acme", c.body) })
 			wantStatus(t, r, c.status, "")
 		})
 	}

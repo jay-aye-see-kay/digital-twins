@@ -85,7 +85,7 @@ func closeCells() error {
 
 func recording() bool { return cells != nil }
 
-// write appends a record and, with flush, writes it out at once (a panic
+// write writes a record and, with flush, writes it out at once (a panic
 // ends the process before closeCells).
 func (c *cellFile) write(r cellfile.Record, flush bool) {
 	b, err := json.Marshal(r)

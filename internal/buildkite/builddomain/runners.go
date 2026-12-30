@@ -12,8 +12,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Outcome is how a runner rule has a job end, and what the job leaves by then
@@ -72,7 +72,7 @@ func (o Outcome) check(d state) error {
 		return err
 	}
 	if o.ending().neverRan() && len(o.Uploads)+len(o.Artifacts) > 0 {
-		return fmt.Errorf("%w: a job that never ran, as %s says, uploads nothing", eventlog.ErrInvalid, o.SignalReason)
+		return fmt.Errorf("%w: a job that never ran, as %s says, uploads nothing", write.ErrInvalid, o.SignalReason)
 	}
 	if o.Log != nil {
 		if err := d.checkLog(0, *o.Log); err != nil {
@@ -80,38 +80,38 @@ func (o Outcome) check(d state) error {
 		}
 	}
 	if len(o.Uploads) > MaxUploads {
-		return fmt.Errorf("%w: a build has %d uploads at most", eventlog.ErrInvalid, MaxUploads)
+		return fmt.Errorf("%w: a build has %d uploads at most", write.ErrInvalid, MaxUploads)
 	}
 	for i, u := range o.Uploads {
 		if _, reasons := steps.Read([]byte(u.Definition)); len(reasons) > 0 {
-			return fmt.Errorf("%w: uploads[%d]: %s", eventlog.ErrInvalid, i, reasons[0])
+			return fmt.Errorf("%w: uploads[%d]: %s", write.ErrInvalid, i, reasons[0])
 		}
 	}
 	if len(o.Artifacts) > MaxArtifacts {
-		return fmt.Errorf("%w: a job has %d artifacts at most", eventlog.ErrInvalid, MaxArtifacts)
+		return fmt.Errorf("%w: a job has %d artifacts at most", write.ErrInvalid, MaxArtifacts)
 	}
 	for i, f := range o.Artifacts {
 		if f.Content == nil {
-			return fmt.Errorf("%w: artifacts[%d] has no content", eventlog.ErrInvalid, i)
+			return fmt.Errorf("%w: artifacts[%d] has no content", write.ErrInvalid, i)
 		}
-		if err := f.event(JobRef{}).checkFile(d); err != nil {
+		if err := f.uploaded(JobRef{}).checkFile(d); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (f OutcomeFile) event(r JobRef) ArtifactUploaded {
+func (f OutcomeFile) uploaded(r JobRef) ArtifactUploaded {
 	return ArtifactUploaded{JobRef: r, Path: f.Path, MimeType: f.MimeType, Content: f.Content, SHA1Sum: f.SHA1Sum}
 }
 
 // leaves is the nth thing that the job leaves before it ends, or nil.
-func (o Outcome) leaves(n int, r JobRef) write {
+func (o Outcome) leaves(n int, r JobRef) payload {
 	if n < len(o.Uploads) {
 		return StepsUploaded{JobRef: r, Definition: o.Uploads[n].Definition, Replace: o.Uploads[n].Replace}
 	}
 	if n -= len(o.Uploads); n < len(o.Artifacts) {
-		return o.Artifacts[n].event(r)
+		return o.Artifacts[n].uploaded(r)
 	}
 	return nil
 }
@@ -143,7 +143,7 @@ func stopped(r JobRef) JobFinished {
 }
 
 // ofRule is a job that a runner rule has.
-func ofRule(db projection.DB, due runners.Due[Outcome]) job {
+func ofRule(db statedb.DB, due runners.Due[Outcome]) job {
 	id, _ := strconv.ParseInt(due.Job, 10, 64) // as runnerJob has it
 	j, _ := jobWhere(db, `j.id = ?`, id)
 	return j
@@ -152,7 +152,7 @@ func ofRule(db projection.DB, due runners.Due[Outcome]) job {
 // could is whether Buildkite would have the runner rules' next write of a job, and from when: a
 // job isn't given out by a paused queue, nor to an agent that can't take it. It is the same
 // for all jobs of a lane (offer).
-func (j job) could(db projection.DB, due runners.Due[Outcome]) (from time.Time, ok bool) {
+func (j job) could(db statedb.DB, due runners.Due[Outcome]) (from time.Time, ok bool) {
 	switch {
 	case due.Ends || j.state == jobs.Accepted:
 		return from, true
@@ -166,7 +166,7 @@ func (j job) could(db projection.DB, due runners.Due[Outcome]) (from time.Time, 
 }
 
 // WhyNot says why Buildkite wouldn't have what is due of a job now, or nothing.
-func WhyNot(db projection.DB, due runners.Due[Outcome]) string {
+func WhyNot(db statedb.DB, due runners.Due[Outcome]) string {
 	j := ofRule(db, due)
 	from, ok := j.could(db, due)
 	switch {
@@ -194,14 +194,14 @@ type idle struct {
 
 // pick is the connected agent that a job is given to, of those whose name the rule has: the
 // one that is free first, and of several the best.
-func (j job) pick(db projection.DB, due runners.Due[Outcome]) (agent string, from time.Time, ok bool) {
+func (j job) pick(db statedb.DB, due runners.Due[Outcome]) (agent string, from time.Time, ok bool) {
 	var before *int64 // who had the last attempt, where its queue has a retry go to another
 	retry := db.Get(`SELECT iif(q.retry_agent_affinity = ?, s.agent_id, NULL) FROM jobs j JOIN jobs s ON s.id = j.retry_of LEFT JOIN queues q ON q.id = j.queue_id WHERE j.id = ?`,
 		[]any{string(pipedomain.PreferDifferent), j.id}, &before)
 	var best *idle
-	for _, a := range projection.All(db, func(row *sql.Rows) (a idle, err error) {
+	for _, a := range statedb.All(db, func(row *sql.Rows) (a idle, err error) {
 		var paused *string
-		err = row.Scan(&a.id, &a.name, projection.ScanJSON(&a.tags), &a.priority, &a.finished, &a.succeeded, &paused)
+		err = row.Scan(&a.id, &a.name, statedb.ScanJSON(&a.tags), &a.priority, &a.finished, &a.succeeded, &paused)
 		if a.from = maybeTime(paused); a.from.Before(due.At) {
 			a.from = due.At
 		}
@@ -239,7 +239,7 @@ func (a idle) before(b idle, retry bool, had *int64) bool {
 }
 
 // ruled offers what the runner rules have jobs do, each a write of whoever would report it.
-func ruled(d state, until time.Time, offer func(time.Time, func() eventlog.Draft) bool) {
+func ruled(d state, until time.Time, offer func(time.Time, func() write.Draft) bool) {
 	runners.Next(d.DB, until, func(due runners.Due[Outcome]) (time.Time, bool) {
 		if due.Ends { // whoever has the job says so
 			return time.Time{}, true
@@ -247,15 +247,15 @@ func ruled(d state, until time.Time, offer func(time.Time, func() eventlog.Draft
 		return ofRule(d.DB, due).could(d.DB, due)
 	},
 		func(due runners.Due[Outcome]) bool {
-			return offer(due.At, func() eventlog.Draft { return ofRule(d.DB, due).does(d, due) })
+			return offer(due.At, func() write.Draft { return ofRule(d.DB, due).does(d, due) })
 		})
 }
 
 // does is the write that has a job do what is due of it, which it could.
-func (j job) does(d state, due runners.Due[Outcome]) eventlog.Draft {
+func (j job) does(d state, due runners.Due[Outcome]) write.Draft {
 	var ref JobRef
 	d.Get(`SELECT `+buildName+`, j.number FROM jobs j JOIN builds b ON b.id = j.build_id`+ofBuild+` WHERE j.id = ?`, []any{j.id}, append(names(&ref.BuildRef), &ref.Job)...)
-	draft := eventlog.Draft{Actor: eventlog.HarnessActor}
+	draft := write.Draft{Actor: write.HarnessActor}
 	if j.agent != nil {
 		var name string
 		d.Get(`SELECT name FROM agents WHERE id = ?`, []any{*j.agent}, &name)
@@ -272,7 +272,7 @@ func (j job) does(d state, due runners.Due[Outcome]) eventlog.Draft {
 		draft.Payload = end
 		if next := due.Outcome.leaves(j.left, ref); next != nil {
 			draft.Payload = next
-			if err := next.check(d, eventlog.Event{At: due.At, Actor: draft.Actor, Payload: next}); err != nil {
+			if err := next.check(d, write.Write{At: due.At, Actor: draft.Actor, Payload: next}); err != nil {
 				draft.Payload = due.Outcome.failure(ref, err)
 			}
 		}
@@ -289,7 +289,7 @@ func (j job) does(d state, due runners.Due[Outcome]) eventlog.Draft {
 }
 
 // leaves notes that the job has left the next of what its rule says, whoever told it.
-func (j job) leaves(tx projection.Tx, r JobRef, p eventlog.Payload) {
+func (j job) leaves(tx statedb.Tx, r JobRef, p write.Payload) {
 	due, ok := runners.Of[Outcome](tx.DB, runnerJob(j.id))
 	if ok && due.Ends && due.Outcome != nil && reflect.DeepEqual(due.Outcome.leaves(j.left, r), p) {
 		tx.Exec(`UPDATE jobs SET rule_left = rule_left + 1 WHERE id = ?`, j.id)

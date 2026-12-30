@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestShapes, by the numbers they make. 2026-01-05 is a Monday.
@@ -77,8 +77,8 @@ func TestDownloadsFollowLatest(t *testing.T) {
 		days          int
 	}
 	var got []run
-	for _, ev := range told(t, w) {
-		if p, ok := ev.Payload.(countdomain.DownloadsCounted); ok {
+	for _, wr := range told(t, w) {
+		if p, ok := wr.Payload.(countdomain.DownloadsCounted); ok {
 			for version := range p.Versions {
 				got = append(got, run{p.From, version, len(p.Days)})
 			}
@@ -154,9 +154,9 @@ func TestDownloadsFollowTags(t *testing.T) {
 }
 
 // versionsByDay are what each day's downloads were told to be of, a version by itself.
-func versionsByDay(events []eventlog.Event) (out []string) {
-	for _, ev := range events {
-		if p, ok := ev.Payload.(countdomain.DownloadsCounted); ok {
+func versionsByDay(writes []write.Write) (out []string) {
+	for _, w := range writes {
+		if p, ok := w.Payload.(countdomain.DownloadsCounted); ok {
 			for version := range p.Versions {
 				out = append(out, slices.Repeat([]string{version}, len(p.Days))...)
 			}
@@ -165,16 +165,16 @@ func versionsByDay(events []eventlog.Event) (out []string) {
 	return out
 }
 
-// told is a story's events.
-func told(t *testing.T, w *story.World) []eventlog.Event {
+// told is a story's writes.
+func told(t *testing.T, w *story.World) []write.Write {
 	t.Helper()
 	if err := w.Err(); err != nil {
 		t.Fatal(err)
 	}
-	return w.Events()
+	return w.Writes()
 }
 
-// TestAdopted: an event for each stretch, with the days between it and the next.
+// TestAdopted: a write for each stretch, with the days between it and the next.
 func TestAdopted(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -185,8 +185,8 @@ func TestAdopted(t *testing.T) {
 	both := countdomain.Shares{"1.0.0": 1, "2.0.0": 3}
 	w := web().Adopted("web", 5, story.Daily(8).Growing(2), story.Stretch{From: "2025-01-01", Of: countdomain.All("1.0.0")}, story.Stretch{From: "2025-01-03", Of: both})
 	var got []countdomain.DownloadsCounted
-	for _, ev := range told(t, w) {
-		if p, ok := ev.Payload.(countdomain.DownloadsCounted); ok {
+	for _, wr := range told(t, w) {
+		if p, ok := wr.Payload.(countdomain.DownloadsCounted); ok {
 			got = append(got, p)
 		}
 	}

@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // What an App's verdict counts for (card 156,
@@ -59,7 +59,7 @@ func by(who, event string) step {
 }
 
 // happens is writes told to the twin.
-func happens(all ...eventlog.Draft) step {
+func happens(all ...write.Draft) step {
 	return func(t *testing.T, w *verdictWorld) { t.Helper(); w.f.tell(all...) }
 }
 
@@ -77,10 +77,10 @@ func (w *verdictWorld) protect(t *testing.T, change func(*prdomain.ProtectionRul
 	isNew := w.rule == (prdomain.ProtectionRule{})
 	change(&w.rule)
 	if isNew {
-		w.f.tell(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: w.rule}))
+		w.f.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: w.rule}))
 		return
 	}
-	w.f.tell(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/shop", Pattern: "main", Rule: w.rule}))
+	w.f.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/shop", Pattern: "main", Rule: w.rule}))
 }
 
 // onto moves the pull request to another base branch.
@@ -101,12 +101,12 @@ func granted(app, org, contents, repo string) step {
 	if org == world.OtherOrg {
 		owner = world.Frank
 	}
-	return happens(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: app, Permissions: perms}),
-		eventlog.By(owner, orgdomain.AppInstallationChanged{App: app, Org: org, Selection: orgdomain.SelectionSelected, Repos: []string{repo}, Permissions: perms}))
+	return happens(write.By("owen", orgdomain.AppPermissionsChanged{App: app, Permissions: perms}),
+		write.By(owner, orgdomain.AppInstallationChanged{App: app, Org: org, Selection: orgdomain.SelectionSelected, Repos: []string{repo}, Permissions: perms}))
 }
 
 func uninstalled(app string) step {
-	return happens(eventlog.By("owen", orgdomain.AppUninstalled{App: app, Org: "acme"}))
+	return happens(write.By("owen", orgdomain.AppUninstalled{App: app, Org: "acme"}))
 }
 
 // dismissed is bob dismissing the last review.
@@ -276,7 +276,7 @@ func (c verdictCase) merges(t *testing.T, w *verdictWorld, worlds []*fixture) {
 		}
 		return
 	}
-	twintest.WantNothingAppended(t, w.f.twin, func() {
+	twintest.WantNoWrite(t, w.f.twin, func() {
 		for _, graph := range []bool{true, false} {
 			a := mergeAs(t, w.f, bob, graph)
 			code := map[bool]string{true: "UNPROCESSABLE", false: "405"}[graph]
@@ -332,7 +332,7 @@ func runVerdicts(t *testing.T, cases []verdictCase, how string) {
 // TestReviewDecisionUnderARule's and its neighbours'.
 func TestAppVerdictCounts(t *testing.T) {
 	t.Parallel()
-	stale := happens(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}}}))
+	stale := happens(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}}}))
 	push := happens(pushShop("round")...)
 	menders, gates := []string{"mender APPROVED"}, []string{"gate APPROVED"}
 	objects := []string{"mender CHANGES_REQUESTED"}
@@ -396,8 +396,8 @@ func TestAppVerdictLaterChanges(t *testing.T) {
 	split := []string{"mender CHANGES_REQUESTED", "owen APPROVED"}
 	owens := []string{"owen APPROVED"}
 	reduced, raised := granted(world.Mender, world.Org, "read", "shop"), granted(world.Mender, world.Org, "write", "shop")
-	releaseRule := happens(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "release", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}}))
-	reinstalled := happens(eventlog.By("owen", orgdomain.AppInstalled{App: "mender", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"}}))
+	releaseRule := happens(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "release", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}}))
+	reinstalled := happens(write.By("owen", orgdomain.AppInstalled{App: "mender", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"}}))
 	mixed := func(then ...step) []step {
 		return append([]step{ruled(1), by(world.Mender, requestChanges), by(world.Owner, approve)}, then...)
 	}
@@ -444,7 +444,7 @@ func TestAppVerdictLaterChanges(t *testing.T) {
 
 // TestAppVerdictUnclearMerge: while a merge turns on an unknown verdict, each
 // way to ask for one as a writer, and an admin's asynchronous one, is refused
-// by name and appends nothing. An admin still merges past the rule.
+// by name and writes nothing. An admin still merges past the rule.
 func TestAppVerdictUnclearMerge(t *testing.T) {
 	t.Parallel()
 	f, apps := newMarkerWriters(t)
@@ -453,7 +453,7 @@ func TestAppVerdictUnclearMerge(t *testing.T) {
 		s(t, w)
 	}
 	bob, owner := world.Token(world.Bob), world.Token(world.Owner)
-	twintest.WantNothingAppended(t, f.twin, func() {
+	twintest.WantNoWrite(t, f.twin, func() {
 		for name, token := range map[string]string{"bob": bob, "the owner": owner} {
 			if r := f.do(http.MethodPut, shopPull+"/merge-async", token, `{}`); r.status != http.StatusNotImplemented || !strings.Contains(r.body, mergeUnclear) {
 				t.Errorf("%s merges asynchronously: %d %s", name, r.status, r.body)
@@ -470,7 +470,7 @@ func TestAppVerdictUnclearMerge(t *testing.T) {
 func TestAppVerdictOneBot(t *testing.T) {
 	t.Parallel()
 	eachReviewAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api reviewAPI) { //nolint:thelper // the test itself, run per API
-		f.tell(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}}))
+		f.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}}))
 		first := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 		narrow := apps.Token(world.Mender, world.Org, apptest.Ask{Repositories: []string{"shop"}}).Token
 		nodes := make([]string, 0, 2)
@@ -485,9 +485,9 @@ func TestAppVerdictOneBot(t *testing.T) {
 		if got.Decision != stateApproved || !slices.Equal(got.Opinions, []string{"mender APPROVED"}) || nodes[0] == nodes[1] {
 			t.Errorf("%+v after %v", got, nodes)
 		}
-		events := slices.DeleteFunc(f.wrote("review_submitted"), func(ev eventlog.Event) bool { return ev.Actor != "mender[bot]" })
-		if len(events) != 2 {
-			t.Errorf("mender's writes: %+v", events)
+		writes := slices.DeleteFunc(f.wrote("review_submitted"), func(w write.Write) bool { return w.Actor != "mender[bot]" })
+		if len(writes) != 2 {
+			t.Errorf("mender's writes: %+v", writes)
 		}
 	})
 }

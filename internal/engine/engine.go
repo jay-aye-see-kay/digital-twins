@@ -1,4 +1,4 @@
-// Package engine is what every twin stands on: its state (internal/projection), its clock,
+// Package engine is what every twin stands on: its state (internal/statedb), its clock,
 // and the lock that keeps the two consistent, with one writer at a time. It knows no
 // service. A twin gives it a state made of its modules, serves its API over that, and
 // serves /__control with internal/engine/control.
@@ -63,9 +63,9 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Version is the release that this binary was built as, which a release build sets
@@ -86,10 +86,10 @@ type Config struct {
 	Rand *rng.Source
 	// State is required (NewState). The twin takes it over, and closes it,
 	// as New does if it fails.
-	State *projection.Projection
+	State *statedb.State
 	// Around are told of every write from both sides, in this order, for what the twin works out
 	// of it beside the modules, such as the webhooks it owes. A nil one is passed over.
-	Around []projection.Around
+	Around []statedb.Around
 	// LeaveOut has the twin go on without a write of its own that is refused, a follow-up
 	// or a deadline, or a question for them that fails, and say so in its log and its Status. It
 	// is a fault of the twin's, so without LeaveOut it fails what it happens in, for a test to
@@ -107,15 +107,15 @@ type Shell struct {
 	clock     *clock.Clock
 	random    *rng.Source
 	stood     standing // as the clock's row has it, zero if that is yet to be written
-	state     *projection.Projection
-	followUps []question[projection.FollowUp]
-	deadlines []question[projection.Deadline]
-	around    []projection.Around
+	state     *statedb.State
+	followUps []question[statedb.FollowUp]
+	deadlines []question[statedb.Deadline]
+	around    []statedb.Around
 	own       own
 	// quiet is a time that nothing is due before while the state stays (due), as most
 	// requests change nothing.
 	quiet struct {
-		states int64 // Projection.ReadState
+		states int64 // State.ReadState
 		before time.Time
 	}
 	// changed is closed at the next change, for who waits for one (Held.Changes).
@@ -141,10 +141,10 @@ func New(cfg Config) (*Shell, Held, error) {
 	}
 	for _, m := range s.state.Modules() {
 		for i, asks := range m.FollowUps {
-			s.followUps = append(s.followUps, question[projection.FollowUp]{fmt.Sprintf("follow-up %d of %s", i+1, m.Name), asks})
+			s.followUps = append(s.followUps, question[statedb.FollowUp]{fmt.Sprintf("follow-up %d of %s", i+1, m.Name), asks})
 		}
 		for i, asks := range m.Deadlines {
-			s.deadlines = append(s.deadlines, question[projection.Deadline]{fmt.Sprintf("deadline %d of %s", i+1, m.Name), asks})
+			s.deadlines = append(s.deadlines, question[statedb.Deadline]{fmt.Sprintf("deadline %d of %s", i+1, m.Name), asks})
 		}
 	}
 	s.state.Bind(func() time.Time { return s.clock.Now() })
@@ -169,7 +169,7 @@ func (s *Shell) start() error {
 	return s.catchUp()
 }
 
-func noChange(projection.Tx) error { return nil }
+func noChange(statedb.Tx) error { return nil }
 
 // Close releases the state's database.
 func (s *Shell) Close() error {
@@ -188,7 +188,7 @@ func (s *Shell) Exclusive(fn func() error) error {
 	if err := s.catchUp(); err != nil {
 		return err
 	}
-	return s.whole(func(projection.Tx) error { return fn() })
+	return s.whole(func(statedb.Tx) error { return fn() })
 }
 
 // ClockState is how a clock stands.
@@ -268,7 +268,7 @@ func (s *Shell) RunClock() (ClockState, error) {
 func (s *Shell) moveClock(move func() error) (ClockState, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	err := s.whole(func(tx projection.Tx) error {
+	err := s.whole(func(tx statedb.Tx) error {
 		if err := move(); err != nil {
 			return err
 		}
@@ -289,7 +289,7 @@ func (s *Shell) ReadClock() ClockState {
 
 // Image is the twin's world as it is, for another to go on from (NewState): all that its
 // answers come from, its clock and what requests used up included.
-func (s *Shell) Image() (img *projection.Image, err error) {
+func (s *Shell) Image() (img *statedb.Image, err error) {
 	err = s.asItIs(func() error {
 		img, err = s.state.Image(context.Background())
 		return err //nolint:wrapcheck // it says what it is
@@ -297,7 +297,7 @@ func (s *Shell) Image() (img *projection.Image, err error) {
 	return img, err //nolint:wrapcheck // as above
 }
 
-// Save is Image to a file, for the build given alone (projection.Saved).
+// Save is Image to a file, for the build given alone (statedb.Saved).
 func (s *Shell) Save(file, build string) error {
 	return s.asItIs(func() error {
 		return s.state.Save(context.Background(), file, build)

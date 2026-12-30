@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The stars, watching and follows mutations (card 079): addStar, removeStar,
@@ -23,7 +23,7 @@ import (
 // none recorded (org-writes.sh's "stars, subscription and follows" block
 // would): a node the viewer can't see is NOT_FOUND as node(id:) words it; a
 // write that changes nothing (a second star, a follow twice, the state a
-// subscription has) is the payload with nothing appended, as REST's 204; a
+// subscription has) is the payload with nothing written, as REST's 204; a
 // block refuses as FORBIDDEN (msgBlockedSocial); following yourself is
 // UNPROCESSABLE. A repository is starred and watched, and an issue's
 // thread subscribed to (card 101); a topic's star (card 074's topics have no
@@ -39,7 +39,7 @@ const msgBlockedSocial = "You can't perform that action at this time."
 func blockedSocial() error { return forbidden(msgBlockedSocial) }
 
 // done is a refusal answered as success: the write changes nothing, so
-// nothing is appended (as REST's done).
+// nothing is written (as REST's done).
 func done() error { return nil }
 
 // unresolvable is node(id:)'s NOT_FOUND for an ID.
@@ -51,25 +51,25 @@ func unresolvable(id string) error {
 // after the write gate: NOT_FOUND if the viewer can't see it, and
 // NOT_IMPLEMENTED for a kind of node the twin can't star or subscribe to
 // (unmodelled: what the input field allows that isn't a repository).
-func (r *Resolver) socialRepo(ctx context.Context, id string, unmodelled map[ids.Kind]string) (orgproj.Repo, error) {
+func (r *Resolver) socialRepo(ctx context.Context, id string, unmodelled map[ids.Kind]string) (orgdb.Repo, error) {
 	if err := r.writeGate(ctx); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	// A team's, a pull request's and a commit's IDs aren't [0, id] (ParseNode
 	// refuses them), so the kind is the prefix.
 	if prefix, _, _ := strings.Cut(id, "_"); unmodelled[ids.Kind(prefix)] != "" {
-		return orgproj.Repo{}, notImplementedArg(unmodelled[ids.Kind(prefix)])
+		return orgdb.Repo{}, notImplementedArg(unmodelled[ids.Kind(prefix)])
 	}
 	kind, n, err := ids.ParseNode(id)
 	if err != nil || kind != ids.Repository {
-		return orgproj.Repo{}, unresolvable(id)
+		return orgdb.Repo{}, unresolvable(id)
 	}
 	repo, err := r.repoByNode(ctx, id, n)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
-		return orgproj.Repo{}, unresolvable(id)
+	case errors.Is(err, orgdb.ErrNotFound):
+		return orgdb.Repo{}, unresolvable(id)
 	case err != nil:
-		return orgproj.Repo{}, fmt.Errorf("twin: %w", err)
+		return orgdb.Repo{}, fmt.Errorf("twin: %w", err)
 	}
 	return repo, nil
 }
@@ -85,9 +85,9 @@ var unsubscribable = map[ids.Kind]string{ //nolint:gochecknoglobals // a constan
 	ids.Team:   "a Team's subscription",
 }
 
-// writeRepoRelation appends a star or subscription event (refusals as given)
+// writeRepoRelation writes a star or subscription write (refusals as given)
 // and reads the repository back for the payload.
-func (r *Resolver) writeRepoRelation(ctx context.Context, field string, repo orgproj.Repo, p eventlog.Payload, rf refusals) (*model.Repository, error) {
+func (r *Resolver) writeRepoRelation(ctx context.Context, field string, repo orgdb.Repo, p write.Payload, rf refusals) (*model.Repository, error) {
 	if err := r.command(ctx, field, p, rf); err != nil {
 		return nil, err
 	}
@@ -137,7 +137,7 @@ var subscriptionStates = map[model.SubscriptionState]orgdomain.Subscription{ //n
 // UpdateSubscription watches, ignores or stops watching a repository, or
 // subscribes to or ignores an issue's thread, or removes that subscription
 // (card 101). A write that changes nothing (the state the viewer's
-// subscription already is) answers the payload and appends nothing.
+// subscription already is) answers the payload and writes nothing.
 func (m mutationResolver) UpdateSubscription(ctx context.Context, input model.UpdateSubscriptionInput) (*model.UpdateSubscriptionPayload, error) {
 	state, ok := subscriptionStates[input.State]
 	if !ok {
@@ -166,7 +166,7 @@ func (m mutationResolver) UpdateSubscription(ctx context.Context, input model.Up
 // Believed, none recorded (org-writes' block would cover a repository's):
 // the refusals as the issue mutations' (FORBIDDEN for who may not, which
 // none is, NOT_FOUND for an issue the viewer can't see, and nothing
-// appended for a subscription that changes nothing).
+// written for a subscription that changes nothing).
 func (m mutationResolver) updateIssueSubscription(ctx context.Context, input model.UpdateSubscriptionInput, state orgdomain.Subscription) (*model.UpdateSubscriptionPayload, error) {
 	const mutation = "UpdateSubscription"
 	if err := m.r.writeGate(ctx); err != nil {
@@ -176,13 +176,13 @@ func (m mutationResolver) updateIssueSubscription(ctx context.Context, input mod
 	if err != nil {
 		return nil, err
 	}
-	if !is.Repository.Archived { // the domain refuses it there
+	if !is.Repository.Archived { // the check refuses it there
 		if err := m.r.notBlocked(ctx, lowerFirst(mutation), is.Repository); err != nil {
 			return nil, err
 		}
 	}
 	// The domain keeps no subscriptions (a mention may have made one), so the
-	// projection says whether this changes anything.
+	// state says whether this changes anything.
 	cur := orgdomain.Unsubscribed
 	if sub, err := m.r.pulls.IssueSubscription(ctx, viewerOf(ctx), is.ID); err != nil {
 		return nil, fail(err, "Could not resolve to a node with the global id of '"+input.SubscribableID+"'.")
@@ -206,26 +206,26 @@ func (m mutationResolver) updateIssueSubscription(ctx context.Context, input mod
 // threadOfNode is the issue whose thread a Subscribable ID names: a plain
 // issue, or a pull request's issue facet, and how to read the subscribable
 // back for the payload.
-func (r *Resolver) threadOfNode(ctx context.Context, id string) (prproj.Issue, func() (model.Subscribable, error), error) {
+func (r *Resolver) threadOfNode(ctx context.Context, id string) (prdb.Issue, func() (model.Subscribable, error), error) {
 	if kind, _, _, err := ids.ParseRepoNode(id); err == nil && kind == ids.PullRequest {
 		p, err := r.draftSubject(ctx, "updateSubscription", id)
 		if err != nil {
-			return prproj.Issue{}, nil, err
+			return prdb.Issue{}, nil, err
 		}
 		is, err := r.pulls.IssueByID(ctx, viewerOf(ctx), p.IssueID())
 		if err != nil {
-			return prproj.Issue{}, nil, fmt.Errorf("twin: the pull request's issue: %w", err)
+			return prdb.Issue{}, nil, fmt.Errorf("twin: the pull request's issue: %w", err)
 		}
 		return is, func() (model.Subscribable, error) { return r.pullByID(ctx, p.ID) }, nil
 	}
 	is, err := r.issueOfNode(ctx, id)
 	if err != nil {
-		return prproj.Issue{}, nil, err
+		return prdb.Issue{}, nil, err
 	}
 	return is, func() (model.Subscribable, error) { return r.issueRead(ctx, is.ID) }, nil
 }
 
-// follow appends a follow or an unfollow of target by the viewer.
+// follow writes a follow or an unfollow of target by the viewer.
 func (r *Resolver) follow(ctx context.Context, field, target string, followed bool) error {
 	v := string(viewerOf(ctx))
 	if followed {
@@ -281,14 +281,14 @@ func (r *Resolver) followOrg(ctx context.Context, field, id string, followed boo
 	}
 	v := viewerOf(ctx)
 	kind, n, err := ids.ParseNode(id)
-	var o orgproj.Org
+	var o orgdb.Org
 	if err == nil && kind == ids.Organization {
 		o, err = r.reader.OrgByID(ctx, v, n)
 	} else {
-		err = orgproj.ErrNotFound
+		err = orgdb.ErrNotFound
 	}
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return nil, unresolvable(id)
 	case err != nil:
 		return nil, fmt.Errorf("twin: %w", err)

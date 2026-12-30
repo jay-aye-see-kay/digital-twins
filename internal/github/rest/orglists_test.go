@@ -4,15 +4,15 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func TestOrgsList(t *testing.T) { // GET /organizations
 	f := newBase(t)
 	// Two more organisations, made by the harness, after acme.
-	f.append(eventlog.By("twin", orgdomain.OrgCreated{Login: "beta"}),
-		eventlog.By("twin", orgdomain.OrgCreated{Login: "gamma", Description: new("")}))
+	f.tell(write.By("twin", orgdomain.OrgCreated{Login: "beta"}),
+		write.By("twin", orgdomain.OrgCreated{Login: "gamma", Description: new("")}))
 	// Anyone may list them, in ID order (captured: org-users 132 and 133).
 	for _, v := range []string{anon, erin, owen, appBot} {
 		if got := logins(t, f.get(v, "/organizations"), "login"); !slices.Equal(got, []string{"acme", "beta", "gamma"}) {
@@ -69,7 +69,7 @@ func TestOrgsListForUser(t *testing.T) { // GET /users/{username}/orgs
 		t.Errorf("unknown user: %d", got.Status)
 	}
 	// Concealing it takes it off.
-	f.append(eventlog.By("alice", orgdomain.MembershipConcealed{Org: "acme", Member: "alice"}))
+	f.tell(write.By("alice", orgdomain.MembershipConcealed{Org: "acme", Member: "alice"}))
 	if got := f.get(anon, "/users/alice/orgs"); got.Raw != "[]" {
 		t.Errorf("after concealing: %s", got.Raw)
 	}

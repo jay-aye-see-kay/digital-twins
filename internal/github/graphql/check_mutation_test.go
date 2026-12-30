@@ -6,16 +6,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 143: the check mutations over GraphQL, on the events REST's check
-// writes append (cards 140 and 141). Every answer is believed: no capture
+// writes make (cards 140 and 141). Every answer is believed: no capture
 // sends them (card 147).
 
 const ciTok = "token:" + world.CIAppToken
@@ -24,9 +24,9 @@ const ciTok = "token:" + world.CIAppToken
 // permission, and issues it the token "token:<slug>-token".
 func addGraphQLCheckApp(f *fixture, slug, permission string) string {
 	f.t.Helper()
-	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://checks.example.test/", Permissions: map[string]string{"checks": permission, "contents": "read", "metadata": "read"}}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": permission, "contents": "read", "metadata": "read"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://checks.example.test/", Permissions: map[string]string{"checks": permission, "contents": "read", "metadata": "read"}}),
+		write.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": permission, "contents": "read", "metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}))
 	return "token:" + slug + "-token"
 }
 
@@ -48,11 +48,11 @@ func mutate(f *fixture, viewer, field, input, selection string) map[string]any {
 }
 
 // wantRefused asserts a mutation's one error, of the type, at its path,
-// whose message starts with message, with nothing appended.
+// whose message starts with message, with nothing written.
 func wantRefused(t *testing.T, f *fixture, viewer, field, input, typ, message string) {
 	t.Helper()
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(viewer, fmt.Sprintf(`mutation { %s(input: {%s}) { clientMutationId } }`, field, input))
 	})
 	if len(r.Errors) != 1 {
@@ -66,7 +66,7 @@ func wantRefused(t *testing.T, f *fixture, viewer, field, input, typ, message st
 }
 
 // TestCreateCheckRunGraphQL: acme-ci reports a completed run with every
-// input field, appending the event REST's checks/create would, and reads it
+// input field, making the write REST's checks/create would, and reads it
 // back in the payload.
 func TestCreateCheckRunGraphQL(t *testing.T) {
 	t.Parallel()
@@ -88,7 +88,7 @@ func TestCreateCheckRunGraphQL(t *testing.T) {
 		return &v
 	}
 	sp := func(s string) *string { return &s }
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		payload = mutate(f, ciTok, "createCheckRun", input, `clientMutationId checkRun { name status conclusion startedAt completedAt detailsUrl externalId title summary text
 			annotations(first: 5) { nodes { path message title rawDetails annotationLevel location { start { line column } end { line column } } } }
 			checkSuite { status conclusion app { slug } } }`)
@@ -137,7 +137,7 @@ func TestUpdateCheckRunGraphQL(t *testing.T) {
 }
 
 // TestCheckRunMutationRefusals: who may not, what isn't there, and the
-// inputs the domain refuses, each with nothing appended.
+// inputs the check refuses, each with nothing written.
 func TestCheckRunMutationRefusals(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -193,7 +193,7 @@ func repoDatabaseID(f *fixture, name string) int64 {
 }
 
 // TestCheckSuiteMutationsGraphQL: acme-ci creates its suite on main's head
-// (a second create answers the same suite, appending nothing), a run
+// (a second create answers the same suite, writing nothing), a run
 // completes it, and a user with write rerequests it; the refusals.
 func TestCheckSuiteMutationsGraphQL(t *testing.T) {
 	t.Parallel()
@@ -203,7 +203,7 @@ func TestCheckSuiteMutationsGraphQL(t *testing.T) {
 	const sel = `clientMutationId checkSuite { id status conclusion app { slug } commit { oid } }`
 	suite := obj(mutate(f, ciTok, "createCheckSuite", fmt.Sprintf(`repositoryId: %q, headSha: %q, clientMutationId: "s"`, repo, main), sel)["checkSuite"])
 	reply{Data: suite}.wantData(t, fmt.Sprintf(`{"id":%q,"status":"QUEUED","conclusion":null,"app":{"slug":"acme-ci"},"commit":{"oid":%q}}`, suite["id"], main))
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		again := obj(mutate(f, ciTok, "createCheckSuite", fmt.Sprintf(`repositoryId: %q, headSha: %q`, repo, main), sel)["checkSuite"])
 		if again["id"] != suite["id"] {
 			t.Errorf("second create: %v, want suite %v", again, suite["id"])
@@ -232,7 +232,7 @@ func TestCheckSuiteMutationsGraphQL(t *testing.T) {
 	complete := `{ node(id: "%s") { ... on CheckSuite { status conclusion } } }`
 	f.ask(world.Alice, fmt.Sprintf(complete, suite["id"])).want(t, `{"node":{"status":"COMPLETED","conclusion":"FAILURE"}}`)
 	var rerequested map[string]any
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		rerequested = mutate(f, world.Alice, "rerequestCheckSuite", suiteInput+`, clientMutationId: "r"`, `clientMutationId checkSuite { id status conclusion }`)
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.CheckSuiteRerequested{Repo: "acme/api", Suite: suiteDatabaseID(t, str(suite["id"]))}})
 	reply{Data: rerequested}.wantData(t, fmt.Sprintf(`{"clientMutationId":"r","checkSuite":{"id":%q,"status":"QUEUED","conclusion":null}}`, suite["id"]))
@@ -270,7 +270,7 @@ func TestUpdateCheckSuitePreferencesGraphQL(t *testing.T) {
 	}
 	push := func(file string) int {
 		t.Helper()
-		f.append(eventlog.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Add " + file, Files: []prdomain.File{{Path: file, Content: "x"}}}}}))
+		f.tell(write.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Add " + file, Files: []prdomain.File{{Path: file, Content: "x"}}}}}))
 		r := f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "main") { target { ... on Commit { checkSuites(first: 5) { totalCount } } } } } }`)
 		return int(num(lookup(r.Data, "repository", "ref", "target", "checkSuites", "totalCount")))
 	}
@@ -284,14 +284,14 @@ func TestUpdateCheckSuitePreferencesGraphQL(t *testing.T) {
 		wantRefused(t, f, c.viewer, "updateCheckSuitePreferences", c.input, c.typ, c.message)
 	}
 	var out map[string]any
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		out = mutate(f, world.Owner, "updateCheckSuitePreferences", prefs(false)+`, clientMutationId: "p"`, `clientMutationId repository { nameWithOwner }`)
 	}, twintest.Want{Actor: world.Owner, Payload: prdomain.CheckSuitePreferencesSet{Repo: "acme/api", AutoTriggerChecks: []prdomain.AutoTrigger{{AppID: app.ID, Setting: false}}}})
 	reply{Data: out}.wantData(t, `{"clientMutationId":"p","repository":{"nameWithOwner":"acme/api"}}`)
 	if n := push("off.txt"); n != 0 {
 		t.Errorf("a push with acme-ci's suites off made %d suites", n)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		mutate(f, world.Owner, "updateCheckSuitePreferences", fmt.Sprintf(`repositoryId: %q, autoTriggerPreferences: []`, repo), `repository { nameWithOwner }`)
 	})
 	mutate(f, world.Owner, "updateCheckSuitePreferences", prefs(true), `repository { nameWithOwner }`)

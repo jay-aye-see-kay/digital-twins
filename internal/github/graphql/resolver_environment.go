@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Environments (card 375, docs/domain-deployments.md#environments), from the
@@ -35,15 +35,15 @@ type protectionRuleResolver struct {
 	r *Resolver
 }
 
-func environmentModel(e prproj.Environment) *model.Environment {
+func environmentModel(e prdb.Environment) *model.Environment {
 	return &model.Environment{ID: e.NodeID(), DatabaseID: intp(e.ID), Name: e.Name}
 }
 
 // environmentOf is the environment a model of it holds, read again.
-func (r *Resolver) environmentOf(ctx context.Context, nodeID string) (prproj.Environment, error) {
+func (r *Resolver) environmentOf(ctx context.Context, nodeID string) (prdb.Environment, error) {
 	kind, repoID, id, err := ids.ParseRepoNode(nodeID)
 	if err != nil || kind != ids.Environment {
-		return prproj.Environment{}, fmt.Errorf("%w: %q is not an environment's node ID", ErrUnexpected, nodeID)
+		return prdb.Environment{}, fmt.Errorf("%w: %q is not an environment's node ID", ErrUnexpected, nodeID)
 	}
 	e, err := r.pulls.EnvironmentByID(ctx, viewerOf(ctx), repoID, id)
 	if err != nil {
@@ -59,7 +59,7 @@ func (rr repositoryResolver) Environment(ctx context.Context, obj *model.Reposit
 		return nil, fmt.Errorf("%w: a repository without its database ID", ErrUnexpected)
 	}
 	e, err := rr.r.pulls.Environment(ctx, viewerOf(ctx), int64(*obj.DatabaseID), name)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		if _, gone := rr.r.reader.RepoByID(ctx, viewerOf(ctx), int64(*obj.DatabaseID)); gone == nil {
 			return nil, nil //nolint:nilnil // no such environment is null
 		}
@@ -81,7 +81,7 @@ func (rr repositoryResolver) Environments(ctx context.Context, obj *model.Reposi
 	}
 	descending := orderBy != nil && orderBy.Direction == model.OrderDirectionDesc
 	return serveConn(ctx, prArgs(first, last, after, before, "environments"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.Environment], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Environment], error) {
 			page, err := rr.r.pulls.Environments(ctx, viewerOf(ctx), int64(*obj.DatabaseID), names, descending, p)
 			if err != nil {
 				err = fail(err, "Could not resolve to a Repository with the name '"+obj.NameWithOwner+"'.")
@@ -119,7 +119,7 @@ func (er environmentResolver) ProtectionRules(ctx context.Context, obj *model.En
 	}
 	var rules []*model.DeploymentProtectionRule
 	if e.WaitTimer > 0 {
-		rules = append(rules, &model.DeploymentProtectionRule{DatabaseID: intp(e.RuleID(prproj.RuleWaitTimer)), Type: model.DeploymentProtectionRuleTypeWaitTimer})
+		rules = append(rules, &model.DeploymentProtectionRule{DatabaseID: intp(e.RuleID(prdb.RuleWaitTimer)), Type: model.DeploymentProtectionRuleTypeWaitTimer})
 	}
 	if len(e.Reviewers) > 0 {
 		listed := make([]int64, len(e.Reviewers))
@@ -127,16 +127,16 @@ func (er environmentResolver) ProtectionRules(ctx context.Context, obj *model.En
 			listed[i] = rv.UserID - rv.TeamID
 		}
 		rules = append(rules, &model.DeploymentProtectionRule{
-			DatabaseID: intp(e.RuleID(prproj.RuleReviewers)), Type: model.DeploymentProtectionRuleTypeRequiredReviewers,
+			DatabaseID: intp(e.RuleID(prdb.RuleReviewers)), Type: model.DeploymentProtectionRuleTypeRequiredReviewers,
 			PreventSelfReview: &e.PreventSelfReview, Listed: listed,
 		})
 	}
 	if e.Policy != prdomain.BranchPolicyAll {
-		rules = append(rules, &model.DeploymentProtectionRule{DatabaseID: intp(e.RuleID(prproj.RuleBranchPolicy)), Type: model.DeploymentProtectionRuleTypeBranchPolicy})
+		rules = append(rules, &model.DeploymentProtectionRule{DatabaseID: intp(e.RuleID(prdb.RuleBranchPolicy)), Type: model.DeploymentProtectionRuleTypeBranchPolicy})
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "protectionRules"), true,
-		func(p projection.PageArgs) (projection.Paged[*model.DeploymentProtectionRule], error) {
-			return projection.PaginatePositions(rules, p)
+		func(p statedb.PageArgs) (statedb.Paged[*model.DeploymentProtectionRule], error) {
+			return statedb.PaginatePositions(rules, p)
 		},
 		plainConn[model.DeploymentProtectionRuleEdge, model.DeploymentProtectionRuleConnection](func(rule *model.DeploymentProtectionRule) (*model.DeploymentProtectionRule, error) {
 			return rule, nil
@@ -147,10 +147,10 @@ func (er environmentResolver) ProtectionRules(ctx context.Context, obj *model.En
 // rule. A team that the viewer can't see isn't shown, by name, as over REST.
 func (pr protectionRuleResolver) Reviewers(ctx context.Context, obj *model.DeploymentProtectionRule, after, before *string, first, last *int) (*model.DeploymentReviewerConnection, error) {
 	return serve(ctx, prArgs(first, last, after, before, "reviewers"), true,
-		func(p projection.PageArgs) (projection.Paged[int64], error) {
-			return projection.PaginatePositions(obj.Listed, p)
+		func(p statedb.PageArgs) (statedb.Paged[int64], error) {
+			return statedb.PaginatePositions(obj.Listed, p)
 		},
-		func(p projection.Paged[int64], fault bool) (*model.DeploymentReviewerConnection, error) {
+		func(p statedb.Paged[int64], fault bool) (*model.DeploymentReviewerConnection, error) {
 			out := &model.DeploymentReviewerConnection{TotalCount: p.Total, PageInfo: pageInfo(p)}
 			if fault {
 				return out, nil
@@ -169,14 +169,14 @@ func (pr protectionRuleResolver) Reviewers(ctx context.Context, obj *model.Deplo
 
 func (r *Resolver) deploymentReviewer(ctx context.Context, id int64) (model.DeploymentReviewer, error) {
 	if id > 0 {
-		a, err := r.reader.AccountByID(ctx, id, orgproj.KindUser)
+		a, err := r.reader.AccountByID(ctx, id, orgdb.KindUser)
 		if err != nil {
 			return nil, fmt.Errorf("twin: an environment's reviewer: %w", err)
 		}
 		return userModel(a), nil
 	}
 	t, err := r.reader.TeamByID(ctx, viewerOf(ctx), -id)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, notImplementedArg("DeploymentProtectionRule.reviewers with a team the viewer can't see")
 	}
 	if err != nil {
@@ -204,12 +204,12 @@ func (r *Resolver) environmentNode(ctx context.Context, id string) (model.Node, 
 }
 
 // The environment mutations (card 375): createEnvironment, updateEnvironment
-// and deleteEnvironment over the events REST's environment writes append.
+// and deleteEnvironment over what REST's environment writes make.
 // None is recorded: someone who doesn't administer the repository is
-// FORBIDDEN as for the other mutations, and what the domain refuses is not
+// FORBIDDEN as for the other mutations, and what the check refuses is not
 // implemented, as REST's 422s are.
 
-func (r *Resolver) environmentAdmin(ctx context.Context, repo orgproj.Repo, mutation string) error {
+func (r *Resolver) environmentAdmin(ctx context.Context, repo orgdb.Repo, mutation string) error {
 	if !isBot(viewerOf(ctx)) && !repo.Permission.AtLeast(orgdomain.Admin) {
 		return noPermission(viewerOf(ctx), mutation)
 	}
@@ -233,8 +233,8 @@ func environmentRefusals(ctx context.Context, mutation string) refusals {
 	}
 }
 
-// configured is the event that says an environment as it is.
-func (r *Resolver) configured(ctx context.Context, repo orgproj.Repo, e prproj.Environment) (prdomain.EnvironmentConfigured, error) {
+// configured is the write that says an environment as it is.
+func (r *Resolver) configured(ctx context.Context, repo orgdb.Repo, e prdb.Environment) (prdomain.EnvironmentConfigured, error) {
 	p := prdomain.EnvironmentConfigured{Repo: repo.FullName(), Name: e.Name, WaitTimer: e.WaitTimer, PreventSelfReview: e.PreventSelfReview, BranchPolicy: e.Policy}
 	for _, rv := range e.Reviewers {
 		named, err := r.namedReviewer(ctx, rv)
@@ -246,9 +246,9 @@ func (r *Resolver) configured(ctx context.Context, repo orgproj.Repo, e prproj.E
 	return p, nil
 }
 
-func (r *Resolver) namedReviewer(ctx context.Context, rv prproj.EnvironmentReviewer) (prdomain.EnvironmentReviewer, error) {
+func (r *Resolver) namedReviewer(ctx context.Context, rv prdb.EnvironmentReviewer) (prdomain.EnvironmentReviewer, error) {
 	if rv.UserID != 0 {
-		a, err := r.reader.AccountByID(ctx, rv.UserID, orgproj.KindUser)
+		a, err := r.reader.AccountByID(ctx, rv.UserID, orgdb.KindUser)
 		if err != nil {
 			return prdomain.EnvironmentReviewer{}, notImplementedArg("an environment reviewer that names no user")
 		}
@@ -261,7 +261,7 @@ func (r *Resolver) namedReviewer(ctx context.Context, rv prproj.EnvironmentRevie
 	return prdomain.EnvironmentReviewer{Team: t.Slug}, nil
 }
 
-func (r *Resolver) writtenEnvironment(ctx context.Context, repo orgproj.Repo, name string) (*model.Environment, error) {
+func (r *Resolver) writtenEnvironment(ctx context.Context, repo orgdb.Repo, name string) (*model.Environment, error) {
 	e, err := r.pulls.Environment(ctx, viewerOf(ctx), repo.ID, name)
 	if err != nil {
 		return nil, fmt.Errorf("twin: the environment just written: %w", err)
@@ -270,7 +270,7 @@ func (r *Resolver) writtenEnvironment(ctx context.Context, repo orgproj.Repo, na
 }
 
 // CreateEnvironment makes an environment with no protection, or answers the
-// one of that name there is ("The new or existing environment"), appending
+// one of that name there is ("The new or existing environment"), writing
 // nothing.
 func (m mutationResolver) CreateEnvironment(ctx context.Context, input model.CreateEnvironmentInput) (*model.CreateEnvironmentPayload, error) {
 	const mutation = "CreateEnvironment"
@@ -284,7 +284,7 @@ func (m mutationResolver) CreateEnvironment(ctx context.Context, input model.Cre
 	if err := m.r.environmentAdmin(ctx, repo, mutation); err != nil {
 		return nil, err
 	}
-	if _, err := m.r.pulls.Environment(ctx, viewerOf(ctx), repo.ID, input.Name); errors.Is(err, prproj.ErrNotFound) {
+	if _, err := m.r.pulls.Environment(ctx, viewerOf(ctx), repo.ID, input.Name); errors.Is(err, prdb.ErrNotFound) {
 		p := prdomain.EnvironmentConfigured{Repo: repo.FullName(), Name: input.Name}
 		if err := m.r.command(ctx, "Mutation.createEnvironment", p, environmentRefusals(ctx, mutation)); err != nil {
 			return nil, err
@@ -301,15 +301,15 @@ func (m mutationResolver) CreateEnvironment(ctx context.Context, input model.Cre
 
 // writableEnvironment is the environment a mutation names by ID, once the
 // viewer may write it.
-func (r *Resolver) writableEnvironment(ctx context.Context, id, mutation string) (orgproj.Repo, prproj.Environment, error) {
+func (r *Resolver) writableEnvironment(ctx context.Context, id, mutation string) (orgdb.Repo, prdb.Environment, error) {
 	kind, repoID, n, err := ids.ParseRepoNode(id)
 	if err != nil || kind != ids.Environment {
-		return orgproj.Repo{}, prproj.Environment{}, nodeMissing(id)
+		return orgdb.Repo{}, prdb.Environment{}, nodeMissing(id)
 	}
 	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), repoID)
 	if err != nil {
-		return repo, prproj.Environment{}, fail(err, missing)
+		return repo, prdb.Environment{}, fail(err, missing)
 	}
 	e, err := r.pulls.EnvironmentByID(ctx, viewerOf(ctx), repoID, n)
 	if err != nil {
@@ -320,7 +320,7 @@ func (r *Resolver) writableEnvironment(ctx context.Context, id, mutation string)
 
 // UpdateEnvironment changes what its input names of an environment's wait
 // timer, reviewers and self-review, and keeps the rest, its branch policy
-// too: a mutation's null is "not sent" (docs/event-log.md#writes).
+// too: a mutation's null is "not sent" (docs/writes.md#writes).
 func (m mutationResolver) UpdateEnvironment(ctx context.Context, input model.UpdateEnvironmentInput) (*model.UpdateEnvironmentPayload, error) {
 	const mutation = "UpdateEnvironment"
 	if err := m.r.writeGate(ctx); err != nil {
@@ -338,14 +338,14 @@ func (m mutationResolver) UpdateEnvironment(ctx context.Context, input model.Upd
 				if err != nil {
 					return nil, err
 				}
-				e.Reviewers = append(e.Reviewers, prproj.EnvironmentReviewer{TeamID: t.ID})
+				e.Reviewers = append(e.Reviewers, prdb.EnvironmentReviewer{TeamID: t.ID})
 				continue
 			}
 			kind, n, err := ids.ParseNode(id)
 			if err != nil || kind != ids.User {
 				return nil, nodeMissing(id)
 			}
-			e.Reviewers = append(e.Reviewers, prproj.EnvironmentReviewer{UserID: n})
+			e.Reviewers = append(e.Reviewers, prdb.EnvironmentReviewer{UserID: n})
 		}
 	}
 	if input.WaitTimer != nil {

@@ -7,8 +7,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // RunnersPath is where a twin's runner rules are (docs/runners.md).
@@ -38,7 +38,7 @@ type runnerJobJSON struct {
 func runnerJob[O any](j runners.Waiting[O], held string) runnerJobJSON {
 	out := runnerJobJSON{Job: j.ID, Names: append([]string{}, j.Names...), Labels: append([]string{}, j.Labels...), State: "waiting", Held: held}
 	if j.Next != nil {
-		out.State, out.Rule, out.Next = "taken", j.Next.Rule, projection.FormatTime(j.Next.At)
+		out.State, out.Rule, out.Next = "taken", j.Next.Rule, statedb.FormatTime(j.Next.At)
 	}
 	if j.Started {
 		out.State = "running"
@@ -49,13 +49,13 @@ func runnerJob[O any](j runners.Waiting[O], held string) runnerJobJSON {
 // Runners are the endpoints of RunnersPath (Rules) for a twin whose jobs end with an O: they
 // answer the rules in force and the jobs that aren't over. outcome is an example of an O as JSON, for the refusal of a body. why says why the service
 // wouldn't have what is due of a job now (runners.Next's could), "" if it would.
-func Runners[O any](s *engine.Shell, outcome string, why func(db projection.DB, due runners.Due[O]) string) map[string]http.HandlerFunc {
+func Runners[O any](s *engine.Shell, outcome string, why func(db statedb.DB, due runners.Due[O]) string) map[string]http.HandlerFunc {
 	want := `a runner rule, such as {"name": "build", "labels": ["linux"], "times": 1, "start_after": 5, "run_for": 30, "outcome": ` + outcome + `}`
 	read := func(ctx context.Context) (any, error) {
 		out, jobs := []runnerRuleJSON[O]{}, []runnerJobJSON{}
-		err := s.Ask(ctx, func(db projection.DB) error {
+		err := s.Ask(ctx, func(db statedb.DB) error {
 			for _, r := range runners.Rules[O](db) {
-				out = append(out, runnerRuleJSON[O]{r.ID, projection.FormatTime(r.At), r.Rule, r.Matched, r.Fired})
+				out = append(out, runnerRuleJSON[O]{r.ID, statedb.FormatTime(r.At), r.Rule, r.Matched, r.Fired})
 			}
 			for _, j := range runners.Jobs[O](db) {
 				held := ""
@@ -71,5 +71,5 @@ func Runners[O any](s *engine.Shell, outcome string, why func(db projection.DB, 
 		}
 		return map[string]any{"rules": out, "jobs": jobs}, nil
 	}
-	return Rules(s, read, want, func(r runners.Rule[O]) (eventlog.Payload, error) { return runners.Scripted[O]{Rule: r}, nil }, runners.Cleared{})
+	return Rules(s, read, want, func(r runners.Rule[O]) (write.Payload, error) { return runners.Scripted[O]{Rule: r}, nil }, runners.Cleared{})
 }

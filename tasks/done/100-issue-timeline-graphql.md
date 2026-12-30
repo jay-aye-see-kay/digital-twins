@@ -14,7 +14,7 @@ Shared files: a new `graphql/resolver_issue_timeline.go`, `convert.go` (the item
 
 - Recorded: `issues-graphql`'s `timelineItems` reads (with `itemTypes`) in "Repository.issues and what hangs off it"; `addComment`'s `timelineEdge` (card 094 left it not implemented).
 - Milestone 2 lists 38 item types and their fields (`docs/scope/graphql.txt`): `AssignedEvent`, `UnassignedEvent`, `ClosedEvent`, `ReopenedEvent`, `LabeledEvent`, `UnlabeledEvent`, `MilestonedEvent`, `DemilestonedEvent`, `LockedEvent`, `UnlockedEvent`, `RenamedTitleEvent`, `PinnedEvent`, `UnpinnedEvent`, `TransferredEvent`, `MarkedAsDuplicateEvent`, `UnmarkedAsDuplicateEvent`, `SubIssueAddedEvent`, `SubIssueRemovedEvent`, `ParentIssueAddedEvent`, `ParentIssueRemovedEvent`, `BlockedByAddedEvent`, `BlockedByRemovedEvent`, `BlockingAddedEvent`, `BlockingRemovedEvent`, `IssueTypeAddedEvent`, `IssueTypeChangedEvent`, `IssueTypeRemovedEvent`, `CommentDeletedEvent`, `IssueCommentPinnedEvent`, `IssueCommentUnpinnedEvent`, `MentionedEvent`, `SubscribedEvent`, `UnsubscribedEvent`, `ReferencedEvent`, `CrossReferencedEvent`, `ConnectedEvent`, `DisconnectedEvent`, `UserBlockedEvent`. The `intent` fields are later.
-- The keyed and positional cursors and `PageInfo` rules: [projection](../../docs/projection.md) and [GraphQL pull requests](../../docs/graphql-pull-requests.md).
+- The keyed and positional cursors and `PageInfo` rules: [projection](../../docs/state.md) and [GraphQL pull requests](../../docs/graphql-pull-requests.md).
 
 ## In scope
 

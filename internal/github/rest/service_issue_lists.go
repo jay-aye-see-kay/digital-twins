@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // The issue lists across repositories (card 093): GET /issues, GET
@@ -41,7 +41,7 @@ type crossIssueParams struct {
 // issueFilterQuery is the query the viewer's filter asks for: issues
 // assigned to, created by or mentioning them (the first, by default), or all
 // that they can read.
-func (x *exchange) issueFilterQuery(filter string, p crossIssueParams, viewer auth.Viewer) (prproj.PullQuery, error) {
+func (x *exchange) issueFilterQuery(filter string, p crossIssueParams, viewer auth.Viewer) (prdb.PullQuery, error) {
 	q, err := x.issueListQuery(issueListParams{
 		state: p.state, labels: p.labels, sort: p.sort, direction: p.direction, since: p.since,
 		stateDocs: issuesFilterDocs, sinceDocs: x.op.docs,
@@ -74,7 +74,7 @@ func (x *exchange) issueFilterQuery(filter string, p crossIssueParams, viewer au
 // crossIssues answers one of the three lists: the page of issues the query
 // selects in the scope, each with its repository, and the Link header for
 // path.
-func (s *service) crossIssues(ctx context.Context, x *exchange, v auth.Viewer, scope prproj.IssueScope, p crossIssueParams, path string) ([]oas.Issue, string, error) {
+func (s *service) crossIssues(ctx context.Context, x *exchange, v auth.Viewer, scope prdb.IssueScope, p crossIssueParams, path string) ([]oas.Issue, string, error) {
 	if len(p.unsupported) > 0 {
 		return nil, "", x.notImplemented(strings.Join(p.unsupported, ", "))
 	}
@@ -152,7 +152,7 @@ func (s *service) IssuesList(ctx context.Context, params oas.IssuesListParams) (
 	if err := x.requireIssueUser(v); err != nil {
 		return nil, err
 	}
-	items, link, err := s.crossIssues(ctx, x, v, prproj.IssueScope{Related: true}, crossIssueParams{
+	items, link, err := s.crossIssues(ctx, x, v, prdb.IssueScope{Related: true}, crossIssueParams{
 		filter: params.Filter.Value, state: params.State.Value, labels: params.Labels.Value, sort: params.Sort.Value,
 		direction: params.Direction.Value, since: params.Since.Value, perPage: params.PerPage.Value, page: params.Page.Value,
 		unsupported: crossUnsupported(params),
@@ -174,7 +174,7 @@ func (s *service) IssuesListForAuthenticatedUser(ctx context.Context, params oas
 	if err := x.requireIssueUser(v); err != nil {
 		return nil, err
 	}
-	items, link, err := s.crossIssues(ctx, x, v, prproj.IssueScope{Direct: true}, crossIssueParams{
+	items, link, err := s.crossIssues(ctx, x, v, prdb.IssueScope{Direct: true}, crossIssueParams{
 		filter: params.Filter.Value, state: params.State.Value, labels: params.Labels.Value, sort: params.Sort.Value,
 		direction: params.Direction.Value, since: params.Since.Value, perPage: params.PerPage.Value, page: params.Page.Value,
 	}, "/user/issues")
@@ -199,7 +199,7 @@ func (s *service) IssuesListForOrg(ctx context.Context, params oas.IssuesListFor
 	if !o.ViewerIsMember {
 		return nil, x.notFound()
 	}
-	items, link, err := s.crossIssues(ctx, x, v, prproj.IssueScope{Owner: o.Login}, crossIssueParams{
+	items, link, err := s.crossIssues(ctx, x, v, prdb.IssueScope{Owner: o.Login}, crossIssueParams{
 		filter: params.Filter.Value, state: params.State.Value, labels: params.Labels.Value, sort: params.Sort.Value,
 		direction: params.Direction.Value, since: params.Since.Value, typ: params.Type.Value,
 		perPage: params.PerPage.Value, page: params.Page.Value,

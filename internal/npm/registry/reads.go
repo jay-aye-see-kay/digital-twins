@@ -16,11 +16,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // What is read of a package (docs/npm.md, "Reading a package"). Nobody is answered of what
@@ -40,7 +38,7 @@ const (
 
 // viewer is who asks about a package: "" for nobody, and for who has a token that may do
 // nothing with it.
-func viewer(t orgproj.Token, name string) string {
+func viewer(t orgdomain.Token, name string) string {
 	n, ok := npmdoc.ParseName(name)
 	if !ok || t.Over(n) == orgdomain.NoAccess {
 		return ""
@@ -49,10 +47,10 @@ func viewer(t orgproj.Token, name string) string {
 }
 
 // find is the package that a path names, or the answer if there is none to be seen.
-func (h *Handler) find(r *request, missing answer) (pkgproj.Package, answer, error) {
+func (h *Handler) find(r *request, missing answer) (pkgdomain.Package, answer, error) {
 	name := r.Params["package"]
 	p, err := h.twin.Packages().Package(r.Context(), name, viewer(r.token, name))
-	if errors.Is(err, pkgproj.ErrNotFound) {
+	if errors.Is(err, pkgdomain.ErrNotFound) {
 		return p, missing, nil
 	}
 	return p, nil, err //nolint:wrapcheck // it says what it is
@@ -87,7 +85,7 @@ func (h *Handler) version(r *request) (answer, error) {
 	}
 	asked := r.Params["version"]
 	v, err := h.twin.Packages().Version(r.Context(), p, asked)
-	if errors.Is(err, pkgproj.ErrNotFound) {
+	if errors.Is(err, pkgdomain.ErrNotFound) {
 		a, err := saysJSON(http.StatusNotFound, versionNotFound+asked)
 		return with(openly(), a), err
 	}
@@ -116,7 +114,7 @@ func (h *Handler) tarball(r *request) (answer, error) {
 		return missing, nil
 	}
 	v, err := h.twin.Packages().Version(r.Context(), p, number)
-	if errors.Is(err, pkgproj.ErrNotFound) {
+	if errors.Is(err, pkgdomain.ErrNotFound) {
 		return missing, nil
 	}
 	if err != nil {
@@ -127,7 +125,7 @@ func (h *Handler) tarball(r *request) (answer, error) {
 		"Last-Modified", v.Published.Format(http.TimeFormat),
 	)
 	var size int64
-	if err := h.twin.Ask(r.Context(), func(db projection.DB) (err error) {
+	if err := h.twin.Ask(r.Context(), func(db statedb.DB) (err error) {
 		size, err = blob.In(db).Stat(v.Digest)
 		return err //nolint:wrapcheck // as below
 	}); err != nil {
@@ -140,7 +138,7 @@ func (h *Handler) tarball(r *request) (answer, error) {
 	http.ServeContent(tried, head, "", time.Time{}, io.NewSectionReader(strings.NewReader(""), 0, size))
 	if r.Method == http.MethodGet && tried.Status == http.StatusOK {
 		who := cmp.Or(r.token.User, orgdomain.Anonymous)
-		if err := h.twin.Append(who, countdomain.TarballDownloaded{Package: p.Name, Version: v.Name}); err != nil {
+		if err := h.twin.Write(who, countdomain.TarballDownloaded{Package: p.Name, Version: v.Name}); err != nil {
 			return nil, err //nolint:wrapcheck // likewise
 		}
 	}
@@ -159,7 +157,7 @@ func (h *Handler) distTags(r *request) (answer, error) {
 	return saysJSON(http.StatusOK, tagged(tags))
 }
 
-func tagged(tags []pkgproj.Tag) npmdoc.Object {
+func tagged(tags []pkgdomain.Tag) npmdoc.Object {
 	out := make(npmdoc.Object, len(tags))
 	for i, t := range tags {
 		out[i] = npmdoc.Member{Key: t.Name, Value: t.Version}
@@ -209,9 +207,9 @@ func (h *Handler) orgPackages(r *request) (answer, error) {
 	return h.held(r, r.Params["org"], h.twin.Packages().OfOrg)
 }
 
-func (h *Handler) held(r *request, whose string, read func(ctx context.Context, name, viewer string) ([]pkgproj.Held, error)) (answer, error) {
+func (h *Handler) held(r *request, whose string, read func(ctx context.Context, name, viewer string) ([]pkgdomain.Held, error)) (answer, error) {
 	all, err := read(r.Context(), whose, r.token.User)
-	if errors.Is(err, pkgproj.ErrNotFound) {
+	if errors.Is(err, pkgdomain.ErrNotFound) {
 		return says(http.StatusNotFound, notFound), nil
 	}
 	if err != nil {

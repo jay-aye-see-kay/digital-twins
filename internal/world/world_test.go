@@ -10,8 +10,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -22,8 +22,8 @@ import (
 // newTwin is the base world, with its clock at its last write, as the binary has it by default.
 func newTwin(t *testing.T) *twintest.Twin {
 	t.Helper()
-	events := twintest.Told(t)
-	clk, err := clock.NewManual(events[len(events)-1].At)
+	writes := twintest.Told(t)
+	clk, err := clock.NewManual(writes[len(writes)-1].At)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,9 +78,9 @@ func TestEachViewerSeesWhatItsKindShould(t *testing.T) {
 				continue
 			}
 			for i, repo := range repos {
-				got, err := tw.Reader().Permission(t.Context(), orgproj.Viewer(v.Login), repo)
+				got, err := tw.Reader().Permission(t.Context(), orgdb.Viewer(v.Login), repo)
 				switch {
-				case perms[i] == "" && !errors.Is(err, orgproj.ErrNotFound):
+				case perms[i] == "" && !errors.Is(err, orgdb.ErrNotFound):
 					t.Errorf("%s sees %s: %q, %v; want it hidden", v.Kind, repo, got, err)
 				case perms[i] != "" && (err != nil || got != perms[i]):
 					t.Errorf("%s on %s: %q, %v; want %q", v.Kind, repo, got, err, perms[i])
@@ -107,7 +107,7 @@ func TestEveryViewersTokenActsAsThem(t *testing.T) {
 				t.Errorf("token for %s resolves to %q, %v; want %q", v.Kind, got, err, v.Login)
 			}
 		}
-		if _, err := tw.Reader().ViewerForToken(t.Context(), "fake-token-nobody"); !errors.Is(err, orgproj.ErrNotFound) {
+		if _, err := tw.Reader().ViewerForToken(t.Context(), "fake-token-nobody"); !errors.Is(err, orgdb.ErrNotFound) {
 			t.Errorf("an unissued token: %v, want ErrNotFound", err)
 		}
 		return nil

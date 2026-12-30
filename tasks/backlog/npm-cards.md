@@ -45,7 +45,7 @@ Done when:
 - The reader takes a second attachment and gives it, and GitHub's twin still refuses that in the same words.
 - A publish of an unscoped name is read.
 
-Files: `pkgdomain/npm.go`, `pkgdomain/pkgnpm`, `registry/npm/{body,packument}.go`, `registry/npm/npmtest`, `pkgproj/apply_npm.go`, `.golangci.yml`, `docs/packages.md`, `docs/tools-and-shipping.md`.
+Files: `pkgdomain/npm.go`, `pkgdomain/pkgnpm`, `registry/npm/{body,packument}.go`, `registry/npm/npmtest`, `pkgdb/apply_npm.go`, `.golangci.yml`, `docs/packages.md`, `docs/tools-and-shipping.md`.
 
 ### 2. What a third twin shares
 
@@ -77,7 +77,7 @@ Done when:
 
 Depends on: 2, 3.
 
-`cmd/npm-twin` and `internal/npm`: users, organisations with their teams and access, granular and session tokens, as events, a projection and a story builder. Two listeners. `/-/ping`, `/`, `/-/whoami`, and the refusals of nobody.
+`cmd/npm-twin` and `internal/npm`: users, organisations with their teams and access, granular and session tokens, as writes, a state and a story builder. Two listeners. `/-/ping`, `/`, `/-/whoami`, and the refusals of nobody.
 
 Done when:
 
@@ -94,7 +94,7 @@ Depends on: 1, 4.
 
 Done when:
 
-- `npm publish` of an unscoped, a public scoped and a restricted package makes one event each, and `npm view` reads them back.
+- `npm publish` of an unscoped, a public scoped and a restricted package makes one write each, and `npm view` reads them back.
 - Each row of [who may do what](../../docs/npm.md#who-may-do-what) for a publish is tested, for a token, a team and a stranger, and a refused one records nothing.
 - The members of both packuments, and their order, are those of files 002, 003, 024 and 095, but for a list in the test with a reason each.
 - A version that is there is refused, and a tarball of 100 MB is streamed with the memory in use bounded.
@@ -110,7 +110,7 @@ Depends on: 5. Not beside 13.
 
 Done when:
 
-- `npm dist-tag add`, `rm` and `ls`, and `npm deprecate` of a range and its undoing, work, each one event.
+- `npm dist-tag add`, `rm` and `ls`, and `npm deprecate` of a range and its undoing, work, each one write.
 - A body that changes anything else than a deprecation is refused by name and records nothing.
 - A 405 for a `GET` of one tag, as file 016.
 - Of two deprecations sent from the same packument, the first holds. The second is refused as npm refuses it, a 400 `deprecations must be strings`, records nothing, and holds once it is sent from a packument read again.
@@ -123,7 +123,7 @@ Depends on: 5.
 
 Done when:
 
-- A year of a hundred packages is a hundred events, and the card states how long they take to load and how large the log is.
+- A year of a hundred packages is a hundred writes, and the card states how long they take to load and how large the log is.
 - For any seed, the versions' counts add up to the package's on each day, and the days' to the point's: a property test, over random runs and weights.
 - Every rule of [reading them](../../docs/npm.md#reading-them) is tested at its edges on a manual clock: midnight, tomorrow, 2015-01-10, 18 months with a leap day, 128 and 129 names.
 - The bodies and the 400s are those of files 022, 059 to 071, 073 to 076 and 084 to 089, in shape, and the 400s in every byte.
@@ -145,7 +145,7 @@ Done when: the workflow runs with outbound access forbidden; following each addr
 
 Depends on: 5.
 
-`version_staged`, `stage_approved`, `stage_rejected`; the six endpoints and a version's status; stage-only tokens and `E_STAGE_REQUIRED`. An approval needs a code, so until card 14 a harness approves, by the event.
+`version_staged`, `stage_approved`, `stage_rejected`; the six endpoints and a version's status; stage-only tokens and `E_STAGE_REQUIRED`. An approval needs a code, so until card 14 a harness approves, by the write.
 
 Done when: `npm stage publish`, `list`, `view` and `download` work; an approved stage is the same `version_published` as a direct one but for who approved; a stage holds its number until rejected; a new package gets its `0.0.0-stage`.
 

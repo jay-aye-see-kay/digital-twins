@@ -144,7 +144,7 @@ func TestEnvironments(t *testing.T) { //nolint:funlen // the life of a few envir
 	}
 	for _, c := range refused {
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, c.login, c.path, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(c.method, c.login, c.path, c.body) })
 		if r.Status != c.status {
 			t.Errorf("%s: %d, want %d: %s", c.name, r.Status, c.status, r.Raw)
 		}

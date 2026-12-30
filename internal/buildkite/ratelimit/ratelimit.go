@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/limits"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Window is how long a limit's requests are counted together.
@@ -40,8 +40,8 @@ type key struct {
 const Table = "request_counts"
 
 // Module is where they are, and the switch of all limits.
-func Module() projection.Module {
-	return projection.Module{Name: "rate limits", Schema: []string{limits.Table, `CREATE TABLE ` + Table + ` (
+func Module() statedb.Module {
+	return statedb.Module{Name: "rate limits", Schema: []string{limits.Table, `CREATE TABLE ` + Table + ` (
 		window TEXT NOT NULL,
 		organization INTEGER NOT NULL,
 		user INTEGER NOT NULL, -- 0 for all of the organisation's
@@ -53,7 +53,7 @@ func Module() projection.Module {
 
 // Rows are a state's counts (engine.Held.UseUp).
 type Rows interface {
-	UseUp(fn func(tx projection.Tx) error) error
+	UseUp(fn func(tx statedb.Tx) error) error
 }
 
 // Limiter counts requests, holding the twin.
@@ -68,7 +68,7 @@ func New(rows Rows) Limiter { return Limiter{rows} }
 //
 // Windows are the clock's minutes, the same for everyone (believed; K23).
 func (l Limiter) Request(now time.Time, organization, user int64, restLimit, restUserLimit int, counts bool) (rest, restUser Limit, err error) {
-	err = l.rows.UseUp(func(tx projection.Tx) error {
+	err = l.rows.UseUp(func(tx statedb.Tx) error {
 		rest = count(tx, now, key{organization: organization}, restLimit, counts)
 		restUser = count(tx, now, key{organization: organization, user: user}, restUserLimit, counts)
 		return nil
@@ -82,7 +82,7 @@ const DeepLimit = 2000
 
 // Deep counts a request for one of those, which counts against the others too.
 func (l Limiter) Deep(now time.Time, organization int64) (deep Limit, err error) {
-	err = l.rows.UseUp(func(tx projection.Tx) error {
+	err = l.rows.UseUp(func(tx statedb.Tx) error {
 		deep = count(tx, now, key{organization: organization, deep: true}, DeepLimit, true)
 		return nil
 	})
@@ -92,9 +92,9 @@ func (l Limiter) Deep(now time.Time, organization int64) (deep Limit, err error)
 // count is how a limit stands at now, with one request more if it counts, which none does
 // while the limits are off (limits.Off). The first of a window drops the counts of the one
 // before.
-func count(tx projection.Tx, now time.Time, k key, limit int, counts bool) Limit {
+func count(tx statedb.Tx, now time.Time, k key, limit int, counts bool) Limit {
 	begins := now.Truncate(Window)
-	window := projection.FormatTime(begins)
+	window := statedb.FormatTime(begins)
 	out := Limit{Limit: limit, Reset: int(begins.Add(Window).Sub(now) / time.Second)}
 	if counts && !limits.Off(tx.DB) {
 		tx.ExecAll(`DELETE FROM request_counts WHERE window <> ?`, window)

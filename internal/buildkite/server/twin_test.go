@@ -5,7 +5,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"net/http"
 	"strings"
 	"testing"
@@ -13,7 +13,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestASlowBodyHoldsNothing: a client that sends its body slowly holds nobody else
@@ -105,10 +105,10 @@ func TestAddressesInAnyCase(t *testing.T) {
 func TestOneLimitKeepsTheOther(t *testing.T) {
 	t.Parallel()
 	f := serve(t, base().
-		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", RESTUser: new(7)}).
-		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(9)}).
-		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "other", REST: new(5)}).
-		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "other", RESTUser: new(3)}), manual(t))
+		Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", RESTUser: new(7)}).
+		Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(9)}).
+		Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "other", REST: new(5)}).
+		Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "other", RESTUser: new(3)}), manual(t))
 	for token, want := range map[string]string{"alice-token": "9 7", "bob-elsewhere": "5 3"} {
 		h := f.send(http.MethodGet, "/v2/access-token", "Bearer "+token, "").header
 		if got := h.Get("Ratelimit-Limit") + " " + h.Get("Ratelimit-User-Limit"); got != want {
@@ -138,7 +138,7 @@ func TestABusyWorldGoesOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second := loadConfig(t, twin.Config{From: projection.ImageOf(img.Bytes())})
+	second := loadConfig(t, twin.Config{From: statedb.ImageOf(img.Bytes())})
 	link := orgJobs + fmt.Sprint(jobsOf(t, h.ask("builds/get-build", builds+"/1", all, http.StatusOK).object(t))[0]["id"]) + "/log"
 	second.ask("builds/get-build", builds+"/1", all, http.StatusOK)
 	steps := []struct{ method, path, body string }{

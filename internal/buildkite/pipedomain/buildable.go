@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Buildable is what of a pipeline, as it is, decides whether it can be built and what
@@ -130,7 +130,7 @@ func matchPattern(pattern, branch string) bool {
 }
 
 // BuildableOf is a pipeline as it is, by its ID.
-func BuildableOf(db projection.DB, id int64) (b Buildable) {
+func BuildableOf(db statedb.DB, id int64) (b Buildable) {
 	var (
 		settings Settings
 		cluster  *int64
@@ -139,19 +139,19 @@ func BuildableOf(db projection.DB, id int64) (b Buildable) {
 			cancel_running_branch_builds, cancel_running_branch_builds_filter, provider_settings, cluster_id,
 			NOT allow_rebuilds, coalesce(default_command_step_timeout, 0), coalesce(maximum_command_step_timeout, 0) FROM pipelines WHERE id = ?`, []any{id},
 		&b.Configuration, &b.Archived, &b.Branches, &b.SkipQueued.On, &b.SkipQueued.Branches, &b.CancelRunning.On, &b.CancelRunning.Branches,
-		projection.ScanJSON(&settings), &cluster, &b.NoRebuilds, &b.Timeouts.Default, &b.Timeouts.Maximum)
+		statedb.ScanJSON(&settings), &cluster, &b.NoRebuilds, &b.Timeouts.Default, &b.Timeouts.Maximum)
 	b.BuildBranches, b.Filtered = settings.Builds()
 	b.Dispatch = DispatchIn(db, cluster)
 	return b
 }
 
 // DispatchIn is where jobs go in a cluster, by its ID, or in none, by nil.
-func DispatchIn(db projection.DB, cluster *int64) Dispatch {
+func DispatchIn(db statedb.DB, cluster *int64) Dispatch {
 	if cluster == nil {
 		return Dispatch{}
 	}
 	out := Dispatch{Clustered: true, Queues: map[string]bool{}}
-	projection.All(db, func(row *sql.Rows) (key string, err error) {
+	statedb.All(db, func(row *sql.Rows) (key string, err error) {
 		var paused, first bool
 		err = row.Scan(&key, &paused, &first)
 		if out.Queues[key] = paused; first {

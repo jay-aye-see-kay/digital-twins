@@ -15,12 +15,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // storyTwin is a boundary story in the binary's
@@ -33,7 +33,7 @@ type storyTwin struct {
 }
 
 // afterStories is when the tests' clock starts: after every story, so the
-// whole of one is visible and events a test appends come later. The clock
+// whole of one is visible and writes a test writes come later. The clock
 // steps a second per write.
 func afterStories() time.Time { return time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC) }
 
@@ -276,7 +276,7 @@ func nodes(pages []conn) []map[string]any {
 }
 
 // tell does writes, each now and by itself, as others change the world between a consumer's requests.
-func (s *storyTwin) tell(drafts ...eventlog.Draft) { s.t.Helper(); s.twin.Tell(s.t, drafts...) }
+func (s *storyTwin) tell(drafts ...write.Draft) { s.t.Helper(); s.twin.Tell(s.t, drafts...) }
 
 // field is one field of each item as a string (a number as its digits), for
 // comparing orders.

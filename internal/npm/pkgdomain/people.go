@@ -5,7 +5,7 @@ import (
 	"database/sql"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Collaborator is a user with access to a package.
@@ -34,8 +34,8 @@ const given = `(SELECT package_id, user_id, permission FROM package_users
 const most = `MAX(g.permission)`
 
 // PeopleOf are those who were given a package, the first to sign up first.
-func PeopleOf(ctx context.Context, db projection.Querier, id int64) ([]Collaborator, error) {
-	return projection.QueryAll(ctx, db, func(rows *sql.Rows) (c Collaborator, err error) { //nolint:wrapcheck // it says what it is
+func PeopleOf(ctx context.Context, db statedb.Querier, id int64) ([]Collaborator, error) {
+	return statedb.QueryAll(ctx, db, func(rows *sql.Rows) (c Collaborator, err error) { //nolint:wrapcheck // it says what it is
 		err = rows.Scan(&c.Name, &c.Email, &c.Permission)
 		return c, err //nolint:wrapcheck // QueryAll wraps it
 	}, `SELECT u.name, u.email, `+most+` FROM `+given+` g JOIN users u ON u.id = g.user_id WHERE g.package_id = ? GROUP BY u.id ORDER BY u.id`, id)

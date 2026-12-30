@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerMergesIntoAQueueWithGh drives the real CLI against a local twin whose main
@@ -33,11 +33,11 @@ func TestConsumerMergesIntoAQueueWithGh(t *testing.T) { //nolint:funlen // one w
 	})
 	issueGhTokens(t, addr)
 	g := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Alice})
-	drafts := append(make([]eventlog.Draft, 0, 5), eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: world.RepoAPI, AllowAutoMerge: new(true)}))
+	drafts := append(make([]write.Draft, 0, 5), write.By("owen", orgdomain.RepoSettingsChanged{Repo: world.RepoAPI, AllowAutoMerge: new(true)}))
 	for _, branch := range []string{"ready", "waits"} {
 		drafts = append(drafts,
-			eventlog.By("alice", prdomain.CommitsPushed{Repo: world.RepoAPI, Branch: branch, From: "main", Commits: []prdomain.PushedCommit{{Message: "Add " + branch, Files: []prdomain.File{{Path: branch + ".txt", Content: "x\n"}}}}}),
-			eventlog.By("alice", prdomain.PROpened{Repo: world.RepoAPI, Title: "Add " + branch, Base: "main", Head: branch}))
+			write.By("alice", prdomain.CommitsPushed{Repo: world.RepoAPI, Branch: branch, From: "main", Commits: []prdomain.PushedCommit{{Message: "Add " + branch, Files: []prdomain.File{{Path: branch + ".txt", Content: "x\n"}}}}}),
+			write.By("alice", prdomain.PROpened{Repo: world.RepoAPI, Title: "Add " + branch, Base: "main", Head: branch}))
 	}
 	g.tell(drafts...)
 	type pull struct {
@@ -55,15 +55,15 @@ func TestConsumerMergesIntoAQueueWithGh(t *testing.T) { //nolint:funlen // one w
 		made[p.Head.Ref] = p
 	}
 	ready, waits := made["ready"], made["waits"]
-	passed := func(p pull) eventlog.Draft {
-		return eventlog.By("bob", prdomain.StatusPosted{Repo: world.RepoAPI, SHA: p.Head.SHA, State: prdomain.StatusSuccess, Context: "ci/build"})
+	passed := func(p pull) write.Draft {
+		return write.By("bob", prdomain.StatusPosted{Repo: world.RepoAPI, SHA: p.Head.SHA, State: prdomain.StatusSuccess, Context: "ci/build"})
 	}
-	approved := func(p pull) eventlog.Draft {
-		return eventlog.By("bob", prdomain.ReviewSubmitted{Repo: world.RepoAPI, Number: p.Number, State: prdomain.Approved})
+	approved := func(p pull) write.Draft {
+		return write.By("bob", prdomain.ReviewSubmitted{Repo: world.RepoAPI, Number: p.Number, State: prdomain.Approved})
 	}
 	g.tell(
 		approved(ready), approved(waits), passed(ready),
-		eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: world.RepoAPI, Ruleset: twintest.JSON[prdomain.Ruleset](t, `{"name":"queue","enforcement":"active","include":["~DEFAULT_BRANCH"],"rules":{"checks":{"required":[{"context":"ci/build"}]},`+
+		write.By("owen", prdomain.RepositoryRulesetCreated{Repo: world.RepoAPI, Ruleset: twintest.JSON[prdomain.Ruleset](t, `{"name":"queue","enforcement":"active","include":["~DEFAULT_BRANCH"],"rules":{"checks":{"required":[{"context":"ci/build"}]},`+
 			`"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":1,"min_merge_wait":5,"max_merge":5,"check_timeout":60}}}`)}),
 	)
 

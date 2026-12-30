@@ -58,7 +58,7 @@ Done 2026-12-08, offline from `captures/` (`org-users`, both versions) and the s
     - `causeFlagged`: GitHub hides the flagged charlie from user search and refuses charlie's repository searches with a 422 "User flagged as spammy." The twin doesn't model flagging;
     - `causeDocsVersionID` (fixable, new backlog card [normalise-docs-urls](../backlog/normalise-docs-urls.md)): the normaliser read the `3` in `docs.github.com/v3/search` as GitHub's account 3.
 - **Agreement.** Both operations are in `restUnmatched`: GraphQL's `Query.search` is outside milestone 1, and REST's tests cover them. The card doesn't change what the suite selects, samples or skips. Mutants: run by the orchestrator after merge.
-- **Docs.** [REST organisation: search](../../docs/rest-organisation.md#search), [projection](../../docs/projection.md#search), [rate limits](../../docs/rate-limits.md), [fidelity](../../docs/fidelity.md) and [raw captures](../../docs/raw-captures.md).
+- **Docs.** [REST organisation: search](../../docs/rest-organisation.md#search), [projection](../../docs/state.md#search), [rate limits](../../docs/rate-limits.md), [fidelity](../../docs/fidelity.md) and [raw captures](../../docs/raw-captures.md).
 - **For the test org.** Run `scripts/capture/search.sh` (new; it reads, except for one star by alpha that it takes back). It confirms or corrects:
   - the qualifiers and their ranges and dates;
   - the sorts, their `order` and tie-break;

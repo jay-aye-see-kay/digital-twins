@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Stars and watching (card 069, docs/graphql-organisation.md). The counts
@@ -28,10 +28,10 @@ func (rr repositoryResolver) StargazerCount(ctx context.Context, obj *model.Repo
 // in the order they were made, oldest first, with ID cursors (believed, as
 // REST's stargazers); STARRED_AT is the same order keyed by when, in either
 // direction.
-func starQuery(p projection.PageArgs, orderBy *model.StarOrder) orgproj.StarQuery {
-	q := orgproj.StarQuery{Sort: orgproj.StarSortID, Page: p}
+func starQuery(p statedb.PageArgs, orderBy *model.StarOrder) orgdb.StarQuery {
+	q := orgdb.StarQuery{Sort: orgdb.StarSortID, Page: p}
 	if orderBy != nil {
-		q.Sort, q.Descending = orgproj.StarSortStarred, orderBy.Direction == model.OrderDirectionDesc
+		q.Sort, q.Descending = orgdb.StarSortStarred, orderBy.Direction == model.OrderDirectionDesc
 	}
 	return q
 }
@@ -139,7 +139,7 @@ func (u userResolver) StarredRepositories(ctx context.Context, obj *model.User, 
 // repository, which wasn't observed on a watched list, so they are "not
 // implemented"; believed: the default filters nothing a user watches.
 func (u userResolver) Watching(ctx context.Context, obj *model.User, affiliations []*model.RepositoryAffiliation, after, before *string, first *int, hasIssuesEnabled, isLocked *bool, last *int, orderBy *model.RepositoryOrder, ownerAffiliations []*model.RepositoryAffiliation, privacy *model.RepositoryPrivacy, visibility *model.RepositoryVisibility) (*model.RepositoryConnection, error) {
-	watched := func(v orgproj.Viewer, q orgproj.RepoQuery) (projection.Paged[orgproj.Repo], error) {
+	watched := func(v orgdb.Viewer, q orgdb.RepoQuery) (statedb.Paged[orgdb.Repo], error) {
 		return u.r.reader.WatchedRepos(ctx, v, obj.Login, q)
 	}
 	filters := repoArgs{hasIssues: hasIssuesEnabled, isLocked: isLocked, orderBy: orderBy, privacy: privacy, visibility: visibility}

@@ -75,9 +75,9 @@ Most were before [413](../done/413-no-more-events.md) came in; 14,000 of GitHub'
 
 1. **DP20**: a `deployment_status` for a job whose run is gone. Withheld now. Or sent, with `workflow`, `workflow_run` and `check_run` null.
 2. **A repository of an empty template**: 201, with `pushed_at` as it was made, as any new one has. Or refused by name, as no page speaks of it.
-3. **`rerequestReviews` of the pull request's author** says "the domain refused a mutation its resolver doesn't map", on main too. Left, or given GitHub's words once captured.
+3. **`rerequestReviews` of the pull request's author** says "the check refused a mutation its resolver doesn't map", on main too. Left, or given GitHub's words once captured.
 
 ### For who goes on
 
-- **The scripts are in `/tmp/414`**, not here: `ghrun.py <first seed> <last> <steps> <port> <seconds>`, with `NOW=<suffix of the binary>`, and `EX=1 STEP=5` for a build since 413. `bkrun.py` and `npmrun.py` still tell this side by events.
+- **The scripts are in `/tmp/414`**, not here: `ghrun.py <first seed> <last> <steps> <port> <seconds>`, with `NOW=<suffix of the binary>`, and `EX=1 STEP=5` for a build since 413. `bkrun.py` and `npmrun.py` still tell this side by writes.
 - **`TestALargePublishIsStreamed` and `TestLogMemoryIsBounded`** measure the heap, and can fail on a machine with a load of 30. Alone they pass.

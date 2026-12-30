@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerLandsThroughAMergeQueue is an ordinary client workflow over the real HTTP
@@ -41,8 +41,8 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 		t.Helper()
 		bob.object(bob.do(http.MethodPost, fmt.Sprintf("/repos/acme/api/statuses/%v", sha), `{"context":"ci/build","state":"success"}`), http.StatusCreated)
 	}
-	queued := func(number any) eventlog.Draft {
-		return eventlog.By("alice", prdomain.PREnqueued{Repo: "acme/api", Number: int(numberOf(number))})
+	queued := func(number any) write.Draft {
+		return write.By("alice", prdomain.PREnqueued{Repo: "acme/api", Number: int(numberOf(number))})
 	}
 	// groups are the commits of the queue's branches, by pull request.
 	groups := func() map[string]string {
@@ -153,9 +153,9 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 		t.Errorf("after its hour: %v, groups %v", p["state"], groups())
 	}
 
-	byQueue := slices.DeleteFunc(alice.wrote(""), func(ev eventlog.Event) bool { return ev.Actor != "github-merge-queue[bot]" })
+	byQueue := slices.DeleteFunc(alice.wrote(""), func(w write.Write) bool { return w.Actor != "github-merge-queue[bot]" })
 	if n := len(byQueue); n != 2 || len(alice.wrote("merge_group_merged")) != 1 {
-		t.Errorf("%d events by the queue, want a landing and a timeout", n)
+		t.Errorf("%d writes by the queue, want a landing and a timeout", n)
 	}
 }
 

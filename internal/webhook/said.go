@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // What the families of reviews, review comments, threads and issue comments
@@ -26,40 +26,40 @@ const (
 )
 
 // oweIn owes a notice to the Apps on a repository.
-func (t *Tick) oweIn(ctx context.Context, repo string, n Notice) error {
-	id, err := t.Orgs.RepoID(ctx, repo)
+func (c *Cause) oweIn(ctx context.Context, repo string, n Notice) error {
+	id, err := c.Orgs.RepoID(ctx, repo)
 	if err != nil {
-		return fmt.Errorf("%s: %w", t.event, err)
+		return fmt.Errorf("%s: %w", c.event, err)
 	}
 	n.To = Repository(id)
-	return t.Owe(ctx, n)
+	return c.Owe(ctx, n)
 }
 
 // said is a rule that owes one notice, about what the event leaves.
-func said[P eventlog.Payload](action string, of func(P) (repo string, id int64)) Rule {
-	return after(func(ctx context.Context, t *Tick, p P) error {
+func said[P write.Payload](action string, of func(P) (repo string, id int64)) Rule {
+	return after(func(ctx context.Context, c *Cause, p P) error {
 		repo, id := of(p)
-		return t.oweIn(ctx, repo, Notice{Action: action, About: AboutSaid{ID: id}})
+		return c.oweIn(ctx, repo, Notice{Action: action, About: AboutSaid{ID: id}})
 	})
 }
 
 // unsaid is the rule of a deletion: the payload is of the moment before it, the
 // comment as it was and what it was on still counting it, as the published
 // samples have it (open question W30).
-func unsaid[P eventlog.Payload](of func(P) (repo string, id int64)) Rule {
-	return before(func(ctx context.Context, t *Tick, p P) (After, error) {
+func unsaid[P write.Payload](of func(P) (repo string, id int64)) Rule {
+	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
 		repo, id := of(p)
-		return nil, t.oweIn(ctx, repo, Notice{Action: deleted, About: AboutSaid{ID: id}})
+		return nil, c.oweIn(ctx, repo, Notice{Action: deleted, About: AboutSaid{ID: id}})
 	})
 }
 
 // resaid is the rule of an edit: changes has the old text.
-func resaid[P eventlog.Payload](on prdomain.Subject, of func(P) (repo string, id int64, body string)) Rule {
-	return before(func(ctx context.Context, t *Tick, p P) (After, error) {
+func resaid[P write.Payload](on prdomain.Subject, of func(P) (repo string, id int64, body string)) Rule {
+	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
 		repo, id, body := of(p)
-		was, err := t.Pulls.SaidBody(ctx, on, id)
+		was, err := c.Pulls.SaidBody(ctx, on, id)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", t.event, err)
+			return nil, fmt.Errorf("%s: %w", c.event, err)
 		}
 		n := Notice{Action: edited, About: AboutSaid{ID: id, Was: was}}
 		switch was {
@@ -68,6 +68,6 @@ func resaid[P eventlog.Payload](on prdomain.Subject, of func(P) (repo string, id
 		case "":
 			n.Withheld = saidEmptyBody
 		}
-		return func(ctx context.Context) error { return t.oweIn(ctx, repo, n) }, nil
+		return func(ctx context.Context) error { return c.oweIn(ctx, repo, n) }, nil
 	})
 }

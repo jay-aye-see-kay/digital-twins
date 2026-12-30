@@ -15,9 +15,9 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command/commandtest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // errOutside is what whoever asks anybody but the twin gets.
@@ -71,15 +71,15 @@ func (s serving) confined(others ...string) *http.Client {
 }
 
 // tell has somebody do what there is no request for.
-func (s serving) tell(actor string, p eventlog.Payload) {
+func (s serving) tell(actor string, p write.Payload) {
 	s.t.Helper()
-	commandtest.Tell(s.t, s.registry, func(from *projection.Image) (*engine.Shell, error) {
+	commandtest.Tell(s.t, s.registry, func(from *statedb.Image) (*engine.Shell, error) {
 		tw, err := twin.New(twin.Config{From: from})
 		if err != nil {
 			return nil, err //nolint:wrapcheck // for the test to see
 		}
 		return tw.Shell, nil
-	}, eventlog.By(actor, p))
+	}, write.By(actor, p))
 }
 
 // harness asks the control plane something, which it has to take, and is its answer.

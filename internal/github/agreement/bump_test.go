@@ -10,39 +10,39 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The updatedAt bump rules (card 013), observed the way a consumer sees them:
-// each case appends one event through the control plane on the base world
+// each case makes one write through the control plane on the base world
 // and reads, over REST and GraphQL, every updatedAt the test watches. The
-// subjects the case names must read the event's time on every API that serves
+// subjects the case names must read the write's time on every API that serves
 // them, and every other watched timestamp must not move. The expectations
 // are written from docs/domain-pull-requests.md "updatedAt" and docs/domain.md,
 // not from the bump tables, so the tables are checked against the doc.
 
-// bumpCase is one event and what it must bump.
+// bumpCase is one write and what it must bump.
 type bumpCase struct {
 	name string
-	typ  eventlog.Type
+	typ  write.Type
 	// setup is done before the clock moves (nil for none).
-	setup []eventlog.Draft
-	// event is the write under test; it may read the twin
+	setup []write.Draft
+	// writes is the write under test; it may read the twin
 	// to find IDs. watch adds subjects to the watch list first.
-	event func(b *bumpRun) []eventlog.Draft
-	// wait has the clock bring the event instead of sending it, or, after the
-	// event, what it takes a while to do.
+	writes func(b *bumpRun) []write.Draft
+	// wait has the clock bring the write instead of sending it, or, after the
+	// write, what it takes a while to do.
 	wait  time.Duration
 	watch []string
-	// want are the subjects whose updatedAt must become the event's time.
+	// want are the subjects whose updatedAt must become the write's time.
 	want func(b *bumpRun) []string
 }
 
@@ -64,8 +64,8 @@ type bumpRun struct {
 // lastSeq is the number of the last write.
 func (b *bumpRun) lastSeq() int64 { return b.en.tw.Status().Seq }
 
-func fixed(all ...eventlog.Draft) func(*bumpRun) []eventlog.Draft {
-	return func(*bumpRun) []eventlog.Draft { return all }
+func fixed(all ...write.Draft) func(*bumpRun) []write.Draft {
+	return func(*bumpRun) []write.Draft { return all }
 }
 
 func subjects(s ...string) func(*bumpRun) []string { return func(*bumpRun) []string { return s } }
@@ -82,7 +82,7 @@ func TestBumpRulesThroughTheAPIs(t *testing.T) {
 		ids:   map[string]int64{},
 	}
 	cases := bumpCases()
-	covered := map[eventlog.Type]bool{}
+	covered := map[write.Type]bool{}
 	for _, c := range cases {
 		covered[c.typ] = true
 		b.run(c)
@@ -90,8 +90,8 @@ func TestBumpRulesThroughTheAPIs(t *testing.T) {
 			return // later cases build on this one
 		}
 	}
-	rules := prproj.BumpRules()
-	maps.Copy(rules, orgproj.BumpRules())
+	rules := prdb.BumpRules()
+	maps.Copy(rules, orgdb.BumpRules())
 	for _, typ := range slices.Sorted(maps.Keys(rules)) {
 		if !covered[typ] {
 			t.Errorf("no case observes the bump rule for %s through the APIs", typ)
@@ -103,18 +103,18 @@ func (b *bumpRun) run(c bumpCase) {
 	t := b.t
 	t.Helper()
 	if c.setup != nil {
-		b.en.appendEvents(c.setup...)
+		b.en.tell(c.setup...)
 	}
 	b.en.advance(time.Hour)
 	b.now = b.now.Add(time.Hour)
 	b.watch = append(b.watch, c.watch...)
-	var event []eventlog.Draft
-	if c.event != nil {
-		event = c.event(b)
+	var drafts []write.Draft
+	if c.writes != nil {
+		drafts = c.writes(b)
 	}
 	before := b.snapshot()
-	if event != nil {
-		b.en.appendEvents(event...)
+	if drafts != nil {
+		b.en.tell(drafts...)
 	}
 	if c.wait != 0 {
 		b.en.advance(c.wait)
@@ -132,7 +132,7 @@ func (b *bumpRun) run(c bumpCase) {
 			}
 			apis++
 			if v != now {
-				t.Errorf("%s (%s): %s reads %s, want the event's time %s", c.name, c.typ, k, v, now)
+				t.Errorf("%s (%s): %s reads %s, want the write's time %s", c.name, c.typ, k, v, now)
 			}
 		}
 		if apis == 0 {
@@ -311,10 +311,10 @@ func (b *bumpRun) unresolvedThread() int64 {
 
 // stackPushes make two branches, stack-a from main and stack-b from
 // stack-a, for pull requests that stack on each other.
-func stackPushes() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "stack-a", From: "main", Commits: []prdomain.PushedCommit{{Message: "Stack a", Files: []prdomain.File{{Path: "stack-a.txt", Content: "a\n"}}}}}),
-		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "stack-b", From: "stack-a", Commits: []prdomain.PushedCommit{{Message: "Stack b", Files: []prdomain.File{{Path: "stack-b.txt", Content: "b\n"}}}}}),
+func stackPushes() []write.Draft {
+	return []write.Draft{
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "stack-a", From: "main", Commits: []prdomain.PushedCommit{{Message: "Stack a", Files: []prdomain.File{{Path: "stack-a.txt", Content: "a\n"}}}}}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "stack-b", From: "stack-a", Commits: []prdomain.PushedCommit{{Message: "Stack b", Files: []prdomain.File{{Path: "stack-b.txt", Content: "b\n"}}}}}),
 	}
 }
 
@@ -333,51 +333,51 @@ func bumpCases() []bumpCase {
 func pullCases() []bumpCase {
 	return []bumpCase{
 		// The pull request's own fields: each bumps it at once (captured).
-		{name: "title edited", typ: "pr_edited", event: fixed(eventlog.By("alice", prdomain.PREdited{Repo: "acme/api", Number: 3, Title: new("Rework configuration loading (v2)")})), want: pr3},
-		{name: "converted to draft", typ: "pr_converted_to_draft", event: fixed(eventlog.By("alice", prdomain.PRConvertedToDraft{Repo: "acme/api", Number: 3})), want: pr3},
-		{name: "ready for review", typ: "pr_ready_for_review", event: fixed(eventlog.By("alice", prdomain.PRReadyForReview{Repo: "acme/api", Number: 3})), want: pr3},
+		{name: "title edited", typ: "pr_edited", writes: fixed(write.By("alice", prdomain.PREdited{Repo: "acme/api", Number: 3, Title: new("Rework configuration loading (v2)")})), want: pr3},
+		{name: "converted to draft", typ: "pr_converted_to_draft", writes: fixed(write.By("alice", prdomain.PRConvertedToDraft{Repo: "acme/api", Number: 3})), want: pr3},
+		{name: "ready for review", typ: "pr_ready_for_review", writes: fixed(write.By("alice", prdomain.PRReadyForReview{Repo: "acme/api", Number: 3})), want: pr3},
 		// Believed (card 222).
-		{name: "auto-merge enabled", typ: "auto_merge_enabled", setup: []eventlog.Draft{eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true)})},
-			event: fixed(eventlog.By("alice", prdomain.AutoMergeEnabled{Repo: "acme/api", Number: 3, Method: gitmodel.Squash})), want: pr3},
-		{name: "auto-merge disabled", typ: "auto_merge_disabled", event: fixed(eventlog.By("alice", prdomain.AutoMergeDisabled{Repo: "acme/api", Number: 3})), want: pr3},
-		{name: "labelled", typ: "issue_labeled", event: fixed(eventlog.By("alice", prdomain.IssueLabeled{Repo: "acme/api", Number: 3, Label: "bug"})), want: pr3},
-		{name: "unlabelled", typ: "issue_unlabeled", event: fixed(eventlog.By("alice", prdomain.IssueUnlabeled{Repo: "acme/api", Number: 3, Label: "bug"})), want: pr3},
-		{name: "demilestoned", typ: "issue_demilestoned", event: fixed(eventlog.By("alice", prdomain.IssueDemilestoned{Repo: "acme/api", Number: 3})), want: pr3},
-		{name: "milestoned", typ: "issue_milestoned", event: fixed(eventlog.By("alice", prdomain.IssueMilestoned{Repo: "acme/api", Number: 3, Milestone: 2})), want: pr3},
+		{name: "auto-merge enabled", typ: "auto_merge_enabled", setup: []write.Draft{write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true)})},
+			writes: fixed(write.By("alice", prdomain.AutoMergeEnabled{Repo: "acme/api", Number: 3, Method: gitmodel.Squash})), want: pr3},
+		{name: "auto-merge disabled", typ: "auto_merge_disabled", writes: fixed(write.By("alice", prdomain.AutoMergeDisabled{Repo: "acme/api", Number: 3})), want: pr3},
+		{name: "labelled", typ: "issue_labeled", writes: fixed(write.By("alice", prdomain.IssueLabeled{Repo: "acme/api", Number: 3, Label: "bug"})), want: pr3},
+		{name: "unlabelled", typ: "issue_unlabeled", writes: fixed(write.By("alice", prdomain.IssueUnlabeled{Repo: "acme/api", Number: 3, Label: "bug"})), want: pr3},
+		{name: "demilestoned", typ: "issue_demilestoned", writes: fixed(write.By("alice", prdomain.IssueDemilestoned{Repo: "acme/api", Number: 3})), want: pr3},
+		{name: "milestoned", typ: "issue_milestoned", writes: fixed(write.By("alice", prdomain.IssueMilestoned{Repo: "acme/api", Number: 3, Milestone: 2})), want: pr3},
 		// An assignment bumps only when it leaves the issue with one assignee
 		// or with none (card 096, believed): the pull request has alice.
-		{name: "a second assignee", typ: "issue_assigned", event: fixed(eventlog.By("alice", prdomain.IssueAssigned{Repo: "acme/api", Number: 3, User: "bob"})), want: nothing},
-		{name: "one of two taken off", typ: "issue_unassigned", event: fixed(eventlog.By("alice", prdomain.IssueUnassigned{Repo: "acme/api", Number: 3, User: "alice"})), want: nothing},
-		{name: "the last taken off", typ: "issue_unassigned", event: fixed(eventlog.By("alice", prdomain.IssueUnassigned{Repo: "acme/api", Number: 3, User: "bob"})), want: pr3},
-		{name: "the first assigned", typ: "issue_assigned", event: fixed(eventlog.By("alice", prdomain.IssueAssigned{Repo: "acme/api", Number: 3, User: "alice"})), want: pr3},
-		{name: "review requested", typ: "pr_review_requested", event: fixed(eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: 3, Reviewer: "owen"})), want: pr3},
-		{name: "review request removed", typ: "pr_review_request_removed", event: fixed(eventlog.By("alice", prdomain.PRReviewRequestRemoved{Repo: "acme/api", Number: 3, Reviewer: "owen"})), want: pr3},
-		{name: "locked", typ: "issue_locked", event: fixed(eventlog.By("alice", prdomain.IssueLocked{Repo: "acme/api", Number: 3, Reason: "resolved"})), want: pr3},
-		{name: "unlocked", typ: "issue_unlocked", event: fixed(eventlog.By("alice", prdomain.IssueUnlocked{Repo: "acme/api", Number: 3})), want: pr3},
+		{name: "a second assignee", typ: "issue_assigned", writes: fixed(write.By("alice", prdomain.IssueAssigned{Repo: "acme/api", Number: 3, User: "bob"})), want: nothing},
+		{name: "one of two taken off", typ: "issue_unassigned", writes: fixed(write.By("alice", prdomain.IssueUnassigned{Repo: "acme/api", Number: 3, User: "alice"})), want: nothing},
+		{name: "the last taken off", typ: "issue_unassigned", writes: fixed(write.By("alice", prdomain.IssueUnassigned{Repo: "acme/api", Number: 3, User: "bob"})), want: pr3},
+		{name: "the first assigned", typ: "issue_assigned", writes: fixed(write.By("alice", prdomain.IssueAssigned{Repo: "acme/api", Number: 3, User: "alice"})), want: pr3},
+		{name: "review requested", typ: "pr_review_requested", writes: fixed(write.By("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: 3, Reviewer: "owen"})), want: pr3},
+		{name: "review request removed", typ: "pr_review_request_removed", writes: fixed(write.By("alice", prdomain.PRReviewRequestRemoved{Repo: "acme/api", Number: 3, Reviewer: "owen"})), want: pr3},
+		{name: "locked", typ: "issue_locked", writes: fixed(write.By("alice", prdomain.IssueLocked{Repo: "acme/api", Number: 3, Reason: "resolved"})), want: pr3},
+		{name: "unlocked", typ: "issue_unlocked", writes: fixed(write.By("alice", prdomain.IssueUnlocked{Repo: "acme/api", Number: 3})), want: pr3},
 
 		// Pushes: the head's pull requests at the push's time, whatever the
 		// commits' dates (captured); not the base's (believed). acme/api's
 		// rule dismisses stale approvals, so dana's approval of api#3 takes
 		// the push's time too (captured).
-		{name: "a push to the head with commits dated 2020", typ: "commits_pushed", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "a push to the head with commits dated 2020", typ: "commits_pushed", writes: func(b *bumpRun) []write.Draft {
 			b.ids["stale approval"] = b.find("/repos/acme/api/pulls/3/reviews?per_page=100", func(x map[string]any) bool { return x["state"] == "APPROVED" })
 			head := str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/pulls/3").body)["head"])["ref"])
-			return []eventlog.Draft{eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: head, Commits: []prdomain.PushedCommit{{Message: "Old", Author: &prdomain.Person{Name: "Alice", Email: "alice@example.com", Date: new(time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC))}, Files: []prdomain.File{{Path: "old.txt", Content: "old\n"}}}}})}
+			return []write.Draft{write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: head, Commits: []prdomain.PushedCommit{{Message: "Old", Author: &prdomain.Person{Name: "Alice", Email: "alice@example.com", Date: new(time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC))}, Files: []prdomain.File{{Path: "old.txt", Content: "old\n"}}}}})}
 		}, want: func(b *bumpRun) []string {
 			return []string{"acme/api#3", fmt.Sprintf("review %d", b.ids["stale approval"])}
 		}},
-		{name: "a push to the base", typ: "commits_pushed", event: fixed(eventlog.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Base moves", Files: []prdomain.File{{Path: "base.txt", Content: "base\n"}}}}})), want: nothing},
+		{name: "a push to the base", typ: "commits_pushed", writes: fixed(write.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Base moves", Files: []prdomain.File{{Path: "base.txt", Content: "base\n"}}}}})), want: nothing},
 
 		// Opening sets updatedAt to createdAt; a merge bumps the pull request
 		// and, as a push to its base, the open pull requests headed there.
 		{name: "opened", typ: "pr_opened", setup: stackPushes(), watch: []string{"acme/api#15"},
-			event: fixed(eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Stack a", Base: "main", Head: "stack-a"})), want: subjects("acme/api#15")},
-		{name: "closed", typ: "pr_closed", event: fixed(eventlog.By("alice", prdomain.PRClosed{Repo: "acme/api", Number: 15})), want: subjects("acme/api#15")},
-		{name: "reopened", typ: "pr_reopened", event: fixed(eventlog.By("alice", prdomain.PRReopened{Repo: "acme/api", Number: 15})), want: subjects("acme/api#15")},
+			writes: fixed(write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Stack a", Base: "main", Head: "stack-a"})), want: subjects("acme/api#15")},
+		{name: "closed", typ: "pr_closed", writes: fixed(write.By("alice", prdomain.PRClosed{Repo: "acme/api", Number: 15})), want: subjects("acme/api#15")},
+		{name: "reopened", typ: "pr_reopened", writes: fixed(write.By("alice", prdomain.PRReopened{Repo: "acme/api", Number: 15})), want: subjects("acme/api#15")},
 		{name: "merged into another pull request's head", typ: "pr_merged", watch: []string{"acme/api#16"},
-			setup: []eventlog.Draft{eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Stack b", Base: "stack-a", Head: "stack-b"})},
-			event: fixed(eventlog.By("alice", prdomain.PRMerged{Repo: "acme/api", Number: 16, Method: gitmodel.MergeCommit})), want: subjects("acme/api#16", "acme/api#15")},
-		{name: "head branch deleted", typ: "head_ref_deleted", event: fixed(eventlog.By("alice", prdomain.HeadRefDeleted{Repo: "acme/api", Number: 16})), want: subjects("acme/api#16")},
+			setup:  []write.Draft{write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Stack b", Base: "stack-a", Head: "stack-b"})},
+			writes: fixed(write.By("alice", prdomain.PRMerged{Repo: "acme/api", Number: 16, Method: gitmodel.MergeCommit})), want: subjects("acme/api#16", "acme/api#15")},
+		{name: "head branch deleted", typ: "head_ref_deleted", writes: fixed(write.By("alice", prdomain.HeadRefDeleted{Repo: "acme/api", Number: 16})), want: subjects("acme/api#16")},
 	}
 }
 
@@ -388,51 +388,51 @@ func refCases() []bumpCase { //nolint:funlen // a table
 		// Refs written directly (card 107): a tag made, moved and deleted
 		// bumps nothing; a pull request's head moved by a ref update is a
 		// push to it (believed: docs/domain-git.md).
-		{name: "a tag made", typ: "ref_created", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.RefCreated{Repo: "acme/api", Ref: "refs/tags/bump", SHA: b.refSHA("heads/main")})}
+		{name: "a tag made", typ: "ref_created", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.RefCreated{Repo: "acme/api", Ref: "refs/tags/bump", SHA: b.refSHA("heads/main")})}
 		}, want: nothing},
 		{name: "a pull request's head moved by a ref update", typ: "ref_updated",
-			setup: []eventlog.Draft{eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "bump-ahead", From: "rework-config", Commits: []prdomain.PushedCommit{{Message: "Ahead", Files: []prdomain.File{{Path: "ahead.txt", Content: "ahead\n"}}}}})},
-			event: func(b *bumpRun) []eventlog.Draft {
+			setup: []write.Draft{write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "bump-ahead", From: "rework-config", Commits: []prdomain.PushedCommit{{Message: "Ahead", Files: []prdomain.File{{Path: "ahead.txt", Content: "ahead\n"}}}}})},
+			writes: func(b *bumpRun) []write.Draft {
 				if head := str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/pulls/3").body)["head"])["ref"]); head != "rework-config" {
 					b.t.Fatalf("api#3's head is %q, not the rework-config the setup pushed ahead of", head)
 				}
-				return []eventlog.Draft{eventlog.By("alice", prdomain.RefUpdated{Repo: "acme/api", Ref: "refs/heads/rework-config", SHA: b.refSHA("heads/bump-ahead")})}
+				return []write.Draft{write.By("alice", prdomain.RefUpdated{Repo: "acme/api", Ref: "refs/heads/rework-config", SHA: b.refSHA("heads/bump-ahead")})}
 			}, want: pr3},
-		{name: "a tag deleted", typ: "ref_deleted", event: fixed(eventlog.By("alice", prdomain.RefDeleted{Repo: "acme/api", Ref: "refs/tags/bump"})), want: nothing},
+		{name: "a tag deleted", typ: "ref_deleted", writes: fixed(write.By("alice", prdomain.RefDeleted{Repo: "acme/api", Ref: "refs/tags/bump"})), want: nothing},
 
 		// Branches (card 110): a branch no pull request names renamed bumps
 		// nothing (bump-ahead heads no pull request); a merge into a pull request's head is a push to it
 		// (believed: docs/domain-git.md).
-		{name: "a branch renamed", typ: "branch_renamed", event: fixed(eventlog.By("alice", prdomain.BranchRenamed{Repo: "acme/api", Branch: "bump-ahead", NewName: "bump-renamed"})), want: nothing},
+		{name: "a branch renamed", typ: "branch_renamed", writes: fixed(write.By("alice", prdomain.BranchRenamed{Repo: "acme/api", Branch: "bump-ahead", NewName: "bump-renamed"})), want: nothing},
 		{name: "a branch merged into a pull request's head", typ: "branches_merged",
-			setup: []eventlog.Draft{eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "bump-side", From: "main", Commits: []prdomain.PushedCommit{{Message: "Side", Files: []prdomain.File{{Path: "bump-side.txt", Content: "side\n"}}}}})},
-			event: fixed(eventlog.By("alice", prdomain.BranchesMerged{Repo: "acme/api", Base: "rework-config", Head: "bump-side"})), want: pr3},
+			setup:  []write.Draft{write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "bump-side", From: "main", Commits: []prdomain.PushedCommit{{Message: "Side", Files: []prdomain.File{{Path: "bump-side.txt", Content: "side\n"}}}}})},
+			writes: fixed(write.By("alice", prdomain.BranchesMerged{Repo: "acme/api", Base: "rework-config", Head: "bump-side"})), want: pr3},
 		// Card 135: a pull request's base renamed retargets it, a base
 		// change that bumps it; its head renamed bumps nothing (both
 		// believed: docs/domain-pull-requests.md#retargets).
 		{name: "a pull request's base renamed", typ: "branch_renamed",
-			setup: []eventlog.Draft{eventlog.By("alice", prdomain.PREdited{Repo: "acme/api", Number: 3, Base: new("bump-side")})},
-			event: fixed(eventlog.By("alice", prdomain.BranchRenamed{Repo: "acme/api", Branch: "bump-side", NewName: "bump-base"})), want: pr3},
+			setup:  []write.Draft{write.By("alice", prdomain.PREdited{Repo: "acme/api", Number: 3, Base: new("bump-side")})},
+			writes: fixed(write.By("alice", prdomain.BranchRenamed{Repo: "acme/api", Branch: "bump-side", NewName: "bump-base"})), want: pr3},
 		{name: "a pull request's head renamed", typ: "branch_renamed",
-			event: fixed(eventlog.By("alice", prdomain.BranchRenamed{Repo: "acme/api", Branch: "rework-config", NewName: "rework-config-two"})), want: nothing},
+			writes: fixed(write.By("alice", prdomain.BranchRenamed{Repo: "acme/api", Branch: "rework-config", NewName: "rework-config-two"})), want: nothing},
 		{name: "a pull request's head renamed back", typ: "branch_renamed",
-			event: fixed(eventlog.By("alice", prdomain.BranchRenamed{Repo: "acme/api", Branch: "rework-config-two", NewName: "rework-config"})), want: nothing},
-		{name: "a pull request's base renamed back", typ: "branch_renamed", setup: []eventlog.Draft{eventlog.By("alice", prdomain.PREdited{Repo: "acme/api", Number: 3, Base: new("main")})},
-			event: fixed(eventlog.By("alice", prdomain.BranchRenamed{Repo: "acme/api", Branch: "bump-base", NewName: "bump-side"})), want: nothing},
+			writes: fixed(write.By("alice", prdomain.BranchRenamed{Repo: "acme/api", Branch: "rework-config-two", NewName: "rework-config"})), want: nothing},
+		{name: "a pull request's base renamed back", typ: "branch_renamed", setup: []write.Draft{write.By("alice", prdomain.PREdited{Repo: "acme/api", Number: 3, Base: new("main")})},
+			writes: fixed(write.By("alice", prdomain.BranchRenamed{Repo: "acme/api", Branch: "bump-base", NewName: "bump-side"})), want: nothing},
 		// Card 124: a revert's commit goes on a new branch, which no pull
 		// request is from yet (believed: docs/domain-git.md#branches).
 		{name: "a commit reverted onto a new branch", typ: "commit_reverted",
-			setup: []eventlog.Draft{eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "bump-revert", From: "main", Commits: []prdomain.PushedCommit{{Message: "To revert", Files: []prdomain.File{{Path: "bump-revert.txt", Content: "revert\n"}}}}})},
-			event: func(b *bumpRun) []eventlog.Draft {
-				return []eventlog.Draft{eventlog.By("alice", prdomain.CommitReverted{Repo: "acme/api", Commit: b.refSHA("heads/bump-revert"), Onto: "bump-revert", Branch: "bump-reverted"})}
+			setup: []write.Draft{write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "bump-revert", From: "main", Commits: []prdomain.PushedCommit{{Message: "To revert", Files: []prdomain.File{{Path: "bump-revert.txt", Content: "revert\n"}}}}})},
+			writes: func(b *bumpRun) []write.Draft {
+				return []write.Draft{write.By("alice", prdomain.CommitReverted{Repo: "acme/api", Commit: b.refSHA("heads/bump-revert"), Onto: "bump-revert", Branch: "bump-reverted"})}
 			}, want: nothing},
 
 		// Card 274: a fork's sync bumps nothing of its upstream's.
-		{name: "a fork synced", typ: "fork_synced", want: nothing, event: fixed(eventlog.By("alice", prdomain.ForkSynced{Repo: "alice/dotfiles", Branch: "main"})),
-			setup: []eventlog.Draft{
-				eventlog.By("alice", orgdomain.RepoForked{Source: "frank/dotfiles", Owner: "alice", Name: "dotfiles"}),
-				eventlog.By("frank", prdomain.CommitsPushed{Repo: "frank/dotfiles", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Ahead of the fork", Files: []prdomain.File{{Path: "ahead.txt", Content: "ahead\n"}}}}}),
+		{name: "a fork synced", typ: "fork_synced", want: nothing, writes: fixed(write.By("alice", prdomain.ForkSynced{Repo: "alice/dotfiles", Branch: "main"})),
+			setup: []write.Draft{
+				write.By("alice", orgdomain.RepoForked{Source: "frank/dotfiles", Owner: "alice", Name: "dotfiles"}),
+				write.By("frank", prdomain.CommitsPushed{Repo: "frank/dotfiles", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Ahead of the fork", Files: []prdomain.File{{Path: "ahead.txt", Content: "ahead\n"}}}}}),
 			}},
 
 		// Contents (card 111): a file written, a file deleted and
@@ -440,27 +440,27 @@ func refCases() []bumpCase { //nolint:funlen // a table
 		// (a write captured in pr-bumps; the other two believed:
 		// docs/domain-git.md#contents).
 		{name: "a file written on a pull request's head", typ: "file_committed",
-			event: fixed(eventlog.By("owen", prdomain.FileCommitted{Repo: "acme/api", Branch: "rework-config", Path: "bump-contents.txt", ContentBase64: "Y29udGVudHMK", Message: "Contents"})), want: pr3},
-		{name: "a file deleted on a pull request's head", typ: "file_deleted", event: func(b *bumpRun) []eventlog.Draft {
+			writes: fixed(write.By("owen", prdomain.FileCommitted{Repo: "acme/api", Branch: "rework-config", Path: "bump-contents.txt", ContentBase64: "Y29udGVudHMK", Message: "Contents"})), want: pr3},
+		{name: "a file deleted on a pull request's head", typ: "file_deleted", writes: func(b *bumpRun) []write.Draft {
 			sha := str(obj(b.cl.get(b.owner, "/repos/acme/api/contents/bump-contents.txt?ref=rework-config").body)["sha"])
-			return []eventlog.Draft{eventlog.By("alice", prdomain.FileDeleted{Repo: "acme/api", Branch: "rework-config", Path: "bump-contents.txt", SHA: sha, Message: "Drop contents"})}
+			return []write.Draft{write.By("alice", prdomain.FileDeleted{Repo: "acme/api", Branch: "rework-config", Path: "bump-contents.txt", SHA: sha, Message: "Drop contents"})}
 		}, want: pr3},
-		{name: "createCommitOnBranch on a pull request's head", typ: "branch_committed", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.BranchCommitted{Repo: "acme/api", Branch: "rework-config", ExpectedHeadID: b.refSHA("heads/rework-config"), Headline: "Committed", Additions: []prdomain.File{{Path: "bump-committed.txt", ContentBase64: "Y29tbWl0dGVkCg=="}}})}
+		{name: "createCommitOnBranch on a pull request's head", typ: "branch_committed", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.BranchCommitted{Repo: "acme/api", Branch: "rework-config", ExpectedHeadID: b.refSHA("heads/rework-config"), Headline: "Committed", Additions: []prdomain.File{{Path: "bump-committed.txt", ContentBase64: "Y29tbWl0dGVkCg=="}}})}
 		}, want: pr3},
 
 		// Objects made directly (card 108) are reachable from no ref, so
 		// they bump nothing.
-		{name: "a blob made", typ: "blob_created", event: fixed(eventlog.By("alice", prdomain.BlobCreated{Repo: "acme/api", Content: "YmxvYgo="})), want: nothing},
-		{name: "a tree made", typ: "tree_created", event: fixed(eventlog.By("alice", prdomain.TreeCreated{Repo: "acme/api", Entries: []prdomain.TreeEntrySpec{{Path: "t.txt", Mode: "100644", Type: "blob", Content: new("t\n")}}})), want: nothing},
-		{name: "a commit made", typ: "commit_created", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "a blob made", typ: "blob_created", writes: fixed(write.By("alice", prdomain.BlobCreated{Repo: "acme/api", Content: "YmxvYgo="})), want: nothing},
+		{name: "a tree made", typ: "tree_created", writes: fixed(write.By("alice", prdomain.TreeCreated{Repo: "acme/api", Entries: []prdomain.TreeEntrySpec{{Path: "t.txt", Mode: "100644", Type: "blob", Content: new("t\n")}}})), want: nothing},
+		{name: "a commit made", typ: "commit_created", writes: func(b *bumpRun) []write.Draft {
 			main := b.refSHA("heads/main")
 			tree := str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/git/commits/"+main).body)["tree"])["sha"])
 			sig := prdomain.GitSignature{Name: "Alice", Email: "alice@example.com", Date: "2024-01-01T00:00:00Z"}
-			return []eventlog.Draft{eventlog.By("alice", prdomain.CommitCreated{Repo: "acme/api", Message: "Loose\n", Tree: tree, Parents: []string{main}, Author: sig, Committer: sig})}
+			return []write.Draft{write.By("alice", prdomain.CommitCreated{Repo: "acme/api", Message: "Loose\n", Tree: tree, Parents: []string{main}, Author: sig, Committer: sig})}
 		}, want: nothing},
-		{name: "an annotated tag made", typ: "tag_created", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.TagCreated{Repo: "acme/api", Tag: "loose", Message: "Loose\n", Object: b.refSHA("heads/main"), Tagger: prdomain.GitSignature{Name: "Alice", Email: "alice@example.com", Date: "2024-01-01T00:00:00Z"}})}
+		{name: "an annotated tag made", typ: "tag_created", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.TagCreated{Repo: "acme/api", Tag: "loose", Message: "Loose\n", Object: b.refSHA("heads/main"), Tagger: prdomain.GitSignature{Name: "Alice", Email: "alice@example.com", Date: "2024-01-01T00:00:00Z"}})}
 		}, want: nothing},
 	}
 }
@@ -485,24 +485,24 @@ func issueCases() []bumpCase {
 		// over REST alone (bumpRun.read's "issue" subject); GraphQL's
 		// Repository.issue (card 092) reads the same row.
 		{name: "issue opened", typ: "issue_opened", watch: []string{"issue acme/api#17"},
-			event: fixed(eventlog.By("dana", prdomain.IssueOpened{Repo: "acme/api", Title: "A question"})), want: subjects("issue acme/api#17")},
-		{name: "issue edited", typ: "issue_edited", event: fixed(eventlog.By("dana", prdomain.IssueEdited{Repo: "acme/api", Number: 17, Body: new("Why?")})), want: subjects("issue acme/api#17")},
-		{name: "issue closed", typ: "issue_closed", event: fixed(eventlog.By("dana", prdomain.IssueClosed{Repo: "acme/api", Number: 17, Reason: prdomain.NotPlanned})), want: subjects("issue acme/api#17")},
-		{name: "issue reopened", typ: "issue_reopened", event: fixed(eventlog.By("alice", prdomain.IssueReopened{Repo: "acme/api", Number: 17})), want: subjects("issue acme/api#17")},
+			writes: fixed(write.By("dana", prdomain.IssueOpened{Repo: "acme/api", Title: "A question"})), want: subjects("issue acme/api#17")},
+		{name: "issue edited", typ: "issue_edited", writes: fixed(write.By("dana", prdomain.IssueEdited{Repo: "acme/api", Number: 17, Body: new("Why?")})), want: subjects("issue acme/api#17")},
+		{name: "issue closed", typ: "issue_closed", writes: fixed(write.By("dana", prdomain.IssueClosed{Repo: "acme/api", Number: 17, Reason: prdomain.NotPlanned})), want: subjects("issue acme/api#17")},
+		{name: "issue reopened", typ: "issue_reopened", writes: fixed(write.By("alice", prdomain.IssueReopened{Repo: "acme/api", Number: 17})), want: subjects("issue acme/api#17")},
 
 		// Card 091: a closed issue's new reason and its type, set and
 		// cleared, bump it (captured: issues-rest 063, 259 and 263).
-		{name: "issue closed again", typ: "issue_closed", event: fixed(eventlog.By("dana", prdomain.IssueClosed{Repo: "acme/api", Number: 17})), want: subjects("issue acme/api#17")},
-		{name: "issue reason changed", typ: "issue_reason_changed", event: fixed(eventlog.By("dana", prdomain.IssueReasonChanged{Repo: "acme/api", Number: 17, Reason: prdomain.NotPlanned})), want: subjects("issue acme/api#17")},
-		{name: "issue type set", typ: "issue_type_changed", event: fixed(eventlog.By("alice", prdomain.IssueTypeChanged{Repo: "acme/api", Number: 17, Type: "Bug"})), want: subjects("issue acme/api#17")},
-		{name: "issue type cleared", typ: "issue_type_changed", event: fixed(eventlog.By("alice", prdomain.IssueTypeChanged{Repo: "acme/api", Number: 17})), want: subjects("issue acme/api#17")},
+		{name: "issue closed again", typ: "issue_closed", writes: fixed(write.By("dana", prdomain.IssueClosed{Repo: "acme/api", Number: 17})), want: subjects("issue acme/api#17")},
+		{name: "issue reason changed", typ: "issue_reason_changed", writes: fixed(write.By("dana", prdomain.IssueReasonChanged{Repo: "acme/api", Number: 17, Reason: prdomain.NotPlanned})), want: subjects("issue acme/api#17")},
+		{name: "issue type set", typ: "issue_type_changed", writes: fixed(write.By("alice", prdomain.IssueTypeChanged{Repo: "acme/api", Number: 17, Type: "Bug"})), want: subjects("issue acme/api#17")},
+		{name: "issue type cleared", typ: "issue_type_changed", writes: fixed(write.By("alice", prdomain.IssueTypeChanged{Repo: "acme/api", Number: 17})), want: subjects("issue acme/api#17")},
 
 		// Card 092: a transferred issue is bumped where it went, with the
 		// target's next number, and nothing else moves; a deleted one
 		// leaves nothing to bump (both believed).
 		{name: "issue transferred", typ: "issue_transferred",
-			setup: []eventlog.Draft{eventlog.By("alice", prdomain.IssueOpened{Repo: "acme/api", Title: "Belongs in ops"})},
-			event: func(b *bumpRun) []eventlog.Draft {
+			setup: []write.Draft{write.By("alice", prdomain.IssueOpened{Repo: "acme/api", Title: "Belongs in ops"})},
+			writes: func(b *bumpRun) []write.Draft {
 				next := 1
 				for _, is := range list(b.cl.get(b.owner, "/repos/acme/ops/issues?state=all&per_page=100").body) {
 					if n := int(num(obj(is)["number"])); n >= next {
@@ -511,11 +511,11 @@ func issueCases() []bumpCase {
 				}
 				b.ids["transferred"] = int64(next)
 				b.watch = append(b.watch, fmt.Sprintf("issue acme/ops#%d", next))
-				return []eventlog.Draft{eventlog.By("alice", prdomain.IssueTransferred{Repo: "acme/api", Number: 18, To: "acme/ops"})}
+				return []write.Draft{write.By("alice", prdomain.IssueTransferred{Repo: "acme/api", Number: 18, To: "acme/ops"})}
 			},
 			want: func(b *bumpRun) []string { return []string{fmt.Sprintf("issue acme/ops#%d", b.ids["transferred"])} }},
-		{name: "issue deleted", typ: "issue_deleted", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("owen", prdomain.IssueDeleted{Repo: "acme/ops", Number: int(b.ids["transferred"])})}
+		{name: "issue deleted", typ: "issue_deleted", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("owen", prdomain.IssueDeleted{Repo: "acme/ops", Number: int(b.ids["transferred"])})}
 		}, want: subjects()},
 	}
 }
@@ -528,17 +528,17 @@ func issueLinkCases() []bumpCase {
 	const ()
 	return []bumpCase{
 		{name: "a second plain issue opened", typ: "issue_opened", watch: []string{"issue acme/api#19"},
-			event: fixed(eventlog.By("dana", prdomain.IssueOpened{Repo: "acme/api", Title: "A sub-task"})), want: subjects("issue acme/api#19")},
+			writes: fixed(write.By("dana", prdomain.IssueOpened{Repo: "acme/api", Title: "A sub-task"})), want: subjects("issue acme/api#19")},
 		{name: "a third plain issue opened", typ: "issue_opened", watch: []string{"issue acme/api#20"},
-			event: fixed(eventlog.By("dana", prdomain.IssueOpened{Repo: "acme/api", Title: "Another sub-task"})), want: subjects("issue acme/api#20")},
-		{name: "sub-issue added", typ: "sub_issue_added", event: fixed(eventlog.By("alice", prdomain.SubIssueAdded{Repo: "acme/api", Number: 17, SubRepo: "acme/api", SubNumber: 19})), want: nothing},
-		{name: "a second sub-issue added", typ: "sub_issue_added", event: fixed(eventlog.By("alice", prdomain.SubIssueAdded{Repo: "acme/api", Number: 17, SubRepo: "acme/api", SubNumber: 20})), want: nothing},
-		{name: "sub-issue reprioritised", typ: "sub_issue_reprioritized", event: fixed(eventlog.By("alice", prdomain.SubIssueReprioritized{Repo: "acme/api", Number: 17, SubRepo: "acme/api", SubNumber: 20, Before: &prdomain.IssueKey{Repo: "acme/api", Number: 19}})), want: nothing},
-		{name: "sub-issue removed", typ: "sub_issue_removed", event: fixed(eventlog.By("alice", prdomain.SubIssueRemoved{Repo: "acme/api", Number: 17, SubRepo: "acme/api", SubNumber: 19})), want: nothing},
-		{name: "blocked by added", typ: "blocked_by_added", event: fixed(eventlog.By("alice", prdomain.BlockedByAdded{Repo: "acme/api", Number: 19, BlockerRepo: "acme/api", BlockerNumber: 17})), want: nothing},
-		{name: "blocked by removed", typ: "blocked_by_removed", event: fixed(eventlog.By("alice", prdomain.BlockedByRemoved{Repo: "acme/api", Number: 19, BlockerRepo: "acme/api", BlockerNumber: 17})), want: nothing},
-		{name: "issue pinned", typ: "issue_pinned", event: fixed(eventlog.By("alice", prdomain.IssuePinned{Repo: "acme/api", Number: 17})), want: nothing},
-		{name: "issue unpinned", typ: "issue_unpinned", event: fixed(eventlog.By("alice", prdomain.IssueUnpinned{Repo: "acme/api", Number: 17})), want: nothing},
+			writes: fixed(write.By("dana", prdomain.IssueOpened{Repo: "acme/api", Title: "Another sub-task"})), want: subjects("issue acme/api#20")},
+		{name: "sub-issue added", typ: "sub_issue_added", writes: fixed(write.By("alice", prdomain.SubIssueAdded{Repo: "acme/api", Number: 17, SubRepo: "acme/api", SubNumber: 19})), want: nothing},
+		{name: "a second sub-issue added", typ: "sub_issue_added", writes: fixed(write.By("alice", prdomain.SubIssueAdded{Repo: "acme/api", Number: 17, SubRepo: "acme/api", SubNumber: 20})), want: nothing},
+		{name: "sub-issue reprioritised", typ: "sub_issue_reprioritized", writes: fixed(write.By("alice", prdomain.SubIssueReprioritized{Repo: "acme/api", Number: 17, SubRepo: "acme/api", SubNumber: 20, Before: &prdomain.IssueKey{Repo: "acme/api", Number: 19}})), want: nothing},
+		{name: "sub-issue removed", typ: "sub_issue_removed", writes: fixed(write.By("alice", prdomain.SubIssueRemoved{Repo: "acme/api", Number: 17, SubRepo: "acme/api", SubNumber: 19})), want: nothing},
+		{name: "blocked by added", typ: "blocked_by_added", writes: fixed(write.By("alice", prdomain.BlockedByAdded{Repo: "acme/api", Number: 19, BlockerRepo: "acme/api", BlockerNumber: 17})), want: nothing},
+		{name: "blocked by removed", typ: "blocked_by_removed", writes: fixed(write.By("alice", prdomain.BlockedByRemoved{Repo: "acme/api", Number: 19, BlockerRepo: "acme/api", BlockerNumber: 17})), want: nothing},
+		{name: "issue pinned", typ: "issue_pinned", writes: fixed(write.By("alice", prdomain.IssuePinned{Repo: "acme/api", Number: 17})), want: nothing},
+		{name: "issue unpinned", typ: "issue_unpinned", writes: fixed(write.By("alice", prdomain.IssueUnpinned{Repo: "acme/api", Number: 17})), want: nothing},
 	}
 }
 
@@ -548,9 +548,9 @@ func issueLinkCases() []bumpCase {
 func subscriptionBumpCases() []bumpCase {
 	return []bumpCase{
 		{name: "issue thread subscribed", typ: "issue_subscription_set", watch: []string{"issue acme/api#19"},
-			event: fixed(eventlog.By("alice", prdomain.IssueSubscriptionSet{Repo: "acme/api", Number: 19, State: orgdomain.Subscribed})), want: nothing},
+			writes: fixed(write.By("alice", prdomain.IssueSubscriptionSet{Repo: "acme/api", Number: 19, State: orgdomain.Subscribed})), want: nothing},
 		{name: "issue thread unsubscribed", typ: "issue_subscription_set",
-			event: fixed(eventlog.By("alice", prdomain.IssueSubscriptionSet{Repo: "acme/api", Number: 19, State: orgdomain.Unsubscribed})), want: nothing},
+			writes: fixed(write.By("alice", prdomain.IssueSubscriptionSet{Repo: "acme/api", Number: 19, State: orgdomain.Unsubscribed})), want: nothing},
 	}
 }
 
@@ -558,17 +558,17 @@ func subscriptionBumpCases() []bumpCase {
 // shown again, which bump nothing.
 func commentStateCases() []bumpCase {
 	return []bumpCase{
-		{name: "issue comment pinned", typ: "issue_comment_pinned", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("owen", prdomain.IssueCommentPinned{Repo: "acme/api", Number: 3, Comment: b.ids["erin's comment"]})}
+		{name: "issue comment pinned", typ: "issue_comment_pinned", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("owen", prdomain.IssueCommentPinned{Repo: "acme/api", Number: 3, Comment: b.ids["erin's comment"]})}
 		}, want: nothing},
-		{name: "issue comment unpinned", typ: "issue_comment_unpinned", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("owen", prdomain.IssueCommentUnpinned{Repo: "acme/api", Number: 3, Comment: b.ids["erin's comment"]})}
+		{name: "issue comment unpinned", typ: "issue_comment_unpinned", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("owen", prdomain.IssueCommentUnpinned{Repo: "acme/api", Number: 3, Comment: b.ids["erin's comment"]})}
 		}, want: nothing},
-		{name: "comment minimized", typ: "comment_minimized", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("erin", prdomain.CommentMinimized{Repo: "acme/api", Number: 3, Comment: b.ids["erin's comment"], Classifier: prdomain.ClassifierOutdated})}
+		{name: "comment minimized", typ: "comment_minimized", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("erin", prdomain.CommentMinimized{Repo: "acme/api", Number: 3, Comment: b.ids["erin's comment"], Classifier: prdomain.ClassifierOutdated})}
 		}, want: nothing},
-		{name: "comment unminimized", typ: "comment_unminimized", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("erin", prdomain.CommentUnminimized{Repo: "acme/api", Number: 3, Comment: b.ids["erin's comment"]})}
+		{name: "comment unminimized", typ: "comment_unminimized", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("erin", prdomain.CommentUnminimized{Repo: "acme/api", Number: 3, Comment: b.ids["erin's comment"]})}
 		}, want: nothing},
 	}
 }
@@ -583,21 +583,21 @@ func commentCases() []bumpCase {
 func commitCommentBumpCases() []bumpCase {
 	return []bumpCase{
 		// A commit comment is the commit's too (card 354; believed).
-		{name: "a comment on the head's commit", typ: "commit_comment_posted", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("erin", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: pullHead(b), Body: "On the head"})}
+		{name: "a comment on the head's commit", typ: "commit_comment_posted", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("erin", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: pullHead(b), Body: "On the head"})}
 		}, want: nothing},
-		{name: "a commit comment edited", typ: "commit_comment_edited", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "a commit comment edited", typ: "commit_comment_edited", writes: func(b *bumpRun) []write.Draft {
 			b.ids["commit comment"] = b.find("/repos/acme/api/comments?per_page=100", func(x map[string]any) bool { return x["body"] == "On the head" })
-			return []eventlog.Draft{eventlog.By("erin", prdomain.CommitCommentEdited{Repo: "acme/api", Comment: b.ids["commit comment"], Body: "On the head, again"})}
+			return []write.Draft{write.By("erin", prdomain.CommitCommentEdited{Repo: "acme/api", Comment: b.ids["commit comment"], Body: "On the head, again"})}
 		}, want: nothing},
-		{name: "a commit comment reacted to", typ: "commit_comment_reaction_added", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("dana", prdomain.CommitCommentReactionAdded{Repo: "acme/api", Comment: b.ids["commit comment"], Content: prdomain.Eyes})}
+		{name: "a commit comment reacted to", typ: "commit_comment_reaction_added", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("dana", prdomain.CommitCommentReactionAdded{Repo: "acme/api", Comment: b.ids["commit comment"], Content: prdomain.Eyes})}
 		}, want: nothing},
-		{name: "the reaction taken back", typ: "commit_comment_reaction_removed", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("dana", prdomain.CommitCommentReactionRemoved{Repo: "acme/api", Comment: b.ids["commit comment"], Content: prdomain.Eyes})}
+		{name: "the reaction taken back", typ: "commit_comment_reaction_removed", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("dana", prdomain.CommitCommentReactionRemoved{Repo: "acme/api", Comment: b.ids["commit comment"], Content: prdomain.Eyes})}
 		}, want: nothing},
-		{name: "a commit comment deleted", typ: "commit_comment_deleted", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("erin", prdomain.CommitCommentDeleted{Repo: "acme/api", Comment: b.ids["commit comment"]})}
+		{name: "a commit comment deleted", typ: "commit_comment_deleted", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("erin", prdomain.CommitCommentDeleted{Repo: "acme/api", Comment: b.ids["commit comment"]})}
 		}, want: nothing},
 	}
 }
@@ -606,40 +606,40 @@ func commitCommentBumpCases() []bumpCase {
 func deploymentBumpCases() []bumpCase {
 	return []bumpCase{
 		// A deployment is the commit's too, and its statuses its own (believed, card 370).
-		{name: "the head deployed", typ: "deployment_created", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.DeploymentCreated{Repo: "acme/api", Ref: pullHead(b), SHA: pullHead(b), Task: "deploy", Environment: "bump", RequiredContexts: []string{}, AutoMerge: new(false)})}
+		{name: "the head deployed", typ: "deployment_created", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.DeploymentCreated{Repo: "acme/api", Ref: pullHead(b), SHA: pullHead(b), Task: "deploy", Environment: "bump", RequiredContexts: []string{}, AutoMerge: new(false)})}
 		}, want: nothing},
-		{name: "its deployment fails", typ: "deployment_status_created", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "its deployment fails", typ: "deployment_status_created", writes: func(b *bumpRun) []write.Draft {
 			b.ids["deployment"] = b.lastSeq()
-			return []eventlog.Draft{eventlog.By("alice", prdomain.DeploymentStatusCreated{Repo: "acme/api", Deployment: b.ids["deployment"], State: prdomain.DeploymentFailure})}
+			return []write.Draft{write.By("alice", prdomain.DeploymentStatusCreated{Repo: "acme/api", Deployment: b.ids["deployment"], State: prdomain.DeploymentFailure})}
 		}, want: nothing},
-		{name: "its deployment deleted", typ: "deployment_deleted", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.DeploymentDeleted{Repo: "acme/api", Deployment: b.ids["deployment"]})}
+		{name: "its deployment deleted", typ: "deployment_deleted", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.DeploymentDeleted{Repo: "acme/api", Deployment: b.ids["deployment"]})}
 		}, want: nothing},
 		// An environment is a setting of the repository's that none of its bodies has (believed, card 371).
 		{name: "an environment configured", typ: "environment_configured",
-			event: fixed(eventlog.By("owen", prdomain.EnvironmentConfigured{Repo: "acme/api", Name: "bump", WaitTimer: 5, BranchPolicy: prdomain.BranchPolicyCustom})), want: nothing},
+			writes: fixed(write.By("owen", prdomain.EnvironmentConfigured{Repo: "acme/api", Name: "bump", WaitTimer: 5, BranchPolicy: prdomain.BranchPolicyCustom})), want: nothing},
 		{name: "a name pattern added", typ: "deployment_branch_policy_created",
-			event: fixed(eventlog.By("owen", prdomain.DeploymentBranchPolicyCreated{Repo: "acme/api", Environment: "bump", Name: "release/*", Target: prdomain.PolicyBranch})), want: nothing},
-		{name: "the name pattern renamed", typ: "deployment_branch_policy_updated", event: func(b *bumpRun) []eventlog.Draft {
+			writes: fixed(write.By("owen", prdomain.DeploymentBranchPolicyCreated{Repo: "acme/api", Environment: "bump", Name: "release/*", Target: prdomain.PolicyBranch})), want: nothing},
+		{name: "the name pattern renamed", typ: "deployment_branch_policy_updated", writes: func(b *bumpRun) []write.Draft {
 			b.ids["name pattern"] = b.lastSeq()
-			return []eventlog.Draft{eventlog.By("owen", prdomain.DeploymentBranchPolicyUpdated{Repo: "acme/api", Environment: "bump", Policy: b.ids["name pattern"], Name: "releases/*"})}
+			return []write.Draft{write.By("owen", prdomain.DeploymentBranchPolicyUpdated{Repo: "acme/api", Environment: "bump", Policy: b.ids["name pattern"], Name: "releases/*"})}
 		}, want: nothing},
-		{name: "the name pattern removed", typ: "deployment_branch_policy_deleted", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("owen", prdomain.DeploymentBranchPolicyDeleted{Repo: "acme/api", Environment: "bump", Policy: b.ids["name pattern"]})}
+		{name: "the name pattern removed", typ: "deployment_branch_policy_deleted", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("owen", prdomain.DeploymentBranchPolicyDeleted{Repo: "acme/api", Environment: "bump", Policy: b.ids["name pattern"]})}
 		}, want: nothing},
 		// A job that waits for the environment's reviewer, and is let go: neither moves the pull request whose head it is of.
-		{name: "a job's deployment reviewed", typ: "deployments_reviewed", event: func(b *bumpRun) []eventlog.Draft {
-			b.en.appendEvents(eventlog.By("owen", prdomain.EnvironmentConfigured{Repo: "acme/api", Name: "bump", Reviewers: []prdomain.EnvironmentReviewer{{User: "alice"}}}))
-			b.en.appendEvents(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/bump.yml", Name: "Bump", Event: "workflow_dispatch", SHA: pullHead(b), Branch: "rework-config", Title: "Bump", Jobs: prdomain.Plan{{Key: "ship", Name: "ship", Labels: []string{"x"}, Environment: &prdomain.JobEnvironment{Name: "bump"}}}}))
+		{name: "a job's deployment reviewed", typ: "deployments_reviewed", writes: func(b *bumpRun) []write.Draft {
+			b.en.tell(write.By("owen", prdomain.EnvironmentConfigured{Repo: "acme/api", Name: "bump", Reviewers: []prdomain.EnvironmentReviewer{{User: "alice"}}}))
+			b.en.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/bump.yml", Name: "Bump", Event: "workflow_dispatch", SHA: pullHead(b), Branch: "rework-config", Title: "Bump", Jobs: prdomain.Plan{{Key: "ship", Name: "ship", Labels: []string{"x"}, Environment: &prdomain.JobEnvironment{Name: "bump"}}}}))
 			runs := list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/workflows/bump.yml/runs").body)["workflow_runs"])
 			if len(runs) != 1 {
 				b.t.Fatalf("the run that waits: %v", runs)
 			}
-			return []eventlog.Draft{eventlog.By("alice", prdomain.DeploymentsReviewed{Repo: "acme/api", Run: int64(num(obj(runs[0])["id"])), Environments: []string{"bump"}, State: "rejected"})}
+			return []write.Draft{write.By("alice", prdomain.DeploymentsReviewed{Repo: "acme/api", Run: int64(num(obj(runs[0])["id"])), Environments: []string{"bump"}, State: "rejected"})}
 		}, want: nothing},
 		{name: "the environment deleted", typ: "environment_deleted",
-			event: fixed(eventlog.By("owen", prdomain.EnvironmentDeleted{Repo: "acme/api", Name: "bump"})), want: nothing},
+			writes: fixed(write.By("owen", prdomain.EnvironmentDeleted{Repo: "acme/api", Name: "bump"})), want: nothing},
 	}
 }
 
@@ -648,16 +648,16 @@ func checkBumpCases() []bumpCase {
 	suiteOnly := func(b *bumpRun) []string { return []string{suiteSubject(b)} }
 	return []bumpCase{
 		// A check or status belongs to the commit, not the PR (believed, C9).
-		{name: "a status on the head", typ: "status_posted", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.StatusPosted{Repo: "acme/api", SHA: pullHead(b), State: prdomain.StatusSuccess, Context: "ci/bump"})}
+		{name: "a status on the head", typ: "status_posted", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.StatusPosted{Repo: "acme/api", SHA: pullHead(b), State: prdomain.StatusSuccess, Context: "ci/bump"})}
 		}, want: nothing},
-		{name: "a suite on the head", typ: "check_suite_created", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("acme-ci[bot]", prdomain.CheckSuiteCreated{Repo: "acme/api", HeadSHA: pullHead(b)})}
+		{name: "a suite on the head", typ: "check_suite_created", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("acme-ci[bot]", prdomain.CheckSuiteCreated{Repo: "acme/api", HeadSHA: pullHead(b)})}
 		}, want: nothing},
-		{name: "a check on the head", typ: "check_run_created", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("acme-ci[bot]", prdomain.CheckRunCreated{Repo: "acme/api", HeadSHA: pullHead(b), Name: "ci/bump"})}
+		{name: "a check on the head", typ: "check_run_created", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("acme-ci[bot]", prdomain.CheckRunCreated{Repo: "acme/api", HeadSHA: pullHead(b), Name: "ci/bump"})}
 		}, want: nothing},
-		{name: "a check completes", typ: "check_run_updated", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "a check completes", typ: "check_run_updated", writes: func(b *bumpRun) []write.Draft {
 			runs := readCast(b.en).checkRuns
 			run := restCheckRun(b.cl, b.owner, runs[len(runs)-1], variant{})
 			if run.outcome != answered {
@@ -666,31 +666,31 @@ func checkBumpCases() []bumpCase {
 			b.ids["check run"] = int64(num(run.rows[0]["id"]))
 			b.ids["check suite"] = int64(num(obj(run.rows[0]["check_suite"])["id"]))
 			b.watch = append(b.watch, suiteSubject(b))
-			return []eventlog.Draft{eventlog.By("acme-ci[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: b.ids["check run"], Conclusion: prdomain.ConclusionSuccess})}
+			return []write.Draft{write.By("acme-ci[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: b.ids["check run"], Conclusion: prdomain.ConclusionSuccess})}
 		}, want: suiteOnly},
-		{name: "a suite rerequested", typ: "check_suite_rerequested", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.CheckSuiteRerequested{Repo: "acme/api", Suite: b.ids["check suite"]})}
+		{name: "a suite rerequested", typ: "check_suite_rerequested", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.CheckSuiteRerequested{Repo: "acme/api", Suite: b.ids["check suite"]})}
 		}, want: suiteOnly},
 		// A run update clears the queued rerequest before the next rerequest.
-		{name: "a check reports after the suite rerequest", typ: "check_run_updated", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("acme-ci[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: b.ids["check run"], Conclusion: prdomain.ConclusionFailure})}
+		{name: "a check reports after the suite rerequest", typ: "check_run_updated", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("acme-ci[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: b.ids["check run"], Conclusion: prdomain.ConclusionFailure})}
 		}, want: suiteOnly},
-		{name: "a check offers a button", typ: "check_run_updated", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("acme-ci[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: b.ids["check run"], Actions: []prdomain.CheckAction{{Label: "Fix", Description: "Fix it", Identifier: "fix"}}})}
+		{name: "a check offers a button", typ: "check_run_updated", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("acme-ci[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: b.ids["check run"], Actions: []prdomain.CheckAction{{Label: "Fix", Description: "Fix it", Identifier: "fix"}}})}
 		}, want: suiteOnly},
-		{name: "its button pressed", typ: "check_run_action_requested", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.CheckRunActionRequested{Repo: "acme/api", Run: b.ids["check run"], Identifier: "fix"})}
+		{name: "its button pressed", typ: "check_run_action_requested", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.CheckRunActionRequested{Repo: "acme/api", Run: b.ids["check run"], Identifier: "fix"})}
 		}, want: nothing},
-		{name: "a check run rerequested", typ: "check_run_rerequested", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("acme-ci[bot]", prdomain.CheckRunRerequested{Repo: "acme/api", Run: b.ids["check run"]})}
+		{name: "a check run rerequested", typ: "check_run_rerequested", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("acme-ci[bot]", prdomain.CheckRunRerequested{Repo: "acme/api", Run: b.ids["check run"]})}
 		}, want: suiteOnly},
-		{name: "automatic check suites disabled", typ: "check_suite_preferences_set", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "automatic check suites disabled", typ: "check_suite_preferences_set", writes: func(b *bumpRun) []write.Draft {
 			app := b.cl.get(b.owner, "/apps/"+world.CIApp)
 			id := num(obj(app.body)["id"])
 			if app.status != http.StatusOK || id <= 0 {
 				b.t.Fatalf("CI App for bump case: %d %s", app.status, trim(app.raw))
 			}
-			return []eventlog.Draft{eventlog.By("owen", prdomain.CheckSuitePreferencesSet{Repo: "acme/api", AutoTriggerChecks: []prdomain.AutoTrigger{{AppID: int64(id)}}})}
+			return []write.Draft{write.By("owen", prdomain.CheckSuitePreferencesSet{Repo: "acme/api", AutoTriggerChecks: []prdomain.AutoTrigger{{AppID: int64(id)}}})}
 		}, want: nothing},
 	}
 }
@@ -705,61 +705,61 @@ func pullHead(b *bumpRun) string {
 func actionsBumpCases() []bumpCase {
 	return []bumpCase{
 		// Its jobs, which come with it, are checks of the commit's too.
-		{name: "a workflow run on the head", typ: "workflow_run_requested", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/bump.yml", Name: "Bump", Event: "push", SHA: pullHead(b), Branch: "rework-config", Title: "Bump", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"ubuntu-latest"}}}})}
+		{name: "a workflow run on the head", typ: "workflow_run_requested", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/bump.yml", Name: "Bump", Event: "push", SHA: pullHead(b), Branch: "rework-config", Title: "Bump", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"ubuntu-latest"}}}})}
 		}, want: nothing},
-		{name: "that run cancelled", typ: "workflow_run_cancel_requested", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "that run cancelled", typ: "workflow_run_cancel_requested", writes: func(b *bumpRun) []write.Draft {
 			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
-			return []eventlog.Draft{eventlog.By("alice", prdomain.WorkflowRunCancelRequested{Repo: "acme/api", Run: int64(num(latest["id"]))})}
+			return []write.Draft{write.By("alice", prdomain.WorkflowRunCancelRequested{Repo: "acme/api", Run: int64(num(latest["id"]))})}
 		}, want: nothing},
-		{name: "that run's logs deleted", typ: "workflow_run_logs_deleted", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "that run's logs deleted", typ: "workflow_run_logs_deleted", writes: func(b *bumpRun) []write.Draft {
 			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
-			return []eventlog.Draft{eventlog.By("alice", prdomain.WorkflowRunLogsDeleted{Repo: "acme/api", Run: int64(num(latest["id"]))})}
+			return []write.Draft{write.By("alice", prdomain.WorkflowRunLogsDeleted{Repo: "acme/api", Run: int64(num(latest["id"]))})}
 		}, want: nothing},
-		{name: "and run again", typ: "workflow_run_rerequested", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "and run again", typ: "workflow_run_rerequested", writes: func(b *bumpRun) []write.Draft {
 			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
-			return []eventlog.Draft{eventlog.By("alice", prdomain.WorkflowRunRerequested{Repo: "acme/api", Run: int64(num(latest["id"]))})}
+			return []write.Draft{write.By("alice", prdomain.WorkflowRunRerequested{Repo: "acme/api", Run: int64(num(latest["id"]))})}
 		}, want: nothing},
-		{name: "its job started", typ: "check_run_updated", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: int64(latestBumpJob(b)), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 1, Name: "r", GroupID: 1, GroupName: "g"}})}
+		{name: "its job started", typ: "check_run_updated", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: int64(latestBumpJob(b)), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 1, Name: "r", GroupID: 1, GroupName: "g"}})}
 		}, want: nothing},
-		{name: "and given its token", typ: "job_token_issued", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("github-actions[bot]", prdomain.JobTokenIssued{Repo: "acme/api", Job: int64(latestBumpJob(b)), Token: "bump-job"})}
+		{name: "and given its token", typ: "job_token_issued", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("github-actions[bot]", prdomain.JobTokenIssued{Repo: "acme/api", Job: int64(latestBumpJob(b)), Token: "bump-job"})}
 		}, want: nothing},
-		{name: "and done", typ: "check_run_updated", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: int64(latestBumpJob(b)), Conclusion: prdomain.ConclusionSuccess, Artifacts: []prdomain.JobArtifact{{Name: "report", Files: map[string]string{"a.txt": "a"}}}})}
+		{name: "and done", typ: "check_run_updated", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: int64(latestBumpJob(b)), Conclusion: prdomain.ConclusionSuccess, Artifacts: []prdomain.JobArtifact{{Name: "report", Files: map[string]string{"a.txt": "a"}}}})}
 		}, want: nothing},
-		{name: "and its artifact deleted", typ: "workflow_artifact_deleted", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "and its artifact deleted", typ: "workflow_artifact_deleted", writes: func(b *bumpRun) []write.Draft {
 			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/artifacts").body)["artifacts"])[0])
-			return []eventlog.Draft{eventlog.By("alice", prdomain.WorkflowArtifactDeleted{Repo: "acme/api", Artifact: int64(num(latest["id"]))})}
+			return []write.Draft{write.By("alice", prdomain.WorkflowArtifactDeleted{Repo: "acme/api", Artifact: int64(num(latest["id"]))})}
 		}, want: nothing},
-		{name: "and once more", typ: "workflow_run_rerequested", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "and once more", typ: "workflow_run_rerequested", writes: func(b *bumpRun) []write.Draft {
 			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
-			return []eventlog.Draft{eventlog.By("alice", prdomain.WorkflowRunRerequested{Repo: "acme/api", Run: int64(num(latest["id"]))})}
+			return []write.Draft{write.By("alice", prdomain.WorkflowRunRerequested{Repo: "acme/api", Run: int64(num(latest["id"]))})}
 		}, want: nothing},
-		{name: "and cancelled again", typ: "workflow_run_cancel_requested", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "and cancelled again", typ: "workflow_run_cancel_requested", writes: func(b *bumpRun) []write.Draft {
 			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
-			return []eventlog.Draft{eventlog.By("alice", prdomain.WorkflowRunCancelRequested{Repo: "acme/api", Run: int64(num(latest["id"]))})}
+			return []write.Draft{write.By("alice", prdomain.WorkflowRunCancelRequested{Repo: "acme/api", Run: int64(num(latest["id"]))})}
 		}, want: nothing},
-		{name: "its workflow turned off", typ: "workflow_disabled", event: fixed(eventlog.By("alice", prdomain.WorkflowDisabled{Repo: "acme/api", Path: ".github/workflows/bump.yml"})), want: nothing},
-		{name: "and on", typ: "workflow_enabled", event: fixed(eventlog.By("alice", prdomain.WorkflowEnabled{Repo: "acme/api", Path: ".github/workflows/bump.yml"})), want: nothing},
-		{name: "the run deleted", typ: "workflow_run_deleted", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "its workflow turned off", typ: "workflow_disabled", writes: fixed(write.By("alice", prdomain.WorkflowDisabled{Repo: "acme/api", Path: ".github/workflows/bump.yml"})), want: nothing},
+		{name: "and on", typ: "workflow_enabled", writes: fixed(write.By("alice", prdomain.WorkflowEnabled{Repo: "acme/api", Path: ".github/workflows/bump.yml"})), want: nothing},
+		{name: "the run deleted", typ: "workflow_run_deleted", writes: func(b *bumpRun) []write.Draft {
 			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
-			return []eventlog.Draft{eventlog.By("alice", prdomain.WorkflowRunDeleted{Repo: "acme/api", Run: int64(num(latest["id"]))})}
+			return []write.Draft{write.By("alice", prdomain.WorkflowRunDeleted{Repo: "acme/api", Run: int64(num(latest["id"]))})}
 		}, want: nothing},
-		{name: "a file to dispatch", typ: "file_committed", event: fixed(eventlog.By("owen", prdomain.FileCommitted{Repo: "acme/api", Branch: "main", Path: ".github/workflows/hand.yml", ContentBase64: "b246IFt3b3JrZmxvd19kaXNwYXRjaCwgcmVwb3NpdG9yeV9kaXNwYXRjaF0Kam9iczoge2E6IHtydW5zLW9uOiB1YnVudHUtbGF0ZXN0LCBzdGVwczogW3tydW46IGF9XX19Cg==", Message: "By hand"})), want: nothing},
-		{name: "and dispatched", typ: "workflow_dispatched", event: fixed(eventlog.By("alice", prdomain.WorkflowDispatched{Repo: "acme/api", Path: ".github/workflows/hand.yml", Ref: "refs/heads/main"})), want: nothing},
-		{name: "by an event of its own too", typ: "repository_dispatched", event: fixed(eventlog.By("alice", prdomain.RepositoryDispatched{Repo: "acme/api", Type: "go"})), want: nothing},
-		{name: "a file on a schedule", typ: "file_committed", event: fixed(eventlog.By("owen", prdomain.FileCommitted{Repo: "acme/api", Branch: "main", Path: ".github/workflows/often.yml", ContentBase64: "b246IHtzY2hlZHVsZTogW3tjcm9uOiAnKi8zMCAqICogKiAqJ31dfQpqb2JzOiB7YToge3J1bnMtb246IHVidW50dS1sYXRlc3QsIHN0ZXBzOiBbe3J1bjogYX1dfX0K", Message: "Often"})), want: nothing},
+		{name: "a file to dispatch", typ: "file_committed", writes: fixed(write.By("owen", prdomain.FileCommitted{Repo: "acme/api", Branch: "main", Path: ".github/workflows/hand.yml", ContentBase64: "b246IFt3b3JrZmxvd19kaXNwYXRjaCwgcmVwb3NpdG9yeV9kaXNwYXRjaF0Kam9iczoge2E6IHtydW5zLW9uOiB1YnVudHUtbGF0ZXN0LCBzdGVwczogW3tydW46IGF9XX19Cg==", Message: "By hand"})), want: nothing},
+		{name: "and dispatched", typ: "workflow_dispatched", writes: fixed(write.By("alice", prdomain.WorkflowDispatched{Repo: "acme/api", Path: ".github/workflows/hand.yml", Ref: "refs/heads/main"})), want: nothing},
+		{name: "by an event of its own too", typ: "repository_dispatched", writes: fixed(write.By("alice", prdomain.RepositoryDispatched{Repo: "acme/api", Type: "go"})), want: nothing},
+		{name: "a file on a schedule", typ: "file_committed", writes: fixed(write.By("owen", prdomain.FileCommitted{Repo: "acme/api", Branch: "main", Path: ".github/workflows/often.yml", ContentBase64: "b246IHtzY2hlZHVsZTogW3tjcm9uOiAnKi8zMCAqICogKiAqJ31dfQpqb2JzOiB7YToge3J1bnMtb246IHVidW50dS1sYXRlc3QsIHN0ZXBzOiBbe3J1bjogYX1dfX0K", Message: "Often"})), want: nothing},
 		{name: "which is due", typ: "workflow_schedule_due", wait: 30 * time.Minute, want: nothing},
-		{name: "and left out", typ: "workflow_schedules_left_out", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "and left out", typ: "workflow_schedules_left_out", writes: func(b *bumpRun) []write.Draft {
 			until := b.now.Add(40 * time.Minute)
-			return []eventlog.Draft{eventlog.By("github-actions[bot]", prdomain.WorkflowSchedulesLeftOut{Until: until, Schedules: []prdomain.LeftOutSchedule{{Repo: "acme/api", Path: ".github/workflows/often.yml", Cron: "*/30 * * * *", From: until}}})}
+			return []write.Draft{write.By("github-actions[bot]", prdomain.WorkflowSchedulesLeftOut{Until: until, Schedules: []prdomain.LeftOutSchedule{{Repo: "acme/api", Path: ".github/workflows/often.yml", Cron: "*/30 * * * *", From: until}}})}
 		}, want: nothing},
-		{name: "and deleted, as a template would give it on", typ: "file_deleted", event: fixed(eventlog.By("owen", prdomain.FileDeleted{Repo: "acme/api", Branch: "main", Path: ".github/workflows/often.yml", SHA: "afb7c7e70704c945a145f0d58c0bfef44465e537", Message: "Often no more"})), want: nothing},
-		{name: "the runs of a push held back", typ: "file_committed", setup: []eventlog.Draft{eventlog.By("twin", consistdomain.ConsistencySet{WorkflowRunDelay: new(60)})}, event: fixed(eventlog.By("owen", prdomain.FileCommitted{Repo: "acme/api", Branch: "main", Path: ".github/workflows/held.yml", ContentBase64: "b246IHB1c2gKam9iczoge2E6IHtydW5zLW9uOiB1YnVudHUtbGF0ZXN0LCBzdGVwczogW3tydW46IGF9XX19Cg==", Message: "Held"})), want: nothing},
+		{name: "and deleted, as a template would give it on", typ: "file_deleted", writes: fixed(write.By("owen", prdomain.FileDeleted{Repo: "acme/api", Branch: "main", Path: ".github/workflows/often.yml", SHA: "afb7c7e70704c945a145f0d58c0bfef44465e537", Message: "Often no more"})), want: nothing},
+		{name: "the runs of a push held back", typ: "file_committed", setup: []write.Draft{write.By("twin", consistency.ConsistencySet{WorkflowRunDelay: new(60)})}, writes: fixed(write.By("owen", prdomain.FileCommitted{Repo: "acme/api", Branch: "main", Path: ".github/workflows/held.yml", ContentBase64: "b246IHB1c2gKam9iczoge2E6IHtydW5zLW9uOiB1YnVudHUtbGF0ZXN0LCBzdGVwczogW3tydW46IGF9XX19Cg==", Message: "Held"})), want: nothing},
 		{name: "and due", typ: "workflow_runs_due", wait: time.Minute, want: nothing},
-		{name: "and not held any more", typ: "consistency_set", event: fixed(eventlog.By("twin", consistdomain.ConsistencySet{WorkflowRunDelay: new(0)})), want: nothing},
+		{name: "and not held any more", typ: "consistency_set", writes: fixed(write.By("twin", consistency.ConsistencySet{WorkflowRunDelay: new(0)})), want: nothing},
 	}
 }
 
@@ -777,42 +777,42 @@ func commentHeadCases() []bumpCase {
 	return []bumpCase{
 		// Issue comments bump the pull request at once; an edit bumps the
 		// comment too.
-		{name: "issue comment posted", typ: "issue_comment_posted", event: fixed(eventlog.By("erin", prdomain.IssueCommentPosted{Repo: "acme/api", Number: 3, Body: "Looks close."})), want: pr3},
-		{name: "issue comment edited", typ: "issue_comment_edited", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "issue comment posted", typ: "issue_comment_posted", writes: fixed(write.By("erin", prdomain.IssueCommentPosted{Repo: "acme/api", Number: 3, Body: "Looks close."})), want: pr3},
+		{name: "issue comment edited", typ: "issue_comment_edited", writes: func(b *bumpRun) []write.Draft {
 			b.ids["erin's comment"] = b.find("/repos/acme/api/issues/3/comments?per_page=100", func(x map[string]any) bool { return login(x) == "erin" && x["body"] == "Looks close." })
-			return []eventlog.Draft{eventlog.By("erin", prdomain.IssueCommentEdited{Repo: "acme/api", Number: 3, Comment: b.ids["erin's comment"], Body: "Looks close to done."})}
+			return []write.Draft{write.By("erin", prdomain.IssueCommentEdited{Repo: "acme/api", Number: 3, Comment: b.ids["erin's comment"], Body: "Looks close to done."})}
 		}, want: func(b *bumpRun) []string {
 			return []string{"acme/api#3", fmt.Sprintf("issue comment %d", b.ids["erin's comment"])}
 		}},
-		{name: "reaction on the pull request", typ: "reaction_added", event: fixed(eventlog.By("erin", prdomain.ReactionAdded{Repo: "acme/api", Number: 3, Subject: prdomain.OnIssue, Content: prdomain.Heart})), want: nothing},
-		{name: "reaction on the pull request removed", typ: "reaction_removed", event: fixed(eventlog.By("erin", prdomain.ReactionRemoved{Repo: "acme/api", Number: 3, Subject: prdomain.OnIssue, Content: prdomain.Heart})), want: nothing},
-		{name: "reaction on an issue comment", typ: "reaction_added", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("bob", prdomain.ReactionAdded{Repo: "acme/api", Number: 3, Subject: prdomain.OnIssueComment, ID: b.ids["erin's comment"], Content: prdomain.ThumbsUp})}
+		{name: "reaction on the pull request", typ: "reaction_added", writes: fixed(write.By("erin", prdomain.ReactionAdded{Repo: "acme/api", Number: 3, Subject: prdomain.OnIssue, Content: prdomain.Heart})), want: nothing},
+		{name: "reaction on the pull request removed", typ: "reaction_removed", writes: fixed(write.By("erin", prdomain.ReactionRemoved{Repo: "acme/api", Number: 3, Subject: prdomain.OnIssue, Content: prdomain.Heart})), want: nothing},
+		{name: "reaction on an issue comment", typ: "reaction_added", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("bob", prdomain.ReactionAdded{Repo: "acme/api", Number: 3, Subject: prdomain.OnIssueComment, ID: b.ids["erin's comment"], Content: prdomain.ThumbsUp})}
 		}, want: nothing},
 	}
 }
 
 func commentTailCases() []bumpCase {
 	return []bumpCase{
-		{name: "issue comment deleted", typ: "issue_comment_deleted", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("erin", prdomain.IssueCommentDeleted{Repo: "acme/api", Number: 3, Comment: b.ids["erin's comment"]})}
+		{name: "issue comment deleted", typ: "issue_comment_deleted", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("erin", prdomain.IssueCommentDeleted{Repo: "acme/api", Number: 3, Comment: b.ids["erin's comment"]})}
 		}, want: pr3},
 
 		// Reviews bump the pull request (delayed on GitHub, at once in the
 		// twin by default); a dismissal bumps the review too.
-		{name: "review submitted", typ: "review_submitted", event: fixed(eventlog.By("owen", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, State: prdomain.Commented, Body: "One more look."})), want: pr3},
-		{name: "reaction on a review", typ: "reaction_added", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "review submitted", typ: "review_submitted", writes: fixed(write.By("owen", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, State: prdomain.Commented, Body: "One more look."})), want: pr3},
+		{name: "reaction on a review", typ: "reaction_added", writes: func(b *bumpRun) []write.Draft {
 			b.ids["owen's review"] = b.find("/repos/acme/api/pulls/3/reviews?per_page=100", func(x map[string]any) bool { return login(x) == "owen" })
-			return []eventlog.Draft{eventlog.By("erin", prdomain.ReactionAdded{Repo: "acme/api", Number: 3, Subject: prdomain.OnReview, ID: b.ids["owen's review"], Content: prdomain.Rocket})}
+			return []write.Draft{write.By("erin", prdomain.ReactionAdded{Repo: "acme/api", Number: 3, Subject: prdomain.OnReview, ID: b.ids["owen's review"], Content: prdomain.Rocket})}
 		}, want: nothing},
-		{name: "review dismissed", typ: "review_dismissed", setup: []eventlog.Draft{eventlog.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, State: prdomain.Approved})}, event: func(b *bumpRun) []eventlog.Draft {
+		{name: "review dismissed", typ: "review_dismissed", setup: []write.Draft{write.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, State: prdomain.Approved})}, writes: func(b *bumpRun) []write.Draft {
 			b.ids["approval"] = b.find("/repos/acme/api/pulls/3/reviews?per_page=100", func(x map[string]any) bool { return x["state"] == "APPROVED" })
-			return []eventlog.Draft{eventlog.By("alice", prdomain.ReviewDismissed{Repo: "acme/api", Number: 3, Review: b.ids["approval"], Message: "Out of date."})}
+			return []write.Draft{write.By("alice", prdomain.ReviewDismissed{Repo: "acme/api", Number: 3, Review: b.ids["approval"], Message: "Out of date."})}
 		}, want: func(b *bumpRun) []string {
 			return []string{"acme/api#3", fmt.Sprintf("review %d", b.ids["approval"])}
 		}},
-		{name: "review edited", typ: "review_edited", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("owen", prdomain.ReviewEdited{Repo: "acme/api", Number: 3, Review: b.ids["owen's review"], Body: "One more look, edited."})}
+		{name: "review edited", typ: "review_edited", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("owen", prdomain.ReviewEdited{Repo: "acme/api", Number: 3, Review: b.ids["owen's review"], Body: "One more look, edited."})}
 		}, want: func(b *bumpRun) []string {
 			return []string{"acme/api#3", fmt.Sprintf("review %d", b.ids["owen's review"])}
 		}},
@@ -820,32 +820,32 @@ func commentTailCases() []bumpCase {
 		// Threads and review comments: resolving and editing don't bump the
 		// pull request (captured); an edit bumps the comment; deleting a
 		// reply does.
-		{name: "thread resolved", typ: "review_thread_resolved", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "thread resolved", typ: "review_thread_resolved", writes: func(b *bumpRun) []write.Draft {
 			b.ids["thread"] = b.unresolvedThread()
-			return []eventlog.Draft{eventlog.By("alice", prdomain.ReviewThreadResolved{Repo: "acme/api", Number: 3, Thread: b.ids["thread"]})}
+			return []write.Draft{write.By("alice", prdomain.ReviewThreadResolved{Repo: "acme/api", Number: 3, Thread: b.ids["thread"]})}
 		}, want: nothing},
-		{name: "thread unresolved", typ: "review_thread_unresolved", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.ReviewThreadUnresolved{Repo: "acme/api", Number: 3, Thread: b.ids["thread"]})}
+		{name: "thread unresolved", typ: "review_thread_unresolved", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.ReviewThreadUnresolved{Repo: "acme/api", Number: 3, Thread: b.ids["thread"]})}
 		}, want: nothing},
-		{name: "review comment edited", typ: "review_comment_edited", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "review comment edited", typ: "review_comment_edited", writes: func(b *bumpRun) []write.Draft {
 			b.ids["bob's comment"] = b.find("/repos/acme/api/pulls/3/comments?per_page=100", func(x map[string]any) bool { return login(x) == "bob" && x["in_reply_to_id"] == nil })
-			return []eventlog.Draft{eventlog.By("bob", prdomain.ReviewCommentEdited{Repo: "acme/api", Number: 3, Comment: b.ids["bob's comment"], Body: "Edited."})}
+			return []write.Draft{write.By("bob", prdomain.ReviewCommentEdited{Repo: "acme/api", Number: 3, Comment: b.ids["bob's comment"], Body: "Edited."})}
 		}, want: func(b *bumpRun) []string { return []string{fmt.Sprintf("review comment %d", b.ids["bob's comment"])} }},
-		{name: "reaction on a review comment", typ: "reaction_added", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("erin", prdomain.ReactionAdded{Repo: "acme/api", Number: 3, Subject: prdomain.OnReviewComment, ID: b.ids["bob's comment"], Content: prdomain.Eyes})}
+		{name: "reaction on a review comment", typ: "reaction_added", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("erin", prdomain.ReactionAdded{Repo: "acme/api", Number: 3, Subject: prdomain.OnReviewComment, ID: b.ids["bob's comment"], Content: prdomain.Eyes})}
 		}, want: nothing},
-		{name: "file marked viewed", typ: "pr_file_viewed", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("erin", prdomain.PRFileViewed{Repo: "acme/api", Number: 3, Path: firstFile(b)})}
+		{name: "file marked viewed", typ: "pr_file_viewed", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("erin", prdomain.PRFileViewed{Repo: "acme/api", Number: 3, Path: firstFile(b)})}
 		}, want: nothing},
-		{name: "file unmarked viewed", typ: "pr_file_unviewed", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("erin", prdomain.PRFileUnviewed{Repo: "acme/api", Number: 3, Path: firstFile(b)})}
+		{name: "file unmarked viewed", typ: "pr_file_unviewed", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("erin", prdomain.PRFileUnviewed{Repo: "acme/api", Number: 3, Path: firstFile(b)})}
 		}, want: nothing},
-		{name: "review comment deleted", typ: "review_comment_deleted", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "review comment deleted", typ: "review_comment_deleted", writes: func(b *bumpRun) []write.Draft {
 			reply := b.restList("/repos/acme/api/pulls/3/comments?per_page=100")
 			for _, x := range reply {
 				if x["in_reply_to_id"] != nil {
 					id, _ := x["id"].(float64)
-					return []eventlog.Draft{eventlog.By(login(x), prdomain.ReviewCommentDeleted{Repo: "acme/api", Number: 3, Comment: int64(id)})}
+					return []write.Draft{write.By(login(x), prdomain.ReviewCommentDeleted{Repo: "acme/api", Number: 3, Comment: int64(id)})}
 				}
 			}
 			b.t.Fatal("acme/api#3 has no reply to delete")
@@ -858,16 +858,16 @@ func commentTailCases() []bumpCase {
 // (captured 2026-12-02, review-extras: card 034).
 func pendingCases() []bumpCase {
 	return []bumpCase{
-		{name: "review started", typ: "review_started", event: fixed(eventlog.By("owen", prdomain.ReviewStarted{Repo: "acme/api", Number: 3, Body: "Draft.", Comments: []prdomain.InlineComment{{Path: "config.go", SubjectType: prdomain.OnFile, Body: "About the file."}}})), want: nothing},
+		{name: "review started", typ: "review_started", writes: fixed(write.By("owen", prdomain.ReviewStarted{Repo: "acme/api", Number: 3, Body: "Draft.", Comments: []prdomain.InlineComment{{Path: "config.go", SubjectType: prdomain.OnFile, Body: "About the file."}}})), want: nothing},
 		// A comment added to it bumps nothing either (believed, as starting it;
 		// card 122b).
-		{name: "review comment drafted", typ: "review_comment_drafted", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "review comment drafted", typ: "review_comment_drafted", writes: func(b *bumpRun) []write.Draft {
 			id := b.find("/repos/acme/api/pulls/3/reviews?per_page=100", func(x map[string]any) bool { return x["state"] == "PENDING" })
-			return []eventlog.Draft{eventlog.By("owen", prdomain.ReviewCommentDrafted{Repo: "acme/api", Number: 3, Review: id, Comment: prdomain.InlineComment{Path: "config.go", SubjectType: prdomain.OnFile, Body: "And this."}})}
+			return []write.Draft{write.By("owen", prdomain.ReviewCommentDrafted{Repo: "acme/api", Number: 3, Review: id, Comment: prdomain.InlineComment{Path: "config.go", SubjectType: prdomain.OnFile, Body: "And this."}})}
 		}, want: nothing},
-		{name: "review deleted", typ: "review_deleted", event: func(b *bumpRun) []eventlog.Draft {
+		{name: "review deleted", typ: "review_deleted", writes: func(b *bumpRun) []write.Draft {
 			id := b.find("/repos/acme/api/pulls/3/reviews?per_page=100", func(x map[string]any) bool { return x["state"] == "PENDING" })
-			return []eventlog.Draft{eventlog.By("owen", prdomain.ReviewDeleted{Repo: "acme/api", Number: 3, Review: id})}
+			return []write.Draft{write.By("owen", prdomain.ReviewDeleted{Repo: "acme/api", Number: 3, Review: id})}
 		}, want: nothing},
 	}
 }
@@ -877,160 +877,160 @@ func repoCases() []bumpCase {
 	return []bumpCase{
 		// The repository's labels, milestones and rules: their own updatedAt,
 		// never the pull requests' (a rename and a rule change, captured).
-		{name: "label created", typ: "label_created", event: fixed(eventlog.By("alice", prdomain.LabelCreated{Repo: "acme/api", Name: "urgent"})), want: nothing},
-		{name: "label renamed on a pull request", typ: "label_changed", setup: []eventlog.Draft{eventlog.By("alice", prdomain.IssueLabeled{Repo: "acme/api", Number: 3, Label: "urgent"})},
-			event: fixed(eventlog.By("alice", prdomain.LabelChanged{Repo: "acme/api", Label: "urgent", Name: new("critical")})), want: subjects("acme/api label critical")},
+		{name: "label created", typ: "label_created", writes: fixed(write.By("alice", prdomain.LabelCreated{Repo: "acme/api", Name: "urgent"})), want: nothing},
+		{name: "label renamed on a pull request", typ: "label_changed", setup: []write.Draft{write.By("alice", prdomain.IssueLabeled{Repo: "acme/api", Number: 3, Label: "urgent"})},
+			writes: fixed(write.By("alice", prdomain.LabelChanged{Repo: "acme/api", Label: "urgent", Name: new("critical")})), want: subjects("acme/api label critical")},
 		// Deleting it bumps the pull request that carried it (delayed on
 		// GitHub, captured; at once here, with no delay set).
 		{name: "label deleted from a pull request", typ: "label_deleted",
-			event: fixed(eventlog.By("alice", prdomain.LabelDeleted{Repo: "acme/api", Label: "critical"})), want: pr3},
-		{name: "milestone created", typ: "milestone_created", event: fixed(eventlog.By("alice", prdomain.MilestoneCreated{Repo: "acme/api", Title: "v2.0"})), want: nothing},
-		{name: "milestone changed", typ: "milestone_changed", event: fixed(eventlog.By("alice", prdomain.MilestoneChanged{Repo: "acme/api", Number: 2, Description: new("The next one")})), want: subjects("acme/api milestone 2")},
+			writes: fixed(write.By("alice", prdomain.LabelDeleted{Repo: "acme/api", Label: "critical"})), want: pr3},
+		{name: "milestone created", typ: "milestone_created", writes: fixed(write.By("alice", prdomain.MilestoneCreated{Repo: "acme/api", Title: "v2.0"})), want: nothing},
+		{name: "milestone changed", typ: "milestone_changed", writes: fixed(write.By("alice", prdomain.MilestoneChanged{Repo: "acme/api", Number: 2, Description: new("The next one")})), want: subjects("acme/api milestone 2")},
 		// Deleting a milestone bumps what was in it (believed: GitHub gives each a
-		// demilestoned event); pull request 3 was put in milestone 2 above.
-		{name: "milestone deleted", typ: "milestone_deleted", event: fixed(eventlog.By("alice", prdomain.MilestoneDeleted{Repo: "acme/api", Number: 2})), want: pr3},
-		{name: "branch protection rule's reviews edited", typ: "branch_protection_rule_edited", event: fixed(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 2, DismissStale: true}}})), want: nothing},
+		// demilestoned write); pull request 3 was put in milestone 2 above.
+		{name: "milestone deleted", typ: "milestone_deleted", writes: fixed(write.By("alice", prdomain.MilestoneDeleted{Repo: "acme/api", Number: 2})), want: pr3},
+		{name: "branch protection rule's reviews edited", typ: "branch_protection_rule_edited", writes: fixed(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 2, DismissStale: true}}})), want: nothing},
 		// Required checks are a rule change too, and so are a rule made and one
 		// deleted (believed).
-		{name: "branch protection rule's checks edited", typ: "branch_protection_rule_edited", event: fixed(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Strict: true, Required: []prdomain.RequiredCheck{{Context: "ci/build"}}}}})), want: nothing},
-		{name: "branch protection rule created", typ: "branch_protection_rule_created", event: fixed(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "release/*", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}})), want: nothing},
-		{name: "branch protection rule deleted", typ: "branch_protection_rule_deleted", event: fixed(eventlog.By("owen", prdomain.BranchProtectionRuleDeleted{Repo: "acme/api", Pattern: "release/*"})), want: nothing},
+		{name: "branch protection rule's checks edited", typ: "branch_protection_rule_edited", writes: fixed(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Strict: true, Required: []prdomain.RequiredCheck{{Context: "ci/build"}}}}})), want: nothing},
+		{name: "branch protection rule created", typ: "branch_protection_rule_created", writes: fixed(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "release/*", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}})), want: nothing},
+		{name: "branch protection rule deleted", typ: "branch_protection_rule_deleted", writes: fixed(write.By("owen", prdomain.BranchProtectionRuleDeleted{Repo: "acme/api", Pattern: "release/*"})), want: nothing},
 		// A ruleset changes nothing's but its own (believed).
-		{name: "ruleset created", typ: "repository_ruleset_created", event: fixed(eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "trunk", Enforcement: prdomain.EnforcementActive, Include: []string{"~DEFAULT_BRANCH"}}})), want: nothing},
-		{name: "ruleset edited", typ: "repository_ruleset_edited", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("owen", prdomain.RepositoryRulesetEdited{Repo: "acme/api", ID: b.lastSeq(), Ruleset: prdomain.Ruleset{Name: "trunk", Enforcement: prdomain.EnforcementActive, Include: []string{"~DEFAULT_BRANCH"}}})}
+		{name: "ruleset created", typ: "repository_ruleset_created", writes: fixed(write.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "trunk", Enforcement: prdomain.EnforcementActive, Include: []string{"~DEFAULT_BRANCH"}}})), want: nothing},
+		{name: "ruleset edited", typ: "repository_ruleset_edited", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("owen", prdomain.RepositoryRulesetEdited{Repo: "acme/api", ID: b.lastSeq(), Ruleset: prdomain.Ruleset{Name: "trunk", Enforcement: prdomain.EnforcementActive, Include: []string{"~DEFAULT_BRANCH"}}})}
 		}, want: nothing},
-		{name: "ruleset deleted", typ: "repository_ruleset_deleted", setup: []eventlog.Draft{eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "brief", Enforcement: prdomain.EnforcementActive, Include: []string{"~DEFAULT_BRANCH"}}})},
-			event: func(b *bumpRun) []eventlog.Draft {
-				return []eventlog.Draft{eventlog.By("owen", prdomain.RepositoryRulesetDeleted{Repo: "acme/api", ID: b.lastSeq()})}
+		{name: "ruleset deleted", typ: "repository_ruleset_deleted", setup: []write.Draft{write.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "brief", Enforcement: prdomain.EnforcementActive, Include: []string{"~DEFAULT_BRANCH"}}})},
+			writes: func(b *bumpRun) []write.Draft {
+				return []write.Draft{write.By("owen", prdomain.RepositoryRulesetDeleted{Repo: "acme/api", ID: b.lastSeq()})}
 			}, want: nothing},
 	}
 }
 
-// orgCases are the organisation domain's events.
+// orgCases are the organisation domain's writes.
 // actionsConfigCases are the configuration of Actions (docs/actions-config.md): nothing of
 // it shows in a read of the organisation or the repository (believed).
 func actionsConfigCases() []bumpCase {
 	return []bumpCase{
-		{name: "a variable of Actions", typ: "actions_variable_created", event: fixed(eventlog.By("owen", orgdomain.ActionsVariableCreated{Org: "acme", Name: "TIER", Value: "1", Visibility: "selected"})), want: nothing},
-		{name: "for a repository", typ: "actions_variable_repository_added", event: fixed(eventlog.By("owen", orgdomain.ActionsVariableRepositoryAdded{Org: "acme", Name: "TIER", Repo: "acme/api"})), want: nothing},
-		{name: "and no more", typ: "actions_variable_repository_removed", event: fixed(eventlog.By("owen", orgdomain.ActionsVariableRepositoryRemoved{Org: "acme", Name: "TIER", Repo: "acme/api"})), want: nothing},
-		{name: "changed", typ: "actions_variable_updated", event: fixed(eventlog.By("owen", orgdomain.ActionsVariableUpdated{Org: "acme", Name: "TIER", Value: new("2")})), want: nothing},
-		{name: "and deleted", typ: "actions_variable_deleted", event: fixed(eventlog.By("owen", orgdomain.ActionsVariableDeleted{Org: "acme", Name: "TIER"})), want: nothing},
-		{name: "a secret of Actions", typ: "actions_secret_set", event: fixed(eventlog.By("owen", orgdomain.ActionsSecretSet{Org: "acme", Name: "NPM_TOKEN", Value: "npm_1", Visibility: "selected"})), want: nothing},
-		{name: "for a repository", typ: "actions_secret_repository_added", event: fixed(eventlog.By("owen", orgdomain.ActionsSecretRepositoryAdded{Org: "acme", Name: "NPM_TOKEN", Repo: "acme/api"})), want: nothing},
-		{name: "and no more", typ: "actions_secret_repository_removed", event: fixed(eventlog.By("owen", orgdomain.ActionsSecretRepositoryRemoved{Org: "acme", Name: "NPM_TOKEN", Repo: "acme/api"})), want: nothing},
-		{name: "for another", typ: "actions_secret_repositories_set", event: fixed(eventlog.By("owen", orgdomain.ActionsSecretRepositoriesSet{Org: "acme", Name: "NPM_TOKEN", Repositories: []string{"acme/api"}})), want: nothing},
-		{name: "and deleted", typ: "actions_secret_deleted", event: fixed(eventlog.By("owen", orgdomain.ActionsSecretDeleted{Org: "acme", Name: "NPM_TOKEN"})), want: nothing},
-		{name: "Actions for selected repositories", typ: "actions_permissions_set", event: fixed(eventlog.By("owen", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: "selected"})), want: nothing},
-		{name: "for one", typ: "actions_repository_enabled", event: fixed(eventlog.By("owen", orgdomain.ActionsRepositoryEnabled{Org: "acme", Repo: "acme/api"})), want: nothing},
-		{name: "and not for it", typ: "actions_repository_disabled", event: fixed(eventlog.By("owen", orgdomain.ActionsRepositoryDisabled{Org: "acme", Repo: "acme/api"})), want: nothing},
-		{name: "and for all again", typ: "actions_permissions_set", event: fixed(eventlog.By("owen", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: "all"})), want: nothing},
-		{name: "artifacts and logs kept for 60 days", typ: "actions_settings_changed", event: fixed(eventlog.By("owen", orgdomain.ActionsSettingsChanged{Org: "acme", RetentionDays: new(60)})), want: nothing},
+		{name: "a variable of Actions", typ: "actions_variable_created", writes: fixed(write.By("owen", orgdomain.ActionsVariableCreated{Org: "acme", Name: "TIER", Value: "1", Visibility: "selected"})), want: nothing},
+		{name: "for a repository", typ: "actions_variable_repository_added", writes: fixed(write.By("owen", orgdomain.ActionsVariableRepositoryAdded{Org: "acme", Name: "TIER", Repo: "acme/api"})), want: nothing},
+		{name: "and no more", typ: "actions_variable_repository_removed", writes: fixed(write.By("owen", orgdomain.ActionsVariableRepositoryRemoved{Org: "acme", Name: "TIER", Repo: "acme/api"})), want: nothing},
+		{name: "changed", typ: "actions_variable_updated", writes: fixed(write.By("owen", orgdomain.ActionsVariableUpdated{Org: "acme", Name: "TIER", Value: new("2")})), want: nothing},
+		{name: "and deleted", typ: "actions_variable_deleted", writes: fixed(write.By("owen", orgdomain.ActionsVariableDeleted{Org: "acme", Name: "TIER"})), want: nothing},
+		{name: "a secret of Actions", typ: "actions_secret_set", writes: fixed(write.By("owen", orgdomain.ActionsSecretSet{Org: "acme", Name: "NPM_TOKEN", Value: "npm_1", Visibility: "selected"})), want: nothing},
+		{name: "for a repository", typ: "actions_secret_repository_added", writes: fixed(write.By("owen", orgdomain.ActionsSecretRepositoryAdded{Org: "acme", Name: "NPM_TOKEN", Repo: "acme/api"})), want: nothing},
+		{name: "and no more", typ: "actions_secret_repository_removed", writes: fixed(write.By("owen", orgdomain.ActionsSecretRepositoryRemoved{Org: "acme", Name: "NPM_TOKEN", Repo: "acme/api"})), want: nothing},
+		{name: "for another", typ: "actions_secret_repositories_set", writes: fixed(write.By("owen", orgdomain.ActionsSecretRepositoriesSet{Org: "acme", Name: "NPM_TOKEN", Repositories: []string{"acme/api"}})), want: nothing},
+		{name: "and deleted", typ: "actions_secret_deleted", writes: fixed(write.By("owen", orgdomain.ActionsSecretDeleted{Org: "acme", Name: "NPM_TOKEN"})), want: nothing},
+		{name: "Actions for selected repositories", typ: "actions_permissions_set", writes: fixed(write.By("owen", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: "selected"})), want: nothing},
+		{name: "for one", typ: "actions_repository_enabled", writes: fixed(write.By("owen", orgdomain.ActionsRepositoryEnabled{Org: "acme", Repo: "acme/api"})), want: nothing},
+		{name: "and not for it", typ: "actions_repository_disabled", writes: fixed(write.By("owen", orgdomain.ActionsRepositoryDisabled{Org: "acme", Repo: "acme/api"})), want: nothing},
+		{name: "and for all again", typ: "actions_permissions_set", writes: fixed(write.By("owen", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: "all"})), want: nothing},
+		{name: "artifacts and logs kept for 60 days", typ: "actions_settings_changed", writes: fixed(write.By("owen", orgdomain.ActionsSettingsChanged{Org: "acme", RetentionDays: new(60)})), want: nothing},
 	}
 }
 
 func orgCases() []bumpCase {
 	return slices.Concat([]bumpCase{
 		// The organisation domain (believed, docs/domain.md).
-		{name: "user created", typ: "user_created", event: fixed(eventlog.By("zed", orgdomain.UserCreated{Login: "zed", Name: "Zed"})), want: nothing},
-		{name: "user's profile changed", typ: "user_profile_changed", event: fixed(eventlog.By("alice", orgdomain.UserProfileChanged{Login: "alice", Name: new("Alice A.")})), want: subjects("user alice")},
-		{name: "user's company changed", typ: "user_profile_changed", event: fixed(eventlog.By("alice", orgdomain.UserProfileChanged{Login: "alice", Company: new("Acme Labs"), Hireable: new(false)})), want: subjects("user alice")},
-		{name: "organisation created", typ: "org_created", event: fixed(eventlog.By("zed", orgdomain.OrgCreated{Login: "zorg"})), want: nothing},
-		{name: "organisation's profile changed", typ: "org_profile_changed", event: fixed(eventlog.By("owen", orgdomain.OrgProfileChanged{Org: "acme", Location: new("Hobart")})), want: subjects("org acme")},
-		{name: "organisation's setting changed", typ: "org_setting_changed", event: fixed(eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", MembersCanForkPrivateRepos: new(true)})), want: subjects("org acme")},
-		{name: "organisation's plan set", typ: "org_plan_set", event: fixed(eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10})), want: nothing},
-		{name: "member invited", typ: "member_invited", event: fixed(eventlog.By("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "zed", Role: orgdomain.RoleMember})), want: nothing},
-		{name: "invitation accepted", typ: "invitation_accepted", event: fixed(eventlog.By("zed", orgdomain.InvitationAccepted{Org: "acme", Invitee: "zed"})), want: nothing},
-		{name: "member's role changed", typ: "member_role_changed", event: fixed(eventlog.By("owen", orgdomain.MemberRoleChanged{Org: "acme", Member: "zed", Role: orgdomain.RoleAdmin})), want: nothing},
-		{name: "membership publicised", typ: "membership_publicised", event: fixed(eventlog.By("zed", orgdomain.MembershipPublicised{Org: "acme", Member: "zed"})), want: nothing},
-		{name: "membership concealed", typ: "membership_concealed", event: fixed(eventlog.By("zed", orgdomain.MembershipConcealed{Org: "acme", Member: "zed"})), want: nothing},
-		{name: "member removed", typ: "member_removed", event: fixed(eventlog.By("owen", orgdomain.MemberRemoved{Org: "acme", Member: "zed"})), want: nothing},
-		{name: "repository created", typ: "repo_created", watch: []string{"repo acme/web"}, event: fixed(eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public, AutoInit: true})), want: subjects("repo acme/web"), wait: orgdomain.SetupTime}, // updated_at is when GitHub finishes creating it
-		{name: "repository generated", typ: "repo_generated", setup: []eventlog.Draft{eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", IsTemplate: new(true)})}, event: fixed(eventlog.By("alice", orgdomain.RepoGenerated{Template: "acme/api", Owner: "alice", Name: "kit", Visibility: orgdomain.Public})), want: nothing},
-		{name: "repository forked", typ: "repo_forked", event: fixed(eventlog.By("alice", orgdomain.RepoForked{Source: "acme/api", Owner: "alice", Name: "api"})), want: nothing},
-		{name: "repository settings changed", typ: "repo_settings_changed", event: fixed(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", Homepage: new("https://example.com")})), want: subjects("repo acme/api")},
-		{name: "repository topics replaced", typ: "repo_topics_replaced", event: fixed(eventlog.By("owen", orgdomain.RepoTopicsReplaced{Repo: "acme/api", Names: []string{"api"}})), want: subjects("repo acme/api")},
-		{name: "repository made private", typ: "repo_visibility_changed", event: fixed(eventlog.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Private})), want: subjects("repo acme/web")},
-		{name: "repository archived", typ: "repo_archived", event: fixed(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/web"})), want: subjects("repo acme/web")},
-		{name: "repository unarchived", typ: "repo_unarchived", event: fixed(eventlog.By("owen", orgdomain.RepoUnarchived{Repo: "acme/web"})), want: subjects("repo acme/web")},
+		{name: "user created", typ: "user_created", writes: fixed(write.By("zed", orgdomain.UserCreated{Login: "zed", Name: "Zed"})), want: nothing},
+		{name: "user's profile changed", typ: "user_profile_changed", writes: fixed(write.By("alice", orgdomain.UserProfileChanged{Login: "alice", Name: new("Alice A.")})), want: subjects("user alice")},
+		{name: "user's company changed", typ: "user_profile_changed", writes: fixed(write.By("alice", orgdomain.UserProfileChanged{Login: "alice", Company: new("Acme Labs"), Hireable: new(false)})), want: subjects("user alice")},
+		{name: "organisation created", typ: "org_created", writes: fixed(write.By("zed", orgdomain.OrgCreated{Login: "zorg"})), want: nothing},
+		{name: "organisation's profile changed", typ: "org_profile_changed", writes: fixed(write.By("owen", orgdomain.OrgProfileChanged{Org: "acme", Location: new("Hobart")})), want: subjects("org acme")},
+		{name: "organisation's setting changed", typ: "org_setting_changed", writes: fixed(write.By("owen", orgdomain.OrgSettingChanged{Org: "acme", MembersCanForkPrivateRepos: new(true)})), want: subjects("org acme")},
+		{name: "organisation's plan set", typ: "org_plan_set", writes: fixed(write.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10})), want: nothing},
+		{name: "member invited", typ: "member_invited", writes: fixed(write.By("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "zed", Role: orgdomain.RoleMember})), want: nothing},
+		{name: "invitation accepted", typ: "invitation_accepted", writes: fixed(write.By("zed", orgdomain.InvitationAccepted{Org: "acme", Invitee: "zed"})), want: nothing},
+		{name: "member's role changed", typ: "member_role_changed", writes: fixed(write.By("owen", orgdomain.MemberRoleChanged{Org: "acme", Member: "zed", Role: orgdomain.RoleAdmin})), want: nothing},
+		{name: "membership publicised", typ: "membership_publicised", writes: fixed(write.By("zed", orgdomain.MembershipPublicised{Org: "acme", Member: "zed"})), want: nothing},
+		{name: "membership concealed", typ: "membership_concealed", writes: fixed(write.By("zed", orgdomain.MembershipConcealed{Org: "acme", Member: "zed"})), want: nothing},
+		{name: "member removed", typ: "member_removed", writes: fixed(write.By("owen", orgdomain.MemberRemoved{Org: "acme", Member: "zed"})), want: nothing},
+		{name: "repository created", typ: "repo_created", watch: []string{"repo acme/web"}, writes: fixed(write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public, AutoInit: true})), want: subjects("repo acme/web"), wait: orgdomain.SetupTime}, // updated_at is when GitHub finishes creating it
+		{name: "repository generated", typ: "repo_generated", setup: []write.Draft{write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", IsTemplate: new(true)})}, writes: fixed(write.By("alice", orgdomain.RepoGenerated{Template: "acme/api", Owner: "alice", Name: "kit", Visibility: orgdomain.Public})), want: nothing},
+		{name: "repository forked", typ: "repo_forked", writes: fixed(write.By("alice", orgdomain.RepoForked{Source: "acme/api", Owner: "alice", Name: "api"})), want: nothing},
+		{name: "repository settings changed", typ: "repo_settings_changed", writes: fixed(write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", Homepage: new("https://example.com")})), want: subjects("repo acme/api")},
+		{name: "repository topics replaced", typ: "repo_topics_replaced", writes: fixed(write.By("owen", orgdomain.RepoTopicsReplaced{Repo: "acme/api", Names: []string{"api"}})), want: subjects("repo acme/api")},
+		{name: "repository made private", typ: "repo_visibility_changed", writes: fixed(write.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Private})), want: subjects("repo acme/web")},
+		{name: "repository archived", typ: "repo_archived", writes: fixed(write.By("owen", orgdomain.RepoArchived{Repo: "acme/web"})), want: subjects("repo acme/web")},
+		{name: "repository unarchived", typ: "repo_unarchived", writes: fixed(write.By("owen", orgdomain.RepoUnarchived{Repo: "acme/web"})), want: subjects("repo acme/web")},
 		// A star and a watch move the repository's updated_at (captured:
 		// org-writes repo-2 073 to 083; unstarring believed).
-		{name: "repository starred", typ: "repo_starred", event: fixed(eventlog.By("owen", orgdomain.RepoStarred{Repo: "acme/api"})), want: subjects("repo acme/api")},
-		{name: "repository unstarred", typ: "repo_unstarred", event: fixed(eventlog.By("owen", orgdomain.RepoUnstarred{Repo: "acme/api"})), want: subjects("repo acme/api")},
-		{name: "repository watched", typ: "repo_subscription_set", event: fixed(eventlog.By("owen", orgdomain.RepoSubscriptionSet{Repo: "acme/api", State: orgdomain.Subscribed})), want: subjects("repo acme/api")},
-		{name: "collaborator added", typ: "collaborator_added", event: fixed(eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "frank", Permission: orgdomain.Write})), want: nothing},
-		{name: "collaborator's permission changed", typ: "collaborator_permission_changed", event: fixed(eventlog.By("owen", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "frank", Permission: orgdomain.Read})), want: nothing},
-		{name: "collaborator removed", typ: "collaborator_removed", event: fixed(eventlog.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/api", User: "frank"})), want: nothing},
-		{name: "collaborator invited", typ: "collaborator_invited", event: fixed(eventlog.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/api", User: "frank", Permission: orgdomain.Read})), want: nothing},
-		{name: "repository invitation removed", typ: "collaborator_invitation_removed", event: fixed(eventlog.By("owen", orgdomain.CollaboratorInvitationRemoved{Repo: "acme/api", User: "frank"})), want: nothing},
+		{name: "repository starred", typ: "repo_starred", writes: fixed(write.By("owen", orgdomain.RepoStarred{Repo: "acme/api"})), want: subjects("repo acme/api")},
+		{name: "repository unstarred", typ: "repo_unstarred", writes: fixed(write.By("owen", orgdomain.RepoUnstarred{Repo: "acme/api"})), want: subjects("repo acme/api")},
+		{name: "repository watched", typ: "repo_subscription_set", writes: fixed(write.By("owen", orgdomain.RepoSubscriptionSet{Repo: "acme/api", State: orgdomain.Subscribed})), want: subjects("repo acme/api")},
+		{name: "collaborator added", typ: "collaborator_added", writes: fixed(write.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "frank", Permission: orgdomain.Write})), want: nothing},
+		{name: "collaborator's permission changed", typ: "collaborator_permission_changed", writes: fixed(write.By("owen", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "frank", Permission: orgdomain.Read})), want: nothing},
+		{name: "collaborator removed", typ: "collaborator_removed", writes: fixed(write.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/api", User: "frank"})), want: nothing},
+		{name: "collaborator invited", typ: "collaborator_invited", writes: fixed(write.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/api", User: "frank", Permission: orgdomain.Read})), want: nothing},
+		{name: "repository invitation removed", typ: "collaborator_invitation_removed", writes: fixed(write.By("owen", orgdomain.CollaboratorInvitationRemoved{Repo: "acme/api", User: "frank"})), want: nothing},
 		{name: "repository invitation changed", typ: "collaborator_invitation_changed",
-			setup: []eventlog.Draft{eventlog.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/web", User: "frank", Permission: orgdomain.Write})},
-			event: fixed(eventlog.By("owen", orgdomain.CollaboratorInvitationChanged{Repo: "acme/web", User: "frank", Permission: orgdomain.Maintain})), want: nothing},
+			setup:  []write.Draft{write.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/web", User: "frank", Permission: orgdomain.Write})},
+			writes: fixed(write.By("owen", orgdomain.CollaboratorInvitationChanged{Repo: "acme/web", User: "frank", Permission: orgdomain.Maintain})), want: nothing},
 		// Declines the invitation the case above changed.
 		{name: "repository invitation declined", typ: "collaborator_invitation_declined",
-			event: fixed(eventlog.By("frank", orgdomain.CollaboratorInvitationDeclined{Repo: "acme/web", User: "frank"})), want: nothing},
+			writes: fixed(write.By("frank", orgdomain.CollaboratorInvitationDeclined{Repo: "acme/web", User: "frank"})), want: nothing},
 		{name: "repository invitation accepted", typ: "collaborator_invitation_accepted",
-			setup: []eventlog.Draft{eventlog.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/web", User: "frank", Permission: orgdomain.Write})},
-			event: fixed(eventlog.By("frank", orgdomain.CollaboratorInvitationAccepted{Repo: "acme/web", User: "frank"})), want: nothing},
+			setup:  []write.Draft{write.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/web", User: "frank", Permission: orgdomain.Write})},
+			writes: fixed(write.By("frank", orgdomain.CollaboratorInvitationAccepted{Repo: "acme/web", User: "frank"})), want: nothing},
 	}, appCases(), repoWebhookCases(), orgWebhookCases(), []bumpCase{
-		{name: "two-factor set", typ: "user_two_factor_set", event: fixed(eventlog.By("zed", orgdomain.UserTwoFactorSet{Login: "zed", Method: orgdomain.TwoFactorSMS})), watch: []string{"user zed"}, want: nothing},
+		{name: "two-factor set", typ: "user_two_factor_set", writes: fixed(write.By("zed", orgdomain.UserTwoFactorSet{Login: "zed", Method: orgdomain.TwoFactorSMS})), watch: []string{"user zed"}, want: nothing},
 		// Flagging zed would refuse his later accepts: yan joins only to be flagged.
-		{name: "flagged", typ: "user_flagged", setup: []eventlog.Draft{eventlog.By("yan", orgdomain.UserCreated{Login: "yan", Name: "Yan"})},
-			event: fixed(eventlog.By("twin", orgdomain.UserFlagged{Login: "yan"})), watch: []string{"user yan"}, want: nothing},
-		{name: "email set", typ: "user_email_set", event: fixed(eventlog.By("zed", orgdomain.UserEmailSet{Login: "zed", Email: "zed@example.test", Primary: true, Verified: true, Visibility: orgdomain.EmailPublic})), watch: []string{"user zed"}, want: nothing},
+		{name: "flagged", typ: "user_flagged", setup: []write.Draft{write.By("yan", orgdomain.UserCreated{Login: "yan", Name: "Yan"})},
+			writes: fixed(write.By("twin", orgdomain.UserFlagged{Login: "yan"})), watch: []string{"user yan"}, want: nothing},
+		{name: "email set", typ: "user_email_set", writes: fixed(write.By("zed", orgdomain.UserEmailSet{Login: "zed", Email: "zed@example.test", Primary: true, Verified: true, Visibility: orgdomain.EmailPublic})), watch: []string{"user zed"}, want: nothing},
 		// Card 078: frank is a collaborator on acme/web; the block takes it
 		// and moves no updatedAt, the blocker's, the user's or the repository's.
-		{name: "user blocked", typ: "user_blocked", event: fixed(eventlog.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "frank"})), watch: []string{"user frank", "repo acme/web"}, want: nothing},
-		{name: "user unblocked", typ: "user_unblocked", event: fixed(eventlog.By("owen", orgdomain.UserUnblocked{Blocker: "acme", User: "frank"})), want: nothing},
+		{name: "user blocked", typ: "user_blocked", writes: fixed(write.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "frank"})), watch: []string{"user frank", "repo acme/web"}, want: nothing},
+		{name: "user unblocked", typ: "user_unblocked", writes: fixed(write.By("owen", orgdomain.UserUnblocked{Blocker: "acme", User: "frank"})), want: nothing},
 		// Card 068: follows and keys bump nothing; social accounts bump the
 		// user, as part of the profile (believed).
-		{name: "user followed", typ: "user_followed", event: fixed(eventlog.By("zed", orgdomain.UserFollowed{Login: "zed", Target: "alice"})), watch: []string{"user zed"}, want: nothing},
-		{name: "user unfollowed", typ: "user_unfollowed", event: fixed(eventlog.By("zed", orgdomain.UserUnfollowed{Login: "zed", Target: "alice"})), want: nothing},
-		{name: "SSH key added", typ: "ssh_key_added", event: fixed(eventlog.By("zed", orgdomain.SSHKeyAdded{Login: "zed", Use: orgdomain.SSHAuthentication, Title: "Zed's", Key: zedKey})), want: nothing},
-		{name: "SSH key removed", typ: "ssh_key_removed", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("zed", orgdomain.SSHKeyRemoved{Login: "zed", ID: b.find("/users/zed/keys", func(map[string]any) bool { return true })})}
+		{name: "user followed", typ: "user_followed", writes: fixed(write.By("zed", orgdomain.UserFollowed{Login: "zed", Target: "alice"})), watch: []string{"user zed"}, want: nothing},
+		{name: "user unfollowed", typ: "user_unfollowed", writes: fixed(write.By("zed", orgdomain.UserUnfollowed{Login: "zed", Target: "alice"})), want: nothing},
+		{name: "SSH key added", typ: "ssh_key_added", writes: fixed(write.By("zed", orgdomain.SSHKeyAdded{Login: "zed", Use: orgdomain.SSHAuthentication, Title: "Zed's", Key: zedKey})), want: nothing},
+		{name: "SSH key removed", typ: "ssh_key_removed", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("zed", orgdomain.SSHKeyRemoved{Login: "zed", ID: b.find("/users/zed/keys", func(map[string]any) bool { return true })})}
 		}, want: nothing},
-		{name: "social account added", typ: "social_account_added", event: fixed(eventlog.By("zed", orgdomain.SocialAccountAdded{Login: "zed", URLs: []string{"https://x.com/zed"}})), want: subjects("user zed")},
-		{name: "social account removed", typ: "social_account_removed", event: fixed(eventlog.By("zed", orgdomain.SocialAccountRemoved{Login: "zed", URLs: []string{"https://x.com/zed"}})), want: subjects("user zed")},
+		{name: "social account added", typ: "social_account_added", writes: fixed(write.By("zed", orgdomain.SocialAccountAdded{Login: "zed", URLs: []string{"https://x.com/zed"}})), want: subjects("user zed")},
+		{name: "social account removed", typ: "social_account_removed", writes: fixed(write.By("zed", orgdomain.SocialAccountRemoved{Login: "zed", URLs: []string{"https://x.com/zed"}})), want: subjects("user zed")},
 		// Card 080: an address's visibility and a status bump nothing
 		// (believed).
-		{name: "email visibility set", typ: "user_email_visibility_set", event: fixed(eventlog.By("alice", orgdomain.UserEmailVisibilitySet{Login: "alice", Visibility: orgdomain.EmailPrivate})), watch: []string{"user alice"}, want: nothing},
-		{name: "user status changed", typ: "user_status_changed", event: fixed(eventlog.By("zed", orgdomain.UserStatusChanged{Login: "zed", Emoji: ":books:", Message: "Reading"})), want: nothing},
-		{name: "what a workflow's token may do", typ: "workflow_permissions_set", event: fixed(eventlog.By("owen", orgdomain.WorkflowPermissionsSet{Org: "acme", Default: new("write")})), want: nothing},
-		{name: "token issued", typ: "token_issued", event: fixed(eventlog.By("zed", orgdomain.TokenIssued{Token: "fake-token-zed", Login: "zed", Scopes: []string{"repo"}})), want: nothing},
-		{name: "token revoked", typ: "token_revoked", event: fixed(eventlog.By("twin", orgdomain.TokenRevoked{Token: "fake-token-zed"})), want: nothing},
+		{name: "email visibility set", typ: "user_email_visibility_set", writes: fixed(write.By("alice", orgdomain.UserEmailVisibilitySet{Login: "alice", Visibility: orgdomain.EmailPrivate})), watch: []string{"user alice"}, want: nothing},
+		{name: "user status changed", typ: "user_status_changed", writes: fixed(write.By("zed", orgdomain.UserStatusChanged{Login: "zed", Emoji: ":books:", Message: "Reading"})), want: nothing},
+		{name: "what a workflow's token may do", typ: "workflow_permissions_set", writes: fixed(write.By("owen", orgdomain.WorkflowPermissionsSet{Org: "acme", Default: new("write")})), want: nothing},
+		{name: "token issued", typ: "token_issued", writes: fixed(write.By("zed", orgdomain.TokenIssued{Token: "fake-token-zed", Login: "zed", Scopes: []string{"repo"}})), want: nothing},
+		{name: "token revoked", typ: "token_revoked", writes: fixed(write.By("twin", orgdomain.TokenRevoked{Token: "fake-token-zed"})), want: nothing},
 		// Last, as later cases would need the repository.
-		{name: "repository deleted", typ: "repo_deleted", event: fixed(eventlog.By("owen", orgdomain.RepoDeleted{Repo: "acme/web"})), want: nothing},
+		{name: "repository deleted", typ: "repo_deleted", writes: fixed(write.By("owen", orgdomain.RepoDeleted{Repo: "acme/web"})), want: nothing},
 	})
 }
 
 // repoWebhookCases are the events of a repository's own webhooks (card 251): none moves what
 // both APIs serve; the webhook's own updated_at is REST's alone (TestRepoWebhook and
-// TestOrgWebhook in internal/projection/orgproj).
+// TestOrgWebhook in internal/github/orgdb).
 func repoWebhookCases() []bumpCase {
 	hook := orgdomain.Webhook{URL: "http://localhost:8182/hook", ContentType: orgdomain.HookJSON}
 	var id int64
-	of := func(what string, p func() eventlog.Payload) bumpCase {
-		return bumpCase{name: "repository webhook " + what, typ: p().EventType(), want: nothing, event: func(b *bumpRun) []eventlog.Draft {
+	of := func(what string, p func() write.Payload) bumpCase {
+		return bumpCase{name: "repository webhook " + what, typ: p().WriteType(), want: nothing, writes: func(b *bumpRun) []write.Draft {
 			if id == 0 { // just made
 				id = orgdomain.RepoWebhookID(b.lastSeq())
 			}
-			return []eventlog.Draft{eventlog.By("owen", p())}
+			return []write.Draft{write.By("owen", p())}
 		}}
 	}
 	return []bumpCase{
-		{name: "repository webhook created", typ: orgdomain.RepoWebhookCreated{}.EventType(), want: nothing,
-			event: fixed(eventlog.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/api", Webhook: hook, Events: []string{"push"}}))},
-		of("edited", func() eventlog.Payload {
+		{name: "repository webhook created", typ: orgdomain.RepoWebhookCreated{}.WriteType(), want: nothing,
+			writes: fixed(write.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/api", Webhook: hook, Events: []string{"push"}}))},
+		of("edited", func() write.Payload {
 			return orgdomain.RepoWebhookEdited{Repo: "acme/api", ID: id, Webhook: hook, Events: []string{"*"}}
 		}),
-		of("pinged", func() eventlog.Payload { return orgdomain.RepoWebhookPinged{Repo: "acme/api", ID: id} }),
-		of("tested", func() eventlog.Payload { return orgdomain.RepoWebhookTested{Repo: "acme/api", ID: id} }),
-		of("redelivery requested", func() eventlog.Payload { // its first delivery, the ping, has its own ID
+		of("pinged", func() write.Payload { return orgdomain.RepoWebhookPinged{Repo: "acme/api", ID: id} }),
+		of("tested", func() write.Payload { return orgdomain.RepoWebhookTested{Repo: "acme/api", ID: id} }),
+		of("redelivery requested", func() write.Payload { // its first delivery, the ping, has its own ID
 			return orgdomain.RepoWebhookRedeliveryRequested{Repo: "acme/api", ID: id, Delivery: id}
 		}),
-		of("deleted", func() eventlog.Payload { return orgdomain.RepoWebhookDeleted{Repo: "acme/api", ID: id} }),
+		of("deleted", func() write.Payload { return orgdomain.RepoWebhookDeleted{Repo: "acme/api", ID: id} }),
 	}
 }
 
@@ -1038,45 +1038,45 @@ func repoWebhookCases() []bumpCase {
 func orgWebhookCases() []bumpCase {
 	hook := orgdomain.Webhook{URL: "http://localhost:8182/hook", ContentType: orgdomain.HookJSON}
 	var id int64
-	of := func(what string, p func() eventlog.Payload) bumpCase {
-		return bumpCase{name: "organization webhook " + what, typ: p().EventType(), want: nothing, event: func(b *bumpRun) []eventlog.Draft {
+	of := func(what string, p func() write.Payload) bumpCase {
+		return bumpCase{name: "organization webhook " + what, typ: p().WriteType(), want: nothing, writes: func(b *bumpRun) []write.Draft {
 			if id == 0 { // just made
 				id = orgdomain.RepoWebhookID(b.lastSeq())
 			}
-			return []eventlog.Draft{eventlog.By("owen", p())}
+			return []write.Draft{write.By("owen", p())}
 		}}
 	}
 	return []bumpCase{
-		{name: "organization webhook created", typ: orgdomain.OrgWebhookCreated{}.EventType(), want: nothing,
-			event: fixed(eventlog.By("owen", orgdomain.OrgWebhookCreated{Org: "acme", Webhook: hook, Events: []string{"push"}}))},
-		of("edited", func() eventlog.Payload {
+		{name: "organization webhook created", typ: orgdomain.OrgWebhookCreated{}.WriteType(), want: nothing,
+			writes: fixed(write.By("owen", orgdomain.OrgWebhookCreated{Org: "acme", Webhook: hook, Events: []string{"push"}}))},
+		of("edited", func() write.Payload {
 			return orgdomain.OrgWebhookEdited{Org: "acme", ID: id, Webhook: hook, Events: []string{"*"}}
 		}),
-		of("pinged", func() eventlog.Payload { return orgdomain.OrgWebhookPinged{Org: "acme", ID: id} }),
-		of("redelivery requested", func() eventlog.Payload { // its first delivery, the ping, has its own ID
+		of("pinged", func() write.Payload { return orgdomain.OrgWebhookPinged{Org: "acme", ID: id} }),
+		of("redelivery requested", func() write.Payload { // its first delivery, the ping, has its own ID
 			return orgdomain.OrgWebhookRedeliveryRequested{Org: "acme", ID: id, Delivery: id}
 		}),
-		of("deleted", func() eventlog.Payload { return orgdomain.OrgWebhookDeleted{Org: "acme", ID: id} }),
+		of("deleted", func() write.Payload { return orgdomain.OrgWebhookDeleted{Org: "acme", ID: id} }),
 	}
 }
 
-// appCases are the App events.
+// appCases are the App writes.
 func appCases() []bumpCase {
 	return []bumpCase{
 		// An installation's updatedAt is served by no implemented operation, so
-		// these show only that nothing else moves; the projection's tests
+		// these show only that nothing else moves; the state's tests
 		// cover the installation's own.
-		{name: "App registered", typ: "app_registered", event: fixed(eventlog.By("owen", orgdomain.AppRegistered{Slug: "acme-writer", Name: "Acme Writer", Owner: "acme"})), want: nothing},
-		{name: "App installed", typ: "app_installed", event: fixed(eventlog.By("owen", orgdomain.AppInstalled{App: "acme-writer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}})), want: nothing},
-		{name: "App installation changed", typ: "app_installation_changed", event: fixed(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "acme-writer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"api"}, Permissions: map[string]string{"metadata": "read"}})), want: nothing},
-		{name: "App permissions changed", typ: "app_permissions_changed", event: fixed(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "acme-writer", Permissions: map[string]string{"contents": "read", "metadata": "read"}})), want: nothing},
-		{name: "App installation suspended", typ: "app_installation_suspended", event: fixed(eventlog.By("owen", orgdomain.AppInstallationSuspended{App: "acme-writer", Org: "acme"})), want: nothing},
-		{name: "App installation unsuspended", typ: "app_installation_unsuspended", event: fixed(eventlog.By("owen", orgdomain.AppInstallationUnsuspended{App: "acme-writer", Org: "acme"})), want: nothing},
-		{name: "App uninstalled", typ: "app_uninstalled", event: fixed(eventlog.By("owen", orgdomain.AppUninstalled{App: "acme-writer", Org: "acme"})), want: nothing},
+		{name: "App registered", typ: "app_registered", writes: fixed(write.By("owen", orgdomain.AppRegistered{Slug: "acme-writer", Name: "Acme Writer", Owner: "acme"})), want: nothing},
+		{name: "App installed", typ: "app_installed", writes: fixed(write.By("owen", orgdomain.AppInstalled{App: "acme-writer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}})), want: nothing},
+		{name: "App installation changed", typ: "app_installation_changed", writes: fixed(write.By("owen", orgdomain.AppInstallationChanged{App: "acme-writer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"api"}, Permissions: map[string]string{"metadata": "read"}})), want: nothing},
+		{name: "App permissions changed", typ: "app_permissions_changed", writes: fixed(write.By("owen", orgdomain.AppPermissionsChanged{App: "acme-writer", Permissions: map[string]string{"contents": "read", "metadata": "read"}})), want: nothing},
+		{name: "App installation suspended", typ: "app_installation_suspended", writes: fixed(write.By("owen", orgdomain.AppInstallationSuspended{App: "acme-writer", Org: "acme"})), want: nothing},
+		{name: "App installation unsuspended", typ: "app_installation_unsuspended", writes: fixed(write.By("owen", orgdomain.AppInstallationUnsuspended{App: "acme-writer", Org: "acme"})), want: nothing},
+		{name: "App uninstalled", typ: "app_uninstalled", writes: fixed(write.By("owen", orgdomain.AppUninstalled{App: "acme-writer", Org: "acme"})), want: nothing},
 		{name: "App webhook configured", typ: "app_webhook_configured",
-			setup: []eventlog.Draft{eventlog.By("owen", orgdomain.AppRegistered{Slug: "acme-hooked", Name: "Acme Hooked", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://localhost:8181/hook", ContentType: orgdomain.HookJSON}})},
-			event: fixed(eventlog.By("acme-hooked[bot]", orgdomain.AppWebhookConfigured{App: "acme-hooked", Secret: new("fake-secret")})), want: nothing},
-		{name: "App webhook changed", typ: "app_webhook_changed", event: fixed(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "acme-hooked", Active: new(false)})), want: nothing},
+			setup:  []write.Draft{write.By("owen", orgdomain.AppRegistered{Slug: "acme-hooked", Name: "Acme Hooked", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://localhost:8181/hook", ContentType: orgdomain.HookJSON}})},
+			writes: fixed(write.By("acme-hooked[bot]", orgdomain.AppWebhookConfigured{App: "acme-hooked", Secret: new("fake-secret")})), want: nothing},
+		{name: "App webhook changed", typ: "app_webhook_changed", writes: fixed(write.By("owen", orgdomain.AppWebhookChanged{App: "acme-hooked", Active: new(false)})), want: nothing},
 	}
 }
 
@@ -1090,24 +1090,24 @@ func membershipBumpCases() []bumpCase {
 		// outside collaborator and removed as one, and the harness's limits
 		// move no updatedAt (believed, as the other membership causes).
 		{name: "organisation invitation cancelled", typ: "org_invitation_cancelled",
-			setup: []eventlog.Draft{eventlog.By("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "zed", Role: orgdomain.RoleMember})},
-			event: fixed(eventlog.By("owen", orgdomain.OrgInvitationCancelled{Org: "acme", Invitee: "zed"})), want: nothing},
+			setup:  []write.Draft{write.By("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "zed", Role: orgdomain.RoleMember})},
+			writes: fixed(write.By("owen", orgdomain.OrgInvitationCancelled{Org: "acme", Invitee: "zed"})), want: nothing},
 		{name: "member converted to outside collaborator", typ: "member_converted_to_outside_collaborator",
-			setup: []eventlog.Draft{
-				eventlog.By("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "zed", Role: orgdomain.RoleMember}),
-				eventlog.By("zed", orgdomain.InvitationAccepted{Org: "acme", Invitee: "zed"}),
-				eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "zed", Permission: orgdomain.Write}),
+			setup: []write.Draft{
+				write.By("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "zed", Role: orgdomain.RoleMember}),
+				write.By("zed", orgdomain.InvitationAccepted{Org: "acme", Invitee: "zed"}),
+				write.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "zed", Permission: orgdomain.Write}),
 			},
-			event: fixed(eventlog.By("owen", orgdomain.MemberConvertedToOutsideCollaborator{Org: "acme", Member: "zed"})), want: nothing},
+			writes: fixed(write.By("owen", orgdomain.MemberConvertedToOutsideCollaborator{Org: "acme", Member: "zed"})), want: nothing},
 		{name: "outside collaborator removed", typ: "outside_collaborator_removed",
-			event: fixed(eventlog.By("owen", orgdomain.OutsideCollaboratorRemoved{Org: "acme", User: "zed"})), want: nothing},
+			writes: fixed(write.By("owen", orgdomain.OutsideCollaboratorRemoved{Org: "acme", User: "zed"})), want: nothing},
 		{name: "invitation limits set", typ: "invitation_limits_set",
-			event: fixed(eventlog.By("twin", orgdomain.InvitationLimitsSet{RateLimit: new(50)})), want: nothing},
+			writes: fixed(write.By("twin", orgdomain.InvitationLimitsSet{RateLimit: new(50)})), want: nothing},
 		{name: "workflow runs dismissed", typ: "workflow_runs_dismissed",
-			setup: []eventlog.Draft{eventlog.By("owen", prdomain.FileCommitted{Repo: "acme/api", Branch: "main", Path: ".github/workflows/bad.yml", ContentBase64: "b246IHB1c2gKbm9wZTogMQo=", Message: "m"})},
-			event: fixed(eventlog.By("twin", prdomain.WorkflowRunsDismissed{Repo: "acme/api"})), want: nothing},
+			setup:  []write.Draft{write.By("owen", prdomain.FileCommitted{Repo: "acme/api", Branch: "main", Path: ".github/workflows/bad.yml", ContentBase64: "b246IHB1c2gKbm9wZTogMQo=", Message: "m"})},
+			writes: fixed(write.By("twin", prdomain.WorkflowRunsDismissed{Repo: "acme/api"})), want: nothing},
 		{name: "workflow runs set", typ: "workflow_runs_set",
-			event: fixed(eventlog.By("twin", orgdomain.WorkflowRunsSet{Repo: "acme/api"})), want: nothing},
+			writes: fixed(write.By("twin", orgdomain.WorkflowRunsSet{Repo: "acme/api"})), want: nothing},
 	}
 }
 
@@ -1115,12 +1115,12 @@ func membershipBumpCases() []bumpCase {
 // neither the organisation nor its repositories (believed).
 func issueTypeBumpCases() []bumpCase {
 	return []bumpCase{
-		{name: "issue type created", typ: "issue_type_created", event: fixed(eventlog.By("owen", orgdomain.IssueTypeCreated{Org: "acme", Name: "Epic", Color: orgdomain.IssueTypePurple, Enabled: true})), want: nothing},
-		{name: "issue type updated", typ: "issue_type_updated", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("owen", orgdomain.IssueTypeUpdated{Org: "acme", ID: b.issueType("Epic"), Name: new("Saga"), Enabled: new(false)})}
+		{name: "issue type created", typ: "issue_type_created", writes: fixed(write.By("owen", orgdomain.IssueTypeCreated{Org: "acme", Name: "Epic", Color: orgdomain.IssueTypePurple, Enabled: true})), want: nothing},
+		{name: "issue type updated", typ: "issue_type_updated", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("owen", orgdomain.IssueTypeUpdated{Org: "acme", ID: b.issueType("Epic"), Name: new("Saga"), Enabled: new(false)})}
 		}, want: nothing},
-		{name: "issue type deleted", typ: "issue_type_deleted", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("owen", orgdomain.IssueTypeDeleted{Org: "acme", ID: b.issueType("Saga")})}
+		{name: "issue type deleted", typ: "issue_type_deleted", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("owen", orgdomain.IssueTypeDeleted{Org: "acme", ID: b.issueType("Saga")})}
 		}, want: nothing},
 	}
 }
@@ -1141,51 +1141,51 @@ func queueBumpCases() []bumpCase {
 		}
 		return n
 	}
-	enqueued := func(head string) func(*bumpRun) []eventlog.Draft {
-		return func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.PREnqueued{Repo: "acme/api", Number: number(b, head)})}
+	enqueued := func(head string) func(*bumpRun) []write.Draft {
+		return func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.PREnqueued{Repo: "acme/api", Number: number(b, head)})}
 		}
 	}
 	return []bumpCase{
 		{
-			name: "enqueued", typ: "pr_enqueued", event: enqueued("in-line"), want: nothing,
-			setup: []eventlog.Draft{
-				eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "line", From: "main", Commits: []prdomain.PushedCommit{{Message: "Line", Files: []prdomain.File{{Path: "line.txt", Content: "a\n"}}}}}),
-				eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "in-line", From: "line", Commits: []prdomain.PushedCommit{{Message: "In line", Files: []prdomain.File{{Path: "in-line.txt", Content: "b\n"}}}}}),
-				eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "next", From: "line", Commits: []prdomain.PushedCommit{{Message: "Next", Files: []prdomain.File{{Path: "next.txt", Content: "c\n"}}}}}),
-				eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "last", From: "line", Commits: []prdomain.PushedCommit{{Message: "Last", Files: []prdomain.File{{Path: "last.txt", Content: "d\n"}}}}}),
-				eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "line", Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/line"}, Rules: prdomain.RulesetRules{MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 2, MinMergeWait: 90, MaxMerge: 5, CheckTimeout: 90}}}}),
-				eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "In line", Base: "line", Head: "in-line"}),
-				eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "In line", Base: "line", Head: "next"}),
-				eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "In line", Base: "line", Head: "last"}),
+			name: "enqueued", typ: "pr_enqueued", writes: enqueued("in-line"), want: nothing,
+			setup: []write.Draft{
+				write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "line", From: "main", Commits: []prdomain.PushedCommit{{Message: "Line", Files: []prdomain.File{{Path: "line.txt", Content: "a\n"}}}}}),
+				write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "in-line", From: "line", Commits: []prdomain.PushedCommit{{Message: "In line", Files: []prdomain.File{{Path: "in-line.txt", Content: "b\n"}}}}}),
+				write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "next", From: "line", Commits: []prdomain.PushedCommit{{Message: "Next", Files: []prdomain.File{{Path: "next.txt", Content: "c\n"}}}}}),
+				write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "last", From: "line", Commits: []prdomain.PushedCommit{{Message: "Last", Files: []prdomain.File{{Path: "last.txt", Content: "d\n"}}}}}),
+				write.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "line", Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/line"}, Rules: prdomain.RulesetRules{MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 2, MinMergeWait: 90, MaxMerge: 5, CheckTimeout: 90}}}}),
+				write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "In line", Base: "line", Head: "in-line"}),
+				write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "In line", Base: "line", Head: "next"}),
+				write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "In line", Base: "line", Head: "last"}),
 			},
 		},
-		{name: "dequeued", typ: "pr_dequeued", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.PRDequeued{Repo: "acme/api", Number: number(b, "in-line")})}
+		{name: "dequeued", typ: "pr_dequeued", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.PRDequeued{Repo: "acme/api", Number: number(b, "in-line")})}
 		}, want: nothing},
-		{name: "enqueued again", typ: "pr_enqueued", event: enqueued("in-line"), want: nothing},
-		{name: "landed by the second", typ: "merge_group_merged", event: enqueued("next"), want: func(b *bumpRun) []string {
+		{name: "enqueued again", typ: "pr_enqueued", writes: enqueued("in-line"), want: nothing},
+		{name: "landed by the second", typ: "merge_group_merged", writes: enqueued("next"), want: func(b *bumpRun) []string {
 			return []string{fmt.Sprintf("acme/api#%d", number(b, "in-line")), fmt.Sprintf("acme/api#%d", number(b, "next"))}
 		}},
 		{
 			name: "refused as it comes to land", typ: "merge_group_refused", wait: 90 * time.Minute, want: nothing,
-			event: func(b *bumpRun) []eventlog.Draft {
-				b.en.appendEvents(enqueued("last")(b)...)
-				return []eventlog.Draft{eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "reviews", Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/line"}, Rules: prdomain.RulesetRules{PullRequest: &prdomain.PullRequestRule{Reviews: prdomain.ReviewRule{Approvals: 1}}}}})}
+			writes: func(b *bumpRun) []write.Draft {
+				b.en.tell(enqueued("last")(b)...)
+				return []write.Draft{write.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "reviews", Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/line"}, Rules: prdomain.RulesetRules{PullRequest: &prdomain.PullRequestRule{Reviews: prdomain.ReviewRule{Approvals: 1}}}}})}
 			},
 		},
 		{
 			name: "out of time", typ: "merge_group_timed_out", wait: 90 * time.Minute, want: nothing,
-			event: func(b *bumpRun) []eventlog.Draft {
-				b.en.appendEvents(eventlog.By("owen", prdomain.ReviewSubmitted{Repo: "acme/api", Number: number(b, "last"), State: prdomain.Approved}))
-				b.en.appendEvents(enqueued("last")(b)...)
-				return []eventlog.Draft{eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "checks", Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/line"}, Rules: prdomain.RulesetRules{Checks: &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "ci"}}}}}})}
+			writes: func(b *bumpRun) []write.Draft {
+				b.en.tell(write.By("owen", prdomain.ReviewSubmitted{Repo: "acme/api", Number: number(b, "last"), State: prdomain.Approved}))
+				b.en.tell(enqueued("last")(b)...)
+				return []write.Draft{write.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "checks", Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/line"}, Rules: prdomain.RulesetRules{Checks: &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "ci"}}}}}})}
 			},
 		},
 	}
 }
 
-// firstFile is the first changed file of acme/api#3, which file view events
+// firstFile is the first changed file of acme/api#3, which file view writes
 // name.
 func firstFile(b *bumpRun) string {
 	files := b.restList("/repos/acme/api/pulls/3/files?per_page=100")
@@ -1206,27 +1206,27 @@ func releaseBumpCases() []bumpCase {
 		return num(obj(list(obj(list(b.cl.get(b.owner, "/repos/acme/api/releases").body)[0])["assets"])[0])["id"])
 	}
 	return []bumpCase{
-		{name: "a release drafted", typ: "release_created", event: fixed(eventlog.By("alice", prdomain.ReleaseCreated{Repo: "acme/api", TagName: "bump-release", Draft: true})), want: nothing},
-		{name: "and edited", typ: "release_edited", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.ReleaseEdited{Repo: "acme/api", Release: int64(latest(b)), Name: new("Bump")})}
+		{name: "a release drafted", typ: "release_created", writes: fixed(write.By("alice", prdomain.ReleaseCreated{Repo: "acme/api", TagName: "bump-release", Draft: true})), want: nothing},
+		{name: "and edited", typ: "release_edited", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.ReleaseEdited{Repo: "acme/api", Release: int64(latest(b)), Name: new("Bump")})}
 		}, want: nothing},
-		{name: "and published", typ: "release_published", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.ReleasePublished{Repo: "acme/api", Release: int64(latest(b))})}
+		{name: "and published", typ: "release_published", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.ReleasePublished{Repo: "acme/api", Release: int64(latest(b))})}
 		}, want: nothing},
-		{name: "an asset uploaded", typ: "release_asset_uploaded", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.ReleaseAssetUploaded{Repo: "acme/api", Release: int64(latest(b)), Name: "bump.txt", ContentType: "text/plain", File: blob.NewRef([]byte("a"))})}
+		{name: "an asset uploaded", typ: "release_asset_uploaded", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.ReleaseAssetUploaded{Repo: "acme/api", Release: int64(latest(b)), Name: "bump.txt", ContentType: "text/plain", File: blob.NewRef([]byte("a"))})}
 		}, want: nothing},
-		{name: "and renamed", typ: "release_asset_edited", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.ReleaseAssetEdited{Repo: "acme/api", Asset: int64(asset(b)), Name: new("bumped.txt")})}
+		{name: "and renamed", typ: "release_asset_edited", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.ReleaseAssetEdited{Repo: "acme/api", Asset: int64(asset(b)), Name: new("bumped.txt")})}
 		}, want: nothing},
-		{name: "and downloaded", typ: "release_asset_downloaded", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("twin", prdomain.ReleaseAssetDownloaded{Repo: "acme/api", Asset: int64(asset(b))})}
+		{name: "and downloaded", typ: "release_asset_downloaded", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("twin", prdomain.ReleaseAssetDownloaded{Repo: "acme/api", Asset: int64(asset(b))})}
 		}, want: nothing},
-		{name: "and deleted again", typ: "release_asset_deleted", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.ReleaseAssetDeleted{Repo: "acme/api", Asset: int64(asset(b))})}
+		{name: "and deleted again", typ: "release_asset_deleted", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.ReleaseAssetDeleted{Repo: "acme/api", Asset: int64(asset(b))})}
 		}, want: nothing},
-		{name: "and deleted", typ: "release_deleted", event: func(b *bumpRun) []eventlog.Draft {
-			return []eventlog.Draft{eventlog.By("alice", prdomain.ReleaseDeleted{Repo: "acme/api", Release: int64(latest(b))})}
+		{name: "and deleted", typ: "release_deleted", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("alice", prdomain.ReleaseDeleted{Repo: "acme/api", Release: int64(latest(b))})}
 		}, want: nothing},
 	}
 }

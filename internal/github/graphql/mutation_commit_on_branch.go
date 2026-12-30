@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 )
 
 // CreateCommitOnBranch makes one commit on a branch (card 111,
-// docs/domain-git.md#contents): the branch_committed event, the files added
+// docs/domain-git.md#contents): the branch_committed write, the files added
 // and deleted on the tip expectedHeadOid names, authored by the viewer and
 // committed by GitHub. It isn't recorded (git-graphql, card 051 part 2), so
 // only what every mutation shares is believed: FORBIDDEN without write. What
@@ -79,24 +79,24 @@ func (m mutationResolver) CreateCommitOnBranch(ctx context.Context, input model.
 
 // committableBranch is the repository and branch a CommittableBranch names:
 // a ref's node ID, or a repository's nameWithOwner and a branch's name.
-func (r *Resolver) committableBranch(ctx context.Context, b *model.CommittableBranch) (orgproj.Repo, string, error) {
+func (r *Resolver) committableBranch(ctx context.Context, b *model.CommittableBranch) (orgdb.Repo, string, error) {
 	switch {
 	case b.ID != nil && b.RepositoryNameWithOwner == nil && b.BranchName == nil:
 		repo, g, ok, err := r.refOfNode(ctx, *b.ID)
 		if err != nil {
-			return orgproj.Repo{}, "", err
+			return orgdb.Repo{}, "", err
 		}
 		name, isBranch := strings.CutPrefix(g.Name, headsPrefix)
 		if !ok || !isBranch {
-			return orgproj.Repo{}, "", notImplementedArg("Mutation.createCommitOnBranch on a ref that isn't a branch")
+			return orgdb.Repo{}, "", notImplementedArg("Mutation.createCommitOnBranch on a ref that isn't a branch")
 		}
 		return repo, name, nil
 	case b.ID == nil && b.RepositoryNameWithOwner != nil && b.BranchName != nil:
 		repo, err := r.reader.Repo(ctx, viewerOf(ctx), *b.RepositoryNameWithOwner)
 		if err != nil {
-			return orgproj.Repo{}, "", fail(err, "Could not resolve to a Repository with the name '"+*b.RepositoryNameWithOwner+"'.")
+			return orgdb.Repo{}, "", fail(err, "Could not resolve to a Repository with the name '"+*b.RepositoryNameWithOwner+"'.")
 		}
 		return repo, strings.TrimPrefix(*b.BranchName, headsPrefix), nil
 	}
-	return orgproj.Repo{}, "", notImplementedArg("Mutation.createCommitOnBranch with a branch named by neither its ID nor a repository and a name, or by both")
+	return orgdb.Repo{}, "", notImplementedArg("Mutation.createCommitOnBranch with a branch named by neither its ID nor a repository and a name, or by both")
 }

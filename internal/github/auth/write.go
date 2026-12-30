@@ -5,7 +5,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // Who may write (card 081, docs/server.md "Apps"). A user's token may try

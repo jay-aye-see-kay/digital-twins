@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestQueueInAClone: a pull request in a merge queue has its group's branch in a
@@ -35,7 +35,7 @@ func TestQueueInAClone(t *testing.T) {
 	if status, v := g.do(http.MethodPost, "/repos/acme/api/statuses/"+head, alice, []byte(`{"context":"ci","state":"success"}`)); status != http.StatusCreated {
 		t.Fatalf("the check: %d %v", status, v)
 	}
-	g.tell(eventlog.By("alice", prdomain.PREnqueued{Repo: "acme/api", Number: int(number)}))
+	g.tell(write.By("alice", prdomain.PREnqueued{Repo: "acme/api", Number: int(number)}))
 
 	branch := "gh-readonly-queue/main/pr-" + fmt.Sprint(number) + "-" + base
 	group := str(g.rest("/repos/acme/api/git/ref/heads/"+branch, alice), "object", "sha")
@@ -54,7 +54,7 @@ func TestQueueInAClone(t *testing.T) {
 	p.refused(alice, []string{gh006 + "topic.",
 		"remote: error: A pull request for this branch has been added to a merge queue. Branches that are queued for merging cannot be updated. To modify this branch, dequeue the associated pull request.",
 		rejected("main -> topic", declined)}, "main:topic")
-	g.tell(eventlog.By("alice", prdomain.PRDequeued{Repo: "acme/api", Number: int(number)}))
+	g.tell(write.By("alice", prdomain.PRDequeued{Repo: "acme/api", Number: int(number)}))
 	if got, there := refs(t, p.mirror("acme/api", alice))["refs/heads/"+branch]; there {
 		t.Errorf("the group's branch is still there, at %s", got)
 	}

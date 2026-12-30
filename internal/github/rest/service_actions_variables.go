@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Configuration variables of GitHub Actions (card 379, docs/actions-config.md#variables):
@@ -27,7 +27,7 @@ const (
 	msgVariablePrefix = "Variable names must not start with GITHUB_."
 )
 
-// variableName answers a name that the conventions don't allow, before the domain sees it.
+// variableName answers a name that the conventions don't allow, before the check sees it.
 func (x *exchange) variableName(name string) error {
 	return x.actionsName(name, msgVariableName, msgVariablePrefix)
 }
@@ -46,14 +46,14 @@ func (x *exchange) variableRefusals(forbidden func() error) refusals {
 	return x.actionsRefusals("variable", forbidden, func() error { return x.fail(http.StatusConflict, msgVariableExists) })
 }
 
-func variableObj(e orgproj.ActionsEntry) *obj {
+func variableObj(e orgdb.ActionsEntry) *obj {
 	return newObj().set("name", e.Name).set("value", e.Value).set("created_at", timestamp(e.CreatedAt)).set("updated_at", timestamp(e.UpdatedAt))
 }
 
 // orgVariableObj is an organisation's: with its visibility, and where its selected
 // repositories are if that is "selected" (believed: the description's example has the
 // address for such a one alone).
-func (x *exchange) orgVariableObj(o orgproj.Org, e orgproj.ActionsEntry) *obj {
+func (x *exchange) orgVariableObj(o orgdb.Org, e orgdb.ActionsEntry) *obj {
 	return variableObj(e).set("visibility", e.Visibility).
 		setIf(e.Visibility == orgdomain.ActionsVisibilitySelected, "selected_repositories_url", x.orgAPI(o.Actor)+"/actions/variables/"+e.Name+"/repositories")
 }
@@ -65,7 +65,7 @@ func (s *service) ActionsListRepoVariables(ctx context.Context, p oas.ActionsLis
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.RepoActionsValues(ctx, orgproj.ActionsVariables, r.ID)
+	all, err := s.reader.RepoActionsValues(ctx, orgdb.ActionsVariables, r.ID)
 	if err != nil {
 		return nil, fmt.Errorf("variables: %w", err)
 	}
@@ -76,7 +76,7 @@ func (s *service) ActionsListRepoVariables(ctx context.Context, p oas.ActionsLis
 	return &oas.ActionsListRepoVariablesOKHeaders{Link: link, Response: oas.ActionsListRepoVariablesOK{TotalCount: len(all), Variables: list}}, nil
 }
 
-func repoVariables(x *exchange, all []orgproj.ActionsEntry, perPage, pageNo oas.OptString, path string) ([]oas.ActionsVariable, oas.OptString, error) {
+func repoVariables(x *exchange, all []orgdb.ActionsEntry, perPage, pageNo oas.OptString, path string) ([]oas.ActionsVariable, oas.OptString, error) {
 	return actionsList[oas.ActionsVariable](x, all, perPage, pageNo, actionsPerPage, actionsMaxPerPage, path, variableObj)
 }
 
@@ -90,7 +90,7 @@ func (s *service) ActionsListRepoOrganizationVariables(ctx context.Context, p oa
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.OrgActionsValuesFor(ctx, orgproj.ActionsVariables, r.ID)
+	all, err := s.reader.OrgActionsValuesFor(ctx, orgdb.ActionsVariables, r.ID)
 	if err != nil {
 		return nil, fmt.Errorf("variables: %w", err)
 	}
@@ -115,8 +115,8 @@ func (s *service) ActionsGetRepoVariable(ctx context.Context, p oas.ActionsGetRe
 	return represented[oas.ActionsVariable](variableObj(e), nil)
 }
 
-func (s *service) repoVariable(ctx context.Context, x *exchange, r orgproj.Repo, name string) (orgproj.ActionsEntry, error) {
-	e, err := s.reader.RepoActionsValue(ctx, orgproj.ActionsVariables, r.ID, name)
+func (s *service) repoVariable(ctx context.Context, x *exchange, r orgdb.Repo, name string) (orgdb.ActionsEntry, error) {
+	e, err := s.reader.RepoActionsValue(ctx, orgdb.ActionsVariables, r.ID, name)
 	return actionsValueOf(x, e, err)
 }
 
@@ -156,7 +156,7 @@ func (s *service) ActionsUpdateRepoVariable(ctx context.Context, req *oas.Action
 
 // variableChange fills in the new name and value that a body asks for, each only if it
 // isn't what the variable has.
-func (x *exchange) variableChange(set *orgdomain.ActionsVariableUpdated, e orgproj.ActionsEntry, name, value oas.OptString) error {
+func (x *exchange) variableChange(set *orgdomain.ActionsVariableUpdated, e orgdb.ActionsEntry, name, value oas.OptString) error {
 	if n, ok := name.Get(); ok && orgdomain.ActionsName(n) != e.Name {
 		if err := x.variableName(n); err != nil {
 			return err
@@ -186,33 +186,33 @@ func (s *service) ActionsDeleteRepoVariable(ctx context.Context, p oas.ActionsDe
 
 // ActionsListOrgVariables is GET /orgs/{org}/actions/variables.
 func (s *service) ActionsListOrgVariables(ctx context.Context, p oas.ActionsListOrgVariablesParams) (*oas.ActionsListOrgVariablesOKHeaders, error) {
-	list, total, link, err := orgActionsList[oas.OrganizationActionsVariable](ctx, s, p.Org, orgproj.ActionsVariables, p.PerPage, p.Page, actionsPerPage, actionsMaxPerPage, (*exchange).orgVariableObj)
+	list, total, link, err := orgActionsList[oas.OrganizationActionsVariable](ctx, s, p.Org, orgdb.ActionsVariables, p.PerPage, p.Page, actionsPerPage, actionsMaxPerPage, (*exchange).orgVariableObj)
 	if err != nil {
 		return nil, err
 	}
 	return &oas.ActionsListOrgVariablesOKHeaders{Link: link, Response: oas.ActionsListOrgVariablesOK{TotalCount: total, Variables: list}}, nil
 }
 
-func (s *service) orgVariable(ctx context.Context, x *exchange, o orgproj.Org, name string) (orgproj.ActionsEntry, error) {
-	e, err := s.reader.OrgActionsValue(ctx, orgproj.ActionsVariables, o.ID, name)
+func (s *service) orgVariable(ctx context.Context, x *exchange, o orgdb.Org, name string) (orgdb.ActionsEntry, error) {
+	e, err := s.reader.OrgActionsValue(ctx, orgdb.ActionsVariables, o.ID, name)
 	return actionsValueOf(x, e, err)
 }
 
 // readsOrgVariable is an owner's read of one of them.
-func (s *service) readsOrgVariable(ctx context.Context, x *exchange, org, name string) (orgproj.Org, orgproj.ActionsEntry, error) {
+func (s *service) readsOrgVariable(ctx context.Context, x *exchange, org, name string) (orgdb.Org, orgdb.ActionsEntry, error) {
 	o, err := s.actionsOrg(ctx, x, org)
 	if err != nil {
-		return o, orgproj.ActionsEntry{}, err
+		return o, orgdb.ActionsEntry{}, err
 	}
 	e, err := s.orgVariable(ctx, x, o, name)
 	return o, e, err
 }
 
 // writesOrgVariable is an owner's write of one of them.
-func (s *service) writesOrgVariable(ctx context.Context, x *exchange, org, name string) (orgproj.Org, orgproj.ActionsEntry, error) {
+func (s *service) writesOrgVariable(ctx context.Context, x *exchange, org, name string) (orgdb.Org, orgdb.ActionsEntry, error) {
 	o, err := s.writesActionsOrg(ctx, x, org)
 	if err != nil {
-		return o, orgproj.ActionsEntry{}, err
+		return o, orgdb.ActionsEntry{}, err
 	}
 	e, err := s.orgVariable(ctx, x, o, name)
 	return o, e, err
@@ -282,7 +282,7 @@ func (s *service) ActionsUpdateOrgVariable(ctx context.Context, req *oas.Actions
 }
 
 // selectsThose says whether the repositories selected are just those with the IDs.
-func (s *service) selectsThose(ctx context.Context, e orgproj.ActionsEntry, ids []int) (bool, error) {
+func (s *service) selectsThose(ctx context.Context, e orgdb.ActionsEntry, ids []int) (bool, error) {
 	have, err := s.reader.ActionsSelectedRepos(ctx, e.ID)
 	if err != nil {
 		return false, fmt.Errorf("selected repositories: %w", err)
@@ -394,14 +394,14 @@ func (s *service) ActionsRemoveSelectedRepoFromOrgVariable(ctx context.Context, 
 // selects finds an organisation's variable or secret (by find) whose visibility is
 // "selected" and the repository that a path names, and says whether that is selected.
 func (s *service) selects(ctx context.Context, x *exchange, org, name string, repoID int,
-	find func(context.Context, *exchange, string, string) (orgproj.Org, orgproj.ActionsEntry, error),
-) (orgproj.Org, orgproj.ActionsEntry, orgproj.Repo, bool, error) {
+	find func(context.Context, *exchange, string, string) (orgdb.Org, orgdb.ActionsEntry, error),
+) (orgdb.Org, orgdb.ActionsEntry, orgdb.Repo, bool, error) {
 	o, e, err := find(ctx, x, org, name)
 	if err != nil {
-		return o, e, orgproj.Repo{}, false, err
+		return o, e, orgdb.Repo{}, false, err
 	}
 	if e.Visibility != orgdomain.ActionsVisibilitySelected {
-		return o, e, orgproj.Repo{}, false, x.fail(http.StatusConflict, msgActionsNotSelected)
+		return o, e, orgdb.Repo{}, false, x.fail(http.StatusConflict, msgActionsNotSelected)
 	}
 	r, err := s.selectedRepo(ctx, x, o, repoID)
 	if err != nil {

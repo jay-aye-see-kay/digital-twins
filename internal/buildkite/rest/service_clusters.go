@@ -6,7 +6,6 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
 )
 
@@ -91,11 +90,11 @@ func (s *service) QueuesCreateQueue(ctx context.Context, params oas.QueuesCreate
 	if in.UseGitHubAppToken {
 		own.after = []fault{{"use_github_app_token", "it needs a connection to a GitHub App, which the twin doesn't model", true}}
 	}
-	ev, err := s.appendUnless(ctx, own, made)
+	w, err := s.writeUnless(ctx, own, made)
 	if err != nil {
 		return nil, err
 	}
-	return s.answerQueue(ctx, c, ids.UUID(ev.At, ev.Seq, 0))
+	return s.answerQueue(ctx, c, ids.UUID(w.At, w.Seq, 0))
 }
 
 func (s *service) QueuesPauseQueue(ctx context.Context, params oas.QueuesPauseQueueParams) (*oas.Queue, error) {
@@ -118,7 +117,7 @@ func (s *service) QueuesPauseQueue(ctx context.Context, params oas.QueuesPauseQu
 	if in.Note == nil {
 		in.Note = in.DispatchPausedNote
 	}
-	if _, err := s.append(ctx, pipedomain.QueueDispatchPaused{Organization: x.token.Organization.Slug, Cluster: c.Name, Queue: q.Key, Note: in.Note}); err != nil {
+	if _, err := s.write(ctx, pipedomain.QueueDispatchPaused{Organization: x.token.Organization.Slug, Cluster: c.Name, Queue: q.Key, Note: in.Note}); err != nil {
 		return nil, err
 	}
 	return s.answerQueue(ctx, c, q.UUID)
@@ -130,29 +129,29 @@ func (s *service) QueuesResumeQueue(ctx context.Context, params oas.QueuesResume
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.append(ctx, pipedomain.QueueDispatchResumed{Organization: x.token.Organization.Slug, Cluster: c.Name, Queue: q.Key}); err != nil {
+	if _, err := s.write(ctx, pipedomain.QueueDispatchResumed{Organization: x.token.Organization.Slug, Cluster: c.Name, Queue: q.Key}); err != nil {
 		return nil, err
 	}
 	return s.answerQueue(ctx, c, q.UUID)
 }
 
 // cluster is the token's organisation's cluster with an ID, or the 404.
-func (s *service) cluster(ctx context.Context, uuid string) (pipeproj.Cluster, error) {
+func (s *service) cluster(ctx context.Context, uuid string) (pipedomain.Cluster, error) {
 	x := exchangeFrom(ctx)
 	c, err := s.Read.Pipelines.Cluster(ctx, x.token.Organization.ID, uuid)
 	return c, x.found(err, msgNoCluster)
 }
 
-func (s *service) queue(ctx context.Context, cluster, uuid string) (pipeproj.Cluster, pipeproj.Queue, error) {
+func (s *service) queue(ctx context.Context, cluster, uuid string) (pipedomain.Cluster, pipedomain.Queue, error) {
 	c, err := s.cluster(ctx, cluster)
 	if err != nil {
-		return c, pipeproj.Queue{}, err
+		return c, pipedomain.Queue{}, err
 	}
 	q, err := s.Read.Pipelines.Queue(ctx, c.ID, uuid)
 	return c, q, exchangeFrom(ctx).found(err, msgNoQueue)
 }
 
-func (s *service) answerQueue(ctx context.Context, c pipeproj.Cluster, uuid string) (*oas.Queue, error) {
+func (s *service) answerQueue(ctx context.Context, c pipedomain.Cluster, uuid string) (*oas.Queue, error) {
 	q, err := s.Read.Pipelines.Queue(ctx, c.ID, uuid)
 	if err != nil {
 		return nil, fmt.Errorf("read it back: %w", err)
@@ -164,7 +163,7 @@ func (x *exchange) clusterURL(uuid string) string {
 	return x.api + "/v2/organizations/" + x.token.Organization.Slug + "/clusters/" + uuid
 }
 
-func (x *exchange) cluster(c pipeproj.Cluster) object {
+func (x *exchange) cluster(c pipedomain.Cluster) object {
 	url := x.clusterURL(c.UUID)
 	o := object{
 		"id": c.UUID, "graphql_id": ids.GraphQL(ids.Cluster, c.UUID), "default_queue_id": c.DefaultQueue,
@@ -182,7 +181,7 @@ func (x *exchange) cluster(c pipeproj.Cluster) object {
 	return o
 }
 
-func (x *exchange) queue(c pipeproj.Cluster, q pipeproj.Queue) object {
+func (x *exchange) queue(c pipedomain.Cluster, q pipedomain.Queue) object {
 	url := x.clusterURL(c.UUID)
 	o := object{
 		"id": q.UUID, "graphql_id": ids.GraphQL(ids.Queue, q.UUID), "key": q.Key, "description": q.Description,

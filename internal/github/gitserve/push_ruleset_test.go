@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const byRuleset = "(push declined due to repository rule violations)"
@@ -30,7 +30,7 @@ func ruled(branch, escaped string, words ...string) []string {
 
 func (g *gitTwin) ruleset(name, include, rules string) {
 	g.t.Helper()
-	g.tell(eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: twintest.JSON[prdomain.Ruleset](g.t, `{"name":"`+name+`","enforcement":"active","include":["`+include+`"],"rules":`+rules+`}`)}))
+	g.tell(write.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: twintest.JSON[prdomain.Ruleset](g.t, `{"name":"`+name+`","enforcement":"active","include":["`+include+`"],"rules":`+rules+`}`)}))
 }
 
 // TestPushUnderRulesets: a real push that a ruleset refuses, alone, beside a

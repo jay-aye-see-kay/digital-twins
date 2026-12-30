@@ -50,7 +50,7 @@ func TestSubIssueMutations(t *testing.T) {
 	// payload (captured: 102); replaceParent moves it.
 	other, _ := newIssue(t, f, "Another epic")
 	dup := "Failed to add sub-issue #13 to parent #%d. Issue may not contain duplicate sub-issues and Sub issue may only have one parent"
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		add("alice", a).wantError(t, "VALIDATION", `["addSubIssue"]`, fmt.Sprintf(dup, parentNumber))
 		f.ask("alice", fmt.Sprintf(`mutation { addSubIssue(input: {issueId: %q, subIssueId: %q}) { clientMutationId } }`, other, a)).
 			wantError(t, "VALIDATION", `["addSubIssue"]`, fmt.Sprintf(dup, parentNumber+1))
@@ -82,7 +82,7 @@ func TestDependencyMutations(t *testing.T) {
 		wantData(t, `{"addBlockedBy":{"issue":{"number":14,"blockedBy":{"nodes":[{"number":13}]},"issueDependenciesSummary":{"blockedBy":0,"totalBlockedBy":1,"blocking":0,"totalBlocking":0}},
 		"blockingIssue":{"number":13,"blocking":{"nodes":[{"number":14}]},"issueDependenciesSummary":{"blockedBy":0,"totalBlockedBy":0,"blocking":1,"totalBlocking":1}}}}`)
 	// The same twice is VALIDATION (captured: 108); a reader is FORBIDDEN.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask("alice", fmt.Sprintf(`mutation { addBlockedBy(input: {issueId: %q, blockingIssueId: %q}) { clientMutationId } }`, b, a)).
 			wantError(t, "VALIDATION", `["addBlockedBy"]`, "An error occurred while adding the blocking issue to the issue. Validation failed: Target issue has already been taken")
 		f.ask("dana", fmt.Sprintf(`mutation { addBlockedBy(input: {issueId: %q, blockingIssueId: %q}) { clientMutationId } }`, a, b)).
@@ -99,7 +99,7 @@ func TestDependencyMutations(t *testing.T) {
 	// Taken off (captured: 109); one that isn't there changes nothing.
 	f.ask("alice", fmt.Sprintf(`mutation { removeBlockedBy(input: {issueId: %q, blockingIssueId: %q}) { issue { number blockedBy(first: 5) { totalCount } } } }`, b, a)).
 		wantData(t, `{"removeBlockedBy":{"issue":{"number":14,"blockedBy":{"totalCount":1}}}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask("alice", fmt.Sprintf(`mutation { removeBlockedBy(input: {issueId: %q, blockingIssueId: %q}) { clientMutationId } }`, b, a)).wantData(t, `{"removeBlockedBy":{"clientMutationId":null}}`)
 	})
 }
@@ -132,7 +132,7 @@ func TestPinnedIssues(t *testing.T) {
 	// Pinning the pinned or unpinning the unpinned changes nothing
 	// (believed); a reader is FORBIDDEN (captured: 112); a fourth pin isn't
 	// implemented.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask("alice", fmt.Sprintf(`mutation { pinIssue(input: {issueId: %q}) { issue { isPinned } } }`, b)).wantData(t, `{"pinIssue":{"issue":{"isPinned":true}}}`)
 		f.ask("alice", fmt.Sprintf(`mutation { unpinIssue(input: {issueId: %q}) { id issue { isPinned } } }`, a)).wantData(t, `{"unpinIssue":{"id":null,"issue":{"isPinned":false}}}`)
 		f.ask("dana", fmt.Sprintf(`mutation { pinIssue(input: {issueId: %q}) { clientMutationId } }`, a)).
@@ -142,7 +142,7 @@ func TestPinnedIssues(t *testing.T) {
 		id, _ := newIssue(t, f, title)
 		f.ask("alice", fmt.Sprintf(`mutation { pinIssue(input: {issueId: %q}) { clientMutationId } }`, id))
 	}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask("alice", fmt.Sprintf(`mutation { pinIssue(input: {issueId: %q}) { clientMutationId } }`, a)).
 			wantError(t, "NOT_IMPLEMENTED", `["pinIssue"]`, "not implemented: Mutation.pinIssue with a fourth pinned issue")
 	})

@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // PullsRerequestReviewers is POST
@@ -19,14 +19,14 @@ import (
 // users and teams who have reviewed to review again, 201 with the pull request as
 // pulls/request-reviewers answers it. Each is the domain's
 // pr_review_requested, in the order sent, each once, all or none
-// (commandAll): the event GraphQL's rerequestReviews appends, refused
+// (commandAll): the write GraphQL's rerequestReviews writes, refused
 // through the same rule (pullwrite.Rerequest), so both APIs refuse the
 // same cases.
 //
 // All believed: no capture sends it (backlog
 // rest-rerequest-and-associated-captures). The answer, Location and
 // X-Accepted-OAuth-Scopes are pulls/request-reviewers' (captured there).
-// Not implemented, before anything is appended: a body naming no reviewer, a
+// Not implemented, before anything is written: a body naming no reviewer, a
 // login that is no user, a team the caller can't see, a caller without write,
 // a user who hasn't reviewed the pull request, a team no review was made for,
 // one already asked, and the domain's other refusals (the
@@ -88,7 +88,7 @@ func (s *service) PullsRerequestReviewers(ctx context.Context, req oas.OptPullsR
 
 // teamRerequests asks each of the teams, by slug, to review p again, or refuses
 // one no review was made for or that is asked now.
-func (s *service) teamRerequests(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, teams []string, asked map[string]bool) ([]cause, error) {
+func (s *service) teamRerequests(ctx context.Context, x *exchange, v auth.Viewer, p prdb.Pull, teams []string, asked map[string]bool) ([]cause, error) {
 	rf := refusals{
 		notAllowed: x.unrecorded("rerequesting a review of a team without access to the repository"),
 		invalid:    x.unrecorded("asking a team with review assignment on, whose members GitHub asks in its place"),
@@ -111,9 +111,9 @@ func (s *service) teamRerequests(ctx context.Context, x *exchange, v auth.Viewer
 
 // askedReviewers are the users, by folded login, and the teams v can see, by
 // folded slug, asked to review p now.
-func (s *service) askedReviewers(ctx context.Context, v auth.Viewer, p prproj.Pull) (users, teams map[string]bool, err error) {
+func (s *service) askedReviewers(ctx context.Context, v auth.Viewer, p prdb.Pull) (users, teams map[string]bool, err error) {
 	users, teams = map[string]bool{}, map[string]bool{}
-	page := projection.PageArgs{Size: maxPerPage}
+	page := statedb.PageArgs{Size: maxPerPage}
 	for {
 		got, err := s.pulls.ReviewRequests(ctx, v, p.ID, page)
 		if err != nil {
@@ -137,10 +137,10 @@ func (s *service) askedReviewers(ctx context.Context, v auth.Viewer, p prproj.Pu
 
 // hasReviewed says whether login has submitted a review of p (any state
 // but pending), as GraphQL's rerequestReviews reads it.
-func (s *service) hasReviewed(ctx context.Context, v auth.Viewer, p prproj.Pull, login string) (bool, error) {
-	got, err := s.pulls.Reviews(ctx, v, p.ID, prproj.ReviewQuery{
-		Page:   projection.PageArgs{Size: 1},
-		States: []prproj.ReviewState{prproj.ReviewApproved, prproj.ReviewChangesRequested, prproj.ReviewCommented, prproj.ReviewDismissed},
+func (s *service) hasReviewed(ctx context.Context, v auth.Viewer, p prdb.Pull, login string) (bool, error) {
+	got, err := s.pulls.Reviews(ctx, v, p.ID, prdb.ReviewQuery{
+		Page:   statedb.PageArgs{Size: 1},
+		States: []prdb.ReviewState{prdb.ReviewApproved, prdb.ReviewChangesRequested, prdb.ReviewCommented, prdb.ReviewDismissed},
 		Author: login,
 	})
 	if err != nil {

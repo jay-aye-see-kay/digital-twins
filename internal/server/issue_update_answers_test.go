@@ -3,14 +3,14 @@ package server
 import (
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The two ways to update a plain issue: REST's issues/update and GraphQL's
-// updateIssue. Each decides for itself. Both append their events as one batch, all of one
+// updateIssue. Each decides for itself. Both make their writes as one batch, all of one
 // second or none, each in an order of its own
 // (tasks/backlog/update-issue-differences.md).
 func issueUpdateWays() []updateWay {
@@ -19,11 +19,11 @@ func issueUpdateWays() []updateWay {
 
 // issueUpdateSeed is an archived acme/api with its issues turned off, and an issue
 // type turned off.
-func issueUpdateSeed() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("owen", orgdomain.IssueTypeCreated{Org: "acme", Name: "Old"}),
-		eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", HasIssues: new(false)}),
-		eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}),
+func issueUpdateSeed() []write.Draft {
+	return []write.Draft{
+		write.By("owen", orgdomain.IssueTypeCreated{Org: "acme", Name: "Old"}),
+		write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", HasIssues: new(false)}),
+		write.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}),
 	}
 }
 
@@ -33,14 +33,14 @@ var issueUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant ta
 		{`{"title":"","type":"Nope","milestone":9,"labels":["docs"],"assignees":["erin"],"state":"closed","state_reason":"reopened"}`, `410 Issues are disabled for this repo`},
 		{`title: "", issueTypeId: "IT_none", milestoneId: "MI_none", labelIds: ["LA_none"], assigneeIds: ["U_none"], state: CLOSED`, `NOT_FOUND Could not resolve to a node with the global id of 'LA_none'`},
 	}},
-	{"issues turned off, all well", []eventlog.Draft{eventlog.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"})}, world.Bob, 14, []updateAsk{
+	{"issues turned off, all well", []write.Draft{write.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"})}, world.Bob, 14, []updateAsk{
 		{`{"title":"Mine"}`, `410 Issues are disabled for this repo`},
 		{`title: "Mine"`, `ok
 +0 issue_edited {"title":"Mine"}`},
 	}},
-	{"archived", []eventlog.Draft{
-		eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", HasIssues: new(true)}),
-		eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}),
+	{"archived", []write.Draft{
+		write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", HasIssues: new(true)}),
+		write.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}),
 	}, world.Dana, 14, []updateAsk{
 		{`{"title":"","type":"Nope","milestone":9,"labels":["docs"],"assignees":["erin"],"state":"closed","state_reason":"reopened"}`, `403 Repository was archived so is read-only.`},
 		{`title: "", issueTypeId: "IT_none", milestoneId: "MI_none", labelIds: ["LA_none"], assigneeIds: ["U_none"], state: CLOSED`, `NOT_FOUND Could not resolve to a node with the global id of 'LA_none'`},
@@ -49,7 +49,7 @@ var issueUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant ta
 		{`{"title":"Mine"}`, `403 Repository was archived so is read-only.`},
 		{`title: "Mine"`, "FORBIDDEN bob does not have the correct permissions to execute `UpdateIssue`"},
 	}},
-	{"an empty title", []eventlog.Draft{eventlog.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"})}, world.Dana, 14, []updateAsk{
+	{"an empty title", []write.Draft{write.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"})}, world.Dana, 14, []updateAsk{
 		{`{"title":"","type":"Nope","milestone":9,"labels":["docs"],"assignees":["erin"],"state":"closed","state_reason":"reopened"}`, `422 Validation Failed [{"resource":"Issue","field":"title","code":"missing_field"}]`},
 		{`title: "", issueTypeId: "IT_none", milestoneId: "MI_none", labelIds: ["LA_none"], assigneeIds: ["U_none"], state: CLOSED`, `NOT_FOUND Could not resolve to a node with the global id of 'LA_none'`},
 	}},
@@ -130,11 +130,11 @@ var issueUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant ta
 	}},
 }
 
-// issueUpdateChoices is every choice of events.
+// issueUpdateChoices is every choice of writes.
 var issueUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant table
-	{"as it is", []eventlog.Draft{
-		eventlog.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"}),
-		eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", HasIssues: new(true)}),
+	{"as it is", []write.Draft{
+		write.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"}),
+		write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", HasIssues: new(true)}),
 	}, world.Bob, 14, []updateAsk{
 		{`{"title":"Document the rate limits","body":"What should a client expect before it is throttled?","type":null,"milestone":null,"labels":["Docs"],"assignees":[],"state":"open"}`, `ok`},
 		{`title: "Document the rate limits", body: "What should a client expect before it is throttled?", issueTypeId: null, milestoneId: null, labelIds: [<label docs>], assigneeIds: [], state: OPEN`, `ok`},
@@ -254,9 +254,9 @@ var issueUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant t
 +0 issue_closed {}
 +0 issue_type_changed {"type":"Bug"}`},
 	}},
-	{"the same type and milestone", []eventlog.Draft{
-		eventlog.By("bob", prdomain.IssueTypeChanged{Repo: "acme/api", Number: 14, Type: "Bug"}),
-		eventlog.By("bob", prdomain.IssueMilestoned{Repo: "acme/api", Number: 14, Milestone: 1}),
+	{"the same type and milestone", []write.Draft{
+		write.By("bob", prdomain.IssueTypeChanged{Repo: "acme/api", Number: 14, Type: "Bug"}),
+		write.By("bob", prdomain.IssueMilestoned{Repo: "acme/api", Number: 14, Milestone: 1}),
 	}, world.Bob, 14, []updateAsk{
 		{`{"type":"BUG","milestone":1,"state":"open"}`, `ok`},
 		{`issueTypeId: <type Bug>, milestoneId: <milestone v1.0>, state: OPEN`, `ok`},

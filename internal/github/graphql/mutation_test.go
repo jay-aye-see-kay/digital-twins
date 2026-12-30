@@ -6,14 +6,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// TestCreateRepository: createRepository appends one RepoCreated and
+// TestCreateRepository: createRepository writes one RepoCreated and
 // answers with the repository as Query.repository shows it.
 func TestCreateRepository(t *testing.T) {
 	f := newBase(t)
@@ -21,7 +21,7 @@ func TestCreateRepository(t *testing.T) {
 	const repoFields = `nameWithOwner visibility isPrivate description homepageUrl hasIssuesEnabled hasWikiEnabled isTemplate viewerPermission`
 	const fields = `clientMutationId repository { ` + repoFields + ` }`
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { createRepository(input: {name: "web", ownerId: %q, visibility: PRIVATE, description: "The website", homepageUrl: "https://acme.example", hasIssuesEnabled: false, template: true, clientMutationId: "m1"}) { %s } }`, acme, fields))
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoCreated{
 		Owner: "acme", Name: "web", Visibility: orgdomain.Private, Description: "The website", Homepage: "https://acme.example",
@@ -35,25 +35,25 @@ func TestCreateRepository(t *testing.T) {
 	}
 
 	// Without ownerId, in the viewer's own account.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask("frank", `mutation { createRepository(input: {name: "blog", visibility: PUBLIC}) { repository { nameWithOwner } } }`)
 	}, twintest.Want{Actor: "frank", Payload: orgdomain.RepoCreated{Owner: "frank", Name: "blog", Visibility: orgdomain.Public, HasWiki: new(false)}})
 	r.want(t, `{"createRepository":{"repository":{"nameWithOwner":"frank/blog"}}}`)
 
 	// A member who creates one is its admin, even with no base permission.
-	f.append(eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.None), MembersCanCreatePrivateRepositories: new(true)}))
+	f.tell(write.By("owen", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.None), MembersCanCreatePrivateRepositories: new(true)}))
 	r = f.ask("dana", fmt.Sprintf(`mutation { createRepository(input: {name: "site", ownerId: %q, visibility: PRIVATE}) { repository { nameWithOwner viewerPermission } } }`, acme))
 	r.want(t, `{"createRepository":{"repository":{"nameWithOwner":"acme/site","viewerPermission":"ADMIN"}}}`)
 	f.ask("dana", `{ repository(owner: "acme", name: "site") { viewerPermission } }`).want(t, `{"repository":{"viewerPermission":"ADMIN"}}`)
 }
 
 // TestCreateRepositoryRefusals: each is an error at the mutation's path,
-// with a null payload, and appends nothing.
+// with a null payload, and writes nothing.
 func TestCreateRepositoryRefusals(t *testing.T) {
 	f := newBase(t)
 	acme := str(obj(obj(f.ask(world.Owner, `{ organization(login: "acme") { id } }`).Data)["organization"])["id"])
-	f.append(eventlog.By("alice", orgdomain.TokenIssued{Token: "alice-gist", Login: "alice", Scopes: []string{"gist"}}),
-		eventlog.By("owen", orgdomain.TokenIssued{Token: "owen-public", Login: "owen", Scopes: []string{"public_repo"}}))
+	f.tell(write.By("alice", orgdomain.TokenIssued{Token: "alice-gist", Login: "alice", Scopes: []string{"gist"}}),
+		write.By("owen", orgdomain.TokenIssued{Token: "owen-public", Login: "owen", Scopes: []string{"public_repo"}}))
 	nobody := ids.Node(ids.Organization, 999999)
 	cases := []struct {
 		name, login, input, typ, message string
@@ -70,7 +70,7 @@ func TestCreateRepositoryRefusals(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() {
+			twintest.WantNoWrite(t, f.tw, func() {
 				r = f.ask(c.login, `mutation { createRepository(input: `+c.input+`) { repository { id } } }`)
 			})
 			if c.message == "" {
@@ -98,7 +98,7 @@ func TestCreateRepositoryRefusals(t *testing.T) {
 			`mutation($v: RepositoryVisibility!) { createRepository(input: {name: "x", visibility: $v}) { repository { id } } }`, map[string]any{"v": "PRIVATE"}, "'repo'"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			twintest.WantNothingAppended(t, f.tw, func() {
+			twintest.WantNoWrite(t, f.tw, func() {
 				r := f.askVars(c.login, c.query, c.vars)
 				if len(r.Errors) != 1 || str(r.Errors[0]["type"]) != typeInsufficientScopes || r.Data != nil ||
 					!strings.Contains(str(r.Errors[0]["message"]), "The 'createRepository' field requires one of the following scopes: ["+c.need+"]") {
@@ -114,7 +114,7 @@ func TestCreateRepositoryRefusals(t *testing.T) {
 }
 
 // A resolver built without a writer (a read-only use of the package) says
-// so, rather than claiming the domain refused the mutation.
+// so, rather than claiming the check refused the mutation.
 func TestMutationWithoutWriter(t *testing.T) {
 	t.Parallel()
 

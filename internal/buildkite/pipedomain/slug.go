@@ -11,7 +11,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 const (
@@ -31,7 +31,7 @@ func reservedSlugs() []string { return []string{"suites", "test-engine", "test-s
 type Taken struct{ name, slug func(string) bool }
 
 // takenIn is what an organisation's pipelines have, but for the one with a slug.
-func takenIn(db projection.DB, organization, but string) Taken {
+func takenIn(db statedb.DB, organization, but string) Taken {
 	by := func(column string) func(string) bool {
 		return func(value string) bool {
 			return db.Has(`SELECT 1 FROM pipelines WHERE organization_id = `+organizationID+` AND `+column+` = ? AND slug <> ?`, organization, value, but)

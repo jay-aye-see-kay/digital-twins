@@ -6,22 +6,22 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Stars, watching and follows writes (card 079): the viewer's own star on a
 // repository, subscription to it and follow of a user, as command handlers
-// (write.go) appending card 069's RepoStarred, RepoUnstarred and
+// (write.go) writing card 069's RepoStarred, RepoUnstarred and
 // RepoSubscriptionSet and card 068's UserFollowed and UserUnfollowed.
 //
 // GitHub's star, unstar, follow and unfollow are idempotent (its docs: each
-// answers 204): the domain refuses a write that changes nothing (a second
+// answers 204): the check refuses a write that changes nothing (a second
 // star, an unstar of nothing, a follow twice, the state a subscription
 // already has), so each of those answers 204 (or the subscription) with
-// nothing appended. All believed, none recorded: org-writes.sh's
+// nothing written. All believed, none recorded: org-writes.sh's
 // "watching, starring and following" pass would confirm each answer.
 
 // The scopes a classic token needs are each write's row in the operations
@@ -44,18 +44,18 @@ func (x *exchange) blockedSocial() error { return x.fail(http.StatusForbidden, "
 var errNoSubscription = errors.New("no subscription after setting one")
 
 // done is a refusal answered as success: the write changes nothing, so
-// nothing is appended (GitHub's idempotent writes).
+// nothing is written (GitHub's idempotent writes).
 func done() error { return nil }
 
 // socialRepo is the repository a star or subscription write names, after the
 // write gate: 404 without the token's scope (believed, as the reads' 404s)
 // or if the viewer can't read it (believed: GitHub's description lists 404).
-func (s *service) socialRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, scope scopeCheck) (orgproj.Repo, error) {
+func (s *service) socialRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, scope scopeCheck) (orgdb.Repo, error) {
 	if _, err := s.user(ctx, x, v, genericDocs); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	if err := scope(x.notFound); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	return s.repo(ctx, x, v, owner, name)
 }
@@ -64,7 +64,7 @@ func (s *service) socialRepo(ctx context.Context, x *exchange, v auth.Viewer, ow
 // on a private repository (captured: org-writes repo-1 and repo-2), leaving
 // the table's public_repo and repo on a public one (captured: search 082
 // and 086), as the starred check does.
-func (x *exchange) starAccepts(r orgproj.Repo) {
+func (x *exchange) starAccepts(r orgdb.Repo) {
 	if r.Private() {
 		repo := string(scopeRepo)
 		x.acceptedScopes = &repo
@@ -157,7 +157,7 @@ func (s *service) ActivitySetRepoSubscription(ctx context.Context, req oas.OptAc
 
 // subscriptionBody is a repository subscription as GET and PUT
 // /repos/{owner}/{repo}/subscription answer it.
-func (x *exchange) subscriptionBody(r orgproj.Repo, sub orgproj.Subscription) (*oas.RepositorySubscription, error) {
+func (x *exchange) subscriptionBody(r orgdb.Repo, sub orgdb.Subscription) (*oas.RepositorySubscription, error) {
 	api := x.repoAPI(r.FullName())
 	o := newObj().set("subscribed", sub.State == orgdomain.Subscribed).set("ignored", sub.State == orgdomain.Ignored).
 		set("reason", nil).set("created_at", timestamp(sub.CreatedAt)).
@@ -189,20 +189,20 @@ func (s *service) ActivityDeleteRepoSubscription(ctx context.Context, params oas
 // and 404 if there is no such user. An organisation is a 404 too (believed:
 // the operation follows a user, and REST's following lists leave
 // organisations out; GraphQL's followOrganization follows one).
-func (s *service) followTarget(ctx context.Context, x *exchange, v auth.Viewer, login string) (orgproj.Account, orgproj.Account, error) {
+func (s *service) followTarget(ctx context.Context, x *exchange, v auth.Viewer, login string) (orgdb.Account, orgdb.Account, error) {
 	a, err := s.user(ctx, x, v, genericDocs)
 	if err != nil {
-		return orgproj.Account{}, orgproj.Account{}, err
+		return orgdb.Account{}, orgdb.Account{}, err
 	}
 	if err := x.requireAccepted(x.notFound); err != nil {
-		return orgproj.Account{}, orgproj.Account{}, err
+		return orgdb.Account{}, orgdb.Account{}, err
 	}
 	u, err := s.reader.User(ctx, login)
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return orgproj.Account{}, orgproj.Account{}, x.notFound()
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return orgdb.Account{}, orgdb.Account{}, x.notFound()
 	}
 	if err != nil {
-		return orgproj.Account{}, orgproj.Account{}, fmt.Errorf("user: %w", err)
+		return orgdb.Account{}, orgdb.Account{}, fmt.Errorf("user: %w", err)
 	}
 	return a, u, nil
 }

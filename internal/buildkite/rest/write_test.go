@@ -14,7 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // kindsOfDomains are the values of every constant that is a refusal.Kind in Buildkite's
@@ -102,7 +102,7 @@ func TestRefusedInOnePlace(t *testing.T) {
 		status          int
 		message         string
 	}{
-		{"gone since it was looked up", "", []refusal.Reason{{Kind: "no-pipeline", Words: `acme has no pipeline "x"`, As: eventlog.ErrReference}}, wrong{}, 404, msgNoPipeline},
+		{"gone since it was looked up", "", []refusal.Reason{{Kind: "no-pipeline", Words: `acme has no pipeline "x"`, As: write.ErrReference}}, wrong{}, 404, msgNoPipeline},
 		{"the domain's words", "", []refusal.Reason{{Kind: builddomain.RetryPast, Words: "Too late"}}, wrong{}, 400, "Too late"},
 		{"the operation's own answer", opRetryFailed, []refusal.Reason{{Kind: builddomain.RetryPast, Words: "Too late"}}, wrong{}, 422, "Too late"},
 		{"and its own words", opStopAgent, []refusal.Reason{{Kind: builddomain.NoAgent, Words: "x"}}, wrong{}, 400, "Can only stop connected agents"},

@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -26,6 +25,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // env is the base world behind the real HTTP server, on a manual clock so a
@@ -60,8 +60,8 @@ type env struct {
 // API URLs name.
 const origin = "http://127.0.0.1:8090"
 
-// epoch is where the clock starts: after the base world's last event
-// (2025-04-15), so the whole world is visible and a test's events come later.
+// epoch is where the clock starts: after the base world's last write
+// (2025-04-15), so the whole world is visible and a test's writes come later.
 func epoch() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
 func newEnv(t *testing.T) *env {
@@ -311,8 +311,8 @@ func (e *env) control(method, path, body string) response {
 	return r
 }
 
-// appendEvents does writes, each now and by itself.
-func (e *env) appendEvents(drafts ...eventlog.Draft) {
+// tell does writes, each now and by itself.
+func (e *env) tell(drafts ...write.Draft) {
 	e.t.Helper()
 	e.tw.Tell(e.t, drafts...)
 }

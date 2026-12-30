@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 func TestTokens(t *testing.T) {
@@ -159,9 +159,9 @@ func TestParseErrors(t *testing.T) {
 	}
 }
 
-func repo(id int64, owner, name string, fork bool) orgproj.SearchRepo {
-	var r orgproj.SearchRepo
-	r.ID, r.Owner, r.Name = id, orgproj.Actor{Login: owner, Kind: orgproj.KindOrganization}, name
+func repo(id int64, owner, name string, fork bool) orgdb.SearchRepo {
+	var r orgdb.SearchRepo
+	r.ID, r.Owner, r.Name = id, orgdb.Actor{Login: owner, Kind: orgdb.KindOrganization}, name
 	r.Visibility, r.Fork = orgdomain.Public, fork
 	return r
 }
@@ -229,7 +229,7 @@ func TestTemplatesAndMirrors(t *testing.T) {
 }
 
 func TestSortTieBreak(t *testing.T) {
-	rs := []orgproj.SearchRepo{repo(3, "a", "c", false), repo(1, "a", "a", false), repo(2, "a", "b", false)}
+	rs := []orgdb.SearchRepo{repo(3, "a", "c", false), repo(1, "a", "a", false), repo(2, "a", "b", false)}
 	rs[0].Stars, rs[1].Stars, rs[2].Stars = 1, 1, 2
 	ids := func() []int64 {
 		out := make([]int64, 0, len(rs))
@@ -262,10 +262,10 @@ func TestSortTieBreak(t *testing.T) {
 // repositories, then ID, both descending) whichever way the sort runs
 // (captured: search 071, 072 and 074).
 func TestUserSortTiesInBestMatch(t *testing.T) {
-	acct := func(id int64, repos int) orgproj.SearchAccount {
-		return orgproj.SearchAccount{ID: id, PublicRepos: repos}
+	acct := func(id int64, repos int) orgdb.SearchAccount {
+		return orgdb.SearchAccount{ID: id, PublicRepos: repos}
 	}
-	as := []orgproj.SearchAccount{acct(47, 0), acct(39, 2), acct(58, 0)}
+	as := []orgdb.SearchAccount{acct(47, 0), acct(39, 2), acct(58, 0)}
 	ids := func() []int64 {
 		out := make([]int64, 0, len(as))
 		for _, a := range as {
@@ -292,10 +292,10 @@ func TestUserSortTiesInBestMatch(t *testing.T) {
 // TestUserQueryRules: a login keyword's last word matches by prefix (search
 // 067), and -type: filters nothing (search 066).
 func TestUserQueryRules(t *testing.T) {
-	user := func(login, kind string) orgproj.SearchAccount {
-		return orgproj.SearchAccount{Login: login, Kind: kind}
+	user := func(login, kind string) orgdb.SearchAccount {
+		return orgdb.SearchAccount{Login: login, Kind: kind}
 	}
-	alpha, bravo, lab := user("ghtwin-alpha", orgproj.KindUser), user("ghtwin-bravo", orgproj.KindUser), user("ghtwin-lab", orgproj.KindOrganization)
+	alpha, bravo, lab := user("ghtwin-alpha", orgdb.KindUser), user("ghtwin-bravo", orgdb.KindUser), user("ghtwin-lab", orgdb.KindOrganization)
 	for q, want := range map[string][3]bool{
 		"ghtwin-al":        {true, false, false},
 		"ghtwin-a":         {true, false, false},

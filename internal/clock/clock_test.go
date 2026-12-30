@@ -16,7 +16,7 @@ func TestManualClockMovesOnlyWhenTold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Advance() // what the log does after an append: nothing in manual mode
+	c.Advance() // what the engine does after a write: nothing in manual mode
 	if got := c.Now(); !got.Equal(t0()) {
 		t.Fatalf("Now = %s, want %s", got, t0())
 	}

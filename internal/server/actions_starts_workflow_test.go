@@ -14,14 +14,14 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const ledgerCI = `name: CI
@@ -69,7 +69,7 @@ func TestRunnerRunsAPushedWorkflow(t *testing.T) { //nolint:funlen // one story,
 	}
 	f := serveTwin(t, "", img, twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	covers(t, f, `"ledger"`, "actions")
-	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job", "workflow_run"}}))
+	f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job", "workflow_run"}}))
 	runner := &aRunner{app: app, origin: f.srv.URL, token: issuerOn(t, f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token, labels: []string{"self-hosted", "arm64"}}
 	deliver(t, f, "")
 	app.on(runner.hears)
@@ -237,7 +237,7 @@ func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository,
 		ask(http.MethodGet, repo+"/actions"+strings.ReplaceAll(path, "<", "%3C"), "", http.StatusOK)
 	}
 
-	alice.tell(eventlog.By(world.Alice, prdomain.WorkflowRunRequested{
+	alice.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{
 		Repo: world.RepoAPI, Path: ".github/workflows/deploy.yml", Name: "Deploy", Event: "push", SHA: sha, Branch: "rework-routes", Title: "Deploy",
 		Jobs: prdomain.Plan{{Key: "ship", Name: "ship", Labels: []string{"x"}}},
 	}))
@@ -355,7 +355,7 @@ func TestMissingRunsAreSaid(t *testing.T) { //nolint:funlen // one commit, read 
 
 	// A check that the missing run would have holds the merge state of both APIs, though a
 	// status of its name passed.
-	alice.tell(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "build"}}}}}))
+	alice.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "build"}}}}}))
 	put("last.txt", "x")
 	merge := func(rest, graphql string) {
 		t.Helper()

@@ -1,5 +1,5 @@
 // Package scale is a GitHub world of a real repository's size, told to any number of
-// events, and a benchmark of the twin over it: what a push, a check report, the reads
+// writes, and a benchmark of the twin over it: what a push, a check report, the reads
 // that matter and a start cost as the world grows.
 //
 //	mise run t -- ./internal/scale -run TestScale -v                            # small, as the suite runs it
@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -51,10 +51,10 @@ func File(n int) string { return fmt.Sprintf("pkg%d/file%d.go", n%8, n) }
 func Branch(n int) string { return fmt.Sprintf("change-%d", n) }
 
 // World tells the base world, and after it a repository of its own until there are at
-// least so many events: pushes to main, each with a run of its workflow file and more of
+// least so many writes: pushes to main, each with a run of its workflow file and more of
 // others, and pull requests opened between them, approved and reported on. Main is
 // protected: it asks for a review and a check. pulls is how many are open.
-func World(events int) (w *story.World, pulls int, err error) {
+func World(writes int) (w *story.World, pulls int, err error) {
 	w = world.Base()
 	w.Wait(time.Hour)
 	w.Do(world.Owner, orgdomain.RepoCreated{Owner: world.Org, Name: "mono", Visibility: orgdomain.Public, AutoInit: true})
@@ -72,11 +72,11 @@ func World(events int) (w *story.World, pulls int, err error) {
 		return nil, 0, fmt.Errorf("begin a large world: %w", err)
 	}
 	told := func() int {
-		all, _ := w.Events() // whose error w has
+		all, _ := w.Writes() // whose error w has
 		return len(all)
 	}
 	nightly := repo.Workflow(".github/workflows/nightly.yml", "Nightly").On("main").Plans("build", "test", "lint")
-	for push := 1; told() < events; push++ {
+	for push := 1; told() < writes; push++ {
 		n := push % (Files - 2)
 		repo.Branch("main").Push(story.Commit(fmt.Sprintf("Change %d", push)).File(File(n), text(n, push)))
 		sha := repo.RefSHA("main")

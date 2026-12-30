@@ -15,9 +15,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The gh CLI as a consumer (card 041; docs/server.md "Pointing gh at the
@@ -101,10 +101,10 @@ func ghToken(login string) string { return "gho_twin_" + login }
 // issueGhTokens issues each user's gho_ token, as gh's own OAuth App has them authorise it.
 func issueGhTokens(t *testing.T, addr string) {
 	t.Helper()
-	var tokens []eventlog.Draft
+	var tokens []write.Draft
 	for _, v := range world.Viewers() {
 		if v.Login != "" && v.Login != world.AppBot {
-			tokens = append(tokens, eventlog.By(orgdomain.HarnessActor, orgdomain.TokenIssued{Token: ghToken(v.Login), Login: v.Login, Scopes: world.Scopes(v.Login), OAuthClientID: "178c6fc778ccc68e1d6a"}))
+			tokens = append(tokens, write.By(orgdomain.HarnessActor, orgdomain.TokenIssued{Token: ghToken(v.Login), Login: v.Login, Scopes: world.Scopes(v.Login), OAuthClientID: "178c6fc778ccc68e1d6a"}))
 		}
 	}
 	tell(t, "http://"+addr, tokens...)

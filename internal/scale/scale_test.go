@@ -32,7 +32,7 @@ import (
 // A step's times are the median of batches of calls.
 const batches = 5
 
-// TestScale times the twin over worlds of so many events: a small one, which only shows
+// TestScale times the twin over worlds of so many writes: a small one, which only shows
 // that every step works, or those that TWIN_SCALE lists. The times are the process's CPU
 // time, not the wall's, since a machine is shared: run it alone in its binary (-run
 // TestScale).
@@ -42,11 +42,11 @@ func TestScale(t *testing.T) {
 		sizes, calls = strings.Split(asked, ","), 5
 	}
 	for _, size := range sizes {
-		events, err := strconv.Atoi(size)
+		writes, err := strconv.Atoi(size)
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Run(size, func(t *testing.T) { timeWorld(t, events, calls) })
+		t.Run(size, func(t *testing.T) { timeWorld(t, writes, calls) })
 	}
 }
 
@@ -61,10 +61,10 @@ func cpu(t *testing.T) time.Duration {
 	return time.Duration(r.Utime.Nano() + r.Stime.Nano())
 }
 
-func timeWorld(t *testing.T, events, calls int) {
+func timeWorld(t *testing.T, writes, calls int) {
 	t.Helper()
 	before := cpu(t)
-	w, pulls, err := scale.World(events)
+	w, pulls, err := scale.World(writes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func timeWorld(t *testing.T, events, calls int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("%d events, %d pull requests open: told in %.1f s, started in %.1f s of CPU",
+	t.Logf("%d writes, %d pull requests open: told in %.1f s, started in %.1f s of CPU",
 		tw.Status().Seq, pulls, told.Seconds(), started.Seconds())
 	c := &client{t: t, h: h}
 	for _, s := range steps(c, pulls) {

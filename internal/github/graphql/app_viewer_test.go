@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // commentAsk is a viewerCan* of an issue comment and the write it speaks for,
@@ -59,8 +59,8 @@ func TestAppCommentViewerCan(t *testing.T) {
 		ask               apptest.Ask
 		repo              string // acme/shop unless it says
 		number            int
-		then              []eventlog.Draft // told after the comment
-		update, remove    string           // the start of the write's outcome
+		then              []write.Draft // told after the comment
+		update, remove    string        // the start of the write's outcome
 	}{
 		{name: "its own", app: world.Gate, author: own, number: 1, update: "yes", remove: "yes"},
 		{name: "its own, narrowed", app: world.Gate, author: own, ask: apptest.Ask{Permissions: map[string]string{"pull_requests": "write"}}, number: 1, update: "yes", remove: "yes"},
@@ -70,24 +70,24 @@ func TestAppCommentViewerCan(t *testing.T) {
 		{name: "a reader", app: world.Watcher, author: own, number: 1, update: "no", remove: "no"},
 		{name: "public, narrowed away", app: world.Mender, author: "mender[bot]", ask: apptest.Ask{Repositories: []string{"shop"}}, repo: world.RepoAPI, number: 1, update: "no", remove: "no"},
 		{name: "its own on a plain issue", app: "filer", author: "filer[bot]", number: 2, update: "not implemented", remove: "not implemented"},
-		{name: "locked", app: world.Gate, author: own, number: 1, then: []eventlog.Draft{eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1})}, update: "not implemented", remove: "not implemented"},
-		{name: "archived", app: world.Gate, author: own, number: 1, then: []eventlog.Draft{eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/shop"})}, update: "no", remove: "no"},
+		{name: "locked", app: world.Gate, author: own, number: 1, then: []write.Draft{write.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1})}, update: "not implemented", remove: "not implemented"},
+		{name: "archived", app: world.Gate, author: own, number: 1, then: []write.Draft{write.By("owen", orgdomain.RepoArchived{Repo: "acme/shop"})}, update: "no", remove: "no"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f, apps := newAppWriters(t)
-			f.append(filer()...)
+			f.tell(filer()...)
 			repo := cmp.Or(c.repo, world.RepoShop)
-			evs := twintest.Appended(t, f.tw, func() {
-				f.append(eventlog.By(c.author, prdomain.IssueCommentPosted{Repo: repo, Number: c.number, Body: "x"}))
+			writes := twintest.Wrote(t, f.tw, func() {
+				f.tell(write.By(c.author, prdomain.IssueCommentPosted{Repo: repo, Number: c.number, Body: "x"}))
 			})
 			_, repoID, _, err := ids.ParseRepoNode(f.subjectID(world.Owner, repo, 1))
 			if err != nil {
 				t.Fatal(err)
 			}
-			id := ids.NodeInRepo(ids.IssueComment, repoID, evs[0].Seq)
+			id := ids.NodeInRepo(ids.IssueComment, repoID, writes[0].Seq)
 			if c.then != nil {
-				f.append(c.then...)
+				f.tell(c.then...)
 			}
 			token := "token:filer-token"
 			if c.app != "filer" {
@@ -117,7 +117,7 @@ func TestAppCommentViewerCan(t *testing.T) {
 func TestAppCommentCannotUpdateReasons(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppWriters(t)
-	f.append(eventlog.By("gate[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "x"}))
+	f.tell(write.By("gate[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "x"}))
 	const q = `{ repository(owner: "acme", name: "shop") { pullRequest(number: 1) { comments(last: 1) { nodes { %s } } } } }`
 	ask := func(slug, field string) reply {
 		return f.ask("token:"+apps.Token(slug, world.Org, apptest.Ask{}).Token, fmt.Sprintf(q, field))
@@ -142,17 +142,17 @@ func TestAppCommentCannotUpdateReasons(t *testing.T) {
 // it as impossible, and only its answer is unknown.
 func TestAppReviewViewerCan(t *testing.T) {
 	t.Parallel()
-	submitted := func(repo string) eventlog.Payload {
+	submitted := func(repo string) write.Payload {
 		return prdomain.ReviewSubmitted{Repo: repo, Number: 1, State: prdomain.Commented, Body: "x"}
 	}
-	started := func(repo string) eventlog.Payload { return prdomain.ReviewStarted{Repo: repo, Number: 1, Body: "x"} }
+	started := func(repo string) write.Payload { return prdomain.ReviewStarted{Repo: repo, Number: 1, Body: "x"} }
 	readOnly := apptest.Ask{Permissions: map[string]string{"pull_requests": "read"}}
 	for _, c := range []struct {
 		name, app, author string
-		typ               func(repo string) eventlog.Payload
+		typ               func(repo string) write.Payload
 		ask               apptest.Ask
 		repo              string // acme/shop unless it says
-		then              []eventlog.Draft
+		then              []write.Draft
 		update, remove    string // the start of what each field says
 		reasons           string // viewerCannotUpdateReasons, "" where it isn't implemented
 	}{
@@ -162,23 +162,23 @@ func TestAppReviewViewerCan(t *testing.T) {
 		{name: "a person's, by an App that can push", app: world.Mender, author: world.Dana, typ: submitted, update: "not implemented: Mutation.updatePullRequestReview", remove: "no"},
 		{name: "its own, narrowed to read", app: world.Gate, author: "gate[bot]", typ: started, ask: readOnly, update: "no", remove: "no", reasons: `["INSUFFICIENT_ACCESS"]`},
 		{name: "public, narrowed away", app: world.Mender, author: "mender[bot]", typ: started, ask: apptest.Ask{Repositories: []string{"shop"}}, repo: world.RepoAPI, update: "no", remove: "no", reasons: `["INSUFFICIENT_ACCESS"]`},
-		{name: "locked", app: world.Gate, author: "gate[bot]", typ: started, then: []eventlog.Draft{eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1})}, update: "not implemented", remove: "not implemented"},
-		{name: "archived", app: world.Gate, author: "gate[bot]", typ: started, then: []eventlog.Draft{eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/shop"})}, update: "no", remove: "no", reasons: `["ARCHIVED"]`},
+		{name: "locked", app: world.Gate, author: "gate[bot]", typ: started, then: []write.Draft{write.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1})}, update: "not implemented", remove: "not implemented"},
+		{name: "archived", app: world.Gate, author: "gate[bot]", typ: started, then: []write.Draft{write.By("owen", orgdomain.RepoArchived{Repo: "acme/shop"})}, update: "no", remove: "no", reasons: `["ARCHIVED"]`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f, apps := newAppWriters(t)
 			repo := cmp.Or(c.repo, world.RepoShop)
-			evs := twintest.Appended(t, f.tw, func() {
-				f.append(eventlog.By(c.author, c.typ(repo)))
+			writes := twintest.Wrote(t, f.tw, func() {
+				f.tell(write.By(c.author, c.typ(repo)))
 			})
 			_, repoID, _, err := ids.ParseRepoNode(f.subjectID(world.Owner, repo, 1))
 			if err != nil {
 				t.Fatal(err)
 			}
-			id := ids.NodeInRepo(ids.PullRequestReview, repoID, evs[0].Seq)
+			id := ids.NodeInRepo(ids.PullRequestReview, repoID, writes[0].Seq)
 			if c.then != nil {
-				f.append(c.then...)
+				f.tell(c.then...)
 			}
 			token := "token:" + apps.Token(c.app, world.Org, c.ask).Token
 			ask := func(field string) reply {
@@ -231,8 +231,8 @@ func TestAppFindsItsOwn(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppWriters(t)
 	for _, actor := range []string{"gate[bot]", "critic[bot]", world.Bob} {
-		f.append(eventlog.By(actor, prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "by " + actor}),
-			eventlog.By(actor, prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Commented, Body: "by " + actor}))
+		f.tell(write.By(actor, prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "by " + actor}),
+			write.By(actor, prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Commented, Body: "by " + actor}))
 	}
 	token := "token:" + apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
 	for list, first := range map[string]string{"comments": world.Dave, "reviews": world.Dana} {
@@ -268,11 +268,11 @@ func TestAppFindsItsOwn(t *testing.T) {
 }
 
 // reactor is an App with issues:write and pull_requests:write, on acme/shop.
-func reactor() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("owen", orgdomain.AppRegistered{Slug: "reactor", Name: "Reactor", Owner: "acme", URL: "https://acme.test/reactor", Permissions: map[string]string{"issues": "write", "metadata": "read", "pull_requests": "write"}}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "reactor", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"issues": "write", "metadata": "read", "pull_requests": "write"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "reactor-token", Login: "reactor[bot]"}),
+func reactor() []write.Draft {
+	return []write.Draft{
+		write.By("owen", orgdomain.AppRegistered{Slug: "reactor", Name: "Reactor", Owner: "acme", URL: "https://acme.test/reactor", Permissions: map[string]string{"issues": "write", "metadata": "read", "pull_requests": "write"}}),
+		write.By("owen", orgdomain.AppInstalled{App: "reactor", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"issues": "write", "metadata": "read", "pull_requests": "write"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "reactor-token", Login: "reactor[bot]"}),
 	}
 }
 
@@ -292,24 +292,24 @@ func TestAppReactions(t *testing.T) {
 		subject{"reviewComment", "PullRequestReviewComment"}, subject{"issue", "Issue"}
 	for _, c := range []struct {
 		name, token string
-		then        []eventlog.Draft
+		then        []write.Draft
 		want        map[subject]string
 	}{
 		{"issues and pull_requests", "reactor", nil, map[subject]string{pull: "yes", comment: "yes", review: "yes", reviewComment: "yes", plain: "not implemented: Mutation.addReaction on a plain issue by an App's installation token"}},
 		{"issues alone", "filer", nil, map[subject]string{pull: "yes", comment: "yes", review: "no", reviewComment: "no", plain: "not implemented: Mutation.addReaction on a plain issue by an App's installation token"}},
 		{"pull_requests alone", world.Gate, nil, map[subject]string{pull: "no", comment: "no", review: "yes", reviewComment: "yes", plain: "no"}},
 		{"a reader", world.Watcher, nil, map[subject]string{pull: "no", comment: "no", review: "no", reviewComment: "no", plain: "no"}},
-		{"locked", "reactor", []eventlog.Draft{eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1})}, map[subject]string{
+		{"locked", "reactor", []write.Draft{write.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1})}, map[subject]string{
 			pull: "not implemented: Mutation.addReaction with an App's installation token on a locked conversation", comment: "not implemented: Mutation.addReaction with an App's installation token on a locked conversation",
 			review: "not implemented: Mutation.addReaction with an App's installation token on a locked conversation", reviewComment: "not implemented: Mutation.addReaction with an App's installation token on a locked conversation",
 		}},
-		{"archived", "reactor", []eventlog.Draft{eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/shop"})}, map[subject]string{pull: "no", comment: "no", review: "no", reviewComment: "no"}},
+		{"archived", "reactor", []write.Draft{write.By("owen", orgdomain.RepoArchived{Repo: "acme/shop"})}, map[subject]string{pull: "no", comment: "no", review: "no", reviewComment: "no"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f, apps := newAppWriters(t)
-			f.append(filer()...)
-			f.append(reactor()...)
+			f.tell(filer()...)
+			f.tell(reactor()...)
 			repo := obj(obj(f.ask(world.Owner, q).Data)["repository"])
 			pr := obj(repo["pullRequest"])
 			rv := obj(arr(obj(pr["reviews"])["nodes"])[0])
@@ -318,7 +318,7 @@ func TestAppReactions(t *testing.T) {
 				review: str(rv["id"]), reviewComment: str(obj(arr(obj(rv["comments"])["nodes"])[0])["id"]),
 			}
 			if c.then != nil {
-				f.append(c.then...)
+				f.tell(c.then...)
 			}
 			token := "token:" + c.token + "-token"
 			if c.token == world.Gate || c.token == world.Watcher {
@@ -333,14 +333,14 @@ func TestAppReactions(t *testing.T) {
 
 // reactAsApp asks an App's viewerCanReact of a node and then reacts, which
 // both answer as want: an accepted reaction is the bot's, the same again
-// appends nothing, and it is taken back. unread says the token reacts to
+// writes nothing, and it is taken back. unread says the token reacts to
 // what it can't read, so can't ask: with issues alone, a pull request.
 func reactAsApp(t *testing.T, f *fixture, token, slug, name, typ, id, want string, unread bool) {
 	t.Helper()
 	asked := f.ask(token, fmt.Sprintf(`{ node(id: %q) { ... on %s { viewerCanReact } } }`, id, typ))
 	said := commentOutcome(t, asked, obj(obj(asked.Data)["node"])["viewerCanReact"] == true)
 	var tried reply
-	evs := twintest.Appended(t, f.tw, func() {
+	writes := twintest.Wrote(t, f.tw, func() {
 		tried = f.ask(token, fmt.Sprintf(`mutation { addReaction(input: {subjectId: %q, content: EYES}) { reaction { content user { login } } } }`, id))
 	})
 	did := commentOutcome(t, tried, true)
@@ -351,19 +351,19 @@ func reactAsApp(t *testing.T, f *fixture, token, slug, name, typ, id, want strin
 		t.Errorf("%s: viewerCanReact says %q, addReaction did %q, want %q", name, said, did, want)
 	}
 	if did != "yes" {
-		if len(evs) != 0 {
-			t.Errorf("%s: a refusal appended %+v", name, evs)
+		if len(writes) != 0 {
+			t.Errorf("%s: a refusal wrote %+v", name, writes)
 		}
 		return
 	}
 	// The bot's, which Reaction.user, a User, can't hold; its group's reactors can.
 	read := f.ask(world.Owner, fmt.Sprintf(`{ node(id: %q) { ... on Reactable { reactionGroups { reactors(first: 1) { nodes { __typename ... on Bot { login } } } } } } }`, id))
 	groups := arr(obj(obj(read.Data)["node"])["reactionGroups"])
-	if len(evs) != 1 || evs[0].Actor != slug+"[bot]" || obj(obj(obj(tried.Data)["addReaction"])["reaction"])["user"] != nil ||
+	if len(writes) != 1 || writes[0].Actor != slug+"[bot]" || obj(obj(obj(tried.Data)["addReaction"])["reaction"])["user"] != nil ||
 		len(groups) != 8 || jsonString(t, obj(groups[7])["reactors"]) != `{"nodes":[{"__typename":"Bot","login":"`+slug+`"}]}` {
-		t.Errorf("%s: appended %+v, answered %s, read %s", name, evs, tried.Raw, read.Raw)
+		t.Errorf("%s: wrote %+v, answered %s, read %s", name, writes, tried.Raw, read.Raw)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		if again := f.ask(token, fmt.Sprintf(`mutation { addReaction(input: {subjectId: %q, content: EYES}) { clientMutationId } }`, id)); again.Errors != nil {
 			t.Errorf("%s again: %s", name, again.Raw)
 		}

@@ -30,7 +30,7 @@ Cards 005, 007 and 009 built the event log, projection and builder for the organ
 
 ## Outcome
 
-Built, described in [docs/pull-request-events.md](../../docs/pull-request-events.md) (linked from AGENTS.md):
+Built, described in [docs/pull-request-events.md](../../docs/pull-request-writes.md) (linked from AGENTS.md):
 
 - **`internal/eventlog/prdomain`**: 36 event types, one for every cause in the doc's pull request sections (`commits_pushed`, labels, milestones, `review_rule_set`, the `pr_*` life cycle including merge, `head_ref_deleted`, `mergeability_calculated`, issue comments, `review_submitted` (a reply is a one-comment review), dismissal, thread resolution, review comment edit and delete, reactions). Each validates against the log so far with sentinel errors and requires an actor who exists, can see the repository and has the permission the doc names. An inline comment must be in the diff.
 - **`internal/gitmodel`**: commits with real git SHAs (checked against the git binary: objects, line counts, patches, merge bases, rev-list), pushes, force pushes, merge bases, diffs, and the three merge methods. The domain's index and the projection both use it.

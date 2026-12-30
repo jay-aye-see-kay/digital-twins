@@ -23,7 +23,7 @@ func TestControlEndpoints(t *testing.T) {
 }
 
 // TestPermissionsByRequest: a PUT changes the permissions that it names, and an App keeps its
-// events unless the same PUT says them.
+// writes unless the same PUT says them.
 func TestPermissionsByRequest(t *testing.T) {
 	t.Parallel()
 	s := newTeller(t)

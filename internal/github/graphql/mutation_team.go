@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // The team mutations (card 077): updateTeamsRepository, REST's PUT
@@ -24,20 +24,20 @@ import (
 // administer, for a mutation past its write gate: NOT_FOUND if the viewer
 // can't see it, FORBIDDEN unless they are an owner or its maintainer (REST's
 // is teamAdmin; its gatedTeam has no such check).
-func (r *Resolver) maintainedTeam(ctx context.Context, id, mutation string) (orgproj.Team, error) {
+func (r *Resolver) maintainedTeam(ctx context.Context, id, mutation string) (orgdb.Team, error) {
 	t, err := r.teamByNode(ctx, id)
 	if err != nil {
-		return orgproj.Team{}, err
+		return orgdb.Team{}, err
 	}
 	if !t.CanAdminister() {
-		return orgproj.Team{}, noPermission(viewerOf(ctx), mutation)
+		return orgdb.Team{}, noPermission(viewerOf(ctx), mutation)
 	}
 	return t, nil
 }
 
 // UpdateTeamsRepository gives each team the permission on the repository,
 // or changes theirs, in one TeamsRepoGranted. Teams that have it already
-// keep it; if all do, nothing is appended.
+// keep it; if all do, nothing is written.
 func (m mutationResolver) UpdateTeamsRepository(ctx context.Context, input model.UpdateTeamsRepositoryInput) (*model.UpdateTeamsRepositoryPayload, error) {
 	const mutation = "UpdateTeamsRepository"
 	repo, err := m.r.writableRepo(ctx, input.RepositoryID, mutation, orgdomain.Read)
@@ -48,7 +48,7 @@ func (m mutationResolver) UpdateTeamsRepository(ctx context.Context, input model
 		return nil, unprocessable("Between 1 and %d teams can be given access at once.", orgdomain.MaxTeamsPerGrant)
 	}
 	perm := orgdomain.Permission(strings.ToLower(string(input.Permission)))
-	var teams []orgproj.Team
+	var teams []orgdb.Team
 	var slugs []string
 	for _, id := range input.TeamIds {
 		t, err := m.r.maintainedTeam(ctx, id, mutation)
@@ -61,7 +61,7 @@ func (m mutationResolver) UpdateTeamsRepository(ctx context.Context, input model
 		if !t.ViewerIsOwner && !repo.CanAdminister() {
 			return nil, noPermission(viewerOf(ctx), mutation)
 		}
-		if slices.ContainsFunc(teams, func(o orgproj.Team) bool { return o.ID == t.ID }) {
+		if slices.ContainsFunc(teams, func(o orgdb.Team) bool { return o.ID == t.ID }) {
 			continue
 		}
 		teams = append(teams, t)
@@ -86,7 +86,7 @@ func (m mutationResolver) UpdateTeamsRepository(ctx context.Context, input model
 }
 
 // teamsRepositoryPayload reads the repository and the teams back.
-func (r *Resolver) teamsRepositoryPayload(ctx context.Context, clientID *string, repo orgproj.Repo, teams []orgproj.Team) (*model.UpdateTeamsRepositoryPayload, error) {
+func (r *Resolver) teamsRepositoryPayload(ctx context.Context, clientID *string, repo orgdb.Repo, teams []orgdb.Team) (*model.UpdateTeamsRepositoryPayload, error) {
 	v := viewerOf(ctx)
 	repo, err := r.reader.RepoByID(ctx, v, repo.ID)
 	if err != nil {
@@ -109,7 +109,7 @@ func (r *Resolver) teamsRepositoryPayload(ctx context.Context, clientID *string,
 // UpdateTeamReviewAssignment sets the team's review assignment settings,
 // each the input's value or its default (gqlgen fills the schema's in).
 // An excluded user who isn't in the team or one of its child teams is
-// UNPROCESSABLE (believed). Settings the team has already append nothing,
+// UNPROCESSABLE (believed). Settings the team has already write nothing,
 // as updateTeamsRepository's grants a team has.
 func (m mutationResolver) UpdateTeamReviewAssignment(ctx context.Context, input model.UpdateTeamReviewAssignmentInput) (*model.UpdateTeamReviewAssignmentPayload, error) {
 	const mutation = "UpdateTeamReviewAssignment"
@@ -156,7 +156,7 @@ func (m mutationResolver) UpdateTeamReviewAssignment(ctx context.Context, input 
 
 // sameReviewAssignment reports whether the team's review assignment is
 // already p's: every setting, and the same members excluded.
-func (r *Resolver) sameReviewAssignment(ctx context.Context, t orgproj.Team, p orgdomain.TeamReviewAssignmentChanged) (bool, error) {
+func (r *Resolver) sameReviewAssignment(ctx context.Context, t orgdb.Team, p orgdomain.TeamReviewAssignmentChanged) (bool, error) {
 	own, excluded, err := r.reader.TeamReviewAssignment(ctx, t)
 	if err != nil {
 		return false, fmt.Errorf("twin: %w", err)

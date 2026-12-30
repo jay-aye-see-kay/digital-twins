@@ -12,28 +12,28 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// New returns the module, after orgdomain's.
-func New() projection.Module {
-	all := []write{
+// Module returns the module, after orgdomain's.
+func Module() statedb.Module {
+	all := []payload{
 		ClusterCreated{}, ClusterUpdated{}, QueueCreated{}, QueueDispatchPaused{}, QueueDispatchResumed{},
 		PipelineCreated{}, PipelineUpdated{}, PipelineArchived{}, PipelineUnarchived{}, PipelineDeleted{},
 	}
-	m := projection.Module{
+	m := statedb.Module{
 		Name:   "pipelines",
 		Schema: schema(),
-		Check: func(db projection.DB, ev eventlog.Event) error {
-			p := ev.Payload.(write) //nolint:forcetypeassert // it is one of Payloads
-			if err := orgdomain.RequireAdministrator(db, ev, p.organization()); err != nil {
+		Check: func(db statedb.DB, w write.Write) error {
+			p := w.Payload.(payload) //nolint:forcetypeassert // it is one of Payloads
+			if err := orgdomain.RequireAdministrator(db, w, p.organization()); err != nil {
 				return err //nolint:wrapcheck // it says what it is
 			}
 			return p.check(db)
 		},
-		Apply: func(tx projection.Tx, ev eventlog.Event) error {
-			ev.Payload.(write).apply(tx, ev) //nolint:forcetypeassert // as above
+		Apply: func(tx statedb.Tx, w write.Write) error {
+			w.Payload.(payload).apply(tx, w) //nolint:forcetypeassert // as above
 			return nil
 		},
 	}
@@ -43,13 +43,13 @@ func New() projection.Module {
 	return m
 }
 
-// write is a payload of this package: whose administrators may do it, its rules, and what
+// payload is one of this package: whose administrators may do it, its rules, and what
 // it does.
-type write interface {
-	eventlog.Payload
+type payload interface {
+	write.Payload
 	organization() string
-	check(db projection.DB) error
-	apply(tx projection.Tx, ev eventlog.Event)
+	check(db statedb.DB) error
+	apply(tx statedb.Tx, w write.Write)
 }
 
 // schema has the tables. The columns that end in _key are the ones before them in lower
@@ -131,7 +131,7 @@ const (
 )
 
 func noCluster(organization, name string) refusal.Reason {
-	return refusal.Reason{Kind: NoCluster, Words: fmt.Sprintf("%s has no cluster %q", organization, name), As: eventlog.ErrReference}
+	return refusal.Reason{Kind: NoCluster, Words: fmt.Sprintf("%s has no cluster %q", organization, name), As: write.ErrReference}
 }
 
 // The rows that a write names, by what it names them with.
@@ -142,8 +142,8 @@ const (
 	thePipeline    = ` WHERE organization_id = ` + organizationID + ` AND slug = ?`
 )
 
-// Cluster is the ID of an organisation's cluster, by its name.
-func Cluster(db projection.DB, organization, name string) (id int64, err error) {
+// ClusterID is the ID of an organisation's cluster, by its name.
+func ClusterID(db statedb.DB, organization, name string) (id int64, err error) {
 	if !db.Get(`SELECT id FROM clusters WHERE organization_id = `+organizationID+` AND name = ?`, []any{organization, name}, &id) {
 		return 0, refusal.Because(noCluster(organization, name))
 	}
@@ -151,27 +151,27 @@ func Cluster(db projection.DB, organization, name string) (id int64, err error) 
 }
 
 // queue is a queue of a cluster by its key, and whether its dispatch is paused.
-func queue(db projection.DB, organization, name, key string) (id int64, paused bool, err error) {
-	cluster, err := Cluster(db, organization, name)
+func queue(db statedb.DB, organization, name, key string) (id int64, paused bool, err error) {
+	cluster, err := ClusterID(db, organization, name)
 	if err != nil {
 		return 0, false, err
 	}
 	if !db.Get(`SELECT id, paused_at IS NOT NULL FROM queues WHERE cluster_id = ? AND key = ?`, []any{cluster, key}, &id, &paused) {
-		return 0, false, refusal.Because(refusal.Reason{Kind: NoQueue, Words: fmt.Sprintf("%s's cluster %q has no queue %q", organization, name, key), As: eventlog.ErrReference})
+		return 0, false, refusal.Because(refusal.Reason{Kind: NoQueue, Words: fmt.Sprintf("%s's cluster %q has no queue %q", organization, name, key), As: write.ErrReference})
 	}
 	return id, paused, nil
 }
 
-// Queue is the ID of the queue that an agent of a cluster is in: that of its queue tag, or
+// QueueID is the ID of the queue that an agent of a cluster is in: that of its queue tag, or
 // the cluster's default one. An agent that has neither "will fail to connect"
 // (docs/buildkite.md, B43).
-func Queue(db projection.DB, organization, cluster, key string) (id int64, err error) {
-	in, err := Cluster(db, organization, cluster)
+func QueueID(db statedb.DB, organization, cluster, key string) (id int64, err error) {
+	in, err := ClusterID(db, organization, cluster)
 	if err != nil {
 		return 0, err
 	}
 	if key == "" && !db.Get(`SELECT default_queue_id FROM clusters WHERE id = ? AND default_queue_id IS NOT NULL`, []any{in}, &id) {
-		return 0, fmt.Errorf("%w: the agent has no queue tag, and cluster %q no default queue", eventlog.ErrInvalid, cluster)
+		return 0, fmt.Errorf("%w: the agent has no queue tag, and cluster %q no default queue", write.ErrInvalid, cluster)
 	}
 	if key != "" {
 		id, _, err = queue(db, organization, cluster, key)
@@ -179,10 +179,10 @@ func Queue(db projection.DB, organization, cluster, key string) (id int64, err e
 	return id, err
 }
 
-// Pipeline is the ID of an organisation's pipeline, by its slug.
-func Pipeline(db projection.DB, organization, slug string) (id int64, err error) {
+// PipelineID is the ID of an organisation's pipeline, by its slug.
+func PipelineID(db statedb.DB, organization, slug string) (id int64, err error) {
 	if !db.Get(`SELECT id FROM pipelines`+thePipeline, []any{organization, slug}, &id) {
-		return 0, refusal.Because(refusal.Reason{Kind: NoPipeline, Words: fmt.Sprintf("%s has no pipeline %q", organization, slug), As: eventlog.ErrReference})
+		return 0, refusal.Because(refusal.Reason{Kind: NoPipeline, Words: fmt.Sprintf("%s has no pipeline %q", organization, slug), As: write.ErrReference})
 	}
 	return id, nil
 }

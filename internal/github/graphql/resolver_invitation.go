@@ -8,11 +8,11 @@ import (
 
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Invitations (card 085): an organisation's, as a team's (Team.invitations)
@@ -57,7 +57,7 @@ type orgInvitationResolver struct {
 // has no invitee, and USER otherwise, which then has no email (believed,
 // as REST's login and email). inviter, deprecated, is the inviter as
 // inviterActor is.
-func orgInvitationModel(org orgproj.Actor, in orgproj.Invitation) *model.OrganizationInvitation {
+func orgInvitationModel(org orgdb.Actor, in orgdb.Invitation) *model.OrganizationInvitation {
 	role := model.OrganizationInvitationRoleDirectMember
 	if in.Role == orgdomain.RoleAdmin {
 		role = model.OrganizationInvitationRoleAdmin
@@ -103,7 +103,7 @@ func (tr teamResolver) Invitations(ctx context.Context, obj *model.Team, after, 
 	if err != nil {
 		return nil, cursorError(err, p)
 	}
-	nodes, edges := mapPage(page, func(in orgproj.Invitation) *model.OrganizationInvitation { return orgInvitationModel(t.Org, in) },
+	nodes, edges := mapPage(page, func(in orgdb.Invitation) *model.OrganizationInvitation { return orgInvitationModel(t.Org, in) },
 		func(cursor string, n *model.OrganizationInvitation) *model.OrganizationInvitationEdge {
 			return &model.OrganizationInvitationEdge{Cursor: cursor, Node: n}
 		})
@@ -196,7 +196,7 @@ func (repoInvitationResolver) Inviter(_ context.Context, obj *model.RepositoryIn
 // reach); its email is null, as the model invites users only; its permalink
 // is REST's html_url, the repository's invitations page (captured on REST:
 // org-reads). An App's bot as inviter is left nil, for Inviter to refuse.
-func repoInvitationModel(in orgproj.RepoInvitation, readable *orgproj.Repo, v orgproj.Viewer) (*model.RepositoryInvitation, error) {
+func repoInvitationModel(in orgdb.RepoInvitation, readable *orgdb.Repo, v orgdb.Viewer) (*model.RepositoryInvitation, error) {
 	perm, err := permissionOf(in.Permission)
 	if err != nil {
 		return nil, err

@@ -1,0 +1,146 @@
+package orgdomain
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// Write types for a user's follows, SSH keys and social accounts (card 068).
+// Their writes (follow, unfollow, add and delete a key or a social account)
+// are cards 079 and 080; seeded, they are the same writes.
+const (
+	TypeUserFollowed         write.Type = "user_followed"
+	TypeUserUnfollowed       write.Type = "user_unfollowed"
+	TypeSSHKeyAdded          write.Type = "ssh_key_added"
+	TypeSSHKeyRemoved        write.Type = "ssh_key_removed"
+	TypeSocialAccountAdded   write.Type = "social_account_added"
+	TypeSocialAccountRemoved write.Type = "social_account_removed"
+)
+
+func socialPayloads() []write.Payload {
+	return []write.Payload{UserFollowed{}, UserUnfollowed{}, SSHKeyAdded{}, SSHKeyRemoved{}, SocialAccountAdded{}, SocialAccountRemoved{}}
+}
+
+// UserFollowed is a user following a user or an organisation (GitHub lets
+// a user follow an organisation: GraphQL's followOrganization). The actor
+// is the follower.
+type UserFollowed struct {
+	Login  string `json:"login"`
+	Target string `json:"target"`
+}
+
+// WriteType implements write.Payload.
+func (UserFollowed) WriteType() write.Type { return TypeUserFollowed }
+
+// FollowSelfMessage is both APIs' refusal to follow yourself, REST's 422
+// and GraphQL's UNPROCESSABLE, in one place so they agree (believed:
+// GitHub's description lists a 422 for users/follow, and no recording has
+// the wording; it follows the block's, with no trailing period, as
+// GitHub's REST messages have none).
+const FollowSelfMessage = "You can't follow yourself"
+
+// UserUnfollowed is a user no longer following a user or an organisation.
+type UserUnfollowed struct {
+	Login  string `json:"login"`
+	Target string `json:"target"`
+}
+
+// WriteType implements write.Payload.
+func (UserUnfollowed) WriteType() write.Type { return TypeUserUnfollowed }
+
+// SSHKeyUse is what a user's SSH key is for: authenticating git over SSH
+// (GET /user/keys, GraphQL's User.publicKeys) or signing commits
+// (GET /user/ssh_signing_keys). The same key may be added for both.
+type SSHKeyUse string
+
+// SSH key uses.
+const (
+	SSHAuthentication SSHKeyUse = "authentication"
+	SSHSigning        SSHKeyUse = "signing"
+)
+
+// SSHKeyAdded is a user adding an SSH public key to their account. The
+// key's database ID is the write's. Key is OpenSSH's one-line form; its
+// comment is dropped (SSHKey). ReadOnly is the authentication key's
+// read_only, as GitHub's key schema has it; a signing key has none.
+type SSHKeyAdded struct {
+	Login    string    `json:"login"`
+	Use      SSHKeyUse `json:"use"`
+	Title    string    `json:"title"`
+	Key      string    `json:"key"`
+	ReadOnly bool      `json:"read_only,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (SSHKeyAdded) WriteType() write.Type { return TypeSSHKeyAdded }
+
+// Valid refuses a use that there isn't, and a signing key that says it is read-only.
+func (p SSHKeyAdded) Valid() error {
+	switch {
+	case p.Use != SSHAuthentication && p.Use != SSHSigning:
+		return fmt.Errorf("%w: an SSH key is for authentication or signing, not %q", write.ErrInvalid, p.Use)
+	case p.Use == SSHSigning && p.ReadOnly:
+		return fmt.Errorf("%w: only an authentication key is read-only or not", write.ErrInvalid)
+	}
+	return nil
+}
+
+// SSHKeyRemoved is a user deleting one of their SSH keys: by its database
+// ID, as the API names it, or by its use and key, as a story may (an ID is
+// the sequence number of the write that added the key, and a fidelity
+// replay that lands writes elsewhere in the order moves it; the key's text
+// doesn't move). Exactly one of the two is given.
+type SSHKeyRemoved struct {
+	Login string    `json:"login"`
+	ID    int64     `json:"id,omitempty"`
+	Use   SSHKeyUse `json:"use,omitempty"`
+	Key   string    `json:"key,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (SSHKeyRemoved) WriteType() write.Type { return TypeSSHKeyRemoved }
+
+// SocialAccountAdded is a user adding links to social accounts to their
+// profile: one or more, as REST's POST /user/social_accounts takes a list
+// (card 080; one cause, so one write). The provider of each is derived from
+// its URL (SocialProviderOf), never told. A profile holds at most
+// MaxSocialAccounts.
+type SocialAccountAdded struct {
+	Login string   `json:"login"`
+	URLs  []string `json:"urls"`
+}
+
+// WriteType implements write.Payload.
+func (SocialAccountAdded) WriteType() write.Type { return TypeSocialAccountAdded }
+
+// ValidSocialAccounts refuses a list of none, and one that has something other than an http or
+// https URL, or one twice.
+func ValidSocialAccounts(urls []string) error {
+	if len(urls) == 0 {
+		return fmt.Errorf("%w: no social account", write.ErrInvalid)
+	}
+	for i, raw := range urls {
+		if _, err := parseSocialURL(raw); err != nil {
+			return err
+		}
+		if slices.ContainsFunc(urls[:i], func(u string) bool { return fold(u) == fold(raw) }) {
+			// Believed: GitHub's answer to a list naming one account twice
+			// wasn't seen.
+			return fmt.Errorf("%w: %q is listed twice", write.ErrInvalid, raw)
+		}
+	}
+	return nil
+}
+
+// SocialAccountRemoved is a user taking social accounts off their profile,
+// by their URLs (as GitHub's DELETE /user/social_accounts takes them),
+// matched without regard to case.
+type SocialAccountRemoved struct {
+	Login string   `json:"login"`
+	URLs  []string `json:"urls"`
+}
+
+// WriteType implements write.Payload.
+func (SocialAccountRemoved) WriteType() write.Type { return TypeSocialAccountRemoved }

@@ -25,11 +25,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The test org's accounts and repositories (docs/test-org.md).
@@ -126,9 +126,9 @@ type tagged struct {
 	chapter string
 }
 
-// Claimed says whether this event type from this source is replaced by replay.
+// Claimed says whether this write type from this source is replaced by replay.
 // A blank source means the act has not been attributed to an operation.
-type Claimed func(eventlog.Type, string) bool
+type Claimed func(write.Type, string) bool
 
 // Tell tells the lab's history from its setup to the last capture.
 func Tell() (*story.World, error) {
@@ -209,7 +209,7 @@ func sorted() []tagged {
 // A Plan is the whole lab told once: its writes, and which of them are each act's, so they
 // can be had without some acts.
 type Plan struct {
-	writes []eventlog.Draft
+	writes []write.Draft
 	acts   []planAct
 }
 
@@ -217,7 +217,7 @@ type planAct struct {
 	chapter string
 	source  string // recorded operation, for types requiring source-aware ownership
 	first   int    // index of the act's first write in writes
-	types   []eventlog.Type
+	types   []write.Type
 }
 
 // NewPlan tells the whole lab.
@@ -228,37 +228,37 @@ func plan(all []tagged) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	told, err := w.Events()
+	told, err := w.Writes()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrTell, err)
 	}
 	p := &Plan{acts: acts}
-	for _, ev := range told {
-		p.writes = append(p.writes, ev.Draft())
+	for _, wr := range told {
+		p.writes = append(p.writes, wr.Draft())
 	}
 	return p, nil
 }
 
 // Writes are the lab's, in order.
-func (p *Plan) Writes() []eventlog.Draft { return p.writes }
+func (p *Plan) Writes() []write.Draft { return p.writes }
 
 // Without is the writes for replaying one capture's writes: without each act of
-// the chapter whose events are all claimed for their source, because the twin
+// the chapter whose writes are all claimed for their source, because the twin
 // makes those itself when the replay sends the recorded write. An act that
-// tells even one unclaimed event stays whole, so a write that causes several
-// events moves over only when every one is claimed. Other chapters' acts all
+// tells even one unclaimed write stays whole, so a write that causes several
+// writes moves over only when every one is claimed. Other chapters' acts all
 // stay: their writes aren't sent in this replay.
 //
-// The events left keep the IDs they refer to: events refer to what they create
+// The writes left keep the IDs they refer to: writes refer to what they create
 // by sequence number (a comment's database ID), and the twin gives a live
-// write the number the full telling gave its act, provided the replay appends
+// write the number the full telling gave its act, provided the replay writes
 // it in the same place in the order (internal/fidelity feeds these and the
 // capture's as one stream in time order). A write that lands elsewhere, or
-// isn't made, shifts the numbers of what follows, and the events that refer
+// isn't made, shifts the numbers of what follows, and the writes that refer
 // to them are refused when the replay feeds them. That is loud, and the fix
 // is the act's time, which should be the step's (the response's Date). changed
 // says whether anything was left out.
-func (p *Plan) Without(chapter string, claimed Claimed) (left []eventlog.Draft, changed bool) {
+func (p *Plan) Without(chapter string, claimed Claimed) (left []write.Draft, changed bool) {
 	drop := make([]bool, len(p.writes))
 	for _, a := range p.acts {
 		if a.chapter != chapter || claimed == nil || len(a.types) == 0 {
@@ -287,10 +287,10 @@ func (p *Plan) Without(chapter string, claimed Claimed) (left []eventlog.Draft, 
 // tell tells the acts in order, and returns for each what it caused (the held
 // back creation is settled first, so it belongs to the act that made it).
 func tell(acts []tagged) (*story.World, []planAct, error) {
-	// Every event of an act happens at the act's moment.
+	// Every write of an act happens at the act's moment.
 	w := story.New(acts[0].at, story.WithStep(0))
 	// GitHub's delays, as captured (docs/domain-pull-requests.md).
-	w.Delays(consistdomain.Settings{
+	w.Delays(consistency.Settings{
 		UpdatedAtDelay: bumpDelay, MergeableDelay: int(mergeableAfter / time.Second), MergeablePushDelay: mergeableAfterPush,
 		PushVisibilityDelay: pushVisibleAfter,
 		// GitHub's shared cache of anonymous reads (cache-control max-age=60).
@@ -302,13 +302,13 @@ func tell(acts []tagged) (*story.World, []planAct, error) {
 	for _, a := range acts {
 		w.At(a.at)
 		a.do(w)
-		evs, err := w.Events()
+		writes, err := w.Writes()
 		if err != nil {
 			return nil, nil, fmt.Errorf("%w: %w", ErrTell, err)
 		}
-		types := make([]eventlog.Type, 0, len(evs)-seen)
-		for _, ev := range evs[seen:] {
-			types = append(types, ev.Type())
+		types := make([]write.Type, 0, len(writes)-seen)
+		for _, wr := range writes[seen:] {
+			types = append(types, wr.Type())
 		}
 		source := reviewSource(a.chapter, a.at)
 		if slices.Contains(types, prdomain.TypeReviewSubmitted) {
@@ -319,7 +319,7 @@ func tell(acts []tagged) (*story.World, []planAct, error) {
 			reviewActs[key] = true
 		}
 		out = append(out, planAct{chapter: a.chapter, source: source, first: seen, types: types})
-		seen = len(evs)
+		seen = len(writes)
 	}
 	if err := w.Err(); err != nil {
 		return nil, nil, fmt.Errorf("%w: %w", ErrTell, err)
@@ -482,7 +482,7 @@ func createOrg(w *story.World) {
 
 func repo(name, description string, visibility orgdomain.Visibility) func(w *story.World) {
 	return func(w *story.World) {
-		// GitHub Free has no wikis for private repositories: the projection
+		// GitHub Free has no wikis for private repositories: the state
 		// derives has_wiki false from the organisation's plan (card 072).
 		w.Do(Admin, orgdomain.RepoCreated{Owner: Org, Name: name, Visibility: visibility, AutoInit: true, Description: description})
 	}

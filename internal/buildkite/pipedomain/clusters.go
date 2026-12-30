@@ -8,17 +8,17 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Event types of clusters and queues.
+// Write types of clusters and queues.
 const (
-	TypeClusterCreated       eventlog.Type = "cluster_created"
-	TypeClusterUpdated       eventlog.Type = "cluster_updated"
-	TypeQueueCreated         eventlog.Type = "queue_created"
-	TypeQueueDispatchPaused  eventlog.Type = "queue_dispatch_paused"
-	TypeQueueDispatchResumed eventlog.Type = "queue_dispatch_resumed"
+	TypeClusterCreated       write.Type = "cluster_created"
+	TypeClusterUpdated       write.Type = "cluster_updated"
+	TypeQueueCreated         write.Type = "queue_created"
+	TypeQueueDispatchPaused  write.Type = "queue_dispatch_paused"
+	TypeQueueDispatchResumed write.Type = "queue_dispatch_resumed"
 )
 
 // Words of a refusal, as Rails has them (believed).
@@ -29,10 +29,10 @@ const (
 
 // ClusterCreated is a cluster being made, with no queue and no default one, as over
 // the API: "a default queue is not automatically created". The interface makes a queue
-// called default besides, which a story tells as two more events.
+// called default besides, which a story tells as two more writes.
 type ClusterCreated struct {
 	Organization string `json:"organization"`
-	// Name is one that no other cluster of the organisation has, so that an event can
+	// Name is one that no other cluster of the organisation has, so that a write can
 	// name one (the twin's own rule).
 	Name        string  `json:"name"`
 	Description *string `json:"description,omitempty"`
@@ -40,26 +40,26 @@ type ClusterCreated struct {
 	Color       *string `json:"color,omitempty"`
 }
 
-// EventType implements eventlog.Payload.
-func (ClusterCreated) EventType() eventlog.Type { return TypeClusterCreated }
+// WriteType implements write.Payload.
+func (ClusterCreated) WriteType() write.Type { return TypeClusterCreated }
 
 func (p ClusterCreated) organization() string { return p.Organization }
 
-func (p ClusterCreated) check(db projection.DB) error {
+func (p ClusterCreated) check(db statedb.DB) error {
 	if strings.TrimSpace(p.Name) == "" {
-		return fmt.Errorf("%w: a cluster has a name", eventlog.ErrInvalid)
+		return fmt.Errorf("%w: a cluster has a name", write.ErrInvalid)
 	}
-	if _, err := Cluster(db, p.Organization, p.Name); err == nil {
-		return fmt.Errorf("%w: %s's cluster %q", eventlog.ErrExists, p.Organization, p.Name)
+	if _, err := ClusterID(db, p.Organization, p.Name); err == nil {
+		return fmt.Errorf("%w: %s's cluster %q", write.ErrExists, p.Organization, p.Name)
 	}
 	return refusal.Because(checkColor(p.Color)...)
 }
 
-func (p ClusterCreated) apply(tx projection.Tx, ev eventlog.Event) {
+func (p ClusterCreated) apply(tx statedb.Tx, w write.Write) {
 	tx.Exec(`INSERT INTO clusters (id, uuid, organization_id, name, name_key, description, emoji, color, created_at, created_by)
 		VALUES (?, ?, `+organizationID+`, ?, ?, ?, ?, ?, ?, `+userID+`)`,
-		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), p.Organization, p.Name, strings.ToLower(p.Name), p.Description, p.Emoji, p.Color,
-		projection.FormatTime(ev.At), orgdomain.Fold(ev.Actor))
+		w.Seq, ids.UUID(w.At, w.Seq, 0), p.Organization, p.Name, strings.ToLower(p.Name), p.Description, p.Emoji, p.Color,
+		statedb.FormatTime(w.At), orgdomain.Fold(w.Actor))
 }
 
 var colorPattern = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
@@ -80,25 +80,25 @@ type ClusterUpdated struct {
 	DefaultQueue string `json:"default_queue"`
 }
 
-// EventType implements eventlog.Payload.
-func (ClusterUpdated) EventType() eventlog.Type { return TypeClusterUpdated }
+// WriteType implements write.Payload.
+func (ClusterUpdated) WriteType() write.Type { return TypeClusterUpdated }
 
 func (p ClusterUpdated) organization() string { return p.Organization }
 
-func (p ClusterUpdated) check(db projection.DB) error {
+func (p ClusterUpdated) check(db statedb.DB) error {
 	_, _, err := queue(db, p.Organization, p.Cluster, p.DefaultQueue)
 	return err
 }
 
-func (p ClusterUpdated) apply(tx projection.Tx, _ eventlog.Event) {
+func (p ClusterUpdated) apply(tx statedb.Tx, _ write.Write) {
 	tx.Exec(`UPDATE clusters SET default_queue_id = (SELECT q.id FROM queues q WHERE q.cluster_id = clusters.id AND q.key = ?) WHERE id = `+clusterID,
 		p.DefaultQueue, p.Organization, p.Cluster)
 }
 
 // ClusterWith is what makes an organisation have a cluster whose default queue has a key: the
 // cluster, the queue and that it is the default one, but for what is so already.
-func ClusterWith(db projection.DB, organization, name, defaultQueue string) (all []eventlog.Payload) {
-	if _, err := Cluster(db, organization, name); err != nil {
+func ClusterWith(db statedb.DB, organization, name, defaultQueue string) (all []write.Payload) {
+	if _, err := ClusterID(db, organization, name); err != nil {
 		all = append(all, ClusterCreated{Organization: organization, Name: name})
 	} else if defaultQueue == "" { // nothing is said of it
 		return nil
@@ -131,27 +131,27 @@ type QueueCreated struct {
 	RetryAgentAffinity Affinity `json:"retry_agent_affinity,omitempty"`
 }
 
-// EventType implements eventlog.Payload.
-func (QueueCreated) EventType() eventlog.Type { return TypeQueueCreated }
+// WriteType implements write.Payload.
+func (QueueCreated) WriteType() write.Type { return TypeQueueCreated }
 
 func (p QueueCreated) organization() string { return p.Organization }
 
-func (p QueueCreated) check(db projection.DB) error {
-	cluster, err := Cluster(db, p.Organization, p.Cluster)
+func (p QueueCreated) check(db statedb.DB) error {
+	cluster, err := ClusterID(db, p.Organization, p.Cluster)
 	if err != nil {
 		return err
 	}
 	return refusal.Because(p.refusals(db.Has(`SELECT 1 FROM queues WHERE cluster_id = ? AND key = ?`, cluster, p.Key))...)
 }
 
-func (p QueueCreated) apply(tx projection.Tx, ev eventlog.Event) {
+func (p QueueCreated) apply(tx statedb.Tx, w write.Write) {
 	affinity := p.RetryAgentAffinity
 	if affinity == "" {
 		affinity = PreferWarmest
 	}
 	tx.Exec(`INSERT INTO queues (id, uuid, cluster_id, key, description, retry_agent_affinity, created_at, created_by)
 		VALUES (?, ?, `+clusterID+`, ?, ?, ?, ?, `+userID+`)`,
-		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), p.Organization, p.Cluster, p.Key, p.Description, string(affinity), projection.FormatTime(ev.At), orgdomain.Fold(ev.Actor))
+		w.Seq, ids.UUID(w.At, w.Seq, 0), p.Organization, p.Cluster, p.Key, p.Description, string(affinity), statedb.FormatTime(w.At), orgdomain.Fold(w.Actor))
 }
 
 const (
@@ -194,12 +194,12 @@ type QueueDispatchPaused struct {
 	Note         *string `json:"note,omitempty"`
 }
 
-// EventType implements eventlog.Payload.
-func (QueueDispatchPaused) EventType() eventlog.Type { return TypeQueueDispatchPaused }
+// WriteType implements write.Payload.
+func (QueueDispatchPaused) WriteType() write.Type { return TypeQueueDispatchPaused }
 
 func (p QueueDispatchPaused) organization() string { return p.Organization }
 
-func (p QueueDispatchPaused) check(db projection.DB) error {
+func (p QueueDispatchPaused) check(db statedb.DB) error {
 	_, paused, err := queue(db, p.Organization, p.Cluster, p.Queue)
 	if err == nil && paused {
 		return refusal.Because(refusal.Reason{Kind: QueuePaused, Words: fmt.Sprintf("queue %q is already paused", p.Queue)})
@@ -207,9 +207,9 @@ func (p QueueDispatchPaused) check(db projection.DB) error {
 	return err
 }
 
-func (p QueueDispatchPaused) apply(tx projection.Tx, ev eventlog.Event) {
+func (p QueueDispatchPaused) apply(tx statedb.Tx, w write.Write) {
 	tx.Exec(`UPDATE queues SET paused_at = ?, paused_by = `+userID+`, paused_note = ? WHERE cluster_id = `+clusterID+` AND key = ?`,
-		projection.FormatTime(ev.At), orgdomain.Fold(ev.Actor), p.Note, p.Organization, p.Cluster, p.Queue)
+		statedb.FormatTime(w.At), orgdomain.Fold(w.Actor), p.Note, p.Organization, p.Cluster, p.Queue)
 }
 
 // QueueDispatchResumed is a paused queue giving out jobs again.
@@ -219,12 +219,12 @@ type QueueDispatchResumed struct {
 	Queue        string `json:"queue"` // its key
 }
 
-// EventType implements eventlog.Payload.
-func (QueueDispatchResumed) EventType() eventlog.Type { return TypeQueueDispatchResumed }
+// WriteType implements write.Payload.
+func (QueueDispatchResumed) WriteType() write.Type { return TypeQueueDispatchResumed }
 
 func (p QueueDispatchResumed) organization() string { return p.Organization }
 
-func (p QueueDispatchResumed) check(db projection.DB) error {
+func (p QueueDispatchResumed) check(db statedb.DB) error {
 	_, paused, err := queue(db, p.Organization, p.Cluster, p.Queue)
 	if err == nil && !paused {
 		return refusal.Because(refusal.Reason{Kind: QueueNotPaused, Words: fmt.Sprintf("queue %q is not paused", p.Queue)})
@@ -232,7 +232,7 @@ func (p QueueDispatchResumed) check(db projection.DB) error {
 	return err
 }
 
-func (p QueueDispatchResumed) apply(tx projection.Tx, _ eventlog.Event) {
+func (p QueueDispatchResumed) apply(tx statedb.Tx, _ write.Write) {
 	tx.Exec(`UPDATE queues SET paused_at = NULL, paused_by = NULL, paused_note = NULL WHERE cluster_id = `+clusterID+` AND key = ?`,
 		p.Organization, p.Cluster, p.Queue)
 }

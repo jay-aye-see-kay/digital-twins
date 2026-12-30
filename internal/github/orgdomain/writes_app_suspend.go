@@ -1,0 +1,47 @@
+package orgdomain
+
+import (
+	"errors"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// Cases of a suspended installation that no document settles
+// (docs/webhooks.md#open-questions): the twin's refusals, not GitHub's, each in
+// the words an API's "not implemented" gives.
+var (
+	// ErrInstallationSuspended is an App making a token for a suspended
+	// installation, or using one.
+	ErrInstallationSuspended = errors.New("GitHub's answer to an App whose installation is suspended (open question W160)")
+	// ErrAlreadySuspended is suspending an installation that is suspended.
+	ErrAlreadySuspended = errors.New("GitHub's answer to suspending an installation that is suspended already (open question W161)")
+	// ErrNotSuspended is unsuspending one that isn't.
+	ErrNotSuspended = errors.New("GitHub's answer to unsuspending an installation that isn't suspended (open question W161)")
+	// ErrOthersSuspension is an App unsuspending what the organisation
+	// suspended, or the other way round.
+	ErrOthersSuspension = errors.New("whether an App may lift the organisation's suspension of its installation, or the organisation the App's (open question W162)")
+)
+
+// AppInstallationSuspended is an installation being suspended, by the App as
+// itself (its bot, through no installation: PUT
+// /app/installations/{id}/suspended) or by an owner of the organisation, from
+// its settings, which no API does. The App keeps what it holds there and can use
+// none of it: "the app's access to the GitHub API or webhook events is blocked
+// for that account" (GitHub's description of the operation).
+type AppInstallationSuspended struct {
+	App string `json:"app"`
+	Org string `json:"org"`
+}
+
+// WriteType implements write.Payload.
+func (AppInstallationSuspended) WriteType() write.Type { return TypeAppInstallationSuspended }
+
+// AppInstallationUnsuspended is the suspension being lifted, by the side that
+// made it.
+type AppInstallationUnsuspended struct {
+	App string `json:"app"`
+	Org string `json:"org"`
+}
+
+// WriteType implements write.Payload.
+func (AppInstallationUnsuspended) WriteType() write.Type { return TypeAppInstallationUnsuspended }

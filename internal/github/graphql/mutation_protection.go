@@ -5,20 +5,20 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rulewrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The branch protection mutations (card 177,
 // docs/domain-branch-protection.md#reading-and-writing-rules):
 // createBranchProtectionRule, updateBranchProtectionRule and
-// deleteBranchProtectionRule, on the events REST's protection writes append.
+// deleteBranchProtectionRule, on what REST's protection writes make.
 // GraphQL is the one API that writes a rule by its pattern. An update works out
 // the whole rule as it is to stand, from the rule there is and the input
 // (ruleWith), as REST's does.
@@ -63,7 +63,7 @@ type ruleWrite struct {
 	r *Resolver
 	// field is the mutation's name, for what it refuses by name.
 	field string
-	repo  orgproj.Repo
+	repo  orgdb.Repo
 }
 
 func (w ruleWrite) refuse(format string, args ...any) error {
@@ -141,7 +141,7 @@ func (w ruleWrite) reviews(ctx context.Context, was *prdomain.ReviewRule, in rul
 }
 
 // checks is the rule's status checks part, nil for off. A check without an
-// appId, and any context, gets the App GitHub picks (prproj's PinChecks), as
+// appId, and any context, gets the App GitHub picks (prdb's PinChecks), as
 // REST's do.
 func (w ruleWrite) checks(ctx context.Context, was *prdomain.ChecksRule, in ruleInput) (*prdomain.ChecksRule, error) {
 	on, err := w.part(was != nil, in.RequiresStatusChecks, "requiresStatusChecks",
@@ -177,7 +177,7 @@ func (w ruleWrite) checks(ctx context.Context, was *prdomain.ChecksRule, in rule
 		return w.r.pulls.PinChecks(ctx, viewerOf(ctx), w.repo.ID, names)
 	})
 	switch {
-	case errors.Is(err, prproj.ErrPinUnsettled):
+	case errors.Is(err, prdb.ErrPinUnsettled):
 		return nil, w.refuse("without knowing %s (give its appId in requiredStatusChecks, or %q)", err, anyAppID)
 	case errors.Is(err, rulewrite.ErrListsDiffer):
 		return nil, w.refuse("whose requiredStatusCheckContexts and requiredStatusChecks name different checks")
@@ -235,7 +235,7 @@ func (w ruleWrite) granted(ctx context.Context, was *prdomain.ActorList, nodes [
 }
 
 // actors are the users, teams and Apps that node IDs name, each kind in the
-// order given, as an event has them.
+// order given, as a write has them.
 func (w ruleWrite) actors(ctx context.Context, nodes []string) (*prdomain.ActorList, error) {
 	l := &prdomain.ActorList{}
 	for _, id := range nodes {
@@ -283,7 +283,7 @@ func setTo[T any](setting, sent *T) {
 
 func isOn(b *bool) bool { return b != nil && *b }
 
-// refusals are what a mutation answers the domain refusing its rule, or its
+// refusals are what a mutation answers the check refusing its rule, or its
 // pattern.
 func (w ruleWrite) refusals(ctx context.Context, mutation, pattern string) refusals {
 	named := func(err error) error { return w.refuse("with this rule: %s", err) }
@@ -293,8 +293,8 @@ func (w ruleWrite) refusals(ctx context.Context, mutation, pattern string) refus
 		cases: []refusalCase{
 			{err: prdomain.ErrProtectionPlan, answer: func() error { return forbidden(msgProtectionPlan) }},
 			{err: prdomain.ErrProtectionUnmodelled, detail: w.unmodelled},
-			{err: eventlog.ErrInvalid, detail: named},   // a pattern, a count or a context GitHub's answer to isn't known (B29)
-			{err: eventlog.ErrReference, detail: named}, // nothing the input named by ID
+			{err: write.ErrInvalid, detail: named},   // a pattern, a count or a context GitHub's answer to isn't known (B29)
+			{err: write.ErrReference, detail: named}, // nothing the input named by ID
 		},
 	}
 }
@@ -314,9 +314,9 @@ func (w ruleWrite) writtenRule(ctx context.Context, id int64) (*model.BranchProt
 // ruleToWrite is the rule an update or a deletion names and its database ID,
 // once the viewer may write it: NOT_FOUND for one that is gone or that they
 // can't see, then what createBranchProtectionRule answers of the repository.
-func (r *Resolver) ruleToWrite(ctx context.Context, mutation, id string) (ruleWrite, prproj.Protection, int64, error) {
+func (r *Resolver) ruleToWrite(ctx context.Context, mutation, id string) (ruleWrite, prdb.Protection, int64, error) {
 	w := ruleWrite{r: r, field: lowerFirst(mutation)}
-	none := func(err error) (ruleWrite, prproj.Protection, int64, error) { return w, prproj.Protection{}, 0, err }
+	none := func(err error) (ruleWrite, prdb.Protection, int64, error) { return w, prdb.Protection{}, 0, err }
 	if err := r.writeGate(ctx); err != nil {
 		return none(err)
 	}
@@ -355,11 +355,11 @@ func (m mutationResolver) CreateBranchProtectionRule(ctx context.Context, input 
 		return nil, err
 	}
 	p := prdomain.BranchProtectionRuleCreated{Repo: repo.FullName(), Pattern: input.Pattern, Rule: rule}
-	ev, err := m.r.commandEvent(ctx, "Mutation."+w.field, p, w.refusals(ctx, mutation, input.Pattern))
+	wr, err := m.r.commandWrite(ctx, "Mutation."+w.field, p, w.refusals(ctx, mutation, input.Pattern))
 	if err != nil {
 		return nil, err
 	}
-	out, err := w.writtenRule(ctx, ev.Seq)
+	out, err := w.writtenRule(ctx, wr.Seq)
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +368,7 @@ func (m mutationResolver) CreateBranchProtectionRule(ctx context.Context, input 
 
 // UpdateBranchProtectionRule changes the settings it is sent, and the pattern:
 // the rule keeps its ID, and so its place among the wildcards. One that leaves
-// the rule as it is appends nothing.
+// the rule as it is writes nothing.
 func (m mutationResolver) UpdateBranchProtectionRule(ctx context.Context, input model.UpdateBranchProtectionRuleInput) (*model.UpdateBranchProtectionRulePayload, error) {
 	const mutation = "UpdateBranchProtectionRule"
 	w, was, id, err := m.r.ruleToWrite(ctx, mutation, input.BranchProtectionRuleID)
@@ -377,7 +377,7 @@ func (m mutationResolver) UpdateBranchProtectionRule(ctx context.Context, input 
 	}
 	pattern := was.Pattern
 	setTo(&pattern, input.Pattern)
-	if pattern == "" { // which an event would take for the pattern staying
+	if pattern == "" { // which a write would take for the pattern staying
 		return nil, w.refuse("with an empty pattern")
 	}
 	rule, err := w.ruleWith(ctx, was.Rule, input)

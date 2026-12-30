@@ -1,7 +1,7 @@
 // Package msgpack is the small slice of MessagePack the twin needs: unsigned
 // integers, strings and the array headers in front of them. GitHub builds
 // node IDs and pagination cursors from MessagePack arrays, so the twin does
-// too (internal/ids, internal/projection).
+// too (internal/ids, internal/statedb).
 package msgpack
 
 import (

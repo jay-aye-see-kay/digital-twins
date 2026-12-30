@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/msgpack"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // The issue lists (card 093, docs/domain-issues.md#issue-lists):
@@ -89,8 +89,8 @@ func issueStatesOf(in []model.IssueState) []prdomain.State {
 // issues-graphql 134 listed none for admin though admin wrote four of the
 // issues and reads #1 as SUBSCRIBED, 142: no root cause explains it), and a
 // milestoneNumber that isn't a whole number or *.
-func (a issueListArgs) issueQuery(coord string) (q prproj.PullQuery, comments bool, err error) {
-	q = prproj.PullQuery{PlainOnly: true, Labels: a.labels, Sort: prproj.SortCreated}
+func (a issueListArgs) issueQuery(coord string) (q prdb.PullQuery, comments bool, err error) {
+	q = prdb.PullQuery{PlainOnly: true, Labels: a.labels, Sort: prdb.SortCreated}
 	states := a.states
 	if f := a.filterBy; f != nil && f.States != nil {
 		states = f.States
@@ -100,9 +100,9 @@ func (a issueListArgs) issueQuery(coord string) (q prproj.PullQuery, comments bo
 		switch o.Field {
 		case model.IssueOrderFieldCreatedAt:
 		case model.IssueOrderFieldUpdatedAt:
-			q.Sort = prproj.SortUpdated
+			q.Sort = prdb.SortUpdated
 		case model.IssueOrderFieldComments:
-			q.Sort, comments = prproj.SortIssueComments, true
+			q.Sort, comments = prdb.SortIssueComments, true
 		}
 		q.Descending = o.Direction == model.OrderDirectionDesc
 	}
@@ -110,7 +110,7 @@ func (a issueListArgs) issueQuery(coord string) (q prproj.PullQuery, comments bo
 }
 
 // filterQuery adds what filterBy asks for to q.
-func (a issueListArgs) filterQuery(coord string, q *prproj.PullQuery) error {
+func (a issueListArgs) filterQuery(coord string, q *prdb.PullQuery) error {
 	f := a.filterBy
 	if f == nil {
 		return nil
@@ -125,7 +125,7 @@ func (a issueListArgs) filterQuery(coord string, q *prproj.PullQuery) error {
 	if f.Assignee != nil {
 		q.Assignee = *f.Assignee
 		if q.Assignee == "*" {
-			q.Assignee = prproj.FilterAny
+			q.Assignee = prdb.FilterAny
 		}
 	}
 	q.Creator = deref(f.CreatedBy)
@@ -143,11 +143,11 @@ func (a issueListArgs) filterQuery(coord string, q *prproj.PullQuery) error {
 
 // milestoneFilter is filterBy's milestone (a database ID, or * for any) and
 // milestoneNumber (a number, or *).
-func milestoneFilter(coord string, f *model.IssueFilters, q *prproj.PullQuery) error {
+func milestoneFilter(coord string, f *model.IssueFilters, q *prdb.PullQuery) error {
 	if m := deref(f.Milestone); m != "" {
 		switch n, err := strconv.ParseInt(m, 10, 64); {
 		case m == "*":
-			q.Milestone = prproj.FilterAny
+			q.Milestone = prdb.FilterAny
 		case err == nil && n > 0:
 			q.MilestoneID = n
 		default:
@@ -157,7 +157,7 @@ func milestoneFilter(coord string, f *model.IssueFilters, q *prproj.PullQuery) e
 	if m := deref(f.MilestoneNumber); m != "" {
 		switch n, err := strconv.ParseInt(m, 10, 64); {
 		case m == "*":
-			q.Milestone = prproj.FilterAny
+			q.Milestone = prdb.FilterAny
 		case err == nil && n > 0:
 			q.Milestone = strconv.FormatInt(n, 10)
 		default:
@@ -173,7 +173,7 @@ func milestoneFilter(coord string, f *model.IssueFilters, q *prproj.PullQuery) e
 // updatedAt, id] for the time orders and the default, and [comment count, id]
 // for COMMENTS (issues-graphql 122 and 127, unlike pullRequests', whose count
 // cursors can't page).
-func (r *Resolver) issueConnection(ctx context.Context, coord string, scope prproj.IssueScope, a issueListArgs, with func(*prproj.PullQuery)) (*model.IssueConnection, error) {
+func (r *Resolver) issueConnection(ctx context.Context, coord string, scope prdb.IssueScope, a issueListArgs, with func(*prdb.PullQuery)) (*model.IssueConnection, error) {
 	q, comments, err := a.issueQuery(coord)
 	if err != nil {
 		return nil, err
@@ -182,7 +182,7 @@ func (r *Resolver) issueConnection(ctx context.Context, coord string, scope prpr
 		with(&q)
 	}
 	v := viewerOf(ctx)
-	read := func(p projection.PageArgs) (projection.Paged[prproj.Issue], error) {
+	read := func(p statedb.PageArgs) (statedb.Paged[prdb.Issue], error) {
 		q.Page = p
 		return r.pulls.IssuesIn(ctx, v, scope, q)
 	}
@@ -194,7 +194,7 @@ func (r *Resolver) issueConnection(ctx context.Context, coord string, scope prpr
 	}
 	a.named = true
 	return serveConn(ctx, a.connArgs, false, read,
-		plainConn[model.IssueEdge, model.IssueConnection](func(is prproj.Issue) (*model.Issue, error) { return issueModel(is, v) }))
+		plainConn[model.IssueEdge, model.IssueConnection](func(is prdb.Issue) (*model.Issue, error) { return issueModel(is, v) }))
 }
 
 func newIssueListArgs(first, last *int, after, before *string, labels []string, states []model.IssueState, orderBy *model.IssueOrder, filterBy *model.IssueFilters) issueListArgs {
@@ -207,7 +207,7 @@ func newIssueListArgs(first, last *int, after, before *string, labels []string, 
 // Issues is Repository.issues: the repository's plain issues, oldest first
 // without an orderBy.
 func (rr repositoryResolver) Issues(ctx context.Context, obj *model.Repository, after, before *string, filterBy *model.IssueFilters, first *int, labels []string, last *int, orderBy *model.IssueOrder, states []model.IssueState) (*model.IssueConnection, error) {
-	return rr.r.issueConnection(ctx, "Repository.issues", prproj.IssueScope{Repo: obj.NameWithOwner},
+	return rr.r.issueConnection(ctx, "Repository.issues", prdb.IssueScope{Repo: obj.NameWithOwner},
 		newIssueListArgs(first, last, after, before, labels, states, orderBy, filterBy), nil)
 }
 
@@ -223,7 +223,7 @@ func (u userResolver) Issues(ctx context.Context, obj *model.User, after, before
 		f = *filterBy
 	}
 	f.CreatedBy = &obj.Login
-	return u.r.issueConnection(ctx, "User.issues", prproj.IssueScope{},
+	return u.r.issueConnection(ctx, "User.issues", prdb.IssueScope{},
 		newIssueListArgs(first, last, after, before, labels, states, orderBy, &f), nil)
 }
 
@@ -244,7 +244,7 @@ func (l labelResolver) Issues(ctx context.Context, obj *model.Label, after, befo
 		return nil, err
 	}
 	a := newIssueListArgs(first, last, after, before, labels, states, orderBy, filterBy)
-	return l.r.issueConnection(ctx, "Label.issues", prproj.IssueScope{}, a, func(q *prproj.PullQuery) { q.LabelID = id })
+	return l.r.issueConnection(ctx, "Label.issues", prdb.IssueScope{}, a, func(q *prdb.PullQuery) { q.LabelID = id })
 }
 
 // Issues is Milestone.issues: the plain issues in the milestone.
@@ -254,7 +254,7 @@ func (m milestoneResolver) Issues(ctx context.Context, obj *model.Milestone, aft
 		return nil, err
 	}
 	a := newIssueListArgs(first, last, after, before, labels, states, orderBy, filterBy)
-	return m.r.issueConnection(ctx, "Milestone.issues", prproj.IssueScope{}, a, func(q *prproj.PullQuery) { q.MilestoneID = id })
+	return m.r.issueConnection(ctx, "Milestone.issues", prdb.IssueScope{}, a, func(q *prdb.PullQuery) { q.MilestoneID = id })
 }
 
 // Issues is IssueType.issues: the plain issues with the type in the
@@ -277,23 +277,23 @@ func (t issueTypeResolver) Issues(ctx context.Context, obj *model.IssueType, aft
 		return nil, err
 	}
 	a := newIssueListArgs(first, last, after, before, labels, states, orderBy, filterBy)
-	return t.r.issueConnection(ctx, "IssueType.issues", prproj.IssueScope{RepoID: repoID}, a, func(q *prproj.PullQuery) { q.TypeID = typeID })
+	return t.r.issueConnection(ctx, "IssueType.issues", prdb.IssueScope{RepoID: repoID}, a, func(q *prdb.PullQuery) { q.TypeID = typeID })
 }
 
 // countKeyed makes the reader's cursors for a comment-count order (a
 // zero-padded count as text) GitHub's [count, id] (a number), and reads
 // GitHub's back (issues-graphql 127: [3, id] and [0, id] for COMMENTS).
-func countKeyed[T any](read func(projection.PageArgs) (projection.Paged[T], error)) func(projection.PageArgs) (projection.Paged[T], error) {
-	return func(p projection.PageArgs) (projection.Paged[T], error) {
+func countKeyed[T any](read func(statedb.PageArgs) (statedb.Paged[T], error)) func(statedb.PageArgs) (statedb.Paged[T], error) {
+	return func(p statedb.PageArgs) (statedb.Paged[T], error) {
 		var err error
 		if p.After != "" {
 			if p.After, err = fromCountCursor(p.After); err != nil {
-				return projection.Paged[T]{}, err
+				return statedb.Paged[T]{}, err
 			}
 		}
 		if p.Before != "" {
 			if p.Before, err = fromCountCursor(p.Before); err != nil {
-				return projection.Paged[T]{}, err
+				return statedb.Paged[T]{}, err
 			}
 		}
 		page, err := read(p)
@@ -302,7 +302,7 @@ func countKeyed[T any](read func(projection.PageArgs) (projection.Paged[T], erro
 		}
 		for i, c := range page.Cursors {
 			if page.Cursors[i], err = toCountCursor(c); err != nil {
-				return projection.Paged[T]{}, err
+				return statedb.Paged[T]{}, err
 			}
 		}
 		if n := len(page.Cursors); n > 0 {
@@ -320,13 +320,13 @@ const countCursorPrefix = "cursor:v2:\x92"
 var errCountCursor = errors.New("not a comment count cursor")
 
 func toCountCursor(s string) (string, error) {
-	c, err := projection.DecodeCursor(s)
+	c, err := statedb.DecodeCursor(s)
 	if err != nil {
 		return "", fmt.Errorf("count cursor: %w", err)
 	}
 	n, err := strconv.ParseUint(c.Key, 10, 64)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w: key %q", errCountCursor, projection.ErrCursor, c.Key)
+		return "", fmt.Errorf("%w: %w: key %q", errCountCursor, statedb.ErrCursor, c.Key)
 	}
 	buf := msgpack.AppendUint([]byte(countCursorPrefix), n)
 	buf = msgpack.AppendUint(buf, uint64(c.ID)) //nolint:gosec // database IDs are positive sequence numbers
@@ -338,15 +338,15 @@ func toCountCursor(s string) (string, error) {
 func fromCountCursor(s string) (string, error) {
 	raw, err := base64.URLEncoding.DecodeString(s)
 	if err != nil || !strings.HasPrefix(string(raw), countCursorPrefix) {
-		return "", fmt.Errorf("%w: %w: %q", errCountCursor, projection.ErrCursor, s)
+		return "", fmt.Errorf("%w: %w: %q", errCountCursor, statedb.ErrCursor, s)
 	}
 	n, rest, err := msgpack.ReadUint(raw[len(countCursorPrefix):])
 	if err != nil {
-		return "", fmt.Errorf("%w: %w: %q", errCountCursor, projection.ErrCursor, s)
+		return "", fmt.Errorf("%w: %w: %q", errCountCursor, statedb.ErrCursor, s)
 	}
 	id, rest, err := msgpack.ReadUint(rest)
 	if err != nil || len(rest) != 0 || id > 1<<62 {
-		return "", fmt.Errorf("%w: %w: %q", errCountCursor, projection.ErrCursor, s)
+		return "", fmt.Errorf("%w: %w: %q", errCountCursor, statedb.ErrCursor, s)
 	}
-	return projection.Cursor{HasKey: true, Key: fmt.Sprintf("%010d", n), ID: int64(id)}.Encode(), nil
+	return statedb.Cursor{HasKey: true, Key: fmt.Sprintf("%010d", n), ID: int64(id)}.Encode(), nil
 }

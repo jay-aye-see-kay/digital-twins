@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -36,7 +36,7 @@ func commitStatusPayload(ctx context.Context, s *service, x *exchange, p webhook
 	if err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(all, func(st prproj.Status) bool { return st.ID == about.ID })
+	i := slices.IndexFunc(all, func(st prdb.Status) bool { return st.ID == about.ID })
 	if i < 0 {
 		return nil, fmt.Errorf("%w: status %d", errStatusLost, about.ID)
 	}
@@ -64,7 +64,7 @@ func commitStatusPayload(ctx context.Context, s *service, x *exchange, p webhook
 // statusBranches are the first ten branches that have the commit in their
 // history: the default one, then by name, the order of the published samples
 // (open question W59).
-func statusBranches(b prproj.Branches, sha, first string) []string {
+func statusBranches(b prdb.Branches, sha, first string) []string {
 	names := slices.DeleteFunc(b.Store.Branches(), func(name string) bool {
 		tip, ok := b.Store.Tip(name)
 		return !ok || !b.Store.IsAncestor(sha, tip.SHA)

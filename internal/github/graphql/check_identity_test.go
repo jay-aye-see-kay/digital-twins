@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func TestCheckAnnotationFullDatabaseID(t *testing.T) {
@@ -46,14 +46,14 @@ func TestCheckAnnotationFullDatabaseID(t *testing.T) {
 	if len(before) != 2 {
 		t.Fatalf("initial build annotations: %v", before)
 	}
-	f.append(eventlog.By("acme-ci[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: build, Output: &prdomain.CheckOutput{Title: new("CI"), Summary: new("Review"), Annotations: []prdomain.CheckAnnotation{{Path: "config.yml", StartLine: 1, EndLine: 1, Level: prdomain.AnnotationNotice, Message: "Review config"}, {Path: "config.yml", StartLine: 1, EndLine: 1, Level: prdomain.AnnotationNotice, Message: "Review config"}}}}))
+	f.tell(write.By("acme-ci[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: build, Output: &prdomain.CheckOutput{Title: new("CI"), Summary: new("Review"), Annotations: []prdomain.CheckAnnotation{{Path: "config.yml", StartLine: 1, EndLine: 1, Level: prdomain.AnnotationNotice, Message: "Review config"}, {Path: "config.yml", StartLine: 1, EndLine: 1, Level: prdomain.AnnotationNotice, Message: "Review config"}}}}))
 	checkRun(f, "acme/api", head, "lint", ","+report)
 	after := read()
 	if len(after["build"]) != 4 || len(after["lint"]) != 2 {
 		t.Fatalf("expected four build and two lint annotations, got %v", after)
 	}
 	if !slices.Equal(after["build"][:len(before)], before) {
-		t.Errorf("appending a batch changed existing IDs: before %v, after %v", before, after["build"])
+		t.Errorf("writing a batch changed existing IDs: before %v, after %v", before, after["build"])
 	}
 	seen := map[string]bool{}
 	for _, name := range []string{"build", "lint"} {

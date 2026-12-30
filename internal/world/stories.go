@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -138,7 +138,7 @@ func acmeRepo(w *story.World, name, description string, visibility orgdomain.Vis
 }
 
 // openFrom pushes a one-file commit to a new branch from main and opens a
-// pull request from it, as alice: two events.
+// pull request from it, as alice: two writes.
 func openFrom(r *story.RepoRef, branch, path, title string) {
 	r.By(Alice).Branch(branch).From("main").Push(story.Commit(title).File(path, title+"\n"))
 	r.OpenPR(Alice, title).Head(branch).Number()

@@ -7,14 +7,14 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // loadTable is the operations table (optable), read once, with every row
-// checked against GitHub's operations, the domains' event types and the
+// checked against GitHub's operations, the domains' write types and the
 // credentials this package takes.
 var loadTable = sync.OnceValues(func() (optable.Table, error) { //nolint:gochecknoglobals // a constant table, checked once
 	t, err := optable.Load()
@@ -25,7 +25,7 @@ var loadTable = sync.OnceValues(func() (optable.Table, error) { //nolint:gocheck
 	for _, op := range operations {
 		methods[op.id] = op.method
 	}
-	if err := errors.Join(t.CheckOperations(methods), t.CheckEvents(domains.Payloads()), checkCredentials(t)); err != nil {
+	if err := errors.Join(t.CheckOperations(methods), t.CheckWrites(domains.Payloads()), checkCredentials(t)); err != nil {
 		return nil, fmt.Errorf("rest: %w", err)
 	}
 	return t, nil

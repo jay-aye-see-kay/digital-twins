@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Who a branch protection rule's lists name (card 176,
@@ -28,8 +28,8 @@ var allowanceLists = map[ids.Kind]string{ //nolint:gochecknoglobals // a constan
 }
 
 // allowanceModel is an allowance of a kind, as the type N of that kind.
-func allowanceModel[N any](kind ids.Kind, rule prproj.BranchRule, build func(id string, rule *model.BranchProtectionRule) *N) func(prproj.RuleAllowance) *N {
-	return func(a prproj.RuleAllowance) *N {
+func allowanceModel[N any](kind ids.Kind, rule prdb.BranchRule, build func(id string, rule *model.BranchProtectionRule) *N) func(prdb.RuleAllowance) *N {
+	return func(a prdb.RuleAllowance) *N {
 		return build(ids.NodeAllowance(kind, a.RepoID, a.RuleID, a.ID), branchRuleModel(rule))
 	}
 }
@@ -59,15 +59,15 @@ func allowances[E genEdge[N], C genConn[N, E], N any](ctx context.Context, r *Re
 	if err != nil {
 		return nil, err
 	}
-	var listed []prproj.RuleAllowance
+	var listed []prdb.RuleAllowance
 	if ok {
 		if listed, err = r.pulls.RuleAllowances(ctx, viewerOf(ctx), b, allowanceLists[kind]); err != nil {
 			return nil, fail(err, "Could not resolve to a Repository.")
 		}
 	}
 	return serveConn(ctx, a, true,
-		func(p projection.PageArgs) (projection.Paged[prproj.RuleAllowance], error) {
-			return projection.PaginatePositions(listed, p)
+		func(p statedb.PageArgs) (statedb.Paged[prdb.RuleAllowance], error) {
+			return statedb.PaginatePositions(listed, p)
 		},
 		plainConn[E, C](infallible(allowanceModel(kind, b, build))))
 }
@@ -100,7 +100,7 @@ func (br branchRuleResolver) ReviewDismissalAllowances(ctx context.Context, obj 
 
 // allowanceOf is the allowance a node ID names, and its rule, as the viewer
 // sees them now: ok is false for one that is gone, its rule with it or not.
-func (r *Resolver) allowanceOf(ctx context.Context, id string) (rule prproj.BranchRule, a prproj.RuleAllowance, ok bool, err error) {
+func (r *Resolver) allowanceOf(ctx context.Context, id string) (rule prdb.BranchRule, a prdb.RuleAllowance, ok bool, err error) {
 	n, err := ids.ParseAllowanceNode(id)
 	if err != nil {
 		return rule, a, false, malformedNode(err, id)
@@ -175,26 +175,26 @@ func (r *Resolver) allowedActorOf(ctx context.Context, id string) (allowedActor,
 // actorNamed is someone a rule or a ruleset names. A team the viewer can't see
 // is refused by name, as REST's lists are: GitHub's answer isn't known, and
 // null would hide that someone is named.
-func (r *Resolver) actorNamed(ctx context.Context, kind prproj.AllowedKind, id int64) (allowedActor, error) {
+func (r *Resolver) actorNamed(ctx context.Context, kind prdb.AllowedKind, id int64) (allowedActor, error) {
 	switch kind {
-	case prproj.AllowedTeam:
+	case prdb.AllowedTeam:
 		t, err := r.reader.TeamByID(ctx, viewerOf(ctx), id)
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			return nil, viewerNI(ctx, "for a team the viewer can't see")
 		}
 		if err != nil {
 			return nil, fmt.Errorf("twin: a rule's team: %w", err)
 		}
 		return teamModel(t), nil
-	case prproj.AllowedApp:
+	case prdb.AllowedApp:
 		app, err := r.reader.AppByID(ctx, id)
 		if err != nil {
 			return nil, fmt.Errorf("twin: a rule's App: %w", err)
 		}
 		return appModel(app)
-	case prproj.AllowedUser:
+	case prdb.AllowedUser:
 	}
-	u, err := r.reader.AccountByID(ctx, id, orgproj.KindUser)
+	u, err := r.reader.AccountByID(ctx, id, orgdb.KindUser)
 	if err != nil {
 		return nil, fmt.Errorf("twin: a rule's user: %w", err)
 	}

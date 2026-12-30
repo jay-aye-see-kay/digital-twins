@@ -11,21 +11,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // publishes are the npm versions a story published.
 func publishes(t *testing.T, w *story.World) []pkgdomain.NPMVersionPublished {
 	t.Helper()
-	events, err := w.Events()
+	writes, err := w.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out []pkgdomain.NPMVersionPublished
-	for _, ev := range events {
-		if p, ok := ev.Payload.(pkgdomain.NPMVersionPublished); ok {
+	for _, wr := range writes {
+		if p, ok := wr.Payload.(pkgdomain.NPMVersionPublished); ok {
 			out = append(out, p)
 		}
 	}
@@ -112,10 +112,10 @@ func TestNPMRefusals(t *testing.T) {
 		tell func(p *story.NPM)
 		want error
 	}{
-		"no actor":          {func(p *story.NPM) { p.By("").Publish("1.0.0") }, eventlog.ErrInvalid},
+		"no actor":          {func(p *story.NPM) { p.By("").Publish("1.0.0") }, write.ErrInvalid},
 		"a field of no use": {func(p *story.NPM) { p.Publish("1.0.0", story.NPMField("x", func() {})) }, story.ErrStory},
 		"a path too long":   {func(p *story.NPM) { p.Publish("1.0.0", story.NPMFile(strings.Repeat("a", 300), "")) }, story.ErrStory},
-		"twice":             {func(p *story.NPM) { p.Publish("1.0.0").Publish("1.0.0") }, eventlog.ErrExists},
+		"twice":             {func(p *story.NPM) { p.Publish("1.0.0").Publish("1.0.0") }, write.ErrExists},
 	} {
 		w := acmeWithAPI()
 		tt.tell(w.NPM("@acme/web").By("alice"))
@@ -125,24 +125,24 @@ func TestNPMRefusals(t *testing.T) {
 	}
 }
 
-// Each step is one event, by whoever the handle acts as.
+// Each step is one write, by whoever the handle acts as.
 func TestNPMSteps(t *testing.T) {
 	t.Parallel()
 	w := acmeWithAPI()
-	before, err := w.Events()
+	before, err := w.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
 	w.NPM("@acme/web").By("alice").Publish("1.0.0").Publish("1.1.0").Tag("old", "1.0.0").Untag("old").
 		DeleteVersion("1.0.0").RestoreVersion("1.0.0").Downloads("1.0.0", 7).Internal().Grant("alice", pkgdomain.RoleRead).Delete().Restore()
 	w.Check(t)
-	events, err := w.Events()
+	writes, err := w.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := make([]string, 0, len(events)-len(before))
-	for _, ev := range events[len(before):] {
-		got = append(got, string(ev.Type()))
+	got := make([]string, 0, len(writes)-len(before))
+	for _, wr := range writes[len(before):] {
+		got = append(got, string(wr.Type()))
 	}
 	const published = "npm_version_published"
 	want := []string{

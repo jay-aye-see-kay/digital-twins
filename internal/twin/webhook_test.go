@@ -8,11 +8,11 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 type renderFunc func(p webhook.Payload) (json.RawMessage, string, error)
@@ -23,8 +23,8 @@ func (f renderFunc) Render(_ context.Context, _ webhook.World, p webhook.Payload
 
 var errRender = errors.New("no such field")
 
-func hookedApp(slug string) eventlog.Draft {
-	return eventlog.By("alice", orgdomain.AppRegistered{Slug: slug, Name: "Bot", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}})
+func hookedApp(slug string) write.Draft {
+	return write.By("alice", orgdomain.AppRegistered{Slug: slug, Name: "Bot", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}})
 }
 
 func newHooked(t *testing.T, r webhook.Renderer) *Twin {
@@ -53,8 +53,8 @@ func TestAPayloadThatFailsIsAFault(t *testing.T) {
 	fails := renderFunc(func(webhook.Payload) (json.RawMessage, string, error) { return json.RawMessage(`{}`), "", why })
 	tw := newHooked(t, fails)
 	before := statusOf(t, tw)
-	if _, _, err := tw.Do(hookedApp("bot")); !errors.Is(err, projection.ErrFault) || !strings.Contains(err.Error(), errRender.Error()) {
-		t.Errorf("append: %v, want a fault and why", err)
+	if _, _, err := tw.Do(hookedApp("bot")); !errors.Is(err, statedb.ErrFault) || !strings.Contains(err.Error(), errRender.Error()) {
+		t.Errorf("write: %v, want a fault and why", err)
 	}
 	if got, err := tw.Webhooks(); err != nil || len(got) != 0 || statusOf(t, tw) != before {
 		t.Errorf("the write that failed left %+v, %v", got, err)

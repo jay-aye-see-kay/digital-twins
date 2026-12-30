@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // Scope is a user:, org: or repo: qualifier: what a search is limited to.
@@ -48,7 +48,7 @@ type Repos struct {
 	Scopes  []Scope
 	forks   string // "" (none), "true" (with forks) or "only"
 	sorting        // stars, forks or updated
-	filters []func(orgproj.SearchRepo) bool
+	filters []func(orgdb.SearchRepo) bool
 }
 
 // ParseRepos reads a repository search. The qualifiers modelled are user:,
@@ -103,7 +103,7 @@ func (rs *Repos) qualifier(t token) error {
 		return err
 	}
 	if t.negated {
-		rs.filters = append(rs.filters, func(r orgproj.SearchRepo) bool { return !f(r) })
+		rs.filters = append(rs.filters, func(r orgdb.SearchRepo) bool { return !f(r) })
 	} else {
 		rs.filters = append(rs.filters, f)
 	}
@@ -123,58 +123,58 @@ func (rs *Repos) fork(t token) error {
 }
 
 // repoFilter is a filtering qualifier's test.
-func repoFilter(t token) (func(orgproj.SearchRepo) bool, error) {
+func repoFilter(t token) (func(orgdb.SearchRepo) bool, error) {
 	switch t.key {
 	case "is":
 		switch v := orgdomain.Visibility(strings.ToLower(t.value)); v {
 		case orgdomain.Public, orgdomain.Private:
-			return func(r orgproj.SearchRepo) bool { return r.Visibility == v }, nil
+			return func(r orgdb.SearchRepo) bool { return r.Visibility == v }, nil
 		}
 		return nil, badValue(t)
 	case "archived":
 		want, err := boolValue(t)
-		return func(r orgproj.SearchRepo) bool { return r.Archived == want }, err
+		return func(r orgdb.SearchRepo) bool { return r.Archived == want }, err
 	case "template":
 		// believed: GitHub's docs, "Search based on whether a repository is a
 		// template".
 		want, err := boolValue(t)
-		return func(r orgproj.SearchRepo) bool { return r.IsTemplate == want }, err
+		return func(r orgdb.SearchRepo) bool { return r.IsTemplate == want }, err
 	case "mirror":
-		// No event makes a mirror, so every repository is mirror:false, as
+		// No write makes a mirror, so every repository is mirror:false, as
 		// GraphQL's isMirror and REST's mirror_url say (believed: GitHub's
 		// docs, "Search based on whether a repository is a mirror").
 		want, err := boolValue(t)
-		return func(orgproj.SearchRepo) bool { return !want }, err
+		return func(orgdb.SearchRepo) bool { return !want }, err
 	case "topic":
 		name := strings.ToLower(t.value)
-		return func(r orgproj.SearchRepo) bool { return slices.Contains(r.TopicNames(), name) }, nil
+		return func(r orgdb.SearchRepo) bool { return slices.Contains(r.TopicNames(), name) }, nil
 	case "stars", "forks", "size", "topics":
 		in, err := intRange(t)
 		if err != nil {
 			return nil, err
 		}
-		count := map[string]func(orgproj.SearchRepo) int{
-			"stars":  func(r orgproj.SearchRepo) int { return r.Stars },
-			"forks":  func(r orgproj.SearchRepo) int { return r.Forks },
-			"size":   func(r orgproj.SearchRepo) int { return r.Size },
-			"topics": func(r orgproj.SearchRepo) int { return len(r.Topics) },
+		count := map[string]func(orgdb.SearchRepo) int{
+			"stars":  func(r orgdb.SearchRepo) int { return r.Stars },
+			"forks":  func(r orgdb.SearchRepo) int { return r.Forks },
+			"size":   func(r orgdb.SearchRepo) int { return r.Size },
+			"topics": func(r orgdb.SearchRepo) int { return len(r.Topics) },
 		}[t.key]
-		return func(r orgproj.SearchRepo) bool { return in(count(r)) }, nil
+		return func(r orgdb.SearchRepo) bool { return in(count(r)) }, nil
 	case qualCreated, "pushed":
 		in, err := dateRange(t)
 		if err != nil {
 			return nil, err
 		}
 		if t.key == qualCreated {
-			return func(r orgproj.SearchRepo) bool { return in(r.CreatedAt) }, nil
+			return func(r orgdb.SearchRepo) bool { return in(r.CreatedAt) }, nil
 		}
-		return func(r orgproj.SearchRepo) bool { return r.PushedAt != nil && in(*r.PushedAt) }, nil
+		return func(r orgdb.SearchRepo) bool { return r.PushedAt != nil && in(*r.PushedAt) }, nil
 	}
 	return nil, notImplemented(t)
 }
 
 // Match says whether a repository meets the search.
-func (rs *Repos) Match(r orgproj.SearchRepo) bool {
+func (rs *Repos) Match(r orgdb.SearchRepo) bool {
 	switch {
 	case rs.forks == "" && r.Fork, rs.forks == "only" && !r.Fork:
 		return false
@@ -202,18 +202,18 @@ func (rs *Repos) Match(r orgproj.SearchRepo) bool {
 // covers says whether the scope takes in the repository: user: names its
 // owner, a user or an organisation (believed); org: its organisation; repo:
 // it. Logins and names compare without case, as GitHub's do.
-func (s Scope) covers(r orgproj.Repo) bool {
+func (s Scope) covers(r orgdb.Repo) bool {
 	switch s.Kind {
 	case ScopeUser:
 		return strings.EqualFold(r.Owner.Login, s.Name)
 	case ScopeOrg:
-		return r.Owner.Kind == orgproj.KindOrganization && strings.EqualFold(r.Owner.Login, s.Name)
+		return r.Owner.Kind == orgdb.KindOrganization && strings.EqualFold(r.Owner.Login, s.Name)
 	}
 	return strings.EqualFold(r.FullName(), s.Name)
 }
 
 // repoHas says whether a repository's field has the keyword.
-func repoHas(r orgproj.SearchRepo, field string, term []string) bool {
+func repoHas(r orgdb.SearchRepo, field string, term []string) bool {
 	switch field {
 	case inName:
 		return contains(r.Name, term)
@@ -239,19 +239,19 @@ const (
 // twin has no relevance model; GitHub's score was 1.0 in every capture), so
 // it is the ID, ascending (believed; GitHub's order among equal scores
 // follows no rule the captures show, declared).
-func SortRepos(repos []orgproj.SearchRepo, sort, order string) error {
-	var key func(orgproj.SearchRepo) int64
+func SortRepos(repos []orgdb.SearchRepo, sort, order string) error {
+	var key func(orgdb.SearchRepo) int64
 	switch sort {
 	case SortStars:
-		key = func(r orgproj.SearchRepo) int64 { return int64(r.Stars) }
+		key = func(r orgdb.SearchRepo) int64 { return int64(r.Stars) }
 	case SortForks:
-		key = func(r orgproj.SearchRepo) int64 { return int64(r.Forks) }
+		key = func(r orgdb.SearchRepo) int64 { return int64(r.Forks) }
 	case SortUpdated:
-		key = func(r orgproj.SearchRepo) int64 { return unixNano(r.UpdatedAt) }
+		key = func(r orgdb.SearchRepo) int64 { return unixNano(r.UpdatedAt) }
 	case SortHelpWantedIssues:
 		return fmt.Errorf("%w: sort=%s", ErrNotImplemented, sort)
 	}
-	sortBy(repos, key, func(r orgproj.SearchRepo) int64 { return r.ID }, order)
+	sortBy(repos, key, func(r orgdb.SearchRepo) int64 { return r.ID }, order)
 	return nil
 }
 

@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Topics (card 074): Repository.repositoryTopics, Topic, Query.topic,
@@ -21,7 +21,7 @@ import (
 // (card 085): the twin stars repositories only, and addStar on a topic is
 // not implemented (card 079), so nobody has starred one. Should a topic's
 // star be modelled, TestTopicStarsAreNone fails until these read it.
-func topicModel(t orgproj.Topic) *model.Topic {
+func topicModel(t orgdb.Topic) *model.Topic {
 	return &model.Topic{ID: ids.Node(ids.Topic, t.ID), Name: t.Name, StargazerCount: 0, ViewerHasStarred: false}
 }
 
@@ -35,7 +35,7 @@ type topicResolver struct {
 
 // unusedTopic is a valid topic name no repository has been given, which
 // GitHub answers as a Topic all the same (captured: org-writes-graphql 020).
-// The twin gives a topic its ID with the event that first uses it, so this
+// The twin gives a topic its ID with the write that first uses it, so this
 // one has none; nothing has it, and nobody can have starred it.
 func unusedTopic(name string) *model.Topic {
 	return &model.Topic{Name: name, StargazerCount: 0, ViewerHasStarred: false}
@@ -80,9 +80,9 @@ func (tr topicResolver) Repositories(ctx context.Context, obj *model.Topic, affi
 	args := connArgs{first: first, last: last, after: after, before: before, field: repositoriesField, named: true}
 	return defaultAffiliationsRepos(ctx, coord, args, affiliations, ownerAffiliations, repoArgs{
 		hasIssues: hasIssuesEnabled, isLocked: isLocked, orderBy: orderBy, privacy: privacy, visibility: visibility,
-	}, "Could not resolve to a Topic with the name '"+obj.Name+"'.", func(v orgproj.Viewer, q orgproj.RepoQuery) (projection.Paged[orgproj.Repo], error) {
+	}, "Could not resolve to a Topic with the name '"+obj.Name+"'.", func(v orgdb.Viewer, q orgdb.RepoQuery) (statedb.Paged[orgdb.Repo], error) {
 		if n == 0 {
-			return projection.Paged[orgproj.Repo]{Items: []orgproj.Repo{}, Cursors: []string{}}, nil
+			return statedb.Paged[orgdb.Repo]{Items: []orgdb.Repo{}, Cursors: []string{}}, nil
 		}
 		return tr.r.reader.TopicRepos(ctx, v, n, q)
 	})
@@ -99,7 +99,7 @@ func (topicResolver) Stargazers(ctx context.Context, _ *model.Topic, after, befo
 
 // repoTopicModel is a topic on a repository: its URL is the topic's page on
 // github.com (believed: GitHub's RepositoryTopic url is /topics/<name>).
-func repoTopicModel(repoID int64, t orgproj.RepoTopic) *model.RepositoryTopic {
+func repoTopicModel(repoID int64, t orgdb.RepoTopic) *model.RepositoryTopic {
 	path := "/topics/" + t.Topic.Name
 	return &model.RepositoryTopic{
 		ID: ids.NodeInRepo(ids.RepositoryTopic, repoID, t.ID), ResourcePath: path, URL: webURL + path[1:],
@@ -112,7 +112,7 @@ func repoTopicModel(repoID int64, t orgproj.RepoTopic) *model.RepositoryTopic {
 // orgdomain.RepoTopicsReplaced allows. An App's bot is answered from its
 // permission on the repository, which its installation gives (believed: the
 // write gate's administration=write isn't checked here, card 081).
-func viewerCanUpdateTopics(r orgproj.Repo, viewer orgproj.Viewer) bool {
+func viewerCanUpdateTopics(r orgdb.Repo, viewer orgdb.Viewer) bool {
 	return viewer != "" && !r.Archived && r.Permission.AtLeast(orgdomain.Maintain)
 }
 
@@ -127,14 +127,14 @@ func (rr repositoryResolver) RepositoryTopics(ctx context.Context, obj *model.Re
 		return nil, fail(err, "Could not resolve to a Repository with the name '"+obj.NameWithOwner+"'.")
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "repositoryTopics"), true,
-		func(p projection.PageArgs) (projection.Paged[orgproj.RepoTopic], error) {
-			page, err := projection.PaginatePositions(repo.Topics, p)
+		func(p statedb.PageArgs) (statedb.Paged[orgdb.RepoTopic], error) {
+			page, err := statedb.PaginatePositions(repo.Topics, p)
 			if err != nil {
-				return projection.Paged[orgproj.RepoTopic]{}, fmt.Errorf("repository topics: %w", err)
+				return statedb.Paged[orgdb.RepoTopic]{}, fmt.Errorf("repository topics: %w", err)
 			}
 			return page, nil
 		},
-		plainConn[model.RepositoryTopicEdge, model.RepositoryTopicConnection](infallible(func(t orgproj.RepoTopic) *model.RepositoryTopic {
+		plainConn[model.RepositoryTopicEdge, model.RepositoryTopicConnection](infallible(func(t orgdb.RepoTopic) *model.RepositoryTopic {
 			return repoTopicModel(repo.ID, t)
 		})))
 }
@@ -154,7 +154,7 @@ func (q queryResolver) Topic(ctx context.Context, name string) (*model.Topic, er
 		return nil, nil //nolint:nilnil // an invalid name is null, with no error
 	}
 	t, err := q.r.reader.Topic(ctx, name)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return unusedTopic(name), nil
 	}
 	if err != nil {
@@ -177,7 +177,7 @@ func (r *Resolver) topicNode(ctx context.Context, n int64) (model.Node, error) {
 func (r *Resolver) repoTopicNode(ctx context.Context, id string) (model.Node, error) {
 	_, repoID, n, err := ids.ParseRepoNode(id)
 	if err != nil {
-		return nil, orgproj.ErrNotFound
+		return nil, orgdb.ErrNotFound
 	}
 	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), repoID)
 	if err != nil {
@@ -188,7 +188,7 @@ func (r *Resolver) repoTopicNode(ctx context.Context, id string) (model.Node, er
 			return repoTopicModel(repo.ID, t), nil
 		}
 	}
-	return nil, orgproj.ErrNotFound
+	return nil, orgdb.ErrNotFound
 }
 
 // UpdateTopics replaces the repository's topics, as REST's PUT does (the same

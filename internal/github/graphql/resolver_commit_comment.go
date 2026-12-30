@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Commit comments over GraphQL (card 354, docs/domain-git.md#commit-comments):
@@ -28,7 +28,7 @@ type commitCommentResolver struct {
 
 // commitCommentModel is a commit comment as GraphQL shows it. Its URL is the
 // commit's page at the comment, as REST's html_url.
-func commitCommentModel(c prproj.CommitComment) *model.CommitComment {
+func commitCommentModel(c prdb.CommitComment) *model.CommitComment {
 	path := fmt.Sprintf("/%s/commit/%s#commitcomment-%d", c.Repo, c.SHA, c.ID)
 	m := &model.CommitComment{
 		ID: c.NodeID(), DatabaseID: intp(c.ID),
@@ -50,7 +50,7 @@ func commitCommentModel(c prproj.CommitComment) *model.CommitComment {
 func (r *Resolver) commitCommentConn(ctx context.Context, repoID int64, sha, field string, after, before *string, first, last *int) (*model.CommitCommentConnection, error) {
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, field), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.CommitComment], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.CommitComment], error) {
 			return r.pulls.CommitComments(ctx, v, repoID, sha, p)
 		},
 		plainConn[model.CommitCommentEdge, model.CommitCommentConnection](infallible(commitCommentModel)))
@@ -75,14 +75,14 @@ func (cr commitResolver) Comments(ctx context.Context, obj *model.Commit, after,
 }
 
 // comment is the commit comment a model holds, read again as the viewer sees it.
-func (cc commitCommentResolver) comment(ctx context.Context, obj *model.CommitComment) (prproj.CommitComment, error) {
+func (cc commitCommentResolver) comment(ctx context.Context, obj *model.CommitComment) (prdb.CommitComment, error) {
 	id, err := entityIDOf(obj.ID, ids.CommitComment)
 	if err != nil {
-		return prproj.CommitComment{}, err
+		return prdb.CommitComment{}, err
 	}
 	c, err := cc.r.pulls.CommitCommentByID(ctx, viewerOf(ctx), id)
 	if err != nil {
-		return prproj.CommitComment{}, fail(err, "Could not resolve to a CommitComment.")
+		return prdb.CommitComment{}, fail(err, "Could not resolve to a CommitComment.")
 	}
 	return c, nil
 }
@@ -122,7 +122,7 @@ func (r *Resolver) commitCommentNode(ctx context.Context, n int64) (model.Node, 
 
 // commitCommentSubject is the comment as what reactions hang off (card 355): on no
 // issue, so the readers find them by the comment alone.
-func commitCommentSubject(c prproj.CommitComment, m model.Reactable) reactSubject {
+func commitCommentSubject(c prdb.CommitComment, m model.Reactable) reactSubject {
 	return reactSubject{0, prdomain.OnCommitComment, c.ID, m}
 }
 

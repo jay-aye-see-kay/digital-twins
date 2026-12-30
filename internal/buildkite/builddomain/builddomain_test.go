@@ -10,13 +10,13 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
 	ann, bob, eve = "ann@acme.test", "bob@acme.test", "eve@evil.test"
 	repo          = "git@github.com:acme/api.git"
-	twin          = eventlog.HarnessActor
+	byTwin        = write.HarnessActor
 )
 
 // world is acme, with a pipeline called P of some steps.
@@ -38,7 +38,7 @@ func built(change func(b *builddomain.BuildCreated)) builddomain.BuildCreated {
 type refusal struct {
 	name    string
 	actor   string
-	event   eventlog.Payload
+	does    write.Payload
 	err     error
 	mention string
 }
@@ -48,14 +48,14 @@ func (r refusal) try(t *testing.T, w *story.World) {
 	if err := w.Err(); err != nil {
 		t.Fatalf("%s: before it: %v", r.name, err)
 	}
-	if err := w.Do(r.actor, r.event).Err(); !errors.Is(err, r.err) || !strings.Contains(err.Error(), r.mention) {
+	if err := w.Do(r.actor, r.does).Err(); !errors.Is(err, r.err) || !strings.Contains(err.Error(), r.mention) {
 		t.Errorf("%s: %v", r.name, err)
 	}
 }
 
 func TestBuildsThatCantBe(t *testing.T) {
 	t.Parallel()
-	null, invalid, todo := pipedomain.Options{}, eventlog.ErrInvalid, orgdomain.ErrNotImplemented
+	null, invalid, todo := pipedomain.Options{}, write.ErrInvalid, orgdomain.ErrNotImplemented
 	const make1 = "steps: [{command: make}]"
 	for _, c := range []struct {
 		refusal
@@ -63,12 +63,12 @@ func TestBuildsThatCantBe(t *testing.T) {
 		configuration string
 		options       pipedomain.Options
 	}{
-		{refusal{"by no member", eve, built(nil), eventlog.ErrNotAllowed, "administer"}, make1, null},
-		{refusal{"by the harness", twin, built(nil), eventlog.ErrNotAllowed, ""}, make1, null},
-		{refusal{"of no pipeline", ann, built(func(b *builddomain.BuildCreated) { b.Pipeline = "x" }), eventlog.ErrReference, `"x"`}, make1, null},
+		{refusal{"by no member", eve, built(nil), write.ErrNotAllowed, "administer"}, make1, null},
+		{refusal{"by the harness", byTwin, built(nil), write.ErrNotAllowed, ""}, make1, null},
+		{refusal{"of no pipeline", ann, built(func(b *builddomain.BuildCreated) { b.Pipeline = "x" }), write.ErrReference, `"x"`}, make1, null},
 		{refusal{"of no commit", ann, built(func(b *builddomain.BuildCreated) { b.Commit = " " }), invalid, "commit can't be blank"}, make1, null},
 		{refusal{"of no branch", ann, built(func(b *builddomain.BuildCreated) { b.Branch = "" }), invalid, "branch can't be blank"}, make1, null},
-		{refusal{"for no member", ann, built(func(b *builddomain.BuildCreated) { b.Author = eve }), eventlog.ErrReference, eve}, make1, null},
+		{refusal{"for no member", ann, built(func(b *builddomain.BuildCreated) { b.Author = eve }), write.ErrReference, eve}, make1, null},
 		{refusal{"from nowhere", ann, built(func(b *builddomain.BuildCreated) { b.Source = "moon" }), invalid, "moon"}, make1, null},
 		{refusal{"by a trigger step", ann, built(func(b *builddomain.BuildCreated) { b.Source = "trigger_job" }), todo, "trigger"}, make1, null},
 		{refusal{"with no steps", ann, built(nil), todo, "no steps"}, "steps: []", null},
@@ -135,32 +135,32 @@ func TestReportsThatCantBe(t *testing.T) {
 	ref := func(build, job int) builddomain.JobRef {
 		return builddomain.JobRef{Organization: "acme", Pipeline: "p", Build: build, Job: &job}
 	}
-	invalid := eventlog.ErrInvalid
+	invalid := write.ErrInvalid
 	const configuration = `steps: [{command: a}, wait, {command: b, agents: {queue: big}}]`
 	for _, c := range []struct {
 		refusal
 
 		before func(b *story.Build, w *story.World)
 	}{
-		{refusal{"by a user", ann, builddomain.JobAccepted{JobRef: ref(1, 0)}, eventlog.ErrNotAllowed, "agents"}, nil},
-		{refusal{"of no build", twin, builddomain.JobAccepted{JobRef: ref(2, 0)}, eventlog.ErrReference, "no build 2"}, nil},
-		{refusal{"of build 0", twin, builddomain.JobAccepted{JobRef: ref(0, 0)}, eventlog.ErrReference, "no build 0"}, nil},
-		{refusal{"of no job", twin, builddomain.JobAccepted{JobRef: ref(1, 3)}, eventlog.ErrReference, "no job 3"}, nil},
-		{refusal{"of job -1", twin, builddomain.JobAccepted{JobRef: ref(1, -1)}, eventlog.ErrReference, "no job -1"}, nil},
-		{refusal{"a wait taken", twin, builddomain.JobAccepted{JobRef: ref(1, 1)}, invalid, "is waiting"}, nil},
-		{refusal{"one that waits", twin, builddomain.JobAccepted{JobRef: ref(1, 2)}, invalid, "is waiting"}, nil},
-		{refusal{"begun before it is taken", twin, builddomain.JobStarted{JobRef: ref(1, 0)}, invalid, "is scheduled"}, nil},
-		{refusal{"taken twice", twin, builddomain.JobAccepted{JobRef: ref(1, 0)}, invalid, "is accepted"}, func(b *story.Build, _ *story.World) { b.Accept(0) }},
-		{refusal{"ended before it begins", twin, builddomain.JobFinished{JobRef: ref(1, 0), ExitStatus: new(0)}, invalid, "is accepted"}, func(b *story.Build, _ *story.World) { b.Accept(0) }},
-		{refusal{"with no status", twin, builddomain.JobFinished{JobRef: ref(1, 0)}, invalid, "exit_status"}, begun},
-		{refusal{"with a status too many", twin, builddomain.JobFinished{JobRef: ref(1, 0), ExitStatus: new(256)}, invalid, "exit_status"}, begun},
-		{refusal{"with no such reason", twin, builddomain.JobFinished{JobRef: ref(1, 0), ExitStatus: new(1), SignalReason: "x"}, invalid, "signal_reason"}, begun},
-		{refusal{"ended twice", twin, builddomain.JobFinished{JobRef: ref(1, 0), ExitStatus: new(0)}, invalid, "is finished"}, func(b *story.Build, _ *story.World) { b.Run(0, 0) }},
-		{refusal{"taken once cancelled", twin, builddomain.JobAccepted{JobRef: ref(1, 0)}, invalid, "is canceled"}, func(b *story.Build, _ *story.World) { b.Cancel() }},
+		{refusal{"by a user", ann, builddomain.JobAccepted{JobRef: ref(1, 0)}, write.ErrNotAllowed, "agents"}, nil},
+		{refusal{"of no build", byTwin, builddomain.JobAccepted{JobRef: ref(2, 0)}, write.ErrReference, "no build 2"}, nil},
+		{refusal{"of build 0", byTwin, builddomain.JobAccepted{JobRef: ref(0, 0)}, write.ErrReference, "no build 0"}, nil},
+		{refusal{"of no job", byTwin, builddomain.JobAccepted{JobRef: ref(1, 3)}, write.ErrReference, "no job 3"}, nil},
+		{refusal{"of job -1", byTwin, builddomain.JobAccepted{JobRef: ref(1, -1)}, write.ErrReference, "no job -1"}, nil},
+		{refusal{"a wait taken", byTwin, builddomain.JobAccepted{JobRef: ref(1, 1)}, invalid, "is waiting"}, nil},
+		{refusal{"one that waits", byTwin, builddomain.JobAccepted{JobRef: ref(1, 2)}, invalid, "is waiting"}, nil},
+		{refusal{"begun before it is taken", byTwin, builddomain.JobStarted{JobRef: ref(1, 0)}, invalid, "is scheduled"}, nil},
+		{refusal{"taken twice", byTwin, builddomain.JobAccepted{JobRef: ref(1, 0)}, invalid, "is accepted"}, func(b *story.Build, _ *story.World) { b.Accept(0) }},
+		{refusal{"ended before it begins", byTwin, builddomain.JobFinished{JobRef: ref(1, 0), ExitStatus: new(0)}, invalid, "is accepted"}, func(b *story.Build, _ *story.World) { b.Accept(0) }},
+		{refusal{"with no status", byTwin, builddomain.JobFinished{JobRef: ref(1, 0)}, invalid, "exit_status"}, begun},
+		{refusal{"with a status too many", byTwin, builddomain.JobFinished{JobRef: ref(1, 0), ExitStatus: new(256)}, invalid, "exit_status"}, begun},
+		{refusal{"with no such reason", byTwin, builddomain.JobFinished{JobRef: ref(1, 0), ExitStatus: new(1), SignalReason: "x"}, invalid, "signal_reason"}, begun},
+		{refusal{"ended twice", byTwin, builddomain.JobFinished{JobRef: ref(1, 0), ExitStatus: new(0)}, invalid, "is finished"}, func(b *story.Build, _ *story.World) { b.Run(0, 0) }},
+		{refusal{"taken once cancelled", byTwin, builddomain.JobAccepted{JobRef: ref(1, 0)}, invalid, "is canceled"}, func(b *story.Build, _ *story.World) { b.Cancel() }},
 		{refusal{"cancelled twice", ann, builddomain.BuildCanceled{BuildRef: ref(1, 0).BuildRef}, invalid, "canceled can't be cancelled"}, func(b *story.Build, _ *story.World) { b.Cancel() }},
 		{refusal{"cancelled for no reason there is", ann, builddomain.BuildCanceled{BuildRef: ref(1, 0).BuildRef, Reason: "maximum_lifetime_reached"}, invalid, "reason"}, nil},
-		{refusal{"cancelled by no member", eve, builddomain.BuildCanceled{BuildRef: ref(1, 0).BuildRef}, eventlog.ErrNotAllowed, ""}, nil},
-		{refusal{"from a paused queue", twin, builddomain.JobAccepted{JobRef: ref(1, 2)}, invalid, `"big" is paused`}, func(b *story.Build, w *story.World) {
+		{refusal{"cancelled by no member", eve, builddomain.BuildCanceled{BuildRef: ref(1, 0).BuildRef}, write.ErrNotAllowed, ""}, nil},
+		{refusal{"from a paused queue", byTwin, builddomain.JobAccepted{JobRef: ref(1, 2)}, invalid, `"big" is paused`}, func(b *story.Build, w *story.World) {
 			b.Run(0, 0)
 			w.Do(ann, pipedomain.QueueDispatchPaused{Organization: "acme", Cluster: "Linux", Queue: "big"})
 		}},
@@ -191,7 +191,7 @@ func TestBuildsKeepTheirPipeline(t *testing.T) {
 	}
 	w.Do(ann, pipedomain.PipelineDeleted{Organization: "acme", Pipeline: "q"})
 	acme.Pipeline("Q", "Linux", repo, "steps: [{command: a}]")
-	refusal{"of the deleted one", ann, builddomain.BuildCanceled{Organization: "acme", Pipeline: "q", Build: 2}, eventlog.ErrReference, "no build 2"}.try(t, w)
+	refusal{"of the deleted one", ann, builddomain.BuildCanceled{Organization: "acme", Pipeline: "q", Build: 2}, write.ErrReference, "no build 2"}.try(t, w)
 }
 
 func TestDefaultsOfTheTopLevel(t *testing.T) {

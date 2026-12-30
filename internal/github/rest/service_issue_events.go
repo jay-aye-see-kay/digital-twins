@@ -9,14 +9,14 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // An issue's events and timeline, and a repository's events (card 099,
 // docs/domain-issues.md#events-and-the-timeline), over the events the
-// projection writes for each cause. Captured in issues-rest, both versions
+// state writes for each cause. Captured in issues-rest, both versions
 // (207 to 220 and 545 to 556), merge-ok and new-repos:
 //
 //   - an issue's events are oldest first, a repository's newest first, each
@@ -132,7 +132,7 @@ func (s *service) IssuesGetEvent(ctx context.Context, params oas.IssuesGetEventP
 		return nil, x.notFound()
 	}
 	ev, err := s.pulls.IssueEventByID(ctx, v, params.Owner+"/"+params.Repo, int64(params.EventID))
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {
@@ -169,14 +169,14 @@ func (s *service) IssuesListEventsForTimeline(ctx context.Context, params oas.Is
 		return nil, err
 	}
 	page, err := s.pulls.IssueTimeline(ctx, v, is.ID, pg.args())
-	if errors.Is(err, prproj.ErrUnmodelled) {
+	if errors.Is(err, prdb.ErrUnmodelled) {
 		return nil, x.notImplemented("this pull request's timeline: " + err.Error())
 	}
 	if err != nil {
 		return nil, fmt.Errorf("timeline: %w", err)
 	}
 	items := make([]*obj, len(page.Items))
-	var git *prproj.GitObjects
+	var git *prdb.GitObjects
 	for i, it := range page.Items {
 		if it.Commit != nil && git == nil {
 			g, err := s.gitObjects(ctx, x, v, is.Repository.FullName())
@@ -197,7 +197,7 @@ func (s *service) IssuesListEventsForTimeline(ctx context.Context, params oas.Is
 // "commented" item (its fields, with who wrote it as the actor), or a pull
 // request's review or commit (git holds the pull request's repository's
 // objects).
-func (s *service) timelineObj(ctx context.Context, x *exchange, v auth.Viewer, git *prproj.GitObjects, it prproj.TimelineItem) (*obj, error) {
+func (s *service) timelineObj(ctx context.Context, x *exchange, v auth.Viewer, git *prdb.GitObjects, it prdb.TimelineItem) (*obj, error) {
 	switch {
 	case it.Event != nil:
 		return s.eventObj(ctx, x, *it.Event, true)
@@ -221,7 +221,7 @@ func (s *service) timelineObj(ctx context.Context, x *exchange, v auth.Viewer, g
 // copilot_code_review_effort here, so they are left out; its optional
 // updated_at, body_html and body_text are left out as pulls/list-reviews
 // leaves them out.
-func (x *exchange) reviewedItem(r prproj.Review) *obj {
+func (x *exchange) reviewedItem(r prdb.Review) *obj {
 	o := newObj().set("event", "reviewed")
 	rv := x.review(r)
 	rv.without("is_copilot_code_review", "copilot_code_review_effort")
@@ -241,7 +241,7 @@ var errMissingObject = errors.New("a pull request's commit is missing from git")
 // committedItem is a commit as a "committed" item: the Git Data API's commit
 // with the event's name (timeline-committed-event; believed, none
 // captured), its node ID the one the pull request's commits give it.
-func (x *exchange) committedItem(git *prproj.GitObjects, c prproj.PullCommit) (*obj, error) {
+func (x *exchange) committedItem(git *prdb.GitObjects, c prdb.PullCommit) (*obj, error) {
 	o, ok := git.Store.Object(c.Commit.SHA)
 	if !ok {
 		return nil, fmt.Errorf("%w: commit %s of a pull request's timeline", errMissingObject, c.Commit.SHA)
@@ -283,9 +283,9 @@ func (x *exchange) committedItem(git *prproj.GitObjects, c prproj.PullCommit) (*
 // (timeline-line-commented-event; card 128b, believed, none captured): the
 // event's name, the thread's node ID, and its comments the viewer can read
 // as pulls/list-review-comments gives them, oldest first.
-func (s *service) lineCommentedItem(ctx context.Context, x *exchange, v auth.Viewer, t prproj.Thread) (*obj, error) {
+func (s *service) lineCommentedItem(ctx context.Context, x *exchange, v auth.Viewer, t prdb.Thread) (*obj, error) {
 	comments := []*obj{}
-	page := projection.PageArgs{Size: 100}
+	page := statedb.PageArgs{Size: 100}
 	for {
 		got, err := s.pulls.ThreadComments(ctx, v, t.ID, page)
 		if err != nil {

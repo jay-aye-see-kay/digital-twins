@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Repository invitations and the collaborator check (card 036), captured in
@@ -38,8 +38,8 @@ func (s *service) ReposCheckCollaborator(ctx context.Context, params oas.ReposCh
 	if !r.Permission.AtLeast(orgdomain.Write) {
 		return nil, x.needsPush(r, collaboratorsNeedPush)
 	}
-	page, err := s.reader.Collaborators(ctx, v, r.FullName(), orgproj.CollaboratorQuery{Login: params.Username})
-	if errors.Is(err, orgproj.ErrForbidden) {
+	page, err := s.reader.Collaborators(ctx, v, r.FullName(), orgdb.CollaboratorQuery{Login: params.Username})
+	if errors.Is(err, orgdb.ErrForbidden) {
 		return nil, x.needsPush(r, collaboratorsNeedPush)
 	}
 	if err != nil {
@@ -54,7 +54,7 @@ func (s *service) ReposCheckCollaborator(ctx context.Context, params oas.ReposCh
 // repoInvitation is repository-invitation. The repository is its identity and
 // URL templates only (captured: org-reads), the invitee and inviter are
 // simple users, and permissions is the invited level's name.
-func (x *exchange) repoInvitation(in orgproj.RepoInvitation) *obj {
+func (x *exchange) repoInvitation(in orgdb.RepoInvitation) *obj {
 	return newObj().
 		set("id", in.ID).set("repository", x.simpleRepoObj(in.Repo)).
 		set("invitee", x.simpleUser(in.Invitee.Actor)).set("inviter", x.simpleUser(in.Inviter.Actor)).
@@ -65,7 +65,7 @@ func (x *exchange) repoInvitation(in orgproj.RepoInvitation) *obj {
 		set("node_id", ids.RepositoryInvitationNode(in.Repo.ID, in.ID))
 }
 
-func (x *exchange) repoInvitations(items []orgproj.RepoInvitation) ([]oas.RepositoryInvitation, error) {
+func (x *exchange) repoInvitations(items []orgdb.RepoInvitation) ([]oas.RepositoryInvitation, error) {
 	objs := make([]*obj, len(items))
 	for i, in := range items {
 		objs[i] = x.repoInvitation(in)
@@ -93,7 +93,7 @@ func (s *service) ReposListInvitations(ctx context.Context, params oas.ReposList
 	}
 	page, err := s.reader.RepoInvitations(ctx, v, r.FullName(), p.args())
 	switch {
-	case errors.Is(err, orgproj.ErrForbidden):
+	case errors.Is(err, orgdb.ErrForbidden):
 		return nil, x.fail(http.StatusForbidden, "Must have admin rights to Repository.")
 	case err != nil:
 		return nil, fmt.Errorf("invitations: %w", err)

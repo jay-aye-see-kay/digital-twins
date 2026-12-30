@@ -19,8 +19,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/restdesc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -42,7 +42,7 @@ func piped(t *testing.T) pipedFixture {
 	w := base().
 		Do(alice, orgdomain.APITokenIssued{Token: all, User: alice, Organization: "acme", Description: "All", Scopes: orgdomain.Scopes()}).
 		Do(alice, orgdomain.APITokenIssued{Token: "reads", User: alice, Organization: "acme", Description: "Reads", Scopes: []string{"read_pipelines", "read_clusters"}}).
-		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(10000), RESTUser: new(10000)}).
+		Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(10000), RESTUser: new(10000)}).
 		Do(alice, pipedomain.ClusterCreated{Organization: "acme", Name: "Linux", Description: new("Ours"), Emoji: new(":penguin:"), Color: new("#FFE0F1")}).
 		Do(alice, pipedomain.ClusterCreated{Organization: "acme", Name: "apple"}).
 		Do(alice, pipedomain.QueueCreated{Organization: "acme", Cluster: "Linux", Key: "small", Description: new("Small ones")}).
@@ -140,9 +140,9 @@ func TestPipelineOfThePage(t *testing.T) {
 			t.Errorf("read back:\n%s", again.raw)
 		}
 	}
-	events := h.wrote(h.seq() - 1)
-	if p, ok := events[0].Payload.(pipedomain.PipelineCreated); !ok || events[0].Actor != alice || p.Slug != nil || p.Cluster != "Linux" || p.Configuration != configuration {
-		t.Errorf("recorded as %+v", events[0])
+	writes := h.wrote(h.seq() - 1)
+	if p, ok := writes[0].Payload.(pipedomain.PipelineCreated); !ok || writes[0].Actor != alice || p.Slug != nil || p.Cluster != "Linux" || p.Configuration != configuration {
+		t.Errorf("recorded as %+v", writes[0])
 	}
 }
 
@@ -200,12 +200,12 @@ func TestConsumerManagesAPipeline(t *testing.T) {
 		t.Errorf("its settings: %v", settings)
 	}
 
-	// Nothing to change is no event.
+	// Nothing to change is no write.
 	before := h.seq()
 	patch(at, ``)
 	patch(at, `{"env":{}}`)
 	if after := h.seq(); after != before {
-		t.Errorf("%d events for no change", after-before)
+		t.Errorf("%d writes for no change", after-before)
 	}
 
 	// A new name brings a new slug, and the old address is gone.
@@ -409,7 +409,7 @@ func TestBadPipelines(t *testing.T) {
 	update(`{"configuration":""}`, http.StatusUnprocessableEntity)
 	update(`{"pipeline_template_uuid":null}`, http.StatusOK) // it has none
 	if after := h.seq(); after != before {
-		t.Errorf("refusals made %d events", after-before)
+		t.Errorf("refusals made %d writes", after-before)
 	}
 }
 
@@ -505,7 +505,7 @@ func TestBadBodies(t *testing.T) { //nolint:funlen // tables
 		h.tell(id, operations[id], all, body, http.StatusNotImplemented)
 	}
 	if after := h.seq(); after != before {
-		t.Errorf("bad bodies made %d events", after-before)
+		t.Errorf("bad bodies made %d writes", after-before)
 	}
 	// What it says it is doesn't matter: "the data encoding is assumed to be
 	// application/json". The fixture sends no Content-Type at all.

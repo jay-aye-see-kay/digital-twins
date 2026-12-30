@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestWorkflowFile: GraphQL's Workflow has its file's name and state, and a run the file
@@ -22,14 +22,14 @@ func TestWorkflowFile(t *testing.T) {
 	runID, workflowID := str(lookup(told, "id")), str(lookup(told, "workflow", "id"))
 	file := func(name, sha string) {
 		text := base64.StdEncoding.EncodeToString([]byte("name: " + name + "\non: push\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n"))
-		f.append(eventlog.By(world.Alice, prdomain.FileCommitted{Repo: world.RepoAPI, Branch: "main", Path: world.CIWorkflow, Message: "m", ContentBase64: text, SHA: sha}))
+		f.tell(write.By(world.Alice, prdomain.FileCommitted{Repo: world.RepoAPI, Branch: "main", Path: world.CIWorkflow, Message: "m", ContentBase64: text, SHA: sha}))
 	}
 
 	// The base world tells of runs of a file that its commits don't have.
 	f.ask("dana", fmt.Sprintf(`{ node(id: %q) { ... on WorkflowRun { event file { path } } } }`, runID)).
 		wantError(t, "NOT_IMPLEMENTED", `["node","file"]`, "not implemented: WorkflowRun.file of a run whose commit doesn't have its file, "+world.CIWorkflow)
 
-	f.append(eventlog.By(world.Owner, prdomain.BranchProtectionRuleDeleted{Repo: "acme/api", Pattern: "main"}))
+	f.tell(write.By(world.Owner, prdomain.BranchProtectionRuleDeleted{Repo: "acme/api", Pattern: "main"}))
 	const workflow = `{ node(id: %q) { ... on Workflow { name state } } }`
 	file("Checks", "")
 	f.ask("dana", fmt.Sprintf(workflow, workflowID)).want(t, `{"node":{"name":"Checks","state":"ACTIVE"}}`)
@@ -62,6 +62,6 @@ func TestWorkflowFile(t *testing.T) {
 	if r := f.ask("dana", fmt.Sprintf(workflow, workflowID)); len(r.Errors) != 1 || r.Errors[0]["type"] != "NOT_IMPLEMENTED" {
 		t.Errorf("a name that can't be told: %s", r.Raw)
 	}
-	f.append(eventlog.By(world.Alice, prdomain.FileDeleted{Repo: world.RepoAPI, Branch: "main", Path: world.CIWorkflow, Message: "m", SHA: blob()}))
+	f.tell(write.By(world.Alice, prdomain.FileDeleted{Repo: world.RepoAPI, Branch: "main", Path: world.CIWorkflow, Message: "m", SHA: blob()}))
 	f.ask("dana", fmt.Sprintf(`{ node(id: %q) { ... on Workflow { state } } }`, workflowID)).want(t, `{"node":{"state":"DELETED"}}`)
 }

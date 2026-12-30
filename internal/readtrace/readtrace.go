@@ -8,9 +8,9 @@
 // rate-limit budgets and the fault rules' counts. A Trace holds each of
 // them:
 //
-//   - every statement the projection's read path ran (its text and
+//   - every statement the state's read path ran (its text and
 //     arguments), with a hash of each row the request read of it and
-//     whether it read to the end (internal/projection records these);
+//     whether it read to the end (internal/statedb records these);
 //   - every Go-side input as a condition that can be checked again: "now is
 //     before 2026-03-10", "now is exactly 2026-01-01T00:00:00Z", "the
 //     caller has 1 point of its core budget left" (internal/twin records

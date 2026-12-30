@@ -6,20 +6,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // reactor is an App with issues:write and pull_requests:write, on some of acme's repositories.
-func reactor(repos ...string) []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("owen", orgdomain.AppRegistered{Slug: "reactor", Name: "Reactor", Owner: "acme", URL: "https://acme.test/reactor", Permissions: map[string]string{"issues": "write", "metadata": "read", "pull_requests": "write"}}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "reactor", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: repos, Permissions: map[string]string{"issues": "write", "metadata": "read", "pull_requests": "write"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "reactor-token", Login: "reactor[bot]"}),
+func reactor(repos ...string) []write.Draft {
+	return []write.Draft{
+		write.By("owen", orgdomain.AppRegistered{Slug: "reactor", Name: "Reactor", Owner: "acme", URL: "https://acme.test/reactor", Permissions: map[string]string{"issues": "write", "metadata": "read", "pull_requests": "write"}}),
+		write.By("owen", orgdomain.AppInstalled{App: "reactor", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: repos, Permissions: map[string]string{"issues": "write", "metadata": "read", "pull_requests": "write"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "reactor-token", Login: "reactor[bot]"}),
 	}
 }
 
@@ -31,8 +31,8 @@ func reactor(repos ...string) []eventlog.Draft {
 // back as it was written.
 func TestAppReactions(t *testing.T) {
 	f, apps := newAppWriters(t)
-	f.append(filer()...)
-	f.append(reactor("shop")...)
+	f.tell(filer()...)
+	f.tell(reactor("shop")...)
 	gate := "token:" + apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
 	watcher := "token:" + apps.Token(world.Watcher, world.Org, apptest.Ask{}).Token
 	const both, issues = "token:reactor-token", "token:filer-token"
@@ -68,7 +68,7 @@ func TestAppReactions(t *testing.T) {
 			write := func() reply { return f.send(http.MethodPost, c.token, "/repos/"+c.repo+c.path, `{"content":"eyes"}`) }
 			var r reply
 			if c.actor == "" {
-				twintest.WantNothingAppended(t, f.tw, func() { r = write() })
+				twintest.WantNoWrite(t, f.tw, func() { r = write() })
 				wantStatus(t, r, c.status, c.message)
 				return
 			}
@@ -78,18 +78,18 @@ func TestAppReactions(t *testing.T) {
 }
 
 // wantBotReacts asserts an accepted reaction: the bot's, the same again the
-// first with nothing appended, read back by the owner, and taken back once.
+// first with nothing written, read back by the owner, and taken back once.
 func wantBotReacts(t *testing.T, f *fixture, token, path, actor string) {
 	t.Helper()
 	write := func() reply { return f.send(http.MethodPost, token, path, `{"content":"eyes"}`) }
 	var r reply
-	wantBotEvent(t, twintest.Appended(t, f.tw, func() { r = write() }), actor)
+	wantBotWrite(t, twintest.Wrote(t, f.tw, func() { r = write() }), actor)
 	wantStatus(t, r, http.StatusCreated, "")
 	got := r.object(t)
 	if user := sub(t, got, "user"); user["login"] != actor+"[bot]" || user["type"] != "Bot" || got["content"] != "eyes" {
 		t.Errorf("the reaction: %s", r.Raw)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = write() })
+	twintest.WantNoWrite(t, f.tw, func() { r = write() })
 	wantStatus(t, r, http.StatusOK, "")
 	if again := r.object(t); again["id"] != got["id"] {
 		t.Errorf("the same again: %s", r.Raw)
@@ -104,7 +104,7 @@ func wantBotReacts(t *testing.T, f *fixture, token, path, actor string) {
 		t.Errorf("read back: %v", mine)
 	}
 	del := fmt.Sprintf("%s/%d", path, num(t, got, "id"))
-	wantBotEvent(t, twintest.Appended(t, f.tw, func() { r = f.send(http.MethodDelete, token, del, "") }), actor)
+	wantBotWrite(t, twintest.Wrote(t, f.tw, func() { r = f.send(http.MethodDelete, token, del, "") }), actor)
 	wantStatus(t, r, http.StatusNoContent, "")
 	wantStatus(t, f.send(http.MethodDelete, token, del, ""), http.StatusNotFound, "Not Found")
 }
@@ -114,21 +114,21 @@ func wantBotReacts(t *testing.T, f *fixture, token, path, actor string) {
 // App, in an App's own words.
 func TestAppReactionRefusals(t *testing.T) {
 	f, _ := newAppWriters(t)
-	f.append(reactor("shop")...)
+	f.tell(reactor("shop")...)
 	const both = "token:reactor-token"
 	daves := num(t, f.get(world.Owner, "/repos/acme/shop/issues/1/comments").list(t)[0], "id")
 	danas := num(t, f.get(world.Owner, "/repos/acme/shop/pulls/1/comments").list(t)[0], "id")
 	pull, comment, reviewComment := "/issues/1/reactions", fmt.Sprintf("/issues/comments/%d/reactions", daves), fmt.Sprintf("/pulls/comments/%d/reactions", danas)
 	daveReacts := f.send(http.MethodPost, world.Dave, "/repos/acme/shop"+pull, `{"content":"heart"}`).object(t)
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodDelete, both, fmt.Sprintf("/repos/acme/shop%s/%d", pull, num(t, daveReacts, "id")), "")
 	})
 	wantStatus(t, r, http.StatusForbidden, "Must have admin rights to Repository.")
 
-	f.append(eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
+	f.tell(write.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
 	for _, path := range []string{pull, comment, reviewComment} {
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, both, "/repos/acme/shop"+path, `{"content":"eyes"}`) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPost, both, "/repos/acme/shop"+path, `{"content":"eyes"}`) })
 		wantStatus(t, r, http.StatusNotImplemented, "not implemented: an App's installation token on a locked conversation")
 	}
 }
@@ -139,7 +139,7 @@ func TestAppReactionRefusals(t *testing.T) {
 // with the permissions it takes.
 func TestAppReactionReach(t *testing.T) {
 	f, _ := newAppWriters(t)
-	f.append(reactor("shop", "api")...)
+	f.tell(reactor("shop", "api")...)
 	path := strings.NewReplacer("{owner}/{repo}", world.RepoSite, "{issue_number}", "1", "{comment_id}", "1", "{reaction_id}", "1")
 	if len(reactionOps()) != 6 {
 		t.Fatalf("the reaction writes: %v", opIDs(reactionOps()))
@@ -147,7 +147,7 @@ func TestAppReactionReach(t *testing.T) {
 	for _, op := range reactionOps() {
 		t.Run(op.id, func(t *testing.T) {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, "token:reactor-token", path.Replace(op.path), gateBody(op)) })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(op.method, "token:reactor-token", path.Replace(op.path), gateBody(op)) })
 			wantStatus(t, r, http.StatusForbidden, "Resource not accessible by integration")
 			want := "issues=write"
 			if strings.Contains(op.path, "/pulls/") {

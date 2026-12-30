@@ -22,8 +22,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/route"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
@@ -32,8 +31,8 @@ import (
 type Twin interface {
 	origin.Holder
 	Clock() Clock
-	Packages() *pkgproj.Reader
-	Counts() *countproj.Reader
+	Packages() *pkgdomain.Reader
+	Counts() *countdomain.Reader
 	// DownloadsAsked counts one more request, and is how many there were with it.
 	DownloadsAsked() (int64, error)
 }
@@ -253,9 +252,9 @@ func (h *Handler) of(r request, name string, s span) (*counts, error) {
 	if name == "" && r.Params["package"] == "" {
 		out.each, err = reader.AllDays(r, s.from, until)
 	} else {
-		var p pkgproj.Package
+		var p pkgdomain.Package
 		p, err = h.twin.Packages().Package(r, name, "")
-		if errors.Is(err, pkgproj.ErrNotFound) {
+		if errors.Is(err, pkgdomain.ErrNotFound) {
 			return out, nil
 		}
 		if err == nil {
@@ -357,7 +356,7 @@ func (h *Handler) byVersion(r request) (answer, error) {
 	s, _ := r.asked("last-week")
 	p, err := h.twin.Packages().Package(r, name, "")
 	switch s, ok := r.kept(s); {
-	case errors.Is(err, pkgproj.ErrNotFound):
+	case errors.Is(err, pkgdomain.ErrNotFound):
 	case err != nil:
 		return nil, err //nolint:wrapcheck // it says what it is
 	case ok:

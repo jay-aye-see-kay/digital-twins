@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // What the twins' own Arranges share.
@@ -17,7 +17,7 @@ import (
 // a body says of one: it is put onto how the token is, null takes it away, and one that is so
 // already takes no write. held says whose a token is, "" for one that nobody has, and how it is;
 // issue is the write that has it be a T, and revoke the one that takes it away.
-func Tokens[T any](who string, tokens map[string]json.RawMessage, held func(token string) (holder string, is T, err error), issue func(token string, t T) eventlog.Payload, revoke func(token string) eventlog.Payload) (writes []Write, err error) {
+func Tokens[T any](who string, tokens map[string]json.RawMessage, held func(token string) (holder string, is T, err error), issue func(token string, t T) write.Payload, revoke func(token string) write.Payload) (writes []Write, err error) {
 	for _, token := range slices.Sorted(maps.Keys(tokens)) {
 		member, gone := "tokens."+token, string(tokens[token]) == "null"
 		holder, t, err := held(token)
@@ -25,11 +25,11 @@ func Tokens[T any](who string, tokens map[string]json.RawMessage, held func(toke
 		case err != nil:
 			return nil, err
 		case holder != "" && !strings.EqualFold(holder, who):
-			return nil, Of(member, fmt.Errorf("%w: it is the token of %s", eventlog.ErrNotAllowed, holder))
+			return nil, Of(member, fmt.Errorf("%w: it is the token of %s", write.ErrNotAllowed, holder))
 		case gone && holder == "":
 			continue
 		case gone:
-			writes = append(writes, By(eventlog.HarnessActor, member, revoke(token)))
+			writes = append(writes, By(write.HarnessActor, member, revoke(token)))
 			continue
 		}
 		was, _ := json.Marshal(issue(token, t)) //nolint:errchkjson // it was read from one
@@ -38,7 +38,7 @@ func Tokens[T any](who string, tokens map[string]json.RawMessage, held func(toke
 		}
 		p := issue(token, t)
 		if now, _ := json.Marshal(p); holder == "" || !bytes.Equal(now, was) { //nolint:errchkjson // as above
-			writes = append(writes, By(eventlog.HarnessActor, member, p))
+			writes = append(writes, By(write.HarnessActor, member, p))
 		}
 	}
 	return writes, nil
@@ -66,5 +66,5 @@ func Same[T comparable](member string, told *T, is T) error {
 	if told == nil || *told == is {
 		return nil
 	}
-	return Of(member, fmt.Errorf("%w: it was made with %v, and the twin has that change no more", eventlog.ErrInvalid, is))
+	return Of(member, fmt.Errorf("%w: it was made with %v, and the twin has that change no more", write.ErrInvalid, is))
 }

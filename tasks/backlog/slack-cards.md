@@ -2,7 +2,7 @@
 
 [The Slack twin](../../docs/slack.md) is the design each of these builds and updates, and its [decisions](../../docs/slack.md#decisions-to-make) are the owner's to accept first: none is yet. In order, for the main session to number. Card 378 made the list. None is done.
 
-Every card also: reads again the pages its rules come from, whole, and corrects what the design says of them; labels every rule believed, as nothing is captured; takes its refusals from the design's open questions by number; answers `twin_not_implemented` for every argument of its methods that it doesn't model; appends its methods to `served.txt`; and ends with `mise run verify`. A card of the twin registers a [contract](../../docs/contracts.md) for the workflow it serves.
+Every card also: reads again the pages its rules come from, whole, and corrects what the design says of them; labels every rule believed, as nothing is captured; takes its refusals from the design's open questions by number; answers `twin_not_implemented` for every argument of its methods that it doesn't model; writes its methods to `served.txt`; and ends with `mise run verify`. A card of the twin registers a [contract](../../docs/contracts.md) for the workflow it serves.
 
 ```mermaid
 flowchart LR
@@ -63,7 +63,7 @@ Done when: `mistakes_test.go` breaks a good answer one way at a time (a member t
 
 Depends on: none.
 
-`internal/slack`'s first domain, projection and story builder, on the engine with no HTTP: `team_created`, `user_created`, `user_changed`, `user_deactivated`, `app_created` (a bot's name, the scopes it asks for; a request URL and bot events, kept and not yet acted on), `app_installed` with its bot's user, scopes and token, `token_revoked`. IDs from the sequence. The refusals of an `app_created` by name: an event type nobody sends, Socket Mode, a user's scopes. The depguard rule for a fourth twin.
+`internal/slack`'s first domain, state and story builder, on the engine with no HTTP: `team_created`, `user_created`, `user_changed`, `user_deactivated`, `app_created` (a bot's name, the scopes it asks for; a request URL and bot writes, kept and not yet acted on), `app_installed` with its bot's user, scopes and token, `token_revoked`. IDs from the sequence. The refusals of an `app_created` by name: a write type nobody sends, Socket Mode, a user's scopes. The depguard rule for a fourth twin.
 
 Done when: a seed loads and saves to the same bytes; an installation's scopes add up across two installs; each refusal of the design's table that is this domain's fails a load by name.
 
@@ -89,7 +89,7 @@ Depends on: S4.
 
 `channel_created`, public and private, `member_joined`, `member_left`. `conversations.list` with `types` and `exclude_archived`, `.info`, `.members`, `.create` with every refusal of a name, `.join`, `.invite`, and `users.conversations`. Which scope goes with which kind (`ours.yaml`). What a bot's token may see and what it may not: `channel_not_found`, `not_in_channel`, `method_not_supported_for_channel_type`.
 
-Done when: a table test has each kind of conversation against each scope family; `#general` is there from `team_created`; a private channel isn't in a list for a bot outside it, and is for one inside; a channel made over the API and one from a seed are the same event.
+Done when: a table test has each kind of conversation against each scope family; `#general` is there from `team_created`; a private channel isn't in a list for a bot outside it, and is for one inside; a channel made over the API and one from a seed are the same write.
 
 ### S7. Messages and threads
 
@@ -121,7 +121,7 @@ Depends on: S7, S8, S9.
 
 `message` for the four subscriptions with `message_changed`, `message_deleted` and `thread_broadcast`; `app_mention`; `reaction_added`, `reaction_removed`. Who is told: subscription, scope, membership. An app is told of its own bot's messages. Each payload passes S2.
 
-Done when: a table test has an event against a bot that lacks the subscription, the scope, the membership, and none of them; a mention sends two requests, in the log's order; an edit by a person reaches the app as `message_changed` with the message before and after.
+Done when: a table test has a write against a bot that lacks the subscription, the scope, the membership, and none of them; a mention sends two requests, in the log's order; an edit by a person reaches the app as `message_changed` with the message before and after.
 
 ### S11. A Bolt app end to end
 
@@ -135,7 +135,7 @@ Done when: both pass with outbound access to the twin alone; Bolt's own signatur
 
 Depends on: S10.
 
-[The design's relations](../../docs/slack.md#relations), over worlds from a seeded generator: people post, reply, edit, delete and react in channels a bot is and isn't in, and the events the bot was sent, replayed onto an empty copy, are held against the Web API's reads; every list is paged at every limit.
+[The design's relations](../../docs/slack.md#relations), over worlds from a seeded generator: people post, reply, edit, delete and react in channels a bot is and isn't in, and the writes the bot was sent, replayed onto an empty copy, are held against the Web API's reads; every list is paged at every limit.
 
 Done when: each relation of slice 1 has a test that a deliberate break of the twin fails, one break for each, as [the agreement suite's mutation gate](../../docs/mutation.md) does by hand; a failing world is shrunk to its smallest.
 
@@ -160,7 +160,7 @@ In this order; each is a card or two. Depends on slice 1 unless said.
 - **T7. Shortcuts and the App Home.** `shortcut_used`, `views.publish`, `home_opened` and `app_home_opened`.
 - **T8. Incoming webhooks.** `webhook_added`, the post, its refusals as plain text.
 - **T9. Files.** The external upload against the blob store, `files.info`, `.list`, `.delete`, `url_private` behind the token, `file_shared`.
-- **T10. Channels that change.** Rename, archive, topic, purpose, kick, leave, and their events and messages' subtypes; pins and bookmarks.
+- **T10. Channels that change.** Rename, archive, topic, purpose, kick, leave, and their writes and messages' subtypes; pins and bookmarks.
 - **T11. Scheduled messages.** `chat.scheduleMessage`, its list and deletion, the post on the clock.
 - **T12. An app that fails.** Subscriptions turned off at 95% failures, `app_rate_limited`, and the Marketplace's limits by an app's `distribution`.
 
@@ -170,7 +170,7 @@ In this order; each is a card or two. Depends on slice 1 unless said.
 - **U2. A user's token.** User scopes, what a user sees, workspace events, `apps.event.authorizations.list`.
 - **U3. Rotation.** `oauth.v2.exchange`, refresh tokens, 12 hours on the clock.
 - **U4. User groups, reminders, Do Not Disturb, presence and profiles.**
-- **U5. Unfurls and metadata.** `link_shared`, `chat.unfurl`, message metadata and its events.
+- **U5. Unfurls and metadata.** `link_shared`, `chat.unfurl`, message metadata and its writes.
 - **U6. Guests.** Who a guest sees.
 
 ## Not carded, and why
@@ -178,4 +178,4 @@ In this order; each is a card or two. Depends on slice 1 unless said.
 - **Captures**: [their own plan](capture-slack.md), which needs a workspace and the owner's word.
 - **Enterprise Grid, Slack Connect, search, canvases, lists, workflows, calls, the agent methods**: [not planned](../../docs/slack.md#later).
 - **A link to the other twins** (a build's result posted to a channel): each twin calls the other over real HTTP, so it is an incoming webhook (T8) or `chat.postMessage`, and needs nothing of its own but [two twins on one clock](buildkite-cards.md#not-carded-and-why), which no twin has yet.
-- **A manifest as an `app_created`**: `slackapi/manifest-schema` wasn't read. The first card that finds the event's own members awkward reads it.
+- **A manifest as an `app_created`**: `slackapi/manifest-schema` wasn't read. The first card that finds the write's own members awkward reads it.

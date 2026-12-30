@@ -8,7 +8,7 @@ import (
 
 	"github.com/opencontainers/go-digest"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Store is the blobs to who doesn't hold the twin, and streams (engine.Shell.Blobs). Never
@@ -16,11 +16,11 @@ import (
 type Store struct {
 	Source
 
-	change func(fn func(tx projection.Tx) error) error
+	change func(fn func(tx statedb.Tx) error) error
 }
 
 // NewStore is one that asks and changes the state with these, each of which takes the twin.
-func NewStore(ask Source, change func(fn func(tx projection.Tx) error) error) Store {
+func NewStore(ask Source, change func(fn func(tx statedb.Tx) error) error) Store {
 	return Store{Source: ask, change: change}
 }
 
@@ -40,14 +40,14 @@ type Upload struct {
 // Upload begins one.
 func (s Store) Upload() (*Upload, error) {
 	u := &Upload{store: s, hash: sha256.New()}
-	return u, s.change(func(tx projection.Tx) error {
+	return u, s.change(func(tx statedb.Tx) error {
 		u.id = Begin(tx)
 		return nil
 	})
 }
 
 // Begin is Store.Upload for who holds the twin. The ID is for Resume.
-func Begin(tx projection.Tx) (id int64) {
+func Begin(tx statedb.Tx) (id int64) {
 	tx.Exec(`INSERT INTO blobs (size, hash) VALUES (0, ?)`, stateOf(sha256.New()))
 	return made(tx)
 }
@@ -55,7 +55,7 @@ func Begin(tx projection.Tx) (id int64) {
 // Resume goes on with an upload where it was flushed last, or fails with ErrMissing.
 func (s Store) Resume(id int64) (*Upload, error) {
 	u := &Upload{store: s, id: id}
-	return u, s.Source(func(db projection.DB) (err error) {
+	return u, s.Source(func(db statedb.DB) (err error) {
 		u.size, u.hash, err = standing(db, id)
 		return err
 	})
@@ -63,7 +63,7 @@ func (s Store) Resume(id int64) (*Upload, error) {
 
 // Uploaded is the ref of an upload as it was flushed last, by its ID, for who holds the
 // twin, or ErrMissing.
-func Uploaded(db projection.DB, id int64) (Ref, error) {
+func Uploaded(db statedb.DB, id int64) (Ref, error) {
 	size, sum, err := standing(db, id)
 	if err != nil {
 		return Ref{}, err
@@ -71,14 +71,14 @@ func Uploaded(db projection.DB, id int64) (Ref, error) {
 	return Ref{Digest: digest.NewDigest(digest.SHA256, sum), Size: size, upload: id}, nil
 }
 
-func standing(db projection.DB, id int64) (size int64, sum hash.Hash, err error) {
+func standing(db statedb.DB, id int64) (size int64, sum hash.Hash, err error) {
 	var state []byte
 	if !db.Get(`SELECT size, hash FROM blobs WHERE id = ? AND digest IS NULL`, []any{id}, &size, &state) {
 		return 0, nil, fmt.Errorf("%w: upload %d", ErrMissing, id)
 	}
 	sum = sha256.New()
 	if err := sum.(encoding.BinaryUnmarshaler).UnmarshalBinary(state); err != nil { //nolint:forcetypeassert // documented of it
-		return 0, nil, fmt.Errorf("%w: the hash of an upload: %w", projection.ErrDatabase, err)
+		return 0, nil, fmt.Errorf("%w: the hash of an upload: %w", statedb.ErrDatabase, err)
 	}
 	return size, sum, nil
 }
@@ -116,7 +116,7 @@ func (u *Upload) Flush() error {
 	if len(u.held) == 0 {
 		return nil
 	}
-	err := u.store.change(func(tx projection.Tx) error {
+	err := u.store.change(func(tx statedb.Tx) error {
 		if tx.ExecAll(`UPDATE blobs SET size = ?, hash = ? WHERE id = ? AND digest IS NULL AND size = ?`, u.size, stateOf(u.hash), u.id, u.size-int64(len(u.held))) != 1 {
 			return fmt.Errorf("%w: upload %d", ErrMissing, u.id) // it was ended meanwhile
 		}
@@ -140,13 +140,13 @@ func (u *Upload) Ref() Ref {
 
 // Cancel removes what was written, unless a write has it.
 func (u *Upload) Cancel() error {
-	return u.store.change(func(tx projection.Tx) error {
+	return u.store.change(func(tx statedb.Tx) error {
 		Cancel(tx, u.id)
 		return nil
 	})
 }
 
 // Cancel is Upload.Cancel for who holds the twin.
-func Cancel(tx projection.Tx, id int64) {
+func Cancel(tx statedb.Tx, id int64) {
 	tx.ExecAll(`DELETE FROM blobs WHERE id = ? AND digest IS NULL`, id)
 }

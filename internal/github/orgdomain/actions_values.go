@@ -1,0 +1,106 @@
+package orgdomain
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// What the configuration variables and the secrets of GitHub Actions share
+// (docs/actions-config.md): a name, a value, and for an organisation's which of its
+// repositories may read it.
+
+// The visibilities of an organisation's variable or secret (documented: the
+// descriptions' enum).
+const (
+	ActionsVisibilityAll      = "all"
+	ActionsVisibilityPrivate  = "private"
+	ActionsVisibilitySelected = "selected"
+)
+
+// The limits GitHub's pages give (documented: "Variables reference", "Secrets
+// reference", read 2026-12-28).
+const (
+	// MaxActionsValue is the size of one value: "limited to 48 KB in size".
+	MaxActionsValue = 48 * 1024
+	// MaxRepoActionsVariables and MaxOrgActionsVariables: "up to 1,000 organization
+	// variables, 500 variables per repository".
+	MaxRepoActionsVariables = 500
+	MaxOrgActionsVariables  = 1000
+	// MaxRepoActionsSecrets and MaxOrgActionsSecrets: "up to 1,000 organization secrets,
+	// 100 repository secrets".
+	MaxRepoActionsSecrets = 100
+	MaxOrgActionsSecrets  = 1000
+)
+
+var (
+	// ErrActionsName means a name GitHub's naming conventions don't allow.
+	ErrActionsName = errors.New("a name of letters, digits and underscores, that starts with neither a digit nor GITHUB_")
+	// ErrActionsLimit means one of GitHub's documented limits, which no page says the
+	// answer for.
+	ErrActionsLimit = errors.New("over a documented limit")
+	// ErrActionsNotSelected means an organisation's variable or secret whose visibility
+	// isn't "selected" was asked of its selected repositories (documented: the 409).
+	ErrActionsNotSelected = errors.New("its visibility is not selected")
+	// ErrActionsSelection means selected repositories were given with another visibility,
+	// or one of them isn't the organisation's.
+	ErrActionsSelection = errors.New("selected repositories")
+)
+
+var actionsName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// CheckActionsName refuses a name of a variable or a secret that GitHub's naming
+// conventions don't allow (documented: "Can only contain alphanumeric characters
+// ([a-z], [A-Z], [0-9]) or underscores (_). Spaces are not allowed. Must not start with
+// the GITHUB_ prefix. Must not start with a number"). That the prefix is told without its
+// case is believed: names are "case insensitive when referenced".
+func CheckActionsName(name string) error {
+	if !actionsName.MatchString(name) || strings.HasPrefix(strings.ToUpper(name), "GITHUB_") {
+		return fmt.Errorf("%w: %w: %q", write.ErrInvalid, ErrActionsName, name)
+	}
+	return nil
+}
+
+// ReservedActionsName says that a name is refused for its GITHUB_ prefix alone.
+func ReservedActionsName(name string) bool {
+	return actionsName.MatchString(name) && CheckActionsName(name) != nil
+}
+
+// ActionsName is a name as GitHub keeps it: "GitHub stores secret names as uppercase
+// regardless of how they are entered" (documented, of variables too, on their page).
+func ActionsName(name string) string { return strings.ToUpper(name) }
+
+// CheckActionsVisibility refuses what an organisation's variable or secret can't have: a
+// visibility that isn't one of the three, and selected repositories with another than
+// "selected" (documented: "You can only provide a list of repository ids when the
+// visibility is set to selected"; what GitHub answers isn't said).
+func CheckActionsVisibility(visibility string, selected []string) error {
+	switch visibility {
+	case ActionsVisibilitySelected:
+		return nil
+	case ActionsVisibilityAll, ActionsVisibilityPrivate:
+		if selected != nil {
+			return fmt.Errorf("%w: %w with the visibility %q", write.ErrInvalid, ErrActionsSelection, visibility)
+		}
+		return nil
+	}
+	return fmt.Errorf("%w: visibility %q (want all, private or selected)", write.ErrInvalid, visibility)
+}
+
+// checkActionsValue refuses a value over GitHub's size.
+func checkActionsValue(value string) error {
+	if len(value) > MaxActionsValue {
+		return fmt.Errorf("%w: %w: a value of %d bytes, over 48 KB", write.ErrInvalid, ErrActionsLimit, len(value))
+	}
+	return nil
+}
+
+// ActionsValue is a variable or a secret as a job of a repository has it.
+type ActionsValue struct {
+	Name, Value string
+	// Sealed is of a secret whose value nobody can read.
+	Sealed bool
+}

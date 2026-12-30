@@ -6,10 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestChangedPathsGateAMerge is the workflow of many a monorepo: a job says in its outputs
@@ -27,7 +27,7 @@ func TestChangedPathsGateAMerge(t *testing.T) { //nolint:funlen // one pull requ
 	bob, owen := alice, alice
 	bob.token, owen.token = world.Token(world.Bob), world.Token(world.Owner)
 	owen.object(owen.do(http.MethodPatch, "/repos/acme/api", `{"allow_auto_merge":true}`), http.StatusOK)
-	owen.tell(eventlog.By(world.Owner, prdomain.BranchProtectionRuleEdited{
+	owen.tell(write.By(world.Owner, prdomain.BranchProtectionRuleEdited{
 		Repo: world.RepoAPI, Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci-ok"}}}},
 	}))
 	id, number, head := openApproved(alice, bob, "paths")
@@ -36,7 +36,7 @@ func TestChangedPathsGateAMerge(t *testing.T) { //nolint:funlen // one pull requ
 	planned := func(name, cond string, needs ...string) prdomain.PlannedJob {
 		return prdomain.PlannedJob{Key: name, Name: name, Labels: []string{"ubuntu-latest"}, Needs: needs, If: cond}
 	}
-	alice.tell(eventlog.By(world.Alice, prdomain.WorkflowRunRequested{
+	alice.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{
 		Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "pull_request", SHA: head, Branch: "paths", Title: "Add gh.txt",
 		Jobs: prdomain.Plan{
 			planned("changes", ""), planned("backend", "needs.changes.outputs.backend == 'true'", "changes"),
@@ -44,8 +44,8 @@ func TestChangedPathsGateAMerge(t *testing.T) { //nolint:funlen // one pull requ
 			planned("ci-ok", "always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))", "backend", "frontend"),
 		},
 	}))
-	report := func(job string, conclusion prdomain.CheckConclusion, outputs map[string]string) eventlog.Draft {
-		return eventlog.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{
+	report := func(job string, conclusion prdomain.CheckConclusion, outputs map[string]string) write.Draft {
+		return write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{
 			Repo: world.RepoAPI, Run: actionsJobID(alice, head, job), Conclusion: conclusion, Outputs: outputs,
 			Runner: &prdomain.JobRunner{ID: 1, Name: "runner-1", GroupID: 1, GroupName: "Default"},
 		})

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -47,9 +47,9 @@ func deploymentPayload(ctx context.Context, s *service, x *exchange, p webhook.P
 
 // jobDeploymentPayload adds what the payload of a job's deployment has: its workflow and
 // its run, as their own events have them, and for a status the job's check run in short.
-func (s *service) jobDeploymentPayload(ctx context.Context, x *exchange, p webhook.Payload, r orgproj.Repo, d prproj.Deployment, o *obj, status bool) (*obj, error) {
+func (s *service) jobDeploymentPayload(ctx context.Context, x *exchange, p webhook.Payload, r orgdb.Repo, d prdb.Deployment, o *obj, status bool) (*obj, error) {
 	job, err := s.pulls.CheckRun(ctx, x.viewer, r.ID, d.JobID)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return nil, x.notImplemented("what a job's deployment says of the job once its run is deleted isn't documented (docs/domain-deployments.md, DP20)")
 	}
 	if err != nil {

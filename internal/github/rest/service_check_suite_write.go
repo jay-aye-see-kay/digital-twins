@@ -6,18 +6,18 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // ChecksCreateSuite follows the two success statuses in the pin: 201 for
 // a new suite, 200 (without another event) if the App already has one on
-// that SHA. The check and the append run inside the same simulation lock.
+// that SHA. The check and the write run inside the same simulation lock.
 func (s *service) ChecksCreateSuite(ctx context.Context, req *oas.ChecksCreateSuiteReq, params oas.ChecksCreateSuiteParams) (oas.ChecksCreateSuiteRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	r, err := s.checkWriteRepo(ctx, x, v, params.Owner, params.Repo)
@@ -29,7 +29,7 @@ func (s *service) ChecksCreateSuite(ctx context.Context, req *oas.ChecksCreateSu
 	}
 	unknownSHA := func() error { return x.fail(http.StatusUnprocessableEntity, msgNoCommitFound+req.HeadSha) }
 	c, err := s.pulls.Commit(ctx, v, r.ID, req.HeadSha)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return nil, unknownSHA()
 	}
 	if err != nil {
@@ -47,17 +47,17 @@ func (s *service) ChecksCreateSuite(ctx context.Context, req *oas.ChecksCreateSu
 		out, err := s.checkSuiteResponse(ctx, x, v, r, c, existing)
 		return (*oas.ChecksCreateSuiteOK)(out), err
 	}
-	if !errors.Is(err, prproj.ErrNotFound) {
+	if !errors.Is(err, prdb.ErrNotFound) {
 		return nil, checkReadError(x, err)
 	}
 	p := prdomain.CheckSuiteCreated{Repo: r.FullName(), HeadSHA: c.SHA}
 	refused := x.checkSuiteWriteRefusals()
 	refused.reference = unknownSHA // the domain excludes synthetic test merges
-	ev, err := s.commandEvent(x, v, p, refused)
+	w, err := s.commandWrite(x, v, p, refused)
 	if err != nil {
 		return nil, err
 	}
-	suite, err := s.pulls.CheckSuite(ctx, v, r.ID, ids.Child(ev.Seq, 1))
+	suite, err := s.pulls.CheckSuite(ctx, v, r.ID, ids.Child(w.Seq, 1))
 	if err != nil {
 		return nil, checkReadError(x, err)
 	}
@@ -103,7 +103,7 @@ func (s *service) ChecksRerequestSuite(ctx context.Context, params oas.ChecksRer
 }
 
 // ChecksSetSuitesPreferences applies the entire request as one cause. The
-// response is read back from the projection, not echoed from the request.
+// response is read back from the state, not echoed from the request.
 func (s *service) ChecksSetSuitesPreferences(ctx context.Context, req *oas.ChecksSetSuitesPreferencesReq, params oas.ChecksSetSuitesPreferencesParams) (*oas.CheckSuitePreference, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	r, err := s.suiteWriteRepo(ctx, x, v, params.Owner, params.Repo, orgdomain.Admin)
@@ -137,9 +137,9 @@ func (s *service) ChecksSetSuitesPreferences(ctx context.Context, req *oas.Check
 	return &out, nil
 }
 
-func (s *service) suiteWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, role orgdomain.Permission) (orgproj.Repo, error) {
+func (s *service) suiteWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, role orgdomain.Permission) (orgdb.Repo, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {

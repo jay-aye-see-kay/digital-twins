@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -31,9 +31,9 @@ func repoWebhookLife(t *testing.T, version string) { //nolint:funlen // one life
 	t.Helper()
 	f := newBase(t)
 	var r reply
-	send := func(method, path, body string, want eventlog.Payload) {
+	send := func(method, path, body string, want write.Payload) {
 		t.Helper()
-		twintest.WantAppended(t, f.tw, func() {
+		twintest.WantWrites(t, f.tw, func() {
 			r = f.send(method, world.Owner, path, body, "X-GitHub-Api-Version", version)
 		}, twintest.Want{Actor: world.Owner, Payload: want})
 	}
@@ -133,9 +133,9 @@ func repoWebhookLife(t *testing.T, version string) { //nolint:funlen // one life
 // docs/webhooks.md W97).
 func TestRepoWebhookAccess(t *testing.T) {
 	f := newBase(t)
-	f.append(eventlog.By("owen", orgdomain.TokenIssued{Token: "reads", Login: "owen", Scopes: []string{"read:repo_hook"}}),
-		eventlog.By("owen", orgdomain.TokenIssued{Token: "writes", Login: "owen", Scopes: []string{"write:repo_hook"}}),
-		eventlog.By("owen", orgdomain.TokenIssued{Token: "neither", Login: "owen", Scopes: []string{"read:org"}}))
+	f.tell(write.By("owen", orgdomain.TokenIssued{Token: "reads", Login: "owen", Scopes: []string{"read:repo_hook"}}),
+		write.By("owen", orgdomain.TokenIssued{Token: "writes", Login: "owen", Scopes: []string{"write:repo_hook"}}),
+		write.By("owen", orgdomain.TokenIssued{Token: "neither", Login: "owen", Scopes: []string{"read:org"}}))
 	for _, app := range []string{"reader", "writer", "none"} {
 		permissions := `{"metadata":"read"}`
 		switch app {
@@ -144,9 +144,9 @@ func TestRepoWebhookAccess(t *testing.T) {
 		case "writer":
 			permissions = `{"metadata":"read","repository_hooks":"write"}`
 		}
-		f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "hooks-" + app, Name: "Hooks " + app, Owner: "acme", Permissions: twintest.JSON[map[string]string](t, permissions)}),
-			eventlog.By("owen", orgdomain.AppInstalled{App: "hooks-" + app, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: twintest.JSON[map[string]string](t, permissions)}),
-			eventlog.By("twin", orgdomain.TokenIssued{Token: "app-" + app, Login: "hooks-" + app + "[bot]"}))
+		f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "hooks-" + app, Name: "Hooks " + app, Owner: "acme", Permissions: twintest.JSON[map[string]string](t, permissions)}),
+			write.By("owen", orgdomain.AppInstalled{App: "hooks-" + app, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: twintest.JSON[map[string]string](t, permissions)}),
+			write.By("twin", orgdomain.TokenIssued{Token: "app-" + app, Login: "hooks-" + app + "[bot]"}))
 	}
 	one := fmt.Sprintf("%s/%.0f/tests", repoHooksPath, f.send(http.MethodPost, world.Owner, repoHooksPath, minimalHook).object(t)["id"])
 	for i, c := range []struct {
@@ -209,16 +209,16 @@ func TestRepoWebhookRefusedByName(t *testing.T) {
 		{"an inactive webhook pinged", http.MethodPost, one + "/pings", "", "W95"},
 		{"an inactive webhook tested", http.MethodPost, one + "/tests", "", "W202"},
 	} {
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, world.Owner, c.path, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(c.method, world.Owner, c.path, c.body) })
 		if r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, c.says) {
 			t.Errorf("%s: %d %s, want a 501 with %q", c.name, r.Status, r.Raw, c.says)
 		}
 	}
-	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: world.RepoAPI}))
-	f.append(eventlog.By("owen", orgdomain.RepoUnarchived{Repo: world.RepoAPI}))
+	f.tell(write.By("owen", orgdomain.RepoArchived{Repo: world.RepoAPI}))
+	f.tell(write.By("owen", orgdomain.RepoUnarchived{Repo: world.RepoAPI}))
 	r = f.send(http.MethodPatch, world.Owner, one, `{"active":true}`)
 	wantStatus(t, r, http.StatusOK, "")
-	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: world.RepoAPI}))
+	f.tell(write.By("owen", orgdomain.RepoArchived{Repo: world.RepoAPI}))
 	if r := f.send(http.MethodPost, world.Owner, one+"/tests", ""); r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, "W96") {
 		t.Errorf("tested in an archived repository: %d %s", r.Status, r.Raw)
 	}

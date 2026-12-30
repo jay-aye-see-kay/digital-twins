@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // A repository's milestones (card 095, docs/domain-issues.md#labels-and-milestones):
@@ -36,13 +36,13 @@ func (s *service) milestoneRead(ctx context.Context, x *exchange, v auth.Viewer,
 }
 
 // milestoneOf is the repository's milestone of that number, 404 for none.
-func (s *service) milestoneOf(ctx context.Context, x *exchange, v auth.Viewer, repo string, number int) (prproj.Milestone, error) {
+func (s *service) milestoneOf(ctx context.Context, x *exchange, v auth.Viewer, repo string, number int) (prdb.Milestone, error) {
 	m, err := s.pulls.RepoMilestone(ctx, v, repo, int64(number))
-	if errors.Is(err, prproj.ErrNotFound) {
-		return prproj.Milestone{}, x.notFound()
+	if errors.Is(err, prdb.ErrNotFound) {
+		return prdb.Milestone{}, x.notFound()
 	}
 	if err != nil {
-		return prproj.Milestone{}, fmt.Errorf("milestone: %w", err)
+		return prdb.Milestone{}, fmt.Errorf("milestone: %w", err)
 	}
 	return m, nil
 }
@@ -50,8 +50,8 @@ func (s *service) milestoneOf(ctx context.Context, x *exchange, v auth.Viewer, r
 // milestoneQuery reads a list's state, sort and direction. GitHub's
 // defaults are open, due_on and asc; a value outside the three's is not
 // implemented (no capture sent one).
-func (x *exchange) milestoneQuery(state, sort, direction string) (prproj.MilestoneQuery, error) {
-	q := prproj.MilestoneQuery{Open: true, Sort: prproj.MilestonesByDue}
+func (x *exchange) milestoneQuery(state, sort, direction string) (prdb.MilestoneQuery, error) {
+	q := prdb.MilestoneQuery{Open: true, Sort: prdb.MilestonesByDue}
 	switch state {
 	case "", "open":
 	case "closed":
@@ -64,7 +64,7 @@ func (x *exchange) milestoneQuery(state, sort, direction string) (prproj.Milesto
 	switch sort {
 	case "", sortDue:
 	case sortCompleteness:
-		q.Sort = prproj.MilestonesByCompleteness
+		q.Sort = prdb.MilestonesByCompleteness
 	default:
 		return q, x.notImplemented("a milestone sort other than due_on or completeness")
 	}
@@ -197,7 +197,7 @@ func (s *service) IssuesCreateMilestone(ctx context.Context, req *oas.IssuesCrea
 		due := createdDue(d)
 		create.DueOn = &due
 	}
-	ev, err := s.commandEvent(x, v, create, refusals{
+	w, err := s.commandWrite(x, v, create, refusals{
 		notAllowed: x.notFound,
 		exists:     x.milestoneTaken,
 		invalid:    x.unrecorded("a milestone title or due date it refuses"),
@@ -205,7 +205,7 @@ func (s *service) IssuesCreateMilestone(ctx context.Context, req *oas.IssuesCrea
 	if err != nil {
 		return nil, err
 	}
-	made, err := s.pulls.RepoMilestoneByID(ctx, v, r.FullName(), ev.Seq)
+	made, err := s.pulls.RepoMilestoneByID(ctx, v, r.FullName(), w.Seq)
 	if err != nil {
 		return nil, fmt.Errorf("the new milestone: %w", err)
 	}
@@ -225,7 +225,7 @@ func (s *service) IssuesCreateMilestone(ctx context.Context, req *oas.IssuesCrea
 
 // milestoneChange is what an update body changes in a milestone: only a field
 // that differs, and nil when none does.
-func milestoneChange(repo string, cur prproj.Milestone, req oas.IssuesUpdateMilestoneReq) *prdomain.MilestoneChanged {
+func milestoneChange(repo string, cur prdb.Milestone, req oas.IssuesUpdateMilestoneReq) *prdomain.MilestoneChanged {
 	ch := prdomain.MilestoneChanged{Repo: repo, Number: cur.Number}
 	if t, ok := req.Title.Get(); ok && t != cur.Title {
 		ch.Title = &t

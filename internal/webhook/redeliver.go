@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // kept is how long GitHub lists a delivery and lets it be redelivered.
@@ -40,9 +40,9 @@ type Asking struct {
 
 // AskingOf is what an event by actor asks for; ok is false for one that asks for
 // no redelivery.
-func AskingOf(actor string, p eventlog.Payload) (a Asking, ok bool) {
+func AskingOf(actor string, p write.Payload) (a Asking, ok bool) {
 	switch p := p.(type) {
-	case hookdomain.RedeliveryRequested:
+	case hooks.RedeliveryRequested:
 		return Asking{delivery: p.Delivery, bot: actor}, true
 	case orgdomain.RepoWebhookRedeliveryRequested:
 		return Asking{delivery: p.Delivery, webhook: p.ID}, true
@@ -76,7 +76,7 @@ func (o *Outbox) redeliverableAt(ctx context.Context, a Asking, now time.Time) e
 	}
 	in, err := o.world.Orgs.InstallationByID(ctx, d.Installation)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound): // uninstalled since
+	case errors.Is(err, orgdb.ErrNotFound): // uninstalled since
 		return nil
 	case err != nil:
 		return fmt.Errorf("redelivery: %w", err)
@@ -95,19 +95,19 @@ func (o *Outbox) redeliverable(a Asking) (*Delivery, error) {
 		return nil, err //nolint:wrapcheck // it says which delivery
 	}
 	if !ok {
-		return nil, fmt.Errorf("%w: there is no delivery %d: %w", ErrRedelivery, id, eventlog.ErrReference)
+		return nil, fmt.Errorf("%w: there is no delivery %d: %w", ErrRedelivery, id, write.ErrReference)
 	}
 	d := DeliveryOf(c)
 	if d.State == Dropped {
-		return nil, fmt.Errorf("%w: GitHub has no delivery %d, as fault rule %d dropped it: %w", ErrRedelivery, id, d.Fault.ID, eventlog.ErrReference)
+		return nil, fmt.Errorf("%w: GitHub has no delivery %d, as fault rule %d dropped it: %w", ErrRedelivery, id, d.Fault.ID, write.ErrReference)
 	}
 	switch {
 	case a.webhook != 0 && d.Hook.ID != a.webhook:
-		return nil, fmt.Errorf("%w: webhook %d has no delivery %d: %w", ErrRedelivery, a.webhook, id, eventlog.ErrReference)
+		return nil, fmt.Errorf("%w: webhook %d has no delivery %d: %w", ErrRedelivery, a.webhook, id, write.ErrReference)
 	case a.webhook == 0 && d.App == 0:
-		return nil, fmt.Errorf("%w: delivery %d is a repository's or an organisation's webhook's, not %s's: %w", ErrRedelivery, id, a.bot, eventlog.ErrNotAllowed)
+		return nil, fmt.Errorf("%w: delivery %d is a repository's or an organisation's webhook's, not %s's: %w", ErrRedelivery, id, a.bot, write.ErrNotAllowed)
 	case a.webhook == 0 && !strings.EqualFold(a.bot, d.AppSlug+orgdomain.BotSuffix):
-		return nil, fmt.Errorf("%w: delivery %d is %s's, not %s's: %w", ErrRedelivery, id, d.AppSlug, a.bot, eventlog.ErrNotAllowed)
+		return nil, fmt.Errorf("%w: delivery %d is %s's, not %s's: %w", ErrRedelivery, id, d.AppSlug, a.bot, write.ErrNotAllowed)
 	case d.State == Attempted:
 		return &d, nil
 	case d.Reason != "":
@@ -117,7 +117,7 @@ func (o *Outbox) redeliverable(a Asking) (*Delivery, error) {
 }
 
 func undocumented(id int64, why string) error {
-	return fmt.Errorf("%w: %w for delivery %d: %s: %w", ErrRedelivery, ErrUndocumented, id, why, eventlog.ErrInvalid)
+	return fmt.Errorf("%w: %w for delivery %d: %s: %w", ErrRedelivery, ErrUndocumented, id, why, write.ErrInvalid)
 }
 
 // sameHook reports whether the delivery's webhook is active and would be sent the
@@ -125,8 +125,8 @@ func undocumented(id int64, why string) error {
 // in the signatures.
 func (o *Outbox) sameHook(ctx context.Context, d Delivery) (bool, error) {
 	hook, err := o.hookOf(ctx, d)
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return false, fmt.Errorf("%w: webhook %d is gone: %w", ErrRedelivery, d.Hook.ID, eventlog.ErrReference)
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return false, fmt.Errorf("%w: webhook %d is gone: %w", ErrRedelivery, d.Hook.ID, write.ErrReference)
 	}
 	if err != nil {
 		return false, fmt.Errorf("redelivery: %w", err)
@@ -136,8 +136,8 @@ func (o *Outbox) sameHook(ctx context.Context, d Delivery) (bool, error) {
 }
 
 // hookOf is the webhook a delivery went to, as it is now.
-func (o *Outbox) hookOf(ctx context.Context, d Delivery) (orgproj.Webhook, error) {
-	var h orgproj.OwnWebhook
+func (o *Outbox) hookOf(ctx context.Context, d Delivery) (orgdb.Webhook, error) {
+	var h orgdb.OwnWebhook
 	var err error
 	switch {
 	case d.HookRepo != 0:
@@ -153,7 +153,7 @@ func (o *Outbox) hookOf(ctx context.Context, d Delivery) (orgproj.Webhook, error
 // redeliver is the delivery that was asked for: the one it names, with an ID and a
 // due time of its own, and the same GUID and request. What went wrong with that one
 // doesn't with this one, but a fault rule may fire again.
-func (o *Outbox) redeliver(ctx context.Context, ev eventlog.Event, a Asking) ([]outbox.Call, error) {
+func (o *Outbox) redeliver(ctx context.Context, w write.Write, a Asking) ([]outbox.Call, error) {
 	d, err := o.redeliverable(a)
 	if err != nil {
 		return nil, err
@@ -164,5 +164,5 @@ func (o *Outbox) redeliver(ctx context.Context, ev eventlog.Event, a Asking) ([]
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRule, err)
 	}
-	return o.disturbed(ctx, []outbox.Call{{URL: d.URL, InsecureSSL: d.InsecureSSL, Headers: d.Headers, Body: d.Body, Due: ev.At, To: d.To, About: raw}})
+	return o.disturbed(ctx, []outbox.Call{{URL: d.URL, InsecureSSL: d.InsecureSSL, Headers: d.Headers, Body: d.Body, Due: w.At, To: d.To, About: raw}})
 }

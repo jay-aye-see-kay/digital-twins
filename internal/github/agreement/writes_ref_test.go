@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // refWriter is a writer of acme/ops's refs as owen, and the viewers each
@@ -161,8 +161,8 @@ func TestForkSyncReadsBackAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	w := newRefWriter(t)
 	const fork = "bob/dotfiles"
-	w.en.appendEvents(eventlog.By("bob", orgdomain.RepoForked{Source: "frank/dotfiles", Owner: "bob", Name: "dotfiles"}),
-		eventlog.By("frank", prdomain.CommitsPushed{Repo: "frank/dotfiles", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Ahead", Files: []prdomain.File{{Path: "ahead", Content: "ahead\n"}}}}}))
+	w.en.tell(write.By("bob", orgdomain.RepoForked{Source: "frank/dotfiles", Owner: "bob", Name: "dotfiles"}),
+		write.By("frank", prdomain.CommitsPushed{Repo: "frank/dotfiles", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Ahead", Files: []prdomain.File{{Path: "ahead", Content: "ahead\n"}}}}}))
 	tip := func(repo string) string {
 		return str(obj(obj(w.cl.get(w.owen, "/repos/"+repo+"/git/ref/heads/main").body)["object"])["sha"])
 	}

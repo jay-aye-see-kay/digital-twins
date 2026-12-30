@@ -12,8 +12,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The doors that the toy panics at: as it checks a ring, and as it has changed half of the
@@ -29,11 +29,11 @@ func fallAt(door, at string) {
 	}
 }
 
-func fallReading(tx projection.Tx, door string) error {
+func fallReading(tx statedb.Tx, door string) error {
 	if door != trapdoor {
 		return nil
 	}
-	_, err := projection.QueryAll(tx.Context(), tx, func(*sql.Rows) (int, error) {
+	_, err := statedb.QueryAll(tx.Context(), tx, func(*sql.Rows) (int, error) {
 		fallAt(door, trapdoor)
 		return 0, nil
 	}, `SELECT name FROM doors`)
@@ -58,20 +58,20 @@ func dump(t *testing.T, tw *toy) string {
 func TestToyAllOrNothing(t *testing.T) {
 	t.Parallel()
 	doors := []string{"front", pit, trapdoor}
-	ring := func(door string) eventlog.Draft { return eventlog.By("visitor", bellRung{Door: door}) }
-	relay := func(to string) eventlog.Draft { return eventlog.By("owner", doorAdded{Door: "relay", Relay: to}) }
+	ring := func(door string) write.Draft { return write.By("visitor", bellRung{Door: door}) }
+	relay := func(to string) write.Draft { return write.By("owner", doorAdded{Door: "relay", Relay: to}) }
 	for name, c := range map[string]struct {
 		status int
 		says   string
-		does   []eventlog.Draft // nil for a ring at the trapdoor, over HTTP
+		does   []write.Draft // nil for a ring at the trapdoor, over HTTP
 	}{
-		"half way":               {422, `event 8 (bell_rung): unknown reference: door "nowhere"`, []eventlog.Draft{ring("front"), ring("front"), ring("nowhere")}},
-		"a check":                {500, "fell through the pit (internal/engine/control/toy_faults_test.go:", []eventlog.Draft{ring("front"), ring(pit)}},
-		"a change":               {500, "fell through the trapdoor", []eventlog.Draft{ring("front"), ring(trapdoor)}},
+		"half way":               {422, `event 8 (bell_rung): unknown reference: door "nowhere"`, []write.Draft{ring("front"), ring("front"), ring("nowhere")}},
+		"a check":                {500, "fell through the pit (internal/engine/control/toy_faults_test.go:", []write.Draft{ring("front"), ring(pit)}},
+		"a change":               {500, "fell through the trapdoor", []write.Draft{ring("front"), ring(trapdoor)}},
 		"over the API":           {500, "fell through the trapdoor", nil},
-		"a follow-up's check":    {500, "fell through the pit", []eventlog.Draft{relay(pit), ring("relay")}},
-		"a follow-up's change":   {500, "fell through the trapdoor", []eventlog.Draft{relay(trapdoor), ring("relay")}},
-		"a follow-up is refused": {500, `the twin refused what it called for itself, which is a fault of the twin's: event 8 (bell_rung): unknown reference: door "nowhere"`, []eventlog.Draft{relay("nowhere"), ring("relay")}},
+		"a follow-up's check":    {500, "fell through the pit", []write.Draft{relay(pit), ring("relay")}},
+		"a follow-up's change":   {500, "fell through the trapdoor", []write.Draft{relay(trapdoor), ring("relay")}},
+		"a follow-up is refused": {500, `the twin refused what it called for itself, which is a fault of the twin's: event 8 (bell_rung): unknown reference: door "nowhere"`, []write.Draft{relay("nowhere"), ring("relay")}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -103,7 +103,7 @@ func TestToyDeadlineFails(t *testing.T) {
 	tw.did(t, "visitor", bellRung{Door: "front"})
 	before := dump(t, tw)
 	for range 2 {
-		if _, err := tw.AdvanceClock(time.Hour); !errors.Is(err, engine.ErrRefusedOwn) || !errors.Is(err, projection.ErrFault) || errors.Is(err, eventlog.ErrNotAllowed) {
+		if _, err := tw.AdvanceClock(time.Hour); !errors.Is(err, engine.ErrRefusedOwn) || !errors.Is(err, statedb.ErrFault) || errors.Is(err, write.ErrNotAllowed) {
 			t.Errorf("the clock's move: %v", err)
 		}
 	}
@@ -126,25 +126,25 @@ type (
 	cursedDue   struct{}
 )
 
-func (curse) EventType() eventlog.Type       { return "curse" }
-func (curseLifted) EventType() eventlog.Type { return "curse_lifted" }
-func (cursedDue) EventType() eventlog.Type   { return "cursed_due" }
+func (curse) WriteType() write.Type       { return "curse" }
+func (curseLifted) WriteType() write.Type { return "curse_lifted" }
+func (cursedDue) WriteType() write.Type   { return "cursed_due" }
 
-func cursed() projection.Module {
-	return projection.Module{
+func cursed() statedb.Module {
+	return statedb.Module{
 		Name:     "cursed",
-		Payloads: []eventlog.Payload{curse{}, curseLifted{}, cursedDue{}},
+		Payloads: []write.Payload{curse{}, curseLifted{}, cursedDue{}},
 		Schema:   []string{`CREATE TABLE curses (due TEXT NOT NULL, refused INTEGER NOT NULL, done INTEGER NOT NULL, full INTEGER NOT NULL) STRICT`},
-		Check: func(db projection.DB, ev eventlog.Event) error {
-			if _, ok := ev.Payload.(cursedDue); ok && db.Has(`SELECT 1 FROM curses WHERE refused`) {
-				return eventlog.ErrNotAllowed
+		Check: func(db statedb.DB, w write.Write) error {
+			if _, ok := w.Payload.(cursedDue); ok && db.Has(`SELECT 1 FROM curses WHERE refused`) {
+				return write.ErrNotAllowed
 			}
 			return nil
 		},
-		Apply: func(tx projection.Tx, ev eventlog.Event) error {
-			switch p := ev.Payload.(type) {
+		Apply: func(tx statedb.Tx, w write.Write) error {
+			switch p := w.Payload.(type) {
 			case curse:
-				tx.Exec(`INSERT INTO curses VALUES (?, ?, 0, ?)`, projection.FormatTime(ev.At.Add(time.Duration(p.At)*time.Second)), !p.Full, p.Full)
+				tx.Exec(`INSERT INTO curses VALUES (?, ?, 0, ?)`, statedb.FormatTime(w.At.Add(time.Duration(p.At)*time.Second)), !p.Full, p.Full)
 			case curseLifted:
 				tx.Exec(`UPDATE curses SET refused = 0`)
 			case cursedDue:
@@ -158,10 +158,10 @@ func cursed() projection.Module {
 			}
 			return nil
 		},
-		Deadlines: []projection.Deadline{func(db projection.DB, _ time.Time, offer func(time.Time, func() eventlog.Draft) bool) {
+		Deadlines: []statedb.Deadline{func(db statedb.DB, _ time.Time, offer func(time.Time, func() write.Draft) bool) {
 			var due time.Time
-			if db.Get(`SELECT due FROM curses WHERE NOT done`, nil, projection.ScanTime(&due)) {
-				offer(due, func() eventlog.Draft { return twins(cursedDue{}) })
+			if db.Get(`SELECT due FROM curses WHERE NOT done`, nil, statedb.ScanTime(&due)) {
+				offer(due, func() write.Draft { return twins(cursedDue{}) })
 			}
 		}},
 	}
@@ -176,7 +176,7 @@ func TestToyLeavesOut(t *testing.T) {
 	tw := toyOf(t, engine.Config{Clock: manualAt(t, start()), LeaveOut: true, Logger: slog.New(slog.NewTextHandler(&log, nil))}, cursed())
 	c := caller{t, tw.handler()}
 	tw.did(t, "owner", doorAdded{Door: "front", Relay: "gone"}, doorAdded{Door: "back", Relay: "side"}, doorAdded{Door: "side"}, curse{At: 10})
-	if _, _, err := tw.Do(eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}}, eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "back"}}); err != nil {
+	if _, _, err := tw.Do(write.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}}, write.Draft{Actor: "visitor", Payload: bellRung{Door: "back"}}); err != nil {
 		t.Fatal(err)
 	}
 	c.want(200, `"next_due":"2026-01-01T00:00:10Z","refused_follow_ups":1}`, "GET", "/__control/status", "")
@@ -210,7 +210,7 @@ func TestToyDiskFull(t *testing.T) {
 	tw := toyOf(t, engine.Config{Clock: manualAt(t, start()), LeaveOut: true}, cursed())
 	tw.did(t, "owner", doorAdded{Door: "front"}, curse{At: 10, Full: true})
 	before, clk := dump(t, tw), tw.ReadClock()
-	if _, err := tw.AdvanceClock(20 * time.Second); !errors.Is(err, projection.ErrRollback) {
+	if _, err := tw.AdvanceClock(20 * time.Second); !errors.Is(err, statedb.ErrRollback) {
 		t.Errorf("the clock's move: %v", err)
 	}
 	if after := dump(t, tw); after != before || tw.ReadClock() != clk {
@@ -225,7 +225,7 @@ func TestToyWithoutEnd(t *testing.T) {
 	tw := newToy(t)
 	tw.did(t, "owner", doorAdded{Door: "front", Relay: "back"}, doorAdded{Door: "back", Relay: "front"})
 	before := dump(t, tw)
-	if _, _, err := tw.Do(eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}}); !errors.Is(err, engine.ErrRefusedOwn) {
+	if _, _, err := tw.Do(write.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}}); !errors.Is(err, engine.ErrRefusedOwn) {
 		t.Errorf("it ended with %v", err)
 	}
 	if after := dump(t, tw); after != before {
@@ -235,39 +235,39 @@ func TestToyWithoutEnd(t *testing.T) {
 
 // sick is a module whose question fails where the state says so: as it is asked, or as it says
 // what is to be done.
-func sick() projection.Module {
+func sick() statedb.Module {
 	type ail struct{ asked, said bool }
-	is := func(db projection.DB, what string) (a ail) {
+	is := func(db statedb.DB, what string) (a ail) {
 		db.Get(`SELECT asked, said FROM sick WHERE what = ?`, []any{what}, &a.asked, &a.said)
 		if a.asked {
 			db.Get(`SELECT nothing FROM nowhere`, nil)
 		}
 		return a
 	}
-	ring := func(a ail) eventlog.Draft {
+	ring := func(a ail) write.Draft {
 		if a.said {
 			panic("lost for words")
 		}
 		return twins(bellRung{Door: "front"})
 	}
-	return projection.Module{
+	return statedb.Module{
 		Name:     "sick",
-		Payloads: []eventlog.Payload{fell{}},
+		Payloads: []write.Payload{fell{}},
 		Schema:   []string{`CREATE TABLE sick (what TEXT PRIMARY KEY, asked INTEGER NOT NULL, said INTEGER NOT NULL) STRICT`},
-		Apply: func(tx projection.Tx, ev eventlog.Event) error {
-			if p, ok := ev.Payload.(fell); ok {
+		Apply: func(tx statedb.Tx, w write.Write) error {
+			if p, ok := w.Payload.(fell); ok {
 				tx.Exec(`INSERT OR REPLACE INTO sick VALUES (?, ?, ?)`, p.What, p.Asked, p.Said)
 			}
 			return nil
 		},
-		FollowUps: []projection.FollowUp{func(db projection.DB, offer func(eventlog.Draft) bool) {
+		FollowUps: []statedb.FollowUp{func(db statedb.DB, offer func(write.Draft) bool) {
 			if a := is(db, "follow-up"); a.said {
 				offer(ring(a))
 			}
 		}},
-		Deadlines: []projection.Deadline{func(db projection.DB, _ time.Time, offer func(time.Time, func() eventlog.Draft) bool) {
+		Deadlines: []statedb.Deadline{func(db statedb.DB, _ time.Time, offer func(time.Time, func() write.Draft) bool) {
 			if a := is(db, "deadline"); a.said {
-				offer(start(), func() eventlog.Draft { return ring(a) })
+				offer(start(), func() write.Draft { return ring(a) })
 			}
 		}},
 	}
@@ -280,7 +280,7 @@ type fell struct {
 	Said  bool   `json:"said,omitempty"`
 }
 
-func (fell) EventType() eventlog.Type { return "fell" }
+func (fell) WriteType() write.Type { return "fell" }
 
 func fallsIll() []fell {
 	return []fell{{"deadline", true, false}, {"deadline", false, true}, {"follow-up", true, false}, {"follow-up", false, true}}
@@ -321,7 +321,7 @@ func TestToyQuestionFailsLoudly(t *testing.T) {
 	for _, how := range fallsIll() {
 		tw := toyOf(t, engine.Config{Clock: manualAt(t, start())}, sick())
 		before := dump(t, tw)
-		_, _, err := tw.Do(eventlog.By("owner", how))
+		_, _, err := tw.Do(write.By("owner", how))
 		if how.What == "deadline" {
 			if err != nil {
 				t.Fatal(err)
@@ -330,7 +330,7 @@ func TestToyQuestionFailsLoudly(t *testing.T) {
 		} else if after := dump(t, tw); after != before {
 			t.Errorf("%+v: it left\n%s\nwant\n%s", how, after, before)
 		}
-		if !errors.Is(err, projection.ErrFault) || !errors.Is(err, engine.ErrRefusedOwn) {
+		if !errors.Is(err, statedb.ErrFault) || !errors.Is(err, engine.ErrRefusedOwn) {
 			t.Errorf("%+v: %v", how, err)
 		}
 	}
@@ -347,7 +347,7 @@ func TestToyAnswersInOneHold(t *testing.T) {
 			return n, err
 		}
 		panic("an answer that fails")
-	}, "", func(p lagSet) (eventlog.Payload, error) { return p, nil })})
+	}, "", func(p lagSet) (write.Payload, error) { return p, nil })})
 	c := caller{t, h}
 	c.want(500, "an answer that fails", "PUT", "/__control/consistency", `{"seconds":2}`)
 	if after := dump(t, tw); after != before {

@@ -11,19 +11,19 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/rules"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Module has the rules and the jobs they are for as rows. A twin gives it to its state
 // beside the module that has its jobs, for each outcome type O that they end with. valid
 // refuses a rule that has an outcome no job can have, or a runner there can't be, wrapping
-// eventlog.ErrInvalid.
-func Module[O any](valid func(db projection.DB, r Rule[O]) error) projection.Module {
-	return projection.Module{
+// write.ErrInvalid.
+func Module[O any](valid func(db statedb.DB, r Rule[O]) error) statedb.Module {
+	return statedb.Module{
 		Name:     "runners",
-		Payloads: []eventlog.Payload{Scripted[O]{}, Cleared{}},
+		Payloads: []write.Payload{Scripted[O]{}, Cleared{}},
 		Schema: []string{
 			`CREATE TABLE runner_rules (
 				id INTEGER PRIMARY KEY, -- the number of the write that scripted it
@@ -53,11 +53,11 @@ func Module[O any](valid func(db projection.DB, r Rule[O]) error) projection.Mod
 			`CREATE INDEX runner_jobs_due ON runner_jobs (line, due, priority DESC, place, told) WHERE line IS NOT NULL`,
 			`CREATE INDEX runner_jobs_rank ON runner_jobs (line, priority DESC, place, told, due) WHERE line IS NOT NULL`,
 		},
-		Check: func(db projection.DB, ev eventlog.Event) error {
-			if ev.Actor != eventlog.HarnessActor {
-				return fmt.Errorf("%w: only the harness (%q) scripts runners, not %q", eventlog.ErrNotAllowed, eventlog.HarnessActor, ev.Actor)
+		Check: func(db statedb.DB, w write.Write) error {
+			if w.Actor != write.HarnessActor {
+				return fmt.Errorf("%w: only the harness (%q) scripts runners, not %q", write.ErrNotAllowed, write.HarnessActor, w.Actor)
 			}
-			p, ok := ev.Payload.(Scripted[O])
+			p, ok := w.Payload.(Scripted[O])
 			if !ok {
 				return nil
 			}
@@ -66,8 +66,8 @@ func Module[O any](valid func(db projection.DB, r Rule[O]) error) projection.Mod
 			}
 			return valid(db, p.Rule)
 		},
-		Apply: func(tx projection.Tx, ev eventlog.Event) error {
-			p, ok := ev.Payload.(Scripted[O])
+		Apply: func(tx statedb.Tx, w write.Write) error {
+			p, ok := w.Payload.(Scripted[O])
 			if !ok {
 				tx.ExecAll(`UPDATE runner_rules SET cleared = 1`)
 				tx.ExecAll(`UPDATE runner_jobs SET rule_id = NULL, runner = '', due = NULL WHERE stage = 'waiting'`)
@@ -77,8 +77,8 @@ func Module[O any](valid func(db projection.DB, r Rule[O]) error) projection.Mod
 			if err != nil {
 				return err //nolint:wrapcheck // the state says whose fault it is
 			}
-			tx.Exec(`INSERT INTO runner_rules (id, at, rule) VALUES (?, ?, ?)`, ev.Seq, projection.FormatTime(ev.At), string(said))
-			meet(tx, ev.At, inForce(tx.DB, ev.Seq), projection.All(tx.DB, scanJob, `SELECT `+jobColumns+`, rule_id IS NOT NULL FROM runner_jobs j WHERE stage = 'waiting' ORDER BY told`))
+			tx.Exec(`INSERT INTO runner_rules (id, at, rule) VALUES (?, ?, ?)`, w.Seq, statedb.FormatTime(w.At), string(said))
+			meet(tx, w.At, inForce(tx.DB, w.Seq), statedb.All(tx.DB, scanJob, `SELECT `+jobColumns+`, rule_id IS NOT NULL FROM runner_jobs j WHERE stage = 'waiting' ORDER BY told`))
 			return nil
 		},
 	}
@@ -119,7 +119,7 @@ type known struct {
 }
 
 func (j *known) columns() []any {
-	return []any{&j.ID, projection.ScanJSON(&j.Names), projection.ScanJSON(&j.Labels), &j.Priority, &j.Order, &j.Lane, &j.told}
+	return []any{&j.ID, statedb.ScanJSON(&j.Names), statedb.ScanJSON(&j.Labels), &j.Priority, &j.Order, &j.Lane, &j.told}
 }
 
 func scanJob(row *sql.Rows) (j known, err error) {
@@ -140,8 +140,8 @@ type force struct {
 }
 
 // inForce are the rules in force from one on, the oldest first.
-func inForce(db projection.DB, from int64) []force {
-	return projection.All(db, func(row *sql.Rows) (f force, err error) {
+func inForce(db statedb.DB, from int64) []force {
+	return statedb.All(db, func(row *sql.Rows) (f force, err error) {
 		var said string
 		if err = row.Scan(&f.id, &said); err == nil {
 			err = json.Unmarshal([]byte(said), &f.Rule)
@@ -165,7 +165,7 @@ func (f force) InWindow(n int64) bool {
 
 // meet counts waiting jobs against rules they haven't met, in the order a runner takes them,
 // and gives each to the one that is for it, unless one has it.
-func meet(tx projection.Tx, at time.Time, unmet []force, jobs []known) {
+func meet(tx statedb.Tx, at time.Time, unmet []force, jobs []known) {
 	if len(unmet) == 0 {
 		return
 	}
@@ -191,16 +191,16 @@ func meet(tx projection.Tx, at time.Time, unmet []force, jobs []known) {
 
 // after is some seconds after a time, as a column has it, or the last second there is.
 func after(at time.Time, seconds int64) string {
-	if at = at.Add(time.Duration(seconds) * time.Second); !eventlog.Holds(at) {
+	if at = at.Add(time.Duration(seconds) * time.Second); !write.Holds(at) {
 		at = time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
 	}
-	return projection.FormatTime(at)
+	return statedb.FormatTime(at)
 }
 
 // Wait says the jobs wait for a runner, from now on: anyone could start them. Those
 // that begin to wait at once are told together. One it was told of, and that isn't
 // over, isn't told twice, and is held no more.
-func Wait(tx projection.Tx, at time.Time, jobs ...Job) {
+func Wait(tx statedb.Tx, at time.Time, jobs ...Job) {
 	var all []known
 	for _, j := range jobs {
 		if tx.ExecAll(`UPDATE runner_jobs SET held = 0 WHERE id = ?`, j.ID) > 0 {
@@ -223,28 +223,28 @@ func list(texts []string) string {
 
 // Hold says a job that waited has to wait for something else first, until Wait says that
 // it waits again. Its rule keeps it.
-func Hold(tx projection.Tx, job string) {
+func Hold(tx statedb.Tx, job string) {
 	tx.ExecAll(`UPDATE runner_jobs SET held = 1 WHERE id = ? AND stage = 'waiting'`, job)
 }
 
 // Take says a runner has the job and hasn't started it, where the service tells the two
 // apart. If it is the start a rule has due, the rule has the job, whose start is due still.
 // One before that is somebody else's, who starts it and ends it.
-func Take(tx projection.Tx, at time.Time, job string) {
-	tx.ExecAll(`DELETE FROM runner_jobs WHERE id = ? AND stage IN ('waiting', 'taken') AND (due IS NULL OR due > ?)`, job, projection.FormatTime(at))
+func Take(tx statedb.Tx, at time.Time, job string) {
+	tx.ExecAll(`DELETE FROM runner_jobs WHERE id = ? AND stage IN ('waiting', 'taken') AND (due IS NULL OR due > ?)`, job, statedb.FormatTime(at))
 	tx.ExecAll(`UPDATE runner_jobs SET stage = 'taken' WHERE id = ? AND stage = 'waiting'`, job)
 }
 
 // Start says a runner has started the job, whoever says so. If it is the start a rule has
 // due, that rule ends it, counting from now. One before that is somebody else's, who
 // ends it.
-func Start(tx projection.Tx, at time.Time, job string) {
+func Start(tx statedb.Tx, at time.Time, job string) {
 	var (
 		runFor *int64
 		early  bool
 	)
 	if !tx.Get(`SELECT r.rule ->> 'run_for', j.due IS NULL OR j.due > ? FROM runner_jobs j LEFT JOIN runner_rules r ON r.id = j.rule_id WHERE j.id = ? AND j.stage IN ('waiting', 'taken')`,
-		[]any{projection.FormatTime(at), job}, &runFor, &early) {
+		[]any{statedb.FormatTime(at), job}, &runFor, &early) {
 		return
 	}
 	if early || runFor == nil {
@@ -258,14 +258,14 @@ func Start(tx projection.Tx, at time.Time, job string) {
 // so, which is at the time given: now, or later if it has something to finish first. A
 // rule that would have ended it after that ends it then. One that never would still
 // doesn't, as a runner that was lost. A service that ends the job itself says Over.
-func Stop(tx projection.Tx, at time.Time, job string) {
-	tx.ExecAll(`UPDATE runner_jobs SET stage = 'stopping', due = min(due, ?) WHERE id = ? AND stage IN ('running', 'stopping')`, projection.FormatTime(at), job)
+func Stop(tx statedb.Tx, at time.Time, job string) {
+	tx.ExecAll(`UPDATE runner_jobs SET stage = 'stopping', due = min(due, ?) WHERE id = ? AND stage IN ('running', 'stopping')`, statedb.FormatTime(at), job)
 }
 
 // Over says the jobs wait for nobody and nobody runs them: they ended, however and by
 // whoever's word, or were cancelled, or are gone with what they were part of. No rule
 // says any more of them. What their rules counted stays counted.
-func Over(tx projection.Tx, jobs ...string) {
+func Over(tx statedb.Tx, jobs ...string) {
 	for _, job := range jobs {
 		tx.ExecAll(`DELETE FROM runner_jobs WHERE id = ?`, job)
 	}
@@ -304,7 +304,7 @@ const (
 
 func (g *given[O]) scan(row func(into ...any) error) error {
 	var rule Rule[O]
-	if err := row(append(g.columns(), &g.stage, projection.ScanTime(&g.due.At), &g.due.Runner, &g.due.Rule, projection.ScanJSON(&rule))...); err != nil {
+	if err := row(append(g.columns(), &g.stage, statedb.ScanTime(&g.due.At), &g.due.Runner, &g.due.Rule, statedb.ScanJSON(&rule))...); err != nil {
 		return err
 	}
 	g.due.Job, g.due.Outcome = g.ID, rule.Outcome
@@ -318,13 +318,13 @@ func (g *given[O]) scan(row func(into ...any) error) error {
 }
 
 // Of is what a job's rule has it do next, whenever that is, if a rule has it.
-func Of[O any](db projection.DB, job string) (due Due[O], ok bool) {
+func Of[O any](db statedb.DB, job string) (due Due[O], ok bool) {
 	g, ok := first[O](db, `WHERE j.id = ? AND j.due IS NOT NULL`, job)
 	return g.due, ok
 }
 
-func first[O any](db projection.DB, where string, args ...any) (g given[O], ok bool) {
-	all := projection.All(db, func(row *sql.Rows) (g given[O], err error) { return g, g.scan(row.Scan) }, `SELECT `+givenColumns+fromGiven+where, args...)
+func first[O any](db statedb.DB, where string, args ...any) (g given[O], ok bool) {
+	all := statedb.All(db, func(row *sql.Rows) (g given[O], err error) { return g, g.scan(row.Scan) }, `SELECT `+givenColumns+fromGiven+where, args...)
 	if len(all) == 0 {
 		return g, false
 	}
@@ -333,7 +333,7 @@ func first[O any](db projection.DB, where string, args ...any) (g given[O], ok b
 
 // Next offers what the rules have jobs do next, the first first, with At the time it can
 // happen, for as long as offer says to go on, and as it is before until, which is the zero time
-// for ever: it is for a projection.Deadline of the twin's, which makes a write of its own of a
+// for ever: it is for a statedb.Deadline of the twin's, which makes a write of its own of a
 // Due. could says of one whether the service would have it now, and
 // from when, the zero time for always. It is asked once for all that are of one Lane, whose
 // rules name one Runner, and that all wait or all don't. What the service wouldn't have
@@ -342,7 +342,7 @@ func first[O any](db projection.DB, where string, args ...any) (g given[O], ok b
 //
 // Nothing happens before the last write, so jobs that were held up until then go in the
 // order a runner takes them, and not in that of their seconds.
-func Next[O any](db projection.DB, until time.Time, could func(Due[O]) (from time.Time, ok bool), offer func(Due[O]) (goOn bool)) {
+func Next[O any](db statedb.DB, until time.Time, could func(Due[O]) (from time.Time, ok bool), offer func(Due[O]) (goOn bool)) {
 	var (
 		last  time.Time
 		lines []*line[O]
@@ -350,7 +350,7 @@ func Next[O any](db projection.DB, until time.Time, could func(Due[O]) (from tim
 	later := func(l *line[O]) bool { return !until.IsZero() && !l.next.due.At.Before(until) }
 	for at := ""; db.Get(`SELECT line FROM runner_jobs WHERE line > ? ORDER BY line LIMIT 1`, []any{at}, &at); {
 		if lines == nil {
-			db.Get(`SELECT last_at FROM meta`, nil, projection.ScanTime(&last))
+			db.Get(`SELECT last_at FROM meta`, nil, statedb.ScanTime(&last))
 		}
 		l := &line[O]{name: at, from: last}
 		if l.find(db); later(l) {
@@ -392,12 +392,12 @@ type line[O any] struct {
 // find is the next job of the line. Many can be held up, which are due by now, and many can
 // be due later: an index finds the first of either. Neither does for both, which is for when
 // one was passed over.
-func (l *line[O]) find(db projection.DB) (ok bool) {
+func (l *line[O]) find(db statedb.DB) (ok bool) {
 	const (
 		byRank = `priority DESC, place, told LIMIT 1`
 		oneOf  = `WHERE j.told = (SELECT told FROM runner_jobs `
 	)
-	from := projection.FormatTime(l.from)
+	from := statedb.FormatTime(l.from)
 	if l.passed > 0 {
 		l.next, ok = first[O](db, oneOf+`WHERE line = ? ORDER BY max(due, ?), `+byRank+` OFFSET ?)`, l.name, from, l.passed)
 	} else if l.next, ok = first[O](db, oneOf+`INDEXED BY runner_jobs_due WHERE line = ? ORDER BY due, `+byRank+`)`, l.name); ok && l.next.due.At.Before(l.from) {
@@ -421,9 +421,9 @@ type InForce[O any] struct {
 }
 
 // Rules are the rules in force, oldest first, for the control plane.
-func Rules[O any](db projection.DB) []InForce[O] {
-	return projection.All(db, func(row *sql.Rows) (r InForce[O], err error) {
-		return r, row.Scan(&r.ID, projection.ScanTime(&r.At), projection.ScanJSON(&r.Rule), &r.Matched, &r.Fired)
+func Rules[O any](db statedb.DB) []InForce[O] {
+	return statedb.All(db, func(row *sql.Rows) (r InForce[O], err error) {
+		return r, row.Scan(&r.ID, statedb.ScanTime(&r.At), statedb.ScanJSON(&r.Rule), &r.Matched, &r.Fired)
 	}, `SELECT id, at, rule, matched, fired FROM runner_rules WHERE NOT cleared ORDER BY id`)
 }
 
@@ -439,8 +439,8 @@ type Waiting[O any] struct {
 
 // Jobs are the jobs that aren't over, but for those that somebody other than a rule started,
 // as they were told.
-func Jobs[O any](db projection.DB) []Waiting[O] {
-	all := projection.All(db, scanJob, `SELECT `+jobColumns+`, rule_id IS NOT NULL FROM runner_jobs j ORDER BY told`)
+func Jobs[O any](db statedb.DB) []Waiting[O] {
+	all := statedb.All(db, scanJob, `SELECT `+jobColumns+`, rule_id IS NOT NULL FROM runner_jobs j ORDER BY told`)
 	out := make([]Waiting[O], len(all))
 	for i, j := range all {
 		out[i].Job = j.Job

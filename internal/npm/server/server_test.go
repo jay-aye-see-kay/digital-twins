@@ -15,7 +15,6 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/route"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/server"
@@ -23,6 +22,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -80,7 +80,7 @@ func serve(tb testing.TB, w *story.World, clk *clock.Clock) *fixture {
 }
 
 // tell does what has no request.
-func (f *fixture) tell(drafts ...eventlog.Draft) {
+func (f *fixture) tell(drafts ...write.Draft) {
 	f.t.Helper()
 	for _, d := range drafts {
 		if _, _, err := f.twin.Do(d); err != nil {
@@ -231,7 +231,7 @@ func from(t *testing.T, address string) *http.Client {
 }
 
 // wrote are the writes above a number.
-func (f *fixture) wrote(after int64) []eventlog.Event {
+func (f *fixture) wrote(after int64) []write.Write {
 	f.t.Helper()
 	return f.writes.Between(after, f.seq())
 }

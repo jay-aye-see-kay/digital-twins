@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const reviewStale = "whether a push that dismisses a stale approval sends dismissed isn't documented (open question W5)"
@@ -16,9 +16,9 @@ const reviewStale = "whether a push that dismisses a stale approval sends dismis
 // and what an event that moves a head does to approvals. A reply in a thread
 // and a comment made alone are reviews too, as they are over both APIs.
 func pullRequestReview() Family {
-	causes := map[eventlog.Type]Rule{
-		prdomain.TypeReviewSubmitted: after(func(ctx context.Context, t *Tick, p prdomain.ReviewSubmitted) error {
-			return t.oweIn(ctx, p.Repo, Notice{Action: "submitted", About: AboutSaid{ID: submittedReview(t, p)}})
+	causes := map[write.Type]Rule{
+		prdomain.TypeReviewSubmitted: after(func(ctx context.Context, c *Cause, p prdomain.ReviewSubmitted) error {
+			return c.oweIn(ctx, p.Repo, Notice{Action: "submitted", About: AboutSaid{ID: submittedReview(c, p)}})
 		}),
 		prdomain.TypeReviewEdited: resaid(prdomain.OnReview, func(p prdomain.ReviewEdited) (string, int64, string) {
 			return p.Repo, p.Review, p.Body
@@ -29,7 +29,7 @@ func pullRequestReview() Family {
 	}
 	for _, p := range prdomain.Payloads() {
 		if _, moves := p.(prdomain.BranchMove); moves {
-			causes[p.EventType()] = verdictsLost()
+			causes[p.WriteType()] = verdictsLost()
 		}
 	}
 	return Family{Event: "pull_request_review", Causes: causes}
@@ -37,19 +37,19 @@ func pullRequestReview() Family {
 
 // submittedReview is the review an event submits: a pending one, or the one it
 // makes.
-func submittedReview(t *Tick, p prdomain.ReviewSubmitted) int64 {
+func submittedReview(c *Cause, p prdomain.ReviewSubmitted) int64 {
 	if p.Review != 0 {
 		return p.Review
 	}
-	return t.Event.Seq
+	return c.Write.Seq
 }
 
 // verdictsLost withholds dismissed for every approval or request for changes
-// that stood before the event and doesn't after it: what a branch rule
+// that stood before the write and doesn't after it: what a branch rule
 // dismisses as the head moves.
 func verdictsLost() Rule {
-	return before(func(ctx context.Context, t *Tick, _ eventlog.Payload) (After, error) {
-		stood, err := t.Pulls.StandingVerdicts(ctx)
+	return before(func(ctx context.Context, c *Cause, _ write.Payload) (After, error) {
+		stood, err := c.Pulls.StandingVerdicts(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("verdicts lost: %w", err)
 		}
@@ -57,12 +57,12 @@ func verdictsLost() Rule {
 			return nil, nil
 		}
 		return func(ctx context.Context) error {
-			stand, err := t.Pulls.StandingVerdicts(ctx)
+			stand, err := c.Pulls.StandingVerdicts(ctx)
 			if err != nil {
 				return fmt.Errorf("verdicts lost: %w", err)
 			}
-			for _, v := range slices.DeleteFunc(stood, func(v prproj.StandingVerdict) bool { return slices.Contains(stand, v) }) {
-				if err := t.Owe(ctx, Notice{Action: "dismissed", To: Repository(v.Repo), Withheld: reviewStale}); err != nil {
+			for _, v := range slices.DeleteFunc(stood, func(v prdb.StandingVerdict) bool { return slices.Contains(stand, v) }) {
+				if err := c.Owe(ctx, Notice{Action: "dismissed", To: Repository(v.Repo), Withheld: reviewStale}); err != nil {
 					return err
 				}
 			}

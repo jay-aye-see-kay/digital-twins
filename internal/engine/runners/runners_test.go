@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/rules"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // What a rule does in a twin is internal/engine/control's (toy_runners_test.go): here is what
@@ -26,12 +26,12 @@ func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 // desk is a state that has nothing but the rules and what is said to them.
 type desk struct {
 	t *testing.T
-	p *projection.Projection
+	p *statedb.State
 }
 
 func newDesk(t *testing.T) desk {
 	t.Helper()
-	p, err := projection.New(Module(func(projection.DB, Rule[int]) error { return nil }))
+	p, err := statedb.New(Module(func(statedb.DB, Rule[int]) error { return nil }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,9 +40,9 @@ func newDesk(t *testing.T) desk {
 }
 
 // says has fn write to the state, or ask it.
-func (d desk) says(fn func(tx projection.Tx)) {
+func (d desk) says(fn func(tx statedb.Tx)) {
 	d.t.Helper()
-	if err := d.p.Atomically(func(tx projection.Tx) error {
+	if err := d.p.Atomically(func(tx statedb.Tx) error {
 		fn(tx)
 		return nil
 	}); err != nil {
@@ -50,10 +50,10 @@ func (d desk) says(fn func(tx projection.Tx)) {
 	}
 }
 
-func (d desk) do(seq int64, p eventlog.Payload) {
+func (d desk) do(seq int64, p write.Payload) {
 	d.t.Helper()
-	if err := d.p.Atomically(func(tx projection.Tx) error {
-		return d.p.Do(tx, eventlog.Event{Seq: seq, At: start(), Actor: eventlog.HarnessActor, Payload: p}, nil)
+	if err := d.p.Atomically(func(tx statedb.Tx) error {
+		return d.p.Do(tx, write.Write{Seq: seq, At: start(), Actor: write.HarnessActor, Payload: p}, nil)
 	}); err != nil {
 		d.t.Fatal(err)
 	}
@@ -66,12 +66,12 @@ func (d desk) scripted(seq int64, r Rule[int]) {
 
 func (d desk) wait(at time.Time, jobs ...Job) {
 	d.t.Helper()
-	d.says(func(tx projection.Tx) { Wait(tx, at, jobs...) })
+	d.says(func(tx statedb.Tx) { Wait(tx, at, jobs...) })
 }
 
 func (d desk) rules() (all []InForce[int]) {
 	d.t.Helper()
-	d.says(func(tx projection.Tx) { all = Rules[int](tx.DB) })
+	d.says(func(tx statedb.Tx) { all = Rules[int](tx.DB) })
 	return all
 }
 
@@ -79,8 +79,8 @@ func (d desk) rules() (all []InForce[int]) {
 func (d desk) dues() []Due[int] {
 	d.t.Helper()
 	out := []Due[int]{}
-	d.says(func(tx projection.Tx) {
-		out = append(out, projection.All(tx.DB, func(row *sql.Rows) (Due[int], error) {
+	d.says(func(tx statedb.Tx) {
+		out = append(out, statedb.All(tx.DB, func(row *sql.Rows) (Due[int], error) {
 			var g given[int]
 			err := g.scan(row.Scan)
 			return g.due, err
@@ -198,7 +198,7 @@ func TestWhoseStart(t *testing.T) {
 		d := newDesk(t)
 		d.scripted(1, Rule[int]{StartAfter: 5, RunFor: &ten, Outcome: &outcome})
 		d.wait(start(), Job{ID: "a"})
-		d.says(func(tx projection.Tx) {
+		d.says(func(tx statedb.Tx) {
 			Stop(tx, start(), "a") // it isn't running
 			Start(tx, start().Add(tc.at), "a")
 			Start(tx, start().Add(time.Minute), "a")
@@ -216,8 +216,8 @@ func TestWhoseStart(t *testing.T) {
 func (d desk) next(now time.Time, could func(Due[int]) (time.Time, bool)) string {
 	d.t.Helper()
 	got := ""
-	d.says(func(tx projection.Tx) {
-		tx.Exec(`UPDATE meta SET last_at = ?`, projection.FormatTime(now))
+	d.says(func(tx statedb.Tx) {
+		tx.Exec(`UPDATE meta SET last_at = ?`, statedb.FormatTime(now))
 		Next(tx.DB, time.Time{}, could, func(due Due[int]) bool {
 			got = fmt.Sprintf("%s by %s at %d", due.Job, due.Runner, int(due.At.Sub(start()).Seconds()))
 			return false
@@ -282,12 +282,12 @@ func TestNextGoesOnInOrder(t *testing.T) { //nolint:gocognit,funlen // one story
 			d.wait(at(r.IntN(4)), Job{ID: id, Names: []string{strconv.Itoa(r.IntN(5))}, Priority: r.IntN(2), Order: strconv.Itoa(r.IntN(2)), Lane: strconv.Itoa(r.IntN(3))})
 			switch r.IntN(6) {
 			case 0:
-				d.says(func(tx projection.Tx) { Start(tx, at(5), id) })
+				d.says(func(tx statedb.Tx) { Start(tx, at(5), id) })
 			case 1:
-				d.says(func(tx projection.Tx) { Over(tx, strconv.Itoa(r.IntN(n+1))) })
+				d.says(func(tx statedb.Tx) { Over(tx, strconv.Itoa(r.IntN(n+1))) })
 			case 2:
 				held[id] = true
-				d.says(func(tx projection.Tx) { Hold(tx, id) })
+				d.says(func(tx statedb.Tx) { Hold(tx, id) })
 			}
 		}
 		now := at(r.IntN(9))
@@ -301,7 +301,7 @@ func TestNextGoesOnInOrder(t *testing.T) { //nolint:gocognit,funlen // one story
 		}
 		var want []can
 		lanes := map[string]string{}
-		d.says(func(tx projection.Tx) {
+		d.says(func(tx statedb.Tx) {
 			for told, j := range Jobs[int](tx.DB) {
 				lanes[j.ID] = j.Lane
 				if j.Next == nil || held[j.ID] && !j.Next.Ends || from[j.Lane] < 0 {
@@ -323,8 +323,8 @@ func TestNextGoesOnInOrder(t *testing.T) { //nolint:gocognit,funlen // one story
 		for _, w := range want {
 			words = append(words, fmt.Sprint(w.ID, " at ", w.at))
 		}
-		d.says(func(tx projection.Tx) {
-			tx.Exec(`UPDATE meta SET last_at = ?`, projection.FormatTime(now))
+		d.says(func(tx statedb.Tx) {
+			tx.Exec(`UPDATE meta SET last_at = ?`, statedb.FormatTime(now))
 			Next(tx.DB, until, func(due Due[int]) (time.Time, bool) { return at(from[lanes[due.Job]]), from[lanes[due.Job]] >= 0 }, func(due Due[int]) bool {
 				got = append(got, fmt.Sprint(due.Job, " at ", due.At))
 				return true
@@ -346,8 +346,8 @@ func TestNextScansNothing(t *testing.T) {
 		`SELECT told FROM runner_jobs INDEXED BY runner_jobs_due WHERE line = 'a' ORDER BY due, priority DESC, place, told LIMIT 1`,
 		`SELECT told FROM runner_jobs INDEXED BY runner_jobs_rank WHERE line = 'a' AND due <= 'b' ORDER BY priority DESC, place, told LIMIT 1`,
 	} {
-		d.says(func(tx projection.Tx) {
-			for _, step := range projection.All(tx.DB, func(row *sql.Rows) (step string, err error) {
+		d.says(func(tx statedb.Tx) {
+			for _, step := range statedb.All(tx.DB, func(row *sql.Rows) (step string, err error) {
 				var id, parent, unused int
 				return step, row.Scan(&id, &parent, &unused, &step)
 			}, `EXPLAIN QUERY PLAN `+query) {
@@ -379,7 +379,7 @@ func TestShare(t *testing.T) { //nolint:funlen // one story
 			d.wait(start(), Job{ID: id})
 			var due Due[int]
 			var ok bool
-			d.says(func(tx projection.Tx) {
+			d.says(func(tx statedb.Tx) {
 				due, ok = Of[int](tx.DB, id)
 				Over(tx, id)
 			})
@@ -433,7 +433,7 @@ func TestJobs(t *testing.T) {
 	}
 	d.wait(start(), Job{ID: "a2", Names: []string{"a"}})
 	got := make([]string, 0, 3)
-	d.says(func(tx projection.Tx) {
+	d.says(func(tx statedb.Tx) {
 		Start(tx, start(), "c") // somebody else has
 		Start(tx, start().Add(5*time.Second), "a2")
 		for _, w := range Jobs[int](tx.DB) {
@@ -458,7 +458,7 @@ func TestTake(t *testing.T) {
 		d := newDesk(t)
 		d.scripted(1, Rule[int]{StartAfter: 5, Outcome: new(7), RunFor: new(int64(1))})
 		d.wait(start(), Job{ID: "a"}, Job{ID: "b"})
-		d.says(func(tx projection.Tx) {
+		d.says(func(tx statedb.Tx) {
 			Take(tx, start().Add(time.Duration(after)*time.Second), "a")
 			Take(tx, start(), "nobody's")
 		})
@@ -466,7 +466,7 @@ func TestTake(t *testing.T) {
 		d.scripted(3, Rule[int]{})
 		var due Due[int]
 		var ok bool
-		d.says(func(tx projection.Tx) { due, ok = Of[int](tx.DB, "a") })
+		d.says(func(tx statedb.Tx) { due, ok = Of[int](tx.DB, "a") })
 		if ok != theRules || ok && (due.Rule != 1 || due.Ends) {
 			t.Errorf("taken after %d: %+v, %v", after, due, ok)
 		}
@@ -503,7 +503,7 @@ func TestValidate(t *testing.T) {
 
 func wantInvalid(t *testing.T, err error, want string) {
 	t.Helper()
-	if !errors.Is(err, eventlog.ErrInvalid) || !strings.Contains(err.Error(), want) {
+	if !errors.Is(err, write.ErrInvalid) || !strings.Contains(err.Error(), want) {
 		t.Errorf("%v, want %q", err, want)
 	}
 }

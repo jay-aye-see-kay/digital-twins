@@ -7,10 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // The Repository fields the organisation domain serves, and what the
@@ -47,7 +47,7 @@ func (rr repositoryResolver) Parent(ctx context.Context, obj *model.Repository) 
 		return nil, nil //nolint:nilnil // not a fork: null
 	}
 	parent, err := rr.r.reader.RepoByID(ctx, v, *repo.ParentID)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, nil //nolint:nilnil // a source the viewer can't see
 	}
 	if err != nil {
@@ -78,7 +78,7 @@ func (rr repositoryResolver) Forks(ctx context.Context, obj *model.Repository, a
 	return defaultAffiliationsRepos(ctx, "Repository.forks", args, affiliations, ownerAffiliations, repoArgs{
 		hasIssues: hasIssuesEnabled, isLocked: isLocked, orderBy: orderBy, privacy: privacy, visibility: visibility,
 	}, "Could not resolve to a Repository with the name '"+obj.NameWithOwner+"'.",
-		func(v orgproj.Viewer, q orgproj.RepoQuery) (projection.Paged[orgproj.Repo], error) {
+		func(v orgdb.Viewer, q orgdb.RepoQuery) (statedb.Paged[orgdb.Repo], error) {
 			return rr.r.reader.Forks(ctx, v, obj.NameWithOwner, q)
 		})
 }
@@ -91,9 +91,9 @@ func (rr repositoryResolver) Collaborators(ctx context.Context, obj *model.Repos
 	if err != nil {
 		return nil, err
 	}
-	q := orgproj.CollaboratorQuery{Page: p}
+	q := orgdb.CollaboratorQuery{Page: p}
 	if affiliation != nil {
-		q.Affiliation = orgproj.CollaboratorAffiliation(strings.ToLower(string(*affiliation)))
+		q.Affiliation = orgdb.CollaboratorAffiliation(strings.ToLower(string(*affiliation)))
 	}
 	if login != nil {
 		q.Login = *login
@@ -102,13 +102,13 @@ func (rr repositoryResolver) Collaborators(ctx context.Context, obj *model.Repos
 		q.Query = *query
 	}
 	page, err := rr.r.reader.Collaborators(ctx, viewerOf(ctx), obj.NameWithOwner, q)
-	if errors.Is(err, orgproj.ErrForbidden) {
+	if errors.Is(err, orgdb.ErrForbidden) {
 		return nil, forbidden("You do not have permission to view repository collaborators.")
 	}
 	if err != nil {
 		return nil, cursorError(fail(err, "Could not resolve to a Repository with the name '"+obj.NameWithOwner+"'."), p)
 	}
-	nodes, edges := mapPage(page, func(c orgproj.Collaborator) *model.User { return userModel(c.Account) },
+	nodes, edges := mapPage(page, func(c orgdb.Collaborator) *model.User { return userModel(c.Account) },
 		func(cursor string, n *model.User) *model.RepositoryCollaboratorEdge {
 			return &model.RepositoryCollaboratorEdge{Cursor: cursor, Node: n}
 		})
@@ -126,7 +126,7 @@ func (rr repositoryResolver) Collaborators(ctx context.Context, obj *model.Repos
 
 // sources is a collaborator's permission sources: the repository, its
 // owning organisation (read into org the first time one needs it) or a team.
-func (rr repositoryResolver) sources(ctx context.Context, obj *model.Repository, srcs []orgproj.PermissionSource, org *model.PermissionGranter) ([]*model.PermissionSource, error) {
+func (rr repositoryResolver) sources(ctx context.Context, obj *model.Repository, srcs []orgdb.PermissionSource, org *model.PermissionGranter) ([]*model.PermissionSource, error) {
 	var out []*model.PermissionSource
 	for _, src := range srcs {
 		ps := &model.PermissionSource{Permission: sourcePermissionOf(src.Permission), Source: obj}
@@ -141,7 +141,7 @@ func (rr repositoryResolver) sources(ctx context.Context, obj *model.Repository,
 			ps.Source = *org
 		case src.Team != 0:
 			t, err := rr.r.reader.TeamByID(ctx, viewerOf(ctx), src.Team)
-			if errors.Is(err, orgproj.ErrNotFound) {
+			if errors.Is(err, orgdb.ErrNotFound) {
 				continue // a secret team the viewer isn't in (believed: GitHub hides it)
 			}
 			if err != nil {
@@ -197,12 +197,12 @@ type repoArgs struct {
 // repoQuery turns the arguments of a repositories connection into a Reader
 // query. isLocked names something the twin doesn't model, so it is "not
 // implemented" rather than ignored.
-func repoQuery(ctx context.Context, coord string, conn connArgs, a repoArgs) (orgproj.RepoQuery, error) {
+func repoQuery(ctx context.Context, coord string, conn connArgs, a repoArgs) (orgdb.RepoQuery, error) {
 	p, err := conn.page(ctx)
 	if err != nil {
-		return orgproj.RepoQuery{}, err
+		return orgdb.RepoQuery{}, err
 	}
-	q := orgproj.RepoQuery{Sort: orgproj.SortID, Page: p, Filter: orgproj.RepoFilter{
+	q := orgdb.RepoQuery{Sort: orgdb.SortID, Page: p, Filter: orgdb.RepoFilter{
 		IsFork: a.isFork, IsArchived: a.isArchived, HasIssues: a.hasIssues,
 	}}
 	if a.isLocked != nil {
@@ -219,10 +219,10 @@ func repoQuery(ctx context.Context, coord string, conn connArgs, a repoArgs) (or
 		q.Filter.Visibility = orgdomain.Visibility(strings.ToLower(string(*a.visibility)))
 	}
 	if a.orderBy != nil {
-		sorts := map[model.RepositoryOrderField]orgproj.Sort{
-			model.RepositoryOrderFieldCreatedAt: orgproj.SortCreated, model.RepositoryOrderFieldUpdatedAt: orgproj.SortUpdated,
-			model.RepositoryOrderFieldPushedAt: orgproj.SortPushed, model.RepositoryOrderFieldName: orgproj.SortName,
-			model.RepositoryOrderFieldStargazers: orgproj.SortStars,
+		sorts := map[model.RepositoryOrderField]orgdb.Sort{
+			model.RepositoryOrderFieldCreatedAt: orgdb.SortCreated, model.RepositoryOrderFieldUpdatedAt: orgdb.SortUpdated,
+			model.RepositoryOrderFieldPushedAt: orgdb.SortPushed, model.RepositoryOrderFieldName: orgdb.SortName,
+			model.RepositoryOrderFieldStargazers: orgdb.SortStars,
 		}
 		s, ok := sorts[a.orderBy.Field]
 		if !ok {
@@ -236,12 +236,12 @@ func repoQuery(ctx context.Context, coord string, conn connArgs, a repoArgs) (or
 // defaultAffiliationsQuery is repoQuery for a repositories connection that
 // serves only its default affiliations: none given, and ownerAffiliations
 // (OWNER, COLLABORATOR) or none; any other is "not implemented".
-func defaultAffiliationsQuery(ctx context.Context, coord string, conn connArgs, affiliations, ownerAffiliations []*model.RepositoryAffiliation, a repoArgs) (orgproj.RepoQuery, error) {
+func defaultAffiliationsQuery(ctx context.Context, coord string, conn connArgs, affiliations, ownerAffiliations []*model.RepositoryAffiliation, a repoArgs) (orgdb.RepoQuery, error) {
 	if len(affiliations) > 0 {
-		return orgproj.RepoQuery{}, notImplementedArg(coord + "(affiliations)")
+		return orgdb.RepoQuery{}, notImplementedArg(coord + "(affiliations)")
 	}
-	if own := affiliationsOf(ownerAffiliations); len(own) > 0 && !slices.Equal(own, []orgproj.Affiliation{orgproj.AffiliationOwner, orgproj.AffiliationCollaborator}) {
-		return orgproj.RepoQuery{}, notImplementedArg(coord + "(ownerAffiliations)")
+	if own := affiliationsOf(ownerAffiliations); len(own) > 0 && !slices.Equal(own, []orgdb.Affiliation{orgdb.AffiliationOwner, orgdb.AffiliationCollaborator}) {
+		return orgdb.RepoQuery{}, notImplementedArg(coord + "(ownerAffiliations)")
 	}
 	return repoQuery(ctx, coord, conn, a)
 }
@@ -249,7 +249,7 @@ func defaultAffiliationsQuery(ctx context.Context, coord string, conn connArgs, 
 // defaultAffiliationsRepos serves such a connection from read, with
 // notFoundMsg for a holder that is gone.
 func defaultAffiliationsRepos(ctx context.Context, coord string, conn connArgs, affiliations, ownerAffiliations []*model.RepositoryAffiliation, a repoArgs,
-	notFoundMsg string, read func(orgproj.Viewer, orgproj.RepoQuery) (projection.Paged[orgproj.Repo], error)) (*model.RepositoryConnection, error) {
+	notFoundMsg string, read func(orgdb.Viewer, orgdb.RepoQuery) (statedb.Paged[orgdb.Repo], error)) (*model.RepositoryConnection, error) {
 	q, err := defaultAffiliationsQuery(ctx, coord, conn, affiliations, ownerAffiliations, a)
 	if err != nil {
 		return nil, err
@@ -262,18 +262,18 @@ func defaultAffiliationsRepos(ctx context.Context, coord string, conn connArgs, 
 	return repoConnection(page, v)
 }
 
-func affiliationsOf(in []*model.RepositoryAffiliation) []orgproj.Affiliation {
-	out := make([]orgproj.Affiliation, 0, len(in))
+func affiliationsOf(in []*model.RepositoryAffiliation) []orgdb.Affiliation {
+	out := make([]orgdb.Affiliation, 0, len(in))
 	for _, a := range in {
 		if a != nil {
-			out = append(out, orgproj.Affiliation(strings.ToLower(string(*a))))
+			out = append(out, orgdb.Affiliation(strings.ToLower(string(*a))))
 		}
 	}
 	return out
 }
 
-func repoConnection(page projection.Paged[orgproj.Repo], viewer orgproj.Viewer) (*model.RepositoryConnection, error) {
-	models := projection.Paged[*model.Repository]{Cursors: page.Cursors, Total: page.Total, PageInfo: page.PageInfo, Items: make([]*model.Repository, len(page.Items))}
+func repoConnection(page statedb.Paged[orgdb.Repo], viewer orgdb.Viewer) (*model.RepositoryConnection, error) {
+	models := statedb.Paged[*model.Repository]{Cursors: page.Cursors, Total: page.Total, PageInfo: page.PageInfo, Items: make([]*model.Repository, len(page.Items))}
 	for i, r := range page.Items {
 		m, err := repoModel(r, viewer)
 		if err != nil {

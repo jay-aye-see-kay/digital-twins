@@ -4,7 +4,7 @@
 
 In the test org, as a writer reviewing another persona's throwaway PR, record:
 
-- `addPullRequestReview` without an event, with `threads` (a line, a range, `side: LEFT`), and with each event, including the payload's `reviewEdge` cursor;
+- `addPullRequestReview` without a write, with `threads` (a line, a range, `side: LEFT`), and with each write, including the payload's `reviewEdge` cursor;
 - `submitPullRequestReview` by `pullRequestReviewId`, and by `pullRequestId` alone;
 - `updatePullRequestReview`, `dismissPullRequestReview`, `deletePullRequestReview` on a pending review;
 - `addPullRequestReviewThread` with and without a pending review, and `subjectType: FILE`;

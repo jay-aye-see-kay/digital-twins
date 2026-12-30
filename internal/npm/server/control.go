@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // What npm's website is for, or takes a one-time code, and how often packages were downloaded
@@ -30,7 +30,7 @@ func (c ownControl) routes() control.Routes {
 		"/__control/orgs/{name}":  {http.MethodPut: control.Arranges(s, wantOrg, putOrg)},
 		"/__control/downloads":    {http.MethodPost: control.Arranges(s, wantDownloads, countDownloads)},
 		"/__control/consistency": control.Settings(s, c.consistency, `consistency settings, such as {"downloads_delay": 21600}`,
-			func(p countdomain.ConsistencySet) (eventlog.Payload, error) { return p, nil }),
+			func(p countdomain.ConsistencySet) (write.Payload, error) { return p, nil }),
 	}
 }
 
@@ -41,8 +41,8 @@ func (c ownControl) consistency(ctx context.Context) (any, error) {
 
 const wantDownloads = `a run of days, such as {"package": "@initech/web", "from": "2026-01-01", "days": [120, 95], "versions": "1.0.0"}`
 
-func countDownloads(_ *http.Request, _ projection.DB, do control.Doer, body countdomain.DownloadsCounted) (any, error) {
-	_, err := do(control.By(eventlog.HarnessActor, "", body))
+func countDownloads(_ *http.Request, _ statedb.DB, do control.Doer, body countdomain.DownloadsCounted) (any, error) {
+	_, err := do(control.By(write.HarnessActor, "", body))
 	return nil, err
 }
 
@@ -86,7 +86,7 @@ func (t tokenJSON) issued(token, user string) orgdomain.TokenIssued {
 	return p
 }
 
-func (c ownControl) putUser(r *http.Request, db projection.DB, do control.Doer, body userJSON) (any, error) {
+func (c ownControl) putUser(r *http.Request, db statedb.DB, do control.Doer, body userJSON) (any, error) {
 	name := r.PathValue("name")
 	var writes []control.Write
 	if is, there := orgdomain.User(db, name); there {
@@ -99,8 +99,8 @@ func (c ownControl) putUser(r *http.Request, db projection.DB, do control.Doer, 
 	tokens, err := control.Tokens(name, body.Tokens, func(token string) (holder string, t tokenJSON, err error) {
 		is := orgdomain.TokenNow(db, token)
 		return is.User, tokenJSON{is.Name, is.Description, is.Packages, is.Scopes, is.Access, is.Orgs, is.OrgAccess, is.Bypass2FA, is.CIDR, is.ExpiresAt}, nil
-	}, func(token string, t tokenJSON) eventlog.Payload { return t.issued(token, name) },
-		func(token string) eventlog.Payload { return orgdomain.TokenRevoked{Token: token} })
+	}, func(token string, t tokenJSON) write.Payload { return t.issued(token, name) },
+		func(token string) write.Payload { return orgdomain.TokenRevoked{Token: token} })
 	if err == nil {
 		_, err = do(append(writes, tokens...)...)
 	}
@@ -131,18 +131,18 @@ type teamJSON struct {
 	Packages map[string]*orgdomain.Permission `json:"packages"` // null for one that it has no longer
 }
 
-func putOrg(r *http.Request, db projection.DB, do control.Doer, body orgJSON) (any, error) {
+func putOrg(r *http.Request, db statedb.DB, do control.Doer, body orgJSON) (any, error) {
 	name := r.PathValue("name")
 	var pays bool
 	switch there := db.Get(`SELECT paid FROM orgs WHERE name = ?`, []any{name}, &pays); {
 	case !there && body.Owner == "":
-		return nil, control.Of("owner", fmt.Errorf("%w: there is no organization %q, and a new one has an owner", eventlog.ErrInvalid, name))
+		return nil, control.Of("owner", fmt.Errorf("%w: there is no organization %q, and a new one has an owner", write.ErrInvalid, name))
 	case !there:
 		if _, err := do(control.By(body.Owner, "", orgdomain.OrgCreated{Name: name, Paid: valueOf(body.Paid)})); err != nil {
 			return nil, control.OfReference("owner", err)
 		}
 	case body.Owner != "" && orgdomain.RoleOf(db, name, body.Owner) != orgdomain.Owner:
-		return nil, control.Of("owner", fmt.Errorf("%w: %s is there and %s doesn't own it", eventlog.ErrInvalid, name, body.Owner))
+		return nil, control.Of("owner", fmt.Errorf("%w: %s is there and %s doesn't own it", write.ErrInvalid, name, body.Owner))
 	default:
 		if err := control.Same("paid", body.Paid, pays); err != nil {
 			return nil, err
@@ -153,9 +153,9 @@ func putOrg(r *http.Request, db projection.DB, do control.Doer, body orgJSON) (a
 		is, member := orgdomain.RoleOf(db, name, user), "members."+user
 		switch role := body.Members[user]; {
 		case role != nil && *role != is:
-			writes = append(writes, control.By(eventlog.HarnessActor, member, orgdomain.OrgMemberSet{Org: name, User: user, Role: *role}))
+			writes = append(writes, control.By(write.HarnessActor, member, orgdomain.OrgMemberSet{Org: name, User: user, Role: *role}))
 		case role == nil && is != "":
-			writes = append(writes, control.By(eventlog.HarnessActor, member, orgdomain.OrgMemberRemoved{Org: name, User: user}))
+			writes = append(writes, control.By(write.HarnessActor, member, orgdomain.OrgMemberRemoved{Org: name, User: user}))
 		}
 	}
 	if _, err := do(writes...); err != nil { // who is in which team by then is asked next
@@ -164,7 +164,7 @@ func putOrg(r *http.Request, db projection.DB, do control.Doer, body orgJSON) (a
 	writes = nil
 	for _, team := range slices.Sorted(maps.Keys(body.Teams)) {
 		for _, p := range body.Teams[team].changes(db, name, team) {
-			writes = append(writes, control.By(eventlog.HarnessActor, "teams."+team, p))
+			writes = append(writes, control.By(write.HarnessActor, "teams."+team, p))
 		}
 	}
 	_, err := do(writes...)
@@ -172,11 +172,11 @@ func putOrg(r *http.Request, db projection.DB, do control.Doer, body orgJSON) (a
 }
 
 // changes are the writes that have a team be so. A nil one is to be no more.
-func (t *teamJSON) changes(db projection.DB, org, team string) (all []eventlog.Payload) {
+func (t *teamJSON) changes(db statedb.DB, org, team string) (all []write.Payload) {
 	there := orgdomain.IsTeam(db, org, team)
 	switch {
 	case t == nil && there:
-		return []eventlog.Payload{orgdomain.TeamDeleted{Org: org, Team: team}}
+		return []write.Payload{orgdomain.TeamDeleted{Org: org, Team: team}}
 	case t == nil:
 		return nil
 	case !there:

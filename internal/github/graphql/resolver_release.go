@@ -8,10 +8,10 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Releases and their assets (card 360, docs/domain-releases.md#graphql), from
@@ -38,7 +38,7 @@ const noRelease = "Could not resolve to a Release."
 // name: description is REST's body, url its html_url, and createdAt its
 // created_at, the date of its commit. immutable is false of every release:
 // the twin has no way to turn immutable releases on.
-func releaseModel(repo string, rel prproj.Release) *model.Release {
+func releaseModel(repo string, rel prdb.Release) *model.Release {
 	path := "/" + repo + "/releases/tag/" + rel.PageName()
 	m := &model.Release{
 		ID: rel.NodeID(), DatabaseID: intp(rel.ID), TagName: rel.TagName, Name: rel.Name, Description: rel.Body,
@@ -55,15 +55,15 @@ func releaseModel(repo string, rel prproj.Release) *model.Release {
 
 // releaseOf is the release a model of it holds, read again, with its
 // repository as the viewer sees it.
-func (r *Resolver) releaseOf(ctx context.Context, nodeID string) (orgproj.Repo, prproj.Release, error) {
+func (r *Resolver) releaseOf(ctx context.Context, nodeID string) (orgdb.Repo, prdb.Release, error) {
 	kind, repoID, id, err := ids.ParseRepoNode(nodeID)
 	if err != nil || kind != ids.Release {
-		return orgproj.Repo{}, prproj.Release{}, fmt.Errorf("%w: %q is not a release's node ID", ErrUnexpected, nodeID)
+		return orgdb.Repo{}, prdb.Release{}, fmt.Errorf("%w: %q is not a release's node ID", ErrUnexpected, nodeID)
 	}
 	v := viewerOf(ctx)
 	repo, err := r.reader.RepoByID(ctx, v, repoID)
 	if err != nil {
-		return repo, prproj.Release{}, fail(err, noRelease)
+		return repo, prdb.Release{}, fail(err, noRelease)
 	}
 	rel, err := r.pulls.Release(ctx, v, repoID, id)
 	if err != nil {
@@ -89,7 +89,7 @@ func (rr repositoryResolver) Release(ctx context.Context, obj *model.Repository,
 		return nil, err
 	}
 	rel, err := rr.r.pulls.ReleaseNamed(ctx, viewerOf(ctx), repoID, tagName)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return nil, nil //nolint:nilnil // no release of that tag is null
 	}
 	if err != nil {
@@ -105,7 +105,7 @@ func (rr repositoryResolver) LatestRelease(ctx context.Context, obj *model.Repos
 		return nil, err
 	}
 	rel, err := rr.r.pulls.LatestRelease(ctx, viewerOf(ctx), repoID)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return nil, nil //nolint:nilnil // a repository without a latest release has none
 	}
 	if err != nil {
@@ -123,22 +123,22 @@ func (rr repositoryResolver) Releases(ctx context.Context, obj *model.Repository
 	if err != nil {
 		return nil, err
 	}
-	order, ascending := prproj.ReleasesByCreated, true
+	order, ascending := prdb.ReleasesByCreated, true
 	if orderBy != nil {
 		ascending = orderBy.Direction == model.OrderDirectionAsc
 		if orderBy.Field == model.ReleaseOrderFieldName {
-			order = prproj.ReleasesByName
+			order = prdb.ReleasesByName
 		}
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "releases"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.Release], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Release], error) {
 			page, err := rr.r.pulls.Releases(ctx, viewerOf(ctx), repoID, order, ascending, p)
 			if err != nil {
 				err = fail(err, "Could not resolve to a Repository.")
 			}
 			return page, err
 		},
-		plainConn[model.ReleaseEdge, model.ReleaseConnection](infallible(func(rel prproj.Release) *model.Release {
+		plainConn[model.ReleaseEdge, model.ReleaseConnection](infallible(func(rel prdb.Release) *model.Release {
 			return releaseModel(obj.NameWithOwner, rel)
 		})))
 }
@@ -146,8 +146,8 @@ func (rr repositoryResolver) Releases(ctx context.Context, obj *model.Repository
 // releaseUser is an account as the User that a release's author and an asset's
 // uploader are. What GitHub answers for a bot's, which is no User, isn't
 // known.
-func releaseUser(a orgproj.Account, field string) (*model.User, error) {
-	if a.Kind != orgproj.KindUser {
+func releaseUser(a orgdb.Account, field string) (*model.User, error) {
+	if a.Kind != orgdb.KindUser {
 		return nil, notImplementedArg(field + " of a bot, which is no User")
 	}
 	return userModel(a), nil
@@ -182,7 +182,7 @@ func (rs releaseResolver) Tag(ctx context.Context, obj *model.Release) (*model.R
 	if err != nil {
 		return nil, fail(err, noRelease)
 	}
-	if i := slices.IndexFunc(refs.Refs, func(g prproj.GitRef) bool { return g.Name == tagsPrefix+rel.TagName }); i >= 0 {
+	if i := slices.IndexFunc(refs.Refs, func(g prdb.GitRef) bool { return g.Name == tagsPrefix+rel.TagName }); i >= 0 {
 		return refModel(refs.RepoID, refs.Refs[i], ""), nil
 	}
 	return nil, nil //nolint:nilnil // its tag is gone
@@ -200,7 +200,7 @@ func (rs releaseResolver) TagCommit(ctx context.Context, obj *model.Release) (*m
 
 // assetModel is an asset as GraphQL shows it, of a release: downloadUrl is
 // REST's browser_download_url, on the twin's own origin.
-func assetModel(ctx context.Context, repo string, rel prproj.Release, of *model.Release, a prproj.ReleaseAsset) *model.ReleaseAsset {
+func assetModel(ctx context.Context, repo string, rel prdb.Release, of *model.Release, a prdb.ReleaseAsset) *model.ReleaseAsset {
 	digest := a.Digest.String()
 	return &model.ReleaseAsset{
 		ID: a.NodeID(), Name: a.Name, ContentType: a.ContentType, Size: int(a.Size), Digest: &digest, DownloadCount: a.DownloadCount,
@@ -217,14 +217,14 @@ func (rs releaseResolver) ReleaseAssets(ctx context.Context, obj *model.Release,
 		return nil, err
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "releaseAssets"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.ReleaseAsset], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.ReleaseAsset], error) {
 			page, err := rs.r.pulls.ReleaseAssets(ctx, viewerOf(ctx), rel.RepoID, rel.ID, name, p)
 			if err != nil {
 				err = fail(err, noRelease)
 			}
 			return page, err
 		},
-		plainConn[model.ReleaseAssetEdge, model.ReleaseAssetConnection](infallible(func(a prproj.ReleaseAsset) *model.ReleaseAsset {
+		plainConn[model.ReleaseAssetEdge, model.ReleaseAssetConnection](infallible(func(a prdb.ReleaseAsset) *model.ReleaseAsset {
 			return assetModel(ctx, repo.FullName(), rel, obj, a)
 		})))
 }
@@ -261,7 +261,7 @@ func (r *Resolver) releaseNode(ctx context.Context, kind ids.Kind, id string) (m
 		return nil, fail(err, missing)
 	}
 	release := n
-	var asset prproj.ReleaseAsset
+	var asset prdb.ReleaseAsset
 	if kind == ids.ReleaseAsset {
 		if asset, err = r.pulls.ReleaseAsset(ctx, v, repoID, n); err != nil {
 			return nil, fail(err, missing)

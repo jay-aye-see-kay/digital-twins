@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // The Organization fields the organisation domain serves
@@ -26,14 +26,14 @@ func (organizationResolver) AvatarURL(_ context.Context, obj *model.Organization
 // settings is the organisation's owner-only settings, or FORBIDDEN for anyone
 // else (observed 2026-11-29 for membersCanForkPrivateRepositories, a
 // non-owner member and a non-member alike; believed for the rest).
-func (o organizationResolver) settings(ctx context.Context, obj *model.Organization, field string) (orgproj.OrgSettings, error) {
+func (o organizationResolver) settings(ctx context.Context, obj *model.Organization, field string) (orgdb.OrgSettings, error) {
 	v := viewerOf(ctx)
 	org, err := o.r.reader.Org(ctx, v, obj.Login)
 	if err != nil {
-		return orgproj.OrgSettings{}, fail(err, "Could not resolve to an Organization with the login of '"+obj.Login+"'.")
+		return orgdb.OrgSettings{}, fail(err, "Could not resolve to an Organization with the login of '"+obj.Login+"'.")
 	}
 	if org.Settings == nil {
-		return orgproj.OrgSettings{}, forbidden("%s does not have the right permission to view %s.", v, field)
+		return orgdb.OrgSettings{}, forbidden("%s does not have the right permission to view %s.", v, field)
 	}
 	return *org.Settings, nil
 }
@@ -136,7 +136,7 @@ func (o organizationResolver) MembersWithRole(ctx context.Context, obj *model.Or
 		return nil, cursorError(fail(err, "Could not resolve to an Organization with the login of '"+obj.Login+"'."), p)
 	}
 	nodes, edges := mapPage(page,
-		func(m orgproj.Member) *model.User { return userModel(m.Account) },
+		func(m orgdb.Member) *model.User { return userModel(m.Account) },
 		func(cursor string, n *model.User) *model.OrganizationMemberEdge {
 			return &model.OrganizationMemberEdge{Cursor: cursor, Node: n}
 		})
@@ -168,7 +168,7 @@ func (o organizationResolver) PendingMembers(ctx context.Context, obj *model.Org
 	}
 	v := viewerOf(ctx)
 	page, err := o.r.reader.PendingMembers(ctx, v, obj.Login, p)
-	if errors.Is(err, orgproj.ErrForbidden) {
+	if errors.Is(err, orgdb.ErrForbidden) {
 		// believed: GitHub's wording for a field the viewer may not read
 		return nil, forbidden("%s does not have the right permission to view pendingMembers.", v)
 	}

@@ -5,19 +5,19 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // What a step needs of the state that the story has come to: an ID, a commit.
 
 // ask has fn ask the state, once what is held back is made, and is whether it could. What fn
 // returns fails the story.
-func (w *World) ask(fn func(db projection.DB) error) bool {
+func (w *World) ask(fn func(db statedb.DB) error) bool {
 	w.settle()
 	if !w.ok() {
 		return false
@@ -39,7 +39,7 @@ func missing(format string, args ...any) error {
 // refSHA is where a ref points, a branch by its short name or any ref in full. It fails the
 // story for one that isn't there.
 func (w *World) refSHA(repo, ref string) (sha string, ok bool) {
-	ok = w.ask(func(db projection.DB) error {
+	ok = w.ask(func(db statedb.DB) error {
 		var there bool
 		if sha, there = refSHA(db, repo, ref); !there {
 			return missing("%s has no ref %s", repo, ref)
@@ -49,7 +49,7 @@ func (w *World) refSHA(repo, ref string) (sha string, ok bool) {
 	return sha, ok
 }
 
-func refSHA(db projection.DB, repo, ref string) (sha string, ok bool) {
+func refSHA(db statedb.DB, repo, ref string) (sha string, ok bool) {
 	branch, isBranch := strings.CutPrefix(ref, gitmodel.HeadsPrefix)
 	if !isBranch && strings.HasPrefix(ref, "refs/") {
 		return sha, db.Get(`SELECT g.sha FROM git_refs g JOIN repos r ON r.id = g.repo_id WHERE r.full_name_key = ? AND g.name = ?`, []any{orgdomain.Fold(repo), ref}, &sha)
@@ -59,12 +59,12 @@ func refSHA(db projection.DB, repo, ref string) (sha string, ok bool) {
 
 // git has fn ask the git store of a repository, which is its own to change.
 func (w *World) git(repo string, fn func(store *gitmodel.Store) error) bool {
-	return w.ask(func(db projection.DB) error {
+	return w.ask(func(db statedb.DB) error {
 		var id int64
 		if !db.Get(`SELECT id FROM repos WHERE full_name_key = ?`, []any{orgdomain.Fold(repo)}, &id) {
-			return fmt.Errorf("%w: repository %q", eventlog.ErrReference, repo)
+			return fmt.Errorf("%w: repository %q", write.ErrReference, repo)
 		}
-		store, err := prproj.Store(db, id)
+		store, err := prdb.Store(db, id)
 		if err != nil {
 			return err //nolint:wrapcheck // it says what it is
 		}
@@ -95,7 +95,7 @@ func (w *World) displayTitle(repo, sha, event string) (title string, ok bool) {
 		}
 		return title, ok
 	}
-	ok = w.ask(func(db projection.DB) error {
+	ok = w.ask(func(db statedb.DB) error {
 		if !db.Get(`SELECT i.title FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repos r ON r.id = p.repo_id
 			WHERE r.full_name_key = ? AND p.head_sha = ? AND i.state = 'open' ORDER BY p.number LIMIT 1`, []any{orgdomain.Fold(repo), sha}, &title) {
 			return missing("no open pull request of %s has the head %s to name its run after: use RunTitled", repo, sha)
@@ -107,7 +107,7 @@ func (w *World) displayTitle(repo, sha, event string) (title string, ok bool) {
 
 // branchAt is the one branch whose tip is a commit.
 func (w *World) branchAt(repo, sha string) (branch string, ok bool) {
-	ok = w.ask(func(db projection.DB) error {
+	ok = w.ask(func(db statedb.DB) error {
 		var n int
 		if db.Get(`SELECT count(*), coalesce(min(b.name), '') FROM git_branches b JOIN repos r ON r.id = b.repo_id WHERE r.full_name_key = ? AND b.tip_sha = ?`,
 			[]any{orgdomain.Fold(repo), sha}, &n, &branch); n != 1 {
@@ -120,7 +120,7 @@ func (w *World) branchAt(repo, sha string) (branch string, ok bool) {
 
 // identity is how git names an account.
 func (w *World) identity(login string) (id gitmodel.Identity, ok bool) {
-	ok = w.ask(func(db projection.DB) error {
+	ok = w.ask(func(db statedb.DB) error {
 		var account int64
 		if !db.Get(`SELECT id FROM actors WHERE login_key = ?`, []any{orgdomain.Fold(login)}, &account) {
 			return missing("no account %q to make an object as", login)

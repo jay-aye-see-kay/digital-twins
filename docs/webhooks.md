@@ -37,7 +37,7 @@ sequenceDiagram
 **In code** it is two halves.
 
 - **What any twin's calls need is `internal/engine/outbox`** ([the engine's](server.md#the-outbox)): the calls and their states, `Sender`, which touches nothing of the twin's, `Deliver`, `KeepDelivering` and `Wait`, which take the mutex to take a delivery and to record its attempt and never between, what a fault does, and `/__control/webhooks`. It knows nothing of GitHub.
-- **What is GitHub's is `internal/webhook`**: the [catalogue](#events) of what each event owes, to whom, [the request](#the-request) and its signatures, which deliveries a fault rule matches, GitHub's words for an outcome, and redelivery. `webhook.Outbox` is the engine's with these as its rules. It sees each write from both sides, so that a rule can read the world its event is about to change ([pinned reads](projection.md#pinned-reads)). The attempt's and the redelivery's events are `internal/eventlog/hookdomain`'s.
+- **What is GitHub's is `internal/webhook`**: the [catalogue](#events) of what each event owes, to whom, [the request](#the-request) and its signatures, which deliveries a fault rule matches, GitHub's words for an outcome, and redelivery. `webhook.Outbox` is the engine's with these as its rules. It sees each write from both sides, so that a rule can read the world its event is about to change ([pinned reads](state.md#pinned-reads)). The attempt's and the redelivery's events are `internal/github/hooks`'s.
 
 Until the world has a webhook, a write costs one query. A twin made without a payload renderer (`twin.Config.Webhooks`), as most tests' are, derives nothing and answers `/__control/webhooks` with 501; the command always gives one.
 
@@ -226,7 +226,7 @@ An App that survives all of this handles each GUID once, remembering only those 
 
 ## Configuration
 
-The domain is `internal/eventlog/orgdomain/events_app_webhook.go` and `webhook_events.go`, the projection `orgproj/app_webhook.go`, REST `rest/service_app_webhook.go`.
+The domain is `internal/github/orgdomain/writes_app_webhook.go` and `webhook_events.go`, the state `orgdb/app_webhook.go`, REST `rest/service_app_webhook.go`.
 
 Each App has **one** webhook, subscribed to nothing by default; it can be deactivated, not deleted [S9].
 
@@ -238,7 +238,7 @@ Each App has **one** webhook, subscribed to nothing by default; it can be deacti
 
 ### A repository's own webhooks
 
-A repository has its own webhooks, for a consumer that isn't an App (`orgdomain/events_repo_webhook.go`, `orgproj/own_webhook.go`, `rest/service_repo_webhook.go`). All from the REST description [S7], which is alike in both versions; GraphQL has none.
+A repository has its own webhooks, for a consumer that isn't an App (`orgdomain/events_repo_webhook.go`, `orgdb/own_webhook.go`, `rest/service_repo_webhook.go`). All from the REST description [S7], which is alike in both versions; GraphQL has none.
 
 - **Events.** `repository_webhook_created` and `repository_webhook_edited` have the whole webhook as it stands after (`webhook`, as an App's, and `events`, at least one, or `["*"]` alone for all), `repository_webhook_deleted` its `id`. `repository_webhook_pinged`, `repository_webhook_tested` and `repository_webhook_redelivery_requested` (`delivery`) ask for a delivery. The webhook's ID is `orgdomain.RepoWebhookID` of its creation's sequence, and no App's webhook has the same. A webhook goes with its repository.
 - **Who may**: someone with admin on the repository ("must be a repository owner, or have admin access" [S7]), with a token's `repo` scope, or `read:repo_hook` to read and `write:repo_hook` to write; or an App whose installation covers the repository with `repository_hooks` at `read` or `write`. Anyone else who can see the repository gets a 404, and an App without the permission its usual 403 ([W97](#open-questions)).
@@ -247,12 +247,12 @@ A repository has its own webhooks, for a consumer that isn't an App (`orgdomain/
 - **`PATCH …/hooks/{id}`**: `events` replaces them all, `add_events` and `remove_events` change them. A `config` replaces the whole config: a secret not given again is removed (documented). Without a `config`, it stays ([W93](#open-questions)). **`PATCH …/hooks/{id}/config`** changes only the settings given.
 - **`last_response`** is left out ([W91](#open-questions)), though the schema requires it.
 - **`POST …/pings`** sends a `ping`, as creating does.
-- **`POST …/tests`** (204) sends this webhook alone "the latest push to the current repository" [S7]: the last `push` of any branch or tag, a deletion included, as that push said it and by whoever pushed it, in a delivery with its own ID and GUID ([W94](#open-questions)). The projection keeps which push that was ([`latest_push`](pull-request-events.md#projection)), so it may come from the example world. A webhook that isn't subscribed to `push` gets the same 204 and no delivery (documented). Where nothing says which push is the latest, the test is a 501 that records nothing ([W200 to W202](#open-questions)). The [events feed](events-feed.md) has no entry for a test.
+- **`POST …/tests`** (204) sends this webhook alone "the latest push to the current repository" [S7]: the last `push` of any branch or tag, a deletion included, as that push said it and by whoever pushed it, in a delivery with its own ID and GUID ([W94](#open-questions)). The state keeps which push that was ([`latest_push`](pull-request-writes.md#tables-and-systems)), so it may come from the example world. A webhook that isn't subscribed to `push` gets the same 204 and no delivery (documented). Where nothing says which push is the latest, the test is a 501 that records nothing ([W200 to W202](#open-questions)). The [events feed](events-feed.md) has no entry for a test.
 - **Its deliveries** are the [deliveries API](#the-deliveries-api) under `…/hooks/{id}/deliveries`.
 
 ### An organisation's own webhooks
 
-An organisation has webhooks of its own too, each told of all its repositories (`orgdomain/events_org_webhook.go`, `orgproj/own_webhook.go`, `rest/service_org_webhook.go`). They are [a repository's](#a-repositorys-own-webhooks), with these differences, from the REST description [S7], alike in both versions:
+An organisation has webhooks of its own too, each told of all its repositories (`orgdomain/events_org_webhook.go`, `orgdb/own_webhook.go`, `rest/service_org_webhook.go`). They are [a repository's](#a-repositorys-own-webhooks), with these differences, from the REST description [S7], alike in both versions:
 
 - **Events.** `organization_webhook_created`, `_edited`, `_deleted`, `_pinged` and `_redelivery_requested`, with `org` where a repository's have `repo`. They are a second set of types **(twin)**: one set with either owner would let an event name both or neither, and who may cause one isn't the same. The rules of a webhook, its rows and its rendering are shared.
 - **Who may**: an owner ("you must be an organization owner"), with a token's `admin:org_hook`, to read too: `admin:org` doesn't include it, so the base world's owner needs [a token](server.md#tokens) with it. Or an App installed on the organisation with `organization_hooks` at `read` or `write`, whichever repositories that covers. Anyone else gets the documented 404, and an App without the permission its usual 403 ([W130](#open-questions)). Whose webhooks an owner or an App sees is [W133](#open-questions).
@@ -262,7 +262,7 @@ An organisation has webhooks of its own too, each told of all its repositories (
 
 ### The deliveries API
 
-What a webhook was sent, and asking for it again, in both versions, which describe it alike [S7] (`rest/service_app_deliveries.go`, `webhook/redeliver.go`): an App's under `/app/hook/deliveries`, with its JWT, and [a repository's own](#a-repositorys-own-webhooks) under `/repos/{owner}/{repo}/hooks/{id}/deliveries`, and [an organisation's](#an-organisations-own-webhooks) under `/orgs/{org}/hooks/{id}/deliveries`, by whoever may read or change that webhook. What follows is said of an App's and holds for all. It reads the outbox, not the projection.
+What a webhook was sent, and asking for it again, in both versions, which describe it alike [S7] (`rest/service_app_deliveries.go`, `webhook/redeliver.go`): an App's under `/app/hook/deliveries`, with its JWT, and [a repository's own](#a-repositorys-own-webhooks) under `/repos/{owner}/{repo}/hooks/{id}/deliveries`, and [an organisation's](#an-organisations-own-webhooks) under `/orgs/{org}/hooks/{id}/deliveries`, by whoever may read or change that webhook. What follows is said of an App's and holds for all. It reads the outbox, not the state.
 
 - **`GET /app/hook/deliveries`** has the App's `attempted` deliveries of the past 3 days, to the second. They come **newest first**, by when they were attempted: the script stops at the first page whose last `delivered_at` is too old for it [S15], so GitHub's do too. `delivered_at` is when the attempt ended (twin). `throttled_at` is null, as nothing here throttles.
 - **Pages** are `per_page` long. `cursor` names "the starting delivery" of a page [S7]; the twin's is its ID. `Link` has `next` and `prev`, each the request's own query with that page's cursor, so what is delivered between two pages moves neither ([W38](#open-questions)).
@@ -317,8 +317,8 @@ An installation event goes to its App whatever that subscribed to.
 
 ## Payloads
 
-- **From the tick.** A payload is rendered in the tick of its cause, after the projection applied it, and frozen: a late delivery describes the past, as GitHub's advice to compare timestamps implies [S4]. What the event overwrote or removed (`changes.title.from`, a deleted comment, an uninstalled installation) is read **before** it is applied. A payload is rendered whole on one side or the other; one rendered after can carry values read before.
-- **The same objects REST serves**, by the same code (`internal/github/rest/payloads.go`, `rest.NewPayloads`), as the installation reads them (`orgproj.Reader.InstallationCredential`: what its token would reach, no other installation of the same App), in API version `2022-11-28` ([W2](#open-questions)). So a payload's object equals a `GET` with the installation's token at that moment, apart from the fields the webhook schema adds or leaves out. That is a test, not only a description.
+- **From the tick.** A payload is rendered in the tick of its cause, after the state applied it, and frozen: a late delivery describes the past, as GitHub's advice to compare timestamps implies [S4]. What the event overwrote or removed (`changes.title.from`, a deleted comment, an uninstalled installation) is read **before** it is applied. A payload is rendered whole on one side or the other; one rendered after can carry values read before.
+- **The same objects REST serves**, by the same code (`internal/github/rest/payloads.go`, `rest.NewPayloads`), as the installation reads them (`orgdb.Reader.InstallationCredential`: what its token would reach, no other installation of the same App), in API version `2022-11-28` ([W2](#open-questions)). So a payload's object equals a `GET` with the installation's token at that moment, apart from the fields the webhook schema adds or leaves out. That is a test, not only a description.
 - **Envelope**: `action`, the event's own members, `repository`, `organization` (for a repository in one), `sender` (the event's actor, or for what a [merge queue](merge-queue.md#webhooks) makes of the event, its bot), `installation` (`id`, and `node_id` still in GitHub's legacy format [S12]). An event with nobody behind it on GitHub (the actor `twin`) is `withheld`.
 - **A repository's or an organisation's own webhook** has the same payload without `installation`, read as the owner: the user, or the organisation's owner with the lowest ID ([W90](#open-questions)). So the two have the same body, but for a workflow run's pull requests into the organisation's other private repositories, and a run from another of them, which the organisation's is sent and the repository's has withheld (A24). So nothing is hidden from it, as an App's permissions hide things from an App. Where REST shows an App something else than a person (`permissions` in a pull request's repositories), it is the person's.
 - **`installation` events** have the whole installation, as the App's JWT reads it, and no `repository`, `organization` or `requester`: in [S12] `requester` is there only when someone asked an owner to install the App. `installation_repositories` requires it, so there it is null.
@@ -367,13 +367,13 @@ An installation event goes to its App whatever that subscribed to.
 
 ## Events
 
-**Every event type has a row** in the catalogue: the deliveries it makes, `withheld` with a reason, or none. A test fails for a type without one, as for the [`updatedAt` rules](projection.md). So a cause GitHub announces and the twin doesn't is seen, not lost.
+**Every event type has a row** in the catalogue: the deliveries it makes, `withheld` with a reason, or none. A test fails for a type without one, as for the [`updatedAt` rules](state.md). So a cause GitHub announces and the twin doesn't is seen, not lost.
 
 | Webhook event | Actions served | Cause |
 | --- | --- | --- |
 | `pull_request` (built) | `opened`, `closed`, `reopened`, `ready_for_review`, `converted_to_draft` | The `pr_*` event. A merge is `closed` with `merged: true`, and so is [one that another event makes](domain-pull-requests.md#merged-another-way), sent by who caused that. One reopened with another head is also [W22](#open-questions) |
 |  | `edited` (`changes`) | A `pr_edited`: the old title, body, or base branch and commit, of what really changed. A first body is [W21](#open-questions), an automatic retarget [W7](#open-questions) |
-|  | `synchronize` (`before`, `after`) | Each open pull request whose head commit the event moved, whatever the event and whichever repository the head is in: the projection's open pull requests are compared before and after. A renamed branch is [W23](#open-questions), a deleted head [W24](#open-questions) |
+|  | `synchronize` (`before`, `after`) | Each open pull request whose head commit the event moved, whatever the event and whichever repository the head is in: the state's open pull requests are compared before and after. A renamed branch is [W23](#open-questions), a deleted head [W24](#open-questions) |
 |  | `review_requested`, `review_request_removed` | One per reviewer or team, and one per [code owner](domain-branch-protection.md#codeowners) that the event asks, after its `opened`, `ready_for_review`, `synchronize`, `edited` or `reopened` ([W70](#open-questions)). A team the installation can't see is [W27](#open-questions), a request that a review ends [W28](#open-questions) |
 |  | `auto_merge_enabled`, `auto_merge_disabled` (`reason`) | [Auto-merge](domain-pull-requests.md#auto-merge) enabled, or disabled by someone ([W71](#open-questions)). A disabling GitHub does itself (a push, a close, a draft) is `withheld` ([W72](#open-questions)), as is one by its adding to a [merge queue](merge-queue.md#open-questions) (Q83). The merge it makes is a `closed` like any other, sent by who enabled it |
 |  | `labeled`, `unlabeled` | One per label on a pull request. A label deleted from the repository is [W25](#open-questions) |
@@ -460,7 +460,7 @@ An installation event goes to its App whatever that subscribed to.
 
 ### Adding an event
 
-An event type needs a row whether or not GitHub announces it. Its row in the [event type table](event-log.md#adding-an-event-type) says which: `family` if it does, with the type in the family of each webhook event it can cause, with a rule; `silent:` and the reason if not. Without either `twin.New` fails, naming it.
+An event type needs a row whether or not GitHub announces it. Its row in the [event type table](writes.md#adding-a-write-type) says which: `family` if it does, with the type in the family of each webhook event it can cause, with a rule; `silent:` and the reason if not. Without either `twin.New` fails, naming it.
 
 To build a webhook event's payloads, a card touches only that event's own files and one line in each list:
 

@@ -13,15 +13,14 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // jobStates are what REST has of a job, and a list of jobs can be asked for by.
@@ -40,7 +39,7 @@ func (s *service) JobsListJobs(ctx context.Context, params oas.JobsListJobsParam
 	if err != nil {
 		return nil, err
 	}
-	f := buildproj.JobFilter{States: x.anyOf("state"), Key: x.query.Get("step_key")}
+	f := builddomain.JobFilter{States: x.anyOf("state"), Key: x.query.Get("step_key")}
 	for _, state := range f.States {
 		if !slices.Contains(jobStates(), state) {
 			return nil, x.fail(http.StatusBadRequest, "Invalid state: "+state)
@@ -55,12 +54,12 @@ func (s *service) JobsListJobs(ctx context.Context, params oas.JobsListJobsParam
 	if err != nil {
 		return nil, err
 	}
-	var got projection.Paged[buildproj.Job]
+	var got statedb.Paged[builddomain.Job]
 	if x.query.Get("group_key") == "" { // "If the key does not match any group step … an empty list", and there are no groups
 		got, err = s.Read.Builds.Jobs(ctx, b.ID, f, window)
 	}
 	switch {
-	case errors.Is(err, projection.ErrCursor):
+	case errors.Is(err, statedb.ErrCursor):
 		return nil, x.fail(http.StatusBadRequest, "Invalid cursor")
 	case err != nil:
 		return nil, fmt.Errorf("list: %w", err)
@@ -80,8 +79,8 @@ func (s *service) JobsListJobs(ctx context.Context, params oas.JobsListJobsParam
 func (x *exchange) address(query url.Values) string { return x.api + x.path + "?" + query.Encode() }
 
 // window is the part of a list with a cursor that a request asks for.
-func (x *exchange) window() (projection.PageArgs, error) {
-	w := projection.PageArgs{Size: defaultPerPage, After: x.query.Get("after"), Before: x.query.Get("before")}
+func (x *exchange) window() (statedb.PageArgs, error) {
+	w := statedb.PageArgs{Size: defaultPerPage, After: x.query.Get("after"), Before: x.query.Get("before")}
 	if text := x.query.Get("per_page"); text != "" {
 		n, err := strconv.Atoi(text)
 		if err != nil || n < 1 || n > maxPerPage {
@@ -113,7 +112,7 @@ func (s *service) answerJob(ctx context.Context) (*oas.Job, error) {
 }
 
 func (s *service) showJob(ctx context.Context, at located) (*oas.Job, error) {
-	agents, err := s.agentsOf(ctx, []buildproj.Job{at.job})
+	agents, err := s.agentsOf(ctx, []builddomain.Job{at.job})
 	if err != nil {
 		return nil, err
 	}
@@ -124,9 +123,9 @@ func (s *service) showJob(ctx context.Context, at located) (*oas.Job, error) {
 type located struct {
 	address
 
-	pipeline pipeproj.Pipeline
-	build    buildproj.Build
-	job      buildproj.Job
+	pipeline pipedomain.Pipeline
+	build    builddomain.Build
+	job      builddomain.Job
 }
 
 // ref is how an event names the job.
@@ -178,7 +177,7 @@ func (s *service) jobOfBuildID(ctx context.Context, slug, build, job string) (l 
 		return l, false, nil
 	}
 	if l.job, err = s.Read.Builds.Job(ctx, x.token.Organization.ID, job); err != nil {
-		if errors.Is(err, orgproj.ErrNotFound) { // whether for the build or the job is said by who looks further
+		if errors.Is(err, orgdomain.ErrNotFound) { // whether for the build or the job is said by who looks further
 			err = nil
 		}
 		return located{}, false, err
@@ -192,20 +191,20 @@ func (s *service) jobOfBuildID(ctx context.Context, slug, build, job string) (l 
 
 // change does something to the job of the path, and answers with the job as it then is or,
 // of one that is retried, with the job that is made.
-func (s *service) change(ctx context.Context, event func(located, builddomain.JobRef) (eventlog.Payload, error)) (*oas.Job, error) {
+func (s *service) change(ctx context.Context, makes func(located, builddomain.JobRef) (write.Payload, error)) (*oas.Job, error) {
 	x := exchangeFrom(ctx)
 	l, err := s.job(ctx)
 	if err != nil {
 		return nil, err
 	}
-	p, err := event(l, l.ref(x.token.Organization.Slug))
+	p, err := makes(l, l.ref(x.token.Organization.Slug))
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.append(ctx, p); err != nil {
+	if _, err := s.write(ctx, p); err != nil {
 		return nil, err
 	}
-	if l.job, err = s.Read.Builds.JobByID(ctx, l.job.ID); err == nil && p.EventType() == builddomain.TypeJobRetried {
+	if l.job, err = s.Read.Builds.JobByID(ctx, l.job.ID); err == nil && p.WriteType() == builddomain.TypeJobRetried {
 		l.job, err = s.Read.Builds.Job(ctx, x.token.Organization.ID, *l.job.RetriedIn)
 	}
 	if err != nil {
@@ -223,7 +222,7 @@ func (s *service) JobsRetryJobInBuild(ctx context.Context, _ oas.JobsRetryJobInB
 }
 
 func (s *service) retry(ctx context.Context) (*oas.Job, error) {
-	return s.change(ctx, func(_ located, ref builddomain.JobRef) (eventlog.Payload, error) {
+	return s.change(ctx, func(_ located, ref builddomain.JobRef) (write.Payload, error) {
 		return builddomain.JobRetried{JobRef: ref}, nil
 	})
 }
@@ -237,7 +236,7 @@ func (s *service) JobsCancelJobInBuild(ctx context.Context, _ oas.JobsCancelJobI
 }
 
 func (s *service) cancelJob(ctx context.Context) (*oas.Job, error) {
-	return s.change(ctx, func(_ located, ref builddomain.JobRef) (eventlog.Payload, error) {
+	return s.change(ctx, func(_ located, ref builddomain.JobRef) (write.Payload, error) {
 		return builddomain.JobCanceled{JobRef: ref}, nil
 	})
 }
@@ -252,7 +251,7 @@ func (s *service) JobsUnblockJobInBuild(ctx context.Context, _ oas.JobsUnblockJo
 
 func (s *service) unblock(ctx context.Context) (*oas.Job, error) {
 	x := exchangeFrom(ctx)
-	return s.change(ctx, func(l located, ref builddomain.JobRef) (eventlog.Payload, error) {
+	return s.change(ctx, func(l located, ref builddomain.JobRef) (write.Payload, error) {
 		p := builddomain.JobUnblocked{JobRef: ref}
 		if err := s.stands(ctx, p); err != nil {
 			return nil, err
@@ -267,7 +266,7 @@ func (s *service) unblock(ctx context.Context) (*oas.Job, error) {
 		if in.Unblocker != "" {
 			who, err := s.Read.Who.MemberByID(ctx, x.token.Organization.ID, in.Unblocker)
 			if err != nil {
-				if errors.Is(err, orgproj.ErrNotFound) {
+				if errors.Is(err, orgdomain.ErrNotFound) {
 					return nil, x.fail(http.StatusUnprocessableEntity, "Unblocker is not a valid user id for this organization")
 				}
 				return nil, fmt.Errorf("an unblocker: %w", err)
@@ -302,14 +301,14 @@ func (k kept) chosen(fields []steps.Field) kept {
 }
 
 // whole is a build by its ID, and its pipeline.
-func (s *service) whole(ctx context.Context, id int64) (pipeproj.Pipeline, buildproj.Build, error) {
+func (s *service) whole(ctx context.Context, id int64) (pipedomain.Pipeline, builddomain.Build, error) {
 	b, err := s.Read.Builds.ByID(ctx, id)
 	if err != nil {
-		return pipeproj.Pipeline{}, b, fmt.Errorf("a job's build: %w", err)
+		return pipedomain.Pipeline{}, b, fmt.Errorf("a job's build: %w", err)
 	}
 	all, err := s.Read.Pipelines.ByID(ctx, []int64{b.PipelineID})
 	if err != nil {
-		return pipeproj.Pipeline{}, b, fmt.Errorf("a job's pipeline: %w", err)
+		return pipedomain.Pipeline{}, b, fmt.Errorf("a job's pipeline: %w", err)
 	}
 	return all[b.PipelineID], b, nil
 }
@@ -327,7 +326,7 @@ func (s *service) command(ctx context.Context) (located, error) {
 // job is a job as REST shows it: a command's as the page's examples of one, a block's
 // and an input's as its example of an unblocked one, and a wait's, which no page
 // shows, with what every job has.
-func (x *exchange) job(at address, j buildproj.Job, agents map[int64]buildproj.Agent) object {
+func (x *exchange) job(at address, j builddomain.Job, agents map[int64]builddomain.Agent) object {
 	page, api := at.web+"#"+j.UUID, at.api+"/jobs/"+j.UUID
 	o := object{"id": j.UUID, "graphql_id": ids.GraphQL(ids.Job, j.UUID), "step_key": j.Key, "state": j.REST, "web_url": nil}
 	switch j.Kind {
@@ -381,7 +380,7 @@ func (x *exchange) job(at address, j buildproj.Job, agents map[int64]buildproj.A
 // retryFields are a job's of its retries. The job that was retried says in which, how and by
 // whom, and the retry of which. The examples have the count on the retry, and null on a
 // first job (K47).
-func retryFields(o object, j buildproj.Job) {
+func retryFields(o object, j builddomain.Job) {
 	o["retried"], o["retried_in_job_id"], o["retry_type"], o["retried_by"] = j.RetriedIn != nil, j.RetriedIn, j.RetryType, nil
 	if j.RetriedBy != nil {
 		o["retried_by"] = user(*j.RetriedBy)
@@ -394,7 +393,7 @@ func retryFields(o object, j buildproj.Job) {
 
 // pipelineSummary is a pipeline as a build has it, and the part of its own body that
 // needs nothing read from its steps.
-func (x *exchange) pipelineSummary(p pipeproj.Pipeline, counts buildproj.Counts) object {
+func (x *exchange) pipelineSummary(p pipedomain.Pipeline, counts builddomain.Counts) object {
 	url := x.pipelineURL(p)
 	return object{
 		"id": p.UUID, "graphql_id": ids.GraphQL(ids.Pipeline, p.UUID), "url": url, "web_url": web + x.token.Organization.Slug + "/" + p.Slug,

@@ -9,16 +9,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // reviewCreateUnserved takes pulls/create-review away from the twin: it
 // answers the operation as the route table answers one the twin doesn't
-// implement, 501 naming it, appending nothing.
+// implement, 501 naming it, writing nothing.
 func reviewCreateUnserved(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || !reviewsPath.MatchString(r.URL.Path) {
@@ -38,7 +38,7 @@ var reviewsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/\d+/reviews$`)
 
 // withoutCreateReview is the operations table's effects as it was before the twin implemented
 // pulls/create-review.
-func withoutCreateReview() map[string][]eventlog.Type {
+func withoutCreateReview() map[string][]write.Type {
 	out := optable.Must().Effects()
 	delete(out, "pulls/create-review")
 	return out
@@ -49,7 +49,7 @@ func TestReviewSourceRequiresRecordedOperation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	effects := map[string][]eventlog.Type{"pulls/create-review": {prdomain.TypeReviewSubmitted}, "pulls/submit-review": {prdomain.TypeReviewSubmitted}}
+	effects := map[string][]write.Type{"pulls/create-review": {prdomain.TypeReviewSubmitted}, "pulls/submit-review": {prdomain.TypeReviewSubmitted}}
 	rec := &Recording{Steps: []Step{{Kind: KindWrite, Request: StepRequest{Method: http.MethodPost, Path: "/repos/a/b/pulls/1/reviews/2/events"}}}}
 	claim := claimed(sent(rec, effects, scope.NewMatcher(sf.ops)))
 	if claim(prdomain.TypeReviewSubmitted, "pulls/create-review") || !claim(prdomain.TypeReviewSubmitted, "pulls/submit-review") {
@@ -64,7 +64,7 @@ func TestReviewSourceOwnershipMixedChapters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	claim := claimed(map[string][]eventlog.Type{"pulls/create-review": {prdomain.TypeReviewSubmitted}})
+	claim := claimed(map[string][]write.Type{"pulls/create-review": {prdomain.TypeReviewSubmitted}})
 	for _, source := range []string{"", "pulls/submit-review", "pulls/create-review-comment", "pulls/create-reply-for-review-comment"} {
 		if claim(prdomain.TypeReviewSubmitted, source) {
 			t.Errorf("unexpected claim for %q", source)
@@ -74,7 +74,7 @@ func TestReviewSourceOwnershipMixedChapters(t *testing.T) {
 		t.Fatal("create review not claimed")
 	}
 	for _, source := range []string{"pulls/submit-review", "pulls/create-review-comment", "pulls/create-reply-for-review-comment"} {
-		other := claimed(map[string][]eventlog.Type{source: {prdomain.TypeReviewSubmitted}})
+		other := claimed(map[string][]write.Type{source: {prdomain.TypeReviewSubmitted}})
 		if !other(prdomain.TypeReviewSubmitted, source) || other(prdomain.TypeReviewSubmitted, "pulls/create-review") {
 			t.Errorf("ownership of %s is not isolated", source)
 		}
@@ -102,7 +102,7 @@ func TestReviewSourceOwnershipMixedChapters(t *testing.T) {
 	}
 }
 
-func removedReviewTimes(t *testing.T, full, left []eventlog.Draft) []string {
+func removedReviewTimes(t *testing.T, full, left []write.Draft) []string {
 	t.Helper()
 	types := removedTypes(t, full, left)
 	removed := make([]string, 0, len(types))
@@ -174,7 +174,7 @@ var reviewEventsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/\d+/reviews
 
 // withoutSubmitReview is the operations table's effects as it was before the twin implemented
 // pulls/submit-review.
-func withoutSubmitReview() map[string][]eventlog.Type {
+func withoutSubmitReview() map[string][]write.Type {
 	out := optable.Must().Effects()
 	delete(out, "pulls/submit-review")
 	return out
@@ -190,7 +190,7 @@ func TestReviewSubmitOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	left, changed := plan.Without(scReviewExtras, claimed(map[string][]eventlog.Type{"pulls/submit-review": {prdomain.TypeReviewSubmitted}}))
+	left, changed := plan.Without(scReviewExtras, claimed(map[string][]write.Type{"pulls/submit-review": {prdomain.TypeReviewSubmitted}}))
 	if !changed {
 		t.Fatal("nothing moved")
 	}
@@ -237,7 +237,7 @@ func TestReviewSubmitOwnershipReplay(t *testing.T) {
 	}
 	// Told by the lab too, the submission reaches the twin already made:
 	// the twin refuses the second (a review already submitted, 501), so the
-	// recorded 200 diverges rather than a second verdict being appended.
+	// recorded 200 diverges rather than a second verdict being written.
 	told, err := replayScenarioWith(scReviewExtras, withoutSubmitReview(), nil)
 	if err != nil {
 		t.Fatal(err)

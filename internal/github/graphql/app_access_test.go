@@ -8,17 +8,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // openToApps serves the fixture's twin with the mutations open to Apps, as
@@ -71,22 +71,22 @@ func (f *fixture) shopThread() string {
 // threadBy tells a thread on acme/shop#1 by an App's bot, and is its node ID.
 func (f *fixture) threadBy(slug string) string {
 	f.t.Helper()
-	evs := twintest.Appended(f.t, f.tw, func() {
-		f.append(eventlog.By(slug+"[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Commented, Comments: []prdomain.InlineComment{{Path: "price.go", Line: 5, Body: "x"}}}))
+	writes := twintest.Wrote(f.t, f.tw, func() {
+		f.tell(write.By(slug+"[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Commented, Comments: []prdomain.InlineComment{{Path: "price.go", Line: 5, Body: "x"}}}))
 	})
 	_, repoID, _, err := ids.ParseRepoNode(f.subjectID(world.Owner, world.RepoShop, world.ShopPull))
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return ids.NodeInRepo(ids.ReviewThread, repoID, ids.Child(evs[0].Seq, 1))
+	return ids.NodeInRepo(ids.ReviewThread, repoID, ids.Child(writes[0].Seq, 1))
 }
 
 // filer is an App with issues:write and no pull_requests, on acme/shop.
-func filer() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("owen", orgdomain.AppRegistered{Slug: "filer", Name: "Filer", Owner: "acme", URL: "https://acme.test/filer", Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "filer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "filer-token", Login: "filer[bot]"}),
+func filer() []write.Draft {
+	return []write.Draft{
+		write.By("owen", orgdomain.AppRegistered{Slug: "filer", Name: "Filer", Owner: "acme", URL: "https://acme.test/filer", Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
+		write.By("owen", orgdomain.AppInstalled{App: "filer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "filer-token", Login: "filer[bot]"}),
 	}
 }
 
@@ -96,7 +96,7 @@ func filer() []eventlog.Draft {
 // #refusals; believed).
 func TestAppConversationAccessGraphQL(t *testing.T) {
 	f, apps := newAppWriters(t)
-	f.append(filer()...)
+	f.tell(filer()...)
 	full := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
 	critic := apps.Token(world.Critic, world.Org, apptest.Ask{}).Token
 	mender := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
@@ -135,8 +135,8 @@ func TestAppConversationAccessGraphQL(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) { wantRefused(t, f, "token:"+c.token, c.field, c.input, c.typ, c.message) })
 	}
-	// An accepted write is judged by its event and who its payload says wrote
-	// it; a resolution by its event alone (TestAppResolvedBy has its resolver).
+	// An accepted write is judged by its write and who its payload says wrote
+	// it; a resolution by its write alone (TestAppResolvedBy has its resolver).
 	const author = `{ id author { __typename login } }`
 	for _, c := range []acceptedWrite{
 		{"a comment", full, "addComment", comment(pull), world.Gate, `commentEdge { node ` + author + ` }`, world.Owner},
@@ -156,14 +156,14 @@ type acceptedWrite struct{ name, token, field, input, actor, selection, reader s
 func wantAccepted(t *testing.T, f *fixture, c acceptedWrite) {
 	t.Helper()
 	var r reply
-	evs := twintest.Appended(t, f.tw, func() {
+	writes := twintest.Wrote(t, f.tw, func() {
 		r = f.ask("token:"+c.token, fmt.Sprintf(`mutation { %s(input: {%s}) { %s } }`, c.field, c.input, c.selection))
 	})
 	if c.reader != "" {
 		wantAuthoredNode(t, f, r, c.field, c.reader, c.actor)
 	}
-	if len(evs) != 1 || evs[0].Actor != c.actor+"[bot]" || (c.token != "filer-token" && evs[0].Installation == 0) {
-		t.Errorf("appended %+v, want one event by %s[bot] through its installation", evs, c.actor)
+	if len(writes) != 1 || writes[0].Actor != c.actor+"[bot]" || (c.token != "filer-token" && writes[0].Installation == 0) {
+		t.Errorf("wrote %+v, want one write by %s[bot] through its installation", writes, c.actor)
 	}
 }
 
@@ -191,9 +191,9 @@ func wantAuthoredNode(t *testing.T, f *fixture, r reply, field, reader, slug str
 func TestAppUnrenderableGraphQL(t *testing.T) {
 	t.Parallel()
 	f, _ := newAppWriters(t)
-	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "blank", Name: "Blank", Owner: "acme"}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "blank", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "blank-token", Login: "blank[bot]"}))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "blank", Name: "Blank", Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: "blank", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "blank-token", Login: "blank[bot]"}))
 	pull := f.subjectID(world.Owner, world.RepoShop, world.ShopPull)
 	for field, in := range map[string]string{
 		"addComment":           fmt.Sprintf(`subjectId: %q, body: "x"`, pull),
@@ -215,7 +215,7 @@ func (f *fixture) conversationWrites() []conversationCall {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	wrote := func(p eventlog.Payload) int64 { return f.append(eventlog.By("mender[bot]", p))[0].Seq }
+	wrote := func(p write.Payload) int64 { return f.tell(write.By("mender[bot]", p))[0].Seq }
 	node := func(kind ids.Kind, id int64) string { return ids.NodeInRepo(kind, repoID, id) }
 	comment := node(ids.IssueComment, wrote(prdomain.IssueCommentPosted{Repo: world.RepoAPI, Number: 3, Body: "x"}))
 	at := prdomain.InlineComment{Path: "config.go", Line: 17, Body: "x"}
@@ -259,8 +259,8 @@ const conversationMutations = 15
 
 type conversationCall struct{ field, input string }
 
-func lockAPI() []eventlog.Draft {
-	return []eventlog.Draft{eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/api", Number: 3})}
+func lockAPI() []write.Draft {
+	return []write.Draft{write.By("owen", prdomain.IssueLocked{Repo: "acme/api", Number: 3})}
 }
 
 // TestAppConversationReachGraphQL: every comment, review and thread mutation
@@ -279,9 +279,9 @@ func TestAppConversationReachGraphQL(t *testing.T) {
 		}
 	}
 	t.Run("open", refused)
-	f.append(lockAPI()...)
+	f.tell(lockAPI()...)
 	t.Run("locked", refused)
-	f.append(eventlog.By("owen", prdomain.IssueUnlocked{Repo: "acme/api", Number: 3}))
+	f.tell(write.By("owen", prdomain.IssueUnlocked{Repo: "acme/api", Number: 3}))
 
 	whole := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 	for _, c := range calls[:conversationMutations] {
@@ -306,7 +306,7 @@ func TestAppConversationUnsupportedGraphQL(t *testing.T) {
 	}
 	pr := obj(obj(obj(r.Data)["repository"])["pullRequest"])
 	daves, danas := str(first(pr, "comments")["id"]), str(first(first(pr, "reviews"), "comments")["id"])
-	f.append(lockAPI()...)
+	f.tell(lockAPI()...)
 	for name, ask := range map[string]apptest.Ask{
 		"whole":    {},
 		"narrowed": {Permissions: map[string]string{"pull_requests": "write", "contents": "read"}},
@@ -333,14 +333,14 @@ func TestAppConversationUnsupportedGraphQL(t *testing.T) {
 }
 
 // TestAppReachUnchecked: a mutation that doesn't check a token's reach can't
-// append for an App, even where the token does reach, but for the settings
+// write for an App, even where the token does reach, but for the settings
 // mutations named in reachUnchecked. A person's write needs no check.
 func TestAppReachUnchecked(t *testing.T) {
 	f, apps := newAppWriters(t)
 	comment := f.conversationWrites()[1] // mender's own
 	id, _, _ := strings.Cut(strings.TrimPrefix(comment.input, "id: "), ",")
 	repo, sha := f.repoAndMain(world.Owner, world.RepoAPI)
-	// They stand for a new mutation that forgot, of one event and of several.
+	// They stand for a new mutation that forgot, of one write and of several.
 	forgot := []conversationCall{
 		{"minimizeComment", fmt.Sprintf(`subjectId: %s, classifier: SPAM`, id)},
 		{"updateRefs", fmt.Sprintf(`repositoryId: %q, refUpdates: [{name: "refs/heads/one", afterOid: %q}, {name: "refs/heads/two", afterOid: %q}]`, repo, sha, sha)},
@@ -349,7 +349,7 @@ func TestAppReachUnchecked(t *testing.T) {
 	for _, c := range forgot {
 		f.openToApps(c.field)
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() {
+		twintest.WantNoWrite(t, f.tw, func() {
 			r = f.ask(token, `mutation { `+c.field+`(input: {`+c.input+`}) { clientMutationId } }`)
 		})
 		if !strings.Contains(r.Raw, errUnreached.Error()) {
@@ -381,15 +381,15 @@ func TestAppConversationRevokedGraphQL(t *testing.T) {
 	for _, token := range []string{gate, critic} {
 		mutate(f, "token:"+token, "addPullRequestReview", shop, `pullRequestReview { state }`)
 	}
-	f.append(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "gate", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"contents": "read", "metadata": "read", "pull_requests": "read"}}),
-		eventlog.By("owen", orgdomain.AppInstallationChanged{App: "mender", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"contents": "read", "metadata": "read", "pull_requests": "write"}}),
-		eventlog.By("twin", orgdomain.TokenRevoked{Token: critic}))
+	f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "gate", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"contents": "read", "metadata": "read", "pull_requests": "read"}}),
+		write.By("owen", orgdomain.AppInstallationChanged{App: "mender", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"contents": "read", "metadata": "read", "pull_requests": "write"}}),
+		write.By("twin", orgdomain.TokenRevoked{Token: critic}))
 
 	const noGrant = "Resource not accessible by integration"
 	wantRefused(t, f, "token:"+gate, "addPullRequestReview", shop, typeForbidden, noGrant)
 	wantRefused(t, f, "token:"+onlyAPI, "addPullRequestReview", api, typeForbidden, noGrant)
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask("token:"+critic, `mutation { addPullRequestReview(input: {`+shop+`}) { clientMutationId } }`)
 	})
 	if r.Status != http.StatusUnauthorized {

@@ -6,15 +6,15 @@ import (
 	"strconv"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // suiteCommit is the pinned simple-commit shape, independent of GitHub user
 // identities. Its timestamp is the git committer time (believed).
-func suiteCommit(c prproj.Commit) *obj {
-	identity := func(s prproj.GitIdentity) *obj {
+func suiteCommit(c prdb.Commit) *obj {
+	identity := func(s prdb.GitIdentity) *obj {
 		return newObj().set("name", s.Name).set("email", s.Email)
 	}
 	return newObj().set("id", c.SHA).set("tree_id", c.TreeSHA).set("message", c.Message).
@@ -23,7 +23,7 @@ func suiteCommit(c prproj.Commit) *obj {
 
 // checkSuiteObj is a check suite, for its own reads and for the payloads of its
 // webhooks. c is its head commit.
-func (s *service) checkSuiteObj(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, c prproj.Commit, suite prproj.CheckSuite) (*obj, error) {
+func (s *service) checkSuiteObj(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, c prdb.Commit, suite prdb.CheckSuite) (*obj, error) {
 	app, err := s.appObj(x, suite.App, nil)
 	if err != nil {
 		return nil, err
@@ -50,7 +50,7 @@ func (s *service) checkSuiteObj(ctx context.Context, x *exchange, v auth.Viewer,
 		set("check_runs_url", api+"/check-runs"), nil
 }
 
-func (s *service) checkSuiteResponse(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, c prproj.Commit, suite prproj.CheckSuite) (*oas.CheckSuite, error) {
+func (s *service) checkSuiteResponse(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, c prdb.Commit, suite prdb.CheckSuite) (*oas.CheckSuite, error) {
 	o, err := s.checkSuiteObj(ctx, x, v, r, c, suite)
 	if err != nil {
 		return nil, err

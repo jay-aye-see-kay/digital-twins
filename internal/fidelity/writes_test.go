@@ -14,11 +14,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // reviewerOps are the operations card 053's mechanism is shown with:
@@ -32,7 +32,7 @@ var reviewerOps = map[string]string{ //nolint:gochecknoglobals // a test table, 
 
 // withoutReviewers is the operations table's effects without the review request writes: the
 // table as it was before the twin implemented them.
-func withoutReviewers() map[string][]eventlog.Type {
+func withoutReviewers() map[string][]write.Type {
 	out := optable.Must().Effects()
 	for _, op := range reviewerOps {
 		delete(out, op)
@@ -44,7 +44,7 @@ var reviewersPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/\d+/requested_
 
 // unserved stands in for the twin before it implemented the review request
 // writes: it answers them as the route table answers an operation it
-// doesn't implement, 501 naming the operation, appending nothing.
+// doesn't implement, 501 naming the operation, writing nothing.
 func unserved(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		op, ok := reviewerOps[r.Method]
@@ -61,12 +61,12 @@ func unserved(next http.Handler) http.Handler {
 }
 
 // unimplementedEffects is a line for a write the twin doesn't implement.
-var unimplementedEffects = map[string][]eventlog.Type{ //nolint:gochecknoglobals // a test table, never changed
+var unimplementedEffects = map[string][]write.Type{ //nolint:gochecknoglobals // a test table, never changed
 	"gists/create": {prdomain.TypeRefUpdated},
 }
 
 // withEffects is the operations table's effects, what the twin implements, and extra.
-func withEffects(extra map[string][]eventlog.Type) map[string][]eventlog.Type {
+func withEffects(extra map[string][]write.Type) map[string][]write.Type {
 	out := optable.Must().Effects()
 	maps.Copy(out, extra)
 	return out
@@ -74,14 +74,14 @@ func withEffects(extra map[string][]eventlog.Type) map[string][]eventlog.Type {
 
 // replayWith replays pr-bumps against a lab that leaves out what claims
 // covers, with the twin wrapped by wrap (unserved, to take operations away).
-// As run's, only the writes pr-bumps sends claim their events (sent):
+// As run's, only the writes pr-bumps sends claim their writes (sent):
 // updateIssue's issue_labeled mustn't take the lab's REST label acts.
-func replayWith(claims map[string][]eventlog.Type, wrap func(http.Handler) http.Handler) ([]StepResult, error) {
+func replayWith(claims map[string][]write.Type, wrap func(http.Handler) http.Handler) ([]StepResult, error) {
 	return replayScenarioWith(scPRBumps, claims, wrap)
 }
 
 // replayScenarioWith is replayWith on the named lab scenario.
-func replayScenarioWith(name string, claims map[string][]eventlog.Type, wrap func(http.Handler) http.Handler) ([]StepResult, error) {
+func replayScenarioWith(name string, claims map[string][]write.Type, wrap func(http.Handler) http.Handler) ([]StepResult, error) {
 	plan, err := lab.NewPlan()
 	if err != nil {
 		return nil, fmt.Errorf("plan: %w", err)
@@ -131,7 +131,7 @@ func replayed(name string) ([]StepResult, error) {
 	return once()
 }
 
-func mustReplay(t *testing.T, claims map[string][]eventlog.Type, wrap func(http.Handler) http.Handler) []StepResult {
+func mustReplay(t *testing.T, claims map[string][]write.Type, wrap func(http.Handler) http.Handler) []StepResult {
 	t.Helper()
 	out, err := replayWith(claims, wrap)
 	if err != nil {
@@ -211,7 +211,7 @@ func TestWriteMovesToReplay(t *testing.T) {
 	// Both: the lab still tells the requests (the effects table says
 	// nothing), and the replay sends them: the recorded act comes a second
 	// after the step that made it, so the lab's act is the one refused
-	// (already requested), and the replay fails naming the event.
+	// (already requested), and the replay fails naming the write.
 	if _, err := replayWith(withoutReviewers(), nil); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), string(prdomain.TypePRReviewRequested)) {
 		t.Errorf("a review request told and sent: %v; want the replay to fail naming %s", err, prdomain.TypePRReviewRequested)
 	}

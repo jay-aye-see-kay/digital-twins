@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerSeesANewRepositorySetUp: a consumer that creates a repository and
@@ -106,7 +106,7 @@ func TestHarnessTurnsRepositorySetUpOff(t *testing.T) {
 func TestDefaultIssueTypesAreDatedOnceMade(t *testing.T) {
 	t.Parallel()
 	c := newSetUp(t)
-	c.f.tell(eventlog.By("owen", orgdomain.OrgCreated{Login: "young"}))
+	c.f.tell(write.By("owen", orgdomain.OrgCreated{Login: "young"}))
 	for now, want := range []int{0, 0, 2, 2} {
 		c.move(now)
 		var types []repoTimes

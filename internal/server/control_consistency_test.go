@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func TestConsistency(t *testing.T) {
@@ -45,5 +45,5 @@ func TestConsistency(t *testing.T) {
 		}
 	}
 	// Only the harness sets consistency.
-	f.refusal(eventlog.By("bob", consistdomain.ConsistencySet{UpdatedAtDelay: new(1)}))
+	f.refusal(write.By("bob", consistency.ConsistencySet{UpdatedAtDelay: new(1)}))
 }

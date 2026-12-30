@@ -3,11 +3,11 @@ package server
 import (
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The ways to update a pull request: REST's pulls/update and issues/update,
@@ -27,17 +27,17 @@ func pullUpdateWays() []updateWay {
 // pullUpdateSeed is an archived acme/api whose main wants an approval, with two more
 // pull requests: #15, dana's, with auto-merge on, who has lost write since, and #16,
 // from #11's head into release.
-func pullUpdateSeed() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true)}),
-		eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}}),
-		eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "dana", Permission: orgdomain.Write}),
-		eventlog.By("dana", prdomain.CommitsPushed{Repo: "acme/api", Branch: "danas", From: "main", Commits: []prdomain.PushedCommit{{Message: "Dana's", Files: []prdomain.File{{Path: "d.txt", Content: "d\n"}}}}}),
-		eventlog.By("dana", prdomain.PROpened{Repo: "acme/api", Title: "Dana's", Base: "main", Head: "danas"}),
-		eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Metrics for the release", Base: "release", Head: "rework-routes"}),
-		eventlog.By("dana", prdomain.AutoMergeEnabled{Repo: "acme/api", Number: 15, Method: gitmodel.MergeCommit}),
-		eventlog.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/api", User: "dana"}),
-		eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}),
+func pullUpdateSeed() []write.Draft {
+	return []write.Draft{
+		write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true)}),
+		write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}}),
+		write.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "dana", Permission: orgdomain.Write}),
+		write.By("dana", prdomain.CommitsPushed{Repo: "acme/api", Branch: "danas", From: "main", Commits: []prdomain.PushedCommit{{Message: "Dana's", Files: []prdomain.File{{Path: "d.txt", Content: "d\n"}}}}}),
+		write.By("dana", prdomain.PROpened{Repo: "acme/api", Title: "Dana's", Base: "main", Head: "danas"}),
+		write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Metrics for the release", Base: "release", Head: "rework-routes"}),
+		write.By("dana", prdomain.AutoMergeEnabled{Repo: "acme/api", Number: 15, Method: gitmodel.MergeCommit}),
+		write.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/api", User: "dana"}),
+		write.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}),
 	}
 }
 
@@ -49,9 +49,9 @@ var pullUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant tab
 		{`baseRefName: "frank:main", maintainerCanModify: true, title: "", labelIds: ["LA_none"], state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest in an archived repository`},
 		{`reopenPullRequest! `, `NOT_IMPLEMENTED not implemented: Mutation.reopenPullRequest in an archived repository`},
 	}},
-	{"blocked by the owner", []eventlog.Draft{
-		eventlog.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"}),
-		eventlog.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "erin"}),
+	{"blocked by the owner", []write.Draft{
+		write.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"}),
+		write.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "erin"}),
 	}, world.Erin, 1, []updateAsk{
 		{`{"base":"frank:main","maintainer_can_modify":true,"title":"","state":"open"}`, `501 not implemented: GitHub's answer to a change of base branch of a merged pull request`},
 		{`{"title":"","state":"open","milestone":9}`, `422 Validation Failed [{"resource":"Issue","field":"title","code":"missing_field"}]`},
@@ -193,7 +193,7 @@ var pullUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant tab
 		{`baseRefName: "no..where", state: CLOSED`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a pull request title or a base branch it refuses (a bad name, or one that has every commit of the head)`},
 		notSent,
 	}},
-	{"a base that has the head's commits", []eventlog.Draft{eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "above", From: "rework-routes", Commits: []prdomain.PushedCommit{{Message: "Above", Files: []prdomain.File{{Path: "a.txt", Content: "a\n"}}}}})}, world.Alice, 11, []updateAsk{
+	{"a base that has the head's commits", []write.Draft{write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "above", From: "rework-routes", Commits: []prdomain.PushedCommit{{Message: "Above", Files: []prdomain.File{{Path: "a.txt", Content: "a\n"}}}}})}, world.Alice, 11, []updateAsk{
 		{`{"base":"above","state":"closed"}`, `501 not implemented: GitHub's answer to a pull request title or a base branch it refuses (a bad name, or one that has every commit of the head)`},
 		notSent,
 		{`baseRefName: "above", state: CLOSED`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a pull request title or a base branch it refuses (a bad name, or one that has every commit of the head)`},
@@ -205,37 +205,37 @@ var pullUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant tab
 		{`baseRefName: "release", state: CLOSED`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a base an open pull request from the same head already has`},
 		notSent,
 	}},
-	{"a base under a stale approval", []eventlog.Draft{
-		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "elsewhere", From: "main", Commits: []prdomain.PushedCommit{{Message: "Elsewhere", Files: []prdomain.File{{Path: "e.txt", Content: "e\n"}}}}}),
-		eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}}}),
-		eventlog.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 11, State: prdomain.Approved}),
+	{"a base under a stale approval", []write.Draft{
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "elsewhere", From: "main", Commits: []prdomain.PushedCommit{{Message: "Elsewhere", Files: []prdomain.File{{Path: "e.txt", Content: "e\n"}}}}}),
+		write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}}}),
+		write.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 11, State: prdomain.Approved}),
 	}, world.Alice, 11, []updateAsk{
 		{`{"base":"elsewhere","state":"closed"}`, `501 not implemented: a change of base branch of a pull request with an approval a stale-approval rule might dismiss`},
 		notSent,
 		{`baseRefName: "elsewhere", state: CLOSED`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest with a change of base branch of a pull request with an approval a stale-approval rule might dismiss`},
 		notSent,
 	}},
-	{"reopened beside another from its head", []eventlog.Draft{eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Again", Base: "main", Head: "drop-v1"})}, world.Alice, 5, []updateAsk{
+	{"reopened beside another from its head", []write.Draft{write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Again", Base: "main", Head: "drop-v1"})}, world.Alice, 5, []updateAsk{
 		{`{"title":"Mine","state":"open"}`, `501 not implemented: GitHub's answer to reopening a pull request another open one duplicates`},
 		{`{"title":"Mine","state":"open"}`, `501 not implemented: GitHub's answer to reopening a pull request another open one duplicates`},
 		{`title: "Mine", state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a pull request joining branches an open one already joins, or a change already made`},
 		{`reopenPullRequest! `, `NOT_IMPLEMENTED not implemented: Mutation.reopenPullRequest: GitHub's answer to a pull request joining branches an open one already joins, or a change already made`},
 	}},
-	{"reopened with its head gone", []eventlog.Draft{
-		eventlog.By("alice", prdomain.PRClosed{Repo: "acme/api", Number: 17}),
-		eventlog.By("alice", prdomain.HeadRefDeleted{Repo: "acme/api", Number: 5}),
+	{"reopened with its head gone", []write.Draft{
+		write.By("alice", prdomain.PRClosed{Repo: "acme/api", Number: 17}),
+		write.By("alice", prdomain.HeadRefDeleted{Repo: "acme/api", Number: 5}),
 	}, world.Alice, 5, []updateAsk{
 		{`{"title":"Mine","state":"open"}`, `501 not implemented: GitHub's answer to reopening a pull request it can't reopen (merged, its head or base branch gone, or by someone who may not)`},
 		{`{"title":"Mine","state":"open"}`, `501 not implemented: GitHub's answer to reopening a pull request it can't reopen`},
 		{`title: "Mine", state: OPEN`, "FORBIDDEN alice does not have the correct permissions to execute `UpdatePullRequest`"},
 		{`reopenPullRequest! `, "FORBIDDEN alice does not have the correct permissions to execute `ReopenPullRequest`"},
 	}},
-	{"closed in a merge queue", []eventlog.Draft{
-		eventlog.By("dana", prdomain.AutoMergeDisabled{Repo: "acme/api", Number: 15}),
-		eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 2, MinMergeWait: 60, MaxMerge: 5, CheckTimeout: 60}}}),
-		eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Queued", Base: "main", Head: "elsewhere"}),
-		eventlog.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 18, State: prdomain.Approved}),
-		eventlog.By("alice", prdomain.PREnqueued{Repo: "acme/api", Number: 18}),
+	{"closed in a merge queue", []write.Draft{
+		write.By("dana", prdomain.AutoMergeDisabled{Repo: "acme/api", Number: 15}),
+		write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 2, MinMergeWait: 60, MaxMerge: 5, CheckTimeout: 60}}}),
+		write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Queued", Base: "main", Head: "elsewhere"}),
+		write.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 18, State: prdomain.Approved}),
+		write.By("alice", prdomain.PREnqueued{Repo: "acme/api", Number: 18}),
 	}, world.Alice, 18, []updateAsk{
 		{`{"title":"Mine","state":"closed"}`, `501 not implemented: merge queue: closing it while it is in a merge queue: #18 (Q13)`},
 		{`{"title":"Mine","state":"closed"}`, `501 not implemented: merge queue: closing it while it is in a merge queue: #18 (Q13)`},
@@ -250,10 +250,10 @@ var pullUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant tab
 	}},
 }
 
-// pullUpdateChoices is every choice of events, each made of the pull request as the seed
+// pullUpdateChoices is every choice of writes, each made of the pull request as the seed
 // left it.
 var pullUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant table
-	{"as it is", []eventlog.Draft{eventlog.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"})}, world.Alice, 11, []updateAsk{
+	{"as it is", []write.Draft{write.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"})}, world.Alice, 11, []updateAsk{
 		{`{"title":"Serve /metrics from the router","body":"","base":"main","maintainer_can_modify":false,"state":"open"}`, `ok`},
 		{`{"title":"Serve /metrics from the router","body":"","labels":[],"assignees":[],"milestone":null,"type":null,"state":"open"}`, `ok`},
 		{`title: "Serve /metrics from the router", body: "", baseRefName: "main", maintainerCanModify: false, labelIds: [], assigneeIds: [], milestoneId: null, state: OPEN`, `ok`},

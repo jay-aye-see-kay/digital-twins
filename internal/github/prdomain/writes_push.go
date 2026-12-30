@@ -1,0 +1,95 @@
+package prdomain
+
+import (
+	"encoding/base64"
+	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// A git push (card 114, docs/git.md#pushes) is one write per ref it moves,
+// holding the objects the client sent, byte for byte: a branch's
+// CommitsPushed in its verbatim form (SHA and Objects), a tag's or any other
+// ref's RefCreated or RefUpdated with Objects, and a deletion's RefDeleted.
+// The objects are the cause ("these objects were pushed to this ref"), so a
+// commit's SHA is the client's by construction: signed commits, any message
+// bytes, modes and binary files included. A push's objects ride on its first
+// write; the later ones find them in the store.
+
+// PushedObject is one object a push brought: its kind and its body, in
+// standard base64. Its ID is the body's hash.
+type PushedObject struct {
+	Type string `json:"type"`
+	Data string `json:"data"`
+}
+
+// NewPushedObject is an object as a push write holds it.
+func NewPushedObject(o gitmodel.Object) PushedObject {
+	return PushedObject{Type: o.Kind, Data: base64.StdEncoding.EncodeToString(o.Body)}
+}
+
+// PushedObjects decodes a push's objects, hashing each.
+func PushedObjects(objs []PushedObject) ([]gitmodel.Object, error) {
+	out := make([]gitmodel.Object, len(objs))
+	for i, o := range objs {
+		body, err := base64.StdEncoding.DecodeString(o.Data)
+		if err != nil {
+			return nil, fmt.Errorf("%w: pushed object %d: %w", write.ErrInvalid, i+1, err)
+		}
+		out[i] = gitmodel.NewObject(o.Type, body)
+	}
+	return out, nil
+}
+
+// putPushed records a push's objects in store (gitmodel.Store.PutObjects).
+func putPushed(store *gitmodel.Store, objs []PushedObject) error {
+	if len(objs) == 0 {
+		return nil
+	}
+	decoded, err := PushedObjects(objs)
+	if err != nil {
+		return err
+	}
+	if _, err := store.PutObjects(decoded); err != nil {
+		return fmt.Errorf("%w: %w", write.ErrInvalid, err)
+	}
+	return nil
+}
+
+// withPushed is the store a ref write's check reads: the repository's, or a
+// clone of it holding the objects the write brings.
+func withPushed(store *gitmodel.Store, objs []PushedObject) (*gitmodel.Store, error) {
+	if len(objs) == 0 {
+		return store, nil
+	}
+	store = store.Clone()
+	if err := putPushed(store, objs); err != nil {
+		return nil, err
+	}
+	return store, nil
+}
+
+// landsObjects is Lands for the verbatim form: the objects make a commit at SHA, and the branch
+// moves to it as git would let it.
+func (p CommitsPushed) landsObjects(store *gitmodel.Store) error {
+	if err := putPushed(store, p.Objects); err != nil {
+		return err
+	}
+	ref := gitmodel.HeadsPrefix + p.Branch
+	if err := refTarget(store, ref, p.SHA, ErrNotCommit); err != nil {
+		return err
+	}
+	old, exists := store.Ref(ref)
+	switch {
+	case exists && old == p.SHA:
+		return fmt.Errorf("%w: %s already points at %s", write.ErrInvalid, ref, p.SHA)
+	case exists && !p.Force && !store.IsAncestor(old, p.SHA):
+		return fmt.Errorf("%w: %w: %s from %s to %s", write.ErrNotAllowed, ErrNotFastForward, ref, old, p.SHA)
+	case !exists:
+		if other, ok := store.RefConflict(ref); ok {
+			return fmt.Errorf("%w: %w: %s beside %s", write.ErrInvalid, ErrRefConflict, ref, other)
+		}
+	}
+	return nil
+}

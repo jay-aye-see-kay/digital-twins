@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 )
 
 // in: fields of a user. email is the public email.
@@ -19,7 +19,7 @@ type Users struct {
 	terms   [][]string
 	negated []bool
 	in      []string
-	filters []func(orgproj.SearchAccount) bool
+	filters []func(orgdb.SearchAccount) bool
 	sorting // followers, repositories or joined
 }
 
@@ -61,7 +61,7 @@ func ParseUsers(q string) (Users, error) {
 			continue
 		}
 		if t.negated {
-			out.filters = append(out.filters, func(a orgproj.SearchAccount) bool { return !f(a) })
+			out.filters = append(out.filters, func(a orgdb.SearchAccount) bool { return !f(a) })
 		} else {
 			out.filters = append(out.filters, f)
 		}
@@ -70,32 +70,32 @@ func ParseUsers(q string) (Users, error) {
 }
 
 // userFilter is a filtering qualifier's test.
-func userFilter(t token) (func(orgproj.SearchAccount) bool, error) {
+func userFilter(t token) (func(orgdb.SearchAccount) bool, error) {
 	switch t.key {
 	case qualType:
-		kind := map[string]string{"user": orgproj.KindUser, "org": orgproj.KindOrganization}[strings.ToLower(t.value)]
+		kind := map[string]string{"user": orgdb.KindUser, "org": orgdb.KindOrganization}[strings.ToLower(t.value)]
 		if kind == "" {
 			return nil, badValue(t)
 		}
-		return func(a orgproj.SearchAccount) bool { return a.Kind == kind }, nil
+		return func(a orgdb.SearchAccount) bool { return a.Kind == kind }, nil
 	case "repos", "followers":
 		in, err := intRange(t)
 		if err != nil {
 			return nil, err
 		}
 		if t.key == "repos" {
-			return func(a orgproj.SearchAccount) bool { return in(a.PublicRepos) }, nil
+			return func(a orgdb.SearchAccount) bool { return in(a.PublicRepos) }, nil
 		}
-		return func(a orgproj.SearchAccount) bool { return in(a.Followers) }, nil
+		return func(a orgdb.SearchAccount) bool { return in(a.Followers) }, nil
 	case qualCreated:
 		in, err := dateRange(t)
-		return func(a orgproj.SearchAccount) bool { return in(a.CreatedAt) }, err
+		return func(a orgdb.SearchAccount) bool { return in(a.CreatedAt) }, err
 	case "location", "fullname":
 		term := words(t.value)
 		if len(term) == 0 {
 			return nil, badValue(t)
 		}
-		return func(a orgproj.SearchAccount) bool {
+		return func(a orgdb.SearchAccount) bool {
 			v := a.Location
 			if t.key == "fullname" {
 				v = a.Name
@@ -109,7 +109,7 @@ func userFilter(t token) (func(orgproj.SearchAccount) bool, error) {
 // Match says whether an account meets the search. Its keywords are looked
 // for in the login, the name and the public email unless in: says which
 // (believed: GitHub's docs).
-func (us *Users) Match(a orgproj.SearchAccount) bool {
+func (us *Users) Match(a orgdb.SearchAccount) bool {
 	for _, f := range us.filters {
 		if !f(a) {
 			return false
@@ -128,7 +128,7 @@ func (us *Users) Match(a orgproj.SearchAccount) bool {
 	return true
 }
 
-func userHas(a orgproj.SearchAccount, field string, term []string) bool {
+func userHas(a orgdb.SearchAccount, field string, term []string) bool {
 	switch field {
 	case inLogin:
 		return containsPrefix(a.Login, term)
@@ -152,18 +152,18 @@ const (
 // best match's order); otherwise best match, whatever order asks. Every
 // result scores 1.0 (as on GitHub, captured), so best match is GitHub's
 // order among equal scores (bestMatchUsers).
-func SortUsers(accounts []orgproj.SearchAccount, sort, order string) {
-	var key func(orgproj.SearchAccount) int64
+func SortUsers(accounts []orgdb.SearchAccount, sort, order string) {
+	var key func(orgdb.SearchAccount) int64
 	switch sort {
 	case SortFollowers:
-		key = func(a orgproj.SearchAccount) int64 { return int64(a.Followers) }
+		key = func(a orgdb.SearchAccount) int64 { return int64(a.Followers) }
 	case SortRepositories:
-		key = func(a orgproj.SearchAccount) int64 { return int64(a.PublicRepos) }
+		key = func(a orgdb.SearchAccount) int64 { return int64(a.PublicRepos) }
 	case SortJoined:
-		key = func(a orgproj.SearchAccount) int64 { return unixNano(a.CreatedAt) }
+		key = func(a orgdb.SearchAccount) int64 { return unixNano(a.CreatedAt) }
 	}
 	desc := order != orderAsc
-	slices.SortStableFunc(accounts, func(a, b orgproj.SearchAccount) int {
+	slices.SortStableFunc(accounts, func(a, b orgdb.SearchAccount) int {
 		c := 0
 		if key != nil {
 			c = cmp.Compare(key(a), key(b))
@@ -184,7 +184,7 @@ func SortUsers(accounts []orgproj.SearchAccount, sort, order string) {
 // them too: they differ only if a user owns a public repository, which none
 // of the lab's does. The repository searches' best-match ties fit no rule
 // (causeBestMatch in internal/fidelity), so this one is users' only.
-func bestMatchUsers(a, b orgproj.SearchAccount) int {
+func bestMatchUsers(a, b orgdb.SearchAccount) int {
 	return cmp.Or(-cmp.Compare(a.PublicRepos, b.PublicRepos), -cmp.Compare(a.ID, b.ID))
 }
 

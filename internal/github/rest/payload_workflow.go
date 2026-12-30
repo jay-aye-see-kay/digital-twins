@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -55,7 +55,7 @@ func workflowRunPayload(ctx context.Context, s *service, x *exchange, p webhook.
 	if err != nil {
 		return nil, fmt.Errorf("payload workflow run pull requests: %w", err)
 	}
-	pulls = slices.DeleteFunc(pulls, func(pull prproj.Pull) bool { return !receiverSees(p, pull.Repository) })
+	pulls = slices.DeleteFunc(pulls, func(pull prdb.Pull) bool { return !receiverSees(p, pull.Repository) })
 	if head := suite.WorkflowRun.HeadRepository; head != nil && !receiverSees(p, *head) {
 		return nil, x.notImplemented("the head_repository of a workflow run for a repository's or an organisation's own webhook, when it is a private repository its receiver may not see (docs/actions.md, open question A24)")
 	}
@@ -75,7 +75,7 @@ func workflowRunPayload(ctx context.Context, s *service, x *exchange, p webhook.
 // repository's or an organisation's own webhook's is read as an owner, who may have
 // private repositories elsewhere: its receiver is told of public ones, its own, and
 // for an organisation's webhook those of the organisation.
-func receiverSees(p webhook.Payload, r orgproj.Repo) bool {
+func receiverSees(p webhook.Payload, r orgdb.Repo) bool {
 	if p.Installation != nil || r.ID == p.Repo || r.Visibility == orgdomain.Public {
 		return true
 	}

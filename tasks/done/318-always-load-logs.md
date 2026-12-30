@@ -35,7 +35,7 @@ Two ways it failed, found reviewing [card 302](302-buildkite-people-tokens.md) (
 
 ## Outcome
 
-`GET /_twin/events` gives a seed that loads, on both twins. The rule is in [the event log's decisions](../../docs/event-log.md#decisions).
+`GET /_twin/events` gives a seed that loads, on both twins. The rule is in [the event log's decisions](../../docs/writes.md#decisions).
 
 **Built**
 

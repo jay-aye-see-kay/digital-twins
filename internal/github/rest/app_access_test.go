@@ -11,17 +11,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // openToApps serves the fixture's twin with the operations open to Apps, as
@@ -49,20 +49,20 @@ func (f *fixture) openToApps(ops ...string) {
 }
 
 // filer is an App with issues:write and no pull_requests, on acme/shop.
-func filer() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("owen", orgdomain.AppRegistered{Slug: "filer", Name: "Filer", Owner: "acme", URL: "https://acme.test/filer", Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "filer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "filer-token", Login: "filer[bot]"}),
+func filer() []write.Draft {
+	return []write.Draft{
+		write.By("owen", orgdomain.AppRegistered{Slug: "filer", Name: "Filer", Owner: "acme", URL: "https://acme.test/filer", Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
+		write.By("owen", orgdomain.AppInstalled{App: "filer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "filer-token", Login: "filer[bot]"}),
 	}
 }
 
 // TestAppConversationAccess: which tokens may comment on and review which
 // pull requests (docs/app-writers.md#grants and #refusals; believed). An accepted write is
-// judged by its event and its answer, which a later read by a person repeats.
+// judged by its write and its answer, which a later read by a person repeats.
 func TestAppConversationAccess(t *testing.T) {
 	f, apps := newAppWriters(t)
-	f.append(filer()...)
+	f.tell(filer()...)
 	full := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
 	critic := apps.Token(world.Critic, world.Org, apptest.Ask{}).Token
 	watcher := apps.Token(world.Watcher, world.Org, apptest.Ask{}).Token
@@ -106,12 +106,12 @@ func TestAppConversationAccess(t *testing.T) {
 			write := func() reply { return send(c.token, c.repo, c.path, c.number) }
 			if c.actor == "" {
 				var r reply
-				twintest.WantNothingAppended(t, f.tw, func() { r = write() })
+				twintest.WantNoWrite(t, f.tw, func() { r = write() })
 				wantStatus(t, r, c.status, c.message)
 				return
 			}
 			var r reply
-			wantBotEvent(t, twintest.Appended(t, f.tw, func() { r = write() }), c.actor)
+			wantBotWrite(t, twintest.Wrote(t, f.tw, func() { r = write() }), c.actor)
 			wantWritten(t, f, r, c.path == comment, c.actor)
 		})
 	}
@@ -149,11 +149,11 @@ func wantWritten(t *testing.T, f *fixture, r reply, comment bool, slug string) {
 	}
 }
 
-// wantBotEvent asserts a write appended one event, by an App's bot.
-func wantBotEvent(t *testing.T, evs []eventlog.Event, slug string) {
+// wantBotWrite asserts a write made one write, by an App's bot.
+func wantBotWrite(t *testing.T, writes []write.Write, slug string) {
 	t.Helper()
-	if len(evs) != 1 || evs[0].Actor != slug+"[bot]" {
-		t.Errorf("appended %+v, want one event by %s[bot]", evs, slug)
+	if len(writes) != 1 || writes[0].Actor != slug+"[bot]" {
+		t.Errorf("wrote %+v, want one write by %s[bot]", writes, slug)
 	}
 }
 
@@ -251,7 +251,7 @@ func TestAppConversationReach(t *testing.T) {
 		for _, op := range conversationOps() {
 			t.Run(repo+" "+op.id, func(t *testing.T) {
 				var r reply
-				twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, "token:"+token, path.Replace(op.path), gateBody(op)) })
+				twintest.WantNoWrite(t, f.tw, func() { r = f.send(op.method, "token:"+token, path.Replace(op.path), gateBody(op)) })
 				wantStatus(t, r, http.StatusForbidden, "Resource not accessible by integration")
 			})
 		}
@@ -266,8 +266,8 @@ func TestAppConversationReach(t *testing.T) {
 func TestAppConversationUnsupported(t *testing.T) {
 	f, apps := newAppWriters(t)
 	f.openToApps(closedConversationOps()...)
-	comment := f.appended(eventlog.By("mender[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "x"}))
-	review := f.appended(eventlog.By("mender[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.ChangesRequested, Body: "x", Comments: []prdomain.InlineComment{{Path: "price.go", Line: 5, Body: "x"}}}))
+	comment := f.told(write.By("mender[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "x"}))
+	review := f.told(write.By("mender[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.ChangesRequested, Body: "x", Comments: []prdomain.InlineComment{{Path: "price.go", Line: 5, Body: "x"}}}))
 	daves := num(t, f.get(world.Owner, "/repos/acme/shop/issues/1/comments").list(t)[0], "id")
 	danas := num(t, f.get(world.Owner, "/repos/acme/shop/pulls/1/comments").list(t)[0], "id")
 	tokens := map[string]string{}
@@ -288,7 +288,7 @@ func TestAppConversationUnsupported(t *testing.T) {
 	refused := func(t *testing.T, token string, op operation, path string, status int, message string) {
 		t.Helper()
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, token, path, gateBody(op)) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(op.method, token, path, gateBody(op)) })
 		wantStatus(t, r, status, message)
 	}
 	for name, token := range tokens {
@@ -302,7 +302,7 @@ func TestAppConversationUnsupported(t *testing.T) {
 			}
 		}
 	}
-	f.append(eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
+	f.tell(write.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
 	for name, token := range tokens {
 		for _, op := range conversationOps() {
 			t.Run(name+" locked "+op.id, func(t *testing.T) {
@@ -313,7 +313,7 @@ func TestAppConversationUnsupported(t *testing.T) {
 }
 
 // TestCommandAllRefusesUnrenderableApp: a write of several causes refuses an
-// App that can't be served before it appends, as one of a single cause does.
+// App that can't be served before it writes, as one of a single cause does.
 // No conversation write uses it yet, so this asks it itself.
 func TestCommandAllRefusesUnrenderableApp(t *testing.T) {
 	t.Parallel()
@@ -321,7 +321,7 @@ func TestCommandAllRefusesUnrenderableApp(t *testing.T) {
 	s := &service{writer: f.tw.Writer()}
 	x := &exchange{writeGated: true, appUnrenderable: true}
 	post := cause{payload: prdomain.IssueCommentPosted{Repo: world.RepoAPI, Number: 1, Body: "x"}}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		if _, err := s.commandAll(x, auth.Viewer(world.Owner), []cause{post, post}); !errors.Is(err, ErrProblem) {
 			t.Fatalf("not refused: %v", err)
 		}
@@ -345,7 +345,7 @@ func TestAppConversationRevoked(t *testing.T) {
 		wantStatus(t, review(token, world.RepoShop), http.StatusOK, "")
 	}
 	changed := func(app, pulls string) {
-		f.append(eventlog.By("owen", orgdomain.AppInstallationChanged{App: app, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"metadata": "read", "contents": "read", "pull_requests": pulls}}))
+		f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: app, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"metadata": "read", "contents": "read", "pull_requests": pulls}}))
 	}
 	changed(world.Gate, "read")
 	changed(world.Mender, "write") // no longer on acme/api, which its token names
@@ -361,21 +361,21 @@ func TestAppConversationRevoked(t *testing.T) {
 		{"the token revoked", critic, world.RepoShop, http.StatusUnauthorized, "Bad credentials"},
 	} {
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = review(c.token, c.repo) })
+		twintest.WantNoWrite(t, f.tw, func() { r = review(c.token, c.repo) })
 		t.Run(c.name, func(t *testing.T) { wantStatus(t, r, c.status, c.message) })
 	}
 
-	if strings.Contains(eventLines(f.tw, prdomain.TypeReviewSubmitted), gate) {
+	if strings.Contains(writeLines(f.tw, prdomain.TypeReviewSubmitted), gate) {
 		t.Error("a review's event holds its token")
 	}
 }
 
-// eventLines are what the twin wrote of a type since it was made.
-func eventLines(tw *twintest.Twin, typ eventlog.Type) string {
+// writeLines are what the twin wrote of a type since it was made.
+func writeLines(tw *twintest.Twin, typ write.Type) string {
 	var out strings.Builder
-	for _, ev := range tw.EventsAfter(0) {
-		if ev.Type() == typ {
-			_, _ = fmt.Fprintf(&out, "%+v\n", ev)
+	for _, w := range tw.WritesAfter(0) {
+		if w.Type() == typ {
+			_, _ = fmt.Fprintf(&out, "%+v\n", w)
 		}
 	}
 	return out.String()

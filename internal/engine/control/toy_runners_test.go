@@ -20,9 +20,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The toy with jobs (internal/engine/runners): the doorbells' repairs. The service
@@ -60,15 +60,15 @@ type (
 	shopOpened struct{}
 )
 
-func (repairAsked) EventType() eventlog.Type     { return "repair_asked" }
-func (repairBegun) EventType() eventlog.Type     { return "repair_begun" }
-func (repairEnded) EventType() eventlog.Type     { return "repair_ended" }
-func (repairCalledOff) EventType() eventlog.Type { return "repair_called_off" }
-func (shopShut) EventType() eventlog.Type        { return "shop_shut" }
-func (shopOpened) EventType() eventlog.Type      { return "shop_opened" }
+func (repairAsked) WriteType() write.Type     { return "repair_asked" }
+func (repairBegun) WriteType() write.Type     { return "repair_begun" }
+func (repairEnded) WriteType() write.Type     { return "repair_ended" }
+func (repairCalledOff) WriteType() write.Type { return "repair_called_off" }
+func (shopShut) WriteType() write.Type        { return "shop_shut" }
+func (shopOpened) WriteType() write.Type      { return "shop_opened" }
 
-func repairPayloads() []eventlog.Payload {
-	return []eventlog.Payload{repairAsked{}, repairBegun{}, repairEnded{}, repairCalledOff{}, shopShut{}, shopOpened{}}
+func repairPayloads() []write.Payload {
+	return []write.Payload{repairAsked{}, repairBegun{}, repairEnded{}, repairCalledOff{}, shopShut{}, shopOpened{}}
 }
 
 // fix is the toy's outcome, which the engine never reads.
@@ -76,20 +76,20 @@ type fix struct {
 	Verdict string `json:"verdict"`
 }
 
-func checkFix(_ projection.DB, r runners.Rule[fix]) error {
+func checkFix(_ statedb.DB, r runners.Rule[fix]) error {
 	if r.Outcome == nil {
 		return nil
 	}
 	f := *r.Outcome
 	if f.Verdict != "fixed" && f.Verdict != "broken" {
-		return fmt.Errorf("%w: verdict %q", eventlog.ErrInvalid, f.Verdict)
+		return fmt.Errorf("%w: verdict %q", write.ErrInvalid, f.Verdict)
 	}
 	return nil
 }
 
 // repairs is the module.
-func repairs() projection.Module {
-	return projection.Module{
+func repairs() statedb.Module {
+	return statedb.Module{
 		Name: "repairs", Payloads: repairPayloads(), Check: checkRepair, Apply: applyRepair,
 		Schema: []string{
 			`CREATE TABLE repairs (id INTEGER PRIMARY KEY, asked TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'waiting') STRICT`, // or begun, or how it ended
@@ -97,28 +97,28 @@ func repairs() projection.Module {
 			`CREATE TABLE shop (shut INTEGER NOT NULL) STRICT`,
 			`INSERT INTO shop VALUES (0)`,
 		},
-		FollowUps: []projection.FollowUp{owedRepairs}, Deadlines: []projection.Deadline{ruled},
+		FollowUps: []statedb.FollowUp{owedRepairs}, Deadlines: []statedb.Deadline{ruled},
 	}
 }
 
-func isShut(db projection.DB) bool { return db.Has(`SELECT 1 FROM shop WHERE shut`) }
+func isShut(db statedb.DB) bool { return db.Has(`SELECT 1 FROM shop WHERE shut`) }
 
-func repairOf(db projection.DB, id int64) (asked repairAsked, state string) {
-	db.Get(`SELECT asked, state FROM repairs WHERE id = ?`, []any{id}, projection.ScanJSON(&asked), &state)
+func repairOf(db statedb.DB, id int64) (asked repairAsked, state string) {
+	db.Get(`SELECT asked, state FROM repairs WHERE id = ?`, []any{id}, statedb.ScanJSON(&asked), &state)
 	return asked, state
 }
 
-func checkRepair(db projection.DB, ev eventlog.Event) error {
+func checkRepair(db statedb.DB, w write.Write) error {
 	in := func(repair int64, states ...string) error {
 		if _, state := repairOf(db, repair); !slices.Contains(states, state) {
-			return fmt.Errorf("%w: repair %d is not %v", eventlog.ErrReference, repair, states)
+			return fmt.Errorf("%w: repair %d is not %v", write.ErrReference, repair, states)
 		}
 		return nil
 	}
-	switch p := ev.Payload.(type) {
+	switch p := w.Payload.(type) {
 	case repairBegun:
 		if isShut(db) {
-			return fmt.Errorf("%w: the shop is shut", eventlog.ErrNotAllowed)
+			return fmt.Errorf("%w: the shop is shut", write.ErrNotAllowed)
 		}
 		return in(p.Repair, "waiting")
 	case repairEnded:
@@ -131,25 +131,25 @@ func checkRepair(db projection.DB, ev eventlog.Event) error {
 
 func repairID(seq int64) string { return strconv.FormatInt(seq, 10) }
 
-func applyRepair(tx projection.Tx, ev eventlog.Event) error {
+func applyRepair(tx statedb.Tx, w write.Write) error {
 	set := func(id int64, state string) { tx.Exec(`UPDATE repairs SET state = ? WHERE id = ?`, state, id) }
 	owe := func(p repairAsked) error {
 		asked, err := json.Marshal(p)
 		tx.Exec(`INSERT INTO owed (asked) VALUES (?)`, string(asked))
 		return err //nolint:wrapcheck // for the test to see
 	}
-	switch p := ev.Payload.(type) {
+	switch p := w.Payload.(type) {
 	case repairAsked:
 		tx.ExecAll(`DELETE FROM owed WHERE id = ?`, p.For)
 		asked, err := json.Marshal(p)
 		if err != nil {
 			return err //nolint:wrapcheck // for the test to see
 		}
-		tx.Exec(`INSERT INTO repairs (id, asked) VALUES (?, ?)`, ev.Seq, string(asked))
-		runners.Wait(tx, ev.At, runners.Job{ID: repairID(ev.Seq), Names: slices.DeleteFunc([]string{p.Door, p.Kind}, func(name string) bool { return name == "" }), Labels: p.Tools, Priority: p.Priority})
+		tx.Exec(`INSERT INTO repairs (id, asked) VALUES (?, ?)`, w.Seq, string(asked))
+		runners.Wait(tx, w.At, runners.Job{ID: repairID(w.Seq), Names: slices.DeleteFunc([]string{p.Door, p.Kind}, func(name string) bool { return name == "" }), Labels: p.Tools, Priority: p.Priority})
 	case repairBegun:
 		set(p.Repair, "begun")
-		runners.Start(tx, ev.At, repairID(p.Repair))
+		runners.Start(tx, w.At, repairID(p.Repair))
 	case repairEnded:
 		set(p.Repair, p.Verdict)
 		runners.Over(tx, repairID(p.Repair))
@@ -167,7 +167,7 @@ func applyRepair(tx projection.Tx, ev eventlog.Event) error {
 		}
 	case repairCalledOff:
 		if _, state := repairOf(tx.DB, p.Repair); state == "begun" {
-			runners.Stop(tx, ev.At, repairID(p.Repair))
+			runners.Stop(tx, w.At, repairID(p.Repair))
 		} else {
 			set(p.Repair, "called off")
 			runners.Over(tx, repairID(p.Repair))
@@ -179,10 +179,10 @@ func applyRepair(tx projection.Tx, ev eventlog.Event) error {
 	return nil
 }
 
-func owedRepairs(db projection.DB, offer func(eventlog.Draft) bool) {
+func owedRepairs(db statedb.DB, offer func(write.Draft) bool) {
 	var p repairAsked
 	var id int64
-	for i := 0; db.Get(`SELECT id, asked FROM owed ORDER BY id LIMIT 1 OFFSET ?`, []any{i}, &id, projection.ScanJSON(&p)); i++ {
+	for i := 0; db.Get(`SELECT id, asked FROM owed ORDER BY id LIMIT 1 OFFSET ?`, []any{i}, &id, statedb.ScanJSON(&p)); i++ {
 		if p.For = id; !offer(twins(p)) {
 			return
 		}
@@ -191,24 +191,24 @@ func owedRepairs(db projection.DB, offer func(eventlog.Draft) bool) {
 }
 
 // ruled is what the rules have due, of what the shop allows.
-func ruled(db projection.DB, until time.Time, offer func(time.Time, func() eventlog.Draft) bool) {
+func ruled(db statedb.DB, until time.Time, offer func(time.Time, func() write.Draft) bool) {
 	runners.Next(db, until, func(due runners.Due[fix]) (from time.Time, ok bool) { return from, whyNot(db, due) == "" },
-		func(due runners.Due[fix]) bool { return offer(due.At, func() eventlog.Draft { return does(due) }) })
+		func(due runners.Due[fix]) bool { return offer(due.At, func() write.Draft { return does(due) }) })
 }
 
-func whyNot(db projection.DB, due runners.Due[fix]) string {
+func whyNot(db statedb.DB, due runners.Due[fix]) string {
 	if !due.Ends && isShut(db) {
 		return "the shop is shut"
 	}
 	return ""
 }
 
-func does(due runners.Due[fix]) eventlog.Draft {
+func does(due runners.Due[fix]) write.Draft {
 	id, err := strconv.ParseInt(due.Job, 10, 64)
 	if err != nil {
 		panic(err)
 	}
-	draft := eventlog.Draft{Actor: "mender", Payload: repairBegun{Repair: id, By: fmt.Sprintf("rule %d", due.Rule)}}
+	draft := write.Draft{Actor: "mender", Payload: repairBegun{Repair: id, By: fmt.Sprintf("rule %d", due.Rule)}}
 	switch {
 	case due.Stopped:
 		draft.Payload = repairEnded{Repair: id, Verdict: "given up"}
@@ -222,10 +222,10 @@ func does(due runners.Due[fix]) eventlog.Draft {
 // goroutine that works on a wall clock.
 type noCalls struct{}
 
-func (noCalls) Owes(eventlog.Event) (func() ([]outbox.Call, error), error) { return nil, nil } //nolint:nilnil // nobody is owed anything
-func (noCalls) Attempt(call int64, _ outbox.Outcome) outbox.Attempt        { return phoned{Call: call} }
-func (noCalls) Stamp(outbox.Call, time.Time) []outbox.Header               { return nil }
-func (noCalls) Swaps(_, _ outbox.Call) bool                                { return false }
+func (noCalls) Owes(write.Write) (func() ([]outbox.Call, error), error) { return nil, nil } //nolint:nilnil // nobody is owed anything
+func (noCalls) Attempt(call int64, _ outbox.Outcome) outbox.Attempt     { return phoned{Call: call} }
+func (noCalls) Stamp(outbox.Call, time.Time) []outbox.Header            { return nil }
+func (noCalls) Swaps(_, _ outbox.Call) bool                             { return false }
 
 type workshop struct {
 	caller
@@ -233,11 +233,11 @@ type workshop struct {
 
 	box     *outbox.Outbox
 	writes  controltest.Writes
-	modules []projection.Module
+	modules []statedb.Module
 }
 
 // newWorkshop is one with nothing asked of it, or that goes on from an image.
-func newWorkshop(t *testing.T, clk *clock.Clock, from *projection.Image) *workshop {
+func newWorkshop(t *testing.T, clk *clock.Clock, from *statedb.Image) *workshop {
 	t.Helper()
 	w := &workshop{}
 	state, err := engine.NewState(from, repairs(), runners.Module(checkFix), outbox.Module())
@@ -249,7 +249,7 @@ func newWorkshop(t *testing.T, clk *clock.Clock, from *projection.Image) *worksh
 		t.Fatal(err)
 	}
 	var held engine.Held
-	if w.Shell, held, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(7), State: state, Around: []projection.Around{w.writes.Around}}); err != nil {
+	if w.Shell, held, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(7), State: state, Around: []statedb.Around{w.writes.Around}}); err != nil {
 		t.Fatal(err)
 	}
 	w.box.Begin(held)
@@ -265,12 +265,12 @@ func newWorkshop(t *testing.T, clk *clock.Clock, from *projection.Image) *worksh
 }
 
 // api is the service's: ask for a repair, and see how it goes.
-func (w *workshop) api(held engine.Held, state *projection.Projection) *http.ServeMux {
+func (w *workshop) api(held engine.Held, state *statedb.State) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /repairs/{door}", func(rw http.ResponseWriter, r *http.Request) {
-		var done []eventlog.Event
+		var done []write.Write
 		err := w.Exclusive(func() (err error) {
-			done, _, err = held.Do(eventlog.Draft{Actor: "owner", Payload: repairAsked{Door: r.PathValue("door")}})
+			done, _, err = held.Do(write.Draft{Actor: "owner", Payload: repairAsked{Door: r.PathValue("door")}})
 			return err //nolint:wrapcheck // for the test to see
 		})
 		if err != nil {
@@ -316,7 +316,7 @@ func (w *workshop) last() int64 {
 
 func (w *workshop) post(typ, payload string) {
 	w.t.Helper()
-	if _, _, err := w.Do(eventlog.By("owner", controltest.Payload(w.t, w.modules, typ, payload))); err != nil {
+	if _, _, err := w.Do(write.By("owner", controltest.Payload(w.t, w.modules, typ, payload))); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -336,13 +336,13 @@ func (w *workshop) advance(by string) {
 func (w *workshop) story() []string {
 	w.t.Helper()
 	w.want(200, ``, "GET", "/__control/status", "") // makes what is due
-	evs := w.writes.Between(0, w.last())
-	out := make([]string, 0, len(evs))
-	for _, ev := range evs {
+	writes := w.writes.Between(0, w.last())
+	out := make([]string, 0, len(writes))
+	for _, wr := range writes {
 		var what string
-		switch p := ev.Payload.(type) {
+		switch p := wr.Payload.(type) {
 		case repairAsked:
-			what = fmt.Sprintf("%d asked %s", ev.Seq, p.Door)
+			what = fmt.Sprintf("%d asked %s", wr.Seq, p.Door)
 		case repairBegun:
 			what = fmt.Sprintf("%d begun by %s", p.Repair, p.By)
 		case repairEnded:
@@ -352,7 +352,7 @@ func (w *workshop) story() []string {
 		default:
 			continue
 		}
-		out = append(out, fmt.Sprintf("%d: %s", int(ev.At.Sub(start()).Seconds()), what))
+		out = append(out, fmt.Sprintf("%d: %s", int(wr.At.Sub(start()).Seconds()), what))
 	}
 	return out
 }
@@ -371,7 +371,7 @@ func (w *workshop) again() *workshop {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	return newWorkshop(w.t, manualAt(w.t, start()), projection.ImageOf(img.Bytes()))
+	return newWorkshop(w.t, manualAt(w.t, start()), statedb.ImageOf(img.Bytes()))
 }
 
 const passes = `{"name":"front","start_after":5,"run_for":30,"outcome":{"verdict":"fixed"}}`
@@ -496,7 +496,7 @@ func TestRunnerRulesThatMatch(t *testing.T) {
 	w.want(422, `runner rule: give run_for and outcome together`, "POST", control.RunnersPath, `{"run_for":3}`)
 	w.want(422, `verdict \"perfect\"`, "POST", control.RunnersPath, `{"run_for":3,"outcome":{"verdict":"perfect"}}`)
 	w.want(400, `want a runner rule, such as {\"name\": \"build\"`, "POST", control.RunnersPath, `{"run_for":3,"outcome":{"exit":0}}`)
-	if _, _, err := w.Do(eventlog.By("owner", controltest.Payload(t, w.modules, "runners_cleared", `{}`))); !errors.Is(err, eventlog.ErrNotAllowed) {
+	if _, _, err := w.Do(write.By("owner", controltest.Payload(t, w.modules, "runners_cleared", `{}`))); !errors.Is(err, write.ErrNotAllowed) {
 		t.Errorf("rules cleared by the owner: %v", err)
 	}
 
@@ -520,7 +520,7 @@ func TestRunnerRulesThatMatch(t *testing.T) {
 // TestRunnerRuleThatMatchesNothing: it changes nothing but the numbers after it.
 func TestRunnerRuleThatMatchesNothing(t *testing.T) {
 	t.Parallel()
-	told := func(rules ...string) []eventlog.Event {
+	told := func(rules ...string) []write.Write {
 		w := manualWorkshop(t)
 		for _, r := range rules {
 			w.rule(r)
@@ -531,11 +531,11 @@ func TestRunnerRuleThatMatchesNothing(t *testing.T) {
 		for _, r := range rules {
 			w.want(200, strings.Trim(r, "{}")+`,"matched":0,"fired":0}`, "GET", control.RunnersPath, "")
 		}
-		evs := w.writes.Between(int64(len(rules)), w.last())
-		for i := range evs {
-			evs[i].Seq -= int64(len(rules))
+		writes := w.writes.Between(int64(len(rules)), w.last())
+		for i := range writes {
+			writes[i].Seq -= int64(len(rules))
 		}
-		return evs
+		return writes
 	}
 	with, without := told(`{"name":"back","start_after":1}`, `{"labels":["saw","ladder"]}`), told()
 	if !reflect.DeepEqual(with, without) {

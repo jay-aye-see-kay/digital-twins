@@ -6,11 +6,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Shape makes the downloads of a run of days. It is changed step by step, each of which
@@ -126,9 +126,9 @@ func (s Shape) Days(from string, days int) ([]int64, error) {
 
 // Downloads tells how often a package was downloaded on each of some days, the first of
 // them from. Each day is of the version that latest was on at its end, by what the story
-// has told so far, and those on end that are of one version are one event, or more if there
-// are over countdomain.MaxDays. So a package's year is an event for each release in it, and
-// one more. The days may be ahead of the event, and none before the package is.
+// has told so far, and those on end that are of one version are one write, or more if there
+// are over countdomain.MaxDays. So a package's year is a write for each release in it, and
+// one more. The days may be ahead of the write, and none before the package is.
 //
 // Downloads of several versions at once are told with Adopted, which has the weight of each.
 func (w *World) Downloads(name, from string, days int, shape Shape) *World {
@@ -141,11 +141,11 @@ func (w *World) Downloads(name, from string, days int, shape Shape) *World {
 		return w
 	}
 	first, _ := countdomain.ParseDay(from) // which Shape.Days has read
-	latest := latestOn(w.line.Events(), name)
+	latest := latestOn(w.line.Writes(), name)
 	var run countdomain.DownloadsCounted
 	tell := func() {
 		if len(run.Days) > 0 {
-			w.Do(eventlog.HarnessActor, run)
+			w.Do(write.HarnessActor, run)
 		}
 	}
 	for i, n := range made {
@@ -173,7 +173,7 @@ type Stretch struct {
 }
 
 // Adopted tells how often a package was downloaded on each of some days, the first being
-// that of the first stretch, when people take new versions up slowly: an event for each
+// that of the first stretch, when people take new versions up slowly: a write for each
 // stretch.
 func (w *World) Adopted(name string, days int, shape Shape, stretches ...Stretch) *World {
 	if w.Err() != nil {
@@ -204,32 +204,32 @@ func (w *World) Adopted(name string, days int, shape Shape, stretches ...Stretch
 	}
 	begins = append(begins, days)
 	for i, s := range stretches {
-		w.Do(eventlog.HarnessActor, countdomain.DownloadsCounted{Package: name, From: s.From, Days: made[begins[i]:begins[i+1]], Versions: s.Of})
+		w.Do(write.HarnessActor, countdomain.DownloadsCounted{Package: name, From: s.From, Days: made[begins[i]:begins[i+1]], Versions: s.Of})
 	}
 	return w
 }
 
 // latestOn is the version of a package that latest is on at the end of a day, or "".
-func latestOn(told []eventlog.Event, name string) func(countdomain.Day) string {
+func latestOn(told []write.Write, name string) func(countdomain.Day) string {
 	type moved struct {
 		day     countdomain.Day
 		version string
 	}
 	var moves []moved
 	first := true
-	for _, ev := range told {
-		switch p := ev.Payload.(type) {
+	for _, w := range told {
+		switch p := w.Payload.(type) {
 		case pkgdomain.VersionPublished:
 			if p.Package != name {
 				continue
 			}
 			if slices.Contains(p.Under(first), npmdoc.LatestTag) {
-				moves = append(moves, moved{countdomain.DayOf(ev.At), p.Version})
+				moves = append(moves, moved{countdomain.DayOf(w.At), p.Version})
 			}
 			first = false
 		case pkgdomain.DistTagSet:
 			if p.Package == name && p.Tag == npmdoc.LatestTag {
-				moves = append(moves, moved{countdomain.DayOf(ev.At), p.Version})
+				moves = append(moves, moved{countdomain.DayOf(w.At), p.Version})
 			}
 		}
 	}

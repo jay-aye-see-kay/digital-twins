@@ -8,7 +8,7 @@ An App can do over GraphQL what card 140 and 141 let it do over REST: `createChe
 
 ## Context
 
-GraphQL mutations share the REST handlers' rules ([event log: writes](../../docs/event-log.md#writes); precedent cards 122 to 125). A user's token is refused as GitHub refuses it (`FORBIDDEN`, believed); the inputs' `CheckRunOutput`, `CheckAnnotationData`, `CheckRunAction` and `CheckSuiteAutoTriggerPreference` map to the events' fields.
+GraphQL mutations share the REST handlers' rules ([event log: writes](../../docs/writes.md#writes); precedent cards 122 to 125). A user's token is refused as GitHub refuses it (`FORBIDDEN`, believed); the inputs' `CheckRunOutput`, `CheckAnnotationData`, `CheckRunAction` and `CheckSuiteAutoTriggerPreference` map to the events' fields.
 
 ## In scope
 

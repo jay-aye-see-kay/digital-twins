@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -31,14 +31,14 @@ func TestReleaseReactions(t *testing.T) { //nolint:funlen // one release's react
 		t.Errorf("its reactions: %v", got)
 	}
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Erin, reactions, `{"content":"hooray"}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPost, world.Erin, reactions, `{"content":"hooray"}`) },
 		twintest.Want{Actor: world.Erin, Payload: prdomain.ReleaseReactionAdded{Repo: world.RepoAPI, Release: id, Content: prdomain.Hooray}})
 	wantStatus(t, r, http.StatusCreated, "")
 	first := r.object(t)
 	if first["content"] != "hooray" || sub(t, first, "user")["login"] != "erin" || !strings.HasPrefix(str(t, first, "node_id"), "REA_") {
 		t.Errorf("created %s", r.Raw)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Erin, reactions, `{"content":"hooray"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPost, world.Erin, reactions, `{"content":"hooray"}`) })
 	wantStatus(t, r, http.StatusOK, "")
 	if r.object(t)["id"] != first["id"] {
 		t.Errorf("the same again: %s", r.Raw)
@@ -65,7 +65,7 @@ func TestReleaseReactions(t *testing.T) { //nolint:funlen // one release's react
 	if got := f.get("", reactions+"?content=rocket").list(t); len(got) != 1 || got[0]["content"] != "rocket" {
 		t.Errorf("rockets: %v", got)
 	}
-	// Refusals append nothing. A release takes no -1 and no confused.
+	// Refusals write nothing. A release takes no -1 and no confused.
 	draft := releaseID(t, f.send(http.MethodPost, alice, relPath, `{"tag_name":"v2.0.0","draft":true}`))
 	del := fmt.Sprintf("%s/%d", reactions, num(t, first, "id"))
 	const six = `is not a member of ["+1", "laugh", "heart", "hooray", "rocket", "eyes"].`
@@ -86,12 +86,12 @@ func TestReleaseReactions(t *testing.T) { //nolint:funlen // one release's react
 		{http.MethodDelete, world.Owner, del, "", http.StatusForbidden, "Must have admin rights to Repository."},
 		{http.MethodDelete, world.Erin, reactions + "/999999", "", http.StatusNotFound, "Not Found"},
 	} {
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, c.who, c.path, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(c.method, c.who, c.path, c.body) })
 		if r.Status != c.status || !strings.HasPrefix(str(t, r.object(t), "message"), c.message) {
 			t.Errorf("%s %s as %q with %s: %d %s, want %d %s", c.method, c.path, c.who, c.body, r.Status, r.Raw, c.status, c.message)
 		}
 	}
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Erin, del, "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Erin, del, "") },
 		twintest.Want{Actor: world.Erin, Payload: prdomain.ReleaseReactionRemoved{Repo: world.RepoAPI, Release: id, Content: prdomain.Hooray}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	wantStatus(t, f.send(http.MethodDelete, world.Erin, del, ""), http.StatusNotFound, "Not Found")

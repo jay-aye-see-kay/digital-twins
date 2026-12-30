@@ -19,7 +19,7 @@ AGENTS.md says "v1 is read-only", and the architecture already plans writes as c
 - A short decision note in `docs/` (like [organisation-domain-first](../../docs/organisation-domain-first.md)): the decision, the evidence above, the milestone order ([milestones](../milestones.md)), and what stays out for now (webhooks, Actions).
 - AGENTS.md: replace "v1 is read-only" and the "Writes, later" paragraph with how writes work now, and link the note. Keep webhooks as later.
 - Split [writes-and-webhooks](../backlog/writes-and-webhooks.md) so the backlog keeps only webhooks.
-- What a write handler must do, in [event-log.md](../../docs/event-log.md) or [server.md](../../docs/server.md): permission checks per viewer, validation errors in GitHub's 422 shape, the event it appends, `Location` and status codes, secondary rate limits, and that seeded and API-made events are the same event.
+- What a write handler must do, in [event-log.md](../../docs/writes.md) or [server.md](../../docs/server.md): permission checks per viewer, validation errors in GitHub's 422 shape, the event it appends, `Location` and status codes, secondary rate limits, and that seeded and API-made events are the same event.
 
 ## Out of scope
 
@@ -31,7 +31,7 @@ AGENTS.md says "v1 is read-only", and the architecture already plans writes as c
 
 ## Outcome
 
-Wrote [writes-now](../../docs/writes-now.md) (decision, evidence, milestone order, what stays out) and linked it, with [milestones-scope](../../docs/milestones-scope.md), from AGENTS.md, which now says writes are in scope and keeps webhooks later. Added "Writes" sections to [event-log.md](../../docs/event-log.md#writes) (the handler rules: permission per viewer with 404 vs 403, 422 shape, one event through the one append function, answer from the projection, status codes and `Location`, secondary limits only from scripted faults, rejected writes append nothing) and [server.md](../../docs/server.md#writes). Fixed the "twin is read-only" claim in git.md's push row. The backlog card became `webhooks.md`.
+Wrote [writes-now](../../docs/writes-now.md) (decision, evidence, milestone order, what stays out) and linked it, with [milestones-scope](../../docs/milestones-scope.md), from AGENTS.md, which now says writes are in scope and keeps webhooks later. Added "Writes" sections to [event-log.md](../../docs/writes.md#writes) (the handler rules: permission per viewer with 404 vs 403, 422 shape, one event through the one append function, answer from the projection, status codes and `Location`, secondary limits only from scripted faults, rejected writes append nothing) and [server.md](../../docs/server.md#writes). Fixed the "twin is read-only" claim in git.md's push row. The backlog card became `webhooks.md`.
 
 Figures recounted: 380 of 1,920 recorded steps are writes (not 371 of about 1,700), and the lab is about 1,275 lines (not 1,200).
 

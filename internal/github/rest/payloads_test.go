@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -45,7 +45,7 @@ func TestPayloadEnvelope(t *testing.T) { //nolint:funlen // one payload, part by
 
 	const origin = "http://twin.test" // where f's requests go
 	var o *obj
-	var in orgproj.Installation
+	var in orgdb.Installation
 	err := f.tw.Exclusive(func() error {
 		ctx := t.Context()
 		var err error
@@ -63,7 +63,7 @@ func TestPayloadEnvelope(t *testing.T) { //nolint:funlen // one payload, part by
 		p := webhook.Payload{Event: "test", Action: "made", Sender: world.Alice, Credential: c, Installation: &in, Repo: repo}
 		x := &exchange{version: Version20221128, api: origin, viewer: c.Viewer, cred: c}
 		s := &service{reader: f.tw.Reader(), pulls: f.tw.Pulls()}
-		o, err = s.payload(orgproj.WithCredential(ctx, c), x, p, func(context.Context, *service, *exchange, webhook.Payload) (*obj, error) {
+		o, err = s.payload(orgdb.WithCredential(ctx, c), x, p, func(context.Context, *service, *exchange, webhook.Payload) (*obj, error) {
 			return newObj().set("test", 1), nil
 		})
 		return err
@@ -166,7 +166,7 @@ func TestInstallationReadsItsOwnReach(t *testing.T) {
 				return err
 			}
 			for i, repo := range []string{"one/a", "two/b"} {
-				_, err := r.Repo(orgproj.WithCredential(t.Context(), c), c.Viewer, repo)
+				_, err := r.Repo(orgdb.WithCredential(t.Context(), c), c.Viewer, repo)
 				if (err == nil) != want[i] {
 					t.Errorf("as %s's installation, %s: %v", org, repo, err)
 				}

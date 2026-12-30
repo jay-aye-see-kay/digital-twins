@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -217,7 +217,7 @@ func TestWhoMergesPastARule(t *testing.T) {
 					if p.merge == "" {
 						do()
 					} else {
-						twintest.WantNothingAppended(t, tw, do)
+						twintest.WantNoWrite(t, tw, do)
 					}
 					if got != p.merge {
 						t.Errorf("merge %d: %q, want %q", i, got, p.merge)
@@ -234,9 +234,9 @@ func tellMerger(t *testing.T, tw *twintest.Twin, slug, more string) {
 	t.Helper()
 	grants := twintest.JSON[map[string]string](t, `{`+more+`"contents":"write","pull_requests":"write","metadata":"read"}`)
 	tw.Tell(t,
-		eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: grants}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: grants}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: world.Token(slug), Login: slug + orgdomain.BotSuffix}))
+		write.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: grants}),
+		write.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: grants}),
+		write.By("twin", orgdomain.TokenIssued{Token: world.Token(slug), Login: slug + orgdomain.BotSuffix}))
 }
 
 // isTold reads the pull request as them: blocked, whoever they are. Where the

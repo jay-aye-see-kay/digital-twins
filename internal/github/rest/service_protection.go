@@ -9,12 +9,12 @@ import (
 
 	"github.com/go-faster/jx"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Branch protection's reads (card 167,
@@ -38,11 +38,11 @@ const (
 // protected is a branch as the protection operations find it: its repository,
 // and the rule it gets.
 type protected struct {
-	repo   orgproj.Repo
+	repo   orgdb.Repo
 	branch string
 	// on is whether it gets a rule: rule is zero without.
 	on   bool
-	rule prproj.Protection
+	rule prdb.Protection
 }
 
 // own says the rule is the branch's own, not a wildcard that matches it.
@@ -96,7 +96,7 @@ func (s *service) mustHaveRule(ctx context.Context, x *exchange, v auth.Viewer, 
 // repository: the 404 for a private one, the integration 403 for one it can
 // see. It is administers for an App, and all of a repository's webhooks ask
 // of one (a person's scope there is the operation's own check).
-func (s *service) covers(ctx context.Context, x *exchange, r orgproj.Repo, g *orgproj.Grant) error {
+func (s *service) covers(ctx context.Context, x *exchange, r orgdb.Repo, g *orgdb.Grant) error {
 	covers, err := s.reader.GrantCovers(ctx, g, r)
 	switch {
 	case err != nil:
@@ -113,7 +113,7 @@ func (s *service) covers(ctx context.Context, x *exchange, r orgproj.Repo, g *or
 // its protection. A person needs admin. An App needs the operation's
 // administration permission, which installationGate has checked, on a
 // repository its installation covers (docs/app-writers.md#three-separate-questions).
-func (s *service) administers(ctx context.Context, x *exchange, r orgproj.Repo, write bool) error {
+func (s *service) administers(ctx context.Context, x *exchange, r orgdb.Repo, write bool) error {
 	if g := x.cred.Installation; g != nil {
 		return s.covers(ctx, x, r, g)
 	}
@@ -128,14 +128,14 @@ func (s *service) administers(ctx context.Context, x *exchange, r orgproj.Repo, 
 
 // planProtects answers for a private repository whose plan has no protected
 // branches, by the domain's own rule (prdomain.CheckPlan).
-func (s *service) planProtects(ctx context.Context, x *exchange, r orgproj.Repo) error {
+func (s *service) planProtects(ctx context.Context, x *exchange, r orgdb.Repo) error {
 	return s.planAllows(ctx, x, r, prdomain.ProtectionCase)
 }
 
 // planAllows is planProtects, for a rule or a ruleset, which the same plans have:
 // named words what is refused by name.
-func (s *service) planAllows(ctx context.Context, x *exchange, r orgproj.Repo, named func(error) string) error {
-	info := orgdomain.RepoInfo{FullName: r.FullName(), OwnerIsOrg: r.Owner.Kind == orgproj.KindOrganization, Private: r.Private()}
+func (s *service) planAllows(ctx context.Context, x *exchange, r orgdb.Repo, named func(error) string) error {
+	info := orgdomain.RepoInfo{FullName: r.FullName(), OwnerIsOrg: r.Owner.Kind == orgdb.KindOrganization, Private: r.Private()}
 	if info.Private && info.OwnerIsOrg {
 		var err error
 		if info.Plan, err = s.reader.OrgPlanName(ctx, r.Owner.Login); err != nil {
@@ -154,7 +154,7 @@ func (s *service) planAllows(ctx context.Context, x *exchange, r orgproj.Repo, n
 	return nil
 }
 
-// unmodelledProtection is the named 501 of what the domain refuses about a
+// unmodelledProtection is the named 501 of what the check refuses about a
 // rule: err's own words, from what it names on.
 func (x *exchange) unmodelledProtection(err error) error {
 	return x.notImplemented(prdomain.ProtectionCase(err))
@@ -307,7 +307,7 @@ func (s *service) dismissalObj(ctx context.Context, x *exchange, v auth.Viewer, 
 // given. One the viewer can't see is refused by name, since leaving it out
 // would show another rule: a secret team, to an admin of the repository who
 // isn't in it, and any team to an App without members:read.
-func (s *service) actorsObj(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, l prdomain.ActorList) (*obj, error) {
+func (s *service) actorsObj(ctx context.Context, x *exchange, v auth.Viewer, repo orgdb.Repo, l prdomain.ActorList) (*obj, error) {
 	users, teams, apps := make([]*obj, len(l.Users)), make([]*obj, len(l.Teams)), make([]*obj, len(l.Apps))
 	for i, login := range l.Users {
 		u, err := s.reader.User(ctx, login)

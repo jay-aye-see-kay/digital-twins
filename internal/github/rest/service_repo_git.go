@@ -7,11 +7,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // The rest of milestone 3's repository reads and forks (card 112,
@@ -202,8 +202,8 @@ func (s *service) ReposListContributors(ctx context.Context, params oas.ReposLis
 }
 
 // contributors counts the history from head by author.
-func (s *service) contributors(ctx context.Context, x *exchange, v auth.Viewer, g prproj.GitObjects, head string, anon bool) ([]*contributor, error) {
-	shas, err := s.pulls.History(ctx, v, g, head, prproj.HistoryFilter{})
+func (s *service) contributors(ctx context.Context, x *exchange, v auth.Viewer, g prdb.GitObjects, head string, anon bool) ([]*contributor, error) {
+	shas, err := s.pulls.History(ctx, v, g, head, prdb.HistoryFilter{})
 	if err != nil {
 		return nil, fmt.Errorf("history: %w", err)
 	}

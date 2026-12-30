@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // The logs of GitHub Actions' jobs (card 317, docs/actions.md#logs): each is a redirect
@@ -56,7 +56,7 @@ func (s *service) ActionsDownloadWorkflowRunAttemptLogs(ctx context.Context, p o
 // requested", and the page on logs that one "must be logged in to a GitHub account to view
 // workflow run information, including for public repositories". The second is followed, and
 // the words of the refusal are believed (A45).
-func (s *service) logsRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgproj.Repo, error) {
+func (s *service) logsRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
 	r, err := s.checkReadRepo(ctx, x, v, owner, name)
 	switch {
 	case err != nil:
@@ -138,7 +138,7 @@ func (x *exchange) noLog(err error) error {
 // 204. Of a run whose logs are deleted it records nothing, and answers the same (believed).
 func (s *service) ActionsDeleteWorkflowRunLogs(ctx context.Context, p oas.ActionsDeleteWorkflowRunLogsParams) (oas.ActionsDeleteWorkflowRunLogsRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	r, err := s.actionsWriteRepo(ctx, x, v, p.Owner, p.Repo, func(orgproj.Repo) scopeCheck { return x.requireAccepted })
+	r, err := s.actionsWriteRepo(ctx, x, v, p.Owner, p.Repo, func(orgdb.Repo) scopeCheck { return x.requireAccepted })
 	if err != nil {
 		return nil, err
 	}

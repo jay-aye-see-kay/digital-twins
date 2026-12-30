@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Deleting and restoring packages and their versions (card 208), each for an
@@ -28,14 +28,14 @@ const (
 // (GitHub's guide; its description asks for an organisation's as well: K23). Who
 // can read it and isn't one gets a 403, and who can't a 404. A deleted package is
 // read by nobody, so restoring one has only the 404.
-func (s *service) packageWrite(ctx context.Context, x *exchange, v auth.Viewer, owner packageOwner, kind oas.PackageType, name string, a pkgproj.Action) (pkgdomain.Name, error) {
+func (s *service) packageWrite(ctx context.Context, x *exchange, v auth.Viewer, owner packageOwner, kind oas.PackageType, name string, a pkgdb.Action) (pkgdomain.Name, error) {
 	if g := x.cred.Installation; g != nil && g.Job != 0 {
 		x.writeGated = true // packageAccess asks its permission, which no other App's can have
 	} else if err := s.writeGate(x, v); err != nil {
 		return pkgdomain.Name{}, err
 	}
 	message := msgRestorePackage
-	if a == pkgproj.Delete {
+	if a == pkgdb.Delete {
 		message = msgDeletePackage
 	}
 	o, err := s.packageAccess(ctx, x, owner, string(kind), a, message)
@@ -43,8 +43,8 @@ func (s *service) packageWrite(ctx context.Context, x *exchange, v auth.Viewer, 
 		return pkgdomain.Name{}, err
 	}
 	n := packageName(o, kind, name)
-	err = s.packages.Authorise(ctx, x.cred, pkgproj.ViaREST, a, n)
-	if errors.Is(err, pkgproj.ErrRole) {
+	err = s.packages.Authorise(ctx, x.cred, pkgdb.ViaREST, a, n)
+	if errors.Is(err, pkgdb.ErrRole) {
 		return n, x.fail(http.StatusForbidden, msgPackageAdmin)
 	} else if err != nil {
 		return n, packageError(x, err)
@@ -52,9 +52,9 @@ func (s *service) packageWrite(ctx context.Context, x *exchange, v auth.Viewer, 
 	return n, nil
 }
 
-// packageCommand appends a delete or a restore. What GitHub refuses in words
+// packageCommand writes a delete or a restore. What GitHub refuses in words
 // nothing documents, and what nothing says of, the domain declines by name.
-func (s *service) packageCommand(x *exchange, v auth.Viewer, p eventlog.Payload) error {
+func (s *service) packageCommand(x *exchange, v auth.Viewer, p write.Payload) error {
 	return s.command(x, v, p, refusals{cases: []refusalCase{{err: pkgdomain.ErrDeclined, detail: func(err error) error {
 		what := err.Error()
 		if _, named, ok := strings.Cut(what, pkgdomain.ErrDeclined.Error()+": "); ok {
@@ -66,7 +66,7 @@ func (s *service) packageCommand(x *exchange, v auth.Viewer, p eventlog.Payload)
 
 func (s *service) deletePackage(ctx context.Context, owner packageOwner, kind oas.PackageType, name string) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	n, err := s.packageWrite(ctx, x, v, owner, kind, name, pkgproj.Delete)
+	n, err := s.packageWrite(ctx, x, v, owner, kind, name, pkgdb.Delete)
 	if err != nil {
 		return err
 	}
@@ -75,7 +75,7 @@ func (s *service) deletePackage(ctx context.Context, owner packageOwner, kind oa
 
 func (s *service) restorePackage(ctx context.Context, owner packageOwner, kind oas.PackageType, name string, token oas.OptString) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	n, err := s.packageWrite(ctx, x, v, owner, kind, name, pkgproj.RestorePackage)
+	n, err := s.packageWrite(ctx, x, v, owner, kind, name, pkgdb.RestorePackage)
 	if err != nil {
 		return err
 	}
@@ -87,7 +87,7 @@ func (s *service) restorePackage(ctx context.Context, owner packageOwner, kind o
 
 func (s *service) deleteVersion(ctx context.Context, owner packageOwner, kind oas.PackageType, name string, id int) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	n, err := s.packageWrite(ctx, x, v, owner, kind, name, pkgproj.Delete)
+	n, err := s.packageWrite(ctx, x, v, owner, kind, name, pkgdb.Delete)
 	if err != nil {
 		return err
 	}
@@ -100,12 +100,12 @@ func (s *service) deleteVersion(ctx context.Context, owner packageOwner, kind oa
 
 func (s *service) restoreVersion(ctx context.Context, owner packageOwner, kind oas.PackageType, name string, id int) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	n, err := s.packageWrite(ctx, x, v, owner, kind, name, pkgproj.Restore)
+	n, err := s.packageWrite(ctx, x, v, owner, kind, name, pkgdb.Restore)
 	if err != nil {
 		return err
 	}
 	pv, err := s.packages.DeletedVersionByID(ctx, v, n, int64(id))
-	if errors.Is(err, pkgproj.ErrNotFound) { // one that isn't deleted, which the domain declines
+	if errors.Is(err, pkgdb.ErrNotFound) { // one that isn't deleted, which the domain declines
 		pv, err = s.packages.VersionByID(ctx, v, n, int64(id))
 	}
 	if err != nil {

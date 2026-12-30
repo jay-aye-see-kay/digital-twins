@@ -6,19 +6,19 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The reaction mutations (card 096, docs/domain-issues.md#assignees-and-reactions):
 // addReaction and removeReaction on an issue, a pull request, an issue
-// comment, a review or a review comment, over prdomain's reaction events.
+// comment, a review or a review comment, over prdomain's reaction writes.
 // Recorded in issues-graphql (091 to 098) and, on a review, pr-bumps (327):
 //
 //   - anyone who can see the subject reacts (charlie, with only read, 093);
@@ -36,23 +36,23 @@ import (
 
 // reactionOf is the viewer's reaction with the content on the subject, if
 // they have one.
-func (r *Resolver) reactionOf(ctx context.Context, t reactTarget, content prdomain.Content) (rc prproj.Reaction, ok bool, err error) {
+func (r *Resolver) reactionOf(ctx context.Context, t reactTarget, content prdomain.Content) (rc prdb.Reaction, ok bool, err error) {
 	v := viewerOf(ctx)
-	page, err := r.pulls.Reactions(ctx, v, t.issueID, t.kind, t.id, prproj.ReactionQuery{Content: content, Page: projection.PageArgs{Size: 100}})
+	page, err := r.pulls.Reactions(ctx, v, t.issueID, t.kind, t.id, prdb.ReactionQuery{Content: content, Page: statedb.PageArgs{Size: 100}})
 	if err != nil {
-		return prproj.Reaction{}, false, fail(err, "Could not resolve to a node.")
+		return prdb.Reaction{}, false, fail(err, "Could not resolve to a node.")
 	}
 	for _, x := range page.Items {
 		if string(v) != "" && strings.EqualFold(x.User.Login, string(v)) {
 			return x, true, nil
 		}
 	}
-	return prproj.Reaction{}, false, nil
+	return prdb.Reaction{}, false, nil
 }
 
-// reactionRefusals are what a reaction mutation answers the domain's
+// reactionRefusals are what a reaction mutation answers the check's
 // refusals: NOT_FOUND for a subject that can't be seen or is gone, and not
-// implemented for what the domain refuses beyond.
+// implemented for what the check refuses beyond.
 func reactionRefusals(ctx context.Context, mutation, id string) refusals {
 	return commentRefusals(ctx, mutation, id, "with a reaction it refuses")
 }
@@ -67,7 +67,7 @@ type reactionResult struct {
 
 // reactionResultOf reads the subject again, after the write, and puts the
 // reaction with it.
-func (r *Resolver) reactionResultOf(ctx context.Context, subjectID string, rc prproj.Reaction) (reactionResult, error) {
+func (r *Resolver) reactionResultOf(ctx context.Context, subjectID string, rc prdb.Reaction) (reactionResult, error) {
 	t, err := r.reactTargetOfNode(ctx, subjectID)
 	if err != nil {
 		return reactionResult{}, err
@@ -91,7 +91,7 @@ func (r *Resolver) reactionResultOf(ctx context.Context, subjectID string, rc pr
 // implemented, as its comment there), and by an App REST can't serve
 // (docs/app-writers.md#reactions; believed). id is the node the mutation
 // named. A person's passes.
-func (r *Resolver) appMayReact(ctx context.Context, field, id string, repo orgproj.Repo, kind prdomain.Subject, plain, locked bool) error {
+func (r *Resolver) appMayReact(ctx context.Context, field, id string, repo orgdb.Repo, kind prdomain.Subject, plain, locked bool) error {
 	g := auth.CredentialFrom(ctx).Installation
 	if g == nil {
 		return nil
@@ -127,7 +127,7 @@ const addReaction = "addReaction"
 // answer it on the node, true where it is taken, false where it is refused
 // as GitHub would (FORBIDDEN) and in an archived repository, and the
 // mutation's own NOT_IMPLEMENTED where the twin doesn't model it.
-func (r *Resolver) appCanReact(ctx context.Context, id string, repo orgproj.Repo, kind prdomain.Subject, plain, locked bool) (bool, error) {
+func (r *Resolver) appCanReact(ctx context.Context, id string, repo orgdb.Repo, kind prdomain.Subject, plain, locked bool) (bool, error) {
 	err := r.writeGateOf(ctx, addReaction)
 	if err == nil {
 		// A record of reach of its own, as an issue comment's mayWrite.
@@ -163,7 +163,7 @@ func (r *Resolver) mayReact(ctx context.Context, mutation, id string, t reactTar
 		return err
 	}
 	if repo.Archived {
-		return nil // the domain refuses it
+		return nil // the check refuses it
 	}
 	if err := r.notBlocked(ctx, lowerFirst(mutation), repo, author); err != nil {
 		return err
@@ -196,15 +196,15 @@ func (m mutationResolver) AddReaction(ctx context.Context, input model.AddReacti
 		return nil, err
 	}
 	if !had {
-		var added eventlog.Payload = prdomain.ReactionAdded{Repo: t.repo, Number: t.number, Subject: t.kind, ID: t.id, Content: content}
+		var added write.Payload = prdomain.ReactionAdded{Repo: t.repo, Number: t.number, Subject: t.kind, ID: t.id, Content: content}
 		if t.kind == prdomain.OnCommitComment {
 			added = prdomain.CommitCommentReactionAdded{Repo: t.repo, Comment: t.id, Content: content}
 		}
-		ev, err := m.r.commandEvent(ctx, "Mutation.addReaction", added, reactionRefusals(ctx, mutation, input.SubjectID))
+		w, err := m.r.commandWrite(ctx, "Mutation.addReaction", added, reactionRefusals(ctx, mutation, input.SubjectID))
 		if err != nil {
 			return nil, err
 		}
-		if rc, err = m.r.pulls.ReactionByID(ctx, viewerOf(ctx), ev.Seq); err != nil {
+		if rc, err = m.r.pulls.ReactionByID(ctx, viewerOf(ctx), w.Seq); err != nil {
 			return nil, fmt.Errorf("twin: the reaction just added: %w", err)
 		}
 	}
@@ -240,7 +240,7 @@ func (m mutationResolver) RemoveReaction(ctx context.Context, input model.Remove
 	if err := m.r.mayReact(ctx, mutation, input.SubjectID, t, blocks.Blocker{}); err != nil {
 		return nil, err
 	}
-	var removed eventlog.Payload = prdomain.ReactionRemoved{Repo: t.repo, Number: t.number, Subject: t.kind, ID: t.id, Content: content}
+	var removed write.Payload = prdomain.ReactionRemoved{Repo: t.repo, Number: t.number, Subject: t.kind, ID: t.id, Content: content}
 	if t.kind == prdomain.OnCommitComment {
 		removed = prdomain.CommitCommentReactionRemoved{Repo: t.repo, Comment: t.id, Content: content}
 	}

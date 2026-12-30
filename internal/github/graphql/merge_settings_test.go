@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // A repository's merge settings over GraphQL (card 133, believed): the
@@ -33,7 +33,7 @@ func TestMergeTextFollowsSettings(t *testing.T) {
 		t.Run(tc.method, func(t *testing.T) {
 			t.Parallel()
 			f := newBase(t)
-			f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", SquashMergeCommitTitle: new("PR_TITLE"), SquashMergeCommitMessage: new("PR_BODY"), MergeCommitTitle: new("PR_TITLE"), MergeCommitMessage: new("PR_BODY")}))
+			f.tell(write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", SquashMergeCommitTitle: new("PR_TITLE"), SquashMergeCommitMessage: new("PR_BODY"), MergeCommitTitle: new("PR_TITLE"), MergeCommitMessage: new("PR_BODY")}))
 			r := f.ask(world.Owner, fmt.Sprintf(mergeTextQuery, tc.number, tc.method, tc.method))
 			pr := obj(obj(obj(r.Data)["repository"])["pullRequest"])
 			if len(r.Errors) != 0 || pr["viewerMergeHeadlineText"] != fmt.Sprintf("%s (#%d)", str(pr["title"]), tc.number) || pr["viewerMergeBodyText"] != pr["body"] {
@@ -55,13 +55,13 @@ func TestMergeTextFollowsSettings(t *testing.T) {
 func TestMergeMethodNotAllowedOverGraphQL(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowSquashMerge: new(false)}))
+	f.tell(write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowSquashMerge: new(false)}))
 	f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed } }`).
 		want(t, `{"repository":{"mergeCommitAllowed":true,"squashMergeAllowed":false,"rebaseMergeAllowed":true}}`)
 	wantFieldNI(t, f, world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { viewerMergeHeadlineText(mergeType: SQUASH) } } }`, "repository", "squash off")
 	id := str(obj(obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { id } } }`).Data)["repository"])["pullRequest"])["id"])
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { mergePullRequest(input: {pullRequestId: %q, mergeMethod: SQUASH}) { clientMutationId } }`, id))
 	})
 	r.wantError(t, typeUnprocessable, `["mergePullRequest"]`, "Squash merges are not allowed on this repository.")
@@ -69,17 +69,17 @@ func TestMergeMethodNotAllowedOverGraphQL(t *testing.T) {
 }
 
 // TestMergeDeletesHeadBranchOverGraphQL: in a repository that deletes head
-// branches on merge, mergePullRequest appends the merge and the head
+// branches on merge, mergePullRequest writes the merge and the head
 // branch's head_ref_deleted by the merger (card 133b, believed): the pull
 // request reads merged with no headRef, its head repository kept, and its
 // timeline ends with the merge, the close and the deletion, all by owen.
 func TestMergeDeletesHeadBranchOverGraphQL(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", DeleteBranchOnMerge: new(true)}))
+	f.tell(write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", DeleteBranchOnMerge: new(true)}))
 	id := str(obj(obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { id } } }`).Data)["repository"])["pullRequest"])["id"])
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { mergePullRequest(input: {pullRequestId: %q}) { pullRequest { merged headRefName headRef { name } headRepository { nameWithOwner } } actor { login } } }`, id))
 	},
 		twintest.Want{Actor: world.Owner, Payload: prdomain.PRMerged{Repo: "acme/api", Number: 7, Method: gitmodel.MergeCommit}},
@@ -99,16 +99,16 @@ func TestMergeDeletesHeadBranchOverGraphQL(t *testing.T) {
 // the merged one's base (card 133c, believed): it reads its new baseRefName
 // and its timeline ends with an AutomaticBaseChangeSucceededEvent by the
 // merger, naming the old base and the new. A retarget the twin can't make
-// is refused by name, appending nothing.
+// is refused by name, writing nothing.
 func TestMergeRetargetsStackedPullOverGraphQL(t *testing.T) {
 	t.Parallel()
 	stack := func(t *testing.T) (*fixture, string, string, string) {
 		t.Helper()
 		f := newBase(t)
-		f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", DeleteBranchOnMerge: new(true)}))
+		f.tell(write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", DeleteBranchOnMerge: new(true)}))
 		pr := obj(obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { id headRefName baseRefName } } }`).Data)["repository"])["pullRequest"])
 		head, base := str(pr["headRefName"]), str(pr["baseRefName"])
-		f.append(eventlog.By("owen", prdomain.PREdited{Repo: "acme/api", Number: 4, Base: new(head)}))
+		f.tell(write.By("owen", prdomain.PREdited{Repo: "acme/api", Number: 4, Base: new(head)}))
 		return f, str(pr["id"]), head, base
 	}
 	t.Run("retargeted", func(t *testing.T) {
@@ -129,9 +129,9 @@ func TestMergeRetargetsStackedPullOverGraphQL(t *testing.T) {
 		t.Parallel()
 		f, id, _, base := stack(t)
 		head4 := str(obj(obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 4) { headRefName } } }`).Data)["repository"])["pullRequest"])["headRefName"])
-		f.append(eventlog.By("owen", prdomain.PROpened{Repo: "acme/api", Title: "Into the base", Base: base, Head: head4}))
+		f.tell(write.By("owen", prdomain.PROpened{Repo: "acme/api", Title: "Into the base", Base: base, Head: head4}))
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() {
+		twintest.WantNoWrite(t, f.tw, func() {
 			r = f.ask(world.Owner, fmt.Sprintf(`mutation { mergePullRequest(input: {pullRequestId: %q}) { clientMutationId } }`, id))
 		})
 		if len(r.Errors) != 1 || r.Errors[0]["type"] != typeNotImplemented || !strings.Contains(str(r.Errors[0]["message"]), "automatic_base_change_failed") {

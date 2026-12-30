@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -36,7 +36,7 @@ func forkPayload(ctx context.Context, s *service, x *exchange, p webhook.Payload
 		return nil, fmt.Errorf("%w: %s about a %T", ErrRepresentation, p.Event, p.About)
 	}
 	r, err := s.reader.RepoByID(ctx, x.viewer, about.Forkee)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.notImplemented("a fork the installation can't read: what forkee is then isn't documented (open question W116)")
 	}
 	if err != nil {

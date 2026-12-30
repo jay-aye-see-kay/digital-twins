@@ -25,7 +25,7 @@ func TestRealDockerPushesAndPulls(t *testing.T) { //nolint:funlen // one story, 
 	docker := dockertest.New(t)
 	app := newHookApp(t)
 	h := newPackageHooks(t, app.srv.URL)
-	deliver(t, h.f, "") // the App's own events
+	deliver(t, h.f, "") // the App's own writes
 	app.received()
 	var asked atomic.Int64
 	registry := container.New(h.f.twin.Twin, "")

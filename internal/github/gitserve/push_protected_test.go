@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // A push a branch's protection rule refuses (card 174,
@@ -63,14 +63,14 @@ func (p pusher) git(args ...string) string {
 // commit makes a commit with a file of the name.
 func (p pusher) commit(name string) string {
 	p.t.Helper()
-	write(p.t, filepath.Join(p.dir, name), name+"\n", 0o644)
+	writeFile(p.t, filepath.Join(p.dir, name), name+"\n", 0o644)
 	p.git("add", "-A")
 	p.git("commit", "--quiet", "-m", "Add "+name)
 	return p.git("rev-parse", "HEAD")
 }
 
 // refused pushes, and wants these lines and only these from the twin, with
-// nothing appended and no ref moved.
+// nothing written and no ref moved.
 func (p pusher) refused(token string, want []string, args ...string) {
 	p.t.Helper()
 	before, seq := refs(p.t, p.mirror("acme/api", token)), p.twin.Status().Seq
@@ -92,7 +92,7 @@ func (p pusher) refused(token string, want []string, args ...string) {
 		p.t.Errorf("push %v moved refs: %v, were %v", args, after, before)
 	}
 	if p.twin.Status().Seq != seq {
-		p.t.Errorf("push %v appended", args)
+		p.t.Errorf("push %v wrote", args)
 	}
 }
 
@@ -146,9 +146,9 @@ func TestPushProtected(t *testing.T) {
 func tellPusher(g *gitTwin) {
 	g.t.Helper()
 	grants := map[string]string{"contents": "write", "metadata": "read"}
-	g.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: "pusher", Name: "Pusher", Owner: "acme", URL: "https://acme.test/pusher", Permissions: grants}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "pusher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: grants}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "pusher-token", Login: "pusher[bot]"}))
+	g.tell(write.By("owen", orgdomain.AppRegistered{Slug: "pusher", Name: "Pusher", Owner: "acme", URL: "https://acme.test/pusher", Permissions: grants}),
+		write.By("owen", orgdomain.AppInstalled{App: "pusher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: grants}),
+		write.By("twin", orgdomain.TokenIssued{Token: "pusher-token", Login: "pusher[bot]"}))
 }
 
 // TestPushProtectedAmongOthers: a push of several refs is all or nothing
@@ -239,8 +239,8 @@ func TestPushRestricted(t *testing.T) {
 	p := g.pusher()
 	const mayNot = "remote: error: You're not authorized to push to this branch."
 	rule := prdomain.ProtectionRule{Pushers: &prdomain.ActorList{Users: []string{"bob"}}, BlockCreations: true, EnforceAdmins: true}
-	g.tell(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: rule}),
-		eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "cut/*", Rule: rule}))
+	g.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: rule}),
+		write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "cut/*", Rule: rule}))
 	first := p.commit("one.txt")
 	p.refused(alice, []string{gh006 + "main.", mayNot, rejected("main -> main", declined)}, "main")
 	tellPusher(g)

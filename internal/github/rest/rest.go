@@ -25,7 +25,6 @@ import (
 	"github.com/ogen-go/ogen/openapi"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -34,13 +33,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/releaseasset"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ErrRouting means the route table and ogen's router disagree about a
@@ -69,19 +69,19 @@ type Random interface {
 	Seed(name string) [32]byte
 }
 
-// Writer is the one append function as a write operation reaches it
-// (twin.Writer): one event caused by the actor, stamped with the clock's now,
-// checked by the domains and applied to the projection before it returns, or
-// the domain's refusal. write.go is how an operation uses it.
+// Writer is the one write function as a write operation reaches it
+// (twin.Writer): one write caused by the actor, stamped with the clock's now,
+// checked by the domains and applied to the state before it returns, or
+// the check's refusal. write.go is how an operation uses it.
 type Writer interface {
-	Append(c orgproj.Credential, p eventlog.Payload) (eventlog.Event, error)
-	// AppendAll appends several, all or nothing, at the same second, and
+	Write(c orgdb.Credential, p write.Payload) (write.Write, error)
+	// WriteAll writes several, all or nothing, at the same second, and
 	// says which payload a refusal was of (card 091).
-	AppendAll(c orgproj.Credential, ps ...eventlog.Payload) ([]eventlog.Event, int, error)
+	WriteAll(c orgdb.Credential, ps ...write.Payload) ([]write.Write, int, error)
 }
 
 // Deliveries are the twin's webhook deliveries (twin.Deliveries), which the
-// projection doesn't hold: those of the webhook with the ID, an App's or a
+// state doesn't hold: those of the webhook with the ID, an App's or a
 // repository's or an organisation's own, oldest first, whatever their state. ok is
 // false for a twin that derives none.
 type Deliveries interface {
@@ -103,7 +103,7 @@ func WithDeliveries(d Deliveries) Option { return func(s *service) { s.deliverie
 
 // WithPackages serves the packages domain. Without it those operations are not
 // implemented, for a handler that is given the other two domains only.
-func WithPackages(r *pkgproj.Reader) Option { return func(s *service) { s.packages = r } }
+func WithPackages(r *pkgdb.Reader) Option { return func(s *service) { s.packages = r } }
 
 // WithFeed serves the events feed. Without it its operations are not
 // implemented, as for a twin that derives none.
@@ -128,8 +128,8 @@ type Handler struct {
 	authn  *auth.Authenticator
 	meters *budget.Meters
 	routes *router
-	reader *orgproj.Reader
-	pulls  *prproj.Reader
+	reader *orgdb.Reader
+	pulls  *prdb.Reader
 	api    *oas.Server
 	// table is each operation's X-Accepted-OAuth-Scopes and what an
 	// installation token needs to call it.
@@ -145,7 +145,7 @@ type Handler struct {
 // decide what each viewer may see, and every write through writer. apiURL,
 // if not empty, is the origin API URLs are rooted at instead of the
 // request's.
-func New(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, apiURL string, opts ...Option) (*Handler, error) {
+func New(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgdb.Reader, pulls *prdb.Reader, writer Writer, apiURL string, opts ...Option) (*Handler, error) {
 	table, err := loadTable()
 	if err != nil {
 		return nil, err
@@ -155,7 +155,7 @@ func New(clock Clock, random Random, authn *auth.Authenticator, meters *budget.M
 
 // newAPI is New with the operations table. Only New and this package's tests
 // call it, so the binary always serves the table as it is written.
-func newAPI(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, apiURL string, table optable.Table, opts ...Option) (*Handler, error) {
+func newAPI(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgdb.Reader, pulls *prdb.Reader, writer Writer, apiURL string, table optable.Table, opts ...Option) (*Handler, error) {
 	h := &Handler{clock: clock, random: random, authn: authn, meters: meters, routes: allRoutes(), reader: reader, pulls: pulls, table: table, apiURL: apiURL}
 	s := &service{reader: reader, pulls: pulls, writer: writer, clock: clock, random: random, table: table}
 	for _, o := range opts {
@@ -361,7 +361,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, x *exchange, pat
 	if rule, ok := faults.Deferred(ctx); ok {
 		// A scripted fault GitHub answers from inside the API, with the
 		// headers above (faults.InApp); the budget's are added after.
-		faults.Write(w, rule, faults.Request{Now: h.clock.Now(), RequestID: budget.RequestID(ctx)})
+		faults.Write(w, rule, faults.Call{Now: h.clock.Now(), RequestID: budget.RequestID(ctx)})
 		return
 	}
 	path = x.everyRefPath(path)

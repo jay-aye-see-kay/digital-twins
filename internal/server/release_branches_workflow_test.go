@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Who may push to a branch, and make one (card 175,
@@ -107,7 +107,7 @@ func TestConsumerReleaseBranchesAreRestricted(t *testing.T) { //nolint:funlen //
 	refused := func(who, to string) {
 		t.Helper()
 		want := fmt.Sprintf("remote: error: GH006: Protected branch update failed for refs/heads/%s.\nremote: error: %s\n! [remote rejected] main -> %s (protected branch hook declined)", to, mayNotPush, to)
-		twintest.WantNothingAppended(t, f.twin, func() {
+		twintest.WantNoWrite(t, f.twin, func() {
 			if got := refusedPush(t, dir, env, remote(who), "main:refs/heads/"+to); got != want {
 				t.Errorf("%s's push of %s says\n%s\nwant\n%s", who, to, got, want)
 			}
@@ -236,7 +236,7 @@ func TestMergesUnderARestriction(t *testing.T) {
 					}
 					continue
 				}
-				if twintest.WantNothingAppended(t, tw, do); got != c.words {
+				if twintest.WantNoWrite(t, tw, do); got != c.words {
 					t.Errorf("merge %d: %q, want %q", i, got, c.words)
 				}
 			}
@@ -254,7 +254,7 @@ func TestBranchesMadeUnderARestriction(t *testing.T) {
 	d.owner.object(d.owner.do(http.MethodPut, d.pull+"/merge", `{}`), http.StatusOK)
 	restrictName := func(branch string) { // it isn't there, so REST can't
 		t.Helper()
-		d.owner.tell(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: branch, Rule: prdomain.ProtectionRule{Pushers: &prdomain.ActorList{Users: []string{"bob"}}, BlockCreations: true}}))
+		d.owner.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: branch, Rule: prdomain.ProtectionRule{Pushers: &prdomain.ActorList{Users: []string{"bob"}}, BlockCreations: true}}))
 	}
 	const refuses = " its rule refuses (" + mayNotPush + ")"
 	for i, door := range []struct {
@@ -277,7 +277,7 @@ func TestBranchesMadeUnderARestriction(t *testing.T) {
 		branch := fmt.Sprintf("cut-%d", i)
 		restrictName(branch + "*") // a rename onto a name with its own rule is refused before
 		var got string
-		if twintest.WantNothingAppended(t, d.tw, func() { got = door.try(branch) }); got != door.want {
+		if twintest.WantNoWrite(t, d.tw, func() { got = door.try(branch) }); got != door.want {
 			t.Errorf("%s: %q, want %q", door.name, got, door.want)
 		}
 		alice := d.who
@@ -292,7 +292,7 @@ func TestBranchesMadeUnderARestriction(t *testing.T) {
 	restrictName("revert-" + n + "-steady")
 	revert := func() string { return d.graph("revertPullRequest", fmt.Sprintf(`pullRequestId: %q`, d.node)) }
 	var got string
-	if twintest.WantNothingAppended(t, d.tw, func() { got = revert() }); !strings.HasPrefix(got, "NOT_IMPLEMENTED") || !strings.Contains(got, mayNotPush) {
+	if twintest.WantNoWrite(t, d.tw, func() { got = revert() }); !strings.HasPrefix(got, "NOT_IMPLEMENTED") || !strings.Contains(got, mayNotPush) {
 		t.Errorf("revertPullRequest: %q", got)
 	}
 	d.who.token = world.Token(world.Bob)

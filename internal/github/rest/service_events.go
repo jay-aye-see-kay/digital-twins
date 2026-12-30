@@ -11,11 +11,11 @@ import (
 
 	"github.com/go-faster/jx"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // The events feed (card 265, docs/events-feed.md): a repository's, an
@@ -38,7 +38,7 @@ const (
 type feedView struct {
 	viewer auth.Viewer
 	of     feed.Of
-	repos  map[int64]*orgproj.Repo
+	repos  map[int64]*orgdb.Repo
 	// flagged is whether each actor met is flagged, by login.
 	flagged map[string]bool
 }
@@ -47,17 +47,17 @@ func (s *service) newFeedView(x *exchange, of feed.Of) (feedView, error) {
 	if s.feed == nil {
 		return feedView{}, x.notImplemented("the events feed, as the twin was made without its renderer")
 	}
-	return feedView{viewer: x.viewer, of: of, repos: map[int64]*orgproj.Repo{}, flagged: map[string]bool{}}, nil
+	return feedView{viewer: x.viewer, of: of, repos: map[int64]*orgdb.Repo{}, flagged: map[string]bool{}}, nil
 }
 
 // repo is an item's repository as the viewer sees it, nil if they can't.
-func (s *service) feedRepo(ctx context.Context, f feedView, id int64) (*orgproj.Repo, error) {
+func (s *service) feedRepo(ctx context.Context, f feedView, id int64) (*orgdb.Repo, error) {
 	if r, ok := f.repos[id]; ok {
 		return r, nil
 	}
 	r, err := s.reader.RepoByID(ctx, f.viewer, id)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		f.repos[id] = nil
 	case err != nil:
 		return nil, fmt.Errorf("an event's repository: %w", err)
@@ -179,7 +179,7 @@ func (s *service) ActivityListRepoEvents(ctx context.Context, params oas.Activit
 
 // oncePrivate refuses a reader of a public repository who may be here only
 // because it was made public, if its feed goes back to before.
-func (s *service) oncePrivate(ctx context.Context, x *exchange, r orgproj.Repo) error {
+func (s *service) oncePrivate(ctx context.Context, x *exchange, r orgdb.Repo) error {
 	for before := int64(0); ; {
 		more, err := s.feed.Seen(ctx, feed.Of{Repo: r.ID}, before)
 		if err != nil {
@@ -230,13 +230,13 @@ func (s *service) userEvents(ctx context.Context, x *exchange, login string, pub
 		return x.notImplemented(notAUser)
 	}
 	a, err := s.reader.Owner(ctx, login)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return x.notFound()
 	}
 	if err != nil {
 		return fmt.Errorf("the events' user: %w", err)
 	}
-	if a.Kind != orgproj.KindUser {
+	if a.Kind != orgdb.KindUser {
 		return x.notImplemented(notAUser)
 	}
 	flagged, err := s.reader.Flagged(ctx, a.Login)

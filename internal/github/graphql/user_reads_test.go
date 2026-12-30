@@ -3,9 +3,9 @@ package graphql
 import (
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 067's User fields (docs/graphql-organisation.md).
@@ -28,7 +28,7 @@ func TestUserProfile(t *testing.T) {
 			`"isDeveloperProgramMember":false,"isGitHubStar":false}}`)
 	}
 	// A website without a scheme isn't guessed at.
-	f.append(eventlog.By("dana", orgdomain.UserProfileChanged{Login: "dana", Blog: new("dana.example")}))
+	f.tell(write.By("dana", orgdomain.UserProfileChanged{Login: "dana", Blog: new("dana.example")}))
 	if r := f.ask("owen", `{ user(login: "dana") { websiteUrl } }`); len(r.Errors) != 1 || r.Errors[0]["type"] != "NOT_IMPLEMENTED" {
 		t.Errorf("a website without a scheme: %s", r.Raw)
 	}
@@ -39,7 +39,7 @@ func TestUserProfileHTML(t *testing.T) {
 	f := newBase(t)
 	f.ask("erin", `{ user(login: "alice") { bioHTML companyHTML } }`).
 		want(t, `{"user":{"bioHTML":"<div>Writes the API.</div>","companyHTML":"<div>Acme</div>"}}`)
-	f.append(eventlog.By("bob", orgdomain.UserProfileChanged{Login: "bob", Company: new("@acme")}))
+	f.tell(write.By("bob", orgdomain.UserProfileChanged{Login: "bob", Company: new("@acme")}))
 	// No text, or one with a mention, isn't rendered: said so, not guessed.
 	for _, q := range []string{`{ user(login: "dana") { bioHTML } }`, `{ user(login: "bob") { companyHTML } }`} {
 		if r := f.ask("erin", q); len(r.Errors) != 1 || r.Errors[0]["type"] != "NOT_IMPLEMENTED" {

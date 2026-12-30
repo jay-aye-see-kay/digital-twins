@@ -27,7 +27,7 @@ func TestEnvironments(t *testing.T) { //nolint:funlen // the life of a few envir
 	}
 	// Made again, by another case of its name, it is the one there is.
 	var again reply
-	twintest.WantNothingAppended(t, d.f.tw, func() {
+	twintest.WantNoWrite(t, d.f.tw, func() {
 		again = d.f.ask("owen", fmt.Sprintf(`mutation { createEnvironment(input: {repositoryId: %q, name: "qa"}) { environment { id name } } }`, d.repo))
 	})
 	again.want(t, fmt.Sprintf(`{"createEnvironment":{"environment":{"id":%q,"name":"QA"}}}`, str(qa["id"])))
@@ -75,7 +75,7 @@ func TestEnvironments(t *testing.T) { //nolint:funlen // the life of a few envir
 	}
 	for _, c := range cases {
 		var r reply
-		twintest.WantNothingAppended(t, d.f.tw, func() { r = d.f.ask(c.login, c.query) })
+		twintest.WantNoWrite(t, d.f.tw, func() { r = d.f.ask(c.login, c.query) })
 		if len(r.Errors) != 1 || str(r.Errors[0]["type"]) != c.typ {
 			t.Errorf("%s: %s", c.name, r.Raw)
 		}

@@ -12,12 +12,12 @@ import (
 
 	"github.com/go-faster/jx"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // A repository's contents (card 111, docs/domain-git.md#contents): files,
@@ -49,7 +49,7 @@ const (
 // branch's tip, with the name its URLs carry (the ref as given, or the
 // default branch's name; captured 277 and 280). An empty repository is
 // empty, and a ref that names no commit GitHub's 404 (captured 284).
-func (s *service) contentsAt(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, ref oas.OptString, empty func() error) (prproj.GitObjects, string, *gitmodel.Commit, error) {
+func (s *service) contentsAt(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, ref oas.OptString, empty func() error) (prdb.GitObjects, string, *gitmodel.Commit, error) {
 	g, err := s.gitObjects(ctx, x, v, r.FullName())
 	if err != nil {
 		return g, "", nil, err
@@ -399,7 +399,7 @@ func (s *service) ReposDownloadZipballArchive(ctx context.Context, params oas.Re
 	return &oas.ReposDownloadZipballArchiveFound{Location: oas.NewOptString(loc)}, nil
 }
 
-// person is a contents write's author or committer as the event takes it:
+// person is a contents write's author or committer as the write takes it:
 // GitHub ignores a date given (captured 269: the commit is dated now).
 func person(name, email string) *prdomain.Person {
 	return &prdomain.Person{Name: name, Email: email}
@@ -433,7 +433,7 @@ func (x *exchange) contentsRefusals(path, sha, branch, change string) refusals {
 
 // fileCommit is a contents write's answer: the commit it made, as the Git
 // Data API shows it, and the file as it now is (null for a delete).
-func (s *service) fileCommit(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, branch, path string, deleted bool) (oas.FileCommit, error) {
+func (s *service) fileCommit(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, branch, path string, deleted bool) (oas.FileCommit, error) {
 	g, err := s.gitObjects(ctx, x, v, r.FullName())
 	if err != nil {
 		return oas.FileCommit{}, err

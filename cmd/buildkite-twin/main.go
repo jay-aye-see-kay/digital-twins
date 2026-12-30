@@ -45,7 +45,7 @@ const randomSeed = 1
 
 // options is everything the command line decides.
 type options struct {
-	command.Seeded
+	command.From
 
 	addr, apiURL string
 	version      bool
@@ -82,7 +82,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 func (o options) newTwin(stderr io.Writer, addr net.Addr, at command.Place) (*twin.Twin, error) {
 	cfg := twin.Config{From: at.From, DBFile: at.DBFile, Logger: command.Logger(stderr), LeaveOut: command.LeaveOut(), Webhooks: rest.NewWebhookBodies(command.Origin(o.apiURL, addr)), WebhookAllow: o.hookAllow}
 	if at.From == nil {
-		if err := o.seed(&cfg); err != nil {
+		if err := o.from(&cfg); err != nil {
 			return nil, err
 		}
 	}
@@ -93,15 +93,15 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr, at command.Place) (*tw
 	return t, nil
 }
 
-// seed has a twin start as the options say.
-func (o options) seed(cfg *twin.Config) (err error) {
+// from has a twin start as the options say.
+func (o options) from(cfg *twin.Config) (err error) {
 	cfg.Rand = rng.New(randomSeed)
 	if !o.ExampleWorld {
 		cfg.Clock, err = o.Clock(time.Time{})
 		return err //nolint:wrapcheck // ErrUsage, which says what
 	}
 	w := world.Base()
-	told := w.Events()
+	told := w.Writes()
 	if cfg.Clock, err = o.Clock(told[len(told)-1].At); err != nil {
 		return err //nolint:wrapcheck // as above
 	}
@@ -131,8 +131,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	defer ln.Close()                                                                                          //nolint:errcheck // for a return before serve, which closes it itself
-	worlds, err := command.Begin("buildkite-twin", &o.Seeded, func(at command.Place) (command.World, error) { //nolint:contextcheck // a world is nobody's request
+	defer ln.Close()                                                                                        //nolint:errcheck // for a return before serve, which closes it itself
+	worlds, err := command.Begin("buildkite-twin", &o.From, func(at command.Place) (command.World, error) { //nolint:contextcheck // a world is nobody's request
 		t, err := o.newTwin(stderr, ln.Addr(), at)
 		if err != nil {
 			return command.World{}, err

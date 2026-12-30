@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // The team reads (card 070): an organisation's teams and each team's
@@ -30,38 +30,38 @@ const invitationTeamsNeedOwner = "You must be an admin to list the teams off an 
 
 // team finds a team the viewer may see, or answers 404: anonymous callers get
 // the 401 first (believed, as teams/list's captured one).
-func (s *service) team(ctx context.Context, x *exchange, v auth.Viewer, org, slug string) (orgproj.Team, error) {
+func (s *service) team(ctx context.Context, x *exchange, v auth.Viewer, org, slug string) (orgdb.Team, error) {
 	if err := x.requireAuth(v, genericDocs); err != nil {
-		return orgproj.Team{}, err
+		return orgdb.Team{}, err
 	}
 	t, err := s.reader.Team(ctx, v, org, slug)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		// A team that exists, hidden or not, is refused with the operation's
 		// scopes; one that doesn't, with repo alone (captured: org-writes
 		// teams-1 011 and 038 against org-users' no-such-team).
 		exists, err := s.reader.TeamExists(ctx, org, slug)
 		if err != nil {
-			return orgproj.Team{}, fmt.Errorf("team: %w", err)
+			return orgdb.Team{}, fmt.Errorf("team: %w", err)
 		}
 		if !exists {
 			repo := string(scopeRepo)
 			x.acceptedScopes = &repo
 		}
-		return orgproj.Team{}, x.notFound()
+		return orgdb.Team{}, x.notFound()
 	}
 	if err != nil {
-		return orgproj.Team{}, fmt.Errorf("team: %w", err)
+		return orgdb.Team{}, fmt.Errorf("team: %w", err)
 	}
 	return t, nil
 }
 
 // parentOf is a team's parent as the viewer sees it, or nil.
-func (s *service) parentOf(ctx context.Context, v auth.Viewer, t orgproj.Team) (*orgproj.Team, error) {
+func (s *service) parentOf(ctx context.Context, v auth.Viewer, t orgdb.Team) (*orgdb.Team, error) {
 	if t.ParentID == nil {
 		return nil, nil //nolint:nilnil // a top-level team has no parent
 	}
 	p, err := s.reader.TeamByID(ctx, v, *t.ParentID)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, nil //nolint:nilnil // a parent the viewer can't see is left out (believed)
 	}
 	if err != nil {
@@ -72,7 +72,7 @@ func (s *service) parentOf(ctx context.Context, v auth.Viewer, t orgproj.Team) (
 
 // teams builds a list of teams; perms, if given, is each one's permission on
 // the repository being listed.
-func (s *service) teams(ctx context.Context, x *exchange, v auth.Viewer, ts []orgproj.Team, perms []orgdomain.Permission) ([]oas.Team, error) {
+func (s *service) teams(ctx context.Context, x *exchange, v auth.Viewer, ts []orgdb.Team, perms []orgdomain.Permission) ([]oas.Team, error) {
 	objs := make([]*obj, len(ts))
 	for i, t := range ts {
 		parent, err := s.parentOf(ctx, v, t)
@@ -89,7 +89,7 @@ func (s *service) teams(ctx context.Context, x *exchange, v auth.Viewer, ts []or
 }
 
 // teamFull builds team-full, reading the team's organisation and parent.
-func (s *service) teamFull(ctx context.Context, x *exchange, v auth.Viewer, t orgproj.Team, orgs map[string]orgproj.Org) (*obj, error) {
+func (s *service) teamFull(ctx context.Context, x *exchange, v auth.Viewer, t orgdb.Team, orgs map[string]orgdb.Org) (*obj, error) {
 	org, ok := orgs[t.Org.Login]
 	if !ok {
 		var err error
@@ -127,15 +127,15 @@ func (s *service) TeamsList(ctx context.Context, params oas.TeamsListParams) (oa
 	// By name (org-writes teams-1 and teams-2 006 and 008: a child created
 	// last, named first, came first; newest first would fit too, so the
 	// name is believed from GitHub's own team pages, which sort by name).
-	page, err := s.reader.Teams(ctx, v, params.Org, orgproj.TeamQuery{ByName: true, Page: p.args()})
+	page, err := s.reader.Teams(ctx, v, params.Org, orgdb.TeamQuery{ByName: true, Page: p.args()})
 	switch {
-	case errors.Is(err, orgproj.ErrForbidden):
+	case errors.Is(err, orgdb.ErrForbidden):
 		return nil, x.fail(http.StatusForbidden, teamsNeedMember)
 	case err != nil:
 		return nil, fmt.Errorf("teams: %w", err)
 	}
 	if params.TeamType.Value == "enterprise" {
-		page = projection.Paged[orgproj.Team]{}
+		page = statedb.Paged[orgdb.Team]{}
 	}
 	items, err := s.teams(ctx, x, v, page.Items, nil)
 	if err != nil {
@@ -152,7 +152,7 @@ func (s *service) TeamsGetByName(ctx context.Context, params oas.TeamsGetByNameP
 	if err != nil {
 		return nil, err
 	}
-	o, err := s.teamFull(ctx, x, v, t, map[string]orgproj.Org{})
+	o, err := s.teamFull(ctx, x, v, t, map[string]orgdb.Org{})
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +178,7 @@ func (s *service) TeamsListMembersInOrg(ctx context.Context, params oas.TeamsLis
 	if err != nil {
 		return nil, err
 	}
-	q := orgproj.TeamMemberQuery{Page: p.args()}
+	q := orgdb.TeamMemberQuery{Page: p.args()}
 	switch params.Role.Value {
 	case string(orgdomain.TeamMember):
 		q.Role = orgdomain.TeamMember
@@ -214,21 +214,21 @@ func (s *service) TeamsGetMembershipForUserInOrg(ctx context.Context, params oas
 		return nil, err
 	}
 	a, role, err := s.reader.TeamMembershipOf(ctx, t, params.Username)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return s.pendingTeamMembership(ctx, x, t, params.Username)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("team membership: %w", err)
 	}
-	return x.teamMembershipBody(t, a.Login, role, string(orgproj.StateActive))
+	return x.teamMembershipBody(t, a.Login, role, string(orgdb.StateActive))
 }
 
 // pendingTeamMembership is the membership of someone invited to the
 // organisation with the team (card 077): pending, as a member, until they
 // accept (GitHub's description of the PUT); 404 for anyone else.
-func (s *service) pendingTeamMembership(ctx context.Context, x *exchange, t orgproj.Team, login string) (*oas.TeamMembership, error) {
+func (s *service) pendingTeamMembership(ctx context.Context, x *exchange, t orgdb.Team, login string) (*oas.TeamMembership, error) {
 	u, err := s.reader.User(ctx, login)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {
@@ -241,7 +241,7 @@ func (s *service) pendingTeamMembership(ctx context.Context, x *exchange, t orgp
 	if !ok {
 		return nil, x.notFound()
 	}
-	return x.teamMembershipBody(t, u.Login, orgdomain.TeamMember, string(orgproj.StatePending))
+	return x.teamMembershipBody(t, u.Login, orgdomain.TeamMember, string(orgdb.StatePending))
 }
 
 // TeamsListPendingInvitationsInOrg is GET
@@ -326,7 +326,7 @@ func (s *service) TeamsCheckPermissionsForRepoInOrg(ctx context.Context, params 
 		return nil, err
 	}
 	_, err = s.reader.TeamRepoPermission(ctx, v, t, params.Owner+"/"+params.Repo)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {
@@ -373,7 +373,7 @@ func (s *service) TeamsListForAuthenticatedUser(ctx context.Context, params oas.
 	if err != nil {
 		return nil, fmt.Errorf("viewer teams: %w", err)
 	}
-	orgs := map[string]orgproj.Org{}
+	orgs := map[string]orgdb.Org{}
 	objs := make([]*obj, len(page.Items))
 	for i, t := range page.Items {
 		if objs[i], err = s.teamFull(ctx, x, v, t, orgs); err != nil {
@@ -403,13 +403,13 @@ func (s *service) ReposListTeams(ctx context.Context, params oas.ReposListTeamsP
 		return nil, err
 	}
 	page, err := s.reader.RepoTeams(ctx, v, r.FullName(), p.args())
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {
 		return nil, fmt.Errorf("repository teams: %w", err)
 	}
-	ts := make([]orgproj.Team, len(page.Items))
+	ts := make([]orgdb.Team, len(page.Items))
 	perms := make([]orgdomain.Permission, len(page.Items))
 	for i, rt := range page.Items {
 		ts[i], perms[i] = rt.Team, rt.Permission
@@ -446,9 +446,9 @@ func (s *service) OrgsListInvitationTeams(ctx context.Context, params oas.OrgsLi
 	}
 	page, err := s.reader.InvitationTeams(ctx, v, params.Org, int64(params.InvitationID), p.args())
 	switch {
-	case errors.Is(err, orgproj.ErrForbidden):
+	case errors.Is(err, orgdb.ErrForbidden):
 		return nil, x.fail(http.StatusForbidden, invitationTeamsNeedOwner)
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return nil, x.notFound()
 	case err != nil:
 		return nil, fmt.Errorf("invitation teams: %w", err)

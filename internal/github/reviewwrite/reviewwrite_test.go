@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // TestDraft: a comment joins only a pending review on the pull request's
@@ -15,21 +15,21 @@ import (
 func TestDraft(t *testing.T) {
 	t.Parallel()
 
-	p := prproj.Pull{HeadSHA: "abc123"}
+	p := prdb.Pull{HeadSHA: "abc123"}
 	for _, c := range []struct {
 		name       string
-		r          prproj.Review
+		r          prdb.Review
 		refused    bool
 		unrecorded bool
 	}{
-		{"pending on the head", prproj.Review{State: prproj.ReviewPending, CommitSHA: "ABC123"}, false, false},
-		{"submitted", prproj.Review{State: prproj.ReviewCommented, CommitSHA: "abc123"}, true, true},
-		{"pending on an earlier head", prproj.Review{State: prproj.ReviewPending, CommitSHA: "def456"}, true, false},
+		{"pending on the head", prdb.Review{State: prdb.ReviewPending, CommitSHA: "ABC123"}, false, false},
+		{"submitted", prdb.Review{State: prdb.ReviewCommented, CommitSHA: "abc123"}, true, true},
+		{"pending on an earlier head", prdb.Review{State: prdb.ReviewPending, CommitSHA: "def456"}, true, false},
 	} {
 		verdict(t, c.name, reviewwrite.Draft(p, c.r), c.refused, c.unrecorded)
 	}
-	verdict(t, "on its own commit, pending on an earlier head", reviewwrite.DraftOnCommit(prproj.Review{State: prproj.ReviewPending, CommitSHA: "def456"}), false, false)
-	verdict(t, "on its own commit, submitted", reviewwrite.DraftOnCommit(prproj.Review{State: prproj.ReviewCommented, CommitSHA: "abc123"}), true, true)
+	verdict(t, "on its own commit, pending on an earlier head", reviewwrite.DraftOnCommit(prdb.Review{State: prdb.ReviewPending, CommitSHA: "def456"}), false, false)
+	verdict(t, "on its own commit, submitted", reviewwrite.DraftOnCommit(prdb.Review{State: prdb.ReviewCommented, CommitSHA: "abc123"}), true, true)
 }
 
 // TestAppWrite: an App changes only its own comment, in any case, and writes
@@ -48,8 +48,8 @@ func TestAppWrite(t *testing.T) {
 func TestAppResolution(t *testing.T) {
 	t.Parallel()
 
-	by := func(login string) prproj.ReviewComment {
-		return prproj.ReviewComment{Author: orgproj.Account{Login: login}}
+	by := func(login string) prdb.ReviewComment {
+		return prdb.ReviewComment{Author: orgdb.Account{Login: login}}
 	}
 	verdict(t, "its own", reviewwrite.AppResolution("gate[bot]", by("Gate[bot]")), false, false)
 	verdict(t, "another App's", reviewwrite.AppResolution("gate[bot]", by("critic[bot]")), true, false)
@@ -74,8 +74,8 @@ func TestResolution(t *testing.T) {
 	t.Parallel()
 
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	published, pending := prproj.ReviewComment{PublishedAt: &at}, prproj.ReviewComment{}
-	open, resolved := prproj.Thread{}, prproj.Thread{IsResolved: true}
+	published, pending := prdb.ReviewComment{PublishedAt: &at}, prdb.ReviewComment{}
+	open, resolved := prdb.Thread{}, prdb.Thread{IsResolved: true}
 	verdict(t, "resolve open", reviewwrite.Resolution(open, published, true), false, false)
 	verdict(t, "unresolve resolved", reviewwrite.Resolution(resolved, published, false), false, false)
 	verdict(t, "resolve resolved", reviewwrite.Resolution(resolved, published, true), true, true)
@@ -90,7 +90,7 @@ func TestCommentEdit(t *testing.T) {
 	t.Parallel()
 
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	c := prproj.ReviewComment{Author: orgproj.Account{Login: "Alpha"}, PublishedAt: &at}
+	c := prdb.ReviewComment{Author: orgdb.Account{Login: "Alpha"}, PublishedAt: &at}
 	pending := c
 	pending.PublishedAt = nil
 	verdict(t, "author", reviewwrite.CommentEdit("alpha", false, c, "new"), false, false)
@@ -108,10 +108,10 @@ func TestCommentDeletion(t *testing.T) {
 	t.Parallel()
 
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	root := prproj.ReviewComment{ID: 1, PublishedAt: &at}
-	reply := prproj.ReviewComment{ID: 2, ReplyToID: 1, PublishedAt: &at}
+	root := prdb.ReviewComment{ID: 1, PublishedAt: &at}
+	reply := prdb.ReviewComment{ID: 2, ReplyToID: 1, PublishedAt: &at}
 	verdict(t, "only comment", reviewwrite.CommentDeletion(root, false), false, false)
 	verdict(t, "reply", reviewwrite.CommentDeletion(reply, false), false, false)
 	verdict(t, "root with replies", reviewwrite.CommentDeletion(root, true), true, false)
-	verdict(t, "pending", reviewwrite.CommentDeletion(prproj.ReviewComment{ID: 3}, false), true, false)
+	verdict(t, "pending", reviewwrite.CommentDeletion(prdb.ReviewComment{ID: 3}, false), true, false)
 }

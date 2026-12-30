@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // queueStep is something done to a queue, and what the App lander is owed for it.
@@ -59,7 +59,7 @@ func TestMergeQueueJumpWebhooks(t *testing.T) {
 	h.enqueue(world.Bob, n[1])
 	h.steps([]queueStep{
 		{"an owner jumps", func() {
-			h.f.tell(eventlog.By("owen", prdomain.PREnqueued{Repo: "acme/api", Number: n[2], Jump: true}))
+			h.f.tell(write.By("owen", prdomain.PREnqueued{Repo: "acme/api", Number: n[2], Jump: true}))
 		}, func() []string {
 			return []string{
 				at(gone, 0), at(gone, 1), at(pushed, 2), "push W51", "push W51", at("pull_request enqueued #%d by owen", 2),

@@ -10,8 +10,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/storyline"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // knocked is all that happens in the story of a door.
@@ -19,12 +19,12 @@ type knocked struct {
 	Times int `json:"times"`
 }
 
-func (knocked) EventType() eventlog.Type { return "knocked" }
+func (knocked) WriteType() write.Type { return "knocked" }
 
-func door() projection.Module {
-	return projection.Module{Name: "door", Payloads: []eventlog.Payload{knocked{}}, Check: func(_ projection.DB, ev eventlog.Event) error {
-		if p, ok := ev.Payload.(knocked); ok && p.Times < 1 {
-			return fmt.Errorf("%w: a knock of none", eventlog.ErrInvalid)
+func door() statedb.Module {
+	return statedb.Module{Name: "door", Payloads: []write.Payload{knocked{}}, Check: func(_ statedb.DB, w write.Write) error {
+		if p, ok := w.Payload.(knocked); ok && p.Times < 1 {
+			return fmt.Errorf("%w: a knock of none", write.ErrInvalid)
 		}
 		return nil
 	}}
@@ -35,18 +35,18 @@ func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 func TestTheCursorSaysWhen(t *testing.T) {
 	t.Parallel()
 	l := storyline.New(start(), door())
-	if ev := l.Append("alice", knocked{1}); ev.Seq != 1 || !ev.At.Equal(start()) {
-		t.Errorf("the first is %+v", ev)
+	if w := l.Tell("alice", knocked{1}); w.Seq != 1 || !w.At.Equal(start()) {
+		t.Errorf("the first is %+v", w)
 	}
 	l.Wait(time.Minute)
 	l.Step(0)
-	l.Append("alice", knocked{2})
-	l.Append("bob", knocked{3})
+	l.Tell("alice", knocked{2})
+	l.Tell("bob", knocked{3})
 	l.At(start().Add(time.Hour))
 	l.Step(2 * time.Second)
-	l.Append("bob", knocked{4})
+	l.Tell("bob", knocked{4})
 	at := func(d time.Duration) time.Time { return start().Add(d) }
-	if got, want := l.Events(), []eventlog.Event{
+	if got, want := l.Writes(), []write.Write{
 		{Seq: 1, At: at(0), Actor: "alice", Payload: knocked{1}}, {Seq: 2, At: at(61 * time.Second), Actor: "alice", Payload: knocked{2}},
 		{Seq: 3, At: at(61 * time.Second), Actor: "bob", Payload: knocked{3}}, {Seq: 4, At: at(time.Hour), Actor: "bob", Payload: knocked{4}},
 	}; !slices.Equal(got, want) {
@@ -71,18 +71,18 @@ func TestTheFirstFailureIsKept(t *testing.T) {
 		says string
 		is   error
 	}{
-		"refused":       {func(l *storyline.Line) { l.Append("alice", knocked{}) }, `knocked by "alice" at 2026-01-01T00:00:01Z`, eventlog.ErrInvalid},
+		"refused":       {func(l *storyline.Line) { l.Tell("alice", knocked{}) }, `knocked by "alice" at 2026-01-01T00:00:01Z`, write.ErrInvalid},
 		"no time":       {func(l *storyline.Line) { l.At(time.Time{}) }, "no time", storyline.ErrStory},
 		"backwards":     {func(l *storyline.Line) { l.Wait(-time.Second) }, "can't go back", storyline.ErrStory},
 		"negative step": {func(l *storyline.Line) { l.Step(-time.Second) }, "negative step", storyline.ErrStory},
 		"its own":       {func(l *storyline.Line) { l.Failf("no %s", "door") }, "no door", storyline.ErrStory},
 	} {
 		l := storyline.New(start(), door())
-		l.Append("alice", knocked{1})
+		l.Tell("alice", knocked{1})
 		c.tell(l)
 		l.Failf("later")
-		if ev := l.Append("alice", knocked{1}); ev.Seq != 0 {
-			t.Errorf("%s: it went on: %+v", name, ev)
+		if w := l.Tell("alice", knocked{1}); w.Seq != 0 {
+			t.Errorf("%s: it went on: %+v", name, w)
 		}
 		_, err := l.Image()
 		for _, err := range []error{l.Err(), err} {
@@ -90,12 +90,12 @@ func TestTheFirstFailureIsKept(t *testing.T) {
 				t.Errorf("%s: %v", name, err)
 			}
 		}
-		if n := len(l.Events()); n != 1 {
-			t.Errorf("%s: %d events", name, n)
+		if n := len(l.Writes()); n != 1 {
+			t.Errorf("%s: %d writes", name, n)
 		}
 	}
 	twice := storyline.New(start(), door(), door())
-	if err := twice.Err(); !errors.Is(err, storyline.ErrStory) || !errors.Is(err, eventlog.ErrDuplicateType) || twice.Events() != nil {
+	if err := twice.Err(); !errors.Is(err, storyline.ErrStory) || !errors.Is(err, write.ErrDuplicateType) || twice.Writes() != nil {
 		t.Errorf("a type in two modules: %v", err)
 	}
 	if err := storyline.New(time.Time{}, door()).Err(); !errors.Is(err, storyline.ErrStory) {

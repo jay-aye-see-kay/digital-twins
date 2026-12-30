@@ -1,5 +1,5 @@
 // Package command is what the command of every twin does: it reads the flags of the
-// twin's world (Seeded), says where it starts, and serves its origins until it is told
+// twin's world (From), says where it starts, and serves its origins until it is told
 // to stop (Serve). The other flags, and what is made of them, are the twin's own.
 package command
 
@@ -40,8 +40,8 @@ func (e Env) Or(name, otherwise string) string {
 // machine's, so that a run can be had again.
 const emptyStart = "2026-01-01T00:00:00Z"
 
-// Seeded is the flags that say which world a twin starts from, and when.
-type Seeded struct {
+// From is the flags that say which world a twin starts from, and when.
+type From struct {
 	ExampleWorld bool          // --example-world
 	ClockStart   string        // --clock-start
 	ClockStep    time.Duration // --clock-step
@@ -54,7 +54,7 @@ type Seeded struct {
 
 // Parse adds these flags to the command's own, and reads all of them. An error is
 // ErrUsage, with flag.ErrHelp in it if help was asked for.
-func (s *Seeded) Parse(flags *flag.FlagSet, args []string, env Env) error {
+func (s *From) Parse(flags *flag.FlagSet, args []string, env Env) error {
 	named := func(name string) string { return " (env " + env.Prefix + name + ")" }
 	is := func(name string, otherwise bool) (bool, error) {
 		set, err := strconv.ParseBool(env.Or(name, strconv.FormatBool(otherwise)))
@@ -125,7 +125,7 @@ func Usage(flags *flag.FlagSet) {
 
 // Clock is the clock that the flags ask for, of a twin whose world ends at a time, the zero
 // time for one with nothing in it.
-func (s *Seeded) Clock(world time.Time) (*clock.Clock, error) {
+func (s *From) Clock(world time.Time) (*clock.Clock, error) {
 	if s.ClockRun && s.ClockStart == "" {
 		return clock.NewWall(), nil
 	}

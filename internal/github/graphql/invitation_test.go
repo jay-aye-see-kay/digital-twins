@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 085's invitations: Team.invitations and node(id:) of an
@@ -20,8 +20,8 @@ import (
 // engineering team, and dana by email with no team.
 func inviteFrankToEngineering(f *fixture) {
 	f.t.Helper()
-	f.append(eventlog.By("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "frank", Role: orgdomain.RoleAdmin, Teams: []string{"engineering"}}),
-		eventlog.By("owen", orgdomain.MemberInvited{Org: "acme", Email: "new@acme.test", Role: orgdomain.RoleMember, Teams: []string{"engineering"}}))
+	f.tell(write.By("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "frank", Role: orgdomain.RoleAdmin, Teams: []string{"engineering"}}),
+		write.By("owen", orgdomain.MemberInvited{Org: "acme", Email: "new@acme.test", Role: orgdomain.RoleMember, Teams: []string{"engineering"}}))
 }
 
 const teamInvitations = `{ organization(login: "acme") { team(slug: "engineering") { invitations(first: 10) {
@@ -62,7 +62,7 @@ func TestTeamInvitations(t *testing.T) {
 		f.ask(v, teamInvitations).want(t, `{"organization":{"team":null}}`)
 	}
 	// A token needs one of the scopes REST's list accepts.
-	f.append(eventlog.By("alice", orgdomain.TokenIssued{Token: "alice-gist", Login: "alice", Scopes: []string{"gist"}}))
+	f.tell(write.By("alice", orgdomain.TokenIssued{Token: "alice-gist", Login: "alice", Scopes: []string{"gist"}}))
 	if r := f.ask("token:alice-gist", teamInvitations); len(r.Errors) != 1 || r.Errors[0]["type"] != typeInsufficientScopes || r.Data != nil {
 		t.Errorf("a gist token: %s", r.Raw)
 	}
@@ -80,7 +80,7 @@ func TestTeamInvitationsNeedTheMembersPermission(t *testing.T) {
 	f := newBase(t)
 	inviteFrankToEngineering(f)
 	_, in := f.readerApp()
-	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "contents", Login: world.AppBot, Installation: in.ID, Permissions: map[string]string{"contents": "read", "metadata": "read"}}))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "contents", Login: world.AppBot, Installation: in.ID, Permissions: map[string]string{"contents": "read", "metadata": "read"}}))
 	r := f.ask("token:contents", teamInvitations)
 	if len(r.Errors) == 0 || strings.Contains(r.Raw, "frank") {
 		t.Errorf("a token without members: %s", r.Raw)
@@ -113,7 +113,7 @@ func TestOrganizationInvitationNode(t *testing.T) {
 	other := ids.InvitationNode(orgID+1, n)
 	f.ask(world.Owner, fmt.Sprintf(`{ node(id: %q) { id } }`, other)).
 		wantError(t, typeNotFound, `["node"]`, "Could not resolve to a node with the global id of '"+other+"'.")
-	f.append(eventlog.By("owen", orgdomain.OrgInvitationCancelled{Org: "acme", Invitee: "frank"}))
+	f.tell(write.By("owen", orgdomain.OrgInvitationCancelled{Org: "acme", Invitee: "frank"}))
 	f.ask(world.Owner, q).wantError(t, typeNotFound, `["node"]`, "Could not resolve to a node with the global id of '"+id+"'.")
 	f.ask(world.Owner, `{ node(id: "OI_kwA") { id } }`).wantError(t, typeNotFound, `["node"]`, "Invalid global ID template")
 }
@@ -124,8 +124,8 @@ func TestOrganizationInvitationNode(t *testing.T) {
 func TestRepositoryInvitationNode(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/ops", User: "erin", Permission: orgdomain.Triage}),
-		eventlog.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/api", User: "frank", Permission: orgdomain.Write}))
+	f.tell(write.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/ops", User: "erin", Permission: orgdomain.Triage}),
+		write.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/api", User: "frank", Permission: orgdomain.Write}))
 	ops := repoInvitationID(f, "acme/ops", world.Erin)
 	api := repoInvitationID(f, "acme/api", world.Frank)
 	q := func(id string) string {
@@ -167,13 +167,13 @@ func TestRepositoryInvitationNode(t *testing.T) {
 func TestRepositoryInvitationsForAnApp(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/ops", User: "erin", Permission: orgdomain.Read}),
-		eventlog.By("owen", orgdomain.AppRegistered{Slug: "admin-app", Name: "Admin", Owner: "acme"}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "admin-app", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read"}}))
+	f.tell(write.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/ops", User: "erin", Permission: orgdomain.Read}),
+		write.By("owen", orgdomain.AppRegistered{Slug: "admin-app", Name: "Admin", Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: "admin-app", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read"}}))
 	ops := repoInvitationID(f, "acme/ops", world.Erin)
 	in := f.installationOn("admin-app")
-	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "admin-all", Login: "admin-app[bot]", Installation: in}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "admin-api", Login: "admin-app[bot]", Installation: in, Repositories: []string{"api"}}))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "admin-all", Login: "admin-app[bot]", Installation: in}),
+		write.By("twin", orgdomain.TokenIssued{Token: "admin-api", Login: "admin-app[bot]", Installation: in, Repositories: []string{"api"}}))
 	q := fmt.Sprintf(`{ node(id: %q) { ... on RepositoryInvitation { invitee { login } } } }`, ops)
 	f.ask("token:admin-all", q).want(t, `{"node":{"invitee":{"login":"erin"}}}`)
 	f.ask("token:admin-api", q).wantError(t, typeNotFound, `["node"]`, "Could not resolve to a node with the global id of '"+ops+"'.")
@@ -189,7 +189,7 @@ func repoInvitationID(f *fixture, repo, invitee string) string {
 		if err != nil {
 			return fmt.Errorf("repo: %w", err)
 		}
-		page, err := f.tw.Reader().RepoInvitations(f.t.Context(), world.Owner, repo, projection.PageArgs{Size: 10})
+		page, err := f.tw.Reader().RepoInvitations(f.t.Context(), world.Owner, repo, statedb.PageArgs{Size: 10})
 		if err != nil {
 			return fmt.Errorf("invitations: %w", err)
 		}
@@ -215,11 +215,11 @@ func TestInvitationsNeedTheirScopesThroughNode(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	inviteFrankToEngineering(f)
-	f.append(eventlog.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/ops", User: "erin", Permission: orgdomain.Triage}),
-		eventlog.By("owen", orgdomain.TokenIssued{Token: "owen-gist", Login: "owen", Scopes: []string{"gist"}}),
-		eventlog.By("owen", orgdomain.TokenIssued{Token: "owen-adminorg", Login: "owen", Scopes: []string{"admin:org"}}),
-		eventlog.By("erin", orgdomain.TokenIssued{Token: "erin-gist", Login: "erin", Scopes: []string{"gist"}}),
-		eventlog.By("erin", orgdomain.TokenIssued{Token: "erin-invite", Login: "erin", Scopes: []string{"repo:invite"}}))
+	f.tell(write.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/ops", User: "erin", Permission: orgdomain.Triage}),
+		write.By("owen", orgdomain.TokenIssued{Token: "owen-gist", Login: "owen", Scopes: []string{"gist"}}),
+		write.By("owen", orgdomain.TokenIssued{Token: "owen-adminorg", Login: "owen", Scopes: []string{"admin:org"}}),
+		write.By("erin", orgdomain.TokenIssued{Token: "erin-gist", Login: "erin", Scopes: []string{"gist"}}),
+		write.By("erin", orgdomain.TokenIssued{Token: "erin-invite", Login: "erin", Scopes: []string{"repo:invite"}}))
 	oi := str(lookup(f.ask(world.Owner, teamInvitations).Data, "organization", "team", "invitations", "edges", 0, "node", "id"))
 	ri := repoInvitationID(f, "acme/ops", world.Erin)
 	teamID := str(lookup(f.ask(world.Owner, `{ organization(login: "acme") { team(slug: "engineering") { id } } }`).Data, "organization", "team", "id"))
@@ -252,9 +252,9 @@ func TestInvitationsNeedTheirScopesThroughNode(t *testing.T) {
 func TestRepositoryInvitationByAnApp(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "builder", Name: "Builder", Owner: "acme"}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "builder", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read"}}))
-	f.append(eventlog.Draft{Actor: "builder[bot]", Installation: f.installationOn("builder"), Payload: orgdomain.CollaboratorInvited{Repo: "acme/ops", User: "erin", Permission: orgdomain.Triage}})
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "builder", Name: "Builder", Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: "builder", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read"}}))
+	f.tell(write.Draft{Actor: "builder[bot]", Installation: f.installationOn("builder"), Payload: orgdomain.CollaboratorInvited{Repo: "acme/ops", User: "erin", Permission: orgdomain.Triage}})
 	id := repoInvitationID(f, "acme/ops", world.Erin)
 	f.ask(world.Owner, fmt.Sprintf(`{ node(id: %q) { ... on RepositoryInvitation { invitee { login } permission } } }`, id)).
 		want(t, `{"node":{"invitee":{"login":"erin"},"permission":"TRIAGE"}}`)

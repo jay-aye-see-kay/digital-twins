@@ -5,17 +5,17 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // For how long artifacts and logs are kept, and whose fork pull requests wait for approval
 // (card 383, docs/actions-config.md#retention): a repository's and an organisation's, over
 // REST in both versions. Who may is as for whether Actions is on.
 
-// actionsSettingsRefusals answer the domain refusing a change of them: days out of range
+// actionsSettingsRefusals answer the check refusing a change of them: days out of range
 // are the description's 422 (the words believed), and what no page says the answer to is
 // refused by name.
 func (x *exchange) actionsSettingsRefusals(forbidden func() error) refusals {
@@ -32,9 +32,9 @@ func (x *exchange) actionsSettingsRefusals(forbidden func() error) refusals {
 }
 
 // writesActionsSettings finds the repository for a write of its Actions settings.
-func (s *service) writesActionsSettings(ctx context.Context, x *exchange, owner, name string) (orgproj.Repo, error) {
+func (s *service) writesActionsSettings(ctx context.Context, x *exchange, owner, name string) (orgdb.Repo, error) {
 	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	r, err := s.actionsSettings(ctx, x, owner, name, x.requireAccepted)
 	if err != nil {
@@ -46,10 +46,10 @@ func (s *service) writesActionsSettings(ctx context.Context, x *exchange, owner,
 	return r, nil
 }
 
-func (s *service) repoActionsSettings(ctx context.Context, x *exchange, owner, name string) (orgproj.ActionsSettings, error) {
+func (s *service) repoActionsSettings(ctx context.Context, x *exchange, owner, name string) (orgdb.ActionsSettings, error) {
 	r, err := s.actionsSettings(ctx, x, owner, name, x.scoped(scopeRepo))
 	if err != nil {
-		return orgproj.ActionsSettings{}, err
+		return orgdb.ActionsSettings{}, err
 	}
 	now, err := s.reader.ActionsSettings(ctx, r.ID)
 	if err != nil {
@@ -58,10 +58,10 @@ func (s *service) repoActionsSettings(ctx context.Context, x *exchange, owner, n
 	return now, nil
 }
 
-func (s *service) orgActionsSettings(ctx context.Context, x *exchange, org string) (orgproj.ActionsSettings, error) {
+func (s *service) orgActionsSettings(ctx context.Context, x *exchange, org string) (orgdb.ActionsSettings, error) {
 	o, err := s.actionsOrg(ctx, x, org)
 	if err != nil {
-		return orgproj.ActionsSettings{}, err
+		return orgdb.ActionsSettings{}, err
 	}
 	now, err := s.reader.OrgActionsSettings(ctx, o.ID)
 	if err != nil {
@@ -70,7 +70,7 @@ func (s *service) orgActionsSettings(ctx context.Context, x *exchange, org strin
 	return now, nil
 }
 
-func retention(now orgproj.ActionsSettings) *oas.ActionsArtifactAndLogRetentionResponse {
+func retention(now orgdb.ActionsSettings) *oas.ActionsArtifactAndLogRetentionResponse {
 	return &oas.ActionsArtifactAndLogRetentionResponse{Days: now.RetentionDays, MaximumAllowedDays: now.MaxRetentionDays}
 }
 
@@ -122,7 +122,7 @@ func (s *service) ActionsSetArtifactAndLogRetentionSettingsOrganization(ctx cont
 	return &oas.ActionsSetArtifactAndLogRetentionSettingsOrganizationNoContent{}, nil
 }
 
-func approval(now orgproj.ActionsSettings) *oas.ActionsForkPrContributorApproval {
+func approval(now orgdb.ActionsSettings) *oas.ActionsForkPrContributorApproval {
 	return &oas.ActionsForkPrContributorApproval{ApprovalPolicy: oas.ActionsForkPrContributorApprovalApprovalPolicy(now.ForkApproval)}
 }
 

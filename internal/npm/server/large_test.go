@@ -21,7 +21,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // noise writes a tarball with one file of that many bytes, which don't compress.
@@ -123,7 +123,7 @@ func TestALargePublishIsStreamed(t *testing.T) { //nolint:paralleltest // it mea
 // stored is how many blobs the twin has, whole or not.
 func (f *fixture) stored() (n int) {
 	f.t.Helper()
-	if err := f.twin.Blobs().Source(func(db projection.DB) error { n = blobtest.Count(db); return nil }); err != nil {
+	if err := f.twin.Blobs().Source(func(db statedb.DB) error { n = blobtest.Count(db); return nil }); err != nil {
 		f.t.Fatal(err)
 	}
 	return n

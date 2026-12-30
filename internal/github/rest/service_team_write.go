@@ -8,11 +8,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Team writes (card 077), as command handlers (write.go): a team created,
@@ -91,13 +91,13 @@ func (x *exchange) teamRefusals(field string) refusals {
 // teamAdmin is the team a write to it names, after the write gate: its 404
 // if the viewer can't see it, refuse's answer unless the viewer is an owner
 // or one of its maintainers, and the 404 for a token scope refuses.
-func (s *service) teamAdmin(ctx context.Context, x *exchange, v auth.Viewer, org, slug string, scope scopeCheck, refuse func() error) (orgproj.Team, error) {
+func (s *service) teamAdmin(ctx context.Context, x *exchange, v auth.Viewer, org, slug string, scope scopeCheck, refuse func() error) (orgdb.Team, error) {
 	t, err := s.gatedTeam(ctx, x, v, org, slug, scope)
 	if err != nil {
-		return orgproj.Team{}, err
+		return orgdb.Team{}, err
 	}
 	if !t.CanAdminister() {
-		return orgproj.Team{}, refuse()
+		return orgdb.Team{}, refuse()
 	}
 	return t, nil
 }
@@ -111,16 +111,16 @@ func (x *exchange) teamNeedsAdmin() error { return x.fail(http.StatusForbidden, 
 // scope, whatever the viewer's role in it: teamAdmin without the 403, for a
 // write a member may make of themselves (leaving). GraphQL's
 // maintainedTeam is teamAdmin's counterpart, not this.
-func (s *service) gatedTeam(ctx context.Context, x *exchange, v auth.Viewer, org, slug string, scope scopeCheck) (orgproj.Team, error) {
+func (s *service) gatedTeam(ctx context.Context, x *exchange, v auth.Viewer, org, slug string, scope scopeCheck) (orgdb.Team, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return orgproj.Team{}, err
+		return orgdb.Team{}, err
 	}
 	t, err := s.team(ctx, x, v, org, slug)
 	if err != nil {
-		return orgproj.Team{}, err
+		return orgdb.Team{}, err
 	}
 	if err := scope(x.notFound); err != nil {
-		return orgproj.Team{}, err
+		return orgdb.Team{}, err
 	}
 	return t, nil
 }
@@ -132,7 +132,7 @@ func (s *service) teamFullBody(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err != nil {
 		return fmt.Errorf("team: %w", err)
 	}
-	o, err := s.teamFull(ctx, x, v, t, map[string]orgproj.Org{})
+	o, err := s.teamFull(ctx, x, v, t, map[string]orgdb.Org{})
 	if err != nil {
 		return err
 	}
@@ -151,8 +151,8 @@ func teamDefault(sent string) orgdomain.Permission {
 // parentTeam is the slug of the parent a body names by ID (which wins) or
 // by slug: one of the organisation's teams the viewer can see, or the 422
 // on the field (believed).
-func (s *service) parentTeam(ctx context.Context, x *exchange, v auth.Viewer, o orgproj.Actor, id *int, slug *string) (orgproj.Team, error) {
-	var t orgproj.Team
+func (s *service) parentTeam(ctx context.Context, x *exchange, v auth.Viewer, o orgdb.Actor, id *int, slug *string) (orgdb.Team, error) {
+	var t orgdb.Team
 	var err error
 	field := "parent_team_id"
 	switch {
@@ -162,14 +162,14 @@ func (s *service) parentTeam(ctx context.Context, x *exchange, v auth.Viewer, o 
 		field = "parent_team_slug"
 		t, err = s.reader.Team(ctx, v, o.Login, *slug)
 	}
-	if errors.Is(err, orgproj.ErrNotFound) || err == nil && t.Org.ID != o.ID {
-		return orgproj.Team{}, x.teamInvalid("invalid", field, "")
+	if errors.Is(err, orgdb.ErrNotFound) || err == nil && t.Org.ID != o.ID {
+		return orgdb.Team{}, x.teamInvalid("invalid", field, "")
 	}
 	if err != nil {
-		return orgproj.Team{}, fmt.Errorf("parent team: %w", err)
+		return orgdb.Team{}, fmt.Errorf("parent team: %w", err)
 	}
 	if t.Privacy == orgdomain.TeamSecret {
-		return orgproj.Team{}, x.teamInvalid("custom", field, msgTeamSecretNested)
+		return orgdb.Team{}, x.teamInvalid("custom", field, msgTeamSecretNested)
 	}
 	return t, nil
 }
@@ -236,14 +236,14 @@ func (s *service) TeamsCreate(ctx context.Context, req *oas.TeamsCreateReq, para
 	return &out, nil
 }
 
-// teamCreateRefusals are a create's. The domain refuses a viewer who may
+// teamCreateRefusals are a create's. The check refuses a viewer who may
 // not create teams before it looks at the maintainers or the repositories,
 // so an outsider gets the one 403 whoever they name: a maintainer's
 // concealed membership doesn't show. One who may create teams is refused
 // for a repository they don't administer, or a parent they don't maintain,
 // as a team's admin is. The parent and the repositories were found before,
 // so what the domain can't find is a maintainer who isn't an active member.
-func (x *exchange) teamCreateRefusals(o orgproj.Org) refusals {
+func (x *exchange) teamCreateRefusals(o orgdb.Org) refusals {
 	ref := x.teamRefusals(teamNameField)
 	ref.notAllowed = func() error {
 		if mayCreateTeams(o) {
@@ -258,7 +258,7 @@ func (x *exchange) teamCreateRefusals(o orgproj.Org) refusals {
 // mayCreateTeams reports whether the viewer may create a team in the
 // organisation: an owner, or a member while members may (TeamCreated's
 // rule).
-func mayCreateTeams(o orgproj.Org) bool {
+func mayCreateTeams(o orgdb.Org) bool {
 	return o.ViewerIsOwner || o.Member != nil && o.Member.Settings.MembersCanCreateTeams
 }
 
@@ -270,7 +270,7 @@ func (s *service) newMaintainers(ctx context.Context, x *exchange, logins []stri
 	var out []string
 	for _, login := range logins {
 		u, err := s.reader.User(ctx, login)
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			return nil, x.teamInvalid("invalid", "maintainers", "")
 		}
 		if err != nil {
@@ -287,14 +287,14 @@ func (s *service) newMaintainers(ctx context.Context, x *exchange, logins []stri
 // organisation the viewer can see, by full name, or the 422 (believed).
 // That a viewer who isn't an owner administers each is the domain's to
 // check (TeamCreated), after whether they may create a team.
-func (s *service) newTeamRepos(ctx context.Context, x *exchange, v auth.Viewer, o orgproj.Org, names []string) ([]string, error) {
+func (s *service) newTeamRepos(ctx context.Context, x *exchange, v auth.Viewer, o orgdb.Org, names []string) ([]string, error) {
 	var out []string
 	for _, name := range names {
 		if !strings.Contains(name, "/") {
 			name = o.Login + "/" + name // believed: a bare name is the organisation's
 		}
 		r, err := s.reader.Repo(ctx, v, name)
-		if errors.Is(err, orgproj.ErrNotFound) || err == nil && r.Owner.ID != o.ID {
+		if errors.Is(err, orgdb.ErrNotFound) || err == nil && r.Owner.ID != o.ID {
 			return nil, x.teamInvalid("invalid", "repo_names", "")
 		}
 		if err != nil {
@@ -316,8 +316,8 @@ func (s *service) newTeamRepos(ctx context.Context, x *exchange, v auth.Viewer, 
 // was accepted is captured). A permission left out stays as it is (believed:
 // the description gives it a default, pull, and says of privacy and
 // notification_setting alone that they stay intact). Only what differs from the team as it
-// is changes, and a body that changes nothing appends nothing (the PATCH
-// rule, docs/event-log.md). A secret team with a parent or children, a
+// is changes, and a body that changes nothing writes nothing (the PATCH
+// rule, docs/writes.md). A secret team with a parent or children, a
 // parent under the team itself, and a name taken are 422 (believed).
 func (s *service) TeamsUpdateInOrg(ctx context.Context, req oas.OptTeamsUpdateInOrgReq, params oas.TeamsUpdateInOrgParams) (oas.TeamsUpdateInOrgRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
@@ -353,7 +353,7 @@ func (s *service) TeamsUpdateInOrg(ctx context.Context, req oas.OptTeamsUpdateIn
 // teamChange is the TeamChanged an edit's body causes, nil for none, and the
 // field a refusal names (believed: the last one sent of the parent, the
 // privacy and the name).
-func (s *service) teamChange(ctx context.Context, x *exchange, v auth.Viewer, t orgproj.Team, body oas.TeamsUpdateInOrgReq) (*orgdomain.TeamChanged, string, error) {
+func (s *service) teamChange(ctx context.Context, x *exchange, v auth.Viewer, t orgdb.Team, body oas.TeamsUpdateInOrgReq) (*orgdomain.TeamChanged, string, error) {
 	p := orgdomain.TeamChanged{Org: t.Org.Login, Team: t.Slug}
 	field, changed := teamNameField, false
 	if n, ok := body.Name.Get(); ok && n != t.Name {
@@ -393,7 +393,7 @@ func (s *service) teamChange(ctx context.Context, x *exchange, v auth.Viewer, t 
 		return nil, "", x.teamInvalid("custom", "privacy", msgTeamSecretNested)
 	}
 	if p.Privacy != nil && privacy == orgdomain.TeamSecret {
-		children, err := s.reader.ChildTeams(ctx, v, t, false, projection.PageArgs{})
+		children, err := s.reader.ChildTeams(ctx, v, t, false, statedb.PageArgs{})
 		if err != nil {
 			return nil, "", fmt.Errorf("child teams: %w", err)
 		}
@@ -408,7 +408,7 @@ func (s *service) teamChange(ctx context.Context, x *exchange, v auth.Viewer, t 
 
 // newParent is the parent an edit names, by ID (which wins) or slug, as its
 // slug ("" for none, from null), and whether it changes the team's.
-func (s *service) newParent(ctx context.Context, x *exchange, v auth.Viewer, t orgproj.Team, body oas.TeamsUpdateInOrgReq) (string, bool, error) {
+func (s *service) newParent(ctx context.Context, x *exchange, v auth.Viewer, t orgdb.Team, body oas.TeamsUpdateInOrgReq) (string, bool, error) {
 	var id *int
 	var slug *string
 	switch {
@@ -448,7 +448,7 @@ func (s *service) TeamsDeleteInOrg(ctx context.Context, params oas.TeamsDeleteIn
 
 // teamMembershipBody is a team membership as GET
 // /orgs/{org}/teams/{team_slug}/memberships/{username} shows it.
-func (x *exchange) teamMembershipBody(t orgproj.Team, login string, role orgdomain.TeamRole, state string) (*oas.TeamMembership, error) {
+func (x *exchange) teamMembershipBody(t orgdb.Team, login string, role orgdomain.TeamRole, state string) (*oas.TeamMembership, error) {
 	o := newObj().set("url", x.teamAPI(t)+"/memberships/"+login).set("role", string(role)).set("state", state)
 	var out oas.TeamMembership
 	if err := decodeInto(o, &out); err != nil {
@@ -488,7 +488,7 @@ func (s *service) TeamsAddOrUpdateMembershipForUserInOrg(ctx context.Context, re
 	if err != nil {
 		return nil, err
 	}
-	if ok && m.State == orgproj.StateActive {
+	if ok && m.State == orgdb.StateActive {
 		return s.addTeamMember(ctx, x, v, t, u, role)
 	}
 	// ok here is a pending membership on an unexpired invitation: standing
@@ -499,7 +499,7 @@ func (s *service) TeamsAddOrUpdateMembershipForUserInOrg(ctx context.Context, re
 		return nil, fmt.Errorf("team invitation: %w", err)
 	}
 	if has && role == orgdomain.TeamMember {
-		return x.teamMembershipBody(t, u.Login, role, string(orgproj.StatePending))
+		return x.teamMembershipBody(t, u.Login, role, string(orgdb.StatePending))
 	}
 	switch {
 	case !t.ViewerIsOwner:
@@ -516,23 +516,23 @@ func (s *service) TeamsAddOrUpdateMembershipForUserInOrg(ctx context.Context, re
 
 // teamTarget is the account a team membership names: a user, the 422 for an
 // organisation (GitHub's description), or the 404.
-func (s *service) teamTarget(ctx context.Context, x *exchange, login string) (orgproj.Account, error) {
+func (s *service) teamTarget(ctx context.Context, x *exchange, login string) (orgdb.Account, error) {
 	u, err := s.reader.User(ctx, login)
-	if err == nil || !errors.Is(err, orgproj.ErrNotFound) {
+	if err == nil || !errors.Is(err, orgdb.ErrNotFound) {
 		if err != nil {
-			return orgproj.Account{}, fmt.Errorf("user: %w", err)
+			return orgdb.Account{}, fmt.Errorf("user: %w", err)
 		}
 		return u, nil
 	}
 	if _, err := s.reader.Org(ctx, auth.Viewer(""), login); err == nil {
-		return orgproj.Account{}, x.validationFailed(msgTeamMemberIsOrg)
+		return orgdb.Account{}, x.validationFailed(msgTeamMemberIsOrg)
 	}
-	return orgproj.Account{}, x.notFound()
+	return orgdb.Account{}, x.notFound()
 }
 
 // addTeamMember adds an active member, or changes their role, and answers
 // their membership; the role they have already changes nothing.
-func (s *service) addTeamMember(ctx context.Context, x *exchange, v auth.Viewer, t orgproj.Team, u orgproj.Account, role orgdomain.TeamRole) (*oas.TeamMembership, error) {
+func (s *service) addTeamMember(ctx context.Context, x *exchange, v auth.Viewer, t orgdb.Team, u orgdb.Account, role orgdomain.TeamRole) (*oas.TeamMembership, error) {
 	own, err := s.ownTeamRole(ctx, t, u)
 	if err != nil {
 		return nil, err
@@ -546,12 +546,12 @@ func (s *service) addTeamMember(ctx context.Context, x *exchange, v auth.Viewer,
 	if err != nil {
 		return nil, fmt.Errorf("team membership: %w", err)
 	}
-	return x.teamMembershipBody(t, u.Login, got, string(orgproj.StateActive))
+	return x.teamMembershipBody(t, u.Login, got, string(orgdb.StateActive))
 }
 
 // inviteToTeam invites a non-member to the organisation with the team, as
 // a member, and answers the pending membership.
-func (s *service) inviteToTeam(ctx context.Context, x *exchange, v auth.Viewer, t orgproj.Team, u orgproj.Account) (*oas.TeamMembership, error) {
+func (s *service) inviteToTeam(ctx context.Context, x *exchange, v auth.Viewer, t orgdb.Team, u orgdb.Account) (*oas.TeamMembership, error) {
 	o, err := s.org(ctx, x, v, t.Org.Login)
 	if err != nil {
 		return nil, err
@@ -568,7 +568,7 @@ func (s *service) inviteToTeam(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err := s.command(x, v, orgdomain.MemberInvited{Org: o.Login, Invitee: u.Login, Role: orgdomain.RoleMember, Teams: []string{t.Slug}}, ref); err != nil {
 		return nil, err
 	}
-	return x.teamMembershipBody(t, u.Login, orgdomain.TeamMember, string(orgproj.StatePending))
+	return x.teamMembershipBody(t, u.Login, orgdomain.TeamMember, string(orgdb.StatePending))
 }
 
 // TeamsRemoveMembershipForUserInOrg is DELETE
@@ -611,8 +611,8 @@ func (s *service) TeamsRemoveMembershipForUserInOrg(ctx context.Context, params 
 
 // ownTeamRole is the user's role in the team itself, not only a child
 // team's, "" for none.
-func (s *service) ownTeamRole(ctx context.Context, t orgproj.Team, u orgproj.Account) (orgdomain.TeamRole, error) {
-	page, err := s.reader.TeamMembers(ctx, t, orgproj.TeamMemberQuery{Membership: orgproj.MembersImmediate, Login: u.Login, Page: projection.PageArgs{Size: 1}})
+func (s *service) ownTeamRole(ctx context.Context, t orgdb.Team, u orgdb.Account) (orgdomain.TeamRole, error) {
+	page, err := s.reader.TeamMembers(ctx, t, orgdb.TeamMemberQuery{Membership: orgdb.MembersImmediate, Login: u.Login, Page: statedb.PageArgs{Size: 1}})
 	if err != nil {
 		return "", fmt.Errorf("team members: %w", err)
 	}
@@ -626,7 +626,7 @@ func (s *service) ownTeamRole(ctx context.Context, t orgproj.Team, u orgproj.Acc
 // pull and push, or the name of a role; none sent is the team's own
 // permission attribute (the description). Another role ("moderate",
 // or an organisation's custom role) isn't modelled.
-func (x *exchange) teamGrant(t orgproj.Team, sent oas.OptString) (orgdomain.Permission, error) {
+func (x *exchange) teamGrant(t orgdb.Team, sent oas.OptString) (orgdomain.Permission, error) {
 	if !sent.Set {
 		return t.DefaultPermission, nil
 	}

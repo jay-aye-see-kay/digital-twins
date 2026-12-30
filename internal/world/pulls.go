@@ -3,7 +3,7 @@ package world
 import (
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
@@ -81,7 +81,7 @@ func (p *pulls) open(pr *story.PR) *story.PR {
 	return pr
 }
 
-// aliceID is her database ID: her user_created event's sequence.
+// aliceID is her database ID: her user_created write's sequence.
 const aliceID = 4
 
 // acme/api gets labels, milestones, a review rule and a scaffold pushed
@@ -265,9 +265,9 @@ func (p *pulls) ops1() {
 	opsPR1.By(Alice).Merge(gitmodel.Squash)
 }
 
-// api#7 has a burst of events in one second.
+// api#7 has a burst of writes in one second.
 func (p *pulls) api7() {
-	// api#7: events in the same second. Ties are normal on GitHub, and the ID
+	// api#7: writes in the same second. Ties are normal on GitHub, and the ID
 	// is what orders them.
 	p.hour(time.May, 5, 10, 30)
 	p.api(Alice).Branch("request-logging").From("main").Push(story.Commit("Log each request").File("middleware.go", requestLog))

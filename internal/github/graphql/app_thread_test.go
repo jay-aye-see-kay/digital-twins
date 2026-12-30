@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestAppResolvedBy: a thread a bot resolved reads to every viewer, with the
@@ -29,7 +29,7 @@ func TestAppResolvedBy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.append(eventlog.By("mender[bot]", prdomain.ReviewThreadResolved{Repo: "acme/shop", Number: 1, Thread: id}))
+	f.tell(write.By("mender[bot]", prdomain.ReviewThreadResolved{Repo: "acme/shop", Number: 1, Thread: id}))
 	bot := obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "shop") { pullRequest(number: 1) { title } }
 		app: node(id: "`+f.threadAuthorID(world.Mender)+`") { ... on Bot { id databaseId login avatarUrl createdAt updatedAt } } }`).Data)["app"])
 	if bot["login"] != world.Mender || !strings.HasPrefix(str(bot["id"]), "BOT_") {
@@ -52,8 +52,8 @@ func TestAppResolvedBy(t *testing.T) {
 		}
 	}
 	// A person who resolves it after is as they were.
-	f.append(eventlog.By("bob", prdomain.ReviewThreadUnresolved{Repo: "acme/shop", Number: 1, Thread: id}),
-		eventlog.By("bob", prdomain.ReviewThreadResolved{Repo: "acme/shop", Number: 1, Thread: id}))
+	f.tell(write.By("bob", prdomain.ReviewThreadUnresolved{Repo: "acme/shop", Number: 1, Thread: id}),
+		write.By("bob", prdomain.ReviewThreadResolved{Repo: "acme/shop", Number: 1, Thread: id}))
 	f.ask(world.Alice, fmt.Sprintf(`{ node(id: %q) { ... on PullRequestReviewThread { resolvedBy { login url isViewer viewerCanFollow } } } }`, thread)).
 		want(t, `{"node":{"resolvedBy":{"login":"bob","url":"https://github.com/bob","isViewer":false,"viewerCanFollow":true}}}`)
 }
@@ -64,7 +64,7 @@ func TestAppResolvedBy(t *testing.T) {
 func TestAppParticipant(t *testing.T) {
 	t.Parallel()
 	f, _ := newAppWriters(t)
-	f.append(eventlog.By("mender[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "x"}))
+	f.tell(write.By("mender[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "x"}))
 	const fields = `__typename id databaseId login url resourcePath avatarUrl name email isViewer viewerCanFollow isEmployee who: login called: name ...More`
 	for _, pull := range []string{
 		`repository(owner: "acme", name: "shop") { pullRequest(number: 1) { %s } }`,
@@ -94,7 +94,7 @@ func TestAppParticipant(t *testing.T) {
 // acme/api#3.
 func (f *fixture) threadAuthorID(slug string) string {
 	f.t.Helper()
-	f.append(eventlog.By(slug+"[bot]", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, State: prdomain.Commented, Body: "x"}))
+	f.tell(write.By(slug+"[bot]", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, State: prdomain.Commented, Body: "x"}))
 	r := f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { reviews(last: 1) { nodes { author { ... on Bot { id } } } } } } }`)
 	nodes := arr(obj(obj(obj(obj(r.Data)["repository"])["pullRequest"])["reviews"])["nodes"])
 	if len(nodes) != 1 {
@@ -103,7 +103,7 @@ func (f *fixture) threadAuthorID(slug string) string {
 	return str(obj(obj(nodes[0])["author"])["id"])
 }
 
-// The NOT_IMPLEMENTED cases a thread's fields and writes name, and events that
+// The NOT_IMPLEMENTED cases a thread's fields and writes name, and writes that
 // lead to them, on acme/shop#1.
 const (
 	onAnothersComment = "an App's installation token on another actor's comment"
@@ -116,25 +116,25 @@ const (
 	onEarlierHead     = "an earlier commit than the head"
 )
 
-func lockShop() []eventlog.Draft {
-	return []eventlog.Draft{eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1})}
+func lockShop() []write.Draft {
+	return []write.Draft{write.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1})}
 }
 
-func archiveShop() []eventlog.Draft {
-	return []eventlog.Draft{eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/shop"})}
+func archiveShop() []write.Draft {
+	return []write.Draft{write.By("owen", orgdomain.RepoArchived{Repo: "acme/shop"})}
 }
 
-func askTeamOnShop() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/shop", Permission: orgdomain.Read}),
-		eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: "engineering"}),
+func askTeamOnShop() []write.Draft {
+	return []write.Draft{
+		write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/shop", Permission: orgdomain.Read}),
+		write.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: "engineering"}),
 	}
 }
 
-func startThenPush() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("mender[bot]", prdomain.ReviewStarted{Repo: "acme/shop", Number: 1, Body: "x"}),
-		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/shop", Branch: "bulk-discount", Commits: []prdomain.PushedCommit{{Message: "More", Files: []prdomain.File{{Path: "more.go", Content: "package shop\n"}}}}}),
+func startThenPush() []write.Draft {
+	return []write.Draft{
+		write.By("mender[bot]", prdomain.ReviewStarted{Repo: "acme/shop", Number: 1, Body: "x"}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/shop", Branch: "bulk-discount", Commits: []prdomain.PushedCommit{{Message: "More", Files: []prdomain.File{{Path: "more.go", Content: "package shop\n"}}}}}),
 	}
 }
 
@@ -152,18 +152,18 @@ func TestAppThreadViewerCan(t *testing.T) {
 		typ               string // review_submitted unless it says
 		ask               apptest.Ask
 		repo              string
-		about             func(root int64) eventlog.Draft // the comment, by its ID
-		then              []eventlog.Draft                // acme/shop, and nothing, unless they say
+		about             func(root int64) write.Draft // the comment, by its ID
+		then              []write.Draft                // acme/shop, and nothing, unless they say
 		// What each field says: yes, no, or words of the mutation's
 		// NOT_IMPLEMENTED.
 		update, remove, reply, resolve, unresolve string
 	}{
 		{name: "its own", app: world.Mender, author: "mender[bot]", update: yes, remove: yes, reply: yes, resolve: yes, unresolve: onUnresolved},
-		{name: "its own, resolved", app: world.Mender, author: "mender[bot]", about: func(root int64) eventlog.Draft {
-			return eventlog.By("bob", prdomain.ReviewThreadResolved{Repo: world.RepoShop, Number: 1, Thread: root})
+		{name: "its own, resolved", app: world.Mender, author: "mender[bot]", about: func(root int64) write.Draft {
+			return write.By("bob", prdomain.ReviewThreadResolved{Repo: world.RepoShop, Number: 1, Thread: root})
 		}, update: yes, remove: yes, reply: yes, resolve: "already resolved", unresolve: yes},
-		{name: "its own, answered", app: world.Mender, author: "mender[bot]", about: func(root int64) eventlog.Draft {
-			return eventlog.By("bob", prdomain.ReviewSubmitted{Repo: world.RepoShop, Number: 1, State: prdomain.Commented, Comments: []prdomain.InlineComment{{ReplyTo: root, Body: "y"}}})
+		{name: "its own, answered", app: world.Mender, author: "mender[bot]", about: func(root int64) write.Draft {
+			return write.By("bob", prdomain.ReviewSubmitted{Repo: world.RepoShop, Number: 1, State: prdomain.Commented, Comments: []prdomain.InlineComment{{ReplyTo: root, Body: "y"}}})
 		}, update: yes, remove: onReplied, reply: yes, resolve: yes, unresolve: onUnresolved},
 		{name: "its own, contents:read", app: world.Gate, author: "gate[bot]", update: yes, remove: yes, reply: yes, resolve: no, unresolve: no},
 		{name: "its own, contents narrowed", app: world.Mender, author: "mender[bot]", ask: apptest.Ask{Permissions: push}, update: yes, remove: yes, reply: yes, resolve: no, unresolve: no},
@@ -205,28 +205,28 @@ func TestAppThreadViewerCan(t *testing.T) {
 }
 
 // toldInline tells a review by the actor with one inline comment, then the
-// events then, the first of them about the comment. It returns the comment's node
+// writes then, the first of them about the comment. It returns the comment's node
 // ID and its thread's.
-func (f *fixture) toldInline(author string, started bool, repo string, about func(root int64) eventlog.Draft, then ...eventlog.Draft) (comment, thread string) {
+func (f *fixture) toldInline(author string, started bool, repo string, about func(root int64) write.Draft, then ...write.Draft) (comment, thread string) {
 	f.t.Helper()
 	number, at := 1, prdomain.InlineComment{Path: "price.go", Line: 5, Body: "x"}
 	if repo == world.RepoAPI {
 		number, at = 3, prdomain.InlineComment{Path: "config.go", Line: 17, Body: "x"}
 	}
-	var told eventlog.Payload = prdomain.ReviewSubmitted{Repo: repo, Number: number, State: prdomain.Commented, Comments: []prdomain.InlineComment{at}}
+	var told write.Payload = prdomain.ReviewSubmitted{Repo: repo, Number: number, State: prdomain.Commented, Comments: []prdomain.InlineComment{at}}
 	if started {
 		told = prdomain.ReviewStarted{Repo: repo, Number: number, Comments: []prdomain.InlineComment{at}}
 	}
-	evs := f.append(eventlog.By(author, told))
+	writes := f.tell(write.By(author, told))
 	_, repoID, _, err := ids.ParseRepoNode(f.subjectID(world.Owner, repo, 1))
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	root := ids.Child(evs[0].Seq, 1)
+	root := ids.Child(writes[0].Seq, 1)
 	if about != nil {
-		f.append(about(root))
+		f.tell(about(root))
 	}
-	f.append(then...)
+	f.tell(then...)
 	return ids.NodeInRepo(ids.ReviewComment, repoID, root), ids.NodeInRepo(ids.ReviewThread, repoID, root)
 }
 

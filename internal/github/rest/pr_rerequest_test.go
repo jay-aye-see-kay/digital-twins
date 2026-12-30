@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -18,13 +18,13 @@ const rerequest7 = "/repos/acme/api/pulls/7/requested_reviewers/rerequest"
 
 // TestPullRequestRerequest: asking a user who has reviewed to review again
 // is the domain's pr_review_requested, as GraphQL's rerequestReviews
-// appends it, answered 201 with the pull request as pulls/request-reviewers
+// writes it, answered 201 with the pull request as pulls/request-reviewers
 // answers it and its URL in Location; dana is then asked.
 func TestPullRequestRerequest(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Alice, rerequest7, `{"reviewers":["DANA","dana"]}`)
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.PRReviewRequested{Repo: "acme/api", Number: 7, Reviewer: "dana"}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -42,7 +42,7 @@ func TestPullRequestRerequest(t *testing.T) {
 }
 
 // TestPullRequestRerequestRefusals: each case GitHub's answer to isn't
-// captured, refused with a 501 naming it before anything is appended; no
+// captured, refused with a 501 naming it before anything is written; no
 // write and an unknown pull request answer as pulls/request-reviewers does.
 func TestPullRequestRerequestRefusals(t *testing.T) {
 	t.Parallel()

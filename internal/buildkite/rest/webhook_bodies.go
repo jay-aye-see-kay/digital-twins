@@ -10,10 +10,9 @@ import (
 
 	"github.com/go-faster/jx"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/webhook"
 )
@@ -67,8 +66,8 @@ type pinged struct {
 
 // Render implements webhook.Renderer. A build "does not contain job data", and has no
 // pipeline either, as that is beside it (believed; K67).
-func (p *WebhookBodies) Render(ctx context.Context, w webhook.World, about webhook.Subject, to hookproj.Service) ([]byte, error) {
-	x := &exchange{op: operation{id: "webhook " + about.Event}, api: p.api, token: orgproj.Token{Organization: about.Organization}, configured: &p.configured}
+func (p *WebhookBodies) Render(ctx context.Context, w webhook.World, about webhook.Subject, to hookdomain.NotificationService) ([]byte, error) {
+	x := &exchange{op: operation{id: "webhook " + about.Event}, api: p.api, token: orgdomain.Token{Organization: about.Organization}, configured: &p.configured}
 	ctx = context.WithValue(ctx, exchangeKey{}, x)
 	s := &service{Config{Read: Readers{Who: w.Who, Pipelines: w.Pipelines, Builds: w.Builds, Hooks: w.Hooks}}}
 	from := sender{to.CreatedBy.UUID, to.CreatedBy.Name}
@@ -96,9 +95,9 @@ func (s *service) buildBody(ctx context.Context, about webhook.Subject, from sen
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
-	var agents map[int64]buildproj.Agent
+	var agents map[int64]builddomain.Agent
 	if about.Job != nil {
-		if agents, err = s.agentsOf(ctx, []buildproj.Job{*about.Job}); err != nil {
+		if agents, err = s.agentsOf(ctx, []builddomain.Job{*about.Job}); err != nil {
 			return nil, err
 		}
 	}
@@ -137,7 +136,7 @@ func (b body) encode(failed ...error) ([]byte, error) {
 // withRetriedBy is a job whose retry_source says who retried it, which the webhooks' page
 // has in it and REST's hasn't: the name and the address of who did by hand, and null for a
 // retry that Buildkite made.
-func withRetriedBy(job json.RawMessage, source *buildproj.RetrySource) (json.RawMessage, error) {
+func withRetriedBy(job json.RawMessage, source *builddomain.RetrySource) (json.RawMessage, error) {
 	if source == nil {
 		return job, nil
 	}

@@ -19,7 +19,7 @@ A repository holds refs, not only branches: `refs/heads/*`, `refs/tags/*` and an
   - `create-ref` refuses a name without `refs/` and a SHA that doesn't exist. `update-ref` refuses a non-fast-forward unless `force`.
   - A ref may name a tag object.
   - A ref's `node_id` (`REF_…`) is msgpack of the repository ID and the ref name (decode it to confirm).
-- The writes go through milestone 1's write pattern: [event log: the pieces every write uses](../../docs/event-log.md#the-pieces-every-write-uses), `botWrites`, `mutationWrites`, the accepted scopes and permissions.
+- The writes go through milestone 1's write pattern: [event log: the pieces every write uses](../../docs/writes.md#the-pieces-every-write-uses), `botWrites`, `mutationWrites`, the accepted scopes and permissions.
 
 ## In scope
 

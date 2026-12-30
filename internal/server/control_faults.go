@@ -3,21 +3,21 @@ package server
 import (
 	"context"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const wantFault = `a fault rule, such as {"method": "GET", "path": "/repos/{owner}/{repo}/pulls", "after": 1, "times": 1, "effect": "secondary_rate_limit"}`
 
-func scriptFault(rule faultdomain.Rule) (eventlog.Payload, error) {
-	return faultdomain.FaultScripted{Rule: rule}, nil
+func scriptFault(rule faults.Rule) (write.Payload, error) {
+	return faults.FaultScripted{Rule: rule}, nil
 }
 
 type faultRuleJSON struct {
 	ID int64  `json:"id"`
 	At string `json:"at"`
-	faultdomain.Rule
+	faults.Rule
 	Matched int64 `json:"matched"`
 	Fired   int64 `json:"fired"`
 }
@@ -30,7 +30,7 @@ func (c *ownControl) faults(ctx context.Context) (any, error) {
 	out := make([]faultRuleJSON, 0, len(rules))
 	for _, fr := range rules {
 		out = append(out, faultRuleJSON{
-			ID: fr.ID, At: projection.FormatTime(fr.At), Rule: fr.Rule.Rule,
+			ID: fr.ID, At: statedb.FormatTime(fr.At), Rule: fr.Rule,
 			Matched: fr.Matched, Fired: fr.Fired,
 		})
 	}

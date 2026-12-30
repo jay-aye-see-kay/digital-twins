@@ -8,15 +8,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The check mutations (card 143, docs/checks.md): createCheckRun,
@@ -26,7 +26,7 @@ import (
 // checks/set-suites-preferences append (cards 140 and 141), through the same
 // domain rules. An input maps field for field to the REST body's event, so
 // the same write through either API is the same event
-// (TestCheckWritesAreTheSameEvent in internal/server).
+// (TestCheckWritesAreTheSameOverBoth in internal/server).
 //
 // No capture sends one of these mutations (card 147), so every answer is
 // believed: a user's token creating or updating a run or a suite is
@@ -58,24 +58,24 @@ func noCommit(sha string) error { return unprocessable("No commit found for SHA:
 // checkMutationRepo authorizes the target before checking its state or any
 // run, suite or App inputs. A user needs userRole, or is refused without
 // resolving the repository if the mutation is App-only (userRole is None).
-func (r *Resolver) checkMutationRepo(ctx context.Context, mutation, repositoryID string, userRole orgdomain.Permission) (orgproj.Repo, error) {
+func (r *Resolver) checkMutationRepo(ctx context.Context, mutation, repositoryID string, userRole orgdomain.Permission) (orgdb.Repo, error) {
 	if err := r.writeGate(ctx); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	g := auth.CredentialFrom(ctx).Installation
 	if g == nil && userRole == orgdomain.None {
-		return orgproj.Repo{}, forbidden(msgCheckAppRequired)
+		return orgdb.Repo{}, forbidden(msgCheckAppRequired)
 	}
 	repo, err := r.repoOfNode(ctx, repositoryID)
 	if err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	return repo, r.mayWriteRepo(ctx, mutation, repo, repositoryID, userRole)
 }
 
 // mayWriteRepo is checkMutationRepo once the repository is found, by id: its
 // own, or that of something in it.
-func (r *Resolver) mayWriteRepo(ctx context.Context, mutation string, repo orgproj.Repo, id string, userRole orgdomain.Permission) error {
+func (r *Resolver) mayWriteRepo(ctx context.Context, mutation string, repo orgdb.Repo, id string, userRole orgdomain.Permission) error {
 	if g := auth.CredentialFrom(ctx).Installation; g != nil {
 		if err := r.checkRepoReach(ctx, g, repo, id); err != nil {
 			return err
@@ -93,7 +93,7 @@ func (r *Resolver) mayWriteRepo(ctx context.Context, mutation string, repo orgpr
 // A token is bounded by both its own narrowing and its installation's selection.
 // id is the node the mutation named, which a private repository's refusal says
 // isn't there. A repository it reaches is recorded for requireReach.
-func (r *Resolver) checkRepoReach(ctx context.Context, g *orgproj.Grant, repo orgproj.Repo, id string) error {
+func (r *Resolver) checkRepoReach(ctx context.Context, g *orgdb.Grant, repo orgdb.Repo, id string) error {
 	covers, err := r.reader.GrantCovers(ctx, g, repo)
 	if err != nil {
 		return fmt.Errorf("twin: write installation: %w", err)
@@ -112,7 +112,7 @@ func (r *Resolver) checkRepoReach(ctx context.Context, g *orgproj.Grant, repo or
 
 // checkAppWritable matches REST's preflight for writes whose results must
 // render an App body. Do not append a run, suite or comment REST can't serve, even if the mutation's selection doesn't ask for the App.
-func checkAppWritable(field string, app orgproj.App) error {
+func checkAppWritable(field string, app orgdb.App) error {
 	if app.URL == nil || app.Permissions == nil {
 		return notImplementedArg("Mutation." + field + " with an App registered without its homepage or permissions")
 	}
@@ -121,8 +121,8 @@ func checkAppWritable(field string, app orgproj.App) error {
 
 // checkCallerWritable is checkAppWritable for the calling token's App: a
 // comment, review or thread mutation asks it once the token's grant and reach
-// are known, as REST refuses the same write before appending.
-func (r *Resolver) checkCallerWritable(ctx context.Context, field string, g *orgproj.Grant) error {
+// are known, as REST refuses the same write before writing.
+func (r *Resolver) checkCallerWritable(ctx context.Context, field string, g *orgdb.Grant) error {
 	app, err := r.reader.AppBySlug(ctx, g.App)
 	if err != nil {
 		return fmt.Errorf("twin: the writing App: %w", err)
@@ -130,7 +130,7 @@ func (r *Resolver) checkCallerWritable(ctx context.Context, field string, g *org
 	return checkAppWritable(field, app)
 }
 
-// checkRefusals are a check mutation's answers to the domain's refusals.
+// checkRefusals are a check mutation's answers to the check's refusals.
 // reference is what an unknown reference names (a SHA or a node).
 func checkRefusals(field string, reference func() error) refusals {
 	unknown := func(what string) func() error {
@@ -156,7 +156,7 @@ func checkRefusals(field string, reference func() error) refusals {
 				return unprocessable("At most %d annotations are allowed per request.", prdomain.MaxAnnotationsPerRequest)
 			}},
 			{err: prdomain.ErrCheckUnmodelled, detail: func(err error) error {
-				// Name the case, not the append's wrapping of it.
+				// Name the case, not the write's wrapping of it.
 				_, what, _ := strings.Cut(err.Error(), prdomain.ErrCheckUnmodelled.Error()+": ")
 				return notImplementedArg("Mutation." + field + ": " + what)
 			}},
@@ -189,11 +189,11 @@ func (m mutationResolver) CreateCheckRun(ctx context.Context, input model.Create
 	if err := m.r.checkAnnotationPaths(ctx, field, repo, p.HeadSHA, p.Output); err != nil {
 		return nil, err
 	}
-	ev, err := m.r.commandEvent(ctx, "Mutation."+field, p, checkRefusals(field, func() error { return noCommit(input.HeadSha) }))
+	w, err := m.r.commandWrite(ctx, "Mutation."+field, p, checkRefusals(field, func() error { return noCommit(input.HeadSha) }))
 	if err != nil {
 		return nil, err
 	}
-	out, err := m.r.writtenCheckRun(ctx, repo, ids.Database(ev.Seq))
+	out, err := m.r.writtenCheckRun(ctx, repo, ids.Database(w.Seq))
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +215,7 @@ func (m mutationResolver) UpdateCheckRun(ctx context.Context, input model.Update
 		return nil, missing()
 	}
 	run, err := m.r.pulls.CheckRun(ctx, viewerOf(ctx), repo.ID, n)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return nil, missing()
 	}
 	if err != nil {
@@ -249,7 +249,7 @@ func (m mutationResolver) UpdateCheckRun(ctx context.Context, input model.Update
 
 // CreateCheckSuite is REST's checks/create-suite: the App's suite for a
 // commit, queued with no runs. If the App has one for the commit already,
-// that suite is the answer and nothing is appended (REST's 200, believed
+// that suite is the answer and nothing is written (REST's 200, believed
 // for GraphQL). An abbreviated SHA is not implemented, as REST's.
 func (m mutationResolver) CreateCheckSuite(ctx context.Context, input model.CreateCheckSuiteInput) (*model.CreateCheckSuitePayload, error) {
 	const mutation, field = "CreateCheckSuite", "createCheckSuite"
@@ -262,7 +262,7 @@ func (m mutationResolver) CreateCheckSuite(ctx context.Context, input model.Crea
 	}
 	v := viewerOf(ctx)
 	c, err := m.r.pulls.Commit(ctx, v, repo.ID, input.HeadSha)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return nil, noCommit(input.HeadSha)
 	}
 	if err != nil {
@@ -276,14 +276,14 @@ func (m mutationResolver) CreateCheckSuite(ctx context.Context, input model.Crea
 		return nil, err
 	}
 	s, err := m.r.pulls.CheckSuiteFor(ctx, v, repo.ID, app.ID, c.SHA)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		// The domain also refuses a synthetic test merge's SHA.
-		ev, err := m.r.commandEvent(ctx, "Mutation."+field, prdomain.CheckSuiteCreated{Repo: repo.FullName(), HeadSHA: c.SHA},
+		w, err := m.r.commandWrite(ctx, "Mutation."+field, prdomain.CheckSuiteCreated{Repo: repo.FullName(), HeadSHA: c.SHA},
 			checkRefusals(field, func() error { return noCommit(input.HeadSha) }))
 		if err != nil {
 			return nil, err
 		}
-		s, err = m.r.pulls.CheckSuite(ctx, v, repo.ID, ids.Child(ev.Seq, 1))
+		s, err = m.r.pulls.CheckSuite(ctx, v, repo.ID, ids.Child(w.Seq, 1))
 		if err != nil {
 			return nil, fmt.Errorf("twin: the check suite just created: %w", err)
 		}
@@ -315,7 +315,7 @@ func (m mutationResolver) RerequestCheckSuite(ctx context.Context, input model.R
 		return nil, missing()
 	}
 	was, err := m.r.pulls.CheckSuite(ctx, v, repo.ID, n)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return nil, missing()
 	}
 	if err != nil {
@@ -323,12 +323,12 @@ func (m mutationResolver) RerequestCheckSuite(ctx context.Context, input model.R
 	}
 	rf := checkRefusals(field, missing)
 	rf.notAllowed = func() error { return noPermission(v, mutation) }
-	var p eventlog.Payload = prdomain.CheckSuiteRerequested{Repo: repo.FullName(), Suite: n}
+	var p write.Payload = prdomain.CheckSuiteRerequested{Repo: repo.FullName(), Suite: n}
 	if was.WorkflowRun != nil && auth.CredentialFrom(ctx).Installation == nil {
 		p = prdomain.WorkflowRunRerequested{Repo: repo.FullName(), Run: was.WorkflowRun.ID}
 		// The words of GitHub's refusals here aren't known: each is named.
 		rf.cases = append([]refusalCase{{err: prdomain.ErrWorkflowDisabled, detail: rerunRefused(field)}}, rf.cases...)
-		rf.cases = append(rf.cases, refusalCase{err: eventlog.ErrInvalid, detail: rerunRefused(field)})
+		rf.cases = append(rf.cases, refusalCase{err: write.ErrInvalid, detail: rerunRefused(field)})
 	}
 	if err := m.r.command(ctx, "Mutation."+field, p, rf); err != nil {
 		return nil, err
@@ -355,7 +355,7 @@ func rerunRefused(field string) func(error) error {
 // admin (an App's with administration=write) sets whether a push makes a
 // suite for each App named; the Apps not named keep theirs. An appId is the
 // App's node ID: one that names no App is NOT_FOUND as node(id:) words it
-// (believed). An empty list appends nothing, as REST's.
+// (believed). An empty list writes nothing, as REST's.
 func (m mutationResolver) UpdateCheckSuitePreferences(ctx context.Context, input model.UpdateCheckSuitePreferencesInput) (*model.UpdateCheckSuitePreferencesPayload, error) {
 	const mutation, field = "UpdateCheckSuitePreferences", "updateCheckSuitePreferences"
 	repo, err := m.r.checkMutationRepo(ctx, mutation, input.RepositoryID, orgdomain.Admin)
@@ -398,7 +398,7 @@ func (r *Resolver) appOfNode(ctx context.Context, id string) (int64, error) {
 		return 0, nodeMissing(id)
 	}
 	a, err := r.reader.AppByID(ctx, n)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return 0, nodeMissing(id)
 	}
 	if err != nil {
@@ -415,7 +415,7 @@ func (r *Resolver) appOfNode(ctx context.Context, id string) (int64, error) {
 }
 
 // writtenCheckRun reads a run just written back, as the viewer sees it.
-func (r *Resolver) writtenCheckRun(ctx context.Context, repo orgproj.Repo, id int64) (*model.CheckRun, error) {
+func (r *Resolver) writtenCheckRun(ctx context.Context, repo orgdb.Repo, id int64) (*model.CheckRun, error) {
 	run, err := r.pulls.CheckRun(ctx, viewerOf(ctx), repo.ID, id)
 	if err != nil {
 		return nil, fmt.Errorf("twin: the check run written: %w", err)
@@ -426,8 +426,8 @@ func (r *Resolver) writtenCheckRun(ctx context.Context, repo orgproj.Repo, id in
 // checkAnnotationPaths refuses annotations REST couldn't show (its
 // blob_href is the blob at the path in the run's commit), as REST's check
 // writes refuse them before appending, so a run written over GraphQL reads
-// over REST too. The domain checks the rest of an annotation's shape.
-func (r *Resolver) checkAnnotationPaths(ctx context.Context, field string, repo orgproj.Repo, sha string, output *prdomain.CheckOutput) error {
+// over REST too. The check checks the rest of an annotation's shape.
+func (r *Resolver) checkAnnotationPaths(ctx context.Context, field string, repo orgdb.Repo, sha string, output *prdomain.CheckOutput) error {
 	if output == nil || len(output.Annotations) == 0 || len(output.Annotations) > prdomain.MaxAnnotationsPerRequest {
 		return nil
 	}
@@ -484,8 +484,8 @@ func checkRunUpdatedOf(field, repo string, run int64, in model.UpdateCheckRunInp
 	}, nil
 }
 
-// checkStatusOf is a RequestableCheckStatusState as the event's status
-// (REST's spelling); "" for none. The domain refuses Actions' own.
+// checkStatusOf is a RequestableCheckStatusState as the write's status
+// (REST's spelling); "" for none. The check refuses Actions' own.
 func checkStatusOf(s *model.RequestableCheckStatusState) prdomain.CheckStatus {
 	if s == nil {
 		return ""
@@ -493,8 +493,8 @@ func checkStatusOf(s *model.RequestableCheckStatusState) prdomain.CheckStatus {
 	return prdomain.CheckStatus(strings.ToLower(string(*s)))
 }
 
-// checkConclusionOf is a CheckConclusionState as the event's conclusion;
-// "" for none. The domain refuses stale and Actions' startup failure.
+// checkConclusionOf is a CheckConclusionState as the write's conclusion;
+// "" for none. The check refuses stale and Actions' startup failure.
 func checkConclusionOf(c *model.CheckConclusionState) prdomain.CheckConclusion {
 	if c == nil {
 		return ""
@@ -537,7 +537,7 @@ func checkTimeOf(field, arg, s string) (time.Time, error) {
 	return t.UTC(), nil
 }
 
-// checkOutputOf is a CheckRunOutput as the event's output. GraphQL's
+// checkOutputOf is a CheckRunOutput as the write's output. GraphQL's
 // requires a title on update too, so an update always gives one.
 func checkOutputOf(o *model.CheckRunOutput) *prdomain.CheckOutput {
 	if o == nil {

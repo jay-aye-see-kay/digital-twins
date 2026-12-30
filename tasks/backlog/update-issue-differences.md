@@ -2,7 +2,7 @@
 
 Card [283](../done/283-shared-update-commands.md) set the two ways to update a plain issue side by side (`TestIssueUpdateAnswers` and `TestIssueUpdateChoices`, `internal/server/issue_update_answers_test.go`). They differ where GitHub probably doesn't. Nothing here is captured but what is marked.
 
-Both append all their events or none, as one request on the clock (card [284](../done/284-refused-updates-whole.md)).
+Both write all their writes or none, as one request on the clock (card [284](../done/284-refused-updates-whole.md)).
 
 **The order of the events**: `updateIssue` makes the edit, labels, assignees, milestone, state, type; `issues/update` the edit, type, milestone, labels, assignees, state. A timeline shows it. Neither order is captured for a request that asks for all of them.
 

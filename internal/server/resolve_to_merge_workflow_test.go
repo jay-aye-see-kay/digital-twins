@@ -42,7 +42,7 @@ func TestConsumerResolvesToMerge(t *testing.T) {
 		t.Helper()
 		wantMergeState(alice, pull, "BLOCKED", "APPROVED")
 		wantMergeState(admin, pull, "BLOCKED", "APPROVED")
-		twintest.WantNothingAppended(t, tw, func() {
+		twintest.WantNoWrite(t, tw, func() {
 			got := alice.object(alice.do(http.MethodPut, pull+"/merge", `{}`), http.StatusMethodNotAllowed)
 			if got["message"] != heldByThread || got["documentation_url"] != docsOfProtection {
 				t.Errorf("the merge: %v", got)
@@ -128,7 +128,7 @@ func wantHeldByThread(t *testing.T, f *fixture, token string) {
 	t.Helper()
 	wantShopState(t, f, "BLOCKED")
 	for graph, code := range map[bool]string{false: "405", true: "UNPROCESSABLE"} {
-		twintest.WantNothingAppended(t, f.twin, func() {
+		twintest.WantNoWrite(t, f.twin, func() {
 			if a := mergeAs(t, f, token, graph); a != (answer{code, heldByThread}) {
 				t.Errorf("the merge, by GraphQL %t: %+v", graph, a)
 			}

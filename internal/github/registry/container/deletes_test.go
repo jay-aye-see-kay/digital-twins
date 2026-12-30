@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -60,8 +60,8 @@ func TestADeletedPackagesNameIsFree(t *testing.T) {
 		t.Errorf("its manifest alone: %s", a)
 	}
 	pushed := false
-	for _, ev := range slices.Concat(twintest.Told(t, world.StoryPackages), f.twin.EventsAfter(0)) {
-		if p, ok := ev.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Package == world.PackageSigner && !pushed {
+	for _, w := range slices.Concat(twintest.Told(t, world.StoryPackages), f.twin.WritesAfter(0)) {
+		if p, ok := w.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Package == world.PackageSigner && !pushed {
 			for _, b := range p.Layers {
 				at := "/v2/" + world.PackageSigner + "/blobs/uploads/"
 				if a := f.put(bearer, http.MethodPost, at, "", ""); a.status != http.StatusAccepted {

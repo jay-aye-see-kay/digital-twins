@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/releasenotes"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // A release's generated notes (card 361,
@@ -38,7 +38,7 @@ type notesAsked struct{ tag, target, previous, config string }
 type notes struct{ name, body string }
 
 // releaseNotes writes the notes of a release that isn't made yet.
-func (s *service) releaseNotes(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, asked notesAsked) (notes, error) {
+func (s *service) releaseNotes(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, asked notesAsked) (notes, error) {
 	g, err := s.gitObjects(ctx, x, v, r.FullName())
 	if err != nil {
 		return notes{}, err
@@ -71,7 +71,7 @@ func (s *service) releaseNotes(ctx context.Context, x *exchange, v auth.Viewer, 
 		if slices.Contains(since, p.MergeCommit) {
 			pulls = append(pulls, releasenotes.Pull{
 				Number: p.Number, Title: p.Title, Author: p.Author.Login, URL: fmt.Sprintf("%s/pull/%d", page, p.Number),
-				Labels: p.Labels, First: p.First && p.Author.Kind != orgproj.KindBot,
+				Labels: p.Labels, First: p.First && p.Author.Kind != orgdb.KindBot,
 			})
 		}
 	}
@@ -84,7 +84,7 @@ func (s *service) releaseNotes(ctx context.Context, x *exchange, v auth.Viewer, 
 // commit this release's has in its history (believed: GitHub's page calls the
 // choice "Previous tag: auto" and says no more; RL21). "" and "" for a release
 // with none before it.
-func (s *service) previousTag(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, g prproj.GitObjects, head *gitmodel.Commit, asked notesAsked) (tag, sha string, err error) {
+func (s *service) previousTag(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, g prdb.GitObjects, head *gitmodel.Commit, asked notesAsked) (tag, sha string, err error) {
 	commitOf := func(tag string) (string, bool) {
 		ref, ok := g.Store.Ref(gitmodel.TagsPrefix + tag)
 		if !ok {
@@ -100,7 +100,7 @@ func (s *service) previousTag(ctx context.Context, x *exchange, v auth.Viewer, r
 		}
 		return asked.previous, sha, nil
 	}
-	list, err := s.pulls.Releases(ctx, v, r.ID, prproj.ReleasesByCreated, false, projection.PageArgs{Size: maxPerPage})
+	list, err := s.pulls.Releases(ctx, v, r.ID, prdb.ReleasesByCreated, false, statedb.PageArgs{Size: maxPerPage})
 	if err != nil {
 		return "", "", releaseRead(x, err)
 	}
@@ -121,7 +121,7 @@ func (s *service) previousTag(ctx context.Context, x *exchange, v auth.Viewer, r
 // notesConfig is the configuration of a repository's notes, read on its
 // default branch (believed: the page has it made there): the file named, or
 // the repository's own, or none.
-func notesConfig(x *exchange, g prproj.GitObjects, branch, path string) (releasenotes.Config, error) {
+func notesConfig(x *exchange, g prdb.GitObjects, branch, path string) (releasenotes.Config, error) {
 	tip, ok := g.Store.Tip(branch)
 	paths := notesConfigPaths()
 	if path != "" {

@@ -37,7 +37,7 @@ The twin reads a repository's CODEOWNERS as GitHub does, asks the owners to revi
 **Built**
 
 - [`internal/codeowners`](../../internal/codeowners/codeowners.go): the parser, the matcher and the error layout, with a table test of the doc's patterns, the docs page's own example file and the REST description's example errors.
-- [`prdomain.CodeOwners`](../../internal/eventlog/prdomain/codeowners.go): who owns a path and who of them counts, once, for the domain's index and the projection's tables. Each gives it an `OwnerDirectory`.
+- [`prdomain.CodeOwners`](../../internal/github/prdomain/codeowners.go): who owns a path and who of them counts, once, for the domain's index and the projection's tables. Each gives it an `OwnerDirectory`.
 - Requests as an effect of `pr_opened` and `pr_ready_for_review`: `prdomain` keeps them, and prproj's `code_owners` system writes them. `ReviewRequest.asCodeOwner`, the timeline and issue events, `requested_reviewers` and `requested_teams` show them.
 - `repos/codeowners-errors`, with its row (`contents=read`) and fields. `internal/scope` had the operation already.
 - **Webhooks**: one `review_requested` per owner, after `opened` or `ready_for_review`, sent by the cause's actor. GitHub's docs settle when owners are asked and what the action means, not the order or what `opened` lists: believed, W70.

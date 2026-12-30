@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Reactions to a release (card 356, docs/domain-releases.md#reactions):
@@ -36,7 +36,7 @@ func releaseContents() []string {
 // (observed 2026-12-28 on the public cli/cli and jqlang/jq: present with all
 // ten keys, -1 and confused at zero, on each release with a reaction, and
 // absent from the others).
-func (s *service) withReleaseReactions(ctx context.Context, x *exchange, v auth.Viewer, o *obj, repo string, rel prproj.Release) (*obj, error) {
+func (s *service) withReleaseReactions(ctx context.Context, x *exchange, v auth.Viewer, o *obj, repo string, rel prdb.Release) (*obj, error) {
 	if rel.Draft {
 		return o, nil
 	}
@@ -53,17 +53,17 @@ func (s *service) withReleaseReactions(ctx context.Context, x *exchange, v auth.
 // reactedRelease is the release a reaction request names, as the viewer sees
 // it: the releases' own 404 for one that isn't there. A draft's reactions
 // aren't implemented: nothing says whether GitHub has any.
-func (s *service) reactedRelease(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int) (orgproj.Repo, prproj.Release, error) {
+func (s *service) reactedRelease(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int) (orgdb.Repo, prdb.Release, error) {
 	r, err := s.repo(ctx, x, v, owner, repo)
 	if err != nil {
-		return r, prproj.Release{}, err
+		return r, prdb.Release{}, err
 	}
 	rel, err := s.pulls.Release(ctx, v, r.ID, int64(id))
 	if err != nil {
-		return r, prproj.Release{}, releaseRead(x, err)
+		return r, prdb.Release{}, releaseRead(x, err)
 	}
 	if rel.Draft {
-		return r, prproj.Release{}, x.unrecorded("the reactions of a draft release")()
+		return r, prdb.Release{}, x.unrecorded("the reactions of a draft release")()
 	}
 	return r, rel, nil
 }
@@ -88,9 +88,9 @@ func (s *service) ReactionsListForRelease(ctx context.Context, params oas.Reacti
 
 // releaseForReaction is the release a reaction write names, after the write
 // gate and the repository's checks.
-func (s *service) releaseForReaction(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int) (orgproj.Repo, prproj.Release, error) {
+func (s *service) releaseForReaction(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int) (orgdb.Repo, prdb.Release, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return orgproj.Repo{}, prproj.Release{}, err
+		return orgdb.Repo{}, prdb.Release{}, err
 	}
 	r, rel, err := s.reactedRelease(ctx, x, v, owner, repo, id)
 	if err != nil {
@@ -113,7 +113,7 @@ func (s *service) ReactionsCreateForRelease(ctx context.Context, req *oas.Reacti
 		return nil, err
 	}
 	content := prdomain.Content(req.Content)
-	have, err := s.pulls.Reactions(ctx, v, 0, prdomain.OnRelease, rel.ID, prproj.ReactionQuery{Content: content, Page: childPage()})
+	have, err := s.pulls.Reactions(ctx, v, 0, prdomain.OnRelease, rel.ID, prdb.ReactionQuery{Content: content, Page: childPage()})
 	if err != nil {
 		return nil, fmt.Errorf("reactions: %w", err)
 	}
@@ -123,12 +123,12 @@ func (s *service) ReactionsCreateForRelease(ctx context.Context, req *oas.Reacti
 			return (*oas.ReactionsCreateForReleaseOK)(&out), err
 		}
 	}
-	ev, err := s.commandEvent(x, v, prdomain.ReleaseReactionAdded{Repo: r.FullName(), Release: rel.ID, Content: content},
+	w, err := s.commandWrite(x, v, prdomain.ReleaseReactionAdded{Repo: r.FullName(), Release: rel.ID, Content: content},
 		refusals{notAllowed: x.notFound, reference: x.notFound, invalid: x.unrecorded("a reaction to a release that it refuses")})
 	if err != nil {
 		return nil, err
 	}
-	rc, err := s.pulls.ReactionByID(ctx, v, ev.Seq)
+	rc, err := s.pulls.ReactionByID(ctx, v, w.Seq)
 	if err != nil {
 		return nil, fmt.Errorf("the written reaction: %w", err)
 	}
@@ -147,7 +147,7 @@ func (s *service) ReactionsDeleteForRelease(ctx context.Context, params oas.Reac
 		return err
 	}
 	rc, err := s.pulls.ReactionByID(ctx, v, int64(params.ReactionID))
-	if errors.Is(err, prproj.ErrNotFound) || (err == nil && (rc.Subject != prdomain.OnRelease || rc.SubjectID != rel.ID)) {
+	if errors.Is(err, prdb.ErrNotFound) || (err == nil && (rc.Subject != prdomain.OnRelease || rc.SubjectID != rel.ID)) {
 		return x.notFound()
 	}
 	if err != nil {

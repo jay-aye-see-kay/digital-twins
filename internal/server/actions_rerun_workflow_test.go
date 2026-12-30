@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerRetriesFlakyJobs is an App that gives a failed run one more chance: told that
@@ -132,7 +132,7 @@ func TestRerunGatesAutoMerge(t *testing.T) { //nolint:funlen // one pull request
 	bob, owen := alice, alice
 	bob.token, owen.token = world.Token(world.Bob), world.Token(world.Owner)
 	owen.object(owen.do(http.MethodPatch, "/repos/acme/api", `{"allow_auto_merge":true}`), http.StatusOK)
-	owen.tell(eventlog.By(world.Owner, prdomain.BranchProtectionRuleEdited{
+	owen.tell(write.By(world.Owner, prdomain.BranchProtectionRuleEdited{
 		Repo: world.RepoAPI, Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "lint"}, {Context: "deploy"}}}},
 	}))
 	id, number, head := openApproved(alice, bob, "flaky")
@@ -141,12 +141,12 @@ func TestRerunGatesAutoMerge(t *testing.T) { //nolint:funlen // one pull request
 	planned := func(name string, when prdomain.JobWhen, needs ...string) prdomain.PlannedJob {
 		return prdomain.PlannedJob{Key: name, Name: name, Labels: []string{"self-hosted"}, Needs: needs, When: when}
 	}
-	alice.tell(eventlog.By(world.Alice, prdomain.WorkflowRunRequested{
+	alice.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{
 		Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "pull_request", SHA: head, Branch: "flaky", Title: "Add gh.txt",
 		Jobs: prdomain.Plan{planned("lint", "success"), planned("build", "success"), planned("deploy", "always", "build")},
 	}))
 	report := func(job string, conclusion prdomain.CheckConclusion) {
-		alice.tell(eventlog.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{
+		alice.tell(write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{
 			Repo: world.RepoAPI, Run: actionsJobID(alice, head, job), Conclusion: conclusion,
 			Runner: &prdomain.JobRunner{ID: 1, Name: "runner-1", GroupID: 1, GroupName: "Default"},
 		}))
@@ -218,7 +218,7 @@ func TestRerunDoesNotMergeOnAnOlderRun(t *testing.T) { //nolint:funlen // two pu
 	bob, owen := alice, alice
 	bob.token, owen.token = world.Token(world.Bob), world.Token(world.Owner)
 	owen.object(owen.do(http.MethodPatch, "/repos/acme/api", `{"allow_auto_merge":true}`), http.StatusOK)
-	owen.tell(eventlog.By(world.Owner, prdomain.BranchProtectionRuleEdited{
+	owen.tell(write.By(world.Owner, prdomain.BranchProtectionRuleEdited{
 		Repo: world.RepoAPI, Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "deploy"}}}},
 	}))
 	open := func(branch string) checksMergeGate {
@@ -227,7 +227,7 @@ func TestRerunDoesNotMergeOnAnOlderRun(t *testing.T) { //nolint:funlen // two pu
 		return checksMergeGate{client: alice, id: id, number: number, head: head}
 	}
 	run := func(head, branch, event string) string {
-		alice.tell(eventlog.By(world.Alice, prdomain.WorkflowRunRequested{
+		alice.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{
 			Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: event, SHA: head, Branch: branch, Title: "CI",
 			Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"self-hosted"}},
 				{Key: "deploy", Name: "deploy", Labels: []string{"self-hosted"}, Needs: []string{"build"}, When: "always"}},
@@ -246,7 +246,7 @@ func TestRerunDoesNotMergeOnAnOlderRun(t *testing.T) { //nolint:funlen // two pu
 		if i < 0 {
 			t.Fatalf("no job %s in %+v", job, list)
 		}
-		alice.tell(eventlog.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{
+		alice.tell(write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{
 			Repo: world.RepoAPI, Run: list.Jobs[i].ID, Conclusion: conclusion,
 			Runner: &prdomain.JobRunner{ID: 1, Name: "runner-1", GroupID: 1, GroupName: "Default"},
 		}))

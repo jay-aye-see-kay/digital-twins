@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Routes are the outbox's endpoints of the control plane, for control.New
@@ -127,7 +127,7 @@ func dueBody(due *time.Time) *string {
 	if due == nil {
 		return nil
 	}
-	return new(projection.FormatTime(*due))
+	return new(statedb.FormatTime(*due))
 }
 
 // deliverRequest is the body of POST /__control/webhooks/deliver, which may be

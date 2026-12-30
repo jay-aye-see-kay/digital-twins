@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // socialWriter sends a stars, watching or follows test's writes and
@@ -77,7 +77,7 @@ func TestSocialWritesReadBackAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	en := newEnv(t)
 	for _, login := range []string{"bob", "erin"} {
-		en.appendEvents(eventlog.By(login, orgdomain.TokenIssued{Token: login + "-notifications", Login: login, Scopes: []string{"gist", "notifications", "read:org", "repo", "user"}}))
+		en.tell(write.By(login, orgdomain.TokenIssued{Token: login + "-notifications", Login: login, Scopes: []string{"gist", "notifications", "read:org", "repo", "user"}}))
 	}
 	w := socialWriter{t: t, en: en, cl: en.client(t, "", 100)}
 	who := []string{"erin", "bob", "owen"}

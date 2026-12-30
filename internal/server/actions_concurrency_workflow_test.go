@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerPushesAgain: a merge bot watches a pull request whose workflow has the commonest
@@ -132,9 +132,9 @@ func TestConsumerPushesAgain(t *testing.T) { //nolint:funlen,gocognit // one sto
 			t.Errorf("%s: missing %s", when, got)
 		}
 	}
-	tell := func(p eventlog.Payload) { t.Helper(); alice.tell(eventlog.By("github-actions[bot]", p)) }
+	tell := func(p write.Payload) { t.Helper(); alice.tell(write.By("github-actions[bot]", p)) }
 
-	alice.tell(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "lint"}}}}}))
+	alice.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "lint"}}}}}))
 	push(".github/workflows/lint.yml", "name: Lint\non: pull_request\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n  cancel-in-progress: true\njobs: {lint: {runs-on: self-hosted, steps: [{run: make lint}]}}\n")
 	first, _ := runs()
 	if len(first) == 0 {
@@ -201,7 +201,7 @@ func TestPendingWebhooks(t *testing.T) {
 	first := h.tip(branch)
 	run := func(sha string) {
 		h.t.Helper()
-		tellAll := []eventlog.Draft{eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/ledger", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: sha, Branch: branch, Title: "CI", Concurrency: &prdomain.Concurrency{Group: "ci", CancelInProgress: true}, Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"self-hosted"}}}})}
+		tellAll := []write.Draft{write.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/ledger", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: sha, Branch: branch, Title: "CI", Concurrency: &prdomain.Concurrency{Group: "ci", CancelInProgress: true}, Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"self-hosted"}}}})}
 		h.f.tell(tellAll...)
 	}
 	run(first)

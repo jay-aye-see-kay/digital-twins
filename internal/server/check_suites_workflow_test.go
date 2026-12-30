@@ -124,7 +124,7 @@ func wantWorkflowSuite(c lifecycleClient, path, head, status, conclusion string,
 }
 
 // A Contents write pushes a commit onto the branch; no check API calls are
-// made before looking for the suite created in that push's tick.
+// made before looking for the suite created in that push's write.
 func pushSuiteWorkflowHead(c lifecycleClient, branch, file, previousHead string) string {
 	c.t.Helper()
 	c.object(c.do(http.MethodPut, "/repos/"+world.RepoAPI+"/contents/"+file,

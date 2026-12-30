@@ -1,7 +1,7 @@
 package lab
 
 import (
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -25,7 +25,7 @@ func newRepos() []act {
 			w.Do(Admin, orgdomain.RepoCreated{Owner: Org, Name: "cap-empty-20261202t040356z", Visibility: orgdomain.Public})
 		}},
 		// Private on GitHub Free: no wiki (has_wiki false), which the
-		// projection derives from the plan.
+		// state derives from the plan.
 		{dec2(4, 4, 9), func(w *story.World) {
 			w.Do(Admin, orgdomain.RepoCreated{Owner: Org, Name: "cap-init-20261202t040356z", Visibility: orgdomain.Private, AutoInit: true})
 		}},

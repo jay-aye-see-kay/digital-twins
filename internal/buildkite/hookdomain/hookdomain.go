@@ -13,21 +13,21 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// New returns the module, after orgdomain's and pipedomain's.
-func New() projection.Module {
-	all := []write{ServiceCreated{}, ServiceUpdated{}, ServiceEnabled{}, ServiceDisabled{}, ServiceDeleted{}, DeliveryAttempted{}}
-	m := projection.Module{
+// Module returns the module, after orgdomain's and pipedomain's.
+func Module() statedb.Module {
+	all := []payload{ServiceCreated{}, ServiceUpdated{}, ServiceEnabled{}, ServiceDisabled{}, ServiceDeleted{}, DeliveryAttempted{}}
+	m := statedb.Module{
 		Name:   "notification services",
 		Schema: schema(),
-		Check: func(db projection.DB, ev eventlog.Event) error {
-			return ev.Payload.(write).check(db, ev) //nolint:forcetypeassert // it is one of Payloads
+		Check: func(db statedb.DB, w write.Write) error {
+			return w.Payload.(payload).check(db, w) //nolint:forcetypeassert // it is one of Payloads
 		},
-		Apply: func(tx projection.Tx, ev eventlog.Event) error {
-			ev.Payload.(write).apply(tx, ev) //nolint:forcetypeassert // as above
+		Apply: func(tx statedb.Tx, w write.Write) error {
+			w.Payload.(payload).apply(tx, w) //nolint:forcetypeassert // as above
 			return nil
 		},
 	}
@@ -37,11 +37,11 @@ func New() projection.Module {
 	return m
 }
 
-// write is a payload of this package: its rules, and what it does.
-type write interface {
-	eventlog.Payload
-	check(db projection.DB, ev eventlog.Event) error
-	apply(tx projection.Tx, ev eventlog.Event)
+// payload is one of this package: its rules, and what it does.
+type payload interface {
+	write.Payload
+	check(db statedb.DB, w write.Write) error
+	apply(tx statedb.Tx, w write.Write)
 }
 
 func schema() []string {
@@ -95,12 +95,12 @@ type ServiceRef struct {
 }
 
 // administered is the ID of the service, for an administrator of its organisation.
-func (r ServiceRef) administered(db projection.DB, ev eventlog.Event) (id int64, err error) {
-	if err := orgdomain.RequireAdministrator(db, ev, r.Organization); err != nil {
+func (r ServiceRef) administered(db statedb.DB, w write.Write) (id int64, err error) {
+	if err := orgdomain.RequireAdministrator(db, w, r.Organization); err != nil {
 		return 0, err //nolint:wrapcheck // it says what it is
 	}
 	if !db.Get(`SELECT id FROM notification_services`+theService, []any{r.Organization, r.Service}, &id) {
-		return 0, refusal.Because(refusal.Reason{Kind: NoService, Words: fmt.Sprintf("%s has no notification service %d", r.Organization, r.Service), As: eventlog.ErrReference})
+		return 0, refusal.Because(refusal.Reason{Kind: NoService, Words: fmt.Sprintf("%s has no notification service %d", r.Organization, r.Service), As: write.ErrReference})
 	}
 	return id, nil
 }
@@ -109,15 +109,15 @@ const theService = ` WHERE organization_id = (SELECT id FROM organizations WHERE
 
 // read is a service, but for what it is narrowed to: that is rows of its own, which may be
 // fewer than it was given.
-func read(db projection.DB, id int64) (s Service) {
+func read(db statedb.DB, id int64) (s Service) {
 	db.Get(`SELECT description, url, token, token_mode, tls_verify, events, branch_configuration, scope, build_states, enabled FROM notification_services WHERE id = ?`, []any{id},
-		&s.Description, &s.URL, &s.Token, &s.TokenMode, &s.TLSVerify, projection.ScanJSON(&s.Events), &s.Branches, &s.Scope, projection.ScanJSON(&s.BuildStates), &s.Enabled)
+		&s.Description, &s.URL, &s.Token, &s.TokenMode, &s.TLSVerify, statedb.ScanJSON(&s.Events), &s.Branches, &s.Scope, statedb.ScanJSON(&s.BuildStates), &s.Enabled)
 	return s
 }
 
 // refer refuses options that name what the organisation hasn't, each by the field that the
 // API has it in.
-func refer(db projection.DB, organization string, o Options) (all []refusal.Reason) {
+func refer(db statedb.DB, organization string, o Options) (all []refusal.Reason) {
 	missing := func(field string, err error) {
 		for _, r := range refusal.Of(err) {
 			r.Field = field
@@ -126,18 +126,18 @@ func refer(db projection.DB, organization string, o Options) (all []refusal.Reas
 	}
 	for _, q := range o.Queues {
 		if q.Queue == "" { // which Queue would take for the cluster's default one
-			missing(fieldQueues, refusal.Because(refusal.Reason{Kind: pipedomain.NoQueue, Words: "a queue is named by its cluster and its key", As: eventlog.ErrReference}))
+			missing(fieldQueues, refusal.Because(refusal.Reason{Kind: pipedomain.NoQueue, Words: "a queue is named by its cluster and its key", As: write.ErrReference}))
 			continue
 		}
-		_, err := pipedomain.Queue(db, organization, q.Cluster, q.Queue)
+		_, err := pipedomain.QueueID(db, organization, q.Cluster, q.Queue)
 		missing(fieldQueues, err)
 	}
 	for _, slug := range o.Pipelines {
-		_, err := pipedomain.Pipeline(db, organization, slug)
+		_, err := pipedomain.PipelineID(db, organization, slug)
 		missing(fieldScope, err)
 	}
 	for _, name := range o.Clusters {
-		_, err := pipedomain.Cluster(db, organization, name)
+		_, err := pipedomain.ClusterID(db, organization, name)
 		missing(fieldScope, err)
 	}
 	return all
@@ -151,20 +151,20 @@ type ServiceCreated struct {
 	Options
 }
 
-// The event types of notification services.
+// The write types of notification services.
 const (
-	TypeServiceCreated  eventlog.Type = "notification_service_created"
-	TypeServiceUpdated  eventlog.Type = "notification_service_updated"
-	TypeServiceEnabled  eventlog.Type = "notification_service_enabled"
-	TypeServiceDisabled eventlog.Type = "notification_service_disabled"
-	TypeServiceDeleted  eventlog.Type = "notification_service_deleted"
+	TypeServiceCreated  write.Type = "notification_service_created"
+	TypeServiceUpdated  write.Type = "notification_service_updated"
+	TypeServiceEnabled  write.Type = "notification_service_enabled"
+	TypeServiceDisabled write.Type = "notification_service_disabled"
+	TypeServiceDeleted  write.Type = "notification_service_deleted"
 )
 
-// EventType implements eventlog.Payload.
-func (ServiceCreated) EventType() eventlog.Type { return TypeServiceCreated }
+// WriteType implements write.Payload.
+func (ServiceCreated) WriteType() write.Type { return TypeServiceCreated }
 
-func (p ServiceCreated) check(db projection.DB, ev eventlog.Event) error {
-	if err := orgdomain.RequireAdministrator(db, ev, p.Organization); err != nil {
+func (p ServiceCreated) check(db statedb.DB, w write.Write) error {
+	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
 	if err := refusal.Because(CheckProvider(p.Provider)...); err != nil {
@@ -175,12 +175,12 @@ func (p ServiceCreated) check(db projection.DB, ev eventlog.Event) error {
 	return refusal.Because(slices.Concat(refer(db, p.Organization, p.Options), checkLimit(there), Made(p.Options).refusals(true))...)
 }
 
-func (p ServiceCreated) apply(tx projection.Tx, ev eventlog.Event) {
+func (p ServiceCreated) apply(tx statedb.Tx, w write.Write) {
 	tx.Exec(`INSERT INTO notification_services (id, uuid, organization_id, number, url, token, token_mode, tls_verify, events, branch_configuration, scope, build_states, enabled, created_at, created_by)
 		SELECT ?, ?, o.id, (SELECT count(*) + 1 FROM notification_services WHERE organization_id = o.id), '', '', '', 0, '[]', '', '', '{}', 1, ?, u.id
 		FROM organizations o, users u WHERE o.slug = ? AND u.email_key = ?`,
-		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), projection.FormatTime(ev.At), p.Organization, orgdomain.Fold(ev.Actor))
-	save(tx, ev.Seq, p.Organization, Made(p.Options), p.Options, true)
+		w.Seq, ids.UUID(w.At, w.Seq, 0), statedb.FormatTime(w.At), p.Organization, orgdomain.Fold(w.Actor))
+	save(tx, w.Seq, p.Organization, Made(p.Options), p.Options, true)
 }
 
 // ServiceUpdated is an administrator changing a service. What is left out stays.
@@ -189,11 +189,11 @@ type ServiceUpdated struct {
 	Options
 }
 
-// EventType implements eventlog.Payload.
-func (ServiceUpdated) EventType() eventlog.Type { return TypeServiceUpdated }
+// WriteType implements write.Payload.
+func (ServiceUpdated) WriteType() write.Type { return TypeServiceUpdated }
 
-func (p ServiceUpdated) check(db projection.DB, ev eventlog.Event) error {
-	id, err := p.administered(db, ev)
+func (p ServiceUpdated) check(db statedb.DB, w write.Write) error {
+	id, err := p.administered(db, w)
 	if err != nil {
 		return err
 	}
@@ -205,7 +205,7 @@ func (p ServiceUpdated) check(db projection.DB, ev eventlog.Event) error {
 	return refusal.Because(append(refer(db, p.Organization, p.Options), now.refusals(scoped)...)...)
 }
 
-func (p ServiceUpdated) apply(tx projection.Tx, _ eventlog.Event) {
+func (p ServiceUpdated) apply(tx statedb.Tx, _ write.Write) {
 	var id int64
 	tx.Get(`SELECT id FROM notification_services`+theService, []any{p.Organization, p.Service}, &id)
 	was := read(tx.DB, id)
@@ -213,9 +213,9 @@ func (p ServiceUpdated) apply(tx projection.Tx, _ eventlog.Event) {
 	save(tx, id, p.Organization, now, p.Options, now.Scope != was.Scope)
 }
 
-// save writes what a service is, and of what it is narrowed to, what the event says:
+// save writes what a service is, and of what it is narrowed to, what the write says:
 // another scope has nothing of the one before.
-func save(tx projection.Tx, id int64, organization string, s Service, given Options, rescoped bool) {
+func save(tx statedb.Tx, id int64, organization string, s Service, given Options, rescoped bool) {
 	events, _ := json.Marshal(append([]string{}, s.Events...)) //nolint:errchkjson // texts always do
 	states, _ := json.Marshal(s.BuildStates)                   //nolint:errchkjson // as above
 	tx.Exec(`UPDATE notification_services SET description = ?, url = ?, token = ?, token_mode = ?, tls_verify = ?, events = ?, branch_configuration = ?, scope = ?, build_states = ? WHERE id = ?`,
@@ -239,18 +239,18 @@ func save(tx projection.Tx, id int64, organization string, s Service, given Opti
 // ServiceEnabled is an administrator turning a service on again.
 type ServiceEnabled struct{ ServiceRef }
 
-// EventType implements eventlog.Payload.
-func (ServiceEnabled) EventType() eventlog.Type { return TypeServiceEnabled }
+// WriteType implements write.Payload.
+func (ServiceEnabled) WriteType() write.Type { return TypeServiceEnabled }
 
-func (p ServiceEnabled) check(db projection.DB, ev eventlog.Event) error {
-	id, err := p.administered(db, ev)
+func (p ServiceEnabled) check(db statedb.DB, w write.Write) error {
+	id, err := p.administered(db, w)
 	if err == nil && read(db, id).Enabled {
 		return refusal.Because(refusal.Reason{Kind: AlreadyEnabled, Words: fmt.Sprintf("notification service %d is enabled", p.Service)})
 	}
 	return err
 }
 
-func (p ServiceEnabled) apply(tx projection.Tx, _ eventlog.Event) {
+func (p ServiceEnabled) apply(tx statedb.Tx, _ write.Write) {
 	tx.Exec(`UPDATE notification_services SET enabled = 1`+theService, p.Organization, p.Service)
 }
 
@@ -258,33 +258,33 @@ func (p ServiceEnabled) apply(tx projection.Tx, _ eventlog.Event) {
 // until it is enabled.
 type ServiceDisabled struct{ ServiceRef }
 
-// EventType implements eventlog.Payload.
-func (ServiceDisabled) EventType() eventlog.Type { return TypeServiceDisabled }
+// WriteType implements write.Payload.
+func (ServiceDisabled) WriteType() write.Type { return TypeServiceDisabled }
 
-func (p ServiceDisabled) check(db projection.DB, ev eventlog.Event) error {
-	id, err := p.administered(db, ev)
+func (p ServiceDisabled) check(db statedb.DB, w write.Write) error {
+	id, err := p.administered(db, w)
 	if err == nil && !read(db, id).Enabled {
 		return refusal.Because(refusal.Reason{Kind: AlreadyDisabled, Words: fmt.Sprintf("notification service %d is disabled", p.Service)})
 	}
 	return err
 }
 
-func (p ServiceDisabled) apply(tx projection.Tx, _ eventlog.Event) {
+func (p ServiceDisabled) apply(tx statedb.Tx, _ write.Write) {
 	tx.Exec(`UPDATE notification_services SET enabled = 0`+theService, p.Organization, p.Service)
 }
 
 // ServiceDeleted is an administrator removing a service.
 type ServiceDeleted struct{ ServiceRef }
 
-// EventType implements eventlog.Payload.
-func (ServiceDeleted) EventType() eventlog.Type { return TypeServiceDeleted }
+// WriteType implements write.Payload.
+func (ServiceDeleted) WriteType() write.Type { return TypeServiceDeleted }
 
-func (p ServiceDeleted) check(db projection.DB, ev eventlog.Event) error {
-	_, err := p.administered(db, ev)
+func (p ServiceDeleted) check(db statedb.DB, w write.Write) error {
+	_, err := p.administered(db, w)
 	return err
 }
 
 // Its row stays, as its number is never another's.
-func (p ServiceDeleted) apply(tx projection.Tx, _ eventlog.Event) {
+func (p ServiceDeleted) apply(tx statedb.Tx, _ write.Write) {
 	tx.Exec(`UPDATE notification_services SET deleted = 1`+theService, p.Organization, p.Service)
 }

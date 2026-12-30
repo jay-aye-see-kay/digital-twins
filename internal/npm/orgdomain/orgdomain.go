@@ -2,7 +2,7 @@
 // teams, what a team has access to, and the tokens that users call with. Its rules are in
 // docs/npm.md, "Who there is".
 //
-// An event's actor is a username, or the harness (eventlog.HarnessActor).
+// A write's actor is a username, or the harness (write.HarnessActor).
 package orgdomain
 
 import (
@@ -11,34 +11,34 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// ErrNotImplemented means an event says what npm allows and the twin doesn't model yet.
+// ErrNotImplemented means a write says what npm allows and the twin doesn't model yet.
 // The message names it.
 var ErrNotImplemented = errors.New("not implemented by the twin")
 
 // Anonymous is who does what needs no account, such as a download. It is no user's name.
 const Anonymous = "anonymous"
 
-// New returns the module.
-func New() projection.Module {
-	all := []write{
+// Module returns the module.
+func Module() statedb.Module {
+	all := []payload{
 		UserCreated{},
 		OrgCreated{}, OrgMemberSet{}, OrgMemberRemoved{},
 		TeamCreated{}, TeamDeleted{}, TeamMemberAdded{}, TeamMemberRemoved{}, TeamAccessSet{}, TeamAccessRemoved{},
 		TokenIssued{}, TokenRevoked{},
 	}
-	m := projection.Module{
+	m := statedb.Module{
 		Name:   "organizations",
 		Schema: schema(),
-		Check: func(db projection.DB, ev eventlog.Event) error {
-			return ev.Payload.(write).check(db, ev) //nolint:forcetypeassert // it is one of Payloads
+		Check: func(db statedb.DB, w write.Write) error {
+			return w.Payload.(payload).check(db, w) //nolint:forcetypeassert // it is one of Payloads
 		},
-		Apply: func(tx projection.Tx, ev eventlog.Event) error {
-			ev.Payload.(write).apply(tx, ev) //nolint:forcetypeassert // as above
+		Apply: func(tx statedb.Tx, w write.Write) error {
+			w.Payload.(payload).apply(tx, w) //nolint:forcetypeassert // as above
 			return nil
 		},
 	}
@@ -48,11 +48,11 @@ func New() projection.Module {
 	return m
 }
 
-// write is a payload of this package: its rules, and what it does.
-type write interface {
-	eventlog.Payload
-	check(db projection.DB, ev eventlog.Event) error
-	apply(tx projection.Tx, ev eventlog.Event)
+// payload is one of this package: its rules, and what it does.
+type payload interface {
+	write.Payload
+	check(db statedb.DB, w write.Write) error
+	apply(tx statedb.Tx, w write.Write)
 }
 
 // schema has the tables. An id is the number of the write that made the
@@ -127,45 +127,45 @@ const (
 // What the domain of packages asks of this one.
 
 // IsUser is whether somebody has the name.
-func IsUser(db projection.DB, name string) bool {
+func IsUser(db statedb.DB, name string) bool {
 	return db.Has(`SELECT 1 FROM users WHERE name = ?`, name)
 }
 
 // IsOrg is whether an organisation has the name.
-func IsOrg(db projection.DB, name string) bool {
+func IsOrg(db statedb.DB, name string) bool {
 	return db.Has(`SELECT 1 FROM orgs WHERE name = ?`, name)
 }
 
 // RoleOf is a user's role in an organisation, "" for none.
-func RoleOf(db projection.DB, org, user string) (role Role) {
+func RoleOf(db statedb.DB, org, user string) (role Role) {
 	db.Get(`SELECT m.role `+membersOf+` WHERE o.name = ? AND u.name = ?`, []any{org, user}, &role)
 	return role
 }
 
 // User is how somebody's account began, and false for nobody's.
-func User(db projection.DB, name string) (u UserCreated, there bool) {
+func User(db statedb.DB, name string) (u UserCreated, there bool) {
 	there = db.Get(`SELECT name, email, two_factor, paid FROM users WHERE name = ?`, []any{name}, &u.Name, &u.Email, &u.TwoFactor, &u.Paid)
 	return u, there
 }
 
 // IsTeam is whether an organisation has a team.
-func IsTeam(db projection.DB, org, name string) bool { return db.Has(theTeam, org, name) }
+func IsTeam(db statedb.DB, org, name string) bool { return db.Has(theTeam, org, name) }
 
 // TeamMembers are the names of who is in a team.
-func TeamMembers(db projection.DB, org, team string) (users []string) {
-	return projection.All(db, func(r *sql.Rows) (user string, err error) { return user, r.Scan(&user) },
+func TeamMembers(db statedb.DB, org, team string) (users []string) {
+	return statedb.All(db, func(r *sql.Rows) (user string, err error) { return user, r.Scan(&user) },
 		`SELECT u.name FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = (`+theTeam+`) ORDER BY u.name`, org, team)
 }
 
 // TeamAccess is what a team may do with a package, "" for nothing.
-func TeamAccess(db projection.DB, org, team, name string) (p Permission) {
+func TeamAccess(db statedb.DB, org, team, name string) (p Permission) {
 	db.Get(`SELECT permission FROM team_access WHERE team_id = (`+theTeam+`) AND package = ?`, []any{org, team, name}, &p)
 	return p
 }
 
 // Pays is whether the user or the organisation that has a scope pays npm, which a
 // restricted package takes.
-func Pays(db projection.DB, scope string) bool {
+func Pays(db statedb.DB, scope string) bool {
 	return db.Has(`SELECT 1 FROM orgs WHERE name = ?1 AND paid UNION ALL SELECT 1 FROM users WHERE name = ?1 AND paid`, scope)
 }
 
@@ -174,76 +174,76 @@ func Pays(db projection.DB, scope string) bool {
 func checkName(what, name string) error {
 	n, ok := npmdoc.ParseName("@" + name + "/x")
 	if !ok || n.Scope != name {
-		return fmt.Errorf("%w: %q can't be the name of %s: want lowercase letters, digits, '-', '_' and '.', with no '.' first", eventlog.ErrInvalid, name, what)
+		return fmt.Errorf("%w: %q can't be the name of %s: want lowercase letters, digits, '-', '_' and '.', with no '.' first", write.ErrInvalid, name, what)
 	}
-	if name == eventlog.HarnessActor || name == Anonymous {
-		return fmt.Errorf("%w: %q is the twin's own name for who isn't a user", eventlog.ErrInvalid, name)
+	if name == write.HarnessActor || name == Anonymous {
+		return fmt.Errorf("%w: %q is the twin's own name for who isn't a user", write.ErrInvalid, name)
 	}
 	return nil
 }
 
 // checkFree refuses a name that somebody has: users and organisations share the scopes.
-func checkFree(db projection.DB, name string) error {
+func checkFree(db statedb.DB, name string) error {
 	if IsUser(db, name) {
-		return fmt.Errorf("%w: user %q", eventlog.ErrExists, name)
+		return fmt.Errorf("%w: user %q", write.ErrExists, name)
 	}
 	if IsOrg(db, name) {
-		return fmt.Errorf("%w: organization %q", eventlog.ErrExists, name)
+		return fmt.Errorf("%w: organization %q", write.ErrExists, name)
 	}
 	return nil
 }
 
-func requireUser(db projection.DB, name string) error {
+func requireUser(db statedb.DB, name string) error {
 	if !IsUser(db, name) {
-		return fmt.Errorf("%w: user %q", eventlog.ErrReference, name)
+		return fmt.Errorf("%w: user %q", write.ErrReference, name)
 	}
 	return nil
 }
 
-func requireOrg(db projection.DB, name string) error {
+func requireOrg(db statedb.DB, name string) error {
 	if !IsOrg(db, name) {
-		return fmt.Errorf("%w: organization %q", eventlog.ErrReference, name)
+		return fmt.Errorf("%w: organization %q", write.ErrReference, name)
 	}
 	return nil
 }
 
-func requireTeam(db projection.DB, org, name string) error {
+func requireTeam(db statedb.DB, org, name string) error {
 	if err := requireOrg(db, org); err != nil {
 		return err
 	}
 	if !IsTeam(db, org, name) {
-		return fmt.Errorf("%w: team %s:%s", eventlog.ErrReference, org, name)
+		return fmt.Errorf("%w: team %s:%s", write.ErrReference, org, name)
 	}
 	return nil
 }
 
-func inTeam(db projection.DB, org, team, user string) bool {
+func inTeam(db statedb.DB, org, team, user string) bool {
 	return db.Has(`SELECT 1 FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = (`+theTeam+`) AND u.name = ?`, org, team, user)
 }
 
 // requireRole refuses an actor who has none of the roles in the organisation, and isn't
 // the harness.
-func requireRole(db projection.DB, ev eventlog.Event, name string, roles ...Role) error {
-	if ev.Actor == eventlog.HarnessActor {
+func requireRole(db statedb.DB, w write.Write, name string, roles ...Role) error {
+	if w.Actor == write.HarnessActor {
 		return nil
 	}
-	if err := requireUser(db, ev.Actor); err != nil {
+	if err := requireUser(db, w.Actor); err != nil {
 		return err
 	}
-	role := RoleOf(db, name, ev.Actor)
+	role := RoleOf(db, name, w.Actor)
 	if role == "" {
-		return fmt.Errorf("%w: %q isn't in %s", eventlog.ErrNotAllowed, ev.Actor, name)
+		return fmt.Errorf("%w: %q isn't in %s", write.ErrNotAllowed, w.Actor, name)
 	}
 	if !slices.Contains(roles, role) {
-		return fmt.Errorf("%w: %q is %s's %s, and this takes one of %v", eventlog.ErrNotAllowed, ev.Actor, name, role, roles)
+		return fmt.Errorf("%w: %q is %s's %s, and this takes one of %v", write.ErrNotAllowed, w.Actor, name, role, roles)
 	}
 	return nil
 }
 
 // requireSelf refuses an actor who is neither the user nor the harness.
-func requireSelf(ev eventlog.Event, user, what string) error {
-	if ev.Actor != eventlog.HarnessActor && ev.Actor != user {
-		return fmt.Errorf("%w: %q can't %s for %q", eventlog.ErrNotAllowed, ev.Actor, what, user)
+func requireSelf(w write.Write, user, what string) error {
+	if w.Actor != write.HarnessActor && w.Actor != user {
+		return fmt.Errorf("%w: %q can't %s for %q", write.ErrNotAllowed, w.Actor, what, user)
 	}
 	return nil
 }

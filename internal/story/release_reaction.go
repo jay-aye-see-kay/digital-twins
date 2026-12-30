@@ -1,6 +1,6 @@
 package story
 
-import "github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+import "github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 
 // Reacts adds actor's reaction to the release, which is published (card 356).
 func (s *ReleaseRef) Reacts(actor string, content prdomain.Content) *ReleaseRef {
