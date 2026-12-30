@@ -22,7 +22,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
-// Main is the TestMain of every package of these tests. It runs one test at a time on one P,
+// Main is the TestMain of every package of these tests, and of prdomain's. It runs one test at a time on one P,
 // whatever go test was told. They are SQLite's work from end to end, each allocation of which
 // takes one lock of the whole process (modernc.org/libc), so a second test beside the first
 // spends CPU time to wait for it and ends the package no sooner. What runs side by side is
