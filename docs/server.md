@@ -363,8 +363,10 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | `GET`, `POST`, `DELETE runners` | GitHub, Buildkite | [Who runs a job, and how it ends](runners.md) |
 | `GET webhooks`, `POST webhooks/deliver`, `POST webhooks/wait` | GitHub, Buildkite | [The deliveries owed](webhooks.md#driving-it) |
 | `GET`, `POST`, `DELETE faults` | GitHub | [Scripted failures](faults.md) of requests and of webhook deliveries |
-| `GET`, `PUT consistency` | GitHub | [What is shown late](consistency.md) |
-| `PUT users/{login}`, `PUT orgs/{login}` | GitHub | [Accounts](#accounts) |
+| `GET`, `PUT consistency` | GitHub, npm | What is shown late: [GitHub's](consistency.md), and [when npm's counts land](npm.md#when-a-day-lands) |
+| `PUT users/{login}`, `PUT orgs/{login}` | all | Accounts, in each service's words: [GitHub's](#accounts), [Buildkite's](buildkite.md#setting-a-world-up), where a user is an email address, and [npm's](npm.md#setting-a-world-up) |
+| `PUT orgs/{slug}/agents/{agent}` | Buildkite | [An agent](buildkite.md#setting-a-world-up) that connects, or goes |
+| `POST downloads` | npm | [How often a package was downloaded](npm.md#telling-them) on each of some days |
 | `PUT apps/{slug}`, `PUT` and `DELETE apps/{slug}/installations/{account}` | GitHub | [Apps](#apps-and-installations), with a private key and tokens |
 | `POST repos/{owner}/{repo}/push` | GitHub | [A push without git](#a-push) |
 | `PUT packages/{package_type}/{owner}/{package_name}` | GitHub | [A package's settings](#a-package), and its downloads |
@@ -382,7 +384,7 @@ Each is behind `/__control/`. A refusal is `{"message"}`: 400 for a body that ca
 
 ### Setting a world up
 
-A script sets a world up with the service's own API, and with these for what that has no operation for: what people do on github.com's pages, and what GitHub does itself. This makes a repository with a pull request, and a review bot that hears of it:
+A script sets a world up with the service's own API, and with these for what that has no operation for: what people do on github.com's pages, and what GitHub does itself. [Buildkite's twin](buildkite.md#setting-a-world-up) and [npm's](npm.md#setting-a-world-up) are the same, with less of their own. This makes a repository with a pull request, and a review bot that hears of it:
 
 ```sh
 twin=http://localhost:8080
@@ -406,7 +408,8 @@ api ada-token repos/initech/web/pulls '{"title": "Fix it", "head": "fix", "base"
 - **A `PUT` makes what isn't there**, and changes what is. It changes the members it is given: `""` empties a text, and `null` takes away what is under a name (a token, a file, somebody's access). The same `PUT` twice is no mistake.
 - **All of it or none**: one that is refused, a 422, leaves nothing.
 - **It is done by who would do it**: the user, the first owner of the organisation, or GitHub. So webhooks go out as they would, with that sender. Register an App last, and all it is sent is a `ping` and its installation.
-- **It answers with the IDs**, which the service's API can't be asked for before. Members of an organisation are the API's: the owner invites, and the user accepts.
+- **What is said once**, as something is made, may be told again and not changed: a 422 names it.
+- **It answers with the IDs**, which the service's API can't be asked for before, or a 204 if it has none. Members of an organisation are the API's: the owner invites, and the user accepts.
 
 #### Accounts
 
