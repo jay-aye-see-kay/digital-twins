@@ -85,9 +85,9 @@ func raw(ctx context.Context, db *sql.DB, fn func(serializer) error) error {
 
 // schemaHash is of the modules' whole schema, which an image must have been made
 // with.
-func (p *State) schemaHash() string {
+func schemaHash(modules []Module) string {
 	h := sha256.New()
-	for _, m := range p.modules {
+	for _, m := range modules {
 		for _, s := range m.Schema {
 			_, _ = io.WriteString(h, s+";\n")
 		}
@@ -241,8 +241,7 @@ func (p *State) empty(ctx context.Context) (*sql.DB, error) {
 	if p.file != "" {
 		return p.open(ctx)
 	}
-	schema := p.schemaHash()
-	db, blank, err := p.firstEmpty(ctx, schema)
+	db, blank, err := p.firstEmpty(ctx)
 	if db != nil || err != nil {
 		return db, err
 	}
@@ -251,10 +250,10 @@ func (p *State) empty(ctx context.Context) (*sql.DB, error) {
 
 // firstEmpty is the image of the empty tables if there is one, or else the
 // database made to take it from. One that fails leaves no image.
-func (p *State) firstEmpty(ctx context.Context, schema string) (*sql.DB, *Image, error) {
+func (p *State) firstEmpty(ctx context.Context) (*sql.DB, *Image, error) {
 	blanks.mu.Lock()
 	defer blanks.mu.Unlock()
-	if blank := blanks.by[schema]; blank != nil {
+	if blank := blanks.by[p.schema]; blank != nil {
 		return nil, blank, nil
 	}
 	db, err := p.open(ctx)
@@ -265,7 +264,7 @@ func (p *State) firstEmpty(ctx context.Context, schema string) (*sql.DB, *Image,
 	if blank.db, err = serialise(ctx, db); err != nil {
 		return nil, nil, errors.Join(err, db.Close())
 	}
-	blanks.by[schema] = blank
+	blanks.by[p.schema] = blank
 	return db, blank, nil
 }
 

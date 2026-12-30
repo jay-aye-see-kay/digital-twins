@@ -103,6 +103,7 @@ type System struct {
 // FromImage.
 type State struct {
 	modules []Module
+	schema  string // schemaHash
 	file    string // Make
 	byType  map[write.Type]*Module
 	db      *sql.DB
@@ -163,7 +164,7 @@ func Make(file string, from *Image, modules ...Module) (*State, error) {
 
 // unopened is a state of the modules that has no database yet.
 func unopened(modules []Module) (*State, error) {
-	p := &State{modules: modules, byType: map[write.Type]*Module{}, slot: &traceSlot{}}
+	p := &State{modules: modules, schema: schemaHash(modules), byType: map[write.Type]*Module{}, slot: &traceSlot{}}
 	for i, m := range modules {
 		for _, payload := range m.Payloads {
 			typ := payload.WriteType()
@@ -173,9 +174,10 @@ func unopened(modules []Module) (*State, error) {
 			p.byType[typ] = &modules[i]
 		}
 	}
+	types := p.WriteTypes()
 	for _, m := range modules {
 		for _, s := range m.Systems {
-			for _, typ := range p.WriteTypes() {
+			for _, typ := range types {
 				if _, decided := s.Runs[typ]; s.Runs != nil && !decided {
 					return nil, fmt.Errorf("%w: %s.%s, %s", ErrUndecided, m.Name, s.Name, typ)
 				}
@@ -194,7 +196,7 @@ func (p *State) opened(db *sql.DB) (*State, error) {
 	switch {
 	case err != nil:
 		err = fmt.Errorf("%w: %w", ErrImage, err)
-	case schema != p.schemaHash():
+	case schema != p.schema:
 		err = fmt.Errorf("%w: it has other tables", ErrImage)
 	}
 	if err != nil {
@@ -234,7 +236,7 @@ func (p *State) open(ctx context.Context) (*sql.DB, error) {
 			schema TEXT NOT NULL, applied_seq INTEGER NOT NULL, last_at TEXT NOT NULL,
 			build TEXT NOT NULL DEFAULT '' -- who saved it (image.go)
 		) STRICT`,
-		`INSERT INTO meta (schema, applied_seq, last_at) VALUES ('` + p.schemaHash() + `', 0, '` + FormatTime(time.Time{}) + `')`}
+		`INSERT INTO meta (schema, applied_seq, last_at) VALUES ('` + p.schema + `', 0, '` + FormatTime(time.Time{}) + `')`}
 	for _, m := range p.modules {
 		stmts = append(stmts, m.Schema...)
 	}
