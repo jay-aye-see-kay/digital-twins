@@ -98,11 +98,17 @@ func landedOn(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo int
 }
 
 // countedIssues are the issues of the repository in ?1 whose comments and reviews an event
-// can have changed the number of, as SQL on their number: the one it is about.
+// can have changed the number of, as SQL on their number: the one it is about, if any.
 func countedIssues(ctx context.Context, ev eventlog.Event) (where string, args []any) {
-	_, moved := ev.Payload.(prdomain.IssueTransferred) // which has another number where it went
-	if about, ok := ev.Payload.(prdomain.IssueEvent); ok && !moved && !everywhere(ctx) {
-		_, number := about.Issue()
+	if everywhere(ctx) {
+		return ``, nil
+	}
+	switch p := ev.Payload.(type) {
+	case prdomain.IssueTransferred: // which has another number where it went
+	case prdomain.IssueOpened, prdomain.PROpened, prdomain.MergeGroupMerged: // a new one has none
+		return ` AND FALSE`, nil
+	case prdomain.IssueEvent:
+		_, number := p.Issue()
 		return ` AND number = ?2`, []any{number}
 	}
 	return ``, nil
