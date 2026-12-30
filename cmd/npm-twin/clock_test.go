@@ -14,7 +14,7 @@ func TestAMonthAndThenRealTime(t *testing.T) {
 	t.Parallel()
 	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-start", "2027-01-01T08:00:00Z") // after all that the world counted
 	const days = 30
-	var want []int
+	want := make([]int, 0, days)
 	for day := range days {
 		want = append(want, 1+day%3)
 		for range want[day] {
@@ -26,8 +26,8 @@ func TestAMonthAndThenRealTime(t *testing.T) {
 	}
 
 	type clock struct {
-		Now     time.Time
-		Running bool
+		Now     time.Time `json:"now"`
+		Running bool      `json:"running"`
 	}
 	read := func(method, body string) (c clock) {
 		if err := json.Unmarshal([]byte(s.harness(method, "clock", body)), &c); err != nil {
@@ -47,8 +47,11 @@ func TestAMonthAndThenRealTime(t *testing.T) {
 		}
 	}
 	var month struct {
-		Start, End string
-		Downloads  []struct{ Downloads int }
+		Start     string `json:"start"`
+		End       string `json:"end"`
+		Downloads []struct {
+			Downloads int `json:"downloads"`
+		} `json:"downloads"`
 	}
 	_, body := get(t, s.downloads+"/downloads/range/last-month/acme-cli")
 	if err := json.Unmarshal([]byte(body), &month); err != nil {

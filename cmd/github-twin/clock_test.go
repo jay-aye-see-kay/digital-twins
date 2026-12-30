@@ -17,7 +17,7 @@ import (
 func TestAMonthAndThenRealTime(t *testing.T) {
 	t.Parallel()
 	heard := make(chan string, 100)
-	app := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { heard <- r.Header.Get("X-GitHub-Event") }))
+	app := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { heard <- r.Header.Get("X-Github-Event") }))
 	defer app.Close()
 	addr, _, stop := runInBackground(t, "--seed-file", reviewerSeed(t, app.URL))
 	twin, comments := "http://"+addr+"/_twin/", "http://"+addr+"/repos/"+world.RepoLedger+"/issues/1/comments"
