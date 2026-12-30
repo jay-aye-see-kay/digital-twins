@@ -262,7 +262,7 @@ func TestNext(t *testing.T) {
 // TestNextGoesOnInOrder: over random jobs, rules and lanes that the service holds up, Next
 // offers all that it would have, one after the other, as a look at every job has them: by when
 // each can be, and of several at once first the one that a runner takes first.
-func TestNextGoesOnInOrder(t *testing.T) {
+func TestNextGoesOnInOrder(t *testing.T) { //nolint:gocognit,funlen // one story
 	t.Parallel()
 	at := func(s int) time.Time { return start().Add(time.Duration(s) * time.Second) }
 	for seed := range 200 {
@@ -355,7 +355,7 @@ func TestNextScansNothing(t *testing.T) {
 // TestShare: a rule for a share of its jobs is for about so many, those of its window alone,
 // drawn alike in every run, whatever other rules there are. Another seed draws others, and so
 // does another rule. The next rule has the rest.
-func TestShare(t *testing.T) {
+func TestShare(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
 	const jobs = 5000
 	drawn := func(others int, r Rule[int]) []int {

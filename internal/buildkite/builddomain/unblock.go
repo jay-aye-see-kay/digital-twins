@@ -59,7 +59,7 @@ func (p JobUnblocked) check(d state, ev eventlog.Event) error {
 }
 
 func (p JobUnblocked) apply(tx projection.Tx, ev eventlog.Event) {
-	b, j := p.is(tx)
+	b, j := p.checked(tx)
 	metaData, by := map[string]string{}, ev.Actor
 	if p.Unblocker != "" {
 		by = p.Unblocker

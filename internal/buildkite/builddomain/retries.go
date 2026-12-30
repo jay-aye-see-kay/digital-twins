@@ -193,7 +193,7 @@ func (p JobRetried) check(d state, ev eventlog.Event) error {
 }
 
 func (p JobRetried) apply(tx projection.Tx, ev eventlog.Event) {
-	b, j := p.is(tx)
+	b, j := p.checked(tx)
 	b.retry(tx, ev, j, p.Auto, 1, settingsOf(tx.DB, p.Organization).Expiry)
 	derive(tx, ev, b.id, cause{retried: true})
 }
@@ -264,9 +264,9 @@ func (p JobsRetried) check(d state, ev eventlog.Event) error {
 }
 
 func (p JobsRetried) apply(tx projection.Tx, ev eventlog.Event) {
-	b, expiry := p.is(tx), settingsOf(tx.DB, p.Organization).Expiry
+	b, expiry := p.checked(tx), settingsOf(tx.DB, p.Organization).Expiry
 	for i, number := range p.Jobs {
-		_, j := JobRef{BuildRef: p.BuildRef, Job: &number}.is(tx)
+		_, j := JobRef{BuildRef: p.BuildRef, Job: &number}.checked(tx)
 		b.retry(tx, ev, j, false, 1+i, expiry)
 	}
 	derive(tx, ev, b.id, cause{retried: true})
@@ -293,7 +293,7 @@ func retries(db projection.DB, offer func(eventlog.Draft) bool) {
 	for i := 0; ; i++ {
 		p := JobRetried{Auto: true}
 		if !db.Get(`SELECT `+buildName+`, j.number FROM jobs j JOIN builds b ON b.id = j.build_id`+ofBuild+` WHERE j.retrying IS NOT NULL ORDER BY j.id LIMIT 1 OFFSET ?`,
-			[]any{i}, append(p.named(), &p.Job)...) || !offer(eventlog.Draft{Actor: eventlog.HarnessActor, Payload: p}) {
+			[]any{i}, append(names(&p.BuildRef), &p.Job)...) || !offer(eventlog.Draft{Actor: eventlog.HarnessActor, Payload: p}) {
 			return
 		}
 	}

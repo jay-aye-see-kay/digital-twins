@@ -269,7 +269,7 @@ func (p BuildCanceled) check(d state, ev eventlog.Event) error {
 }
 
 func (p BuildCanceled) apply(tx projection.Tx, ev eventlog.Event) {
-	b, reason := p.is(tx), p.Reason
+	b, reason := p.checked(tx), p.Reason
 	if reason == "" {
 		reason = ReasonAPI
 	}

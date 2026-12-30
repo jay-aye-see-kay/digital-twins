@@ -75,7 +75,7 @@ func (p StepsUploaded) check(d state, ev eventlog.Event) error {
 }
 
 func (p StepsUploaded) apply(tx projection.Tx, ev eventlog.Event) {
-	b, j := p.is(tx)
+	b, j := p.checked(tx)
 	planned, _ := PlanUpload(pipedomain.DispatchIn(tx.DB, b.cluster), p.Definition, j.step, b.made)
 	settings := settingsOf(tx.DB, p.Organization)
 	planned.Limit(pipedomain.BuildableOf(tx.DB, b.pipeline).Timeouts.Over(settings.Timeouts)) // as it is by now (believed)

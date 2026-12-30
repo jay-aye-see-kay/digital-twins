@@ -55,7 +55,7 @@ func working() []jobs.State { return []jobs.State{jobs.Running, jobs.Canceling, 
 
 // report writes what was reported of the job.
 func (r JobRef) report(tx projection.Tx, ev eventlog.Event, set string, args ...any) {
-	b, j := r.is(tx)
+	b, j := r.checked(tx)
 	tx.Exec(`UPDATE jobs SET `+set+` WHERE id = ?`, append(args, j.id)...)
 	derive(tx, ev, b.id, cause{})
 }
@@ -82,7 +82,7 @@ func (p JobAccepted) check(d state, ev eventlog.Event) error {
 }
 
 func (p JobAccepted) apply(tx projection.Tx, ev eventlog.Event) {
-	b, j := p.is(tx)
+	b, j := p.checked(tx)
 	a, there := agentNamed(tx.DB, p.Organization, AgentName(p.Organization, ev.Actor))
 	tx.Exec(`UPDATE jobs SET accepted_at = ?, agent_id = iif(?, ?, NULL) WHERE id = ?`, projection.FormatTime(ev.At), there, a.id, j.id)
 	id := runnerJob(j.id)
@@ -135,7 +135,7 @@ func (p JobLogWritten) check(d state, ev eventlog.Event) error {
 }
 
 func (p JobLogWritten) apply(tx projection.Tx, ev eventlog.Event) {
-	_, j := p.is(tx)
+	_, j := p.checked(tx)
 	addLog(tx, ev, j.id, p.Log)
 }
 
@@ -210,7 +210,7 @@ func (p JobFinished) Ending() Ending {
 }
 
 func (p JobFinished) apply(tx projection.Tx, ev eventlog.Event) {
-	b, j := p.is(tx)
+	b, j := p.checked(tx)
 	if p.Log != nil {
 		addLog(tx, ev, j.id, *p.Log)
 	}

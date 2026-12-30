@@ -164,7 +164,7 @@ func deadlines(db projection.DB, offer func(time.Time, eventlog.Draft) bool) {
 		)
 		if !db.Get(`SELECT `+buildName+`, b.due_job, b.due_at, coalesce(j.state, '')
 			FROM builds b`+ofBuild+` LEFT JOIN jobs j ON j.build_id = b.id AND j.number = b.due_job WHERE b.due_at IS NOT NULL ORDER BY b.due_at, b.id LIMIT 1 OFFSET ?`,
-			[]any{i}, append(ref.named(), &ref.Job, projection.ScanTime(&at), &doing)...) {
+			[]any{i}, append(names(&ref.BuildRef), &ref.Job, projection.ScanTime(&at), &doing)...) {
 			return
 		}
 		draft := eventlog.Draft{Actor: eventlog.HarnessActor}
@@ -267,7 +267,7 @@ func (p BuildLifetimeReached) check(d state, ev eventlog.Event) error {
 }
 
 func (p BuildLifetimeReached) apply(tx projection.Tx, ev eventlog.Event) {
-	b := p.is(tx)
+	b := p.checked(tx)
 	if Closes(b.state, b.rest) {
 		tx.Exec(`UPDATE builds SET closed = 1 WHERE id = ?`, b.id)
 	} else {

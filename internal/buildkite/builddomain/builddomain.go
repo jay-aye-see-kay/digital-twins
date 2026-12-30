@@ -343,9 +343,9 @@ func (r BuildRef) find(db projection.DB) (b build, err error) {
 	return b, missing(NoBuild, "%s/%s has no build %d", r.Organization, r.Pipeline, r.Build)
 }
 
-// named is what names a build by now, as the columns of buildName, for who has joined its
-// pipeline and organisation.
-func (r *BuildRef) named() []any { return []any{&r.Organization, &r.Pipeline, &r.Build} }
+// names is where the columns of buildName go: what names a build by now, for who has joined
+// its pipeline and organisation.
+func names(r *BuildRef) []any { return []any{&r.Organization, &r.Pipeline, &r.Build} }
 
 const (
 	buildName = `o.slug, p.slug, b.number`
@@ -417,8 +417,8 @@ func jobWhere(db projection.DB, where string, args ...any) (j job, there bool) {
 	return j, there
 }
 
-// is is the job of a write that was checked.
-func (r JobRef) is(tx projection.Tx) (build, job) {
+// checked is the job of a write that its rules have taken.
+func (r JobRef) checked(tx projection.Tx) (build, job) {
 	b, j, err := r.find(tx.DB)
 	if err != nil {
 		panic(err)
@@ -426,8 +426,8 @@ func (r JobRef) is(tx projection.Tx) (build, job) {
 	return b, j
 }
 
-// is is the build of a write that was checked.
-func (r BuildRef) is(tx projection.Tx) build {
+// checked is the build of a write that its rules have taken.
+func (r BuildRef) checked(tx projection.Tx) build {
 	b, err := r.find(tx.DB)
 	if err != nil {
 		panic(err)

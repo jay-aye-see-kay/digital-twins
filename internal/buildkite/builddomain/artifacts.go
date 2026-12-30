@@ -160,7 +160,7 @@ func (p ArtifactUploaded) checkFile(d state) error {
 }
 
 func (p ArtifactUploaded) apply(tx projection.Tx, ev eventlog.Event) {
-	b, j := p.is(tx)
+	b, j := p.checked(tx)
 	state, digest := p.State, any(nil)
 	if p.Content != nil {
 		state, digest = ArtifactFinished, string(p.Content.Digest)
@@ -207,6 +207,6 @@ func (p ArtifactDeleted) check(d state, ev eventlog.Event) error {
 }
 
 func (p ArtifactDeleted) apply(tx projection.Tx, _ eventlog.Event) {
-	_, j := p.is(tx)
+	_, j := p.checked(tx)
 	tx.Exec(`UPDATE artifacts SET state = 'deleted' WHERE job_id = ? AND number = ?`, j.id, *p.Artifact)
 }

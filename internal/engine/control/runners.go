@@ -58,7 +58,7 @@ func Runners[O any](s *engine.Shell, state *projection.Projection, outcome strin
 		http.MethodGet: Reads(func(ctx context.Context) (any, error) {
 			out, jobs := []runnerRuleJSON[O]{}, []runnerJobJSON{}
 			err := s.Exclusive(func() error {
-				return state.Ask(ctx, func(db projection.DB) error { //nolint:wrapcheck // as below
+				return state.Ask(ctx, func(db projection.DB) error {
 					for _, r := range runners.Rules[O](db) {
 						out = append(out, runnerRuleJSON[O]{r.ID, projection.FormatTime(r.At), r.Rule, r.Matched, r.Fired})
 					}

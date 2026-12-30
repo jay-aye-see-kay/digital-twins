@@ -54,7 +54,7 @@ type write interface {
 
 // schema has the tables. The columns that end in _key are the ones before them in lower
 // case, to be ordered by and looked in.
-func schema() []string {
+func schema() []string { //nolint:funlen // its tables
 	return []string{
 		`CREATE TABLE clusters (
 			id INTEGER PRIMARY KEY,

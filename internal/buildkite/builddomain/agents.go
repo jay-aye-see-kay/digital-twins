@@ -71,8 +71,8 @@ func (r AgentRef) find(db projection.DB) (agent, error) {
 	return a, nil
 }
 
-// is is the agent of a write that was checked.
-func (r AgentRef) is(tx projection.Tx) agent {
+// checked is the agent of a write that its rules have taken.
+func (r AgentRef) checked(tx projection.Tx) agent {
 	a, err := r.find(tx.DB)
 	if err != nil {
 		panic(err)
@@ -113,7 +113,7 @@ func maybeTime(text *string) (at time.Time) {
 // job is the job that the agent has, with its build, if it has one.
 func (a agent) job(db projection.DB) (b build, j job, there bool) {
 	var ref JobRef
-	if !db.Get(`SELECT `+buildName+`, j.number FROM jobs j JOIN builds b ON b.id = j.build_id`+ofBuild+` WHERE j.agent_id = ? AND `+atWork, []any{a.id}, append(ref.named(), &ref.Job)...) {
+	if !db.Get(`SELECT `+buildName+`, j.number FROM jobs j JOIN builds b ON b.id = j.build_id`+ofBuild+` WHERE j.agent_id = ? AND `+atWork, []any{a.id}, append(names(&ref.BuildRef), &ref.Job)...) {
 		return b, j, false
 	}
 	b, j, err := ref.find(db)
@@ -259,7 +259,7 @@ func (p AgentDisconnected) check(d state, ev eventlog.Event) error {
 }
 
 func (p AgentDisconnected) apply(tx projection.Tx, ev eventlog.Event) {
-	tx.Exec(`UPDATE agents SET disconnected_at = ? WHERE id = ?`, projection.FormatTime(ev.At), p.is(tx).id)
+	tx.Exec(`UPDATE agents SET disconnected_at = ? WHERE id = ?`, projection.FormatTime(ev.At), p.checked(tx).id)
 }
 
 // AgentLost is Buildkite giving an agent up that it no longer hears from, which the
@@ -278,7 +278,7 @@ func (p AgentLost) check(d state, ev eventlog.Event) error {
 }
 
 func (p AgentLost) apply(tx projection.Tx, ev eventlog.Event) {
-	a := p.is(tx)
+	a := p.checked(tx)
 	b, j, busy := a.job(tx.DB)
 	tx.Exec(`UPDATE agents SET lost_at = ? WHERE id = ?`, projection.FormatTime(ev.At), a.id)
 	if busy {
@@ -313,7 +313,7 @@ func (p AgentStopping) check(d state, ev eventlog.Event) error {
 }
 
 func (p AgentStopping) apply(tx projection.Tx, ev eventlog.Event) {
-	a, at := p.is(tx), projection.FormatTime(ev.At)
+	a, at := p.checked(tx), projection.FormatTime(ev.At)
 	tx.Exec(`UPDATE agents SET stopping_at = ? WHERE id = ?`, at, a.id)
 	if b, _, busy := a.job(tx.DB); busy && p.Force { // "the job and the build will be canceled"
 		// No page has a reason for it, and one that was cancelled before keeps its own.
@@ -360,7 +360,7 @@ func (p AgentPaused) check(d state, ev eventlog.Event) error {
 }
 
 func (p AgentPaused) apply(tx projection.Tx, ev eventlog.Event) {
-	a := p.is(tx)
+	a := p.checked(tx)
 	tx.Exec(`UPDATE agents SET pause_note = ?, pause_timeout = coalesce(?, pause_timeout) WHERE id = ?`, p.Note, p.TimeoutInMinutes, a.id)
 	var minutes int
 	tx.Get(`SELECT pause_timeout FROM agents WHERE id = ?`, []any{a.id}, &minutes)
@@ -388,5 +388,5 @@ func (p AgentResumed) check(d state, ev eventlog.Event) error {
 }
 
 func (p AgentResumed) apply(tx projection.Tx, _ eventlog.Event) {
-	tx.Exec(`UPDATE agents SET paused_until = NULL, pause_note = NULL WHERE id = ?`, p.is(tx).id)
+	tx.Exec(`UPDATE agents SET paused_until = NULL, pause_note = NULL WHERE id = ?`, p.checked(tx).id)
 }

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
@@ -70,12 +71,12 @@ func jobsOf(db projection.DB, build int64) []jobRow {
 	return out
 }
 
-// why are the writes that make more of a build than what is reported of it.
+// cause is what a write did beyond what was reported of the jobs.
 type cause struct{ unblocked, retried bool }
 
 // derive works out again what a build and its jobs are doing, as a write leaves them, and
 // what time brings on, and has the runner rules know.
-func derive(tx projection.Tx, ev eventlog.Event, build int64, by cause) {
+func derive(tx projection.Tx, ev eventlog.Event, build int64, by cause) { //nolint:funlen // one reading of a build
 	var (
 		told                             jobs.Told
 		was                              jobs.BuildState
@@ -193,14 +194,14 @@ func offer(tx projection.Tx, at time.Time, waits []int64) {
 	}
 	runners.Wait(tx, at, projection.All(tx.DB, func(r *sql.Rows) (out runners.Job, err error) {
 		var (
-			id, build                                                 int64
-			scheduled                                                 time.Time
-			key, label, agents, queue, organization, pipeline, branch string
-			place                                                     string
-			attempt                                                   int
-			cluster                                                   *int64
+			id, build                                         int64
+			scheduled                                         time.Time
+			key, label, queue, organization, pipeline, branch string
+			place                                             string
+			attempt                                           int
+			cluster                                           *int64
 		)
-		if err = r.Scan(&id, &build, projection.ScanTime(&scheduled), &place, &out.Priority, &key, &label, &agents, projection.ScanJSON(&out.Labels), &queue, &organization, &pipeline, &branch, &attempt, &cluster); err != nil {
+		if err = r.Scan(&id, &build, projection.ScanTime(&scheduled), &place, &out.Priority, &key, &label, projection.ScanJSON(&out.Labels), &queue, &organization, &pipeline, &branch, &attempt, &cluster); err != nil {
 			return out, err //nolint:wrapcheck // All says what it is of
 		}
 		// "1. Job priority in descending order … 2. Date and time scheduled … 3. Upload order in
@@ -211,16 +212,16 @@ func offer(tx projection.Tx, at time.Time, waits []int64) {
 				out.Names = append(out.Names, name)
 			}
 		}
+		// Who could take it: any two alike in this are held up together.
+		if out.Lane = strings.Join(append(out.Labels, queue), "\n"); cluster != nil {
+			out.Lane += "\n" + strconv.FormatInt(*cluster, 10)
+		}
 		if queue != "" {
 			out.Labels = append(withoutTag(out.Labels, tagQueue), tagQueue+"="+queue)
 		}
 		out.Labels = append(out.Labels, "organization="+organization, "pipeline="+pipeline, "branch="+branch, "retry="+strconv.Itoa(attempt))
-		out.Lane = agents + " " + queue
-		if cluster != nil {
-			out.Lane += " " + strconv.FormatInt(*cluster, 10)
-		}
 		return out, nil
-	}, `SELECT j.id, b.id, j.scheduled_at, j.place, j.priority, coalesce(j.step_key, ''), coalesce(j.label, ''), j.agents, j.agents, coalesce(q.key, ''), o.slug, p.slug, b.branch, j.attempt, b.cluster_id
+	}, `SELECT j.id, b.id, j.scheduled_at, j.place, j.priority, coalesce(j.step_key, ''), coalesce(j.label, ''), j.agents, coalesce(q.key, ''), o.slug, p.slug, b.branch, j.attempt, b.cluster_id
 		FROM jobs j JOIN builds b ON b.id = j.build_id`+ofBuild+` LEFT JOIN queues q ON q.id = j.queue_id
 		WHERE j.id IN (SELECT value FROM json_each(?)) ORDER BY j.place`, encoded(waits))...)
 }

@@ -152,7 +152,7 @@ type ruledJob struct {
 
 func ofRule(db projection.DB, due runners.Due[Outcome]) (r ruledJob) {
 	id, _ := strconv.ParseInt(due.Job, 10, 64) // as runnerJob has it
-	db.Get(`SELECT `+buildName+`, j.number FROM jobs j JOIN builds b ON b.id = j.build_id`+ofBuild+` WHERE j.id = ?`, []any{id}, append(r.ref.named(), &r.ref.Job)...)
+	db.Get(`SELECT `+buildName+`, j.number FROM jobs j JOIN builds b ON b.id = j.build_id`+ofBuild+` WHERE j.id = ?`, []any{id}, append(names(&r.ref.BuildRef), &r.ref.Job)...)
 	var err error
 	if r.build, r.job, err = r.ref.find(db); err != nil {
 		panic(err)
@@ -251,7 +251,12 @@ func (a idle) before(b idle, retry bool, had *int64) bool {
 
 // ruled offers what the runner rules have jobs do, each a write of whoever would report it.
 func ruled(d state, offer func(time.Time, eventlog.Draft) bool) {
-	runners.Next(d.DB, func(due runners.Due[Outcome]) (time.Time, bool) { return ofRule(d.DB, due).could(d.DB, due) },
+	runners.Next(d.DB, func(due runners.Due[Outcome]) (time.Time, bool) {
+		if due.Ends { // whoever has the job says so
+			return time.Time{}, true
+		}
+		return ofRule(d.DB, due).could(d.DB, due)
+	},
 		func(due runners.Due[Outcome]) bool { return offer(due.At, ofRule(d.DB, due).does(d, due)) })
 }
 

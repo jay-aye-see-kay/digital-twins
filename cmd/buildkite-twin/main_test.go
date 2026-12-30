@@ -154,7 +154,7 @@ func TestBlobDir(t *testing.T) {
 }
 
 // TestAWaitEndsAsTheTwinStops, and doesn't hold it for the five seconds that a request has.
-func TestAWaitEndsAsTheTwinStops(t *testing.T) {
+func TestAWaitEndsAsTheTwinStops(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
@@ -172,7 +172,7 @@ func TestAWaitEndsAsTheTwinStops(t *testing.T) {
 	post := func(path, body string) (*http.Response, error) {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+addr+path, strings.NewReader(body))
 		if err != nil {
-			return nil, err
+			return nil, err //nolint:wrapcheck // for the test to see
 		}
 		req.Header.Set("Authorization", "Bearer "+world.OwenToken)
 		return http.DefaultClient.Do(req)
