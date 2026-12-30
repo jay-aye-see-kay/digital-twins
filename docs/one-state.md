@@ -129,6 +129,7 @@ github-twin --from-snapshot base.db                             # start others t
 - **Tests of the log itself go** with what they test: replay, rebuilds, scheduling, saved logs, two copies agreeing.
 - **Run your area's tests**, not `verify`. Red elsewhere isn't yours.
 - **Delete rather than adapt.** No bridge between old and new beyond what gets your card done, and no abstraction without a use.
+- **Run tools with `nix develop <main's worktree> -c …`** from your own: plain `nix develop` copies a dirty worktree into `/nix/store` every time, 210 MB each, and filled the disk.
 - **Watch for slow queries**: one careless one made the prototype's load 20 times slower.
 - **The prototype**: `git diff main...spike/one-state-npm`. Copy what is good; it was never reviewed.
 - **Out of scope**: the mutation gate, read traces and the agreement suite's shards, but that they work at the end; the systems' tables of what runs after what; other renames; publishing on npm.
