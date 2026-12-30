@@ -2,6 +2,7 @@ package builddomain
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -52,10 +53,14 @@ type jobRow struct {
 func jobsOf(db projection.DB, build int64) []jobRow {
 	rows := projection.All(db, func(r *sql.Rows) (jobRow, error) {
 		j := jobRow{build: build}
-		err := r.Scan(&j.id, &j.number, &j.place, projection.ScanJSON(&j.rule), &j.report.Accepted, &j.startedAt, &j.report.Exit, &j.report.Late,
+		var rule string
+		err := r.Scan(&j.id, &j.number, &j.place, &rule, &j.report.Accepted, &j.startedAt, &j.report.Exit, &j.report.Late,
 			&j.report.Unblocked, &j.report.Canceled, &j.timedOutAt, &j.report.Expired, &j.report.Retrying,
 			&j.was.State, &j.was.SoftFailed, &j.was.Unblockable, &j.was.Turn, &j.runnableAt, &j.finishedAt, &j.timeout, &j.expiry, &j.created)
 		j.report.Started, j.report.TimedOut, j.report.Turn = j.startedAt != nil, j.timedOutAt != nil, j.was.Turn
+		if err == nil {
+			j.rule, err = readRule(db, rule)
+		}
 		return j, err //nolint:wrapcheck // All says what it is of
 	}, `SELECT id, number, place, rule, accepted_at IS NOT NULL, started_at, exit_status, late,
 			unblocked_at IS NOT NULL, canceled, timed_out_at, expired, retrying IS NOT NULL, state, soft_failed, unblockable, turn, runnable_at, finished_at, timeout, expiry, created_at
@@ -69,6 +74,30 @@ func jobsOf(db projection.DB, build int64) []jobRow {
 		out = append(out, j)
 	}
 	return out
+}
+
+// readRules are the rules of steps that were read, by their text: every write about a build
+// reads those of all its steps, which nothing changes.
+type readRules map[string]jobs.Step
+
+const maxRulesRead = 10_000
+
+func readRule(db projection.DB, text string) (rule jobs.Step, err error) {
+	err = projection.KeptBy(db, "rules of steps", func() *readRules { return &readRules{} }, func(read *readRules) error {
+		var ok bool
+		if rule, ok = (*read)[text]; ok {
+			return nil
+		}
+		if err := json.Unmarshal([]byte(text), &rule); err != nil {
+			return fmt.Errorf("%w: a step's rule: %w", projection.ErrDatabase, err)
+		}
+		if len(*read) >= maxRulesRead {
+			clear(*read)
+		}
+		(*read)[text] = rule
+		return nil
+	})
+	return rule, err //nolint:wrapcheck // its own
 }
 
 // cause is what a write did beyond what was reported of the jobs.
