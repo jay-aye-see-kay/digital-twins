@@ -97,12 +97,7 @@ func checkWorkflowRunCancelRequested(db statedb.DB, w write.Write, p prdomain.Wo
 }
 ```
 
-**The change** marks the attempt as asked to stop, and no more. It has no error:
-
-```go
-func applyWorkflowRunCancelRequested(tx statedb.Tx, w write.Write, p prdomain.WorkflowRunCancelRequested) {
-```
- **A system** (`run_steps`) sees that the run changed and keeps whether it has something to do now, and when time next brings something on. **The follow-up** (`followRuns`) then offers what that is, one write at a time: a queued job cancelled, then the next. **The deadline** (`runsDue`) offers the end of the job that never answers, at the time it runs out.
+**The change** marks the attempt as asked to stop, and no more. It has no error to give. **A system** (`run_steps`) sees that the run changed and keeps whether it has something to do now, and when time next brings something on. **The follow-up** (`followRuns`) then offers what that is, one write at a time: a queued job cancelled, then the next. **The deadline** (`runsDue`) offers the end of the job that never answers, at the time it runs out.
 
 All of them, and the check of what a runner reports, ask one function, `runNow`, and one pure rule on it, `RunNow.Next` or `RunNow.Due`. That is the point of the pattern: **one function for each question**, whoever asks.
 
@@ -112,7 +107,8 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 - **Ask rows that are already derived** before you write a query: `repo_permissions` (through [`InRepo`](#who-may-do-what)), a branch's rules (`layersIn`), what reports say of a commit (`layerChecks`), `pulls.conflicting`. If a read answers the question, make it a function of a `statedb.Querier` that both call.
 - **`db.Get`, `db.Has` and `statedb.All`** have no error to look at: a query that fails is a mistake of ours, and the engine makes the panic a fault of that request.
 - **Git** comes from `loadStore(ctx, db, repo)`, which gives a copy of the repository's store that is yours to change. It is cheap: commits and objects are kept between writes.
-- **A rule about a later module's rows** is that module's, in its `Module.Objects`, which is asked once the write's own check took it. What is asked of every write of a module's, before its type's own check, is its `Module.Check`: who may act at all. `prdb` so refuses settings, a visibility or a plan that a repository's rules can't live under ([`check_repo.go`](../internal/github/prdb/check_repo.go)).
+- **A rule about a later module's rows** is that module's, in its `Module.Objects`, which is asked once the write's own check took it. `prdb` so refuses settings, a visibility or a plan that a repository's rules can't live under ([`check_repo.go`](../internal/github/prdb/check_repo.go)).
+- **Who may act at all** is asked of every write of a module's before its type's own check: `Module.Check`.
 - **No query that reads everything.** A check runs on every write of its type, and a follow-up on every write there is.
 - **No `LEFT JOIN` on a parameter** where it is asked often (`LEFT JOIN p ON p.actor_id = ?`): SQLite plans such a statement again for each other value, which takes four times as long as running it. A subselect says the same.
 

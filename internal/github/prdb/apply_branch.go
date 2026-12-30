@@ -240,7 +240,6 @@ func applyCommitReverted(tx statedb.Tx, w write.Write, p prdomain.CommitReverted
 // (card 111). A branch's rows are the refs' (gitRefTables).
 func branchFeature() feature {
 	return feature{
-		// branchBumpRules are the rules for them.
 		writes: []change{
 			{statedb.Checked(checkBranchRenamed, applyBranchRenamed), rule{
 				Bumps: "the open pull requests it retargeted (based on it), not those whose head it is", Status: statedb.Believed,

@@ -329,8 +329,8 @@ func applyGitObject[P prdomain.GitObjectEvent](tx statedb.Tx, w write.Write, p P
 func gitFeature() feature {
 	return feature{
 		tables: gitTables(),
-		// gitBumpRules: a push bumps the pull requests from its branch; an object made
-		// directly, none.
+		// What they bump: a push bumps the pull requests from its branch; an object made directly,
+		// none.
 		writes: []change{
 			{statedb.Checked(checkCommitsPushed, applyCommitsPushed), rule{
 				Bumps: "the open pull requests whose head is the branch, at the push's time (not the commits' dates)", Status: statedb.Captured,

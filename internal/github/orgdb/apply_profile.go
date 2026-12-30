@@ -12,9 +12,8 @@ import (
 func profileFeature() feature {
 	return feature{
 		tables: profileTables(),
-		// profileBumpRules are card 080's rules. Believed: the email
-		// visibility is a setting of the account, as its addresses are
-		// (user_email_set), and a status has times of its own (UserStatus's
+		// What they bump (card 080), believed: the email visibility is a setting of the account, as
+		// its addresses are (user_email_set), and a status has times of its own (UserStatus's
 		// createdAt and updatedAt), not the profile's.
 		writes: []change{
 			{statedb.Checked(checkUserEmailVisibilitySet, applyUserEmailVisibilitySet), none("the addresses are the account's settings, not its profile (believed)")},

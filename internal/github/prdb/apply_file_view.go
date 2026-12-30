@@ -61,9 +61,8 @@ func fileViewFeature() feature {
 	const why = "domain-pull-requests.md updatedAt: a file marked viewed is the reader's"
 	return feature{
 		tables: fileViewTables(),
-		// fileViewBumpRules are card 125's rules: a file's viewed
-		// mark is the reader's own and moves nothing (believed: no capture shows
-		// one; it isn't a change to the pull request).
+		// What they bump (card 125): a file's viewed mark is the reader's own and moves nothing
+		// (believed: no capture shows one; it isn't a change to the pull request).
 		writes: []change{
 			{statedb.Checked(checkPRFileViewed, applyFileViewed), none(statedb.Believed, why)},
 			{statedb.Checked(checkPRFileUnviewed, applyFileUnviewed), none(statedb.Believed, why)},

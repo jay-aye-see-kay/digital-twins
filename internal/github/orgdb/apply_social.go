@@ -13,7 +13,6 @@ import (
 func socialFeature() feature {
 	return feature{
 		tables: socialTables(),
-		// socialBumpRules are card 068's rules.
 		writes: []change{
 			// Card 068. A follow changes counts, not the profile; keys are
 			// settings. Social accounts are edited with the profile, on its form.

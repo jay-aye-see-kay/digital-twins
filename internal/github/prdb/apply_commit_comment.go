@@ -51,9 +51,8 @@ func commitCommentFeature() feature {
 	const why = "domain-git.md commit comments: a commit comment is on a commit, not on a pull request"
 	return feature{
 		tables: commitCommentTables(),
-		// commitCommentBumpRules: a commit comment is the commit's, on no issue or
-		// pull request, and moves none (believed); an edit moves the comment's own
-		// updated_at, which its handler sets.
+		// What they bump: a commit comment is the commit's, on no issue or pull request, and moves
+		// none (believed); an edit moves the comment's own updated_at, which its handler sets.
 		writes: []change{
 			{statedb.Checked(checkCommitCommentPosted, applyCommitCommentPosted), none(statedb.Believed, why)},
 			{statedb.Checked(checkCommitCommentEdited, applyCommitCommentEdited), none(statedb.Believed, why)},

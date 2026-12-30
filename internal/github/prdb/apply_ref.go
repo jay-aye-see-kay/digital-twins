@@ -23,8 +23,8 @@ import (
 func refFeature() feature {
 	return feature{
 		tables: slices.Concat(gitRefTables(), refTables()),
-		// refBumpRules are the rules for refs written directly (card 107): a
-		// branch's ref moved is a push without new commits.
+		// What they bump, for refs written directly (card 107): a branch's ref moved is a push
+		// without new commits.
 		writes: []change{
 			{statedb.Checked(checkRefCreated, applyRefCreated), none(statedb.Believed, "domain-git.md refs: no pull request is from a branch that doesn't exist yet")},
 			{statedb.Checked(checkRefUpdated, applyRefUpdated), rule{

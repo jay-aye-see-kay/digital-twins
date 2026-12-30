@@ -15,8 +15,7 @@ import (
 func commentFeature() feature {
 	return feature{
 		tables: slices.Concat(conversationTables(), reviewTables(), reactionTables()),
-		// commentBumpRules are the rules for comments, reviews, threads and
-		// reactions.
+		// What they bump, for comments, reviews, threads and reactions.
 		writes: []change{
 			{statedb.Checked(checkIssueCommentPosted, applyIssueCommentPosted), pull(false, "issue_comment_posted, on an open, closed or merged pull request")},
 			{statedb.Checked(checkIssueCommentEdited, applyIssueCommentEdited), rule{
@@ -248,9 +247,7 @@ func insertThread(tx statedb.Tx, id, pull int64, commit string, c prdomain.Inlin
 }
 
 func applyReviewDismissed(tx statedb.Tx, w write.Write, p prdomain.ReviewDismissed) {
-	by := actorIDOf(tx, w.Actor)
-	tx.Exec(`UPDATE reviews SET dismissed = 1, dismissal_message = ?, dismissed_by_id = ?, dismissed_at = ? WHERE id = ?`,
-		p.Message, by, ts(w), p.Review)
+	tx.Exec(`UPDATE reviews SET dismissed = 1, dismissal_message = ?, dismissed_at = ? WHERE id = ?`, p.Message, ts(w), p.Review)
 }
 
 func applyThreadResolved(tx statedb.Tx, w write.Write, p prdomain.ReviewThreadResolved) {

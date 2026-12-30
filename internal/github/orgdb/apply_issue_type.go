@@ -13,8 +13,8 @@ import (
 func issueTypeFeature() feature {
 	return feature{
 		tables: issueTypeTables(),
-		// issueTypeBumpRules: card 090's. An organisation's issue types are rows of
-		// their own (believed: nothing captured read the organisation after one).
+		// What they bump (card 090): an organisation's issue types are rows of their own (believed:
+		// nothing captured read the organisation after one).
 		writes: []change{
 			{statedb.Checked(checkIssueTypeCreated, applyIssueTypeCreated), none("an issue type has its own updated_at, not the organisation's (card 090)")},
 			{statedb.Checked(checkIssueTypeUpdated, applyIssueTypeUpdated), none("an issue type has its own updated_at (card 090)")},

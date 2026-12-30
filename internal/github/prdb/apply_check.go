@@ -350,8 +350,8 @@ func checkFeature() feature {
 	why := "domain-checks.md updatedAt: a check run is the commit's (C9)"
 	return feature{
 		tables: slices.Concat(checkTables(), checkRunIndexes(), checkAnnotationTables()),
-		// checkBumpRules are card 140's rules: a check run is on a commit, not on a
-		// pull request, and moves nothing (believed: docs/domain-checks.md C9).
+		// What they bump (card 140): a check run is on a commit, not on a pull request, and moves
+		// nothing (believed: docs/domain-checks.md C9).
 		writes: []change{
 			{statedb.Checked(checkCheckRunCreated, applyCheckRunCreated), none(statedb.Believed, why)},
 			{statedb.Checked(checkCheckRunUpdated, applyCheckRunUpdated), none(statedb.Believed, why)},

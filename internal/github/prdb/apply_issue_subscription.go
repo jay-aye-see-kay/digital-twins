@@ -62,9 +62,8 @@ func subscriptionFeature() feature {
 	const why = "domain-issues.md updatedAt: a thread subscription"
 	return feature{
 		tables: subscriptionTables(),
-		// subscriptionBumpRules are card 101's rules: a thread
-		// subscription moves nothing (believed: no capture shows one moving an
-		// updated_at, and a repository's watch doesn't bump the repository's).
+		// What they bump (card 101): a thread subscription moves nothing (believed: no capture
+		// shows one moving an updated_at, and a repository's watch doesn't bump the repository's).
 		writes: []change{
 			{statedb.Checked(checkIssueSubscriptionSet, applyIssueSubscriptionSet), none(statedb.Believed, why)},
 		},

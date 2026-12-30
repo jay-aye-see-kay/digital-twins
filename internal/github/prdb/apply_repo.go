@@ -18,7 +18,6 @@ import (
 func repoFeature() feature {
 	return feature{
 		tables: slices.Concat(repoTables(), goneMilestoneTables()),
-		// repoBumpRules are the rules for the repository's labels and milestones.
 		writes: []change{
 			{statedb.Checked(checkLabelCreated, applyLabelCreated), none(statedb.Believed, "creation sets it")},
 			{statedb.Checked(checkLabelChanged, applyLabelChanged), rule{

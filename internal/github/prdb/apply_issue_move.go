@@ -9,9 +9,8 @@ import (
 // Card 092's issue rows: a plain issue's deletion and its transfer.
 
 // leaveNumber records that the issue left its number.
-func leaveNumber(tx statedb.Tx, w write.Write, repoID int64, number int, kind string, issueID int64, to any) {
-	tx.Exec(`INSERT INTO gone_issues (repo_id, number, kind, issue_id, to_repo_id, at) VALUES (?, ?, ?, ?, ?, ?)`,
-		repoID, number, kind, issueID, to, ts(w))
+func leaveNumber(tx statedb.Tx, w write.Write, repoID int64, number int, kind string, issueID int64) {
+	tx.Exec(`INSERT INTO gone_issues (repo_id, number, kind, issue_id, at) VALUES (?, ?, ?, ?, ?)`, repoID, number, kind, issueID, ts(w))
 }
 
 // applyIssueDeleted deletes the issue's row, and with it its labels,
@@ -19,7 +18,7 @@ func leaveNumber(tx statedb.Tx, w write.Write, repoID int64, number int, kind st
 func applyIssueDeleted(tx statedb.Tx, w write.Write, p prdomain.IssueDeleted) {
 	id := issueIDOf(tx, p.Repo, p.Number)
 	repoID := repoIDOf(tx, p.Repo)
-	leaveNumber(tx, w, repoID, p.Number, "deleted", id, nil)
+	leaveNumber(tx, w, repoID, p.Number, "deleted", id)
 	tx.Exec(`DELETE FROM issues WHERE id = ?`, id)
 }
 
@@ -32,7 +31,7 @@ func applyIssueTransferred(tx statedb.Tx, w write.Write, p prdomain.IssueTransfe
 	from := repoIDOf(tx, p.Repo)
 	to := repoIDOf(tx, p.To)
 	number := nextNumber(tx, to)
-	leaveNumber(tx, w, from, p.Number, "transferred", id, to)
+	leaveNumber(tx, w, from, p.Number, "transferred", id)
 	unlinkIssue(tx, id)
 	tx.ExecAll(`DELETE FROM issue_labels WHERE issue_id = ?1 AND NOT EXISTS (SELECT 1 FROM labels s JOIN labels t
 		ON t.repo_id = ?2 AND t.name_key = s.name_key WHERE s.id = issue_labels.label_id)`, id, to)
@@ -46,9 +45,8 @@ func applyIssueTransferred(tx statedb.Tx, w write.Write, p prdomain.IssueTransfe
 func issueMoveFeature() feature {
 	return feature{
 		tables: goneIssueTables(),
-		// issueMoveBumpRules are card 092's rules: a deleted issue
-		// has nothing left to bump; a transferred one is bumped where it went
-		// (believed).
+		// What they bump (card 092): a deleted issue has nothing left to bump; a transferred one is
+		// bumped where it went (believed).
 		writes: []change{
 			{statedb.Checked(checkIssueDeleted, applyIssueDeleted), none(statedb.Believed, "domain-issues.md updatedAt: issue_deleted leaves nothing to bump")},
 			{statedb.Checked(checkIssueTransferred, applyIssueTransferred), rule{

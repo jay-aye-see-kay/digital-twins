@@ -250,9 +250,9 @@ func issueLinkFeature() feature {
 	const why = "domain-issues.md updatedAt: a sub-issue, a dependency or a pin"
 	return feature{
 		tables: issueLinkTables(),
-		// linkBumpRules are card 097's rules: none of them bumps
-		// (captured: issues-rest 222 to 244, where the parent, the sub-issues and the
-		// blocked issue read the same updated_at after as before; pins: believed).
+		// What they bump (card 097): nothing (captured: issues-rest 222 to 244, where
+		// the parent, the sub-issues and the blocked issue read the same updated_at after as
+		// before; pins: believed).
 		writes: []change{
 			{statedb.Checked(checkSubIssueAdded, applySubIssueAdded), none(statedb.Captured, why)},
 			{statedb.Checked(checkSubIssueRemoved, applySubIssueRemoved), none(statedb.Captured, why)},

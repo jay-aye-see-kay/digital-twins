@@ -104,8 +104,8 @@ func ruleFeature() feature {
 	const source = "domain-pull-requests.md updatedAt: a branch protection change"
 	return feature{
 		tables: ruleTables(),
-		// ruleBumpRules: a rule moves no pull request's updatedAt (captured for its
-		// review part changed, review-decision; believed for the rest of it).
+		// What they bump: a rule moves no pull request's updatedAt (captured for its review part
+		// changed, review-decision; believed for the rest of it).
 		writes: []change{
 			{statedb.Checked(checkRuleCreated, applyRuleCreated), none(statedb.Captured, source)},
 			{statedb.Checked(checkRuleEdited, applyRuleEdited), none(statedb.Captured, source)},

@@ -18,7 +18,6 @@ import (
 func pullFeature() feature {
 	return feature{
 		tables: slices.Concat(pullTables(), pullChildTables()),
-		// pullBumpRules are the rules for what is done to the pull request itself.
 		writes: []change{
 			{statedb.Checked(checkPROpened, applyPROpened), none(statedb.Captured, "domain-pull-requests.md updatedAt: pr_opened sets it to createdAt")},
 			{statedb.Checked(checkPREdited, applyPREdited), pull(false, "pr_edited (title, body; a base change is believed)")},

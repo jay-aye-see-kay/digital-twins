@@ -73,8 +73,8 @@ func applyStatusPosted(tx statedb.Tx, w write.Write, p prdomain.StatusPosted) {
 func statusFeature() feature {
 	return feature{
 		tables: statusTables(),
-		// statusBumpRules are card 139's rules: a status is on a commit, not on a pull
-		// request, and moves nothing (believed: docs/domain-checks.md C9).
+		// What they bump (card 139): a status is on a commit, not on a pull request, and moves
+		// nothing (believed: docs/domain-checks.md C9).
 		writes: []change{
 			{statedb.Checked(checkStatusPosted, applyStatusPosted), none(statedb.Believed, "domain-checks.md statuses: a status is the commit's (C9)")},
 		},

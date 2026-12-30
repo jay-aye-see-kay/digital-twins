@@ -19,12 +19,11 @@ import (
 func issueFeature() feature {
 	return feature{
 		tables: issueTables(),
-		// issueBumpRules are the rules for a plain issue's own life, and for the
-		// facets an issue and a pull request share: each bumps the issue's
-		// updated_at, plain issue or pull request alike. The pull request rows are
-		// captured (domain-pull-requests.md updatedAt, as pr_* writes before card
-		// 089); a plain issue's are captured where issues-rest and new-repos show
-		// them, believed (the pull request's rule) elsewhere.
+		// What they bump, for a plain issue's own life, and for the facets an issue and a pull
+		// request share: each bumps the issue's updated_at, plain issue or pull request alike. The
+		// pull request rows are captured (domain-pull-requests.md updatedAt, as pr_* writes before
+		// card 089); a plain issue's are captured where issues-rest and new-repos show them,
+		// believed (the pull request's rule) elsewhere.
 		writes: []change{
 			{statedb.Checked(checkIssueOpened, applyIssueOpened), none(statedb.Captured, "domain-issues.md updatedAt: issue_opened sets it to createdAt, labels given included (new-repos 068); a milestone given moves its updated_at (issues-rest 012)")},
 			{statedb.Checked(checkIssueEdited, applyIssueEdited), issue("domain-issues.md updatedAt: issue_edited (issues-rest 031 to 045)")},

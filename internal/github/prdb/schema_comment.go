@@ -47,7 +47,6 @@ func conversationTables() []string {
 		submitted_seq INTEGER CHECK ((state = 'pending') = (submitted_seq IS NULL)),
 		dismissed INTEGER NOT NULL DEFAULT 0,
 		dismissal_message TEXT,
-		dismissed_by_id INTEGER REFERENCES actors (id) ON DELETE NO ACTION,
 		-- a push's, when it reaches the pull request (lag.go): reads take it for
 		-- updated_at once the clock does (reviewUpdatedAt)
 		dismissed_at TEXT,

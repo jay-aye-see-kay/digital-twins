@@ -17,11 +17,10 @@ import (
 func starFeature() feature {
 	return feature{
 		tables: starTables(),
-		// starBumpRules are card 069's. A star moves the repository's updated_at,
-		// and so does watching it (captured: org-writes repo-2, cap-writes'
-		// updated_at a second after alpha starred it, 080 to 083, and a second
-		// after alpha watched it, 073 to 076). Believed: unstarring and every other
-		// subscription change do too, as the counts are the repository's own.
+		// What they bump (card 069): a star moves the repository's updated_at, and so does watching
+		// it (captured: org-writes repo-2, cap-writes' updated_at a second after alpha starred it,
+		// 080 to 083, and a second after alpha watched it, 073 to 076). Believed: unstarring and
+		// every other subscription change do too, as the counts are the repository's own.
 		writes: []change{
 			{statedb.Checked(checkRepoStarred, applyRepoStarred), on("the repository", "org-writes repo-2 080 to 083",
 				func(p orgdomain.RepoStarred) bump { return repoBump(p.Repo) })},

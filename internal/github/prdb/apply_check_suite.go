@@ -110,9 +110,8 @@ func checkSuiteFeature() feature {
 	why := "domain-checks.md updatedAt: a check suite is the commit's (C9)"
 	return feature{
 		tables: checkSuiteTables(),
-		// checkSuiteBumpRules are card 141's rules: suites and
-		// preferences are a commit's and a repository's, not a pull request's
-		// (believed: docs/domain-checks.md C9).
+		// What they bump (card 141): suites and preferences are a commit's and a repository's, not
+		// a pull request's (believed: docs/domain-checks.md C9).
 		writes: []change{
 			{statedb.Checked(checkCheckSuiteCreated, applyCheckSuiteCreated), none(statedb.Believed, why)},
 			{statedb.Checked(checkCheckSuiteRerequested, applyCheckSuiteRerequested), none(statedb.Believed, why)},
