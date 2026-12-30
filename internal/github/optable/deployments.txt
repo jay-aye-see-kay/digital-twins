@@ -1,8 +1,8 @@
 # Deployments and environments (docs/domain-deployments.md).
 # One row per operation; optable.go says what each column means.
 #   REST read:  operationId | scopes | scopes on a 404 | App permissions
-#   REST write: the same, then | how it treats an App | writes it writes
-#   Mutation:   Mutation.name | writes it writes
+#   REST write: the same, then | how it treats an App | types it writes
+#   Mutation:   Mutation.name | types it writes
 
 # Deployments and their statuses (card 370)
 # Scopes: believed, not captured: the operations' descriptions say "OAuth app

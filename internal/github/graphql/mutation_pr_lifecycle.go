@@ -26,7 +26,7 @@ import (
 // for updatePullRequest's labels, assignees and milestone the issue facet's
 // events issues/update writes), and requestReviews, requestReviewsByLogin
 // and rerequestReviews on pr_review_requested and pr_review_request_removed,
-// the events REST's reviewer writes write.
+// what REST's reviewer writes make.
 //
 // No capture sends one of these mutations, so every answer here is
 // believed, from the schema (specs/github/schema.docs.graphql) and REST's

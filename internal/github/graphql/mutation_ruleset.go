@@ -19,7 +19,7 @@ import (
 
 // The ruleset mutations (card 233, docs/rulesets.md#graphql):
 // createRepositoryRuleset, updateRepositoryRuleset and deleteRepositoryRuleset,
-// on the events REST's writes write. The input is read into REST's
+// on what REST's writes make. The input is read into REST's
 // rulewrite.RulesetChange, whole and faithfully, whether or not the twin has
 // built what it asks for: what it hasn't is the check's refusal, by name.
 //

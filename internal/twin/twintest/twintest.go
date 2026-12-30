@@ -1,6 +1,6 @@
 // Package twintest is the twin as tests have it, which knows what it wrote, and the helpers
 // for its write handlers (card 072): "this write made exactly these writes", and "this
-// refused write written nothing and didn't move the clock" (docs/writes.md#writes).
+// refused one made nothing and didn't move the clock" (docs/writes.md#writes).
 package twintest
 
 import (

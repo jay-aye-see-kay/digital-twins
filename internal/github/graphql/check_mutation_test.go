@@ -15,7 +15,7 @@ import (
 )
 
 // Card 143: the check mutations over GraphQL, on the events REST's check
-// writes write (cards 140 and 141). Every answer is believed: no capture
+// writes make (cards 140 and 141). Every answer is believed: no capture
 // sends them (card 147).
 
 const ciTok = "token:" + world.CIAppToken

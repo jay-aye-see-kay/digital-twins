@@ -44,7 +44,7 @@ A **rule** belongs to a repository and is keyed by its **pattern**: a branch nam
 1. the rule whose pattern is the branch's exact name;
 2. else, among the wildcard rules that match, the one created first (the lowest database ID; editing a rule doesn't move it, I).
 
-`prdomain.EffectivePattern` ([pattern.go](../internal/github/prdomain/pattern.go)) is that choice and the matching below, for the domain and the state alike. Every question below ("is this merge blocked", "may this push happen", "what does REST show") is asked of the effective rule alone. Settings of two matching rules never combine.
+`prdomain.EffectivePattern` ([pattern.go](../internal/github/prdomain/pattern.go)) is that choice and the matching below, for checks and reads alike. Every question below ("is this merge blocked", "may this push happen", "what does REST show") is asked of the effective rule alone. Settings of two matching rules never combine.
 
 **A wildcard** is a pattern with `*`, `?`, `[` or `]`. Matching is Ruby's `File.fnmatch` with `File::FNM_PATHNAME` (D _managing_), against the branch name without `refs/heads/`, case-sensitively:
 
@@ -276,7 +276,7 @@ with one `remote: error:` line per violation (I), and GitHub's reason beside the
 
 ## CODEOWNERS
 
-All of this is believed: no capture has such a file. The parser and the matcher are [`internal/codeowners`](../internal/codeowners/codeowners.go), which knows no repositories. Who owns a path, and who of them counts, is one function for the domain and the state: `prdomain.LoadCodeOwners`, then [`CodeOwners.Of`](../internal/github/prdomain/codeowners.go).
+All of this is believed: no capture has such a file. The parser and the matcher are [`internal/codeowners`](../internal/codeowners/codeowners.go), which knows no repositories. Who owns a path, and who of them counts, is one function, whoever asks: `prdomain.LoadCodeOwners`, then [`CodeOwners.Of`](../internal/github/prdomain/codeowners.go).
 
 **The file** (D _codeowners_): the first found of `.github/CODEOWNERS`, `CODEOWNERS`, `docs/CODEOWNERS`, at the tip of the pull request's **base branch**. One of 3 MB or more "won't be loaded", and owns nothing. Code owners need the same plan as protection: on a private repository of a Free organisation the file has no effect.
 

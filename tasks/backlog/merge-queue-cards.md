@@ -37,7 +37,7 @@ Depends on: none.
 
 The rule's parameters in the ruleset model and in both APIs, with GitHub's 422s, still on the refused list. `pr_enqueued` and `pr_dequeued`, readiness from the layers, the pure plan: which entries have a group, on which parent, `ALLGREEN`, conflicts, failures, positions and states. The groups' commits by the queue's method, and their branches. State tables; the story builder's `Queue` with a way to report on a group without knowing its SHA. What is held while queued: pushes to the head (GH006), and Q13's by name.
 
-Done when: a table test of the plan has each of the docs' three worked examples; the domain and the state agree after every write; a clone has the group's branch, at the commit the API gives.
+Done when: a table test of the plan has each of the docs' three worked examples; a clone has the group's branch, at the commit the API gives.
 
 Files: `prdomain` (new files, `ruleset*.go`), `prdb` (new files, `ruleset*`), `rulewrite`, `story`, `gitmodel` if a merge there can't take a parent.
 

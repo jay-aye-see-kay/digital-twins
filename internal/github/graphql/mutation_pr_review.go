@@ -25,7 +25,7 @@ import (
 // dismissPullRequestReview, updatePullRequestReview,
 // addPullRequestReviewThread, addPullRequestReviewThreadReply and the
 // deprecated addPullRequestReviewComment, on the domain events REST's review
-// writes write (prdomain's review_started, review_submitted,
+// writes make (prdomain's review_started, review_submitted,
 // review_deleted, review_dismissed and review_edited), with the cases the
 // twin refuses before writing shared with REST (reviewwrite), and
 // submitting a review shared whole (pullwrite.Review).

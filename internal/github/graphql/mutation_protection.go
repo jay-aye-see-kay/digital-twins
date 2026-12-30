@@ -18,7 +18,7 @@ import (
 // The branch protection mutations (card 177,
 // docs/domain-branch-protection.md#reading-and-writing-rules):
 // createBranchProtectionRule, updateBranchProtectionRule and
-// deleteBranchProtectionRule, on the events REST's protection writes write.
+// deleteBranchProtectionRule, on what REST's protection writes make.
 // GraphQL is the one API that writes a rule by its pattern. An update works out
 // the whole rule as it is to stand, from the rule there is and the input
 // (ruleWith), as REST's does.

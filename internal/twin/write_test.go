@@ -55,7 +55,7 @@ func TestWriterWrites(t *testing.T) {
 		t.Errorf("a refused write: %v, want the check's refusal", err)
 	}
 	if statusOf(t, tw).Seq != seq || !tw.ReadClock().Now.Equal(at) {
-		t.Error("a refused write written or moved the clock")
+		t.Error("a refused write was made, or moved the clock")
 	}
 }
 

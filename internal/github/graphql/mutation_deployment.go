@@ -16,7 +16,7 @@ import (
 
 // The deployment mutations (card 370, docs/domain-deployments.md):
 // createDeployment, createDeploymentStatus and deleteDeployment over the
-// events REST's deployment writes write. None is recorded, so what they
+// what REST's deployment writes make. None is recorded, so what they
 // answer is believed: someone without write is FORBIDDEN as for the other
 // mutations, an ID that names nothing is NOT_FOUND, and deleting an active
 // deployment is UNPROCESSABLE with REST's words (inferred). What GitHub

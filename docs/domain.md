@@ -221,7 +221,7 @@ A user stars a repository they can read, and may take the star back; separately,
 
 **Captured (2026-12-13, `org-writes` repo pieces):** starring and watching each move the repository's `updated_at` a second later (repo-2 073 to 076, 080 to 083), so both bump it (unstarring and the other subscription changes are believed to as well). A private repository's watchers 404 to alpha with read (075), where alpha with push got `private-sandbox`'s in `org-users`: the twin hides them below write (believed: triage wasn't seen apart).
 
-**Removing a collaborator unstars the repository** (GitHub's description of remove-collaborator, believed): `collaborator_removed` takes back the removed user's star, in the domain and the state, and bumps nothing; their subscription stays, as the description doesn't mention it.
+**Removing a collaborator unstars the repository** (GitHub's description of remove-collaborator, believed): `collaborator_removed` takes back the removed user's star, and bumps nothing; their subscription stays, as the description doesn't mention it.
 
 **Going private erases a repository's stars and watchers** (believed, from GitHub's [Setting repository visibility](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility), which says they are "permanently erased"; from memory, as it isn't in the pinned specs: to be read again). `repo_visibility_changed` to `private` takes every star and every `subscribed` subscription, whoever could still read the repository, and making it public again brings none back. A subscription that ignores the repository stays, as its user is no watcher.
 
@@ -311,7 +311,7 @@ An organisation or a user blocking a user (`orgdomain.UserBlocked` and `UserUnbl
 | `user_blocked` (blocker a user) | The user | The blocked user is themselves, already blocked, not a user |
 | `user_unblocked` | As for the block | The user isn't blocked |
 
-**What a block does**, applied with the write by the domain and the state (the cause is the block; the effects are rules, not further writes):
+**What a block does**, applied with the write (the cause is the block; the effects are rules, not further writes):
 
 - An organisation's block removes the user's direct grants on the organisation's repositories, cancels their pending repository invitations there, the invitations they sent there as an admin collaborator (as `CollaboratorRemoved` does), and their pending invitation to join. Afterwards, inviting them to the organisation or as a collaborator, or adding them as one, is refused (`ErrInvalid` with `orgdomain.ErrBlocked`), as is joining when any active owner has blocked them. REST's `repos/add-collaborator` answers that refusal 422 "User is blocked" (believed wording; `refusals.blocked`).
 - A user's block removes the blocked user's direct grants on the blocker's own repositories (with the invitations they sent there) and cancels the repository invitations between the two on either's own repositories. It removes the blocker's own direct grants on the blocked user's repositories too ("You are removed as a collaborator on their repositories", the personal account's page alone [6]). Only the grant is said to go: the blocker's stars, watches and assignments there stay (believed). Afterwards neither can add or invite the other as a collaborator, and the blocker's repositories refuse the blocked user.

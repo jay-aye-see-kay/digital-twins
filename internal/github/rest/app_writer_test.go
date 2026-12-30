@@ -84,7 +84,7 @@ func TestAppWriterReach(t *testing.T) {
 			wantStatus(t, r, c.status, c.message)
 			if c.app == "" {
 				if len(writes) != 0 {
-					t.Errorf("a refused write written %v", writes)
+					t.Errorf("a refused write made %v", writes)
 				}
 				return
 			}

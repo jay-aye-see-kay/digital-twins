@@ -235,7 +235,7 @@ func (s *service) GitCreateRef(ctx context.Context, req *oas.GitCreateRefReq, pa
 	return &oas.GitRefHeaders{Location: oas.NewOptString(out.URL), Response: out}, nil
 }
 
-// errWrittenMissing means a write written and its answer can't read back
+// errWrittenMissing means a write was made and its answer can't read back
 // what it made: a twin bug.
 var errWrittenMissing = errors.New("a written ref is missing")
 

@@ -2,8 +2,8 @@
 # reactions, links and writes.
 # One row per operation; optable.go says what each column means.
 #   REST read:  operationId | scopes | scopes on a 404 | App permissions
-#   REST write: the same, then | how it treats an App | writes it writes
-#   Mutation:   Mutation.name | writes it writes
+#   REST write: the same, then | how it treats an App | types it writes
+#   Mutation:   Mutation.name | types it writes
 
 # Issue, comment, label and reaction reads, first served for pull requests
 # (docs/rest-pull-requests.md)

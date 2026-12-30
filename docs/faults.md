@@ -6,7 +6,7 @@ A consumer meets GitHub's failures (rate limits, gateway errors, timeouts) at ex
 
 ```mermaid
 flowchart LR
-    h[harness] -->|"POST /__control/faults"| ev["fault_scripted event<br/>(the one append function)"]
+    h[harness] -->|"POST /__control/faults"| ev["fault_scripted, a write"]
     ev --> rows[(fault_rules)]
     req[API request] --> ex["exclusive: lock"]
     ex --> m{"MatchFault:<br/>every matching rule counts,<br/>oldest in window fires"}

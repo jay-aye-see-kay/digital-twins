@@ -62,7 +62,7 @@ A **release** is a title and notes for a tag of a repository. It is a **draft**,
 
 ### The latest release
 
-`prdomain.LatestRelease`, which the domain and the state both ask:
+`prdomain.LatestRelease`, which checks and reads both ask:
 
 1. **A write can name it**: `make_latest: "true"`, which is also the default as a release is published (D: "Defaults to `true` for newly published releases"), for a release that is no draft and no prerelease.
 2. **It stays** while it is published and no prerelease, whatever is released after it with `make_latest: "false"`.

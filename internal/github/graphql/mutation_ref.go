@@ -19,7 +19,7 @@ import (
 
 // The ref mutations (card 107, docs/domain-git.md#refs): createRef,
 // updateRef, updateRefs and deleteRef over prdomain's ref events, the same
-// events REST's git/refs writes write. None is recorded (card 051), so
+// what REST's git/refs writes make. None is recorded (card 051), so
 // what they answer is believed: someone without write is FORBIDDEN as for
 // the other mutations, a ref ID that names nothing is NOT_FOUND, and a name
 // that is taken is UNPROCESSABLE "A ref named "<name>" already exists in the

@@ -180,7 +180,7 @@ A failure under `continue_on_error` counts as a success for the jobs that need i
 
 A job may be planned without labels, as some skipped ones are listed (O): what could queue it is refused by name (twin): with `always`, `not_cancelled` or an `if` the request, as the clock may be what queues it; with `failure` the report of the first failure it would run on; with `success` the report that ends the last job it needs. A skipped job is completed as it is made, on no runner (O), with all three of its times that second. GitHub's `completed_at` is sometimes one second before its `started_at` (O), which the twin doesn't copy.
 
-**The run and its suite** have one state, from one function of the plan and the latest attempt's jobs, called by the domain and the state. It replaces `SuiteState` for Actions' suites, which looks only at jobs that exist. The suite has its run's conclusion (O).
+**The run and its suite** have one state, from one function of the plan and the latest attempt's jobs, called by the checks, the systems and the reads. It replaces `SuiteState` for Actions' suites, which looks only at jobs that exist. The suite has its run's conclusion (O).
 
 | Status, first that holds | When (believed, A22) |
 | --- | --- |

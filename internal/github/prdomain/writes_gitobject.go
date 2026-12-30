@@ -15,7 +15,7 @@ import (
 // write records what the client asked for (a blob's bytes, a tree's entries
 // over its base, a commit's or tag's fields with their dates resolved), and
 // Build computes the objects from it and the repository's store, so the
-// domain and the state make the same bytes. A commit made so joins the
+// plan and the write make the same bytes. A commit made so joins the
 // repository's history (a ref can then point at it); objects stay when no
 // ref names them, as on GitHub (believed: no gc is modelled).
 

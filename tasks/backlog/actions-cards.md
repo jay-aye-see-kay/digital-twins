@@ -33,7 +33,7 @@ flowchart LR
 
 Depends on: none.
 
-`workflow_run_requested` in place of `check_suite_created` with a `workflow_run`, its actor who triggered it. The pure function of the plan and the jobs, called by the domain and the state: which jobs are queued or skipped, the run's and its suite's status and conclusion. Queuing and skipping as follow-ups, beside auto-merge's. A job's labels, and its runner from the report that starts it. The story builder, the base world and its fixtures. Actions' three `actions/*` groups from milestone 5's `later` to a milestone of their own in `internal/scope`.
+`workflow_run_requested` in place of `check_suite_created` with a `workflow_run`, its actor who triggered it. The pure function of the plan and the jobs, called by the checks, the systems and the reads: which jobs are queued or skipped, the run's and its suite's status and conclusion. Queuing and skipping as follow-ups, beside auto-merge's. A job's labels, and its runner from the report that starts it. The story builder, the base world and its fixtures. Actions' three `actions/*` groups from milestone 5's `later` to a milestone of their own in `internal/scope`.
 
 Done when: a table test of the function has needs, `when`, `continue_on_error`, a skipped chain and a mixed failure; the suite stays in progress between two jobs; a run told job by job and one left to the twin give the same state; a saved log loads to the same bytes; the merge gate and the rollup agree with it.
 

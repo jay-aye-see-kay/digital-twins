@@ -204,7 +204,7 @@ func (r *Resolver) environmentNode(ctx context.Context, id string) (model.Node, 
 }
 
 // The environment mutations (card 375): createEnvironment, updateEnvironment
-// and deleteEnvironment over the events REST's environment writes write.
+// and deleteEnvironment over what REST's environment writes make.
 // None is recorded: someone who doesn't administer the repository is
 // FORBIDDEN as for the other mutations, and what the check refuses is not
 // implemented, as REST's 422s are.
