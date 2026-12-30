@@ -65,7 +65,7 @@ No package, type, file or doc is named for the log or the projection, and nothin
 
 - For every twin: `internal/write` is what a write is, `internal/statedb` the state that takes it.
 - For GitHub, in `internal/github`: `orgdomain`, `prdomain`, `pkgdomain` without SQL; `orgdb`, `prdb`, `pkgdb` with it; `faults`, `consistency`, `hooks` as one package each.
-- Buildkite's and npm's domains are one package each. **13 packages fewer.**
+- Buildkite's and npm's domains are one package each. **11 packages fewer** (185 to 174).
 
 **How**: `/home/agent/one-state-compare/rename-417.py`, with a Go program beside it that renames variables by their types, and a file of rules for prose. It takes a tree with the old names and refuses any other. **For a branch from before**: run it there, commit, and merge that. 418 and 419 came in so, with no conflict.
 
