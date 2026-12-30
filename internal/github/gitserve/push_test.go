@@ -1,6 +1,7 @@
 package gitserve_test
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -155,4 +156,20 @@ func (g *gitTwin) pushedREST(w, first, head, tag string) {
 		t.Errorf("REST tag ref at %s, pushed %s", got, tag)
 	}
 
+}
+
+// TestPushFaultLeavesNothing: a push of a branch and a tag, of which the second fails for a
+// fault of the twin's.
+func TestPushFaultLeavesNothing(t *testing.T) {
+	t.Parallel()
+	g := newGitTwin(t)
+	w := g.work("acme/api", world.Token(world.Alice))
+	mustGitEnv(t, w, pushEnv(w), "commit", "--quiet", "--allow-empty", "-m", "Empty")
+	g.twin.LeavesNothing(t, 2, func() (int, string) {
+		out, err := gitWith(t, w, pushEnv(w), "-c", "http.proactiveAuth=basic", "push", "origin", "HEAD:refs/heads/both", "HEAD:refs/tags/both")
+		if err != nil {
+			return http.StatusInternalServerError, out
+		}
+		return http.StatusOK, out
+	})
 }

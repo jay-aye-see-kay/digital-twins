@@ -198,3 +198,25 @@ func (f *fixture) everything() string {
 	}
 	return all
 }
+
+// TestAFaultLeavesNothing: a request to the API whose write fails, and one to /__control whose
+// second does, is the twin's own 500, and leaves nothing: not what it spent, nor the first write.
+func TestAFaultLeavesNothing(t *testing.T) {
+	t.Parallel()
+	f := at(t)
+	for _, c := range []struct {
+		nth                       int
+		method, path, token, body string
+	}{
+		{2, http.MethodPut, "/__control/orgs/umbrella", "", `{"owner":"` + alice + `","name":"Umbrella","clusters":{"Default cluster":{"default_queue":"default"}}}`},
+		{1, http.MethodDelete, "/v2/access-token", "Bearer alice-token", ""},
+	} {
+		f.writes.LeavesNothing(t, c.nth, f.everything, func() (int, string) {
+			got := f.send(c.method, c.path, c.token, c.body)
+			if mark := got.header.Get("X-Twin-Fault"); mark != "" {
+				t.Errorf("its mark is sent: %s", mark)
+			}
+			return got.status, got.raw
+		})
+	}
+}

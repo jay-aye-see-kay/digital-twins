@@ -23,21 +23,16 @@ type rateLimitsJSON struct {
 func RateLimits(s *engine.Shell, rows interface {
 	UseUp(fn func(tx projection.Tx) error) error
 }, budgets string) map[string]http.HandlerFunc {
-	held := func(fn func(tx projection.Tx)) error {
-		return s.Exclusive(func() error {
-			return rows.UseUp(func(tx projection.Tx) error {
-				fn(tx)
-				return nil
-			})
-		})
-	}
-	read := Reads(func(context.Context) (any, error) {
+	read := func(context.Context) (any, error) {
 		var on bool
-		err := held(func(tx projection.Tx) { on = !limits.Off(tx.DB) })
+		err := rows.UseUp(func(tx projection.Tx) error {
+			on = !limits.Off(tx.DB)
+			return nil
+		})
 		return rateLimitsJSON{&on}, err
-	})
+	}
 	return map[string]http.HandlerFunc{
-		http.MethodGet: read,
+		http.MethodGet: Reads(s, read),
 		http.MethodPut: func(w http.ResponseWriter, r *http.Request) {
 			body, err := Body[rateLimitsJSON](r)
 			if err == nil && body.Enabled == nil {
@@ -47,11 +42,15 @@ func RateLimits(s *engine.Shell, rows interface {
 				Fail(w, Wants(`{"enabled": false}, or true for full budgets again`, err))
 				return
 			}
-			if err := held(func(tx projection.Tx) { limits.Switch(tx, budgets, *body.Enabled) }); err != nil {
-				Fail(w, err)
-				return
-			}
-			read(w, r)
+			arrange(w, r, s, func(ctx context.Context, _ projection.DB, _ engine.Doer) (any, error) {
+				if err := rows.UseUp(func(tx projection.Tx) error {
+					limits.Switch(tx, budgets, *body.Enabled)
+					return nil
+				}); err != nil {
+					return nil, err
+				}
+				return read(ctx)
+			})
 		},
 	}
 }

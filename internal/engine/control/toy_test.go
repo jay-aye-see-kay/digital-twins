@@ -379,21 +379,13 @@ func (t *toy) ring(w http.ResponseWriter, r *http.Request) {
 }
 
 func (t *toy) jams(ctx context.Context) (any, error) {
-	n := 0
-	err := t.Exclusive(func() (err error) {
-		n, err = t.one(ctx, `SELECT count(*) FROM jams`)
-		return err
-	})
-	return map[string]int{"rules": n}, err //nolint:wrapcheck // for the test to see
+	n, err := t.one(ctx, `SELECT count(*) FROM jams`)
+	return map[string]int{"rules": n}, err
 }
 
 func (t *toy) lag(ctx context.Context) (any, error) {
-	n := 0
-	err := t.Exclusive(func() (err error) {
-		n, err = t.one(ctx, `SELECT seconds FROM lag`)
-		return err
-	})
-	return lagSet{Seconds: n}, err //nolint:wrapcheck // for the test to see
+	n, err := t.one(ctx, `SELECT seconds FROM lag`)
+	return lagSet{Seconds: n}, err
 }
 
 func (t *toy) handler() http.Handler {

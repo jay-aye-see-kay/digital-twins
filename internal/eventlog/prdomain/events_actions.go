@@ -109,6 +109,9 @@ type WorkflowRunRequested struct {
 	// nobody told of.
 	ByRun int64 `json:"by_run,omitempty"`
 	Jobs  Plan  `json:"jobs"`
+	// Owed is the row that has the twin start the run itself (prproj's owed), 0 for one that
+	// somebody tells of.
+	Owed int64 `json:"-"`
 }
 
 // EventType implements eventlog.Payload.

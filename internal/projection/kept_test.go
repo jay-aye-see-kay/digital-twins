@@ -3,6 +3,7 @@ package projection_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -113,6 +114,34 @@ func TestATraceKeepsNothing(t *testing.T) {
 		})
 		if reads := tr.Reads(); len(reads) != 1 || len(reads[0].Rows) != 1 {
 			t.Errorf("the trace has %+v, want one read of one row", reads)
+		}
+	}
+}
+
+// TestWhatIsKeptHalfMade: a panic half way leaves nothing of what was kept, of a read too, which
+// rolls nothing back.
+func TestWhatIsKeptHalfMade(t *testing.T) {
+	p := newProjection(t, keeper())
+	defer closed(t, p)
+	ask := func(half bool) (kept int, err error) {
+		err = p.Ask(t.Context(), func(db projection.DB) error {
+			return projection.KeptBy(db, "count", func() *int { return new(int) }, func(n *int) error {
+				*n++
+				if half {
+					panic("half way")
+				}
+				kept = *n
+				return nil
+			})
+		})
+		return kept, err //nolint:wrapcheck // for the test to see
+	}
+	for _, c := range []struct {
+		half bool
+		want int
+	}{{false, 1}, {false, 2}, {true, 0}, {false, 1}} {
+		if n, err := ask(c.half); n != c.want || errors.Is(err, projection.ErrFault) != c.half {
+			t.Errorf("%+v: %d, %v", c, n, err)
 		}
 	}
 }

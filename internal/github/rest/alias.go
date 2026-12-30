@@ -47,11 +47,11 @@ func (h *Handler) aliased(w http.ResponseWriter, r *http.Request) (path string, 
 		if err == nil {
 			named = "/orgs/" + url.PathEscape(o.Login) + rest.tail
 			if named, err = h.teamAlias(r, viewer, o, rest.tail, named); err != nil {
-				h.internalError(w, err)
+				writeFault(w, "", err)
 				return "", true
 			}
 		} else if !errors.Is(err, orgproj.ErrNotFound) {
-			h.internalError(w, err)
+			writeFault(w, "", err)
 			return "", true
 		}
 	case "repositories":
@@ -59,7 +59,7 @@ func (h *Handler) aliased(w http.ResponseWriter, r *http.Request) (path string, 
 		if err == nil {
 			named = "/repos/" + url.PathEscape(repo.Owner.Login) + "/" + url.PathEscape(repo.Name) + rest.tail
 		} else if !errors.Is(err, orgproj.ErrNotFound) {
-			h.internalError(w, err)
+			writeFault(w, "", err)
 			return "", true
 		}
 	case aliasUser:
@@ -67,7 +67,7 @@ func (h *Handler) aliased(w http.ResponseWriter, r *http.Request) (path string, 
 		if err == nil {
 			named = "/users/" + url.PathEscape(a.Login) + rest.tail
 		} else if !errors.Is(err, orgproj.ErrNotFound) {
-			h.internalError(w, err)
+			writeFault(w, "", err)
 			return "", true
 		}
 	}
@@ -149,9 +149,4 @@ func unescapedPath(escaped string) string {
 		return escaped
 	}
 	return p
-}
-
-// internalError is the twin's answer to a failed read while resolving a path.
-func (h *Handler) internalError(w http.ResponseWriter, err error) {
-	writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Status: "500"})
 }

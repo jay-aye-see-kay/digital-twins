@@ -203,11 +203,11 @@ func (h *Handler) push(ctx context.Context, w *buffer, r *http.Request, c auth.C
 		return fmt.Errorf("%w: %w", ErrServe, err)
 	}
 	recorded := newBuffer()
-	h.backend(recorded, r, name, receivePack, body, h.receiveEnv("record"))
+	answered := h.backend(recorded, r, name, receivePack, body, h.receiveEnv("record"))
 	lines, err := os.ReadFile(filepath.Join(h.pushDir(), "commands"))
 	if errors.Is(err, fs.ErrNotExist) {
 		recorded.copyTo(w) // refused before the hook, or nothing to do
-		return nil
+		return answered
 	}
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrServe, err)
@@ -236,15 +236,13 @@ func (h *Handler) push(ctx context.Context, w *buffer, r *http.Request, c auth.C
 				return err
 			}
 		}
-		h.backend(w, r, name, receivePack, body, h.receiveEnv("accept"))
-		return nil
+		return h.backend(w, r, name, receivePack, body, h.receiveEnv("accept"))
 	}
 	if err := h.tell("message", refusedMessage(snap.Repo.FullName(), refused)); err != nil {
 		return err
 	}
 	if !slices.ContainsFunc(refused, refusedRef.protected) {
-		h.backend(w, r, name, receivePack, body, h.receiveEnv("refuse"))
-		return nil
+		return h.backend(w, r, name, receivePack, body, h.receiveEnv("refuse"))
 	}
 	return h.protectedAnswer(w, r, name, body, cmds, refused)
 }
@@ -395,8 +393,7 @@ func (h *Handler) protectedAnswer(w *buffer, r *http.Request, name string, body 
 	if err := gitrepo.Borrow(filepath.Join(h.pushDir(), name), filepath.Join(h.dir, name)); err != nil {
 		return fmt.Errorf("%w: %w", ErrServe, err)
 	}
-	h.backend(w, r, filepath.Base(h.pushDir())+"/"+name, receivePack, body, h.receiveEnv(modeProtected))
-	return nil
+	return h.backend(w, r, filepath.Base(h.pushDir())+"/"+name, receivePack, body, h.receiveEnv(modeProtected))
 }
 
 // procReport is all a proc-receive hook says (git's githooks(5)): its version,

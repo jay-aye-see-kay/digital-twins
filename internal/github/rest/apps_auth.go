@@ -103,12 +103,12 @@ func (h *Handler) installationGate(w http.ResponseWriter, r *http.Request, x *ex
 	reaches := err == nil && g.Reaches(repo.Owner.Login, repo.ID)
 	if reaches && (conversationWrite(x.op.id) || mergeWrite(x.op.id) || releaseWrite(x.op.id)) {
 		if reaches, err = h.reader.GrantCovers(r.Context(), g, repo); err != nil {
-			writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: x.op.id, Status: "500"})
+			writeFault(w, x.op.id, err)
 			return true
 		}
 		app, err := h.reader.AppBySlug(r.Context(), g.App)
 		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: x.op.id, Status: "500"})
+			writeFault(w, x.op.id, err)
 			return true
 		}
 		x.appUnrenderable = !renderable(app) // commandEvent refuses it
