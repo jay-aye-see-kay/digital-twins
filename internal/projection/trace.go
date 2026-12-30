@@ -8,8 +8,8 @@ package projection
 // path is Projection.Read's stmtCache, which marks the context of each
 // statement it runs; the connection (conn.go) sees every statement, the
 // ticks' included, so anything else that runs while a request is traced
-// makes the trace incomplete instead: a statement outside the read path, any
-// write but the read clock's, events applied during the request. Off, it
+// makes the trace incomplete instead: a statement outside the read path, or any
+// write but the read clock's and those of a Tx.Untraced. Off, it
 // costs one atomic load per statement.
 
 import (
@@ -49,8 +49,10 @@ type observer interface {
 }
 
 type (
-	observerKey  struct{}
-	readClockKey struct{}
+	observerKey struct{}
+	// untracedKey marks a statement that is no input of the request: the read clock's own
+	// update, and what a Tx.Untraced runs.
+	untracedKey struct{}
 )
 
 // observing marks a read path statement's context: its rows go to o.
@@ -65,7 +67,7 @@ func (s *traceSlot) observe(ctx context.Context, query string, args []driver.Nam
 	if o, ok := ctx.Value(observerKey{}).(observer); ok {
 		return &observedRows{Rows: rows, o: o, query: query, args: plainArgs(args)}
 	}
-	if t := s.current(); t != nil {
+	if t := s.current(); t != nil && ctx.Value(untracedKey{}) == nil {
 		t.Incomplete("a statement ran outside Projection.Read: " + query)
 	}
 	return rows
@@ -74,7 +76,7 @@ func (s *traceSlot) observe(ctx context.Context, query string, args []driver.Nam
 // wrote marks a traced request's trace incomplete for a statement that may
 // write, other than the read clock's own update.
 func (s *traceSlot) wrote(ctx context.Context, query string) {
-	if t := s.current(); t != nil && ctx.Value(readClockKey{}) == nil {
+	if t := s.current(); t != nil && ctx.Value(untracedKey{}) == nil {
 		t.Incomplete("a statement wrote during the request: " + query)
 	}
 }
@@ -82,7 +84,7 @@ func (s *traceSlot) wrote(ctx context.Context, query string) {
 // failed marks a traced request's trace incomplete for a read that failed:
 // the request saw an error, which a trace of rows doesn't record.
 func (s *traceSlot) failed(ctx context.Context, query string, err error) {
-	if t := s.current(); t != nil && ctx.Value(readClockKey{}) == nil {
+	if t := s.current(); t != nil && ctx.Value(untracedKey{}) == nil {
 		t.Incomplete(fmt.Sprintf("a statement failed: %s: %v", query, err))
 	}
 }

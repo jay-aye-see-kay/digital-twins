@@ -16,7 +16,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
@@ -48,8 +47,8 @@ const grace = 5 * time.Second
 type options struct {
 	command.Seeded
 
-	addr, downloadsAddr, registryURL, blobDir string
-	version                                   bool
+	addr, downloadsAddr, registryURL string
+	version                          bool
 }
 
 // parseOptions reads flags, each defaulting to its environment variable (NPM_TWIN_ADDR and
@@ -62,7 +61,6 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.StringVar(&o.addr, "addr", env.Or("ADDR", "127.0.0.1:8084"), "address the registry and /_twin listen on (env NPM_TWIN_ADDR)")
 	fs.StringVar(&o.downloadsAddr, "downloads-addr", env.Or("DOWNLOADS_ADDR", "127.0.0.1:8085"), "address the downloads API listens on (env NPM_TWIN_DOWNLOADS_ADDR)")
 	fs.StringVar(&o.registryURL, "registry-url", env.Or("REGISTRY_URL", ""), "origin that the addresses of tarballs are rooted at; default the origin each request reached (env NPM_TWIN_REGISTRY_URL)")
-	fs.StringVar(&o.blobDir, "blob-dir", env.Or("BLOB_DIR", ""), "directory the tarballs too large for an event are kept in; default a temporary directory removed on exit (env NPM_TWIN_BLOB_DIR)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	if err := o.Parse(fs, args, env); err != nil {
 		return options{}, err //nolint:wrapcheck // ErrUsage, which says what
@@ -71,8 +69,8 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 }
 
 // newTwin builds the twin from the options.
-func (o options) newTwin(stderr io.Writer, blobs *blob.Store) (*twin.Twin, error) {
-	cfg := twin.Config{Blobs: blobs, Rand: rng.New(randomSeed), Logger: command.Logger(stderr)}
+func (o options) newTwin(stderr io.Writer) (*twin.Twin, error) {
+	cfg := twin.Config{Rand: rng.New(randomSeed), Logger: command.Logger(stderr)}
 	var seed []byte
 	var err error
 	if o.SeedFile != "" {
@@ -106,12 +104,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		_, _ = fmt.Fprintf(stderr, "npm-twin %s\n", version)
 		return nil
 	}
-	blobs, cleanup, err := blob.OpenDir(o.blobDir, "npm-twin-blobs-")
-	if err != nil {
-		return fmt.Errorf("blob directory: %w", err)
-	}
-	defer cleanup()
-	t, err := o.newTwin(stderr, blobs) //nolint:contextcheck // twin.New takes no context: a write is nobody's to cancel
+	t, err := o.newTwin(stderr) //nolint:contextcheck // twin.New takes no context: a write is nobody's to cancel
 	if err != nil {
 		return err
 	}

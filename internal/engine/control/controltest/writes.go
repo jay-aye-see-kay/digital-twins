@@ -19,20 +19,20 @@ type Writes struct {
 func Wrote(before []eventlog.Event) *Writes { return &Writes{all: slices.Clone(before)} }
 
 // Around is the engine's Config.Around.
-func (w *Writes) Around(tx projection.Tx, ev eventlog.Event) (after func() error, err error) {
+func (w *Writes) Around(_ projection.Tx, ev eventlog.Event) (after func() error, err error) {
 	return func() error {
-		tx.OnCommit(func() {
-			w.mu.Lock()
-			defer w.mu.Unlock()
-			w.all = append(w.all, ev)
-		})
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		// A number is given again when the write that had it was rolled back.
+		w.all = append(slices.DeleteFunc(w.all, func(was eventlog.Event) bool { return was.Seq >= ev.Seq }), ev)
 		return nil
 	}, nil
 }
 
-// After are the writes with a number above seq.
-func (w *Writes) After(seq int64) []eventlog.Event {
+// Between are the writes with a number above after, and up to the twin's last, which the ones
+// that were rolled back are not.
+func (w *Writes) Between(after, last int64) []eventlog.Event {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return slices.DeleteFunc(slices.Clone(w.all), func(ev eventlog.Event) bool { return ev.Seq <= seq })
+	return slices.DeleteFunc(slices.Clone(w.all), func(ev eventlog.Event) bool { return ev.Seq <= after || ev.Seq > last })
 }

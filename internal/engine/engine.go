@@ -26,9 +26,9 @@
 // The state and the clock are guarded by ONE mutex, held for the whole of every
 // operation that touches either:
 //
-//   - each method of Shell takes it itself, but Clock and Blobs;
+//   - each method of Shell takes it itself, but Clock, Ask, Rand and Blobs;
 //   - an API request runs inside Exclusive, so a handler sees one consistent
-//     state for the whole request;
+//     state for the whole request, and all it does is one transaction (Requests, below);
 //   - a twin that needs the mutex for less, to call a consumer between two holds
 //     of it, takes it through Held.
 //
@@ -41,8 +41,15 @@
 // deterministic simulation at test scale. The server buffers a response
 // before it leaves the lock, so a slow client can't hold the twin.
 //
-// The blob store (Blobs) is the exception: it has files, not state, and is used
-// without the mutex, since a blob can take minutes to stream.
+// A blob can take minutes to stream, so whoever does takes the mutex for each chunk alone
+// (Blobs).
+//
+// # Requests
+//
+// A request is one transaction (Exclusive). Do is in it, all or nothing by itself, and so is
+// what a request uses up without writing (Held.UseUp): a budget, a fault rule's counts, a
+// random draw. An answer commits it, whatever its status, and a fault of the twin's own rolls
+// all of it back, the clock too.
 package engine
 
 import (
@@ -55,7 +62,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
@@ -68,23 +74,19 @@ var ErrConfig = errors.New("invalid twin config")
 // Config is what a twin is made from. The clock and the random source are
 // passed in: nothing in the engine reads the wall clock or a global generator.
 type Config struct {
-	// Clock is required. The twin takes it over: after New, only the twin may move it, and
+	// Clock is the twin's, or nil for the one that the state's image had, at the time that it
+	// had come to. The twin takes it over: after New, only the twin may move it, and
 	// no second twin may share it. A simulated one is moved to where the state is, if that
 	// is later.
 	Clock *clock.Clock
-	// Rand is the seeded source, required. The engine draws nothing from it, and
-	// says its seed (Status).
+	// Rand is the seeded source, or nil for the state's image's, whose streams then go on.
 	Rand *rng.Source
-	// State is required: an empty one of the twin's modules (projection.New), or one that
-	// goes on from an image (projection.FromImage). The twin takes it over, and closes it,
+	// State is required (NewState). The twin takes it over, and closes it,
 	// as New does if it fails.
 	State *projection.Projection
 	// Seed is writes to do before anything else, a line of JSON each (eventlog.Types), or
 	// nil. Each has its time.
 	Seed io.Reader
-	// Blobs is the store of the bytes that writes name by digest, or nil. Its maker closes
-	// it, after the twin.
-	Blobs *blob.Store
 	// Around is told of every write from both sides, for what the twin works out of it
 	// beside the modules, such as the webhooks it owes, or is nil.
 	Around projection.Around
@@ -98,19 +100,18 @@ type Config struct {
 }
 
 // Shell is the state and the clock behind the one lock, which
-// each of its methods takes but Clock and Blobs. A twin embeds it, so that whoever
+// each of its methods takes but Clock, Ask, Rand and Blobs. A twin embeds it, so that whoever
 // has the twin has them.
 type Shell struct {
 	mu        sync.Mutex
 	clock     *clock.Clock
-	seed      uint64
+	random    *rng.Source
+	stood     standing // as the clock's row has it, zero if that is yet to be written
 	state     *projection.Projection
 	followUps []projection.FollowUp
 	deadlines []projection.Deadline
 	around    projection.Around
 	own       own
-	// blobs is used without the lock, and nil without a store (blobs.go).
-	blobs *blob.Store
 	// changed is closed at the next change, for who waits for one (Held.Changes).
 	// Nil while nobody does.
 	changed chan struct{}
@@ -122,42 +123,50 @@ type Shell struct {
 // New builds a twin's shell, does its seed, all of it or none, and makes what has fallen due
 // by the clock's now. Held is for the package that makes the twin, and isn't to be handed on.
 func New(cfg Config) (*Shell, Held, error) {
-	if cfg.Clock == nil || cfg.Rand == nil || cfg.State == nil {
-		return nil, Held{}, fmt.Errorf("%w: a clock, a random source and a state are required", ErrConfig)
+	if cfg.State == nil {
+		return nil, Held{}, fmt.Errorf("%w: a state is required", ErrConfig)
 	}
 	logger := cfg.Logger
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
 	s := &Shell{
-		clock: cfg.Clock, seed: cfg.Rand.Seed(), state: cfg.State, around: cfg.Around, blobs: cfg.Blobs,
-		own: own{leaveOut: cfg.LeaveOut, logger: logger, refused: map[string]bool{}},
+		state: cfg.State, around: cfg.Around,
+		own: own{leaveOut: cfg.LeaveOut, logger: logger},
 	}
 	for _, m := range s.state.Modules() {
 		s.followUps = append(s.followUps, m.FollowUps...)
 		s.deadlines = append(s.deadlines, m.Deadlines...)
 	}
 	s.state.Bind(func() time.Time { return s.clock.Now() })
-	if err := s.start(cfg.Seed); err != nil {
+	stood, err := s.stand(cfg.Clock, cfg.Rand)
+	if err == nil {
+		err = s.start(cfg.Seed, stood)
+	}
+	if err != nil {
 		return nil, Held{}, errors.Join(err, s.state.Close())
 	}
 	return s, Held{s: s}, nil
 }
 
-// start does the seed, on a clock of its own, and has the twin's go on from there.
-func (s *Shell) start(seed io.Reader) error {
+// start does the seed, on a clock of its own from when the state stood, and has the twin's go on
+// from there.
+func (s *Shell) start(seed io.Reader, stood time.Time) error {
 	if seed != nil {
-		if err := s.load(seed); err != nil {
+		if err := s.load(seed, stood); err != nil {
 			return fmt.Errorf("seed: %w", err)
 		}
 	}
-	if last := s.state.Last(); s.clock.Now().Before(last) {
-		if err := s.clock.Set(last); err != nil {
-			return fmt.Errorf("the twin's world is at %s, and its clock before that: %w", last.Format(time.RFC3339), err)
-		}
+	if err := notBefore(s.clock, s.state.Last()); err != nil {
+		return err
+	}
+	if err := s.whole(noChange); err != nil { // but for the clock's
+		return err
 	}
 	return s.catchUp()
 }
+
+func noChange(projection.Tx) error { return nil }
 
 // Close releases the state's database.
 func (s *Shell) Close() error {
@@ -167,15 +176,16 @@ func (s *Shell) Close() error {
 }
 
 // Exclusive runs fn holding the twin, so nothing else reads or writes it
-// meanwhile. It first makes what has fallen due, and fails without running fn if it
-// can't. The API handlers run inside it, one request each.
+// meanwhile, as one transaction: an error or a panic of fn's is a fault of the twin's, and
+// leaves nothing of what it did. It first makes what has fallen due, and fails without
+// running fn if it can't. The API handlers run inside it, one request each.
 func (s *Shell) Exclusive(fn func() error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.catchUp(); err != nil {
 		return err
 	}
-	return fn()
+	return s.whole(func(projection.Tx) error { return fn() })
 }
 
 // ClockState is a clock's mode and step.
@@ -210,7 +220,7 @@ func (s *Shell) Status() (Status, error) {
 	if err := s.catchUp(); err != nil {
 		return Status{}, err
 	}
-	out := Status{RandomSeed: s.seed, Seq: s.state.Applied(), Clock: s.clockState(), RefusedOwn: len(s.own.refused)}
+	out := Status{RandomSeed: s.random.Seed(), Seq: s.state.Applied(), Clock: s.clockState(), RefusedOwn: len(s.own.refused)}
 	at, ok, err := s.nextDue()
 	if ok {
 		out.NextDue = &at
@@ -240,6 +250,9 @@ func (s *Shell) moveClock(move func() error) (ClockState, error) {
 		}
 		return s.reach(tx, secondAfter(s.clock.Now()))
 	})
+	if err == nil {
+		s.wake()
+	}
 	return s.clockState(), err
 }
 
@@ -250,14 +263,17 @@ func (s *Shell) ReadClock() ClockState {
 	return s.clockState()
 }
 
-// Image is the twin's world as it is, its time included, for another to go on from
-// (projection.FromImage). What is still kept beside the state isn't in it: the webhooks
-// owed, a store's blobs, budgets (tasks/ready/407-all-state-as-rows.md).
+// Image is the twin's world as it is, for another to go on from (NewState): all that its
+// answers come from, its clock and what requests used up included.
 func (s *Shell) Image() (*projection.Image, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.catchUp(); err != nil {
 		return nil, err
 	}
-	return s.state.Image(context.Background(), s.clock.Now()) //nolint:wrapcheck // it says what it is
+	// Which a wall clock's row doesn't say by itself.
+	if err := s.whole(noChange); err != nil {
+		return nil, err
+	}
+	return s.state.Image(context.Background()) //nolint:wrapcheck // it says what it is
 }

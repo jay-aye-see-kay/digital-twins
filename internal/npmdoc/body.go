@@ -70,8 +70,8 @@ type Limits struct {
 // Sigstore bundle (libnpmpublish), whose data is the bundle's JSON as text.
 func Provenance(name string) bool { return strings.HasSuffix(name, ".sigstore") }
 
-// Document is a body that was read. Its attachments are in the store only once each
-// is committed, so end with Cancel, which leaves those that are.
+// Document is a body that was read. Its attachments are uploads (blob.Upload), which are a
+// blob each once a write has taken it, so end with Cancel, which leaves those that are.
 type Document struct {
 	// Members are all but _attachments, as sent.
 	Members map[string]json.RawMessage
@@ -89,32 +89,24 @@ type Attachment struct {
 	Size int64
 	Dist Dist
 
-	store *blob.Store
-	data  *blob.Upload // nil if it has none
-	hash  *DistHash
+	data *blob.Upload // nil if it has none
+	hash *DistHash
 }
 
 // HasData is whether it was sent with any: what isn't has no more than its name and
 // its length.
 func (a *Attachment) HasData() bool { return a.data != nil }
 
-// Commit stores its bytes, and is their name for an event. It has to have data. The
-// error is the store's.
-func (a *Attachment) Commit() (blob.Ref, error) {
-	d := a.data.Digest()
-	if err := a.data.Commit(d); err != nil {
-		return blob.Ref{}, err //nolint:wrapcheck // the store's own, for the twin to say
-	}
-	return a.store.Ref(d) //nolint:wrapcheck // likewise
-}
+// Ref brings its bytes to a write. It has to have data.
+func (a *Attachment) Ref() blob.Ref { return a.data.Ref() }
 
-// Cancel removes the attachments that weren't committed.
+// Cancel removes the attachments that no write has taken.
 func (d *Document) Cancel() { cancel(d.Attachments) }
 
 func cancel(all []*Attachment) {
 	for _, a := range all {
 		if a.data != nil {
-			a.data.Cancel()
+			_ = a.data.Cancel() // the twin's own fault, which whoever wrote has met too
 		}
 	}
 }
@@ -135,7 +127,7 @@ func (d *Document) Member(key string, into any) *BodyRefusal {
 // Read reads a body as a stream: its attachments go to the store as they come,
 // wherever in the document they are, and only the rest is held. Call it without the
 // twin's lock. What is refused leaves nothing in the store.
-func Read(in io.Reader, store *blob.Store, limits Limits) (*Document, *BodyRefusal) {
+func Read(in io.Reader, store blob.Store, limits Limits) (*Document, *BodyRefusal) {
 	b := &reader{in: bufio.NewReaderSize(in, 64<<10), store: store, limits: limits}
 	doc, err := b.read()
 	if err != nil {
@@ -152,7 +144,7 @@ var errRefused = errors.New("refused")
 // reader copies a document to rest as it reads it, but for the attachments' data.
 type reader struct {
 	in     *bufio.Reader
-	store  *blob.Store
+	store  blob.Store
 	limits Limits
 	rest   bytes.Buffer
 
@@ -197,7 +189,7 @@ func (b *reader) document() error {
 			return b.value()
 		}
 		return b.object(func(name string) error {
-			a := &Attachment{Name: name, store: b.store}
+			a := &Attachment{Name: name}
 			b.attachments = append(b.attachments, a)
 			return b.object(func(key string) error {
 				if key != "data" {
@@ -398,6 +390,9 @@ func (b *reader) data(a *Attachment) error {
 	}
 	if err != nil {
 		return err
+	}
+	if err := a.data.Flush(); err != nil {
+		return b.fail(BodyStore, err)
 	}
 	a.Size, a.Dist = a.data.Size(), a.hash.Dist()
 	return nil

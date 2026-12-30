@@ -10,8 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -23,6 +21,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // noise writes a tarball with one file of that many bytes, which don't compress.
@@ -71,7 +70,7 @@ func (f *fixture) stream(name string, body io.Reader) answer {
 }
 
 // TestALargePublishIsStreamed: a tarball of 100 MB is published, read back, and refused to
-// who may not publish it, with all that the twin and its client allocate bounded. One that
+// who may not publish it, with what the twin and its client have in memory at once bounded. One that
 // is too large is refused, and leaves nothing. It isn't parallel: a test beside it would be
 // measured too.
 func TestALargePublishIsStreamed(t *testing.T) { //nolint:paralleltest // it measures the process
@@ -80,24 +79,17 @@ func TestALargePublishIsStreamed(t *testing.T) { //nolint:paralleltest // it mea
 		bound = 12 << 20
 	)
 	f := serve(t, base().Do("alice", ci("alice", "*")), manual(t))
-	allocated := func(do func()) uint64 {
-		var before, after runtime.MemStats
-		runtime.ReadMemStats(&before)
-		do()
-		runtime.ReadMemStats(&after)
-		return after.TotalAlloc - before.TotalAlloc
-	}
 	body, dist := large(t, "noise", size)
-	if got := allocated(func() { f.want("a large one", f.stream("noise", body), 200, success) }); got > bound {
-		t.Errorf("%d bytes allocated to publish %d, want %d at most", got, size, bound)
+	if got := blobtest.Peak(func() { f.want("a large one", f.stream("noise", body), 200, success) }); got > bound {
+		t.Errorf("%d bytes in memory at once to publish %d, want %d at most", got, size, bound)
 	} else {
-		t.Logf("%d KiB allocated to publish %d MiB", got>>10, size>>20)
+		t.Logf("%d KiB in memory at once to publish %d MiB", got>>10, size>>20)
 	}
 	if raw := f.send(http.MethodGet, "/noise/1.0.0", "", "").raw; !strings.Contains(raw, fmt.Sprintf(`"fileCount":1,"integrity":%q,"unpackedSize":%d}`, dist.Integrity, size)) {
 		t.Errorf("it is %s", raw)
 	}
 	read := npmdoc.NewDistHash()
-	if got := allocated(func() {
+	if got := blobtest.Peak(func() {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, f.url+"/noise/-/noise-1.0.0.tgz", nil)
 		if err != nil {
 			t.Fatal(err)
@@ -111,11 +103,7 @@ func TestALargePublishIsStreamed(t *testing.T) { //nolint:paralleltest // it mea
 			t.Fatal(err)
 		}
 	}); got > bound || read.Dist() != dist {
-		t.Errorf("read back: %d bytes allocated, %v", got, read.Dist())
-	}
-	// The world has its name alone, until 407 puts blobs in it.
-	if world, err := f.twin.Image(); err != nil || len(world.Bytes()) > 1<<20 {
-		t.Errorf("the world is %d bytes, %v", len(world.Bytes()), err)
+		t.Errorf("read back: %d bytes in memory at once, %v", got, read.Dist())
 	}
 
 	files := f.stored()
@@ -127,21 +115,15 @@ func TestALargePublishIsStreamed(t *testing.T) { //nolint:paralleltest // it mea
 		seq := f.seq()
 		body, _ := large(t, c.name, c.size)
 		if got := f.stream(c.name, body); got.status != c.status || f.seq() != seq || f.stored() != files {
-			t.Errorf("%s: %d %s, with %d files more", c.name, got.status, got.raw, f.stored()-files)
+			t.Errorf("%s: %d %s, with %d blobs more", c.name, got.status, got.raw, f.stored()-files)
 		}
 	}
 }
 
-// stored is how many files the store has, whole or not.
-func (f *fixture) stored() int {
+// stored is how many blobs the twin has, whole or not.
+func (f *fixture) stored() (n int) {
 	f.t.Helper()
-	n := 0
-	if err := filepath.WalkDir(f.blobs, func(_ string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			n++
-		}
-		return err
-	}); err != nil {
+	if err := f.twin.Blobs().Source(func(db projection.DB) error { n = blobtest.Count(db); return nil }); err != nil {
 		f.t.Fatal(err)
 	}
 	return n

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -43,9 +44,9 @@ func (s *Shell) Append(r io.Reader) (done []eventlog.Event, failedLine int, err 
 	return done, failedLine, err
 }
 
-// load does a seed on a clock of its own, which starts at its first line's time and moves
-// with the others'. A line that has a "seq" has to get that number.
-func (s *Shell) load(seed io.Reader) error {
+// load does a seed on a clock of its own, which starts at from, or if that is zero at its first
+// line's time, and moves with the others'. A line that has a "seq" has to get that number.
+func (s *Shell) load(seed io.Reader, from time.Time) error {
 	all, lines, line, err := s.decode(seed)
 	if err != nil {
 		return fmt.Errorf("line %d: %w", line, err)
@@ -58,7 +59,6 @@ func (s *Shell) load(seed io.Reader) error {
 			return fmt.Errorf("line %d: %w: no time", lines[i], eventlog.ErrTimestamp)
 		}
 	}
-	from := s.state.Last()
 	if from.IsZero() {
 		from = all[0].At
 	}

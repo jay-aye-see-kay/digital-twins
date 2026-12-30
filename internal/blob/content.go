@@ -8,8 +8,8 @@ import (
 )
 
 // Content is a blob that an event may tell as its text, such as a log. In JSON it is
-// the text itself, or an object that names the blob (Ref). It is saved as its text if it
-// is one and is in its event (InlineMax), so that a seed can be written, and read, by
+// the text itself, or an object that names the blob (Ref). It is written as its text if it
+// has its bytes and they are one, so that a seed can be written, and read, by
 // hand.
 type Content struct{ Ref }
 
@@ -18,7 +18,7 @@ func Text(s string) Content { return Content{NewRef([]byte(s))} }
 
 // MarshalJSON implements json.Marshaler.
 func (c Content) MarshalJSON() ([]byte, error) {
-	if c.Inline() && utf8.Valid(c.Data) {
+	if c.brought() && utf8.Valid(c.Data) {
 		return json.Marshal(string(c.Data)) //nolint:wrapcheck // a text always does
 	}
 	return json.Marshal(c.Ref) //nolint:wrapcheck // the log's encoder says whose it is

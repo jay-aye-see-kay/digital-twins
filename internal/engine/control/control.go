@@ -8,7 +8,6 @@
 //	POST /_twin/events    do writes, given as JSONL
 //	GET  /_twin/clock     the clock
 //	POST /_twin/clock     {"set": "<time>"} or {"advance": "<duration>"}
-//	GET  /_twin/blobs/{digest}  a blob's bytes, and PUT to store them (blobs.go)
 //
 // A twin adds its own (Routes). Fault rules and consistency settings are among
 // them in every twin, at /_twin/faults and /_twin/consistency: what a rule can do
@@ -29,7 +28,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -62,9 +60,6 @@ func New(s *engine.Shell, own Routes) http.Handler {
 
 func (c *control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	methods, ok := c.routes[strings.TrimSuffix(r.URL.Path, "/")]
-	if !ok && strings.HasPrefix(r.URL.Path, BlobPath) {
-		methods, ok = map[string]http.HandlerFunc{http.MethodGet: c.getBlob, http.MethodPut: c.putBlob}, true
-	}
 	if !ok {
 		WriteJSON(w, http.StatusNotFound, messageJSON{Message: "no such control endpoint: " + r.URL.Path})
 		return
@@ -172,21 +167,14 @@ func StatusFor(err error) int {
 		return http.StatusRequestEntityTooLarge
 	case errors.Is(err, projection.ErrFault):
 		return http.StatusInternalServerError
-	case errors.Is(err, engine.ErrNoBlobs):
-		return http.StatusNotImplemented
 	case errors.Is(err, eventlog.ErrDecode), errors.Is(err, clock.ErrPrecision), errors.Is(err, clock.ErrRange),
-		errors.Is(err, ErrBadRequest), errors.Is(err, blob.ErrCut):
+		errors.Is(err, ErrBadRequest):
 		return http.StatusBadRequest
 	case errors.Is(err, clock.ErrBackwards), errors.Is(err, clock.ErrWallClock):
 		return http.StatusConflict
 	case errors.Is(err, eventlog.ErrInvalid), errors.Is(err, eventlog.ErrReference), errors.Is(err, eventlog.ErrExists),
-		errors.Is(err, eventlog.ErrNotAllowed), errors.Is(err, eventlog.ErrUnknownType), errors.Is(err, eventlog.ErrTimestamp),
-		errors.Is(err, blob.ErrMismatch):
+		errors.Is(err, eventlog.ErrNotAllowed), errors.Is(err, eventlog.ErrUnknownType), errors.Is(err, eventlog.ErrTimestamp):
 		return http.StatusUnprocessableEntity
-	case errors.Is(err, blob.ErrDigest):
-		return http.StatusBadRequest // likewise one in a path: a bad one in an event is ErrInvalid
-	case errors.Is(err, blob.ErrMissing):
-		return http.StatusNotFound // asked for by itself: a domain wraps what an event lacks as ErrReference
 	}
 	return http.StatusInternalServerError
 }

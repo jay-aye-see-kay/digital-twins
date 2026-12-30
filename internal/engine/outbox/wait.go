@@ -51,7 +51,9 @@ func (o *Outbox) look() (got Standing, changed <-chan struct{}, err error) {
 	if err := o.catchUp(); err != nil {
 		return Standing{}, nil, err
 	}
-	got = o.standing()
+	if got, err = o.standing(); err != nil {
+		return Standing{}, nil, err
+	}
 	if len(got.Blocked) > 0 {
 		return Standing{}, nil, fmt.Errorf("%w: %d blocked, the first (%d) because of this: %s", ErrNeverSettles, len(got.Blocked), got.Blocked[0].ID, got.Blocked[0].Reason)
 	}

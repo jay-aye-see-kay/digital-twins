@@ -36,7 +36,7 @@ func (f *fixture) one(what string, do func()) eventlog.Event {
 	f.t.Helper()
 	before := f.seq()
 	do()
-	events := f.writes.After(before)
+	events := f.wrote(before)
 	if len(events) != 1 {
 		f.t.Fatalf("%s made %d events: %+v", what, len(events), events)
 	}
@@ -48,7 +48,7 @@ func (f *fixture) none(what string, do func()) {
 	f.t.Helper()
 	before := f.seq()
 	do()
-	if events := f.writes.After(before); len(events) > 0 {
+	if events := f.wrote(before); len(events) > 0 {
 		f.t.Errorf("%s made events: %+v", what, events)
 	}
 }
@@ -419,7 +419,7 @@ func TestWhatATokenChanges(t *testing.T) {
 		t.Errorf("a stage-only token's publish: %d %s", got.status, got.raw)
 	}
 	if f.stored() != files {
-		t.Errorf("%d files are stored, and there were %d", f.stored(), files)
+		t.Errorf("%d blobs are stored, and there were %d", f.stored(), files)
 	}
 }
 

@@ -60,7 +60,7 @@ func (l *Line) open(modules []projection.Module) error {
 	if err != nil {
 		return err //nolint:wrapcheck // New says whose it is
 	}
-	if l.state, err = projection.New(modules...); err != nil {
+	if l.state, err = engine.NewState(nil, modules...); err != nil {
 		return err //nolint:wrapcheck // as above
 	}
 	if l.twin, _, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(0), State: l.state}); err != nil {

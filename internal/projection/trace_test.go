@@ -106,7 +106,8 @@ func TestTraceIsIncomplete(t *testing.T) {
 	}{
 		{"a statement outside Read", func(t *testing.T, p *projection.Projection) {
 			t.Helper()
-			if _, err := p.Dump(ctx); err != nil {
+			var n int
+			if err := projection.Database(p).QueryRowContext(ctx, `SELECT count(*) FROM a_users`).Scan(&n); err != nil {
 				t.Fatal(err)
 			}
 		}, "outside Projection.Read"},

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/storyline"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -56,7 +57,7 @@ func TestTheCursorSaysWhen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if world, err := projection.FromImage(img, door()); err != nil || world.Applied() != 4 || !world.Last().Equal(start().Add(time.Hour)) {
+	if world, err := engine.NewState(img, door()); err != nil || world.Applied() != 4 || !world.Last().Equal(start().Add(time.Hour)) {
 		t.Errorf("its image: %v", err)
 	}
 	if now := l.Now(); !now.Equal(start().Add(time.Hour + 2*time.Second)) {

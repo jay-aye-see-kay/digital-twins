@@ -55,6 +55,14 @@ type calling struct {
 	Again bool   `json:"again,omitempty"`
 }
 
+func (c calling) json() json.RawMessage {
+	raw, err := json.Marshal(c)
+	if err != nil {
+		panic(err)
+	}
+	return raw
+}
+
 // callRules are the toy's outbox.Rules: base is where everyone it calls is.
 type callRules struct {
 	base  string
@@ -84,14 +92,10 @@ func (r *callRules) Owes(ev eventlog.Event) (func() ([]outbox.Call, error), erro
 	switch p := ev.Payload.(type) {
 	case bellRung:
 		if n, err := strconv.Atoi(p.Door); err == nil { // a door with a number wakes as many
-			return now(slices.Repeat([]outbox.Call{{URL: r.base + "/chime", Due: ev.At, Fault: r.fault, About: calling{Door: p.Door}}}, n)...), nil
+			return now(slices.Repeat([]outbox.Call{{URL: r.base + "/chime", Due: ev.At, Fault: r.fault, About: calling{Door: p.Door}.json()}}, n)...), nil
 		}
 		return now(outbox.Call{
-			URL: r.base + "/chime", Body: fmt.Appendf(nil, `{"door":%q}`, p.Door), Due: ev.At, About: calling{Door: p.Door},
-			Stamp: func(at time.Time, body []byte) []outbox.Header {
-				stamp := strconv.FormatInt(at.Unix(), 10)
-				return []outbox.Header{{Name: "X-Chime-Signature", Value: "timestamp=" + stamp + ",signature=" + chimeSign(stamp, string(body))}}
-			},
+			URL: r.base + "/chime", Body: fmt.Appendf(nil, `{"door":%q}`, p.Door), Due: ev.At, About: calling{Door: p.Door}.json(),
 		}), nil
 	case doorRemoved:
 		rings, err := r.count(`SELECT rings FROM doors WHERE name = ?`, p.Door)
@@ -105,15 +109,19 @@ func (r *callRules) Owes(ev eventlog.Event) (func() ([]outbox.Call, error), erro
 	case bellAnswered:
 		return now(r.api(ev, p.Door, `{"state":"answered"}`)), nil
 	case bellMissed:
-		return now(outbox.Call{Due: ev.At, Reason: "nobody knows what a missed bell sends", About: calling{Door: "front"}}), nil
+		return now(outbox.Call{Due: ev.At, Reason: "nobody knows what a missed bell sends", About: calling{Door: "front"}.json()}), nil
 	case phoned:
 		c, _, err := r.box.Find(p.Call)
 		if err != nil {
 			return nil, err //nolint:wrapcheck // for the test to see
 		}
-		if about, ok := c.About.(calling); ok && p.Code >= 500 && !about.Again {
+		var about calling
+		if err := json.Unmarshal(c.About, &about); err != nil {
+			return nil, err //nolint:wrapcheck // as above
+		}
+		if p.Code >= 500 && !about.Again {
 			about.Again = true
-			return now(outbox.Call{URL: c.URL, Headers: c.Headers, Body: c.Body, Stamp: c.Stamp, Due: ev.At.Add(10 * time.Second), About: about}), nil
+			return now(outbox.Call{URL: c.URL, Headers: c.Headers, Body: c.Body, Due: ev.At.Add(10 * time.Second), About: about.json()}), nil
 		}
 	}
 	return nil, nil //nolint:nilnil // it owes nobody anything
@@ -121,7 +129,7 @@ func (r *callRules) Owes(ev eventlog.Event) (func() ([]outbox.Call, error), erro
 
 func (r *callRules) api(ev eventlog.Event, door, body string) outbox.Call {
 	return outbox.Call{
-		URL: r.base + "/api/doors/" + door, Body: []byte(body), Due: ev.At, About: calling{Door: door},
+		URL: r.base + "/api/doors/" + door, Body: []byte(body), Due: ev.At, About: calling{Door: door}.json(),
 		Headers: []outbox.Header{{Name: "Authorization", Value: "Bearer " + apiToken}, {Name: "Content-Type", Value: "application/json"}},
 	}
 }
@@ -130,6 +138,16 @@ func (*callRules) Attempt(call int64, o outbox.Outcome) outbox.Attempt {
 	ended := map[outbox.End]string{outbox.Answered: "answered", outbox.Refused: "nobody home", outbox.TimedOut: "gave up"}[o.End]
 	return phoned{Call: call, Ended: ended, Code: o.Code, Answer: string(o.Body)}
 }
+
+func (*callRules) Stamp(c outbox.Call, at time.Time) []outbox.Header {
+	if !strings.HasSuffix(c.URL, "/chime") {
+		return nil
+	}
+	stamp := strconv.FormatInt(at.Unix(), 10)
+	return []outbox.Header{{Name: "X-Chime-Signature", Value: "timestamp=" + stamp + ",signature=" + chimeSign(stamp, string(c.Body))}}
+}
+
+func (*callRules) Swaps(outbox.Call, outbox.Call) bool { return true }
 
 func chimeSign(stamp, body string) string {
 	mac := hmac.New(sha256.New, []byte(chimeSecret))
@@ -147,16 +165,16 @@ type callingToy struct {
 
 func newCallingToy(t *testing.T, clk *clock.Clock, base string) *callingToy {
 	t.Helper()
-	state, err := projection.New(doorbells(), projection.Module{Name: "phones", Payloads: []eventlog.Payload{phoned{}}})
+	state, err := engine.NewState(nil, doorbells(), projection.Module{Name: "phones", Payloads: []eventlog.Payload{phoned{}}}, outbox.Module())
 	if err != nil {
 		t.Fatal(err)
 	}
 	rules := &callRules{base: base, state: state}
-	if rules.box, err = outbox.New(rules, outbox.Config{Clock: clk, Timeout: time.Minute}); err != nil {
+	if rules.box, err = outbox.New(state, rules, outbox.Config{Timeout: time.Minute}); err != nil {
 		t.Fatal(err)
 	}
 	tw := toyOf(t, engine.Config{Clock: clk, State: state, Around: rules.box.Around})
-	rules.box.Loaded(tw.held)
+	rules.box.Begin(tw.held)
 	return &callingToy{toy: tw, box: rules.box, rules: rules, h: control.New(tw.Shell, rules.box.Routes(func(c outbox.Call, whole bool) any {
 		shown := map[string]any{"id": c.ID, "state": c.State, "about": c.About}
 		if whole {

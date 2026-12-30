@@ -1,153 +1,110 @@
 package outbox
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // How a call's state changes as it is sent. Each of these is called holding the
 // twin, and the sending between take and the attempt's event is not.
 
-// Settled reports whether there is nothing left to send: no call is owed, in
+// A reordered call's turn, in SQL. Its next is the first later one that it is swapped with
+// (Rules.Swaps) and that is sent at all, which add finds as that one is owed. If that one is
+// reordered too, it waits in its turn, so several in a row come backwards.
+const (
+	// held is a reordered one whose next is still owed. It waits for that one,
+	// however long, so it is due no sooner.
+	held = `(swapped > 0 AND swapped <> ? AND EXISTS (SELECT 1 FROM calls n WHERE n.id = c.swapped AND n.state = 'owed'))`
+	// released is one whose next has gone: it is sent at once.
+	released = `swapped > 0 AND NOT ` + held
+	// ordinary is by due time, then ID.
+	ordinary = `swapped IS NULL`
+	// alone is a reordered one with no next: it is sent when nothing else is due.
+	alone = `swapped = 0`
+)
+
+// settled reports whether there is nothing left to send: no call is owed, in
 // flight or blocked. due is when the first that is owed falls due, nil if none is.
-// They are all there are, in the order of their IDs.
-func Settled(calls []Call) (settled bool, due *time.Time) {
-	settled = true
-	for i, c := range calls {
-		switch c.State {
-		case Owed:
-			settled = false
-			if turnOf(calls, i) == held {
-				continue // the one it waits for is owed too, and due no later
-			}
-			if due == nil || c.Due.Before(*due) {
-				due = &c.Due
-			}
-		case InFlight, Blocked:
-			settled = false
-		case Past, Withheld, Attempted, Dropped:
+func (o *Outbox) settled() (settled bool, due *time.Time, err error) {
+	err = o.state.Ask(context.Background(), func(db projection.DB) error {
+		settled = !db.Has(`SELECT 1 FROM calls WHERE state = 'owed'`) && !db.Has(`SELECT 1 FROM calls WHERE state = 'blocked'`)
+		var at time.Time
+		if db.Get(`SELECT due FROM calls c WHERE state = 'owed' AND id <> ? AND NOT `+held+` ORDER BY due LIMIT 1`, []any{o.inFlight, o.inFlight}, projection.ScanTime(&at)) {
+			due = &at
+		}
+		return nil
+	})
+	return settled, due, err //nolint:wrapcheck // it says what it is
+}
+
+// take is the oldest call that is owed and due, which is then in flight: by
+// due time, then ID, but for the reordered. ok is false if none is due.
+func (o *Outbox) take(now time.Time) (c Call, ok bool, err error) {
+	at := projection.FormatTime(now)
+	for _, turn := range []struct {
+		is   string
+		args []any
+	}{{released, []any{o.inFlight, at}}, {ordinary, []any{at}}, {alone, []any{at}}} {
+		next, err := o.read(`WHERE state = 'owed' AND `+turn.is+` AND due <= ? ORDER BY due, id LIMIT 1`, turn.args...)
+		if err != nil {
+			return Call{}, false, err
+		}
+		if len(next) > 0 {
+			c = next[0]
+			o.inFlight, c.State = c.ID, InFlight
+			c.Headers = slices.Concat(c.Headers, o.rules.Stamp(c, now))
+			return c, true, nil
 		}
 	}
-	return settled, due
-}
-
-// unsettled are the calls from the first that is owed or in flight on, the outbox's own, so
-// that what was sent long ago is walked past once.
-func (o *Outbox) unsettled() []Call {
-	for o.settled < len(o.calls) {
-		if s := o.calls[o.settled].State; s == Owed || s == InFlight {
-			break
-		}
-		o.settled++
-	}
-	return o.calls[o.settled:]
-}
-
-// settle is the function Settled of all the calls.
-func (o *Outbox) settle() (settled bool, due *time.Time) {
-	settled, due = Settled(o.unsettled())
-	return settled && o.blocked == 0, due
-}
-
-// take marks the oldest call that is owed and due as in flight, and returns it: by
-// due time, then ID, but for the reordered (turn). ok is false if none is due.
-func (o *Outbox) take(now time.Time) (c Call, ok bool) {
-	next, first := -1, held
-	calls := o.unsettled()
-	for i, c := range calls {
-		if c.State != Owed || c.Due.After(now) {
-			continue
-		}
-		// A held one is never first: the one it waits for may be due later.
-		turn := turnOf(calls, i)
-		if turn < first || turn == first && turn != held && c.Due.Before(calls[next].Due) { // they are in the order of their IDs
-			next, first = i, turn
-		}
-	}
-	if next < 0 {
-		return Call{}, false
-	}
-	calls[next].State = InFlight
-	return stamped(calls[next], now), true
-}
-
-// stamped is the call as it is sent at a time.
-func stamped(c Call, at time.Time) Call {
-	if c.Stamp != nil {
-		c.Headers = append(slices.Clone(c.Headers), c.Stamp(at, c.Body)...)
-	}
-	return c
-}
-
-// putBack makes the call in flight, if there is one, owed again: its sending
-// ended with nothing to record.
-func (o *Outbox) putBack() {
-	calls := o.unsettled()
-	for i := range calls {
-		if calls[i].State == InFlight {
-			calls[i].State = Owed
-		}
-	}
-}
-
-// nextDue is when the next call that is owed falls due. ok is false if none
-// is owed.
-func (o *Outbox) nextDue() (due time.Time, ok bool) {
-	_, next := o.settle()
-	if next == nil {
-		return time.Time{}, false
-	}
-	return *next, true
+	return Call{}, false, nil
 }
 
 // block takes the call in flight out of what is to be sent, with why.
-func (o *Outbox) block(id int64, reason string) {
-	if c := o.find(id); c != nil && c.State == InFlight {
-		c.State, c.Reason = Blocked, reason
-		o.blocked++
-		o.packer.pack(c)
-	}
+func (o *Outbox) block(reason string) error {
+	id := o.inFlight
+	o.inFlight = 0
+	return o.held.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
+		tx.ExecAll(`UPDATE calls SET state = 'blocked', reason = ? WHERE id = ? AND state = 'owed'`, reason, id)
+		return nil
+	})
 }
 
 // oweFrom makes the past calls of the events from seq on owed, but for
-// those attempted and those that can't be made: how a saved run carries on.
+// those attempted and those that can't be made.
 func (o *Outbox) oweFrom(seq int64) error {
-	o.settled = 0
-	for i := range o.calls {
-		if c := &o.calls[i]; c.State == Past && c.Reason == "" && c.Seq >= seq {
-			if err := Complete(c); err != nil {
-				return err
-			}
-			c.State = Owed
-		}
-	}
-	return nil
+	return o.held.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
+		tx.ExecAll(`UPDATE calls SET state = 'owed' WHERE state = 'past' AND reason = '' AND seq >= ?`, seq)
+		return nil
+	})
 }
 
-// attemptable refuses an attempt at a call that isn't the one in flight, or in a seed, a past
-// one.
-func (o *Outbox) attemptable(ev eventlog.Event, id int64) error {
-	c, sendable := o.find(id), InFlight
-	if o.loading {
+// attempted puts an attempt with its call, or refuses one at a call that isn't the one in
+// flight, or in a seed, a past one.
+func (o *Outbox) attempted(tx projection.Tx, ev eventlog.Event, id int64) error {
+	sendable := InFlight
+	if !o.begun {
 		sendable = Past
 	}
+	c, ok, err := o.Find(id)
 	switch {
-	case c == nil:
+	case err != nil:
+		return err
+	case !ok:
 		return fmt.Errorf("%w: event %d (%s) names delivery %d: %w", ErrAttempt, ev.Seq, ev.Type(), id, eventlog.ErrReference)
 	case c.Reason != "":
 		return fmt.Errorf("%w: event %d (%s) names delivery %d, which can't be made: %s", ErrAttempt, ev.Seq, ev.Type(), id, c.Reason)
 	case c.State != sendable:
 		return fmt.Errorf("%w: event %d (%s) names delivery %d, which is %s", ErrAttempt, ev.Seq, ev.Type(), id, c.State)
 	}
+	raw, err := ev.MarshalJSON()
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrAttempt, err)
+	}
+	tx.Exec(`UPDATE calls SET state = 'attempted', attempt = ? WHERE id = ?`, string(raw), id)
 	return nil
-}
-
-// attempted puts an attempt with its call.
-func (o *Outbox) attempted(ev eventlog.Event, id int64) {
-	c := o.find(id)
-	c.State, c.Recorded = Attempted, &ev
-	o.packer.pack(c)
 }

@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
@@ -63,11 +62,7 @@ func serve(t *testing.T) served {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	tw, err := twin.New(twin.Config{Blobs: store, Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +72,6 @@ func serve(t *testing.T) served {
 		registry.Close()
 		downloads.Close()
 		_ = tw.Close()
-		_ = store.Close()
 	})
 	return served{t, registry.URL, downloads.URL}
 }

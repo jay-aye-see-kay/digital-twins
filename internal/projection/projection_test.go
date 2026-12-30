@@ -139,15 +139,13 @@ func TestWhatFailsRollsBack(t *testing.T) {
 		"sys":   {projection.ErrFault, "event 3 (user_created): a.count: system failed"},
 		"panic": {projection.ErrFault, "the system panicked (internal/projection/projection_test.go:"},
 	} {
-		ran := false
 		err := p.Atomically(func(tx projection.Tx) error {
-			tx.OnCommit(func() { ran = true })
 			if err := p.Do(tx, userEvent(2, "bob"), nil); err != nil {
 				return err //nolint:wrapcheck // for the test to see
 			}
 			return p.Do(tx, userEvent(3, login), nil)
 		})
-		if !errors.Is(err, want.is) || !strings.Contains(err.Error(), want.says) || errors.Is(err, errBoom) || errors.Is(err, errSystemRan) || ran {
+		if !errors.Is(err, want.is) || !strings.Contains(err.Error(), want.says) || errors.Is(err, errBoom) || errors.Is(err, errSystemRan) {
 			t.Errorf("%q: %v, want %s", login, err, want.says)
 		}
 		if after, err := p.Dump(ctx); err != nil || after != before || p.Applied() != 1 {
@@ -165,7 +163,6 @@ func TestAroundSeesBothSides(t *testing.T) {
 	p := newProjection(t, users("a"))
 	defer p.Close() //nolint:errcheck // a test
 	var saw []int
-	var committed []string
 	look := func() {
 		var at string
 		if err := readDB(t, p).QueryRowContext(context.Background(), `SELECT `+projection.ReadNow).Scan(&at); err != nil || at != "2026-01-01T00:00:00Z" {
@@ -180,7 +177,6 @@ func TestAroundSeesBothSides(t *testing.T) {
 		}
 		return func() error {
 			look()
-			tx.OnCommit(func() { committed = append(committed, ev.Actor) })
 			return nil
 		}, nil
 	}
@@ -191,13 +187,10 @@ func TestAroundSeesBothSides(t *testing.T) {
 				t.Errorf("%q: %v, want %v", login, err, want)
 			}
 		}
-		if committed != nil {
-			t.Error("told before all is done")
-		}
 		return nil
 	})
-	if err != nil || !slices.Equal(saw, []int{0, 1, 1, 1, 1, 2}) || !slices.Equal(committed, []string{"alice", "bob"}) {
-		t.Errorf("%v; it saw %v users, and committed %v", err, saw, committed)
+	if err != nil || !slices.Equal(saw, []int{0, 1, 1, 1, 1, 2}) {
+		t.Errorf("%v; it saw %v users", err, saw)
 	}
 	if at := p.Last(); count(t, p, "a_users") != 2 || p.Applied() != 5 || at.IsZero() {
 		t.Errorf("%d users after event %d at %s", count(t, p, "a_users"), p.Applied(), at)

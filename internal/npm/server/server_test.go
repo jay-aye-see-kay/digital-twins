@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/route"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/server"
@@ -67,7 +67,6 @@ type fixture struct {
 	twin           *twin.Twin
 	api            *spec.API
 	url, downloads string
-	blobs          string // the directory of the store
 	writes         *controltest.Writes
 }
 
@@ -82,29 +81,23 @@ func serve(tb testing.TB, w *story.World, clk *clock.Clock) *fixture {
 
 func load(tb testing.TB, seed []byte, clk *clock.Clock) *fixture {
 	tb.Helper()
-	return serveTwin(tb, twin.Config{Clock: clk, Seed: bytes.NewReader(seed)}, tb.TempDir())
+	return serveTwin(tb, twin.Config{Clock: clk, Seed: bytes.NewReader(seed)})
 }
 
-// again is a twin of the same world as it is, and the same store, that has kept nothing of
-// it in memory.
+// again is a twin of the same world as it is, that has kept nothing of it in memory.
 func (f *fixture) again() *fixture {
 	f.t.Helper()
 	from, err := f.twin.Image()
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return serveTwin(f.t, twin.Config{Clock: manual(f.t), From: from}, f.blobs)
+	return serveTwin(f.t, twin.Config{Clock: manual(f.t), From: from})
 }
 
-// serveTwin serves a twin whose store is in a directory.
-func serveTwin(tb testing.TB, cfg twin.Config, dir string) *fixture {
+func serveTwin(tb testing.TB, cfg twin.Config) *fixture {
 	tb.Helper()
-	store, err := blob.New(dir)
-	if err != nil {
-		tb.Fatal(err)
-	}
 	writes := &controltest.Writes{}
-	cfg.Blobs, cfg.Rand, cfg.Around = store, rng.New(1), writes.Around
+	cfg.Rand, cfg.Around = rng.New(1), writes.Around
 	tw, err := twin.New(cfg)
 	if err != nil {
 		tb.Fatal(err)
@@ -119,9 +112,8 @@ func serveTwin(tb testing.TB, cfg twin.Config, dir string) *fixture {
 		registry.Close()
 		downloads.Close()
 		_ = tw.Close()
-		_ = store.Close()
 	})
-	return &fixture{t: tb, twin: tw, api: api, url: registry.URL, downloads: downloads.URL, blobs: dir, writes: writes}
+	return &fixture{t: tb, twin: tw, api: api, url: registry.URL, downloads: downloads.URL, writes: writes}
 }
 
 func manual(tb testing.TB) *clock.Clock {
@@ -229,6 +221,12 @@ func from(t *testing.T, address string) *http.Client {
 	transport := &http.Transport{DialContext: dialer.DialContext}
 	t.Cleanup(transport.CloseIdleConnections)
 	return &http.Client{Transport: transport}
+}
+
+// wrote are the writes above a number.
+func (f *fixture) wrote(after int64) []eventlog.Event {
+	f.t.Helper()
+	return f.writes.Between(after, f.seq())
 }
 
 // seq is the number of the twin's last write.

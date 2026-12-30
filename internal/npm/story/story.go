@@ -44,7 +44,7 @@ type World struct{ line *storyline.Line }
 
 // New begins a story at a time: whole seconds in UTC.
 func New(start time.Time) *World {
-	return &World{storyline.New(start, twin.Modules(pkgdomain.NewTarballs(blob.InlineOnly{}))...)}
+	return &World{storyline.New(start, twin.Modules(pkgdomain.NewTarballs())...)}
 }
 
 // Do has an actor do something.

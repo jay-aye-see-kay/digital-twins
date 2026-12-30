@@ -9,6 +9,7 @@
 package registry
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"maps"
@@ -25,6 +26,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/route"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Twin is the twin that the API is of: npm's (internal/npm/twin).
@@ -34,7 +36,8 @@ type Twin interface {
 	Who() *orgproj.Reader
 	Packages() *pkgproj.Reader
 	Tarballs() *pkgdomain.Tarballs
-	Blobs() (*blob.Store, error)
+	Blobs() blob.Store
+	Ask(ctx context.Context, fn func(db projection.DB) error) error
 	MayPublish(user, name string) error
 	MayChange(user, name string) error
 	Similar(name string) (string, error)

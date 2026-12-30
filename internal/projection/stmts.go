@@ -51,7 +51,7 @@ func newStmtCache(db *sql.DB, slot *traceSlot) *stmtCache {
 
 // traced marks ctx as the read path's, when a request is traced.
 func (c *stmtCache) traced(ctx context.Context) context.Context {
-	if t := c.slot.current(); t != nil {
+	if t := c.slot.current(); t != nil && ctx.Value(untracedKey{}) == nil {
 		return observing(ctx, t)
 	}
 	return ctx
@@ -104,7 +104,7 @@ func (c *stmtCache) QueryRowContext(ctx context.Context, query string, args ...a
 // setReadClock writes the moment that reads are made at, which is the one write that a
 // traced request may make.
 func (c *stmtCache) setReadClock(ctx context.Context, at string) error {
-	ctx = context.WithValue(ctx, readClockKey{}, true)
+	ctx = context.WithValue(ctx, untracedKey{}, true)
 	const query = `UPDATE temp.read_clock SET now = ?`
 	var err error
 	if c.tx != nil {
