@@ -19,6 +19,9 @@ No package, type or doc is named for the event log or the projection, which are 
 - What the script can't do: comments that say 'the domain' for a check, 'appended' for written, the docs' names and links.
 - What 408 found dead on main too, and `execOne`, `exec` and `one`, which are `Tx.Exec`, `ExecAll` and `Get`.
 
+- `command.Seeded` and each command's `seed`, which choose the world to start from ([413](../done/413-no-more-events.md)).
+- [395's red tests](../done/395-red-tests.md) are green: its links and `redcheck` words go, the file is history.
+
 ## Out of scope
 
 - Anything that changes what the code does.
