@@ -502,7 +502,7 @@ func TestConversationWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
 	register := func(slug, permission, events string) reply {
-		return h.f.do(http.MethodPost, "/_twin/events", "", ownerEvent("app_registered", fmt.Sprintf(
+		return h.f.do(http.MethodPost, "/__control/events", "", ownerEvent("app_registered", fmt.Sprintf(
 			`{"slug":%q,"name":%q,"owner":"acme","url":"https://acme.test/%s","permissions":{"metadata":"read",%q:"read"},"webhook":{"url":"http://127.0.0.1:9/%s","content_type":"json"},"events":%s}`, slug, slug, slug, permission, slug, events)))
 	}
 	for event, permission := range map[string]string{

@@ -10,12 +10,11 @@ import (
 
 // The outbox's own, by the names the twin's callers know them by.
 var (
-	ErrDelivering        = outbox.ErrDelivering
-	ErrWallClockDelivers = outbox.ErrWallClockDelivers
-	ErrHarnessDelivers   = outbox.ErrHarnessDelivers
-	ErrWaitTimeout       = outbox.ErrWaitTimeout
-	ErrWaitStopped       = outbox.ErrWaitStopped
-	ErrNeverSettles      = outbox.ErrNeverSettles
+	ErrDelivering     = outbox.ErrDelivering
+	ErrDeliversItself = outbox.ErrDeliversItself
+	ErrWaitTimeout    = outbox.ErrWaitTimeout
+	ErrWaitStopped    = outbox.ErrWaitStopped
+	ErrNeverSettles   = outbox.ErrNeverSettles
 )
 
 // The outbox's own, as above.
@@ -50,8 +49,7 @@ func (t *Twin) Deliver(ctx context.Context, opts DeliverOptions) (Delivered, err
 	return t.outbox.Deliver(ctx, opts) //nolint:wrapcheck // it is what this is
 }
 
-// KeepDelivering sends the webhook deliveries of a twin on a wall clock as they
-// fall due, until ctx ends (outbox.Outbox.KeepDelivering). It is the twin's only
+// KeepDelivering sends the webhook deliveries as they fall due while the clock runs, until ctx ends (outbox.Outbox.KeepDelivering). It is the twin's only
 // goroutine, and the caller's to start and to wait for.
 func (t *Twin) KeepDelivering(ctx context.Context) error {
 	if t.outbox == nil {

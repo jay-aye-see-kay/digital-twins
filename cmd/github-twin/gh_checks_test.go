@@ -37,7 +37,7 @@ func checkCases(g *ghViewer) []ghCase {
 func TestConsumerRunsGhPrChecks(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")
+	addr, stderr, stop := runInBackground(t, "--seed-file", "../../internal/world/base.jsonl", "--clock-step", "0")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)
@@ -51,7 +51,7 @@ func TestConsumerRunsGhPrChecks(t *testing.T) {
 		Head  struct{ SHA string }
 	}
 	g.restJSON("/repos/acme/api/pulls/3", &pr)
-	g.postFixture("/_twin/events", http.StatusOK, strings.Join([]string{
+	g.postFixture("/__control/events", http.StatusOK, strings.Join([]string{
 		`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"strict":true,"required":[{"context":"ci/build"},{"context":"tests"}]}}}}`,
 		`{"actor":"alice","type":"pr_review_requested","payload":{"repo":"acme/api","number":3,"reviewer":"bob"}}`,
 	}, "\n"))
@@ -83,7 +83,7 @@ func TestConsumerRunsGhPrChecks(t *testing.T) {
 	// Replace main's rule with an App-bound required check for #11. Both
 	// workflow events have a build job, and of the two runs of the workflow only the newest
 	// counts; its lint job isn't required.
-	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(
+	g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(
 		`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"build","app_id":%d}]}}}}`, orgdomain.ActionsAppID))
 	ghCase{args: append(actionsCheckArgs(), "--required"), check: func(g *ghViewer, out string) {
 		wantActionsChecks(g, out, []string{"pull_request"}, "build")
@@ -157,7 +157,7 @@ func wantGhOutput(g *ghViewer, out string, snippets ...string) {
 
 func (g *ghViewer) reportCheckRun(sha, conclusion string) {
 	g.t.Helper()
-	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_created","payload":{"repo":"acme/api","head_sha":%q,"name":"tests","status":"completed","conclusion":%q}}`, sha, conclusion))
+	g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_created","payload":{"repo":"acme/api","head_sha":%q,"name":"tests","status":"completed","conclusion":%q}}`, sha, conclusion))
 }
 
 func (g *ghViewer) postFixture(path string, status int, body string) {

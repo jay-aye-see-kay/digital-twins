@@ -6,7 +6,7 @@ It extends [branch protection](domain-branch-protection.md) and [rulesets](rules
 
 ## What is built
 
-- A branch's queue, by a ruleset or by [branch protection](#turning-it-on), `ALLGREEN` or `HEADGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. Enqueuing is GraphQL's mutation, with `jump` too, REST's [`merge-async`](#refusals), [auto-merge](#getting-in-and-out), a seed's or `/_twin/events`'; dequeuing, GraphQL's, a seed's or `/_twin/events`'.
+- A branch's queue, by a ruleset or by [branch protection](#turning-it-on), `ALLGREEN` or `HEADGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. Enqueuing is GraphQL's mutation, with `jump` too, REST's [`merge-async`](#refusals), [auto-merge](#getting-in-and-out), a seed's or `/__control/events`'; dequeuing, GraphQL's, a seed's or `/__control/events`'.
 - What the rule [holds](#what-the-rule-holds) of a merge or a push, over every API and git.
 - The [reads](#reading-it) of both APIs, but for the two estimates.
 - Its [webhooks](#webhooks), and with them [a CI and a merge bot](#a-worked-example) that run a queue by themselves.
@@ -47,7 +47,7 @@ Two layers that ask for a queue on one branch, with different parameters, are re
 
 A repository can't be made private, nor its organisation moved to a plan without private queues, while it has a queue of either kind and would lose the right to it, as for [protection's rules](domain-branch-protection.md): by name. Nor can it be given another default branch while pull requests are queued (Q40), or one that would then have two queues that differ (Q3).
 
-**By branch protection**, "Require merge queue" is a setting of GitHub's web page only: no request or response of either API has it (D spec, schema). So only a seed or `/_twin/events` can say it, as `merge_queue` in a [protection rule's event](domain-branch-protection.md#causes), with the shape a ruleset's event has:
+**By branch protection**, "Require merge queue" is a setting of GitHub's web page only: no request or response of either API has it (D spec, schema). So only a seed or `/__control/events` can say it, as `merge_queue` in a [protection rule's event](domain-branch-protection.md#causes), with the shape a ruleset's event has:
 
 ```json
 {
@@ -123,7 +123,7 @@ So entries land first in, first out (D _managing_), and only the front entries a
 
 ### Required checks on a group
 
-**The twin runs no CI, and simulates none.** A group's checks are statuses and check runs that somebody reports on its commit, by the APIs or, for GitHub Actions, [a seed or `/_twin/events`](domain-checks.md#causes), as for any commit. A workflow on `merge_group` [has its run started](actions.md#what-a-workflow-file-starts), whose jobs wait for a runner's reports. That is what a consumer under test does on `merge_group`, and answering for it would hide the mistake the docs warn of: CI that doesn't run on the event, so the check never reports (D _managing_).
+**The twin runs no CI, and simulates none.** A group's checks are statuses and check runs that somebody reports on its commit, by the APIs or, for GitHub Actions, [a seed or `/__control/events`](domain-checks.md#causes), as for any commit. A workflow on `merge_group` [has its run started](actions.md#what-a-workflow-file-starts), whose jobs wait for a runner's reports. That is what a consumer under test does on `merge_group`, and answering for it would hide the mistake the docs warn of: CI that doesn't run on the event, so the check never reports (D _managing_).
 
 - Which contexts, from which App, and what passes are [the merge gate's](domain-checks.md#derived-state) rule. The checks of the pull request's own head don't count for its group, which is another commit.
 - **Without any required check** there is nothing to wait for: an entry lands in the tick that enqueued it, unless the minimum holds it (I).
@@ -174,7 +174,7 @@ Two things in a queue happen because time passed and nothing else did: a group's
 | `check_response_timeout_minutes` | The group's building (I, Q14); one built again starts again | `merge_group_timed_out`, for the frontmost entry with a check that has no conclusion. It has failed: as [any failure](#which-entries-land), it goes when it is in front |
 | `min_entries_to_merge_wait_minutes` | The front entry's enqueuing | `merge_group_merged` |
 
-**With no CI at all**, then, a queue with required checks stands still on a manual clock, until the harness reports or moves the clock past the timeout, and every entry is removed in its turn. On the step clock, a second a write, no timeout comes in an ordinary test. On a wall clock it takes the real hour.
+**With no CI at all**, then, a queue with required checks stands still on a simulated clock, until the harness reports or moves the clock past the timeout, and every entry is removed in its turn. At a second a write, no timeout comes in an ordinary test. While the clock runs it takes the real hour.
 
 ## Getting in and out
 

@@ -320,7 +320,7 @@ func TestProtectionRuleWebhookAudience(t *testing.T) {
 		"the reviewer":  ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["branch_protection_rule"]}`),
 		"write to code": registered("coder", `["branch_protection_rule"]`, `{"metadata":"read","contents":"write"}`),
 	} {
-		if r := h.f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "branch_protection_rule") {
+		if r := h.f.do(http.MethodPost, "/__control/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "branch_protection_rule") {
 			t.Errorf("%s subscribes without Administration: %d %s", name, r.status, r.body)
 		}
 	}

@@ -1,5 +1,5 @@
 // Command npm-twin serves npm's digital twin: its registry, at the paths
-// registry.npmjs.org has, with the /_twin control plane, and its downloads API, at
+// registry.npmjs.org has, with the /__control control plane, and its downloads API, at
 // api.npmjs.org's, each on a listener of its own. See docs/npm.md, "Running it".
 package main
 
@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
@@ -32,10 +33,6 @@ func main() {
 		os.Exit(1)
 	}
 }
-
-// version is the release this binary was built as, set by a release build with
-// -ldflags "-X main.version=v0.0.N".
-var version = "dev"
 
 // randomSeed is the engine's. Nothing is drawn from it yet, so there is no flag for it.
 const randomSeed = 1
@@ -58,7 +55,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	var o options
 	fs := flag.NewFlagSet("npm-twin", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.StringVar(&o.addr, "addr", env.Or("ADDR", "127.0.0.1:8084"), "address the registry and /_twin listen on (env NPM_TWIN_ADDR)")
+	fs.StringVar(&o.addr, "addr", env.Or("ADDR", "127.0.0.1:8084"), "address the registry and /__control listen on (env NPM_TWIN_ADDR)")
 	fs.StringVar(&o.downloadsAddr, "downloads-addr", env.Or("DOWNLOADS_ADDR", "127.0.0.1:8085"), "address the downloads API listens on (env NPM_TWIN_DOWNLOADS_ADDR)")
 	fs.StringVar(&o.registryURL, "registry-url", env.Or("REGISTRY_URL", ""), "origin that the addresses of tarballs are rooted at; default the origin each request reached (env NPM_TWIN_REGISTRY_URL)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
@@ -101,7 +98,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return err
 	}
 	if o.version {
-		_, _ = fmt.Fprintf(stderr, "npm-twin %s\n", version)
+		_, _ = fmt.Fprintf(stderr, "npm-twin %s\n", engine.Version)
 		return nil
 	}
 	t, err := o.newTwin(stderr) //nolint:contextcheck // twin.New takes no context: a write is nobody's to cancel
@@ -132,8 +129,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
-	_, _ = fmt.Fprintf(stderr, "npm-twin: version %s, registry listening on http://%s, downloads API on http://%s (clock %s at %s, %d events)\n",
-		version, at.registry, at.downloads, s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.Seq)
+	_, _ = fmt.Fprintf(stderr, "npm-twin: version %s, registry listening on http://%s, downloads API on http://%s (clock %s, %d events)\n",
+		engine.Version, at.registry, at.downloads, s.Clock, s.Seq)
 	if ready != nil {
 		ready(at)
 	}

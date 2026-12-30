@@ -2,8 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -21,19 +19,15 @@ type limitsJSON struct {
 	InvitationLifetime int `json:"invitation_lifetime"`
 }
 
-// setLimitsRequest is the limits to change, and optionally when.
-type setLimitsRequest struct {
-	At                  *time.Time `json:"at,omitempty"`
-	InvitationRateLimit *int       `json:"invitation_rate_limit,omitempty"`
-	InvitationLifetime  *int       `json:"invitation_lifetime,omitempty"`
-}
-
 const wantLimits = `limits, such as {"invitation_rate_limit": 3, "invitation_lifetime": 60}`
 
-func setLimits(body *json.Decoder) (*time.Time, eventlog.Payload, error) {
-	var req setLimitsRequest
-	err := body.Decode(&req)
-	return req.At, orgdomain.InvitationLimitsSet{RateLimit: req.InvitationRateLimit, Lifetime: req.InvitationLifetime}, err //nolint:wrapcheck // control.Causes says what it is
+type setLimitsRequest struct {
+	InvitationRateLimit *int `json:"invitation_rate_limit"`
+	InvitationLifetime  *int `json:"invitation_lifetime"`
+}
+
+func setLimits(req setLimitsRequest) (eventlog.Payload, error) {
+	return orgdomain.InvitationLimitsSet{RateLimit: req.InvitationRateLimit, Lifetime: req.InvitationLifetime}, nil
 }
 
 func (c *ownControl) limits(ctx context.Context) (any, error) {

@@ -2,9 +2,7 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -18,34 +16,20 @@ import (
 const wantActions = `whether to start workflow runs, such as {"start_runs": false} or {"repo": "acme/api", "start_runs": true}`
 
 type setActionsRequest struct {
-	At        *time.Time `json:"at,omitempty"`
-	Repo      string     `json:"repo,omitempty"`
-	StartRuns *bool      `json:"start_runs"`
+	Repo      string `json:"repo"`
+	StartRuns *bool  `json:"start_runs"`
 }
 
-func setActions(body *json.Decoder) (*time.Time, eventlog.Payload, error) {
-	var req setActionsRequest
-	if err := body.Decode(&req); err != nil {
-		return nil, nil, err //nolint:wrapcheck // control.Causes says what it is
-	}
+func setActions(req setActionsRequest) (eventlog.Payload, error) {
 	if req.StartRuns == nil {
-		return nil, nil, fmt.Errorf("%w: start_runs is required", eventlog.ErrInvalid)
+		return nil, fmt.Errorf("%w: start_runs is required", eventlog.ErrInvalid)
 	}
-	return req.At, orgdomain.WorkflowRunsSet{Repo: req.Repo, Start: *req.StartRuns}, nil
+	return orgdomain.WorkflowRunsSet{Repo: req.Repo, Start: *req.StartRuns}, nil
 }
 
 const wantDismissal = `the workflow runs to dismiss, such as {"repo": "acme/api"}, with "seq", "path" or "reason" for some of them, and with "standing": true for those to come too`
 
-type dismissRequest struct {
-	At *time.Time `json:"at,omitempty"`
-	prdomain.WorkflowRunsDismissed
-}
-
-func dismissRuns(body *json.Decoder) (*time.Time, eventlog.Payload, error) {
-	var req dismissRequest
-	err := body.Decode(&req)
-	return req.At, req.WorkflowRunsDismissed, err //nolint:wrapcheck // control.Causes says what it is
-}
+func dismissRuns(p prdomain.WorkflowRunsDismissed) (eventlog.Payload, error) { return p, nil }
 
 type actionsJSON struct {
 	// StartRuns is the twin's switch, and Repositories those the harness named.

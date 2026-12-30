@@ -9,7 +9,7 @@
 # CAPTURE_TWIN, sends every request there (gh's too), sends HTTPS to a closed
 # port, never reads a gh login or 1Password, and refuses any other origin.
 #
-# The world is the lab's (`fidelity lab-seed`) on a wall clock, so it is the
+# The world is the lab's (`fidelity lab-seed`) whose clock runs, so it is the
 # org as the recordings left it, a week on (charlie's invitation has expired,
 # as GitHub's do after 7 days). On top of it the dry run issues each persona a
 # token with the scopes the runbook asks for (gho_dry_<persona>), gives the
@@ -66,7 +66,7 @@ jq -c --rawfile k "$WORK/keys/ghtwin-app-reader.pub" --argjson p "$perms" \
   "$WORK/lab.jsonl" >"$WORK/seed.jsonl"
 
 : >"$WORK/twin.log" # or a loop may read it before the background shell makes it
-"$WORK/github-twin" -addr 127.0.0.1:0 -container-addr 127.0.0.1:0 -npm-addr 127.0.0.1:0 -seed-file "$WORK/seed.jsonl" -clock wall 2>"$WORK/twin.log" &
+"$WORK/github-twin" --addr 127.0.0.1:0 --container-addr 127.0.0.1:0 --npm-addr 127.0.0.1:0 --seed-file "$WORK/seed.jsonl" --clock-run 2>"$WORK/twin.log" &
 TWIN_PID=$!
 ADDR=
 for _ in $(seq 1 200); do
@@ -123,11 +123,11 @@ scopes() {
     jq -nc '{actor: "ghtwin-admin", type: "package_visibility_changed", payload: {type: "container", package: "ghtwin-lab/sandbox-a/web", visibility: "public"}}'
   jq -nc '{actor: "ghtwin-admin", type: "app_installed", payload: {app: "ghtwin-app-writer", org: "ghtwin-lab", repository_selection: "all",
     permissions: {checks: "write", contents: "write", issues: "write", metadata: "read", pull_requests: "write"}}}'
-} | curl -sSf -o /dev/null --data-binary @- "$TWIN/_twin/events"
-curl -sSf -o /dev/null -d "{\"invitation_rate_limit\": ${DRY_INVITE_LIMIT:-50}}" "$TWIN/_twin/limits"
+} | curl -sSf -o /dev/null --data-binary @- "$TWIN/__control/events"
+curl -sSf -X PUT -o /dev/null -d "{\"invitation_rate_limit\": ${DRY_INVITE_LIMIT:-50}}" "$TWIN/__control/limits"
 
 invitation_changes() {
-  curl -sSf "$TWIN/_twin/events" | jq -s '[.[] | select(.type == "member_invited" or .type == "member_role_changed")] | length'
+  curl -sSf "$TWIN/__control/events" | jq -s '[.[] | select(.type == "member_invited" or .type == "member_role_changed")] | length'
 }
 
 status=0

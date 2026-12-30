@@ -21,19 +21,19 @@ import (
 // Routes are the outbox's endpoints of the control plane, for control.New
 // (docs/webhooks.md#driving-it):
 //
-//	GET  /_twin/webhooks          the calls, all or a page of them (listQuery), and
+//	GET  /__control/webhooks          the calls, all or a page of them (listQuery), and
 //	                              whether all is settled
-//	POST /_twin/webhooks/deliver  send what is due, and say whether all is settled
-//	POST /_twin/webhooks/wait     answer once all is settled
+//	POST /__control/webhooks/deliver  send what is due, and say whether all is settled
+//	POST /__control/webhooks/wait     answer once all is settled
 //
 // show is a call as the twin's JSON has it: whole, or without its request and the
 // response, which the answers to the last two leave out.
 func (o *Outbox) Routes(show func(c Call, whole bool) any) control.Routes {
 	c := &routes{o: o, show: show}
 	return control.Routes{
-		"/_twin/webhooks":         {http.MethodGet: c.list},
-		"/_twin/webhooks/deliver": {http.MethodPost: c.deliver},
-		"/_twin/webhooks/wait":    {http.MethodPost: c.wait},
+		"/__control/webhooks":         {http.MethodGet: c.list},
+		"/__control/webhooks/deliver": {http.MethodPost: c.deliver},
+		"/__control/webhooks/wait":    {http.MethodPost: c.wait},
 	}
 }
 
@@ -50,7 +50,7 @@ func (c *routes) shown(calls []Call, whole bool) []any {
 	return out
 }
 
-// listJSON is GET /_twin/webhooks: every call, oldest first. Settled is whether
+// listJSON is GET /__control/webhooks: every call, oldest first. Settled is whether
 // nothing is still to be sent, and NextDue when the first that is falls due.
 type listJSON struct {
 	Settled    bool    `json:"settled"`
@@ -62,7 +62,7 @@ type listJSON struct {
 
 var errListQuery = errors.New("unknown, given twice or out of range")
 
-// listQuery is the query of GET /_twin/webhooks, each part of it optional: after=ID,
+// listQuery is the query of GET /__control/webhooks, each part of it optional: after=ID,
 // limit=n, state=owed,blocked and bodies=false. With none the answer is all there is.
 func listQuery(given url.Values) (q Query, whole bool, err error) {
 	whole = true
@@ -118,13 +118,10 @@ func dueBody(due *time.Time) *string {
 	return new(projection.FormatTime(*due))
 }
 
-// errDeliverBody is a number out of range, or something after the object.
-var errDeliverBody = errors.New("out of range, or trailing data")
+// errBody is a number out of range, or something after the object.
+var errBody = errors.New("out of range, or trailing data")
 
-// errWaitBody is a wait for nothing, or a timeout missing or out of range.
-var errWaitBody = errors.New("give both, and a timeout in range")
-
-// deliverRequest is the body of POST /_twin/webhooks/deliver, which may be
+// deliverRequest is the body of POST /__control/webhooks/deliver, which may be
 // empty.
 type deliverRequest struct {
 	Max          *int   `json:"max"`
@@ -169,21 +166,12 @@ func (c *routes) deliver(w http.ResponseWriter, r *http.Request) {
 
 func deliverOptions(body io.Reader) (DeliverOptions, error) {
 	var opts DeliverOptions
-	// To the end: net/http notices that a client has gone, which ends a hung
-	// delivery, only once the body has been read.
-	raw, err := io.ReadAll(body)
-	if err != nil {
-		return opts, fmt.Errorf("read: %w", err)
-	}
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return opts, nil
-	}
 	var req deliverRequest
-	if err := decodeOnly(raw, &req); err != nil {
+	if err := decodeOptional(body, &req); err != nil {
 		return opts, err
 	}
 	if req.Max != nil && *req.Max < 1 || req.FromSequence != nil && *req.FromSequence < 1 {
-		return opts, errDeliverBody
+		return opts, errBody
 	}
 	if req.Max != nil {
 		opts.Max = *req.Max
@@ -194,26 +182,37 @@ func deliverOptions(body io.Reader) (DeliverOptions, error) {
 	return opts, nil
 }
 
-// decodeOnly decodes raw, one JSON object with no unknown member.
-func decodeOnly(raw []byte, out any) error {
+// decodeOptional decodes a body, nothing or one JSON object with no unknown member.
+func decodeOptional(body io.Reader, out any) error {
+	// To the end: net/http notices that a client has gone, which ends a hung delivery or a
+	// wait, only once the body has been read.
+	raw, err := io.ReadAll(body)
+	if err != nil {
+		return fmt.Errorf("read: %w", err)
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(out); err != nil {
 		return fmt.Errorf("decode: %w", err)
 	}
 	if dec.More() {
-		return errDeliverBody
+		return errBody
 	}
 	return nil
 }
 
-// maxWait is the longest timeout of POST /_twin/webhooks/wait, in seconds.
-const maxWait = 3600
+// The timeout of POST /__control/webhooks/wait in seconds, if none is given, and at most.
+const (
+	defaultWait = 60
+	maxWait     = 3600
+)
 
-// waitRequest is the body of POST /_twin/webhooks/wait.
+// waitRequest is the body of POST /__control/webhooks/wait, which may be empty.
 type waitRequest struct {
-	Settled bool  `json:"settled"`
-	Timeout int64 `json:"timeout"`
+	Timeout *int64 `json:"timeout"`
 }
 
 // waitJSON is its answer: how things stand. Message is there when the timeout passed.
@@ -227,7 +226,7 @@ type waitJSON struct {
 func (c *routes) wait(w http.ResponseWriter, r *http.Request) {
 	timeout, err := waitTimeout(r.Body)
 	if err != nil {
-		fail(w, fmt.Errorf("%w: want {\"settled\": true, \"timeout\": seconds}, the timeout from 1 to %d: %w", control.ErrBadRequest, maxWait, err))
+		fail(w, fmt.Errorf("%w: want {\"timeout\": seconds}, optional and from 1 to %d: %w", control.ErrBadRequest, maxWait, err))
 		return
 	}
 	got, err := c.o.Wait(r.Context(), timeout)
@@ -245,19 +244,18 @@ func (c *routes) wait(w http.ResponseWriter, r *http.Request) {
 }
 
 func waitTimeout(body io.Reader) (time.Duration, error) {
-	// To the end, as deliverOptions does, or a client that has gone is waited for.
-	raw, err := io.ReadAll(body)
-	if err != nil {
-		return 0, fmt.Errorf("read: %w", err)
-	}
 	var req waitRequest
-	if err := decodeOnly(raw, &req); err != nil {
+	if err := decodeOptional(body, &req); err != nil {
 		return 0, err
 	}
-	if !req.Settled || req.Timeout < 1 || req.Timeout > maxWait {
-		return 0, errWaitBody
+	seconds := int64(defaultWait)
+	if req.Timeout != nil {
+		seconds = *req.Timeout
 	}
-	return time.Duration(req.Timeout) * time.Second, nil
+	if seconds < 1 || seconds > maxWait {
+		return 0, errBody
+	}
+	return time.Duration(seconds) * time.Second, nil
 }
 
 func fail(w http.ResponseWriter, err error) { control.FailWith(w, StatusFor(err), err) }
@@ -269,7 +267,7 @@ func StatusFor(err error) int {
 		return http.StatusRequestTimeout
 	case errors.Is(err, ErrDeliveryStopped), errors.Is(err, ErrWaitStopped):
 		return http.StatusServiceUnavailable // the caller has gone, or the twin is stopping
-	case errors.Is(err, ErrDelivering), errors.Is(err, ErrWallClockDelivers), errors.Is(err, ErrNeverSettles):
+	case errors.Is(err, ErrDelivering), errors.Is(err, ErrDeliversItself), errors.Is(err, ErrNeverSettles):
 		return http.StatusConflict
 	}
 	return control.StatusFor(err)

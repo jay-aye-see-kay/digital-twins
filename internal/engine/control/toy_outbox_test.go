@@ -175,7 +175,7 @@ func newCallingToy(t *testing.T, clk *clock.Clock, base string) *callingToy {
 	}
 	tw := toyOf(t, engine.Config{Clock: clk, State: state, Around: []projection.Around{rules.box.Around}})
 	rules.box.Begin(tw.held)
-	return &callingToy{toy: tw, box: rules.box, rules: rules, h: control.New(tw.Shell, rules.box.Routes(func(c outbox.Call, whole bool) any {
+	return &callingToy{toy: tw, box: rules.box, rules: rules, h: control.New(tw.Shell, rules.box.Waiting, rules.box.Routes(func(c outbox.Call, whole bool) any {
 		shown := map[string]any{"id": c.ID, "state": c.State, "about": c.About}
 		if whole {
 			shown["body"], shown["reason"] = string(c.Body), c.Reason
@@ -260,16 +260,16 @@ func TestToyOutbox(t *testing.T) {
 	}
 	tw := newCallingToy(t, stepFrom(t, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), they.url)
 	c := caller{t, tw.h}
-	c.want(200, `bell_answered`, "POST", "/_twin/events", frontDoor+"\n"+ringFront+"\n"+openFront)
+	c.want(200, `bell_answered`, "POST", "/__control/events", frontDoor+"\n"+ringFront+"\n"+openFront)
 	c.want(200, `{"settled":false,"next_due":"2026-01-01T00:00:01Z","deliveries":[{"about":{"door":"front"},"body":"{\"door\":\"front\"}","id":2001,"reason":"","state":"owed"},{"about":{"door":"front"},"body":"{\"state\":\"answered\"}","id":3001,`,
-		"GET", "/_twin/webhooks", "")
+		"GET", "/__control/webhooks", "")
 
 	// The chime fails, which its attempt makes another call of, due later.
 	c.want(200, `{"delivered":[{"about":{"door":"front"},"came":{"call":2001,"ended":"answered","code":503,"answer":"out of puff"},"id":2001,"state":"attempted"},{"about":{"door":"front"},"came":{"call":3001,"ended":"answered","code":201,"answer":"ding"},"id":3001,"state":"attempted"}],"settled":false,"next_due":"2026-01-01T00:00:13Z","withheld":[],"blocked":[],"seq":5}`,
-		"POST", "/_twin/webhooks/deliver", "")
-	c.want(200, `"settled":false`, "POST", "/_twin/webhooks/deliver", "")
-	c.want(200, ``, "POST", "/_twin/clock", `{"advance":"10s"}`)
-	c.want(200, `"delivered":[{"about":{"door":"front","again":true},"came":{"call":4001,`, "POST", "/_twin/webhooks/deliver", "")
+		"POST", "/__control/webhooks/deliver", "")
+	c.want(200, `"settled":false`, "POST", "/__control/webhooks/deliver", "")
+	c.want(200, ``, "POST", "/__control/clock", `{"advance":"10s"}`)
+	c.want(200, `"delivered":[{"about":{"door":"front","again":true},"came":{"call":4001,`, "POST", "/__control/webhooks/deliver", "")
 	want := []string{`POST /chime {"door":"front"}`, `POST /api/doors/front {"state":"answered"}`, `POST /chime {"door":"front"}`}
 	if got := they.received(); !slices.Equal(got, want) {
 		t.Errorf("called %q, want %q", got, want)
@@ -281,13 +281,13 @@ func TestToyOutbox(t *testing.T) {
 	}
 
 	// One that the toy can't make is listed and not sent.
-	c.want(200, ``, "POST", "/_twin/events", ringFront)
-	c.want(200, ``, "POST", "/_twin/webhooks/deliver", "")
-	c.want(200, ``, "POST", "/_twin/clock", `{"advance":"2m"}`)
-	c.want(200, `"withheld":[{`, "POST", "/_twin/webhooks/wait", `{"settled":true,"timeout":1}`)
-	c.want(422, `only the twin records this event`, "POST", "/_twin/events", `{"actor":"twin","type":"phoned","payload":{"call":2001,"ended":"answered"}}`)
+	c.want(200, ``, "POST", "/__control/events", ringFront)
+	c.want(200, ``, "POST", "/__control/webhooks/deliver", "")
+	c.want(200, ``, "POST", "/__control/clock", `{"advance":"2m"}`)
+	c.want(200, `"withheld":[{`, "POST", "/__control/webhooks/wait", `{"timeout":1}`)
+	c.want(422, `only the twin records this event`, "POST", "/__control/events", `{"actor":"twin","type":"phoned","payload":{"call":2001,"ended":"answered"}}`)
 
-	c.want(200, ``, "POST", "/_twin/events", ringFront) // left owed
+	c.want(200, ``, "POST", "/__control/events", ringFront) // left owed
 	listsAPage(c)
 }
 
@@ -340,7 +340,7 @@ func listsAPage(c caller) {
 				Body *string `json:"body"`
 			} `json:"deliveries"`
 		}
-		if err := json.Unmarshal([]byte(c.want(200, contains, "GET", "/_twin/webhooks"+query, "")), &page); err != nil {
+		if err := json.Unmarshal([]byte(c.want(200, contains, "GET", "/__control/webhooks"+query, "")), &page); err != nil {
 			c.t.Fatal(err)
 		}
 		for _, d := range page.Deliveries {
@@ -369,11 +369,11 @@ func listsAPage(c caller) {
 			c.t.Errorf("%s: %v, want %v", one.query, got, one.want)
 		}
 	}
-	if got := c.want(200, `"id":2001`, "GET", "/_twin/webhooks?bodies=false", ""); strings.Contains(got, `"body"`) {
+	if got := c.want(200, `"id":2001`, "GET", "/__control/webhooks?bodies=false", ""); strings.Contains(got, `"body"`) {
 		c.t.Errorf("without bodies: %s", got)
 	}
 	for _, bad := range []string{"limit=0", "limit=x", "after=-1", "state=sent", "state=", "bodies=no", "page=2", "limit=1&limit=2"} {
-		c.want(400, `want after=ID, limit=n, state=owed,blocked or bodies=false`, "GET", "/_twin/webhooks?"+bad, "")
+		c.want(400, `want after=ID, limit=n, state=owed,blocked or bodies=false`, "GET", "/__control/webhooks?"+bad, "")
 	}
 }
 
@@ -391,7 +391,7 @@ func TestToyOwesWhatWasAndIs(t *testing.T) {
 	if _, _, err := tw.Do(ringAndRemove...); err != nil {
 		t.Fatal(err)
 	}
-	(caller{t, tw.h}).want(200, `"settled":true`, "POST", "/_twin/webhooks/deliver", "")
+	(caller{t, tw.h}).want(200, `"settled":true`, "POST", "/__control/webhooks/deliver", "")
 	want := []string{`POST /chime {"door":"front"}`, `POST /api/doors/front {"state":"removed","rings":1,"left":1}`}
 	if got := they.received(); !slices.Equal(got, want) {
 		t.Errorf("called %q, want %q", got, want)
@@ -416,7 +416,7 @@ func TestToyOutboxOnAWallClock(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	ended := make(chan error, 1)
 	go func() { ended <- tw.box.KeepDelivering(ctx) }()
-	c.want(200, ``, "POST", "/_twin/events", frontDoor)
+	c.want(200, ``, "POST", "/__control/events", frontDoor)
 	const rings = 5
 	var ringers sync.WaitGroup
 	for range rings {
@@ -430,9 +430,47 @@ func TestToyOutboxOnAWallClock(t *testing.T) {
 		})
 	}
 	ringers.Wait()
-	c.want(200, `"settled":true`, "POST", "/_twin/webhooks/wait", `{"settled":true,"timeout":60}`)
+	c.want(200, `"settled":true`, "POST", "/__control/webhooks/wait", `{"timeout":60}`)
 	if got := len(they.received()); got != 2*rings {
 		t.Errorf("%d calls, want one for each of %d rings and one for each answer", got, rings)
+	}
+	cancel()
+	if err := <-ended; err != nil {
+		t.Error(err)
+	}
+}
+
+// TestToyIsLetRun: a history is told on a simulated clock, where nothing is sent but on
+// request, and then the clock is let run from there: the toy sends what was owed, and from then
+// on by itself.
+func TestToyIsLetRun(t *testing.T) {
+	t.Parallel()
+	they := newCalled(t)
+	tw := newCallingToy(t, stepFrom(t, start()), they.url)
+	c := caller{t, tw.h}
+	ctx, cancel := context.WithCancel(t.Context())
+	ended := make(chan error, 1)
+	go func() { ended <- tw.box.KeepDelivering(ctx) }()
+
+	c.want(200, ``, "POST", "/__control/events", frontDoor+"\n"+ringFront)
+	c.want(408, `unless the clock runs, only POST`, "POST", "/__control/webhooks/wait", `{"timeout":1}`)
+	c.want(200, `"webhooks_waiting":1`, "GET", "/__control/status", "")
+	c.want(200, ``, "POST", "/__control/webhooks/deliver", "")
+	c.want(200, ``, "POST", "/__control/events", ringFront)
+	c.want(200, `{"now":"2026-01-31T00:00:03Z","running":false,"step_seconds":1}`, "POST", "/__control/clock", `{"advance":"720h"}`)
+	for _, bad := range []string{`{}`, `{"run":false}`, `{"run":true,"advance":"1s"}`, `{"run":"yes"}`} {
+		c.want(400, `want exactly one of`, "POST", "/__control/clock", bad)
+	}
+	c.want(200, `,"running":true,"step_seconds":0}`, "POST", "/__control/clock", `{"run":true}`)
+	c.want(200, `"settled":true`, "POST", "/__control/webhooks/wait", "")
+	c.want(200, `"webhooks_waiting":0`, "GET", "/__control/status", "")
+	c.want(409, `the clock runs, so the twin sends webhook deliveries by itself`, "POST", "/__control/webhooks/deliver", "")
+	c.want(200, `"now":"2026-02-01T`, "POST", "/__control/clock", `{"set":"2026-02-01T00:00:00Z"}`) // it can still be moved
+	c.want(200, ``, "POST", "/__control/events", openFront)
+	c.want(200, `"settled":true`, "POST", "/__control/webhooks/wait", "")
+	want := []string{`POST /chime {"door":"front"}`, `POST /chime {"door":"front"}`, `POST /api/doors/front {"state":"answered"}`}
+	if got := they.received(); !slices.Equal(got, want) {
+		t.Errorf("called %q, want %q", got, want)
 	}
 	cancel()
 	if err := <-ended; err != nil {

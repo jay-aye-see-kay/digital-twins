@@ -31,7 +31,7 @@ import (
 
 const (
 	actionsBot   = "github-actions[bot]"
-	jobTokenPath = "/_twin/actions/token"
+	jobTokenPath = "/__control/actions/token"
 )
 
 // jobTokens is a harness that plays runners on the base world, and what they do with the
@@ -271,7 +271,7 @@ func TestConsumerWorksWithAJobsToken(t *testing.T) { //nolint:funlen,cyclop,goco
 		t.Errorf("the job's end brings on %d events", len(evs))
 	}
 	late := fmt.Sprintf(`{"actor":%q,"job":%d,"type":"issue_comment_posted","payload":{"repo":"acme/api","number":3,"body":"Late."}}`, actionsBot, id)
-	if r := j.f.do(http.MethodPost, "/_twin/events", "", late); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "no token that is good now") {
+	if r := j.f.do(http.MethodPost, "/__control/events", "", late); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "no token that is good now") {
 		t.Errorf("a comment after the end: %d %s", r.status, r.body)
 	}
 	run := child(t, j.call(world.Token(world.Alice), http.MethodGet, api+"/actions/runs", "", http.StatusOK), "workflow_runs")
@@ -341,11 +341,11 @@ func TestJobTokenPermissions(t *testing.T) { //nolint:funlen // one table, each 
 		t.Errorf("it reaches %v", repos)
 	}
 	j.call(notes.Token, http.MethodGet, "/repos/"+world.RepoOps, "", http.StatusNotFound)
-	if r := j.f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"23h59m"}`); r.status != http.StatusOK {
+	if r := j.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"23h59m"}`); r.status != http.StatusOK {
 		t.Fatal(r.body)
 	}
 	j.call(notes.Token, http.MethodGet, "/repos/"+world.RepoNotes, "", http.StatusOK)
-	if r := j.f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"1m"}`); r.status != http.StatusOK {
+	if r := j.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"1m"}`); r.status != http.StatusOK {
 		t.Fatal(r.body)
 	}
 	j.call(notes.Token, http.MethodGet, "/repos/"+world.RepoNotes, "", http.StatusUnauthorized)
@@ -591,7 +591,7 @@ func TestJobTokenGivenUp(t *testing.T) {
 	j.call(token, http.MethodDelete, "/installation/token", "", http.StatusNoContent)
 	j.call(token, http.MethodGet, "/repos/"+world.RepoAPI, "", http.StatusUnauthorized)
 	late := fmt.Sprintf(`{"actor":%q,"job":%d,"type":"issue_comment_posted","payload":{"repo":"acme/api","number":3,"body":"Late."}}`, actionsBot, id)
-	if r := j.f.do(http.MethodPost, "/_twin/events", "", late); r.status != http.StatusUnprocessableEntity {
+	if r := j.f.do(http.MethodPost, "/__control/events", "", late); r.status != http.StatusUnprocessableEntity {
 		t.Errorf("a comment after it: %d %s", r.status, r.body)
 	}
 }
@@ -637,7 +637,7 @@ func TestJobTokenMergesAndCancels(t *testing.T) {
 	run := child(t, j.call(token, http.MethodGet, ops+"/actions/runs", "", http.StatusOK), "workflow_runs")
 	j.call(token, http.MethodPost, fmt.Sprintf("%s/actions/runs/%.0f/cancel", ops, run["id"]), "", http.StatusAccepted)
 	j.call(token, http.MethodGet, ops, "", http.StatusOK) // it has five minutes to end
-	if r := j.f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"6m"}`); r.status != http.StatusOK {
+	if r := j.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"6m"}`); r.status != http.StatusOK {
 		t.Fatal(r.body)
 	}
 	j.call(token, http.MethodGet, ops, "", http.StatusUnauthorized)

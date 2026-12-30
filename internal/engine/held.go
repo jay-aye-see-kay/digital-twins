@@ -27,7 +27,7 @@ func (h Held) CatchUp() error { return h.s.catchUp() }
 
 // Do does writes in order, all of them or none, as one request of somebody's, or as the
 // twin itself. Each happens now, all in one second, unless it has a time of its own
-// (eventlog.Draft), and a step clock then steps once. The events are those asked for, and
+// (eventlog.Draft), and the clock then steps once. The events are those asked for, and
 // not what they brought on. The handler answers from a read after it: what the step makes
 // due comes after the answer.
 //

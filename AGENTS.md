@@ -27,7 +27,7 @@ The twin is an **event log plus a SQLite projection**, run as a **deterministic 
 **Events and projection**
 
 - Events record causes, never effects: "comment posted", "review submitted", "commits pushed", "reaction added". Derived fields (`updatedAt`, counts, `reviewDecision`, `mergeable`) are computed by the projection, never stored in events. Otherwise the fixture author is modelling GitHub's rules, not the twin.
-- One append function. Every source of events goes through it: the seed file, the `/_twin` control endpoints, API writes and git pushes. Nothing writes to SQLite directly.
+- One append function. Every source of events goes through it: the seed file, the `/__control` control endpoints, API writes and git pushes. Nothing writes to SQLite directly.
 - The projection is SQLite via `modernc.org/sqlite` (pure Go, no cgo). It applies one event at a time; a full rebuild is fine in tests.
 - Not full event sourcing: no aggregates, CQRS framework or snapshots. Events are test fixtures, so a schema change means regenerating fixtures, not migrating them.
 - Validate references when loading events: a comment on a PR that doesn't exist fails loudly.
@@ -38,7 +38,7 @@ The twin is an **event log plus a SQLite projection**, run as a **deterministic 
 - One tick per event: apply the event, then run the systems (`updatedAt` bumps, `reviewDecision`, mergeability) in the same tick. No concurrency. Brute-force recalculation is fine at test scale.
 - Every event gets a monotonically increasing **sequence number**. Order and causality always use the sequence, never timestamps. IDs come from the sequence, so ordering by ID matches GitHub's tie-break.
 - Timestamps come from the clock and may repeat, so same-second ties (common on GitHub) can be tested. Assert that timestamps never decrease as the sequence rises.
-- Clock modes: manual (the harness advances it), fixed step per write (0 for tie tests, 1 s by default), or wall clock (for agents using the twin interactively, and `buildkite-twin`'s [default](docs/buildkite.md#rate-limits)). The clock only moves forward.
+- The clock steps by each write (1 s by default, 0 for tie tests) and moves when the harness says so, until it is let run, as real time does, from wherever it is (for agents using the twin interactively, and `buildkite-twin`'s [default](docs/buildkite.md#rate-limits)). It only moves forward.
 - Visibility: the state is every event applied up to the clock's now. Seeded future events appear as the clock reaches them.
 - GitHub's "async" behaviour is a visibility rule, not a background job. For example, `mergeable` is computed in the tick but reads `null` until N seconds later; tests can set N to 0.
 
@@ -72,7 +72,7 @@ Don't emulate git: write real repos and serve them with real git.
 
 ## Seeding
 
-- A JSONL seed file loaded at startup, and control endpoints (`/_twin/events`, `/_twin/clock`, `/_twin/runners`, `/_twin/faults`, `/_twin/consistency`): [how to make a world](docs/your-own-world.md).
+- A JSONL seed file loaded at startup, and control endpoints (`/__control/events`, `/__control/clock`, `/__control/runners`, `/__control/faults`, `/__control/consistency`): [how to make a world](docs/your-own-world.md).
 - Stories are written with a Go fluent builder, e.g. `w.Repo("acme/api").PR(42).By("alice").At(t0).Review(...)`, serialised to JSONL. A seeded random generator for volume comes later.
 - A small, curated base world you can talk about (2–3 repos, about 20 PRs, a few named users, fixed dates), plus small targeted stories layered on top for [boundaries](docs/base-world.md#boundary-stories).
 
@@ -99,7 +99,7 @@ Comparing responses: normalise IDs, node IDs, ETags and timestamps. Compare time
 
 ## Fault injection
 
-Faults are explicit and scripted through `/_twin/faults` only: no random faults, no special request headers, and the consumer is unmodified.
+Faults are explicit and scripted through `/__control/faults` only: no random faults, no special request headers, and the consumer is unmodified.
 
 - Match on HTTP method and path or GraphQL operation name, plus the nth call, the next N calls, or from a point onward.
 - Effects: primary and secondary rate limits with GitHub's headers, GraphQL `errors` inside a 200 (with partial `data`, including `RATE_LIMITED`), 502/503, timeouts returned instantly in GitHub's real shape, and git clones failing or cut off.

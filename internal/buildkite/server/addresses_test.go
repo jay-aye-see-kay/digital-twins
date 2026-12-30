@@ -21,7 +21,7 @@ func TestAddressesStayOnTheTwin(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := load(t, seed, manual(t))
-	if got := f.send(http.MethodPost, "/_twin/limits", "", `{"organization":"acme","rest":100000,"rest_user":100000}`); got.status != http.StatusOK {
+	if got := f.send(http.MethodPut, "/__control/rate-limits", "", `{"enabled":false}`); got.status != http.StatusOK {
 		t.Fatalf("the limits: %d %s", got.status, got.raw)
 	}
 	h, made := pipedFixture{fixture: f}, http.StatusCreated
@@ -40,7 +40,7 @@ func TestAddressesStayOnTheTwin(t *testing.T) {
 	blocks := jobsOf(t, f.ask("builds/get-build", acme+"/pipelines/release/builds/2", token, http.StatusOK).object(t))
 	f.tell("jobs/unblock-job-in-build", strings.TrimPrefix(fmt.Sprint(blocks[1]["unblock_url"]), f.url), token, `{}`, http.StatusOK)
 
-	start := []string{"/v2/user", "/v2/access-token", "/v2/organizations", acme + "/clusters", acme + "/pipelines", acme + "/builds", acme + "/agents", services, acme + "/pipelines/release/builds/2/jobs", acme + "/pipelines/shop/builds/1/artifacts", "/_twin/webhooks"}
+	start := []string{"/v2/user", "/v2/access-token", "/v2/organizations", acme + "/clusters", acme + "/pipelines", acme + "/builds", acme + "/agents", services, acme + "/pipelines/release/builds/2/jobs", acme + "/pipelines/shop/builds/1/artifacts", "/__control/webhooks"}
 	for i := range start {
 		start[i] = f.url + start[i]
 	}

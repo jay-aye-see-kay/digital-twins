@@ -289,7 +289,7 @@ func TestLogsOfARerun(t *testing.T) { //nolint:funlen // one story, step by step
 
 func (l logReader) advance(d time.Duration) {
 	l.t.Helper()
-	if r := l.f.do(http.MethodPost, "/_twin/clock", "", fmt.Sprintf(`{"advance":%q}`, d)); r.status != http.StatusOK {
+	if r := l.f.do(http.MethodPost, "/__control/clock", "", fmt.Sprintf(`{"advance":%q}`, d)); r.status != http.StatusOK {
 		l.t.Fatalf("the clock: %d %s", r.status, r.body)
 	}
 }
@@ -325,7 +325,7 @@ func TestLogFaults(t *testing.T) {
 	l := newLogTwin(t, world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	_, jobs := l.tellRun(job("build", ""))
 	l.report(jobs["build"], `"conclusion":"success","log":"done"`)
-	if r := l.f.do(http.MethodPost, "/_twin/faults", "", `{"path":"/_logs/**","times":1,"effect":"service_unavailable"}`); r.status != http.StatusOK {
+	if r := l.f.do(http.MethodPost, "/__control/faults", "", `{"path":"/_logs/**","times":1,"effect":"service_unavailable"}`); r.status != http.StatusOK {
 		t.Fatalf("the rule: %d %s", r.status, r.body)
 	}
 	path := fmt.Sprintf("/repos/%s/actions/jobs/%d/logs", world.RepoAPI, jobs["build"])
@@ -416,7 +416,7 @@ func (r *aRunner) hears(_ http.ResponseWriter, _ *http.Request, name string, p h
 }
 
 func (r *aRunner) report(job int64, members string) {
-	r.app.call(http.MethodPost, r.origin+"/_twin/events", "", fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/ledger","run":%d,%s}}`, job, members), http.StatusOK, nil)
+	r.app.call(http.MethodPost, r.origin+"/__control/events", "", fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/ledger","run":%d,%s}}`, job, members), http.StatusOK, nil)
 }
 
 // TestRunnerRunsARequiredCheck is GitHub Actions end to end, with a runner that is a

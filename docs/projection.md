@@ -153,7 +153,7 @@ For [the agreement tests](api-agreement.md#read-traces), `Projection.Trace` reco
 3. **Write the check** in `prproj` or `orgproj` and wire it with `projection.Checked`. What needs no facts from the state moves out of the old check as an exported pure function, and what is left of the old check goes.
 4. **Follow-ups and deadlines** the same way. Then take the twin's own lines out of [the example worlds](base-world.md): `go run ./internal/world/gen internal/world`. No other line may change.
 5. **Tests ask the rows.** `domainstest.State` is a state with nobody asking it. `Replay` calls back after each write told, with all that it brought on, and `ReplayEach` after every single write. `domainstest.Old` has the old domain beside it, and `Old.Refusal` asks the rows first and the old check after.
-6. **Compare with main.** Send one random stream of writes to main's binary and to yours over `/_twin/events`, and compare the answers, `seq` in the status, and the reads. It finds what no test asks.
+6. **Compare with main.** Send one random stream of writes to main's binary and to yours over `/__control/events`, and compare the answers, `seq` in the status, and the reads. It finds what no test asks.
 
 ## The tests in shards
 

@@ -245,7 +245,7 @@ func TestBlockEffects(t *testing.T) {
 			}
 			if k.takes != "" { // the domain has unassigned her too
 				line := fmt.Sprintf(`{"actor":%q,"type":"issue_unassigned","payload":{"repo":"%s/shared","number":1,"user":"erin"}}`, k.actor, k.takes)
-				if r := s.f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusUnprocessableEntity {
+				if r := s.f.do(http.MethodPost, "/__control/events", "", line); r.status != http.StatusUnprocessableEntity {
 					t.Errorf("unassigned again: %d %s", r.status, r.body)
 				}
 			}
@@ -296,7 +296,7 @@ func (s blockScene) forks(refused string) {
 			}
 		}
 		line := fmt.Sprintf(`{"actor":"erin","type":"repo_forked","payload":{"source":%q,"owner":"erin","name":"told"}}`, repo)
-		if r := s.f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, orgdomain.ErrBlocked.Error()) {
+		if r := s.f.do(http.MethodPost, "/__control/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, orgdomain.ErrBlocked.Error()) {
 			s.t.Errorf("a harness's fork of %s: %d %s", repo, r.status, r.body)
 		}
 	}

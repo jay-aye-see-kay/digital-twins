@@ -89,7 +89,7 @@ func BenchmarkListWebhooks(b *testing.B) {
 		b.Run(name, func(b *testing.B) {
 			for b.Loop() {
 				w := httptest.NewRecorder()
-				h.ServeHTTP(w, httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/_twin/webhooks"+query, nil))
+				h.ServeHTTP(w, httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/__control/webhooks"+query, nil))
 				b.ReportMetric(float64(w.Body.Len())/1e6, "MB")
 			}
 		})

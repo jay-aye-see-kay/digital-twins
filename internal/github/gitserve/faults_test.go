@@ -16,7 +16,7 @@ import (
 // script posts a fault rule and returns the answer's status and body.
 func (g *gitTwin) script(rule string) (int, any) {
 	g.t.Helper()
-	return g.do(http.MethodPost, "/_twin/faults", "", []byte(rule))
+	return g.do(http.MethodPost, "/__control/faults", "", []byte(rule))
 }
 
 func (g *gitTwin) mustScript(rule string) {
@@ -29,7 +29,7 @@ func (g *gitTwin) mustScript(rule string) {
 // hits is how many calls each rule in force has matched and faulted.
 func (g *gitTwin) hits() [][2]int {
 	g.t.Helper()
-	status, v := g.do(http.MethodGet, "/_twin/faults", "", nil)
+	status, v := g.do(http.MethodGet, "/__control/faults", "", nil)
 	if status != http.StatusOK {
 		g.t.Fatalf("faults: %d %v", status, v)
 	}
@@ -152,7 +152,7 @@ func TestFetchAndPushFaults(t *testing.T) {
 			t.Errorf("a fetch cut off moved the branch to %s", got)
 		}
 	}
-	if status, v := g.do(http.MethodDelete, "/_twin/faults", "", nil); status != http.StatusOK {
+	if status, v := g.do(http.MethodDelete, "/__control/faults", "", nil); status != http.StatusOK {
 		t.Fatalf("clear: %d %v", status, v)
 	}
 	mustGitEnv(t, reader, renv, "fetch", "--quiet", "origin")

@@ -48,7 +48,7 @@ func built(t *testing.T, tell func(w *story.World, acme *story.Organization)) pi
 	return pipedFixture{fixture: serve(t, w, manual(t))}
 }
 
-// report tells the harness's events of a job, over /_twin/events.
+// report tells the harness's events of a job, over /__control/events.
 func (h pipedFixture) report(build, job int, what string) {
 	h.t.Helper()
 	exit := ""
@@ -56,7 +56,7 @@ func (h pipedFixture) report(build, job int, what string) {
 	if kind == "" {
 		kind, exit = "job_finished", `,"exit_status":`+what
 	}
-	got := h.send(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":{"organization":"acme","pipeline":"ci","build":%d,"job":%d%s}}`, kind, build, job, exit))
+	got := h.send(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":{"organization":"acme","pipeline":"ci","build":%d,"job":%d%s}}`, kind, build, job, exit))
 	if got.status != http.StatusOK {
 		h.t.Fatalf("%s of job %d: %d %s", what, job, got.status, got.raw)
 	}

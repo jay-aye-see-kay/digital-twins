@@ -12,14 +12,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-// Writes as lines of JSON: a seed, and what is posted to /_twin/events, for as long as there
+// Writes as lines of JSON: a seed, and what is posted to /__control/events, for as long as there
 // are those (tasks/ready/413-no-more-events.md).
 
 // ErrRecordedOnly means a write was posted that only the twin makes (eventlog.SelfRecorded).
 var ErrRecordedOnly = errors.New("only the twin records this event, as it does what the event says")
 
 // Append does writes given as JSONL, one per line (blank lines are
-// skipped), all of them or none: Do, but that a step clock steps for each. "at" is optional,
+// skipped), all of them or none: Do, but that the clock steps for each. "at" is optional,
 // and "seq" must be absent. If a line is refused the result is its number (1-based, counting
 // blank lines) and the error.
 func (s *Shell) Append(r io.Reader) (done []eventlog.Event, failedLine int, err error) {

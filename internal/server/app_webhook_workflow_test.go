@@ -33,7 +33,7 @@ func newAppReviewer(t *testing.T, hookURL string, opts ...Option) (*fixture, app
 	// Someone else's App, which has no webhook.
 	other := fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%q,"name":"Critic","owner":"acme","client_id":%q,"public_key":%q}}`,
 		world.Critic, world.WriterClientID(world.Critic), appkey.PublicPEM(appkey.For(world.Critic)))
-	if r := f.do(http.MethodPost, "/_twin/events", "", other); r.status >= http.StatusBadRequest {
+	if r := f.do(http.MethodPost, "/__control/events", "", other); r.status >= http.StatusBadRequest {
 		t.Fatalf("another App: %d %s", r.status, r.body)
 	}
 	return f, issuerOn(t, f)

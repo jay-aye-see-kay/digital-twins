@@ -32,7 +32,7 @@ func TestQueueInAClone(t *testing.T) {
 	event := func(typ string) {
 		t.Helper()
 		body := fmt.Sprintf(`{"actor":"alice","type":%q,"payload":{"repo":"acme/api","number":%s}}`, typ, number)
-		if status, v := g.do(http.MethodPost, "/_twin/events", "", []byte(body)); status != http.StatusOK {
+		if status, v := g.do(http.MethodPost, "/__control/events", "", []byte(body)); status != http.StatusOK {
 			t.Fatalf("%s: %d %v", typ, status, v)
 		}
 	}

@@ -97,7 +97,7 @@ func TestABlockedDeliveryNeverSettles(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		kept := keeping(ctx, tw)
 		for range 2 { // as it is blocked, and once it is
-			if o := <-got; !errors.Is(o.err, ErrNeverSettles) || o.after != 0 || !strings.Contains(o.err.Error(), "-webhook-allow 203.0.113.1:80") {
+			if o := <-got; !errors.Is(o.err, ErrNeverSettles) || o.after != 0 || !strings.Contains(o.err.Error(), "--webhook-allow 203.0.113.1:80") {
 				t.Errorf("%+v", o)
 			}
 			got = waiting(t.Context(), tw, time.Minute)
@@ -110,17 +110,14 @@ func TestABlockedDeliveryNeverSettles(t *testing.T) {
 	})
 }
 
-// TestOneSender: only one sends at a time, and which one the clock's mode says.
+// TestOneSender: while the clock runs the twin sends by itself, and nobody asks it to.
 func TestOneSender(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		tw := onWall(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		kept := keeping(ctx, tw)
-		if err := tw.KeepDelivering(ctx); !errors.Is(err, ErrDelivering) {
-			t.Errorf("a second: %v", err)
-		}
-		if _, err := tw.Deliver(ctx, DeliverOptions{}); !errors.Is(err, ErrWallClockDelivers) {
+		if _, err := tw.Deliver(ctx, DeliverOptions{}); !errors.Is(err, ErrDeliversItself) {
 			t.Errorf("deliver: %v", err)
 		}
 		cancel()
@@ -131,12 +128,5 @@ func TestOneSender(t *testing.T) {
 	tw := newTwin(t)
 	if err := tw.KeepDelivering(t.Context()); !errors.Is(err, ErrNoWebhooks) {
 		t.Errorf("without webhooks: %v", err)
-	}
-	tw, err := newHooked(t, seed, renderFunc(nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := tw.KeepDelivering(t.Context()); !errors.Is(err, ErrHarnessDelivers) {
-		t.Errorf("on a step clock: %v", err)
 	}
 }

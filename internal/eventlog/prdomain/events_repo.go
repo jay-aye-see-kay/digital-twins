@@ -411,7 +411,7 @@ var ErrNotSetUp = errors.New("the repository isn't set up yet")
 
 // NotSetUp refuses what is asked of a repository at a time before then.
 func NotSetUp(what, repo string, at time.Time, info orgdomain.RepoInfo) error {
-	return fmt.Errorf("%w: %w: %s %s at %s, before GitHub finishes creating it at %s: move the clock there (POST /_twin/clock), or have no set-up (POST /_twin/consistency with repo_setup_delay 0) before it is created",
+	return fmt.Errorf("%w: %w: %s %s at %s, before GitHub finishes creating it at %s: move the clock there (POST /__control/clock), or have no set-up (PUT /__control/consistency with repo_setup_delay 0) before it is created",
 		eventlog.ErrInvalid, ErrNotSetUp, what, repo, at.UTC().Format(time.RFC3339), info.SetUpAt.UTC().Format(time.RFC3339))
 }
 

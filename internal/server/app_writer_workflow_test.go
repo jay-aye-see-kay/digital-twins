@@ -248,7 +248,7 @@ func TestAppWriterAttribution(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppWriters(t)
 	add := func(actor, typ, payload string) {
-		r := f.do(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/shop","number":1,%s}}`, actor, typ, payload))
+		r := f.do(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/shop","number":1,%s}}`, actor, typ, payload))
 		if r.status != http.StatusOK && r.status != http.StatusCreated {
 			t.Fatalf("append: %d %s", r.status, r.body)
 		}

@@ -3,80 +3,89 @@ package command_test
 import (
 	"errors"
 	"flag"
-	"io"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 )
 
-func TestNewClock(t *testing.T) {
+// TestClock: which clock the flags and the environment ask for. One that runs starts at the
+// machine's time, and another where the world ended, unless they say when.
+func TestClock(t *testing.T) {
 	t.Parallel()
-
-	from := time.Date(2030, 6, 1, 0, 0, 0, 0, time.UTC)
+	world := time.Date(2030, 6, 1, 0, 0, 0, 0, time.UTC)
+	const start = "2026-01-01T00:00:00Z"
 	explicit := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-
-	c, err := (&command.Seeded{ClockMode: "step", ClockStep: 0}).Clock(from)
-	if err != nil || c.Mode() != clock.Step || c.StepSize() != 0 || !c.Now().Equal(from) {
-		t.Errorf("step clock = %v, %v; want it to start at the given time", c, err)
-	}
-	c, err = (&command.Seeded{ClockMode: "manual", ClockStart: "2026-01-01T00:00:00Z"}).Clock(from)
-	if err != nil || c.Mode() != clock.Manual || !c.Now().Equal(explicit) {
-		t.Errorf("manual clock = %v, %v; want -clock-start to win", c, err)
-	}
-	if c, err = (&command.Seeded{ClockMode: "wall", ClockStart: "ignored"}).Clock(from); err != nil || c.Mode() != clock.Wall {
-		t.Errorf("wall clock = %v, %v", c, err)
-	}
-	for _, bad := range []*command.Seeded{
-		{ClockMode: "sundial"},
-		{ClockMode: "step", ClockStart: "yesterday"},
-		{ClockMode: "step", ClockStart: "2026-01-01T00:00:00.5Z"},
-		{ClockMode: "step", ClockStart: "9999-12-31T23:59:59-12:00"},
-		{ClockMode: "step", ClockStep: 1500 * time.Millisecond},
+	for _, c := range []struct {
+		own       bool   // the twin's default of --clock-run
+		args, env string // the environment's one variable
+		runs      bool
+		step      time.Duration
+		at        time.Time // zero for the machine's
+	}{
+		{args: "", step: time.Second, at: world},
+		{args: "--clock-start " + start + " --clock-step 0", at: explicit},
+		{args: "--clock-start " + start, env: "CLOCK_STEP=5s", step: 5 * time.Second, at: explicit},
+		{args: "--clock-run", runs: true},
+		{env: "CLOCK_RUN=true", runs: true},
+		{args: "--clock-run --clock-start " + start, runs: true, at: explicit},
+		{own: true, runs: true},
+		{own: true, env: "CLOCK_START=" + start, runs: true, at: explicit},
+		{own: true, args: "--clock-run=false --clock-step 2s", step: 2 * time.Second, at: world},
+		{own: true, env: "CLOCK_RUN=false", step: time.Second, at: world},
 	} {
-		if _, err := bad.Clock(from); !errors.Is(err, command.ErrUsage) {
+		s, _, err := parsed(c.own, c.args, c.env)
+		if err != nil {
+			t.Errorf("%+v: %v", c, err)
+			continue
+		}
+		got, err := s.Clock(world)
+		if err != nil || got.Runs() != c.runs || got.StepSize() != c.step {
+			t.Errorf("%+v: %+v, %v", c, got, err)
+			continue
+		}
+		if late := got.Now().Sub(c.at); !c.at.IsZero() && (late < 0 || late > time.Minute) || c.at.IsZero() && got.Now().Before(explicit) {
+			t.Errorf("%+v: it starts at %s", c, got.Now())
+		}
+	}
+	for _, bad := range []struct{ args, env string }{
+		{"--clock-run --clock-step 1s", ""}, {"--clock-run", "CLOCK_STEP=0s"}, {"--clock-run=perhaps", ""}, {"", "CLOCK_RUN=perhaps"}, {"--clock-step x", ""},
+		{"--clock-step 1500ms", ""}, {"--clock-step -1s", ""}, {"--clock-start yesterday", ""}, {"--clock-start 2026-01-01T00:00:00.5Z", ""},
+		{"--clock-start 9999-12-31T23:59:59-12:00", ""}, {"extra", ""},
+	} {
+		s, _, err := parsed(false, bad.args, bad.env)
+		if err == nil {
+			_, err = s.Clock(world)
+		}
+		if !errors.Is(err, command.ErrUsage) {
 			t.Errorf("%+v: error = %v, want ErrUsage", bad, err)
 		}
 	}
 }
 
-// TestATwinsOwnClock: a twin may have another clock than a step one by default. What only a
-// step or a manual clock has is refused of a wall clock that nobody asked for.
-func TestATwinsOwnClock(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		own, args, env string // the environment's one variable
-		mode           string // "" is refused
-	}{
-		{"", "", "", "step"},
-		{"", "-clock-start 2026-01-01T00:00:00Z", "", "step"},
-		{"wall", "", "", "wall"},
-		{"wall", "-clock manual -clock-start 2026-01-01T00:00:00Z", "", "manual"},
-		{"wall", "-clock-step 0s", "CLOCK=step", "step"},
-		{"wall", "-clock-start 2026-01-01T00:00:00Z", "", ""},
-		{"wall", "-clock-step 0s", "", ""},
-		{"wall", "", "CLOCK_START=2026-01-01T00:00:00Z", ""},
-		{"wall", "", "CLOCK_STEP=5s", ""},
-		{"wall", "-clock wall -clock-start 2026-01-01T00:00:00Z", "", "wall"}, // as github-twin always had it
-	} {
-		flags := flag.NewFlagSet("a-twin", flag.ContinueOnError)
-		flags.SetOutput(io.Discard)
-		name, value, _ := strings.Cut(c.env, "=")
-		env := command.Env{Prefix: "A_TWIN_", Get: func(k string) string {
-			if k == "A_TWIN_"+name {
-				return value
-			}
-			return ""
-		}}
-		s := command.Seeded{ClockMode: c.own}
-		switch err := s.Parse(flags, strings.Fields(c.args), env); {
-		case c.mode == "" && !errors.Is(err, command.ErrUsage):
-			t.Errorf("%+v: %v, want ErrUsage", c, err)
-		case c.mode != "" && (err != nil || s.ClockMode != c.mode):
-			t.Errorf("%+v: a %s clock, %v", c, s.ClockMode, err)
+func parsed(run bool, args, variable string) (s command.Seeded, out string, err error) {
+	var says strings.Builder
+	flags := flag.NewFlagSet("a-twin", flag.ContinueOnError)
+	flags.SetOutput(&says)
+	name, value, _ := strings.Cut(variable, "=")
+	env := command.Env{Prefix: "A_TWIN_", Get: func(k string) string {
+		if k == "A_TWIN_"+name {
+			return value
 		}
+		return ""
+	}}
+	s = command.Seeded{ClockRun: run}
+	err = s.Parse(flags, strings.Fields(args), env)
+	return s, says.String(), err
+}
+
+// TestHelp: the help writes a flag as it is meant to be given.
+func TestHelp(t *testing.T) {
+	t.Parallel()
+	_, says, err := parsed(true, "--help", "")
+	if !errors.Is(err, flag.ErrHelp) || !strings.HasPrefix(says, "Usage of a-twin:\n  --clock-run\n") || strings.Count(says, "\n  --") != 4 || strings.Contains(says, "\n  -c") {
+		t.Errorf("%v\n%s", err, says)
 	}
 }
 

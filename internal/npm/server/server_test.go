@@ -144,7 +144,7 @@ type answer struct {
 func (f *fixture) send(method, path, authorization, body string) answer {
 	f.t.Helper()
 	got := f.via(http.DefaultClient, method, f.url+path, authorization, body)
-	if op, ok := route.New(route.Registry).Match(method, path); ok && !strings.HasPrefix(path, "/_twin") && method != http.MethodHead && got.status < http.StatusInternalServerError {
+	if op, ok := route.New(route.Registry).Match(method, path); ok && !strings.HasPrefix(path, "/__control") && method != http.MethodHead && got.status < http.StatusInternalServerError {
 		f.described(op.ID, got)
 	}
 	return got

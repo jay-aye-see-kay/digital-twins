@@ -47,7 +47,7 @@ func (h repoLife) as(login, method, path, body string) func() {
 func (h repoLife) commits(repo string) func() {
 	return func() {
 		h.t.Helper()
-		h.f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"5s"}`)
+		h.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"5s"}`)
 		tell(h.t, h.f, ownerEvent("commits_pushed", fmt.Sprintf(`{"repo":%q,"branch":"main","commits":[{"message":"One","files":[{"path":"a.txt","content":"a"}]}]}`, repo)))
 	}
 }
@@ -188,7 +188,7 @@ func TestRepositoryEventWebhookAudience(t *testing.T) {
 		"repository": {contents, "metadata: read"}, "public": {contents, "metadata: read"},
 		"star": {contents, "metadata: read"}, "watch": {contents, "metadata: read"},
 	} {
-		r := h.f.do(http.MethodPost, "/_twin/events", "", register("unable", `["`+event+`"]`, tc.may))
+		r := h.f.do(http.MethodPost, "/__control/events", "", register("unable", `["`+event+`"]`, tc.may))
 		if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, event) || !strings.Contains(r.body, tc.needs) {
 			t.Errorf("%s with %s: %d %s", event, tc.may, r.status, r.body)
 		}
@@ -217,7 +217,7 @@ func TestRepositoryEventWebhookAudience(t *testing.T) {
 		}},
 	} {
 		seq := h.f.twin.Status().Seq
-		h.f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"5s"}`) // a new repository is set up by then
+		h.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"5s"}`) // a new repository is set up by then
 		tell(t, h.f, step.line)
 		got := slices.DeleteFunc(names(ofEvents(owedAfter(t, h.f, seq), watched)), func(name string) bool { return strings.HasPrefix(name, "reviewer ") })
 		slices.Sort(got)

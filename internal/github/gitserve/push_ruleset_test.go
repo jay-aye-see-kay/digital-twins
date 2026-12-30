@@ -29,7 +29,7 @@ func ruled(branch, escaped string, words ...string) []string {
 func (g *gitTwin) ruleset(name, include, rules string) {
 	g.t.Helper()
 	body := fmt.Sprintf(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":%q,"enforcement":"active","include":[%q],"rules":%s}}}`, name, include, rules)
-	if status, v := g.do(http.MethodPost, "/_twin/events", "", []byte(body)); status != http.StatusOK {
+	if status, v := g.do(http.MethodPost, "/__control/events", "", []byte(body)); status != http.StatusOK {
 		g.t.Fatalf("the ruleset %s: %d %v", name, status, v)
 	}
 }

@@ -191,7 +191,7 @@ func TestReleasesAndWorkflows(t *testing.T) { //nolint:funlen // one repository,
 	rest(http.MethodDelete, fmt.Sprintf("/releases/%d", second), "", http.StatusNoContent)
 	want("a release deleted", said2("deleted", "x2", false))
 
-	if r := f.do(http.MethodGet, "/_twin/actions", "", ""); !strings.Contains(r.body, `"not_started":[]`) {
+	if r := f.do(http.MethodGet, "/__control/actions", "", ""); !strings.Contains(r.body, `"not_started":[]`) {
 		t.Errorf("runs are missing: %s", r.body)
 	}
 }

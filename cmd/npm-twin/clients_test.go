@@ -32,7 +32,7 @@ func serveCommand(t *testing.T, args ...string) serving {
 	ctx, stop := context.WithCancel(t.Context())
 	ready, done := make(chan addresses, 1), make(chan error, 1)
 	go func() {
-		done <- run(ctx, append([]string{"-addr", "127.0.0.1:0", "-downloads-addr", "127.0.0.1:0"}, args...), none, io.Discard, func(at addresses) { ready <- at })
+		done <- run(ctx, append([]string{"--addr", "127.0.0.1:0", "--downloads-addr", "127.0.0.1:0"}, args...), none, io.Discard, func(at addresses) { ready <- at })
 	}()
 	s := serving{t: t}
 	select {
@@ -69,7 +69,7 @@ func (s serving) confined(others ...string) *http.Client {
 // harness asks the control plane something, which it has to take, and is its answer.
 func (s serving) harness(method, path, body string) string {
 	s.t.Helper()
-	req, err := http.NewRequestWithContext(s.t.Context(), method, s.registry+"/_twin/"+path, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(s.t.Context(), method, s.registry+"/__control/"+path, strings.NewReader(body))
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func (s serving) harness(method, path, body string) string {
 	defer resp.Body.Close() //nolint:errcheck // a test's
 	answer, err := io.ReadAll(resp.Body)
 	if err != nil || resp.StatusCode != http.StatusOK {
-		s.t.Fatalf("/_twin/%s: %d %s, %v", path, resp.StatusCode, answer, err)
+		s.t.Fatalf("/__control/%s: %d %s, %v", path, resp.StatusCode, answer, err)
 	}
 	return string(answer)
 }

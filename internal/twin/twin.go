@@ -11,8 +11,8 @@
 //     the App may use the twin before it answers, and would wait for ever otherwise;
 //   - Wait takes it to look, and not while it waits.
 //
-// The twin starts no goroutine. On a wall clock its caller runs one,
-// KeepDelivering, which calls the Apps by itself and is a writer like any other:
+// The twin starts no goroutine. Its caller runs one,
+// KeepDelivering, which while the clock runs calls the Apps by itself and is a writer like any other:
 // it takes the lock. It is woken by what it might send (engine.Held.Changes), not
 // by a ticker, so an idle twin does nothing.
 //
@@ -70,7 +70,7 @@ var ErrNotYet = errors.New("not implemented until a later card")
 var ErrNoWebhooks = errors.New("webhooks are off: the twin was made without a payload renderer")
 
 // Config is what a twin is made from. The clock and the random source are
-// passed in: nothing in the twin reads the wall clock or a global generator.
+// passed in: nothing in the twin reads the machine's time or a global generator.
 type Config struct {
 	// Clock and Rand are the engine's (engine.Config): nil goes on with From's. The twin takes
 	// the clock over: after New, only the twin may move it. The API's random answers (GET
@@ -94,7 +94,7 @@ type Config struct {
 	// (docs/webhooks.md#outbound-access).
 	WebhookAllow []outbox.Target
 	// Timers are the waits on real time: a webhook consumer's 10 seconds and the
-	// background sender's sleep, on a wall clock, and Wait's timeout, on any. Nil
+	// background sender's sleep, while the clock runs, and Wait's timeout, always. Nil
 	// is the machine's (clock.RealTimers); a test gives its own.
 	Timers clock.Timers
 	// From is a world built already (Shell.Image, story.World.Image), which Seed goes on

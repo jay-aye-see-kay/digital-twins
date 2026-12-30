@@ -35,5 +35,5 @@ func sayMissing(h http.Header, runs []prdomain.NotStarted) {
 		path := (&url.URL{Path: n.Path}).EscapedPath() // a file may be called anything
 		named = append(named, fmt.Sprintf("%s for %s at %s", path, n.Event, n.SHA))
 	}
-	h.Set(missingRunsHeader, strings.Join(named, ", ")+"; see GET /_twin/actions")
+	h.Set(missingRunsHeader, strings.Join(named, ", ")+"; see GET /__control/actions")
 }

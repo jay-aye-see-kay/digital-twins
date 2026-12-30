@@ -79,7 +79,7 @@ func newDeployer(t *testing.T) deployClient {
 		t.Fatal(err)
 	}
 	f := serveTwin(t, "", seed, twin.Config{Clock: clk})
-	issued := f.do(http.MethodPost, "/_twin/events", "", `{"actor":"dana","type":"token_issued","payload":{"token":"`+deployer+`","login":"dana","scopes":["read:packages"]}}`)
+	issued := f.do(http.MethodPost, "/__control/events", "", `{"actor":"dana","type":"token_issued","payload":{"token":"`+deployer+`","login":"dana","scopes":["read:packages"]}}`)
 	if issued.status >= http.StatusMultipleChoices {
 		t.Fatalf("a token: %d %s", issued.status, issued.body)
 	}

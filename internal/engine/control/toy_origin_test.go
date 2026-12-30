@@ -86,7 +86,7 @@ func (tw *filmingToy) handler() http.Handler {
 			tw.origin.Holding(http.HandlerFunc(tw.ring)).ServeHTTP(w, r)
 		}
 	})
-	return control.ReadBody(dated.Handler(tw, control.Beside(api, control.New(tw.Shell, nil))))
+	return control.ReadBody(dated.Handler(tw, control.Beside(api, control.New(tw.Shell, nil, nil))))
 }
 
 func gone(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }
@@ -161,8 +161,8 @@ func TestToyStreams(t *testing.T) {
 	}
 
 	c.want(200, "ding front", "POST", "/ring", "front")
-	c.want(200, `"now":"2026-01-01T00:02:03Z"`, "POST", "/_twin/clock", `{"advance":"2m"}`)
-	c.want(200, `"seq":4`, "GET", "/_twin/status", "")
+	c.want(200, `"now":"2026-01-01T00:02:03Z"`, "POST", "/__control/clock", `{"advance":"2m"}`)
+	c.want(200, `"seq":4`, "GET", "/__control/status", "")
 
 	rest, err := io.ReadAll(res.Body)
 	if err != nil || !bytes.Equal(append(got, rest...), long) {
@@ -179,7 +179,7 @@ func TestToyFilmAddress(t *testing.T) {
 		return fmt.Sprintf(`{"actor":"owner","type":"bell_filmed","payload":{"door":%q,"film":{"digest":%q,"size":%d,"data":%q}}}`,
 			door, digest.FromString(text), len(text), base64.StdEncoding.EncodeToString([]byte(text)))
 	}
-	c.want(200, `bell_filmed`, "POST", "/_twin/events", frontDoor+"\n"+filmed("front", "a cat")+"\n"+filmed("back", "a dog"))
+	c.want(200, `bell_filmed`, "POST", "/__control/events", frontDoor+"\n"+filmed("front", "a cat")+"\n"+filmed("back", "a dog"))
 	address := func(door string) string {
 		w := httptest.NewRecorder()
 		c.h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/films/"+door, nil))

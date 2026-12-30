@@ -185,7 +185,7 @@ func (j *running) upload(ctx context.Context, s *ranStep, with map[string]string
 		ID     int64  `json:"id"`
 		Digest string `json:"digest"`
 	}
-	switch status, said, err := j.r.twin().ask(ctx, http.MethodPost, "/_twin/actions/artifacts?"+query.Encode(), archive, &made); {
+	switch status, said, err := j.r.twin().ask(ctx, http.MethodPost, "/__control/actions/artifacts?"+query.Encode(), archive, &made); {
 	case err != nil:
 		return err
 	case status/100 != 2:
@@ -257,7 +257,7 @@ func (j *running) download(ctx context.Context, s *ranStep, with map[string]stri
 		Artifacts []leftArtifact `json:"artifacts"`
 	}
 	t := j.r.twin()
-	if err := t.must(ctx, http.MethodGet, "/_twin/actions/artifacts?job="+strconv.FormatInt(j.h.Job, 10), nil, &page); err != nil {
+	if err := t.must(ctx, http.MethodGet, "/__control/actions/artifacts?job="+strconv.FormatInt(j.h.Job, 10), nil, &page); err != nil {
 		return err
 	}
 	var wanted []leftArtifact

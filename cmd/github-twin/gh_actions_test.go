@@ -23,7 +23,7 @@ import (
 func TestConsumerRunsActionsWithGh(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")
+	addr, stderr, stop := runInBackground(t, "--seed-file", "../../internal/world/base.jsonl", "--clock-step", "0")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)
@@ -35,7 +35,7 @@ func TestConsumerRunsActionsWithGh(t *testing.T) {
 	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
 	run := func(jobs string) string {
 		t.Helper()
-		g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":%q,"name":"CI","event":"push","sha":%q,"branch":"main","title":"Nightly","jobs":[%s]}}`,
+		g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":%q,"name":"CI","event":"push","sha":%q,"branch":"main","title":"Nightly","jobs":[%s]}}`,
 			world.RepoAPI, world.CIWorkflow, main.Object.SHA, jobs))
 		var runs struct {
 			WorkflowRuns []struct{ ID int64 } `json:"workflow_runs"`
@@ -108,7 +108,7 @@ func rerunsWithGh(g *ghViewer, id string, in func(...string) []string, latest fu
 	}
 	ends := func(name, conclusion string) {
 		g.t.Helper()
-		g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%s,"conclusion":%q,"runner":{"id":1,"name":"GitHub Actions 1","group_id":0,"group_name":"GitHub Actions"}}}`,
+		g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%s,"conclusion":%q,"runner":{"id":1,"name":"GitHub Actions 1","group_id":0,"group_name":"GitHub Actions"}}}`,
 			world.RepoAPI, job(name), conclusion))
 	}
 	attempt := func(want int, args ...string) {
@@ -147,7 +147,7 @@ func rerunsWithGh(g *ghViewer, id string, in func(...string) []string, latest fu
 func TestConsumerDispatchesWithGh(t *testing.T) { //nolint:funlen // one repository, command by command
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")
+	addr, stderr, stop := runInBackground(t, "--seed-file", "../../internal/world/base.jsonl", "--clock-step", "0")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)
@@ -166,12 +166,12 @@ on:
 jobs: {greet: {runs-on: ubuntu-latest, steps: [{run: make}]}}
 `
 	for path, text := range map[string]string{"greet.yml": file, "push.yml": "name: Push\non: push\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n"} {
-		g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"owen","type":"file_committed","payload":{"repo":%q,"branch":"main","path":%q,"message":"Add","content_base64":%q}}`,
+		g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"owen","type":"file_committed","payload":{"repo":%q,"branch":"main","path":%q,"message":"Add","content_base64":%q}}`,
 			world.RepoAPI, ".github/workflows/"+path, base64.StdEncoding.EncodeToString([]byte(text))))
 	}
 	var main struct{ Object struct{ SHA string } }
 	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
-	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"ref_created","payload":{"repo":%q,"ref":"refs/heads/greetings","sha":%q}}`, world.RepoAPI, main.Object.SHA))
+	g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"ref_created","payload":{"repo":%q,"ref":"refs/heads/greetings","sha":%q}}`, world.RepoAPI, main.Object.SHA))
 	var workflow struct{ ID int64 }
 	g.restJSON("/repos/"+world.RepoAPI+"/actions/workflows/greet.yml", &workflow)
 	g.stdin = `{"name":"json","greeting":"bye","loud":"true"}` // for --json, which reads it
@@ -219,7 +219,7 @@ jobs: {greet: {runs-on: ubuntu-latest, steps: [{run: make}]}}
 func TestConsumerWatchesARunWithGh(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "wall")
+	addr, stderr, stop := runInBackground(t, "--seed-file", "../../internal/world/base.jsonl", "--clock-run")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)
@@ -229,9 +229,9 @@ func TestConsumerWatchesARunWithGh(t *testing.T) {
 	g := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Alice})
 	var main struct{ Object struct{ SHA string } }
 	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
-	g.postFixture("/_twin/runners", http.StatusOK, `{"name":"ship","run_for":1,"outcome":{"conclusion":"failure","steps":[{"name":"Set up job","log":"ready\n"},{"name":"Run make ship","conclusion":"failure","log":"##[error]no space left\n"}]}}`)
-	g.postFixture("/_twin/runners", http.StatusOK, `{"start_after":1,"run_for":1,"outcome":{"conclusion":"success","steps":[{"name":"Set up job","log":""}]}}`)
-	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":%q,"name":"CI","event":"push","sha":%q,"branch":"main","title":"Ship",`+
+	g.postFixture("/__control/runners", http.StatusOK, `{"name":"ship","run_for":1,"outcome":{"conclusion":"failure","steps":[{"name":"Set up job","log":"ready\n"},{"name":"Run make ship","conclusion":"failure","log":"##[error]no space left\n"}]}}`)
+	g.postFixture("/__control/runners", http.StatusOK, `{"start_after":1,"run_for":1,"outcome":{"conclusion":"success","steps":[{"name":"Set up job","log":""}]}}`)
+	g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":%q,"name":"CI","event":"push","sha":%q,"branch":"main","title":"Ship",`+
 		`"jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]},{"key":"ship","name":"ship","labels":["ubuntu-latest"],"needs":["build"]}]}}`,
 		world.RepoAPI, world.CIWorkflow, main.Object.SHA))
 	var runs struct {

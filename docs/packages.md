@@ -163,7 +163,7 @@ Causes only, in a domain of their own (`pkgdomain`), projected by `pkgproj`.
 | `npm_version_published` | `package` (`@acme/web`), `version`, `manifest` (its JSON as sent, with `dist`), `tags`, `tarball` `{digest, size, data?}` | npm's `PUT /@acme%2fweb` |
 | `npm_tag_set`, `npm_tag_removed` | `package`, `tag`, and to set `version` | the dist-tags endpoints |
 | `package_deleted`, `package_restored`, `package_version_deleted`, `package_version_restored` | `type`, `package`; `version` (its name), and to restore `version_id` where two deleted ones have it | REST |
-| `package_visibility_changed`, `package_access_granted`, `package_access_removed`, `package_linked`, `package_unlinked`, `package_inheritance_changed` | the package (`type`, `package`), and what changed: `visibility`; `user` or `team`, with a `role`; `repo`; `inherits` | a package's settings: the seed or `/_twin/events`, as GitHub has no API for them |
+| `package_visibility_changed`, `package_access_granted`, `package_access_removed`, `package_linked`, `package_unlinked`, `package_inheritance_changed` | the package (`type`, `package`), and what changed: `visibility`; `user` or `team`, with a `role`; `repo`; `inherits` | a package's settings: the seed or `/__control/events`, as GitHub has no API for them |
 | `org_package_settings_changed` | `org`, and what changed: `members_can_publish_public`, `_private`, `_internal`; `inherit_access`, for new packages | an organisation's settings, likewise |
 | `package_downloads_recorded` | `type`, `package`, `version`, `downloads`: the total, which only rises | the harness (`twin`) alone |
 
@@ -194,9 +194,9 @@ Each registry is an origin of its own: a listener and a handler in the one binar
 
 | Flag | Environment | Default |
 | --- | --- | --- |
-| `-container-addr`, `-npm-addr` | `GITHUB_TWIN_CONTAINER_ADDR`, `GITHUB_TWIN_NPM_ADDR` | none: not served, and the startup log says so. A second twin on a machine then never fails on a port it didn't ask for |
-| `-container-url`, `-npm-url` | `GITHUB_TWIN_CONTAINER_URL`, `GITHUB_TWIN_NPM_URL` | the origin each request reached, as [`-api-url`](server.md#running-it). What a client follows is rooted there: the token realm, `Location`, tarball URLs |
-| `-registry-tls-cert`, `-registry-tls-key` | `GITHUB_TWIN_REGISTRY_TLS_CERT`, `…_KEY` | none: plain HTTP. One PEM pair for both registries: one flag without the other, or a pair that can't be loaded, fails startup |
+| `--container-addr`, `--npm-addr` | `GITHUB_TWIN_CONTAINER_ADDR`, `GITHUB_TWIN_NPM_ADDR` | none: not served, and the startup log says so. A second twin on a machine then never fails on a port it didn't ask for |
+| `--container-url`, `--npm-url` | `GITHUB_TWIN_CONTAINER_URL`, `GITHUB_TWIN_NPM_URL` | the origin each request reached, as [`--api-url`](server.md#running-it). What a client follows is rooted there: the token realm, `Location`, tarball URLs |
+| `--registry-tls-cert`, `--registry-tls-key` | `GITHUB_TWIN_REGISTRY_TLS_CERT`, `…_KEY` | none: plain HTTP. One PEM pair for both registries: one flag without the other, or a pair that can't be loaded, fails startup |
 
 Bodies that name the registry without asking a client to follow it (a webhook's `package_url`) keep GitHub's names, as [`clone_url`](git.md#decisions) does. Neither origin has the API's rate-limit headers or version header (observed).
 
@@ -218,7 +218,7 @@ In code, a handler calls `Origin.Run(w, r, decide)`, [the engine's two steps](se
 | Anything that says `ghcr.io/acme/web`, unmodified | The name resolved to the twin, and TLS with a certificate for it. Or, git's [`insteadOf`](git.md#pointing-a-consumer-at-it) for images: containerd's `hosts.toml` [containerd] |
 | `npm` | A registry URL, plain HTTP anywhere: `@acme:registry=http://twin:8083/` |
 
-**An `.npmrc` for npm**, in the project or the home directory, with a twin's npm origin on port 8083 (`-npm-addr`) and a token the twin issued:
+**An `.npmrc` for npm**, in the project or the home directory, with a twin's npm origin on port 8083 (`--npm-addr`) and a token the twin issued:
 
 ```ini
 @acme:registry=http://127.0.0.1:8083/
@@ -236,16 +236,16 @@ In code, a handler calls `Origin.Run(w, r, decide)`, [the engine's two steps](se
 `docker login`, `push`, `pull`, `manifest` and `buildx imagetools` all work against the twin (`TestRealDockerPushesAndPulls`; [how it is run and required](tools-and-shipping.md#docker)):
 
 ```sh
-github-twin -seed-file world.jsonl -container-addr 127.0.0.1:8082
+github-twin --seed-file world.jsonl --container-addr 127.0.0.1:8082
 echo "$TOKEN" | docker login 127.0.0.1:8082 -u alice --password-stdin
 docker tag web 127.0.0.1:8082/acme/web:1 && docker push 127.0.0.1:8082/acme/web:1
 ```
 
-`$TOKEN` is one the twin issued, with `write:packages`. The base world's tokens have no packages scope: seed one, or post a `token_issued` to `/_twin/events`.
+`$TOKEN` is one the twin issued, with `write:packages`. The base world's tokens have no packages scope: seed one, or post a `token_issued` to `/__control/events`.
 
 **The daemon signs in, pushes and pulls**, so it is the daemon that has to reach the twin, by the image's name. `docker manifest` and `buildx imagetools` are the command's own requests, so from a container `127.0.0.1` is that container.
 
-Tried with docker 29.10.1 and its daemon 29.8.2, on OrbStack on a Mac, with no `-container-url`: every address follows the name the client used.
+Tried with docker 29.10.1 and its daemon 29.8.2, on OrbStack on a Mac, with no `--container-url`: every address follows the name the client used.
 
 | Way | Tried |
 | --- | --- |
@@ -267,7 +267,7 @@ Tried with docker 29.10.1 and its daemon 29.8.2, on OrbStack on a Mac, with no `
   ```sh
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -subj /CN=twin \
     -addext subjectAltName=DNS:ghcr.io -keyout key.pem -out cert.pem
-  github-twin -container-addr 0.0.0.0:443 -registry-tls-cert cert.pem -registry-tls-key key.pem
+  github-twin --container-addr 0.0.0.0:443 --registry-tls-cert cert.pem --registry-tls-key key.pem
   ```
 
 ### Where blobs come from

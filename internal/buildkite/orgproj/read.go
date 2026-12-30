@@ -159,7 +159,7 @@ func (r *Reader) TokenOrganizations(ctx context.Context, t Token, page projectio
 	return r.organizations(ctx, `FROM api_tokens t JOIN organizations o ON o.id = t.organization_id`, []string{`t.id = ?`}, []any{t.ID}, page)
 }
 
-// Organizations are all the organisations, oldest first: the harness's view.
+// Organizations are all the organisations, oldest first.
 func (r *Reader) Organizations(ctx context.Context) ([]Organization, error) {
 	all, err := r.organizations(ctx, `FROM organizations o`, nil, nil, projection.PageArgs{Size: math.MaxInt32})
 	return all.Items, err

@@ -108,25 +108,25 @@ GitHub's runner fetches an action from the server it serves: `owner/repo@ref` as
 
 ### What the twin hands a runner
 
-GitHub hands a runner its job with the contexts worked out: `github`, `needs`, `matrix`, `strategy`, `inputs`. The twin works them out to plan a run, and keeps none. A runner that worked them out again would be a second implementation of GitHub's rules, outside the twin. So the twin gives them, in its own way, as it gives [the token](actions.md#job-tokens): [`GET /_twin/actions/job`](actions.md#handing-a-job-to-a-runner).
+GitHub hands a runner its job with the contexts worked out: `github`, `needs`, `matrix`, `strategy`, `inputs`. The twin works them out to plan a run, and keeps none. A runner that worked them out again would be a second implementation of GitHub's rules, outside the twin. So the twin gives them, in its own way, as it gives [the token](actions.md#job-tokens): [`GET /__control/actions/job`](actions.md#handing-a-job-to-a-runner).
 
 ## The runner
 
-`github-runner` ([`cmd/github-runner`](../cmd/github-runner/main.go)) is started once, beside a twin on a wall clock, and from then on every job that asks for its labels runs by itself:
+`github-runner` ([`cmd/github-runner`](../cmd/github-runner/main.go)) is started once, beside a twin whose clock runs, and from then on every job that asks for its labels runs by itself:
 
 ```sh
-github-twin -clock wall -seed-file world.jsonl
-github-runner -twin http://127.0.0.1:8080 -labels ubuntu-latest
+github-twin --clock-run --seed-file world.jsonl
+github-runner --twin http://127.0.0.1:8080 --labels ubuntu-latest
 ```
 
 | Flag |  |
 | --- | --- |
-| `-twin` | The twin's address: its API, its git and its control plane |
-| `-labels` | Those it has. It takes a job whose `runs-on` are all among them, without their case (P, of a self-hosted runner). By default `self-hosted` and the machine's system and architecture, so that standing for `ubuntu-latest` is asked for by name |
-| `-name` | Its name in a job, `twin-runner` |
-| `-work` | Where it works: a folder for each job, with the workspace, `RUNNER_TEMP` and the tools' cache |
-| `-https-proxy` | Where a step's HTTPS goes: by default a port that nothing listens on, so that no step reaches GitHub itself by accident. Empty leaves it |
-| `-once` | Run what waits, and what comes of it, and end: for a twin whose clock a harness moves |
+| `--twin` | The twin's address: its API, its git and its control plane |
+| `--labels` | Those it has. It takes a job whose `runs-on` are all among them, without their case (P, of a self-hosted runner). By default `self-hosted` and the machine's system and architecture, so that standing for `ubuntu-latest` is asked for by name |
+| `--name` | Its name in a job, `twin-runner` |
+| `--work` | Where it works: a folder for each job, with the workspace, `RUNNER_TEMP` and the tools' cache |
+| `--https-proxy` | Where a step's HTTPS goes: by default a port that nothing listens on, so that no step reaches GitHub itself by accident. Empty leaves it |
+| `--once` | Run what waits, and what comes of it, and end: for a twin whose clock a harness moves |
 
 Everything it does is as [a harness that plays a runner](actions.md#where-other-things-meet-it) would: it is in the log as reports of `github-actions[bot]`, so a saved log replays without it. A [rule](runners.md) that matches a job takes it first, and [the clock](actions.md#what-the-clock-does) ends a job that takes too long, here too.
 
@@ -143,13 +143,13 @@ Everything it does is as [a harness that plays a runner](actions.md#where-other-
 sequenceDiagram
     participant R as github-runner
     participant T as Twin
-    R->>T: GET /_twin/status: whether anything was written
-    R->>T: GET /_twin/runners: the jobs that wait
-    R->>T: GET /_twin/actions/job: the file and the contexts
-    R->>T: POST /_twin/events: the job starts, on this runner
-    R->>T: POST /_twin/actions/token
+    R->>T: GET /__control/status: whether anything was written
+    R->>T: GET /__control/runners: the jobs that wait
+    R->>T: GET /__control/actions/job: the file and the contexts
+    R->>T: POST /__control/events: the job starts, on this runner
+    R->>T: POST /__control/actions/token
     R->>T: git and GitHub's API, as the steps say, with the token
-    R->>T: POST /_twin/events: the steps, their logs, the outputs, the conclusion
+    R->>T: POST /__control/events: the steps, their logs, the outputs, the conclusion
 ```
 
 All of it is the twin's own (twin), in place of GitHub's protocol for its runners, and each piece is [described with Actions](actions.md#where-other-things-meet-it). It looks for work five times a second. One job runs at a time.
@@ -201,7 +201,7 @@ A job builds, and the job that needs it releases what was built: the first uploa
 | `repository` and `run-id` of another, `artifact-ids`, `skip-decompress`, a `digest-mismatch` but `error`, a `path` in `~` | Refused by name |
 | Output | `download-path` |
 
-**The twin tells a job's runner what its run's jobs left** (twin), as GitHub does in its own protocol: `GET /_twin/actions/artifacts?job=<ID>`, each with a link to its archive that needs no credential, [good for a minute](actions.md#artifacts). So a job needs no `actions: read` for it, as on GitHub. An upload is [the twin's own way](actions.md#artifacts) too, of 32 MB at most.
+**The twin tells a job's runner what its run's jobs left** (twin), as GitHub does in its own protocol: `GET /__control/actions/artifacts?job=<ID>`, each with a link to its archive that needs no credential, [good for a minute](actions.md#artifacts). So a job needs no `actions: read` for it, as on GitHub. An upload is [the twin's own way](actions.md#artifacts) too, of 32 MB at most.
 
 ### A job that is stopped
 

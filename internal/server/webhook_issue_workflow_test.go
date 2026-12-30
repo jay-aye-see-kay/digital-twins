@@ -222,7 +222,7 @@ func TestIssueWebhookAudience(t *testing.T) {
 		{"milestone", none, "issues: read or pull_requests: read"},
 		{"label", `{"issues":"read"}`, "metadata: read"},
 	} {
-		r := h.f.do(http.MethodPost, "/_twin/events", "", register("unable", `["`+tc.event+`"]`, tc.may))
+		r := h.f.do(http.MethodPost, "/__control/events", "", register("unable", `["`+tc.event+`"]`, tc.may))
 		if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, tc.event) || !strings.Contains(r.body, tc.needs) {
 			t.Errorf("%s with %s: %d %s", tc.event, tc.may, r.status, r.body)
 		}

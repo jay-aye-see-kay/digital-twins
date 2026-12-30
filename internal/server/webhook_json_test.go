@@ -2,7 +2,7 @@ package server
 
 import "github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 
-// The answers of /_twin/webhooks (outbox.Outbox.Routes), as the tests read them,
+// The answers of /__control/webhooks (outbox.Outbox.Routes), as the tests read them,
 // with GitHub's deliveries in them.
 
 type webhooksJSON struct {

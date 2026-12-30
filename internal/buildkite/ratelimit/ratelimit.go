@@ -9,6 +9,7 @@ package ratelimit
 import (
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/limits"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
@@ -35,9 +36,12 @@ type key struct {
 	deep               bool
 }
 
-// Module is where the counts are, of the window that was counted in last.
+// Table has the counts, of the window that was counted in last.
+const Table = "request_counts"
+
+// Module is where they are, and the switch of all limits.
 func Module() projection.Module {
-	return projection.Module{Name: "rate limits", Schema: []string{`CREATE TABLE request_counts (
+	return projection.Module{Name: "rate limits", Schema: []string{limits.Table, `CREATE TABLE ` + Table + ` (
 		window TEXT NOT NULL,
 		organization INTEGER NOT NULL,
 		user INTEGER NOT NULL, -- 0 for all of the organisation's
@@ -85,13 +89,14 @@ func (l Limiter) Deep(now time.Time, organization int64) (deep Limit, err error)
 	return deep, err //nolint:wrapcheck // as above
 }
 
-// count is how a limit stands at now, with one request more if it counts. The first of a window
-// drops the counts of the one before.
+// count is how a limit stands at now, with one request more if it counts, which none does
+// while the limits are off (limits.Off). The first of a window drops the counts of the one
+// before.
 func count(tx projection.Tx, now time.Time, k key, limit int, counts bool) Limit {
 	begins := now.Truncate(Window)
 	window := projection.FormatTime(begins)
 	out := Limit{Limit: limit, Reset: int(begins.Add(Window).Sub(now) / time.Second)}
-	if counts {
+	if counts && !limits.Off(tx.DB) {
 		tx.ExecAll(`DELETE FROM request_counts WHERE window <> ?`, window)
 		tx.Exec(`INSERT INTO request_counts (window, organization, user, deep, requests) VALUES (?, ?, ?, ?, 1) ON CONFLICT DO UPDATE SET requests = requests + 1`,
 			window, k.organization, k.user, k.deep)

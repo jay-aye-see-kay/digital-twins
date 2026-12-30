@@ -42,7 +42,7 @@ type World struct {
 	// capture sent the one GitHub made.
 	Minted map[string]bool
 	// Faults are fault rules (docs/faults.md) scripted through
-	// POST /_twin/faults before the first step, so a step can compare a
+	// POST /__control/faults before the first step, so a step can compare a
 	// scripted fault with an error GitHub was captured giving.
 	Faults []string
 	// Wrap, when set, wraps the twin's handler, so a test can stand in for a
@@ -93,7 +93,7 @@ func Replay(ctx context.Context, rec *Recording, world World, topic func(Step) s
 	}
 	defer r.close()
 	for _, rule := range world.Faults {
-		if err := r.control(ctx, "/_twin/faults", rule); err != nil {
+		if err := r.control(ctx, "/__control/faults", rule); err != nil {
 			return nil, err
 		}
 	}
@@ -411,7 +411,7 @@ func (r *replayer) setClock(ctx context.Context, t time.Time) error {
 		return nil
 	}
 	r.now = t
-	return r.control(ctx, "/_twin/clock", fmt.Sprintf(`{"set": %q}`, t.Format(time.RFC3339)))
+	return r.control(ctx, "/__control/clock", fmt.Sprintf(`{"set": %q}`, t.Format(time.RFC3339)))
 }
 
 // control posts body to a control endpoint, which must accept it.
@@ -636,7 +636,7 @@ func (r *replayer) feedUntil(ctx context.Context, due func(time.Time) bool) erro
 		return nil
 	}
 	r.later = r.later[n:]
-	return r.control(ctx, "/_twin/events", batch.String())
+	return r.control(ctx, "/__control/events", batch.String())
 }
 
 // checkImplemented fails if the twin answered "not implemented" for a write

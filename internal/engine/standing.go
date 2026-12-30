@@ -19,7 +19,7 @@ import (
 
 func module() projection.Module {
 	return projection.Module{Name: "engine", Schema: append([]string{
-		`CREATE TABLE clock (one INTEGER PRIMARY KEY, now TEXT NOT NULL, mode TEXT NOT NULL, step INTEGER NOT NULL, seed TEXT NOT NULL) STRICT`,
+		`CREATE TABLE clock (one INTEGER PRIMARY KEY, now TEXT NOT NULL, runs INTEGER NOT NULL, step INTEGER NOT NULL, seed TEXT NOT NULL) STRICT`,
 		`CREATE TABLE streams (name TEXT PRIMARY KEY, position BLOB NOT NULL) STRICT`,
 		// By what was offered (keyOf). left_out is own.refused's value.
 		`CREATE TABLE refused_own (offer TEXT PRIMARY KEY, left_out INTEGER NOT NULL) STRICT`,
@@ -38,9 +38,10 @@ func NewState(from *projection.Image, modules ...projection.Module) (*projection
 
 // standing is a clock and a seed, as their row has them.
 type standing struct {
-	now, mode string
-	step      int64
-	seed      string
+	now  string
+	runs bool
+	step int64
+	seed string
 }
 
 // stand has the twin's clock and random source be those given, or for a nil one as the state has
@@ -50,7 +51,7 @@ func (s *Shell) stand(clk *clock.Clock, random *rng.Source) (at time.Time, err e
 	var row standing
 	there := false
 	if err := s.state.Atomically(func(tx projection.Tx) error {
-		there = tx.Get(`SELECT now, mode, step, seed FROM clock`, nil, &row.now, &row.mode, &row.step, &row.seed)
+		there = tx.Get(`SELECT now, runs, step, seed FROM clock`, nil, &row.now, &row.runs, &row.step, &row.seed)
 		if random != nil {
 			tx.ExecAll(`DELETE FROM streams`)
 		}
@@ -79,7 +80,7 @@ func (s *Shell) stand(clk *clock.Clock, random *rng.Source) (at time.Time, err e
 		return at, err //nolint:wrapcheck // it says what it is
 	}
 	if clk == nil {
-		if s.clock, err = clock.Resume(at, row.mode, time.Duration(row.step)); err != nil {
+		if s.clock, err = clock.Resume(at, time.Duration(row.step), row.runs); err != nil {
 			return at, fmt.Errorf("the state's clock: %w", err)
 		}
 	}
@@ -100,13 +101,13 @@ func notBefore(clk *clock.Clock, seen time.Time) error {
 // writeClock has the row say where the clock stands.
 func (s *Shell) writeClock(tx projection.Tx) {
 	now := standing{
-		now: projection.FormatTime(s.clock.Now()), mode: s.clock.Mode().String(), step: int64(s.clock.StepSize()),
+		now: projection.FormatTime(s.clock.Now()), runs: s.clock.Runs(), step: int64(s.clock.StepSize()),
 		seed: strconv.FormatUint(s.random.Seed(), 10),
 	}
 	if now == s.stood {
 		return
 	}
-	tx.Untraced().Exec(`INSERT OR REPLACE INTO clock (one, now, mode, step, seed) VALUES (1, ?, ?, ?, ?)`, now.now, now.mode, now.step, now.seed)
+	tx.Untraced().Exec(`INSERT OR REPLACE INTO clock (one, now, runs, step, seed) VALUES (1, ?, ?, ?, ?)`, now.now, now.runs, now.step, now.seed)
 	s.stood = now
 }
 

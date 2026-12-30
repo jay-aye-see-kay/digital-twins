@@ -39,7 +39,7 @@ func TestRun(t *testing.T) {
 	ready, done := make(chan string, 1), make(chan error, 1)
 	var log bytes.Buffer
 	go func() {
-		done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-api-url", "http://bk:80/", "-clock", "step"}, func(k string) string { return env[k] }, &log, func(addr string) { ready <- addr })
+		done <- run(ctx, []string{"--addr", "127.0.0.1:0", "--api-url", "http://bk:80/", "--clock-run=false"}, func(k string) string { return env[k] }, &log, func(addr string) { ready <- addr })
 	}()
 	var addr string
 	select {
@@ -68,14 +68,14 @@ func TestRun(t *testing.T) {
 	if got := get("/v2/organizations/x"); !strings.Contains(got, `"url":"http://bk:80/v2/organizations/x"`) {
 		t.Error(got)
 	}
-	if got := get("/_twin/status"); !strings.Contains(got, `"seq":3,"now":"2026-03-01T00:00:02Z"`) {
+	if got := get("/__control/status"); !strings.Contains(got, `"seq":3,"clock":{"now":"2026-03-01T00:00:02Z"`) {
 		t.Error(got)
 	}
 	stop()
 	if err := <-done; err != nil {
 		t.Error(err)
 	}
-	if !strings.Contains(log.String(), "listening on http://"+addr+" (clock step at 2026-03-01T00:00:02Z, 3 events)") {
+	if !strings.Contains(log.String(), "listening on http://"+addr+" (clock at 2026-03-01T00:00:02Z, 1s for each write, 3 events)") {
 		t.Error(log.String())
 	}
 }
@@ -83,7 +83,7 @@ func TestRun(t *testing.T) {
 func TestOptions(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{
-		{"extra"}, {"-clock", "sundial"}, {"-clock-start", "2026-01-01T00:00:00Z"}, {"-clock-step", "0s"}, {"-clock-step", "x"}, {"-clock-step", "-1s"}, {"-clock-start", "noon"}, {"-webhook-allow", "http://x"}, {"-clock-start", "9999-12-31T23:59:59-12:00"}, {"-clock", "manual", "-clock-start", "2026-01-01T00:00:00.5Z"},
+		{"extra"}, {"--clock-step", "0s"}, {"--clock-run=false", "--clock-step", "x"}, {"--clock-run=false", "--clock-step", "-1s"}, {"--clock-start", "noon"}, {"--webhook-allow", "http://x"}, {"--clock-start", "9999-12-31T23:59:59-12:00"}, {"-clock", "manual", "--clock-start", "2026-01-01T00:00:00.5Z"},
 	} {
 		if err := run(t.Context(), args, none, io.Discard, nil); !errors.Is(err, ErrUsage) {
 			t.Errorf("%v: %v", args, err)
@@ -92,21 +92,21 @@ func TestOptions(t *testing.T) {
 	if err := run(t.Context(), []string{"-h"}, none, io.Discard, nil); !errors.Is(err, flag.ErrHelp) {
 		t.Errorf("-h: %v", err)
 	}
-	if err := run(t.Context(), []string{"-seed-file", filepath.Join(t.TempDir(), "none")}, none, io.Discard, nil); !errors.Is(err, os.ErrNotExist) {
+	if err := run(t.Context(), []string{"--seed-file", filepath.Join(t.TempDir(), "none")}, none, io.Discard, nil); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a seed there isn't: %v", err)
 	}
 	var out bytes.Buffer
-	if err := run(t.Context(), []string{"-version"}, none, &out, nil); err != nil || out.String() != "buildkite-twin dev\n" {
+	if err := run(t.Context(), []string{"--version"}, none, &out, nil); err != nil || out.String() != "buildkite-twin dev\n" {
 		t.Errorf("%q, %v", out.String(), err)
 	}
 	for _, c := range []struct {
-		args      []string
-		mode, now string
+		args []string
+		runs bool
+		now  string
 	}{
-		{nil, "wall", ""}, // so that a minute's limit ends
-		{[]string{"-clock", "wall"}, "wall", ""},
-		{[]string{"-clock", "manual"}, "manual", "2026-01-01T00:00:00Z"},
-		{[]string{"-clock", "step", "-clock-start", "2026-02-01T00:00:00Z"}, "step", "2026-02-01T00:00:00Z"},
+		{nil, true, ""}, // so that a minute's limit ends
+		{[]string{"--clock-run=false"}, false, "2026-01-01T00:00:00Z"},
+		{[]string{"--clock-run=false", "--clock-start", "2026-02-01T00:00:00Z"}, false, "2026-02-01T00:00:00Z"},
 	} {
 		o, err := parseOptions(c.args, none, io.Discard)
 		if err != nil {
@@ -116,7 +116,7 @@ func TestOptions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := tw.ReadClock(); got.Mode.String() != c.mode || (c.now != "" && got.Now.Format(time.RFC3339) != c.now) {
+		if got := tw.ReadClock(); got.Runs != c.runs || (c.now != "" && got.Now.Format(time.RFC3339) != c.now) {
 			t.Errorf("%s: %+v", c.args, got)
 		}
 		_ = tw.Close()
@@ -131,7 +131,7 @@ func TestAWaitEndsAsTheTwinStops(t *testing.T) { //nolint:funlen // one story
 	ready, done := make(chan string, 1), make(chan error, 1)
 	var log bytes.Buffer
 	go func() {
-		done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-seed-file", exampleWorld}, none, &log, func(addr string) { ready <- addr })
+		done <- run(ctx, []string{"--addr", "127.0.0.1:0", "--seed-file", exampleWorld}, none, &log, func(addr string) { ready <- addr })
 	}()
 	over := make(chan struct{})
 	bot := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-over })) // who never answers
@@ -153,7 +153,7 @@ func TestAWaitEndsAsTheTwinStops(t *testing.T) { //nolint:funlen // one story
 	}
 	_ = resp.Body.Close()
 	go func() {
-		resp, err := post("/_twin/webhooks/wait", `{"settled":true,"timeout":60}`)
+		resp, err := post("/__control/webhooks/wait", `{"timeout":60}`)
 		if err != nil {
 			answered <- 0 // cut off before it waited
 			return

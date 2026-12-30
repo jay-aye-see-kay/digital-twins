@@ -7,8 +7,6 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 )
 
@@ -28,41 +26,22 @@ func TestOrigin(t *testing.T) {
 	}
 }
 
-// sender is a twin whose sending ends with err, or with ctx if that is nil.
-type sender struct {
-	mode    clock.Mode
-	err     error
-	started bool
-}
-
-func (s *sender) ReadClock() engine.ClockState { return engine.ClockState{Mode: s.mode} }
-
-func (s *sender) KeepDelivering(ctx context.Context) error {
-	if s.started = true; s.err != nil {
-		return s.err
-	}
-	<-ctx.Done()
-	return nil
-}
-
 var errSending = errors.New("a delivery nobody can make sense of")
 
 func TestKeepDelivering(t *testing.T) {
 	t.Parallel()
-	for name, c := range map[string]struct {
-		sender  sender
-		started bool
-		failed  error
-	}{
-		"on a step clock": {sender{mode: clock.Step}, false, nil},
-		"on a wall clock": {sender{mode: clock.Wall}, true, nil},
-		"a failure":       {sender{mode: clock.Wall, err: errSending}, true, errSending},
-	} {
+	for _, ends := range []error{nil, errSending} {
 		failed := make(chan error, 1)
-		command.KeepDelivering(t.Context(), &c.sender, failed)() // which waits for the end
+		stop := command.KeepDelivering(t.Context(), func(ctx context.Context) error {
+			if ends == nil {
+				<-ctx.Done()
+			}
+			return ends
+		}, failed)
+		stop() // which waits for the end
 		close(failed)
-		if got := <-failed; c.sender.started != c.started || !errors.Is(got, c.failed) {
-			t.Errorf("%s: started %t, failed %v", name, c.sender.started, got)
+		if got := <-failed; !errors.Is(got, ends) {
+			t.Errorf("failed with %v, want %v", got, ends)
 		}
 	}
 }

@@ -1,5 +1,5 @@
 // Command github-twin serves the GitHub digital twin: GraphQL and REST on one
-// host, like api.github.com, plus the /_twin control plane, and the package
+// host, like api.github.com, plus the /__control control plane, and the package
 // registries on origins of their own (serve.go). See README.md for how to run it
 // and docs/server.md for how it works.
 package main
@@ -16,8 +16,8 @@ import (
 	"os/signal"
 	"strconv"
 	"syscall"
-	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
@@ -41,10 +41,6 @@ func main() {
 	}
 }
 
-// version is the release this binary was built as, set by the release build
-// with -ldflags "-X main.version=v0.0.N" (docs/releasing.md); "dev" otherwise.
-var version = "dev"
-
 // ErrUsage means a flag or environment variable has a bad value.
 var ErrUsage = command.ErrUsage
 
@@ -55,7 +51,7 @@ type options struct {
 	addr       string
 	randomSeed uint64
 	apiURL     string
-	// hookAllow is -webhook-allow, checked by parseOptions.
+	// hookAllow is --webhook-allow, checked by parseOptions.
 	hookAllow string
 	// The registries' origins (docs/packages.md#origins). One with no address
 	// isn't served.
@@ -66,8 +62,8 @@ type options struct {
 }
 
 // parseOptions reads flags, each defaulting to its environment variable
-// (GITHUB_TWIN_ADDR, GITHUB_TWIN_SEED_FILE, GITHUB_TWIN_CLOCK,
-// GITHUB_TWIN_CLOCK_START, GITHUB_TWIN_CLOCK_STEP, GITHUB_TWIN_RANDOM_SEED,
+// (GITHUB_TWIN_ADDR, GITHUB_TWIN_SEED_FILE,
+// GITHUB_TWIN_CLOCK_START, GITHUB_TWIN_CLOCK_STEP, GITHUB_TWIN_CLOCK_RUN, GITHUB_TWIN_RANDOM_SEED,
 // GITHUB_TWIN_API_URL,
 // GITHUB_TWIN_WEBHOOK_ALLOW, and registryFlags') when set. A flag beats the environment.
 func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (options, error) {
@@ -86,13 +82,13 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	}
 	var err error
 	if o.randomSeed, err = strconv.ParseUint(*seed, 10, 64); err != nil {
-		return options{}, fmt.Errorf("%w: -random-seed: %w", ErrUsage, err)
+		return options{}, fmt.Errorf("%w: --random-seed: %w", ErrUsage, err)
 	}
 	if _, err := outbox.ParseTargets(o.hookAllow); err != nil {
-		return options{}, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
+		return options{}, fmt.Errorf("%w: --webhook-allow: %w", ErrUsage, err)
 	}
 	if (o.registryCert == "") != (o.registryKey == "") {
-		return options{}, fmt.Errorf("%w: -registry-tls-cert and -registry-tls-key go together", ErrUsage)
+		return options{}, fmt.Errorf("%w: --registry-tls-cert and --registry-tls-key go together", ErrUsage)
 	}
 	return o, nil
 }
@@ -113,7 +109,7 @@ func registryFlags(fs *flag.FlagSet, env command.Env, o *options) {
 func (o options) newTwin(stderr io.Writer, addr net.Addr) (*twin.Twin, error) {
 	allow, err := outbox.ParseTargets(o.hookAllow)
 	if err != nil {
-		return nil, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
+		return nil, fmt.Errorf("%w: --webhook-allow: %w", ErrUsage, err)
 	}
 	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: command.Logger(stderr), LeaveOut: command.LeaveOut(), Webhooks: rest.NewPayloads(command.Origin(o.apiURL, addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow}
 	start := command.StartWithNoSeed()
@@ -143,17 +139,17 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr) (*twin.Twin, error) {
 // logStartup says what is running: the version, the git found, where it listens
 // with the clock, random seed and log it starts from, and the registries.
 func (o options) logStartup(ctx context.Context, stderr io.Writer, at addresses, s twin.Status) {
-	_, _ = fmt.Fprintf(stderr, "github-twin: version %s\n", version)
+	_, _ = fmt.Fprintf(stderr, "github-twin: version %s\n", engine.Version)
 	_, _ = fmt.Fprintf(stderr, "github-twin: git: %s\n", gitserve.Found(ctx))
-	_, _ = fmt.Fprintf(stderr, "github-twin: listening on http://%s (clock %s at %s, random seed %d, %d events)\n",
-		at.api, s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.RandomSeed, s.Seq)
+	_, _ = fmt.Fprintf(stderr, "github-twin: listening on http://%s (clock %s, random seed %d, %d events)\n",
+		at.api, s.Clock, s.RandomSeed, s.Seq)
 	scheme := "http"
 	if o.registryCert != "" {
 		scheme = "https"
 	}
 	for _, r := range []struct{ name, addr string }{{"container", at.container}, {"npm", at.npm}} {
 		if r.addr == "" {
-			_, _ = fmt.Fprintf(stderr, "github-twin: %s registry: not served; -%s-addr serves it\n", r.name, r.name)
+			_, _ = fmt.Fprintf(stderr, "github-twin: %s registry: not served; --%s-addr serves it\n", r.name, r.name)
 			continue
 		}
 		_, _ = fmt.Fprintf(stderr, "github-twin: %s registry: listening on %s://%s\n", r.name, scheme, r.addr)
@@ -169,7 +165,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return err
 	}
 	if o.version {
-		_, _ = fmt.Fprintf(stderr, "github-twin %s\n", version)
+		_, _ = fmt.Fprintf(stderr, "github-twin %s\n", engine.Version)
 		return nil
 	}
 	cert, err := o.registryTLS()
@@ -204,7 +200,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	}
 	o.logStartup(ctx, stderr, ls.addresses(), s)
 	errc := make(chan error, 1) // the sender's
-	stopWebhooks := command.KeepDelivering(ctx, t, errc)
+	stopWebhooks := command.KeepDelivering(ctx, t.KeepDelivering, errc)
 	defer stopWebhooks() // before the twin is closed
 	if ready != nil {
 		ready(ls.addresses())

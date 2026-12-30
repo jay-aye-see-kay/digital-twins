@@ -122,7 +122,7 @@ func countRequest(c *client, path string) {
 	}
 	k := statKey{step: c.at, api: apiREST, size: c.pageSize}
 	switch {
-	case strings.HasPrefix(path, "/_twin"):
+	case strings.HasPrefix(path, "/__control"):
 		k.api = apiControl
 	case path == "/graphql":
 		k.api = apiGraphQL

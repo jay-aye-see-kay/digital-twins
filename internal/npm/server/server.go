@@ -1,5 +1,5 @@
 // Package server is the HTTP surface of npm's twin: its two origins, at the paths that
-// registry.npmjs.org and api.npmjs.org have, and the /_twin control plane, which is on the
+// registry.npmjs.org and api.npmjs.org have, and the /__control control plane, which is on the
 // registry's.
 //
 // Every request is decided holding the twin, one at a time, and its answer is sent after,
@@ -25,8 +25,8 @@ type Handlers struct {
 // rooted at, or "" for the origin that each request reached.
 func New(t *twin.Twin, registryURL string) Handlers {
 	return Handlers{
-		// /_twin/ is no package's: a name can't begin with _.
-		Registry:  dated.Handler(t, control.Beside(registry.New(served{t}, registryURL), control.ReadBody(control.New(t.Shell, nil)))),
+		// /__control/ is no package's: a name can't begin with _.
+		Registry:  dated.Handler(t, control.Beside(registry.New(served{t}, registryURL), control.ReadBody(control.New(t.Shell, nil, nil)))),
 		Downloads: dated.Handler(t, downloads.New(counted{t}, registry.Fail)),
 	}
 }

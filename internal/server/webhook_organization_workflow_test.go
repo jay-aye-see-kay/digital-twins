@@ -275,7 +275,7 @@ func TestOrganizationEventWebhookAudience(t *testing.T) {
 	}
 	refused := func(name, line string, words ...string) {
 		t.Helper()
-		r := h.f.do(http.MethodPost, "/_twin/events", "", line)
+		r := h.f.do(http.MethodPost, "/__control/events", "", line)
 		if r.status != http.StatusUnprocessableEntity || slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(r.body, w) }) {
 			t.Errorf("%s: %d %s", name, r.status, r.body)
 		}

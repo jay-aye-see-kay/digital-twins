@@ -26,7 +26,7 @@ func (s *Shell) Traced(tr *readtrace.Trace, fn func() error) error {
 
 // Clock is the twin's clock as API handlers read it: each read is recorded
 // in the request's trace, if it has one. Only use it inside Exclusive: reading a
-// wall clock changes it. Move it with SetClock or AdvanceClock.
+// clock that runs changes it. Move it with SetClock or AdvanceClock.
 type Clock struct{ s *Shell }
 
 // Clock is the simulated clock as API handlers read it.

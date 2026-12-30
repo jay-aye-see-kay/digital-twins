@@ -155,7 +155,7 @@ func TestOwnWebhooksWithheldPackages(t *testing.T) {
 	if got, _ := h.owed(h.push(packager, ledgerImage+":2", ofLedger(t, "2"))); !slices.Equal(got, []string{"reviewer registry_package published withheld", "repo package published owed", "org package published owed"}) {
 		t.Errorf("not inheriting: %q", got)
 	}
-	if r := h.f.do(http.MethodPost, "/_twin/events", "", ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["package"]}`)); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, `an App can't subscribe to the webhook event \"package\"`) {
+	if r := h.f.do(http.MethodPost, "/__control/events", "", ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["package"]}`)); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, `an App can't subscribe to the webhook event \"package\"`) {
 		t.Errorf("an App subscribed: %d %s", r.status, r.body)
 	}
 }

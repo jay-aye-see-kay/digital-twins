@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/limits"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
@@ -220,9 +221,12 @@ func Exhausted(limit int, r Resource, reset time.Time) Budget {
 	return Budget{Resource: r, Limit: limit, Used: limit, Reset: reset}
 }
 
-// Module is where the budgets that have a window open are.
+// Table has the budgets that have a window open.
+const Table = "budgets"
+
+// Module is where they are, and the switch of all limits.
 func Module() projection.Module {
-	return projection.Module{Name: "rate limits", Schema: []string{`CREATE TABLE budgets (
+	return projection.Module{Name: "rate limits", Schema: []string{limits.Table, `CREATE TABLE ` + Table + ` (
 		kind INTEGER NOT NULL, -- a Subject, and a Resource
 		subject TEXT NOT NULL,
 		resource TEXT NOT NULL,
@@ -291,15 +295,16 @@ func (l *Limiter) Overview(db projection.DB, s Subject, now time.Time) []Budget 
 }
 
 // Spend takes cost from the subject's budget at now and returns what's left.
-// A cost of 0 spends nothing and opens no window. A cost over what's left is
-// ErrExceeded, with the budget as it stands, and spends nothing.
+// A cost of 0 spends nothing and opens no window, nor does any while the limits are off
+// (limits.Off). A cost over what's left is ErrExceeded, with the budget as it stands, and
+// spends nothing.
 func (l *Limiter) Spend(tx projection.Tx, s Subject, r Resource, cost int, now time.Time) (Budget, error) {
 	x, ok := l.ruleFor(s.Kind, r)
 	if !ok {
 		return Budget{}, fmt.Errorf("%w: no %s budget for kind %d", ErrNoResource, r, s.Kind)
 	}
 	b := budget(tx.DB, s, x, now)
-	if cost <= 0 {
+	if cost <= 0 || limits.Off(tx.DB) {
 		return b, nil
 	}
 	if cost > b.Remaining() {
@@ -345,10 +350,14 @@ type Clocked struct {
 	c    Clock
 }
 
-// Covers says whether s has cost left of r now.
-func (c Clocked) Covers(s Subject, r Resource, cost int) (bool, error) {
-	b, err := c.Budget(s, r)
-	return err == nil && cost <= b.Remaining(), err
+// Covers says whether s has cost left of r now, or the limits are off.
+func (c Clocked) Covers(s Subject, r Resource, cost int) (ok bool, err error) {
+	err = c.rows.UseUp(func(tx projection.Tx) error {
+		b, err := c.l.Budget(tx.DB, s, r, c.c.Now())
+		ok = err == nil && (cost <= b.Remaining() || limits.Off(tx.DB))
+		return err
+	})
+	return ok, err //nolint:wrapcheck // it says what it is
 }
 
 // Spend is Limiter.Spend now.

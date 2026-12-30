@@ -68,7 +68,7 @@ if [ "$SIDE" = twin ]; then
   fi
   (cd "$root" && go build -o "$WORK/github-twin" ./cmd/github-twin)
   : >"$WORK/twin.log" # or the loop may read it before the background shell makes it
-  "$WORK/github-twin" -addr 127.0.0.1:0 -seed-file "$SEED" -clock manual 2>"$WORK/twin.log" &
+  "$WORK/github-twin" --addr 127.0.0.1:0 --seed-file "$SEED" --clock-step 0 2>"$WORK/twin.log" &
   TWIN_PID=$!
   for _ in $(seq 1 100); do
     ADDR=$(sed -n 's|^github-twin: listening on http://\([^ ]*\) .*|\1|p' "$WORK/twin.log")
@@ -85,7 +85,7 @@ if [ "$SIDE" = twin ]; then
     scopes='["gist","read:org","repo"]'
     [ "$p" != admin ] || scopes='["admin:org","delete_repo","gist","repo"]'
     printf '{"actor":"twin","type":"token_issued","payload":{"token":"gho_twin_%s","login":"ghtwin-%s","scopes":%s,"oauth_client_id":"178c6fc778ccc68e1d6a"}}\n' "$p" "$p" "$scopes"
-  done | curl -sf -o /dev/null --data-binary @- "http://$ADDR/_twin/events"
+  done | curl -sf -o /dev/null --data-binary @- "http://$ADDR/__control/events"
   token() { echo "gho_twin_$1"; }
   net_env() { echo "HTTP_PROXY=http://$ADDR" "http_proxy=http://$ADDR" "HTTPS_PROXY=http://127.0.0.1:9" "https_proxy=http://127.0.0.1:9"; }
   protocol=http

@@ -208,7 +208,7 @@ func (s *Sender) connect(ctx context.Context, _, target string) (net.Conn, error
 		failures = append(failures, err)
 	}
 	if len(failures) == 0 {
-		return nil, fmt.Errorf("%w: %s is at %v, which isn't loopback; start the twin with -webhook-allow %s to call it", ErrBlocked, target, addrs, target)
+		return nil, fmt.Errorf("%w: %s is at %v, which isn't loopback; start the twin with --webhook-allow %s to call it", ErrBlocked, target, addrs, target)
 	}
 	return nil, errors.Join(failures...)
 }

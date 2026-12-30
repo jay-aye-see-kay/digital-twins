@@ -132,11 +132,11 @@ func TestConsumerPushesAgain(t *testing.T) { //nolint:funlen,gocognit // one sto
 	}
 	tell := func(typ, payload string) {
 		t.Helper()
-		ask(http.MethodPost, "/_twin/events", fmt.Sprintf(`{"actor":"github-actions[bot]","type":%q,"payload":%s}`, typ, payload), http.StatusOK, nil)
+		ask(http.MethodPost, "/__control/events", fmt.Sprintf(`{"actor":"github-actions[bot]","type":%q,"payload":%s}`, typ, payload), http.StatusOK, nil)
 	}
 	const starts = `"status":"in_progress","runner":{"id":1,"name":"r-1","group_id":1,"group_name":"Default"}`
 
-	ask(http.MethodPost, "/_twin/events", `{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"checks":{"required":[{"context":"lint"}]}}}}`, http.StatusOK, nil)
+	ask(http.MethodPost, "/__control/events", `{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"checks":{"required":[{"context":"lint"}]}}}}`, http.StatusOK, nil)
 	push(".github/workflows/lint.yml", "name: Lint\non: pull_request\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n  cancel-in-progress: true\njobs: {lint: {runs-on: self-hosted, steps: [{run: make lint}]}}\n")
 	first, _ := runs()
 	if len(first) == 0 {
@@ -162,7 +162,7 @@ func TestConsumerPushesAgain(t *testing.T) { //nolint:funlen,gocognit // one sto
 	var twins struct {
 		NotStarted []json.RawMessage `json:"not_started"`
 	}
-	if ask(http.MethodGet, "/_twin/actions", "", http.StatusOK, &twins); len(twins.NotStarted) != 0 {
+	if ask(http.MethodGet, "/__control/actions", "", http.StatusOK, &twins); len(twins.NotStarted) != 0 {
 		t.Errorf("missing: %s", twins.NotStarted)
 	}
 	var group struct {
@@ -178,7 +178,7 @@ func TestConsumerPushesAgain(t *testing.T) { //nolint:funlen,gocognit // one sto
 		t.Errorf("the group has %+v", group)
 	}
 
-	ask(http.MethodPost, "/_twin/clock", `{"advance":"5m"}`, http.StatusOK, nil)
+	ask(http.MethodPost, "/__control/clock", `{"advance":"5m"}`, http.StatusOK, nil)
 	if _, got := runs(); got != "1 cancelled, 2 cancelled, 3 cancelled, 4 cancelled, 5 cancelled, 6 cancelled, 7 queued" {
 		t.Fatalf("five minutes on: %s", got)
 	}

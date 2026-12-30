@@ -10,10 +10,10 @@
 //
 // # Run them on Buildkite
 //
-// Leave -api out, and give an API access token with the scopes read_builds, write_builds,
+// Leave --api out, and give an API access token with the scopes read_builds, write_builds,
 // read_build_logs, read_artifacts, read_clusters, read_notification_services and
-// write_notification_services, and a secret of your own. Buildkite has to reach -webhook-url, so on your own machine
-// that is a tunnel's address, and -listen where the tunnel leads.
+// write_notification_services, and a secret of your own. Buildkite has to reach --webhook-url, so on your own machine
+// that is a tunnel's address, and --listen where the tunnel leads.
 package main
 
 import (
@@ -80,7 +80,7 @@ func command(ctx context.Context, args []string, out io.Writer, log *slog.Logger
 	}
 	token := os.Getenv(tokenEnv)
 	if *org == "" || token == "" || flags.NArg() > 0 {
-		return fmt.Errorf("%w: needs -org, and an API access token in %s", ErrSettings, tokenEnv)
+		return fmt.Errorf("%w: needs --org, and an API access token in %s", ErrSettings, tokenEnv)
 	}
 	client, err := buildkite.NewClient(buildkite.WithBaseURL(*api), buildkite.WithTokenAuth(token), buildkite.WithRateLimitNotify(func(_ int, wait time.Duration) {
 		log.InfoContext(ctx, "over the rate limit", "wait", wait)
@@ -91,7 +91,7 @@ func command(ctx context.Context, args []string, out io.Writer, log *slog.Logger
 	return do(client, *org)
 }
 
-// pairs is a flag such as -field version=2.3.0, given once for each.
+// pairs is a flag such as --field version=2.3.0, given once for each.
 type pairs map[string]string
 
 func (p pairs) String() string { return fmt.Sprint(map[string]string(p)) }
@@ -121,7 +121,7 @@ func runFlags(ctx context.Context, flags *flag.FlagSet, out io.Writer, log *slog
 		hookURL, err := url.Parse(*hook)
 		secret := os.Getenv(secretEnv)
 		if err != nil || hookURL.Path == "" || *pipeline == "" || *every <= 0 || secret == "" {
-			return fmt.Errorf("%w: needs -pipeline, a -webhook-url with a path, a -catch-up, and a secret for the webhook in %s", ErrSettings, secretEnv)
+			return fmt.Errorf("%w: needs --pipeline, a --webhook-url with a path, a --catch-up, and a secret for the webhook in %s", ErrSettings, secretEnv)
 		}
 		var ln net.ListenConfig
 		at := *listen
@@ -193,7 +193,7 @@ func reportFlags(ctx context.Context, flags *flag.FlagSet, out io.Writer) func(*
 		first, err := time.Parse(time.DateOnly, *from)
 		last, err2 := time.Parse(time.DateOnly, *to)
 		if err != nil || err2 != nil || !first.Before(last) {
-			return fmt.Errorf("%w: -from and -to are days, such as 2025-06-01", ErrSettings)
+			return fmt.Errorf("%w: --from and --to are days, such as 2025-06-01", ErrSettings)
 		}
 		got, err := report.Reader{Client: client, Organization: org}.Read(ctx, first, last)
 		if err != nil {

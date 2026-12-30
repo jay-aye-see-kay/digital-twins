@@ -18,7 +18,7 @@ import (
 )
 
 // artifactsPath is where a job's artifacts are left, whose zip is the body.
-const artifactsPath = "/_twin/actions/artifacts"
+const artifactsPath = "/__control/actions/artifacts"
 
 // What is wrong with a request to have a job leave an artifact.
 var (
@@ -109,7 +109,7 @@ type runArtifactJSON struct {
 	URL     string `json:"archive_download_url,omitempty"`
 }
 
-// runArtifacts is GET /_twin/actions/artifacts?job=<ID>: what the jobs of the job's run have
+// runArtifacts is GET /__control/actions/artifacts?job=<ID>: what the jobs of the job's run have
 // left so far, the newest first. GitHub tells a runner so in a protocol of its own
 // (docs/actions.md#artifacts).
 func (c *ownControl) runArtifacts(w http.ResponseWriter, r *http.Request) {

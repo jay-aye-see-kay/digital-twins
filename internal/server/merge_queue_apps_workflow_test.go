@@ -489,7 +489,7 @@ func (s *queueStory) timesOut() {
 	was := s.main()
 	advance := func(d string) {
 		s.t.Helper()
-		s.f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"`+d+`"}`)
+		s.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"`+d+`"}`)
 	}
 	advance("50m")
 	s.runs(false)

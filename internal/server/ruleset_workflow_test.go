@@ -20,7 +20,7 @@ func TestHarnessSeedsARuleset(t *testing.T) {
 	t.Parallel()
 	alice := newLifecycleClient(t)
 	seed := func(name, rules string) reply {
-		return alice.do(http.MethodPost, "/_twin/events", fmt.Sprintf(
+		return alice.do(http.MethodPost, "/__control/events", fmt.Sprintf(
 			`{"actor":%q,"type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":%q,"enforcement":"active","include":["~DEFAULT_BRANCH"],"rules":%s,"bypass":[{"role":"admin","mode":"always"}]}}}`,
 			world.Owner, name, rules))
 	}

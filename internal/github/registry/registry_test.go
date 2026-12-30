@@ -118,7 +118,7 @@ func (f *fixture) apiAnswers(when string) {
 		f.t.Errorf("%s: a read is %d %s", when, a.status, a.body)
 	}
 	event := `{"actor":"alice","type":"token_issued","payload":{"token":"` + strings.ReplaceAll(when, " ", "-") + `","login":"alice","scopes":[]}}`
-	if a := f.do(http.MethodPost, f.api.URL+"/_twin/events", "", event); a.status != http.StatusOK {
+	if a := f.do(http.MethodPost, f.api.URL+"/__control/events", "", event); a.status != http.StatusOK {
 		f.t.Errorf("%s: a write is %d %s", when, a.status, a.body)
 	}
 }

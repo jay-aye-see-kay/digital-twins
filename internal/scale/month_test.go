@@ -110,7 +110,7 @@ func pushedOverHTTP(t *testing.T, seed []byte, at time.Time, pushes int) *twinte
 	}
 	c := &client{t: t, h: h}
 	for _, body := range scale.MonthlyRules() {
-		c.do("", http.MethodPost, "/_twin/runners", json.RawMessage(body), http.StatusOK)
+		c.do("", http.MethodPost, "/__control/runners", json.RawMessage(body), http.StatusOK)
 	}
 	for n := range pushes {
 		path, body, status := fmt.Sprintf("/repos/%s/contents/%s", scale.Repo, scale.File(n%scale.Files)), map[string]string{"message": "Write", "branch": "main", "content": base64.StdEncoding.EncodeToString([]byte(strconv.Itoa(n)))}, http.StatusCreated
@@ -120,7 +120,7 @@ func pushedOverHTTP(t *testing.T, seed []byte, at time.Time, pushes int) *twinte
 			body["sha"], status = is.SHA, http.StatusOK
 		}
 		c.do(world.Token(world.Owner), http.MethodPut, path, body, status)
-		c.do("", http.MethodPost, "/_twin/clock", map[string]string{"advance": scale.Apart(pushes).String()}, http.StatusOK)
+		c.do("", http.MethodPost, "/__control/clock", map[string]string{"advance": scale.Apart(pushes).String()}, http.StatusOK)
 	}
 	var page struct {
 		Runs []struct{ Conclusion string } `json:"workflow_runs"`

@@ -15,7 +15,7 @@ import (
 // A read is kept under the projection's ReadState (the last event applied and
 // the read clock) as well as its arguments, and a read depends on nothing
 // else, so a kept read is only ever returned for a read that would have given
-// the same answer: if a wall clock releases an event, or moves, between two
+// the same answer: if a clock that runs brings something on, or moves, between two
 // fields, the second reads afresh. Only successes are kept. A Memo lives for
 // one request: it is put in the request's context (WithMemo) and dropped with
 // it, so every request still makes each of its reads at least once.

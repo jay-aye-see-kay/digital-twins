@@ -29,7 +29,7 @@ import (
 
 // env is the base world behind the real HTTP server, on a manual clock so a
 // test decides when time moves. Everything the tests do to it, they do over
-// HTTP: reads over REST and GraphQL, writes through the /_twin control plane.
+// HTTP: reads over REST and GraphQL, writes through the /__control control plane.
 //
 // The requests go to the server's handler in process, not over a socket: the
 // handler (routing, authentication, faults, rate limits, both APIs) is the
@@ -274,7 +274,7 @@ func (c *client) serve(method, path, token, version, body string) (int, http.Hea
 	// Not t.Context(): parallel subtests outlive the test that made the env.
 	ctx := context.WithoutCancel(t.Context())
 	var tr *readtrace.Trace
-	if !strings.HasPrefix(path, "/_twin") {
+	if !strings.HasPrefix(path, "/__control") {
 		tr = readtrace.New()
 		ctx = readtrace.With(ctx, tr)
 	}
@@ -300,7 +300,7 @@ func decoded(status int, header http.Header, data []byte) response {
 	return out
 }
 
-// control sends a /_twin request and fails the test unless it succeeds.
+// control sends a /__control request and fails the test unless it succeeds.
 func (e *env) control(method, path, body string) response {
 	e.t.Helper()
 	r := e.client(e.t, "", 0).send(method, path, "", "", body)
@@ -310,17 +310,17 @@ func (e *env) control(method, path, body string) response {
 	return r
 }
 
-// appendEvents appends JSONL events through POST /_twin/events. The clock
+// appendEvents appends JSONL events through POST /__control/events. The clock
 // stamps any line that has no "at".
 func (e *env) appendEvents(jsonl string) {
 	e.t.Helper()
-	e.control(http.MethodPost, "/_twin/events", jsonl)
+	e.control(http.MethodPost, "/__control/events", jsonl)
 }
 
 // advance moves the clock forward by d (whole seconds).
 func (e *env) advance(d time.Duration) {
 	e.t.Helper()
-	e.control(http.MethodPost, "/_twin/clock", fmt.Sprintf(`{"advance": %q}`, d.String()))
+	e.control(http.MethodPost, "/__control/clock", fmt.Sprintf(`{"advance": %q}`, d.String()))
 }
 
 // client reads the twin over REST and GraphQL, asking for pages of pageSize

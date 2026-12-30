@@ -42,7 +42,7 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 	}
 	queued := func(number any) reply {
 		t.Helper()
-		return alice.do(http.MethodPost, "/_twin/events", fmt.Sprintf(`{"actor":"alice","type":"pr_enqueued","payload":{"repo":"acme/api","number":%v}}`, number))
+		return alice.do(http.MethodPost, "/__control/events", fmt.Sprintf(`{"actor":"alice","type":"pr_enqueued","payload":{"repo":"acme/api","number":%v}}`, number))
 	}
 	// groups are the commits of the queue's branches, by pull request.
 	groups := func() map[string]string {
@@ -142,7 +142,7 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 	alice.object(queued(pulls[2]["number"]), http.StatusOK)
 	advance := func(d string) {
 		t.Helper()
-		alice.object(alice.do(http.MethodPost, "/_twin/clock", `{"advance":"`+d+`"}`), http.StatusOK)
+		alice.object(alice.do(http.MethodPost, "/__control/clock", `{"advance":"`+d+`"}`), http.StatusOK)
 	}
 	advance("59m")
 	if got := groups(); len(got) != 1 {
@@ -523,7 +523,7 @@ func TestConsumerEnqueuesOverREST(t *testing.T) { //nolint:funlen,gocognit // on
 		t.Errorf("the timeline of the one that failed: %v, want it to end %v", kinds, want)
 	}
 
-	alice.object(alice.do(http.MethodPost, "/_twin/clock", `{"advance":"25h"}`), http.StatusOK)
+	alice.object(alice.do(http.MethodPost, "/__control/clock", `{"advance":"25h"}`), http.StatusOK)
 	if r := bob.do(http.MethodGet, results[0], ""); r.status != http.StatusNotFound {
 		t.Errorf("the result a day on: %d %s", r.status, r.body)
 	}

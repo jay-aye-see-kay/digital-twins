@@ -12,25 +12,25 @@ Alpha binaries for linux and macOS are on the [releases page](https://github.com
 
 Use a release tag or digest in tests. Keep the unauthenticated control plane on a trusted network. To load your own readable JSONL file:
 
-    docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/seed.jsonl:/seed.jsonl:ro" ghcr.io/jay-aye-see-kay/github-twin:edge -seed-file /seed.jsonl -clock wall
+    docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/seed.jsonl:/seed.jsonl:ro" ghcr.io/jay-aye-see-kay/github-twin:edge --seed-file /seed.jsonl --clock-run
 
 Or from source:
 
-    go run ./cmd/github-twin -seed-file internal/world/base.jsonl
+    go run ./cmd/github-twin --seed-file internal/world/base.jsonl
 
-It serves GraphQL (`/graphql`) and REST (everything else) on one host like `api.github.com`, and the `/_twin` control plane, on `127.0.0.1:8080`. The twin models organisations, issues, Git data, pull requests, checks, GitHub Actions, branch protection with rulesets and the merge queue, webhooks and packages, with [different levels of coverage](docs/milestones-scope.md). Unsupported operations and fields say so explicitly. [Archives and raw files](docs/domain-git.md#contents) download locally by default. Use only fixture credentials. For a private download, send the fixture token on the download request too.
+It serves GraphQL (`/graphql`) and REST (everything else) on one host like `api.github.com`, and the `/__control` control plane, on `127.0.0.1:8080`. The twin models organisations, issues, Git data, pull requests, checks, GitHub Actions, branch protection with rulesets and the merge queue, webhooks and packages, with [different levels of coverage](docs/milestones-scope.md). Unsupported operations and fields say so explicitly. [Archives and raw files](docs/domain-git.md#contents) download locally by default. Use only fixture credentials. For a private download, send the fixture token on the download request too.
 
 With the supplied seed, try:
 
-    curl -s localhost:8080/_twin/status
+    curl -s localhost:8080/__control/status
     curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/users/alice    # REST: the profile, with URLs back to this twin
     curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/graphql \
       -d '{"query":"{ viewer { login } organization(login: \"acme\") { repositories(first: 5) { nodes { name } } } }"}'
-    curl -s -X POST localhost:8080/_twin/clock -d '{"advance":"1h"}'
+    curl -s -X POST localhost:8080/__control/clock -d '{"advance":"1h"}'
 
 A repository's workflow files start their runs, and rules say how the jobs go ([how](docs/actions.md#rules-that-run-jobs)), so a push has its checks with nobody playing CI:
 
-    curl -s localhost:8080/_twin/runners -d '{"start_after":5,"run_for":90,"outcome":{"conclusion":"success","log":"ok\n"}}'
+    curl -s localhost:8080/__control/runners -d '{"start_after":5,"run_for":90,"outcome":{"conclusion":"success","log":"ok\n"}}'
 
 It serves `git clone` too, at GitHub's paths, with a token as the password ([docs/git.md](docs/git.md)):
 
@@ -38,10 +38,10 @@ It serves `git clone` too, at GitHub's paths, with a token as the password ([doc
 
 ### With a runner: a release by a tag
 
-The twin plays GitHub's half of Actions. [`github-runner`](docs/actions-runner.md#the-runner) plays the other: started once beside a twin on a wall clock, it takes each queued job, really runs its steps on this machine with the job's own `GITHUB_TOKEN`, and reports them. [`examples/release`](examples/release/release.yml) is a workflow to try it with: a pushed tag is checked out, built, and released with what was built and with generated notes, by `gh release create --generate-notes`. In one terminal the twin, and in a second the runner:
+The twin plays GitHub's half of Actions. [`github-runner`](docs/actions-runner.md#the-runner) plays the other: started once beside a twin whose clock runs, it takes each queued job, really runs its steps on this machine with the job's own `GITHUB_TOKEN`, and reports them. [`examples/release`](examples/release/release.yml) is a workflow to try it with: a pushed tag is checked out, built, and released with what was built and with generated notes, by `gh release create --generate-notes`. In one terminal the twin, and in a second the runner:
 
-    go run ./cmd/github-twin -clock wall -seed-file internal/world/base.jsonl
-    go run ./cmd/github-runner -twin http://localhost:8080 -labels ubuntu-latest
+    go run ./cmd/github-twin --clock-run --seed-file internal/world/base.jsonl
+    go run ./cmd/github-runner --twin http://localhost:8080 --labels ubuntu-latest
 
 In a third, alice gives her repository the workflow and pushes a tag. Nothing else is done by hand:
 
@@ -71,17 +71,17 @@ It has binaries on the same [releases page](https://github.com/jay-aye-see-kay/d
 
 Or from source:
 
-    go run ./cmd/buildkite-twin -seed-file internal/buildkite/world/base.jsonl
+    go run ./cmd/buildkite-twin --seed-file internal/buildkite/world/base.jsonl
 
-It serves what `api.buildkite.com` does, and the `/_twin` control plane, on `127.0.0.1:8081`, so both twins can run. With the example world, try:
+It serves what `api.buildkite.com` does, and the `/__control` control plane, on `127.0.0.1:8081`, so both twins can run. With the example world, try:
 
-    curl -s localhost:8081/_twin/status
+    curl -s localhost:8081/__control/status
     curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8081/v2/user
     curl -s -H 'Authorization: Bearer fake-token-alice' 'localhost:8081/v2/organizations/acme/builds?state=failed'
 
 Say that every job runs for a second and passes, ask for a build, and read what became of it two seconds later:
 
-    curl -s localhost:8081/_twin/runners -d '{"run_for":1,"outcome":{"exit_status":0,"log":"--- Docs\nok\n"}}'
+    curl -s localhost:8081/__control/runners -d '{"run_for":1,"outcome":{"exit_status":0,"log":"--- Docs\nok\n"}}'
     curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8081/v2/organizations/acme/pipelines/docs/builds \
       -d '{"commit":"HEAD","branch":"main","message":"Try the twin"}'
     sleep 2
@@ -89,25 +89,25 @@ Say that every job runs for a second and passes, ask for a build, and read what 
 
 Such [a rule](docs/buildkite.md#rules-that-run-jobs) can also fail the first try, upload the rest of a pipeline or leave artifacts, and without one a job waits, or [a test says what became of it](docs/buildkite.md#running-it).
 
-**It runs on the real time**, unlike the other two, as a user has Buildkite's 50 requests a minute, and a client that is told to wait has to see the minute end. So the example world is long over, and the builds it leaves open are past their time: failed, or being cancelled. For a test that has to replay, or to see each build as it was left, start it with `-clock step`: then no read moves the clock, and a consumer that polls needs [the clock moved, or a higher limit](docs/buildkite.md#rate-limits). [The Buildkite twin](docs/buildkite.md#running-it) has its flags, events and rules.
+**It runs on the real time**, unlike the other two, as a user has Buildkite's 50 requests a minute, and a client that is told to wait has to see the minute end. So the example world is long over, and the builds it leaves open are past their time: failed, or being cancelled. For a test that has to replay, or to see each build as it was left, start it with `--clock-run=false`: then no read moves the clock, and a consumer that polls needs [the clock moved, or the limits off](docs/buildkite.md#rate-limits). [The Buildkite twin](docs/buildkite.md#running-it) has its flags, events and rules.
 
 ### With a backend, a report and `bk`
 
 [`examples/buildkite`](examples/buildkite/main.go) is two programs to copy, written with Buildkite's own Go client: one starts a build and waits for it [by webhook](docs/buildkite.md#webhooks), and one reads a month of builds for its flaky tests, slow steps and waits. Stop the twin above, and from the root of this repository start another, without the rule:
 
-    go run ./cmd/buildkite-twin -seed-file internal/buildkite/world/base.jsonl
+    go run ./cmd/buildkite-twin --seed-file internal/buildkite/world/base.jsonl
 
 In another terminal, have the next tests fail and every other job pass, then run a build of `web`. The backend hears that it failed, retries what did, opens the block before the deploy, and says how it ended:
 
     export BUILDKITE_API_TOKEN=fake-token-owen BUILDKITE_WEBHOOK_SECRET=a-secret
-    curl -s localhost:8081/_twin/runners -d '{"name":"tests","times":1,"run_for":1,"outcome":{"exit_status":2,"log":"FAIL\n"}}'
-    curl -s localhost:8081/_twin/runners -d '{"run_for":1,"outcome":{"exit_status":0,"log":"ok\n"}}'
-    go run ./examples/buildkite run -api http://localhost:8081 -org acme -pipeline web -open approve -field version=2.3.0
+    curl -s localhost:8081/__control/runners -d '{"name":"tests","times":1,"run_for":1,"outcome":{"exit_status":2,"log":"FAIL\n"}}'
+    curl -s localhost:8081/__control/runners -d '{"run_for":1,"outcome":{"exit_status":0,"log":"ok\n"}}'
+    go run ./examples/buildkite run --api http://localhost:8081 --org acme --pipeline web --open approve --field version=2.3.0
 
-And the report, of [the example world's](docs/buildkite.md#the-example-world) June. It asks for more than 50 requests, so raise the limit first, or it waits for the next minute, as it would for Buildkite's:
+And the report, of [the example world's](docs/buildkite.md#the-example-world) June. It asks for more than 50 requests, so turn the limits off first, or it waits for the next minute, as it would for Buildkite's:
 
-    curl -s localhost:8081/_twin/limits -d '{"organization":"acme","rest":10000,"rest_user":10000}'
-    go run ./examples/buildkite report -api http://localhost:8081 -org acme -from 2025-06-01 -to 2025-07-01
+    curl -s -X PUT localhost:8081/__control/rate-limits -d '{"enabled":false}'
+    go run ./examples/buildkite report --api http://localhost:8081 --org acme --from 2025-06-01 --to 2025-07-01
 
 Buildkite's `bk` works too, [for what the twin serves](docs/buildkite.md#buildkites-own-clients). Give it both addresses, or what it asks of GraphQL goes to Buildkite:
 
@@ -129,9 +129,9 @@ It has binaries on the same [releases page](https://github.com/jay-aye-see-kay/d
 
 Or from source:
 
-    go run ./cmd/npm-twin -seed-file internal/npm/world/base.jsonl
+    go run ./cmd/npm-twin --seed-file internal/npm/world/base.jsonl
 
-The registry and the `/_twin` control plane are on `127.0.0.1:8084`, and the downloads API on `127.0.0.1:8085`. Try:
+The registry and the `/__control` control plane are on `127.0.0.1:8084`, and the downloads API on `127.0.0.1:8085`. Try:
 
     curl -s localhost:8084/@acme/web/latest
     curl -s localhost:8084/-/package/@acme%2fweb/dist-tags
@@ -152,24 +152,24 @@ npm finds a registry and its token in an `.npmrc`. In a directory of its own, pu
 The time is the twin's: it stands at the first morning of 2026, a second later with each write. A day's downloads are there once it is over, so fetch a tarball, move the clock, and it is counted:
 
     curl -s -o hello.tgz localhost:8084/@acme/hello/-/hello-1.0.0.tgz
-    curl -s localhost:8084/_twin/clock -d '{"advance":"24h"}'
+    curl -s localhost:8084/__control/clock -d '{"advance":"24h"}'
     curl -s localhost:8085/downloads/point/last-day/@acme/hello
 
 ### With a CI job and a dashboard
 
 [`examples/npm`](examples/npm/main.go) is programs to copy: a job that releases a version with npm's own client, and a dashboard's backend that watches packages and reads their downloads over plain HTTP. Stop the twin above, and from the root of this repository start another:
 
-    go run ./cmd/npm-twin -seed-file internal/npm/world/base.jsonl
+    go run ./cmd/npm-twin --seed-file internal/npm/world/base.jsonl
 
 The job publishes under `next`, waits until the version is there, has `latest` move to it, and deprecates what is too old. Run it twice: the second time there is nothing to do.
 
     export NODE_AUTH_TOKEN=fake-token-ci
-    go run ./examples/npm release -registry http://localhost:8084 -latest -deprecate '<2.2.0' -because 'Use 2.2.0 or later' examples/npm/package
-    go run ./examples/npm release -registry http://localhost:8084 -latest -deprecate '<2.2.0' -because 'Use 2.2.0 or later' examples/npm/package
+    go run ./examples/npm release --registry http://localhost:8084 --latest --deprecate '<2.2.0' --because 'Use 2.2.0 or later' examples/npm/package
+    go run ./examples/npm release --registry http://localhost:8084 --latest --deprecate '<2.2.0' --because 'Use 2.2.0 or later' examples/npm/package
 
 The report has a year by month and last week by version, and how much of that is of versions nobody should use. `watch`, with the same flags, says what is new until you stop it:
 
-    go run ./examples/npm report -registry http://localhost:8084 -downloads http://localhost:8085 @acme/web @acme/charts acme-charts @acme/billing
+    go run ./examples/npm report --registry http://localhost:8084 --downloads http://localhost:8085 @acme/web @acme/charts acme-charts @acme/billing
 
 ## What can I exercise?
 
@@ -200,8 +200,8 @@ Run `mise run fidelity` in the dev shell to replay real GitHub recordings offlin
 | `cmd/github-runner/`, `internal/jobrunner/` | A runner beside GitHub's twin, which really runs the steps of its jobs |
 | `cmd/buildkite-twin/`, `internal/buildkite/` | The Buildkite twin on the same engine: its binary, and its domains, API and example world |
 | `cmd/npm-twin/`, `internal/npm/` | The npm twin on the same engine: its binary, and its domains, two APIs and example world |
-| `internal/server/` | HTTP routing, the lock around API requests, `/_twin` |
-| `internal/engine/` | What any twin stands on: log, clock, projection and the one mutex, and the `/_twin` every twin has |
+| `internal/server/` | HTTP routing, the lock around API requests, `/__control` |
+| `internal/engine/` | What any twin stands on: log, clock, projection and the one mutex, and the `/__control` every twin has |
 | `internal/twin/` | The GitHub twin on the engine: its domains, webhooks, events feed and budgets |
 | `internal/github/` | The generated GraphQL and REST APIs, git serving, and authentication |
 | `internal/eventlog/`, `internal/projection/` | The event log and the SQLite projection, one package per domain (organisations, pull requests, packages, webhooks) |

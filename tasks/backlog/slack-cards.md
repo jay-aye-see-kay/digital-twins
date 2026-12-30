@@ -47,7 +47,7 @@ Files: `internal/engine/outbox`, `internal/engine/origin`, `docs/server.md`, `do
 
 Depends on: none.
 
-`internal/slack/webapi`: `routes_gen.go` from `specs/slack/methods.json` by a generator and a `gen:slack` task (the method's name, HTTP method, tier, scopes by kind of token, arguments, errors, whether in `served.txt`). The frame: `/api/<method>` by `GET` and `POST`; arguments from a query, a form or a JSON body, with `invalid_json`, `json_not_object` and the token's place; the answer's envelope; `twin_not_implemented` with its header, for a method and for an argument; `unknown_method`; `/_twin/unserved`. Who a token is comes through an interface, a toy in the tests.
+`internal/slack/webapi`: `routes_gen.go` from `specs/slack/methods.json` by a generator and a `gen:slack` task (the method's name, HTTP method, tier, scopes by kind of token, arguments, errors, whether in `served.txt`). The frame: `/api/<method>` by `GET` and `POST`; arguments from a query, a form or a JSON body, with `invalid_json`, `json_not_object` and the token's place; the answer's envelope; `twin_not_implemented` with its header, for a method and for an argument; `unknown_method`; `/__control/unserved`. Who a token is comes through an interface, a toy in the tests.
 
 Done when: each of the 384 methods answers `twin_not_implemented` with its name and page; a name no page has answers `unknown_method`; a test names a method of the index that has no route, an error beginning `twin_` on any page, and a served method whose handler reads an argument its page hasn't got; the Node SDK's `WebClient`, pointed at the frame, raises the error at once and by name.
 
@@ -73,13 +73,13 @@ Depends on: S1, S2, S3. Alone.
 
 `cmd/slack-twin` on the engine, the real clock by default. A token to its installation: `not_authed`, `invalid_auth`, `token_revoked`, `not_allowed_token_type`. A method's scope against the token's: `missing_scope` with `needed` and `provided`, `X-OAuth-Scopes` and `X-Accepted-OAuth-Scopes`. The cursor: opaque, a keyset, `limit` with each method's default and maximum, `invalid_cursor`. `api.test`, `auth.test`, `team.info`, `users.list`, `users.info`, `bots.info`.
 
-Done when: a token without `users:read` is refused in Slack's shape, with both headers; `users.list` paged at every `limit` is the whole list in the same order, while a user is added between two pages; every body passes S2; `/_twin` works as the other twins' does.
+Done when: a token without `users:read` is refused in Slack's shape, with both headers; `users.list` paged at every `limit` is the whole list in the same order, while a user is added between two pages; every body passes S2; `/__control` works as the other twins' does.
 
 ### S5. Limits and faults
 
 Depends on: S4.
 
-The tiers from the route table, for an app in a workspace, a minute of the clock at a time; the 429 with `Retry-After`; `chat.postMessage` by channel; `limits_set` and `/_twin/limits`. `/_twin/faults`: `ratelimited`, `error` with a code, `http` with a status, `timeout`, by method, for the nth call, the next N or from now on.
+The tiers from the route table, for an app in a workspace, a minute of the clock at a time; the 429 with `Retry-After`; `chat.postMessage` by channel; `limits_set` and `/__control/limits`. `/__control/faults`: `ratelimited`, `error` with a code, `http` with a status, `timeout`, by method, for the nth call, the next N or from now on.
 
 Done when: the 51st `conversations.info` of a minute is a 429 whose `Retry-After` is what is left of the minute, and `conversations.list` is still answered; the Node SDK's client waits and goes on, on the real clock; a manual clock's test raises the limit and replays; a fault's `fatal_error` is answered once and not again.
 
@@ -111,9 +111,9 @@ Done when: `already_reacted`, `no_reaction`, `invalid_name`, `message_not_found`
 
 Depends on: S6. Can run beside S7.
 
-Slack's rules for [the outbox](../../docs/server.md#the-outbox): an app's request URL and its verification; the wrapper; the signature and its timestamp as the call is sent; the 3 seconds; three retries at their times with `X-Slack-Retry-Num` and `-Reason`; `X-Slack-No-Retry`; two redirects; `delivery_attempted`. `member_joined_channel` and `member_left_channel` as the first events sent, to a bot that is a member with `channels:read` or `groups:read`. `/_twin/webhooks` with `deliver` and `wait`.
+Slack's rules for [the outbox](../../docs/server.md#the-outbox): an app's request URL and its verification; the wrapper; the signature and its timestamp as the call is sent; the 3 seconds; three retries at their times with `X-Slack-Retry-Num` and `-Reason`; `X-Slack-No-Retry`; two redirects; `delivery_attempted`. `member_joined_channel` and `member_left_channel` as the first events sent, to a bot that is a member with `channels:read` or `groups:read`. `/__control/webhooks` with `deliver` and `wait`.
 
-Done when: a URL that doesn't echo the challenge is sent no event, and `/_twin/webhooks` says why; a signature verifies as the documentation's example does, with its own numbers; a receiver that fails twice gets the third attempt five minutes of the clock after the second, with the right headers and the first body; a saved log replays its attempts and calls nobody.
+Done when: a URL that doesn't echo the challenge is sent no event, and `/__control/webhooks` says why; a signature verifies as the documentation's example does, with its own numbers; a receiver that fails twice gets the third attempt five minutes of the clock after the second, with the right headers and the first body; a saved log replays its attempts and calls nobody.
 
 ### S10. Message and reaction events
 
@@ -127,7 +127,7 @@ Done when: a table test has an event against a bot that lacks the subscription, 
 
 Depends on: S5, S10.
 
-`examples/slack`: a consumer in Go to copy, which verifies signatures by hand, answers a mention in a thread, reacts, and keeps a copy of a channel from the events alone. A Bolt for JavaScript app, pinned by a lock file with its integrity hashes, started by a test against the twin on the real clock: it answers a mention and adds a reaction, and a person's messages come from `/_twin/events`. The README's part for the twin, run by a test. Contracts for both.
+`examples/slack`: a consumer in Go to copy, which verifies signatures by hand, answers a mention in a thread, reacts, and keeps a copy of a channel from the events alone. A Bolt for JavaScript app, pinned by a lock file with its integrity hashes, started by a test against the twin on the real clock: it answers a mention and adds a reaction, and a person's messages come from `/__control/events`. The README's part for the twin, run by a test. Contracts for both.
 
 Done when: both pass with outbound access to the twin alone; Bolt's own signature check passes, and fails when the twin's clock is started an hour back; where either meets `twin_not_implemented`, the method is listed in a backlog file as [Buildkite's client gaps](buildkite-client-gaps.md) are.
 
@@ -154,9 +154,9 @@ In this order; each is a card or two. Depends on slice 1 unless said.
 - **T1. Socket Mode.** Depends on: E1. App-level tokens, `apps.connections.open`, `hello`, envelopes and acknowledgements, `disconnect` on the clock, ten connections. The same events as HTTP, and Bolt in Socket Mode end to end.
 - **T2. Direct messages.** `conversations.open` and `.close`, `message.im` and `message.mpim`, who may open one with whom.
 - **T3. Block Kit, validated.** A validator written from the pages of a list of blocks (`section`, `actions`, `divider`, `context`, `header`, `image`, `input`) and elements (`button`, `static_select`, `overflow`, `plain_text_input`, `checkboxes`, `datepicker`) and of the text and option objects, with the documented limits; `invalid_blocks`; any other `type` is `twin_not_implemented`. `blocks` in `chat.postMessage` and `chat.update`. Alone: T4 to T7 stand on it.
-- **T4. A click.** `action_taken`, `block_actions`, `trigger_id` and `response_url` on the clock, a post to a `response_url`, `/_twin/interactions`.
-- **T5. Slash commands.** `command_run`, the form, the answer as a message, `chat.postEphemeral` and `/_twin/ephemeral`.
-- **T6. Modals.** `views.open`, `.update`, `.push`, the stack of three, `view_submitted` and `view_closed`, `response_action`, `hash`, `/_twin/views`.
+- **T4. A click.** `action_taken`, `block_actions`, `trigger_id` and `response_url` on the clock, a post to a `response_url`, `/__control/interactions`.
+- **T5. Slash commands.** `command_run`, the form, the answer as a message, `chat.postEphemeral` and `/__control/ephemeral`.
+- **T6. Modals.** `views.open`, `.update`, `.push`, the stack of three, `view_submitted` and `view_closed`, `response_action`, `hash`, `/__control/views`.
 - **T7. Shortcuts and the App Home.** `shortcut_used`, `views.publish`, `home_opened` and `app_home_opened`.
 - **T8. Incoming webhooks.** `webhook_added`, the post, its refusals as plain text.
 - **T9. Files.** The external upload against the blob store, `files.info`, `.list`, `.delete`, `url_private` behind the token, `file_shared`.
@@ -166,7 +166,7 @@ In this order; each is a card or two. Depends on slice 1 unless said.
 
 ## Slice 3: an app that is distributed
 
-- **U1. OAuth v2.** `/oauth/v2/authorize`, `/_twin/authorizations`, `oauth.v2.access`, several workspaces in a log, `apps.uninstall`, `auth.revoke`, `app_uninstalled` and `tokens_revoked`.
+- **U1. OAuth v2.** `/oauth/v2/authorize`, `/__control/authorizations`, `oauth.v2.access`, several workspaces in a log, `apps.uninstall`, `auth.revoke`, `app_uninstalled` and `tokens_revoked`.
 - **U2. A user's token.** User scopes, what a user sees, workspace events, `apps.event.authorizations.list`.
 - **U3. Rotation.** `oauth.v2.exchange`, refresh tokens, 12 hours on the clock.
 - **U4. User groups, reminders, Do Not Disturb, presence and profiles.**

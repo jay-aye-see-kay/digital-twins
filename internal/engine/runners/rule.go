@@ -134,7 +134,7 @@ func (p Scripted[O]) Blobs() []blob.Ref {
 }
 
 // Unstepped implements eventlog.Unstepped: a rule isn't a write on the service, so
-// it doesn't move a step clock.
+// it doesn't step the clock.
 func (Scripted[O]) Unstepped() {}
 
 // Cleared removes every rule scripted before it. A job no rule had started waits

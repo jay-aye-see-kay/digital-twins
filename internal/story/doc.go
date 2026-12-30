@@ -39,7 +39,7 @@
 //
 // The builder keeps a cursor, the time of the next event. It starts at the
 // time given to New and moves forward by the step (one second, as the
-// default fixed-step clock does) after each event. At sets it; Wait moves it;
+// default clock does) after each event. At sets it; Wait moves it;
 // Step changes the step (0 for same-second ties). The log refuses a cursor
 // that moves behind an event already recorded. There is no clock, so a story
 // dated in the future is simply recorded: scheduling is for loading a seed

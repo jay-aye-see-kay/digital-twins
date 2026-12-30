@@ -16,7 +16,7 @@ The owner accepted the direction. These are taken as recommended, but for the [t
 
 **1. In this repository, a binary of its own, a log of its own.** `npm-twin` beside the other two, its packages under `internal/npm`, on [the engine](server.md#the-engine). As [Buildkite's first two decisions](buildkite.md#decisions-to-make), for the same reasons. The lint rule that keeps twins apart has a third.
 
-**2. Two origins, as npm has.** `registry.npmjs.org` and `api.npmjs.org` are two listeners with an address flag each, since a client is told each host by itself. `/_twin` is on the registry's: no package's name starts with `_` [C].
+**2. Two origins, as npm has.** `registry.npmjs.org` and `api.npmjs.org` are two listeners with an address flag each, since a client is told each host by itself. `/__control` is on the registry's: no package's name starts with `_` [C].
 
 **3. npm's own description where it has one, ours for the rest.** npm publishes an OpenAPI description of 33 operations (access, organisations, teams, tokens, trust, staging, publish, search) [A]. Its [terms](#the-description) let it be copied. The packument, dist-tags, `whoami`, attestations, keys and all of the downloads API aren't in it, so [a second file](#the-description) is ours, as [Buildkite's](buildkite.md#the-description) is.
 
@@ -37,7 +37,7 @@ The owner accepted the direction. These are taken as recommended, but for the [t
 
 **9. Registry signatures are real, under the twin's own key; provenance is kept, and not verified.** `npm audit signatures` can then pass against the twin's `/-/npm/v1/keys`. A provenance bundle leads to Sigstore's public log, which a simulation has no part in: the twin checks what the bundle says of the tarball, and says that it checked no more.
 
-**10. Two-factor is a code from a secret, on the simulated clock.** The harness asks `/_twin` for the code that a person would read from their device, or approves a web sign-in there. Until that is built, a request that needs one gets npm's own refusal.
+**10. Two-factor is a code from a secret, on the simulated clock.** The harness asks `/__control` for the code that a person would read from their device, or approves a web sign-in there. Until that is built, a request that needs one gets npm's own refusal.
 
 ### What is the owner's
 
@@ -81,8 +81,8 @@ The owner accepted the direction. These are taken as recommended, but for the [t
 
 **A CI job publishes a version with a granular token, moves a dist-tag and deprecates an old version; a backend reads the packument, the versions, the tags and the maintainers; and a dashboard draws a year of downloads and last week's by version.** In slice 1:
 
-- **Served**: the rows marked 1 above, on both origins, and `/_twin`.
-- **Tokens** are told by a seed or `/_twin/events`: granular ones of each kind, and sessions. One that would need a code gets npm's 401 for it, which nothing in this slice can answer.
+- **Served**: the rows marked 1 above, on both origins, and `/__control`.
+- **Tokens** are told by a seed or `/__control/events`: granular ones of each kind, and sessions. One that would need a code gets npm's 401 for it, which nothing in this slice can answer.
 - **Everybody has a package** as npm has it: users, organisations, teams and their access are events from the start, since who may publish depends on them. Changing them over the API is slice 2.
 - **Checked with** the real `npm` (`publish`, `view`, `dist-tag`, `deprecate`, `owner ls`, `whoami`, `access list`), a client in a test, and the public evidence file by file.
 
@@ -94,9 +94,9 @@ Slice 2 is what publishing from CI is becoming (staging, trusted publishing, pro
 
 ### Running it
 
-    go run ./cmd/npm-twin -seed-file internal/npm/world/base.jsonl
+    go run ./cmd/npm-twin --seed-file internal/npm/world/base.jsonl
 
-That is [the example world](#the-example-world). A seed of your own is a line for each event, and `POST /_twin/events` takes the same lines, with `at` left out for now:
+That is [the example world](#the-example-world). A seed of your own is a line for each event, and `POST /__control/events` takes the same lines, with `at` left out for now:
 
 ```jsonl
 {"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"name":"alice","email":"alice@acme.test"}}
@@ -124,9 +124,9 @@ and a dashboard finds the counts on the other origin, once [the harness has told
 
 `npm install` reads the twin as any registry; a package that nobody published to it isn't there. A `bypass_2fa` of `true` is what lets a job publish [with no code](#who-may-do-what), and a `paid` organisation is what has [restricted packages](#what-a-publish-is-refused-with), which is what npm makes a new scoped package unless it is told `--access=public`.
 
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `-addr` (the registry and `/_twin`, default `127.0.0.1:8084`), `-seed-file`, `-clock`, `-clock-start`, `-clock-step` and `-version`; `-downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are; `-registry-url`, the registry's public origin, where that isn't the one that a request reached (behind a proxy, say): the addresses of tarballs are rooted there. `/_twin` is [the engine's](server.md#the-engine): status, events and the clock. Fault rules aren't there yet, and of consistency settings [one](#when-a-day-lands), as an event.
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `--addr` (the registry and `/__control`, default `127.0.0.1:8084`), `--seed-file`, `--clock-start`, `--clock-step`, `--clock-run` and `--version`; `--downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are; `--registry-url`, the registry's public origin, where that isn't the one that a request reached (behind a proxy, say): the addresses of tarballs are rooted there. `/__control` is [the engine's](server.md#the-engine): status, events and the clock. Fault rules aren't there yet, and of consistency settings [one](#when-a-day-lands), as an event.
 
-**On a wall clock** a granular token of an old seed [has ended](#tokens): issue one through `/_twin/events`, or use a session.
+**At the machine's time** (`--clock-run`) a granular token of an old seed [has ended](#tokens): issue one through `/__control/events`, or use a session.
 
 | Package | Has |
 | --- | --- |
@@ -163,8 +163,8 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 | `@acme/billing` | Restricted: a 404 to a stranger, and to the downloads API for everybody |
 
 - **The clock starts where the seed ends**, on 2026-01-01 at 08:00, so npm's `last-year` is 2025, whole. The seed has the downloads of January 2026 too, which are ahead: with each day that the clock is moved there is [one day more](#when-a-day-lands).
-- **The image has the command's own clock**, `step`: a second for each write, and none for a read. So every run draws the same charts, the tokens are good, and what a job publishes has a time of its own. Buildkite's twin, on such a clock, [stops at its limit of requests](buildkite.md#rate-limits); this one has no limit. What it costs is that no day ends until somebody moves the clock.
-- **On a wall clock** (`-clock wall`) `fake-token-ci` has ended, and `last-week` has downloads of nothing but what the twin served itself. Take a seed of your own, or tell the tokens and the days anew.
+- **The image has the command's own clock**: a second for each write, and none for a read. So every run draws the same charts, the tokens are good, and what a job publishes has a time of its own. Buildkite's twin, on such a clock, [stops at its limit of requests](buildkite.md#rate-limits); this one has no limit, and so no switch for it. What it costs is that no day ends until somebody moves the clock.
+- **At the machine's time** (`--clock-run`) `fake-token-ci` has ended, and `last-week` has downloads of nothing but what the twin served itself. Take a seed of your own, or tell the tokens and the days anew.
 - **To add to it**, write a chapter in `Base`. A tarball's address and hashes are its version's own, so what is there keeps them.
 
 ### Pointing npm at it
@@ -177,7 +177,7 @@ An `.npmrc` as above, in the project or the user's own, or the same by other way
 | Flags | `--registry=http://localhost:8084/ --@acme:registry=http://localhost:8084/` |
 | The environment | `npm_config_registry`. A token has no variable of npm's own, as its key has the host in it: write `${NODE_AUTH_TOKEN}` in an `.npmrc` |
 | The downloads API | npm's client never asks it. A dashboard's own setting for `https://api.npmjs.org` is `http://localhost:8085` |
-| Docker | Publish both ports, on any of the host's: tarballs' addresses have the one that the client used. In a network of containers it is the twin's name there. Behind a proxy that changes the `Host`, [`-registry-url`](#running-it) says it |
+| Docker | Publish both ports, on any of the host's: tarballs' addresses have the one that the client used. In a network of containers it is the twin's name there. Behind a proxy that changes the `Host`, [`--registry-url`](#running-it) says it |
 
 **What a trial must not do is publish to the real npm.** The more special setting wins, and then the nearer one (`TestWhichRegistryNPMAsks`, with npm 11.19.1):
 
@@ -422,7 +422,7 @@ Days are UTC's. The page has the counts of a day made "once per day, soon after 
 So **a day lands at midnight**, and a harness that wants it later says by how much:
 
 ```sh
-curl localhost:8084/_twin/events -d '{"actor":"twin","type":"consistency_set","payload":{"downloads_delay":21600}}'
+curl localhost:8084/__control/events -d '{"actor":"twin","type":"consistency_set","payload":{"downloads_delay":21600}}'
 ```
 
 Until six in the morning `last-day` is then the day before yesterday, all named periods and the versions' week end there, and yesterday by date is 0. It holds from then on, for every day, up to a week late (twin); 0 is the default. What people have met too, in the issues of npm's website, is a `last-day` that is yesterday and 0 for every package [W1], and days that never got their counts [W4]: tell those as days of 0.
@@ -702,7 +702,7 @@ Built. The GitHub and Buildkite twins stand on each but for `control.Beside`, wh
 | --- | --- | --- |
 | Deciding while holding the twin, and streaming without it; a stored blob as an answer | `origin.Origin.Run`, `Blob`, `Whole` ([answering](server.md#answering)) | A tarball, which npm serves itself (O078), and a publish's body. GitHub's count of requests, request ID and faults (`registry.Origin.Front`) stay GitHub's |
 | An answer held in memory | `origin.Origin.Holding`, `origin.Buffer` | Everything small, on both origins |
-| `/_twin` beside an API | `control.Beside` | The registry's origin. `control.ReadBody` holds 32 MB at most and reads all of it first, so it can't be around a publish |
+| `/__control` beside an API | `control.Beside` | The registry's origin. `control.ReadBody` holds 32 MB at most and reads all of it first, so it can't be around a publish |
 | Signed addresses | `signed.Key` | None planned: a tarball needs no redirect |
 | Flags of the seed and the clock, and the stop | `command.Seeded`, `command.Serve` ([a twin's command](server.md#a-twins-command)) | Two `Server`s, one for each origin |
 | A statement that has to change one row, a stored time read | `projection.ExecOne`, `ScanTime` | Its projections. Buildkite's use them too, and GitHub's has its own |

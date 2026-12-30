@@ -1,8 +1,8 @@
 // Package server is the twin's HTTP surface: GitHub's GraphQL and REST APIs
-// on one host like api.github.com, plus the /_twin control plane.
+// on one host like api.github.com, plus the /__control control plane.
 //
 //	/graphql   GraphQL (internal/github/graphql)
-//	/_twin/    the control plane (internal/engine/control, and control.go for GitHub's own)
+//	/__control/    the control plane (internal/engine/control, and control.go for GitHub's own)
 //	/_logs/    the links that REST gives to jobs' logs (logs.go)
 //	/_artifacts/  and those to artifacts (artifacts.go)
 //	/_release-assets/  and those to releases' assets (release_assets.go)
@@ -82,6 +82,10 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 		return nil, fmt.Errorf("rest: %w", err)
 	}
 	c := &ownControl{twin: t, artifacts: artifacts}
+	var waiting func() (int, error)
+	if box := t.Outbox(); box != nil {
+		waiting = box.Waiting
+	}
 	in := &injector{twin: t, authn: authn, meters: meters, clock: t.Clock()}
 	linked := func(what string, answer origin.Decide) http.Handler {
 		return &linkServer{twin: t, in: in, what: what, answer: answer}
@@ -90,7 +94,7 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 
 	mux := http.NewServeMux()
 	mux.Handle("/graphql", exclusive(t, gql, true, countOf(t), in, nil))
-	mux.Handle("/_twin/", control.New(t.Shell, c.routes()))
+	mux.Handle("/__control/", control.New(t.Shell, waiting, c.routes()))
 	mux.Handle(joblog.Path, linked("a log", logs.answer))
 	mux.Handle(artifact.Path, linked("an artifact", files.answer))
 	mux.Handle(releaseasset.Path, linked("a release's asset", assetFiles.answer))

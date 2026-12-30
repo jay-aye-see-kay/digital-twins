@@ -119,7 +119,7 @@ func (t *Twin) Hooks() *hookproj.Reader { return t.hooks }
 // Config.Webhooks. It takes the twin itself: never use it inside Exclusive.
 func (t *Twin) Outbox() *webhook.Outbox { return t.outbox }
 
-// KeepDelivering sends the webhooks of a twin on a wall clock as they fall due, until ctx
+// KeepDelivering sends the webhooks as they fall due while the clock runs, until ctx
 // ends (outbox.Outbox.KeepDelivering). One made without Config.Webhooks has none to send.
 func (t *Twin) KeepDelivering(ctx context.Context) error {
 	if t.outbox == nil {
@@ -131,7 +131,12 @@ func (t *Twin) KeepDelivering(ctx context.Context) error {
 // Limits counts requests. Only use it inside Exclusive.
 func (t *Twin) Limits() ratelimit.Limiter { return ratelimit.New(t.held) }
 
-// RunnerRules are the methods of control.RunnersPath.
+// RateLimits are the endpoints of control.RateLimitsPath.
+func (t *Twin) RateLimits() map[string]http.HandlerFunc {
+	return control.RateLimits(t.Shell, t.held, ratelimit.Table)
+}
+
+// RunnerRules are the endpoints of control.RunnersPath.
 func (t *Twin) RunnerRules() map[string]http.HandlerFunc {
 	return control.Runners(t.Shell, t.state, `{"exit_status": 1, "log": "--- Tests\n"}`, builddomain.WhyNot)
 }

@@ -9,7 +9,7 @@ Nothing here is captured. Every rule is **believed**: from GitHub's docs and pub
 **A derived outbox, sent one delivery at a time with the twin unlocked. Each attempt's outcome is an event.**
 
 - **That a delivery is owed is an effect, so it isn't in the log.** It follows from the event that caused it, the App's webhook and its installations. An **outbox** derives it in that event's tick, payload included, and keeps it outside GitHub's own state.
-- **What the consumer answered is a cause**: it comes from outside and nothing can derive it. It is recorded as `webhook_delivery_attempted`, by the harness's actor (`twin`), and doesn't move a step clock.
+- **What the consumer answered is a cause**: it comes from outside and nothing can derive it. It is recorded as `webhook_delivery_attempted`, by the harness's actor (`twin`), and doesn't step the clock.
 - **A redelivery** is a cause too: `webhook_redelivery_requested`, by the App ([the deliveries API](#the-deliveries-api)).
 
 ```mermaid
@@ -18,11 +18,11 @@ sequenceDiagram
     participant T as twin (one mutex)
     participant O as outbox
     participant C as consumer (the App)
-    H->>T: write, git push or /_twin/events
+    H->>T: write, git push or /__control/events
     activate T
     T->>O: event appended: derive deliveries, render and freeze each payload
     deactivate T
-    H->>T: POST /_twin/webhooks/deliver
+    H->>T: POST /__control/webhooks/deliver
     loop until nothing is due
         T->>O: lock, take the oldest due, unlock
         T->>C: POST the frozen bytes (no lock held)
@@ -36,10 +36,10 @@ sequenceDiagram
 
 **In code** it is two halves.
 
-- **What any twin's calls need is `internal/engine/outbox`** ([the engine's](server.md#the-outbox)): the calls and their states, `Sender`, which touches nothing of the twin's, `Deliver`, `KeepDelivering` and `Wait`, which take the mutex to take a delivery and to record its attempt and never between, what a fault does, and `/_twin/webhooks`. It knows nothing of GitHub.
+- **What any twin's calls need is `internal/engine/outbox`** ([the engine's](server.md#the-outbox)): the calls and their states, `Sender`, which touches nothing of the twin's, `Deliver`, `KeepDelivering` and `Wait`, which take the mutex to take a delivery and to record its attempt and never between, what a fault does, and `/__control/webhooks`. It knows nothing of GitHub.
 - **What is GitHub's is `internal/webhook`**: the [catalogue](#events) of what each event owes, to whom, [the request](#the-request) and its signatures, which deliveries a fault rule matches, GitHub's words for an outcome, and redelivery. `webhook.Outbox` is the engine's with these as its rules. It watches the log on both sides of the projection, so that a rule can read the world its event is about to change ([pinned reads](projection.md#pinned-reads)). The attempt's and the redelivery's events are `internal/eventlog/hookdomain`'s.
 
-Until the world has a webhook, a write costs one query. A twin made without a payload renderer (`twin.Config.Webhooks`), as most tests' are, derives nothing and answers `/_twin/webhooks` with 501; the command always gives one.
+Until the world has a webhook, a write costs one query. A twin made without a payload renderer (`twin.Config.Webhooks`), as most tests' are, derives nothing and answers `/__control/webhooks` with 501; the command always gives one.
 
 ### Rejected
 
@@ -50,17 +50,17 @@ Until the world has a webhook, a write costs one query. A twin made without a pa
 | A goroutine per delivery | Order would depend on the scheduler, against [AGENTS.md](../AGENTS.md)'s determinism, and "everything is settled" would be unknowable |
 | Deliveries or payloads as events | They are effects. A seed's author would be writing GitHub's rules, and a payload would go stale when the renderer is fixed |
 | Everything in memory, nothing recorded | `GET /app/hook/deliveries` would not be a function of the log, and a replay couldn't tell a sent delivery from an owed one |
-| Only let the harness fetch deliveries and post them itself | Every consumer would need a forwarder, and the signature and failures would be its own. `GET /_twin/webhooks` still shows each delivery's bytes |
+| Only let the harness fetch deliveries and post them itself | Every consumer would need a forwarder, and the signature and failures would be its own. `GET /__control/webhooks` still shows each delivery's bytes |
 
 ## Replay
 
 **Loading a log never calls anyone (twin).** A delivery caused by an event loaded at startup is `past`: rendered, listed on the control plane, not owed. One that would have been `withheld` is `past` too, and keeps its reason; one that a [fault rule](#faults-and-disorder) dropped is `dropped` again. So a seed's history isn't announced to an App that starts now, and a saved run replays silently, with its recorded attempts answering the deliveries API. A seeded event dated in the future is recorded after the load, so it is owed when the clock reaches it.
 
-Asking is explicit: `{"from_sequence": N}` on [`deliver`](#driving-it) makes every `past` delivery with no attempt, from an event at or after N, owed again. That is how a run saved halfway carries on, on a manual or step clock; a wall clock has no `deliver`, and nothing else owes a `past` delivery again there. A [redelivery](#the-deliveries-api) of it, by its ID on the control plane, is the other way, on any clock.
+Asking is explicit: `{"from_sequence": N}` on [`deliver`](#driving-it) makes every `past` delivery with no attempt, from an event at or after N, owed again. That is how a run saved halfway carries on; while the clock runs there is no `deliver`, and nothing else owes a `past` delivery again. A [redelivery](#the-deliveries-api) of it, by its ID on the control plane, is the other way, on any clock.
 
-An attempt is **checked against the outbox as it loads**: one at a delivery that no event caused, or that couldn't be made, fails the load by name, as does a second at the same delivery. Only the sender records one: `POST /_twin/events` refuses it (422), and so does a load that would schedule it, as with a `-clock-start` before the end of a saved run. A twin with no renderer checks only what the log alone shows. A **redelivery** is checked as it loads too: its delivery is there, is that App's and could be made. That it was young enough and its hook unchanged was checked when it was asked for, and isn't again, so that a log that was recorded always loads. It is `past` until its own attempt.
+An attempt is **checked against the outbox as it loads**: one at a delivery that no event caused, or that couldn't be made, fails the load by name, as does a second at the same delivery. Only the sender records one: `POST /__control/events` refuses it (422), and so does a load that would schedule it, as with a `--clock-start` before the end of a saved run. A twin with no renderer checks only what the log alone shows. A **redelivery** is checked as it loads too: its delivery is there, is that App's and could be made. That it was young enough and its hook unchanged was checked when it was asked for, and isn't again, so that a log that was recorded always loads. It is `past` until its own attempt.
 
-The same seed, clock moves and requests, with a consumer that answers the same, give the same log. With one that works in the background, the order of its calls is its own, and the **saved log** is what replays exactly. An attempt takes a sequence number, as every event does, so a world with a webhook gives later entities other IDs than one without ([faults](faults.md#rules-are-events) has the same cost). A payload's URLs use the origin the twin was started with, so replaying on another origin renders other URLs. The origin is `-api-url`, or the address the twin listens on (loopback, when that is every address).
+The same seed, clock moves and requests, with a consumer that answers the same, give the same log. With one that works in the background, the order of its calls is its own, and the **saved log** is what replays exactly. An attempt takes a sequence number, as every event does, so a world with a webhook gives later entities other IDs than one without ([faults](faults.md#rules-are-events) has the same cost). A payload's URLs use the origin the twin was started with, so replaying on another origin renders other URLs. The origin is `--api-url`, or the address the twin listens on (loopback, when that is every address).
 
 ## Sending and settling
 
@@ -72,22 +72,22 @@ No lock is held over the network, so a handler can read and write freely. Each c
 
 ### Driving it
 
-The clock's mode decides who drives. There is no flag.
+[The clock](server.md#the-clock) decides who drives. There is no flag.
 
 | Clock | Who sends | Timeout |
 | --- | --- | --- |
-| manual, step | **The harness**, with `POST /_twin/webhooks/deliver`. Nothing is sent otherwise (built) | None of its own: their seconds aren't real. The harness giving up its request ends a hung delivery, which is owed again with no attempt recorded, though the App may have acted on it. A GitHub timeout is [scripted](#faults-and-disorder) |
-| wall | **The twin** (built): one background sender, its only goroutine, started and stopped with the server ([how](server.md#concurrency)). It wakes at an event and when something falls due, scheduled events included | 10 real seconds [S2] for the whole answer, timed inside `internal/clock`. The twin then hangs up, records the attempt and sends the next |
+| simulated | **The harness**, with `POST /__control/webhooks/deliver`. Nothing is sent otherwise (built) | None of its own: its seconds aren't real. The harness giving up its request ends a hung delivery, which is owed again with no attempt recorded, though the App may have acted on it. A GitHub timeout is [scripted](#faults-and-disorder) |
+| running | **The twin** (built): one background sender, its only goroutine, started and stopped with the server ([how](server.md#concurrency)). It begins with what is owed as the clock is let run, and wakes at a write and when something falls due | 10 real seconds [S2] for the whole answer, timed inside `internal/clock`. The twin then hangs up, records the attempt and sends the next |
 
 | Endpoint |  |
 | --- | --- |
-| `GET /_twin/webhooks` (built) | Every delivery, oldest first: ID, GUID, cause (`seq`), App, installation and repository IDs, event, action, state, reason, [`class`](#why-one-is-withheld), due time, the hook as it was (without its secret), headers, and the body as a string, exactly as it is signed; `redelivery_of`, the ID of the delivery that a redelivery sends again; `duplicate_of` and `fault`, what a [fault rule](#faults-and-disorder) did; its `attempt`, with the response, once it has one. And `settled`, `next_due`, of all there are. For a page of a long list: `after=ID` leaves out that delivery and those before it, `limit=n` stops after n, and the answer then has `next_after`, the next page's `after`, unless it is the last; `state=owed,blocked` gives those states alone; `bodies=false` leaves out each request's headers and body and the response, as `deliver` does. Anything else in the query is a 400 |
-| `POST /_twin/webhooks/deliver` (built) | Sends what is due, oldest first, what its own handlers cause included, until nothing is. `{"max": n}` stops after n (default 1000, so two Apps answering each other end). `{"from_sequence": N}` as [above](#replay). 409 on a wall clock, naming `wait`, and while another is running: a handler can't call it. The body may be empty |
-| `POST /_twin/webhooks/wait` (built) | Blocks until a condition holds: `{"settled": true}`, or `{"until": {"type": "check_run_updated", "after": N}}`, an event of that type after sequence N, which may have come already. Both members are required, and an event type the log doesn't have is a 422. `timeout`, in real seconds on any clock, 1 to 3600, is required; 408 when it passes. It sends nothing and moves no clock |
+| `GET /__control/webhooks` (built) | Every delivery, oldest first: ID, GUID, cause (`seq`), App, installation and repository IDs, event, action, state, reason, [`class`](#why-one-is-withheld), due time, the hook as it was (without its secret), headers, and the body as a string, exactly as it is signed; `redelivery_of`, the ID of the delivery that a redelivery sends again; `duplicate_of` and `fault`, what a [fault rule](#faults-and-disorder) did; its `attempt`, with the response, once it has one. And `settled`, `next_due`, of all there are. For a page of a long list: `after=ID` leaves out that delivery and those before it, `limit=n` stops after n, and the answer then has `next_after`, the next page's `after`, unless it is the last; `state=owed,blocked` gives those states alone; `bodies=false` leaves out each request's headers and body and the response, as `deliver` does. Anything else in the query is a 400 |
+| `POST /__control/webhooks/deliver` (built) | Sends what is due, oldest first, what its own handlers cause included, until nothing is. `{"max": n}` stops after n (default 1000, so two Apps answering each other end). `{"from_sequence": N}` as [above](#replay). 409 while the clock runs, naming `wait`, and while another is running: a handler can't call it. The body may be empty |
+| `POST /__control/webhooks/wait` (built) | Answers once every delivery is settled, and waits for nothing else. `{"timeout": n}`, in real seconds on any clock, 1 to 3600 and 60 if it is left out; 408 when it passes. The body may be empty. It sends nothing and moves no clock |
 
-`deliver` answers `{"delivered": [...], "settled": bool, "next_due": time or null, "withheld": [...], "blocked": [...], "seq": n}`, `seq` being the last event's. The first is what this call sent; `withheld` and `blocked` are every one there is. Each is as `GET /_twin/webhooks` has it, without its request or the response's. `deliver` never moves the clock: a delivery due later leaves `settled` false and gives `next_due`.
+`deliver` answers `{"delivered": [...], "settled": bool, "next_due": time or null, "withheld": [...], "blocked": [...], "seq": n}`, `seq` being the last event's. The first is what this call sent; `withheld` and `blocked` are every one there is. Each is as `GET /__control/webhooks` has it, without its request or the response's. `deliver` never moves the clock: a delivery due later leaves `settled` false and gives `next_due`.
 
-`wait` answers the same but for `delivered`, with `event`: the first event it waited for, as a saved line, whose `seq` is the next `after`; null for `settled`. Its 408 has all that too, as things stood then, and a `message`. It ends early with a 500 if the twin breaks, a 503 if the twin stops, and for `settled`, with a **409 as soon as a delivery is `blocked`**: that never settles, so waiting longer can't help. The message names the target and the flag that allows it. `until` isn't held up by one. A handler can't wait for `settled` before it answers: its own delivery is in flight.
+`wait` answers the same but for `delivered`. Its 408 has all that too, as things stood then, and a `message`. It ends early with a 503 if the twin stops, and with a **409 as soon as a delivery is `blocked`**: that never settles, so waiting longer can't help. The message names the target and the flag that allows it. A handler can't wait before it answers: its own delivery is in flight.
 
 A delivery is in one state:
 
@@ -112,12 +112,12 @@ A delivery is in one state:
 | `not-served` | The twin makes no such payload, or can't represent what it is about |
 
 ```sh
-curl -s localhost:8080/_twin/webhooks | jq '[.deliveries[] | select(.class and .class != "A35")]'    # want []
+curl -s localhost:8080/__control/webhooks | jq '[.deliveries[] | select(.class and .class != "A35")]'    # want []
 ```
 
 An ordinary workflow has two of them: `start-not-told`, which a harness avoids, and [`A35`](actions.md#webhooks), the jobs that a re-run copies.
 
-**Waiting without sleeping.** If the App works before it answers, one `deliver` that answers `settled: true` is the end. If it answers 202 and works later, the twin can't see that work, so the test alternates: `deliver`, then wait for the App (its own idle signal, or `wait` with `until`), and again until a `deliver` sends nothing. On a wall clock `settled` covers the sending, and the same `until` covers the App: note `seq` from `GET /_twin/status`, make the change, wait `until` the event the App's work ends with, then for `settled`, which covers what that work caused.
+**Waiting without sleeping.** If the App works before it answers, one `deliver` that answers `settled: true` is the end. If it answers 202 and works later, the twin can't see that work, so the test alternates: `deliver`, then wait for the App (its own idle signal, or what it leaves in the API), and again until a `deliver` sends nothing. While the clock runs `wait` covers the sending: make the change, ask the API until the App's work shows, then `wait`, which covers what that work caused.
 
 **Stopping** (SIGTERM or an interrupt) hangs up on the delivery in flight, on any clock. Nothing is recorded, so it is still owed, though the App may have acted on it. A log saved then loads with it as `past`, as [any delivery without an attempt](#replay).
 
@@ -127,18 +127,18 @@ The [reviewer story](base-world.md#app-reviewer) has an App registered and insta
 
 ```sh
 go run ./cmd/app-key reviewer > reviewer.pem    # the App's private key; its client ID is fake-client-reviewer
-go run ./cmd/github-twin -clock wall -seed-file internal/world/stories/app-reviewer.jsonl
+go run ./cmd/github-twin --clock-run --seed-file internal/world/stories/app-reviewer.jsonl
 ```
 
 Give the App that key and client ID (or its `id` from `GET /app`), the webhook secret `fake-webhook-secret`, and `http://127.0.0.1:8080` as GitHub's API URL. Then act as someone else, and the twin calls it:
 
 ```sh
 curl -H 'Authorization: Bearer fake-token-alice' http://127.0.0.1:8080/repos/acme/ledger/issues/1/comments -d '{"body":"Ready for a look"}'
-curl http://127.0.0.1:8080/_twin/webhooks/wait -d '{"settled":true,"timeout":60}'
-curl http://127.0.0.1:8080/_twin/webhooks    # every delivery, and what the App answered
+curl http://127.0.0.1:8080/__control/webhooks/wait -d '{"timeout":60}'
+curl http://127.0.0.1:8080/__control/webhooks    # every delivery, and what the App answered
 ```
 
-[`examples/reviewer`](#a-worked-example) is such an App, whole. An App listening elsewhere changes its URL as on GitHub (`PATCH /app/hook/config` with its JWT), or in the seed; one that isn't on loopback also needs [`-webhook-allow`](#outbound-access).
+[`examples/reviewer`](#a-worked-example) is such an App, whole. An App listening elsewhere changes its URL as on GitHub (`PATCH /app/hook/config` with its JWT), or in the seed; one that isn't on loopback also needs [`--webhook-allow`](#outbound-access).
 
 ### A worked example
 
@@ -158,7 +158,7 @@ What it does that such an App is easily written without ([`app`](../examples/rev
 | Creates its check run in progress and completes it once; to change its mind, or when asked again, it makes another | The merge is held while it works and if it dies. A run completed twice is [W35](#open-questions) |
 | Looks at every open pull request as it starts and then every 10 minutes, and asks again for what failed | GitHub never retries, and shows no sign of a delivery it lost |
 
-`TestReviewerApp` ([example_reviewer_workflow_test.go](../internal/server/example_reviewer_workflow_test.go)) plays the people around it on a step clock: a merge refused, a fix, reruns, a late, a repeated and a reversed `synchronize`, a forgery, the App down during a push, a bypass by an admin, and the merge. `TestReviewerAppNeedsItsChecks` takes away its signature check, its GUIDs and its look at the head, and the step about each fails. `TestReviewerAppOnAWallClock` ([cmd/github-twin](../cmd/github-twin/example_reviewer_test.go)) runs it as a process of its own.
+`TestReviewerApp` ([example_reviewer_workflow_test.go](../internal/server/example_reviewer_workflow_test.go)) plays the people around it on a simulated clock: a merge refused, a fix, reruns, a late, a repeated and a reversed `synchronize`, a forgery, the App down during a push, a bypass by an admin, and the merge. `TestReviewerAppNeedsItsChecks` takes away its signature check, its GUIDs and its look at the head, and the step about each fails. `TestReviewerAppOnAWallClock` ([cmd/github-twin](../cmd/github-twin/example_reviewer_test.go)) runs it as a process of its own.
 
 One delivery it might get on GitHub is `withheld` all along: `pull_request_review` `dismissed`, for an approval that a push dismisses ([W5](#open-questions)). It doesn't need it, as it looks for its own approval of a head before it makes one.
 
@@ -167,20 +167,20 @@ One delivery it might get on GitHub is `withheld` all along: `pull_request_revie
 - **Due** at the event's time, plus any scripted delay. The outbox sends by due time, then delivery ID, but for one that is [reordered](#faults-and-disorder). IDs rise with the sequence.
 - **Success** is a 2xx within 10 seconds [S2]. A 4xx, a 5xx, a refused connection or no answer in time is a failure [S4].
 - **GitHub never retries by itself** [S3], so each delivery has one attempt. A **redelivery** (built) is a new delivery: a new ID, the **same GUID** [S2] and request, signatures included, `redelivery: true`, due at once and sent by the usual driver. It can fail, and be redelivered. Deliveries from the past 3 days can be redelivered [S5], by the simulated clock and when each was attempted; an older one is refused ([W10](#open-questions)).
-- **`duration`** is the clock's difference over the attempt, in whole seconds: 0 on a manual clock whose consumer writes nothing. For a timeout it is always 10, GitHub's limit **(twin)**, where the clock's whole seconds could differ by 11.
+- **`duration`** is the clock's difference over the attempt, in whole seconds: 0 on a simulated clock whose consumer writes nothing. For a timeout it is always 10, GitHub's limit **(twin)**, where the clock's whole seconds could differ by 11.
 - **`status`** is `OK` for a success [S3]. For a failure it is the troubleshooting page's words [S4]: `invalid HTTP response` (a 4xx or 5xx), `failed to connect to network` (refused), `failed to connect to host` (no such name), `peer certificate cannot be authenticated with given CA certificates` (unless the hook's `insecure_ssl` is on), and `timed out` (no whole answer in 10 seconds: a status whose body doesn't end isn't one, believed). `status_code` is the consumer's, or 502 for a failed connection, from the schema's own example [S7]. A timeout has no documented code, so none is recorded: [W3](#open-questions).
 - **What no document names has no `status`**: a 3xx or another odd code (`status_code` is there, [W4](#open-questions)), and a connection that ends with no HTTP response, or fails in another way (no code either, [W20](#open-questions)). The attempt is recorded without it, and the control plane shows `null` and a `reason` naming the question.
 - **The response is kept** with the attempt: its headers, sorted by name, and the first 1 MiB of its body **(twin)**, `cut` if there was more or the connection broke in it. A body that isn't UTF-8 is `body_base64`. `Date` is left out **(twin)**: it is the consumer's real clock, and no two runs would have the same log.
-- **An App that was down recovers by itself**, as GitHub's script does [S15]: it lists its deliveries, groups them by GUID, and asks again for one of each GUID that has none with the status `OK`. The twin sends them as any others: at the next `deliver`, or by itself on a wall clock.
+- **An App that was down recovers by itself**, as GitHub's script does [S15]: it lists its deliveries, groups them by GUID, and asks again for one of each GUID that has none with the status `OK`. The twin sends them as any others: at the next `deliver`, or by itself while the clock runs.
 - **Redirects aren't followed (twin)**: the target may not be allowed. What GitHub does is [W4](#open-questions).
 - **Order isn't guaranteed** on GitHub [S4]. By default the twin keeps the order of causes, one GitHub could produce too. Disorder is turned on.
 
 ### Faults and disorder
 
-A rule in [`/_twin/faults`](faults.md) names `webhook` (`{"event", "action", "app"}`, each optional, `app` being the App's slug) in place of `path` or `operation`, with `after` and `times`:
+A rule in [`/__control/faults`](faults.md) names `webhook` (`{"event", "action", "app"}`, each optional, `app` being the App's slug) in place of `path` or `operation`, with `after` and `times`:
 
 ```sh
-curl http://127.0.0.1:8080/_twin/faults -d '{"webhook": {"event": "pull_request", "action": "synchronize"}, "after": 1, "times": 1, "effect": "delay", "seconds": 60}'
+curl http://127.0.0.1:8080/__control/faults -d '{"webhook": {"event": "pull_request", "action": "synchronize"}, "after": 1, "times": 1, "effect": "delay", "seconds": 60}'
 ```
 
 | Effect | What happens | What the [deliveries API](#the-deliveries-api) shows |
@@ -198,9 +198,9 @@ The effects are the harness's. That GitHub delivers late and out of order is doc
 - **Not counted**: a duplicate, or a rule that repeats everything would never end, and a delivery that is `withheld`, as nothing is sent that could go wrong.
 - **History counts.** A rule in a seed counts the `past` deliveries of the events after it. Put it last, or narrow it.
 - **Several reordered in a row come backwards**, as each waits for the next. A rule that names one event and action swaps two of that kind, whatever comes between; one that names nothing swaps with whatever is next. `"times": 1` swaps one pair.
-- **On a wall clock** a reordered delivery with no other owed yet is sent at once, so `reorder` swaps only what one event causes, or what was held up. To have one surely overtaken, use `delay`.
+- **While the clock runs** a reordered delivery with no other owed yet is sent at once, so `reorder` swaps only what one event causes, or what was held up. To have one surely overtaken, use `delay`.
 - **A redelivery** is a delivery of its own: what went wrong with the first doesn't with it, unless a rule fires again.
-- **An action or an App there is none of** isn't refused, unlike an event: the rule's `matched` in `GET /_twin/faults` stays 0.
+- **An action or an App there is none of** isn't refused, unlike an event: the rule's `matched` in `GET /__control/faults` stays 0.
 
 A **consistency setting**, `webhook_delay`, delays every delivery by the same seconds, a redelivery's too, fixed in the tick like the [others](consistency.md#how-they-behave). A rule's `delay` adds to it. Off by default.
 
@@ -208,7 +208,7 @@ An App that survives all of this handles each GUID once, remembering only those 
 
 ### Outbound access
 
-**Loopback only, unless told otherwise (twin, built).** The address is checked after the name is resolved, at the dial, and the connection is made to the very address checked. `-webhook-allow host[:port]` (`GITHUB_TWIN_WEBHOOK_ALLOW`, comma-separated) adds a target: a name as the hook's URL has it, wherever it resolves, or an IP address, which a name may resolve to. The sender ignores proxy variables, follows no redirect and sends no credential, not even one in the URL. Resolving a name may ask a DNS server; nothing else leaves for a target that isn't allowed. A target not allowed is `blocked`: never sent, and never recorded as if GitHub had failed to reach it. GitHub refuses `localhost` as a webhook URL [S4]; the twin accepts it, as it is the normal case here.
+**Loopback only, unless told otherwise (twin, built).** The address is checked after the name is resolved, at the dial, and the connection is made to the very address checked. `--webhook-allow host[:port]` (`GITHUB_TWIN_WEBHOOK_ALLOW`, comma-separated) adds a target: a name as the hook's URL has it, wherever it resolves, or an IP address, which a name may resolve to. The sender ignores proxy variables, follows no redirect and sends no credential, not even one in the URL. Resolving a name may ask a DNS server; nothing else leaves for a target that isn't allowed. A target not allowed is `blocked`: never sent, and never recorded as if GitHub had failed to reach it. GitHub refuses `localhost` as a webhook URL [S4]; the twin accepts it, as it is the normal case here.
 
 ## The request
 
@@ -236,7 +236,7 @@ The domain is `internal/eventlog/orgdomain/events_app_webhook.go` and `webhook_e
 Each App has **one** webhook, subscribed to nothing by default; it can be deactivated, not deleted [S9].
 
 - **Seeded** on `app_registered`: `webhook` (`url`, `content_type`, `secret`, `insecure_ssl`, `active`) and `events`. An App without `webhook` has none, and gets nothing. `content_type` is required in the event, as GitHub's default is `form` [S7], which few expect; `active` is true and `insecure_ssl` false unless told. The URL is `http` or `https`; the twin takes a localhost one **(twin)**, which GitHub doesn't [S4].
-- **Changed** by `app_webhook_configured` (`PATCH /app/hook/config`, by the App) and by `app_webhook_changed` (active and events, which GitHub's settings page has and no API does: the App's owner, through the seed or `/_twin/events`). Each changes only the fields given, and moves the App's `updated_at`, as a change of its permissions was captured to. An App without a webhook gets one only at registration **(twin)**.
+- **Changed** by `app_webhook_configured` (`PATCH /app/hook/config`, by the App) and by `app_webhook_changed` (active and events, which GitHub's settings page has and no API does: the App's owner, through the seed or `/__control/events`). Each changes only the fields given, and moves the App's `updated_at`, as a change of its permissions was captured to. An App without a webhook gets one only at registration **(twin)**.
 - **An App that stops asking for a permission** loses the subscriptions that need it, for good: asking for it again doesn't bring them back. Inferred from "changing the permissions of an app may also change the webhooks that your app can subscribe to" [S11]. An installation that holds less than the App asks for keeps the subscription, and gets the event once it holds the permission.
 - **`apps/webhooks`**, with the App's JWT: `GET` and `PATCH /app/hook/config` and the [deliveries API](#the-deliveries-api). A secret reads as `********` [S7], and is left out when there is none, as the schema allows. `insecure_ssl` is taken as a string or a number and answered as a string, as in the description's example. Only the 200s are documented, so what they don't cover is a 501 by name: [W15](#open-questions).
 - **`events`** on the App (and so on its check runs and suites) and on its installations is what it gets: its subscriptions and the automatic `check_run` and `check_suite`, by name, for an installation by the permissions that installation holds. Whether the webhook is active doesn't matter. The two events every App gets aren't listed, nor is anything for an App without a webhook ([W16](#open-questions)).
@@ -273,10 +273,10 @@ What a webhook was sent, and asking for it again, in both versions, which descri
 - **Pages** are `per_page` long. `cursor` names "the starting delivery" of a page [S7]; the twin's is its ID. `Link` has `next` and `prev`, each the request's own query with that page's cursor, so what is delivered between two pages moves neither ([W38](#open-questions)).
 - **`status`** goes by `status_code` [S7]: `success` is 200 to 399, `failure` 400 to 599.
 - **`GET /app/hook/deliveries/{id}`** adds the URL, the request (its headers as sent, and the JSON payload, taken out of a form) and the response. A response header sent twice is one value, joined with a comma. `Date` [isn't kept](#time-and-failure), so it isn't there either (twin).
-- **`POST /app/hook/deliveries/{id}/attempts`** is a 202 with an empty object. It records `webhook_redelivery_requested` (`delivery`), by the App's bot (`repository_webhook_redelivery_requested` or `organization_webhook_redelivery_requested`, by who asked, for the others), which `/_twin/events` takes too, now and not for later. A `past` delivery can be redelivered though the list doesn't have it, and a `dropped` one is a 404. What the App is subscribed to by now doesn't matter (twin).
+- **`POST /app/hook/deliveries/{id}/attempts`** is a 202 with an empty object. It records `webhook_redelivery_requested` (`delivery`), by the App's bot (`repository_webhook_redelivery_requested` or `organization_webhook_redelivery_requested`, by who asked, for the others), which `/__control/events` takes too, now and not for later. A `past` delivery can be redelivered though the list doesn't have it, and a `dropped` one is a 404. What the App is subscribed to by now doesn't matter (twin).
 - **What needs a value no document gives is a 501 naming it**, for that delivery and for a page that would have it: a delivery that timed out ([W3](#open-questions)), was redirected ([W4](#open-questions)) or was hung up on ([W20](#open-questions)). So an App that dies while it handles a delivery hides that page from itself until the delivery is 3 days old. The control plane shows it, and redelivering it by its ID works. A smaller `per_page`, or `status`, may avoid it.
 - **Another webhook's delivery** is a 404, as is one that doesn't exist (believed, as elsewhere). An installation token and a user are a 401 on an App's.
-- **Refused redeliveries** record nothing, over the API (501) and `/_twin/events` (422): one over 3 days old; one whose webhook is inactive or deleted, or has another URL, content type, secret or `insecure_ssl` than it was sent with ([W10](#open-questions)); one that hasn't been sent ([W39](#open-questions)); and one that is `withheld` or `blocked`. A batch of events can't change a webhook and then ask for a redelivery.
+- **Refused redeliveries** record nothing, over the API (501) and `/__control/events` (422): one over 3 days old; one whose webhook is inactive or deleted, or has another URL, content type, secret or `insecure_ssl` than it was sent with ([W10](#open-questions)); one that hasn't been sent ([W39](#open-questions)); and one that is `withheld` or `blocked`. A batch of events can't change a webhook and then ask for a redelivery.
 
 ### Who gets a delivery
 
@@ -408,7 +408,7 @@ An installation event goes to its App whatever that subscribed to.
 | `check_run` (built) | `created` | `check_run_created`, to every App with Checks: read, whoever's the run is, GitHub Actions' too |
 |  | `completed` | An update that completes it, to the same. A run created complete sends both ([W6](#open-questions)), as a skipped job's does; one completed again is `withheld`, [W35](#open-questions). An update that only starts a run or reports output sends nothing: GitHub has no action for it |
 |  | `rerequested` | `check_run_rerequested`, to its App |
-|  | `requested_action` (`requested_action.identifier`) | `check_run_action_requested`, to its App: a button on github.com and no API, so a [seed or `/_twin/events`](domain-checks.md#causes) presses it |
+|  | `requested_action` (`requested_action.identifier`) | `check_run_action_requested`, to its App: a button on github.com and no API, so a [seed or `/__control/events`](domain-checks.md#causes) presses it |
 | `check_suite` (built) | `requested` | A push that made the App's suite, to that App. One the App made itself is [W13](#open-questions), a branch the twin makes no suite for, a merge group's among them, [W36](#open-questions) |
 |  | `completed` | The run event after which the derived status becomes `completed`, to every App with Checks: read. One that was so already is [W35](#open-questions) |
 |  | `rerequested` | `check_suite_rerequested`, to its App |
@@ -609,7 +609,7 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W183 | What does a dependency in a user's repository send? `issue_dependencies` requires an `organization`, where `sub_issues` doesn't | `withheld` |
 | W184 | Which moment are the issues of a `removed` of? REST's answer to removing a sub-issue is recorded with the parent as it was before, its summary still counting it | Just after, as for every payload but a deleted thing's |
 | W185 | Is the other issue's repository there when both issues are in one? The schemas don't require it, and don't say when it is left out | It is there |
-| W200 | What does a test push send when nobody has pushed to the repository, or when its latest push is one the twin can't tell of: an annotated tag (W52), a ref that is neither branch nor tag (W53), a renamed branch (W54), a new repository's first branches (W55)? | 501, by name, recording nothing; a test recorded through `/_twin/events` is `withheld`. What only making the payload finds (W51, W58, W60) is a 204, and the delivery `withheld` |
+| W200 | What does a test push send when nobody has pushed to the repository, or when its latest push is one the twin can't tell of: an annotated tag (W52), a ref that is neither branch nor tag (W53), a renamed branch (W54), a new repository's first branches (W55)? | 501, by name, recording nothing; a test recorded through `/__control/events` is `withheld`. What only making the payload finds (W51, W58, W60) is a 204, and the delivery `withheld` |
 | W201 | Which ref is the latest push when one write moved several? And is the branch GitHub's bot makes for a [merge queue's group](merge-queue.md) one? | As W200 |
 | W202 | Is an inactive webhook that is subscribed to `push` sent a test? | As W200. One that isn't subscribed is a 204 and is sent nothing, active or not (documented) |
 | W203 | Which moment is a test push's `repository` of, and the names of people in it? | Now, as the payload is made when it is tested. The refs and commits are the push's |

@@ -3,15 +3,15 @@
 // where it goes and its bytes are the twin's (Rules). That it is worked out in the
 // transaction of its cause and frozen, sent once and one at a time with the twin
 // unlocked, recorded as a write, made to go
-// wrong on request, and driven and waited for under /_twin/webhooks, is here.
+// wrong on request, and driven and waited for under /__control/webhooks, is here.
 // GitHub's use of it is internal/webhook, whose document is this one's too
 // (docs/webhooks.md).
 //
 // The calls are rows (Module), and the engine tells it of every write (Outbox.Around). In
 // memory is only which call is being sent now, which is this process's: whoever goes on from
 // an image of the twin owes that one still. Like the state, it belongs to the twin's single
-// writer. It starts no goroutine: on a wall clock the twin's caller runs one,
-// KeepDelivering.
+// writer. It starts no goroutine: the twin's caller runs one,
+// KeepDelivering, for while the clock runs.
 package outbox
 
 import (
@@ -180,7 +180,7 @@ func Module() projection.Module {
 type Config struct {
 	// Timers are the waits on real time, nil for the machine's (clock.RealTimers).
 	Timers clock.Timers
-	// Timeout is how long whoever is called has to answer, on a wall clock:
+	// Timeout is how long whoever is called has to answer, while the clock runs:
 	// required, or every call would have run out of time as it was made.
 	Timeout time.Duration
 	// Allow are the targets that calls may go to besides loopback.
@@ -203,8 +203,8 @@ type Outbox struct {
 	begun bool
 	// inFlight is the call that is being posted, 0 for none.
 	inFlight int64
-	// delivering is whether Deliver or KeepDelivering is running: it is the one
-	// that sends.
+	// delivering is whether Deliver is running: it is the one that sends, and KeepDelivering
+	// waits.
 	delivering bool
 }
 
@@ -408,6 +408,21 @@ func (o *Outbox) List(q Query) (out Page, err error) {
 		out.Calls, out.More = out.Calls[:q.Limit], true
 	}
 	return out, nil
+}
+
+// Waiting is how many calls keep the outbox from being settled, for who doesn't hold the twin.
+func (o *Outbox) Waiting() (n int, err error) {
+	o.held.Lock()
+	defer o.held.Unlock()
+	err = o.state.Ask(context.Background(), func(db projection.DB) error {
+		for _, state := range []string{`'owed'`, `'blocked'`} { // each with its index
+			var some int
+			db.Get(`SELECT count(*) FROM calls WHERE state = `+state, nil, &some)
+			n += some
+		}
+		return nil
+	})
+	return n, err //nolint:wrapcheck // it says what it is
 }
 
 // Find is the call with the ID.

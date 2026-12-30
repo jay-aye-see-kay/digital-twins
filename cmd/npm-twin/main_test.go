@@ -58,7 +58,7 @@ func TestRun(t *testing.T) {
 	ready, done := make(chan addresses, 1), make(chan error, 1)
 	var log bytes.Buffer
 	go func() {
-		done <- run(ctx, []string{"-addr", "127.0.0.1:0"}, func(k string) string { return env[k] }, &log, func(at addresses) { ready <- at })
+		done <- run(ctx, []string{"--addr", "127.0.0.1:0"}, func(k string) string { return env[k] }, &log, func(at addresses) { ready <- at })
 	}()
 	var at addresses
 	select {
@@ -72,7 +72,7 @@ func TestRun(t *testing.T) {
 		status        int
 	}{
 		{registry + "/-/whoami", `{"username":"ann"}`, http.StatusOK},
-		{registry + "/_twin/status", `"seq":2,"now":"2026-03-01T00:00:01Z"`, http.StatusOK},
+		{registry + "/__control/status", `"seq":2,"clock":{"now":"2026-03-01T00:00:01Z"`, http.StatusOK},
 		{downloads + "/downloads/point/last-week/web", `{"error":"package web not found"}`, http.StatusNotFound},
 		{downloads + "/-/whoami", "no endpoint of https://api.npmjs.org", http.StatusNotImplemented},
 	} {
@@ -84,14 +84,14 @@ func TestRun(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Error(err)
 	}
-	if want := "registry listening on " + registry + ", downloads API on " + downloads + " (clock step at 2026-03-01T00:00:01Z, 2 events)"; !strings.Contains(log.String(), want) {
+	if want := "registry listening on " + registry + ", downloads API on " + downloads + " (clock at 2026-03-01T00:00:01Z, 1s for each write, 2 events)"; !strings.Contains(log.String(), want) {
 		t.Errorf("it said %s", log.String())
 	}
 }
 
 func TestOptions(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{{"extra"}, {"-clock", "sundial"}, {"-clock-step", "x"}, {"-clock-start", "noon"}} {
+	for _, args := range [][]string{{"extra"}, {"--clock-run=perhaps"}, {"--clock-step", "x"}, {"--clock-start", "noon"}} {
 		if err := run(t.Context(), args, none, io.Discard, nil); !errors.Is(err, command.ErrUsage) {
 			t.Errorf("%v: %v", args, err)
 		}
@@ -99,15 +99,15 @@ func TestOptions(t *testing.T) {
 	if err := run(t.Context(), []string{"-h"}, none, io.Discard, nil); !errors.Is(err, flag.ErrHelp) {
 		t.Errorf("-h: %v", err)
 	}
-	if err := run(t.Context(), []string{"-seed-file", filepath.Join(t.TempDir(), "none")}, none, io.Discard, nil); !errors.Is(err, os.ErrNotExist) {
+	if err := run(t.Context(), []string{"--seed-file", filepath.Join(t.TempDir(), "none")}, none, io.Discard, nil); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a seed there isn't: %v", err)
 	}
 	var out bytes.Buffer
-	if err := run(t.Context(), []string{"-version"}, none, &out, nil); err != nil || out.String() != "npm-twin dev\n" {
+	if err := run(t.Context(), []string{"--version"}, none, &out, nil); err != nil || out.String() != "npm-twin dev\n" {
 		t.Errorf("%q, %v", out.String(), err)
 	}
-	for mode, now := range map[string]string{"manual": "2026-01-01T00:00:00Z", "wall": ""} {
-		o, err := parseOptions([]string{"-clock", mode}, none, io.Discard)
+	for run, now := range map[string]string{"false": "2026-01-01T00:00:00Z", "true": ""} {
+		o, err := parseOptions([]string{"--clock-run=" + run}, none, io.Discard)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,8 +115,8 @@ func TestOptions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := tw.ReadClock(); got.Mode.String() != mode || (now != "" && got.Now.Format(time.RFC3339) != now) {
-			t.Errorf("%s: %+v", mode, got)
+		if got := tw.ReadClock(); got.Runs != (run == "true") || (now != "" && got.Now.Format(time.RFC3339) != now) {
+			t.Errorf("%s: %+v", run, got)
 		}
 		_ = tw.Close()
 	}
@@ -132,8 +132,8 @@ func TestEitherAddressInUse(t *testing.T) {
 	}
 	defer taken.Close() //nolint:errcheck // a test's
 	for want, args := range map[string][]string{
-		"listen for the registry: ":      {"-addr", taken.Addr().String(), "-downloads-addr", "127.0.0.1:0"},
-		"listen for the downloads API: ": {"-addr", "127.0.0.1:0", "-downloads-addr", taken.Addr().String()},
+		"listen for the registry: ":      {"--addr", taken.Addr().String(), "--downloads-addr", "127.0.0.1:0"},
+		"listen for the downloads API: ": {"--addr", "127.0.0.1:0", "--downloads-addr", taken.Addr().String()},
 	} {
 		if err := run(t.Context(), args, none, io.Discard, nil); err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("%v: %v", args, err)
@@ -163,7 +163,7 @@ func TestTheDesignsExample(t *testing.T) {
 	defer stop()
 	ready, done := make(chan addresses, 1), make(chan error, 1)
 	go func() {
-		done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-downloads-addr", "127.0.0.1:0", "-seed-file", file}, none, io.Discard, func(at addresses) { ready <- at })
+		done <- run(ctx, []string{"--addr", "127.0.0.1:0", "--downloads-addr", "127.0.0.1:0", "--seed-file", file}, none, io.Discard, func(at addresses) { ready <- at })
 	}()
 	var at addresses
 	select {
@@ -192,7 +192,7 @@ func TestThePublicOriginAndALargeTarball(t *testing.T) {
 	defer stop()
 	ready, done := make(chan addresses, 1), make(chan error, 1)
 	go func() {
-		done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-downloads-addr", "127.0.0.1:0", "-seed-file", file, "-registry-url", "https://npm.acme.test"},
+		done <- run(ctx, []string{"--addr", "127.0.0.1:0", "--downloads-addr", "127.0.0.1:0", "--seed-file", file, "--registry-url", "https://npm.acme.test"},
 			none, io.Discard, func(at addresses) { ready <- at })
 	}()
 	var url string

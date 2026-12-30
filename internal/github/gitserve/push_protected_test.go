@@ -146,7 +146,7 @@ func tellPusher(g *gitTwin) {
 	body := `{"actor":"owen","type":"app_registered","payload":{"slug":"pusher","name":"Pusher","owner":"acme","url":"https://acme.test/pusher",` + grants + `}}
 {"actor":"owen","type":"app_installed","payload":{"app":"pusher","org":"acme","repository_selection":"all",` + grants + `}}
 {"actor":"twin","type":"token_issued","payload":{"token":"pusher-token","login":"pusher[bot]"}}`
-	if status, v := g.do(http.MethodPost, "/_twin/events", "", []byte(body)); status != http.StatusOK {
+	if status, v := g.do(http.MethodPost, "/__control/events", "", []byte(body)); status != http.StatusOK {
 		g.t.Fatalf("the App: %d %v", status, v)
 	}
 }
@@ -239,7 +239,7 @@ func TestPushRestricted(t *testing.T) {
 	p := g.pusher()
 	const mayNot = "remote: error: You're not authorized to push to this branch."
 	const rule = `"rule":{"pushers":{"users":["bob"]},"block_creations":true,"enforce_admins":true}}`
-	if status, v := g.do(http.MethodPost, "/_twin/events", "", []byte(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main",`+rule+`}
+	if status, v := g.do(http.MethodPost, "/__control/events", "", []byte(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main",`+rule+`}
 {"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"cut/*",`+rule+`}`)); status != http.StatusOK {
 		t.Fatalf("the rules: %d %v", status, v)
 	}

@@ -216,8 +216,8 @@ func tellEvent(c lifecycleClient, actor, typ string, payload map[string]any) {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	if r := c.do(http.MethodPost, "/_twin/events", string(line)); r.status != http.StatusOK {
-		c.t.Fatalf("/_twin/events %s: %d %s", typ, r.status, r.body)
+	if r := c.do(http.MethodPost, "/__control/events", string(line)); r.status != http.StatusOK {
+		c.t.Fatalf("/__control/events %s: %d %s", typ, r.status, r.body)
 	}
 }
 
@@ -485,7 +485,7 @@ func TestHarnessCantActOnGitHub(t *testing.T) {
 	alice := newLifecycleClient(t)
 	head := alice.object(alice.do(http.MethodGet, "/repos/acme/api/commits/rework-routes", ""), http.StatusOK)["sha"]
 	seq := func() any {
-		return alice.object(alice.do(http.MethodGet, "/_twin/status", ""), http.StatusOK)["seq"]
+		return alice.object(alice.do(http.MethodGet, "/__control/status", ""), http.StatusOK)["seq"]
 	}
 	before := seq()
 	for typ, payload := range map[string]string{
@@ -498,7 +498,7 @@ func TestHarnessCantActOnGitHub(t *testing.T) {
 		"repo_forked":            `{"source":"acme/api","owner":"twin","name":"api"}`,
 		"commits_pushed":         `{"repo":"acme/api","branch":"x","from":"main","commits":[{"message":"m","files":[{"path":"x","content":"x"}]}]}`,
 	} {
-		if r := alice.do(http.MethodPost, "/_twin/events", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":%s}`, typ, payload)); r.status != http.StatusUnprocessableEntity {
+		if r := alice.do(http.MethodPost, "/__control/events", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":%s}`, typ, payload)); r.status != http.StatusUnprocessableEntity {
 			t.Errorf("%s by the harness: %d %s", typ, r.status, r.body)
 		}
 	}

@@ -27,7 +27,7 @@ const (
 	deliveriesPath = "/app/hook/deliveries"
 	paramCursor    = "cursor"
 	// seeDelivery is where a delivery these operations can't show is shown.
-	seeDelivery = "; GET /_twin/webhooks shows it"
+	seeDelivery = "; GET /__control/webhooks shows it"
 )
 
 // appDeliveries are the deliveries of the App whose JWT it is, whatever their

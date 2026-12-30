@@ -95,7 +95,7 @@ A CI and a merge bot, both Apps, over both APIs, git and webhooks: five pull req
 
 Depends on: 3.
 
-`merge_queue` in a protection rule's event, from a seed or `/_twin/events` only; who gets past (Q5); an API's write of such a rule refused by name (Q4); `merge_queue_enforcement_level` in the webhook.
+`merge_queue` in a protection rule's event, from a seed or `/__control/events` only; who gets past (Q5); an API's write of such a rule refused by name (Q4); `merge_queue_enforcement_level` in the webhook.
 
 ## Not carded, and why
 

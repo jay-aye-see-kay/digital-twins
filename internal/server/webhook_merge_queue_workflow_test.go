@@ -324,7 +324,7 @@ func TestMergeQueueWebhooks(t *testing.T) { //nolint:funlen // one queue, step b
 		}},
 		{"nobody reports", func() {
 			h.enqueue(world.Alice, n[0])
-			h.f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"2h"}`)
+			h.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"2h"}`)
 			h.token = issuerOn(t, h.f).Token(landerApp, world.Org, apptest.Ask{}).Token // the first is over
 		}, func() []string {
 			d0, g0 := gone(0, "dequeued")
@@ -352,7 +352,7 @@ func TestMergeQueueWebhookAudience(t *testing.T) {
 	h.register("quiet", landerMay, `["push"]`, world.ReviewerHookURL)
 	refused := func(name, line string, words ...string) {
 		t.Helper()
-		r := h.f.do(http.MethodPost, "/_twin/events", "", line)
+		r := h.f.do(http.MethodPost, "/__control/events", "", line)
 		if r.status != http.StatusUnprocessableEntity || slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(r.body, w) }) {
 			t.Errorf("%s: %d %s", name, r.status, r.body)
 		}

@@ -4,12 +4,12 @@
 
 **Being replaced** ([one state](one-state.md)): a twin on the new engine, `github-twin` and `npm-twin` so far, gives no events back, so saving what you did waits for [snapshots](one-state.md#snapshots), and a line can't be ahead of the clock: it moves it.
 
-A twin's world is a list of events, each something that somebody did. A file of them, one JSON object a line, is a **seed**: `-seed-file` loads it, and `GET /_twin/events` gives the whole world back as one. So there are two ways, and they mix.
+A twin's world is a list of events, each something that somebody did. A file of them, one JSON object a line, is a **seed**: `--seed-file` loads it, and `GET /__control/events` gives the whole world back as one. So there are two ways, and they mix.
 
 - **Do it, and save it.** Start with a small seed or an example world, use the API as your consumer would, and save. Nothing to look up, and the easiest for what is awkward to write, such as a package's tarball.
 - **Write it.** Better for a world that a test's reader should understand, as the file says who did what, and when.
 
-Each twin has a catalogue of its events, with what each may have and an example of many: [`github-twin`'s](events-github.md), [`buildkite-twin`'s](events-buildkite.md) and [`npm-twin`'s](events-npm.md). To see how the twin would write something, do it over the API and look at the end of `GET /_twin/events`.
+Each twin has a catalogue of its events, with what each may have and an example of many: [`github-twin`'s](events-github.md), [`buildkite-twin`'s](events-buildkite.md) and [`npm-twin`'s](events-npm.md). To see how the twin would write something, do it over the API and look at the end of `GET /__control/events`.
 
 The commands below run from the root of this repository, as written. With a [released binary](https://github.com/jay-aye-see-kay/digital-twins/releases), say `github-twin` for `go run ./cmd/github-twin`. In a container, [mount the file](../README.md#running-the-github-twin).
 
@@ -47,12 +47,12 @@ An organisation with one repository, whose workflow runs its tests, a branch wit
     {"at":"2026-01-06T10:00:00Z","actor":"ben","type":"commits_pushed","payload":{"repo":"initech/web","branch":"hello","from":"main","commits":[{"message":"Say hello","files":[{"path":"hello.txt","content":"Hello\n"}]}]}}
     {"at":"2026-01-06T10:01:00Z","actor":"ben","type":"pr_opened","payload":{"repo":"initech/web","title":"Say hello","base":"main","head":"hello"}}
     END
-    go run ./cmd/github-twin -seed-file world.jsonl
+    go run ./cmd/github-twin --seed-file world.jsonl
 
 A repository's first push comes a few seconds after it was made, as GitHub sets it up first. In another terminal, look at the pull request, let its tests run, and approve and merge it:
 
     curl -s -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1
-    curl -s localhost:8080/_twin/clock -d '{"advance":"2m"}'
+    curl -s localhost:8080/__control/clock -d '{"advance":"2m"}'
     curl -s -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/commits/hello/check-runs
     curl -s -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1/reviews -d '{"event":"APPROVE"}'
     curl -s -X PUT -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1/merge -d '{}'
@@ -77,7 +77,7 @@ A user, a token, a queue and a pipeline, with a rule that every job passes:
     {"at":"2026-01-05T09:00:00Z","actor":"ada@initech.test","type":"pipeline_created","payload":{"organization":"initech","name":"Web","cluster":"Default cluster","repository":"git@github.com:initech/web.git","configuration":"steps:\n  - label: Tests\n    key: tests\n    command: make test\n  - wait\n  - label: Package\n    command: make package\n"}}
     {"at":"2026-01-05T09:00:00Z","actor":"twin","type":"runner_scripted","payload":{"run_for":1,"outcome":{"exit_status":0,"log":"ok\n"}}}
     END
-    go run ./cmd/buildkite-twin -seed-file pipelines.jsonl
+    go run ./cmd/buildkite-twin --seed-file pipelines.jsonl
 
 Ask for a build, and see how it ended. This twin runs on the real time, so its two jobs take a second each:
 
@@ -85,7 +85,7 @@ Ask for a build, and see how it ended. This twin runs on the real time, so its t
     sleep 4
     curl -s -H 'Authorization: Bearer ada-token' localhost:8081/v2/organizations/initech/pipelines/web/builds/1
 
-Builds of the past are events too, `build_created`, `job_accepted`, `job_started` and `job_finished`: [the example world](buildkite.md#the-example-world) has a month of them, for reports. A build that is still open 30 days after it was made is ended by the twin, as by Buildkite. On the real time that is every old one, so a test that needs one says `-clock step`.
+Builds of the past are events too, `build_created`, `job_accepted`, `job_started` and `job_finished`: [the example world](buildkite.md#the-example-world) has a month of them, for reports. A build that is still open 30 days after it was made is ended by the twin, as by Buildkite. On the real time that is every old one, so a test that needs one says `--clock-run=false`.
 
 ## For the npm twin
 
@@ -96,7 +96,7 @@ An organisation, and a token for CI. A package has a tarball, so have npm publis
     {"at":"2026-01-05T09:00:00Z","actor":"ada","type":"org_created","payload":{"name":"initech"}}
     {"at":"2026-01-05T09:00:00Z","actor":"ada","type":"token_issued","payload":{"token":"ci-token","user":"ada","kind":"granular","name":"CI","scopes":["@initech"],"packages_and_scopes_permission":"read-write","bypass_2fa":true}}
     END
-    go run ./cmd/npm-twin -seed-file packages.jsonl
+    go run ./cmd/npm-twin --seed-file packages.jsonl
 
 In another terminal, in the same directory:
 
@@ -107,18 +107,18 @@ In another terminal, in the same directory:
 
 Say how often it was downloaded in its first days, move the clock past them, and ask:
 
-    curl -s localhost:8084/_twin/events -d '{"actor":"twin","type":"downloads_counted","payload":{"package":"@initech/hello","from":"2026-01-06","days":[120,95,140],"versions":"1.0.0"}}'
-    curl -s localhost:8084/_twin/clock -d '{"advance":"96h"}'
+    curl -s localhost:8084/__control/events -d '{"actor":"twin","type":"downloads_counted","payload":{"package":"@initech/hello","from":"2026-01-06","days":[120,95,140],"versions":"1.0.0"}}'
+    curl -s localhost:8084/__control/clock -d '{"advance":"96h"}'
     curl -s localhost:8085/downloads/range/2026-01-06:2026-01-08/@initech/hello
 
 A granular token ends, as npm's do: with no `expires_at`, 7 days after it was made, or 30 for one that only reads. [Who there is](npm.md#who-there-is) has the rest.
 
 ## Time
 
-- **`github-twin` and `npm-twin` start at the seed's last event**, or where [a saved log](server.md#a-saved-log) says its clock was, and each write moves the clock by a second. A read moves nothing. What takes time (a job, a day's downloads, a merge queue's wait) comes when you move the clock: `POST /_twin/clock` with `{"advance":"2m"}` or `{"set":"2026-02-01T00:00:00Z"}`. The same seed and requests give the same answers and IDs.
-- **`buildkite-twin` runs on the real time**, as its rate limits are of a minute. `-clock step` makes it as the others.
-- **Any of them takes `-clock step`, `manual` or `wall`**, the last being the real time ([the flags](server.md#running-it)).
-- **What is still to come**: a line after the clock's time is kept, and happens when the clock gets there. Start before the seed's end, `-clock-start 2026-01-06T00:00:00Z`, or send an event with a later `at` to `/_twin/events`.
+- **`github-twin` and `npm-twin` start at the seed's last event**, or where [a saved log](server.md#a-saved-log) says its clock was, and each write moves the clock by a second. A read moves nothing. What takes time (a job, a day's downloads, a merge queue's wait) comes when you move the clock: `POST /__control/clock` with `{"advance":"2m"}` or `{"set":"2026-02-01T00:00:00Z"}`. The same seed and requests give the same answers and IDs.
+- **`buildkite-twin`'s clock runs**, at the machine's time, as its rate limits are of a minute. `--clock-run=false` makes it as the others.
+- **Any of them can be let run**: `--clock-run` does so from the start, at the machine's time unless `--clock-start` says another, and `{"run":true}` to `/__control/clock` later, from wherever a history left it ([the clock](server.md#the-clock)).
+- **Nothing is dated ahead**: to have something happen later, move the clock and then do it. A line with a later `at` sent to `/__control/events` moves the clock there first.
 
 ## When a line is wrong
 
@@ -130,6 +130,6 @@ github-twin: start the twin: seed: line 4: event 4 (repo_created): owner of the 
 
 - An unknown `type`, or a member that the payload doesn't have, is refused, so a slip of the pen isn't lost in silence.
 - What the service itself would refuse is refused too: a push by somebody who can't write, a merge that branch protection holds.
-- `POST /_twin/events` takes the same lines into a twin that runs, several at once, all or none, and answers a 400 or a 422 with the same words.
+- `POST /__control/events` takes the same lines into a twin that runs, several at once, all or none, and answers a 400 or a 422 with the same words.
 
 A world of thousands of events is better told by a program, which is a loop that prints such lines. This repository's own is in Go and [not yet for others to import](base-world.md).

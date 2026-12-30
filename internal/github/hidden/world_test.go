@@ -125,7 +125,7 @@ func (l *lab) send(method, path, token, body string) answer {
 func (l *lab) tell(actor, kind, payload string) {
 	l.t.Helper()
 	line := fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, actor, kind, payload)
-	if r := l.send(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusOK {
+	if r := l.send(http.MethodPost, "/__control/events", "", line); r.status != http.StatusOK {
 		l.t.Fatalf("%s: %d %s", line, r.status, r.body)
 	}
 }
@@ -500,7 +500,7 @@ func (l *lab) same() {
 func (l *lab) runs() {
 	for _, r := range []string{front, vault} {
 		w := word(r)
-		if got := l.send(http.MethodPost, "/_twin/runners", "", fmt.Sprintf(`{"labels":["repo=%s"],"run_for":1,"outcome":{"conclusion":"success","log":"%s\n","artifacts":[{"name":%q,"files":{"a":%[3]q}}]}}`, r, w("log"), w("artifact"))); got.status >= http.StatusBadRequest {
+		if got := l.send(http.MethodPost, "/__control/runners", "", fmt.Sprintf(`{"labels":["repo=%s"],"run_for":1,"outcome":{"conclusion":"success","log":"%s\n","artifacts":[{"name":%q,"files":{"a":%[3]q}}]}}`, r, w("log"), w("artifact"))); got.status >= http.StatusBadRequest {
 			l.t.Fatalf("a runner: %d %s", got.status, got.body)
 		}
 		l.commit(r, "ci", ".github/workflows/"+w("workflow")+".yml",
@@ -529,7 +529,7 @@ func (l *lab) notStarted() {
 	l.commit(annex, "deploy", ".github/workflows/zqworkflow.yml",
 		"name: zqworkflow\non: pull_request\njobs:\n  zqjob:\n    runs-on: {group: g}\n    steps:\n      - run: echo\n", "zqcommit")
 	l.act(http.MethodPost, "/repos/"+annex+"/pulls", `{"title":"zqpulltitle","body":"zqpullbody Closes acme/front#1","head":"deploy","base":"main"}`)
-	if r := l.send(http.MethodGet, "/_twin/actions", "", ""); !strings.Contains(r.body, "zqworkflow") {
+	if r := l.send(http.MethodGet, "/__control/actions", "", ""); !strings.Contains(r.body, "zqworkflow") {
 		l.t.Fatalf("it is started: %s", r.body)
 	}
 }

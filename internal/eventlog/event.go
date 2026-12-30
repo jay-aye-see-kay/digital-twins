@@ -35,7 +35,7 @@ type Payload interface {
 	EventType() Type
 }
 
-// Unstepped is a Payload that doesn't move a fixed-step clock: a harness instruction to the
+// Unstepped is a Payload that doesn't step the clock: a harness instruction to the
 // twin (a fault rule), not a write on the service, so scripting one leaves the world's
 // timestamps where they would have been. It still takes a number, like every write.
 type Unstepped interface {

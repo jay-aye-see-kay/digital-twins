@@ -498,7 +498,7 @@ func checkMarkerTokens(t *testing.T, f *fixture, tokens []string) {
 // tell appends events by the control plane.
 func tell(t *testing.T, f *fixture, jsonl string) {
 	t.Helper()
-	if r := f.do(http.MethodPost, "/_twin/events", "", jsonl); r.status != http.StatusOK && r.status != http.StatusCreated {
+	if r := f.do(http.MethodPost, "/__control/events", "", jsonl); r.status != http.StatusOK && r.status != http.StatusCreated {
 		t.Fatalf("append: %d %s", r.status, r.body)
 	}
 }

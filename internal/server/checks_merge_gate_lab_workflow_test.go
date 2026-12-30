@@ -39,7 +39,7 @@ func TestConsumerGatesMergeOnChecksLab(t *testing.T) {
 	// The same head would be mergeable without the local checks rule.
 	assertLabGatePoll(alpha, pr, "before rule", "CLEAN", "")
 	rule := fmt.Sprintf(`{"actor":%q,"type":"branch_protection_rule_created","payload":{"repo":%q,"pattern":"main","rule":{"checks":{"required":[{"context":%q}]}}}}`, lab.Admin, lab.SandboxA, labGateContext)
-	alpha.object(alpha.do(http.MethodPost, "/_twin/events", rule), http.StatusOK)
+	alpha.object(alpha.do(http.MethodPost, "/__control/events", rule), http.StatusOK)
 
 	for _, phase := range []struct{ status, refusal string }{
 		{"", "is expected"}, {"pending", "is in progress"}, {"failure", "has failed"}, {"success", ""},

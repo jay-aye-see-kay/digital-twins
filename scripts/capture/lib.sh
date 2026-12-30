@@ -132,7 +132,7 @@ if [ -n "${CAPTURE_TWIN:-}" ]; then
     return 1
   }
   # A pause returns at once; a wait of 30 s or more is kept, as it waits out a
-  # limit (search's 30 a minute) the twin enforces on its wall clock too.
+  # limit (search's 30 a minute) the twin enforces as its clock runs too.
   sleep() { [ "${1%%.*}" -lt 30 ] || command sleep "$@"; }
 fi
 API_VERSION=${API_VERSION-2022-11-28}

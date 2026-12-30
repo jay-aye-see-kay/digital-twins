@@ -61,7 +61,7 @@ A fork doesn't get its parent's rulesets (D _organisation_).
 | `workflows`, `required_deployments`, `code_scanning`, `code_quality`, `code_coverage`, `copilot_code_review`, `license_compliance_scanning` | refused | no domain |
 | `file_path_restriction`, `max_file_path_length`, `file_extension_restriction`, `max_file_size` | refused | push rulesets, private and internal repositories only (D _available_) |
 
-**A ruleset with anything refused is refused whole**, by name (`ErrRulesetUnmodelled`, a 501 and `NOT_IMPLEMENTED`), from a seed and `/_twin/events`, and from both APIs when they write one. A disabled one too: it could be switched on. An effect no card has built yet is on that same list, as [branch protection](domain-branch-protection.md#how-to-read-this) did it.
+**A ruleset with anything refused is refused whole**, by name (`ErrRulesetUnmodelled`, a 501 and `NOT_IMPLEMENTED`), from a seed and `/__control/events`, and from both APIs when they write one. A disabled one too: it could be switched on. An effect no card has built yet is on that same list, as [branch protection](domain-branch-protection.md#how-to-read-this) did it.
 
 **What a rule leaves out is allowed.** Protection forbids force pushes and deletion until a setting allows them; a ruleset only where it has the rule (T _atrium_: a deletion went through without `deletion`). The translation has to set `ForcePushes` and `Deletions` for a ruleset without those rules.
 

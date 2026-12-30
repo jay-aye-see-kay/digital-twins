@@ -125,7 +125,7 @@ by_hand() {
   if [ -n "${CAPTURE_TWIN:-}" ]; then
     [ $# = 5 ] || return 1
     j --arg a "$3" --arg t "$4" --argjson p "$5" '{actor: $a, type: $t, payload: $p}' |
-      curl -sS --fail-with-body -o "$CAPTURE_TMP/by_hand" --data-binary @- "$CAPTURE_TWIN/_twin/events" && return 0
+      curl -sS --fail-with-body -o "$CAPTURE_TMP/by_hand" --data-binary @- "$CAPTURE_TWIN/__control/events" && return 0
     cat "$CAPTURE_TMP/by_hand" >&2
     exit 1
   fi
@@ -380,7 +380,7 @@ hook() { # <event>...: a webhook of the repository's own, whose deliveries `hear
 
 settle() { # let what was just caused be sent: GitHub's is not said to take any time in particular
   if [ -n "${CAPTURE_TWIN:-}" ]; then
-    curl -sS -o /dev/null -d '{"settled":true,"timeout":20}' "$CAPTURE_TWIN/_twin/webhooks/wait"
+    curl -sS -o /dev/null -d '{"timeout":20}' "$CAPTURE_TWIN/__control/webhooks/wait"
   else
     sleep "${1:-20}"
   fi

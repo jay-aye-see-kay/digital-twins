@@ -3,7 +3,6 @@ package control_test
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -401,26 +400,9 @@ func (t *toy) lag(ctx context.Context) (any, error) {
 func (t *toy) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /doors/{door}/ring", t.ring)
-	mux.Handle("/_twin/", control.New(t.Shell, control.Routes{
-		"/_twin/faults": {
-			http.MethodGet: control.Reads(t.jams), http.MethodDelete: control.Clears(t.Shell, jamsCleared{}),
-			http.MethodPost: control.Causes(t.Shell, `a jam, such as {"door": "front"}`, func(body *json.Decoder) (*time.Time, eventlog.Payload, error) {
-				var req struct {
-					At *time.Time `json:"at"`
-					jamScripted
-				}
-				err := body.Decode(&req)
-				return req.At, req.jamScripted, err //nolint:wrapcheck // control.Causes does
-			}),
-		},
-		"/_twin/consistency": {
-			http.MethodGet: control.Reads(t.lag),
-			http.MethodPost: control.Causes(t.Shell, `a lag, such as {"seconds": 2}`, func(body *json.Decoder) (*time.Time, eventlog.Payload, error) {
-				var p lagSet
-				err := body.Decode(&p)
-				return nil, p, err //nolint:wrapcheck // control.Causes does
-			}),
-		},
+	mux.Handle("/__control/", control.New(t.Shell, nil, control.Routes{
+		"/__control/faults":      control.Rules(t.Shell, t.jams, `a jam, such as {"door": "front"}`, func(p jamScripted) (eventlog.Payload, error) { return p, nil }, jamsCleared{}),
+		"/__control/consistency": control.Settings(t.Shell, t.lag, `a lag, such as {"seconds": 2}`, func(p lagSet) (eventlog.Payload, error) { return p, nil }),
 	}))
 	return mux
 }
@@ -501,9 +483,9 @@ func TestToyTwin(t *testing.T) {
 	tw := newToy(t, "")
 	c := caller{t, tw.handler()}
 
-	c.want(200, `"seq":0,"now":"2026-01-01T00:00:00Z"`, "GET", "/_twin/status", "")
+	c.want(200, `{"version":"dev","seq":0,"clock":{"now":"2026-01-01T00:00:00Z",`, "GET", "/__control/status", "")
 	c.want(200, `{"appended":[{"seq":1,"at":"2026-01-01T00:00:00Z","actor":"owner","type":"door_added","payload":{"door":"front"}},{"seq":2,"at":"2026-01-01T00:00:01Z"`,
-		"POST", "/_twin/events", `{"actor":"owner","type":"door_added","payload":{"door":"front"}}
+		"POST", "/__control/events", `{"actor":"owner","type":"door_added","payload":{"door":"front"}}
 
 {"actor":"owner","type":"door_added","payload":{"door":"back"}}`)
 
@@ -512,10 +494,10 @@ func TestToyTwin(t *testing.T) {
 	c.want(201, "", "POST", "/doors/front/ring", "")
 
 	// The ring's deadline is a question to the state, and moving the clock makes it.
-	c.want(200, `"seq":3,"now":"2026-01-01T00:00:03Z","clock":{"now":"2026-01-01T00:00:03Z","mode":"step","step_seconds":1},"next_due":"2026-01-01T00:01:02Z","random_seed":7,"refused_own":0}`, "GET", "/_twin/status", "")
-	c.want(200, `{"now":"2026-01-01T00:05:03Z","mode":"step","step_seconds":1}`, "POST", "/_twin/clock", `{"advance":"5m"}`)
-	c.want(200, `"seq":4,"now":"2026-01-01T00:05:03Z"`, "GET", "/_twin/status", "")
-	c.want(200, `"next_due":null`, "GET", "/_twin/status", "")
+	c.want(200, `"seq":3,"clock":{"now":"2026-01-01T00:00:03Z","running":false,"step_seconds":1},"next_due":"2026-01-01T00:01:02Z","refused_follow_ups":0}`, "GET", "/__control/status", "")
+	c.want(200, `{"now":"2026-01-01T00:05:03Z","running":false,"step_seconds":1}`, "POST", "/__control/clock", `{"advance":"5m"}`)
+	c.want(200, `"seq":4,"clock":{"now":"2026-01-01T00:05:03Z"`, "GET", "/__control/status", "")
+	c.want(200, `"next_due":null`, "GET", "/__control/status", "")
 	tw.wantHeard(t, "3 at 0:02 bell_rung front", "4 at 1:02 bell_missed 3")
 }
 
@@ -542,7 +524,7 @@ func TestToyTime(t *testing.T) {
 	t.Parallel()
 	tw := toyOf(t, engine.Config{Clock: manualAt(t, start())})
 	c := caller{t, tw.handler()}
-	c.want(200, ``, "POST", "/_twin/events", `{"actor":"owner","type":"door_added","payload":{"door":"front"}}
+	c.want(200, ``, "POST", "/__control/events", `{"actor":"owner","type":"door_added","payload":{"door":"front"}}
 {"actor":"visitor","type":"bell_rung","payload":{"door":"front"}}
 {"at":"2026-01-01T00:00:30Z","actor":"visitor","type":"bell_rung","payload":{"door":"front"}}
 {"at":"2026-01-01T00:01:30Z","actor":"owner","type":"bell_answered","payload":{"door":"front"}}`)
@@ -551,19 +533,18 @@ func TestToyTime(t *testing.T) {
 		t.Errorf("the clock is at %s", at)
 	}
 	before := dump(t, tw)
-	c.want(422, `line 2: invalid timestamp: 2026-01-01T00:01:29Z is before the clock's now, 2026-01-01T00:01:30Z`, "POST", "/_twin/events",
+	c.want(422, `line 2: invalid timestamp: 2026-01-01T00:01:29Z is before the clock's now, 2026-01-01T00:01:30Z`, "POST", "/__control/events",
 		`{"actor":"owner","type":"door_added","payload":{"door":"back"}}
 {"at":"2026-01-01T00:01:29Z","actor":"owner","type":"door_added","payload":{"door":"side"}}`)
-	c.want(409, ``, "POST", "/_twin/clock", `{"set":"2026-01-01T00:01:29Z"}`)
-	c.want(400, `0 to 9999`, "POST", "/_twin/clock", `{"set":"9999-12-31T23:59:59-12:00"}`)
+	c.want(409, ``, "POST", "/__control/clock", `{"set":"2026-01-01T00:01:29Z"}`)
+	c.want(400, `0 to 9999`, "POST", "/__control/clock", `{"set":"9999-12-31T23:59:59-12:00"}`)
 	if after := dump(t, tw); after != before {
 		t.Errorf("what was refused left\n%s\nwant\n%s", after, before)
 	}
 }
 
 // TestToyOnAWallClock: what falls due is made as anybody asks for anything. A request's
-// writes are in one second, whichever of the clock's readings that turns at, and none is
-// dated ahead.
+// writes are in one second, whichever of the clock's readings that turns at.
 func TestToyOnAWallClock(t *testing.T) {
 	t.Parallel()
 	for turn := 0; ; turn++ {
@@ -586,9 +567,6 @@ func TestToyOnAWallClock(t *testing.T) {
 		if err != nil || !done[0].At.Equal(done[1].At) || done[1].Seq != done[0].Seq+1 {
 			t.Errorf("the second turns at reading %d: %+v, %v", turn+1, done, err)
 		}
-		if _, _, err := tw.Do(eventlog.Draft{At: start().Add(time.Hour), Actor: "visitor", Payload: bellRung{Door: "front"}}); !errors.Is(err, clock.ErrWallClock) {
-			t.Errorf("a write in an hour: %v", err)
-		}
 		if !turned {
 			return
 		}
@@ -607,10 +585,11 @@ func TestToySeed(t *testing.T) {
 		"later":   manualAt(t, start().Add(time.Hour)),
 		"earlier": manualAt(t, start()),
 		"real":    clock.NewWallFrom(func() time.Time { return start().Add(time.Hour) }),
+		"behind":  clock.NewWallFrom(start), // which runs from the seed's end
 	} {
 		tw := toyOf(t, engine.Config{Clock: clk, Seed: strings.NewReader(seed)})
 		want := []string{"2 at 0:00 bell_rung front", "3 at 1:00 bell_missed 2", "4 at 2:00 bell_rung front"}
-		if name != "earlier" {
+		if name == "later" || name == "real" {
 			want = append(want, "5 at 3:00 bell_missed 4", "6 at 3:00 door_muted front")
 		} else if now := tw.ReadClock().Now; !now.Equal(start().Add(2 * time.Minute)) {
 			t.Errorf("the clock goes on from %s", now)
@@ -629,13 +608,6 @@ func TestToySeed(t *testing.T) {
 		if _, _, err := engine.New(engine.Config{Clock: manualAt(t, start()), Rand: rng.New(7), State: state, Seed: strings.NewReader(bad)}); err == nil || !strings.Contains(err.Error(), says) {
 			t.Errorf("%v\nwant %s", err, says)
 		}
-	}
-	state, err := engine.NewState(nil, doorbells())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := engine.New(engine.Config{Clock: clock.NewWallFrom(start), Rand: rng.New(7), State: state, Seed: strings.NewReader(seed)}); !errors.Is(err, clock.ErrWallClock) {
-		t.Errorf("a seed of the real future: %v", err)
 	}
 }
 
@@ -694,23 +666,23 @@ func TestToyControl(t *testing.T) {
 	tw := newToy(t, `{"seq":1,"at":"2026-01-01T00:00:00Z","actor":"owner","type":"door_added","payload":{"door":"front"}}`)
 	c := caller{t, tw.handler()}
 
-	c.want(200, `{"rules":0}`, "GET", "/_twin/faults", "")
-	c.want(200, `{"appended":[{"seq":2,"at":"2026-01-01T00:00:00Z","actor":"twin","type":"jam_scripted","payload":{"door":"front"}}]}`, "POST", "/_twin/faults", `{"door":"front"}`)
-	c.want(200, `{"rules":1}`, "GET", "/_twin/faults", "")
+	c.want(200, `{"rules":0}`, "GET", "/__control/faults", "")
+	c.want(200, `{"rules":1}`, "POST", "/__control/faults", `{"door":"front"}`)
+	c.want(200, `{"rules":1}`, "GET", "/__control/faults", "")
 	c.want(503, "", "POST", "/doors/front/ring", "")
-	c.want(200, `jams_cleared`, "DELETE", "/_twin/faults", "")
+	c.want(200, `{"rules":0}`, "DELETE", "/__control/faults", "")
 	c.want(201, "", "POST", "/doors/front/ring", "")
-	c.want(200, `"seq":5,"at":"2026-01-01T00:00:10Z"`, "POST", "/_twin/faults", `{"door":"front","at":"2026-01-01T00:00:10Z"}`)
-	c.want(400, `bad request: want a jam, such as {\"door\": \"front\"}: json: unknown field`, "POST", "/_twin/faults", `{"gate":"front"}`)
-	c.want(200, `lag_set`, "POST", "/_twin/consistency", `{"seconds":2}`)
-	c.want(200, `{"seconds":2}`, "GET", "/_twin/consistency", "")
+	c.want(200, `{"rules":1}`, "POST", "/__control/faults", `{"door":"front"}`)
+	c.want(400, `bad request: want a jam, such as {\"door\": \"front\"}: json: unknown field`, "POST", "/__control/faults", `{"gate":"front"}`)
+	c.want(200, `{"seconds":2}`, "PUT", "/__control/consistency", `{"seconds":2}`)
+	c.want(200, `{"seconds":2}`, "GET", "/__control/consistency", "")
 
-	c.want(422, `line 1: not allowed: only the twin records this event`, "POST", "/_twin/events", `{"actor":"twin","type":"door_muted","payload":{"door":"front"}}`)
-	c.want(400, `line 2: cannot decode event: seq 3 given`, "POST", "/_twin/events", "\n"+`{"seq":3,"actor":"owner","type":"door_added","payload":{"door":"back"}}`)
-	c.want(422, `unknown event type`, "POST", "/_twin/events", `{"actor":"twin","type":"user_created","payload":{"login":"alice"}}`)
-	c.want(409, ``, "POST", "/_twin/clock", `{"set":"2025-01-01T00:00:00Z"}`)
-	c.want(404, `no such control endpoint`, "GET", "/_twin/webhooks", "")
-	c.want(405, `use DELETE or GET or POST`, "PUT", "/_twin/faults", "")
+	c.want(422, `line 1: not allowed: only the twin records this event`, "POST", "/__control/events", `{"actor":"twin","type":"door_muted","payload":{"door":"front"}}`)
+	c.want(400, `line 2: cannot decode event: seq 3 given`, "POST", "/__control/events", "\n"+`{"seq":3,"actor":"owner","type":"door_added","payload":{"door":"back"}}`)
+	c.want(422, `unknown event type`, "POST", "/__control/events", `{"actor":"twin","type":"user_created","payload":{"login":"alice"}}`)
+	c.want(409, ``, "POST", "/__control/clock", `{"set":"2025-01-01T00:00:00Z"}`)
+	c.want(404, `no such control endpoint`, "GET", "/__control/webhooks", "")
+	c.want(405, `use DELETE or GET or POST`, "PUT", "/__control/faults", "")
 
 	// Whoever waits for a change hears of a write, and of none that is refused.
 	changes := func() <-chan struct{} {

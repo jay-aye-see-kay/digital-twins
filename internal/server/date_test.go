@@ -25,9 +25,9 @@ func TestDateIsTheClocks(t *testing.T) {
 			{http.MethodPost, "/graphql", "alice-token", `{"query":"{viewer{login}}"}`},
 			{http.MethodGet, "/acme/web.git/info/refs?service=git-upload-pack", "", ""},
 			{http.MethodGet, "//orgs/acme", "", ""},
-			{http.MethodPost, "/_twin/clock", "", `{"advance":"1h"}`},
-			{http.MethodGet, "/_twin/status", "", ""},
-			{http.MethodGet, "/_twin/nothing", "", ""},
+			{http.MethodPost, "/__control/clock", "", `{"advance":"1h"}`},
+			{http.MethodGet, "/__control/status", "", ""},
+			{http.MethodGet, "/__control/nothing", "", ""},
 		} {
 			r := f.do(c.method, c.path, c.token, c.body)
 			if got, want := r.header.Get("Date"), f.twin.ReadClock().Now.Format(http.TimeFormat); got != want {

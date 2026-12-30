@@ -112,7 +112,7 @@ func issueGhTokens(t *testing.T, addr string) {
 		}
 		lines.Write(append(line, '\n'))
 	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+addr+"/_twin/events", &lines)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+addr+"/__control/events", &lines)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -712,7 +712,7 @@ func checkPull9(g *ghViewer, out string) {
 func TestGhCLI(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")
+	addr, stderr, stop := runInBackground(t, "--seed-file", "../../internal/world/base.jsonl", "--clock-step", "0")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)

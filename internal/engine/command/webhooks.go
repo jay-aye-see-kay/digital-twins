@@ -4,9 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 )
 
 // What the command of a twin with an outbox does for it.
@@ -29,26 +26,15 @@ func Origin(told string, addr net.Addr) string {
 	return "http://" + net.JoinHostPort(host, port)
 }
 
-// Sender is a twin that sends what it owes others.
-type Sender interface {
-	ReadClock() engine.ClockState
-	// KeepDelivering is outbox.Outbox.KeepDelivering.
-	KeepDelivering(ctx context.Context) error
-}
-
-// KeepDelivering has a twin on a wall clock send its webhooks by itself, as its service
-// does, until ctx ends or stop is called, which waits for the end. On another clock the
-// harness asks for each round, and nothing is started. What else ends it is reported on
-// failed.
-func KeepDelivering(ctx context.Context, t Sender, failed chan<- error) (stop func()) {
-	if t.ReadClock().Mode != clock.Wall {
-		return func() {}
-	}
+// KeepDelivering has a twin send its webhooks by itself while its clock runs, as its service
+// does (outbox.Outbox.KeepDelivering), until ctx ends or stop is called, which waits for the
+// end. What else ends it is reported on failed.
+func KeepDelivering(ctx context.Context, deliver func(ctx context.Context) error, failed chan<- error) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if err := t.KeepDelivering(ctx); err != nil {
+		if err := deliver(ctx); err != nil {
 			failed <- fmt.Errorf("send webhooks: %w", err)
 		}
 	}()

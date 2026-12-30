@@ -22,4 +22,4 @@ Out for now: **webhooks** (writes to the outside world, built on the event strea
 
 ## How a write works
 
-[Event log](event-log.md#writes) and [server](server.md#writes) say what a handler must do. In short: check the caller's permission as GitHub does, validate and answer 422 in GitHub's shape, append one event through the one append function, and answer from the projection. A seeded event and an API-made one are the same event, so the lab story, the `/_twin` control plane and a write endpoint can be swapped without changing state.
+[Event log](event-log.md#writes) and [server](server.md#writes) say what a handler must do. In short: check the caller's permission as GitHub does, validate and answer 422 in GitHub's shape, append one event through the one append function, and answer from the projection. A seeded event and an API-made one are the same event, so the lab story, the `/__control` control plane and a write endpoint can be swapped without changing state.

@@ -72,11 +72,7 @@ func (v verifier) Rows(query string, args []any) ([]readtrace.Row, error) {
 func (v verifier) Now() time.Time { return v.t.held.Clock().Now() }
 
 func (v verifier) Covers(b readtrace.Budget) (bool, error) {
-	got, err := v.t.limits().Budget(ratelimit.Subject{Kind: ratelimit.Kind(b.Kind), Key: b.Key}, ratelimit.Resource(b.Resource))
-	if err != nil {
-		return false, fmt.Errorf("budget: %w", err)
-	}
-	return b.Cost <= got.Remaining(), nil
+	return v.t.limits().Covers(ratelimit.Subject{Kind: ratelimit.Kind(b.Kind), Key: b.Key}, ratelimit.Resource(b.Resource), b.Cost) //nolint:wrapcheck // it says what it is
 }
 
 // limits are the budgets at the clock's now, which nothing records.
@@ -96,11 +92,10 @@ func (l Limits) subject(s ratelimit.Subject, r ratelimit.Resource, cost int) rea
 // as making the trace incomplete if it hasn't (the refusal shows the
 // budget's numbers).
 func (l Limits) Covers(s ratelimit.Subject, r ratelimit.Resource, cost int) (bool, error) {
-	b, err := l.t.limits().Budget(s, r)
+	ok, err := l.t.limits().Covers(s, r, cost)
 	if err != nil {
-		return false, fmt.Errorf("budget: %w", err)
+		return false, err //nolint:wrapcheck // it says what it is
 	}
-	ok := cost <= b.Remaining()
 	if tr := l.t.held.Trace(); tr != nil {
 		if ok {
 			tr.Covers(l.subject(s, r, cost))

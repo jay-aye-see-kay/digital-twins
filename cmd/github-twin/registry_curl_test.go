@@ -70,7 +70,7 @@ func ghcrOverTLS(t *testing.T) (root string, trusting curlAt) {
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	at, _, stop := runOrigins(t, "-seed-file", seed, "-container-addr", "127.0.0.1:0", "-registry-tls-cert", cert, "-registry-tls-key", key)
+	at, _, stop := runOrigins(t, "--seed-file", seed, "--container-addr", "127.0.0.1:0", "--registry-tls-cert", cert, "--registry-tls-key", key)
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Error(err)

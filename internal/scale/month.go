@@ -37,7 +37,7 @@ jobs:
 // Apart is how long a month has from one of so many pushes to the next.
 func Apart(pushes int) time.Duration { return (month / time.Duration(pushes)).Truncate(time.Second) }
 
-// MonthlyRules are how the jobs of Month go, as bodies of /_twin/runners: one test in ten
+// MonthlyRules are how the jobs of Month go, as bodies of /__control/runners: one test in ten
 // fails, those of macOS take longer, and each leaves a log by its steps and a report.
 func MonthlyRules() []string {
 	const steps = `"steps":[{"name":"Set up job","run_for":2,"log":"Runner ready\n"},{"name":"Run make test",%s"log":%q},{"name":"Complete job","run_for":0,"always":true,"log":"Cleaning up\n"}],

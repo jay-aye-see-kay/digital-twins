@@ -18,7 +18,7 @@ func TestSubmittedReviewProjectionAcrossAPIs(t *testing.T) {
 	c := newLifecycleClient(t)
 	const pull = "/repos/acme/api/pulls/7"
 	const event = `{"actor":"bob","type":"review_submitted","payload":{"repo":"acme/api","number":7,"state":"commented","body":"Review body","comments":[{"path":"middleware.go","line":14,"body":"Inline body"}]}}`
-	c.object(c.do(http.MethodPost, "/_twin/events", event), http.StatusOK)
+	c.object(c.do(http.MethodPost, "/__control/events", event), http.StatusOK)
 
 	var review map[string]any
 	for _, r := range c.list(c.do(http.MethodGet, pull+"/reviews", "")) {

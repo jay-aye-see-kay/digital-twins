@@ -180,7 +180,7 @@ func (a *hookApp) call(method, url, bearer, body string, want int, out any) {
 	}
 }
 
-const deliverPath = "/_twin/webhooks/deliver"
+const deliverPath = "/__control/webhooks/deliver"
 
 func deliver(t *testing.T, f *fixture, body string) deliverJSON {
 	t.Helper()
@@ -234,7 +234,7 @@ func TestAppCalledBack(t *testing.T) {
 			t.Errorf("the installation reaches %+v", reach)
 		}
 		var list webhooksJSON
-		app.call(http.MethodGet, f.srv.URL+"/_twin/webhooks", "", "", http.StatusOK, &list)
+		app.call(http.MethodGet, f.srv.URL+"/__control/webhooks", "", "", http.StatusOK, &list)
 		if last := list.Deliveries[len(list.Deliveries)-1]; last.State != "in_flight" || list.Settled {
 			t.Errorf("while it is handled: %s, settled %v", last.State, list.Settled)
 		}
@@ -282,7 +282,7 @@ func TestDeliveriesCauseDeliveries(t *testing.T) {
 	app := newHookApp(t)
 	f, _ := newAppReviewer(t, app.srv.URL)
 	cause := func(repos string) {
-		app.call(http.MethodPost, f.srv.URL+"/_twin/events", "", ownerEvent("app_installation_changed", installedOn(repos)), http.StatusOK, nil)
+		app.call(http.MethodPost, f.srv.URL+"/__control/events", "", ownerEvent("app_installation_changed", installedOn(repos)), http.StatusOK, nil)
 	}
 	reinstall(t, f)
 	app.on(func(_ http.ResponseWriter, _ *http.Request, name string, _ hookPayload) {
@@ -375,7 +375,7 @@ func TestDeliveriesThatFail(t *testing.T) {
 			if len(out.Delivered) != 0 || out.Settled || out.NextDue != nil || len(out.Blocked) != 2 || out.Seq != seq {
 				t.Fatalf("%+v", out)
 			}
-			if d := out.Blocked[0]; d.State != "blocked" || d.Attempt != nil || !strings.Contains(d.Reason, "-webhook-allow 203.0.113.1:80") {
+			if d := out.Blocked[0]; d.State != "blocked" || d.Attempt != nil || !strings.Contains(d.Reason, "--webhook-allow 203.0.113.1:80") {
 				t.Errorf("%+v", d)
 			}
 		}
@@ -437,7 +437,7 @@ func TestDeliverRefusals(t *testing.T) {
 	}
 	owed := owedAfter(t, f, 0)
 	forged := fmt.Sprintf(`{"actor":"twin","type":"webhook_delivery_attempted","payload":{"delivery":%d,"duration":0}}`, owed[len(owed)-1].ID)
-	if r := f.do(http.MethodPost, "/_twin/events", "", forged); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "only the twin records") {
+	if r := f.do(http.MethodPost, "/__control/events", "", forged); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "only the twin records") {
 		t.Errorf("an attempt appended: %d %s", r.status, r.body)
 	}
 	if now := f.written(); now != log {
@@ -451,7 +451,7 @@ func TestDeliverRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tw.Close() //nolint:errcheck // nothing was written
-	if _, err := tw.Deliver(t.Context(), twin.DeliverOptions{}); !errors.Is(err, twin.ErrWallClockDelivers) || statusFor(err) != http.StatusConflict {
+	if _, err := tw.Deliver(t.Context(), twin.DeliverOptions{}); !errors.Is(err, twin.ErrDeliversItself) || statusFor(err) != http.StatusConflict {
 		t.Errorf("on a wall clock: %v", err)
 	}
 }

@@ -64,14 +64,14 @@ func Seeded(cfg twin.Config, seed []byte) (*Twin, error) {
 //
 // A seed that doesn't begin with the base is its own base. A twin that can't
 // start from the image is built from its seed, every time: one with
-// a wall clock, and one whose outbox or events feed would have made something of
+// a clock that runs, and one whose outbox or events feed would have made something of
 // the base's events.
 func SeededOn(cfg twin.Config, base, seed []byte) (*Twin, error) {
 	fresh := func() (*Twin, error) {
 		cfg.Seed, cfg.From = bytes.NewReader(seed), nil
 		return New(cfg)
 	}
-	if cfg.Clock == nil || cfg.Clock.Mode() == clock.Wall {
+	if cfg.Clock == nil || cfg.Clock.Runs() {
 		return fresh()
 	}
 	if !bytes.HasPrefix(seed, base) {

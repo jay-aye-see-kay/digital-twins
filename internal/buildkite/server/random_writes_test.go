@@ -72,7 +72,7 @@ func (s *soup) ids(path, field string) []string {
 
 // event has the harness tell something, which may be refused.
 func (s *soup) event(kind, format string, args ...any) bool {
-	return s.send(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":{"organization":"acme",%s}}`, kind, fmt.Sprintf(format, args...))).status == http.StatusOK
+	return s.send(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":{"organization":"acme",%s}}`, kind, fmt.Sprintf(format, args...))).status == http.StatusOK
 }
 
 // often is one of the first, and now and then the other.
@@ -99,7 +99,7 @@ func (s *soup) step() {
 	case n < 21:
 		s.stepOthers(n)
 	default:
-		s.send(http.MethodPost, "/_twin/clock", "", fmt.Sprintf(`{"advance":%q}`, pick(s, "1s", "1m", "6m", "1h", "24h", "744h")))
+		s.send(http.MethodPost, "/__control/clock", "", fmt.Sprintf(`{"advance":%q}`, pick(s, "1s", "1m", "6m", "1h", "24h", "744h")))
 	}
 }
 

@@ -33,7 +33,7 @@ func newCancelHook(t *testing.T) *actionsHook {
 
 func (h *actionsHook) advance(d time.Duration) {
 	h.t.Helper()
-	if r := h.f.do(http.MethodPost, "/_twin/clock", "", fmt.Sprintf(`{"advance":%q}`, d)); r.status != http.StatusOK {
+	if r := h.f.do(http.MethodPost, "/__control/clock", "", fmt.Sprintf(`{"advance":%q}`, d)); r.status != http.StatusOK {
 		h.t.Fatalf("the clock: %d %s", r.status, r.body)
 	}
 }

@@ -281,9 +281,9 @@ func nodes(pages []conn) []map[string]any {
 // the clock, as a harness changes the world between a consumer's requests.
 func (s *storyTwin) appendEvents(jsonl string) {
 	s.t.Helper()
-	status, body, _ := s.do(http.MethodPost, "/_twin/events", []byte(jsonl))
+	status, body, _ := s.do(http.MethodPost, "/__control/events", []byte(jsonl))
 	if status != http.StatusOK {
-		s.t.Fatalf("POST /_twin/events: %d %s", status, body)
+		s.t.Fatalf("POST /__control/events: %d %s", status, body)
 	}
 }
 

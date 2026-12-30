@@ -27,7 +27,7 @@ func TestConsumerHearsTheBinary(t *testing.T) { //nolint:funlen // one story
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
-	cmd := exec.CommandContext(ctx, bin, "-addr", "127.0.0.1:0", "-clock", "wall", "-seed-file", "../../internal/buildkite/world/base.jsonl") //nolint:gosec // G204: as above
+	cmd := exec.CommandContext(ctx, bin, "--addr", "127.0.0.1:0", "--clock-run", "--seed-file", "../../internal/buildkite/world/base.jsonl") //nolint:gosec // G204: as above
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestConsumerHearsTheBinary(t *testing.T) { //nolint:funlen // one story
 		defer resp.Body.Close() //nolint:errcheck // a test's
 		raw, err := io.ReadAll(resp.Body)
 		out := map[string]any{}
-		if err != nil || resp.StatusCode >= http.StatusBadRequest || json.Unmarshal(raw, &out) != nil && path != "/_twin/events" {
+		if err != nil || resp.StatusCode >= http.StatusBadRequest || json.Unmarshal(raw, &out) != nil && path != "/__control/events" {
 			t.Errorf("%s %s: %d %s, %v", method, path, resp.StatusCode, raw, err)
 		}
 		return out
@@ -91,9 +91,9 @@ func TestConsumerHearsTheBinary(t *testing.T) { //nolint:funlen // one story
 		if event == "job_finished" {
 			exit = `,"exit_status":0`
 		}
-		ask(http.MethodPost, "/_twin/events", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":{"organization":"acme","pipeline":"release","build":%v,"job":0%s}}`, event, build["number"], exit))
+		ask(http.MethodPost, "/__control/events", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":{"organization":"acme","pipeline":"release","build":%v,"job":0%s}}`, event, build["number"], exit))
 	}
-	if got := ask(http.MethodPost, "/_twin/webhooks/wait", `{"settled":true,"timeout":60}`); got["settled"] != true {
+	if got := ask(http.MethodPost, "/__control/webhooks/wait", `{"timeout":60}`); got["settled"] != true {
 		t.Errorf("%v", got)
 	}
 	close(heard)

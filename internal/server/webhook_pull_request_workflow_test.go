@@ -490,7 +490,7 @@ func TestPullRequestWebhookMoment(t *testing.T) {
 
 	set := func(settings string) {
 		t.Helper()
-		if r := h.f.do(http.MethodPost, "/_twin/consistency", "", settings); r.status != http.StatusOK {
+		if r := h.f.do(http.MethodPut, "/__control/consistency", "", settings); r.status != http.StatusOK {
 			t.Fatalf("consistency: %d %s", r.status, r.body)
 		}
 	}
@@ -507,7 +507,7 @@ func TestPullRequestWebhookMoment(t *testing.T) {
 	}
 
 	set(`{"push_visibility_delay":0,"mergeable_delay":60,"mergeable_push_delay":60}`)
-	if r := h.f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"2m"}`); r.status != http.StatusOK {
+	if r := h.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"2m"}`); r.status != http.StatusOK {
 		t.Fatal(r.body)
 	}
 	got = h.after(func() { h.put(world.Alice, branch, "unknown.go") })

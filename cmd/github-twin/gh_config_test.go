@@ -14,7 +14,7 @@ import (
 // savedLog is the twin's log as it would save it.
 func (g *ghViewer) savedLog() string {
 	g.t.Helper()
-	req, err := http.NewRequestWithContext(g.t.Context(), http.MethodGet, "http://"+g.addr+"/_twin/events", nil)
+	req, err := http.NewRequestWithContext(g.t.Context(), http.MethodGet, "http://"+g.addr+"/__control/events", nil)
 	if err != nil {
 		g.t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func (g *ghViewer) savedLog() string {
 func TestConsumerConfiguresActionsWithGh(t *testing.T) { //nolint:funlen // one repository and its organisation, command by command
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")
+	addr, stderr, stop := runInBackground(t, "--seed-file", "../../internal/world/base.jsonl", "--clock-step", "0")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)
@@ -99,7 +99,7 @@ func TestConsumerConfiguresActionsWithGh(t *testing.T) { //nolint:funlen // one 
 	}
 	push := func(path, text string) {
 		t.Helper()
-		alice.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"owen","type":"file_committed","payload":{"repo":%q,"branch":"main","path":%q,"message":"Add","content_base64":%q}}`,
+		alice.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"owen","type":"file_committed","payload":{"repo":%q,"branch":"main","path":%q,"message":"Add","content_base64":%q}}`,
 			world.RepoAPI, path, base64.StdEncoding.EncodeToString([]byte(text))))
 	}
 	push(".github/workflows/ship.yml", file)
