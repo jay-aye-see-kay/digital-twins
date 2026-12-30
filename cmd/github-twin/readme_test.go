@@ -99,8 +99,8 @@ func TestREADMERelease(t *testing.T) {
 		t.Fatalf("the twin has no blob store: %q", s.Args)
 	}
 	s.Args[blobs+1] = t.TempDir()
-	s.Script = binary + " -work " + t.TempDir() + " " + flags + " 2>runner.log &\nRUNNER=$!\n" +
-		strings.ReplaceAll(rest, "$PWD/examples/release", root+"/examples/release") + "kill $RUNNER\n"
+	s.Script = binary + " -work " + t.TempDir() + " " + flags + " 2>runner.log &\ntrap 'kill '$! EXIT\n" + // at a line that fails too, or it goes on
+		strings.ReplaceAll(rest, "$PWD/examples/release", root+"/examples/release")
 	printed := doDocument(t, s, t.TempDir())
 	for _, want := range []string{
 		`"success"`, `"tag_name": "v1.2.0"`, `"author": "github-actions[bot]"`, `"hello-v1.2.0.tar.gz"`, `"hello.sh"`,
