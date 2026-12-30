@@ -43,6 +43,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
@@ -192,8 +193,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return h.serve(out, r, req, service, body)
 	})
-	if err != nil {
-		writeText(w, http.StatusInternalServerError, "text/plain", "twin error: "+err.Error()+"\n")
+	if err != nil && !errors.Is(err, origin.ErrAnswered) {
+		writeText(w, http.StatusInternalServerError, "text/plain", origin.Failure(err)+"\n")
 		return
 	}
 	out.writeTo(w)
@@ -241,8 +242,7 @@ func (h *Handler) serve(w *buffer, r *http.Request, req Request, service string,
 		return fmt.Errorf("%w: %s: %w", ErrServe, req.Repo, err)
 	}
 	if service != receivePack {
-		h.backend(w, r, name, req.Rest, body, nil)
-		return nil
+		return h.backend(w, r, name, req.Rest, body, nil)
 	}
 	if !gitPushes(ctx, h.git) {
 		return ErrOldGit
@@ -251,8 +251,7 @@ func (h *Handler) serve(w *buffer, r *http.Request, req Request, service string,
 		return err
 	}
 	if req.Rest == infoRefs {
-		h.backend(w, r, name, req.Rest, body, h.receiveEnv("refuse"))
-		return nil
+		return h.backend(w, r, name, req.Rest, body, h.receiveEnv("refuse"))
 	}
 	return h.push(ctx, w, r, c, snap, name, body)
 }
@@ -324,8 +323,8 @@ func notFound(w *buffer, v auth.Viewer, service, rest string) {
 // name under h.dir. The request is rewritten
 // to the repository's directory, and the body is the one read before the
 // twin was held. Its cache headers are made GitHub's (observed: no-store,
-// no-cache, nosniff, and no Expires).
-func (h *Handler) backend(w *buffer, r *http.Request, name, rest string, body []byte, env []string) {
+// no-cache, nosniff, and no Expires). A 500 of git's is the twin's own, and an error.
+func (h *Handler) backend(w *buffer, r *http.Request, name, rest string, body []byte, env []string) error {
 	inner := r.Clone(r.Context())
 	inner.URL = &url.URL{Path: "/" + name + "/" + rest, RawQuery: r.URL.RawQuery}
 	inner.RequestURI = inner.URL.RequestURI()
@@ -354,6 +353,10 @@ func (h *Handler) backend(w *buffer, r *http.Request, name, rest string, body []
 		w.Header().Set("Pragma", "no-cache")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 	}
+	if w.status >= http.StatusInternalServerError {
+		return origin.ErrAnswered
+	}
+	return nil
 }
 
 // toGitrepo is the snapshot as refs: refs/heads/<branch>,

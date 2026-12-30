@@ -189,11 +189,11 @@ func (c ConsistencySet) Validate() error {
 			limit = MaxEventsDelay
 		}
 		if *f.v < 0 || *f.v > limit {
-			return fmt.Errorf("%w: consistency_set: %s must be 0 to %d seconds, not %d", write.ErrInvalid, f.name, limit, *f.v)
+			return fmt.Errorf("%w: %s must be 0 to %d seconds, not %d", write.ErrInvalid, f.name, limit, *f.v)
 		}
 	}
 	if !given {
-		return fmt.Errorf("%w: consistency_set: give at least one of updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, anonymous_cache, webhook_delay, events_delay, repo_setup_delay, workflow_run_delay and issue_lists_exclude_pulls", write.ErrInvalid)
+		return fmt.Errorf("%w: give at least one of updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, anonymous_cache, webhook_delay, events_delay, repo_setup_delay, workflow_run_delay and issue_lists_exclude_pulls", write.ErrInvalid)
 	}
 	return nil
 }

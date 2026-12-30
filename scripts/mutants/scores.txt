@@ -1,8 +1,8 @@
 Agreement mutation scores, written by mise run mutants (scripts/mutants, docs/mutation.md). Don't edit by hand.
 
-The exhaustive matrix is 741720 cells. Requests after a change, by tier (the base world, 122570, runs whole in every tier):
-  exhaustive 1886499, verify 555466, check at seed 1 93590
-After a change check compares verify's cells but the 200090 of 236882 whose read traces held, of which the canary compares 6238 at seed 1.
+The exhaustive matrix is 600576 cells. Requests after a change, by tier (the base world, 122570, runs whole in every tier):
+  exhaustive 1481834, verify 473957, check at seed 1 82186
+After a change check compares verify's cells but the 170622 of 202928 whose read traces held, of which the canary compares 5318 at seed 1.
 
 ran: the packages that a mutant ran on, all of them or the one shard that settles its scores: a cell fails there that every tier compares, at every seed. The failing cells and the notes are of what ran.
 
@@ -46,33 +46,33 @@ adv-rest-private-filter-archived  adversarial  K           -       -            
 
 Notes:
   rest-merge-methods-admin: a permission threshold one level too high: fields hidden from writers.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/repository/before_the_changes; TestAgreementUnderChange/repository/before_the_changes.
+    failed outside the matrix (every tier): TestAgreementUnderChange/repository/before_the_changes.
   rest-needs-push-readers: the wrong refusal (403 for 404) for a viewer below a permission, leaking that a private repository exists.
     known gap: REST's 403 agrees with GraphQL's FORBIDDEN, so only the observed 404 rule shows it; killed outside agreement by rest's TestCollaborators, TestGhCLI and fidelity's TestReplay (before card 061 agreement caught it only because restHidesBelowPush went stale; backlog: required-differences).
   rest-permissions-maintain: a role mapped to the wrong level, for a role no persona holds.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/user's_starred_repositories/before_the_changes; TestAgreementAtTheSameClockTime/user's_watched_repositories/before_the_changes; TestAgreementUnderChange/user's_starred_repositories/before_the_changes; and 1 more.
+    failed outside the matrix (every tier): TestAgreementUnderChange/user's_starred_repositories/before_the_changes; TestAgreementUnderChange/user's_watched_repositories/before_the_changes.
   rest-pr-updated: the wrong timestamp rendered: a derived field read from its neighbour.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/pull_request/before_the_changes; TestAgreementUnderChange/pull_request/before_the_changes.
+    failed outside the matrix (every tier): TestAgreementUnderChange/pull_request/before_the_changes.
   rest-private-readers: a field that depends on the viewer when it shouldn't: wrong for one permission level.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/team_repositories/before_the_changes; TestAgreementUnderChange/team_repositories/before_the_changes.
+    failed outside the matrix (every tier): TestAgreementUnderChange/team_repositories/before_the_changes.
   rest-review-association: one value of an enum mapped wrong in one rendering.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/pull_request_reviews/before_the_changes; TestAgreementAtTheSameClockTime/pull_request_reviews_by_ID/before_the_changes; TestAgreementUnderChange/pull_request_reviews/before_the_changes; and 1 more.
+    failed outside the matrix (every tier): TestAgreementUnderChange/pull_request_reviews/before_the_changes; TestAgreementUnderChange/pull_request_reviews_by_ID/before_the_changes.
   gql-association: one value of an enum mapped wrong in one rendering.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/pull_request/before_the_changes; TestAgreementUnderChange/pull_request/before_the_changes.
+    failed outside the matrix (every tier): TestAgreementUnderChange/pull_request/before_the_changes.
   gql-can-administer-write: a permission threshold one level too low: a capability granted to writers.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/repository_teams/before_the_changes; TestAgreementUnderChange/repository_teams/before_the_changes.
+    failed outside the matrix (every tier): TestAgreementUnderChange/repository_teams/before_the_changes.
   gql-org-updated: the wrong timestamp rendered: a derived field read from its neighbour.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/organization/before_the_changes; TestAgreementUnderChange/organization/before_the_changes.
+    failed outside the matrix (every tier): TestAgreementUnderChange/organization/before_the_changes.
   gql-permission-write-read: one value of an enum mapped to its neighbour.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/repository_teams/before_the_changes; TestAgreementAtTheSameClockTime/team_repositories/before_the_changes; TestAgreementUnderChange/repository_teams/before_the_changes; and 1 more.
+    failed outside the matrix (every tier): TestAgreementUnderChange/repository_teams/before_the_changes; TestAgreementUnderChange/team_repositories/before_the_changes.
   gql-reactions-total-page: a connection's totalCount counts the page, not the list.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/comments_of_each_review/before_the_changes; TestAgreementUnderChange/comments_of_each_review/before_the_changes.
+    failed outside the matrix (every tier): TestAgreementUnderChange/comments_of_each_review/before_the_changes.
   proj-check-member-pending: a SQL filter that drops a state condition: a pending invitee is a member.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/member_check/before_the_changes; TestAgreementUnderChange/member_check/before_the_changes.
+    failed outside the matrix (every tier): TestAgreementUnderChange/member_check/before_the_changes.
   proj-installation-order: a list in the wrong order.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/installation_repositories/before_the_changes; TestAgreementUnderChange/installation_repositories/before_the_changes.
+    failed outside the matrix (every tier): TestAgreementUnderChange/installation_repositories/before_the_changes.
   proj-membership-self: a visibility rule that drops its exception: a pending invitee can't read their own membership (card 065 made the self-read the rule).
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/membership_role/before_the_changes; TestAgreementUnderChange/membership_role/before_the_changes.
+    failed outside the matrix (every tier): TestAgreementUnderChange/membership_role/before_the_changes.
   proj-fork-count-public: a count with an extra filter, in a read both APIs use.
     known gap: projection code both APIs share: both are wrong the same way; killed outside agreement by orgdb's TestForksAreCountedAndKeepTheirSourcesVisibility (card 061).
   proj-shared-private-fork: a visibility rule wrong in the model both APIs render: a private fork reads as public (a control).

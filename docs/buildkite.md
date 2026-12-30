@@ -151,7 +151,7 @@ These work as [every twin's](server.md#setting-a-world-up) do, and each answers 
 | `PUT users/{email}` |  |
 | --- | --- |
 | `name` | Said once. Needed for a new one |
-| `tokens` | API access tokens by their own strings: any word, never a real one. Each has an `organization`, a `description` and `scopes`, and maybe `expires_at`, as `GET /v2/access-token` has them; `null` revokes one |
+| `tokens` | API access tokens by their own strings: any word, never a real one. Each has an `organization`, a `description` and `scopes`, and maybe `expires_at`, as `GET /v2/access-token` has them; `null` revokes one. One that is changed keeps its `uuid` |
 
 | `PUT orgs/{slug}` |  |
 | --- | --- |

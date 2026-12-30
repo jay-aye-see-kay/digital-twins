@@ -37,7 +37,7 @@ func timedOut(ctx context.Context, w http.ResponseWriter, resp *gqlgen.Response,
 	if match := faults.BySize(ctx); match != nil {
 		n, err := returnedNodes(resp.Data, oc.Operation.SelectionSet)
 		if err != nil {
-			http.Error(w, "twin error: "+err.Error(), http.StatusInternalServerError)
+			writeFault(w, err)
 			return true
 		}
 		if rule := match(n); rule != nil {

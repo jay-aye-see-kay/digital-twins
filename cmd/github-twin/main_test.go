@@ -146,7 +146,7 @@ func TestRunServesTheExampleWorldAndStopsCleanly(t *testing.T) {
 	if err := stop(); err != nil {
 		t.Errorf("run returned %v on shutdown", err)
 	}
-	if out := stderr.String(); !strings.Contains(out, "listening on http://"+addr) || !strings.Contains(out, "random seed 5") || !strings.Contains(out, fmt.Sprintf("%d events", last.Seq)) {
+	if out := stderr.String(); !strings.Contains(out, "listening on http://"+addr) || !strings.Contains(out, "random seed 5") || !strings.Contains(out, fmt.Sprintf("%d writes", last.Seq)) {
 		t.Errorf("startup line missing or wrong:\n%s", out)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
@@ -70,9 +71,11 @@ func TestWorldByRequest(t *testing.T) { //nolint:funlen // one story
 		if path == "downloads" {
 			method = http.MethodPost
 		}
-		if got := f.send(method, "/__control/"+path, "", body); got.status != status || !strings.Contains(got.raw, says) || f.seq() != before {
+		got := f.send(method, "/__control/"+path, "", body)
+		if got.status != status || !strings.Contains(got.raw, says) || f.seq() != before {
 			t.Errorf("%s %s %s: %d %s, want %d with %s, and nothing written", method, path, body, got.status, got.raw, status, says)
 		}
+		controltest.Plain(t, got.raw)
 	}
 	again := func(path, body string) {
 		t.Helper()
@@ -116,17 +119,29 @@ func TestWorldByRequest(t *testing.T) { //nolint:funlen // one story
 	again("users/bob", `{"tokens":{"bob":null}}`)
 	f.want("one taken away", f.send(http.MethodGet, whoami, "Bearer bob", ""), http.StatusUnauthorized, unauthorized)
 
-	refused(422, "has no token", "users/cleo", `{"tokens":{"ann":null}}`)
-	refused(422, "already exists", "users/cleo", `{"tokens":{"ann":{}}}`)
-	refused(422, "already exists", "users/ann", `{"tokens":{"ann-ci":{"name":"CI","scopes":["@x"]}}}`)
+	put("users/ann", `{"tokens":{"ann-ci":{"packages_and_scopes_permission":"read-only"}}}`)
+	if got, _ := f.publish("ann-ci", "@x/secret", document(t, pack("@x/secret", "1.1.0"), "restricted")); got.status == http.StatusOK {
+		t.Error("a token that may only read published")
+	}
+	again("users/ann", `{"tokens":{"ann-ci":{"packages_and_scopes_permission":"read-write"}}}`)
+	if got, _ := f.publish("ann-ci", "@x/secret", document(t, pack("@x/secret", "1.1.0"), "restricted")); got.status != http.StatusOK {
+		t.Errorf("one that may write again: %d %s", got.status, got.raw)
+	}
+	again("users/cleo", `{"tokens":{"bob":{}}}`) // which was taken from him
+	f.want("one that is over, given to another", f.send(http.MethodGet, whoami, "Bearer bob", ""), http.StatusOK, user("cleo"))
+	refused(422, "tokens.new: a granular token has a name", "users/ann", `{"tokens":{"new":{"bypass_2fa":true}}}`)
+	refused(422, "members.dora: not found", "orgs/x", `{"members":{"dora":"developer"}}`)
+	refused(422, "tokens.ann: not allowed: it is the token of ann", "users/cleo", `{"tokens":{"ann":null}}`)
+	refused(422, "it is the token of ann", "users/cleo", `{"tokens":{"ann":{}}}`)
 	refused(422, "a granular token has a name", "users/ann", `{"tokens":{"new":{"scopes":["@x"]}}}`)
-	refused(422, "the paid of ann is false", "users/ann", `{"paid":true}`)
+	refused(422, "paid: it was made with false", "users/ann", `{"paid":true}`)
 	refused(422, "no email address", "users/dora", `{}`)
-	refused(400, "want a user, such as", "users/dora", `{"tokens":{"dora":{"kind":"session"}}}`)
+	refused(400, `tokens.dora: unknown field \"kind\"`, "users/dora", `{"tokens":{"dora":{"kind":"session"}}}`)
+	refused(400, "want a user, such as", "users/dora", `{"mail":"dora@x.test"}`)
 	refused(422, "a new one has an owner", "orgs/z", `{}`)
 	refused(422, `\"dora\"`, "orgs/z", `{"owner":"dora"}`)
 	refused(422, "bob doesn't own it", "orgs/x", `{"owner":"bob"}`)
-	refused(422, "the paid of x is true", "orgs/x", `{"paid":false}`)
+	refused(422, "paid: it was made with true", "orgs/x", `{"paid":false}`)
 	refused(422, `\"bob\" isn't in x`, "orgs/x", `{"members":{"ann":"admin"},"teams":{"new":{"members":["bob"]}}}`)
 }
 
@@ -152,4 +167,14 @@ func TestDownloadsByRequest(t *testing.T) {
 	f.counts("/downloads/point/last-day/web", http.StatusOK, point(0, "2025-12-31", "2025-12-31", "web"))
 	f.setClock("2026-01-02T06:00:00Z")
 	f.counts("/downloads/point/last-day/web", http.StatusOK, point(240, "2026-01-01", "2026-01-01", "web"))
+}
+
+// TestControlEndpoints: npm's twin lists its endpoints, and each takes one JSON value.
+func TestControlEndpoints(t *testing.T) {
+	t.Parallel()
+	f := serve(t, story.New(newYear()), manual(t))
+	controltest.Endpoints(t, func(method, path, body string) (int, string) {
+		got := f.send(method, path, "", body)
+		return got.status, got.raw
+	}, "/__control/downloads", "/__control/users/{name}")
 }

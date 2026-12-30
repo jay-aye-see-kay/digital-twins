@@ -27,6 +27,14 @@ func (o OrgAccess) member(db statedb.DB, login string) (m member, ok bool) {
 	return m, ok
 }
 
+// RoleIn is a user's role in an organisation, "" for none, and whether they have it already, or
+// are only invited to it.
+func RoleIn(db statedb.DB, org, login string) (role orgdomain.Role, active bool) {
+	db.Get(`SELECT m.role, m.state = 'active' FROM memberships m JOIN actors o ON o.id = m.org_id JOIN actors u ON u.id = m.user_id WHERE o.login_key = ? AND u.login_key = ?`,
+		[]any{key(org), key(login)}, &role, &active)
+	return role, active
+}
+
 func (o OrgAccess) activeMember(db statedb.DB, login string) (member, error) {
 	m, _ := o.member(db, login)
 	if !m.active {

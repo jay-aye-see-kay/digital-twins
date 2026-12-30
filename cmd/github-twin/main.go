@@ -169,7 +169,7 @@ func (o options) example(cfg twin.Config) (img *twin.Image, end time.Time, err e
 func (o options) logStartup(ctx context.Context, stderr io.Writer, at addresses, s twin.Status) {
 	_, _ = fmt.Fprintf(stderr, "github-twin: version %s\n", engine.Version)
 	_, _ = fmt.Fprintf(stderr, "github-twin: git: %s\n", gitserve.Found(ctx))
-	_, _ = fmt.Fprintf(stderr, "github-twin: listening on http://%s (clock %s, random seed %d, %d events)\n",
+	_, _ = fmt.Fprintf(stderr, "github-twin: listening on http://%s (clock %s, random seed %d, %d writes)\n",
 		at.api, s.Clock, s.RandomSeed, s.Seq)
 	scheme := "http"
 	if o.registryCert != "" {

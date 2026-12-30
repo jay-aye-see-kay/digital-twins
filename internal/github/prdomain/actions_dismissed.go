@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowplan"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
@@ -45,7 +44,7 @@ func (WorkflowRunsDismissed) Unstepped() {}
 // Valid is what is wrong with the dismissal itself.
 func (p WorkflowRunsDismissed) Valid() error {
 	if p.Standing != nil && (p.Seq != 0 || p.Path == "" && p.Reason == "") {
-		return fmt.Errorf("%w: a standing dismissal is of a path, a reason or both, and of no event: to have a repository start no runs at all, say so with a %s", write.ErrInvalid, orgdomain.TypeWorkflowRunsSet)
+		return fmt.Errorf("%w: a standing dismissal has a path, a reason or both, and no seq: to have a repository start no runs at all, set start_runs to false", write.ErrInvalid)
 	}
 	if known := missingReasons(); p.Reason != "" && !known[p.Reason] {
 		return fmt.Errorf("%w: no run isn't started for a reason named %q, want one of %s", write.ErrInvalid, p.Reason, strings.Join(slices.Sorted(maps.Keys(known)), ", "))

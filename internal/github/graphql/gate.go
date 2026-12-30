@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/vektah/gqlparser/v2/ast"
 )
 
@@ -112,6 +113,15 @@ func (g gate) around(ctx context.Context, next gqlgen.Resolver) (any, error) {
 		return g.reachable(ctx, fc, v)
 	}
 	return nil, notImplemented(ctx)
+}
+
+// guarded is around, with a panic made an error, and every error GitHub's or a fault (ownFault).
+func (g gate) guarded(ctx context.Context, next gqlgen.Resolver) (v any, err error) {
+	err = statedb.Caught(func() error {
+		v, err = g.around(ctx, next)
+		return err
+	})
+	return v, ownFault(err)
 }
 
 // userUnknown refuses a field of a User the twin only knows part of.

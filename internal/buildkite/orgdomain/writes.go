@@ -206,7 +206,8 @@ func (p APITokenIssued) check(db statedb.DB, w write.Write) error {
 	if err := RequireMember(db, p.Organization, p.User); err != nil {
 		return err
 	}
-	if db.Has(`SELECT 1 FROM api_tokens WHERE token = ?`, p.Token) {
+	// The harness may say anew what a token of the user's is, or give one that is over.
+	if db.Has(`SELECT 1 FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token = ? AND NOT (? AND (t.revoked OR u.email_key = ?))`, p.Token, w.Actor == write.HarnessActor, Fold(p.User)) {
 		return fmt.Errorf("%w: token %q", write.ErrExists, p.Token)
 	}
 	return nil
@@ -219,7 +220,9 @@ func (p APITokenIssued) apply(tx statedb.Tx, w write.Write) {
 		expires = statedb.FormatTime(*p.ExpiresAt)
 	}
 	tx.Exec(`INSERT INTO api_tokens (id, uuid, token, user_id, organization_id, description, scopes, created_at, expires_at)
-		SELECT ?, ?, ?, u.id, o.id, ?, ?, ?, ? FROM organizations o, users u WHERE o.slug = ? AND u.email_key = ?`,
+		SELECT ?, ?, ?, u.id, o.id, ?, ?, ?, ? FROM organizations o, users u WHERE o.slug = ? AND u.email_key = ?
+		ON CONFLICT (token) DO UPDATE SET user_id = excluded.user_id, organization_id = excluded.organization_id, description = excluded.description,
+			scopes = excluded.scopes, expires_at = excluded.expires_at, revoked = 0`,
 		w.Seq, ids.UUID(w.At, w.Seq, 0), p.Token, p.Description, string(scopes), statedb.FormatTime(w.At), expires, p.Organization, Fold(p.User))
 }
 
@@ -238,7 +241,7 @@ func checkScopes(scopes []string) error {
 	return nil
 }
 
-// APITokenRevoked is a token being revoked for good: only by its user, as the
+// APITokenRevoked is a token being revoked, for good but for the harness: only by its user, as the
 // pages say, or by the harness.
 type APITokenRevoked struct {
 	Token string `json:"token"`

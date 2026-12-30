@@ -246,7 +246,7 @@ func failed(ctx context.Context, w http.ResponseWriter, _ *http.Request, err err
 		writeJSON(w, p.status, p.body)
 		return
 	}
-	writeJSON(w, http.StatusInternalServerError, problemBody{Message: "twin error: " + err.Error()})
+	writeJSON(w, http.StatusInternalServerError, problemBody{Message: origin.Fault(w, err)})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

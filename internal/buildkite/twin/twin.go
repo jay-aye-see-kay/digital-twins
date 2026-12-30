@@ -133,7 +133,7 @@ func (t *Twin) RateLimits() map[string]http.HandlerFunc {
 
 // RunnerRules are the endpoints of control.RunnersPath.
 func (t *Twin) RunnerRules() map[string]http.HandlerFunc {
-	return control.Runners(t.Shell, t.state, `{"exit_status": 1, "log": "--- Tests\n"}`, builddomain.WhyNot)
+	return control.Runners(t.Shell, `{"exit_status": 1, "log": "--- Tests\n"}`, builddomain.WhyNot)
 }
 
 // Links signs the addresses of artifacts.

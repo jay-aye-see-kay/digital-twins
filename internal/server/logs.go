@@ -83,8 +83,13 @@ var errLink = errors.New("this link isn't good, or has expired: links last a min
 // answer is the log that a link leads to, or why it isn't there.
 func (l *logDownloads) answer(r *http.Request) (origin.Answer, error) {
 	d, err := l.follow(r)
-	if err != nil {
-		return func(w http.ResponseWriter, _ *http.Request) { l.refuse(w, err) }, nil //nolint:nilerr // a refusal is an answer
+	switch {
+	case errors.Is(err, errLink):
+		return refuseLink(http.StatusForbidden, err.Error()), nil
+	case errors.Is(err, prdb.ErrNotFound), errors.Is(err, joblog.ErrNone), errors.Is(err, joblog.ErrExpired), errors.Is(err, joblog.ErrUntold):
+		return refuseLink(http.StatusNotFound, "the log is gone since the link to it was made: "+err.Error()), nil
+	case err != nil:
+		return nil, err
 	}
 	return func(w http.ResponseWriter, r *http.Request) { l.send(w, r, d) }, nil
 }
@@ -100,7 +105,7 @@ func (l *logDownloads) follow(r *http.Request) (*download, error) {
 	if t.Run != 0 {
 		jobs, over, err := l.twin.Pulls().RunLogs(r.Context(), t.Run, t.Attempt)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // refuse asks which it is
+			return nil, err //nolint:wrapcheck // answer asks which it is
 		}
 		files, err := joblog.Archive(jobs, over, now)
 		if err != nil {
@@ -130,17 +135,6 @@ func (l *logDownloads) follow(r *http.Request) (*download, error) {
 	return &download{contentType: "text/plain; charset=utf-8", parts: parts, write: func(w io.Writer) error {
 		return joblog.Write(w, l.twin.Blobs().Source, parts)
 	}}, nil
-}
-
-func (l *logDownloads) refuse(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, errLink):
-		linkRefused(w, http.StatusForbidden, err.Error())
-	case errors.Is(err, prdb.ErrNotFound), errors.Is(err, joblog.ErrNone), errors.Is(err, joblog.ErrExpired), errors.Is(err, joblog.ErrUntold):
-		linkRefused(w, http.StatusNotFound, "the log is gone since the link to it was made: "+err.Error())
-	default:
-		writeTwinError(w, err)
-	}
 }
 
 // send writes a log without holding the twin. An answer that can't be ended is cut off,

@@ -1,11 +1,8 @@
 package outbox
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -23,6 +20,7 @@ import (
 //
 //	GET  /__control/webhooks          the calls, all or a page of them (listQuery), and
 //	                              whether all is settled
+//	DELETE /__control/webhooks        let those go that are blocked, and answer as a GET
 //	POST /__control/webhooks/deliver  send what is due, and say whether all is settled
 //	POST /__control/webhooks/wait     answer once all is settled
 //
@@ -31,7 +29,7 @@ import (
 func (o *Outbox) Routes(show func(c Call, whole bool) any) control.Routes {
 	c := &routes{o: o, show: show}
 	return control.Routes{
-		"/__control/webhooks":         {http.MethodGet: c.list},
+		"/__control/webhooks":         {http.MethodGet: c.list, http.MethodDelete: c.letGo},
 		"/__control/webhooks/deliver": {http.MethodPost: c.deliver},
 		"/__control/webhooks/wait":    {http.MethodPost: c.wait},
 	}
@@ -87,7 +85,7 @@ func listQuery(given url.Values) (q Query, whole bool, err error) {
 			good = false
 		}
 		if !good {
-			return Query{}, false, fmt.Errorf("%w: the query's %s: want after=ID, limit=n, state=owed,blocked or bodies=false: %w", control.ErrBadRequest, name, errListQuery)
+			return Query{}, false, fmt.Errorf("%w: the query's %s: %w; want after=ID, limit=n, state=owed,blocked or bodies=false", control.ErrBadRequest, name, errListQuery)
 		}
 	}
 	return q, whole, nil
@@ -112,15 +110,25 @@ func (c *routes) list(w http.ResponseWriter, r *http.Request) {
 	control.WriteJSON(w, http.StatusOK, out)
 }
 
+// letGo has the blocked calls be withheld, as nothing else has them settle.
+func (c *routes) letGo(w http.ResponseWriter, r *http.Request) {
+	if _, _, err := listQuery(r.URL.Query()); err != nil {
+		fail(w, err)
+		return
+	}
+	if err := c.o.LetGo(); err != nil {
+		fail(w, err)
+		return
+	}
+	c.list(w, r)
+}
+
 func dueBody(due *time.Time) *string {
 	if due == nil {
 		return nil
 	}
 	return new(statedb.FormatTime(*due))
 }
-
-// errBody is a number out of range, or something after the object.
-var errBody = errors.New("out of range, or trailing data")
 
 // deliverRequest is the body of POST /__control/webhooks/deliver, which may be
 // empty.
@@ -151,9 +159,15 @@ func (c *routes) standing(s Standing) standingJSON {
 // deliver runs outside exclusive, as all of the control plane does: it must not
 // hold the twin while a consumer handles a delivery (Outbox.Deliver).
 func (c *routes) deliver(w http.ResponseWriter, r *http.Request) {
-	limit, err := deliverLimit(r.Body)
+	body, err := control.Body[deliverRequest](r)
+	limit := 0 // the usual one
+	if err == nil && body.Max != nil {
+		if limit = *body.Max; limit < 1 {
+			err = fmt.Errorf("%w: max can't be %d", control.ErrBadRequest, limit)
+		}
+	}
 	if err != nil {
-		fail(w, fmt.Errorf("%w: want {\"max\": n}, which is optional and 1 or more: %w", control.ErrBadRequest, err))
+		fail(w, control.Wants(`{"max": n}, which is optional and 1 or more`, err))
 		return
 	}
 	done, err := c.o.Deliver(r.Context(), limit)
@@ -162,42 +176,6 @@ func (c *routes) deliver(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	control.WriteJSON(w, http.StatusOK, deliverJSON{Delivered: c.shown(done.Sent, false), standingJSON: c.standing(done.Standing)})
-}
-
-// deliverLimit is a request's most, 0 for the usual one.
-func deliverLimit(body io.Reader) (int, error) {
-	var req deliverRequest
-	switch err := decodeOptional(body, &req); {
-	case err != nil:
-		return 0, err
-	case req.Max == nil:
-		return 0, nil
-	case *req.Max < 1:
-		return 0, errBody
-	}
-	return *req.Max, nil
-}
-
-// decodeOptional decodes a body, nothing or one JSON object with no unknown member.
-func decodeOptional(body io.Reader, out any) error {
-	// To the end: net/http notices that a client has gone, which ends a hung delivery or a
-	// wait, only once the body has been read.
-	raw, err := io.ReadAll(body)
-	if err != nil {
-		return fmt.Errorf("read: %w", err)
-	}
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return nil
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(out); err != nil {
-		return fmt.Errorf("decode: %w", err)
-	}
-	if dec.More() {
-		return errBody
-	}
-	return nil
 }
 
 // The timeout of POST /__control/webhooks/wait in seconds, if none is given, and at most.
@@ -220,12 +198,19 @@ type waitJSON struct {
 // wait runs outside exclusive, as deliver does: others must be able to do what
 // it waits for.
 func (c *routes) wait(w http.ResponseWriter, r *http.Request) {
-	timeout, err := waitTimeout(r.Body)
+	body, err := control.Body[waitRequest](r)
+	seconds := int64(defaultWait)
+	if body.Timeout != nil {
+		seconds = *body.Timeout
+	}
+	if err == nil && (seconds < 1 || seconds > maxWait) {
+		err = fmt.Errorf("%w: timeout can't be %d", control.ErrBadRequest, seconds)
+	}
 	if err != nil {
-		fail(w, fmt.Errorf("%w: want {\"timeout\": seconds}, optional and from 1 to %d: %w", control.ErrBadRequest, maxWait, err))
+		fail(w, control.Wants(fmt.Sprintf(`{"timeout": seconds}, which is optional and from 1 to %d`, maxWait), err))
 		return
 	}
-	got, err := c.o.Wait(r.Context(), timeout)
+	got, err := c.o.Wait(r.Context(), time.Duration(seconds)*time.Second)
 	if err != nil && !errors.Is(err, ErrWaitTimeout) {
 		fail(w, err)
 		return
@@ -237,21 +222,6 @@ func (c *routes) wait(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	control.WriteJSON(w, http.StatusOK, out)
-}
-
-func waitTimeout(body io.Reader) (time.Duration, error) {
-	var req waitRequest
-	if err := decodeOptional(body, &req); err != nil {
-		return 0, err
-	}
-	seconds := int64(defaultWait)
-	if req.Timeout != nil {
-		seconds = *req.Timeout
-	}
-	if seconds < 1 || seconds > maxWait {
-		return 0, errBody
-	}
-	return time.Duration(seconds) * time.Second, nil
 }
 
 func fail(w http.ResponseWriter, err error) { control.FailWith(w, StatusFor(err), err) }

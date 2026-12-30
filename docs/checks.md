@@ -23,7 +23,7 @@ The twin plays GitHub's half of Actions: a push, a pull request or a merge group
 ```mermaid
 flowchart LR
   story["story: w.Repo(..).Workflow(path, name)<br/>.Run(sha, event).Job(name).Succeeds()"] --> ap[append]
-  harness["harness: POST /__control/actions/job<br/>as github-actions[bot]"] --> ap
+  harness["harness: POST /__control/runner/job<br/>as github-actions[bot]"] --> ap
   story --> suite["workflow_run_requested<br/>(a workflow run = an Actions suite)"]
   suite -->|"the twin queues and skips"| made["check_run_created (a job)"]
   ap --> job["check_run_updated<br/>+ runner, steps"]

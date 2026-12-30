@@ -22,6 +22,7 @@ package server
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -141,7 +142,8 @@ type holder interface {
 // exclusive runs an API handler holding the twin, adds GitHub's headers
 // (githubHeaders), and writes what it produced after releasing it. A broken
 // twin answers 500 and says why: a consumer must not mistake its stale data
-// for GitHub's.
+// for GitHub's. All that the request did is then rolled back, also if the handler said so itself
+// (origin.Fault).
 //
 // If cache is not nil, an anonymous read may be answered from GitHub's
 // shared cache, when that inconsistency is on (cache.go).
@@ -180,12 +182,12 @@ func exclusive(t holder, next http.Handler, graphQL bool, count func() (int64, e
 			}
 			status := cmp.Or(buf.Status, http.StatusOK)
 			githubHeaders(buf.Head, r, status, graphQL, n)
-			if cache != nil && !faulted {
-				return cache.serve(r, buf, status)
+			if err := buf.Failed(); err != nil || cache == nil || faulted {
+				return err //nolint:wrapcheck // it ends the request, and is no answer
 			}
-			return nil
+			return cache.serve(r, buf, status)
 		})
-		if err != nil {
+		if err != nil && !errors.Is(err, origin.ErrAnswered) {
 			writeTwinError(w, err)
 			return
 		}

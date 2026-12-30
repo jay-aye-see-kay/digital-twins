@@ -259,7 +259,7 @@ func newWorkshop(t *testing.T, clk *clock.Clock, from *statedb.Image) *workshop 
 		}
 	})
 	mux := w.api(held, state)
-	mux.Handle("/__control/", control.New(w.Shell, nil, control.Routes{control.RunnersPath: control.Runners(w.Shell, state, `{"verdict": "fixed"}`, whyNot)}))
+	mux.Handle("/__control/", control.New(w.Shell, nil, control.Routes{control.RunnersPath: control.Runners(w.Shell, `{"verdict": "fixed"}`, whyNot)}))
 	w.caller = caller{t, mux}
 	return w
 }

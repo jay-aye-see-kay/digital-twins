@@ -145,7 +145,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
-	_, _ = fmt.Fprintf(stderr, "npm-twin: version %s, registry listening on http://%s, downloads API on http://%s (clock %s, %d events)\n",
+	_, _ = fmt.Fprintf(stderr, "npm-twin: version %s, registry listening on http://%s, downloads API on http://%s (clock %s, %d writes)\n",
 		engine.Version, at.registry, at.downloads, s.Clock, s.Seq)
 	if ready != nil {
 		ready(at)

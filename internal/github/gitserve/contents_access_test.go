@@ -142,7 +142,7 @@ func (g *gitTwin) jobToken(repo, name string, permissions map[string]string) str
 	}
 	job, _ := obj(jobs[0], "id").(float64)
 	g.tell(write.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: repo, Run: int64(job), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}}))
-	status, v := g.do(http.MethodPost, "/__control/actions/token", "", fmt.Appendf(nil, `{"job":%.0f}`, job))
+	status, v := g.do(http.MethodPost, "/__control/runner/token", "", fmt.Appendf(nil, `{"job":%.0f}`, job))
 	if status != http.StatusCreated {
 		t.Fatalf("the job's token: %d %v", status, v)
 	}

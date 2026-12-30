@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
@@ -60,7 +61,7 @@ func (h *Handler) packument(r *request) (answer, error) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, err := doc.in(form)
 		if err != nil {
-			Fail(w, "twin error: "+err.Error())
+			Fail(w, origin.Failure(err))
 			return
 		}
 		if !fresh {
