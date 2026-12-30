@@ -49,7 +49,7 @@ The pattern is [396](../done/396-github-thin-path.md)'s, and [395's list](../don
 ### How we know
 
 - **Beside main.** One random stream of writes sent to main's binary and to this one, by people, an App and jobs, over `/_twin/events` and REST, with members, teams, repositories and the App's permissions changing meanwhile. Compared: answers, numbers, the clock, and what seven people read over REST and both registries. 212 runs of 250 writes and 98 of 600, 26,227 taken and 79,797 refused: **none differed**.
-- **What the comparison found is not of this card**: a `repo_created` told to `/_twin/events` steps a step clock by one write, where main steps until the repository is set up. Over the API both do. `/_twin/events` goes with [413](413-no-more-events.md).
+- **Left out of the runs, as they differ**: a small blob without its bytes, which [407](../done/407-all-state-as-rows.md) refuses in other words; and a link to a repository whose name has no slash, refused in other words until 398 is in, which drops that rule of `InRepo`. No API sends either. And a `repo_created` told to `/_twin/events` steps a step clock by one write, where main steps until the repository is set up. Over the API both do. `/_twin/events` goes with [413](413-no-more-events.md).
 - **Speed**, main and then now, in ms, on a machine with a load of 17: a version of one npm package 0.5 and 0.6, an image 1.2 and 1.2, a version deleted and restored 0.95 and 1.0, a new package beside up to 200 6.3 and 6.3, a grant beside 202 9.3 and 10.4.
 
 ### Tests changed
