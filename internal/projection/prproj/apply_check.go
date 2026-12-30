@@ -288,6 +288,19 @@ func jobTimes(db projection.DB, set map[string]any, was string, p prdomain.Check
 	return nil
 }
 
+func setOutput(set map[string]any, o *prdomain.CheckOutput) {
+	if o == nil {
+		return
+	}
+	set["output_summary"] = *o.Summary
+	if o.Title != nil {
+		set["output_title"] = *o.Title
+	}
+	if o.Text != nil {
+		set["output_text"] = *o.Text
+	}
+}
+
 // applyCheckRunUpdated changes the fields an update gives. A conclusion
 // completes the run; completed_at, when not given, is the time it completed
 // (believed), kept if it had already.
@@ -325,15 +338,7 @@ func applyCheckRunUpdated(ctx context.Context, tx projection.Tx, ev eventlog.Eve
 	if p.ExternalID != nil {
 		set["external_id"] = *p.ExternalID
 	}
-	if o := p.Output; o != nil {
-		set["output_summary"] = *o.Summary
-		if o.Title != nil {
-			set["output_title"] = *o.Title
-		}
-		if o.Text != nil {
-			set["output_text"] = *o.Text
-		}
-	}
+	setOutput(set, p.Output)
 	if len(set) > 0 {
 		cols := slices.Sorted(maps.Keys(set))
 		args := make([]any, 0, len(cols)+1)
