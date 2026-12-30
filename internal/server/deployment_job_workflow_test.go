@@ -111,6 +111,18 @@ func TestConsumerDeploysByAWorkflow(t *testing.T) { //nolint:funlen // one workf
 	if got := d.active("staging"); got.ID == first["id"] || got.State != "ACTIVE" {
 		t.Errorf("staging after the second: %+v", got)
 	}
+
+	// A run that is deleted leaves its deployment, whose next status can't say which job it is of.
+	run := asObject(d.as(world.Alice, http.MethodGet, fmt.Sprintf("/actions/jobs/%.0f", job), "", http.StatusOK))["run_id"]
+	d.as(world.Owner, http.MethodDelete, fmt.Sprintf("/actions/runs/%.0f", run), "", http.StatusNoContent)
+	job, _ = push("more.txt", "more\n")
+	report(job, `"status":"in_progress","runner":{"id":1,"name":"runner 1","group_id":1,"group_name":"Default"}`)
+	seq := f.twin.Status().Seq
+	report(job, `"conclusion":"success"`)
+	owed := owedAfter(t, f, seq)
+	if len(owed) != 2 || owed[0].State != "owed" || owed[1].State != "withheld" || !strings.Contains(owed[1].Reason, "DP20") {
+		t.Errorf("once the second's run is deleted: %q, %+v", names(owed), owed)
+	}
 }
 
 // heardOf are the deliveries a step made of a job's deployments, each as "event action

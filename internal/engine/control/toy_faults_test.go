@@ -117,6 +117,9 @@ func TestToyDeadlineFails(t *testing.T) {
 type (
 	curse struct {
 		At int64 `json:"at"`
+		// Full has the deadline's change find the disk full, on which SQLite may roll back all of
+		// a transaction, and not the change alone.
+		Full bool `json:"full,omitempty"`
 	}
 	curseLifted struct{}
 	cursedDue   struct{}
@@ -130,7 +133,7 @@ func cursed() projection.Module {
 	return projection.Module{
 		Name:     "cursed",
 		Payloads: []eventlog.Payload{curse{}, curseLifted{}, cursedDue{}},
-		Schema:   []string{`CREATE TABLE curses (due TEXT NOT NULL, refused INTEGER NOT NULL, done INTEGER NOT NULL) STRICT`},
+		Schema:   []string{`CREATE TABLE curses (due TEXT NOT NULL, refused INTEGER NOT NULL, done INTEGER NOT NULL, full INTEGER NOT NULL) STRICT`},
 		Check: func(db projection.DB, ev eventlog.Event) error {
 			if _, ok := ev.Payload.(cursedDue); ok && db.Has(`SELECT 1 FROM curses WHERE refused`) {
 				return eventlog.ErrNotAllowed
@@ -140,10 +143,16 @@ func cursed() projection.Module {
 		Apply: func(tx projection.Tx, ev eventlog.Event) error {
 			switch p := ev.Payload.(type) {
 			case curse:
-				tx.Exec(`INSERT INTO curses VALUES (?, 1, 0)`, projection.FormatTime(ev.At.Add(time.Duration(p.At)*time.Second)))
+				tx.Exec(`INSERT INTO curses VALUES (?, ?, 0, ?)`, projection.FormatTime(ev.At.Add(time.Duration(p.At)*time.Second)), !p.Full, p.Full)
 			case curseLifted:
 				tx.Exec(`UPDATE curses SET refused = 0`)
 			case cursedDue:
+				if tx.Has(`SELECT 1 FROM curses WHERE full`) {
+					if _, err := tx.ExecContext(tx.Context(), `ROLLBACK`); err != nil {
+						return err //nolint:wrapcheck // for the test to see
+					}
+					panic("disk full")
+				}
 				tx.Exec(`UPDATE curses SET done = 1`)
 			}
 			return nil
@@ -191,6 +200,22 @@ func TestToyLeavesOut(t *testing.T) {
 	if n, err := tw.one(t.Context(), `SELECT rings FROM doors WHERE name = ?`, trapdoor); n != 0 || err != nil {
 		t.Errorf("a follow-up that panicked rang %d times, %v", n, err)
 	}
+}
+
+// TestToyDiskFull: what the twin would leave out takes all of the request with it, if the
+// database has gone back to before that: the rest of it would be done without a transaction.
+func TestToyDiskFull(t *testing.T) {
+	t.Parallel()
+	tw := toyOf(t, engine.Config{Clock: manualAt(t, start()), LeaveOut: true}, cursed())
+	tw.did(t, "owner", doorAdded{Door: "front"}, curse{At: 10, Full: true})
+	before, clk := dump(t, tw), tw.ReadClock()
+	if _, err := tw.AdvanceClock(20 * time.Second); !errors.Is(err, projection.ErrRollback) {
+		t.Errorf("the clock's move: %v", err)
+	}
+	if after := dump(t, tw); after != before || tw.ReadClock() != clk {
+		t.Errorf("at %+v it left\n%s\nwant\n%s", tw.ReadClock(), after, before)
+	}
+	tw.did(t, "visitor", bellRung{Door: "front"})
 }
 
 // TestToyWithoutEnd: a chain of follow-ups that never ends is a fault, and no hang.

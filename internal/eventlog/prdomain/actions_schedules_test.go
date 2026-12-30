@@ -105,8 +105,15 @@ func TestSchedulesStartRuns(t *testing.T) {
 	s.want("the harness tells of the runs", s.to(day(15, 0, 0)))
 	s.append("twin", orgdomain.WorkflowRunsSet{Repo: "acme/api", Start: true})
 	s.want("and the twin again: by who last moved the branch", s.to(day(15, 6, 0)), "a.yml bob 2026-01-15 05:30: 30 5,17 * * 2,4 on refs/heads/main #6")
+	s.append("alice", orgdomain.ActionsPermissionsSet{Repo: "acme/api", Enabled: new(false)})
+	s.want("Actions turned off", s.to(day(15, 18, 0)))
+	s.append("alice", orgdomain.ActionsPermissionsSet{Repo: "acme/api", Enabled: new(true)})
+	s.append("alice", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: "none"})
+	s.want("and on, but off for the organisation", s.to(day(19, 6, 0)))
+	s.append("alice", orgdomain.ActionsPermissionsSet{Org: "acme", EnabledRepositories: "all"})
+	s.want("and on there too, by who did that", s.to(day(20, 6, 0)), "a.yml alice 2026-01-20 05:30: 30 5,17 * * 2,4 on refs/heads/main #7")
 	s.append("alice", orgdomain.RepoArchived{Repo: "acme/api"})
-	s.want("archived", s.to(day(20, 0, 0)))
+	s.want("archived", s.to(day(22, 0, 0)))
 }
 
 // missing are the runs that weren't started, each as `file why`.

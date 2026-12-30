@@ -277,7 +277,7 @@ func (s *service) inviteeLogin(ctx context.Context, x *exchange, body oas.OrgsCr
 // pendingInvitation is the pending invitation to p's invitee or address, or
 // ok false.
 func (s *service) pendingInvitation(ctx context.Context, o orgproj.Org, p orgdomain.MemberInvited) (in orgproj.Invitation, ok bool, err error) {
-	if p.Email != "" {
+	if p.Invitee == "" {
 		in, ok, err = s.reader.PendingEmailInvitation(ctx, o.ID, p.Email)
 	} else {
 		var u orgproj.Account

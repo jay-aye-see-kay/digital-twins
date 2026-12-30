@@ -192,7 +192,7 @@ func (p *Projection) attempt(tx Tx, fn func(tx Tx) error, commit, rollback func(
 		err = fmt.Errorf("%w: commit: %w", ErrDatabase, err)
 	}
 	if rerr := rollback(); rerr != nil {
-		err = errors.Join(err, fmt.Errorf("%w: roll back: %w", ErrDatabase, rerr))
+		err = errors.Join(err, fmt.Errorf("%w: %w: %w", ErrDatabase, ErrRollback, rerr))
 	}
 	p.applied, p.last = applied, last
 	p.states++

@@ -137,6 +137,7 @@ func TestABusyWorldGoesOn(t *testing.T) {
 		t.Fatalf("%d %s", got.status, got.raw)
 	}
 	first.send(http.MethodGet, tarball, "", "")
+	first.via(http.DefaultClient, http.MethodGet, first.downloads+"/downloads/point/last-day", "", "") // which numbers the answers after it
 	img, err := first.twin.Image()
 	if err != nil {
 		t.Fatal(err)

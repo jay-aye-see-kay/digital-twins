@@ -232,6 +232,7 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-d
 | DP17 | What statuses has the deployment of a job whose environment has no protection, while it runs and after: a history of which the latest is shown, or one that is rewritten? Why has one that waits for reviewers `waiting` twice? ([seen](public-ci.md#deployments-and-environments)) | The latest alone is shown, with `in_progress` while it runs; one `waiting` ([a job's environment](#a-jobs-environment)) |
 | DP18 | What a job says, and whether it is `failure`, when its ref may not deploy; what a rejection, and a cancel while it waits, leave as the deployment's last status | `failure` with nothing said; `failure`, `error` |
 | DP19 | What `since` and `workflow_job_run` are in a `deployment_review` payload, and when `requested` is sent | Withheld |
+| DP20 | What does a `deployment_status` say of the job whose deployment it is, once the job's run is deleted: a later success still makes that deployment `inactive` | Withheld |
 
 ## Sources
 

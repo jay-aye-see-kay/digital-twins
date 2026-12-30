@@ -31,6 +31,10 @@ var (
 	ErrUndecided = errors.New("nobody has decided whether a system runs for this event type")
 	// ErrDatabase means a SQLite operation failed.
 	ErrDatabase = errors.New("database")
+	// ErrRollback means that what failed couldn't be undone by itself (Atomically), as SQLite had
+	// gone back to before all of the transaction, which it does if the disk is full. Whatever it was
+	// a part of has to fail too.
+	ErrRollback = errors.New("roll back")
 	// ErrFault means the twin is at fault, and nobody's write: SQL that fails, a change
 	// that can't be made, a panic. What was being done is rolled back. Its cause is in its
 	// words alone, so that no handler takes it for a refusal.

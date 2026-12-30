@@ -240,7 +240,7 @@ func queuedPulls(ctx context.Context, q projection.Querier, where string, args .
 		}
 		return x, readQueued(&x.QueueEntry, enqueued, group)
 	}, `SELECT p.id, p.repo_id, p.base_branch, p.number, i.state = 'merged', e.seq, e.jumped, a.id, a.login, e.enqueued_at, e.position, e.state, `+groupSelect+`
-		FROM merge_queue_entries e JOIN pulls p ON p.id = e.pull_id JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = e.enqueuer_id
+		FROM merge_queue_entries e CROSS JOIN pulls p ON p.id = e.pull_id JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = e.enqueuer_id
 		WHERE `+where+` ORDER BY p.repo_id, p.base_branch, e.seq`, args...)
 }
 

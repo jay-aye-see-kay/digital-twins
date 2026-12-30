@@ -352,7 +352,7 @@ func checkAutoMergeDisabled(db projection.DB, ev eventlog.Event, p prdomain.Auto
 // asked of the enabler: whoever wrote last doesn't matter.
 func followAutoMerges(db projection.DB, offer func(eventlog.Draft) (goOn bool)) {
 	// The gate says cheaply of most that they still wait.
-	waiting := projection.All(db, scanOne[int64], `SELECT am.pull_id FROM auto_merges am JOIN pulls p ON p.id = am.pull_id JOIN issues i ON i.pull_id = p.id
+	waiting := projection.All(db, scanOne[int64], `SELECT am.pull_id FROM auto_merges am CROSS JOIN pulls p ON p.id = am.pull_id CROSS JOIN issues i ON i.pull_id = p.id
 		WHERE i.state = 'open' AND p.checks_gate IS NOT 'blocked' ORDER BY am.enabled_seq`)
 	if len(waiting) == 0 {
 		return

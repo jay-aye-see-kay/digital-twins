@@ -73,6 +73,7 @@ func TestCreateInvitation(t *testing.T) { // POST /orgs/{org}/invitations
 		"no such user":   {world.Owner, `{"invitee_id":999999}`, http.StatusUnprocessableEntity},
 		"no such team":   {world.Owner, fmt.Sprintf(`{"invitee_id":%d,"team_ids":[999999]}`, f.userID(world.Frank)), http.StatusUnprocessableEntity},
 		"a bad address":  {world.Owner, `{"email":"not an address"}`, http.StatusUnprocessableEntity},
+		"no address":     {world.Owner, `{"email":""}`, http.StatusUnprocessableEntity},
 		"billing":        {world.Owner, fmt.Sprintf(`{"invitee_id":%d,"role":"billing_manager"}`, f.userID(world.Frank)), http.StatusNotImplemented},
 		"no write scope": {world.Bob, body, http.StatusForbidden},
 	} {

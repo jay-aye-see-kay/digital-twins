@@ -167,7 +167,7 @@ func queuesNow(db projection.DB, where string, args ...any) []queueNow {
 	}
 	var out []queueNow
 	for _, x := range projection.All(db, func(r *sql.Rows) (x at, err error) { return x, r.Scan(&x.repo, &x.name, &x.base) },
-		`SELECT r.id, o.login || '/' || r.name, p.base_branch FROM merge_queue_entries e JOIN pulls p ON p.id = e.pull_id JOIN repos r ON r.id = p.repo_id JOIN actors o ON o.id = r.owner_id
+		`SELECT r.id, o.login || '/' || r.name, p.base_branch FROM merge_queue_entries e CROSS JOIN pulls p ON p.id = e.pull_id JOIN repos r ON r.id = p.repo_id JOIN actors o ON o.id = r.owner_id
 			WHERE NOT r.archived AND `+where+` GROUP BY r.id, p.base_branch ORDER BY r.id, min(e.seq)`, args...) {
 		rule, err := queueRule(db.Context(), db, x.repo, x.base)
 		if err != nil || rule == nil {
