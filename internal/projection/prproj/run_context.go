@@ -262,7 +262,7 @@ func pullValue(db projection.DB, repo orgproj.RepoAccess, pr pullNow, base strin
 	from := workflowplan.Null() // of a fork that is gone
 	if !pr.cross {
 		from = repoValue(repo)
-	} else if fork, err := repoAt(db, pr.headRepo); err == nil {
+	} else if fork, ok := orgproj.RepoAt(db, pr.headRepo); ok {
 		from = repoValue(fork)
 	}
 	return workflowplan.Part(
