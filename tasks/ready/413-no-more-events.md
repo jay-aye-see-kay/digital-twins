@@ -21,7 +21,7 @@ About 110 of our test files post events over HTTP.
 - An example a consumer can copy: a small review bot's tests, in TypeScript, with no git and no dependency beyond the runtime: set up by script, dump, three scenarios. And the same set-up in the README.
 - The docs: `AGENTS.md`'s seeding, `your-own-world.md` and `event-log.md`, which 408 left right but for the seeds. Only `/__control` gets a full reference.
 
-- From [408](408-delete-the-log.md#outcome), what only a line of a seed needs: `eventlog.SelfRecorded`; the checks of `DeliveryAttempted` in both `hookdomain`s; the outbox's `past` calls, `begun` and `oweFrom`; `Payload`s that `omitempty` alone (`TestPayloadsKeepEmptyValues`). `attemptedLog`, in `internal/server`, tells five attempts by a seed, and needs a receiver that answers so.
+- From [408](../done/408-delete-the-log.md#outcome), what only a line of a seed needs: `eventlog.SelfRecorded`; the checks of `DeliveryAttempted` in both `hookdomain`s; the outbox's `past` calls, `begun` and `oweFrom`; `Payload`s that `omitempty` alone (`TestPayloadsKeepEmptyValues`). `attemptedLog`, in `internal/server`, tells five attempts by a seed, and needs a receiver that answers so.
 - `seq`, `from_sequence` and past deliveries go with seeds, if nothing else needs them. `github-runner`'s own protocol (`actions/job`, `token`, `artifacts`) isn't a promise: say so, or give it a path of its own if that is simpler.
 
 - `--example-world` belongs in each command's `seed` function ([410](../done/410-snapshots.md)). "A saved log" and "A twin that is broken" in `server.md` go.

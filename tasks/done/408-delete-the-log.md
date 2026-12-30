@@ -19,17 +19,17 @@ Until here red was allowed. This card ends that.
 - The mutation gate, read traces and agreement suite work again. The main session runs `mise run mutants` once; a mutant whose code is gone goes.
 - `TestStoryCoversEveryEventType` wants a story with the twin's own writes: a merge group merged, refused and timed out, `workflow_runs_due` and `workflow_runs_dismissed`.
 - GraphQL's `timedOut` once hit a nil response in `cmd/github-twin` on a busy machine (409, seen once in three runs): read the code, and mend it or say why it can't be.
-- `ReactionAdded`'s check can ask an App's grant, as a comment's does, now that no saved world tells one without ([400](../done/400-issues-and-comments.md)): then the APIs needn't.
-- Beside [402](../done/402-checks-and-deployments.md): the old domains are gone, and no write is unchecked. `olddomain.go` has `Unscheduled` left.
+- `ReactionAdded`'s check can ask an App's grant, as a comment's does, now that no saved world tells one without ([400](400-issues-and-comments.md)): then the APIs needn't.
+- Beside [402](402-checks-and-deployments.md): the old domains are gone, and no write is unchecked. `olddomain.go` has `Unscheduled` left.
 
 ## Out of scope
 
-- What is slow, and how long the tests take: [416](416-speed.md).
+- What is slow, and how long the tests take: [416](../ready/416-speed.md).
 - The control plane.
 
 ## Done when
 
-- [ ] `mise run verify` passes: all but `TestBaseHasNoBuildForEver`, which is [413](413-no-more-events.md)'s.
+- [ ] `mise run verify` passes: all but `TestBaseHasNoBuildForEver`, which is [413](../ready/413-no-more-events.md)'s.
 - [x] `mise run fidelity` has no divergence that main didn't.
 - [ ] `mise run mutants`, by the main session.
 
@@ -75,5 +75,5 @@ Do it in one commit once nobody works beside it (415), by a script: import paths
 
 ### For later cards
 
-- **413**: what goes with seeds is in [its list](413-no-more-events.md#in-scope).
+- **413**: what goes with seeds is in [its list](../ready/413-no-more-events.md#in-scope).
 - **415**: dead on main too, and left: `prproj.Reader`'s `ReleaseAnywhere` and `EnvironmentReviewerAccount`, `prproj.ListState`, `scope.InScopeFields`, and the columns `reviews.dismissed_by_id` and `gone_issues.to_repo_id`, which nothing reads. `execOne`, `exec` and `one` of `prproj` and `orgproj` are `Tx.Exec`, `ExecAll` and `Get` with an error that nobody can answer: 433 calls.
