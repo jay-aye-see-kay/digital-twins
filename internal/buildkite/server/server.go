@@ -6,6 +6,7 @@
 package server
 
 import (
+	"maps"
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
@@ -33,6 +34,7 @@ func New(t *twin.Twin, apiURL string) (http.Handler, error) {
 		waiting = box.Waiting
 	}
 	own := webhooks(t.Outbox())
+	maps.Copy(own, ownControl{t}.routes())
 	own[control.RateLimitsPath] = t.RateLimits()
 	own[control.RunnersPath] = t.RunnerRules()
 	return control.ReadBody(dated.Handler(t, control.Beside(held.Holding(api), control.New(t.Shell, waiting, own)))), nil
