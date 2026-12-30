@@ -97,9 +97,6 @@ type AppWebhookConfigured struct {
 // EventType implements eventlog.Payload.
 func (AppWebhookConfigured) EventType() eventlog.Type { return TypeAppWebhookConfigured }
 
-// apply records nothing: a webhook is in the rows.
-func (AppWebhookConfigured) apply(*Domain, eventlog.Event) {}
-
 // AppWebhookChanged is the App's owner changing, from its settings page (no
 // API does), whether its webhook is active and which events it is subscribed
 // to: the fields given, at least one. Events replaces them all; an empty list
@@ -112,9 +109,6 @@ type AppWebhookChanged struct {
 
 // EventType implements eventlog.Payload.
 func (AppWebhookChanged) EventType() eventlog.Type { return TypeAppWebhookChanged }
-
-// apply records nothing: a webhook is in the rows.
-func (AppWebhookChanged) apply(*Domain, eventlog.Event) {}
 
 // checkWebhook refuses the webhook and events an App is registered with.
 func (p AppRegistered) checkWebhook() error {

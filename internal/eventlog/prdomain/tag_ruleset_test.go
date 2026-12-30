@@ -97,7 +97,7 @@ func TestTagsUnderRulesets(t *testing.T) { //nolint:funlen,gocognit // a table, 
 		name  string
 		rules rules
 	}{{"creation", rules{Creation: true}}, {"update", rules{Update: update}}, {"deletion", rules{Deletion: true}}, {"force", rules{NonFastForward: true}}, {"signatures", signedRules()}}
-	under := map[string]*domainstest.Old{}
+	under := map[string]*domainstest.State{}
 	for _, s := range sets {
 		r.Ruleset("tags", onTags(s.rules, prdomain.RefAll))
 		under[s.name] = replayed(t, w)
@@ -180,7 +180,7 @@ func TestTagsMadeTogether(t *testing.T) {
 			prdomain.WriteTogether(ps, false)
 			for _, p := range ps {
 				if err == nil {
-					_, err = l.Append(eventlog.Draft{Actor: "carol", At: w.Now(), Payload: p})
+					_, err = l.Tell(eventlog.Draft{Actor: "carol", At: w.Now(), Payload: p})
 				}
 			}
 		}

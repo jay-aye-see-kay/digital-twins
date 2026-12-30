@@ -243,7 +243,7 @@ func TestEveryOrgEventTypeIsHandled(t *testing.T) {
 	t.Parallel()
 
 	handled := orgproj.HandledTypes()
-	for _, p := range orgdomain.New().Payloads() {
+	for _, p := range orgdomain.Payloads() {
 		if !handled[p.EventType()] {
 			t.Errorf("no feature handles %s", p.EventType())
 		}
@@ -261,7 +261,7 @@ func TestEveryEventTypeHasABumpRule(t *testing.T) {
 	t.Parallel()
 
 	rules := orgproj.BumpRules()
-	for _, p := range orgdomain.New().Payloads() {
+	for _, p := range orgdomain.Payloads() {
 		r, ok := rules[p.EventType()]
 		switch {
 		case !ok:
@@ -289,7 +289,7 @@ func TestStoryCoversEveryEventType(t *testing.T) {
 	for _, ev := range w.Events() {
 		seen[ev.Type()] = true
 	}
-	for _, p := range orgdomain.New().Payloads() {
+	for _, p := range orgdomain.Payloads() {
 		if !seen[p.EventType()] {
 			t.Errorf("no event of type %s in the story", p.EventType())
 		}
@@ -756,32 +756,6 @@ func TestPrivateForkAndUserRepoVisibility(t *testing.T) {
 	w.do("dave", orgdomain.RepoVisibilityChanged{Repo: "dave/tools", Visibility: orgdomain.Public})
 	if err := read("", "dave/tools"); err != nil {
 		t.Errorf("back to public: %v", err)
-	}
-}
-
-// TestApplyFailsWhenItHitsNoRow: an update or delete that finds nothing means
-// the projection and the log disagree, and must fail the tick.
-func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
-	t.Parallel()
-
-	for _, p := range []eventlog.Payload{
-		orgdomain.RepoArchived{Repo: "acme/api"},
-		orgdomain.RepoSettingsChanged{Repo: "acme/api", Description: new("x")},
-		orgdomain.UserProfileChanged{Login: "ghost", Name: new("x")},
-		orgdomain.OrgSettingChanged{Org: "ghost", TwoFactorRequired: new(true)},
-		orgdomain.MemberRemoved{Org: "acme", Member: "bob"},
-		orgdomain.CollaboratorRemoved{Repo: "acme/api", User: "bob"},
-		orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api"},
-	} {
-		_, err := newWorld(t, 0).Tell(eventlog.Draft{Actor: "alice", Payload: p})
-		switch {
-		case err == nil:
-			t.Errorf("%T on an empty state was applied", p)
-		case !strings.Contains(err.Error(), "changed 0 rows") && !strings.Contains(err.Error(), "lookup found no row"):
-			t.Errorf("%T: %v, want a failure for hitting no row", p, err)
-		case !errors.Is(err, projection.ErrFault):
-			t.Errorf("%T: %v, want a fault", p, err)
-		}
 	}
 }
 

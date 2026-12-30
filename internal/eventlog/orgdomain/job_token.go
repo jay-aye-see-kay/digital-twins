@@ -11,10 +11,7 @@ import (
 
 // The token of a GitHub Actions job, GITHUB_TOKEN (card 325,
 // docs/actions.md#job-tokens): an installation token of the built-in App for one job, in
-// the repository its workflow is in, with the permissions the job asked for. The pull
-// request domain has the jobs, so it issues the tokens and ends them (IssueJobToken,
-// EndJobToken); this one keeps what each may do, and holds every domain's events to it
-// (CheckActing, BotGrant). An event made with one names the job (eventlog.Event.Job).
+// the repository its workflow is in, with the permissions the job asked for. An event made with one names the job (eventlog.Event.Job).
 
 // JobTokenLifetime is how long a job's token lasts if the job does: "it can only be
 // refreshed for up to 24 hours" (GitHub's page on GITHUB_TOKEN).
@@ -28,15 +25,6 @@ const (
 	levelRead  = "read"
 	levelWrite = "write"
 )
-
-// jobToken is what the domain knows of a job's token.
-type jobToken struct {
-	token       string
-	repo        int64
-	permissions map[string]string
-	expires     time.Time
-	over        bool
-}
 
 // tokenScopes are the permissions a workflow can give its jobs' token, by the App
 // permissions' names, each with the highest level it has: all of the page's.
@@ -121,63 +109,4 @@ func ValidToken(token string) error {
 		return fmt.Errorf("%w: a token is 1 to 255 letters, digits, '_', '.' or '-'", eventlog.ErrInvalid)
 	}
 	return nil
-}
-
-// IssueJobToken records the token of a job of a repository's, made at a time, with its
-// permissions (JobPermissions).
-func (d *Domain) IssueJobToken(token string, job int64, repo string, permissions map[string]string, at time.Time) {
-	r := d.repos[fold(repo)]
-	d.jobTokens[job] = &jobToken{token: token, repo: r.id, permissions: permissions, expires: at.Add(JobTokenLifetime)}
-}
-
-// EndJobToken ends the token of a job that is over, if it was given one.
-func (d *Domain) EndJobToken(job int64) {
-	if t := d.jobTokens[job]; t != nil {
-		t.over = true
-	}
-}
-
-// JobToken is what the token of a job may do and where, for tests that compare it with
-// the projection; ok is false if it has none that is good at the time.
-func (d *Domain) JobToken(job int64, at time.Time) (repo int64, permissions map[string]string, ok bool) {
-	t := d.jobTokens[job]
-	if t == nil || t.over || !at.Before(t.expires) {
-		return 0, nil, false
-	}
-	return t.repo, t.permissions, true
-}
-
-// checkJob checks an event that a job caused with its token: GitHub Actions' bot is who
-// did it, and the token was good then.
-func (d *Domain) checkJob(ev eventlog.Event) error {
-	if !IsActions(ev.Actor) || ev.Installation != 0 {
-		return fmt.Errorf("%w: only %s, and through no installation, acts with the token of job %d", eventlog.ErrInvalid, ActionsBot, ev.Job)
-	}
-	if _, _, ok := d.JobToken(ev.Job, ev.At); !ok {
-		return fmt.Errorf("%w: job %d", ErrJobTokenOver, ev.Job)
-	}
-	return nil
-}
-
-// jobGrant is what a job's token gives on a repository: nil on any but its own.
-func (d *Domain) jobGrant(job int64, r *repo) map[string]string {
-	if t := d.jobTokens[job]; job != 0 && t != nil && t.repo == r.id {
-		return t.permissions
-	}
-	return nil
-}
-
-// JobRepo is the repository of the job that caused an event with its token, false if
-// none did, or the repository is gone.
-func (d *Domain) JobRepo(ev eventlog.Event) (fullName string, ok bool) {
-	t := d.jobTokens[ev.Job]
-	if ev.Job == 0 || t == nil {
-		return "", false
-	}
-	for _, r := range d.repos {
-		if r.id == t.repo {
-			return r.fullName(), true
-		}
-	}
-	return "", false
 }

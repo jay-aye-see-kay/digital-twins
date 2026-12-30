@@ -65,7 +65,7 @@ func TestASuspendedInstallationActsForNobody(t *testing.T) {
 	}
 	w.do(orgdomain.HarnessActor, token)
 	through := func(p eventlog.Payload) error {
-		_, err := w.log.Append(eventlog.Draft{Actor: "builder[bot]", Installation: inst, Payload: p})
+		_, err := w.log.Tell(eventlog.Draft{Actor: "builder[bot]", Installation: inst, Payload: p})
 		return err //nolint:wrapcheck // the test's own
 	}
 	if err := through(orgdomain.TokenRevoked{Token: "ghs_x"}); !errors.Is(err, eventlog.ErrNotAllowed) {

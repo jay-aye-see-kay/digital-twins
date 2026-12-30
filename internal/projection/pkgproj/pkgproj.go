@@ -46,7 +46,7 @@ func systems(w projection.Wiring[rule]) []projection.System {
 	for typ := range w.Writes {
 		from[typ] = true
 	}
-	for _, p := range new(orgdomain.Domain).Payloads() {
+	for _, p := range orgdomain.Payloads() {
 		from[p.EventType()] = true
 	}
 	return []projection.System{{Name: "package_roles", Run: func(tx projection.Tx, ev eventlog.Event) error {

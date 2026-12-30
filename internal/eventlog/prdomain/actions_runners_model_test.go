@@ -70,7 +70,7 @@ type handRule struct {
 }
 
 type hand struct {
-	log   *domainstest.Old
+	log   *domainstest.State
 	read  int64
 	runs  map[int64]*handRun // by suite
 	jobs  map[int64]*handJob // that aren't over
@@ -303,7 +303,7 @@ func (h *hand) plays(t *testing.T, before time.Time) {
 		case j == nil || !at.Before(before):
 			return
 		default:
-			if _, err := h.log.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, At: at, Payload: j.says(at)}); err != nil {
+			if _, err := h.log.Tell(eventlog.Draft{Actor: orgdomain.ActionsBot, At: at, Payload: j.says(at)}); err != nil {
 				t.Fatalf("by hand: %v", err)
 			}
 		}
@@ -373,18 +373,18 @@ func TestRulesBesideAHand(t *testing.T) { //nolint:gocognit,funlen // one schedu
 			}
 			said = append(said, fmt.Sprintf("%s %+v", now.Format(time.TimeOnly), p))
 			// First what is due before it, which a write that is refused would take back with it.
-			for _, log := range []*domainstest.Old{ruled, byHand} {
+			for _, log := range []*domainstest.State{ruled, byHand} {
 				if before := now.Add(-time.Second); before.After(log.ReadClock().Now) {
 					if _, err := log.SetClock(before); err != nil {
 						t.Fatal(err)
 					}
 				}
 			}
-			_, err := ruled.Append(eventlog.Draft{Actor: actor, At: now, Payload: p})
+			_, err := ruled.Tell(eventlog.Draft{Actor: actor, At: now, Payload: p})
 			if instead != nil {
 				p, instead = instead, p
 			}
-			_, other := byHand.Append(eventlog.Draft{Actor: actor, At: now, Payload: p})
+			_, other := byHand.Tell(eventlog.Draft{Actor: actor, At: now, Payload: p})
 			if fmt.Sprint(err) != fmt.Sprint(other) {
 				t.Fatalf("seed %d: %v with rules, and by hand %v\n%s", n, err, other, strings.Join(said, "\n"))
 			}
@@ -424,9 +424,9 @@ func TestRulesBesideAHand(t *testing.T) { //nolint:gocognit,funlen // one schedu
 	}
 }
 
-func compareLogs(t *testing.T, seed int, ruled, byHand *domainstest.Old, said []string) {
+func compareLogs(t *testing.T, seed int, ruled, byHand *domainstest.State, said []string) {
 	t.Helper()
-	lines := func(l *domainstest.Old) []string {
+	lines := func(l *domainstest.State) []string {
 		out := make([]string, 0, l.Len())
 		for _, ev := range l.Events() {
 			payload := ev.Payload

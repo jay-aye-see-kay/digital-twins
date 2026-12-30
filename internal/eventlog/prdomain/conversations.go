@@ -7,8 +7,8 @@ import (
 // The conversations block (card 170,
 // docs/domain-branch-protection.md#what-a-rule-does-to-a-merge): a rule that
 // requires conversations resolved holds a merge while a review thread isn't.
-// One rule, ConversationsOpen, which the domain's merge check (PRMerged) and
-// the projection's gate system both call, as Gate is for the checks. All of
+// One rule, ConversationsOpen, which a merge's check and
+// the gate system both call, as Gate is for the checks. All of
 // it is believed: no capture has such a rule.
 
 // ErrConversationsOpen means the base branch's rule requires conversations

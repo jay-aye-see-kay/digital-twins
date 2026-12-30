@@ -1,8 +1,6 @@
 package orgdomain
 
 import (
-	"fmt"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -32,29 +30,3 @@ func (WorkflowRunsSet) EventType() eventlog.Type { return TypeWorkflowRunsSet }
 
 // Unstepped implements eventlog.Unstepped: a setting isn't a GitHub write.
 func (WorkflowRunsSet) Unstepped() {}
-
-func (p WorkflowRunsSet) check(d *Domain, ev eventlog.Event) error {
-	if ev.Actor != HarnessActor {
-		return fmt.Errorf("%w: only the harness (%q) says whether the twin starts workflow runs, not %q", eventlog.ErrNotAllowed, HarnessActor, ev.Actor)
-	}
-	if p.Repo == "" {
-		return nil
-	}
-	_, err := d.repo(p.Repo)
-	return err
-}
-
-func (p WorkflowRunsSet) apply(d *Domain, _ eventlog.Event) {
-	if p.Repo == "" {
-		d.noRuns = !p.Start
-	} else {
-		d.repos[fold(p.Repo)].startsRuns = &p.Start
-	}
-}
-
-// runsUnless is what a repository's creation says of the switch.
-func (r *repo) runsUnless(no bool) {
-	if no {
-		r.startsRuns = new(bool)
-	}
-}

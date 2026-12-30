@@ -1,6 +1,6 @@
 # Projection
 
-> How GitHub's twin takes a write: what checks it, what changes, what follows from it, and what a read then sees. With how to bring back the check of a write that has none yet.
+> How GitHub's twin takes a write: what checks it, what changes, what follows from it, and what a read then sees.
 
 A twin's world is one SQLite database, and a write is one transaction on it ([one state](one-state.md)). Each domain is a `projection.Module`: `orgproj` (accounts, repositories, Apps), `prproj` (git, issues, pull requests, checks, Actions), `pkgproj` (packages), and the small ones of the harness. [`internal/domains`](../internal/domains/domains.go) lists them. [`internal/engine`](../internal/engine/do.go) does the writes.
 
@@ -8,7 +8,7 @@ A twin's world is one SQLite database, and a write is one transaction on it ([on
 flowchart LR
     ev[a write] --> check
     subgraph tx [one transaction]
-        check["Check: refuse, or not"] --> apply["Apply: change rows"] --> systems["Systems: derive rows"] --> follow{"FollowUps: what is called for now?"}
+        check["Check, Objects: refuse, or not"] --> apply["Apply: change rows"] --> systems["Systems: derive rows"] --> follow{"FollowUps: what is called for now?"}
         follow -->|"a write by the twin itself"| check
     end
     follow -->|nothing| done[committed]
@@ -26,7 +26,7 @@ flowchart LR
 | **What a write brings on** | A `followX` or `xDue` function beside its rule, with a line in `module.go` |
 | **Reads** for the APIs | `prproj/read_<thing>.go`, methods of `Reader` |
 
-The same holds for `orgdomain` with `orgproj` and `pkgdomain` with `pkgproj`. An old domain (`prdomain.Domain`, Go maps) still tracks writes for some tests and decides nothing. It shrinks as areas are ported and goes with [408](../tasks/ready/408-delete-the-log.md).
+The same holds for `orgdomain` with `orgproj` and `pkgdomain` with `pkgproj`.
 
 ## An example: cancelling a workflow run
 
@@ -35,7 +35,7 @@ The same holds for `orgdomain` with `orgproj` and `pkgdomain` with `pkgproj`. An
 ```go
 Writes: map[eventlog.Type]projection.Write{
 	prdomain.TypeWorkflowRunCancelRequested: projection.Checked(checkWorkflowRunCancelRequested, applyWorkflowRunCancelRequested),
-	prdomain.TypeWorkflowRunRerequested:     projection.Unchecked(applyWorkflowRunRerequested), // still to be ported
+	prdomain.TypeWorkflowRunRerequested:     projection.Checked(checkWorkflowRunRerequested, applyWorkflowRunRerequested),
 ```
 
 **The check** asks who writes, then what there is, then the rule, in the order in which GitHub refuses ([`check_runs.go`](../internal/projection/prproj/check_runs.go), shortened):
@@ -69,6 +69,7 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 - **Ask rows that are already derived** before you write a query: `repo_permissions` (through [`InRepo`](#who-may-do-what)), a branch's rules (`layersIn`), what reports say of a commit (`layerChecks`), `pulls.conflicting`. If a read answers the question, make it a function of a `projection.Querier` that both call.
 - **`db.Get`, `db.Has` and `projection.All`** have no error to look at: a query that fails is a mistake of ours, and the engine makes the panic a fault of that request. In a change, `tx.Exec` must change one row, and `tx.ExecAll` may change any number.
 - **Git** comes from `loadStore(ctx, db, repo)`, which gives a copy of the repository's store that is yours to change. It is cheap: commits and objects are kept between writes.
+- **A rule about a later module's rows** is that module's, in its `Module.Objects`, which is asked once the write's own check took it. `prproj` so refuses settings, a visibility or a plan that a repository's rules can't live under ([`check_repo.go`](../internal/projection/prproj/check_repo.go)).
 - **No query that reads everything.** A check runs on every write of its type, and a follow-up on every write there is.
 - **The change trusts the check.** It refuses nothing. If it finds the world otherwise, that is a fault (`projection.ErrFault`).
 
@@ -83,6 +84,7 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 | At least a role, of a setting | `a.RequireAdmin()`, which lets an archived one be |
 | An App's own permission | `a.RequireGrant(db, "issues", "pull_requests")`, any of them at write. People pass. `a.Grant` is the level |
 | Who, in which organisation | `orgproj.InOrg(db, ev, p.Org)`, then `a.RequireOwner()` or `a.Grant` |
+| Only a person, whichever | `orgproj.UserOf(db, ev)` |
 
 `prproj` has the common pairs: `repoAccess(db, ev, repo, role)`, and `pushAccess` for what moves a branch. That the installation or the job may act at all is asked of every write, before its check (`CheckActing`).
 
@@ -94,7 +96,7 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 - **If only the write can say it, a system owes it**, as a row of `owed` ([`owed.go`](../internal/projection/prproj/owed.go)): the runs that a write starts, and the deletion of a head that auto-merge or a merge queue landed. A row goes once its write is made. Don't add a kind if a row says it already.
 - **Offer only what your check takes.** One that is refused is our fault: a test fails, and a command logs it and goes on.
 - **Make "nothing to do" one indexed query.** It is asked on every write of any type. Ours cost 2 to 3 µs each.
-- **Order matters**, and is the list in `module.go`: what is owed (runs, then deletions), jobs, merges, then the queue.
+- **Order matters**, and is the list in `module.go`: what is owed (runs, then deletions), jobs, merges, the queue, then the deployments that a later one makes inactive.
 
 A **deadline** offers what time alone brings on, with when, soonest first: an indexed `due` column and `LIMIT 1`. It is asked on every write too, so it offers the time and a function that makes the write, which is called only once the write is due. It is told until when to look, for one that has to work out what it offers: past that nothing is made. One that would bring on too much says so first, as [schedules](actions.md#schedules) do. Of two at one second, the first in `module.go` is first: what a [runner rule](runners.md) has a runner report is in time, and so comes before the end of a job that nobody reports on ([`run_rules.go`](../internal/projection/prproj/run_rules.go)).
 
@@ -146,14 +148,10 @@ For [the agreement tests](api-agreement.md#read-traces), `Projection.Trace` reco
 
 `orgproj` owns `repos`. `prproj` writes three of its columns, as their content is in its tables: `pushed_at` with `is_empty` (`orgproj.RecordPush`), `open_issues` and `size`.
 
-## Porting a type of write
+## Testing a write
 
-1. **Find it**: `grep -rn "projection.Unchecked" internal/projection`. Comments that begin with your card's number (`// 405:`) are what a card before you left for you.
-2. **Read the old check** in `internal/eventlog/<domain>`. If it is gone from there, it is in main.
-3. **Write the check** in `prproj` or `orgproj` and wire it with `projection.Checked`. What needs no facts from the state moves out of the old check as an exported pure function, and what is left of the old check goes.
-4. **Follow-ups and deadlines** the same way. Then take the twin's own lines out of [the example worlds](base-world.md): `go run ./internal/world/gen internal/world`. No other line may change.
-5. **Tests ask the rows.** `domainstest.State` is a state with nobody asking it. `Replay` calls back after each write told, with all that it brought on, and `ReplayEach` after every single write. `domainstest.Old` has the old domain beside it, and `Old.Refusal` asks the rows first and the old check after.
-6. **Compare with main.** Send one random stream of writes to main's binary and to yours over `/__control/events`, and compare the answers, `seq` in the status, and the reads. It finds what no test asks.
+- **Tests ask the rows.** `domainstest.State` is a state with nobody asking it. `Replay` calls back after each write told, with all that it brought on, and `ReplayEach` after every single write. `Told` is one with a story's writes made, and `Refusal` says why a write isn't taken.
+- **Compare with main** what a change may alter without meaning to: send one random stream of writes to both binaries over `/_twin/events`, and compare the answers, `seq` in the status, and the reads. It finds what no test asks.
 
 ## The tests in shards
 

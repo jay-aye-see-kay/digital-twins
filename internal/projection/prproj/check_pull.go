@@ -366,29 +366,37 @@ func asksTeam(db projection.DB, a orgproj.RepoAccess, pr mergingPull, slug strin
 	return db.Has(`SELECT 1 FROM pull_team_review_requests rr JOIN teams t ON t.id = rr.team_id WHERE rr.pull_id = ? AND t.org_id = ? AND t.slug_key = ?`, pr.id, a.OwnerID, key(slug))
 }
 
-// checkTeamAsked refuses to ask for a review a team that isn't the repository's organisation's, or
-// that the actor may not see, and one that neither itself nor through a team above it was given
-// the repository (believed: GitHub's docs ask a team with access to the repository, and a child
-// team inherits its parent's).
-func checkTeamAsked(db projection.DB, a orgproj.RepoAccess, pr mergingPull, slug string) error {
+// reviewTeam refuses as a reviewer a team that isn't the repository's organisation's, or that the
+// actor may not see, and one that neither itself nor through a team above it was given the repository
+// (believed: GitHub's docs ask a team with access to the repository, and a child team inherits its
+// parent's). assigns is that it has members asked in its place.
+func reviewTeam(db projection.DB, a orgproj.RepoAccess, slug string) (assigns bool, err error) {
 	if !a.OwnerIsOrg {
-		return fmt.Errorf("review team: %w: team %q: %s isn't an organisation's", eventlog.ErrReference, slug, a.FullName)
+		return false, fmt.Errorf("%w: team %q: %s isn't an organisation's", eventlog.ErrReference, slug, a.FullName)
 	}
 	var id int64
 	var name string
-	var seen, assigns bool
+	var seen bool
 	if !db.Get(`SELECT t.id, t.slug, `+orgproj.TeamVisible+`, t.review_enabled FROM teams t WHERE t.org_id = ? AND t.slug_key = ?`,
 		[]any{key(a.By.Login), "", a.OwnerID, key(slug)}, &id, &name, &seen, &assigns) { // "", as no App sees one here
-		return fmt.Errorf("review team: %w: team %q of %s", eventlog.ErrReference, slug, a.Owner)
+		return false, fmt.Errorf("%w: team %q of %s", eventlog.ErrReference, slug, a.Owner)
 	}
 	role, err := teamRole(db.Context(), db, id, a.ID)
 	switch {
 	case err != nil:
-		return err
+		return false, err
 	case !seen:
-		return fmt.Errorf("review team: %w: team %q of %s, which %q can't see", eventlog.ErrReference, slug, a.Owner, a.By.Login)
+		return false, fmt.Errorf("%w: team %q of %s, which %q can't see", eventlog.ErrReference, slug, a.Owner, a.By.Login)
 	case !role.AtLeast(orgdomain.Read):
-		return fmt.Errorf("review team: %w: team %q has no access to %s", eventlog.ErrNotAllowed, name, a.FullName)
+		return false, fmt.Errorf("%w: team %q has no access to %s", eventlog.ErrNotAllowed, name, a.FullName)
+	}
+	return assigns, nil
+}
+
+func checkTeamAsked(db projection.DB, a orgproj.RepoAccess, pr mergingPull, slug string) error {
+	switch assigns, err := reviewTeam(db, a, slug); {
+	case err != nil:
+		return fmt.Errorf("review team: %w", err)
 	case asksTeam(db, a, pr, slug):
 		return fmt.Errorf("%w: team %q is already asked to review #%d", eventlog.ErrExists, slug, pr.number)
 	case assigns: // GitHub asks members in the team's place, and which isn't modelled (P24).

@@ -18,11 +18,11 @@ func repoInvitationFeature() feature {
 		Name:   "repository invitations",
 		Tables: repoInvitationTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			orgdomain.TypeCollaboratorInvited:            projection.Unchecked(applyCollaboratorInvited),
-			orgdomain.TypeCollaboratorInvitationAccepted: projection.Unchecked(applyCollaboratorInvitationAccepted),
-			orgdomain.TypeCollaboratorInvitationRemoved:  projection.Unchecked(applyCollaboratorInvitationRemoved),
-			orgdomain.TypeCollaboratorInvitationChanged:  projection.Unchecked(applyCollaboratorInvitationChanged),
-			orgdomain.TypeCollaboratorInvitationDeclined: projection.Unchecked(applyCollaboratorInvitationDeclined),
+			orgdomain.TypeCollaboratorInvited:            projection.Checked(checkCollaboratorInvited, applyCollaboratorInvited),
+			orgdomain.TypeCollaboratorInvitationAccepted: projection.Checked(checkCollaboratorInvitationAccepted, applyCollaboratorInvitationAccepted),
+			orgdomain.TypeCollaboratorInvitationRemoved:  projection.Checked(checkCollaboratorInvitationRemoved, applyCollaboratorInvitationRemoved),
+			orgdomain.TypeCollaboratorInvitationChanged:  projection.Checked(checkCollaboratorInvitationChanged, applyCollaboratorInvitationChanged),
+			orgdomain.TypeCollaboratorInvitationDeclined: projection.Checked(checkCollaboratorInvitationDeclined, applyCollaboratorInvitationDeclined),
 		},
 		Bumps: repoInvitationBumpRules(),
 	}

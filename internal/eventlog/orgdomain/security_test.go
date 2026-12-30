@@ -32,7 +32,7 @@ func TestAnInstallationTokensWriteReachesItsInstallationOnly(t *testing.T) {
 	onZeta := w.do("dave", all("roamer", "zeta"))
 	topics := orgdomain.RepoTopicsReplaced{Repo: "zeta/secret", Names: []string{"x"}}
 	as := func(installation int64) error {
-		if _, err := w.log.Append(eventlog.Draft{Actor: "roamer[bot]", Installation: installation, Payload: topics}); err != nil {
+		if _, err := w.log.Tell(eventlog.Draft{Actor: "roamer[bot]", Installation: installation, Payload: topics}); err != nil {
 			return fmt.Errorf("append: %w", err)
 		}
 		return nil
@@ -59,12 +59,12 @@ func TestASelectedInstallationCoversRepositoriesByID(t *testing.T) {
 	t.Parallel()
 	w := base(t)
 	bot := "builder[bot]"
-	if p, _ := w.org.Permission(bot, "acme/api"); p != orgdomain.Write {
+	if p := w.role(bot, "acme/api"); p != orgdomain.Write {
 		t.Fatalf("builder on acme/api: %s", p)
 	}
 	w.do("alice", orgdomain.RepoDeleted{Repo: "acme/api"})
 	w.do("alice", orgdomain.RepoCreated{Owner: "acme", Name: "api", Visibility: orgdomain.Private})
-	if p, _ := w.org.Permission(bot, "acme/api"); p != orgdomain.None {
+	if p := w.role(bot, "acme/api"); p != orgdomain.None {
 		t.Errorf("builder on a new acme/api: %s, want none", p)
 	}
 }

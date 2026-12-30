@@ -101,36 +101,6 @@ func (l Layer) AsksOfMerge() bool {
 	return x == nil || x.Update || r.MergeQueue != nil || r.Reviews != nil || r.Checks != nil || r.Conversations || r.LinearHistory || r.Signatures
 }
 
-// layers are a branch's, there or not: its protection rule, then its rulesets
-// by ID. Every gate and check asks them; effectiveRule is for what is
-// protection's alone.
-func (d *Domain) layers(rs *repoState, branch string) []Layer {
-	info, _ := d.org.Repo(rs.fullName)
-	return d.layersWith(rs, info.DefaultBranch, branch)
-}
-
-// layersWith is layers if the repository had this default branch.
-func (d *Domain) layersWith(rs *repoState, defaultBranch, branch string) []Layer {
-	var out []Layer
-	if r := rs.effectiveRule(branch); r != nil {
-		info := d.ruleInfo(r)
-		out = append(out, ProtectionLayer(info.ID, info.Pattern, info.Rule))
-	}
-	return append(out, d.rulesetLayersWith(rs, defaultBranch, gitmodel.HeadsPrefix+branch)...)
-}
-
-// rulesetLayersWith are the layers that rulesets make of a branch, named in full, if the
-// repository had this default branch.
-func (d *Domain) rulesetLayersWith(rs *repoState, defaultBranch, ref string) []Layer {
-	var out []Layer
-	for _, r := range rs.rulesets {
-		if r.set.Holds(defaultBranch, ref) {
-			out = append(out, RulesetLayer(r.id, d.rulesetInfo(r).Ruleset))
-		}
-	}
-	return out
-}
-
 // Asks is what several layers ask of a merge together, the strictest of each.
 // The projection's view branch_asks is the same in SQL. The required checks are
 // beside it (RequiredOnce), and what holds only some actors is WhoPasses'.

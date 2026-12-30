@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"strconv"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
@@ -47,7 +46,7 @@ type payload struct {
 }
 
 func prPayloads() []payload {
-	payloads := prdomain.New(orgdomain.New()).Payloads()
+	payloads := prdomain.Payloads()
 	out := make([]payload, 0, len(payloads))
 	for _, p := range payloads {
 		out = append(out, payload{typ: string(p.EventType()), fields: fieldNames(reflect.TypeOf(p), map[reflect.Type]bool{})})

@@ -19,7 +19,7 @@ import (
 func (a *actionsLog) rerun(p prdomain.WorkflowRunRerequested) error {
 	a.t.Helper()
 	p.Repo, p.Run = "acme/api", a.suite+1
-	_, err := a.Append(eventlog.Draft{Actor: "bob", Payload: p})
+	_, err := a.Tell(eventlog.Draft{Actor: "bob", Payload: p})
 	return err //nolint:wrapcheck // the error is what is tested
 }
 

@@ -14,8 +14,7 @@ import (
 // "Derived state", "Cancelling" and "Re-running"), as pure functions of the run's plan, the
 // attempt's jobs and whether it was asked to stop: which job is queued, skipped or cancelled
 // next (Plan.Next), which are to stop (Plan.Stops), which a re-run runs again (Plan.Rerun),
-// and the run's and so its check suite's status and conclusion (Plan.State). The domain and the projection
-// both ask them, so each rule exists once. How sure each is stands in the
+// and the run's and so its check suite's status and conclusion (Plan.State). How sure each is stands in the
 // design doc; to correct one, change it here:
 //
 //   - what a job's conclusion counts as: planJobs.resultOf

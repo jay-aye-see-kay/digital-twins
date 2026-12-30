@@ -44,8 +44,15 @@ func deploymentTables() []string {
 		job_id INTEGER,
 		-- latest_only says that only its latest status is shown: a job's, to an environment
 		-- that had no protection as the deployment was made
-		latest_only INTEGER NOT NULL CHECK (latest_only IN (0, 1))
+		latest_only INTEGER NOT NULL CHECK (latest_only IN (0, 1)),
+		-- state is its latest status's, '' with none
+		state TEXT NOT NULL DEFAULT '',
+		-- inactive_by_id is who makes it inactive next, once a later one to its environment has
+		-- succeeded (followDeployments), NULL for nobody
+		inactive_by_id INTEGER REFERENCES actors (id) ON DELETE NO ACTION
 	) STRICT`,
+		`CREATE INDEX deployments_active ON deployments (repo_id, environment, id) WHERE state = 'success'`,
+		`CREATE INDEX deployments_inactive_next ON deployments (id) WHERE inactive_by_id IS NOT NULL`,
 		`CREATE INDEX deployments_by_job ON deployments (job_id) WHERE job_id IS NOT NULL`,
 		`CREATE INDEX deployments_by_repo ON deployments (repo_id, id)`,
 		`CREATE TABLE deployment_statuses (
@@ -127,7 +134,16 @@ func applyDeploymentStatusCreated(ctx context.Context, tx projection.Tx, ev even
 		ev.Seq, string(p.State), p.Description, p.EnvironmentURL, logURL, creator, ts(ev), p.Deployment); err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `UPDATE deployments SET updated_at = ? WHERE id = ?`, ts(ev), p.Deployment)
+	tx.Exec(`UPDATE deployments SET updated_at = ?, state = ?, inactive_by_id = NULL WHERE id = ?`, ts(ev), string(p.State), p.Deployment)
+	if p.AutoInactivates() {
+		// "All prior non-transient, non-production environment deployments in the same repository
+		// with the same environment name", and of those only the ones "that had a success state"
+		// (documented). A job's is made inactive by who made it, and not by who deployed after
+		// (observed: docs/domain-deployments.md#a-jobs-environment).
+		tx.ExecAll(`UPDATE deployments AS d SET inactive_by_id = IIF(d.job_id IS NULL, ?, d.creator_id) FROM deployments later
+			WHERE later.id = ? AND d.repo_id = later.repo_id AND d.id < later.id AND d.environment = later.environment AND d.state = 'success' AND NOT d.transient AND NOT d.production`, creator, p.Deployment)
+	}
+	return nil
 }
 
 func applyDeploymentDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.DeploymentDeleted) error {
@@ -141,9 +157,9 @@ func deploymentFeature() feature {
 		Name:   "deployments",
 		Tables: deploymentTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeDeploymentCreated:       projection.Checked(checkJobsDeployment, applyDeploymentCreated),
-			prdomain.TypeDeploymentStatusCreated: projection.Unchecked(applyDeploymentStatusCreated),
-			prdomain.TypeDeploymentDeleted:       projection.Unchecked(applyDeploymentDeleted),
+			prdomain.TypeDeploymentCreated:       projection.Checked(checkDeploymentCreated, applyDeploymentCreated),
+			prdomain.TypeDeploymentStatusCreated: projection.Checked(checkDeploymentStatusCreated, applyDeploymentStatusCreated),
+			prdomain.TypeDeploymentDeleted:       projection.Checked(checkDeploymentDeleted, applyDeploymentDeleted),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypeDeploymentCreated:       moves,

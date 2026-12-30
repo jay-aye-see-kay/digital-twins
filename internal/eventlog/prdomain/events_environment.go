@@ -3,8 +3,6 @@ package prdomain
 import (
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -75,7 +73,8 @@ var (
 	ErrEnvironmentUnmodelled = errors.New("environment not modelled")
 )
 
-func unmodelledEnvironment(format string, args ...any) error {
+// UnmodelledEnvironment refuses a case that no source settles, and says which.
+func UnmodelledEnvironment(format string, args ...any) error {
 	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrEnvironmentUnmodelled, fmt.Sprintf(format, args...))
 }
 
@@ -159,56 +158,8 @@ func (DeploymentBranchPolicyDeleted) EventType() eventlog.Type {
 	return TypeDeploymentBranchPolicyDeleted
 }
 
-// environment is what the domain keeps of an environment.
-type environment struct {
-	name              string
-	waitTimer         int
-	preventSelfReview bool
-	reviewers         []EnvironmentReviewer
-	policy            BranchPolicy
-	patterns          []*namePattern
-}
-
-type namePattern struct {
-	id     int64
-	name   string
-	target PolicyTarget
-}
-
-func (rs *repoState) environment(name string) *environment {
-	i := slices.IndexFunc(rs.environments, func(e *environment) bool { return strings.EqualFold(e.name, name) })
-	if i < 0 {
-		return nil
-	}
-	return rs.environments[i]
-}
-
-// deployedTo makes the environment a deployment names, if there is none of
-// the name yet (believed: as a workflow's job does, documented: "Running a
-// workflow that references an environment that does not exist will create an
-// environment with the referenced name").
-func (rs *repoState) deployedTo(name string) {
-	if rs.environment(name) == nil {
-		rs.environments = append(rs.environments, &environment{name: name})
-	}
-}
-
-// environmentAccess is who may configure a repository's environments: an
-// administrator, and an App with administration at write, which is its role
-// (documented: "Administration" repository permissions (write)).
-func (d *Domain) environmentAccess(ev eventlog.Event, repo, name string, mustExist bool) (access, *environment, error) {
-	a, err := d.repoAccess(ev, repo, orgdomain.Admin)
-	if err != nil {
-		return access{}, nil, err
-	}
-	env := a.rs.environment(name)
-	if env == nil && mustExist {
-		return access{}, nil, fmt.Errorf("%w: environment %q in %s", eventlog.ErrReference, name, repo)
-	}
-	return a, env, nil
-}
-
-func (p EnvironmentConfigured) check(d *Domain, ev eventlog.Event) error {
+// Valid is what is wrong with the environment itself, but for its reviewers.
+func (p EnvironmentConfigured) Valid() error {
 	if p.Name == "" || utf8.RuneCountInString(p.Name) > MaxEnvironmentName {
 		return fmt.Errorf("%w: an environment's name has 1 to %d characters", eventlog.ErrInvalid, MaxEnvironmentName)
 	}
@@ -220,60 +171,29 @@ func (p EnvironmentConfigured) check(d *Domain, ev eventlog.Event) error {
 	default:
 		return fmt.Errorf("%w: deployment branch policy %q", eventlog.ErrInvalid, p.BranchPolicy)
 	}
-	a, _, err := d.environmentAccess(ev, p.Repo, p.Name, false)
-	if err != nil {
-		return err
-	}
-	if err := checkEnvironmentPlan(a.info, p); err != nil {
-		return err
-	}
-	if len(p.Reviewers) > MaxEnvironmentReviewers {
-		return fmt.Errorf("%w: an environment has at most %d reviewers", eventlog.ErrInvalid, MaxEnvironmentReviewers)
-	}
-	if p.PreventSelfReview && len(p.Reviewers) == 0 {
-		return unmodelledEnvironment("prevent_self_review with no reviewers")
-	}
-	seen := map[EnvironmentReviewer]bool{}
-	for _, r := range p.Reviewers {
-		key := EnvironmentReviewer{User: fold(r.User), Team: fold(r.Team)}
-		switch {
-		case (r.User == "") == (r.Team == ""):
-			return fmt.Errorf("%w: a reviewer is a user or a team", eventlog.ErrInvalid)
-		case seen[key]:
-			return unmodelledEnvironment("a reviewer named twice")
-		case r.User != "" && (d.org.IsBot(r.User) || !d.org.CanRead(r.User, p.Repo)):
-			// "The reviewers must have at least read access to the repository."
-			return fmt.Errorf("%w: reviewer %q can't read %s", eventlog.ErrReference, r.User, p.Repo)
-		case r.Team != "":
-			if _, err := d.org.ReviewTeam(ev.Actor, p.Repo, r.Team); err != nil {
-				return fmt.Errorf("reviewer: %w", err)
-			}
-		}
-		seen[key] = true
-	}
 	return nil
 }
 
-// checkEnvironmentPlan is what GitHub's plans have of an environment's
+// PlanHas is what GitHub's plans have of an environment's
 // protections in a private repository (documented, "Deployments and
 // environments"): required reviewers and wait timers on Enterprise alone, and
 // deployment branches and tags on Pro, Team and Enterprise. A public
 // repository has them all. A user's private repository, and an organisation
 // whose plan was never told, are unmodelled.
-func checkEnvironmentPlan(info orgdomain.RepoInfo, p EnvironmentConfigured) error {
+func (p EnvironmentConfigured) PlanHas(info orgdomain.RepoInfo) error {
 	if !info.Private {
 		return nil
 	}
 	if !info.OwnerIsOrg {
-		return unmodelledEnvironment("%s is private and a user's, whose plan the twin doesn't know", info.FullName)
+		return UnmodelledEnvironment("%s is private and a user's, whose plan the twin doesn't know", info.FullName)
 	}
 	if info.Plan == "" {
-		return unmodelledEnvironment("%s is private and its organisation's plan isn't told (org_plan_set sets it)", info.FullName)
+		return UnmodelledEnvironment("%s is private and its organisation's plan isn't told (org_plan_set sets it)", info.FullName)
 	}
 	if info.Plan == orgdomain.PlanFree {
 		// "If you are using GitHub Free, environment secrets are only available in public
 		// repositories", and no page says that the environment itself is to be had.
-		return unmodelledEnvironment("an environment of %s, a private repository of an organisation on the Free plan", info.FullName)
+		return UnmodelledEnvironment("an environment of %s, a private repository of an organisation on the Free plan", info.FullName)
 	}
 	if (p.WaitTimer > 0 || len(p.Reviewers) > 0) && !orgdomain.PlanQueuesPrivate(info.Plan) {
 		return fmt.Errorf("%w: %w: required reviewers and wait timers, for %s on %q", eventlog.ErrNotAllowed, ErrEnvironmentPlan, info.FullName, info.Plan)
@@ -282,108 +202,4 @@ func checkEnvironmentPlan(info orgdomain.RepoInfo, p EnvironmentConfigured) erro
 		return fmt.Errorf("%w: %w: deployment branches, for %s on %q", eventlog.ErrNotAllowed, ErrEnvironmentPlan, info.FullName, info.Plan)
 	}
 	return nil
-}
-
-func (p EnvironmentConfigured) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	env := rs.environment(p.Name)
-	if env == nil {
-		env = &environment{name: p.Name}
-		rs.environments = append(rs.environments, env)
-	}
-	env.waitTimer, env.preventSelfReview, env.reviewers = p.WaitTimer, p.PreventSelfReview, slices.Clone(p.Reviewers)
-	if env.policy != p.BranchPolicy && env.policy == BranchPolicyCustom {
-		env.patterns = nil // with the policy that had them (twin, DP14)
-	}
-	env.policy = p.BranchPolicy
-}
-
-func (p EnvironmentDeleted) check(d *Domain, ev eventlog.Event) error {
-	_, _, err := d.environmentAccess(ev, p.Repo, p.Name, true)
-	return err
-}
-
-func (p EnvironmentDeleted) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	rs.environments = slices.DeleteFunc(rs.environments, func(e *environment) bool { return strings.EqualFold(e.name, p.Name) })
-}
-
-func (e *environment) pattern(id int64) *namePattern {
-	i := slices.IndexFunc(e.patterns, func(n *namePattern) bool { return n.id == id })
-	if i < 0 {
-		return nil
-	}
-	return e.patterns[i]
-}
-
-// checkPattern checks a name pattern an environment is to have: one that
-// File.fnmatch can match a ref's name with, which it hasn't got for that
-// target (GitHub's 303 for one it has).
-func (e *environment) checkPattern(name string, target PolicyTarget, but int64) error {
-	if err := ValidPattern(name); err != nil {
-		return err
-	}
-	if slices.ContainsFunc(e.patterns, func(n *namePattern) bool { return n.name == name && n.target == target && n.id != but }) {
-		return fmt.Errorf("%w: the name pattern %q of environment %s", eventlog.ErrExists, name, e.name)
-	}
-	return nil
-}
-
-func (p DeploymentBranchPolicyCreated) check(d *Domain, ev eventlog.Event) error {
-	if p.Target != PolicyBranch && p.Target != PolicyTag {
-		return fmt.Errorf("%w: a name pattern is of a branch or a tag, not %q", eventlog.ErrInvalid, p.Target)
-	}
-	_, env, err := d.environmentAccess(ev, p.Repo, p.Environment, true)
-	if err != nil {
-		return err
-	}
-	if env.policy != BranchPolicyCustom {
-		return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrNoCustomPolicies, env.name)
-	}
-	return env.checkPattern(p.Name, p.Target, 0)
-}
-
-func (p DeploymentBranchPolicyCreated) apply(d *Domain, ev eventlog.Event) {
-	if env := d.state(p.Repo).environment(p.Environment); env != nil {
-		env.patterns = append(env.patterns, &namePattern{id: ev.Seq, name: p.Name, target: p.Target})
-	}
-}
-
-func (d *Domain) patternAccess(ev eventlog.Event, repo, name string, id int64) (*environment, *namePattern, error) {
-	_, env, err := d.environmentAccess(ev, repo, name, true)
-	if err != nil {
-		return nil, nil, err
-	}
-	n := env.pattern(id)
-	if n == nil {
-		return nil, nil, fmt.Errorf("%w: name pattern %d of environment %s", eventlog.ErrReference, id, env.name)
-	}
-	return env, n, nil
-}
-
-func (p DeploymentBranchPolicyUpdated) check(d *Domain, ev eventlog.Event) error {
-	env, n, err := d.patternAccess(ev, p.Repo, p.Environment, p.Policy)
-	if err != nil {
-		return err
-	}
-	return env.checkPattern(p.Name, n.target, n.id)
-}
-
-func (p DeploymentBranchPolicyUpdated) apply(d *Domain, _ eventlog.Event) {
-	if env := d.state(p.Repo).environment(p.Environment); env != nil {
-		if n := env.pattern(p.Policy); n != nil {
-			n.name = p.Name
-		}
-	}
-}
-
-func (p DeploymentBranchPolicyDeleted) check(d *Domain, ev eventlog.Event) error {
-	_, _, err := d.patternAccess(ev, p.Repo, p.Environment, p.Policy)
-	return err
-}
-
-func (p DeploymentBranchPolicyDeleted) apply(d *Domain, _ eventlog.Event) {
-	if env := d.state(p.Repo).environment(p.Environment); env != nil {
-		env.patterns = slices.DeleteFunc(env.patterns, func(n *namePattern) bool { return n.id == p.Policy })
-	}
 }

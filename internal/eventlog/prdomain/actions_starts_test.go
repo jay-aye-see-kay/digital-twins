@@ -87,7 +87,7 @@ func (s *started) want(what string, want ...string) {
 			got = append(got, fmt.Sprintf("%s %s %s %s: %s", strings.TrimPrefix(p.Path, ".github/workflows/"), p.Event, ev.Actor, p.Branch, p.Title))
 		}
 	}
-	for _, n := range notStarted(s.t, now.State) {
+	for _, n := range notStarted(s.t, now) {
 		if n.Seq > int64(s.from) {
 			reason := ""
 			for part := range strings.SplitSeq(n.Why[0], ": ") {
@@ -359,7 +359,7 @@ func TestToldRuns(t *testing.T) {
 	other := told
 	other.Event = "workflow_dispatch"
 	s.Do("alice", other)
-	missing := func() int { return len(notStarted(t, replayed(t, s.World).State)) }
+	missing := func() int { return len(notStarted(t, replayed(t, s.World))) }
 	if missing() != 1 {
 		t.Fatalf("%d", missing())
 	}
@@ -461,7 +461,7 @@ func TestTooManyRuns(t *testing.T) {
 			runs++
 		}
 	}
-	missing := notStarted(t, replayed(t, s.World).State)
+	missing := notStarted(t, replayed(t, s.World))
 	if runs != 500 || len(missing) != 1 || !missing[0].None || missing[0].Path != ".github/workflows/0500.yml" || missing[0].Whose != "GitHub" {
 		t.Errorf("%d runs, and %+v", runs, missing)
 	}
@@ -549,7 +549,7 @@ jobs:
 			pr := s.pull()
 			s.mark()
 			s.from-- // the opening
-			missing := notStarted(t, replayed(t, s.World).State)
+			missing := notStarted(t, replayed(t, s.World))
 			if want := []string{"build", "test 1", "test 2"}; len(missing) != 1 || !slices.Equal(missing[0].Checks, want) {
 				t.Fatalf("%+v, want %q", missing, want)
 			}

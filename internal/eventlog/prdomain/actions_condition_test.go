@@ -28,7 +28,7 @@ func (a *actionsLog) ends(name string, how prdomain.CheckConclusion, outputs map
 	if !ok {
 		a.t.Fatalf("no job %s", name)
 	}
-	_, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: how, Outputs: outputs}})
+	_, err := a.Tell(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: how, Outputs: outputs}})
 	return err //nolint:wrapcheck // the error is what is tested
 }
 
@@ -256,7 +256,7 @@ func TestOutputsUntold(t *testing.T) { //nolint:funlen // one table
 		}, ""},
 		{"before the job's end", "always()", func(a *actionsLog) error {
 			id, _ := a.domain.WorkflowJob(a.suite, "a")
-			_, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Outputs: map[string]string{}}})
+			_, err := a.Tell(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Outputs: map[string]string{}}})
 			return err //nolint:wrapcheck // the error is what is tested
 		}, "doesn't end it"},
 		{"of a job no runner took", "always()", func(a *actionsLog) error { return a.ends("late", "cancelled", map[string]string{"x": "y"}) }, "no runner took it"},

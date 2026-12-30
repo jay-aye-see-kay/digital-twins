@@ -21,11 +21,13 @@ type rows struct {
 
 func rowsOf(t *testing.T, w *story.World) rows {
 	t.Helper()
-	return rows{t, replayed(t, w).State}
+	return rows{t, replayed(t, w)}
 }
 
 // suiteRow is a check suite, and the workflow run that it is, in its latest attempt.
 type suiteRow struct {
+	App, TriggerActor string
+	Rerequested       bool
 	Workflow, HeadSHA string
 	Runs              []int64
 	Plan              prdomain.Plan
@@ -91,8 +93,8 @@ func (r rows) CheckSuites(repo string) map[int64]suiteRow {
 		id int64
 		suiteRow
 	}, err error) {
-		return x, row.Scan(&x.id, &x.HeadSHA, &x.Workflow, &x.Attempt, &x.Stop, &x.Waits)
-	}, `SELECT s.id, s.head_sha, COALESCE(w.path, ''), COALESCE(wr.run_attempt, 0), COALESCE(a.stop, ''), COALESCE(a.waits, 0) FROM check_suites s JOIN repos p ON p.id = s.repo_id JOIN actors o ON o.id = p.owner_id
+		return x, row.Scan(&x.id, &x.App, &x.TriggerActor, &x.Rerequested, &x.HeadSHA, &x.Workflow, &x.Attempt, &x.Stop, &x.Waits)
+	}, `SELECT s.id, g.slug, t.login, s.rerequested, s.head_sha, COALESCE(w.path, ''), COALESCE(wr.run_attempt, 0), COALESCE(a.stop, ''), COALESCE(a.waits, 0) FROM check_suites s JOIN repos p ON p.id = s.repo_id JOIN actors o ON o.id = p.owner_id JOIN apps g ON g.id = s.app_id JOIN actors t ON t.id = s.trigger_actor_id
 		LEFT JOIN workflow_runs wr ON wr.suite_id = s.id LEFT JOIN workflows w ON w.id = wr.workflow_id LEFT JOIN workflow_attempts a ON a.suite_id = s.id AND a.attempt = wr.run_attempt
 		WHERE o.login || '/' || p.name = ?`, repo) {
 		out[x.id] = x.suiteRow
@@ -126,6 +128,7 @@ func (r rows) CheckSuites(repo string) map[int64]suiteRow {
 
 // checkRow is a check run.
 type checkRow struct {
+	Suite      int64
 	Name       string
 	Status     prdomain.CheckStatus
 	Conclusion prdomain.CheckConclusion
@@ -134,7 +137,9 @@ type checkRow struct {
 // CheckRun is a check run, and whether there is one.
 func (r rows) CheckRun(id int64) (is checkRow, ok bool) {
 	r.t.Helper()
-	all := allRows(r, func(row *sql.Rows) (x checkRow, err error) { return x, row.Scan(&x.Name, &x.Status, &x.Conclusion) }, `SELECT name, status, COALESCE(conclusion, '') FROM check_runs WHERE id = ?`, id)
+	all := allRows(r, func(row *sql.Rows) (x checkRow, err error) {
+		return x, row.Scan(&x.Suite, &x.Name, &x.Status, &x.Conclusion)
+	}, `SELECT suite_id, name, status, COALESCE(conclusion, '') FROM check_runs WHERE id = ?`, id)
 	if len(all) == 0 {
 		return is, false
 	}

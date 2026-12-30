@@ -3,7 +3,6 @@ package prdomain
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -72,27 +71,6 @@ func (BranchProtectionRuleEdited) EventType() eventlog.Type { return TypeBranchP
 // EventType implements eventlog.Payload.
 func (BranchProtectionRuleDeleted) EventType() eventlog.Type { return TypeBranchProtectionRuleDeleted }
 
-func (p BranchProtectionRuleCreated) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	r := &protection{id: ev.Seq, pattern: p.Pattern}
-	d.setRule(rs, r, p.Rule)
-	rs.rules = append(rs.rules, r)
-}
-
-func (p BranchProtectionRuleEdited) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	r := rs.ruleFor(p.Pattern)
-	if p.NewPattern != "" {
-		r.pattern = p.NewPattern
-	}
-	d.setRule(rs, r, p.Rule)
-}
-
-func (p BranchProtectionRuleDeleted) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	rs.rules = slices.DeleteFunc(rs.rules, func(r *protection) bool { return r.pattern == p.Pattern })
-}
-
 // patternChars are what a pattern may have that a branch's name may not:
 // fnmatch's special characters, and braces and commas, which it takes as they
 // are.
@@ -111,98 +89,4 @@ func ValidPattern(pattern string) error {
 		return fmt.Errorf("%w: %q is not a pattern for branch names", eventlog.ErrInvalid, pattern)
 	}
 	return nil
-}
-
-// protection is one of a repository's rules.
-type protection struct {
-	id      int64 // its database ID: its created event's sequence
-	pattern string
-	// set is its settings; its actor lists are in listed, by name, and nil
-	// here.
-	set    ProtectionRule
-	listed map[string]actorIDs
-}
-
-func (d *Domain) setRule(rs *repoState, r *protection, set ProtectionRule) {
-	info, _ := d.org.Repo(rs.fullName)
-	set = set.Kept()
-	r.set, r.listed = withLists(set, nil), map[string]actorIDs{}
-	for _, l := range set.ActorLists() {
-		if l.Who != nil {
-			r.listed[l.Name], _ = d.resolve(info, *l.Who) // Check passed, so everyone is there
-		}
-	}
-}
-
-// withLists is a copy of a rule, sharing nothing, with other actor lists.
-func withLists(r ProtectionRule, lists map[string]*ActorList) ProtectionRule {
-	r.Pushers, r.ForcePushers = lists[ListPushers], lists[ListForcePushers]
-	if r.Reviews != nil {
-		rv := *r.Reviews
-		rv.Dismissers, rv.Bypassers = lists[ListDismissers], lists[ListBypassers]
-		r.Reviews = &rv
-	}
-	if r.Checks != nil {
-		c := *r.Checks
-		c.Required = slices.Clone(c.Required)
-		r.Checks = &c
-	}
-	r.MergeQueue = clonePtr(r.MergeQueue)
-	return r
-}
-
-// ruleFor is the rule with exactly this pattern, or nil.
-func (rs *repoState) ruleFor(pattern string) *protection {
-	for _, r := range rs.rules {
-		if r.pattern == pattern {
-			return r
-		}
-	}
-	return nil
-}
-
-// effectiveRule is the one rule that applies to a branch, existing or not, or
-// nil: what a question about protection alone is asked of (what holds a branch is
-// its layers). rules are in the order they were made, as EffectivePattern needs.
-func (rs *repoState) effectiveRule(branch string) *protection {
-	patterns := make([]string, len(rs.rules))
-	for i, r := range rs.rules {
-		patterns[i] = r.pattern
-	}
-	if i := EffectivePattern(patterns, branch); i >= 0 {
-		return rs.rules[i]
-	}
-	return nil
-}
-
-// RuleInfo is a rule as the index has it, its actors as they are called now:
-// what a command that changes part of a rule starts from, and what tests
-// compare with the projection.
-type RuleInfo struct {
-	ID      int64
-	Pattern string
-	Rule    ProtectionRule
-}
-
-func (d *Domain) ruleInfo(r *protection) RuleInfo {
-	lists := map[string]*ActorList{}
-	for name, ids := range r.listed {
-		lists[name] = d.named(ids)
-	}
-	// Those two let their actors through, so one left with nobody is off.
-	lists[ListBypassers], lists[ListForcePushers] = lists[ListBypassers].Granted(), lists[ListForcePushers].Granted()
-	return RuleInfo{ID: r.id, Pattern: r.pattern, Rule: withLists(r.set, lists)}
-}
-
-// Rules are a repository's rules, in the order they were made.
-func (d *Domain) Rules(repo string) []RuleInfo {
-	rs := d.current(repo)
-	if rs == nil {
-		return nil
-	}
-	out := make([]RuleInfo, len(rs.rules))
-	for i, r := range rs.rules {
-		out[i] = d.ruleInfo(r)
-	}
-	return out
 }

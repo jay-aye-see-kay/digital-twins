@@ -15,9 +15,9 @@ import (
 var ErrWiring = errors.New("projection features")
 
 // Write is what one type of write comes to: why the state doesn't take one, and what one
-// does. Checked and Unchecked make it.
+// does. Checked makes it.
 type Write struct {
-	// Check is Module.Check for the type, nil for one that is taken whatever it says.
+	// Check is Module.Check for the type.
 	Check func(db DB, ev eventlog.Event) error
 	// Apply is Module.Apply for the type.
 	Apply func(tx Tx, ev eventlog.Event) error
@@ -26,27 +26,22 @@ type Write struct {
 // Checked is a type of write by its content, P: the rule that takes it or refuses it, beside
 // the change that it makes.
 func Checked[P eventlog.Payload](check func(db DB, ev eventlog.Event, p P) error, change func(ctx context.Context, tx Tx, ev eventlog.Event, p P) error) Write {
-	w := Unchecked(change)
-	w.Check = func(db DB, ev eventlog.Event) error {
-		p, err := contentOf[P](ev)
-		if err != nil {
-			return err
-		}
-		return check(db, ev, p)
+	return Write{
+		Check: func(db DB, ev eventlog.Event) error {
+			p, err := contentOf[P](ev)
+			if err != nil {
+				return err
+			}
+			return check(db, ev, p)
+		},
+		Apply: func(tx Tx, ev eventlog.Event) error {
+			p, err := contentOf[P](ev)
+			if err != nil {
+				return err
+			}
+			return change(tx.Context(), tx, ev, p)
+		},
 	}
-	return w
-}
-
-// Unchecked is one whose check isn't on the one state yet, so that anything is taken. It goes
-// with the last of them (tasks/ready/408-delete-the-log.md).
-func Unchecked[P eventlog.Payload](change func(ctx context.Context, tx Tx, ev eventlog.Event, p P) error) Write {
-	return Write{Apply: func(tx Tx, ev eventlog.Event) error {
-		p, err := contentOf[P](ev)
-		if err != nil {
-			return err
-		}
-		return change(tx.Context(), tx, ev, p)
-	}}
 }
 
 func contentOf[P eventlog.Payload](ev eventlog.Event) (P, error) {

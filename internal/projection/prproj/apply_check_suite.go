@@ -117,10 +117,10 @@ func checkSuiteFeature() feature {
 		Name:   "check suites",
 		Tables: checkSuiteTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeCheckSuiteCreated:        projection.Unchecked(applyCheckSuiteCreated),
-			prdomain.TypeCheckSuiteRerequested:    projection.Unchecked(applyCheckSuiteRerequested),
-			prdomain.TypeCheckRunRerequested:      projection.Unchecked(applyCheckRunRerequested),
-			prdomain.TypeCheckSuitePreferencesSet: projection.Unchecked(applyCheckSuitePreferencesSet),
+			prdomain.TypeCheckSuiteCreated:        projection.Checked(checkCheckSuiteCreated, applyCheckSuiteCreated),
+			prdomain.TypeCheckSuiteRerequested:    projection.Checked(checkCheckSuiteRerequested, applyCheckSuiteRerequested),
+			prdomain.TypeCheckRunRerequested:      projection.Checked(checkCheckRunRerequested, applyCheckRunRerequested),
+			prdomain.TypeCheckSuitePreferencesSet: projection.Checked(checkCheckSuitePreferencesSet, applyCheckSuitePreferencesSet),
 		},
 		Bumps: checkSuiteBumpRules(),
 	}
@@ -170,8 +170,7 @@ func prePush(ctx context.Context, tx projection.Tx, ev eventlog.Event) (pre push
 	return pre, true, nil
 }
 
-// runPushSuites is the push system, the projection's side of
-// prdomain's pushSuites (the same rule, from the tables): it records the
+// runPushSuites is the push system (believed, docs/domain-checks.md "Causes"): it records the
 // push, then gives each App installed on the repository with checks at write
 // or admin, by App ID, a queued suite on the branch's new tip, the i'th
 // (from 0) with ids.Child(sequence, i+1), leaving out an App whose

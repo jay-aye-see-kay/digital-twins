@@ -88,9 +88,3 @@ func (OrgWebhookRedeliveryRequested) EventType() eventlog.Type {
 
 // Unscheduled implements eventlog.Unscheduled, as for a repository's.
 func (OrgWebhookRedeliveryRequested) Unscheduled() {}
-
-func (OrgWebhookCreated) apply(*Domain, eventlog.Event)             {}
-func (OrgWebhookEdited) apply(*Domain, eventlog.Event)              {}
-func (OrgWebhookDeleted) apply(*Domain, eventlog.Event)             {}
-func (OrgWebhookPinged) apply(*Domain, eventlog.Event)              {}
-func (OrgWebhookRedeliveryRequested) apply(*Domain, eventlog.Event) {}

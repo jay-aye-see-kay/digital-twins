@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 )
 
@@ -122,26 +121,4 @@ func AsRuleset(err error) error {
 	}
 	_, what, _ := strings.Cut(ProtectionCase(err), ": ")
 	return UnmodelledRuleset("%s", what)
-}
-
-// bypassKey is who a bypass actor is, whatever they are called: one field set.
-type bypassKey struct {
-	role                  orgdomain.Permission
-	team, app, user       int64
-	orgAdmins, deployKeys bool
-}
-
-// bypassKey is who b is.
-func (d *Domain) bypassKey(info orgdomain.RepoInfo, b BypassActor) bypassKey {
-	k := bypassKey{role: b.Role, orgAdmins: b.OrgAdmins, deployKeys: b.DeployKeys}
-	owner, _, _ := orgdomain.SplitRepo(info.FullName)
-	switch { // Check passed, so everyone is there
-	case b.Team != "":
-		k.team, _ = d.org.TeamID(owner, b.Team)
-	case b.App != "":
-		k.app, _ = d.org.AppID(b.App)
-	case b.User != "":
-		k.user, _ = d.org.UserID(b.User)
-	}
-	return k
 }

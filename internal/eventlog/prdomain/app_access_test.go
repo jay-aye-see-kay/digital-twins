@@ -16,7 +16,7 @@ import (
 // comment by carol, and a review of hers with a thread) and plain issue #2,
 // and Apps that differ in what their installations give them. "away" is
 // installed on another repository only, and "roamer" on zeta too.
-func appWorld(t *testing.T) (log *domainstest.Old, thread, elsewhere int64) {
+func appWorld(t *testing.T) (log *domainstest.State, thread, elsewhere int64) {
 	t.Helper()
 	w := story.New(t0())
 	for _, u := range []string{"alice", "bob", "carol", "zed"} {
@@ -112,7 +112,7 @@ func TestAppGrants(t *testing.T) {
 		{"deleting the head branch with contents write", "contents[bot]", 0, remove, nil},
 	} {
 		before := log.Len()
-		_, err := log.Append(eventlog.Draft{Actor: c.actor, Installation: c.installation, Payload: c.p, At: t0().AddDate(1, 0, 0)})
+		_, err := log.Tell(eventlog.Draft{Actor: c.actor, Installation: c.installation, Payload: c.p, At: t0().AddDate(1, 0, 0)})
 		if !errors.Is(err, c.err) {
 			t.Errorf("%s: %v, want %v", c.name, err, c.err)
 		}

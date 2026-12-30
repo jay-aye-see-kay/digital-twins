@@ -85,6 +85,9 @@ type CheckRunFilter struct {
 // staleNow is SQL for "run c is incomplete and stale as the read sees it".
 const staleNow = `(c.status != 'completed' AND c.stale_at <= ` + projection.ReadNow + `)`
 
+// statusAt is SQL for the status of run c as read at the time that is bound to it.
+const statusAt = `CASE WHEN c.status != 'completed' AND c.stale_at <= ? THEN 'completed' ELSE c.status END`
+
 // checkRunColumns are a run's columns as read now, in scanCheckRun's order.
 const checkRunColumns = `c.id, c.repo_id, c.suite_id, c.app_id, c.head_sha, c.name,
 	CASE WHEN ` + staleNow + ` THEN 'completed' ELSE c.status END,

@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 )
 
@@ -16,7 +15,7 @@ import (
 // merge its base branch's rule holds, and GitHub makes it, as them, once nothing
 // holds it. Asking and withdrawing are causes; so is the merge, which the twin
 // makes itself (prproj's followAutoMerges). That a push, a close or a draft ends the
-// asking is an effect of each (autoMergeEnded).
+// asking is an effect of each (prproj's runAutoMerge).
 
 // Event types for auto-merge.
 const (
@@ -92,19 +91,6 @@ func (AutoMergeEnabled) EventType() eventlog.Type { return TypeAutoMergeEnabled 
 // EventType implements eventlog.Payload.
 func (AutoMergeDisabled) EventType() eventlog.Type { return TypeAutoMergeDisabled }
 
-// autoMerge is the merge asked for of a pull request, and by whom. A merged
-// pull request keeps it.
-type autoMerge struct {
-	enabler string
-	merge   PRMerged
-}
-
-// waitingPull is an open pull request with auto-merge enabled.
-type waitingPull struct {
-	rs *repoState
-	pr *pull
-}
-
 // Merge is the merge asked for, which GitHub makes once nothing holds it.
 func (p AutoMergeEnabled) Merge() PRMerged {
 	return PRMerged{Repo: p.Repo, Number: p.Number, Method: p.Method, CommitTitle: p.CommitTitle, CommitMessage: p.CommitMessage, Auto: true}
@@ -131,15 +117,6 @@ func CanWait(err error) bool {
 	}, func(held error) bool { return errors.Is(err, held) })
 }
 
-func (p AutoMergeEnabled) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	pr := rs.prs[p.Number]
-	pr.auto = &autoMerge{enabler: ev.Actor, merge: p.Merge()}
-	d.waiting = append(d.waiting, waitingPull{rs, pr})
-}
-
-func (AutoMergeDisabled) apply(*Domain, eventlog.Event) {} // autoMergeEnded
-
 // AutoMergeEnd is why a pull request's auto-merge was disabled, in GitHub's words
 // (AutoMergeDisabledEvent's reasonCode and reason). Code is "" where no source
 // shows it.
@@ -163,48 +140,4 @@ func AutoMergeEnds(p eventlog.Payload) (AutoMergeEnd, bool) {
 		return AutoMergeEnd{Reason: "Pull request was converted to draft"}, true
 	}
 	return AutoMergeEnd{}, false
-}
-
-// autoMergeEnded forgets the auto-merges the event ended, by what it is or by the
-// head it pushed, and stops waiting for a pull request merged or enqueued. It follows
-// trackHeads, whose moves say who pushed. The projection derives the same
-// (prproj's runAutoMerge).
-func (d *Domain) autoMergeEnded(ev eventlog.Event) {
-	var named *pull
-	if _, ends := AutoMergeEnds(ev.Payload); ends {
-		repo, number := ev.Payload.(IssueEvent).Issue() //nolint:forcetypeassert // each names its pull request
-		named = d.state(repo).prs[number]
-	}
-	d.waiting = slices.DeleteFunc(d.waiting, func(w waitingPull) bool {
-		if w.pr == named || w.pr.state == Open && d.pushedWithoutWrite(ev, w) {
-			w.pr.auto = nil
-		}
-		return w.pr.auto == nil || w.pr.state != Open
-	})
-}
-
-func (d *Domain) pushedWithoutWrite(ev eventlog.Event, w waitingPull) bool {
-	n := len(w.pr.moves)
-	if n < 2 || w.pr.moves[n-1].Seq != ev.Seq || w.pr.moves[n-1].Head == w.pr.moves[n-2].Head || d.current(w.rs.fullName) != w.rs {
-		return false
-	}
-	if orgdomain.IsMergeQueue(ev.Actor) {
-		return false // the queue landed on the head
-	}
-	return d.voter(ev.Actor, w.rs.fullName) != VoterWriter
-}
-
-// 399: this goes with the check of a repository's settings.
-//
-// strandsAutoMerge says a repository's new settings would turn off auto-merge, or the
-// method asked for, under a pull request that has it enabled
-// (orgdomain.KnowAutoMerges). A merge queue has its own method, so one that waits for
-// it may have asked for a method that is off already.
-func (d *Domain) strandsAutoMerge(repo string, s orgdomain.RepoSettings) bool {
-	rs := d.current(repo)
-	info, _ := d.org.Repo(repo)
-	return rs != nil && slices.ContainsFunc(d.waiting, func(w waitingPull) bool {
-		method := w.pr.auto.merge.Method
-		return w.rs == rs && (!s.AllowAutoMerge || MethodAllowed(info.Settings, nil, method) && !MethodAllowed(s, nil, method))
-	})
 }

@@ -12,20 +12,21 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
 type world struct {
 	t   *testing.T
-	log *domainstest.Old
-	org *orgdomain.Domain
+	log *domainstest.State
 }
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	log := domainstest.NewOld(t, nil)
-	return &world{t: t, log: log, org: log.Org}
+	log := domainstest.Told(t, nil)
+	return &world{t: t, log: log}
 }
 
 // next is a second after the last write.
@@ -39,7 +40,7 @@ func (w *world) next() time.Time {
 // do appends an event that must succeed.
 func (w *world) do(actor string, p eventlog.Payload) eventlog.Event {
 	w.t.Helper()
-	ev, err := w.log.Append(eventlog.Draft{Actor: actor, At: w.next(), Payload: p})
+	ev, err := w.log.Tell(eventlog.Draft{Actor: actor, At: w.next(), Payload: p})
 	if err != nil {
 		w.t.Fatalf("%s %T: %v", actor, p, err)
 	}
@@ -48,10 +49,36 @@ func (w *world) do(actor string, p eventlog.Payload) eventlog.Event {
 
 // try appends an event and returns the error.
 func (w *world) try(actor string, p eventlog.Payload) error {
-	if _, err := w.log.Append(eventlog.Draft{Actor: actor, At: w.next(), Payload: p}); err != nil {
+	if _, err := w.log.Tell(eventlog.Draft{Actor: actor, At: w.next(), Payload: p}); err != nil {
 		return fmt.Errorf("append: %w", err)
 	}
 	return nil
+}
+
+// at is somebody at a repository, as a check finds them.
+func (w *world) at(login, repo string) (a orgproj.RepoAccess, err error) {
+	w.t.Helper()
+	err = w.log.Proj.Ask(w.t.Context(), func(db projection.DB) (err error) {
+		a, err = orgproj.InRepo(db, eventlog.Event{Actor: login}, repo)
+		return err
+	})
+	return a, err //nolint:wrapcheck // the test's own
+}
+
+// role is what they have there, and reads whether they can see it: not if there is none.
+func (w *world) role(login, repo string) orgdomain.Permission {
+	w.t.Helper()
+	a, err := w.at(login, repo)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return a.Role
+}
+
+func (w *world) reads(login, repo string) bool {
+	w.t.Helper()
+	a, err := w.at(login, repo)
+	return err == nil && a.Role.AtLeast(orgdomain.Read)
 }
 
 // base is a small world: alice owns acme, bob is a member, carol and dave
@@ -279,7 +306,7 @@ func TestEveryEventTypeAppliesAndRoundTrips(t *testing.T) {
 	for _, ev := range w.log.Events() {
 		seen[ev.Type()] = true
 	}
-	for _, p := range w.org.Payloads() {
+	for _, p := range orgdomain.Payloads() {
 		if !seen[p.EventType()] {
 			t.Errorf("no event of type %s in the story", p.EventType())
 		}
@@ -656,7 +683,7 @@ func TestCreatorAdministersTheirRepository(t *testing.T) {
 	w := base(t)
 	w.do("alice", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.None)})
 	w.do("bob", orgdomain.RepoCreated{Owner: "acme", Name: "bobs", Visibility: orgdomain.Private})
-	if p, _ := w.org.Permission("bob", "acme/bobs"); p != orgdomain.Admin {
+	if p := w.role("bob", "acme/bobs"); p != orgdomain.Admin {
 		t.Errorf("the creating member's permission = %q, want admin", p)
 	}
 	if err := w.try("alice", orgdomain.CollaboratorAdded{Repo: "acme/bobs", User: "bob", Permission: orgdomain.Write}); !errors.Is(err, eventlog.ErrExists) {
@@ -700,8 +727,9 @@ func TestOrgSettingsForRepositories(t *testing.T) {
 		{orgdomain.RepoCreated{Owner: "acme", Name: "b", Visibility: orgdomain.Public, DefaultBranch: "dev"}, "dev"},
 		{orgdomain.RepoCreated{Owner: "carol", Name: "c", Visibility: orgdomain.Public}, orgdomain.DefaultBranchName},
 	} {
-		if got := w.org.NewRepoBranch(c.p); got != c.want {
-			t.Errorf("%s/%s starts on %q, want %q", c.p.Owner, c.p.Name, got, c.want)
+		w.do(map[string]string{"acme": "alice", "carol": "carol"}[c.p.Owner], c.p)
+		if a, err := w.at("alice", c.p.Owner+"/"+c.p.Name); err != nil || a.DefaultBranch != c.want {
+			t.Errorf("%s/%s starts on %q, want %q: %v", c.p.Owner, c.p.Name, a.DefaultBranch, c.want, err)
 		}
 	}
 }
@@ -784,41 +812,40 @@ func TestPermissionFollowsTheRulesInDomainMD(t *testing.T) {
 		{"bot outside the selection, private", "builder[bot]", "acme/web", orgdomain.Read},
 	}
 	for _, tt := range tests {
-		got, ok := w.org.Permission(tt.actor, tt.repo)
-		if !ok || got != tt.want {
-			t.Errorf("%s: Permission(%s, %s) = %q, %v; want %q", tt.name, tt.actor, tt.repo, got, ok, tt.want)
+		if got := w.role(tt.actor, tt.repo); got != tt.want {
+			t.Errorf("%s: %s on %s has %q, want %q", tt.name, tt.actor, tt.repo, got, tt.want)
 		}
 	}
-	if _, ok := w.org.Permission("alice", "acme/nope"); ok {
-		t.Error("Permission reported a repository that doesn't exist")
+	if _, err := w.at("alice", "acme/nope"); !errors.Is(err, eventlog.ErrReference) {
+		t.Errorf("a repository that doesn't exist: %v", err)
 	}
 
 	// A non-member sees nothing of a private repo: the same answer as for
 	// a repo that doesn't exist.
 	w.do("dave", orgdomain.UserProfileChanged{Login: "dave", Name: new("Dave")})
-	if w.org.CanRead("dave", "acme/api") || w.org.CanRead("dave", "acme/nope") {
+	if w.reads("dave", "acme/api") || w.reads("dave", "acme/nope") {
 		t.Error("a pending invitee can read a private repo")
 	}
 
 	// Base permission changes every member's effective permission, and
 	// removing a member keeps nothing but their direct grants.
 	w.do("alice", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.None)})
-	if got, _ := w.org.Permission("bob", "acme/api"); got != orgdomain.None {
+	if got := w.role("bob", "acme/api"); got != orgdomain.None {
 		t.Errorf("bob with base none = %q, want none", got)
 	}
 	w.do("alice", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "bob", Permission: orgdomain.Write})
 	w.do("alice", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.Admin)})
-	if got, _ := w.org.Permission("bob", "acme/api"); got != orgdomain.Admin {
+	if got := w.role("bob", "acme/api"); got != orgdomain.Admin {
 		t.Errorf("bob with base admin = %q, want admin", got)
 	}
 	w.do("alice", orgdomain.MemberRemoved{Org: "acme", Member: "bob"})
-	if got, _ := w.org.Permission("bob", "acme/api"); got != orgdomain.Write {
+	if got := w.role("bob", "acme/api"); got != orgdomain.Write {
 		t.Errorf("removed bob keeps his direct grant: got %q, want write", got)
 	}
 
 	// Going private hides a repo from non-members.
 	w.do("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Private})
-	if w.org.CanRead("dave", "acme/web") {
+	if w.reads("dave", "acme/web") {
 		t.Error("a pending invitee can read a repo that went private")
 	}
 }
@@ -828,11 +855,8 @@ func TestForkRecordsItsParent(t *testing.T) {
 
 	w := base(t)
 	w.do("bob", orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api"})
-	if got, ok := w.org.Parent("bob/api"); !ok || got != "acme/api" {
-		t.Errorf("Parent(bob/api) = %q, %v; want acme/api", got, ok)
-	}
-	if _, ok := w.org.Parent("acme/api"); ok {
-		t.Error("a repository that isn't a fork has a parent")
+	if got := w.log.Strings(`SELECT r.full_name_key || ' ' || p.full_name_key FROM repos r JOIN repos p ON p.id = r.parent_id`); !slices.Equal(got, []string{"bob/api acme/api"}) {
+		t.Errorf("forks and their parents: %q", got)
 	}
 }
 
@@ -841,11 +865,11 @@ func TestForkInheritsVisibility(t *testing.T) {
 
 	w := base(t)
 	w.do("bob", orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api"})
-	if !w.org.CanRead("bob", "bob/api") || w.org.CanRead("carol", "bob/api") {
+	if !w.reads("bob", "bob/api") || w.reads("carol", "bob/api") {
 		t.Error("a fork of a private repo should be private to its owner")
 	}
 	w.do("carol", orgdomain.RepoForked{Source: "acme/web", Owner: "carol", Name: "web"})
-	if !w.org.CanRead("dave", "carol/web") {
+	if !w.reads("dave", "carol/web") {
 		t.Error("a fork of a public repo should be public")
 	}
 }
@@ -880,56 +904,33 @@ func TestPermissionOrdering(t *testing.T) {
 	}
 }
 
-// The facts a later domain asks of the index: account IDs (the sequence of the
-// creating event), a repository's default branch, archived flag, and how its
-// initial commit is made.
-func TestFactsForLaterDomains(t *testing.T) {
+// What every check knows of a repository and of who is there: accounts' IDs (the sequence of
+// the creating event), the default branch, and whether it is archived.
+func TestFactsOfARepository(t *testing.T) {
 	t.Parallel()
 
 	w := base(t)
-	alice, ok := w.org.AccountID("ALICE")
-	if !ok || alice != 1 {
-		t.Errorf("alice's ID = %d, %t; want 1 (the sequence of user_created)", alice, ok)
+	if a, err := w.at("ALICE", "ACME/Api"); err != nil || a.By.ID != 1 || a.OwnerID != 5 || a.FullName != "acme/api" || !a.OwnerIsOrg || !a.Private {
+		t.Errorf("alice at acme/api: %+v, %v", a, err)
 	}
-	if acme, ok := w.org.AccountID("acme"); !ok || acme != 5 {
-		t.Errorf("acme's ID = %d, %t; want 5", acme, ok)
+	if a, err := w.at("builder[bot]", "acme/api"); err != nil || !a.By.Bot || a.By.ID <= 0 {
+		t.Errorf("the bot at acme/api: %+v, %v", a, err)
 	}
-	if bot, ok := w.org.AccountID("builder[bot]"); !ok || bot <= 0 {
-		t.Errorf("the bot's ID = %d, %t", bot, ok)
-	}
-	if _, ok := w.org.AccountID("twin"); ok {
-		t.Error("the harness has no account")
-	}
-	if _, ok := w.org.AccountID("nobody"); ok {
-		t.Error("an unknown login has an ID")
+	if _, err := w.at("nobody", "acme/api"); !errors.Is(err, eventlog.ErrReference) {
+		t.Errorf("an unknown login: %v", err)
 	}
 
-	created := w.do("dave", orgdomain.RepoCreated{Owner: "dave", Name: "tools", Visibility: orgdomain.Public, AutoInit: true, DefaultBranch: "trunk", Description: "Tools"})
-	info, ok := w.org.Repo("Dave/Tools")
-	if !ok || info.DefaultBranch != "trunk" || info.Archived || info.Origin == nil {
-		t.Fatalf("dave/tools: %+v, %t", info, ok)
-	}
-	want := orgdomain.Origin{Name: "tools", Description: "Tools", Creator: "dave", CommittedAt: created.At.Add(orgdomain.SetupTime), Branch: "trunk"}
-	if *info.Origin != want {
-		t.Errorf("origin = %+v, want %+v", *info.Origin, want)
-	}
-	// A repository created empty has no initial commit; a fork starts from its source's.
-	w.do("dave", orgdomain.RepoCreated{Owner: "dave", Name: "empty", Visibility: orgdomain.Public})
-	if info, _ := w.org.Repo("dave/empty"); info.Origin != nil || info.DefaultBranch != "main" {
-		t.Errorf("an empty repository: %+v", info)
+	created := w.do("dave", orgdomain.RepoCreated{Owner: "dave", Name: "tools", Visibility: orgdomain.Public, AutoInit: true, DefaultBranch: "trunk"})
+	if a, err := w.at("dave", "dave/tools"); err != nil || a.ID != created.Seq || a.DefaultBranch != "trunk" || a.Archived || a.Fork || !a.SetUpAt.Equal(created.At.Add(orgdomain.SetupTime)) {
+		t.Errorf("dave/tools: %+v, %v", a, err)
 	}
 	w.do("carol", orgdomain.RepoForked{Source: "dave/tools", Owner: "carol", Name: "tools"})
-	if fork, _ := w.org.Repo("carol/tools"); fork.Origin == nil || *fork.Origin != want || fork.DefaultBranch != "trunk" {
-		t.Errorf("a fork's initial commit and branch: %+v", fork)
+	if a, err := w.at("dave", "carol/tools"); err != nil || a.DefaultBranch != "trunk" || !a.Fork {
+		t.Errorf("a fork: %+v, %v", a, err)
 	}
-	// The default branch follows settings changes; archiving shows.
-	w.do("dave", orgdomain.RepoSettingsChanged{Repo: "dave/tools", DefaultBranch: new("main")})
 	w.do("dave", orgdomain.RepoArchived{Repo: "dave/tools"})
-	if info, _ := w.org.Repo("dave/tools"); info.DefaultBranch != "main" || !info.Archived {
-		t.Errorf("after a settings change and archiving: %+v", info)
-	}
-	if _, ok := w.org.Repo("dave/nope"); ok {
-		t.Error("a repository that doesn't exist")
+	if a, err := w.at("dave", "dave/tools"); err != nil || !a.Archived {
+		t.Errorf("after archiving: %+v, %v", a, err)
 	}
 }
 
@@ -955,7 +956,7 @@ func TestCollaboratorInvitationRules(t *testing.T) {
 		t.Errorf("adding a pending invitee: error = %v, want ErrExists", err)
 	}
 	// Pending, the invitee has no access.
-	if p, _ := w.org.Permission("carol", "acme/api"); p != orgdomain.None {
+	if p := w.role("carol", "acme/api"); p != orgdomain.None {
 		t.Errorf("pending invitee's permission = %q, want none", p)
 	}
 	if err := w.try("alice", orgdomain.CollaboratorInvitationAccepted{Repo: "acme/api", User: "carol"}); !errors.Is(err, eventlog.ErrNotAllowed) {
@@ -965,7 +966,7 @@ func TestCollaboratorInvitationRules(t *testing.T) {
 		t.Errorf("a stranger removing it: error = %v, want ErrNotAllowed", err)
 	}
 	w.do("carol", orgdomain.CollaboratorInvitationAccepted{Repo: "acme/api", User: "carol"})
-	if p, _ := w.org.Permission("carol", "acme/api"); p != orgdomain.Triage {
+	if p := w.role("carol", "acme/api"); p != orgdomain.Triage {
 		t.Errorf("after accepting, permission = %q, want triage", p)
 	}
 	if err := w.try("carol", orgdomain.CollaboratorInvitationAccepted{Repo: "acme/api", User: "carol"}); !errors.Is(err, eventlog.ErrReference) {
@@ -979,7 +980,7 @@ func TestCollaboratorInvitationRules(t *testing.T) {
 	// An invitation can't be accepted once it has expired, but can be removed.
 	invited := w.do("alice", orgdomain.CollaboratorInvited{Repo: "acme/web", User: "dave", Permission: orgdomain.Write})
 	late := eventlog.Draft{Actor: "dave", At: invited.At.Add(orgdomain.InvitationLifetime), Payload: orgdomain.CollaboratorInvitationAccepted{Repo: "acme/web", User: "dave"}}
-	if _, err := w.log.Append(late); !errors.Is(err, eventlog.ErrNotAllowed) {
+	if _, err := w.log.Tell(late); !errors.Is(err, eventlog.ErrNotAllowed) {
 		t.Errorf("accepting an expired invitation: error = %v, want ErrNotAllowed", err)
 	}
 	w.do("dave", orgdomain.CollaboratorInvitationDeclined{Repo: "acme/web", User: "dave"})
@@ -1012,7 +1013,7 @@ func TestCollaboratorInvitationChanges(t *testing.T) {
 	}
 	w.do("alice", orgdomain.CollaboratorInvitationChanged{Repo: "acme/api", User: "carol", Permission: orgdomain.Maintain})
 	w.do("carol", orgdomain.CollaboratorInvitationAccepted{Repo: "acme/api", User: "carol"})
-	if p, _ := w.org.Permission("carol", "acme/api"); p != orgdomain.Maintain {
+	if p := w.role("carol", "acme/api"); p != orgdomain.Maintain {
 		t.Errorf("after the change and accepting, permission = %q, want maintain", p)
 	}
 
@@ -1040,7 +1041,7 @@ func TestRepoDeleted(t *testing.T) {
 	}
 	w.do("bob", orgdomain.RepoDeleted{Repo: "bob/tools"})
 	w.do("dave", orgdomain.RepoDeleted{Repo: "dave/tools"})
-	if w.org.RepoExists("dave/tools") || w.org.RepoExists("bob/tools") {
+	if w.reads("dave", "dave/tools") || w.reads("bob", "bob/tools") {
 		t.Error("a deleted repository still exists")
 	}
 	if err := w.try("dave", orgdomain.RepoSettingsChanged{Repo: "dave/tools", Description: new("x")}); !errors.Is(err, eventlog.ErrReference) {
@@ -1049,15 +1050,15 @@ func TestRepoDeleted(t *testing.T) {
 
 	// The name is free again, and the new repository is a new one: not in
 	// the App installation the old one was selected for.
-	if !w.org.CanRead("builder[bot]", "acme/api") {
+	if !w.reads("builder[bot]", "acme/api") {
 		t.Fatal("the App can't read acme/api before the delete")
 	}
 	w.do("alice", orgdomain.RepoDeleted{Repo: "acme/api"})
 	ev := w.do("alice", orgdomain.RepoCreated{Owner: "acme", Name: "api", Visibility: orgdomain.Private})
-	if info, ok := w.org.Repo("acme/api"); !ok || info.ID != ev.Seq {
-		t.Errorf("the recreated repository: %+v, %v; want ID %d", info, ok, ev.Seq)
+	if a, err := w.at("alice", "acme/api"); err != nil || a.ID != ev.Seq {
+		t.Errorf("the recreated repository: %+v, %v; want ID %d", a, err, ev.Seq)
 	}
-	if w.org.CanRead("builder[bot]", "acme/api") {
+	if w.reads("builder[bot]", "acme/api") {
 		t.Error("the App can read a recreated repository its installation never selected")
 	}
 }
@@ -1075,7 +1076,7 @@ func TestMemberGrantsStartAtTheBase(t *testing.T) {
 		"changed": orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "bob", Permission: orgdomain.Read},
 		"added":   orgdomain.CollaboratorAdded{Repo: "acme/web", User: "bob", Permission: orgdomain.Read},
 	} {
-		if _, err := w.log.Append(eventlog.Draft{Actor: "alice", Payload: p}); !errors.Is(err, eventlog.ErrInvalid) {
+		if _, err := w.log.Tell(eventlog.Draft{Actor: "alice", Payload: p}); !errors.Is(err, eventlog.ErrInvalid) {
 			t.Errorf("%s below the base: %v, want ErrInvalid", name, err)
 		}
 	}
@@ -1093,7 +1094,7 @@ func TestTeamDefaultPermissionValues(t *testing.T) {
 		t.Errorf("the default of a team made without one: %q", p.Defaults().DefaultPermission)
 	}
 	for _, p := range []orgdomain.Permission{orgdomain.Triage, orgdomain.Maintain, orgdomain.None} {
-		if _, err := w.log.Append(eventlog.Draft{Actor: "alice", Payload: orgdomain.TeamChanged{Org: "acme", Team: "plain", DefaultPermission: new(p)}}); !errors.Is(err, eventlog.ErrInvalid) {
+		if _, err := w.log.Tell(eventlog.Draft{Actor: "alice", Payload: orgdomain.TeamChanged{Org: "acme", Team: "plain", DefaultPermission: new(p)}}); !errors.Is(err, eventlog.ErrInvalid) {
 			t.Errorf("a default of %q: %v, want ErrInvalid", p, err)
 		}
 	}
