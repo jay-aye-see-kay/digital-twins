@@ -108,7 +108,7 @@ Built: a repository's switch and its organisation's policy, eight operations ove
 | The selected repositories are kept while the policy is another, and can be read and changed only while it is `selected`: else by name | P ("must be configured to `selected`"); the answer isn't said (V15) |
 | A [dispatch](actions.md#dispatches) of a workflow where Actions is off is refused by name | The page names `HTTP 422: Actions has been disabled for this user` for an account that GitHub disabled, and nothing for the setting (V15) |
 | An event of one's own (`repository_dispatch`) is taken, and starts nothing | Believed |
-| A run that [a harness tells](actions.md#causes) is taken either way | (twin), as with [the switch](actions.md#the-switch) off |
+| A run that [a story tells](actions.md#causes) is taken either way | (twin), as with [the switch](actions.md#the-switch) off |
 | No webhook tells of any of it | D |
 
 **Who.** A repository's: who administers it, with `repo`, and an App with `administration` (P). An organisation's: an owner, with `admin:org`, and an App with `organization_administration` (P). The refusals are those of [the default workflow permissions](actions.md#job-tokens).

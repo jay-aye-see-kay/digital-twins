@@ -281,7 +281,7 @@ Built. For who can write (P for a deletion, believed for the switch, whose page 
 
 **A disabled workflow** (P but for what a line says)
 
-- **Nothing triggers it.** A run told of is refused, so a harness hears that GitHub would have made none (twin). The runs it has go on, and can be cancelled and deleted (I for the two). None is run again (P).
+- **Nothing triggers it.** A run told of is refused, so a story hears that GitHub would have made none (twin). The runs it has go on, and can be cancelled and deleted (I for the two). None is run again (P).
 - **It reads `disabled_manually`** (D), by its ID, its file, in the list and as `Workflow.state`, and `active` once enabled. `updated_at` moves with each (believed). Nothing brings about `disabled_inactivity`, of [a schedule](#schedules) without activity, or `disabled_fork` (A33).
 - **`deleted` wins** (believed, A31): one whose [file has gone](#which-workflows-there-are) reads `deleted`, turned off or not. If the file comes back it is as it was, still off. Turning a deleted one off or on is refused by name.
 - **One that never ran** can be turned off too, by its file on the default branch. So can a fork's, though its state before isn't known (A33): each operation says what the state is then (D).
@@ -1018,7 +1018,7 @@ For [the expressions](#planning-a-run-from-a-file) of a file that starts by itse
 - **A list that would have it is refused by name**: the repository's or the workflow's runs, over REST and GraphQL, unless a filter leaves it out (`branch`, `event`, `head_sha`, `actor`, `created`, `check_suite_id`). A filter by `status` doesn't, as its state isn't known. So are the list of workflows, and the workflow by its file, where no other run nor the default branch has named it.
 - **Whoever reads the commit's checks is told**, beside the answer, which is as without the run: [a header over REST, `extensions` over GraphQL](checks.md#a-check-that-is-missing). A labeler that can't start doesn't make a pull request unreadable.
 - **Nothing merges past it.** The checks its jobs would have, as far as the file tells their names, are expected: a required one of such a name waits, though a status or another run's job of the name passed. If the run would be the newest of its workflow on the commit, the older ones [count no more](#re-running). That is for a push, a pull request, `pull_request_target`, a review and a merge group, whose checks are the ones GitHub reads (P). A name that hangs on what isn't known, the jobs of a called workflow and those of a file that can't be read whole aren't told, so a required check of such a name waits only until something else reports it.
-- **Tell the run** (`workflow_run_requested`, with the same path, event, commit and branch), and it is in its place, and no longer missing.
+- **A story can tell the run** (`workflow_run_requested`, with the same path, event, commit and branch), and it is in its place, and no longer missing. A harness can't.
 - **Or dismiss it**, if it doesn't matter to the test: `POST /__control/actions/dismiss` with `{"repo": "acme/api"}` for all of a repository's, and `seq` (the write's), `path` or `reason` (a name of the table below) for some. A `reason` is of the runs that nothing else keeps from being started. It is a write, `workflow_runs_dismissed`, by the harness. Nothing says any more that they are missing, and no merge waits for them. Turning [the switch](#the-switch) off dismisses those of the repositories that it turns off.
 - **Or dismiss them for good** (twin), those there and each to come, where every push would have one: add `"standing": true` to a `path`, a `reason` or both. The same with `"standing": false` ends it, and dismisses nothing. `GET /__control/actions` lists them, `standing_dismissals`, with how many runs each has dismissed. From then on the lists lack those runs without a word, and a check of theirs that is required is expected all the same, as nothing reports it. A [dispatch](#what-a-dispatch-is-refused) is still refused by name.
 
@@ -1049,7 +1049,7 @@ curl -X PUT localhost:8080/__control/actions -d '{"repo": "acme/api", "start_run
 ```
 
 - **It is a write**, `workflow_runs_set` (`start`, and `repo` or none), by the harness alone. It is about what comes after it, and turned off it [dismisses](#a-run-that-isnt-started) the runs that are missing.
-- **Runs can be told either way.** While it is on, one that the twin has started, of the same workflow, event, commit and branch, is refused with its ID: a harness that told all runs itself would have each twice.
+- **A story can tell its runs itself** (`Workflow(…).Run(…)`), whether it is on or off. While it is on, one that the twin has started, of the same workflow, event, commit and branch, is refused with its ID.
 - **In a story**, `Repo(…).StartsRuns(false)`, and `Workflow(path, "").Started(sha, event)` is a run that the twin started, to play the runner of.
 
 ### Dispatches
@@ -1070,7 +1070,7 @@ Built, over REST in both versions ([`run_dispatch.go`](../internal/github/prdb/r
 - **A commit's `[skip ci]`** and the event's `branches` have no say (P, they are of other events).
 - **In a [concurrency group](#concurrency)** it is as any other run: it waits, `pending`, and the answer names it all the same, or cancels what is there. Which group that is hangs on what a dispatch has: its `github.ref` is the branch's, as a push's is and a pull request's `refs/pull/N/merge` isn't, and its `github.head_ref` is empty (P). So `${{ github.workflow }}-${{ github.ref }}` is shared with the branch's pushes and not with its pull request, and `${{ github.head_ref || github.ref_name }}` with both: there a dispatch with `cancel-in-progress` ends the pull request's own run, whose checks are the ones that count.
 - **Nobody runs it** but a runner: it stays queued until one reports.
-- **[The switch](#the-switch) off**, the write is made and its webhook sent, and no run is made: the harness tells it. A request that has to name the run is refused by name. A fork's workflows can't be dispatched until the switch is on for it (A33).
+- **[The switch](#the-switch) off**, the write is made and its webhook sent, and no run is made. A request that has to name the run is refused by name. A fork's workflows can't be dispatched until the switch is on for it (A33).
 
 #### Inputs
 

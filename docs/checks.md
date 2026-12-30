@@ -18,7 +18,7 @@ flowchart LR
 
 ## GitHub Actions
 
-The twin plays GitHub's half of Actions: a push, a pull request or a merge group [starts the runs](actions.md#what-a-workflow-file-starts) of the repository's workflow files, or a story or a harness says that a workflow ran, and with which jobs; and the twin queues and skips the jobs. It never runs one: a runner's reports are told too, as the built-in App's bot `github-actions[bot]`. The App is in every world without being registered; it can't be installed, and the only tokens that act as it are [its jobs' own](actions.md#job-tokens). A harness can have [rules](actions.md#rules-that-run-jobs) run every job, or play CI in real time itself, and card 147's recorded runs can be replayed the same way. No rule here is captured: each is **believed**, from GitHub's docs and the pinned schema, unless [its design](actions.md) says it is documented or observed.
+The twin plays GitHub's half of Actions: a push, a pull request or a merge group [starts the runs](actions.md#what-a-workflow-file-starts) of the repository's workflow files, or a story says that a workflow ran, and with which jobs; and the twin queues and skips the jobs. It never runs one: a runner's reports are told too, as the built-in App's bot `github-actions[bot]`. The App is in every world without being registered; it can't be installed, and the only tokens that act as it are [its jobs' own](actions.md#job-tokens). A harness can have [rules](actions.md#rules-that-run-jobs) run every job, or play CI in real time itself, and card 147's recorded runs can be replayed the same way. No rule here is captured: each is **believed**, from GitHub's docs and the pinned schema, unless [its design](actions.md) says it is documented or observed.
 
 ```mermaid
 flowchart LR
