@@ -8,7 +8,10 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Event types of artifacts.
@@ -42,21 +45,17 @@ func ArtifactStates() []ArtifactState {
 	return []ArtifactState{ArtifactNew, ArtifactError, ArtifactFinished, ArtifactGone, ArtifactExpired}
 }
 
-// artifact is one of a job's.
-type artifact struct {
-	path    string
-	waiting bool // it is new
-	deleted bool
+// artifacts is how many the job has uploaded, deleted ones too.
+func (j job) artifacts(db projection.DB) (n int) {
+	db.Get(`SELECT coalesce(max(number) + 1, 0) FROM artifacts WHERE job_id = ?`, []any{j.id}, &n)
+	return n
 }
 
-// waits is the job's artifact of a path whose upload was begun and hasn't ended, or nil.
-func (j *job) waits(path string) *artifact {
-	for _, a := range j.artifacts {
-		if a.waiting && !a.deleted && a.path == path {
-			return a
-		}
-	}
-	return nil
+// begun is the ID of the job's first artifact of a path whose upload was begun and hasn't
+// ended, or 0.
+func (j job) begun(db projection.DB, path string) (id int64) {
+	db.Get(`SELECT id FROM artifacts WHERE job_id = ? AND path = ? AND state = 'new' ORDER BY id LIMIT 1`, []any{j.id, path}, &id)
+	return id
 }
 
 // ArtifactUploaded is a job that runs leaving a file. With its content it is finished;
@@ -110,12 +109,12 @@ func (p ArtifactUploaded) Bytes() int64 {
 	return -1
 }
 
-func (p ArtifactUploaded) check(d *Domain, ev eventlog.Event) error {
+func (p ArtifactUploaded) check(d state, ev eventlog.Event) error {
 	_, j, err := d.reported(ev, p.JobRef, "uploading artifacts", working()...)
 	if err != nil {
 		return err
 	}
-	if len(j.artifacts) >= MaxArtifacts && j.waits(p.Path) == nil {
+	if j.artifacts(d.DB) >= MaxArtifacts && j.begun(d.DB, p.Path) == 0 {
 		return p.invalid("a job has %d artifacts at most", MaxArtifacts)
 	}
 	return p.checkFile(d)
@@ -126,7 +125,7 @@ func (p ArtifactUploaded) invalid(format string, args ...any) error {
 }
 
 // checkFile is what can be said of the file whatever job left it.
-func (p ArtifactUploaded) checkFile(d *Domain) error {
+func (p ArtifactUploaded) checkFile(d state) error {
 	invalid := p.invalid
 	for segment := range strings.SplitSeq(p.Path, "/") {
 		if segment == "" || segment == "." || segment == ".." { // which a client folds away in an address
@@ -160,18 +159,20 @@ func (p ArtifactUploaded) checkFile(d *Domain) error {
 	return nil
 }
 
-func (p ArtifactUploaded) apply(d *Domain, _ eventlog.Event) {
-	b, j, err := d.job(p.JobRef)
-	if err != nil {
-		return
+func (p ArtifactUploaded) apply(tx projection.Tx, ev eventlog.Event) {
+	b, j := p.is(tx)
+	state, digest := p.State, any(nil)
+	if p.Content != nil {
+		state, digest = ArtifactFinished, string(p.Content.Digest)
 	}
-	a := j.waits(p.Path)
-	if a == nil {
-		a = &artifact{path: p.Path}
-		j.artifacts = append(j.artifacts, a)
+	if id := j.begun(tx.DB, p.Path); id != 0 {
+		tx.Exec(`UPDATE artifacts SET state = ?, digest = ?, mime_type = ?, size = ?, sha1 = ?, uploaded_at = ? WHERE id = ?`,
+			string(state), digest, p.MimeType, p.Bytes(), p.Sum(), projection.FormatTime(ev.At), id)
+	} else {
+		tx.Exec(`INSERT INTO artifacts (id, uuid, job_id, build_id, number, path, mime_type, size, sha1, state, digest, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			ev.Seq, ids.UUID(ev.At, ev.Seq, 0), j.id, b.id, j.artifacts(tx.DB), p.Path, p.MimeType, p.Bytes(), p.Sum(), string(state), digest, projection.FormatTime(ev.At))
 	}
-	a.waiting = p.State == ArtifactNew
-	d.did(b, j, p.JobRef, p)
+	j.leaves(tx, p.JobRef, p)
 }
 
 // ArtifactDeleted is a user deleting an artifact, for good.
@@ -185,28 +186,27 @@ type ArtifactDeleted struct {
 // EventType implements eventlog.Payload.
 func (ArtifactDeleted) EventType() eventlog.Type { return TypeArtifactDeleted }
 
-func (p ArtifactDeleted) check(d *Domain, ev eventlog.Event) error {
-	if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
+func (p ArtifactDeleted) check(d state, ev eventlog.Event) error {
+	if err := orgdomain.RequireAdministrator(d.DB, ev, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
-	_, j, err := d.job(p.JobRef)
+	_, j, err := p.find(d.DB)
 	if err != nil {
 		return err
 	}
 	if p.Artifact == nil {
 		return fmt.Errorf("%w: which artifact of job %d isn't said", eventlog.ErrInvalid, *p.Job)
 	}
-	if *p.Artifact < 0 || *p.Artifact >= len(j.artifacts) {
+	if *p.Artifact < 0 || *p.Artifact >= j.artifacts(d.DB) {
 		return missing(NoArtifact, "job %d has no artifact %d", *p.Job, *p.Artifact)
 	}
-	if j.artifacts[*p.Artifact].deleted {
+	if d.Has(`SELECT 1 FROM artifacts WHERE job_id = ? AND number = ? AND state = 'deleted'`, j.id, *p.Artifact) {
 		return why(NoArtifact, fmt.Sprintf("artifact %d of job %d is deleted", *p.Artifact, *p.Job))
 	}
 	return nil
 }
 
-func (p ArtifactDeleted) apply(d *Domain, _ eventlog.Event) {
-	if _, j, err := d.job(p.JobRef); err == nil {
-		j.artifacts[*p.Artifact].deleted = true
-	}
+func (p ArtifactDeleted) apply(tx projection.Tx, _ eventlog.Event) {
+	_, j := p.is(tx)
+	tx.Exec(`UPDATE artifacts SET state = 'deleted' WHERE job_id = ? AND number = ?`, j.id, *p.Artifact)
 }

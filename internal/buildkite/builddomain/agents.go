@@ -6,9 +6,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Event types of agents.
@@ -30,24 +33,13 @@ const (
 // ExitLost is the exit status of a job whose agent was lost.
 const ExitLost = -1
 
-// agent is one that is connected or stopping.
+// agent is one that is connected or stopping, as a rule asks of it.
 type agent struct {
-	name, actor string
-	priority    *int
-	// finished and succeeded are the numbers of the last events by which a job of its ended,
-	// and ended well.
-	finished, succeeded int64
-
-	cluster     int    // its number (pipedomain), which is one organisation's alone
-	queue       string // its key
-	tags        []string
-	stopping    bool
-	pausedUntil time.Time // zero for not paused
-	timeout     int       // of its next pause, in minutes
-	// job is the last it took, of a build of a pipeline.
-	job      *job
-	build    *build
-	pipeline int
+	id             int64
+	cluster, queue int64
+	tags           []string
+	stopping, busy bool
+	pausedUntil    time.Time // zero for not paused
 }
 
 // AgentActor is the agent of an organisation as an event's actor.
@@ -71,24 +63,69 @@ type AgentRef struct {
 	Agent        string `json:"agent"` // its name
 }
 
-func (d *Domain) agent(r AgentRef) (*agent, error) {
-	if a := d.agents[AgentActor(r.Organization, r.Agent)]; a != nil {
-		return a, nil
+func (r AgentRef) find(db projection.DB) (agent, error) {
+	a, there := agentNamed(db, r.Organization, r.Agent)
+	if !there {
+		return a, missing(NoAgent, "%s has no agent %q that is connected", r.Organization, r.Agent)
 	}
-	return nil, missing(NoAgent, "%s has no agent %q that is connected", r.Organization, r.Agent)
+	return a, nil
 }
 
-// busy says whether the agent has a job, which goes with its pipeline.
-func (d *Domain) busy(a *agent) bool {
-	return a.job != nil && d.pipes.Has(a.pipeline) && a.job.now.State.AtWork()
+// is is the agent of a write that was checked.
+func (r AgentRef) is(tx projection.Tx) agent {
+	a, err := r.find(tx.DB)
+	if err != nil {
+		panic(err)
+	}
+	return a
+}
+
+const (
+	// here is that an agent hasn't gone.
+	here = `a.disconnected_at IS NULL AND a.lost_at IS NULL`
+	// atWork is that a job is an agent's now (jobs.State.AtWork), which is one of its at most.
+	atWork = `j.finished_at IS NULL AND j.state IN ('accepted', 'running', 'canceling', 'timing_out')`
+	busy   = `EXISTS (SELECT 1 FROM jobs j WHERE j.agent_id = a.id AND ` + atWork + `)`
+)
+
+func agentNamed(db projection.DB, organization, name string) (a agent, there bool) {
+	if name == "" {
+		return a, false
+	}
+	var paused *string
+	there = db.Get(`SELECT a.id, a.cluster_id, a.queue_id, a.tags, a.stopping_at IS NOT NULL, `+busy+`, a.paused_until
+		FROM agents a WHERE a.organization_id = (SELECT id FROM organizations WHERE slug = ?) AND a.name = ? AND `+here, []any{organization, name},
+		&a.id, &a.cluster, &a.queue, projection.ScanJSON(&a.tags), &a.stopping, &a.busy, &paused)
+	a.pausedUntil = maybeTime(paused)
+	return a, there
+}
+
+// maybeTime is a time as a column has it that may be null: zero then.
+func maybeTime(text *string) (at time.Time) {
+	if text != nil {
+		if err := projection.ScanTime(&at).Scan(*text); err != nil {
+			panic(err)
+		}
+	}
+	return at
+}
+
+// job is the job that the agent has, with its build, if it has one.
+func (a agent) job(db projection.DB) (b build, j job, there bool) {
+	var ref JobRef
+	if !db.Get(`SELECT `+buildName+`, j.number FROM jobs j JOIN builds b ON b.id = j.build_id`+ofBuild+` WHERE j.agent_id = ? AND `+atWork, []any{a.id}, append(ref.named(), &ref.Job)...) {
+		return b, j, false
+	}
+	b, j, err := ref.find(db)
+	return b, j, err == nil
 }
 
 // takes refuses a job that Buildkite wouldn't have given the agent. Whether the job was
 // the next in line isn't looked at.
-func (d *Domain) takes(a *agent, b *build, j *job, at time.Time) error {
+func (a agent) takes(b build, j job, at time.Time) error {
 	why := a.unsuited(b, j)
 	switch {
-	case d.busy(a):
+	case a.busy:
 		why = "it has a job"
 	case at.Before(a.pausedUntil):
 		why = "it is paused"
@@ -100,16 +137,16 @@ func (d *Domain) takes(a *agent, b *build, j *job, at time.Time) error {
 }
 
 // unsuited is why a job is none that the agent could take, however long it waits, or empty.
-func (a *agent) unsuited(b *build, j *job) string {
+func (a agent) unsuited(b build, j job) string {
 	switch {
 	case a.stopping:
 		return "it is stopping"
-	case a.cluster != b.cluster:
+	case b.cluster == nil || a.cluster != *b.cluster:
 		return "the job isn't of its cluster"
-	case a.queue != j.queue:
-		return fmt.Sprintf("the job is for queue %q", j.queue)
+	case j.queue == nil || a.queue != *j.queue:
+		return fmt.Sprintf("the job is for queue %q", j.queueKey)
 	}
-	if rule := unmatched(a.tags, j.step.Command.Agents); rule != "" {
+	if rule := unmatched(a.tags, j.agents); rule != "" {
 		return "it lacks " + rule
 	}
 	return ""
@@ -154,9 +191,9 @@ type AgentConnected struct {
 // EventType implements eventlog.Payload.
 func (AgentConnected) EventType() eventlog.Type { return TypeAgentConnected }
 
-func (p AgentConnected) check(d *Domain, ev eventlog.Event) error {
+func (p AgentConnected) check(d state, ev eventlog.Event) error {
 	if ev.Actor != eventlog.HarnessActor {
-		if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
+		if err := orgdomain.RequireAdministrator(d.DB, ev, p.Organization); err != nil {
 			return err //nolint:wrapcheck // it says what it is
 		}
 	}
@@ -172,29 +209,32 @@ func (p AgentConnected) check(d *Domain, ev eventlog.Event) error {
 			return fmt.Errorf("%w: %w: an agent with two tags called %s", eventlog.ErrInvalid, orgdomain.ErrNotImplemented, name)
 		}
 	}
-	if _, _, err := p.queue(d); err != nil {
+	if _, err := p.queue(d.DB); err != nil {
 		return err
 	}
-	if d.agents[AgentActor(p.Organization, p.Name)] != nil {
+	if _, there := agentNamed(d.DB, p.Organization, p.Name); there {
 		return fmt.Errorf("%w: agent %q of %s is connected", eventlog.ErrExists, p.Name, p.Organization)
 	}
 	return nil
 }
 
-// QueueTag is the queue that the agent's tags say, or empty.
-func (p AgentConnected) QueueTag() string {
+// queue is the ID of the one that the agent's tags say, or its cluster's default one.
+func (p AgentConnected) queue(db projection.DB) (id int64, err error) {
 	key, _ := tagged(p.Tags, tagQueue)
-	return key
+	return pipedomain.Queue(db, p.Organization, p.Cluster, key) //nolint:wrapcheck // it says what it is
 }
 
-func (p AgentConnected) queue(d *Domain) (cluster int, key string, err error) {
-	return d.pipes.Queue(p.Organization, p.Cluster, p.QueueTag()) //nolint:wrapcheck // it says what it is
-}
-
-func (p AgentConnected) apply(d *Domain, _ eventlog.Event) {
-	if cluster, queue, err := p.queue(d); err == nil {
-		d.connected(&agent{name: p.Name, actor: AgentActor(p.Organization, p.Name), priority: p.Priority, cluster: cluster, queue: queue, tags: p.Tags, timeout: DefaultPause})
+func (p AgentConnected) apply(tx projection.Tx, ev eventlog.Event) {
+	queue, err := p.queue(tx.DB)
+	if err != nil {
+		panic(err)
 	}
+	// The harness is no user, so nobody is its creator.
+	tx.Exec(`INSERT INTO agents (id, uuid, organization_id, cluster_id, queue_id, creator_id, name, tags, priority, hostname, ip_address, version, os, arch, connected_at, pause_timeout)
+		SELECT ?, ?, c.organization_id, c.id, q.id, (SELECT id FROM users WHERE email_key = ?), ?, ?, ?, nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), nullif(?, ''), ?, ?
+		FROM queues q JOIN clusters c ON c.id = q.cluster_id WHERE q.id = ?`,
+		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), orgdomain.Fold(ev.Actor), p.Name, encoded(append([]string{}, p.Tags...)), p.Priority, p.Hostname, p.IPAddress, p.Version, p.OS, p.Arch,
+		projection.FormatTime(ev.At), DefaultPause, queue)
 }
 
 // AgentDisconnected is an agent leaving, with its work done: it "gracefully
@@ -204,24 +244,22 @@ type AgentDisconnected struct{ AgentRef }
 // EventType implements eventlog.Payload.
 func (AgentDisconnected) EventType() eventlog.Type { return TypeAgentDisconnected }
 
-func (p AgentDisconnected) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.agent(p.AgentRef)
+func (p AgentDisconnected) check(d state, ev eventlog.Event) error {
+	a, err := p.find(d.DB)
 	if err != nil {
 		return err
 	}
 	if ev.Actor != eventlog.HarnessActor && ev.Actor != AgentActor(p.Organization, p.Agent) {
 		return fmt.Errorf("%w: %q can't disconnect agent %q", eventlog.ErrNotAllowed, ev.Actor, p.Agent)
 	}
-	if d.busy(a) {
+	if a.busy {
 		return fmt.Errorf("%w: agent %q has a job, which it finishes first", eventlog.ErrInvalid, p.Agent)
 	}
 	return nil
 }
 
-func (p AgentDisconnected) apply(d *Domain, _ eventlog.Event) {
-	if a, err := d.agent(p.AgentRef); err == nil {
-		d.disconnected(a)
-	}
+func (p AgentDisconnected) apply(tx projection.Tx, ev eventlog.Event) {
+	tx.Exec(`UPDATE agents SET disconnected_at = ? WHERE id = ?`, projection.FormatTime(ev.At), p.is(tx).id)
 }
 
 // AgentLost is Buildkite giving an agent up that it no longer hears from, which the
@@ -231,23 +269,21 @@ type AgentLost struct{ AgentRef }
 // EventType implements eventlog.Payload.
 func (AgentLost) EventType() eventlog.Type { return TypeAgentLost }
 
-func (p AgentLost) check(d *Domain, ev eventlog.Event) error {
+func (p AgentLost) check(d state, ev eventlog.Event) error {
 	if ev.Actor != eventlog.HarnessActor {
 		return fmt.Errorf("%w: the harness says that an agent is lost, as told agents have no heartbeat", eventlog.ErrNotAllowed)
 	}
-	_, err := d.agent(p.AgentRef)
+	_, err := p.find(d.DB)
 	return err
 }
 
-func (p AgentLost) apply(d *Domain, ev eventlog.Event) {
-	a, err := d.agent(p.AgentRef)
-	if err != nil {
-		return
+func (p AgentLost) apply(tx projection.Tx, ev eventlog.Event) {
+	a := p.is(tx)
+	b, j, busy := a.job(tx.DB)
+	tx.Exec(`UPDATE agents SET lost_at = ? WHERE id = ?`, projection.FormatTime(ev.At), a.id)
+	if busy {
+		b.end(tx, ev, j, Ending{Exit: new(ExitLost)})
 	}
-	if d.busy(a) {
-		d.end(a.build, a.job, Ending{Exit: new(ExitLost)}, ev.At)
-	}
-	d.disconnected(a)
 }
 
 // AgentStopping is a user telling an agent "to stop accepting new build jobs and shut
@@ -262,11 +298,11 @@ type AgentStopping struct {
 // EventType implements eventlog.Payload.
 func (AgentStopping) EventType() eventlog.Type { return TypeAgentStopping }
 
-func (p AgentStopping) check(d *Domain, ev eventlog.Event) error {
-	if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
+func (p AgentStopping) check(d state, ev eventlog.Event) error {
+	if err := orgdomain.RequireAdministrator(d.DB, ev, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
-	a, err := d.agent(p.AgentRef)
+	a, err := p.find(d.DB)
 	if err != nil {
 		return err
 	}
@@ -276,13 +312,13 @@ func (p AgentStopping) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
-func (p AgentStopping) apply(d *Domain, _ eventlog.Event) {
-	if a, err := d.agent(p.AgentRef); err == nil {
-		a.stopping = true
-		if p.Force && d.busy(a) { // "the job and the build will be canceled"
-			a.build.told.Canceled = true
-			d.derive(a.build)
-		}
+func (p AgentStopping) apply(tx projection.Tx, ev eventlog.Event) {
+	a, at := p.is(tx), projection.FormatTime(ev.At)
+	tx.Exec(`UPDATE agents SET stopping_at = ? WHERE id = ?`, at, a.id)
+	if b, _, busy := a.job(tx.DB); busy && p.Force { // "the job and the build will be canceled"
+		// No page has a reason for it, and one that was cancelled before keeps its own.
+		tx.ExecAll(`UPDATE builds SET canceled_at = ? WHERE id = ? AND canceled_at IS NULL`, at, b.id)
+		derive(tx, ev, b.id, cause{})
 	}
 }
 
@@ -300,8 +336,8 @@ type AgentPaused struct {
 // EventType implements eventlog.Payload.
 func (AgentPaused) EventType() eventlog.Type { return TypeAgentPaused }
 
-func (p AgentPaused) check(d *Domain, ev eventlog.Event) error {
-	if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
+func (p AgentPaused) check(d state, ev eventlog.Event) error {
+	if err := orgdomain.RequireAdministrator(d.DB, ev, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
 	const field = "timeout_in_minutes"
@@ -311,7 +347,7 @@ func (p AgentPaused) check(d *Domain, ev eventlog.Event) error {
 	case t != nil && *t < 1:
 		return refusal.Because(refusal.Own(field, "no page says what a pause of no time is"))
 	}
-	a, err := d.agent(p.AgentRef)
+	a, err := p.find(d.DB)
 	switch {
 	case err != nil:
 		return err
@@ -323,15 +359,12 @@ func (p AgentPaused) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
-func (p AgentPaused) apply(d *Domain, ev eventlog.Event) {
-	a, err := d.agent(p.AgentRef)
-	if err != nil {
-		return
-	}
-	if p.TimeoutInMinutes != nil {
-		a.timeout = *p.TimeoutInMinutes
-	}
-	a.pausedUntil = ev.At.Add(time.Duration(a.timeout) * time.Minute)
+func (p AgentPaused) apply(tx projection.Tx, ev eventlog.Event) {
+	a := p.is(tx)
+	tx.Exec(`UPDATE agents SET pause_note = ?, pause_timeout = coalesce(?, pause_timeout) WHERE id = ?`, p.Note, p.TimeoutInMinutes, a.id)
+	var minutes int
+	tx.Get(`SELECT pause_timeout FROM agents WHERE id = ?`, []any{a.id}, &minutes)
+	tx.Exec(`UPDATE agents SET paused_until = ? WHERE id = ?`, projection.FormatTime(MinutesAfter(ev.At, minutes)), a.id)
 }
 
 // AgentResumed is a user ending an agent's pause.
@@ -340,11 +373,11 @@ type AgentResumed struct{ AgentRef }
 // EventType implements eventlog.Payload.
 func (AgentResumed) EventType() eventlog.Type { return TypeAgentResumed }
 
-func (p AgentResumed) check(d *Domain, ev eventlog.Event) error {
-	if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
+func (p AgentResumed) check(d state, ev eventlog.Event) error {
+	if err := orgdomain.RequireAdministrator(d.DB, ev, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
-	a, err := d.agent(p.AgentRef)
+	a, err := p.find(d.DB)
 	if err != nil {
 		return err
 	}
@@ -354,8 +387,6 @@ func (p AgentResumed) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
-func (p AgentResumed) apply(d *Domain, _ eventlog.Event) {
-	if a, err := d.agent(p.AgentRef); err == nil {
-		a.pausedUntil = time.Time{}
-	}
+func (p AgentResumed) apply(tx projection.Tx, _ eventlog.Event) {
+	tx.Exec(`UPDATE agents SET paused_until = NULL, pause_note = NULL WHERE id = ?`, p.is(tx).id)
 }
