@@ -705,7 +705,7 @@ func (h happened) needsApproval(pr pullNow, repo orgproj.RepoAccess, actor strin
 		return "", err
 	}
 	all := settings.ForkApproval == orgdomain.ApproveAllExternal
-	for _, login := range []string{pr.author, actor} {
+	for _, login := range []string{pr.login, actor} {
 		as, err := orgproj.InRepo(h.db, eventlog.Event{Actor: login}, repo.FullName)
 		if err != nil {
 			return "", err

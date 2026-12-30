@@ -34,15 +34,7 @@ type repoState struct {
 	// nextNumber is the number the next issue or pull request takes: one
 	// counter for both (docs/domain-issues.md).
 	nextNumber int
-	// issues are every number: a plain issue, or a pull request's issue
-	// facet. prs are the pull requests among them, sharing the issue.
-	issues     map[int]*issue
 	prs        map[int]*pull
-	labels     map[string]*label // by lowercase name
-	milestones map[int]*milestone
-	// nextMilestone is the last milestone number given: it only rises, so a
-	// deleted milestone's number isn't used again.
-	nextMilestone int
 	// rules are the branch protection rules, one per pattern, in the order
 	// they were made (card 166, events_rule.go).
 	rules []*protection
@@ -69,46 +61,18 @@ type repoState struct {
 	environments []*environment
 }
 
-type label struct{ name string }
-
-type milestone struct{ title string }
-
-// issue is one number of a repository: a plain issue, or the issue facet of
-// a pull request (pull set). What GitHub's issue has is here, so a facet
-// event (a label, a milestone, an assignee, the lock, a comment, a reaction)
-// is checked and applied once, whichever it is.
+// issue is what a pull request has as an issue. Plain issues are only counted.
 type issue struct {
 	number int
 	author string
-	// state is open or closed, and merged for a merged pull request.
 	state  State
 	locked bool
 	title  string
 	body   string
-
-	// reason is a plain issue's state_reason (card 091), and typeID its issue
-	// type's ID (0 for none), a deleted type's too.
-	reason StateReason
-	typeID int64
-
-	labels    map[string]bool // lowercase names
-	milestone int
-	assignees map[string]bool
-	issueCmts map[int64]*issueComment
-
-	pull *pull // nil for a plain issue
 }
 
-func newIssue(number int, author, title, body string) *issue {
-	return &issue{
-		number: number, author: author, state: Open, title: title, body: body,
-		labels: map[string]bool{}, assignees: map[string]bool{},
-		issueCmts: map[int64]*issueComment{},
-	}
-}
-
-// pull is one pull request in the index: its issue facet, and what only a
-// pull request has.
+// pull is one pull request in the index: as an issue, and what only a pull
+// request has.
 type pull struct {
 	*issue
 	draft bool
@@ -153,8 +117,6 @@ type pull struct {
 	threads    map[int64]*thread
 }
 
-type issueComment struct{ author string }
-
 // review is a review; a pending one (review_started, not yet submitted) has
 // no state, and only its author can see it.
 type review struct {
@@ -183,7 +145,6 @@ type thread struct {
 
 // New returns an empty pull request domain over org. It copies a fork's
 // branches from its source when org applies the fork (orgdomain.OnForked),
-// unassigns a removed collaborator and someone blocked (orgdomain.OnUnassigned),
 // and tells org which branches exist (orgdomain.KnowBranches) and which
 // repositories have protection rules (orgdomain.KnowRules) and pull requests
 // waiting to be merged (orgdomain.KnowAutoMerges, orgdomain.KnowQueues).
@@ -191,7 +152,6 @@ func New(org *orgdomain.Domain) *Domain {
 	d := (&Domain{org: org, repos: map[string]*repoState{}}).WithBlobs(nil)
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
-	org.OnUnassigned(d.unassigned)
 	org.KnowBranches(d.hasBranch)
 	org.KnowRules(func(repo string) bool {
 		return len(d.Rules(repo)) > 0 || d.anyRuleset(repo, func(Ruleset) bool { return true })
@@ -225,21 +185,6 @@ func (d *Domain) hasBranch(repo, branch string) bool {
 	}
 	_, ok := d.git(d.state(repo)).Tip(branch)
 	return ok
-}
-
-// unassigned takes a user off the assignees of the repository's issues and pull
-// requests, open or closed: a removed collaborator ("Unassigns the user from any
-// issues", remove-collaborator's description; believed, card 272), or someone its
-// owner blocked ("The user's stars and issue assignments are removed from your
-// repositories", GitHub's docs on blocking; believed).
-func (d *Domain) unassigned(repo, user string) {
-	rs := d.current(repo)
-	if rs == nil {
-		return // nothing has happened there
-	}
-	for _, is := range rs.issues {
-		delete(is.assignees, fold(user))
-	}
 }
 
 // forked gives a new fork its source's branches as they are now (or the
@@ -399,8 +344,7 @@ func ActorIdentity(login string, accountID int64) gitmodel.Identity {
 	return gitmodel.Identity{Name: login, Email: gitmodel.NoReplyEmail(accountID, login)}
 }
 
-// state returns the index entry for a repository, creating it on first use,
-// with GitHub's default labels unless it is a fork. An entry left by a
+// state returns the index entry for a repository, creating it on first use. An entry left by a
 // repository of the same name that was deleted is replaced. Creating an entry
 // changes nothing the rules can see, so Check may.
 func (d *Domain) state(fullName string) *repoState {
@@ -409,13 +353,7 @@ func (d *Domain) state(fullName string) *repoState {
 	rs := d.repos[key]
 	if rs == nil || rs.repoID != info.ID {
 		rs = &repoState{
-			fullName: fullName, repoID: info.ID, nextNumber: 1, issues: map[int]*issue{}, prs: map[int]*pull{}, labels: map[string]*label{},
-			milestones: map[int]*milestone{}, movers: map[string]mover{},
-		}
-		if !info.Fork {
-			for _, l := range DefaultLabels() {
-				rs.labels[fold(l.Name)] = &label{name: l.Name}
-			}
+			fullName: fullName, repoID: info.ID, nextNumber: 1, prs: map[int]*pull{}, movers: map[string]mover{},
 		}
 		d.repos[key] = rs
 	}
@@ -581,9 +519,6 @@ type PullInfo struct {
 	// HeadRepo is the fork the head is in, "" for the pull request's own
 	// repository.
 	HeadRepo  string
-	Labels    []string
-	Milestone int
-	Assignees []string
 	Requested []string
 	// RequestedTeams are the teams asked, "@slug", and CodeOwners those of
 	// both asked as code owners.
@@ -607,8 +542,8 @@ func (d *Domain) Pull(repo string, number int) (PullInfo, bool) {
 	pr := rs.prs[number]
 	info := PullInfo{
 		Number: pr.number, Author: pr.author, State: pr.state, Draft: pr.draft, Locked: pr.locked,
-		Base: pr.base, Head: pr.head, HeadRepo: pr.headRepo, HeadDeleted: pr.headDeleted, Milestone: pr.milestone,
-		Labels: sortedKeys(pr.labels), Assignees: sortedKeys(pr.assignees), Requested: sortedKeys(pr.requested),
+		Base: pr.base, Head: pr.head, HeadRepo: pr.headRepo, HeadDeleted: pr.headDeleted,
+		Requested: sortedKeys(pr.requested),
 	}
 	if head, mb, ok := d.span(rs, pr); ok {
 		info.HeadSHA = head
@@ -629,48 +564,6 @@ func (d *Domain) PullNumbers(repo string) []int {
 	}
 	nums := make([]int, 0, len(rs.prs))
 	for n := range rs.prs {
-		nums = append(nums, n)
-	}
-	slices.Sort(nums)
-	return nums
-}
-
-// IssueInfo is what the index says of an issue (a plain one or a pull
-// request's facet), for tests and tools that compare it with the
-// projection. It is not served.
-type IssueInfo struct {
-	Number    int
-	Author    string
-	State     State
-	Locked    bool
-	IsPull    bool
-	Labels    []string
-	Milestone int
-	Assignees []string
-}
-
-// Issue returns what the index says of issue number in a repository.
-func (d *Domain) Issue(repo string, number int) (IssueInfo, bool) {
-	rs := d.current(repo)
-	if rs == nil || rs.issues[number] == nil {
-		return IssueInfo{}, false
-	}
-	is := rs.issues[number]
-	return IssueInfo{
-		Number: is.number, Author: is.author, State: is.state, Locked: is.locked, IsPull: is.pull != nil,
-		Labels: sortedKeys(is.labels), Milestone: is.milestone, Assignees: sortedKeys(is.assignees),
-	}, true
-}
-
-// IssueNumbers lists a repository's issue numbers, plain issues and pull
-// requests together, ascending.
-func (d *Domain) IssueNumbers(repo string) []int {
-	rs := d.current(repo)
-	if rs == nil {
-		return nil
-	}
-	nums := make([]int, 0, len(rs.issues))
-	for n := range rs.issues {
 		nums = append(nums, n)
 	}
 	slices.Sort(nums)

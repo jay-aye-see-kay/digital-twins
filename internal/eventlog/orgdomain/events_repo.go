@@ -572,19 +572,6 @@ func (p CollaboratorRemoved) apply(d *Domain, _ eventlog.Event) {
 		}
 	}
 	delete(d.stars, starKey{r.id, fold(p.User)})
-	d.unassigned(p.Repo, p.User)
-}
-
-// OnUnassigned registers f to run when a user is no longer to be assigned to
-// anything in a repository, as a removed collaborator or because its owner
-// blocked them (UserBlocked): how the pull request domain unassigns them. It is
-// for domains built on this one (prdomain.New), not for observers of the log.
-func (d *Domain) OnUnassigned(f func(repo, user string)) { d.unassign = append(d.unassign, f) }
-
-func (d *Domain) unassigned(repo, user string) {
-	for _, f := range d.unassign {
-		f(repo, user)
-	}
 }
 
 // BelowBase reports whether a permission is less than an organisation's base

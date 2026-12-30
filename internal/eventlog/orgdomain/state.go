@@ -22,7 +22,6 @@ type Domain struct {
 	jobTokens     map[int64]*jobToken                   // by job (job_token.go)
 	forked        []func(RepoForked)                    // OnForked
 	generated     []func(RepoGenerated, eventlog.Event) // OnGenerated
-	unassign      []func(repo, user string)             // OnUnassigned
 	deleted       []func(repo string)                   // OnRepoDeleted
 	teams         map[string]*team                      // by lowercase "org/slug" (events_team.go)
 	social        social                                // follows, SSH keys and social accounts (card 068)

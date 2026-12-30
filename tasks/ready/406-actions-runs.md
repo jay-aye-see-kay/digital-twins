@@ -49,7 +49,7 @@ Every check, follow-up and deadline of workflow runs goes by rows, in `internal/
 - **Order**: `run_steps`, `run_starts`, `schedules`, `landed_heads`, as a run that ends starts those of `workflow_run` in the same write. `workflow_files` comes before them.
 - A run is planned after those owed before it, so that its number is right.
 
-**What went**: the old triggers, schedules, held runs, groups, artifacts, logs and dispatches; `standingQueue`, `OnPublished`, `OnApplied`, `RunDelay`, `Omitter`, and `Follow` and `Wake`. `WorkflowRunsDismissed` is `prdomain`'s now.
+**What went**: the old triggers, schedules, held runs, groups, artifacts, logs and dispatches; `standingQueue`, `OnPublished`, `OnApplied`, `RunDelay`, `Omitter`, and `Follow` and `Wake`. `WorkflowRunsDismissed` is `prdomain`'s now. Of issues ([400](../done/400-issues-and-comments.md#for-the-later-cards)) the old domain only counts the numbers and has a pull request's own facts; labels, milestones, assignees, comments and `OnUnassigned` are gone, and `checkedIssue` is the one row that checks and triggers read.
 
 **How it was checked**: beside the area's tests, the same random writes to main's binary and this one, comparing every answer, event count and what is read. It found two differences, both mended: the order in which unknown members of a dispatch's payload are named, and the number of a run planned beside another. A world was left at the first `inactive` deployment status that made the counts differ, as that is 402's.
 
