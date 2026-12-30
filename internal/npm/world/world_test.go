@@ -62,7 +62,12 @@ func serve(t *testing.T) served {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	return serveTwin(t, twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+}
+
+func serveTwin(t *testing.T, cfg twin.Config) served {
+	t.Helper()
+	tw, err := twin.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
