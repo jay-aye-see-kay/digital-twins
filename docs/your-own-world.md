@@ -57,7 +57,6 @@ A repository's first push comes a few seconds after it was made, as GitHub sets 
     curl -s -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1/reviews -d '{"event":"APPROVE"}'
     curl -s -X PUT -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1/merge -d '{}'
 
-
 The pull request is merged, by the same IDs and at the same time. The twin's clock [goes on from where it was](server.md#a-saved-log), as the last line says:
 
     curl -s -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1
