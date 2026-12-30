@@ -76,8 +76,8 @@ func fileViewFeature() feature {
 		Name:   "file views",
 		Tables: fileViewTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypePRFileViewed:   projection.Unchecked(applyFileViewed),
-			prdomain.TypePRFileUnviewed: projection.Unchecked(applyFileUnviewed),
+			prdomain.TypePRFileViewed:   projection.Checked(checkPRFileViewed, applyFileViewed),
+			prdomain.TypePRFileUnviewed: projection.Checked(checkPRFileUnviewed, applyFileUnviewed),
 		},
 		Bumps: fileViewBumpRules(),
 	}

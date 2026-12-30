@@ -18,24 +18,6 @@ type PRReadyForReview struct {
 // EventType implements eventlog.Payload.
 func (PRReadyForReview) EventType() eventlog.Type { return TypePRReadyForReview }
 
-func (p PRReadyForReview) check(d *Domain, ev eventlog.Event) error {
-	a, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Read)
-	if err != nil {
-		return err
-	}
-	if err := a.authorOrWrite(pr.issue, ev, "mark it ready"); err != nil {
-		return err
-	}
-	if !pr.draft {
-		return fmt.Errorf("%w: #%d is not a draft", eventlog.ErrInvalid, p.Number)
-	}
-	owners, err := d.readyOwners(a.rs, pr)
-	if err == nil && len(owners) > 0 && pr.state != Open {
-		return UnmodelledOwners("#%d marked ready for review while %s", p.Number, pr.state)
-	}
-	return err
-}
-
 func (p PRReadyForReview) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)
 	pr := rs.prs[p.Number]
@@ -53,23 +35,6 @@ type PRConvertedToDraft struct {
 
 // EventType implements eventlog.Payload.
 func (PRConvertedToDraft) EventType() eventlog.Type { return TypePRConvertedToDraft }
-
-func (p PRConvertedToDraft) check(d *Domain, ev eventlog.Event) error {
-	a, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Read)
-	if err != nil {
-		return err
-	}
-	if err := a.authorOrWrite(pr.issue, ev, "convert it to a draft"); err != nil {
-		return err
-	}
-	switch {
-	case pr.draft:
-		return fmt.Errorf("%w: #%d is already a draft", eventlog.ErrInvalid, p.Number)
-	case pr.state == Merged:
-		return fmt.Errorf("%w: #%d is merged", eventlog.ErrNotAllowed, p.Number)
-	}
-	return pr.whileQueued("making it a draft")
-}
 
 func (p PRConvertedToDraft) apply(d *Domain, _ eventlog.Event) {
 	d.state(p.Repo).prs[p.Number].draft = true
@@ -107,40 +72,6 @@ type PRReviewRequested struct {
 // EventType implements eventlog.Payload.
 func (PRReviewRequested) EventType() eventlog.Type { return TypePRReviewRequested }
 
-func (p PRReviewRequested) check(d *Domain, ev eventlog.Event) error {
-	_, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Write)
-	if err != nil {
-		return err
-	}
-	if err := oneReviewer(p.Reviewer, p.Team); err != nil {
-		return err
-	}
-	if p.Team != "" {
-		id, err := d.org.ReviewTeam(ev.Actor, p.Repo, p.Team)
-		if err != nil {
-			return fmt.Errorf("review team: %w", err)
-		}
-		if pr.requestedTeams[id] {
-			return fmt.Errorf("%w: team %q is already asked to review #%d", eventlog.ErrExists, p.Team, p.Number)
-		}
-		// GitHub asks members in the team's place, and which isn't modelled (P24).
-		if org, _, _ := strings.Cut(p.Repo, "/"); d.org.AssignsReviews(org, p.Team) {
-			return fmt.Errorf("%w: team %q has review assignment on", eventlog.ErrInvalid, p.Team)
-		}
-		return nil
-	}
-	if err := d.checkPerson(p.Reviewer, p.Repo); err != nil {
-		return err
-	}
-	if pr.isAuthor(p.Reviewer) {
-		return fmt.Errorf("%w: %q wrote #%d", eventlog.ErrInvalid, p.Reviewer, p.Number)
-	}
-	if pr.requested[fold(p.Reviewer)] {
-		return fmt.Errorf("%w: %q is already asked to review #%d", eventlog.ErrExists, p.Reviewer, p.Number)
-	}
-	return nil
-}
-
 func (p PRReviewRequested) apply(d *Domain, _ eventlog.Event) {
 	pr := d.state(p.Repo).prs[p.Number]
 	if p.Team != "" {
@@ -154,9 +85,9 @@ func (p PRReviewRequested) apply(d *Domain, _ eventlog.Event) {
 	pr.askedBySomeone(ownerKey{id, false})
 }
 
-// oneReviewer refuses a review request, or its removal, naming both a user
+// OneReviewer refuses a review request, or its removal, naming both a user
 // and a team, or neither.
-func oneReviewer(user, team string) error {
+func OneReviewer(user, team string) error {
 	if (user == "") == (team == "") {
 		return fmt.Errorf("%w: a review request names a user or a team (reviewer %q, team %q)", eventlog.ErrInvalid, user, team)
 	}
@@ -174,26 +105,6 @@ type PRReviewRequestRemoved struct {
 
 // EventType implements eventlog.Payload.
 func (PRReviewRequestRemoved) EventType() eventlog.Type { return TypePRReviewRequestRemoved }
-
-func (p PRReviewRequestRemoved) check(d *Domain, ev eventlog.Event) error {
-	_, pr, err := d.pullAccess(ev, p.Repo, p.Number, orgdomain.Write)
-	if err != nil {
-		return err
-	}
-	if err := oneReviewer(p.Reviewer, p.Team); err != nil {
-		return err
-	}
-	if p.Team != "" {
-		if id, ok := d.teamOf(p.Repo, p.Team); !ok || !pr.requestedTeams[id] {
-			return fmt.Errorf("%w: team %q is not asked to review #%d", eventlog.ErrReference, p.Team, p.Number)
-		}
-		return nil
-	}
-	if !pr.requested[fold(p.Reviewer)] {
-		return fmt.Errorf("%w: %q is not asked to review #%d", eventlog.ErrReference, p.Reviewer, p.Number)
-	}
-	return nil
-}
 
 func (p PRReviewRequestRemoved) apply(d *Domain, _ eventlog.Event) {
 	pr := d.state(p.Repo).prs[p.Number]

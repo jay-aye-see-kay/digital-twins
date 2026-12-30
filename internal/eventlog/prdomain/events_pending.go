@@ -1,10 +1,7 @@
 package prdomain
 
 import (
-	"fmt"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // Event types for pending reviews (card 034).
@@ -45,35 +42,11 @@ type ReviewStarted struct {
 // EventType implements eventlog.Payload.
 func (ReviewStarted) EventType() eventlog.Type { return TypeReviewStarted }
 
-func (p ReviewStarted) check(d *Domain, ev eventlog.Event) error {
-	a, pr, err := d.reviewAccess(ev, p.Repo, p.Number, orgdomain.Read)
-	if err != nil {
-		return err
-	}
-	if err := a.canComment(pr.issue, ev); err != nil {
-		return err
-	}
-	if id, ok := pr.pendingOf(ev.Actor); ok {
-		return fmt.Errorf("%w: %q already has pending review %d on #%d", eventlog.ErrExists, ev.Actor, id, p.Number)
-	}
-	return d.checkComments(a, pr, p.Commit, p.Comments)
-}
-
 func (p ReviewStarted) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	pr := rs.prs[p.Number]
 	pr.reviews[ev.Seq] = &review{author: ev.Actor, body: p.Body, pending: true, commit: d.reviewCommit(rs, pr, p.Commit)}
 	pr.addComments(ev, ev.Seq, p.Comments)
-}
-
-// pendingOf is the actor's pending review on the pull request, if any.
-func (pr *pull) pendingOf(actor string) (int64, bool) {
-	for id, r := range pr.reviews {
-		if r.pending && fold(r.author) == fold(actor) {
-			return id, true
-		}
-	}
-	return 0, false
 }
 
 // ReviewCommentDrafted is a pending review's author adding one comment to it
@@ -104,24 +77,6 @@ type ReviewCommentDrafted struct {
 // EventType implements eventlog.Payload.
 func (ReviewCommentDrafted) EventType() eventlog.Type { return TypeReviewCommentDrafted }
 
-func (p ReviewCommentDrafted) check(d *Domain, ev eventlog.Event) error {
-	a, pr, err := d.reviewAccess(ev, p.Repo, p.Number, orgdomain.Read)
-	if err != nil {
-		return err
-	}
-	if err := a.canComment(pr.issue, ev); err != nil {
-		return err
-	}
-	r := pr.reviews[p.Review]
-	switch {
-	case r == nil || (r.pending && fold(r.author) != fold(ev.Actor)): // someone else's pending review is hidden
-		return fmt.Errorf("%w: review %d on #%d", eventlog.ErrReference, p.Review, p.Number)
-	case !r.pending:
-		return fmt.Errorf("%w: review %d is submitted, and only a pending review takes a drafted comment", eventlog.ErrInvalid, p.Review)
-	}
-	return d.checkComments(a, pr, p.Commit, []InlineComment{p.Comment})
-}
-
 func (p ReviewCommentDrafted) apply(d *Domain, ev eventlog.Event) {
 	d.state(p.Repo).prs[p.Number].addComments(ev, p.Review, []InlineComment{p.Comment})
 }
@@ -138,21 +93,6 @@ type ReviewDeleted struct {
 
 // EventType implements eventlog.Payload.
 func (ReviewDeleted) EventType() eventlog.Type { return TypeReviewDeleted }
-
-func (p ReviewDeleted) check(d *Domain, ev eventlog.Event) error {
-	_, pr, err := d.reviewAccess(ev, p.Repo, p.Number, orgdomain.Read)
-	if err != nil {
-		return err
-	}
-	r := pr.reviews[p.Review]
-	switch {
-	case r == nil || (r.pending && fold(r.author) != fold(ev.Actor)):
-		return fmt.Errorf("%w: review %d on #%d", eventlog.ErrReference, p.Review, p.Number)
-	case !r.pending:
-		return fmt.Errorf("%w: review %d is submitted, and only a pending review can be deleted", eventlog.ErrNotAllowed, p.Review)
-	}
-	return nil
-}
 
 // apply removes the review, its comments and the threads they started. Its
 // comments can only start threads or answer published ones (a pending comment

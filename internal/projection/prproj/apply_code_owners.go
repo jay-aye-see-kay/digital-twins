@@ -1,10 +1,10 @@
 package prproj
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/codeowners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -96,8 +96,16 @@ type ownerAsker struct {
 }
 
 func (a *ownerAsker) ask(pull int64) error {
-	owners, issue, err := ownersToAsk(a.ctx, a.tx, pull)
+	pr, err := mergingPullBy(a.tx, `p.id = ?`, pull)
+	if err != nil {
+		return err
+	}
+	owners, err := ownersToAsk(a.tx, pr)
 	if err != nil || len(owners) == 0 {
+		return err
+	}
+	issue, err := one[int64](a.ctx, a.tx, `SELECT id FROM issues WHERE pull_id = ?`, pull)
+	if err != nil {
 		return err
 	}
 	if a.w == nil { // their events follow those the cause wrote itself
@@ -133,56 +141,39 @@ func (a *ownerAsker) ask(pull int64) error {
 	return nil
 }
 
-// ownersToAsk are the owners of the pull request's files who aren't asked, never
-// were as owners and haven't reviewed it, by the file at its base branch's tip,
-// and the pull request's issue. The domain has refused whatever of this isn't known
-// (prdomain's broughtOwners).
-func ownersToAsk(ctx context.Context, tx projection.Tx, pull int64) (ask []prdomain.CodeOwner, issue int64, err error) {
-	paths, err := changedPaths(ctx, tx, pull)
+// ownersToAsk are the owners that a pull request asks as it is now. Its check, or that of what
+// moved its head, has refused whatever of this isn't known.
+func ownersToAsk(tx projection.Tx, pr mergingPull) ([]prdomain.CodeOwner, error) {
+	paths, err := changedPaths(tx.Context(), tx, pr.id)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
-	if ask, issue, err = ownersOf(ctx, tx, pull, "", paths); err != nil {
-		return nil, 0, fmt.Errorf("%w: %w", projection.ErrFault, err)
+	ask, err := ownersOf(tx.DB, pr, paths)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
-	return ask, issue, nil
+	return ask, nil
 }
 
-// ownersOf is ownersToAsk of a pull request that changes these paths, on a new base or "", or a
-// refusal by name where who owns one isn't known.
-func ownersOf(ctx context.Context, q projection.ReadDB, pull int64, onto string, paths []string) (ask []prdomain.CodeOwner, issue int64, err error) {
-	var (
-		repo, author int64
-		base         string
-	)
-	if err := q.QueryRowContext(ctx, `SELECT p.repo_id, p.base_branch, i.author_id, i.id FROM pulls p JOIN issues i ON i.pull_id = p.id WHERE p.id = ?`, pull).
-		Scan(&repo, &base, &author, &issue); err != nil {
-		return nil, 0, fmt.Errorf("%w: code owners: %w", projection.ErrFault, err)
-	}
-	owners, err := codeOwnersOf(ctx, q, repo, cmp.Or(onto, base))
+// ownersOf are the owners whom a pull request that changes these paths asks to review it, by the
+// file at its base's tip: who aren't asked, never were as owners, whether or not somebody withdrew
+// that, and haven't reviewed it, before they owned a file too (B19). It refuses by name where who
+// owns one isn't known. A pull request about to be opened has no ID, and has asked nobody.
+func ownersOf(db projection.DB, pr mergingPull, paths []string) ([]prdomain.CodeOwner, error) {
+	owners, err := codeOwnersOf(db.Context(), db, pr.repoID, pr.base)
 	if err != nil || owners == nil {
-		return nil, 0, err
+		return nil, err
 	}
 	type asked struct {
 		id   int64
 		team bool
 	}
-	already := map[asked]bool{}
-	rows, err := queryAll(ctx, q, func(r *sql.Rows) (asked, error) {
-		var a asked
-		return a, scanErr(r.Scan(&a.id, &a.team))
-	}, `SELECT owner_id, team FROM pull_owners_asked WHERE pull_id = ?1
+	already := projection.All(db, func(r *sql.Rows) (a asked, err error) { return a, r.Scan(&a.id, &a.team) },
+		`SELECT owner_id, team FROM pull_owners_asked WHERE pull_id = ?1
 		UNION SELECT user_id, 0 FROM pull_review_requests WHERE pull_id = ?1
 		UNION SELECT author_id, 0 FROM reviews WHERE pull_id = ?1 AND submitted_seq IS NOT NULL
-		UNION SELECT team_id, 1 FROM pull_team_review_requests WHERE pull_id = ?1`, pull)
-	if err != nil {
-		return nil, 0, err
-	}
-	for _, a := range rows {
-		already[a] = true
-	}
-	ask, err = owners.ToAsk(paths, author, func(o prdomain.CodeOwner) bool { return already[asked{o.ID, o.Team}] })
-	return ask, issue, err
+		UNION SELECT team_id, 1 FROM pull_team_review_requests WHERE pull_id = ?1`, pr.id)
+	return owners.ToAsk(paths, pr.author, func(o prdomain.CodeOwner) bool { return slices.Contains(already, asked{o.ID, o.Team}) })
 }
 
 // changedPaths are the paths whose owners a pull request's files have, a renamed
@@ -270,7 +261,7 @@ func (d ownerDirectory) user(where, arg string) (orgdomain.OwnerUser, bool, erro
 // OwnerTeam implements prdomain.OwnerDirectory.
 func (d ownerDirectory) OwnerTeam(org, slug string) (orgdomain.OwnerTeam, bool, error) {
 	t, ok, err := first(queryAll(d.ctx, d.q, func(r *sql.Rows) (orgdomain.OwnerTeam, error) {
-		t := orgdomain.OwnerTeam{Permission: orgdomain.None}
+		var t orgdomain.OwnerTeam
 		return t, scanErr(r.Scan(&t.ID, &t.Slug, &t.Privacy, &t.Assigns))
 	}, `SELECT t.id, t.slug, t.privacy, t.review_enabled FROM teams t
 		JOIN actors a ON a.id = t.org_id JOIN repos r ON r.owner_id = t.org_id
@@ -278,15 +269,22 @@ func (d ownerDirectory) OwnerTeam(org, slug string) (orgdomain.OwnerTeam, bool, 
 	if err != nil || !ok {
 		return t, false, err
 	}
-	grants, err := queryAll(d.ctx, d.q, scanOne[orgdomain.Permission], `WITH RECURSIVE up (id, parent_id) AS (
+	t.Permission, err = teamRole(d.ctx, d.q, t.ID, d.repo)
+	return t, err == nil, err
+}
+
+// teamRole is the most that a team, or one above it, was given on a repository.
+func teamRole(ctx context.Context, q projection.Querier, team, repo int64) (orgdomain.Permission, error) {
+	grants, err := queryAll(ctx, q, scanOne[orgdomain.Permission], `WITH RECURSIVE up (id, parent_id) AS (
 			SELECT id, parent_id FROM teams WHERE id = ? UNION ALL SELECT t.id, t.parent_id FROM teams t JOIN up ON t.id = up.parent_id)
-		SELECT tr.permission FROM team_repos tr JOIN up ON up.id = tr.team_id WHERE tr.repo_id = ?`, t.ID, d.repo)
+		SELECT tr.permission FROM team_repos tr JOIN up ON up.id = tr.team_id WHERE tr.repo_id = ?`, team, repo)
+	most := orgdomain.None
 	for _, p := range grants {
-		if p.AtLeast(t.Permission) {
-			t.Permission = p
+		if p.AtLeast(most) {
+			most = p
 		}
 	}
-	return t, err == nil, err
+	return most, err
 }
 
 // first is the first row of a query, false where it found none.
