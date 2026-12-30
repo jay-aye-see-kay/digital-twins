@@ -126,8 +126,7 @@ type State struct {
 	readClock string
 }
 
-// New returns an empty state of the given modules, in an in-memory database: the first of
-// a process makes the tables, and the ones after copy them (empty, image.go).
+// New returns an empty state of the given modules, in an in-memory database.
 func New(modules ...Module) (*State, error) { return Make("", nil, modules...) }
 
 // Make returns a state of the given modules, as an image has it (image.go), or if from is nil an

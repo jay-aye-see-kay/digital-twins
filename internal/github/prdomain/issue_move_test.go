@@ -13,7 +13,7 @@ import (
 // issueWorld is base with plain issue #2 in acme/api, bob's, the org's
 // enabled "Spike" and disabled "Old" issue types, acme/web, and acme2/api of
 // another owner alice also owns.
-func issueWorld() *story.World {
+var issueWorld = begun(func() *story.World { //nolint:gochecknoglobals // told once, and copied
 	w := base()
 	w.Do("alice", orgdomain.IssueTypeCreated{Org: "acme", Name: "Spike", Enabled: true})
 	w.Do("alice", orgdomain.IssueTypeCreated{Org: "acme", Name: "Old"})
@@ -22,7 +22,7 @@ func issueWorld() *story.World {
 	w.Org("acme2", "alice").Repo("api").AutoInit()
 	w.Repo("acme/api").OpenIssue("bob", "A plain issue")
 	return w
-}
+})
 
 // Card 092's rules: types, close reasons, delete and transfer.
 func TestIssueMoveRules(t *testing.T) {

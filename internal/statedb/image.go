@@ -234,39 +234,38 @@ var blanks = struct { //nolint:gochecknoglobals // immutable images of what the 
 	by map[string]*Image
 }{by: map[string]*Image{}}
 
-// empty opens a database with every module's schema and no write, for New. The first of a
-// process is made table by table, and leaves its image for the ones after: making the
-// tables is most of what a small test's state costs.
+// empty opens a database with every module's schema and no write, for New: a copy of the one that
+// a process makes table by table, as that is most of what a small test's state costs.
 func (p *State) empty(ctx context.Context) (*sql.DB, error) {
 	if p.file != "" {
 		return p.open(ctx)
 	}
-	schema := p.schemaHash()
-	db, blank, err := p.firstEmpty(ctx, schema)
-	if db != nil || err != nil {
-		return db, err
+	blank, err := p.blank(ctx)
+	if err != nil {
+		return nil, err
 	}
 	return p.restore(ctx, blank)
 }
 
-// firstEmpty is the image of the empty tables if there is one, or else the
-// database made to take it from. One that fails leaves no image.
-func (p *State) firstEmpty(ctx context.Context, schema string) (*sql.DB, *Image, error) {
+// blank is the image of the empty tables. One that can't be made leaves none.
+func (p *State) blank(ctx context.Context) (*Image, error) {
+	schema := p.schemaHash()
 	blanks.mu.Lock()
 	defer blanks.mu.Unlock()
 	if blank := blanks.by[schema]; blank != nil {
-		return nil, blank, nil
+		return blank, nil
 	}
 	db, err := p.open(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	blank := &Image{}
-	if blank.db, err = serialise(ctx, db); err != nil {
-		return nil, nil, errors.Join(err, db.Close())
+	bytes, err := serialise(ctx, db)
+	if err = errors.Join(err, db.Close()); err != nil {
+		return nil, err
 	}
+	blank := ImageOf(bytes)
 	blanks.by[schema] = blank
-	return db, blank, nil
+	return blank, nil
 }
 
 // readClockTable makes the read clock (open) outside a transaction, for a

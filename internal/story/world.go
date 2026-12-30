@@ -161,6 +161,20 @@ func (w *World) Writes() ([]write.Write, error) {
 	return w.line.Writes(), nil
 }
 
+// All are Writes with what the twin made of them by itself, for a story that New started.
+func (w *World) All() ([]write.Write, error) {
+	if err := w.Err(); err != nil {
+		return nil, err
+	}
+	return w.line.All(), nil
+}
+
+// Copy is a story of its own that goes on from where this one, which New started, has come to.
+func (w *World) Copy() *World {
+	w.settle()
+	return &World{line: w.line.Copy()}
+}
+
 // Image is the world that the story has come to, for a twin to go on from (twin.Config.From).
 func (w *World) Image() (*statedb.Image, error) {
 	w.settle()

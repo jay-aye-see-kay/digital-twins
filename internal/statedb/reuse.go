@@ -100,9 +100,18 @@ func (i *Image) Reusing() *Image {
 	return &Image{db: i.db, reuse: true}
 }
 
+// ReusingEmpty is what an empty state goes on from (FromImage) for its database to be used again.
+func ReusingEmpty() *Image { return &Image{reuse: true} }
+
 // reused opens a database on an idle connection of the image, or else a new one
 // that can be used again.
 func (p *State) reused(ctx context.Context, img *Image) (*sql.DB, error) {
+	if img.db == nil { // ReusingEmpty
+		var err error
+		if img, err = p.blank(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if idle := takeIdle(img); idle != nil {
 		from := &idleConnector{conn: idle, driver: driverOf(), slot: p.slot}
 		db := oneConn(sql.OpenDB(from))

@@ -99,7 +99,7 @@ func TestHeldRunsByTheClock(t *testing.T) {
 	s := startHeld(t, 10, onPush)
 	s.api.Branch("main").Push(story.Commit("Go").File("y.go", "package main\n"))
 	of := int64(len(s.writes()))
-	state := redone(t, s.World)
+	state := copied(t, s.World)
 	last := func() []write.Type {
 		since := state.Writes()[of:]
 		out := make([]write.Type, 0, len(since))

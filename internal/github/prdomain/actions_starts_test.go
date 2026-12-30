@@ -38,8 +38,8 @@ type started struct {
 	from int // the writes there were
 }
 
-func startWorld(t *testing.T, files ...string) *started {
-	t.Helper()
+// unstarted is startWorld before there are workflows.
+var unstarted = begun(func() *story.World { //nolint:gochecknoglobals // told once, and copied
 	w := story.New(t0())
 	for _, u := range []string{"alice", "bob", "carol", "dave"} {
 		w.User(u)
@@ -47,7 +47,12 @@ func startWorld(t *testing.T, files ...string) *started {
 	acme := w.Org("acme", "alice")
 	acme.Member("bob")
 	acme.Repo("api").AutoInit().Collaborator("bob", orgdomain.Write)
-	w.Wait(orgdomain.SetupTime)
+	return w.Wait(orgdomain.SetupTime)
+})
+
+func startWorld(t *testing.T, files ...string) *started {
+	t.Helper()
+	w := unstarted()
 	s := &started{World: w, t: t, api: w.Repo("acme/api").By("alice")}
 	c := story.Commit("Add workflows").File("main.go", "package main\n")
 	for i, text := range files {
@@ -81,7 +86,7 @@ func (s *started) mark() { s.from = len(s.writes()) }
 func (s *started) want(what string, want ...string) {
 	s.t.Helper()
 	got := []string{}
-	now := redone(s.t, s.World)
+	now := copied(s.t, s.World)
 	for _, w := range now.Writes()[s.from:] {
 		if p, ok := w.Payload.(prdomain.WorkflowRunRequested); ok {
 			got = append(got, fmt.Sprintf("%s %s %s %s: %s", strings.TrimPrefix(p.Path, ".github/workflows/"), p.Event, w.Actor, p.Branch, p.Title))

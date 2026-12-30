@@ -7,34 +7,30 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Told is a State of all of the twin's modules that has written the writes, a story's, whose clock
-// stands at the last.
-func Told(tb testing.TB, writes []write.Write) *State {
+// Empty is a State of all of the twin's modules with nothing told to it yet.
+func Empty(tb testing.TB) *State {
 	tb.Helper()
-	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	if len(writes) > 0 {
-		start = writes[0].At
-	}
-	clk, err := clock.NewManual(start)
+	clk, err := clock.NewManual(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		tb.Fatal(err)
 	}
-	s := New(tb, clk, domains.Modules()...)
-	s.Redo(writes, nil)
-	return s
+	return New(tb, clk, domains.Modules()...)
 }
 
 // From is a State of all of the twin's modules that goes on from an image, a story's: a copy to
-// ask, or to make a write in that the story isn't to have. It costs what the world weighs, and Told
-// as many writes as there were.
-func From(tb testing.TB, img *statedb.Image) *State {
+// ask, or to make a write in that the story isn't to have. It costs what the world weighs. The
+// writes are those that the image came of, if the test asks for them (Writes).
+func From(tb testing.TB, img *statedb.Image, before ...write.Write) *State {
 	tb.Helper()
-	return on(tb, img, engine.Config{}, domains.Modules())
+	s := on(tb, img, engine.Config{}, domains.Modules())
+	s.wrote = controltest.Wrote(before)
+	return s
 }
 
 // Refusal is why a write isn't taken, nil if it is. It changes nothing.

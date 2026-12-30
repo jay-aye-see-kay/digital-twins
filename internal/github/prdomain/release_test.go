@@ -15,7 +15,7 @@ import (
 // releaseWorld is a repository with a second branch, and two Apps: packer,
 // with contents at write, and reporter, whose administration makes its role
 // admin and who has no contents. carol is a member with only read.
-func releaseWorld() *story.World {
+var releaseWorld = begun(func() *story.World { //nolint:gochecknoglobals // told once, and copied
 	w := story.New(t0())
 	for _, u := range []string{"alice", "bob", "carol"} {
 		w.User(u)
@@ -29,7 +29,7 @@ func releaseWorld() *story.World {
 	w.Wait(orgdomain.SetupTime)
 	w.Repo("acme/api").By("bob").Branch("next").From("main").Push(story.Commit("Next").File("n.txt", "n\n"))
 	return w
-}
+})
 
 // Who may make a release, of what, at what (card 357).
 func TestReleaseCreated(t *testing.T) {
