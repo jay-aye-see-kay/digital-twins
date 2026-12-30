@@ -337,11 +337,13 @@ func TestRulesBesideAHand(t *testing.T) { //nolint:gocognit // one schedule, ste
 	w.Org("acme", "alice").Repo("api").AutoInit()
 	w.Wait(orgdomain.SetupTime)
 	w.Repo("acme/api").By("alice").Branch("main").Push(story.Commit("CI").File(".github/workflows/ci.yml", modelWorkflow))
+	img := imageOf(t, w).Reusing()
+	before := writesOf(t, w)
 	reports, stopped := 0, 0
 	for n := range 150 {
 		r := rng.New(uint64(n))
 		now := w.Now()
-		ruled, byHand := redone(t, w), redone(t, w)
+		ruled, byHand := domainstest.From(t, img, before...), domainstest.From(t, img, before...)
 		h := &hand{state: byHand, runs: map[int64]*handRun{}, jobs: map[int64]*handJob{}}
 		const steps = 14
 		said := make([]string, 0, steps)

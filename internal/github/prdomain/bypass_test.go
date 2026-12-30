@@ -82,6 +82,12 @@ func TestWhoPasses(t *testing.T) {
 // deckhands, crew's child), and three Apps, of which ruler administers.
 func passing(t *testing.T) *story.World {
 	t.Helper()
+	w := shipping()
+	w.Check(t)
+	return w
+}
+
+var shipping = begun(func() *story.World { //nolint:gochecknoglobals // told once, and copied
 	w := base()
 	fleet := w.Org("fleet", "alice")
 	for _, u := range []string{"bob", "carol", "dave"} {
@@ -102,11 +108,8 @@ func passing(t *testing.T) *story.World {
 	r := w.Repo("fleet/ship")
 	r.Branch("feature").From("main").By("bob").Push(story.Commit("Add a").File("a.txt", "a\n"))
 	r.OpenPR("bob", "Add a").Head("feature").Number()
-	if err := w.Err(); err != nil {
-		t.Fatal(err)
-	}
 	return w
-}
+})
 
 // Each kind of actor merging past each block the twin builds
 // (TestWhoMergesPastARule has the APIs').

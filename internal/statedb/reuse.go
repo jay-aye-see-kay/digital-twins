@@ -16,8 +16,9 @@ package statedb
 // database/sql, and so isn't used again until they are.
 //
 // A connection is thrown away instead if anything may be left on it that the
-// rollback doesn't undo (reset). The command never asks for a reusing image, and
-// its transactions are SQLite's own.
+// rollback doesn't undo (reset). A command's twin never asks for a reusing image, and
+// its transactions are SQLite's own. The story of its example world does, and gives that up as it
+// makes its image (settle).
 
 import (
 	"bytes"
@@ -55,7 +56,7 @@ func (c *idleConn) close() error {
 }
 
 // idleConns are the process's, the last used at the end.
-var idleConns = struct { //nolint:gochecknoglobals // tests of one binary share it; empty in the command, which asks for no reusing image
+var idleConns = struct { //nolint:gochecknoglobals // tests of one binary share it; empty in a command, which uses none again
 	mu   sync.Mutex
 	list []*idleConn
 }{}
@@ -100,9 +101,18 @@ func (i *Image) Reusing() *Image {
 	return &Image{db: i.db, reuse: true}
 }
 
+// ReusingEmpty is what an empty state goes on from (FromImage) for its database to be used again.
+func ReusingEmpty() *Image { return &Image{reuse: true} }
+
 // reused opens a database on an idle connection of the image, or else a new one
 // that can be used again.
 func (p *State) reused(ctx context.Context, img *Image) (*sql.DB, error) {
+	if img.db == nil { // ReusingEmpty
+		var err error
+		if img, err = p.blank(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if idle := takeIdle(img); idle != nil {
 		from := &idleConnector{conn: idle, driver: driverOf(), slot: p.slot}
 		db := oneConn(sql.OpenDB(from))

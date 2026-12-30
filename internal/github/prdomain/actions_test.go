@@ -323,7 +323,7 @@ func TestActionsBuilder(t *testing.T) {
 // only the harness tells.
 func TestHarnessIsNoActor(t *testing.T) {
 	t.Parallel()
-	d := domainstest.Told(t, nil)
+	d := domainstest.Empty(t)
 	for _, p := range prdb.Module().Payloads() {
 		if _, download := p.(prdomain.ReleaseAssetDownloaded); download {
 			if err := d.Refusal(write.Write{Seq: 1, At: t0(), Actor: "alice", Payload: p}); !errors.Is(err, write.ErrNotAllowed) {

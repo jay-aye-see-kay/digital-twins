@@ -13,13 +13,13 @@ import (
 // forked is the base world with acme/api forked to dave/api (dave can only
 // read acme/api), a branch "fix" pushed to the fork, and pull request 2 on
 // acme/api from dave:fix, which lets maintainers push.
-func forked() *story.World {
+var forked = begun(func() *story.World { //nolint:gochecknoglobals // told once, and copied
 	w := base()
 	w.Do("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"})
 	w.Repo("dave/api").Branch("fix").From("main").By("dave").Push(story.Commit("Fix").File("fix.txt", "fix\n"))
 	w.Repo("acme/api").OpenPR("dave", "Fix").Head("fix").HeadIn("dave/api").MaintainerCanModify().Number()
 	return w
-}
+})
 
 // A pull request from a fork: opened by someone with only read on the base,
 // its head the fork's branch (fetched into the base, as refs/pull/N/head),

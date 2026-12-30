@@ -29,7 +29,7 @@ type world struct {
 // of acme, and carol, who has pub.
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := &world{t: t, state: domainstest.Told(t, nil)}
+	w := &world{t: t, state: domainstest.Empty(t)}
 	w.do("alice", orgdomain.UserCreated{Login: "alice"})
 	w.do("bob", orgdomain.UserCreated{Login: "bob"})
 	w.do("carol", orgdomain.UserCreated{Login: "carol"})

@@ -236,7 +236,7 @@ func TestMatrixWithoutItsName(t *testing.T) {
 	}
 	for _, p := range []prdomain.Plan{unnamed("a", "m/1: a", "m/2: a"), unnamed("a", "b: a", "m/1: b", "m/2: b")} {
 		x := request(p)
-		state := redone(t, x.w)
+		state := copied(t, x.w)
 		before := state.Writes()
 		report := func(c prdomain.CheckConclusion) error {
 			_, err := state.Tell(write.Draft{Actor: orgdomain.ActionsBot, At: x.w.Now(), Payload: prdomain.CheckRunUpdated{

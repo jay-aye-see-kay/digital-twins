@@ -102,3 +102,39 @@ func TestTheFirstFailureIsKept(t *testing.T) {
 		t.Errorf("no start: %v", err)
 	}
 }
+
+// TestCopiesGoOnApart: a copy has what the story had, its writes and its time, and neither sees what
+// the other goes on with. A story that failed has copies that failed.
+func TestCopiesGoOnApart(t *testing.T) {
+	t.Parallel()
+	l := storyline.New(start(), door())
+	l.Tell("ann", knocked{1})
+	l.Wait(time.Minute)
+	first, second := l.Copy(), l.Copy()
+	first.Tell("bob", knocked{2})
+	l.Tell("ann", knocked{3})
+	third := l.Copy()
+	for name, c := range map[string]struct {
+		line *storyline.Line
+		want []int
+	}{"the story": {l, []int{1, 3}}, "one told on": {first, []int{1, 2}}, "one left": {second, []int{1}}, "a later one": {third, []int{1, 3}}} {
+		for _, writes := range [][]write.Write{c.line.Writes(), c.line.All()} {
+			got := []int{}
+			for i, w := range writes {
+				if p, ok := w.Payload.(knocked); ok && w.Seq == int64(i+1) {
+					got = append(got, p.Times)
+				}
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("%s: %v, want %v", name, got, c.want)
+			}
+		}
+	}
+	if got, want := first.Now(), start().Add(time.Minute+2*time.Second); !got.Equal(want) {
+		t.Errorf("a copy is at %s, not %s", got, want)
+	}
+	l.Tell("ann", knocked{0})
+	if err := l.Copy().Err(); !errors.Is(err, write.ErrInvalid) {
+		t.Errorf("a copy of a story that failed: %v", err)
+	}
+}

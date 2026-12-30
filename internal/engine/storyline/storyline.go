@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"runtime"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
@@ -33,23 +34,60 @@ const DefaultStep = time.Second
 type Line struct {
 	twin   *engine.Shell
 	writes []write.Write
+	all    *[]write.Write // apart from the line, which its twin must not hold (open)
 	cursor time.Time
 	step   time.Duration
 	err    error
+
+	modules []statedb.Module
+	// here is the image that copies go on from, until the next write (Copy), which several may ask
+	// for at once.
+	here   *statedb.Image
+	copies sync.Mutex
 }
 
 // New starts a story whose first write is at start: whole seconds in UTC, or the story
 // fails. The modules are the twin's, so what it would refuse, the story does.
 func New(start time.Time, modules ...statedb.Module) *Line {
-	l := &Line{cursor: start, step: DefaultStep}
+	l := &Line{cursor: start, step: DefaultStep, all: &[]write.Write{}, modules: modules}
 	if start.IsZero() {
 		l.Failf("no start time")
 		return l
 	}
-	if err := l.open(modules); err != nil {
+	clk, err := clock.NewManual(start)
+	if err == nil {
+		err = l.open(statedb.ReusingEmpty(), engine.Config{Clock: clk, Rand: rng.New(0)})
+	}
+	if err != nil {
 		l.Fail(fmt.Errorf("%w: %w", ErrStory, err))
 	}
 	return l
+}
+
+// Copy is a story with a twin of its own that goes on from where this one, which New started, has
+// come to. Many of one story cost less than telling it as often. A story that nobody goes on
+// telling may be copied by several at once.
+func (l *Line) Copy() *Line {
+	c := &Line{writes: l.Writes(), cursor: l.cursor, step: l.step, err: l.err, modules: l.modules}
+	if c.err != nil {
+		return c
+	}
+	l.copies.Lock()
+	defer l.copies.Unlock()
+	if l.here == nil {
+		img, err := l.twin.Image()
+		if err != nil {
+			c.Fail(fmt.Errorf("%w: %w", ErrStory, err))
+			return c
+		}
+		l.here = img.Reusing()
+	}
+	all := l.All()
+	c.all = &all
+	if err := c.open(l.here, engine.Config{}); err != nil {
+		c.Fail(fmt.Errorf("%w: %w", ErrStory, err))
+	}
+	return c
 }
 
 // On starts a story that is told to a twin there is, from its clock's now. Nobody else asks
@@ -58,16 +96,20 @@ func On(twin *engine.Shell) *Line {
 	return &Line{twin: twin, cursor: twin.ReadClock().Now, step: DefaultStep}
 }
 
-func (l *Line) open(modules []statedb.Module) error {
-	clk, err := clock.NewManual(l.cursor)
-	if err != nil {
+// open has the story's twin go on from an image, with the clock and the random source of cfg.
+func (l *Line) open(from *statedb.Image, cfg engine.Config) (err error) {
+	if cfg.State, err = engine.NewState(from, l.modules...); err != nil {
 		return err
 	}
-	state, err := engine.NewState(nil, modules...)
-	if err != nil {
-		return err
+	all := l.all
+	keep := func(_ statedb.Tx, w write.Write) (func() error, error) {
+		return func() error {
+			*all = append(*all, w)
+			return nil
+		}, nil
 	}
-	if l.twin, _, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(0), State: state}); err != nil {
+	cfg.Around = []statedb.Around{keep}
+	if l.twin, _, err = engine.New(cfg); err != nil {
 		return err
 	}
 	// Whoever tells a story closes nothing, and SQLite's memory isn't Go's.
@@ -102,7 +144,7 @@ func (l *Line) TellDraft(d write.Draft) write.Write {
 	if l.err != nil {
 		return write.Write{}
 	}
-	d.At = l.cursor
+	d.At, l.here = l.cursor, nil
 	done, _, err := l.twin.Do(d)
 	if err != nil {
 		l.Fail(fmt.Errorf("%w: %s by %q at %s: %w", ErrStory, d.Payload.WriteType(), d.Actor, l.cursor.Format(time.RFC3339), err))
@@ -147,6 +189,10 @@ func (l *Line) Step(d time.Duration) {
 // Writes are those told so far, in a story that has failed too, without what the twin made
 // of them by itself.
 func (l *Line) Writes() []write.Write { return slices.Clone(l.writes) }
+
+// All are Writes with what the twin made of them by itself, of a story that has a twin of its own
+// (New) and that hasn't failed.
+func (l *Line) All() []write.Write { return slices.Clone(*l.all) }
 
 // Ask has fn ask the state that the story has come to, for a step that needs an ID of what
 // was made (statedb.State.Ask).

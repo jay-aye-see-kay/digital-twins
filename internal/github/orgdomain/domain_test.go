@@ -25,7 +25,7 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	state := domainstest.Told(t, nil)
+	state := domainstest.Empty(t)
 	return &world{t: t, state: state}
 }
 

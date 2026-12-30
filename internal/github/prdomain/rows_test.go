@@ -21,7 +21,7 @@ type rows struct {
 
 func rowsOf(t *testing.T, w *story.World) rows {
 	t.Helper()
-	return rows{t, redone(t, w)}
+	return rows{t, copied(t, w)}
 }
 
 // suiteRow is a check suite, and the workflow run that it is, in its latest attempt.

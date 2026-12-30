@@ -83,8 +83,8 @@ func Stories() []Story {
 // Stories whatever the order of names, so any of them can be combined. With
 // no names it is the base world.
 func Tell(names ...string) (*story.World, error) {
-	w := story.New(Began())
-	return w, TellIn(w, names...)
+	w := Base()
+	return w, TellOn(w, names...)
 }
 
 // TellIn is Tell, in a story that has nothing yet, such as that of a twin there is (story.On).

@@ -48,6 +48,10 @@ func Record(root string) error {
 }
 
 func recordingBytes(root string, s Scenario) ([]byte, error) {
+	at := s.RecordingPath(root)
+	if raw, ok := normalised.Load(at); ok {
+		return raw.([]byte), nil //nolint:forcetypeassert // stored below
+	}
 	c, err := LoadCapture(s.CaptureDir(root))
 	if err != nil {
 		return nil, err
@@ -56,8 +60,16 @@ func recordingBytes(root string, s Scenario) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("normalise %s: %w", s.Name, err)
 	}
-	return rec.JSONL()
+	raw, err := rec.JSONL()
+	if err == nil {
+		normalised.Store(at, raw)
+	}
+	return raw, err
 }
+
+// normalised are recordingBytes by the recording's path: a report reads each recording twice
+// and the tests more often, normalising one takes most of that, and no capture changes meanwhile.
+var normalised sync.Map //nolint:gochecknoglobals // what files say that nobody writes
 
 // CheckRecordings fails if any committed recording differs from what its
 // capture normalises to now.

@@ -47,7 +47,7 @@ func appWorld(t *testing.T) (state *domainstest.State, thread, elsewhere int64) 
 	pr.Number()
 	thread = pr.By("carol").ReviewComment("", story.Inline("a.txt", 1, "why?")).Comment(0)
 	api.OpenIssue("carol", "A plain issue").Number()
-	state = redone(t, w)
+	state = copied(t, w)
 	for _, wr := range state.Writes() {
 		if p, ok := wr.Payload.(orgdomain.AppInstalled); ok && p.Org == "zeta" {
 			elsewhere = wr.Seq

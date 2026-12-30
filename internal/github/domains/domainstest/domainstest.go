@@ -29,7 +29,7 @@ type State struct {
 // New is an empty one on a clock, which it takes over.
 func New(tb testing.TB, clk *clock.Clock, modules ...statedb.Module) *State {
 	tb.Helper()
-	return on(tb, nil, engine.Config{Clock: clk, Rand: rng.New(1)}, modules)
+	return on(tb, statedb.ReusingEmpty(), engine.Config{Clock: clk, Rand: rng.New(1)}, modules)
 }
 
 func on(tb testing.TB, img *statedb.Image, cfg engine.Config, modules []statedb.Module) *State {
@@ -64,7 +64,7 @@ func (s *State) around(tx statedb.Tx, w write.Write) (func() error, error) {
 	}, err
 }
 
-// Writes are all that was written, but for what was before it (From).
+// Writes are all that was written, with what From was told was before it.
 func (s *State) Writes() []write.Write { return s.wrote.Between(0, s.Rows.Applied()) }
 
 // Len is how many there were.

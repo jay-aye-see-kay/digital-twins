@@ -199,7 +199,7 @@ For [the agreement tests](api-agreement.md#read-traces), `State.Trace` records e
 
 ## Testing a write
 
-- **Tests ask the rows.** `domainstest.State` is a state with nobody asking it. `Redo` calls back after each write told, with all that it brought on, and `RedoEach` after every single write. `Told` is one with a story's writes made, and `Refusal` says why a write isn't taken.
+- **Tests ask the rows.** `domainstest.State` is a state with nobody asking it. `Redo` calls back after each write told, with all that it brought on, and `RedoEach` after every single write. `Empty` has all of the twin's modules, `From` goes on from a story's image, and `Refusal` says why a write isn't taken.
 - **Compare with main** what a change may alter without meaning to: send one random stream of writes to both binaries over HTTP, and compare the answers, `seq` in the status, and the reads. It finds what no test asks.
 
 ## The tests in shards

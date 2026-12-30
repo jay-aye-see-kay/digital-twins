@@ -2,6 +2,7 @@ package world
 
 import (
 	"crypto/rsa"
+	"sync"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
@@ -128,12 +129,16 @@ func date(month time.Month, day, hour, minute int) time.Time {
 // Began is when the base world begins.
 func Began() time.Time { return date(time.January, 20, 10, 0) }
 
-// Base tells the base world. It is deterministic: the same story every time.
-func Base() *story.World {
+// Base is the base world, the same story every time, for its caller to go on with. A process
+// tells it once.
+func Base() *story.World { return base().Copy() }
+
+var base = sync.OnceValue(func() *story.World { //nolint:gochecknoglobals // an immutable world, of which each caller has a copy
 	w := story.New(Began())
 	tellBase(w)
+	_ = w.Err() // settles it, and a copy has the same
 	return w
-}
+})
 
 func tellBase(w *story.World) {
 

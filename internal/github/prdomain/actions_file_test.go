@@ -44,13 +44,7 @@ func plannedFrom(t *testing.T, text []byte) (plan prdomain.Plan, ok bool) {
 // writesOf are all the writes of a story, those that the twin made by itself too.
 func writesOf(t *testing.T, w *story.World) []write.Write {
 	t.Helper()
-	return redone(t, w).Writes()
-}
-
-// toldOf are those that it told.
-func toldOf(t *testing.T, w *story.World) []write.Write {
-	t.Helper()
-	writes, err := w.Writes()
+	writes, err := w.All()
 	if err != nil {
 		t.Fatal(err)
 	}

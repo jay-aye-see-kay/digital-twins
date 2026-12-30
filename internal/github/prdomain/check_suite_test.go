@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/domains/domainstest"
@@ -31,6 +32,12 @@ type suiteWorld struct {
 }
 
 func newSuiteWorld() *suiteWorld {
+	x := *suiteWorldOnce()
+	x.w = x.w.Copy()
+	return &x
+}
+
+var suiteWorldOnce = sync.OnceValue(func() *suiteWorld { //nolint:gochecknoglobals // told once, and copied
 	w := story.New(t0())
 	for _, u := range []string{"alice", "bob", "carol"} {
 		w.User(u)
@@ -48,13 +55,14 @@ func newSuiteWorld() *suiteWorld {
 	w.Wait(orgdomain.SetupTime)
 	x.sha = w.Repo("acme/api").RefSHA("main")
 	return x
-}
+})
 
-// copied is a state of its own as the story's is, for a write that is to be refused
-// and leave the story be.
+// copied is a state of its own as the story's is, with its writes, for a write that is to be
+// refused and leave the story be.
 func copied(t *testing.T, w *story.World) *domainstest.State {
 	t.Helper()
-	return domainstest.From(t, imageOf(t, w))
+	img := imageOf(t, w) // which first makes what is due
+	return domainstest.From(t, img, writesOf(t, w)...)
 }
 
 func imageOf(t *testing.T, w *story.World) *statedb.Image {
@@ -63,13 +71,7 @@ func imageOf(t *testing.T, w *story.World) *statedb.Image {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return img.Reusing()
-}
-
-// redone is copied with all that was written.
-func redone(t *testing.T, w *story.World) *domainstest.State {
-	t.Helper()
-	return domainstest.Told(t, toldOf(t, w))
+	return img
 }
 
 // lastSeq is the sequence of the story's last write of a type.
