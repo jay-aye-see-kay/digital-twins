@@ -3,15 +3,20 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command/commandtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-const exampleWorld = "../../internal/buildkite/world/base.jsonl"
 
 // twinsRefusal is the body of the twin's own refusal, which Buildkite's have the message of.
 type twinsRefusal struct {
@@ -78,10 +83,16 @@ func (s serving) unlimited() {
 	s.harness(http.MethodPut, "rate-limits", `{"enabled":false}`)
 }
 
-// tell has an event happen.
-func (s serving) tell(actor, kind, payload string) {
+// tell has somebody do what there is no request for.
+func (s serving) tell(actor string, p eventlog.Payload) {
 	s.t.Helper()
-	s.harness(http.MethodPost, "events", fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, actor, kind, payload))
+	commandtest.Tell(s.t, s.url, func(from *projection.Image) (*engine.Shell, error) {
+		tw, err := twin.New(twin.Config{From: from, Webhooks: rest.NewWebhookBodies(s.url)})
+		if err != nil {
+			return nil, err //nolint:wrapcheck // for the test to see
+		}
+		return tw.Shell, nil
+	}, eventlog.By(actor, p))
 }
 
 // quoted is a text as JSON.

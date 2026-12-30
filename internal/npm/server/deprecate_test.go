@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -139,10 +140,8 @@ func TestAReleaseWhileDeprecating(t *testing.T) {
 	if got := f.send(http.MethodPut, tagsOf("@acme/web")+"/lts", "Bearer bob-ci", `"1.1.0"`); got.raw != tagged {
 		t.Fatal(got)
 	}
-	if got := f.tell(eventlog.By("zed", orgdomain.UserCreated{Name: "zed", Email: "z@acme.test"}),
-		eventlog.By("alice", orgdomain.OrgMemberSet{Org: "acme", User: "zed", Role: orgdomain.Developer})); got.status != 200 {
-		t.Fatal(got)
-	}
+	f.tell(eventlog.By("zed", orgdomain.UserCreated{Name: "zed", Email: "z@acme.test"}),
+		eventlog.By("alice", orgdomain.OrgMemberSet{Org: "acme", User: "zed", Role: orgdomain.Developer}))
 	before := f.read("bob-ci", "@acme/web")
 	f.want("all that there were", f.sendBack("bob-ci", "@acme/web", old), 200, success)
 	f.deprecated("but the new one", map[string]string{"1.0.0": "all", "1.1.0": "all", "2.0.0-rc.1": "all", "2.0.0": "all"})
@@ -363,7 +362,8 @@ func randomChanges(t *testing.T, r *rng.Source) { //nolint:funlen // one loop
 			what, want = "told", 200
 			now, days := f.twin.ReadClock().Now, []int64{int64(r.IntN(50)), int64(r.IntN(50))}
 			got = f.untouched(what, func() answer {
-				return f.tell(eventlog.By("twin", countdomain.DownloadsCounted{Package: "@acme/web", From: now.Format(time.DateOnly), Days: []int64{days[0], days[1]}, Versions: countdomain.Shares{tags["latest"]: 1}}))
+				f.tell(eventlog.By("twin", countdomain.DownloadsCounted{Package: "@acme/web", From: now.Format(time.DateOnly), Days: []int64{days[0], days[1]}, Versions: countdomain.Shares{tags["latest"]: 1}}))
+				return answer{status: 200}
 			})
 			counts.add(tags["latest"], now, days[0])
 			counts.add(tags["latest"], now.AddDate(0, 0, 1), days[1])
@@ -473,23 +473,19 @@ func (f *fixture) domainHas(what string, versions []string, tags, said map[strin
 	for _, v := range versions {
 		all[v] = said[v]
 	}
-	same := []any{map[string]any{"type": pkgdomain.TypeVersionsDeprecated, "payload": pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: all}}}
+	same := []eventlog.Payload{pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: all}}
 	for tag, version := range tags {
-		same = append(same, map[string]any{"type": pkgdomain.TypeDistTagSet, "payload": pkgdomain.DistTagSet{Package: "@acme/web", Tag: tag, Version: version}})
+		same = append(same, pkgdomain.DistTagSet{Package: "@acme/web", Tag: tag, Version: version})
 	}
 	for _, tag := range []string{"next", "lts"} {
 		if tags[tag] == "" {
-			same = append(same, map[string]any{"type": pkgdomain.TypeDistTagRemoved, "payload": pkgdomain.DistTagRemoved{Package: "@acme/web", Tag: tag}})
+			same = append(same, pkgdomain.DistTagRemoved{Package: "@acme/web", Tag: tag})
 		}
 	}
-	for _, event := range same {
-		raw, err := json.Marshal(event)
-		if err != nil {
-			f.t.Fatal(err)
-		}
+	for _, p := range same {
 		f.none(what, func() {
-			if got := f.send(http.MethodPost, "/__control/events", "", strings.Replace(string(raw), "{", `{"actor":"bob",`, 1)); got.status < 400 || !strings.Contains(got.raw, pkgdomain.ErrUnchanged.Error()) {
-				f.t.Errorf("%s: %s is %d %s", what, raw, got.status, got.raw)
+			if _, _, err := f.twin.Do(eventlog.By("bob", p)); !errors.Is(err, pkgdomain.ErrUnchanged) {
+				f.t.Errorf("%s: %+v is %v", what, p, err)
 			}
 		})
 	}

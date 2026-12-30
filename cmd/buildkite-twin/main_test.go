@@ -5,41 +5,29 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
+	"github.com/buildkite/go-buildkite/v5"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
-
-func seed() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.Draft{Actor: "a@x", At: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Email: "a@x", Name: "A"}},
-		eventlog.Draft{Actor: "a@x", At: time.Date(2026, 3, 1, 0, 0, 1, 0, time.UTC), Payload: orgdomain.OrganizationCreated{Slug: "x", Name: "X"}},
-		eventlog.Draft{Actor: "a@x", At: time.Date(2026, 3, 1, 0, 0, 2, 0, time.UTC), Payload: orgdomain.APITokenIssued{Token: "t", User: "a@x", Organization: "x", Description: "T", Scopes: []string{"read_organizations"}}},
-	}
-}
 
 func none(string) string { return "" }
 
-// TestRun: the command serves a seed whose last event is now, and stops when told.
+// TestRun: the command serves the example world where that ends, and stops when told.
 func TestRun(t *testing.T) {
 	t.Parallel()
-	file := filepath.Join(t.TempDir(), "seed.jsonl")
-	if err := os.WriteFile(file, []byte(seed()), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	env := map[string]string{"BUILDKITE_TWIN_SEED_FILE": file, "BUILDKITE_TWIN_ADDR": "not an address"}
+	told := world.Base().Events()
+	last := told[len(told)-1]
+	env := map[string]string{"BUILDKITE_TWIN_EXAMPLE_WORLD": "true", "BUILDKITE_TWIN_ADDR": "not an address"}
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	ready, done := make(chan string, 1), make(chan error, 1)
@@ -59,7 +47,7 @@ func TestRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req.Header.Set("Authorization", "Bearer t")
+		req.Header.Set("Authorization", "Bearer "+world.OwenToken)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -71,17 +59,17 @@ func TestRun(t *testing.T) {
 		}
 		return string(body)
 	}
-	if got := get("/v2/organizations/x"); !strings.Contains(got, `"url":"http://bk:80/v2/organizations/x"`) {
+	if got := get("/v2/organizations/acme"); !strings.Contains(got, `"url":"http://bk:80/v2/organizations/acme"`) {
 		t.Error(got)
 	}
-	if got := get("/__control/status"); !strings.Contains(got, `"seq":3,"clock":{"now":"2026-03-01T00:00:02Z"`) {
+	if got := get("/__control/status"); !strings.Contains(got, fmt.Sprintf(`"seq":%d,"clock":{"now":%q`, last.Seq, last.At.Format(time.RFC3339))) {
 		t.Error(got)
 	}
 	stop()
 	if err := <-done; err != nil {
 		t.Error(err)
 	}
-	if !strings.Contains(log.String(), "listening on http://"+addr+" (clock at 2026-03-01T00:00:02Z, 1s for each write, 3 events)") {
+	if !strings.Contains(log.String(), fmt.Sprintf("listening on http://%s (clock at %s, 1s for each write, %d events)", addr, last.At.Format(time.RFC3339), last.Seq)) {
 		t.Error(log.String())
 	}
 }
@@ -97,9 +85,6 @@ func TestOptions(t *testing.T) {
 	}
 	if err := run(t.Context(), []string{"-h"}, none, io.Discard, nil); !errors.Is(err, flag.ErrHelp) {
 		t.Errorf("-h: %v", err)
-	}
-	if err := run(t.Context(), []string{"--seed-file", filepath.Join(t.TempDir(), "none")}, none, io.Discard, nil); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("a seed there isn't: %v", err)
 	}
 	var out bytes.Buffer
 	if err := run(t.Context(), []string{"--version"}, none, &out, nil); err != nil || out.String() != "buildkite-twin dev\n" {
@@ -129,6 +114,18 @@ func TestOptions(t *testing.T) {
 	}
 }
 
+// TestTheExampleWorldEnds: on a clock that starts after June, no build of it is under way.
+func TestTheExampleWorldEnds(t *testing.T) {
+	t.Parallel()
+	for start, want := range map[string]bool{"2025-06-30T00:00:00Z": true, "2025-08-01T00:00:00Z": false} {
+		s := serveCommand(t, "--example-world", "--clock-run=false", "--clock-start", start)
+		builds, _, err := s.client("read_builds").Builds.ListByPipeline(t.Context(), world.Org, world.API, &buildkite.BuildsListOptions{State: []string{"running", "failing", "canceling"}})
+		if err != nil || len(builds) > 0 != want {
+			t.Errorf("from %s: %d are under way, %v", start, len(builds), err)
+		}
+	}
+}
+
 // TestAWaitEndsAsTheTwinStops, and doesn't hold it for the five seconds that a request has.
 func TestAWaitEndsAsTheTwinStops(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
@@ -137,7 +134,7 @@ func TestAWaitEndsAsTheTwinStops(t *testing.T) { //nolint:funlen // one story
 	ready, done := make(chan string, 1), make(chan error, 1)
 	var log bytes.Buffer
 	go func() {
-		done <- run(ctx, []string{"--addr", "127.0.0.1:0", "--seed-file", exampleWorld}, none, &log, func(addr string) { ready <- addr })
+		done <- run(ctx, []string{"--addr", "127.0.0.1:0", "--example-world"}, none, &log, func(addr string) { ready <- addr })
 	}()
 	over := make(chan struct{})
 	bot := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-over })) // who never answers

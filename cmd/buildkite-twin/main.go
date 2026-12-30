@@ -96,19 +96,22 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr, at command.Place) (*tw
 // seed has a twin start as the options say.
 func (o options) seed(cfg *twin.Config) (err error) {
 	cfg.Rand = rng.New(randomSeed)
-	if cfg.Clock, err = o.Clock(time.Time{}); err != nil || !o.ExampleWorld {
+	if !o.ExampleWorld {
+		cfg.Clock, err = o.Clock(time.Time{})
 		return err //nolint:wrapcheck // ErrUsage, which says what
 	}
 	w := world.Base()
+	told := w.Events()
+	if cfg.Clock, err = o.Clock(told[len(told)-1].At); err != nil {
+		return err //nolint:wrapcheck // as above
+	}
 	if cfg.Clock.Now().After(world.Over()) {
 		world.End(w)
 	}
 	if cfg.From, err = w.Image(); err != nil {
 		return fmt.Errorf("the example world: %w", err)
 	}
-	told := w.Events()
-	cfg.Clock, err = o.Clock(told[len(told)-1].At)
-	return err //nolint:wrapcheck // ErrUsage, which says what
+	return nil
 }
 
 // run starts the twin and serves until ctx is cancelled. ready, if not nil, is called

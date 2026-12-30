@@ -17,7 +17,7 @@ import (
 // rule runs; then the clock is let run from there, and the next build passes by itself.
 func TestAMonthAndThenRealTime(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-run=false")
+	s := serveCommand(t, "--example-world", "--clock-run=false")
 	s.unlimited()
 	s.harness(http.MethodPost, "runners", `{"start_after":1,"run_for":1,"outcome":{"exit_status":0}}`)
 	client := s.client("read_builds", "write_builds")

@@ -48,7 +48,7 @@ func busy(t *testing.T) commandtest.Story { //nolint:funlen // one story
 			return []string{serveCommand(t, append(args, "--api-url", "https://bk.test")...).url}
 		},
 		Seed: func(*commandtest.Consumer) []string {
-			return []string{"--seed-file", exampleWorld, "--clock-run=false"}
+			return []string{"--example-world", "--clock-run=false"}
 		},
 		Modules: twin.Modules(),
 		SetUp: func(c *commandtest.Consumer) {

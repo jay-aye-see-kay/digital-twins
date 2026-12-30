@@ -28,7 +28,7 @@ func TestConsumerHearsTheBinary(t *testing.T) { //nolint:funlen // one story
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
-	cmd := exec.CommandContext(ctx, bin, "--addr", "127.0.0.1:0", "--clock-run", "--seed-file", "../../internal/buildkite/world/base.jsonl") //nolint:gosec // G204: as above
+	cmd := exec.CommandContext(ctx, bin, "--addr", "127.0.0.1:0", "--clock-run", "--example-world") //nolint:gosec // G204: as above
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }                                                                    // so that it leaves nothing
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
@@ -59,7 +59,7 @@ func TestConsumerHearsTheBinary(t *testing.T) { //nolint:funlen // one story
 		defer resp.Body.Close() //nolint:errcheck // a test's
 		raw, err := io.ReadAll(resp.Body)
 		out := map[string]any{}
-		if err != nil || resp.StatusCode >= http.StatusBadRequest || json.Unmarshal(raw, &out) != nil && path != "/__control/events" {
+		if err != nil || resp.StatusCode >= http.StatusBadRequest || json.Unmarshal(raw, &out) != nil {
 			t.Errorf("%s %s: %d %s, %v", method, path, resp.StatusCode, raw, err)
 		}
 		return out
@@ -87,23 +87,21 @@ func TestConsumerHearsTheBinary(t *testing.T) { //nolint:funlen // one story
 	}))
 	defer bot.Close()
 	ask(http.MethodPost, "/v2/organizations/acme/services", `{"provider":"webhook","settings":{"url":"`+bot.URL+`","token":"xxx-yyy-zzz","events":["ping","build.scheduled","build.running","build.finished"]}}`)
-	build := ask(http.MethodPost, "/v2/organizations/acme/pipelines/release/builds", `{"commit":"HEAD","branch":"main"}`)
-	for _, event := range []string{"job_accepted", "job_started", "job_finished"} {
-		exit := ""
-		if event == "job_finished" {
-			exit = `,"exit_status":0`
+	ask(http.MethodPost, "/__control/runners", `{"start_after":1,"run_for":1,"outcome":{"exit_status":0}}`)
+	ask(http.MethodPost, "/v2/organizations/acme/pipelines/release/builds", `{"commit":"HEAD","branch":"main"}`)
+	names := make([]string, 0, 4)
+	for len(names) < cap(names) {
+		select {
+		case one := <-heard:
+			names = append(names, one)
+		case <-t.Context().Done():
+			t.Fatalf("heard %q", names)
 		}
-		ask(http.MethodPost, "/__control/events", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":{"organization":"acme","pipeline":"release","build":%v,"job":0%s}}`, event, build["number"], exit))
 	}
-	if got := ask(http.MethodPost, "/__control/webhooks/wait", `{"timeout":60}`); got["settled"] != true {
-		t.Errorf("%v", got)
+	if got := ask(http.MethodPost, "/__control/webhooks/wait", `{"timeout":60}`); got["settled"] != true || len(heard) > 0 {
+		t.Errorf("%v, and heard %d more", got, len(heard))
 	}
-	close(heard)
-	names := make([]string, 0, len(heard))
-	for one := range heard {
-		names = append(names, one)
-	}
-	// Nothing of the seed's builds, and each of this one's once.
+	// Nothing of the world's builds, and each of this one's once.
 	if got, want := names, []string{"ping  false", "build.scheduled scheduled false", "build.running running false", "build.finished passed true"}; fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("heard %q, want %q", got, want)
 	}

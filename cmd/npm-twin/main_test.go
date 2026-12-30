@@ -5,28 +5,19 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
-
-func seed() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.Draft{Actor: "ann", At: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Name: "ann", Email: "ann@acme.test"}},
-		eventlog.Draft{Actor: "ann", At: time.Date(2026, 3, 1, 0, 0, 1, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "t", User: "ann", Kind: orgdomain.Session}},
-	}
-}
 
 func none(string) string { return "" }
 
@@ -36,7 +27,7 @@ func get(t *testing.T, url string) (int, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Authorization", "Bearer t")
+	req.Header.Set("Authorization", "Bearer "+world.AliceToken)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -49,15 +40,14 @@ func get(t *testing.T, url string) (int, string) {
 	return resp.StatusCode, string(body)
 }
 
-// TestRun: the command serves a seed whose last event is now, on both origins, and stops
+// TestRun: the command serves the example world where that ends, on both origins, and stops
 // when told.
 func TestRun(t *testing.T) {
 	t.Parallel()
-	file := filepath.Join(t.TempDir(), "seed.jsonl")
-	if err := os.WriteFile(file, []byte(seed()), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	env := map[string]string{"NPM_TWIN_SEED_FILE": file, "NPM_TWIN_ADDR": "not an address", "NPM_TWIN_DOWNLOADS_ADDR": "127.0.0.1:0"}
+	told := world.Base().Events()
+	last := told[len(told)-1]
+	now := last.At.Format(time.RFC3339)
+	env := map[string]string{"NPM_TWIN_EXAMPLE_WORLD": "true", "NPM_TWIN_ADDR": "not an address", "NPM_TWIN_DOWNLOADS_ADDR": "127.0.0.1:0"}
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	ready, done := make(chan addresses, 1), make(chan error, 1)
@@ -76,9 +66,9 @@ func TestRun(t *testing.T) {
 		url, contains string
 		status        int
 	}{
-		{registry + "/-/whoami", `{"username":"ann"}`, http.StatusOK},
-		{registry + "/__control/status", `"seq":2,"clock":{"now":"2026-03-01T00:00:01Z"`, http.StatusOK},
-		{downloads + "/downloads/point/last-week/web", `{"error":"package web not found"}`, http.StatusNotFound},
+		{registry + "/-/whoami", `{"username":"alice"}`, http.StatusOK},
+		{registry + "/__control/status", fmt.Sprintf(`"seq":%d,"clock":{"now":%q`, last.Seq, now), http.StatusOK},
+		{downloads + "/downloads/point/last-week/nothing", `{"error":"package nothing not found"}`, http.StatusNotFound},
 		{downloads + "/-/whoami", "no endpoint of https://api.npmjs.org", http.StatusNotImplemented},
 	} {
 		if status, got := get(t, c.url); status != c.status || !strings.Contains(got, c.contains) {
@@ -89,7 +79,7 @@ func TestRun(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Error(err)
 	}
-	if want := "registry listening on " + registry + ", downloads API on " + downloads + " (clock at 2026-03-01T00:00:01Z, 1s for each write, 2 events)"; !strings.Contains(log.String(), want) {
+	if want := "registry listening on " + registry + ", downloads API on " + downloads + fmt.Sprintf(" (clock at %s, 1s for each write, %d events)", now, last.Seq); !strings.Contains(log.String(), want) {
 		t.Errorf("it said %s", log.String())
 	}
 }
@@ -103,9 +93,6 @@ func TestOptions(t *testing.T) {
 	}
 	if err := run(t.Context(), []string{"-h"}, none, io.Discard, nil); !errors.Is(err, flag.ErrHelp) {
 		t.Errorf("-h: %v", err)
-	}
-	if err := run(t.Context(), []string{"--seed-file", filepath.Join(t.TempDir(), "none")}, none, io.Discard, nil); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("a seed there isn't: %v", err)
 	}
 	var out bytes.Buffer
 	if err := run(t.Context(), []string{"--version"}, none, &out, nil); err != nil || out.String() != "npm-twin dev\n" {
@@ -146,71 +133,13 @@ func TestEitherAddressInUse(t *testing.T) {
 	}
 }
 
-// TestTheDesignsExample: the seed in docs/npm.md, "Running it", loads, and its CI's token
-// is alice's.
-func TestTheDesignsExample(t *testing.T) {
-	t.Parallel()
-	text, err := os.ReadFile("../../docs/npm.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, part, found := strings.Cut(string(text), "\n### Running it\n")
-	_, part, fenced := strings.Cut(part, "```jsonl\n")
-	example, _, closed := strings.Cut(part, "```")
-	if !found || !fenced || !closed {
-		t.Fatal("docs/npm.md has no seed under Running it")
-	}
-	file := filepath.Join(t.TempDir(), "world.jsonl")
-	if err := os.WriteFile(file, []byte(example), 0o600); err != nil { //nolint:gosec // G703: a test's own directory
-		t.Fatal(err)
-	}
-	ctx, stop := context.WithCancel(t.Context())
-	defer stop()
-	ready, done := make(chan addresses, 1), make(chan error, 1)
-	go func() {
-		done <- run(ctx, []string{"--addr", "127.0.0.1:0", "--downloads-addr", "127.0.0.1:0", "--seed-file", file}, none, io.Discard, func(at addresses) { ready <- at })
-	}()
-	var at addresses
-	select {
-	case at = <-ready:
-	case err := <-done:
-		t.Fatal(err)
-	}
-	if out := npmtest.New(t, "http://"+at.registry, "alice-ci").Must("npm", "whoami"); out != "alice\n" {
-		t.Errorf("npm whoami: %q", out)
-	}
-	stop()
-	if err := <-done; err != nil {
-		t.Error(err)
-	}
-}
-
-// TestThePublicOriginAndALargeTarball: a tarball too large for a line of a seed is at the origin
+// TestThePublicOriginAndALargeTarball: a large tarball is at the origin
 // that the command is told.
 func TestThePublicOriginAndALargeTarball(t *testing.T) {
 	t.Parallel()
-	file := filepath.Join(t.TempDir(), "seed.jsonl")
-	if err := os.WriteFile(file, []byte([]eventlog.Draft{
-		eventlog.Draft{Actor: "ann", At: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Name: "ann", Email: "ann@acme.test"}},
-		eventlog.Draft{Actor: "ann", At: time.Date(2026, 3, 1, 0, 0, 1, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "t", User: "ann", Kind: orgdomain.Session}},
-		eventlog.Draft{Actor: "ann", At: time.Date(2026, 3, 1, 0, 0, 2, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "ci", User: "ann", Kind: orgdomain.Granular, Name: "CI", Packages: []string{"*"}, Access: orgdomain.ReadWrite, Bypass2FA: true}},
-	}), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	ctx, stop := context.WithCancel(t.Context())
-	defer stop()
-	ready, done := make(chan addresses, 1), make(chan error, 1)
-	go func() {
-		done <- run(ctx, []string{"--addr", "127.0.0.1:0", "--downloads-addr", "127.0.0.1:0", "--seed-file", file, "--registry-url", "https://npm.acme.test"},
-			none, io.Discard, func(at addresses) { ready <- at })
-	}()
-	var url string
-	select {
-	case at := <-ready:
-		url = "http://" + at.registry
-	case err := <-done:
-		t.Fatal(err)
-	}
+	s := serveCommand(t, "--registry-url", "https://npm.acme.test")
+	url := s.registry
+	s.harness(http.MethodPut, "users/ann", `{"email":"ann@acme.test","tokens":{"ci":{"name":"CI","packages":["*"],"packages_and_scopes_permission":"read-write","bypass_2fa":true}}}`)
 	c := npmtest.New(t, url, "ci")
 	c.Write("package.json", `{"name":"web","version":"1.0.0"}`)
 	noise := make([]byte, 200<<10)
@@ -225,9 +154,5 @@ func TestThePublicOriginAndALargeTarball(t *testing.T) {
 	}
 	if status, got := get(t, url+"/web/-/web-1.0.0.tgz"); status != http.StatusOK || len(got) < 200<<10 {
 		t.Errorf("%d, %d bytes", status, len(got))
-	}
-	stop()
-	if err := <-done; err != nil {
-		t.Error(err)
 	}
 }

@@ -57,7 +57,7 @@ func busy(t *testing.T) commandtest.Story {
 			s := serveCommand(t, append(args, "--registry-url", "https://npm.test")...)
 			return []string{s.registry, s.downloads}
 		},
-		Seed:    func(*commandtest.Consumer) []string { return []string{"--seed-file", exampleWorld} },
+		Seed:    func(*commandtest.Consumer) []string { return []string{"--example-world"} },
 		Modules: twin.Modules(nil),
 		SetUp: func(c *commandtest.Consumer) {
 			if got := publish(t, c, "2.3.0"); got.Status != http.StatusOK {

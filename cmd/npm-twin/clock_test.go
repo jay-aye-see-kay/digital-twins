@@ -12,7 +12,7 @@ import (
 // then the clock is let run from there, which leaves the days as they were told.
 func TestAMonthAndThenRealTime(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-start", "2027-01-01T08:00:00Z") // after all that the world counted
+	s := serveCommand(t, "--example-world", "--clock-start", "2027-01-01T08:00:00Z") // after all that the world counted
 	const days = 30
 	want := make([]int, 0, days)
 	for day := range days {

@@ -23,7 +23,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/world"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
 // TestGoBuildkite calls every method of Buildkite's own Go client, at the version in
@@ -33,7 +32,7 @@ import (
 // the twin, run it with TWIN_GO_BUILDKITE_UPDATE=1 and read what changed.
 func TestGoBuildkite(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-run=false")
+	s := serveCommand(t, "--example-world", "--clock-run=false")
 	s.unlimited()
 	s.tell("owen@acme.test", builddomain.AgentConnected{Organization: "acme", Name: "ci-1", Cluster: "Default cluster", Tags: []string{"os=linux"}, Hostname: "ci-1.test", Version: "3.1.0"})
 	c := newCalls(t, s)
@@ -332,10 +331,10 @@ func (c *calls) builds() { //nolint:funlen // a list
 		return bk.Builds.Create(ctx, org, world.Web, buildkite.CreateBuild{Commit: "HEAD", Branch: "main", Message: "By the client", Env: map[string]string{"A": "1"}, MetaData: map[string]string{"ticket": "WEB-7"}})
 	})
 	number := strconv.Itoa(created.Number)
-	c.s.tell("agent:acme/ci-1", builddomain.JobAccepted{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: RAW(number)}, Job: new(0)}})
-	c.s.tell("agent:acme/ci-1", builddomain.JobStarted{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: RAW(number)}, Job: new(0)}})
-	c.s.tell("agent:acme/ci-1", builddomain.ArtifactUploaded{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: RAW(number)}, Job: new(0)}, Path: "logs/junit.xml", MimeType: "text/xml", Content: new(blob.Text("<testsuite/>"))})
-	c.s.tell("agent:acme/ci-1", builddomain.JobFinished{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: RAW(number)}, Job: new(0)}, ExitStatus: new(0), Log: new(blob.Text("--- Tests\nok\n"))})
+	c.s.tell("agent:acme/ci-1", builddomain.JobAccepted{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: created.Number}, Job: new(0)}})
+	c.s.tell("agent:acme/ci-1", builddomain.JobStarted{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: created.Number}, Job: new(0)}})
+	c.s.tell("agent:acme/ci-1", builddomain.ArtifactUploaded{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: created.Number}, Job: new(0)}, Path: "logs/junit.xml", MimeType: "text/xml", Content: new(blob.Text("<testsuite/>"))})
+	c.s.tell("agent:acme/ci-1", builddomain.JobFinished{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "web", Build: created.Number}, Job: new(0)}, ExitStatus: new(0), Log: new(blob.Text("--- Tests\nok\n"))})
 
 	month := &buildkite.BuildsListOptions{CreatedFrom: time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC), CreatedTo: time.Date(2025, 7, 1, 0, 0, 0, 0, time.UTC), Branch: []string{"main"}, IncludeRetriedJobs: true, MetaData: buildkite.MetaDataFilters{MetaData: map[string]string{"ticket": "WEB-7"}}}
 	for name, call := range map[string]func() ([]buildkite.Build, *buildkite.Response, error){
@@ -475,7 +474,7 @@ func (c *calls) services() {
 // it would try again until it gives up.
 func TestGoBuildkiteWaitsOutALimit(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-run=false", "--clock-step", "0", "--clock-start", "2025-07-01T09:00:59Z") // a second of the minute is left
+	s := serveCommand(t, "--example-world", "--clock-run=false", "--clock-step", "0", "--clock-start", "2025-07-01T09:00:59Z") // a second of the minute is left
 	s.tell("twin", orgdomain.RateLimitsSet{Organization: "acme", REST: new(2)})
 	var waits []time.Duration
 	bk, err := buildkite.NewClient(buildkite.WithBaseURL(s.url), buildkite.WithTokenAuth(world.OwenToken), buildkite.WithRateLimitNotify(func(_ int, wait time.Duration) {
@@ -519,7 +518,7 @@ func TestGoBuildkiteReadsWebhooks(t *testing.T) {
 		}
 	}))
 	defer hook.Close()
-	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-run=false")
+	s := serveCommand(t, "--example-world", "--clock-run=false")
 	c := newCalls(t, s)
 	want := []string{
 		"agent.connected", "agent.disconnected", "agent.lost", "agent.stopped", "agent.stopping", "build.failing", "build.finished", "build.running", "build.scheduled",
