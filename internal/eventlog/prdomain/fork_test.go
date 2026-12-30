@@ -30,7 +30,7 @@ func TestPullRequestFromAFork(t *testing.T) {
 
 	w := forked()
 	w.Check(t)
-	dom := domainOf(t, w)
+	dom := rowsOf(t, w)
 	pr, ok := dom.Pull("acme/api", 2)
 	tip, _ := dom.Git("dave/api").Tip("fix")
 	if !ok || pr.HeadRepo != "dave/api" || pr.Head != "fix" || pr.HeadSHA != tip.SHA || len(pr.Commits) != 1 || pr.Files[0] != "fix.txt" {
@@ -56,7 +56,7 @@ func TestPullRequestFromAFork(t *testing.T) {
 	w = forked()
 	w.Repo("dave/api").Branch("fix").By("dave").Push(story.Commit("More").File("more.txt", "more\n"))
 	w.Repo("dave/api").Branch("fix").By("bob").Push(story.Commit("Maintainer").File("m.txt", "m\n"))
-	dom = domainOf(t, w)
+	dom = rowsOf(t, w)
 	pr, _ = dom.Pull("acme/api", 2)
 	tip, _ = dom.Git("dave/api").Tip("fix")
 	if pr.HeadSHA != tip.SHA || len(pr.Commits) != 3 {
@@ -67,7 +67,7 @@ func TestPullRequestFromAFork(t *testing.T) {
 	w.Repo("acme/api").PR(2).By("dave").Close()
 	w.Do("dave", orgdomain.RepoDeleted{Repo: "dave/api"})
 	w.Check(t)
-	dom = domainOf(t, w)
+	dom = rowsOf(t, w)
 	gone, ok := dom.Pull("acme/api", 2)
 	if !ok || gone.HeadSHA != tip.SHA || len(gone.Commits) != 3 {
 		t.Errorf("after the fork is deleted: %+v, want head %s", gone, tip.SHA)
@@ -90,7 +90,7 @@ func TestForkBranches(t *testing.T) {
 	w.Repo("dave/api").Branch("feature").By("dave").Push(story.Commit("Mine").File("mine.txt", "mine\n"))
 	w.Repo("acme/api").OpenPR("dave", "Mine").Head("feature").HeadIn("dave/api").Number()
 	w.Check(t)
-	dom := domainOf(t, w)
+	dom := rowsOf(t, w)
 	if _, ok := dom.Git("dave/api").Tip("feature"); !ok {
 		t.Error("a fork lacks its source's feature branch")
 	}

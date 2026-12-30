@@ -76,22 +76,7 @@ type IssueOpened struct {
 // EventType implements eventlog.Payload.
 func (IssueOpened) EventType() eventlog.Type { return TypeIssueOpened }
 
-func (p IssueOpened) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	is := newIssue(rs.nextNumber, ev.Actor, p.Title, p.Body)
-	for _, l := range p.Labels {
-		is.labels[fold(l)] = true
-	}
-	for _, u := range p.Assignees {
-		is.assignees[fold(u)] = true
-	}
-	is.milestone = p.Milestone
-	if t, err := d.issueType(p.Repo, p.Type); err == nil {
-		is.typeID = t.ID
-	}
-	rs.issues[rs.nextNumber] = is
-	rs.nextNumber++
-}
+func (p IssueOpened) apply(d *Domain, _ eventlog.Event) { d.state(p.Repo).nextNumber++ }
 
 // IssueEdited is the author, or someone with write, changing a plain issue's
 // title or body (captured 2026-12-03, issues-rest: charlie retitled its own
@@ -121,16 +106,6 @@ func (p IssueEdited) Valid() error {
 	return nil
 }
 
-func (p IssueEdited) apply(d *Domain, _ eventlog.Event) {
-	is := d.state(p.Repo).issues[p.Number]
-	if p.Title != nil {
-		is.title = *p.Title
-	}
-	if p.Body != nil {
-		is.body = *p.Body
-	}
-}
-
 // IssueClosed is the author, or someone with triage, closing an open plain
 // issue, with a reason (completed when none is given, captured) and, for a
 // duplicate, the issue it duplicates (another of the repository's numbers:
@@ -154,11 +129,6 @@ func (p IssueClosed) ReasonOrDefault() StateReason {
 	return p.Reason
 }
 
-func (p IssueClosed) apply(d *Domain, _ eventlog.Event) {
-	is := d.state(p.Repo).issues[p.Number]
-	is.state, is.reason = Closed, p.ReasonOrDefault()
-}
-
 // IssueReopened is the author, or someone with triage, reopening a closed
 // plain issue (captured 2026-12-03: charlie reopened its own); its
 // state_reason becomes reopened.
@@ -169,11 +139,6 @@ type IssueReopened struct {
 
 // EventType implements eventlog.Payload.
 func (IssueReopened) EventType() eventlog.Type { return TypeIssueReopened }
-
-func (p IssueReopened) apply(d *Domain, _ eventlog.Event) {
-	is := d.state(p.Repo).issues[p.Number]
-	is.state, is.reason = Open, Reopened
-}
 
 // IssueLabeled is someone with triage adding a label to an issue or a pull
 // request. The label must exist (label_created).
@@ -186,10 +151,6 @@ type IssueLabeled struct {
 // EventType implements eventlog.Payload.
 func (IssueLabeled) EventType() eventlog.Type { return TypeIssueLabeled }
 
-func (p IssueLabeled) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).issues[p.Number].labels[fold(p.Label)] = true
-}
-
 // IssueUnlabeled is someone with triage taking a label off an issue or a
 // pull request.
 type IssueUnlabeled struct {
@@ -200,10 +161,6 @@ type IssueUnlabeled struct {
 
 // EventType implements eventlog.Payload.
 func (IssueUnlabeled) EventType() eventlog.Type { return TypeIssueUnlabeled }
-
-func (p IssueUnlabeled) apply(d *Domain, _ eventlog.Event) {
-	delete(d.state(p.Repo).issues[p.Number].labels, fold(p.Label))
-}
 
 // IssueMilestoned is someone with triage putting an issue or a pull request
 // in a milestone (by its number), replacing any milestone it was in.
@@ -216,10 +173,6 @@ type IssueMilestoned struct {
 // EventType implements eventlog.Payload.
 func (IssueMilestoned) EventType() eventlog.Type { return TypeIssueMilestoned }
 
-func (p IssueMilestoned) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).issues[p.Number].milestone = p.Milestone
-}
-
 // IssueDemilestoned is someone with triage taking an issue or a pull request
 // out of its milestone.
 type IssueDemilestoned struct {
@@ -229,10 +182,6 @@ type IssueDemilestoned struct {
 
 // EventType implements eventlog.Payload.
 func (IssueDemilestoned) EventType() eventlog.Type { return TypeIssueDemilestoned }
-
-func (p IssueDemilestoned) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).issues[p.Number].milestone = 0
-}
 
 // IssueAssigned is someone with triage assigning a user to an issue or a
 // pull request.
@@ -245,10 +194,6 @@ type IssueAssigned struct {
 // EventType implements eventlog.Payload.
 func (IssueAssigned) EventType() eventlog.Type { return TypeIssueAssigned }
 
-func (p IssueAssigned) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).issues[p.Number].assignees[fold(p.User)] = true
-}
-
 // IssueUnassigned is someone with triage removing an assignee.
 type IssueUnassigned struct {
 	Repo   string `json:"repo"`
@@ -258,10 +203,6 @@ type IssueUnassigned struct {
 
 // EventType implements eventlog.Payload.
 func (IssueUnassigned) EventType() eventlog.Type { return TypeIssueUnassigned }
-
-func (p IssueUnassigned) apply(d *Domain, _ eventlog.Event) {
-	delete(d.state(p.Repo).issues[p.Number].assignees, fold(p.User))
-}
 
 // IssueLocked is someone with write locking an issue's or a pull request's
 // conversation: from then on only write can comment (captured 2026-12-03,
@@ -275,10 +216,6 @@ type IssueLocked struct {
 // EventType implements eventlog.Payload.
 func (IssueLocked) EventType() eventlog.Type { return TypeIssueLocked }
 
-func (p IssueLocked) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).issues[p.Number].locked = true
-}
-
 // IssueUnlocked is someone with write unlocking an issue or a pull request.
 type IssueUnlocked struct {
 	Repo   string `json:"repo"`
@@ -287,7 +224,3 @@ type IssueUnlocked struct {
 
 // EventType implements eventlog.Payload.
 func (IssueUnlocked) EventType() eventlog.Type { return TypeIssueUnlocked }
-
-func (p IssueUnlocked) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).issues[p.Number].locked = false
-}

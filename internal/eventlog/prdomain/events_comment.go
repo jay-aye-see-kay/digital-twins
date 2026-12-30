@@ -3,11 +3,9 @@ package prdomain
 import (
 	"errors"
 	"fmt"
-	"maps"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
 // Event types for the conversation on a pull request.
@@ -47,10 +45,6 @@ type IssueCommentPosted struct {
 // EventType implements eventlog.Payload.
 func (IssueCommentPosted) EventType() eventlog.Type { return TypeIssueCommentPosted }
 
-func (p IssueCommentPosted) apply(d *Domain, ev eventlog.Event) {
-	d.state(p.Repo).issues[p.Number].issueCmts[ev.Seq] = &issueComment{author: ev.Actor}
-}
-
 // IssueCommentEdited is the comment's author, or an admin, changing its body.
 type IssueCommentEdited struct {
 	Repo    string `json:"repo"`
@@ -62,8 +56,6 @@ type IssueCommentEdited struct {
 // EventType implements eventlog.Payload.
 func (IssueCommentEdited) EventType() eventlog.Type { return TypeIssueCommentEdited }
 
-func (IssueCommentEdited) apply(*Domain, eventlog.Event) {}
-
 // IssueCommentDeleted is the comment's author, or someone with write,
 // removing a comment.
 type IssueCommentDeleted struct {
@@ -74,10 +66,6 @@ type IssueCommentDeleted struct {
 
 // EventType implements eventlog.Payload.
 func (IssueCommentDeleted) EventType() eventlog.Type { return TypeIssueCommentDeleted }
-
-func (p IssueCommentDeleted) apply(d *Domain, _ eventlog.Event) {
-	delete(d.state(p.Repo).issues[p.Number].issueCmts, p.Comment)
-}
 
 // ErrOwnPull is the refusal of a verdict on the reviewer's own pull request
 // (an approval or a request for changes by its author), wrapped beside
@@ -287,54 +275,6 @@ func (p ReviewSubmitted) Verdict(actor string, own bool) error {
 	return nil
 }
 
-func (p ReviewSubmitted) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	pr := rs.prs[p.Number]
-	// A requested reviewer who submits a review is no longer requested (the
-	// description of GET .../requested_reviewers: "Once a requested reviewer
-	// submits a review, they are no longer considered a requested
-	// reviewer"; believed, not captured). So is a team they are in.
-	delete(pr.requested, fold(ev.Actor))
-	if !p.Reply() && !pr.isAuthor(ev.Actor) {
-		maps.DeleteFunc(pr.requestedTeams, func(team int64, _ bool) bool { return d.org.ReviewsFor(team, ev.Actor) })
-	}
-	if p.Review != 0 {
-		r := pr.reviews[p.Review]
-		r.pending, r.state, r.submitted = false, p.State, ev.Seq
-		if p.Body != "" {
-			r.body = p.Body
-		}
-		return
-	}
-	pr.reviews[ev.Seq] = &review{author: ev.Actor, state: p.State, body: p.Body, submitted: ev.Seq, commit: d.reviewCommit(rs, pr, p.Commit)}
-	pr.addComments(ev, ev.Seq, p.Comments)
-}
-
-// reviewCommit is the commit a review is of: the one it names, else the head.
-func (d *Domain) reviewCommit(rs *repoState, pr *pull, named string) string {
-	if named != "" {
-		return named
-	}
-	head, _, _ := d.span(rs, pr)
-	return head
-}
-
-// addComments makes the event's comments in review: each starts a thread or
-// joins the thread of the comment it answers.
-func (pr *pull) addComments(ev eventlog.Event, review int64, comments []InlineComment) {
-	for i, c := range comments {
-		id := ids.Child(ev.Seq, i+1)
-		threadID := id
-		if c.ReplyTo != 0 {
-			threadID = pr.reviewCmts[c.ReplyTo].thread
-		} else {
-			pr.threads[id] = &thread{path: c.Path}
-		}
-		pr.reviewCmts[id] = &reviewComment{author: ev.Actor, thread: threadID, review: review}
-		pr.threads[threadID].comments = append(pr.threads[threadID].comments, id)
-	}
-}
-
 // ReviewDismissed is someone with write dismissing an approval or a request
 // for changes, with a message, if the base branch's rule lets them
 // (MayDismiss). A comment-only review can't be dismissed (as on GitHub).
@@ -351,10 +291,6 @@ type ReviewDismissed struct {
 // EventType implements eventlog.Payload.
 func (ReviewDismissed) EventType() eventlog.Type { return TypeReviewDismissed }
 
-func (p ReviewDismissed) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).prs[p.Number].reviews[p.Review].dismissed = true
-}
-
 // ReviewEdited is a review's author changing its body (card 027), as REST's
 // PUT /pulls/{n}/reviews/{id} does (captured 2026-11-29: the review's
 // updatedAt and lastEditedAt become the edit's time, and the pull request's
@@ -370,10 +306,6 @@ type ReviewEdited struct {
 // EventType implements eventlog.Payload.
 func (ReviewEdited) EventType() eventlog.Type { return TypeReviewEdited }
 
-func (p ReviewEdited) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).prs[p.Number].reviews[p.Review].body = p.Body
-}
-
 // ReviewThreadResolved is the pull request's author, or someone with write
 // (believed), resolving a thread. The thread's ID is its first comment's.
 type ReviewThreadResolved struct {
@@ -385,10 +317,6 @@ type ReviewThreadResolved struct {
 // EventType implements eventlog.Payload.
 func (ReviewThreadResolved) EventType() eventlog.Type { return TypeReviewThreadResolved }
 
-func (p ReviewThreadResolved) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).prs[p.Number].threads[p.Thread].resolved = true
-}
-
 // ReviewThreadUnresolved reopens a resolved thread, by the same people.
 type ReviewThreadUnresolved struct {
 	Repo   string `json:"repo"`
@@ -398,10 +326,6 @@ type ReviewThreadUnresolved struct {
 
 // EventType implements eventlog.Payload.
 func (ReviewThreadUnresolved) EventType() eventlog.Type { return TypeReviewThreadUnresolved }
-
-func (p ReviewThreadUnresolved) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).prs[p.Number].threads[p.Thread].resolved = false
-}
 
 // ReviewCommentEdited is a review comment's author changing its body.
 type ReviewCommentEdited struct {
@@ -413,8 +337,6 @@ type ReviewCommentEdited struct {
 
 // EventType implements eventlog.Payload.
 func (ReviewCommentEdited) EventType() eventlog.Type { return TypeReviewCommentEdited }
-
-func (ReviewCommentEdited) apply(*Domain, eventlog.Event) {}
 
 // ReviewCommentDeleted is a review comment's author, or someone with write,
 // removing it. A thread that loses its last comment goes. believed: the
@@ -434,46 +356,6 @@ var ErrThreadReplied = fmt.Errorf("%w: the comment starts a thread that has repl
 
 // EventType implements eventlog.Payload.
 func (ReviewCommentDeleted) EventType() eventlog.Type { return TypeReviewCommentDeleted }
-
-func (p ReviewCommentDeleted) apply(d *Domain, _ eventlog.Event) {
-	pr := d.state(p.Repo).prs[p.Number]
-	c := pr.reviewCmts[p.Comment]
-	t := pr.threads[c.thread]
-	t.comments = removeID(t.comments, p.Comment)
-	if len(t.comments) == 0 {
-		delete(pr.threads, c.thread)
-	}
-	delete(pr.reviewCmts, p.Comment)
-	if r := pr.reviews[c.review]; r != nil && emptied(pr, c.review, r) {
-		delete(pr.reviews, c.review)
-	}
-}
-
-// emptied says whether a review has nothing left: a comment-only review with
-// no body whose last comment is gone. GitHub deletes it with that comment
-// (observed 2026-11-29: deleting a reply removes the reply's review from
-// both APIs), and so does the projection.
-func emptied(pr *pull, id int64, r *review) bool {
-	if r.state != Commented || r.body != "" {
-		return false
-	}
-	for _, c := range pr.reviewCmts {
-		if c.review == id {
-			return false
-		}
-	}
-	return true
-}
-
-func removeID(ids []int64, id int64) []int64 {
-	out := make([]int64, 0, len(ids))
-	for _, x := range ids {
-		if x != id {
-			out = append(out, x)
-		}
-	}
-	return out
-}
 
 // ReactionAdded is someone who can see the repository adding an emoji to an
 // issue or a pull request (subject issue), an issue comment, or a pull

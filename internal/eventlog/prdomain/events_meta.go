@@ -2,7 +2,6 @@ package prdomain
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
@@ -17,14 +16,6 @@ type PRReadyForReview struct {
 // EventType implements eventlog.Payload.
 func (PRReadyForReview) EventType() eventlog.Type { return TypePRReadyForReview }
 
-func (p PRReadyForReview) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	pr := rs.prs[p.Number]
-	pr.draft = false
-	owners, _ := d.readyOwners(rs, pr) // Check passed, so they are known
-	pr.ask(owners)
-}
-
 // PRConvertedToDraft is the author, or someone with write, converting a pull
 // request back to a draft. A merged pull request can't be.
 type PRConvertedToDraft struct {
@@ -35,9 +26,7 @@ type PRConvertedToDraft struct {
 // EventType implements eventlog.Payload.
 func (PRConvertedToDraft) EventType() eventlog.Type { return TypePRConvertedToDraft }
 
-func (p PRConvertedToDraft) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).prs[p.Number].draft = true
-}
+func (PRConvertedToDraft) apply(*Domain, eventlog.Event) {} // autoMergeEnded
 
 // PRReviewRequested is someone with write asking a user, or a team of the
 // repository's organisation, to review: Reviewer names a user, Team a
@@ -55,19 +44,6 @@ type PRReviewRequested struct {
 
 // EventType implements eventlog.Payload.
 func (PRReviewRequested) EventType() eventlog.Type { return TypePRReviewRequested }
-
-func (p PRReviewRequested) apply(d *Domain, _ eventlog.Event) {
-	pr := d.state(p.Repo).prs[p.Number]
-	if p.Team != "" {
-		id, _ := d.teamOf(p.Repo, p.Team)
-		pr.requestedTeams[id] = true
-		pr.askedBySomeone(ownerKey{id, true})
-		return
-	}
-	pr.requested[fold(p.Reviewer)] = true
-	id, _ := d.org.UserID(p.Reviewer)
-	pr.askedBySomeone(ownerKey{id, false})
-}
 
 // OneReviewer refuses a review request, or its removal, naming both a user
 // and a team, or neither.
@@ -89,26 +65,6 @@ type PRReviewRequestRemoved struct {
 
 // EventType implements eventlog.Payload.
 func (PRReviewRequestRemoved) EventType() eventlog.Type { return TypePRReviewRequestRemoved }
-
-func (p PRReviewRequestRemoved) apply(d *Domain, _ eventlog.Event) {
-	pr := d.state(p.Repo).prs[p.Number]
-	if p.Team != "" {
-		id, _ := d.teamOf(p.Repo, p.Team)
-		delete(pr.requestedTeams, id)
-		pr.withdrawn[ownerKey{id, true}] = true
-		return
-	}
-	delete(pr.requested, fold(p.Reviewer))
-	id, _ := d.org.UserID(p.Reviewer)
-	pr.withdrawn[ownerKey{id, false}] = true
-}
-
-// teamOf is the ID of the team with the slug in the organisation that owns
-// the repository.
-func (d *Domain) teamOf(repo, slug string) (int64, bool) {
-	owner, _, _ := strings.Cut(repo, "/")
-	return d.org.TeamID(owner, slug)
-}
 
 // HeadRefDeleted is someone with write deleting a pull request's head branch,
 // as the "delete branch" button does after a merge. The pull request keeps

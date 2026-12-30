@@ -36,8 +36,6 @@ type PRFileViewed struct {
 // EventType implements eventlog.Payload.
 func (PRFileViewed) EventType() eventlog.Type { return TypePRFileViewed }
 
-func (PRFileViewed) apply(*Domain, eventlog.Event) {}
-
 // PRFileUnviewed is the actor taking back their mark on Path, a changed
 // file of the pull request.
 type PRFileUnviewed struct {
@@ -48,5 +46,3 @@ type PRFileUnviewed struct {
 
 // EventType implements eventlog.Payload.
 func (PRFileUnviewed) EventType() eventlog.Type { return TypePRFileUnviewed }
-
-func (PRFileUnviewed) apply(*Domain, eventlog.Event) {}

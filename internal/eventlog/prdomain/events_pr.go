@@ -83,25 +83,15 @@ func (p PROpened) Valid() error {
 
 func (p PROpened) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
-	pr := &pull{
-		issue: newIssue(rs.nextNumber, ev.Actor, p.Title, p.Body), draft: p.Draft, base: p.Base, head: p.Head,
-		requested: map[string]bool{}, requestedTeams: map[int64]bool{}, reviews: map[int64]*review{}, reviewCmts: map[int64]*reviewComment{},
-		threads: map[int64]*thread{}, ownerAsked: map[ownerKey]bool{}, withdrawn: map[ownerKey]bool{}, asOwner: map[ownerKey]bool{},
-	}
-	pr.pull = pr
+	pr := &pull{number: rs.nextNumber, author: ev.Actor, state: Open, title: p.Title, body: p.Body, base: p.Base, head: p.Head}
 	if p.Cross() {
 		info, _ := d.org.Repo(p.HeadRepo)
-		pr.headRepo, pr.headRepoID, pr.maintainerCanModify = info.FullName, info.ID, p.MaintainerCanModify
+		pr.headRepo, pr.headRepoID = info.FullName, info.ID
 		pr.headOwner, _, _ = orgdomain.SplitRepo(info.FullName)
 		d.fetchHead(rs, pr)
 	}
-	rs.issues[rs.nextNumber] = pr.issue
 	rs.prs[rs.nextNumber] = pr
 	rs.nextNumber++
-	if head, _, ok := d.span(rs, pr); ok {
-		owners, _ := d.openingOwners(ev, rs, d.git(rs), p, head) // Check passed, so they are known
-		pr.ask(owners)
-	}
 }
 
 // PREdited is the author, or someone with write, changing a pull request's

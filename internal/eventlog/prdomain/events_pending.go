@@ -42,13 +42,6 @@ type ReviewStarted struct {
 // EventType implements eventlog.Payload.
 func (ReviewStarted) EventType() eventlog.Type { return TypeReviewStarted }
 
-func (p ReviewStarted) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	pr := rs.prs[p.Number]
-	pr.reviews[ev.Seq] = &review{author: ev.Actor, body: p.Body, pending: true, commit: d.reviewCommit(rs, pr, p.Commit)}
-	pr.addComments(ev, ev.Seq, p.Comments)
-}
-
 // ReviewCommentDrafted is a pending review's author adding one comment to it
 // after it started (card 122b): a new thread, or a reply in a published
 // thread, as GraphQL's addPullRequestReviewThread and
@@ -77,10 +70,6 @@ type ReviewCommentDrafted struct {
 // EventType implements eventlog.Payload.
 func (ReviewCommentDrafted) EventType() eventlog.Type { return TypeReviewCommentDrafted }
 
-func (p ReviewCommentDrafted) apply(d *Domain, ev eventlog.Event) {
-	d.state(p.Repo).prs[p.Number].addComments(ev, p.Review, []InlineComment{p.Comment})
-}
-
 // ReviewDeleted is a pending review's author deleting it, with its comments,
 // as REST's DELETE .../reviews/{id} does (captured 2026-12-02: 200 with the
 // review, still PENDING; nobody else had seen it). A submitted review can't be
@@ -93,23 +82,3 @@ type ReviewDeleted struct {
 
 // EventType implements eventlog.Payload.
 func (ReviewDeleted) EventType() eventlog.Type { return TypeReviewDeleted }
-
-// apply removes the review, its comments and the threads they started. Its
-// comments can only start threads or answer published ones (a pending comment
-// can't be answered), so a thread one started holds only its comments, and a
-// reply it drafted in a published thread leaves that thread's other comments.
-func (p ReviewDeleted) apply(d *Domain, _ eventlog.Event) {
-	pr := d.state(p.Repo).prs[p.Number]
-	for id, c := range pr.reviewCmts {
-		if c.review != p.Review {
-			continue
-		}
-		t := pr.threads[c.thread]
-		t.comments = removeID(t.comments, id)
-		if len(t.comments) == 0 {
-			delete(pr.threads, c.thread)
-		}
-		delete(pr.reviewCmts, id)
-	}
-	delete(pr.reviews, p.Review)
-}
