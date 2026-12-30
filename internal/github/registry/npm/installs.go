@@ -28,7 +28,7 @@ type asked struct{ owner, name string }
 // parse is the package that may have the name. A scope is matched ignoring case,
 // as an owner is.
 func (a asked) parse() (pkgdomain.Name, error) {
-	return pkgdomain.ParseName(pkgdomain.NPM, "@"+orgdomain.Fold(a.owner)+"/"+a.name) //nolint:wrapcheck // only whether there is one matters
+	return pkgdomain.ParseName(pkgdomain.NPM, "@"+orgdomain.Fold(a.owner)+"/"+a.name)
 }
 
 // missing is GitHub's answer for a package that doesn't exist (observed), and for

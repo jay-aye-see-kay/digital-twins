@@ -20,7 +20,7 @@ import (
 // CheckTokenFree refuses a token's string that isn't one, or that a token has or had.
 func CheckTokenFree(db projection.DB, token string) error {
 	if err := orgdomain.ValidToken(token); err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	if db.Has(`SELECT 1 FROM tokens WHERE token = ?`, token) {
 		return fmt.Errorf("%w: token %q", eventlog.ErrExists, token)

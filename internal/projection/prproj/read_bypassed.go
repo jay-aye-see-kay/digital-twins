@@ -40,7 +40,7 @@ func (r *Reader) Bypassed(ctx context.Context, v Viewer, repo orgproj.Repo, p Pu
 		if err != nil {
 			return nil, err
 		}
-		return prdomain.Bypassed(a, layers, prdomain.TagChange(store, p.Old, p.New, tipsBefore(store, all))) //nolint:wrapcheck // as below
+		return prdomain.Bypassed(a, layers, prdomain.TagChange(store, p.Old, p.New, tipsBefore(store, all)))
 	}
 	c := prdomain.BranchChange{Kind: prdomain.BranchDeletion}
 	if p.New != "" {
@@ -61,7 +61,7 @@ func (r *Reader) Bypassed(ctx context.Context, v Viewer, repo orgproj.Repo, p Pu
 			c = c.Starts(store, p.New, tipsBefore(store, all))
 		}
 	}
-	return prdomain.Bypassed(a, layers, c) //nolint:wrapcheck // the domain's own sentinel, for the caller
+	return prdomain.Bypassed(a, layers, c)
 }
 
 // tipsBefore are the tips of a repository's branches before a push of these, as the

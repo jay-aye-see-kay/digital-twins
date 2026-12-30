@@ -144,9 +144,9 @@ func (o *Outbox) hookOf(ctx context.Context, d Delivery) (orgproj.Webhook, error
 	case d.HookOrg != 0:
 		h, err = o.world.Orgs.OrgWebhook(ctx, d.HookOrg, d.Hook.ID)
 	default:
-		return o.world.Orgs.AppWebhook(ctx, d.AppSlug) //nolint:wrapcheck // sameHook wraps it
+		return o.world.Orgs.AppWebhook(ctx, d.AppSlug)
 	}
-	return h.Webhook, err //nolint:wrapcheck // sameHook wraps it
+	return h.Webhook, err
 }
 
 // redeliver is the delivery that was asked for: the one it names, with an ID and a

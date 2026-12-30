@@ -63,7 +63,7 @@ func reportArtifacts(ctx context.Context, tx projection.Tx, ev eventlog.Event, p
 	}
 	settings, err := orgproj.ActionsSettingsOf(ctx, tx, repo)
 	if err != nil {
-		return err //nolint:wrapcheck // it names the repository
+		return err
 	}
 	for i, a := range p.Artifacts {
 		ref := a.Ref()

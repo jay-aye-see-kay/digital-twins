@@ -21,9 +21,9 @@ import (
 func repoAccess(db projection.DB, ev eventlog.Event, repo string, need orgdomain.Permission) (orgproj.RepoAccess, error) {
 	a, err := orgproj.InRepo(db, ev, repo)
 	if err != nil {
-		return a, err //nolint:wrapcheck // the refusal
+		return a, err
 	}
-	return a, a.Require(need) //nolint:wrapcheck // as above
+	return a, a.Require(need)
 }
 
 // pushAccess is repoAccess for a write that moves or deletes a branch: write, which an App
@@ -32,14 +32,14 @@ func repoAccess(db projection.DB, ev eventlog.Event, repo string, need orgdomain
 func pushAccess(db projection.DB, ev eventlog.Event, repo string) (orgproj.RepoAccess, error) {
 	a, err := orgproj.InRepo(db, ev, repo)
 	if err != nil {
-		return a, err //nolint:wrapcheck // the refusal
+		return a, err
 	}
 	if a.Role.AtLeast(orgdomain.Read) {
 		if err := a.RequireGrant(db, permContents); err != nil {
-			return a, err //nolint:wrapcheck // as above
+			return a, err
 		}
 	}
-	return a, a.Require(orgdomain.Write) //nolint:wrapcheck // as above
+	return a, a.Require(orgdomain.Write)
 }
 
 // ruleActorIn is the writer as the rules of the repository see them.
@@ -57,7 +57,7 @@ func layersIn(db projection.DB, a orgproj.RepoAccess, branch string) ([]prdomain
 // the write would make.
 func checkMove(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, store *gitmodel.Store, branch, tip string, made ...*gitmodel.Commit) error {
 	if err := prdomain.CheckJobRef(ev.Job, store, gitmodel.HeadsPrefix+branch, tip, made...); err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	if err := checkUpdate(db, ev, a, store, branch, tip, made...); err != nil {
 		return err
@@ -90,7 +90,7 @@ func checkUpdate(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, stor
 		`SELECT head_sha, min(number) FROM pulls WHERE repo_id = ? AND base_branch = ? AND `+pullIsOpen+` GROUP BY head_sha`, a.ID, branch) {
 		c.Pulls[p.sha] = p.number
 	}
-	return prdomain.RefuseChange(by, prdomain.SyncedLayers(ev.Payload, layers), c.Brings(prdomain.WithPlanned(store, made), old.SHA, tip), branch, a.FullName) //nolint:wrapcheck // the refusal
+	return prdomain.RefuseChange(by, prdomain.SyncedLayers(ev.Payload, layers), c.Brings(prdomain.WithPlanned(store, made), old.SHA, tip), branch, a.FullName)
 }
 
 type pulledHead struct {
@@ -105,7 +105,7 @@ type pulledHead struct {
 // before all of it, which only a rule that asks for signatures minds.
 func checkCreation(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, store *gitmodel.Store, branch, tip string, made ...*gitmodel.Commit) error {
 	if err := prdomain.QueueBranchRefused(branch); err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	layers, err := layersIn(db, a, branch)
 	if err != nil {
@@ -122,7 +122,7 @@ func checkCreation(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, st
 	if prdomain.AsksOf(layers).Signatures {
 		c = c.Starts(prdomain.WithPlanned(store, made), tip, tipsOf(store))
 	}
-	return prdomain.RefuseChange(by, layers, c, branch, a.FullName) //nolint:wrapcheck // the refusal
+	return prdomain.RefuseChange(by, layers, c, branch, a.FullName)
 }
 
 func tipsOf(store *gitmodel.Store) []string {
@@ -140,7 +140,7 @@ func tipsOf(store *gitmodel.Store) []string {
 // pull request, one of the repository itself first.
 func queueHolds(db projection.DB, a orgproj.RepoAccess, branch string) error {
 	if err := prdomain.QueueBranchRefused(branch); err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	var number int
 	var fork bool
@@ -148,14 +148,14 @@ func queueHolds(db projection.DB, a orgproj.RepoAccess, branch string) error {
 		WHERE p.head_repo_id = ?1 AND p.head_branch = ?2 ORDER BY p.repo_id <> ?1, p.repo_id LIMIT 1`, []any{a.ID, branch}, &number, &fork) {
 		return nil
 	}
-	return prdomain.HeadQueued(number, fork) //nolint:wrapcheck // the refusal
+	return prdomain.HeadQueued(number, fork)
 }
 
 // queueHoldsDeletion is queueHolds for a branch deleted or renamed, which no source has GitHub's
 // answer to.
 func queueHoldsDeletion(db projection.DB, a orgproj.RepoAccess, branch, what string) error {
 	if err := prdomain.QueueBranchRefused(branch); err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	var number int
 	var head bool
@@ -164,9 +164,9 @@ func queueHoldsDeletion(db projection.DB, a orgproj.RepoAccess, branch, what str
 		return nil
 	}
 	if head {
-		return prdomain.WhileQueued(what+" its head", number) //nolint:wrapcheck // as above
+		return prdomain.WhileQueued(what+" its head", number)
 	}
-	return prdomain.WhileQueued(what+" its base", number) //nolint:wrapcheck // as above
+	return prdomain.WhileQueued(what+" its base", number)
 }
 
 // checkDeletion refuses the deletion of a branch whose layers don't allow it.
@@ -182,7 +182,7 @@ func checkDeletion(db projection.DB, a orgproj.RepoAccess, branch string) error 
 	if err != nil {
 		return err
 	}
-	return prdomain.RefuseChange(by, layers, prdomain.BranchChange{Kind: prdomain.BranchDeletion}, branch, a.FullName) //nolint:wrapcheck // as above
+	return prdomain.RefuseChange(by, layers, prdomain.BranchChange{Kind: prdomain.BranchDeletion}, branch, a.FullName)
 }
 
 // checkHeadOwners refuses a move of a branch that is the head of a pull request where whom it
@@ -232,17 +232,17 @@ func maintains(db projection.DB, a orgproj.RepoAccess, branch string) bool {
 func checkCommitsPushed(db projection.DB, ev eventlog.Event, p prdomain.CommitsPushed) error {
 	a, err := orgproj.InRepo(db, ev, p.Repo)
 	if err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	need := orgdomain.Write
 	if !a.Role.AtLeast(need) && maintains(db, a, p.Branch) {
 		need = orgdomain.Read
 	}
 	if err := a.Require(need); err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	if err := p.Valid(); err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	store, err := loadStore(db.Context(), db, a.ID)
 	if err != nil {
@@ -251,12 +251,12 @@ func checkCommitsPushed(db projection.DB, ev eventlog.Event, p prdomain.CommitsP
 	empty := store.Empty()
 	tip, made, err := p.Lands(store, prdomain.ActorIdentity(ev.Actor, a.By.ID), ev.At)
 	if err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	if err := checkMove(db, ev, a, store, p.Branch, tip, made...); err != nil {
 		return err
 	}
-	return prdomain.CheckPushTime(a.RepoInfo, p.Repo, p.Branch, ev.At, empty) //nolint:wrapcheck // as above
+	return prdomain.CheckPushTime(a.RepoInfo, p.Repo, p.Branch, ev.At, empty)
 }
 
 // checkRefCreated, checkRefUpdated and checkRefDeleted are what git's own push is held to, and a
@@ -271,10 +271,10 @@ func checkRefCreated(db projection.DB, ev eventlog.Event, p prdomain.RefCreated)
 		return err
 	}
 	if store, err = p.Lands(store); err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	if err := prdomain.CheckJobRef(ev.Job, store, p.Ref, p.SHA); err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	branch, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix)
 	if !ok {
@@ -310,13 +310,13 @@ func checkRefUpdated(db projection.DB, ev eventlog.Event, p prdomain.RefUpdated)
 	}
 	store, old, err := p.Lands(store)
 	if err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	if branch, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
 		return checkMove(db, ev, a, store, branch, p.SHA)
 	}
 	if err := prdomain.CheckJobRef(ev.Job, store, p.Ref, p.SHA); err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	return checkTag(db, a, store, p.Ref, old, p.SHA)
 }
@@ -332,7 +332,7 @@ func checkRefDeleted(db projection.DB, ev eventlog.Event, p prdomain.RefDeleted)
 	}
 	old, err := p.Goes(store)
 	if err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	branch, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix)
 	if !ok {
@@ -368,5 +368,5 @@ func checkTag(db projection.DB, a orgproj.RepoAccess, store *gitmodel.Store, ref
 	if err != nil {
 		return err
 	}
-	return prdomain.RefuseChange(by, layers, prdomain.TagChange(store, from, to, tipsOf(store)), ref, a.FullName) //nolint:wrapcheck // the refusal
+	return prdomain.RefuseChange(by, layers, prdomain.TagChange(store, from, to, tipsOf(store)), ref, a.FullName)
 }

@@ -182,7 +182,7 @@ func ownersOf(ctx context.Context, q projection.ReadDB, pull int64, onto string,
 		already[a] = true
 	}
 	ask, err = owners.ToAsk(paths, author, func(o prdomain.CodeOwner) bool { return already[asked{o.ID, o.Team}] })
-	return ask, issue, err //nolint:wrapcheck // the refusal
+	return ask, issue, err
 }
 
 // changedPaths are the paths whose owners a pull request's files have, a renamed
@@ -221,7 +221,7 @@ func codeOwnersOf(ctx context.Context, q projection.Querier, repo int64, branch 
 	if err != nil {
 		return nil, err
 	}
-	return prdomain.LoadCodeOwners(info, tip, ownerDirectory{ctx, q, repo}) //nolint:wrapcheck // a refusal by name
+	return prdomain.LoadCodeOwners(info, tip, ownerDirectory{ctx, q, repo})
 }
 
 // ownedRepo is what the plan's rule reads of a repository (prdomain.CheckPlan).

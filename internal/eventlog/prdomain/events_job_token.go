@@ -62,7 +62,7 @@ func (p JobTokenIssued) check(d *Domain, ev eventlog.Event) error {
 	case a.rs.check.suite[run.suite].from == fromUnknown:
 		return Unmodelled("the token of job %d, whose run is of a branch that pull requests of several repositories have: whether it is a fork's, and so read-only, can't be told", p.Job)
 	}
-	return d.org.CheckTokenFree(p.Token) //nolint:wrapcheck // the organisation domain's refusal, already an event log error
+	return d.org.CheckTokenFree(p.Token)
 }
 
 func (p JobTokenIssued) apply(d *Domain, ev eventlog.Event) {

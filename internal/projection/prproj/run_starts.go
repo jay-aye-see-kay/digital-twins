@@ -248,7 +248,7 @@ func (s *starting) context(t trigger, path, name string, seq int64) (workflowpla
 	}
 	vars, err := orgproj.ActionsFor(s.tx.Context(), s.tx, orgproj.ActionsVariables, t.repo.ID)
 	if err != nil {
-		return workflowplan.Context{}, err //nolint:wrapcheck // it says what it is
+		return workflowplan.Context{}, err
 	}
 	have := make([]workflowplan.Field, len(vars))
 	for i, v := range vars {
@@ -365,14 +365,14 @@ func workflowsOf(db projection.DB, c *gitmodel.Commit) ([]workflowAt, error) {
 // mayRun is why a workflow run can't be requested, whoever tells of it, the twin too.
 func mayRun(db projection.DB, ev eventlog.Event, p prdomain.WorkflowRunRequested) error {
 	if err := p.StartedByAJob(ev.Actor); err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	a, err := triggers(db, ev, p)
 	if err != nil {
 		return err
 	}
 	if err := p.Valid(); err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	if p.ByRun != 0 && (p.Event != "workflow_run" || !db.Has(`SELECT 1 FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id WHERE r.run_id = ? AND w.repo_id = ?`, p.ByRun, a.ID)) {
 		return fmt.Errorf("%w: run %d, whose workflow_run is to start one for %s", eventlog.ErrReference, p.ByRun, p.Event)
@@ -394,7 +394,7 @@ func mayRun(db projection.DB, ev eventlog.Event, p prdomain.WorkflowRunRequested
 		return fmt.Errorf("%w: run number %d of %s, which has run %d", eventlog.ErrInvalid, p.RunNumber, p.Path, last)
 	}
 	// 406: a pull request's run with a job whose environment has a policy of refs.
-	return p.ValidJobs() //nolint:wrapcheck // the refusal
+	return p.ValidJobs()
 }
 
 // triggers is who may trigger a run: whoever can see the repository, and the merge queue's bot
@@ -410,9 +410,9 @@ func triggers(db projection.DB, ev eventlog.Event, p prdomain.WorkflowRunRequest
 func actionsAccess(db projection.DB, ev eventlog.Event, repo string) (orgproj.RepoAccess, error) {
 	a, err := orgproj.InRepo(db, ev, repo)
 	if err != nil {
-		return a, err //nolint:wrapcheck // the refusal
+		return a, err
 	}
-	return a, a.RequireLive() //nolint:wrapcheck // as above
+	return a, a.RequireLive()
 }
 
 // checkWorkflowRunRequested: a run is one that GitHub could make (mayRun), and unless the twin

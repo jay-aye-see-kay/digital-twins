@@ -392,7 +392,7 @@ func (x queuedPull) build(ctx context.Context, tx projection.Tx, ev eventlog.Eve
 	in.Base = parent
 	commits, err := prdomain.BuildGroup(store, in)
 	if err != nil || len(commits) == 0 {
-		return "", err //nolint:wrapcheck // runMergeQueue wraps it
+		return "", err
 	}
 	for _, c := range commits {
 		if err := insertCommit(ctx, tx, x.repo, c); err != nil {

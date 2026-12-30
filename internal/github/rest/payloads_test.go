@@ -50,15 +50,15 @@ func TestPayloadEnvelope(t *testing.T) { //nolint:funlen // one payload, part by
 		ctx := t.Context()
 		var err error
 		if in, err = f.tw.Reader().AppInstallationOn(ctx, world.Reviewer, world.Org); err != nil {
-			return err //nolint:wrapcheck // a test
+			return err
 		}
 		c, err := f.tw.Reader().InstallationCredential(ctx, in.ID)
 		if err != nil {
-			return err //nolint:wrapcheck // a test
+			return err
 		}
 		repo, err := f.tw.Reader().RepoID(ctx, world.RepoLedger)
 		if err != nil {
-			return err //nolint:wrapcheck // a test
+			return err
 		}
 		p := webhook.Payload{Event: "test", Action: "made", Sender: world.Alice, Credential: c, Installation: &in, Repo: repo}
 		x := &exchange{version: Version20221128, api: origin, viewer: c.Viewer, cred: c}
@@ -163,11 +163,11 @@ func TestInstallationReadsItsOwnReach(t *testing.T) {
 		for org, want := range map[string][2]bool{"one": {true, false}, "two": {false, true}} {
 			in, err := r.AppInstallationOn(t.Context(), "both", org)
 			if err != nil {
-				return err //nolint:wrapcheck // a test
+				return err
 			}
 			c, err := r.InstallationCredential(t.Context(), in.ID)
 			if err != nil {
-				return err //nolint:wrapcheck // a test
+				return err
 			}
 			for i, repo := range []string{"one/a", "two/b"} {
 				_, err := r.Repo(orgproj.WithCredential(t.Context(), c), c.Viewer, repo)

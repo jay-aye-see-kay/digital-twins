@@ -66,6 +66,10 @@ linters:
     wrapcheck:
       extra-ignore-sigs:
         - refusal.Because( # a domain's own error: there is nothing to say before it
+      ignore-package-globs:
+        # A write's check passes on the refusal of the rule that it asked, which says it all.
+        - github.com/jay-aye-see-kay/digital-twins/internal/eventlog/*
+        - github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj
 
     depguard:
       rules:

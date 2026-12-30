@@ -188,7 +188,7 @@ func (d *Domain) Check(ev eventlog.Event) error {
 			return fmt.Errorf("%w: only the harness (%q) records a webhook delivery's attempt, not %q", eventlog.ErrNotAllowed, eventlog.HarnessActor, ev.Actor)
 		}
 		if err := orgdomain.CausedBefore(p.Delivery, ev); err != nil {
-			return err //nolint:wrapcheck // the log names the event
+			return err
 		}
 		if d.attempted[p.Delivery] {
 			return fmt.Errorf("%w: webhook delivery %d has had its one attempt", eventlog.ErrExists, p.Delivery)
@@ -201,7 +201,7 @@ func (d *Domain) Check(ev eventlog.Event) error {
 		if ev.Installation != 0 {
 			return fmt.Errorf("%w: an App asks for a webhook delivery again as itself, not through an installation", eventlog.ErrNotAllowed)
 		}
-		return orgdomain.CausedBefore(p.Delivery, ev) //nolint:wrapcheck // the log names the event
+		return orgdomain.CausedBefore(p.Delivery, ev)
 	}
 	return nil
 }

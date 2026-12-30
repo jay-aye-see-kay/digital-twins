@@ -40,7 +40,7 @@ func checkPRMerged(db projection.DB, ev eventlog.Event, p prdomain.PRMerged) err
 		return err
 	}
 	if err := p.Valid(); err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	if p.Auto {
 		// It is the one asked for, by who asked. No API makes one.
@@ -82,7 +82,7 @@ func checkMergeNow(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, pr
 		layers, _, _ = prdomain.Evaluated(by, layers)
 	}
 	if err := p.MethodRefused(a.Settings, by, layers); err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	if pr.state == prdomain.Merged {
 		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, prdomain.ErrAlreadyMerged, pr.number)
@@ -113,7 +113,7 @@ func checkMergeNow(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, pr
 	}
 	m.Method, m.Auto = p.Method, p.Auto
 	if err := m.LayersRefuse(layers); err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	in := pr.input(p, prdomain.ActorIdentity(a.By.Login, a.By.ID), ev)
 	in.Base = base.SHA
@@ -124,11 +124,11 @@ func checkMergeNow(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, pr
 func checkMerged(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, store *gitmodel.Store, pr mergingPull, in prdomain.MergeInput) error {
 	commits, err := prdomain.PlanMerge(store, in)
 	if err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	tip := commits[len(commits)-1].SHA
 	if err := prdomain.CheckJobRef(ev.Job, store, gitmodel.HeadsPrefix+pr.base, tip, commits...); err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	return checkHeadOwners(db, a, store, pr.base, tip, commits...) // the base may be the head of another pull request
 }
@@ -205,13 +205,13 @@ func mergingNow(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, pr me
 // closes the pull request, W24), and, where merging deletes it, one that can't be.
 func autoMergeable(db projection.DB, a orgproj.RepoAccess, pr mergingPull) error {
 	if !pr.live {
-		return prdomain.UnmodelledAutoMerge("a pull request whose head branch is gone") //nolint:wrapcheck // the refusal
+		return prdomain.UnmodelledAutoMerge("a pull request whose head branch is gone")
 	}
 	why, err := undeletableHead(db, a, pr)
 	if err == nil && why != "" {
 		err = prdomain.UnmodelledAutoMerge(why)
 	}
-	return err //nolint:wrapcheck // as above
+	return err
 }
 
 // deletesHead says that merging the pull request deletes its head branch, as
@@ -274,9 +274,9 @@ func checkAutoMergeEnabled(db projection.DB, ev eventlog.Event, p prdomain.AutoM
 	}
 	switch {
 	case a.By.Bot:
-		return prdomain.UnmodelledAutoMerge("enabling it as an App") //nolint:wrapcheck // the refusal
+		return prdomain.UnmodelledAutoMerge("enabling it as an App")
 	case !p.Method.Valid():
-		return p.Merge().Valid() //nolint:wrapcheck // as above
+		return p.Merge().Valid()
 	case !a.Settings.AllowAutoMerge:
 		return fmt.Errorf("%w: %w: %s", eventlog.ErrNotAllowed, prdomain.ErrAutoMergeOff, p.Repo)
 	}
@@ -298,16 +298,16 @@ func checkAutoMergeEnabled(db projection.DB, ev eventlog.Event, p prdomain.AutoM
 		return err
 	}
 	if err := (prdomain.Merging{Number: pr.number, Base: pr.base, By: by}).PushersRefuse(layers); err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	if prdomain.ExemptFromMerge(by, layers) {
-		return prdomain.UnmodelledAutoMerge(prdomain.AutoMergeExempt) //nolint:wrapcheck // as above
+		return prdomain.UnmodelledAutoMerge(prdomain.AutoMergeExempt)
 	}
 	if queue, err := prdomain.QueueOf(layers); err != nil || queue != nil {
-		return err //nolint:wrapcheck // 405: what waits to be enqueued (prdomain's waitsToQueue)
+		return err
 	}
 	if p.Method == gitmodel.MergeCommit && prdomain.AsksOf(layers).LinearHistory {
-		return prdomain.UnmodelledAutoMerge("a merge commit where the rule asks for a linear history") //nolint:wrapcheck // as above
+		return prdomain.UnmodelledAutoMerge("a merge commit where the rule asks for a linear history")
 	}
 	if err := autoMergeable(db, a, pr); err != nil {
 		return err
@@ -333,7 +333,7 @@ func checkAutoMergeDisabled(db projection.DB, ev eventlog.Event, p prdomain.Auto
 	case pr.author != a.By.ID && !a.Role.AtLeast(orgdomain.Write):
 		return fmt.Errorf("%w: %q is neither the author of #%d nor has write, so can't disable its auto-merge", eventlog.ErrNotAllowed, ev.Actor, p.Number)
 	case a.By.Bot:
-		return prdomain.UnmodelledAutoMerge("disabling it as an App") //nolint:wrapcheck // the refusal
+		return prdomain.UnmodelledAutoMerge("disabling it as an App")
 	case pr.enabler == "" || pr.state != prdomain.Open:
 		return fmt.Errorf("%w: %w: #%d", eventlog.ErrInvalid, prdomain.ErrAutoMergeNone, p.Number)
 	}
@@ -423,7 +423,7 @@ func checkHeadRefDeleted(db projection.DB, ev eventlog.Event, p prdomain.HeadRef
 func checkRetarget(db projection.DB, a orgproj.RepoAccess, from, to string) error {
 	for _, pr := range basedOn(db, a, from) {
 		if pr.queued {
-			return prdomain.WhileQueued("a new base", pr.number) //nolint:wrapcheck // the refusal
+			return prdomain.WhileQueued("a new base", pr.number)
 		}
 		owners, err := checkNewBase(db, a, pr, to)
 		if err == nil && len(owners) > 0 { // whether GitHub asks them, and who does, isn't known (B19)
@@ -445,7 +445,7 @@ func checkNewBase(db projection.DB, a orgproj.RepoAccess, pr mergingPull, to str
 		return nil, fmt.Errorf("%w: #%d is merged, so its base can't change", eventlog.ErrNotAllowed, pr.number)
 	}
 	if err := prdomain.ValidBase(to); err != nil {
-		return nil, err //nolint:wrapcheck // the refusal
+		return nil, err
 	}
 	if to == pr.head && !pr.cross {
 		return nil, fmt.Errorf("%w: the base can't be the head %q", eventlog.ErrInvalid, pr.head)
@@ -473,10 +473,10 @@ func checkNewBase(db projection.DB, a orgproj.RepoAccess, pr mergingPull, to str
 		if !a.Role.AtLeast(orgdomain.Write) {
 			// GitHub's docs say it disables auto-merge; the reason it gives isn't
 			// known.
-			return nil, prdomain.UnmodelledAutoMerge("a new base, by someone without write, for a pull request with it enabled") //nolint:wrapcheck // as above
+			return nil, prdomain.UnmodelledAutoMerge("a new base, by someone without write, for a pull request with it enabled")
 		}
 		if q, err := prdomain.QueueOf(layers); err != nil || q != nil {
-			return nil, prdomain.UnmodelledAutoMerge("moving a pull request that has it enabled onto a branch with a merge queue (Q52)") //nolint:wrapcheck // as above
+			return nil, prdomain.UnmodelledAutoMerge("moving a pull request that has it enabled onto a branch with a merge queue (Q52)")
 		}
 	}
 	// The head must still have commits the new base doesn't, as opening
