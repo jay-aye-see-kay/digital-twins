@@ -148,8 +148,9 @@ func applyReviewSubmitted(ctx context.Context, tx projection.Tx, ev eventlog.Eve
 }
 
 // endOwnReviewRequest removes the submitting reviewer's review request, if
-// any, as the domain does (ReviewSubmitted.apply): a requested reviewer who
-// submits a review is no longer requested. A team's request is runOnBehalf's.
+// any: "Once a requested reviewer submits a review, they are no longer
+// considered a requested reviewer" (the description of GET
+// .../requested_reviewers; believed). A team's request is runOnBehalf's.
 func endOwnReviewRequest(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo string, number int) error {
 	pull, err := pullIDOf(ctx, tx, repo, number)
 	if err != nil {
@@ -193,7 +194,7 @@ func applyReviewCommentDrafted(ctx context.Context, tx projection.Tx, ev eventlo
 const pendingState = "pending"
 
 // applyReviewDeleted removes a pending review, its comments and the threads
-// they started (its comments' reactions too, though the log allows none).
+// they started (its comments' reactions too, though there can be none).
 func applyReviewDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.ReviewDeleted) error {
 	started, err := queryAll(ctx, tx, func(r *sql.Rows) (int64, error) {
 		var id int64
@@ -411,7 +412,7 @@ func applyReviewCommentDeleted(ctx context.Context, tx projection.Tx, _ eventlog
 
 // deleteEmptiedReview deletes a review left with nothing: comment-only, no
 // body, no comments. GitHub does (observed 2026-11-29, a deleted reply's
-// review gone from REST and GraphQL); the domain's emptied is the same rule.
+// review gone from REST and GraphQL).
 func deleteEmptiedReview(ctx context.Context, tx projection.Tx, review int64) error {
 	var empty bool
 	err := tx.QueryRowContext(ctx, `SELECT state = 'commented' AND coalesce(body, '') = ''

@@ -54,7 +54,7 @@ func (ReviewStarted) EventType() eventlog.Type { return TypeReviewStarted }
 // thread's ID is its comment's, as for any review comment.
 //
 // A reply to a pending comment, the author's own included, is refused as
-// for any review (InlineComment.check): GitHub's UI lets a reviewer answer
+// for any review (InlineComment.Fits): GitHub's UI lets a reviewer answer
 // their own pending thread, which the twin doesn't model.
 //
 // Commit is the commit a new thread is placed on, as ReviewSubmitted's

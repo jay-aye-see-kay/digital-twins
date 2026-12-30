@@ -13,8 +13,7 @@ import (
 // Retargets (card 133c, docs/domain-pull-requests.md#retargets): the open
 // pull requests a cause moves from one base branch to another because the
 // branch goes away under them. The move is GitHub's rule, not a cause of its
-// own, so the projection derives it from the cause, as the domain does
-// (prdomain's retarget.go): the head branch of a merged pull request
+// own, so it is derived from the cause: the head branch of a merged pull request
 // deleted (head_ref_deleted) moves every open pull request based on it onto
 // the merged one's base, each with an automatic_base_change_succeeded event
 // by the deleter; and a branch renamed (card 135) moves every open pull

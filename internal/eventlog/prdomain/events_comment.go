@@ -279,8 +279,8 @@ func (p ReviewSubmitted) Verdict(actor string, own bool) error {
 // for changes, with a message, if the base branch's rule lets them
 // (MayDismiss). A comment-only review can't be dismissed (as on GitHub).
 // Approvals made stale by a push are dismissed without an event, when the
-// review rule says so (CommitsPushed.apply marks them here, and the
-// projection's reviews system there), so dismissing one again is refused.
+// review rule says so (prproj's reviews system), so dismissing one again is
+// refused.
 type ReviewDismissed struct {
 	Repo    string `json:"repo"`
 	Number  int    `json:"number"`

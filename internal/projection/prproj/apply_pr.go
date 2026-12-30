@@ -269,8 +269,7 @@ func mergingPulls(db projection.DB, where string, args ...any) []mergingPull {
 		WHERE `+where+` ORDER BY p.repo_id, p.number`, args...)
 }
 
-// input is what a merge of the pull request needs but for its base (as the domain's
-// mergeInput).
+// input is what a merge of the pull request needs but for its base.
 func (pr mergingPull) input(p prdomain.PRMerged, merger gitmodel.Identity, ev eventlog.Event) prdomain.MergeInput {
 	return prdomain.MergeInput{
 		Method: p.Method, Head: pr.headSHA, Number: pr.number, Title: pr.title, Body: pr.body.String,
@@ -279,8 +278,8 @@ func (pr mergingPull) input(p prdomain.PRMerged, merger gitmodel.Identity, ev ev
 	}
 }
 
-// applyPRMerged makes the merge in git, with the function the domain's index
-// uses (prdomain.PlanMerge), and moves the base branch to what it made. The
+// applyPRMerged makes the merge in git, with prdomain.PlanMerge, as its check
+// did, and moves the base branch to what it made. The
 // pull request is frozen at the commits it spanned before the merge.
 func applyPRMerged(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.PRMerged) error {
 	pr, err := findMergingPull(tx, p)
@@ -469,7 +468,7 @@ func withdrawReviewRequest(ctx context.Context, tx projection.Tx, repo string, n
 }
 
 // applyHeadRefDeleted deletes the branch, and freezes every open pull request
-// whose head it was at its head commit (the domain does the same). Deleting a
+// whose head it was at its head commit. Deleting a
 // branch is a push of the ref to GitHub: it moves the repository's pushed_at
 // (captured 2026-12-02: sandbox-a's moved to push-lag's and review-extras'
 // branch deletions, read by pr-orders).
@@ -492,8 +491,8 @@ func applyHeadRefDeleted(ctx context.Context, tx projection.Tx, ev eventlog.Even
 	if err := applyRetargets(ctx, tx, rts); err != nil {
 		return err
 	}
-	// The pull requests from this branch of this repository (the domain
-	// refuses deleting a head in a fork).
+	// The pull requests from this branch of this repository (a head
+	// in a fork isn't deleted so).
 	if err := exec(ctx, tx, `UPDATE pulls SET frozen_head_sha = head_sha WHERE head_repo_id = ? AND head_branch = ? AND head_deleted = 0 AND `+pullIsOpen, repoID, head); err != nil {
 		return err
 	}

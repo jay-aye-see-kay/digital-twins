@@ -177,7 +177,7 @@ func ownersOf(db projection.DB, pr mergingPull, paths []string) ([]prdomain.Code
 }
 
 // changedPaths are the paths whose owners a pull request's files have, a renamed
-// file's old one among them, as the domain's filePaths.
+// file's old one among them (prdomain.ChangedPaths).
 func changedPaths(ctx context.Context, q projection.Querier, pull int64) ([]string, error) {
 	return queryAll(ctx, q, scanOne[string], `SELECT path FROM pull_files WHERE pull_id = ?1
 		UNION SELECT previous_path FROM pull_files WHERE pull_id = ?1 AND previous_path <> ''`, pull)

@@ -14,7 +14,7 @@ import (
 
 // Who owns the files a pull request changes, and which of them count (card
 // 178, docs/domain-branch-protection.md#codeowners). CodeOwners is the one
-// rule: the domain asks it of its index, and the projection of its tables.
+// rule.
 
 // ErrOwnersUnmodelled is a case of code ownership whose answer isn't known. It
 // is wrapped with eventlog.ErrInvalid, and is the twin's refusal, not
