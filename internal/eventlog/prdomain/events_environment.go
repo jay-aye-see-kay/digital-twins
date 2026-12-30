@@ -284,7 +284,7 @@ func checkEnvironmentPlan(info orgdomain.RepoInfo, p EnvironmentConfigured) erro
 	return nil
 }
 
-func (p EnvironmentConfigured) apply(d *Domain, ev eventlog.Event) {
+func (p EnvironmentConfigured) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)
 	env := rs.environment(p.Name)
 	if env == nil {
@@ -303,7 +303,7 @@ func (p EnvironmentDeleted) check(d *Domain, ev eventlog.Event) error {
 	return err
 }
 
-func (p EnvironmentDeleted) apply(d *Domain, ev eventlog.Event) {
+func (p EnvironmentDeleted) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)
 	rs.environments = slices.DeleteFunc(rs.environments, func(e *environment) bool { return strings.EqualFold(e.name, p.Name) })
 }

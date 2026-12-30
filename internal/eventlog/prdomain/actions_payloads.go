@@ -1,7 +1,5 @@
 package prdomain
 
-import ()
-
 // What `github.event` has of the events beside a push and a pull request (card 346), each a
 // part of the webhook's payload: a member that isn't here is unknown, and not null.
 

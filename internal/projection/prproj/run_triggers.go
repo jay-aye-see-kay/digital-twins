@@ -342,7 +342,7 @@ func (h happened) groups() ([]trigger, error) {
 		}
 		t.known = func() map[string]workflowplan.Value {
 			text := workflowplan.Text
-			return withEvent(h.db, repo, t.event, t.actor, map[string]workflowplan.Value{"sha": text(c.SHA), "ref_type": text(refBranch)}, t.activity,
+			return withEvent(h.db, repo, t.event, t.actor, map[string]workflowplan.Value{ctxSHA: text(c.SHA), ctxRefType: text(refBranch)}, t.activity,
 				field("merge_group", workflowplan.Part(
 					field("head_sha", text(c.SHA)), field("head_ref", text(t.ref)), field("base_sha", text(g.parent)), field("base_ref", text(gitmodel.HeadsPrefix+g.base)),
 					field("head_commit", commitValue(c)),
@@ -521,11 +521,12 @@ func (h happened) onTimelines(named int64) (out []pullActivity) {
 			}
 			a := pullActivity{pull: e.pull, activity: of.activity, unknown: of.unknown}
 			if e.kind == evReviewRequested {
-				if e.user != "" {
+				switch {
+				case e.user != "":
 					a.more = reviewerFields(h.db, e.user, "")
-				} else if teams[e.pull] {
+				case teams[e.pull]:
 					continue // of several teams at once it is one
-				} else {
+				default:
 					teams[e.pull] = true
 				}
 			}
@@ -552,7 +553,7 @@ func (h happened) runsOf(pull int64) (pr pullNow, repo orgproj.RepoAccess, ok bo
 		return pr, repo, false, nil
 	}
 	repo, err = repoAt(h.db, pr.repo)
-	return pr, repo, err == nil && !(pr.cross && repo.Private), err
+	return pr, repo, err == nil && (!pr.cross || !repo.Private), err
 }
 
 // pullTriggers are the write's activities of pull requests whose workflows run.
@@ -624,9 +625,9 @@ func (h happened) pullTrigger(pr pullNow, repo orgproj.RepoAccess, a pullActivit
 		files: files, from: from, title: pr.title, ref: ref, unknown: a.unknown, admits: h.pullAdmits(pr),
 	}
 	t.known = func() map[string]workflowplan.Value {
-		known := map[string]workflowplan.Value{"ref_type": workflowplan.Text(refBranch)}
+		known := map[string]workflowplan.Value{ctxRefType: workflowplan.Text(refBranch)}
 		if merged {
-			known["sha"] = workflowplan.Text(base)
+			known[ctxSHA] = workflowplan.Text(base)
 		}
 		return h.pullKnown(pr, repo, a, event, actor, known, base)
 	}

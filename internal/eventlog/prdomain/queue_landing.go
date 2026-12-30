@@ -117,9 +117,3 @@ func (p MergeGroupTimedOut) apply(d *Domain, _ eventlog.Event) {
 	g.TimedOut = true
 	pr.queued.Group = &g // runQueues, in this tick, makes of it what it makes of a failure
 }
-
-// allowed is an event right after the last by an actor, if it can be recorded.
-func (d *Domain) allowed(last eventlog.Event, actor string, p eventlog.Payload) (eventlog.Draft, bool) {
-	err := d.Check(eventlog.Event{Seq: last.Seq + 1, At: last.At, Actor: actor, Payload: p})
-	return eventlog.Draft{Actor: actor, Payload: p}, err == nil
-}

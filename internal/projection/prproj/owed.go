@@ -35,7 +35,7 @@ func owedFeature() feature {
 // oweRun has the twin start a run once those that are owed before it are.
 func oweRun(tx projection.Tx, actor string, p prdomain.WorkflowRunRequested, with prdomain.RunHand) error {
 	run, err := json.Marshal(p)
-	hand, notHand := json.Marshal(with)
+	hand, notHand := json.Marshal(with) //nolint:musttag // the twin's own, read back as it was written
 	if err = errors.Join(err, notHand); err != nil {
 		return fmt.Errorf("%w: a run to start: %w", projection.ErrFault, err)
 	}
@@ -45,7 +45,9 @@ func oweRun(tx projection.Tx, actor string, p prdomain.WorkflowRunRequested, wit
 
 // owedRuns are the runs that the twin starts next.
 func owedRuns(db projection.DB) []prdomain.WorkflowRunRequested {
-	return projection.All(db, func(r *sql.Rows) (p prdomain.WorkflowRunRequested, err error) { return p, r.Scan(projection.ScanJSON(&p)) },
+	return projection.All(db, func(r *sql.Rows) (p prdomain.WorkflowRunRequested, err error) {
+		return p, r.Scan(projection.ScanJSON(&p))
+	},
 		`SELECT run FROM owed WHERE kind = 'start run' ORDER BY id`)
 }
 

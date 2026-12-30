@@ -33,7 +33,7 @@ func NotStarted(db projection.DB) []prdomain.NotStarted {
 }
 
 func scanNotStarted(rows *sql.Rows) (n prdomain.NotStarted, err error) {
-	return n, rows.Scan(projection.ScanJSON(&n))
+	return n, scanErr(rows.Scan(projection.ScanJSON(&n)))
 }
 
 // StandingDismissals are what the harness dismisses of the runs to come of every repository, in the
@@ -55,10 +55,10 @@ func checkWorkflowRunsDismissed(db projection.DB, ev eventlog.Event, p prdomain.
 	}
 	a, err := orgproj.InRepo(db, ev, p.Repo)
 	if err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	if err := p.Valid(); err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	if p.Standing == nil {
 		if len(dismissedBy(db, a.ID, p)) > 0 {

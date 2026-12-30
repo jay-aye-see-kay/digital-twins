@@ -66,7 +66,7 @@ const awaitReview = `SELECT c.id FROM check_runs c JOIN workflow_runs r ON r.sui
 
 func checkDeploymentsReviewed(db projection.DB, ev eventlog.Event, p prdomain.DeploymentsReviewed) error {
 	if err := p.Valid(); err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	a, err := repoAccess(db, ev, p.Repo, orgdomain.Read)
 	if err != nil {
@@ -172,7 +172,7 @@ func JobHandOff(db projection.DB, job int64) (out prdomain.JobHandOff, err error
 	if !fork || !prdomain.ForkReadOnly(event) {
 		secrets, err := orgproj.ActionsFor(db.Context(), db, orgproj.ActionsSecrets, repo)
 		if err != nil {
-			return out, err //nolint:wrapcheck // it says what it is
+			return out, err
 		}
 		for _, s := range secrets {
 			out.Secrets = append(out.Secrets, orgdomain.ActionsValue{Name: s.Name, Value: s.Value, Sealed: s.Sealed})

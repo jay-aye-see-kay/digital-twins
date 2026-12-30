@@ -250,7 +250,7 @@ func checkWorkflowRunRerequested(db projection.DB, ev eventlog.Event, p prdomain
 	if workflowOff(db, a.ID, path) {
 		return fmt.Errorf("%w: %w: %s in %s", eventlog.ErrNotAllowed, prdomain.ErrWorkflowDisabled, path, p.Repo)
 	}
-	return p.Refuses(run, askedFirst(db, run), place) //nolint:wrapcheck // the refusal
+	return p.Refuses(run, askedFirst(db, run), place)
 }
 
 func checkWorkflowRunDeleted(db projection.DB, ev eventlog.Event, p prdomain.WorkflowRunDeleted) error {

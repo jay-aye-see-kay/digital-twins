@@ -137,7 +137,7 @@ func fileDispatched(files []workflowAt, p prdomain.WorkflowDispatched) (f workfl
 func checkRepositoryDispatched(db projection.DB, ev eventlog.Event, p prdomain.RepositoryDispatched) error {
 	by, err := orgproj.WriterOf(db, ev)
 	if err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	need := orgdomain.Write
 	if by.Bot {
@@ -160,7 +160,7 @@ func (h happened) dispatches() ([]trigger, error) {
 	case prdomain.WorkflowDispatched:
 		a, err := orgproj.InRepo(h.db, h.ev, p.Repo)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // it was checked
+			return nil, err
 		}
 		if t, _, err := dispatched(h.db, a, h.ev, p); err == nil && orgproj.StartsRuns(h.db, a.ID) { // where the harness tells of the runs, it does
 			return []trigger{t}, nil

@@ -49,9 +49,9 @@ func (t *Twin) JobToken(ctx context.Context, job int64, token string) (g orgproj
 // JobHandOff is a job of a workflow run as a runner is handed it (prproj.JobHandOff).
 func (t *Twin) JobHandOff(ctx context.Context, job int64) (out prdomain.JobHandOff, err error) {
 	err = t.Exclusive(func() error {
-		return t.state.Ask(ctx, func(db projection.DB) error { //nolint:wrapcheck // it says what it is
+		return t.state.Ask(ctx, func(db projection.DB) error { //nolint:contextcheck,wrapcheck // the DB has the context, and the error says what it is
 			out, err = prproj.JobHandOff(db, job)
-			return err //nolint:wrapcheck // as above
+			return err                            //nolint:wrapcheck // as above
 		})
 	})
 	if err != nil {

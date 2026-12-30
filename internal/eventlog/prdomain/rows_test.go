@@ -65,9 +65,9 @@ func (r rows) CheckSuites(repo string) map[int64]suiteRow {
 		}
 	}
 	type run struct {
-		suite, id    int64
-		place        int
-		job, current bool
+		suite, id int64
+		place     int
+		current   bool
 		prdomain.SuiteRun
 	}
 	for _, x := range allRows(r, func(row *sql.Rows) (x run, err error) {

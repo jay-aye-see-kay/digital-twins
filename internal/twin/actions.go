@@ -23,15 +23,15 @@ type Actions struct {
 }
 
 // Actions reads it.
-func (t *Twin) Actions() (out Actions, err error) {
+func (t *Twin) Actions(ctx context.Context) (out Actions, err error) {
 	err = t.Exclusive(func() error {
-		return t.state.Ask(context.Background(), func(db projection.DB) error { //nolint:wrapcheck // it never fails
+		return t.state.Ask(ctx, func(db projection.DB) error {
 			out.Starts, out.Repositories = orgproj.RunSwitches(db)
 			out.NotStarted, out.Standing = prproj.NotStarted(db), prproj.StandingDismissals(db)
 			return nil
 		})
 	})
-	return out, err
+	return out, err //nolint:wrapcheck // it says what it is
 }
 
 // RunnerRules are the methods of control.RunnersPath: rules that run GitHub Actions' jobs

@@ -510,7 +510,7 @@ func (h happened) refs() ([]trigger, error) {
 		if err != nil {
 			return nil, err
 		}
-		payload := []workflowplan.Field{field("ref", workflowplan.Text(short)), field("ref_type", workflowplan.Text(kind))}
+		payload := []workflowplan.Field{field("ref", workflowplan.Text(short)), field(ctxRefType, workflowplan.Text(kind))}
 		a := otherActivity{event: eventDelete, payload: payload}
 		if m.after != "" {
 			a = otherActivity{event: eventCreate, payload: append(payload, field("master_branch", workflowplan.Text(repo.DefaultBranch)))}
@@ -572,7 +572,7 @@ func releaseAt(db projection.DB, id int64) *releaseNow {
 
 // onRelease are what the write did to a release, for workflows: none for a draft, as
 // "workflows are not triggered for the created, edited, or deleted activity types for draft
-// releases" (documented). is is the release after it, or as it was if it is gone.
+// releases" (documented). It gives the release as it is after it, or as it was if it is gone.
 //
 //   - Made, published: `created` ("a release or pre-release was published without
 //     previously being saved as a draft"), `published`, and `released` or `prereleased`.
@@ -674,7 +674,7 @@ func (h happened) runs() ([]trigger, error) {
 			if ok, err := on.Workflow(r.name); !ok || err != nil {
 				return ok, err //nolint:wrapcheck // it names the pattern
 			}
-			return on.Branch(r.branch) //nolint:wrapcheck // as above
+			return on.Branch(r.branch)
 		}
 		t.byRun = r.id
 		out = append(out, t)

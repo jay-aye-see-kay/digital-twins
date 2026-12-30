@@ -149,7 +149,8 @@ func schedulesOf(tx projection.Tx, ev eventlog.Event, repo int64) error {
 		}
 		for _, on := range f.on {
 			for _, at := range on.Schedules {
-				s := schedule{repo: repo, WorkflowScheduleDue: prdomain.WorkflowScheduleDue{Path: f.path, Cron: at.Cron, Timezone: at.Timezone}}
+				s := schedule{repo: repo} // whose repository's name its row doesn't have
+				s.Path, s.Cron, s.Timezone = f.path, at.Cron, at.Timezone
 				times, _, ok := s.timetable()
 				if !ok {
 					continue
@@ -234,7 +235,7 @@ func checkWorkflowScheduleDue(db projection.DB, ev eventlog.Event, p prdomain.Wo
 	}
 	a, err := orgproj.InRepo(db, ev, p.Repo)
 	if err != nil {
-		return err //nolint:wrapcheck // the refusal
+		return err
 	}
 	s, ok := scheduleOf(db, p)
 	if !ok {

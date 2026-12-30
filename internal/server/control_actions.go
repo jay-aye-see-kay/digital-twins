@@ -84,8 +84,8 @@ type notStartedJSON struct {
 	Lists bool `json:"refuses_lists"`
 }
 
-func (c *ownControl) actions(context.Context) (any, error) {
-	is, err := c.twin.Actions()
+func (c *ownControl) actions(ctx context.Context) (any, error) {
+	is, err := c.twin.Actions(ctx)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the twin's error says what it was doing
 	}

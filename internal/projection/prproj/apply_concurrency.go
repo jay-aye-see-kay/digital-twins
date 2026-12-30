@@ -127,7 +127,7 @@ func jobInGroup(ctx context.Context, tx projection.Tx, ev eventlog.Event, suite,
 	if tx.ExecAll(`DELETE FROM concurrency_members WHERE run_id = ? AND (SELECT status FROM check_runs WHERE id = run_id) = 'completed'`, job) == 0 {
 		return nil
 	}
-	return turnsOf(tx, ev, suite)
+	return turnsOf(ctx, tx, ev, suite)
 }
 
 // leaveGroup has a workflow run that is over leave its group.
@@ -135,13 +135,13 @@ func leaveGroup(tx projection.Tx, ev eventlog.Event, suite int64) error {
 	if tx.ExecAll(`DELETE FROM concurrency_members WHERE suite_id = ? AND run_id IS NULL`, suite) == 0 {
 		return nil
 	}
-	return turnsOf(tx, ev, suite)
+	return turnsOf(tx.Context(), tx, ev, suite)
 }
 
-func turnsOf(tx projection.Tx, ev eventlog.Event, suite int64) error {
+func turnsOf(ctx context.Context, tx projection.Tx, ev eventlog.Event, suite int64) error {
 	var repo int64
 	tx.Get(`SELECT repo_id FROM check_suites WHERE id = ?`, []any{suite}, &repo)
-	return takeTurns(tx.Context(), tx, ev, repo)
+	return takeTurns(ctx, tx, ev, repo)
 }
 
 // takeTurns gives each group of a repository that nothing holds to the first that waits.

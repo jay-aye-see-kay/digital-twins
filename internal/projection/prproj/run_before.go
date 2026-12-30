@@ -72,7 +72,7 @@ func noteBefore(tx projection.Tx, ev eventlog.Event) error {
 	default:
 		return nil
 	}
-	told, err := json.Marshal(was)
+	told, err := json.Marshal(was) //nolint:musttag // the twin's own, read back as it was written
 	if err != nil {
 		return fmt.Errorf("%w: what was there before: %w", projection.ErrFault, err)
 	}

@@ -22,6 +22,11 @@ import (
 // kindUser is a person's account, by its actors.kind.
 const kindUser = "User"
 
+const (
+	ctxSHA     = "sha"
+	ctxRefType = "ref_type"
+)
+
 // What github.ref_type says.
 const (
 	refBranch = "branch"
@@ -40,7 +45,7 @@ func (p pushed) known() map[string]workflowplan.Value {
 		field("ref", text(p.ref)), field("created", workflowplan.Bool(p.before == "")), field("deleted", workflowplan.Bool(false)),
 		field("head_commit", commitValue(p.commit)), field("pusher", workflowplan.Part(field("name", text(p.actor)))),
 	}
-	known := map[string]workflowplan.Value{"sha": text(p.commit.SHA), "ref_type": text(refTag)}
+	known := map[string]workflowplan.Value{ctxSHA: text(p.commit.SHA), ctxRefType: text(refTag)}
 	if p.after == p.commit.SHA { // not an annotated tag (W52)
 		before := p.before
 		if before == "" {
@@ -54,7 +59,7 @@ func (p pushed) known() map[string]workflowplan.Value {
 		if err != nil {
 			panic(err) // as DB's own do
 		}
-		known["ref_type"], known["ref_protected"] = text(refBranch), workflowplan.Bool(len(layers) > 0)
+		known[ctxRefType], known["ref_protected"] = text(refBranch), workflowplan.Bool(len(layers) > 0)
 		if p.before != "" && len(p.brought()) <= maxCommitsKnown {
 			between := p.store.Between(p.before, p.after)
 			commits := make([]workflowplan.Value, 0, len(between))
@@ -106,18 +111,18 @@ func withEvent(db projection.DB, a orgproj.RepoAccess, event, actor string, know
 // payloadUnknown are the members of an event's payload that the rules here don't have, or not
 // always.
 func payloadUnknown(event string) []string {
-	const changes = "changes"
+	const changes, reason, enterprise, installation = "changes", "reason", "enterprise", "installation"
 	switch event {
 	case workflowfile.EventPush:
-		return []string{"after", "base_ref", "before", "commits", "compare", "enterprise", "installation"}
+		return []string{"after", "base_ref", "before", "commits", "compare", enterprise, installation}
 	case workflowfile.EventPull:
-		return []string{changes, "enterprise", "installation", "reason", "stack"}
+		return []string{changes, enterprise, installation, reason, "stack"}
 	case workflowfile.EventDispatch, workflowfile.EventRepoDispatch:
-		return []string{"enterprise", "installation"}
+		return []string{enterprise, installation}
 	}
-	return append([]string{"installation", "enterprise"}, map[string][]string{
-		workflowfile.EventMergeGroup: {"reason"},
-		workflowfile.EventPullTarget: {changes, "reason", "stack"},
+	return append([]string{installation, enterprise}, map[string][]string{
+		workflowfile.EventMergeGroup: {reason},
+		workflowfile.EventPullTarget: {changes, reason, "stack"},
 		workflowfile.EventSchedule:   {"workflow"}, // remembered to be there
 		eventIssues:                  {changes, "issue_field", "issue_field_value", "type"},
 		eventIssueComment:            {changes},
@@ -136,7 +141,7 @@ func payloadUnknown(event string) []string {
 
 // refKnown is what `github` has of the branch or the tag that a run is for.
 func refKnown(db projection.DB, a orgproj.RepoAccess, sha, name, kind string) map[string]workflowplan.Value {
-	known := map[string]workflowplan.Value{"sha": workflowplan.Text(sha), "ref_type": workflowplan.Text(kind)}
+	known := map[string]workflowplan.Value{ctxSHA: workflowplan.Text(sha), ctxRefType: workflowplan.Text(kind)}
 	if kind == refBranch {
 		layers, err := layersIn(db, a, name)
 		if err != nil {
@@ -200,7 +205,7 @@ func statusFields(p prdomain.StatusPosted) []workflowplan.Field {
 		return text(*s)
 	}
 	return []workflowplan.Field{
-		field("sha", text(p.SHA)), field("state", text(string(p.State))), field("context", text(p.Context)),
+		field(ctxSHA, text(p.SHA)), field("state", text(string(p.State))), field("context", text(p.Context)),
 		field("description", or(p.Description)), field("target_url", or(p.TargetURL)),
 	}
 }

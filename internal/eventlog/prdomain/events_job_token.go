@@ -64,17 +64,6 @@ func ForkReadOnly(event string) bool {
 	return strings.HasPrefix(event, "pull_request") && event != "pull_request_target"
 }
 
-// headSHA is a pull request's head commit, "" if it isn't known.
-func (d *Domain) headSHA(rs *repoState, pr *pull) string {
-	if pr.frozenHead != "" {
-		return pr.frozenHead
-	}
-	if head, ok := d.liveHead(rs, pr); ok {
-		return head.SHA
-	}
-	return pr.crossHead
-}
-
 // suiteOfJob is the suite a check run that a job makes with its token goes in: its own
 // run's, if it is on that commit (believed, A53).
 func (cs *checkState) suiteOfJob(job int64, sha string) (int64, bool) {

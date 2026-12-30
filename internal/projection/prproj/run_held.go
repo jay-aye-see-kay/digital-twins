@@ -68,7 +68,7 @@ func (s *starting) hold(tx projection.Tx, t trigger, f workflowAt) (held bool, e
 	}
 	var all []heldRun
 	tx.Get(`SELECT runs FROM held_runs WHERE of = ?`, []any{s.ev.Seq}, projection.ScanJSON(&all))
-	runs, err := json.Marshal(append(all, run))
+	runs, err := json.Marshal(append(all, run)) //nolint:musttag // the twin's own, read back as it was written
 	if err != nil {
 		return true, fmt.Errorf("%w: runs that wait: %w", projection.ErrFault, err)
 	}
@@ -112,7 +112,7 @@ func toldHeld(tx projection.Tx, repo int64, p prdomain.WorkflowRunRequested) err
 			continue
 		}
 		runs[i].Told = true
-		all, err := json.Marshal(runs)
+		all, err := json.Marshal(runs) //nolint:musttag // as above
 		if err != nil {
 			return fmt.Errorf("%w: runs that wait: %w", projection.ErrFault, err)
 		}

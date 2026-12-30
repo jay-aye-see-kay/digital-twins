@@ -543,7 +543,7 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	s.rerequested = false
 }
 
-func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
+func (p CheckRunUpdated) apply(d *Domain, _ eventlog.Event) {
 	cs := d.state(p.Repo).checks()
 	run := cs.runs[p.Run]
 	if p.Name != nil && *p.Name != run.name {
