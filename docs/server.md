@@ -275,7 +275,7 @@ sequenceDiagram
 - **The App's key.** `app_registered` may carry `public_key`, the PEM of the key its JWTs are signed with. `internal/appkey` makes a 2048-bit key pair deterministically from a name, from the twin's seeded source, so a story never holds a real key; `go run ./cmd/app-key <slug>` prints the private half. The base world's App is registered with `appkey.For("acme-reader")`. An App without a key can't authenticate (401 "Integration must generate a public key").
 - **The JWT** (`auth/jwt.go`): RS256 only, `iss` the App's client ID or ID, `iat` not in the future and `exp` after now and at most ten minutes away, all on the simulated clock. It is taken only as `Authorization: Bearer` (captured: gh's `token` scheme is refused), and only on the App's own operations: `GET /app`, its installations and the three installation lookups, suspending one and unsuspending it, its webhook's configuration, and making a token. Anything else there (a user's token, no credential) is 401 "A JSON web token could not be decoded" from the API, with no rate-limit or version headers (captured: `org-users`, every persona). GitHub's messages for an expired JWT, one too long-lived and one issued later are believed. `GET /apps/{slug}` takes a JWT or any token. A JWT anywhere else is looked up as a token: 401 "Bad credentials".
 - **Installation tokens.** `POST /app/installations/{id}/access_tokens` appends `token_issued` by the bot, with `installation` (its `app_installed` sequence), `expires_at` an hour on the clock, and `repositories` and `permissions` when the body narrows them; asking for more than the installation holds is a 422 (believed wording) and appends nothing. The token is `ghs_` and 36 letters and digits from the seeded source. An expired token, a revoked one, and one whose installation is gone are 401 "Bad credentials". A harness token may name no installation (the bot's first) and no expiry. A narrowed token's permissions are capped at what its installation holds now: one the installation loses later is gone from the token too (`orgdomain.Capped`). An empty `permissions`, `repositories` or `repository_ids` narrows the token to nothing, live and after replay. That is believed: GitHub's description gives everything only when they are "not specified", or not used, and no capture sends an empty one.
-- **Suspended installations.** The App suspends its installation with `PUT /app/installations/{id}/suspended` and its JWT (204; 404 for one that isn't its own), and lifts that with `DELETE`. An owner of the organisation does both on github.com, so only the seed or `/__control/events` tells of it: `app_installation_suspended` and `app_installation_unsuspended`, `{"app", "org"}`. The installation stays, is listed, and has `suspended_at` and `suspended_by` wherever it is read. "The app's access to the GitHub API or webhook events is blocked for that account" (the pinned description), so none of its tokens works and none can be made, but GitHub's words for that aren't documented: REST, GraphQL, git and the registries answer 501 by name, without looking at what is asked. A token made before works again afterwards, until its hour is over. The App's own operations, with the JWT, go on. A seeded event that names a suspended `installation` is refused; one that names none isn't checked. All of it is believed, with [open questions](webhooks.md#open-questions) W160 to W167; the deliveries are in [webhooks](webhooks.md#who-gets-a-delivery).
+- **Suspended installations.** The App suspends its installation with `PUT /app/installations/{id}/suspended` and its JWT (204; 404 for one that isn't its own), and lifts that with `DELETE`. An owner of the organisation does both on github.com, so it is [`suspended`](#apps-and-installations) of `PUT /__control/apps/{slug}/installations/{account}`, or in a seed `app_installation_suspended` and `app_installation_unsuspended`, `{"app", "org"}`. The installation stays, is listed, and has `suspended_at` and `suspended_by` wherever it is read. "The app's access to the GitHub API or webhook events is blocked for that account" (the pinned description), so none of its tokens works and none can be made, but GitHub's words for that aren't documented: REST, GraphQL, git and the registries answer 501 by name, without looking at what is asked. A token made before works again afterwards, until its hour is over. The App's own operations, with the JWT, go on. A seeded event that names a suspended `installation` is refused; one that names none isn't checked. All of it is believed, with [open questions](webhooks.md#open-questions) W160 to W167; the deliveries are in [webhooks](webhooks.md#who-gets-a-delivery).
 - **Permissions decide each operation.** Each REST operation's row in the [operations table](../internal/github/optable/optable.go) has its `X-Accepted-GitHub-Permissions`, sent on every answer to an installation token, and the sets of which the token must hold one. Without one, the answer is 403 "Resource not accessible by integration" before the operation runs; `metadata=read` is always held. GraphQL's fields have the same gate (`graphql/apps.go`), by field and by the type of what a field resolves to (so `node(id:)` can't get round it): FORBIDDEN with the rest of the data. A test compares what the two ask.
 - **Of a public repository most reads take no permission.** GitHub's page of nearly every read of git data, issues, labels, milestones, assignees, comments, pull requests, reviews, reactions, checks, statuses and Actions ends with "This endpoint can be used without authentication or the aforementioned permissions if only public resources are requested" (documented, each page read 2026-12-27). Those rows end in ` or public`, and a token without the permission reads them there, of any account's repository, as anyone does. Not so an artifact's download, branch protection, webhooks and invitations, whose pages don't say it; the rulesets' do, and are [their own question](rulesets.md#open-questions) (R13). The header still names the permission. **GraphQL follows** by the same permissions (`readPublicly`), where a value says which repository it is in, by its ID or by what it was reached from; one of many repositories, as a user's issues are, stays refused (believed). `repos/get` alone is captured: a token read a public repository that it wasn't given (`org-apps` 010). A search by `status:` still asks for both permissions, as it looks through many repositories.
 - **A public repository's answer shows nothing more of a private one.** What an answer names in another repository, as sub-issues, parents, dependencies, closing references, a timeline's other issue, a user's comments and the results of a search are, is in it only if that repository is public or the token holds the permission: `issues` for an issue, `pull_requests` for a pull request (over REST, which reads one as an issue, `issues` too), `contents` for a commit. Else it is left out of lists, counts and titles, as for somebody who can't see the repository ([issues](domain-issues.md#visibility)): `prproj/read_shown.go`. Nobody is refused for it, as what was asked about is public (believed: no page speaks of it). An App's webhooks are rendered with the same reads. `internal/github/hidden` holds the twin to it: it marks each private thing with a word, has Apps of one permission each ask everything that is served, and looks for the words in the whole of each answer. What a new operation or field needs an argument for, it asks for by name.
@@ -346,6 +346,7 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 - **Settings** are read with `GET` and changed with `PUT`. What a `PUT` leaves out stays as it is.
 - **Rules** are listed with `GET`, added to with `POST` and cleared with `DELETE`.
 - **Whatever changes something answers as a `GET` of the same path then would.** A body's unknown field is a 400.
+- **What the service has itself**, a person or an App, is [made or changed with `PUT`](#setting-a-world-up) and read over the service's API.
 - **What a twin has nothing of isn't there**: a 404 that says so.
 
 | Endpoint | In |  |
@@ -358,15 +359,107 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | `GET webhooks`, `POST webhooks/deliver`, `POST webhooks/wait` | GitHub, Buildkite | [The deliveries owed](webhooks.md#driving-it) |
 | `GET`, `POST`, `DELETE faults` | GitHub | [Scripted failures](faults.md) of requests and of webhook deliveries |
 | `GET`, `PUT consistency` | GitHub | [What is shown late](consistency.md) |
+| `PUT users/{login}`, `PUT orgs/{login}` | GitHub | [Accounts](#accounts) |
+| `PUT apps/{slug}`, `PUT` and `DELETE apps/{slug}/installations/{account}` | GitHub | [Apps](#apps-and-installations), with a private key and tokens |
+| `POST repos/{owner}/{repo}/push` | GitHub | [A push without git](#a-push) |
+| `PUT packages/{package_type}/{owner}/{package_name}` | GitHub | [A package's settings](#a-package), and its downloads |
+| `POST repos/{owner}/{repo}/check-runs/{check_run_id}/request-action` | GitHub | Somebody presses a button that the check run shows on github.com: `{"as": "ada", "identifier": "fix"}`. Its App [hears of it](webhooks.md#events) |
 | `GET`, `PUT actions` | GitHub | Whether the twin [starts workflow runs](actions.md#the-switch) by itself (`start_runs`, with a `repo` for one alone), and the [runs it couldn't start](actions.md#a-run-that-isnt-started). [Answers about checks say so too](checks.md#a-check-that-is-missing) |
 | `POST actions/dismiss` | GitHub | Forget [those](actions.md#a-run-that-isnt-started): `{"repo"}`, with a `seq`, a `path` or a `reason` for some, and `"standing": true` for those to come too. 422 if there is none |
 | `GET`, `PUT limits` | GitHub | [Limits on invitations](rate-limits.md#invitations): `invitation_rate_limit` (null, GitHub's 50 or 500 by organisation, until it is set) and `invitation_lifetime` in seconds (default 604800, 0 for never) |
 | `POST actions/token` | GitHub | Give a job that is in progress its `GITHUB_TOKEN`: `{"job": <ID>}`, and `token` for a string of your own. 201 with `token`, `expires_at`, `permissions`, `repository` and `job`; 422 for a job that isn't running or has one ([job tokens](actions.md#job-tokens)) |
 | `GET actions/job?job=<ID>` | GitHub | A job as GitHub hands it to a runner: its workflow file, and the contexts `github`, `inputs`, `vars`, `secrets`, `needs`, `matrix` and `strategy`, with what the twin doesn't know of them named ([handing a job to a runner](actions.md#handing-a-job-to-a-runner)). 422 for a job that isn't there, or of a run that the twin didn't start from a file |
+| `POST actions/job` | GitHub | What a job's runner says of it: `{"repo", "run"}`, with a `status`, a `conclusion`, `steps`, `outputs`, a `log`, a `runner` and an `environment_url`, as far as it knows them. It is how [`github-runner`](actions-runner.md) reports |
 | `GET actions/artifacts?job=<ID>` | GitHub | What the jobs of the job's run have left, the newest first, each with a link to its archive ([artifacts](actions.md#artifacts)) |
 | `POST actions/artifacts` | GitHub | Have a job that is in progress leave an artifact: `?job=<ID>&name=<name>`, and `retention_days`, with the zip as the body. 201 with `id`, `name`, `digest`, `size_in_bytes`, `expires_at`, `repository` and `job`; 422 for what [can't be one](actions.md#artifacts) |
 
 Each is behind `/__control/`. A refusal is `{"message"}`: 400 for a body that can't be understood, 409 for a clock that would go back, 413 over 32 MiB, 422 for a write that the twin's own rules refuse, 500 for a fault of the twin's.
+
+### Setting a world up
+
+A script sets a world up with the service's own API, and with these for what that has no operation for: what people do on github.com's pages, and what GitHub does itself. This makes a repository with a pull request, and a review bot that hears of it:
+
+```sh
+twin=http://localhost:8080
+put() { curl -sSf -X PUT "$twin/__control/$1" -d "$2"; }
+api() { curl -sSf -H "Authorization: Bearer $1" "$twin/$2" -d "$3"; }
+
+put users/ada '{"name": "Ada", "tokens": {"ada-token": {"scopes": ["repo", "admin:org"]}}}'
+put orgs/initech '{"owner": "ada"}'
+api ada-token orgs/initech/repos '{"name": "web", "auto_init": true}'
+curl -sSf $twin/__control/repos/initech/web/push -d '{"as": "ada", "branch": "fix", "from": "main",
+  "commits": [{"message": "Fix it", "files": {"src/a.ts": "let a = 1\n"}}]}'
+
+put apps/critic '{"owner": "initech", "name": "Critic", "external_url": "https://critic.test",
+  "permissions": {"metadata": "read", "pull_requests": "write"}, "events": ["pull_request"],
+  "webhook": {"url": "http://localhost:3000/", "content_type": "json", "secret": "not-a-secret"}}'
+put apps/critic/installations/initech '{"tokens": {"critic-token": {}}}'
+
+api ada-token repos/initech/web/pulls '{"title": "Fix it", "head": "fix", "base": "main"}'
+```
+
+- **A `PUT` makes what isn't there**, and changes what is. It changes the members it is given: `""` empties a text, and `null` takes away what is under a name (a token, a file, somebody's access). The same `PUT` twice is no mistake.
+- **All of it or none**: one that is refused, a 422, leaves nothing.
+- **It is done by who would do it**: the user, the first owner of the organisation, or GitHub. So webhooks go out as they would, with that sender. Register an App last, and all it is sent is a `ping` and its installation.
+- **It answers with the IDs**, which the service's API can't be asked for before. Members of an organisation are the API's: the owner invites, and the user accepts.
+
+#### Accounts
+
+| `PUT users/{login}` |  |
+| --- | --- |
+| `name`, `email`, `bio`, `company`, `location`, `blog`, `twitter_username`, `hireable`, `pronouns` | The profile, in `GET /users/{username}`'s words |
+| `time_zone` | Where GitHub last knew them to be, such as `Europe/Vienna`: some times are [shown in it](rest-organisation.md) |
+| `emails` | A list in `GET /user/emails`' shape: `email`, `primary`, `verified`, and `visibility` (`public` or `private`) for the primary one. Each is added, or changed if it is there |
+| `two_factor` | `off`, `sms` or `secure` (an app, a key or a passkey) |
+| `flagged` | Whether GitHub holds them for spam |
+| `tokens` | By the token's own string, `{"scopes": [...]}`: any word, never a real one |
+
+| `PUT orgs/{login}` |  |
+| --- | --- |
+| `owner` | Who makes it. Needed for a new one |
+| `plan` | `name`, `space`, `private_repos` and `seats`, as `GET /orgs/{org}` has them |
+| `default_repository_branch`, `two_factor_requirement_enabled`, `members_can_change_repo_visibility`, `members_can_delete_repositories`, `members_can_delete_issues`, `members_can_invite_outside_collaborators`, `members_can_create_teams`, `members_can_view_dependency_insights`, `readers_can_create_discussions`, `display_commenter_full_name_setting_enabled` | The settings that `GET /orgs/{org}` shows and its `PATCH` can't change |
+| `members_can_publish_public_packages`, `members_can_publish_private_packages`, `members_can_publish_internal_packages`, `packages_inherit_access` | Its settings [for packages](packages.md#who-may-do-what), whose names are the twin's own |
+
+Both answer `{"id", "login"}`.
+
+#### Apps and installations
+
+`PUT apps/{slug}` takes `owner`, `name`, `description`, `external_url`, `public`, `permissions` and `events` as `GET /apps/{slug}` has them, and `webhook`, with `url`, `content_type`, `secret` and `insecure_ssl` as `PATCH /app/hook/config` has them, and `active`. A new App has an owner, a name and an `external_url`. Those, `description` and `public` stay as they were registered, and an App registered without a webhook gets none later.
+
+It answers `{"id", "slug", "client_id", "pem"}`. `pem` is the private key [to sign its JWTs with](#apps), on the twin's clock, and is made from the slug, so it is always the same.
+
+| `PUT apps/{slug}/installations/{account}` |  |
+| --- | --- |
+| `repositories` | The names of those it is on. A new installation is on all if there are none |
+| `repository_selection` | `all`, to have it on all again |
+| `permissions` | What it holds: for a new one, all that the App asks for. If the App asks for more later, this is an owner accepting it |
+| `suspended` | Whether an owner has suspended it |
+| `tokens` | Installation tokens by their own strings, with no JWT and no end: `{}`, or narrowed to `permissions` and `repositories` |
+
+It answers `{"id"}`. `DELETE` uninstalls it, with its tokens.
+
+#### A push
+
+`POST repos/{owner}/{repo}/push` is a push by the user `as`, in every way: refused by [protection](domain-branch-protection.md#what-a-rule-does-to-a-branch), starting workflows, sending webhooks.
+
+- **`branch`** is where to. One that isn't there begins at the branch `from`. `"force": true` has one that is there begin at `from` again.
+- **`commits`** have a `message` and `files` by path: a text, `null` to delete it, or `content` with an `encoding` (`base64`) and a git `mode` (`100755` for a program). `author` and `committer` have a `name`, an `email` and a `date`, and are the user, now, unless told.
+- **It answers `{"commits"}`**, their SHAs in order.
+
+Everything else of git is one call of the API: a branch, a tag, a merge.
+
+#### A package
+
+`PUT packages/{package_type}/{owner}/{package_name}`, once it was published, by `container` or `npm` and the name that GitHub's API has. `204` and no answer.
+
+| Member |  |
+| --- | --- |
+| `visibility` | `public`, which can't be undone, `private` or `internal` |
+| `repository` | The one it is linked to, `"initech/web"`, or `null` |
+| `inherit_access` | Whether its access is that repository's. Either way what was given is gone |
+| `users`, `teams` | Who has which role: `{"ben": "write", "cleo": null}` |
+| `downloads` | How often each version was downloaded in all, which only rises: `{"1.0.0": 6000}` |
 
 ### Status
 

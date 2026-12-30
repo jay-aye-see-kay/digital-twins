@@ -34,15 +34,18 @@ type userJSON struct {
 	Hireable        *bool   `json:"hireable"`
 	Pronouns        *string `json:"pronouns"`
 	TimeZone        *string `json:"time_zone"`
-	Emails          []struct {
-		Email      string                    `json:"email"`
-		Primary    bool                      `json:"primary"`
-		Verified   bool                      `json:"verified"`
-		Visibility orgdomain.EmailVisibility `json:"visibility"`
-	} `json:"emails"`
+
+	Emails    []emailJSON           `json:"emails"`
 	TwoFactor *orgdomain.TwoFactor  `json:"two_factor"`
 	Flagged   *bool                 `json:"flagged"`
 	Tokens    map[string]*tokenJSON `json:"tokens"`
+}
+
+type emailJSON struct {
+	Email      string                    `json:"email"`
+	Primary    bool                      `json:"primary"`
+	Verified   bool                      `json:"verified"`
+	Visibility orgdomain.EmailVisibility `json:"visibility"` // null but for the primary one
 }
 
 // tokenJSON is a token to be: a user's by its scopes, or an installation's, which may be
@@ -146,13 +149,8 @@ const wantOrg = `an organisation, such as {"owner": "ada", "plan": {"name": "tea
 // that its PATCH doesn't take, by the same names, and those for packages, which no API shows.
 type orgJSON struct {
 	// Owner makes it, and is its first owner. Of one that is there it has to be one.
-	Owner string `json:"owner"`
-	Plan  *struct {
-		Name         string `json:"name"`
-		Space        int    `json:"space"`
-		PrivateRepos int    `json:"private_repos"`
-		Seats        int    `json:"seats"`
-	} `json:"plan"`
+	Owner string    `json:"owner"`
+	Plan  *planJSON `json:"plan"`
 
 	DefaultRepositoryBranch              *string `json:"default_repository_branch"`
 	TwoFactorRequirementEnabled          *bool   `json:"two_factor_requirement_enabled"`
@@ -169,6 +167,13 @@ type orgJSON struct {
 	MembersCanPublishPrivatePackages  *bool `json:"members_can_publish_private_packages"`
 	MembersCanPublishInternalPackages *bool `json:"members_can_publish_internal_packages"`
 	PackagesInheritAccess             *bool `json:"packages_inherit_access"`
+}
+
+type planJSON struct {
+	Name         string `json:"name"`
+	Space        int    `json:"space"`
+	PrivateRepos int    `json:"private_repos"`
+	Seats        int    `json:"seats"`
 }
 
 func (c *ownControl) putOrg(r *http.Request, db projection.DB, do engine.Doer, body orgJSON) (any, error) {

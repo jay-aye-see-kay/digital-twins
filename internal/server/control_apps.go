@@ -29,14 +29,16 @@ type appJSON struct {
 	Public      *bool             `json:"public"`
 	Permissions map[string]string `json:"permissions"`
 	Events      []string          `json:"events"`
-	// Webhook is PATCH /app/hook/config's words, and whether it is active.
-	Webhook *struct {
-		URL         *string                    `json:"url"`
-		ContentType *orgdomain.HookContentType `json:"content_type"`
-		Secret      *string                    `json:"secret"`
-		InsecureSSL *string                    `json:"insecure_ssl"`
-		Active      *bool                      `json:"active"`
-	} `json:"webhook"`
+	Webhook     *appWebhookJSON   `json:"webhook"`
+}
+
+// appWebhookJSON has PATCH /app/hook/config's words, and whether the webhook is active.
+type appWebhookJSON struct {
+	URL         *string                    `json:"url"`
+	ContentType *orgdomain.HookContentType `json:"content_type"`
+	Secret      *string                    `json:"secret"`
+	InsecureSSL *string                    `json:"insecure_ssl"`
+	Active      *bool                      `json:"active"`
 }
 
 // registeredJSON is the answer to a PUT of an App: how it is known, and its private key, which

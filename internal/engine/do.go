@@ -50,7 +50,7 @@ type Doer func(drafts ...eventlog.Draft) ([]eventlog.Event, error)
 // plane's way in (control.Arranges).
 func (s *Shell) Arrange(ctx context.Context, fn func(db projection.DB, do Doer) error) error {
 	return s.Exclusive(func() error {
-		return s.state.Ask(ctx, func(db projection.DB) error {
+		return s.Ask(ctx, func(db projection.DB) error {
 			return fn(db, func(drafts ...eventlog.Draft) ([]eventlog.Event, error) {
 				done, _, err := s.do(drafts, true)
 				return done, err

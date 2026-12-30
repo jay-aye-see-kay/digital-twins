@@ -26,16 +26,18 @@ const wantPush = `a push, such as {"as": "ada", "branch": "fix", "from": "main",
 // pushJSON is a push by a user (docs/server.md#a-push): each commit with the files that it
 // changes, by their paths, null for one that it deletes.
 type pushJSON struct {
-	As      string `json:"as"`
-	Branch  string `json:"branch"`
-	From    string `json:"from"`
-	Force   bool   `json:"force"`
-	Commits []struct {
-		Message   string               `json:"message"`
-		Author    *prdomain.Person     `json:"author"`
-		Committer *prdomain.Person     `json:"committer"`
-		Files     map[string]*fileJSON `json:"files"`
-	} `json:"commits"`
+	As      string       `json:"as"`
+	Branch  string       `json:"branch"`
+	From    string       `json:"from"`
+	Force   bool         `json:"force"`
+	Commits []commitJSON `json:"commits"`
+}
+
+type commitJSON struct {
+	Message   string               `json:"message"`
+	Author    *prdomain.Person     `json:"author"`
+	Committer *prdomain.Person     `json:"committer"`
+	Files     map[string]*fileJSON `json:"files"`
 }
 
 // fileJSON is a file, in the words of a blob and a tree of GitHub's API. As JSON it may be its

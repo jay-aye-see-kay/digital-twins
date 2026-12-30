@@ -173,6 +173,8 @@ func (s *Shell) Rand() *rng.Source { return s.random }
 
 // Blobs is how who doesn't hold the twin streams a blob in or out. Never use it inside
 // Exclusive: a chunk takes the twin, and would wait for ever. There, ask blob.In.
+//
+//nolint:contextcheck,nolintlint // contextcheck reads it at the callers: a chunk is no request's
 func (s *Shell) Blobs() blob.Store {
 	return blob.NewStore(func(ask func(db projection.DB) error) error {
 		s.mu.Lock()

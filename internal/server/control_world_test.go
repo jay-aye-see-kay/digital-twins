@@ -235,9 +235,10 @@ func TestAppsByRequest(t *testing.T) {
 	}
 	reaches := func(want ...any) {
 		t.Helper()
-		got := []any{}
-		for _, r := range s.rows(s.ask(http.MethodGet, "/installation/repositories", "critic-token", ""), "repositories") {
-			got = append(got, r["name"])
+		list := s.rows(s.ask(http.MethodGet, "/installation/repositories", "critic-token", ""), "repositories")
+		got := make([]any, len(list))
+		for i, r := range list {
+			got[i] = r["name"]
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("it reaches %q, want %q", got, want)
